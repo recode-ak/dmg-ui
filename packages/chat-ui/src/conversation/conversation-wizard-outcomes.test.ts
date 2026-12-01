@@ -1,0 +1,733 @@
+import { describe, expect, test } from 'bun:test';
+import { CoreErrors, ErrorDef, ErrorText, err, ok, Trace } from 'dmg-core';
+import { MemoryLogger, testUuid } from 'dmg-core/testing';
+import { CompleteTaskUcDef, TaskErrors } from 'dmg-core/testing/example';
+import {
+  ActionInput,
+  type ActRequest,
+  type Address,
+  FORM_TEXTS,
+  type OpenOptions,
+  type RefreshSignal,
+  type ScreenInstance,
+  ScreenRuntime,
+} from 'dmg-ui';
+import { RuntimeKit, testRenderContext } from 'dmg-ui/testing/fixtures';
+import { MemoryMessenger, type MessengerEntry } from '../../testing';
+import {
+  CreateInput,
+  EDIT_VERSION,
+  TEXTS,
+} from '../../testing/wizard-form.fixture';
+import {
+  RECORD_TASK,
+  type RecordWorld,
+  recordAnswer,
+  recordWorld,
+  WizardAppDef,
+  WizardSetDef,
+  wizardCalls,
+  wizardLoaders,
+  wizardViews,
+} from '../../testing/wizard-screen.fixture';
+import { DIALOG_CHANNEL } from '../dialog/dialog-channel.const';
+import { DialogTraces } from '../dialog/dialog-traces';
+import { PlainText } from '../message/plain-text';
+import { VIEW_TEXTS } from '../view/view.const';
+import { WIZARD_TEXTS } from '../wizard/wizard.const';
+import { Conversation } from './conversation';
+import { CONVERSATION_TEXTS } from './conversation.const';
+
+// Вызов действия мастером и исходы сервера (D-UI-135, В-11, В-12, А-5):
+// UC получает вход формы, `requestId` мастера и версию правки; сетевой отказ
+// и бросок мастера не снимают, повтор идёт с тем же ключом; двойное нажатие
+// даёт одну запись; отказы сервера (`rejected`, `refused` с полем и без)
+// ложатся на форму и возвращают к полю или итогу, введённое цело;
+// конфликт версий обновляет экран и нетронутые поля; подтверждение хранит в
+// ссылках номер мастера, а не вход; ревизия экрана ушла — мастер отброшен.
+// Экран «Запись» (`testing/wizard-screen.fixture`): UC `completeTask` — её
+// «сервер»; тест держит ключи форм (`form-N`) отдельно от ключей сигналов
+// (`r-N`), чтобы след вызова читался однозначно.
+
+const A = testUuid(1);
+const PEER = 'peer-a';
+
+const MESSENGERS = [
+  ['editing', () => MemoryMessenger.editing()],
+  ['windowed', () => MemoryMessenger.windowed(() => 0)],
+] as const;
+
+type Shown = Extract<MessengerEntry, { op: 'sent' | 'edited' }>;
+
+const { next, send } = WIZARD_TEXTS;
+
+/** Данные формы мастера в снимке: нужен только ключ повтора. */
+type FormJsonLike = { readonly requestId: string };
+
+/**
+ * Исполнитель, которому тест подменяет запрос действия на пути к серверу:
+ * форма канала проверила вход схемой, а сервер видит другое (его проверка
+ * расходится с клиентской) или недоступен. Без подмены — прозрачен.
+ */
+class TamperedRuntime extends ScreenRuntime {
+  tamper: ((request: ActRequest) => ActRequest) | undefined;
+
+  override async open(
+    address: Address,
+    options: OpenOptions,
+  ): Promise<ScreenInstance> {
+    return this.wrapped(await super.open(address, options));
+  }
+
+  override async restore(json: unknown, options: OpenOptions) {
+    const restored = await super.restore(json, options);
+    return restored.ok ? ok(this.wrapped(restored.value)) : restored;
+  }
+
+  private wrapped(instance: ScreenInstance): ScreenInstance {
+    return new Proxy(instance, {
+      get: (target, key) => {
+        if (key === 'act') {
+          return (request: ActRequest) =>
+            target.act(this.tamper?.(request) ?? request);
+        }
+        const value = Reflect.get(target, key, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+  }
+}
+
+/** Сигнал перечитывания: ревизия показанного экрана уходит вперёд. */
+const refreshSignal = (eventId: string): RefreshSignal => ({
+  event: 'taskCreated',
+  eventId,
+  trace: Trace.fromEvent({ eventId, correlationId: eventId }).toJSON(),
+});
+
+/** Беседа на исполнителе с заглушками: ключи форм — `form-N`, ключи сигналов — `r-N`. */
+const sceneOf = (messenger: MemoryMessenger = MemoryMessenger.editing()) => {
+  const world: RecordWorld = recordWorld();
+  const calls = wizardCalls();
+  const logger = new MemoryLogger();
+  const codes = wizardLoaders(calls, world);
+  const kit = new RuntimeKit(codes);
+  kit.ucs.answer(CompleteTaskUcDef, recordAnswer(world));
+  const runtime = new TamperedRuntime({
+    set: WizardSetDef,
+    codes,
+    ucs: kit.ucs,
+    refresh: kit.refresh,
+    observer: kit.observer,
+    faults: (fault) => kit.faults.push(fault),
+  });
+  let requests = 0;
+  let epochs = 0;
+  let forms = 0;
+  let ids = 0;
+  const conversation = new Conversation({
+    app: WizardAppDef,
+    runtime,
+    contexts: { context: async () => testRenderContext },
+    traces: new DialogTraces(() => {
+      requests += 1;
+      return `r-${requests}`;
+    }),
+    views: wizardViews(),
+    messenger,
+    logger,
+    peer: PEER,
+    person: A,
+    home: 'start',
+    requestIds: () => {
+      forms += 1;
+      return `form-${forms}`;
+    },
+    epochs: () => {
+      epochs += 1;
+      return `ep${String(epochs).padStart(3, '0')}`;
+    },
+  });
+  const head = () => {
+    ids += 1;
+    return { id: `s-${ids}`, peer: PEER, sender: 'sender-a' };
+  };
+  const shown = (): Shown[] =>
+    messenger.journal.filter(
+      (entry): entry is Shown => entry.op === 'sent' || entry.op === 'edited',
+    );
+  /** Последнее показанное сообщение с кнопками: шаг, итог, подтверждение или вид. */
+  const latest = (): Shown => {
+    const entry = shown()
+      .reverse()
+      .find((item) => item.message.options.length > 0);
+    if (entry === undefined) throw new Error('сообщений с кнопками нет');
+    return entry;
+  };
+  const refOf = (label: string): string => {
+    const option = latest().message.options.find((o) => o.label === label);
+    if (option === undefined) {
+      throw new Error(
+        `нет кнопки «${label}»: ${latest()
+          .message.options.map((o) => o.label)
+          .join(' | ')}`,
+      );
+    }
+    return option.ref;
+  };
+  const pressRef = (ref: string) =>
+    conversation.receive({ ...head(), kind: 'press', ref, press: `p-${ids}` });
+  const press = (label: string) => pressRef(refOf(label));
+  const body = () => PlainText.of(latest().message.text);
+  return {
+    world,
+    calls,
+    logger,
+    messenger,
+    kit,
+    runtime,
+    conversation,
+    enter: (entry: string) =>
+      conversation.receive({ ...head(), kind: 'enter', entry }),
+    text: (text: string) =>
+      conversation.receive({ ...head(), kind: 'text', text }),
+    press,
+    pressRef,
+    refOf,
+    /** Кнопка вида: на `windowed` её может не быть на первой странице — листаем «Ещё». */
+    open: async (label: string) => {
+      for (let turn = 0; turn < 4; turn += 1) {
+        if (latest().message.options.some((o) => o.label === label)) {
+          await press(label);
+          return;
+        }
+        await press(VIEW_TEXTS.more);
+      }
+      throw new Error(`кнопки «${label}» нет на страницах вида`);
+    },
+    body,
+    /** Строки текста последнего сообщения с кнопками. */
+    lines: () => body().split('\n'),
+    labels: () => latest().message.options.map((o) => o.label),
+    /** Тексты реакции беседы после записи `from`: ответы на нажатие и новые сообщения. */
+    reactions: (from: number): string[] =>
+      messenger.journal.slice(from).flatMap((entry) => {
+        if (entry.op === 'answered') {
+          return entry.text === undefined ? [] : [entry.text];
+        }
+        return entry.op === 'sent' ? [PlainText.of(entry.message.text)] : [];
+      }),
+    /** Мастер беседы в снимке: курсор, номер и форма. */
+    draft: () => conversation.snapshot().draft,
+    /** Ключ повтора мастера — из его формы в снимке. */
+    formId: () => {
+      const form = conversation.snapshot().draft?.form as
+        | FormJsonLike
+        | undefined;
+      if (form === undefined) throw new Error('мастера нет');
+      return form.requestId;
+    },
+    /** Ключи повтора вызовов UC по порядку; у вызова по событию ключа нет. */
+    requestIds: () =>
+      kit.ucs.calls.map((call) =>
+        'requestId' in call ? call.requestId : undefined,
+      ),
+    /** Id запроса последнего сигнала — цепочка следа вызова. */
+    signalId: () => `r-${requests}`,
+    /** Ревизия показанного экрана. */
+    revision: () => conversation.screen()?.revision,
+  };
+};
+
+type Scene = ReturnType<typeof sceneOf>;
+
+/** Заполнение «Подать» с первого шага: пять полей, итог. */
+const fillCreate = async (s: Scene) => {
+  await s.text('Помыть полы');
+  await s.text('Срочный');
+  await s.text('1 3');
+  await s.press(next);
+  await s.text('12.12.2026 09:30');
+  await s.press(next);
+};
+
+/** «Подать» заполнена, мастер на итоге. */
+const createToSummary = async (s: Scene) => {
+  await s.enter('record');
+  await s.open('Подать');
+  await fillCreate(s);
+};
+
+/** «Сохранить»: название изменено, шесть шагов пройдены «След.», мастер на итоге. */
+const editToSummary = async (s: Scene) => {
+  await s.enter('record');
+  await s.open('Сохранить');
+  await s.text('Новое название');
+  for (let step = 0; step < 5; step += 1) await s.press(next);
+};
+
+/** «Напомнить»: булево, дата и секрет введены, мастер на итоге. */
+const remindToSummary = async (s: Scene) => {
+  await s.enter('record');
+  await s.open('Напомнить');
+  await s.press('Да');
+  await s.text('31.12.2026');
+  await s.text('pin-secret-77');
+};
+
+describe('Мастер — вызов действия: ключ повтора, версия, след', () => {
+  test('правка: UC получает версию записи и ключ повтора мастера, вход формы доходит до экрана', async () => {
+    const s = sceneOf();
+    await editToSummary(s);
+
+    await s.press(send);
+
+    expect(s.kit.ucs.calls).toHaveLength(1);
+    expect(s.kit.ucs.calls[0]).toMatchObject({
+      uc: 'completeTask',
+      requestId: 'form-1',
+      input: { taskId: RECORD_TASK, expectedVersion: EDIT_VERSION },
+    });
+    expect(s.calls.sent).toMatchObject([
+      {
+        action: 'save',
+        expectedVersion: EDIT_VERSION,
+        input: { title: 'Новое название' },
+      },
+    ]);
+  });
+
+  test('создание: версии нет, вход формы доходит до экрана как собран', async () => {
+    const s = sceneOf();
+    await createToSummary(s);
+
+    await s.press(send);
+
+    expect(s.kit.ucs.calls).toHaveLength(1);
+    expect(s.kit.ucs.calls[0]).toMatchObject({ requestId: 'form-1' });
+    expect(s.kit.ucs.calls[0]?.input).not.toHaveProperty('expectedVersion');
+    expect(s.calls.sent).toMatchObject([
+      {
+        action: 'file',
+        input: {
+          title: 'Помыть полы',
+          priority: 'urgent',
+          days: ['mon', 'wed'],
+          dueOn: '2026-12-12T04:30:00.000Z',
+        },
+      },
+    ]);
+    expect(s.calls.sent[0]?.expectedVersion).toBeUndefined();
+  });
+
+  test('след вызова: причина — запрос мастера, цепочка — сигнал «✅ Отправить», канал диалога', async () => {
+    const s = sceneOf();
+    await createToSummary(s);
+
+    await s.press(send);
+
+    const acted = s.kit.observer.records
+      .filter((record) => record.kind === 'acted')
+      .at(-1);
+    expect(acted?.trace).toMatchObject({
+      cause: { kind: 'request', requestId: 'form-1' },
+      correlationId: s.signalId(),
+      channel: { name: DIALOG_CHANNEL },
+    });
+    expect(s.signalId()).not.toBe('form-1');
+  });
+
+  test('после успеха новый ввод — новая форма с новым ключом повтора', async () => {
+    const s = sceneOf();
+    await createToSummary(s);
+    await s.press(send);
+    expect(s.draft()).toBeUndefined();
+
+    await s.open('Подать');
+    await fillCreate(s);
+    await s.press(send);
+
+    expect(s.requestIds()).toEqual(['form-1', 'form-2']);
+  });
+});
+
+describe('Мастер — сбой при отправке и двойное нажатие', () => {
+  test('сеть недоступна (порт UC бросил): мастер на итоге, ввод цел, повтор идёт с тем же ключом', async () => {
+    const s = sceneOf();
+    s.kit.ucs.answer(CompleteTaskUcDef, () => {
+      throw new Error('net-mark-q7');
+    });
+    await createToSummary(s);
+    const form = s.formId();
+
+    await s.press(send);
+
+    const failed = s.lines();
+    expect(failed[1]).toBe('Итог');
+    expect(failed[2]).toBe(
+      ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary,
+    );
+    expect(failed).toContain('Название: Помыть полы');
+    expect(s.labels()).toContain(send);
+    expect(s.draft()?.cursor).toEqual({ kind: 'summary' });
+    expect(s.calls.sent).toEqual([]);
+
+    s.kit.ucs.answer(CompleteTaskUcDef, recordAnswer(s.world));
+    await s.press(send);
+
+    expect(s.requestIds()).toEqual([form, form]);
+    expect(s.calls.sent).toHaveLength(1);
+    expect(s.draft()).toBeUndefined();
+    expect(JSON.stringify(s.messenger.journal)).not.toContain('net-mark-q7');
+  });
+
+  test('бросок исполнителя при отправке: сигнал падает, мастер и ввод на месте, повтор идёт с тем же ключом', async () => {
+    const s = sceneOf();
+    await createToSummary(s);
+    const before = s.draft();
+    s.runtime.tamper = () => {
+      throw new Error('net-mark-q7');
+    };
+
+    await expect(s.press(send)).rejects.toThrow('net-mark-q7');
+
+    expect(s.draft()).toEqual(before);
+    s.runtime.tamper = undefined;
+
+    await s.press(send);
+
+    expect(s.requestIds()).toEqual(['form-1']);
+    expect(s.calls.sent).toHaveLength(1);
+    expect(s.draft()).toBeUndefined();
+  });
+
+  test('двойное нажатие «✅ Отправить»: одна запись, второй сигнал — «Действие сейчас недоступно.»', async () => {
+    const s = sceneOf();
+    await createToSummary(s);
+    const sendRef = s.refOf(send);
+    const release = s.kit.ucs.hold(CompleteTaskUcDef);
+    const from = s.messenger.journal.length;
+
+    const first = s.pressRef(sendRef);
+    const second = s.pressRef(sendRef);
+    release(ok({}));
+    await Promise.all([first, second]);
+
+    expect(s.kit.ucs.calls).toHaveLength(1);
+    expect(s.calls.sent).toHaveLength(1);
+    expect(s.reactions(from)).toEqual([CONVERSATION_TEXTS.unavailable]);
+    expect(s.draft()).toBeUndefined();
+  });
+});
+
+describe('Мастер — ревизия экрана ушла', () => {
+  test('stale: «Экран обновился.» над видом на новых данных, мастер отброшен, вызова нет', async () => {
+    const s = sceneOf();
+    await createToSummary(s);
+    const sendRef = s.refOf(send);
+    s.kit.refresh.emit(refreshSignal('e-1'));
+    await s.conversation.settled();
+
+    await s.pressRef(sendRef);
+
+    expect(s.body()).toBe(`${CONVERSATION_TEXTS.stale}\n\nЗапись`);
+    expect(s.draft()).toBeUndefined();
+    expect(s.kit.ucs.calls).toEqual([]);
+    expect(s.calls.sent).toEqual([]);
+  });
+});
+
+describe('Мастер — действие с подтверждением', () => {
+  test('«✅ Отправить» ведёт к подтверждению: вызова нет, в ссылках номер мастера, а не вход и секрет', async () => {
+    const s = sceneOf();
+    await remindToSummary(s);
+    const serial = s.draft()?.serial;
+
+    await s.press(send);
+
+    expect(s.body()).toBe(
+      'Отправить напоминание?\n\nАдресат получит его сразу.',
+    );
+    expect(s.labels()).toEqual([VIEW_TEXTS.yes, VIEW_TEXTS.no]);
+    expect(s.kit.ucs.calls).toEqual([]);
+    const snapshot = s.conversation.snapshot();
+    const entries = snapshot.refs.filter((entry) => entry.kind === 'confirm');
+    expect(entries).toHaveLength(2);
+    for (const entry of entries) {
+      expect(entry).toMatchObject({ action: 'remind', draft: serial });
+      expect(Object.keys(entry)).not.toContain('input');
+    }
+    expect(JSON.stringify(snapshot)).not.toContain('pin-secret-77');
+    expect(JSON.stringify(s.logger.records)).not.toContain('pin-secret-77');
+  });
+
+  test('«Да» — отправка с тем же ключом повтора, секрет доходит до экрана, мастер отброшен', async () => {
+    const s = sceneOf();
+    await remindToSummary(s);
+    const form = s.formId();
+    await s.press(send);
+
+    await s.press(VIEW_TEXTS.yes);
+
+    expect(s.kit.ucs.calls).toHaveLength(1);
+    expect(s.kit.ucs.calls[0]).toMatchObject({ requestId: form });
+    expect(s.calls.sent).toMatchObject([
+      {
+        action: 'remind',
+        input: { urgent: true, remindOn: '2026-12-31', pin: 'pin-secret-77' },
+      },
+    ]);
+    expect(s.draft()).toBeUndefined();
+  });
+
+  test('«Нет» — обратно на итог: мастер и ввод целы, вызова нет; новая отправка снова спрашивает', async () => {
+    const s = sceneOf();
+    await remindToSummary(s);
+    const form = s.formId();
+    await s.press(send);
+
+    await s.press(VIEW_TEXTS.no);
+
+    const lines = s.lines();
+    expect(lines[1]).toBe('Итог');
+    expect(lines).toContain('Пин: задано');
+    expect(s.draft()?.cursor).toEqual({ kind: 'summary' });
+    expect(s.formId()).toBe(form);
+    expect(s.kit.ucs.calls).toEqual([]);
+
+    await s.press(send);
+    expect(s.labels()).toEqual([VIEW_TEXTS.yes, VIEW_TEXTS.no]);
+    await s.press(VIEW_TEXTS.yes);
+
+    expect(s.requestIds()).toEqual([form]);
+  });
+});
+
+describe.each(MESSENGERS)('Мастер — отказ сервера (%s)', (_name, make) => {
+  /** Замечание сервера на вход без поля: то, что проверка входа говорит о `null`. */
+  const nullRejection = (): string => {
+    const checked = new ActionInput(CreateInput).check(null);
+    const text = checked.ok ? undefined : checked.error.issues[0]?.text;
+    if (text === undefined) throw new Error('проверка приняла null');
+    return text;
+  };
+
+  test('rejected с полем: шаг поля, замечание первой строкой после полосы, ⚠️ в полосе, вызова UC нет', async () => {
+    const s = sceneOf(make());
+    await createToSummary(s);
+    s.runtime.tamper = (request) => ({
+      ...request,
+      input: { ...(request.input as object), title: 'x'.repeat(81) },
+    });
+
+    await s.press(send);
+
+    const lines = s.lines();
+    expect(lines[0]).toContain('⚠️ Название');
+    expect(lines[1]).toBe(TEXTS.titleMax);
+    expect(lines[2]).toBe('Шаг 1/5 · Название');
+    expect(s.draft()?.cursor).toEqual({ kind: 'field', name: 'title' });
+    expect(s.kit.ucs.calls).toEqual([]);
+  });
+
+  test('rejected без поля: итог с замечанием формы, значения целы, «✅ Отправить» доступна', async () => {
+    const s = sceneOf(make());
+    await createToSummary(s);
+    s.runtime.tamper = (request) => ({ ...request, input: null });
+
+    await s.press(send);
+
+    const lines = s.lines();
+    expect(lines[1]).toBe('Итог');
+    expect(lines[2]).toBe(nullRejection());
+    expect(lines).toContain('Название: Помыть полы');
+    expect(s.labels()).toContain(send);
+    expect(s.draft()?.cursor).toEqual({ kind: 'summary' });
+    expect(s.kit.ucs.calls).toEqual([]);
+  });
+
+  test('refused с полем из catches: шаг поля, замечание — текст отказа, ⚠️ в полосе, значение цело', async () => {
+    const s = sceneOf(make());
+    s.kit.ucs.answer(
+      CompleteTaskUcDef,
+      err(ErrorDef.serialize(TaskErrors.ALREADY_DONE.make())),
+    );
+    await createToSummary(s);
+
+    await s.press(send);
+
+    const lines = s.lines();
+    expect(lines[0]).toContain('⚠️ Срок');
+    expect(lines[1]).toBe(ErrorText.of(TaskErrors.ALREADY_DONE.make()).summary);
+    expect(lines[2]).toBe('Шаг 4/5 · Срок');
+    expect(lines[3]).toBe('Сейчас: 12.12.2026 09:30');
+    expect(s.draft()?.cursor).toEqual({ kind: 'field', name: 'dueOn' });
+    expect(s.calls.sent).toEqual([]);
+  });
+
+  test('refused без поля: итог с замечанием формы, введённое цело, «✅ Отправить» доступна', async () => {
+    const s = sceneOf(make());
+    s.kit.ucs.answer(
+      CompleteTaskUcDef,
+      err(ErrorDef.serialize(TaskErrors.ARCHIVED.make())),
+    );
+    await createToSummary(s);
+
+    await s.press(send);
+
+    const lines = s.lines();
+    expect(lines[1]).toBe('Итог');
+    expect(lines[2]).toBe(ErrorText.of(TaskErrors.ARCHIVED.make()).summary);
+    expect(lines).toContain('Название: Помыть полы');
+    expect(lines).toContain('Срок: 12.12.2026 09:30');
+    expect(s.labels()).toContain(send);
+    expect(s.draft()?.cursor).toEqual({ kind: 'summary' });
+    expect(s.calls.sent).toEqual([]);
+  });
+});
+
+describe('Мастер — правка после отказа с полем', () => {
+  test('новое значение поля и повторная отправка: прежний ключ повтора, остальное введённое цело', async () => {
+    const s = sceneOf();
+    s.kit.ucs.answer(
+      CompleteTaskUcDef,
+      err(ErrorDef.serialize(TaskErrors.ALREADY_DONE.make())),
+    );
+    await createToSummary(s);
+    const form = s.formId();
+    await s.press(send);
+    s.kit.ucs.answer(CompleteTaskUcDef, recordAnswer(s.world));
+
+    await s.text('13.12.2026 10:00');
+    await s.press(next);
+    await s.press(send);
+
+    expect(s.requestIds()).toEqual([form, form]);
+    expect(s.calls.sent).toMatchObject([
+      {
+        action: 'file',
+        input: { title: 'Помыть полы', dueOn: '2026-12-13T05:00:00.000Z' },
+      },
+    ]);
+    expect(s.draft()).toBeUndefined();
+  });
+});
+
+describe.each(MESSENGERS)('Мастер — конфликт версий (%s)', (_name, make) => {
+  /** Запись изменили в другом окне: версия и два поля, которые человек не трогал. */
+  const changedElsewhere = (s: Scene) => {
+    s.world.record = {
+      ...s.world.record,
+      version: EDIT_VERSION + 1,
+      dueOn: '2026-12-20T04:30:00.000Z',
+      comment: 'Из другого окна',
+    };
+  };
+
+  test('заметка «Данные изменились…», затем шаг первого изменившегося поля со свежим значением', async () => {
+    const s = sceneOf(make());
+    await editToSummary(s);
+    changedElsewhere(s);
+    const from = s.messenger.journal.length;
+
+    await s.press(send);
+
+    const [note, step, ...rest] = s.reactions(from);
+    expect(note).toBe(FORM_TEXTS.conflict);
+    expect(rest).toEqual([]);
+    const lines = (step ?? '').split('\n');
+    expect(lines[0]).toContain('🔵 Срок');
+    expect(lines[1]).toBe('Шаг 4/6 · Срок');
+    expect(lines[2]).toBe('Сейчас: 20.12.2026 09:30');
+    expect(s.draft()?.cursor).toEqual({ kind: 'field', name: 'dueOn' });
+  });
+});
+
+describe('Мастер — конфликт версий: что остаётся и что оживает', () => {
+  test('нетронутые поля свежие, введённое осталось: итог после конфликта', async () => {
+    const s = sceneOf();
+    await editToSummary(s);
+    s.world.record = {
+      ...s.world.record,
+      version: EDIT_VERSION + 1,
+      dueOn: '2026-12-20T04:30:00.000Z',
+      comment: 'Из другого окна',
+    };
+    await s.press(send);
+
+    for (let step = 0; step < 3; step += 1) await s.press(next);
+
+    expect(s.lines().slice(1)).toEqual([
+      'Итог',
+      '✏️ Название: Новое название',
+      'Приоритет: Обычный',
+      'Дни: Пн',
+      'Срок: 20.12.2026 09:30',
+      'Комментарий: Из другого окна',
+      'Код доступа: задано',
+    ]);
+  });
+
+  test('следующий «✅ Отправить» уходит с новой версией и прежним ключом повтора', async () => {
+    const s = sceneOf();
+    await editToSummary(s);
+    const form = s.formId();
+    s.world.record = {
+      ...s.world.record,
+      version: EDIT_VERSION + 1,
+      dueOn: '2026-12-20T04:30:00.000Z',
+    };
+    await s.press(send);
+    expect(s.calls.sent).toEqual([]);
+
+    for (let step = 0; step < 3; step += 1) await s.press(next);
+    await s.press(send);
+
+    expect(s.requestIds()).toEqual([form, form]);
+    expect(
+      s.kit.ucs.calls.map(
+        (call) => (call.input as { expectedVersion?: number }).expectedVersion,
+      ),
+    ).toEqual([EDIT_VERSION, EDIT_VERSION + 1]);
+    expect(s.calls.sent).toMatchObject([
+      {
+        action: 'save',
+        expectedVersion: EDIT_VERSION + 1,
+        input: { title: 'Новое название' },
+      },
+    ]);
+    expect(s.draft()).toBeUndefined();
+  });
+
+  test('изменилась одна версия, значения те же: курсор остаётся на итоге', async () => {
+    const s = sceneOf();
+    await editToSummary(s);
+    s.world.record = { ...s.world.record, version: EDIT_VERSION + 1 };
+
+    await s.press(send);
+
+    expect(s.lines()[1]).toBe('Итог');
+    expect(s.draft()?.cursor).toEqual({ kind: 'summary' });
+  });
+
+  test('экран обновлён на месте: ревизия +1, номер экрана прежний, старая кнопка вида жива', async () => {
+    const s = sceneOf();
+    await s.enter('record');
+    const toBoard = s.refOf('На доску');
+    await s.open('Сохранить');
+    await s.text('Новое название');
+    for (let step = 0; step < 5; step += 1) await s.press(next);
+    const revision = s.revision() ?? 0;
+    const serial = s.conversation.snapshot().screen?.serial;
+    s.world.record = { ...s.world.record, version: EDIT_VERSION + 1 };
+
+    await s.press(send);
+
+    expect(s.revision()).toBe(revision + 1);
+    expect(s.conversation.snapshot().screen?.serial).toBe(serial);
+
+    await s.pressRef(toBoard);
+
+    expect(s.body()).toBe('Доска');
+  });
+});

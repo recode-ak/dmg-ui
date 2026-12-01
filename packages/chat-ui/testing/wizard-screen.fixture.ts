@@ -1,5 +1,19 @@
-import { type DomainError, ok, type Result } from 'dmg-core';
-import { ExampleAppDef } from 'dmg-core/testing/example';
+import {
+  CoreErrors,
+  type DomainError,
+  ErrorDef,
+  err,
+  F,
+  ok,
+  type Result,
+  type SerializedResult,
+} from 'dmg-core';
+import { testUuid } from 'dmg-core/testing';
+import {
+  CompleteTaskUcDef,
+  ExampleAppDef,
+  TaskErrors,
+} from 'dmg-core/testing/example';
 import {
   type ActionSteps,
   type AnyScreenDef,
@@ -15,6 +29,7 @@ import {
   ScreenCode,
   ScreenDef,
   type StateOf,
+  type UcCall,
   UiAppDef,
   UiModuleDef,
   UiSetDef,
@@ -40,9 +55,11 @@ import {
 // (создание, правка с секретом и версией, форма из одного поля, переход на
 // доску), «Доска» (возврат к заявке — тому же адресу или другому) и
 // «Дополнительно» (форма с умолчанием, длинный текст, локальное действие с
-// полем). Только Def, код экранов, набор и представления: беседу и
-// исполнитель собирает тест — фикстура `src/` не импортирует. Код экранов
-// пишет вызовы действий в `WizardCalls`.
+// полем) и «Запись» (действия с UC: правка с версией и отказом на поле,
+// создание, подтверждение; данные записи — в `RecordWorld`). Только Def,
+// код экранов, набор и представления: беседу и исполнитель собирает тест —
+// фикстура `src/` не импортирует. Код экранов пишет вызовы действий в
+// `WizardCalls`.
 
 /** Заявка, чей секрет задан на сервере. */
 export const REQUEST_ID = 'req-1';
@@ -164,6 +181,118 @@ export const TaskExtraScreenDef = ScreenDef.define({
   },
 });
 
+/** Задача, на которую указывают вызовы UC экрана «Запись». */
+export const RECORD_TASK = testUuid(7);
+
+/** Вход «Напомнить»: булево, дата и обязательный секрет — подтверждение при вводе секрета. */
+export const NoticeInput = v.object({
+  urgent: v.pipe(v.boolean(), v.title('Срочно')),
+  remindOn: v.pipe(
+    v.string(),
+    v.isoDate('Дата в виде ГГГГ-ММ-ДД'),
+    v.title('Когда'),
+  ),
+  pin: v.pipe(F.secret(v.string()), v.title('Пин')),
+});
+
+/**
+ * Запись: действия с UC `completeTask` (в тесте он «сервер»): правка с версией и
+ * секретом, создание, напоминание с подтверждением и переход на доску. Отказ
+ * `ALREADY_DONE` ложится на поле `dueOn` (D-UI-135), прочие — на форму.
+ */
+export const TaskRecordScreenDef = ScreenDef.define({
+  name: 'taskRecord',
+  label: 'Запись',
+  description: 'Запись: правка с версией, создание, напоминание, доска.',
+  reads: [],
+  data: v.object({
+    version: v.pipe(v.number(), v.description('Версия записи')),
+    title: v.pipe(v.string(), v.description('Название')),
+    priority: v.pipe(v.string(), v.description('Приоритет')),
+    days: v.pipe(v.array(v.string()), v.description('Дни')),
+    dueOn: v.pipe(v.string(), v.description('Срок')),
+    comment: v.pipe(v.string(), v.description('Комментарий')),
+    secretSet: v.pipe(v.boolean(), v.description('Код доступа задан')),
+  }),
+  actions: {
+    save: {
+      label: 'Сохранить',
+      description: 'Правка записи: поля, код доступа и версия.',
+      input: EditInput,
+      uc: CompleteTaskUcDef,
+    },
+    file: {
+      label: 'Подать',
+      description: 'Создание записи: пять полей.',
+      input: CreateInput,
+      uc: CompleteTaskUcDef,
+    },
+    remind: {
+      label: 'Напомнить',
+      description: 'Напоминание с подтверждением и секретом.',
+      input: NoticeInput,
+      uc: CompleteTaskUcDef,
+      confirm: {
+        label: 'Отправить напоминание?',
+        description: 'Адресат получит его сразу.',
+      },
+    },
+    toBoard: {
+      label: 'На доску',
+      description: 'Уход на доску заявок.',
+      to: (): readonly AnyScreenDef[] => [TaskBoardScreenDef],
+    },
+  },
+  catches: [{ error: TaskErrors.ALREADY_DONE, field: 'dueOn' }],
+});
+
+/** Данные записи: то, что экран читает при загрузке. */
+export type RecordData = {
+  version: number;
+  title: string;
+  priority: string;
+  days: string[];
+  dueOn: string;
+  comment: string;
+  secretSet: boolean;
+};
+
+/** «Сервер» экрана «Запись»: тест меняет запись между показом и отправкой. */
+export type RecordWorld = { record: RecordData };
+
+/** Запись версии `EDIT_VERSION` с начальными значениями правки; секрет задан. */
+export const recordWorld = (): RecordWorld => ({
+  record: {
+    version: EDIT_VERSION,
+    title: EDIT_INITIAL.title,
+    priority: EDIT_INITIAL.priority,
+    days: [...EDIT_INITIAL.days],
+    dueOn: EDIT_INITIAL.dueOn,
+    comment: EDIT_INITIAL.comment,
+    secretSet: true,
+  },
+});
+
+/**
+ * Ответ UC `completeTask` как «сервера» записи: версия во входе не совпала с
+ * версией записи — `VERSION_CONFLICT`, иначе успех; без версии сверки нет.
+ */
+export const recordAnswer =
+  (world: RecordWorld) =>
+  (call: UcCall): SerializedResult => {
+    const sent = (call.input as { readonly expectedVersion?: number })
+      .expectedVersion;
+    if (sent === undefined || sent === world.record.version) return ok({});
+    return err(
+      ErrorDef.serialize(
+        CoreErrors.VERSION_CONFLICT.make({
+          aggregate: 'Task',
+          uuid: RECORD_TASK,
+        }),
+      ),
+    );
+  };
+
 /** Вызовы действий: имя, адрес заявки, вход и версия правки, какими они дошли до кода экрана. */
 export type WizardCalls = {
   readonly sent: {
@@ -238,6 +367,78 @@ class TaskRequestCode extends ScreenCode<Request> {
   }
 }
 
+type Record_ = typeof TaskRecordScreenDef;
+
+class TaskRecordCode extends ScreenCode<Record_> {
+  override readonly actions: Partial<ActionSteps<Record_>> = {
+    save: {
+      command: ({ expectedVersion }) => ({
+        taskId: RECORD_TASK,
+        ...(expectedVersion === undefined ? {} : { expectedVersion }),
+      }),
+      done: ({ input, expectedVersion }) =>
+        this.take('save', input, expectedVersion),
+    },
+    file: {
+      command: () => ({ taskId: RECORD_TASK }),
+      done: ({ input, expectedVersion }) =>
+        this.take('file', input, expectedVersion),
+    },
+    remind: {
+      command: () => ({ taskId: RECORD_TASK }),
+      done: ({ input, expectedVersion }) =>
+        this.take('remind', input, expectedVersion),
+    },
+    toBoard: { done: () => TaskBoardScreenDef.at({}) },
+  };
+
+  constructor(
+    private readonly calls: WizardCalls,
+    private readonly world: RecordWorld,
+  ) {
+    super();
+  }
+
+  override async load(): Promise<Result<DataOf<Record_>, DomainError>> {
+    const { record } = this.world;
+    return ok({ ...record, days: [...record.days] });
+  }
+
+  override choices(name: string): FieldChoices {
+    return name === 'save' || name === 'file'
+      ? { priority: PRIORITIES, days: DAYS }
+      : {};
+  }
+
+  /** Правка: значения записи; код доступа задан на сервере, пока `secretSet`. */
+  override defaults(name: string, data: DataOf<Record_>): FieldValues {
+    if (name !== 'save') return {};
+    const { title, priority, days, dueOn, comment, secretSet } = data;
+    return {
+      title,
+      priority,
+      days,
+      dueOn,
+      comment,
+      ...(secretSet ? { accessCode: 'server-secret' } : {}),
+    };
+  }
+
+  /** Правка начинается с версии записи, которую показал экран. */
+  override editing(name: string, data: DataOf<Record_>) {
+    return name === 'save' ? { version: data.version } : undefined;
+  }
+
+  private take(
+    action: string,
+    input: unknown,
+    expectedVersion: number | undefined,
+  ) {
+    this.calls.sent.push({ action, id: undefined, input, expectedVersion });
+    return TaskRecordScreenDef.at({});
+  }
+}
+
 class TaskBoardCode extends ScreenCode<typeof TaskBoardScreenDef> {
   override readonly actions: Partial<ActionSteps<typeof TaskBoardScreenDef>> = {
     openRequest: { done: () => TaskRequestScreenDef.at({ id: REQUEST_ID }) },
@@ -299,7 +500,12 @@ export const WizardUiModuleDef = UiModuleDef.define({
   name: 'wizard',
   label: 'Мастер',
   description: 'Заявка, доска и дополнительные формы мастера чата.',
-  screens: [TaskRequestScreenDef, TaskBoardScreenDef, TaskExtraScreenDef],
+  screens: [
+    TaskRequestScreenDef,
+    TaskBoardScreenDef,
+    TaskExtraScreenDef,
+    TaskRecordScreenDef,
+  ],
   stories: [],
 });
 
@@ -311,7 +517,7 @@ export const WizardSetDef = UiSetDef.define({
   modules: [WizardUiModuleDef],
 });
 
-/** Приложение диалога: вход `start` — заявка `req-1`, `board` — доска, `extra` — дополнительно. */
+/** Приложение диалога: вход `start` — заявка `req-1`, `board` — доска, `extra` — дополнительно, `record` — запись. */
 export const WizardAppDef = UiAppDef.define({
   name: 'wizardDialog',
   label: 'Мастер',
@@ -335,6 +541,11 @@ export const WizardAppDef = UiAppDef.define({
       description: 'Формы с умолчанием и длинным текстом.',
       address: TaskExtraScreenDef.at({}),
     },
+    record: {
+      label: 'Запись',
+      description: 'Запись с UC: правка, создание, напоминание.',
+      address: TaskRecordScreenDef.at({}),
+    },
   },
 });
 
@@ -345,11 +556,15 @@ export const wizardViews = () =>
       ScreenPresenter.for(TaskRequestScreenDef, () => 'Заявка'),
       ScreenPresenter.for(TaskBoardScreenDef, () => 'Доска'),
       ScreenPresenter.for(TaskExtraScreenDef, () => 'Дополнительно'),
+      ScreenPresenter.for(TaskRecordScreenDef, () => 'Запись'),
     ]),
   ]);
 
-/** Код экранов набора; вызовы действий — в `calls`. */
-export const wizardLoaders = (calls: WizardCalls) =>
+/** Код экранов набора; вызовы действий — в `calls`, данные «Записи» — в `world`. */
+export const wizardLoaders = (
+  calls: WizardCalls,
+  world: RecordWorld = recordWorld(),
+) =>
   AppCodeLoaders.ofSet(WizardSetDef, [
     CodeLoaders.of(WizardUiModuleDef, [
       CodeLoader.screen(
@@ -360,6 +575,10 @@ export const wizardLoaders = (calls: WizardCalls) =>
       CodeLoader.screen(
         TaskExtraScreenDef,
         async () => new TaskExtraCode(calls),
+      ),
+      CodeLoader.screen(
+        TaskRecordScreenDef,
+        async () => new TaskRecordCode(calls, world),
       ),
     ]),
   ]);

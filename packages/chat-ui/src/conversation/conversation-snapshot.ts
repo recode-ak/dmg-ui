@@ -85,6 +85,7 @@ const RefEntrySchema = v.variant('kind', [
     action: Name,
     yes: v.boolean(),
     input: v.optional(v.unknown()),
+    draft: v.optional(Count),
     label: Label,
   }),
   v.object({

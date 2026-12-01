@@ -10,6 +10,7 @@ import { NOT_COMPOSED } from './example-limits.const';
 import type { NoticeLink } from './example-limits.types';
 import { NotificationLimits } from './notification-limits';
 import { ScreenLimits } from './screen-limits';
+import { WizardLimits } from './wizard-limits';
 
 /**
  * CH-01 (D-UI-58): примеры экранов и уведомлений модулей сборки
@@ -25,7 +26,7 @@ export class ExampleLimits {
 
   constructor(private readonly examples: ChatExamples) {}
 
-  /** Нарушения сборки на возможностях: экраны, затем уведомления — в порядке примеров. */
+  /** Нарушения сборки на возможностях: экраны, уведомления, шаги мастера — в порядке примеров. */
   check(
     views: AppChatViews,
     capabilities: MessengerCapabilities,
@@ -39,6 +40,7 @@ export class ExampleLimits {
     return [
       ...this.screens(ids, area, views, capabilities),
       ...this.notifications(ids, area, views, capabilities),
+      ...this.wizards(area, views, capabilities),
     ];
   }
 
@@ -111,6 +113,17 @@ export class ExampleLimits {
         (text) => limits.check(text, links),
       );
     });
+  }
+
+  /** Строки шагов и итога мастера по действиям и локальным действиям с полями. */
+  private wizards(
+    area: string,
+    views: AppChatViews,
+    capabilities: MessengerCapabilities,
+  ): string[] {
+    return new WizardLimits(this.examples)
+      .check(views, capabilities)
+      .map((problem) => `CH-01: ${area}: ${problem}`);
   }
 
   /** Ссылки уведомления из Def с подписью экрана-цели — как её ставит беседа. */

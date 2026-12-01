@@ -19,7 +19,7 @@ export type {
   ChatSignalField,
   ChatSignalSpec,
 } from './community/community.types';
-export { LINK_CODE } from './conversation/conversation.const';
+export { LINK_CODE, MIN_OPTIONS } from './conversation/conversation.const';
 export type {
   Attachment,
   AttachmentKind,
@@ -35,12 +35,14 @@ export type {
   LiveScreenJson,
   RefEntry,
   SignalHead,
+  WizardPreviewMessage,
 } from './conversation/conversation.types';
 export { ConversationSnapshotSchema } from './conversation/conversation-snapshot';
 export type { ConversationStore } from './conversation/conversation-store.types';
 export { Conversations } from './conversation/conversations';
 export { MemoryConversationStore } from './conversation/memory-conversation-store';
 export { MemoryLinkStore } from './conversation/memory-link-store';
+export { WizardPreview } from './conversation/wizard-preview';
 
 export { DIALOG_CHANNEL, DialogRenderer } from './dialog';
 export {

@@ -46,6 +46,9 @@ export const LINK_CODE = new RegExp(`^[A-Za-z0-9_-]{${LINK_CODE_LENGTH}}$`);
 /** Наименьший лимит вариантов мессенджера, с которым собирается беседа. */
 export const MIN_OPTIONS = 3;
 
+/** Эпоха ссылок предпросмотра сообщений мастера: ссылки никуда не ведут. */
+export const PREVIEW_EPOCH = 'prevw';
+
 /** Вариантов поля на страницу, когда они идут номерами в тексте вопроса. */
 export const NUMBERED_PAGE = 10;
 

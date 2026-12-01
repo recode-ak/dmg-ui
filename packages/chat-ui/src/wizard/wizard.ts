@@ -203,6 +203,14 @@ export class Wizard {
     return this.moveTo({ kind: 'field', name: before });
   }
 
+  /**
+   * Курсор на поле или итог без хода человека: показ шага после отказа сервера
+   * и в предпросмотре сообщений. Страница вариантов сбрасывается.
+   */
+  at(cursor: WizardCursor): WizardMove {
+    return this.moveTo(cursor);
+  }
+
   /** «Очистить»: значение снято, курсор на месте; отказ ядра — причиной. */
   clear(): WizardMove {
     const cursor = this.cursor();

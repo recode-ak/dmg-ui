@@ -335,6 +335,36 @@ export class ConversationScreens {
     return this.live?.instance.snapshot();
   }
 
+  /**
+   * Перечитывание живого экрана после конфликта версий (D-UI-135): снимок
+   * экземпляра через `restore` — данные свежие, адрес и локальное состояние
+   * прежние, ревизия растёт; номер экрана и страница прежние, ссылки и
+   * черновик беседы переходят на новую ревизию. Вид не показывается.
+   */
+  async renewed(trace: Trace): Promise<InstanceView | undefined> {
+    const live = this.live;
+    if (live === undefined) return undefined;
+    const from = live.instance.view().revision;
+    const restored = await this.restore(live.instance.snapshot(), trace);
+    if (restored === undefined) {
+      await this.parts.output.note(CONVERSATION_TEXTS.notRestored);
+      return undefined;
+    }
+    const view = restored.view();
+    let shown: string;
+    try {
+      shown = await ScreenFingerprint.of(this.compose(view).messages);
+    } catch (error) {
+      // Дефект представления экран не снимает: закрытый экземпляр, следующий сигнал пробует снова.
+      restored.close();
+      throw error;
+    }
+    this.parts.refs.rebase(live.serial, from, view.revision);
+    this.attach(restored, live.serial, { shown, page: live.page });
+    this.parts.rebased(live.serial, from, view.revision);
+    return view;
+  }
+
   /** Для снимка беседы: живой экран или ещё не поднятый экран снимка; место — от живого места. */
   toJSON(): LiveScreenJson | undefined {
     const live = this.live;

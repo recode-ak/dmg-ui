@@ -28,8 +28,12 @@ type InputParts = {
   readonly output: ConversationOutput;
   /** Форма по адресу и цели: схема, поля, зона и ключ повтора. */
   readonly forms: WizardForms;
-  /** Вход собран: беседа исполняет цель мастера (`input` — `undefined`, если полей нет). */
-  readonly run: (wizard: Wizard, input: unknown, trace: Trace) => Promise<void>;
+  /** Вход собран: беседа исполняет цель мастера (`confirmed` — «Да» подтверждения). */
+  readonly run: (
+    wizard: Wizard,
+    trace: Trace,
+    confirmed?: boolean,
+  ) => Promise<void>;
 };
 
 /**
@@ -61,6 +65,14 @@ export class ConversationInput {
     if (wizard === undefined) return undefined;
     if (wizard.parked(this.parts.screens.shownSerial())) return undefined;
     return wizard;
+  }
+
+  /** Живой мастер черновика `draft`: номер не совпал или мастер отложен — `undefined`. */
+  live(draft: Serial): Wizard | undefined {
+    const wizard = this.active();
+    return wizard !== undefined && wizard.serial() === draft
+      ? wizard
+      : undefined;
   }
 
   /** Начать сбор входа цели на экране `screen`: спросить о продолжении или шаг 1. */
@@ -289,7 +301,7 @@ export class ConversationInput {
         await this.walk(wizard, wizard.clear(), trace);
         return;
       case 'send':
-        await this.submit(wizard, trace);
+        await this.parts.run(wizard, trace);
         return;
       case 'cancel':
         await this.cancel();
@@ -333,7 +345,7 @@ export class ConversationInput {
         await this.ask(wizard, CONVERSATION_TEXTS.choose);
         return;
       case 'send':
-        await this.submit(wizard, trace);
+        await this.parts.run(wizard, trace);
         return;
       default: {
         const unknownMove: never = move;
@@ -344,19 +356,14 @@ export class ConversationInput {
     }
   }
 
-  /** Отправка итога: не готова — причина реакцией; готова — исполнение. */
-  private async submit(wizard: Wizard, trace: Trace): Promise<void> {
-    const submitted = wizard.submit();
-    if (!submitted.ok) {
-      await this.parts.output.react(submitted.error.reason);
-      return;
-    }
-    const { input } = submitted.value;
-    await this.parts.run(
-      wizard,
-      Object.keys(input).length === 0 ? undefined : input,
-      trace,
-    );
+  /** Шаг или итог живого мастера заново (возврат с подтверждения). */
+  async reask(wizard: Wizard): Promise<void> {
+    await this.ask(wizard);
+  }
+
+  /** «Да» подтверждения: повторная отправка живого мастера с тем же ключом повтора. */
+  async confirmed(wizard: Wizard, trace: Trace): Promise<void> {
+    await this.parts.run(wizard, trace, true);
   }
 
   /** Продолжение на нынешнем экране: номер экрана и ревизия цели — новые. */

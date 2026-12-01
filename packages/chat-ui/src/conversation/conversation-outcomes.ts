@@ -1,9 +1,11 @@
-import type { Trace } from 'dmg-core';
-import type {
-  ActionOutcome,
-  FieldIssue,
-  ScreenInstance,
-  UnavailableReason,
+import { CoreErrors, Trace } from 'dmg-core';
+import {
+  type ActionOutcome,
+  type FieldIssue,
+  FORM_TEXTS,
+  type Refusal,
+  type ScreenInstance,
+  type UnavailableReason,
 } from 'dmg-ui';
 import type { ScreenComposer } from '../view/screen-composer';
 import type { Wizard } from '../wizard/wizard';
@@ -27,6 +29,10 @@ export type ActTarget = {
   readonly revision: number;
   readonly input: unknown;
   readonly confirmed: boolean;
+  /** Ключ повтора мастера — причина следа вызова (D-56). */
+  readonly requestId?: string;
+  /** База правки, которую человек видел (D-57). */
+  readonly expectedVersion?: number;
 };
 
 /** Части беседы, на которых работают политики исходов. */
@@ -52,25 +58,61 @@ export class ConversationOutcomes {
   constructor(private readonly parts: OutcomeParts) {}
 
   /** Вход мастера собран: исполнение его цели на живом экране. */
-  async run(wizard: Wizard, input: unknown, trace: Trace): Promise<void> {
+  async run(wizard: Wizard, trace: Trace, confirmed = false): Promise<void> {
     const { screens } = this.parts;
     const on = await screens.onScreen(wizard.screen());
     if (on === undefined) return;
     const target = wizard.target();
     switch (target.kind) {
       case 'action': {
-        const { action, revision } = target;
-        const act = { action, revision, input, confirmed: false };
-        await this.act(on, act, trace, wizard);
+        const submitted = wizard.submit();
+        if (!submitted.ok) {
+          await this.parts.output.react(submitted.error.reason);
+          return;
+        }
+        const { input, requestId, expectedVersion } = submitted.value;
+        // Причина вызова — ключ мастера, цепочка и канал — от следа сигнала.
+        const cause = Trace.fromRequest({
+          requestId,
+          correlationId: trace.correlationId,
+          channel: trace.channel,
+        });
+        await this.act(
+          on,
+          {
+            action: target.action,
+            revision: target.revision,
+            input,
+            confirmed,
+            requestId,
+            ...(expectedVersion === undefined ? {} : { expectedVersion }),
+          },
+          cause,
+          wizard,
+        );
         return;
       }
-      case 'local':
+      case 'local': {
         // Ревизию локального действия ядро не проверяет — проверяет беседа.
         if (target.revision !== on.instance.view().revision) {
-          this.parts.input.drop();
+          this.drop(wizard);
           await screens.show(CONVERSATION_TEXTS.stale);
-        } else await this.local(on.instance, target.local, input, wizard);
+          return;
+        }
+        const submitted = wizard.submit();
+        if (!submitted.ok) {
+          await this.parts.output.react(submitted.error.reason);
+          return;
+        }
+        const { input } = submitted.value;
+        await this.local(
+          on.instance,
+          target.local,
+          Object.keys(input).length === 0 ? undefined : input,
+          wizard,
+        );
         return;
+      }
       default: {
         const unknownKind: never = target;
         throw new Error(
@@ -92,6 +134,12 @@ export class ConversationOutcomes {
       input: target.input,
       revision: target.revision,
       confirmed: target.confirmed,
+      ...(target.requestId === undefined
+        ? {}
+        : { requestId: target.requestId }),
+      ...(target.expectedVersion === undefined
+        ? {}
+        : { expectedVersion: target.expectedVersion }),
       trace: trace.toJSON(),
     });
     await this.settle(on, target, outcome, trace, wizard);
@@ -115,6 +163,10 @@ export class ConversationOutcomes {
         await this.rejected(outcome.issues, wizard);
         return;
       case 'refused':
+        if (wizard !== undefined) {
+          await this.parts.input.rejected(wizard, { refusal: outcome.refusal });
+          return;
+        }
         this.drop(wizard);
         await screens.show(outcome.refusal.text);
         return;
@@ -193,19 +245,33 @@ export class ConversationOutcomes {
       }
       case 'confirm':
         await output.step(
-          replies.confirm(outcome.label, outcome.description, {
-            screen: on.serial,
-            revision: target.revision,
-            action: target.action,
-            input: target.input,
-          }),
+          replies.confirm(
+            outcome.label,
+            outcome.description,
+            wizard === undefined
+              ? {
+                  screen: on.serial,
+                  revision: target.revision,
+                  action: target.action,
+                  input: target.input,
+                }
+              : {
+                  screen: on.serial,
+                  revision: target.revision,
+                  action: target.action,
+                  draft: wizard.serial(),
+                },
+          ),
         );
         return;
       case 'rejected':
         await this.rejected(outcome.issues, wizard);
         return;
       case 'refused':
-        this.drop(wizard);
+        if (wizard !== undefined) {
+          await this.refused(target, outcome.refusal, trace, wizard);
+          return;
+        }
         await screens.show(
           this.parts.composer.refusal(instance.view(), outcome.refusal),
         );
@@ -221,6 +287,80 @@ export class ConversationOutcomes {
       default:
         ConversationOutcomes.unknown(outcome);
     }
+  }
+
+  /**
+   * Отказ сервера при живом мастере (А-5): конфликт версий — перечитать
+   * экран и нетронутые поля, затем шаг; иной отказ — на форму (поле из
+   * `catches` или итог), введённое цело. Вид экрана не показывается.
+   */
+  private async refused(
+    target: ActTarget,
+    refusal: Refusal,
+    trace: Trace,
+    wizard: Wizard,
+  ): Promise<void> {
+    if (refusal.code === CoreErrors.VERSION_CONFLICT.code) {
+      await this.conflict(target, trace, wizard);
+      return;
+    }
+    await this.parts.input.rejected(wizard, { refusal });
+  }
+
+  /**
+   * Конфликт версий (В-12): экран перечитан, нетронутые поля взяли свежие
+   * начальные, введённое осталось; курсор — на первом поле, чьё значение на
+   * сервере изменилось, иначе прежний. Заметка о свежих данных, затем шаг.
+   */
+  private async conflict(
+    target: ActTarget,
+    trace: Trace,
+    wizard: Wizard,
+  ): Promise<void> {
+    const { screens, input, output } = this.parts;
+    const before = ConversationOutcomes.valuesOf(wizard);
+    const view = await screens.renewed(trace);
+    if (view === undefined) return;
+    const live = input.active();
+    if (live === undefined) return;
+    const action = view.actions.find((item) => item.name === target.action);
+    if (action === undefined) {
+      await input.reask(live);
+      return;
+    }
+    live.form().rebase({
+      fields: action.fields,
+      ...(action.editing === undefined ? {} : { editing: action.editing }),
+    });
+    const changed = ConversationOutcomes.firstChanged(before, live);
+    if (changed !== undefined) live.at({ kind: 'field', name: changed });
+    await output.note(FORM_TEXTS.conflict);
+    await input.reask(live);
+  }
+
+  /** Значения полей мастера — для поиска изменившегося на сервере. */
+  private static valuesOf(wizard: Wizard): ReadonlyMap<string, string> {
+    return new Map(
+      wizard
+        .form()
+        .fields()
+        .map((field) => [field.name, JSON.stringify(field.value)]),
+    );
+  }
+
+  /** Первое поле маршрута, чьё значение изменилось после перечитывания. */
+  private static firstChanged(
+    before: ReadonlyMap<string, string>,
+    wizard: Wizard,
+  ): string | undefined {
+    const field = wizard
+      .form()
+      .fields()
+      .find(
+        (item) =>
+          item.visible && JSON.stringify(item.value) !== before.get(item.name),
+      );
+    return field?.name;
   }
 
   /**

@@ -145,7 +145,8 @@ export class Conversation {
         replies: this.wizardReplies,
         output: this.output,
         forms: this.forms,
-        run: (wizard, input, trace) => this.outcomes.run(wizard, input, trace),
+        run: (wizard, trace, confirmed) =>
+          this.outcomes.run(wizard, trace, confirmed),
       },
       snapshot?.draft,
     );
@@ -440,6 +441,16 @@ export class Conversation {
       case 'confirm': {
         const on = await this.screens.onScreen(entry.screen);
         if (on === undefined) return;
+        if (entry.draft !== undefined) {
+          const wizard = this.input.live(entry.draft);
+          if (wizard === undefined) {
+            await this.output.react(CONVERSATION_TEXTS.unavailable);
+            return;
+          }
+          if (entry.yes) await this.input.confirmed(wizard, trace);
+          else await this.input.reask(wizard);
+          return;
+        }
         if (!entry.yes) await this.screens.show();
         else
           await this.outcomes.act(

@@ -220,6 +220,21 @@ describe('CH-01: варианты экрана', () => {
   });
 });
 
+describe('CH-01: мастер ввода', () => {
+  test('текст шага поля длиннее textWithOptions — строка CH-01 с приложением, экраном, примером, действием и шагом', () => {
+    const lines = limits.check(
+      windowed(),
+      tight({ textWithOptions: { max: 30, unit: 'codePoint' } }),
+    );
+
+    expect(lines).toContainEqual(
+      expect.stringMatching(
+        /^CH-01: приложение exampleWindowed: экран exampleUi\/todo\/taskList, пример full: действие create, шаг title: сообщение длиннее лимита textWithOptions \(\d+ из 30 codePoint\)$/,
+      ),
+    );
+  });
+});
+
 /** Экран-цель ссылки уведомления с длинной подписью. */
 const BoardScreenDef = ScreenDef.define({
   name: 'board',

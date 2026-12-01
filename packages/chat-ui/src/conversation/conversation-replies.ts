@@ -39,7 +39,10 @@ type ConfirmTarget = {
   readonly screen: Serial;
   readonly revision: number;
   readonly action: string;
-  readonly input: unknown;
+  /** Собранный вход — у подтверждения без мастера. */
+  readonly input?: unknown;
+  /** Номер мастера: «Да» — повторная отправка живого мастера с тем же входом. */
+  readonly draft?: Serial;
 };
 
 /**
@@ -132,9 +135,10 @@ export class ConversationReplies {
     return ConversationReplies.join([found.label, found.description]);
   }
 
-  /** Подтверждение действия: «Да» исполняет с собранным входом, «Нет» — вид снова. */
+  /** Подтверждение действия: «Да» исполняет с собранным входом или живым мастером, «Нет» — обратно. */
   confirm(label: string, description: string, target: ConfirmTarget): Message {
     const input = target.input === undefined ? {} : { input: target.input };
+    const draft = target.draft === undefined ? {} : { draft: target.draft };
     const entry = (yes: boolean, text: string) =>
       this.option(text, {
         kind: 'confirm',
@@ -143,6 +147,7 @@ export class ConversationReplies {
         action: target.action,
         yes,
         ...input,
+        ...draft,
         label: text,
       });
     return this.text(ConversationReplies.join([label, description]), [

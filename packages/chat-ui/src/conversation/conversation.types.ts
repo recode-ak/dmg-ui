@@ -128,6 +128,8 @@ export type RefEntry =
       readonly yes: boolean;
       /** Собранный вход — данные собеседника: только в снимке, не в логе; у действия без полей нет. */
       readonly input?: unknown;
+      /** Номер мастера, чей вход подтверждается: «Да» — повторная отправка живого мастера. */
+      readonly draft?: Serial;
       readonly label: string;
     }
   | {
@@ -249,6 +251,7 @@ export type RefTarget =
       readonly action: string;
       readonly yes: boolean;
       readonly input?: unknown;
+      readonly draft?: Serial;
       readonly label: string;
     }
   | {
@@ -343,6 +346,12 @@ export type ConversationSnapshot = {
    * `MAX_PATH`; состояние экранов — данные собеседника. Пустой путь — поля нет.
    */
   readonly path?: readonly unknown[];
+};
+
+/** Сообщение шага или итога мастера в предпросмотре: имя поля или пустая строка у итога. */
+export type WizardPreviewMessage = {
+  readonly at: string;
+  readonly message: Message;
 };
 
 /** Раскладка вариантов под лимит мессенджера (`OptionLayout`). */
