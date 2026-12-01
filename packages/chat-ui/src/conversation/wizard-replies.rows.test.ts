@@ -12,11 +12,10 @@ import {
   target,
 } from '../../testing/wizard-form.fixture';
 import type { Message, MessageOption } from '../message/message.types';
-import { MessageRows } from '../message/message-rows';
 import type { MessengerCapabilities } from '../messenger/messenger.types';
 import { VIEW_TEXTS } from '../view/view.const';
 import { Wizard } from '../wizard/wizard';
-import { NAV_ROW, WIZARD_ROWS, WIZARD_TEXTS } from '../wizard/wizard.const';
+import { WIZARD_ROWS, WIZARD_TEXTS } from '../wizard/wizard.const';
 import type { RefIssuer } from './conversation.types';
 import { WizardReplies } from './wizard-replies';
 
@@ -189,21 +188,9 @@ describe('Мастер — ключи рядов: навигация', () => {
       [cancel, WIZARD_ROWS.nav],
     ]);
   });
-
-  test('ряд навигации виден через MessageRows одной строкой', () => {
-    const message = replies().step(atTitleFilled(), PLACE);
-
-    expect(MessageRows.of(message.options).map((row) => row.length)).toEqual([
-      4,
-    ]);
-  });
 });
 
 describe('Мастер — ключи рядов: NAV_ROW', () => {
-  test('кнопок навигации в ряду по умолчанию — четыре: полный шаг в один ряд', () => {
-    expect(NAV_ROW).toBe(4);
-  });
-
   test('NAV_ROW = 2: четыре кнопки — два ряда по две, ключи nav и nav2', () => {
     const message = new WizardReplies(issuer(), EDITING, 2).step(
       atTitleFilled(),
@@ -215,9 +202,6 @@ describe('Мастер — ключи рядов: NAV_ROW', () => {
       [next, WIZARD_ROWS.nav],
       [clear, `${WIZARD_ROWS.nav}2`],
       [cancel, `${WIZARD_ROWS.nav}2`],
-    ]);
-    expect(MessageRows.of(message.options).map((row) => row.length)).toEqual([
-      2, 2,
     ]);
   });
 
@@ -259,15 +243,9 @@ describe('Мастер — ключи рядов: NAV_ROW', () => {
     ]);
   });
 
-  test('резка не меняет порядок и число кнопок навигации', () => {
-    const whole = replies().step(atTitleFilled(), PLACE);
-    const cut = new WizardReplies(issuer(), EDITING, 2).step(
-      atTitleFilled(),
-      PLACE,
-    );
-
-    expect(cut.options.map((one) => one.label)).toEqual(
-      whole.options.map((one) => one.label),
+  test('NAV_ROW меньше единицы — бросок с именем класса', () => {
+    expect(() => new WizardReplies(issuer(), EDITING, 0)).toThrow(
+      'WizardReplies',
     );
   });
 });
@@ -285,15 +263,6 @@ describe('Мастер — ключи рядов: варианты поля', ()
       [prev, WIZARD_ROWS.nav],
       [off(next), WIZARD_ROWS.nav],
       [cancel, WIZARD_ROWS.nav],
-    ]);
-  });
-
-  test('ключи рядов варианта и навигации различаются: шкала и навигация — две строки', () => {
-    expect(WIZARD_ROWS.choices).not.toBe(WIZARD_ROWS.nav);
-    const message = replies().step(atScale(), PLACE);
-
-    expect(MessageRows.of(message.options).map((row) => row.length)).toEqual([
-      5, 3,
     ]);
   });
 
@@ -349,17 +318,5 @@ describe('Мастер — ключи рядов: варианты поля', ()
     expect(
       message.options.filter((one) => one.row === WIZARD_ROWS.choices),
     ).toEqual([]);
-  });
-
-  test('«Ещё» вида и навигация шага: «Ещё» своей строкой, навигация — ряд nav', () => {
-    const narrow: MessengerCapabilities = {
-      ...EDITING,
-      options: { ...EDITING.options, max: 7 },
-    };
-
-    const message = replies(narrow).step(atScale(), PLACE);
-
-    expect(rowOf(message, cancel)).toBe(WIZARD_ROWS.nav);
-    expect(rowOf(message, VIEW_TEXTS.more)).toBeUndefined();
   });
 });

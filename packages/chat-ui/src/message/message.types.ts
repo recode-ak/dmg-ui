@@ -56,6 +56,9 @@ export type MessageOption = {
   readonly row?: string;
 };
 
+/** Ряд вариантов: соседние варианты, которые мессенджер рисует одной строкой. */
+export type MessageRow = readonly MessageOption[];
+
 export type TextMessage = {
   readonly kind: 'text';
   readonly text: FormattedText;

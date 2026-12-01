@@ -73,8 +73,14 @@ export class WizardReplies {
   constructor(
     private readonly replies: RefIssuer,
     private readonly capabilities: MessengerCapabilities,
+    /** Кнопок навигации в ряду; по умолчанию `NAV_ROW`, тест подменяет. */
     private readonly navRow: number = NAV_ROW,
   ) {
+    if (!Number.isInteger(navRow) || navRow < 1) {
+      throw new Error(
+        'WizardReplies: кнопок навигации в ряду — целое больше нуля',
+      );
+    }
     this.layout = new OptionLayout(capabilities.options.max);
     this.length = new TextLength(capabilities.text.unit);
   }

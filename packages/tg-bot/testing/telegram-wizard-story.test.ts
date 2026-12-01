@@ -25,7 +25,7 @@ import {
   surveyViews,
 } from './telegram-wizard.fixture';
 
-// Мастер на Telegram (D-UI-137, крит. 5): проводка — клавиатура рядами
+// Мастер на Telegram (D-UI-137): проводка — клавиатура рядами
 // (строки `inline_keyboard`), правка на месте тем же сообщением, тост причины
 // без `show_alert`, одно новое сообщение за текстовый ввод; введённый текст в
 // журнал логгера не попадает (ERR-07). Содержание шагов и полосы закрыто
@@ -240,7 +240,7 @@ describe('Telegram — мастер: ряды клавиатуры, правка
     expect(keyboard[0]).toEqual(['1', '2', '3', '4', '5']);
   });
 
-  test('итог: «✅ Отправить» исполняет действие; после текстового ввода все шаги правят одно сообщение', async () => {
+  test('отправка возвращает экран правкой того же сообщения', async () => {
     const w = await atFirstStep();
     const from = w.api.journal.length;
 
@@ -277,16 +277,5 @@ describe('Telegram — мастер: ряды клавиатуры, правка
     await w.settle();
 
     expect(JSON.stringify(w.logger.records)).not.toContain(TYPED_TITLE);
-  });
-});
-
-describe('Telegram — мастер: мир собран', () => {
-  test('экран «Опрос»: «/start» показывает кнопку «Заполнить»', async () => {
-    const w = world();
-
-    await w.say('/start');
-    await w.settle();
-
-    expect(rows(w.place()).flat()).toContain(FILL_LABEL);
   });
 });

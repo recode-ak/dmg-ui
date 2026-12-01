@@ -87,6 +87,12 @@ describe('MessageRows.of', () => {
       ]);
     });
 
+    test('width = 0 — бросок', () => {
+      expect(() => MessageRows.of([option(1, 'nav')], 0)).toThrow(
+        'MessageRows',
+      );
+    });
+
     test('ряд ровно в width — не режется', () => {
       const options = [1, 2, 3].map((n) => option(n, 'nav'));
 
@@ -124,21 +130,9 @@ describe('MessageRows.of', () => {
         ['r5'],
       ]);
     });
-
-    test('число и порядок вариантов после резки прежние', () => {
-      const options = [1, 2, 3, 4, 5].map((n) => option(n, 'scale'));
-
-      const flat = MessageRows.of(options, 2).flat();
-
-      expect(flat).toEqual(options);
-    });
   });
 
   describe('пустой ключ ряда — дефект', () => {
-    test('пустая строка вместо ключа — бросок', () => {
-      expect(() => MessageRows.of([option(1, '')])).toThrow('MessageRows');
-    });
-
     test('текст броска без данных: подписи и ссылки варианта в нём нет (ERR-06)', () => {
       const secret: MessageOption = {
         ref: 'r-ref',

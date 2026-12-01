@@ -66,6 +66,7 @@ export type {
   Message,
   MessageKind,
   MessageOption,
+  MessageRow,
   Moment,
   MomentShow,
   TextFragment,

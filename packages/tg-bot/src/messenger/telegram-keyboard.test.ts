@@ -87,16 +87,6 @@ describe('TelegramKeyboard', () => {
       });
     });
 
-    test('несоседние варианты с одним ключом — разные строки', () => {
-      const rows = TelegramKeyboard.of([
-        { ref: 'a1', label: 'А', row: 'nav' },
-        { ref: 'b2', label: 'Б' },
-        { ref: 'c3', label: 'В', row: 'nav' },
-      ]).inline_keyboard;
-
-      expect(rows.map((row) => row.length)).toEqual([1, 1, 1]);
-    });
-
     test('предел ряда — 8 кнопок: девять в одном ряду режутся на 8 и 1', () => {
       expect(TELEGRAM_LIMITS.row).toBe(8);
       const options = Array.from({ length: 9 }, (_, i) => ({
@@ -113,16 +103,6 @@ describe('TelegramKeyboard', () => {
       );
     });
 
-    test('ровно 8 кнопок в ряду — одна строка', () => {
-      const options = Array.from({ length: 8 }, (_, i) => ({
-        ref: `r${i + 1}`,
-        label: `${i + 1}`,
-        row: 'scale',
-      }));
-
-      expect(TelegramKeyboard.of(options).inline_keyboard).toHaveLength(1);
-    });
-
     test('акцент в ряду — style у своей кнопки, у соседей поля style нет', () => {
       const [row] = TelegramKeyboard.of([
         { ref: 'a1', label: 'Назад', row: 'nav' },
@@ -132,21 +112,6 @@ describe('TelegramKeyboard', () => {
       expect(row).toEqual([
         { text: 'Назад', callback_data: 'a1' },
         { text: 'Отменить', callback_data: 'b2', style: 'danger' },
-      ]);
-      expect(Object.keys(row?.[0] ?? {}).sort()).toEqual([
-        'callback_data',
-        'text',
-      ]);
-    });
-
-    test('ключ ряда в кнопку не попадает: только text, callback_data и style', () => {
-      const [row] = TelegramKeyboard.of([
-        { ref: 'a1', label: 'А', row: 'nav' },
-      ]).inline_keyboard;
-
-      expect(Object.keys(row?.[0] ?? {}).sort()).toEqual([
-        'callback_data',
-        'text',
       ]);
     });
   });

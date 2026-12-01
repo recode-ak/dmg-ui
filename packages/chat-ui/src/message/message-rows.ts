@@ -1,7 +1,4 @@
-import type { MessageOption } from './message.types';
-
-/** Ряд вариантов; ряд шире предела режется на несколько. */
-type Group = readonly MessageOption[];
+import type { MessageOption, MessageRow } from './message.types';
 
 /**
  * Ряды вариантов сообщения (D-UI-137) — одна точка раскладки: соседние
@@ -19,21 +16,21 @@ export class MessageRows {
   static of(
     options: readonly MessageOption[],
     width?: number,
-  ): readonly Group[] {
+  ): readonly MessageRow[] {
     if (width !== undefined && (!Number.isInteger(width) || width < 1)) {
       throw new Error('MessageRows: предел ряда — целое больше нуля');
     }
     return new MessageRows(options).rows(width);
   }
 
-  private rows(width: number | undefined): readonly Group[] {
+  private rows(width: number | undefined): readonly MessageRow[] {
     const groups = this.grouped();
     if (width === undefined) return groups;
     return groups.flatMap((group) => MessageRows.cut(group, width));
   }
 
   /** Соседние варианты с одним ключом — вместе; без ключа — по одному. */
-  private grouped(): readonly Group[] {
+  private grouped(): readonly MessageRow[] {
     const groups: MessageOption[][] = [];
     let open: MessageOption[] | undefined;
     let key: string | undefined;
@@ -56,9 +53,9 @@ export class MessageRows {
     return groups;
   }
 
-  private static cut(group: Group, width: number): readonly Group[] {
+  private static cut(group: MessageRow, width: number): readonly MessageRow[] {
     if (group.length <= width) return [group];
-    const chunks: Group[] = [];
+    const chunks: MessageRow[] = [];
     for (let start = 0; start < group.length; start += width) {
       chunks.push(group.slice(start, start + width));
     }

@@ -166,7 +166,7 @@ describe('TelegramMessenger — показ и уведомление', () => {
 });
 
 describe('TelegramMessenger — клавиатура', () => {
-  test('варианты — по кнопке в строке: text — подпись, callback_data — ссылка', async () => {
+  test('без ключа ряда — по кнопке в строке: text — подпись, callback_data — ссылка', async () => {
     const { api, messenger } = setup();
 
     await messenger.show(PEER, message(TASK, OPTIONS));
