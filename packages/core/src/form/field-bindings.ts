@@ -15,7 +15,7 @@ type Handlers = Pick<FieldBinding, 'onInput' | 'onToggle' | 'onBlur'>;
  * Привязки полей к вводу: сборка данных для виджета по имени поля и
  * постоянные обработчики. Привязка одна и та же, пока номер изменения формы
  * тот же; обработчики — на имя поля и одни на всю жизнь формы.
- * @see docs/decisions.md D-UI-135
+ * @see docs/decisions.md D-UI-138
  */
 export class FieldBindings {
   private readonly handlers = new Map<string, Handlers>();

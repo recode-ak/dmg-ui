@@ -5,7 +5,7 @@ import type { FormField } from './input-form.types';
  * Снимок формы для подписки канала: данные JSON без функций и значений
  * секрета, одна ссылка до следующего изменения формы. `ready`/`reason` —
  * единая точка отправки, `shown` — раскрытые замечания.
- * @see docs/decisions.md D-UI-135
+ * @see docs/decisions.md D-UI-138
  */
 export type FormSnapshot = {
   /** Номер изменения: растёт с каждой заменой состояния формы, не обязательно на единицу. */

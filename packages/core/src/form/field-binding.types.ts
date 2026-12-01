@@ -15,7 +15,7 @@ export type BoundChoice = {
 /**
  * Привязка поля к вводу: данные для виджета и обработчики человека. Привязка
  * живёт до следующего изменения формы, обработчики — всю жизнь формы.
- * @see docs/decisions.md D-UI-135
+ * @see docs/decisions.md D-UI-138
  */
 export type FieldBinding = {
   /** Поле формы — то же, что `InputForm.field(name)`. */

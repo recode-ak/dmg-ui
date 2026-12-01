@@ -21,6 +21,7 @@
 | Компоновка, вложенность экранов | [D-UI-78](../decisions.md), [D-UI-80](../decisions.md) (вложенность ядру не нужна) | [7](./web-channel-client.md#7-области-и-окно) |
 | Состояния экземпляра для представления | [D-UI-70](../decisions.md), «нет связи» — [D-UI-74](../decisions.md), ожидаемый итог — [D-UI-84](../decisions.md) | [3](./web-channel-contract.md#3-контракт-представления), [10](./web-channel-client.md#10-показ-до-ответа) |
 | Жест и оптимистичное обновление | [D-UI-79](../decisions.md), [D-UI-84](../decisions.md) | [9](./web-channel-client.md#9-форма-и-жест), [10](./web-channel-client.md#10-показ-до-ответа) |
+| Форма на ядре: подписка и снимок, привязка поля, реестр виджетов, шаги, провод | [D-UI-138](../decisions.md) | [9](./web-channel-client.md#9-форма-и-жест), [3](./web-channel-contract.md#3-контракт-представления) |
 | Подписка представления на экземпляр | [D-UI-70](../decisions.md), DOM без фреймворка — [D-UI-85](../decisions.md); работа реактивности фреймворка не проверена — [D-UI-89](../decisions.md) | [3](./web-channel-contract.md#3-контракт-представления), [14](./web-channel-contract.md#14-решения-без-реализации) |
 | Серверный рендер | [D-UI-86](../decisions.md) (цель на горизонте, сейчас не реализуется) | [14](./web-channel-contract.md#14-решения-без-реализации) |
 | Markdown контента | [D-UI-87](../decisions.md) | [14](./web-channel-contract.md#14-решения-без-реализации) |

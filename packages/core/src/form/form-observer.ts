@@ -5,7 +5,7 @@ import type { FormSnapshot, FormSnapshotParts } from './form-snapshot.types';
  * лениво — по `snapshot()` или при изменении, когда есть слушатели: форма без
  * слушателей за вывод не платит. Здесь же раскрытые имена полей — замечания
  * раскрытого поля идут к показу.
- * @see docs/decisions.md D-UI-135
+ * @see docs/decisions.md D-UI-138
  */
 export class FormObserver {
   private readonly parts: () => FormSnapshotParts;
