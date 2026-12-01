@@ -3,7 +3,6 @@ import { F } from 'dmg-core';
 import * as v from 'valibot';
 import {
   counter,
-  fieldOf,
   fieldsOf,
   formOf,
   kindsOf,
@@ -51,14 +50,14 @@ describe('InputForm — создание: поля и готовность', () 
       'qty',
       'note',
     ]);
-    expect(fieldOf(form, 'title')).toMatchObject({
+    expect(form.field('title')).toMatchObject({
       value: 'Новая',
       source: 'initial',
       changed: false,
       assigned: false,
       issues: [],
     });
-    expect(fieldOf(form, 'qty')).toMatchObject({
+    expect(form.field('qty')).toMatchObject({
       value: undefined,
       source: 'empty',
     });
@@ -147,7 +146,7 @@ describe('InputForm.enter — ввод строкой', () => {
 
     form.enter('qty', '3');
 
-    expect(fieldOf(form, 'qty')).toMatchObject({
+    expect(form.field('qty')).toMatchObject({
       value: 3,
       source: 'entered',
       issues: [],
@@ -159,7 +158,7 @@ describe('InputForm.enter — ввод строкой', () => {
 
     form.enter('qty', 4);
 
-    expect(fieldOf(form, 'qty').value).toBe(4);
+    expect(form.field('qty').value).toBe(4);
   });
 
   test.each([
@@ -173,7 +172,7 @@ describe('InputForm.enter — ввод строкой', () => {
 
       form.enter('qty', text);
 
-      expect(fieldOf(form, 'qty')).toMatchObject({ value, issues: [issue] });
+      expect(form.field('qty')).toMatchObject({ value, issues: [issue] });
       expect(form.readiness().ready).toBe(false);
       expect(form.readiness().reasons).toEqual([
         { kind: 'issue', field: 'qty', text: issue },
@@ -188,7 +187,7 @@ describe('InputForm.enter — ввод строкой', () => {
 
     form.enter('qty', '2');
 
-    expect(fieldOf(form, 'qty')).toMatchObject({ value: 2, issues: [] });
+    expect(form.field('qty')).toMatchObject({ value: 2, issues: [] });
     expect(form.readiness().ready).toBe(true);
   });
 });
@@ -215,8 +214,8 @@ describe('InputForm.enter — даты', () => {
     form.enter('due', '31.12.2026');
     form.enter('at', '31.12.2026 09:05');
 
-    expect(fieldOf(form, 'due').value).toBe('2026-12-31');
-    expect(fieldOf(form, 'at').value).toBe('2026-12-31T09:05');
+    expect(form.field('due').value).toBe('2026-12-31');
+    expect(form.field('at').value).toBe('2026-12-31T09:05');
     expect(form.readiness().ready).toBe(true);
   });
 
@@ -225,7 +224,7 @@ describe('InputForm.enter — даты', () => {
 
     form.enter('due', '31.02.2026');
 
-    expect(fieldOf(form, 'due')).toMatchObject({
+    expect(form.field('due')).toMatchObject({
       value: '31.02.2026',
       issues: ['Дата в виде ГГГГ-ММ-ДД'],
     });
@@ -261,20 +260,20 @@ describe('InputForm.enter — варианты', () => {
     const form = formOf(pick, { choices });
 
     form.enter('level', 'low');
-    expect(fieldOf(form, 'level').value).toBe('low');
+    expect(form.field('level').value).toBe('low');
 
     form.enter('level', 'Высокий');
-    expect(fieldOf(form, 'level').value).toBe('high');
+    expect(form.field('level').value).toBe('high');
   });
 
   test('значение варианта побеждает подпись другого варианта', () => {
     const form = formOf(pick, { choices });
 
     form.enter('pair', 'b');
-    expect(fieldOf(form, 'pair').value).toBe('b');
+    expect(form.field('pair').value).toBe('b');
 
     form.enter('pair', 'c');
-    expect(fieldOf(form, 'pair').value).toBe('b');
+    expect(form.field('pair').value).toBe('b');
   });
 
   test('текст не из вариантов — остаётся строкой, замечание схемы', () => {
@@ -282,7 +281,7 @@ describe('InputForm.enter — варианты', () => {
 
     form.enter('level', 'Средний');
 
-    expect(fieldOf(form, 'level')).toMatchObject({
+    expect(form.field('level')).toMatchObject({
       value: 'Средний',
       issues: ['Выбери уровень'],
     });
@@ -292,13 +291,13 @@ describe('InputForm.enter — варианты', () => {
     const form = formOf(pick);
 
     form.enter('done', 'Да');
-    expect(fieldOf(form, 'done').value).toBe(true);
+    expect(form.field('done').value).toBe(true);
 
     form.enter('done', 'Нет');
-    expect(fieldOf(form, 'done').value).toBe(false);
+    expect(form.field('done').value).toBe(false);
 
     form.enter('done', true);
-    expect(fieldOf(form, 'done').value).toBe(true);
+    expect(form.field('done').value).toBe(true);
   });
 });
 
@@ -308,7 +307,7 @@ describe('InputForm — clear, restore, reset', () => {
 
     form.clear('title');
 
-    expect(fieldOf(form, 'title')).toMatchObject({
+    expect(form.field('title')).toMatchObject({
       value: undefined,
       source: 'empty',
     });
@@ -323,7 +322,7 @@ describe('InputForm — clear, restore, reset', () => {
 
     form.restore('title');
 
-    expect(fieldOf(form, 'title')).toMatchObject({
+    expect(form.field('title')).toMatchObject({
       value: 'Новая',
       source: 'initial',
     });
@@ -335,7 +334,7 @@ describe('InputForm — clear, restore, reset', () => {
 
     form.restore('note');
 
-    expect(fieldOf(form, 'note')).toMatchObject({
+    expect(form.field('note')).toMatchObject({
       value: 'Срочно',
       source: 'entered',
     });
@@ -350,16 +349,16 @@ describe('InputForm — clear, restore, reset', () => {
 
     form.reset();
 
-    expect(fieldOf(form, 'title')).toMatchObject({
+    expect(form.field('title')).toMatchObject({
       value: 'Новая',
       source: 'initial',
     });
-    expect(fieldOf(form, 'qty')).toMatchObject({
+    expect(form.field('qty')).toMatchObject({
       value: undefined,
       source: 'empty',
       issues: [],
     });
-    expect(fieldOf(form, 'note').source).toBe('empty');
+    expect(form.field('note').source).toBe('empty');
     expect(form.readiness().ready).toBe(true);
   });
 });
@@ -384,7 +383,7 @@ describe('InputForm — правка', () => {
 
     form.enter('title', 'Масло');
     expect(form.readiness().ready).toBe(true);
-    expect(fieldOf(form, 'title')).toMatchObject({ changed: true });
+    expect(form.field('title')).toMatchObject({ changed: true });
 
     form.enter('title', 'Хлеб');
     expect(form.readiness().reasons).toEqual([{ kind: 'unchanged' }]);
@@ -395,7 +394,7 @@ describe('InputForm — правка', () => {
 
     form.enter('qty', '2');
 
-    expect(fieldOf(form, 'qty').changed).toBe(false);
+    expect(form.field('qty').changed).toBe(false);
     expect(kindsOf(form)).toEqual(['unchanged']);
   });
 
@@ -581,10 +580,7 @@ describe('InputForm.reject — отказ сервера', () => {
       ],
     });
 
-    expect(fieldOf(form, 'title').issues).toEqual([
-      'Слишком длинное',
-      'Уже есть',
-    ]);
+    expect(form.field('title').issues).toEqual(['Слишком длинное', 'Уже есть']);
     expect(form.readiness().ready).toBe(false);
     expect(reasonOf(form)).toBe('Исправь: Название');
   });
@@ -627,7 +623,7 @@ describe('InputForm.reject — отказ сервера', () => {
 
     form.enter('title', 'Масло');
 
-    expect(fieldOf(form, 'title').issues).toEqual([]);
+    expect(form.field('title').issues).toEqual([]);
     expect(form.toJSON().issues).toEqual([]);
     expect(form.readiness().ready).toBe(true);
   });
@@ -646,7 +642,7 @@ describe('InputForm.reject — отказ сервера', () => {
 
     form.reject(refusal({ field: 'title' }));
 
-    expect(fieldOf(form, 'title').issues).toEqual([
+    expect(form.field('title').issues).toEqual([
       'Слишком много открытых задач',
     ]);
   });
@@ -682,12 +678,12 @@ describe('InputForm.rebase — после конфликта версии', () =
 
     form.rebase({ fields: fresh, editing: { version: 4 } });
 
-    expect(fieldOf(form, 'qty')).toMatchObject({
+    expect(form.field('qty')).toMatchObject({
       value: 5,
       source: 'initial',
       changed: false,
     });
-    expect(fieldOf(form, 'title')).toMatchObject({
+    expect(form.field('title')).toMatchObject({
       value: 'Масло',
       source: 'entered',
       changed: true,
@@ -706,8 +702,8 @@ describe('InputForm.rebase — после конфликта версии', () =
 
     form.rebase({ fields: fresh, editing: { version: 4 } });
 
-    expect(fieldOf(form, 'qty').value).toBe(5);
-    expect(fieldOf(form, 'title').value).toBe('Масло');
+    expect(form.field('qty').value).toBe(5);
+    expect(form.field('title').value).toBe('Масло');
   });
 });
 
@@ -759,7 +755,7 @@ describe('InputForm — секрет', () => {
     expect(JSON.stringify(form.toJSON())).not.toContain(SECRET);
     expect(JSON.stringify(form.fields())).not.toContain(SECRET);
     expect(JSON.stringify(form.summary(PLACE))).not.toContain(SECRET);
-    expect(fieldOf(form, 'password').value).toBeUndefined();
+    expect(form.field('password').value).toBeUndefined();
   });
 
   test('итог: введён — «задано», не введён и не assigned — «не задано»', () => {
@@ -1056,7 +1052,7 @@ describe('InputForm — введённый секрет и перезапуск:
   test('значение в итоге после перезапуска — не «задано» как ввод: поле не changed, источник пуст', () => {
     const form = restart(edited());
 
-    expect(fieldOf(form, 'password')).toMatchObject({
+    expect(form.field('password')).toMatchObject({
       source: 'empty',
       changed: false,
       value: undefined,
@@ -1157,7 +1153,7 @@ describe('InputForm — секрет: замечание без значения
   test('enter: текст замечания общий, значения нет нигде', () => {
     const f = form();
 
-    expect(fieldOf(f, 'token').issues).toEqual([TEXT]);
+    expect(f.field('token').issues).toEqual([TEXT]);
     expect(f.readiness().reasons).toEqual([
       { kind: 'issue', field: 'token', text: TEXT },
     ]);
@@ -1181,7 +1177,7 @@ describe('InputForm — секрет: замечание без значения
     const f = formOf(input, { initial: { login: 'ivan' } });
     f.reject(checked.ok ? { issues: [] } : checked.error);
 
-    expect(fieldOf(f, 'token').issues).toEqual([TEXT]);
+    expect(f.field('token').issues).toEqual([TEXT]);
     expect(JSON.stringify(f.toJSON())).not.toContain(BAD);
   });
 });
@@ -1208,7 +1204,7 @@ describe('InputForm — секрет: пустой ввод и начально�
 
     form.enter('password', '');
 
-    expect(fieldOf(form, 'password')).toMatchObject({
+    expect(form.field('password')).toMatchObject({
       value: undefined,
       source: 'empty',
       changed: false,
@@ -1225,7 +1221,7 @@ describe('InputForm — секрет: пустой ввод и начально�
 
     form.restore('password');
 
-    expect(fieldOf(form, 'password')).toMatchObject({
+    expect(form.field('password')).toMatchObject({
       value: undefined,
       source: 'empty',
       changed: false,
@@ -1240,8 +1236,8 @@ describe('InputForm — секрет: пустой ввод и начально�
       initial: { login: 'ivan', password: SECRET },
     });
 
-    expect(fieldOf(form, 'password').value).toBeUndefined();
-    expect(fieldOf(form, 'password')).not.toHaveProperty('initial');
+    expect(form.field('password').value).toBeUndefined();
+    expect(form.field('password')).not.toHaveProperty('initial');
     expect(JSON.stringify(form.fields())).not.toContain(SECRET);
   });
 
@@ -1250,7 +1246,7 @@ describe('InputForm — секрет: пустой ввод и начально�
     form.enter('login', 'ivan');
     form.enter('password', SECRET);
 
-    expect(fieldOf(form, 'password').changed).toBe(false);
+    expect(form.field('password').changed).toBe(false);
   });
 });
 
@@ -1324,7 +1320,7 @@ describe('InputForm — зона даты', () => {
 
     form.enter('at', at);
 
-    expect(fieldOf(form, 'at')).toMatchObject({
+    expect(form.field('at')).toMatchObject({
       value: at,
       issues: ['Момент в виде ISO'],
     });
@@ -1339,7 +1335,7 @@ describe('InputForm — зона даты', () => {
 
     form.enter('at', at);
 
-    expect(fieldOf(form, 'at')).toMatchObject({
+    expect(form.field('at')).toMatchObject({
       value: '2026-12-31T04:05:00.000Z',
       issues: [],
     });
@@ -1382,12 +1378,12 @@ describe('InputForm — F.sensitive в форме: обычное поле', () 
   test('правка: начальное значение подставлено в поле, toJSON и итог', () => {
     const form = edited();
 
-    expect(fieldOf(form, 'contact')).toMatchObject({
+    expect(form.field('contact')).toMatchObject({
       value: CONTACT,
       source: 'initial',
     });
     expect(form.toJSON().values).toMatchObject({ contact: CONTACT });
-    expect(fieldOf(form, 'contact').value).toBe(CONTACT);
+    expect(form.field('contact').value).toBe(CONTACT);
     expect(JSON.stringify(form.summary(PLACE))).toContain(CONTACT);
   });
 
@@ -1426,8 +1422,8 @@ describe('InputForm — межполевая проверка схемы вхо�
     const form = formOf(input);
     form.enter('a', 'x');
 
-    expect(fieldOf(form, 'a').issues).toEqual([]);
-    expect(fieldOf(form, 'b').issues).toEqual([]);
+    expect(form.field('a').issues).toEqual([]);
+    expect(form.field('b').issues).toEqual([]);
     expect(form.readiness().ready).toBe(true);
   });
 
@@ -1441,8 +1437,8 @@ describe('InputForm — межполевая проверка схемы вхо�
   test('заполнены оба и нарушают — замечание у b сразу после ввода, текст схемы', () => {
     const form = both();
 
-    expect(fieldOf(form, 'b').issues).toEqual([TEXT]);
-    expect(fieldOf(form, 'a').issues).toEqual([]);
+    expect(form.field('b').issues).toEqual([TEXT]);
+    expect(form.field('a').issues).toEqual([]);
   });
 
   const secretInput = new ActionInput(
@@ -1467,7 +1463,7 @@ describe('InputForm — межполевая проверка схемы вхо�
     form.enter('a', 'секрет-а');
     form.enter('b', 'секрет-б');
 
-    expect(fieldOf(form, 'b').issues).toEqual([SECRET_ISSUE_TEXT]);
+    expect(form.field('b').issues).toEqual([SECRET_ISSUE_TEXT]);
     expect(form.readiness().reasons).toEqual([
       { kind: 'issue', field: 'b', text: SECRET_ISSUE_TEXT },
     ]);
@@ -1502,7 +1498,7 @@ describe('InputForm — межполевая проверка схемы вхо�
 
     form.clear('a');
 
-    expect(fieldOf(form, 'b').issues).toEqual([]);
+    expect(form.field('b').issues).toEqual([]);
     expect(form.readiness().ready).toBe(true);
     expect(form.submit().ok).toBe(true);
   });
@@ -1512,7 +1508,7 @@ describe('InputForm — межполевая проверка схемы вхо�
 
     form.clear('b');
 
-    expect(fieldOf(form, 'b').issues).toEqual([]);
+    expect(form.field('b').issues).toEqual([]);
     expect(form.readiness().ready).toBe(true);
   });
 
@@ -1521,9 +1517,9 @@ describe('InputForm — межполевая проверка схемы вхо�
 
     form.reject({ issues: [{ field: 'b', text: TEXT }] });
 
-    expect(fieldOf(form, 'b').issues).toEqual([TEXT]);
+    expect(form.field('b').issues).toEqual([TEXT]);
     form.clear('a');
-    expect(fieldOf(form, 'b').issues).toEqual([]);
+    expect(form.field('b').issues).toEqual([]);
     expect(form.readiness().ready).toBe(true);
   });
 
@@ -1535,7 +1531,7 @@ describe('InputForm — межполевая проверка схемы вхо�
     const res = InputForm.fromJson(json, input);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(fieldOf(res.value, 'b').issues).toEqual([TEXT]);
+    expect(res.value.field('b').issues).toEqual([TEXT]);
     expect(res.value.readiness().ready).toBe(false);
   });
 });

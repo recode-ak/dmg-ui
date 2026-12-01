@@ -1,12 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { F } from 'dmg-core';
 import * as v from 'valibot';
-import {
-  counter,
-  fieldOf,
-  fieldsOf,
-  formOf,
-} from '../../testing/ui-form-bench.fixture';
+import { counter, fieldsOf, formOf } from '../../testing/ui-form-bench.fixture';
 import type { BoundChoice, FieldBinding } from '../index';
 import { FieldDate } from '../schema/field-date';
 import { fieldWhen } from '../schema/field-when';
@@ -192,7 +187,7 @@ describe('InputForm.bind — привязка и стабильность', () =
 
     old.onInput('Масло');
 
-    expect(fieldOf(form, 'title').value).toBe('Масло');
+    expect(form.field('title').value).toBe('Масло');
   });
 });
 
@@ -261,7 +256,7 @@ describe('InputForm.bind — text', () => {
 
     form.bind('at').onInput('01.02.2027 10:15');
 
-    expect(fieldOf(form, 'at').value).toBe('2027-02-01T10:15');
+    expect(form.field('at').value).toBe('2027-02-01T10:15');
     expect(form.bind('at').text).toBe('01.02.2027 10:15');
   });
 
@@ -342,7 +337,7 @@ describe('InputForm.bind — choices', () => {
 
     binding.onToggle('thu');
 
-    expect(fieldOf(form, 'days').value).toEqual(['mon', 'tue', 'wed']);
+    expect(form.field('days').value).toEqual(['mon', 'tue', 'wed']);
     expect(form.snapshot()).toBe(snapshot);
     expect(calls).toBe(1);
   });
@@ -351,10 +346,10 @@ describe('InputForm.bind — choices', () => {
     const form = weekOf(['mon', 'tue']);
 
     form.bind('days').onToggle('wed');
-    expect(fieldOf(form, 'days').value).toEqual(['mon', 'tue', 'wed']);
+    expect(form.field('days').value).toEqual(['mon', 'tue', 'wed']);
 
     form.bind('days').onToggle('mon');
-    expect(fieldOf(form, 'days').value).toEqual(['tue', 'wed']);
+    expect(form.field('days').value).toEqual(['tue', 'wed']);
     expect(
       choicesOf(form.bind('days')).find((choice) => choice.value === 'thu'),
     ).not.toHaveProperty('blocked');
@@ -365,7 +360,7 @@ describe('InputForm.bind — choices', () => {
 
     form.bind('days').onToggle('thu');
 
-    expect(fieldOf(form, 'days').value).toEqual(['mon', 'tue', 'wed']);
+    expect(form.field('days').value).toEqual(['mon', 'tue', 'wed']);
   });
 });
 
@@ -374,7 +369,7 @@ describe('InputForm.bind — issues к показу, reason, обработчи�
     const form = pickOf({ title: 'Хлеб' });
     form.bind('qty').onInput(0);
 
-    expect(fieldOf(form, 'qty').issues).toEqual(['Не меньше одного']);
+    expect(form.field('qty').issues).toEqual(['Не меньше одного']);
     expect(form.bind('qty').issues).toEqual([]);
 
     form.bind('qty').onBlur();
@@ -459,9 +454,9 @@ describe('InputForm.bind — issues к показу, reason, обработчи�
     form.bind('level').onInput('Высокий');
     form.bind('done').onInput(true);
 
-    expect(fieldOf(form, 'qty').value).toBe(5);
-    expect(fieldOf(form, 'level').value).toBe('high');
-    expect(fieldOf(form, 'done').value).toBe(true);
+    expect(form.field('qty').value).toBe(5);
+    expect(form.field('level').value).toBe('high');
+    expect(form.field('done').value).toBe(true);
   });
 
   test('onBlur — leave: имя попадает в shown', () => {

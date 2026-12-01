@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
 import {
-  fieldOf,
   formOf,
   kindsOf,
   reasonOf,
@@ -61,16 +60,16 @@ describe('InputForm.toggle — добавить или снять вариант
     const form = weekOf();
 
     form.toggle('days', 'mon');
-    expect(fieldOf(form, 'days').value).toEqual(['mon']);
+    expect(form.field('days').value).toEqual(['mon']);
 
     form.toggle('days', 'Вт');
-    expect(fieldOf(form, 'days').value).toEqual(['mon', 'tue']);
+    expect(form.field('days').value).toEqual(['mon', 'tue']);
 
     form.toggle('days', 'mon');
-    expect(fieldOf(form, 'days').value).toEqual(['tue']);
+    expect(form.field('days').value).toEqual(['tue']);
 
     form.toggle('days', 'Вт');
-    expect(fieldOf(form, 'days').value).toBeUndefined();
+    expect(form.field('days').value).toBeUndefined();
   });
 
   test('значение варианта побеждает подпись другого варианта — как у enter', () => {
@@ -85,7 +84,7 @@ describe('InputForm.toggle — добавить или снять вариант
 
     form.toggle('tags', 'b');
 
-    expect(fieldOf(form, 'tags').value).toEqual(['b']);
+    expect(form.field('tags').value).toEqual(['b']);
   });
 
   test('порядок набора — порядок вариантов, а не порядок нажатий', () => {
@@ -95,8 +94,8 @@ describe('InputForm.toggle — добавить или снять вариант
     form.toggle('days', 'mon');
     form.toggle('days', 'wed');
 
-    expect(fieldOf(form, 'days').value).toEqual(['mon', 'wed', 'thu']);
-    expect(fieldOf(form, 'days').source).toBe('entered');
+    expect(form.field('days').value).toEqual(['mon', 'wed', 'thu']);
+    expect(form.field('days').source).toBe('entered');
   });
 
   test('в пределах схемы замечаний нет', () => {
@@ -105,7 +104,7 @@ describe('InputForm.toggle — добавить или снять вариант
     form.toggle('days', 'mon');
     form.toggle('days', 'tue');
 
-    expect(fieldOf(form, 'days').issues).toEqual([]);
+    expect(form.field('days').issues).toEqual([]);
     expect(form.readiness().ready).toBe(true);
   });
 
@@ -115,7 +114,7 @@ describe('InputForm.toggle — добавить или снять вариант
 
     form.toggle('days', 'thu');
 
-    expect(fieldOf(form, 'days')).toMatchObject({
+    expect(form.field('days')).toMatchObject({
       value: ['mon', 'tue', 'wed', 'thu'],
       issues: [MAX_TEXT],
     });
@@ -131,7 +130,7 @@ describe('InputForm.toggle — добавить или снять вариант
 
     form.toggle('days', 'tue');
 
-    expect(fieldOf(form, 'days')).toMatchObject({
+    expect(form.field('days')).toMatchObject({
       value: ['mon'],
       issues: [MIN_TEXT],
     });
@@ -141,11 +140,11 @@ describe('InputForm.toggle — добавить или снять вариант
   test('следующее нажатие пересчитывает замечание: исправили — замечания нет', () => {
     const form = weekOf();
     form.toggle('days', 'mon');
-    expect(fieldOf(form, 'days').issues).toEqual([MIN_TEXT]);
+    expect(form.field('days').issues).toEqual([MIN_TEXT]);
 
     form.toggle('days', 'tue');
 
-    expect(fieldOf(form, 'days').issues).toEqual([]);
+    expect(form.field('days').issues).toEqual([]);
   });
 
   test('снят последний вариант — значения нет, но «введено» помнится', () => {
@@ -154,7 +153,7 @@ describe('InputForm.toggle — добавить или снять вариант
 
     form.toggle('days', 'mon');
 
-    expect(fieldOf(form, 'days').value).toBeUndefined();
+    expect(form.field('days').value).toBeUndefined();
     expect(form.toJSON().values).not.toHaveProperty('days');
     expect(form.toJSON().entered).toContain('days');
     expect(form.readiness().reasons).toEqual([
@@ -167,7 +166,7 @@ describe('InputForm.toggle — добавить или снять вариант
 
     form.toggle('days', 'Пятница');
 
-    expect(fieldOf(form, 'days').issues).toEqual([UNKNOWN_TEXT]);
+    expect(form.field('days').issues).toEqual([UNKNOWN_TEXT]);
     expect(form.readiness().ready).toBe(false);
   });
 
@@ -192,8 +191,8 @@ describe('InputForm.toggleBlock — можно ли добавить вариа�
     const reason = form.toggleBlock('days', 'thu');
 
     expect(reason).toBe(FORM_TEXTS.many(3));
-    expect(fieldOf(form, 'days').value).toEqual(['mon', 'tue', 'wed']);
-    expect(fieldOf(form, 'days').issues).toEqual([]);
+    expect(form.field('days').value).toEqual(['mon', 'tue', 'wed']);
+    expect(form.field('days').issues).toEqual([]);
   });
 
   test('выбранный снимается всегда — и когда набор сверх предела', () => {
@@ -251,7 +250,7 @@ describe('InputForm.enter — набор целиком', () => {
 
     form.enter('days', ['mon', 'wed']);
 
-    expect(fieldOf(form, 'days')).toMatchObject({
+    expect(form.field('days')).toMatchObject({
       value: ['mon', 'wed'],
       source: 'entered',
       issues: [],
@@ -263,7 +262,7 @@ describe('InputForm.enter — набор целиком', () => {
 
     form.enter('days', 'mon');
 
-    expect(fieldOf(form, 'days').value).toEqual(['mon']);
+    expect(form.field('days').value).toEqual(['mon']);
   });
 
   test('пустая строка — пустой набор, а не вариант из пустой строки', () => {
@@ -272,7 +271,7 @@ describe('InputForm.enter — набор целиком', () => {
 
     form.enter('days', '');
 
-    expect(fieldOf(form, 'days').value).toBeUndefined();
+    expect(form.field('days').value).toBeUndefined();
     expect(form.toJSON().values).not.toHaveProperty('days');
   });
 
@@ -280,7 +279,7 @@ describe('InputForm.enter — набор целиком', () => {
     const form = weekOf();
 
     expect(() => form.enter('title', ['a', 'b'])).toThrow(CodeDefect);
-    expect(fieldOf(form, 'title').value).toBe('Неделя');
+    expect(form.field('title').value).toBe('Неделя');
   });
 
   test('новый набор заменяет прежний, а не дополняет', () => {
@@ -289,7 +288,7 @@ describe('InputForm.enter — набор целиком', () => {
 
     form.enter('days', ['wed', 'thu']);
 
-    expect(fieldOf(form, 'days').value).toEqual(['wed', 'thu']);
+    expect(form.field('days').value).toEqual(['wed', 'thu']);
   });
 
   test('пустой набор — значения нет: ключа в values нет, entered сохранён', () => {
@@ -298,7 +297,7 @@ describe('InputForm.enter — набор целиком', () => {
 
     form.enter('days', []);
 
-    expect(fieldOf(form, 'days').value).toBeUndefined();
+    expect(form.field('days').value).toBeUndefined();
     expect(form.toJSON().values).not.toHaveProperty('days');
     expect(form.toJSON().entered).toContain('days');
   });
@@ -308,7 +307,7 @@ describe('InputForm.enter — набор целиком', () => {
 
     form.enter('days', ['mon']);
 
-    expect(fieldOf(form, 'days')).toMatchObject({
+    expect(form.field('days')).toMatchObject({
       value: ['mon'],
       issues: [MIN_TEXT],
     });
@@ -368,7 +367,7 @@ describe('InputForm — правка множественного выбора',
     });
 
   test('начальный набор: значение, source initial, changed false', () => {
-    expect(fieldOf(edit(), 'days')).toMatchObject({
+    expect(edit().field('days')).toMatchObject({
       value: ['mon', 'tue'],
       source: 'initial',
       changed: false,
@@ -380,7 +379,7 @@ describe('InputForm — правка множественного выбора',
 
     form.enter('days', ['tue', 'mon']);
 
-    expect(fieldOf(form, 'days').changed).toBe(false);
+    expect(form.field('days').changed).toBe(false);
     expect(kindsOf(form)).toEqual(['unchanged']);
   });
 
@@ -389,7 +388,7 @@ describe('InputForm — правка множественного выбора',
 
     form.toggle('days', 'wed');
 
-    expect(fieldOf(form, 'days').changed).toBe(true);
+    expect(form.field('days').changed).toBe(true);
     expect(form.readiness().ready).toBe(true);
     expect(rowOf(form, 'days')).toMatchObject({
       text: 'Дни: Пн, Вт, Ср',
@@ -403,7 +402,7 @@ describe('InputForm — правка множественного выбора',
 
     form.toggle('days', 'wed');
 
-    expect(fieldOf(form, 'days').changed).toBe(false);
+    expect(form.field('days').changed).toBe(false);
     expect(kindsOf(form)).toEqual(['unchanged']);
   });
 
@@ -413,7 +412,7 @@ describe('InputForm — правка множественного выбора',
 
     form.restore('days');
 
-    expect(fieldOf(form, 'days')).toMatchObject({
+    expect(form.field('days')).toMatchObject({
       value: ['mon', 'tue'],
       source: 'initial',
     });
@@ -503,7 +502,7 @@ describe('InputForm — множественный выбор через JSON', 
 
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(fieldOf(res.value, 'days')).toMatchObject({
+    expect(res.value.field('days')).toMatchObject({
       kind: 'choices',
       choices: DAYS,
       limits: { minLength: 2, maxLength: 3 },

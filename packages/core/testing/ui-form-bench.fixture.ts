@@ -1,5 +1,4 @@
 import { InputForm } from '../src/form/input-form';
-import type { FormField } from '../src/form/input-form.types';
 import type { InputSchema } from '../src/manifest/screen-def.types';
 import type { Place } from '../src/screen/action-context.types';
 import type { ActionInput } from '../src/screen/action-input';
@@ -66,13 +65,6 @@ export const formOf = <S extends InputSchema>(
     ...(setup.editing === undefined ? {} : { editing: setup.editing }),
     requestIds: counter(),
   });
-
-/** Поле формы по имени; нет поля — ошибка теста. */
-export const fieldOf = (form: InputForm, name: string): FormField => {
-  const found = form.fields().find((field) => field.name === name);
-  if (found === undefined) throw new Error(`в форме нет поля ${name}`);
-  return found;
-};
 
 /** Имена видимых полей в порядке формы. */
 export const visibleOf = (form: InputForm): string[] =>

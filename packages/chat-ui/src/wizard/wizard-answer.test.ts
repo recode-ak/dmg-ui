@@ -3,7 +3,6 @@ import { FORM_TEXTS } from 'dmg-ui';
 import {
   createForm,
   editForm,
-  fieldOf,
   jumpForm,
   levelForm,
   PLACE,
@@ -32,8 +31,8 @@ describe('WizardAnswer — одиночный выбор', () => {
     const result = new WizardAnswer(form).apply('priority', text);
 
     expect(result).toEqual(ENTERED);
-    expect(fieldOf(form, 'priority').value).toBe(value);
-    expect(fieldOf(form, 'priority').issues).toEqual([]);
+    expect(form.field('priority').value).toBe(value);
+    expect(form.field('priority').issues).toEqual([]);
   });
 
   test('подпись важнее номера: подпись «2» — третий вариант, а не второй', () => {
@@ -46,7 +45,7 @@ describe('WizardAnswer — одиночный выбор', () => {
     const result = new WizardAnswer(form).apply('pick', '2');
 
     expect(result).toEqual(ENTERED);
-    expect(fieldOf(form, 'pick').value).toBe('z');
+    expect(form.field('pick').value).toBe('z');
   });
 
   test.each(['0', '3', '-1', '1.5', 'Когда-нибудь', 'срочный!'])(
@@ -60,8 +59,8 @@ describe('WizardAnswer — одиночный выбор', () => {
       const result = new WizardAnswer(form).apply('pick', text);
 
       expect(result).toEqual(UNCLEAR);
-      expect(fieldOf(form, 'pick').value).toBeUndefined();
-      expect(fieldOf(form, 'pick').issues).toEqual([]);
+      expect(form.field('pick').value).toBeUndefined();
+      expect(form.field('pick').issues).toEqual([]);
     },
   );
 
@@ -76,7 +75,7 @@ describe('WizardAnswer — одиночный выбор', () => {
     const result = answer.apply('pick', '1');
 
     expect(result).toEqual(ENTERED);
-    expect(fieldOf(form, 'pick').value).toBe('x');
+    expect(form.field('pick').value).toBe('x');
   });
 
   test('новый выбор заменяет прежний', () => {
@@ -86,7 +85,7 @@ describe('WizardAnswer — одиночный выбор', () => {
     answer.apply('priority', 'Обычный');
     answer.apply('priority', 'Срочный');
 
-    expect(fieldOf(form, 'priority').value).toBe('urgent');
+    expect(form.field('priority').value).toBe('urgent');
   });
 });
 
@@ -104,7 +103,7 @@ describe('WizardAnswer — булево и числовой выбор', () => {
       const result = new WizardAnswer(form).apply('urgent', text);
 
       expect(result).toEqual(ENTERED);
-      expect(fieldOf(form, 'urgent').value).toBe(value);
+      expect(form.field('urgent').value).toBe(value);
     },
   );
 
@@ -114,7 +113,7 @@ describe('WizardAnswer — булево и числовой выбор', () => {
     const result = new WizardAnswer(form).apply('urgent', 'может быть');
 
     expect(result).toEqual(UNCLEAR);
-    expect(fieldOf(form, 'urgent').value).toBeUndefined();
+    expect(form.field('urgent').value).toBeUndefined();
   });
 
   test('числовой выбор: «2» — второй вариант по номеру, а не число 2', () => {
@@ -125,7 +124,7 @@ describe('WizardAnswer — булево и числовой выбор', () => {
 
     new WizardAnswer(form).apply('level', '2');
 
-    expect(fieldOf(form, 'level').value).toBe(20);
+    expect(form.field('level').value).toBe(20);
   });
 
   test('числовой выбор: подпись, совпавшая с числом, выбирает вариант', () => {
@@ -136,7 +135,7 @@ describe('WizardAnswer — булево и числовой выбор', () => {
 
     new WizardAnswer(form).apply('level', '6');
 
-    expect(fieldOf(form, 'level').value).toBe(200);
+    expect(form.field('level').value).toBe(200);
   });
 });
 
@@ -147,8 +146,8 @@ describe('WizardAnswer — скаляр: значение и замечание 
     const result = new WizardAnswer(form).apply('part', '3');
 
     expect(result).toEqual(ENTERED);
-    expect(fieldOf(form, 'part').value).toBe(3);
-    expect(fieldOf(form, 'part').issues).toEqual([]);
+    expect(form.field('part').value).toBe(3);
+    expect(form.field('part').issues).toEqual([]);
   });
 
   test('число вне предела — замечание схемы, значение не теряется', () => {
@@ -157,8 +156,8 @@ describe('WizardAnswer — скаляр: значение и замечание 
     const result = new WizardAnswer(form).apply('part', '150');
 
     expect(result).toEqual(ENTERED);
-    expect(fieldOf(form, 'part').value).toBe(150);
-    expect(fieldOf(form, 'part').issues).toEqual([TEXTS.partMax]);
+    expect(form.field('part').value).toBe(150);
+    expect(form.field('part').issues).toEqual([TEXTS.partMax]);
   });
 
   test('не число — замечание типа', () => {
@@ -166,7 +165,7 @@ describe('WizardAnswer — скаляр: значение и замечание 
 
     new WizardAnswer(form).apply('part', 'abc');
 
-    expect(fieldOf(form, 'part').issues).toEqual([TEXTS.partType]);
+    expect(form.field('part').issues).toEqual([TEXTS.partType]);
   });
 
   test('верный ответ снимает замечание', () => {
@@ -176,8 +175,8 @@ describe('WizardAnswer — скаляр: значение и замечание 
     answer.apply('part', 'abc');
     answer.apply('part', '5');
 
-    expect(fieldOf(form, 'part').value).toBe(5);
-    expect(fieldOf(form, 'part').issues).toEqual([]);
+    expect(form.field('part').value).toBe(5);
+    expect(form.field('part').issues).toEqual([]);
   });
 
   test('дата и время `12.12.2026 09:30` — момент в зоне места (UTC+5)', () => {
@@ -186,8 +185,8 @@ describe('WizardAnswer — скаляр: значение и замечание 
     const result = new WizardAnswer(form).apply('dueOn', '12.12.2026 09:30');
 
     expect(result).toEqual(ENTERED);
-    expect(fieldOf(form, 'dueOn').value).toBe('2026-12-12T04:30:00.000Z');
-    expect(fieldOf(form, 'dueOn').issues).toEqual([]);
+    expect(form.field('dueOn').value).toBe('2026-12-12T04:30:00.000Z');
+    expect(form.field('dueOn').issues).toEqual([]);
     expect(form.valueText('dueOn', PLACE)).toBe('12.12.2026 09:30');
   });
 
@@ -196,7 +195,7 @@ describe('WizardAnswer — скаляр: значение и замечание 
 
     new WizardAnswer(form).apply('remindOn', '12.12.2026');
 
-    expect(fieldOf(form, 'remindOn').value).toBe('2026-12-12');
+    expect(form.field('remindOn').value).toBe('2026-12-12');
   });
 
   test('мусор вместо даты — замечание схемы, поле остаётся с видом даты', () => {
@@ -205,8 +204,8 @@ describe('WizardAnswer — скаляр: значение и замечание 
     const result = new WizardAnswer(form).apply('dueOn', 'завтра утром');
 
     expect(result).toEqual(ENTERED);
-    expect(fieldOf(form, 'dueOn').issues).toEqual([TEXTS.dueOn]);
-    expect(fieldOf(form, 'dueOn').format).toBe('timestamp');
+    expect(form.field('dueOn').issues).toEqual([TEXTS.dueOn]);
+    expect(form.field('dueOn').format).toBe('timestamp');
     expect(FORM_TEXTS.format('timestamp')).toBe('Формат: ДД.ММ.ГГГГ ЧЧ:ММ');
   });
 
@@ -216,8 +215,8 @@ describe('WizardAnswer — скаляр: значение и замечание 
 
     new WizardAnswer(form).apply('title', long);
 
-    expect(fieldOf(form, 'title').value).toBe(long);
-    expect(fieldOf(form, 'title').issues).toEqual([TEXTS.titleMax]);
+    expect(form.field('title').value).toBe(long);
+    expect(form.field('title').issues).toEqual([TEXTS.titleMax]);
   });
 
   test('секрет: значение у формы, в полях его нет, итог — «задано»', () => {
@@ -226,7 +225,7 @@ describe('WizardAnswer — скаляр: значение и замечание 
     const result = new WizardAnswer(form).apply('accessCode', 'S3cr3t-Pass-9Q');
 
     expect(result).toEqual(ENTERED);
-    expect(fieldOf(form, 'accessCode').value).toBeUndefined();
+    expect(form.field('accessCode').value).toBeUndefined();
     expect(form.valueText('accessCode', PLACE)).toBe(FORM_TEXTS.secretSet);
   });
 });
@@ -250,8 +249,8 @@ describe('WizardAnswer — множественный выбор', () => {
     const result = new WizardAnswer(form).apply('days', text);
 
     expect(result).toEqual(ENTERED);
-    expect(fieldOf(form, 'days').value).toEqual(value);
-    expect(fieldOf(form, 'days').issues).toEqual([]);
+    expect(form.field('days').value).toEqual(value);
+    expect(form.field('days').issues).toEqual([]);
   });
 
   test.each(['1 9', '0', 'Пн Ай', 'абв', '1.5 3', 'Пн-Ср'])(
@@ -263,8 +262,8 @@ describe('WizardAnswer — множественный выбор', () => {
       const result = new WizardAnswer(form).apply('days', text);
 
       expect(result).toEqual(UNCLEAR);
-      expect(fieldOf(form, 'days').value).toEqual(['tue']);
-      expect(fieldOf(form, 'days').issues).toEqual([]);
+      expect(form.field('days').value).toEqual(['tue']);
+      expect(form.field('days').issues).toEqual([]);
     },
   );
 
@@ -274,7 +273,7 @@ describe('WizardAnswer — множественный выбор', () => {
 
     new WizardAnswer(form).apply('days', '1 3');
 
-    expect(fieldOf(form, 'days').value).toEqual(['mon', 'wed']);
+    expect(form.field('days').value).toEqual(['mon', 'wed']);
   });
 
   test.each(['1 2 3 4', '1 2 3 4 5 6 7'])(
@@ -285,7 +284,7 @@ describe('WizardAnswer — множественный выбор', () => {
       const result = new WizardAnswer(form).apply('days', text);
 
       expect(result).toEqual(ENTERED);
-      expect(fieldOf(form, 'days').value).toHaveLength(text.split(' ').length);
+      expect(form.field('days').value).toHaveLength(text.split(' ').length);
       expect(form.blockOf('days')).toBe(FORM_TEXTS.many(3));
     },
   );

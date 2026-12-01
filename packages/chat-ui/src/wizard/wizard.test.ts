@@ -4,7 +4,6 @@ import {
   ADDRESS,
   createForm,
   editForm,
-  fieldOf,
   formOf,
   jumpForm,
   localTarget,
@@ -121,7 +120,7 @@ describe('Wizard — вперёд после ответа', () => {
 
     expect(move).toEqual(MOVED);
     expect(at(wizard)).toBe('priority');
-    expect(fieldOf(wizard.form(), 'title').value).toBe('Помыть полы');
+    expect(wizard.form().field('title').value).toBe('Помыть полы');
   });
 
   test('нажатие варианта одиночного выбора — значение варианта и вперёд', () => {
@@ -132,7 +131,7 @@ describe('Wizard — вперёд после ответа', () => {
 
     expect(move).toEqual(MOVED);
     expect(at(wizard)).toBe('days');
-    expect(fieldOf(wizard.form(), 'priority').value).toBe('urgent');
+    expect(wizard.form().field('priority').value).toBe('urgent');
   });
 
   test('вариант текстом: подпись и нажатие дают одно значение', () => {
@@ -144,7 +143,7 @@ describe('Wizard — вперёд после ответа', () => {
     typed.answer('Срочный');
     pressed.choose('priority', 'urgent');
 
-    expect(fieldOf(typed.form(), 'priority').value).toBe('urgent');
+    expect(typed.form().field('priority').value).toBe('urgent');
     expect(typed.form().toJSON().values).toEqual(
       pressed.form().toJSON().values,
     );
@@ -157,7 +156,7 @@ describe('Wizard — вперёд после ответа', () => {
     const move = wizard.choose('urgent', false);
 
     expect(move).toEqual(MOVED);
-    expect(fieldOf(wizard.form(), 'urgent').value).toBe(false);
+    expect(wizard.form().field('urgent').value).toBe(false);
     expect(at(wizard)).toBe('remindOn');
   });
 
@@ -224,8 +223,8 @@ describe('Wizard — вперёд после ответа', () => {
 
     expect(move).toEqual(refused(TEXTS.partMax));
     expect(at(wizard)).toBe('part');
-    expect(fieldOf(wizard.form(), 'part').value).toBe(150);
-    expect(fieldOf(wizard.form(), 'part').issues).toEqual([TEXTS.partMax]);
+    expect(wizard.form().field('part').value).toBe(150);
+    expect(wizard.form().field('part').issues).toEqual([TEXTS.partMax]);
   });
 
   test('замечание поля: курсор стоит, текст не теряется; верный ответ идёт дальше', () => {
@@ -238,7 +237,7 @@ describe('Wizard — вперёд после ответа', () => {
 
     expect(rejected).toEqual(refused(TEXTS.titleMax));
     expect(stayed).toBe('title');
-    expect(fieldOf(wizard.form(), 'title').issues).toEqual([]);
+    expect(wizard.form().field('title').issues).toEqual([]);
     expect(fixed).toEqual(MOVED);
     expect(at(wizard)).toBe('priority');
   });
@@ -250,7 +249,7 @@ describe('Wizard — вперёд после ответа', () => {
 
     expect(move).toEqual(UNCLEAR);
     expect(at(wizard)).toBe('urgent');
-    expect(fieldOf(wizard.form(), 'urgent').value).toBeUndefined();
+    expect(wizard.form().field('urgent').value).toBeUndefined();
     expect(wizard.touched()).toBe(false);
   });
 
@@ -263,7 +262,7 @@ describe('Wizard — вперёд после ответа', () => {
     expect(typed).toEqual(MOVED);
     expect(unclear).toEqual(UNCLEAR);
     expect(at(wizard)).toBe('days');
-    expect(fieldOf(wizard.form(), 'days').value).toEqual(['mon', 'wed']);
+    expect(wizard.form().field('days').value).toEqual(['mon', 'wed']);
   });
 
   test('текст на итоге — подсказка, ничего не меняется и не отправляется', () => {
@@ -290,7 +289,7 @@ describe('Wizard.prev — «◀️ Пред.»', () => {
 
     expect(move).toEqual(MOVED);
     expect(at(wizard)).toBe('priority');
-    expect(fieldOf(wizard.form(), 'priority').value).toBe('urgent');
+    expect(wizard.form().field('priority').value).toBe('urgent');
   });
 
   test('с итога — на последнее поле', () => {
@@ -462,7 +461,7 @@ describe('Wizard.clear — «Очистить»', () => {
 
     expect(move).toEqual(MOVED);
     expect(at(wizard)).toBe('title');
-    expect(fieldOf(wizard.form(), 'title').value).toBeUndefined();
+    expect(wizard.form().field('title').value).toBeUndefined();
     expect(wizard.next()).toEqual(refused('Заполни: Название'));
   });
 
@@ -474,7 +473,7 @@ describe('Wizard.clear — «Очистить»', () => {
     const move = wizard.clear();
 
     expect(move).toEqual(refused(FORM_TEXTS.clearRefused));
-    expect(fieldOf(wizard.form(), 'comment').value).toBe(
+    expect(wizard.form().field('comment').value).toBe(
       'Позвонить в управляющую компанию',
     );
     expect(wizard.touched()).toBe(false);
@@ -640,11 +639,11 @@ describe('Wizard.reject — отказ сервера', () => {
     });
 
     expect(at(wizard)).toBe('title');
-    expect(fieldOf(wizard.form(), 'title').issues).toEqual([
+    expect(wizard.form().field('title').issues).toEqual([
       'Такое название занято',
     ]);
-    expect(fieldOf(wizard.form(), 'title').value).toBe('Помыть полы');
-    expect(fieldOf(wizard.form(), 'priority').value).toBe('urgent');
+    expect(wizard.form().field('title').value).toBe('Помыть полы');
+    expect(wizard.form().field('priority').value).toBe('urgent');
   });
 
   test('несколько замечаний: курсор — на первом поле по порядку маршрута', () => {
@@ -673,7 +672,7 @@ describe('Wizard.reject — отказ сервера', () => {
     });
 
     expect(at(wizard)).toBe('dueOn');
-    expect(fieldOf(wizard.form(), 'dueOn').issues).toEqual(['Дата в прошлом']);
+    expect(wizard.form().field('dueOn').issues).toEqual(['Дата в прошлом']);
   });
 
   test('замечание поля, которого нет у формы, и отказ без поля — на итоге, текстом формы', () => {
@@ -722,7 +721,7 @@ describe('Wizard.reject — отказ сервера', () => {
     const move = wizard.answer('Помыть окна');
 
     expect(move).toEqual(MOVED);
-    expect(fieldOf(wizard.form(), 'title').issues).toEqual([]);
+    expect(wizard.form().field('title').issues).toEqual([]);
     expect(at(wizard)).toBe('priority');
   });
 });
@@ -988,7 +987,7 @@ describe('Wizard.choose — множественный выбор нажатие
   };
 
   const chosen = (wizard: Wizard, name = 'days') =>
-    fieldOf(wizard.form(), name).value;
+    wizard.form().field(name).value;
 
   test('нажатие добавляет вариант в набор: курсор стоит, ход — «на месте»', () => {
     const wizard = days();
@@ -1102,8 +1101,8 @@ describe('Wizard.choose — значение кнопки, которого не
 
     expect(move).toEqual(refused(WIZARD_TEXTS.gone));
     expect(at(wizard)).toBe('priority');
-    expect(fieldOf(wizard.form(), 'priority').value).toBeUndefined();
-    expect(fieldOf(wizard.form(), 'priority').issues).toEqual([]);
+    expect(wizard.form().field('priority').value).toBeUndefined();
+    expect(wizard.form().field('priority').issues).toEqual([]);
   });
 
   test('набор: отказ, набор прежний, замечания у поля нет', () => {
@@ -1113,8 +1112,8 @@ describe('Wizard.choose — значение кнопки, которого не
     const move = wizard.choose('days', 'ghost');
 
     expect(move).toEqual(refused(WIZARD_TEXTS.gone));
-    expect(fieldOf(wizard.form(), 'days').value).toEqual(['mon']);
-    expect(fieldOf(wizard.form(), 'days').issues).toEqual([]);
+    expect(wizard.form().field('days').value).toEqual(['mon']);
+    expect(wizard.form().field('days').issues).toEqual([]);
     expect(at(wizard)).toBe('days');
   });
 
@@ -1122,14 +1121,14 @@ describe('Wizard.choose — значение кнопки, которого не
     const wizard = atDays();
 
     expect(wizard.choose('days', 'tue')).toEqual(MOVED);
-    expect(fieldOf(wizard.form(), 'days').value).toEqual(['tue']);
+    expect(wizard.form().field('days').value).toEqual(['tue']);
   });
 
   test('булево поле (вариантов у ядра нет): «Да» и «Нет» нажимаются как прежде', () => {
     const wizard = started('remind');
 
     expect(wizard.choose('urgent', true)).toEqual(MOVED);
-    expect(fieldOf(wizard.form(), 'urgent').value).toBe(true);
+    expect(wizard.form().field('urgent').value).toBe(true);
   });
 });
 

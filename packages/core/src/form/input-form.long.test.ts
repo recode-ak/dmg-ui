@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
-import { fieldOf, formOf } from '../../testing/ui-form-bench.fixture';
+import { formOf } from '../../testing/ui-form-bench.fixture';
 import { fieldLong } from '../schema/field-long';
 import { ActionInput } from '../screen/action-input';
 import { InputForm } from './input-form';
@@ -22,13 +22,13 @@ describe('InputForm — признак длинного текста', () => {
   test('поле описания несёт long из схемы, у прочих ключа нет', () => {
     const form = formOf(card);
 
-    expect(fieldOf(form, 'about')).toMatchObject({
+    expect(form.field('about')).toMatchObject({
       kind: 'string',
       long: true,
       limits: { maxLength: 500 },
     });
-    expect(fieldOf(form, 'title')).not.toHaveProperty('long');
-    expect(fieldOf(form, 'level')).not.toHaveProperty('long');
+    expect(form.field('title')).not.toHaveProperty('long');
+    expect(form.field('level')).not.toHaveProperty('long');
   });
 
   test('toJSON несёт long в поле черновика', () => {
@@ -51,7 +51,7 @@ describe('InputForm — признак длинного текста', () => {
 
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(fieldOf(res.value, 'about').long).toBe(true);
+    expect(res.value.field('about').long).toBe(true);
     expect(res.value.fields()).toEqual(form.fields());
     expect(res.value.toJSON()).toEqual(form.toJSON());
   });

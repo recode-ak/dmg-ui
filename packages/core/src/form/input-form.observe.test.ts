@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { F } from 'dmg-core';
 import * as v from 'valibot';
-import { fieldOf, fieldsOf, formOf } from '../../testing/ui-form-bench.fixture';
+import { fieldsOf, formOf } from '../../testing/ui-form-bench.fixture';
 import type { FormSnapshot } from '../index';
 import { fieldWhen } from '../schema/field-when';
 import { ActionInput } from '../screen/action-input';
@@ -177,7 +177,7 @@ describe('InputForm.subscribe — контракт подписки', () => {
     expect(() => form.enter('title', 'Масло')).toThrow('первый');
 
     expect(after.at(-1)).toBe(form.snapshot());
-    expect(fieldOf(form, 'title').value).toBe('Масло');
+    expect(form.field('title').value).toBe('Масло');
   });
 
   test('бросок при немедленном вызове: бросок поднимается, слушатель не подписан', () => {
@@ -195,7 +195,7 @@ describe('InputForm.subscribe — контракт подписки', () => {
 
     expect(calls).toBe(1);
     expect(after.at(-1)).toBe(form.snapshot());
-    expect(fieldOf(form, 'title').value).toBe('Масло');
+    expect(form.field('title').value).toBe('Масло');
   });
 });
 

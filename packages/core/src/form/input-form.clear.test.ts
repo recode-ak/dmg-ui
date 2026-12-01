@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { F } from 'dmg-core';
 import * as v from 'valibot';
 import {
-  fieldOf,
   fieldsOf,
   formOf,
   kindsOf,
@@ -46,7 +45,7 @@ describe('InputForm.clear — nullable поле с начальным значе
   test('очистка доступна: clearable true, clear — { ok: true }', () => {
     const form = edit();
 
-    expect(fieldOf(form, 'nick').clearable).toBe(true);
+    expect(form.field('nick').clearable).toBe(true);
     expect(form.clear('nick')).toEqual({ ok: true });
   });
 
@@ -56,7 +55,7 @@ describe('InputForm.clear — nullable поле с начальным значе
 
     form.clear('nick');
 
-    expect(fieldOf(form, 'nick')).toMatchObject({
+    expect(form.field('nick')).toMatchObject({
       value: undefined,
       source: 'cleared',
       changed: true,
@@ -83,7 +82,7 @@ describe('InputForm.clear — nullable поле с начальным значе
   test('очистка набора nullable choices — тоже null', () => {
     const form = edit();
 
-    expect(fieldOf(form, 'tags').clearable).toBe(true);
+    expect(form.field('tags').clearable).toBe(true);
     form.clear('tags');
 
     const res = form.submit();
@@ -123,7 +122,7 @@ describe('InputForm — что снимает очистку', () => {
 
     form.enter('nick', 'petr');
 
-    expect(fieldOf(form, 'nick')).toMatchObject({
+    expect(form.field('nick')).toMatchObject({
       value: 'petr',
       source: 'entered',
     });
@@ -136,7 +135,7 @@ describe('InputForm — что снимает очистку', () => {
 
     form.restore('nick');
 
-    expect(fieldOf(form, 'nick')).toMatchObject({
+    expect(form.field('nick')).toMatchObject({
       value: 'ivan',
       source: 'initial',
       changed: false,
@@ -151,7 +150,7 @@ describe('InputForm — что снимает очистку', () => {
 
     form.reset();
 
-    expect(fieldOf(form, 'nick')).toMatchObject({
+    expect(form.field('nick')).toMatchObject({
       value: 'ivan',
       source: 'initial',
     });
@@ -164,7 +163,7 @@ describe('InputForm — что снимает очистку', () => {
 
     form.toggle('tags', 'b');
 
-    expect(fieldOf(form, 'tags')).toMatchObject({
+    expect(form.field('tags')).toMatchObject({
       value: ['b'],
       source: 'entered',
     });
@@ -199,7 +198,7 @@ describe('InputForm.rebase — очищенное поле остаётся оч
       editing: { version: 3 },
     });
 
-    expect(fieldOf(form, 'nick')).toMatchObject({
+    expect(form.field('nick')).toMatchObject({
       value: undefined,
       source: 'cleared',
       changed: true,
@@ -219,7 +218,7 @@ describe('InputForm.rebase — очищенное поле остаётся оч
       }),
     });
 
-    expect(fieldOf(form, 'nick')).toMatchObject({
+    expect(form.field('nick')).toMatchObject({
       value: 'petrov',
       source: 'initial',
     });
@@ -236,7 +235,7 @@ describe('InputForm.clear — круг через JSON', () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.value.toJSON()).toEqual(form.toJSON());
-    expect(fieldOf(res.value, 'nick')).toMatchObject({
+    expect(res.value.field('nick')).toMatchObject({
       source: 'cleared',
       clearable: true,
     });
@@ -253,7 +252,7 @@ describe('InputForm.clear — круг через JSON', () => {
 
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(fieldOf(res.value, 'nick')).toMatchObject({
+    expect(res.value.field('nick')).toMatchObject({
       value: 'ivan',
       source: 'initial',
     });
@@ -263,7 +262,7 @@ describe('InputForm.clear — круг через JSON', () => {
 
 describe('InputForm.clear — необязательное не-nullable поле с начальным значением в правке', () => {
   test('очистка недоступна: clearable false', () => {
-    expect(fieldOf(edit(), 'bio').clearable).toBe(false);
+    expect(edit().field('bio').clearable).toBe(false);
   });
 
   test('clear — отказ с текстом FORM_TEXTS.clearRefused', () => {
@@ -283,7 +282,7 @@ describe('InputForm.clear — необязательное не-nullable пол�
     form.clear('bio');
 
     expect(stored(form)).toEqual(before);
-    expect(fieldOf(form, 'bio')).toMatchObject({
+    expect(form.field('bio')).toMatchObject({
       value: 'text',
       source: 'initial',
     });
@@ -306,7 +305,7 @@ describe('InputForm.clear — прежнее поведение вне очис�
 
     expect(form.fields().every((field) => field.clearable)).toBe(true);
     expect(form.clear('bio')).toEqual({ ok: true });
-    expect(fieldOf(form, 'bio')).toMatchObject({
+    expect(form.field('bio')).toMatchObject({
       value: undefined,
       source: 'empty',
     });
@@ -318,7 +317,7 @@ describe('InputForm.clear — прежнее поведение вне очис�
   test('правка, обязательное поле: clearable true, clear — ok, поле снова требуется', () => {
     const form = edit();
 
-    expect(fieldOf(form, 'name').clearable).toBe(true);
+    expect(form.field('name').clearable).toBe(true);
     expect(form.clear('name')).toEqual({ ok: true });
     expect(form.readiness().reasons).toEqual([
       { kind: 'required', field: 'name' },
@@ -329,9 +328,9 @@ describe('InputForm.clear — прежнее поведение вне очис�
     const form = edit();
     form.enter('site', 'example.org');
 
-    expect(fieldOf(form, 'site').clearable).toBe(true);
+    expect(form.field('site').clearable).toBe(true);
     expect(form.clear('site')).toEqual({ ok: true });
-    expect(fieldOf(form, 'site')).toMatchObject({
+    expect(form.field('site')).toMatchObject({
       value: undefined,
       source: 'empty',
     });
@@ -351,8 +350,8 @@ describe('InputForm.clear — прежнее поведение вне очис�
     });
     form.enter('password', 'S3cr3t-Pass-9Q');
 
-    expect(fieldOf(form, 'password').clearable).toBe(true);
+    expect(form.field('password').clearable).toBe(true);
     expect(form.clear('password')).toEqual({ ok: true });
-    expect(fieldOf(form, 'password').source).toBe('empty');
+    expect(form.field('password').source).toBe('empty');
   });
 });

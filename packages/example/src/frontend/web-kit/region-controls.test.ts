@@ -94,7 +94,7 @@ const actionOf = (set: PageFormSet, name: string): ActionModel => {
   return found;
 };
 
-const fieldOf = (form: FormModel, name: string): FieldModel => {
+const fieldModel = (form: FormModel, name: string): FieldModel => {
   const found = form.fields.find((field) => field.name === name);
   if (found === undefined) throw new Error(`нет поля ${name}`);
   return found;
@@ -199,7 +199,7 @@ describe('RegionControls — причина отключённого', () => {
 
     expect(before.enabled).toBe(false);
     expect(after.enabled).toBe(true);
-    expect(fieldOf(after, 'part').value).toBe('2');
+    expect(fieldModel(after, 'part').value).toBe('2');
   });
 });
 
@@ -208,17 +208,21 @@ describe('RegionControls — ключ виджета из реестра', () =>
     const list = setOf(await listed());
     const card = setOf(await carded());
 
-    expect(fieldOf(formModel(list, 'create'), 'title').widget).toBe('text');
-    expect(fieldOf(formModel(list, 'jumpTo'), 'part').widget).toBe('number');
-    expect(fieldOf(formModel(card, 'remind'), 'remindOn').widget).toBe('date');
-    expect(fieldOf(formModel(card, 'remind'), 'urgent').widget).toBe('radio');
+    expect(fieldModel(formModel(list, 'create'), 'title').widget).toBe('text');
+    expect(fieldModel(formModel(list, 'jumpTo'), 'part').widget).toBe('number');
+    expect(fieldModel(formModel(card, 'remind'), 'remindOn').widget).toBe(
+      'date',
+    );
+    expect(fieldModel(formModel(card, 'remind'), 'urgent').widget).toBe(
+      'radio',
+    );
   });
 
   test('исполнитель (assigneeId) — ключ person через forField реестра, а не по виду', async () => {
     const card = setOf(await carded());
 
     expect(PERSON_FIELD).toBe('assigneeId');
-    expect(fieldOf(formModel(card, 'assign'), PERSON_FIELD).widget).toBe(
+    expect(fieldModel(formModel(card, 'assign'), PERSON_FIELD).widget).toBe(
       'person',
     );
   });
@@ -226,7 +230,7 @@ describe('RegionControls — ключ виджета из реестра', () =>
   test('имя assigneeId побеждает вид поля: число с этим именем — тоже person', async () => {
     const set = await createWith(extra(PERSON_FIELD, { kind: 'number' }));
 
-    expect(fieldOf(formModel(set, 'create'), PERSON_FIELD).widget).toBe(
+    expect(fieldModel(formModel(set, 'create'), PERSON_FIELD).widget).toBe(
       'person',
     );
   });
@@ -244,8 +248,8 @@ describe('RegionControls — ключ виджета из реестра', () =>
     );
     const model = formModel(set, 'create');
 
-    expect(fieldOf(model, 'level').widget).toBe('radio');
-    expect(fieldOf(model, 'note').widget).toBe('textarea');
+    expect(fieldModel(model, 'level').widget).toBe('radio');
+    expect(fieldModel(model, 'note').widget).toBe('textarea');
   });
 });
 
@@ -253,10 +257,10 @@ describe('RegionControls — значение, варианты и замеча�
   test('значение поля — FieldBinding.text: начальное значение формы; пустое — пустая строка', async () => {
     const set = setOf(await listed());
 
-    expect(fieldOf(formModel(set, 'create'), 'title').value).toBe(
+    expect(fieldModel(formModel(set, 'create'), 'title').value).toBe(
       'Новая задача',
     );
-    expect(fieldOf(formModel(set, 'jumpTo'), 'part').value).toBe('');
+    expect(fieldModel(formModel(set, 'jumpTo'), 'part').value).toBe('');
   });
 
   test('ввод в форму ядра виден в модели: значение — введённое', async () => {
@@ -264,19 +268,19 @@ describe('RegionControls — значение, варианты и замеча�
 
     liveOf(pageOf(set, 'create')).bind('title').onInput('Хлеб');
 
-    expect(fieldOf(formModel(set, 'create'), 'title').value).toBe('Хлеб');
+    expect(fieldModel(formModel(set, 'create'), 'title').value).toBe('Хлеб');
   });
 
   test('варианты — привязка ядра как есть: значение, подпись, выбран; у поля без вариантов ключа нет', async () => {
     const set = setOf(await carded());
 
-    const urgent = fieldOf(formModel(set, 'remind'), 'urgent');
+    const urgent = fieldModel(formModel(set, 'remind'), 'urgent');
 
     expect(urgent.choices).toEqual([
       { value: true, label: FORM_TEXTS.yes, chosen: false },
       { value: false, label: FORM_TEXTS.no, chosen: false },
     ]);
-    expect(fieldOf(formModel(set, 'remind'), 'remindOn')).not.toHaveProperty(
+    expect(fieldModel(formModel(set, 'remind'), 'remindOn')).not.toHaveProperty(
       'choices',
     );
   });
@@ -286,7 +290,7 @@ describe('RegionControls — значение, варианты и замеча�
 
     liveOf(pageOf(set, 'remind')).bind('urgent').onInput(true);
 
-    const chosen = fieldOf(formModel(set, 'remind'), 'urgent').choices?.map(
+    const chosen = fieldModel(formModel(set, 'remind'), 'urgent').choices?.map(
       (choice) => choice.chosen,
     );
     expect(chosen).toEqual([true, false]);
@@ -297,9 +301,9 @@ describe('RegionControls — значение, варианты и замеча�
     const bind = liveOf(pageOf(set, 'create')).bind('title');
 
     bind.onInput('');
-    const before = fieldOf(formModel(set, 'create'), 'title').issues;
+    const before = fieldModel(formModel(set, 'create'), 'title').issues;
     bind.onBlur();
-    const after = fieldOf(formModel(set, 'create'), 'title').issues;
+    const after = fieldModel(formModel(set, 'create'), 'title').issues;
 
     expect(before).toEqual([]);
     expect(after[0]).toBe(`${FORM_TEXTS.required}: Название задачи`);
@@ -340,9 +344,9 @@ describe('RegionControls — секрет, длинный текст, набор
     );
     const bind = liveOf(pageOf(set, 'create')).bind('token');
 
-    const before = fieldOf(formModel(set, 'create'), 'token');
+    const before = fieldModel(formModel(set, 'create'), 'token');
     bind.onInput('s3cret-value');
-    const after = fieldOf(formModel(set, 'create'), 'token');
+    const after = fieldModel(formModel(set, 'create'), 'token');
 
     expect(before.widget).toBe('secret');
     expect(before.value).toBe('');
@@ -355,7 +359,7 @@ describe('RegionControls — секрет, длинный текст, набор
   test('обычное поле: ключа secretState нет', async () => {
     const set = setOf(await listed());
 
-    expect(fieldOf(formModel(set, 'create'), 'title')).not.toHaveProperty(
+    expect(fieldModel(formModel(set, 'create'), 'title')).not.toHaveProperty(
       'secretState',
     );
   });
@@ -366,9 +370,9 @@ describe('RegionControls — секрет, длинный текст, набор
     );
     const bind = liveOf(pageOf(set, 'create')).bind('note');
 
-    const before = fieldOf(formModel(set, 'create'), 'note');
+    const before = fieldModel(formModel(set, 'create'), 'note');
     bind.onInput('abc');
-    const after = fieldOf(formModel(set, 'create'), 'note');
+    const after = fieldModel(formModel(set, 'create'), 'note');
 
     expect(before.widget).toBe('textarea');
     expect(before.counter).toBe(PAGE_TEXTS.counter(0, 10));
@@ -378,7 +382,7 @@ describe('RegionControls — секрет, длинный текст, набор
   test('длинный текст без предела — счётчика нет', async () => {
     const set = await createWith(extra('note', { long: true }));
 
-    expect(fieldOf(formModel(set, 'create'), 'note')).not.toHaveProperty(
+    expect(fieldModel(formModel(set, 'create'), 'note')).not.toHaveProperty(
       'counter',
     );
   });
@@ -397,10 +401,10 @@ describe('RegionControls — секрет, длинный текст, набор
     );
     const bind = liveOf(pageOf(set, 'create')).bind('days');
 
-    const before = fieldOf(formModel(set, 'create'), 'days');
+    const before = fieldModel(formModel(set, 'create'), 'days');
     bind.onToggle('mon');
     bind.onToggle('tue');
-    const full = fieldOf(formModel(set, 'create'), 'days');
+    const full = fieldModel(formModel(set, 'create'), 'days');
 
     expect(before.widget).toBe('checkboxes');
     expect(before.counter).toBe(PAGE_TEXTS.chosen(0, 4));
@@ -422,7 +426,7 @@ describe('RegionControls — секрет, длинный текст, набор
     const live = liveOf(pageOf(set, 'create'));
     live.bind('at').onInput('31.12.2026 09:30');
 
-    const model = fieldOf(formModel(set, 'create'), 'at');
+    const model = fieldModel(formModel(set, 'create'), 'at');
 
     expect(model.widget).toBe('datetime');
     expect(model.help).toContain(FORM_TEXTS.format('datetime'));
@@ -438,13 +442,13 @@ describe('RegionControls — границы числа', () => {
         ...(limits === undefined ? {} : { limits }),
       }),
     );
-    return fieldOf(formModel(set, 'create'), 'qty');
+    return fieldModel(formModel(set, 'create'), 'qty');
   };
 
   test('jumpTo.part из схемы: bounds { min 1, max 99 } с шагом 1', async () => {
     const set = setOf(await listed());
 
-    expect(fieldOf(formModel(set, 'jumpTo'), 'part').bounds).toEqual({
+    expect(fieldModel(formModel(set, 'jumpTo'), 'part').bounds).toEqual({
       min: 1,
       max: 99,
       step: 1,
@@ -475,7 +479,7 @@ describe('RegionControls — границы числа', () => {
       extra('code', { limits: { minLength: 2, maxLength: 8 } }),
     );
 
-    expect(fieldOf(formModel(set, 'create'), 'code')).not.toHaveProperty(
+    expect(fieldModel(formModel(set, 'create'), 'code')).not.toHaveProperty(
       'bounds',
     );
   });
@@ -484,13 +488,13 @@ describe('RegionControls — границы числа', () => {
 describe('RegionControls — help: подсказка, пример и пределы одной строкой', () => {
   const helpOf = async (rest: Partial<ActionField>) => {
     const set = await createWith(extra('value', rest));
-    return fieldOf(formModel(set, 'create'), 'value');
+    return fieldModel(formModel(set, 'create'), 'value');
   };
 
   test('подсказка, пример и пределы — через «; »', async () => {
     const set = setOf(await listed());
 
-    expect(fieldOf(formModel(set, 'jumpTo'), 'part').help).toBe(
+    expect(fieldModel(formModel(set, 'jumpTo'), 'part').help).toBe(
       'Номер части списка, с первой; Пример: 2; Пределы: от 1 до 99, целое',
     );
   });
@@ -498,7 +502,7 @@ describe('RegionControls — help: подсказка, пример и пред�
   test('подсказка и пример у даты', async () => {
     const set = setOf(await carded());
 
-    expect(fieldOf(formModel(set, 'remind'), 'remindOn').help).toBe(
+    expect(fieldModel(formModel(set, 'remind'), 'remindOn').help).toBe(
       'День напоминания; Пример: 2026-12-31',
     );
   });
@@ -520,7 +524,7 @@ describe('RegionControls — help: подсказка, пример и пред�
   test('у чекбокса пример не показывается: подсказка остаётся, одного примера — help нет', async () => {
     const set = setOf(await carded());
 
-    expect(fieldOf(formModel(set, 'remind'), 'urgent').help).toBe(
+    expect(fieldModel(formModel(set, 'remind'), 'urgent').help).toBe(
       'Срочное напоминание придёт сразу',
     );
     expect(
@@ -535,15 +539,15 @@ describe('RegionControls — клавиша поля основной формы
     const model = formModel(set, 'create');
 
     expect(model.primary).toBe(true);
-    expect(fieldOf(model, 'title').hotkey).toBe('/');
-    expect(fieldOf(model, 'note')).not.toHaveProperty('hotkey');
+    expect(fieldModel(model, 'title').hotkey).toBe('/');
+    expect(fieldModel(model, 'note')).not.toHaveProperty('hotkey');
   });
 
   test('не основная форма — ключа hotkey нет ни у одного поля', async () => {
     const set = setOf(await listed());
 
     expect(formModel(set, 'jumpTo').primary).toBe(false);
-    expect(fieldOf(formModel(set, 'jumpTo'), 'part')).not.toHaveProperty(
+    expect(fieldModel(formModel(set, 'jumpTo'), 'part')).not.toHaveProperty(
       'hotkey',
     );
   });
@@ -598,7 +602,7 @@ describe('RegionControls — структура формы (shape): когда D
       }),
     );
     const page = pageOf(set, 'create');
-    expect(fieldOf(controls.form(page), 'level').widget).toBe('select');
+    expect(fieldModel(controls.form(page), 'level').widget).toBe('select');
     const before = controls.form(page).shape;
 
     liveOf(page).bind('level').onInput('high');

@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { F } from 'dmg-core';
 import * as v from 'valibot';
 import {
-  fieldOf,
   fieldsOf,
   formOf,
   PLACE,
@@ -285,7 +284,7 @@ describe('InputForm.blockOf — почему с поля нельзя идти �
     const form = weekOf();
     form.enter('title', '');
 
-    expect(fieldOf(form, 'title').issues).not.toEqual([]);
+    expect(form.field('title').issues).not.toEqual([]);
     expect(form.blockOf('title')).toBe('Заполни: Название');
   });
 
@@ -332,7 +331,7 @@ describe('InputForm.blockOf — почему с поля нельзя идти �
     const form = weekOf();
     form.toggle('days', 'mon');
 
-    expect(fieldOf(form, 'days').issues).toEqual([MIN_TEXT]);
+    expect(form.field('days').issues).toEqual([MIN_TEXT]);
     expect(form.blockOf('days')).toBe(FORM_TEXTS.few(2));
     expect(form.blockOf('days')).toBe('Выбери хотя бы 2');
   });
@@ -348,7 +347,7 @@ describe('InputForm.blockOf — почему с поля нельзя идти �
     const form = weekOf();
     form.enter('days', ['mon', 'tue', 'wed', 'thu']);
 
-    expect(fieldOf(form, 'days').issues).toEqual([MAX_TEXT]);
+    expect(form.field('days').issues).toEqual([MAX_TEXT]);
     expect(form.blockOf('days')).toBe(FORM_TEXTS.many(3));
     expect(form.blockOf('days')).toBe('Не больше 3 — сними один из выбранных');
   });
@@ -431,7 +430,7 @@ describe('InputForm.blockOf — почему с поля нельзя идти �
 
       form.enter('kind', 'person');
 
-      expect(fieldOf(form, 'org').visible).toBe(false);
+      expect(form.field('org').visible).toBe(false);
       expect(form.blockOf('org')).toBeUndefined();
     });
   });
@@ -558,7 +557,7 @@ describe('InputForm.notes — замечания формы без поля', ()
     form.reject({ issues: [{ field: 'title', text: 'Слишком длинное' }] });
 
     expect(form.notes()).toEqual([]);
-    expect(fieldOf(form, 'title').issues).toEqual(['Слишком длинное']);
+    expect(form.field('title').issues).toEqual(['Слишком длинное']);
   });
 
   test('то же замечание второй раз не дублируется', () => {

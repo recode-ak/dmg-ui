@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
 import {
-  fieldOf,
   formOf,
   kindsOf,
   PLACE,
@@ -44,7 +43,7 @@ describe('InputForm — условное поле скрыто, пока усл�
   test('условие не выполнено: visible false, поле не требуется', () => {
     const form = formOf(lead);
 
-    expect(fieldOf(form, 'org').visible).toBe(false);
+    expect(form.field('org').visible).toBe(false);
     expect(visibleOf(form)).toEqual(['kind', 'qty', 'note']);
     expect(form.readiness().reasons).toEqual([
       { kind: 'required', field: 'kind' },
@@ -57,7 +56,7 @@ describe('InputForm — условное поле скрыто, пока усл�
 
     const res = form.submit();
 
-    expect(fieldOf(form, 'org').visible).toBe(false);
+    expect(form.field('org').visible).toBe(false);
     expect(form.readiness().ready).toBe(true);
     expect(res.ok && res.value.input).toStrictEqual({ kind: 'person' });
     expect(form.summary(PLACE).map((row) => row.name)).toEqual([
@@ -77,7 +76,7 @@ describe('InputForm — условное поле скрыто, пока усл�
 
     form.enter('kind', 'org');
 
-    expect(fieldOf(form, 'org').visible).toBe(true);
+    expect(form.field('org').visible).toBe(true);
     expect(form.readiness().reasons).toEqual([
       { kind: 'required', field: 'org' },
     ]);
@@ -90,7 +89,7 @@ describe('InputForm — условное поле скрыто, пока усл�
     form.enter('org', 'ACME');
 
     form.enter('kind', 'person');
-    expect(fieldOf(form, 'org')).toMatchObject({
+    expect(form.field('org')).toMatchObject({
       visible: false,
       value: 'ACME',
       source: 'entered',
@@ -99,7 +98,7 @@ describe('InputForm — условное поле скрыто, пока усл�
     expect(hidden.ok && hidden.value.input).toStrictEqual({ kind: 'person' });
 
     form.enter('kind', 'org');
-    expect(fieldOf(form, 'org')).toMatchObject({
+    expect(form.field('org')).toMatchObject({
       visible: true,
       value: 'ACME',
       source: 'entered',
@@ -114,8 +113,8 @@ describe('InputForm — условное поле скрыто, пока усл�
   test('описание условия идёт в поле формы', () => {
     const form = formOf(lead);
 
-    expect(fieldOf(form, 'org').when).toEqual({ field: 'kind', in: ['org'] });
-    expect(fieldOf(form, 'note')).not.toHaveProperty('when');
+    expect(form.field('org').when).toEqual({ field: 'kind', in: ['org'] });
+    expect(form.field('note')).not.toHaveProperty('when');
   });
 
   test('замечание скрытого поля не показывается и не блокирует; в состоянии остаётся', () => {
@@ -123,7 +122,7 @@ describe('InputForm — условное поле скрыто, пока усл�
     form.enter('kind', 'person');
     form.reject({ issues: [{ field: 'org', text: 'Название занято' }] });
 
-    expect(fieldOf(form, 'org').issues).toEqual([]);
+    expect(form.field('org').issues).toEqual([]);
     expect(form.readiness().ready).toBe(true);
     expect(form.toJSON().issues).toEqual([
       { field: 'org', text: 'Название занято' },
@@ -137,7 +136,7 @@ describe('InputForm — условное поле скрыто, пока усл�
 
     form.enter('kind', 'org');
 
-    expect(fieldOf(form, 'org').issues).toEqual(['Название занято']);
+    expect(form.field('org').issues).toEqual(['Название занято']);
     expect(form.readiness().reasons).toContainEqual({
       kind: 'issue',
       field: 'org',
@@ -149,11 +148,11 @@ describe('InputForm — условное поле скрыто, пока усл�
     const form = formOf(lead);
     form.enter('kind', 'org');
     form.enter('org', '');
-    expect(fieldOf(form, 'org').issues).toEqual([ORG_TEXT]);
+    expect(form.field('org').issues).toEqual([ORG_TEXT]);
 
     form.enter('kind', 'person');
 
-    expect(fieldOf(form, 'org').issues).toEqual([]);
+    expect(form.field('org').issues).toEqual([]);
     expect(form.readiness().ready).toBe(true);
   });
 });
@@ -194,8 +193,8 @@ describe('InputForm — цепочка условий', () => {
 
     form.enter('a', 'no');
 
-    expect(fieldOf(form, 'b')).toMatchObject({ visible: false, value: 'x' });
-    expect(fieldOf(form, 'c')).toMatchObject({ visible: false, value: 'y' });
+    expect(form.field('b')).toMatchObject({ visible: false, value: 'x' });
+    expect(form.field('c')).toMatchObject({ visible: false, value: 'y' });
     expect(visibleOf(form)).toEqual(['a', 'd']);
     const res = form.submit();
     expect(res.ok && res.value.input).toStrictEqual({ a: 'no' });
@@ -260,10 +259,10 @@ describe('InputForm — очистка условного поля', () => {
       editing: { version: 2 },
     });
 
-    expect(fieldOf(form, 'org').clearable).toBe(true);
+    expect(form.field('org').clearable).toBe(true);
     expect(form.clear('org')).toEqual({ ok: true });
 
-    expect(fieldOf(form, 'org')).toMatchObject({
+    expect(form.field('org')).toMatchObject({
       value: undefined,
       visible: true,
       source: 'empty',
@@ -291,7 +290,7 @@ describe('InputForm — очистка условного поля', () => {
       editing: { version: 2 },
     });
 
-    expect(fieldOf(form, 'org').clearable).toBe(false);
+    expect(form.field('org').clearable).toBe(false);
     expect(form.clear('org')).toEqual({
       ok: false,
       reason: FORM_TEXTS.clearRefused,
@@ -336,7 +335,7 @@ describe('InputForm — v.forward и скрытый участник', () => {
   test('видимые участники нарушают — замечание у b', () => {
     const form = both();
 
-    expect(fieldOf(form, 'b').issues).toEqual([TEXT]);
+    expect(form.field('b').issues).toEqual([TEXT]);
     expect(form.readiness().ready).toBe(false);
   });
 
@@ -345,7 +344,7 @@ describe('InputForm — v.forward и скрытый участник', () => {
 
     form.enter('mode', 'one');
 
-    expect(fieldOf(form, 'b')).toMatchObject({ visible: false, issues: [] });
+    expect(form.field('b')).toMatchObject({ visible: false, issues: [] });
     expect(form.readiness().reasons).toEqual([]);
     const res = form.submit();
     expect(res.ok && res.value.input).toStrictEqual({ mode: 'one', a: 'x' });
@@ -357,7 +356,7 @@ describe('InputForm — v.forward и скрытый участник', () => {
 
     form.enter('mode', 'both');
 
-    expect(fieldOf(form, 'b').issues).toEqual([TEXT]);
+    expect(form.field('b').issues).toEqual([TEXT]);
     expect(form.readiness().reasons).toEqual([
       { kind: 'issue', field: 'b', text: TEXT },
     ]);
@@ -368,7 +367,7 @@ describe('InputForm — v.forward и скрытый участник', () => {
 
     form.clear('a');
 
-    expect(fieldOf(form, 'b').issues).toEqual([]);
+    expect(form.field('b').issues).toEqual([]);
     expect(form.readiness().ready).toBe(true);
   });
 });
@@ -401,7 +400,7 @@ describe('InputForm — условные поля через JSON', () => {
     if (!res.ok) return;
     expect(res.value.toJSON()).toEqual(form.toJSON());
     expect(res.value.fields()).toEqual(form.fields());
-    expect(fieldOf(res.value, 'org')).toMatchObject({
+    expect(res.value.field('org')).toMatchObject({
       visible: false,
       value: 'ACME',
       when: { field: 'kind', in: ['org'] },
@@ -415,7 +414,7 @@ describe('InputForm — условные поля через JSON', () => {
 
     res.value.enter('kind', 'org');
 
-    expect(fieldOf(res.value, 'org')).toMatchObject({
+    expect(res.value.field('org')).toMatchObject({
       visible: true,
       value: 'ACME',
     });
@@ -461,7 +460,7 @@ describe('InputForm.route — маршрут по видимым полям', ()
     const form = formOf(lead);
     form.enter('qty', '0');
 
-    expect(fieldOf(form, 'qty').value).toBe(0);
+    expect(form.field('qty').value).toBe(0);
     expect(form.route().steps.find((step) => step.name === 'qty')?.state).toBe(
       'issue',
     );

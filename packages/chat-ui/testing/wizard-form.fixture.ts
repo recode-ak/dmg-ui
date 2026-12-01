@@ -5,7 +5,6 @@ import {
   ActionInput,
   type AddressJson,
   type Choice,
-  type FormField,
   fieldHint,
   fieldLong,
   fieldWhen,
@@ -460,10 +459,3 @@ export const wizardForms = (): WizardFormsStub => ({
 
 /** Новая форма по имени действия — как строит её `WizardForms` беседы. */
 export const formOf = (name: WizardFormName): InputForm => BUILDERS[name]();
-
-/** Поле формы по имени; нет поля — ошибка теста. */
-export const fieldOf = (form: InputForm, name: string): FormField => {
-  const found = form.fields().find((field) => field.name === name);
-  if (found === undefined) throw new Error(`в форме нет поля ${name}`);
-  return found;
-};

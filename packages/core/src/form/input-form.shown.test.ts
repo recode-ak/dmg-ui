@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
-import { fieldOf, fieldsOf, formOf } from '../../testing/ui-form-bench.fixture';
+import { fieldsOf, formOf } from '../../testing/ui-form-bench.fixture';
 import type { FormSnapshot } from '../index';
 import { fieldWhen } from '../schema/field-when';
 import { ActionInput } from '../screen/action-input';
@@ -218,7 +218,7 @@ describe('InputForm.leave — раскрытие замечаний (shown)', ()
     form.leave('title');
 
     expect(form.snapshot().shown).toEqual(['title']);
-    expect(fieldOf(form, 'title').issues).toEqual([
+    expect(form.field('title').issues).toEqual([
       'Название не может быть пустым',
     ]);
   });
@@ -229,7 +229,7 @@ describe('InputForm.leave — раскрытие замечаний (shown)', ()
       editing: { version: 1 },
     });
     form.clear('nick');
-    expect(fieldOf(form, 'nick').source).toBe('cleared');
+    expect(form.field('nick').source).toBe('cleared');
 
     form.leave('nick');
 
@@ -241,7 +241,7 @@ describe('InputForm.leave — раскрытие замечаний (shown)', ()
     form.enter('kind', 'org');
     form.enter('org', 'Рога');
     form.enter('kind', 'person');
-    expect(fieldOf(form, 'org').visible).toBe(false);
+    expect(form.field('org').visible).toBe(false);
 
     form.leave('org');
 
