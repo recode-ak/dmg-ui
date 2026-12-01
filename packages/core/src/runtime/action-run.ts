@@ -1,4 +1,4 @@
-import type { AnyUseCaseDef } from 'dmg-core';
+import { type AnyUseCaseDef, F } from 'dmg-core';
 import { Address } from '../address/address';
 import type { ScreenAction } from '../manifest/screen-action';
 import { SchemaCheck } from '../schema/schema-check';
@@ -79,6 +79,12 @@ export class ActionRun {
     const input = unit.checkInput(action.name, request.input, frame);
     if (!input.ok)
       return this.end({ kind: 'rejected', issues: input.error.issues });
+    this.stage = 'версия правки';
+    const version = new SchemaCheck(F.expectedVersion('записи')).run(
+      request.expectedVersion,
+    );
+    if (!version.ok)
+      return this.end({ kind: 'rejected', issues: version.error });
     const ctx: ErasedStepContext = {
       ...frame,
       input: input.value,
@@ -87,23 +93,41 @@ export class ActionRun {
         timeZone: context.timeZone,
         subject: context.subject,
       },
+      ...(version.value === undefined
+        ? {}
+        : { expectedVersion: version.value }),
     };
     const step = unit.step(action.name);
     if (action.uc === undefined) {
       this.stage = 'done';
       return this.settle(action, frame, step.done(ctx, undefined));
     }
-    const answer = await this.call(action.uc, step, ctx);
+    const answer = await this.call(
+      action.uc,
+      step,
+      ctx,
+      ActionRun.fieldsOf(action),
+    );
     return 'refusal' in answer
       ? this.refused(answer.refusal)
       : this.settle(action, frame, answer.transition);
   }
 
-  /** Вызов UC действия и шаг по ответу: `done`, `caught` или отказ. */
+  /** Имена полей входа действия: у действия без входа — пусто. */
+  private static fieldsOf(action: ScreenAction): readonly string[] {
+    return Object.keys(action.input?.entries ?? {});
+  }
+
+  /**
+   * Вызов UC действия и шаг по ответу: `done`, `caught` или отказ. Код с
+   * полем остаётся на форме: уйти по переходу и показать замечание у поля
+   * сразу нельзя, поэтому `step.caught` для него не зовётся (D-UI-135).
+   */
   private async call(
     uc: AnyUseCaseDef,
     step: ErasedStep,
     ctx: ErasedStepContext,
+    inputFields: readonly string[],
   ): Promise<
     { readonly transition: Transition } | { readonly refusal: Refusal }
   > {
@@ -115,10 +139,15 @@ export class ActionRun {
     const result = uc.restoreResult(wire);
     this.stage = result.ok ? 'done' : 'caught';
     if (result.ok) return { transition: step.done(ctx, result.value) };
-    if (step.caught !== undefined && unit.refusals.catches(result.error.code)) {
+    const refusal = unit.refusals.of(result.error, inputFields);
+    if (
+      refusal.field === undefined &&
+      refusal.caught &&
+      step.caught !== undefined
+    ) {
       return { transition: step.caught(ctx, result.error) };
     }
-    return { refusal: unit.refusals.of(result.error) };
+    return { refusal };
   }
 
   /** Проверка перехода по манифесту; необъявленное — бросок (дефект в `run`). */

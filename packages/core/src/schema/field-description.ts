@@ -1,19 +1,24 @@
+import { SensitiveMask } from 'dmg-core';
 import * as v from 'valibot';
 import type {
   FieldCore,
   FieldExample,
+  FieldFormat,
   FieldLimits,
   FieldShape,
   PipeAction,
 } from './field-description.types';
 import { FIELD_HINT_KEY } from './field-hint';
 
-/** Действия pipe, по которым строка считается датой ISO. */
-const DATE_ACTIONS: ReadonlySet<string> = new Set([
-  'iso_date',
-  'iso_date_time',
-  'iso_timestamp',
-]);
+/** Действия pipe, по которым строка считается датой ISO, и её формат. */
+const DATE_FORMATS: Readonly<Record<string, FieldFormat>> = {
+  iso_date: 'date',
+  iso_date_time: 'datetime',
+  iso_timestamp: 'timestamp',
+};
+
+/** Обход схемы в поисках метки `F.sensitive`; кэш — на схеме. */
+const SENSITIVE = new SensitiveMask();
 
 /**
  * Описание поля входа по его схеме valibot: подпись, вид, обязательность,
@@ -25,6 +30,7 @@ const DATE_ACTIONS: ReadonlySet<string> = new Set([
  * двух уровнях: свои метаданные поля главнее, вид и пределы — обёрнутой
  * схемы. Вид не из поддержанных (массив, объект, `v.date()`) — `string`:
  * поле не должно ронять сборку вида.
+ * @see docs/decisions.md D-UI-135
  */
 export class FieldDescription {
   private readonly name: string;
@@ -39,7 +45,7 @@ export class FieldDescription {
   }
 
   describe(): FieldShape {
-    const { kind, limits, options } = this.core();
+    const { kind, limits, options, format } = this.core();
     const hint = this.hint();
     const example = this.example();
     return {
@@ -51,7 +57,26 @@ export class FieldDescription {
       ...(example === undefined ? {} : { example }),
       ...(limits === undefined ? {} : { limits }),
       ...(options === undefined ? {} : { options }),
+      ...(FieldDescription.secret(this.entry)
+        ? { sensitive: true as const }
+        : {}),
+      ...(format === undefined ? {} : { format }),
     };
+  }
+
+  /**
+   * Поле — секрет: схема помечена `F.sensitive` под любой обёрткой, а уже
+   * описанное поле читается по своему `sensitive`. Обход — `SensitiveMask`:
+   * метка во вложенной схеме и неразбираемый вид — тоже секрет (при сомнении
+   * скрыть). Одна метка на описание, проверку схемы, поля экрана и форму:
+   * смена метки — правка здесь.
+   */
+  static secret(
+    source: v.GenericSchema | Pick<FieldShape, 'sensitive'>,
+  ): boolean {
+    return FieldDescription.isSchema(source)
+      ? SENSITIVE.containsSensitive(source)
+      : source.sensitive === true;
   }
 
   /**
@@ -76,14 +101,12 @@ export class FieldDescription {
   }
 
   /**
-   * Первый скаляр `v.examples`. У помеченного `F.sensitive` примера нет:
-   * пример персональных данных видят все каналы.
+   * Первый скаляр `v.examples`. У секрета примера нет: пример персональных
+   * данных видят все каналы.
    */
   private example(): FieldExample | undefined {
+    if (FieldDescription.secret(this.entry)) return undefined;
     const layers = this.layers();
-    if (layers.some((layer) => v.getMetadata(layer).sensitive === true)) {
-      return undefined;
-    }
     for (const layer of layers) {
       for (const example of v.getExamples(layer)) {
         if (FieldDescription.isScalar(example)) return example;
@@ -92,7 +115,7 @@ export class FieldDescription {
     return undefined;
   }
 
-  /** Вид, пределы и варианты по схеме без обёртки необязательности. */
+  /** Вид, пределы, варианты и формат даты по схеме без обёртки необязательности. */
   private core(): FieldCore {
     const schema = this.wrapped ?? this.entry;
     switch (schema.type) {
@@ -108,15 +131,24 @@ export class FieldDescription {
         return FieldDescription.isLiterals(schema)
           ? { kind: 'choice' }
           : { kind: 'string' };
-      case 'string':
-        return FieldDescription.actionsOf(schema).some(({ type }) =>
-          DATE_ACTIONS.has(type),
-        )
-          ? { kind: 'date' }
-          : this.limited('string', schema);
+      case 'string': {
+        const format = FieldDescription.dateFormat(schema);
+        return format === undefined
+          ? this.limited('string', schema)
+          : { kind: 'date', format };
+      }
       default:
         return { kind: 'string' };
     }
+  }
+
+  /** Формат даты по действиям ISO в pipe строки; у не-даты — `undefined`. */
+  private static dateFormat(schema: v.GenericSchema): FieldFormat | undefined {
+    for (const { type } of FieldDescription.actionsOf(schema)) {
+      const format = DATE_FORMATS[type];
+      if (format !== undefined) return format;
+    }
+    return undefined;
   }
 
   /** `choice` с вариантами `picklist`; варианты не строки — без списка. */

@@ -7,6 +7,21 @@ export {
   type AddressRejection,
 } from './address/address-codec';
 export { UiIds } from './address/ui-ids';
+export type { FormReadiness } from './form/form-readiness';
+export { InputForm } from './form/input-form';
+export type {
+  FormBlock,
+  FormBlocked,
+  FormField,
+  FormJson,
+  FormJsonSpec,
+  FormRebaseSpec,
+  FormRejection,
+  FormSpec,
+  FormSubmission,
+  FormValue,
+  SummaryRow,
+} from './form/input-form.types';
 export { type ExitTarget, ExitTargets } from './manifest/exit-targets';
 export type { NormalizedSchema } from './manifest/normalized.types';
 export {
@@ -23,6 +38,8 @@ export { ScreenAction } from './manifest/screen-action';
 export {
   type ActionSpec,
   type AnyScreenDef,
+  type CatchFieldSpec,
+  type CatchSpec,
   type DataOf,
   type EmptyParams,
   type ExitSpec,
@@ -142,10 +159,12 @@ export type {
   UiObserver,
   UiRecord,
 } from './runtime/ui-observer.types';
+export { FieldDate } from './schema/field-date';
 export { FieldDescription } from './schema/field-description';
 export { FIELD_KINDS } from './schema/field-description.const';
 export type {
   FieldExample,
+  FieldFormat,
   FieldKind,
   FieldLimits,
   FieldShape,
@@ -161,6 +180,7 @@ export {
 } from './screen/action-input';
 export { Availability, type ViewAvailability } from './screen/availability';
 export {
+  type ActionEditing,
   type ActionStep,
   type ActionSteps,
   type AvailabilityContext,

@@ -4,6 +4,7 @@ import { Address } from '../address/address';
 import { RefreshOn } from './refresh-on';
 import { ScreenAction } from './screen-action';
 import type {
+  CatchSpec,
   NormalizedScreen,
   ParamsSchemaOf,
   ScreenActions,
@@ -19,6 +20,8 @@ import { ScreenLocal } from './screen-local';
 export type {
   ActionSpec,
   AnyScreenDef,
+  CatchFieldSpec,
+  CatchSpec,
   DataOf,
   EmptyParams,
   ExitSpec,
@@ -67,6 +70,8 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
   readonly exits: ScreenExits<S>;
   readonly refresh: readonly RefreshOn[];
   readonly catches: readonly AnyErrorDef[];
+  /** Код ошибки → поле входа действия, к которому ложится отказ. */
+  readonly catchFields: Readonly<Record<string, string>>;
   readonly examples: Readonly<Record<string, ScreenExampleSpec>>;
 
   constructor(spec: S) {
@@ -92,12 +97,42 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
       (name, e) => new ScreenExit(this, name, e),
     ) as ScreenExits<S>;
     this.refresh = (spec.refresh ?? []).map((r) => new RefreshOn(r));
-    this.catches = spec.catches ?? [];
+    const catches = ScreenDef.catchesOf(spec.catches, spec.name);
+    this.catches = catches.codes;
+    this.catchFields = catches.fields;
     this.examples = spec.examples ?? {};
   }
 
   static define<const S extends ScreenSpec>(spec: S): ScreenDef<S> {
     return new ScreenDef<S>(spec);
+  }
+
+  /**
+   * Коды `catches` и привязки к полям; код, объявленный дважды, — ошибка
+   * автора манифеста (бросок): один отказ не может лечь на два поля.
+   */
+  private static catchesOf(
+    specs: readonly CatchSpec[] | undefined,
+    screen: string,
+  ): {
+    readonly codes: readonly AnyErrorDef[];
+    readonly fields: Readonly<Record<string, string>>;
+  } {
+    const codes: AnyErrorDef[] = [];
+    const fields: Record<string, string> = {};
+    const seen = new Set<string>();
+    for (const spec of specs ?? []) {
+      const error = 'error' in spec ? spec.error : spec;
+      if (seen.has(error.code)) {
+        throw new Error(
+          `Экран ${screen}: ошибка ${error.code} объявлена в catches дважды`,
+        );
+      }
+      seen.add(error.code);
+      codes.push(error);
+      if ('error' in spec) fields[error.code] = spec.field;
+    }
+    return { codes, fields };
   }
 
   /**
@@ -166,6 +201,9 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
       exits: Object.values<ScreenExit>(this.exits).map((e) => e.normalize()),
       refresh: this.refresh.map((r) => r.normalize()),
       catches: this.catches.map((e) => e.code),
+      ...(Object.keys(this.catchFields).length === 0
+        ? {}
+        : { catchFields: this.catchFields }),
       examples: Object.keys(this.examples),
     };
   }

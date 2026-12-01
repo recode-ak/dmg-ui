@@ -11,6 +11,11 @@ import type { Choice } from './screen-code.types';
 export type ActionField = Omit<FieldShape, 'options'> & {
   readonly choices?: readonly Choice[];
   readonly initial?: unknown;
+  /**
+   * У секрета есть начальное значение на сервере: `initial` тогда нет, а
+   * пустой ввод означает «оставить как есть».
+   */
+  readonly assigned?: true;
 };
 
 /** Отказ на вход действия: замечания схемы по полям. */

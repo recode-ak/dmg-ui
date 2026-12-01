@@ -5,6 +5,7 @@ import type {
   StateOf,
 } from '../manifest/screen-def.types';
 import type {
+  ActionEditing,
   ActionSteps,
   AvailabilityFns,
   FieldChoices,
@@ -14,6 +15,7 @@ import type {
 } from './screen-code.types';
 
 export type {
+  ActionEditing,
   ActionStep,
   ActionSteps,
   AvailabilityContext,
@@ -72,4 +74,14 @@ export abstract class ScreenCode<D extends AnyScreenDef, S = unknown> {
 
   /** Начальные значения полей входа действия по данным; без метода — нет. */
   defaults?(name: string, data: DataOf<D>, state: StateOf<D>): FieldValues;
+
+  /**
+   * Режим правки действия: есть — правка, `version` — версия записи, которую
+   * человек видел. Без метода — создание, даже если есть `defaults`.
+   */
+  editing?(
+    name: string,
+    data: DataOf<D>,
+    state: StateOf<D>,
+  ): ActionEditing | undefined;
 }

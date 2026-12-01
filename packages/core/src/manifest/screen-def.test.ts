@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { toJsonSchema } from 'dmg-core';
-import { TaskEvents } from 'dmg-core/testing/example';
+import { TaskErrors, TaskEvents } from 'dmg-core/testing/example';
 import { TASK_A, TaskCardScreenDef, TaskListScreenDef } from 'dmg-ui/example';
 import * as v from 'valibot';
 import { UiScene } from '../../testing/ui-arch';
-import { type AnyScreenDef, ScreenDef } from './screen-def';
+import { type AnyScreenDef, ScreenDef, type ScreenSpec } from './screen-def';
 
 const list = TaskListScreenDef;
 const json = (schema: v.GenericSchema) => toJsonSchema(schema);
@@ -327,5 +327,66 @@ describe('ScreenDef — подсказка', () => {
       to: [],
       input: json(list.actions.jumpTo.input!),
     });
+  });
+});
+
+describe('ScreenDef — catches с полем (D-UI-135)', () => {
+  const screen = (catches: ScreenSpec['catches']) =>
+    ScreenDef.define({
+      name: 'form',
+      label: 'Форма',
+      description: 'Экран с перехваченными ошибками.',
+      reads: [],
+      data: v.object({}),
+      catches,
+    });
+
+  test('запись с полем: код — в catches вместе с прочими, поле — в catchFields', () => {
+    const form = screen([
+      TaskErrors.ALREADY_DONE,
+      { error: TaskErrors.TOO_MANY_OPEN, field: 'title' },
+    ]);
+
+    expect(form.catches.map((error) => error.code)).toEqual([
+      'TASK_ALREADY_DONE',
+      'TASK_TOO_MANY_OPEN',
+    ]);
+    expect(form.catchFields).toEqual({ TASK_TOO_MANY_OPEN: 'title' });
+  });
+
+  test('без записей с полем catchFields пуст', () => {
+    expect(screen([TaskErrors.ALREADY_DONE]).catchFields).toEqual({});
+    expect(screen(undefined).catchFields).toEqual({});
+  });
+
+  test('нормализованная форма: catchFields — ключ только если есть привязка', () => {
+    const bound = screen([{ error: TaskErrors.TOO_MANY_OPEN, field: 'title' }]);
+    const plain = screen([TaskErrors.TOO_MANY_OPEN]);
+
+    expect(bound.normalize()).toMatchObject({
+      catches: ['TASK_TOO_MANY_OPEN'],
+      catchFields: { TASK_TOO_MANY_OPEN: 'title' },
+    });
+    expect(plain.normalize().catches).toEqual(['TASK_TOO_MANY_OPEN']);
+    expect(plain.normalize()).not.toHaveProperty('catchFields');
+  });
+
+  test.each([
+    [
+      'с полем дважды',
+      [
+        { error: TaskErrors.TOO_MANY_OPEN, field: 'title' },
+        { error: TaskErrors.TOO_MANY_OPEN, field: 'note' },
+      ],
+    ],
+    [
+      'без поля и с полем',
+      [
+        TaskErrors.TOO_MANY_OPEN,
+        { error: TaskErrors.TOO_MANY_OPEN, field: 'title' },
+      ],
+    ],
+  ] as const)('код %s — бросок ScreenDef.define', (_, catches) => {
+    expect(() => screen(catches)).toThrow('TASK_TOO_MANY_OPEN');
   });
 });

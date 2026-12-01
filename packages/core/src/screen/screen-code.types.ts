@@ -71,13 +71,17 @@ export type LoadContext<D extends AnyScreenDef, S = unknown> = {
   readonly context: ActionContext<S>;
 };
 
-/** Вход шага действия: параметры, данные, состояние, вход действия, контекст. */
+/**
+ * Вход шага действия: параметры, данные, состояние, вход действия, контекст и
+ * версия правки, которую видел человек (D-57).
+ */
 export type StepContext<D extends AnyScreenDef, I, S = unknown> = {
   readonly params: ParamsOf<D>;
   readonly data: DataOf<D>;
   readonly state: StateOf<D>;
   readonly input: I;
   readonly context: ActionContext<S>;
+  readonly expectedVersion?: number;
 };
 
 /**
@@ -107,6 +111,12 @@ export type UcInputFor<U> = U extends AnyUseCaseDef ? UcInputOf<U> : undefined;
 
 /** Выход UC действия; у действия без `uc` — `undefined`. */
 export type UcOutputFor<U> = U extends AnyUseCaseDef ? OutputOf<U> : undefined;
+
+/**
+ * Признак режима правки: есть — действие правит запись, создание его не имеет.
+ * `version` — версия записи, с которой начата правка: база `expectedVersion`.
+ */
+export type ActionEditing = { readonly version?: number };
 
 /**
  * Шаги действия: `command` строит вход UC (без него — вход действия),

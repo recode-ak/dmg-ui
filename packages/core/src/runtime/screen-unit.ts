@@ -69,7 +69,7 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
   constructor(def: D, anySubject: ScreenCode<D, never>) {
     const code = anySubject as ScreenCode<D, unknown>;
     this.def = def;
-    this.refusals = new RefusalText(def.catches);
+    this.refusals = new RefusalText(def.catches, def.catchFields);
     this.logic = new ScreenLogic(def, code);
     const load = code.load;
     if (load === undefined) {
@@ -201,11 +201,13 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
           ? { kind: 'disabled', text: ScreenUnit.READ_ONLY_TEXT }
           : this.logic.availability(name, ctx);
       if (answer.kind === 'hidden') continue;
+      const editing = this.logic.editing(name, data, state);
       actions.push({
         name: action.name,
         ...(action.hint === undefined ? {} : { hint: action.hint }),
         availability: answer,
         fields: this.logic.fields(name, data, state),
+        ...(editing === undefined ? {} : { editing }),
         ...(action.confirm === undefined ? {} : { confirm: action.confirm }),
         ...this.rowsOf(name, data),
       });

@@ -8,17 +8,19 @@ import type {
 import type { FieldIssue } from '../schema/schema-check.types';
 import type { ActionField } from '../screen/action-input.types';
 import type { ViewAvailability } from '../screen/availability.types';
-import type { Choice } from '../screen/screen-code.types';
+import type { ActionEditing, Choice } from '../screen/screen-code.types';
 import type { ViewContext } from './context.types';
 
 /**
- * Отказ: код ошибки, главная строка `ErrorText` и признак «у экрана свой
- * ответ» (код из `catches`).
+ * Отказ: код ошибки, главная строка `ErrorText`, признак «у экрана свой
+ * ответ» (код из `catches`) и поле входа, к которому отказ привязан.
  */
 export type Refusal = {
   readonly code: string;
   readonly text: string;
   readonly caught: boolean;
+  /** Поле из `catches`; ключа нет, если привязки нет или поля нет у входа. */
+  readonly field?: string;
 };
 
 /** Почему действие недоступно. */
@@ -58,6 +60,8 @@ export type ActionView = {
   readonly hint?: string;
   readonly availability: ViewAvailability;
   readonly fields: readonly ActionField[];
+  /** Признак правки из кода экрана; у создания ключа нет. */
+  readonly editing?: ActionEditing;
   readonly confirm?: ItemTexts;
   readonly rows?: readonly Choice[];
 };

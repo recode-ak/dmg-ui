@@ -18,6 +18,7 @@ export type ScreenFrame = {
 export type ErasedStepContext = ScreenFrame & {
   readonly input: unknown;
   readonly context: ActionContext;
+  readonly expectedVersion?: number;
 };
 
 /** Шаги действия без типа экрана — так их зовёт исполнитель. */

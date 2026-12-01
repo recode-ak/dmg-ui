@@ -211,9 +211,9 @@
 - **Триггер:** следующая правка state задачи или отдельный срез общего корня констант учебного набора.
 
 ### DEBT-UI-56: формат даты не доходит до поля страницы
-- **Место:** `packages/core/src/schema/field-description.ts` (`FieldShape.kind: 'date'` из `isoDate`, `isoDateTime` и `isoTimestamp`), `packages/example/src/frontend/web-kit/region-controls.ts` (виджет `date`).
-- **Суть:** ядро делает вид `date` из любой строки с `iso_date`, `iso_date_time` или `iso_timestamp`, но `FieldShape` формат не несёт. Страница ставит `<input type="date">` (значение `ГГГГ-ММ-ДД`): для поля `isoDateTime` или `isoTimestamp` оно не подойдёт — человек не введёт время, а схема отвергнет дату без времени. Учебное поле `remindOn` — `v.isoDate`, у него расхождения нет (D-UI-106).
-- **Триггер:** первое поле даты со временем у потребителя пакета; тогда — формат в `FieldShape` и виджет `datetime-local` или текст.
+- **Место:** `packages/example/src/frontend/web-kit/region-controls.ts` (виджет `date`).
+- **Суть:** ядро делает вид `date` из любой строки с `iso_date`, `iso_date_time` или `iso_timestamp`, и `FieldShape.format` (`date`, `datetime`, `timestamp`, D-UI-135) формат уже несёт — ядро формата даты сделано (`FieldDate`). Страница по-прежнему ставит `<input type="date">` (значение `ГГГГ-ММ-ДД`): для поля `isoDateTime` или `isoTimestamp` оно не подойдёт — человек не введёт время, а схема отвергнет дату без времени. Учебное поле `remindOn` — `v.isoDate`, у него расхождения нет (D-UI-106).
+- **Триггер:** первое поле даты со временем у потребителя пакета; тогда — виджет `datetime-local` или текст по `FieldShape.format`; погашение долга — вместе с виджетом.
 
 ### DEBT-UI-57: нестабильная калибровка истории под нагрузкой
 - **Место:** `browser/history-calibration.browser.test.ts` — сценарий «history.back() возвращает сразу: адрес и запись прежние после микро- и макрозадачи, popstate — позже».

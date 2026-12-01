@@ -14,6 +14,8 @@ export type ActRequest = {
   readonly input?: unknown;
   readonly revision: number;
   readonly confirmed?: boolean;
+  /** Версия записи, которую человек видел, начав правку (D-57). */
+  readonly expectedVersion?: number;
   readonly trace: TraceJson;
 };
 

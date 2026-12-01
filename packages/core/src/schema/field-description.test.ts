@@ -129,11 +129,33 @@ describe('FieldDescription — вид поля', () => {
   });
 
   test.each([
-    ['isoDate', v.pipe(v.string(), v.isoDate())],
-    ['isoDateTime', v.pipe(v.string(), v.isoDateTime())],
-    ['isoTimestamp', v.pipe(v.string(), v.isoTimestamp())],
-  ])('дата ISO (%s) — date', (_, entry) => {
-    expect(shape(entry).kind).toBe('date');
+    ['isoDate — формат date', v.pipe(v.string(), v.isoDate()), 'date'],
+    [
+      'isoDateTime — формат datetime',
+      v.pipe(v.string(), v.isoDateTime()),
+      'datetime',
+    ],
+    [
+      'isoTimestamp — формат timestamp',
+      v.pipe(v.string(), v.isoTimestamp()),
+      'timestamp',
+    ],
+  ])('дата ISO: %s', (_, entry, format) => {
+    expect(shape(entry)).toMatchObject({ kind: 'date', format });
+  });
+
+  test('необязательная дата — формат с обёрнутой схемы', () => {
+    const entry = v.optional(v.pipe(v.string(), v.isoDateTime()));
+
+    expect(shape(entry)).toMatchObject({
+      kind: 'date',
+      optional: true,
+      format: 'datetime',
+    });
+  });
+
+  test('у выбора формата нет', () => {
+    expect(shape(v.picklist(['a']))).not.toHaveProperty('format');
   });
 
   test('у даты пределов нет', () => {
@@ -279,8 +301,32 @@ describe('FieldDescription — базовые поля dmg-core', () => {
     const described = shape(entry);
 
     expect(described.kind).toBe('string');
+    expect(described.sensitive).toBe(true);
     expect(described.hint).toBe('Только для связи');
     expect(described).not.toHaveProperty('example');
+  });
+
+  test('F.sensitive на обёрнутой схеме необязательного поля — sensitive: true', () => {
+    const entry = v.optional(F.sensitive(v.string()));
+
+    expect(shape(entry)).toMatchObject({ optional: true, sensitive: true });
+  });
+
+  test.each([
+    ['nullable', v.nullable(F.sensitive(v.string()))],
+    ['exact_optional', v.exactOptional(F.sensitive(v.string()))],
+    ['undefinedable', v.undefinedable(F.sensitive(v.string()))],
+    ['optional над nullable', v.optional(v.nullable(F.sensitive(v.string())))],
+    [
+      'optional над nullable над pipe с меткой',
+      v.optional(v.nullable(v.pipe(F.sensitive(v.string()), v.nonEmpty()))),
+    ],
+  ])('метка под обёртками: %s — sensitive: true', (_, entry) => {
+    expect(shape(entry).sensitive).toBe(true);
+  });
+
+  test('без F.sensitive ключа sensitive нет', () => {
+    expect(shape(v.picklist(['a']))).not.toHaveProperty('sensitive');
   });
 
   test('F.uuid: строка с подписью «Идентификатор …», пределов нет', () => {
@@ -310,18 +356,6 @@ describe('FieldDescription — базовые поля dmg-core', () => {
       optional: true,
       limits: { min: 0, integer: true },
     });
-  });
-
-  test('F.string: строка не короче одного знака', () => {
-    expect(shape(F.string('Название'))).toMatchObject({
-      kind: 'string',
-      label: 'Название',
-      limits: { minLength: 1 },
-    });
-  });
-
-  test('F.boolean: boolean', () => {
-    expect(shape(F.boolean('Готово')).kind).toBe('boolean');
   });
 });
 

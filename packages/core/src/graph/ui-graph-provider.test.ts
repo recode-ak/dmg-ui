@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { toJsonSchema } from 'dmg-core';
-import { AppGraph, GraphError } from 'dmg-core/graph';
+import { type AnyErrorDef, toJsonSchema } from 'dmg-core';
+import { AppGraph, DomainIds, GraphError } from 'dmg-core/graph';
 import {
   ExampleAppDef,
   GetTaskUcDef,
+  TaskErrors,
   TaskEvents,
   TaskPolicy,
   TaskRules,
@@ -618,6 +619,25 @@ describe('UiGraphProvider: рёбра', () => {
         { params: {}, any: true },
       ],
     });
+  });
+
+  test('catches с полем — props { field } только у ребра кода с полем', () => {
+    const screen = UiScene.screen('a', {
+      catches: [
+        TaskErrors.ALREADY_DONE,
+        { error: TaskErrors.TOO_MANY_OPEN, field: 'title' },
+      ],
+    });
+    const scene = new UiScene({ screens: [screen] });
+    const built = new AppGraph(scene.arch()).build();
+    const edges = built.outgoing('miniUi/todo/a', 'catches');
+    const domain = new DomainIds(ExampleAppDef);
+    const propsOf = (error: AnyErrorDef) =>
+      edges.find((edge) => edge.to === domain.error(error))?.props;
+
+    expect(edges).toHaveLength(2);
+    expect(propsOf(TaskErrors.TOO_MANY_OPEN)).toEqual({ field: 'title' });
+    expect(propsOf(TaskErrors.ALREADY_DONE)).toEqual({});
   });
 
   test('несколько входов на один экран — одно ребро entry, имена — в props приложения', () => {

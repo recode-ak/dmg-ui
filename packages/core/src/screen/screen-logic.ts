@@ -5,13 +5,19 @@ import type {
   DataOf,
   StateOf,
 } from '../manifest/screen-def.types';
+import { FieldDescription } from '../schema/field-description';
 import { ActionInput } from './action-input';
 import type { ActionField, InputRejection } from './action-input.types';
 import { ActionRows } from './action-rows';
 import type { Availability } from './availability';
 import { CodeDefect } from './code-defect';
 import type { ScreenCode } from './screen-code';
-import type { AvailabilityContext, Choice, InputOf } from './screen-code.types';
+import type {
+  ActionEditing,
+  AvailabilityContext,
+  Choice,
+  InputOf,
+} from './screen-code.types';
 import type {
   ActionName,
   CheckedLocalFn,
@@ -165,16 +171,34 @@ export class ScreenLogic<D extends AnyScreenDef, S = unknown> {
     }
     return input.fields().map((field) => {
       const variants = choices[field.name];
+      const value = defaults.value[field.name];
+      const hasDefault = value !== undefined;
       return {
         ...field,
         ...(variants === undefined
           ? {}
           : { kind: 'choice' as const, choices: variants }),
-        ...(field.name in defaults.value
-          ? { initial: defaults.value[field.name] }
+        // Значение секрета не покидает сервер как данные вида: в поле только
+        // признак «задано», а пустой ввод оставляет прежнее значение.
+        ...(hasDefault
+          ? FieldDescription.secret(field)
+            ? { assigned: true as const }
+            : { initial: value }
           : {}),
       };
     });
+  }
+
+  /**
+   * Режим правки действия по коду экрана: без метода — создание, даже если
+   * `defaults` заданы (создание вправе иметь умолчания).
+   */
+  editing(
+    name: ActionName<D>,
+    data: DataOf<D>,
+    state: StateOf<D>,
+  ): ActionEditing | undefined {
+    return this.code.editing?.(name, data, state);
   }
 
   /**

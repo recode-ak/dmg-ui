@@ -92,7 +92,7 @@ export class UiEdges {
     const from = this.ids.screen(screen);
     const edges: GraphEdgeInput[] = [
       ...screen.reads.map((uc) => this.operation('reads', from, uc)),
-      ...screen.catches.map((error) => this.error(from, error)),
+      ...screen.catches.map((error) => this.catchEdge(from, screen, error)),
       ...this.refreshEdges(from, screen.refresh),
     ];
     for (const action of Object.values<ScreenAction>(screen.actions)) {
@@ -186,5 +186,16 @@ export class UiEdges {
       from,
       to: this.domain.error(error),
     };
+  }
+
+  /** Ребро `catches`; у кода с полем — `props.field`, иначе свойств нет. */
+  private catchEdge(
+    from: string,
+    screen: AnyScreenDef,
+    error: AnyErrorDef,
+  ): GraphEdgeInput {
+    const edge = this.error(from, error);
+    const field = screen.catchFields[error.code];
+    return field === undefined ? edge : { ...edge, props: { field } };
   }
 }

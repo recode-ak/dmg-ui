@@ -146,7 +146,9 @@ export const UI_KINDS: GraphKinds = {
     {
       kind: UI_EDGE_KINDS.catches,
       label: 'Перехватывает ошибку',
-      description: 'У экрана свой ответ на код отказа.',
+      description:
+        'У экрана свой ответ на код отказа; привязка к полю — в свойствах.',
+      props: UI_PROPS.catchField,
     },
     {
       kind: UI_EDGE_KINDS.leads,

@@ -109,6 +109,18 @@ export type ScreenExampleSpec = ItemTexts & {
   readonly state?: unknown;
 };
 
+/**
+ * Перехваченная ошибка с полем: отказ ложится на поле входа действия, а не
+ * уводит экран по переходу (D-UI-135).
+ */
+export type CatchFieldSpec = {
+  readonly error: AnyErrorDef;
+  readonly field: string;
+};
+
+/** Элемент `catches` экрана: код или код с полем. */
+export type CatchSpec = AnyErrorDef | CatchFieldSpec;
+
 /** Спека экрана. Без `params` — пустой объект, без `state` — состояния нет. */
 export type ScreenSpec = DefSpec &
   HintText & {
@@ -123,8 +135,8 @@ export type ScreenSpec = DefSpec &
     readonly primary?: string;
     readonly exits?: Readonly<Record<string, ExitSpec>>;
     readonly refresh?: readonly RefreshSpec[];
-    /** Коды отказа, у которых на экране свой ответ; объявляются на экране, а не на действии. */
-    readonly catches?: readonly AnyErrorDef[];
+    /** Коды отказа, у которых на экране свой ответ; код с `field` — отказ на поле. */
+    readonly catches?: readonly CatchSpec[];
     readonly examples?: Readonly<Record<string, ScreenExampleSpec>>;
   };
 
@@ -252,6 +264,8 @@ export type NormalizedScreen = DefTexts &
     readonly refresh: readonly NormalizedRefresh[];
     /** Коды ошибок. */
     readonly catches: readonly string[];
+    /** Код ошибки → поле входа; без привязок ключа нет. */
+    readonly catchFields?: Readonly<Record<string, string>>;
     /** Имена примеров. */
     readonly examples: readonly string[];
   };

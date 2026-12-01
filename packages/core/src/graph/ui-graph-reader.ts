@@ -210,6 +210,16 @@ export class UiGraphReader {
     return edge ? UiGraphReader.parse(UI_PROPS.refreshedBy, edge) : undefined;
   }
 
+  /** Поле привязки ребра `catches`; ребра нет или свойств нет — `undefined`. */
+  catchField(from: string, to: string): string | undefined {
+    const edge = this.graph
+      .outgoing(from, UI_EDGE_KINDS.catches)
+      .find((e) => e.to === to);
+    return edge
+      ? UiGraphReader.parse(UI_PROPS.catchField, edge)?.field
+      : undefined;
+  }
+
   private appIncludes(appId: string, kind: string): string[] {
     return this.targets(appId, UI_EDGE_KINDS.includes).filter(
       (id) => this.kindOf(id) === kind,

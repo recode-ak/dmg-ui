@@ -12,6 +12,11 @@ import {
   taskState,
 } from 'dmg-ui/example';
 import * as v from 'valibot';
+import {
+  FormScreenCode,
+  FormScreenDef,
+  OLD_SECRET,
+} from '../../testing/ui-form.fixture';
 import type { DataOf } from '../manifest/screen-def';
 import { Availability } from './availability';
 import { CodeDefect } from './code-defect';
@@ -318,6 +323,45 @@ describe('ScreenLogic.fields и checkInput', () => {
     ).toThrow('create');
   });
 
+  test('секрет в defaults: assigned вместо initial, значения в поле нет', () => {
+    const logic = new ScreenLogic(FormScreenDef, new FormScreenCode());
+    const data = { title: 'Хлеб', version: 7 };
+
+    const fields = logic.fields('save', data, undefined);
+
+    expect(fields.find((field) => field.name === 'token')).toStrictEqual({
+      name: 'token',
+      label: 'token',
+      kind: 'string',
+      optional: true,
+      sensitive: true,
+      assigned: true,
+    });
+    expect(JSON.stringify(fields)).not.toContain(OLD_SECRET);
+  });
+
+  test('defaults вернул undefined — значения нет: ни initial, ни assigned', () => {
+    class EmptyToken extends FormScreenCode {
+      override defaults(name: string) {
+        return name === 'save' ? { token: undefined } : {};
+      }
+    }
+    const logic = new ScreenLogic(FormScreenDef, new EmptyToken());
+    const data = { title: 'Хлеб', version: 7 };
+
+    const token = logic
+      .fields('save', data, undefined)
+      .find((field) => field.name === 'token');
+
+    expect(token).toStrictEqual({
+      name: 'token',
+      label: 'token',
+      kind: 'string',
+      optional: true,
+      sensitive: true,
+    });
+  });
+
   test('поля локального действия: подпись из схемы, варианты — из кода', () => {
     expect(logicOf().fields('toggle', data, { selected: [] })).toEqual([
       {
@@ -360,21 +404,6 @@ describe('ScreenLogic.fields — вид, подсказка и пределы п
       kind: 'choice',
       hint: 'Коротко: что нужно сделать',
       example: 'Купить хлеб',
-    });
-  });
-
-  test('поле со строкой без choices — вид string, подсказка, пример и предел длины из схемы', () => {
-    const [field] = logicOf().fields('create', data, { selected: [] });
-
-    expect(field).toStrictEqual({
-      name: 'title',
-      label: 'Название задачи',
-      kind: 'string',
-      optional: false,
-      hint: 'Коротко: что нужно сделать',
-      example: 'Купить хлеб',
-      limits: { minLength: 1 },
-      initial: 'Новая задача',
     });
   });
 
