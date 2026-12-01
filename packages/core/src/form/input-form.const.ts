@@ -44,6 +44,8 @@ export const FORM_FIELD = v.object({
   format: v.optional(v.picklist(FIELD_FORMATS)),
   assigned: v.optional(v.literal(true)),
   layout: v.optional(v.literal('row')),
+  /** Признак длинного текста: показ ввода решает канал. */
+  long: v.optional(v.literal(true)),
   /** Условие из метаданных поля; неразбираемое — ключа нет. */
   when: v.optional(v.unknown()),
   whenOptional: v.optional(v.literal(true)),
@@ -95,4 +97,16 @@ export const FORM_TEXTS = {
   clearRefused: 'Очистить нельзя — верни исходное значение или введи новое',
   /** Подпись шага маршрута; «Шаг N/M». */
   step: (number: number, total: number) => `Шаг ${number}/${total}`,
+  /** Пустой ввод поля-секрета: значение остаётся прежним. */
+  secretHint: 'Пустой ввод — оставить как есть',
+  /** Подсказка формата даты полю; у `date` части времени нет. */
+  format: (format: (typeof FIELD_FORMATS)[number]) =>
+    format === 'date' ? 'Формат: ДД.ММ.ГГГГ' : 'Формат: ДД.ММ.ГГГГ ЧЧ:ММ',
+  /** Множественный выбор ниже минимума; число — `limits.minLength`. */
+  few: (n: number) => `Выбери хотя бы ${n}`,
+  /** Множественный выбор сверх предела; число — `limits.maxLength`. */
+  many: (m: number) => `Не больше ${m} — сними один из выбранных`,
+  /** Конфликт версий: поля обновлены, введённое сохранено. */
+  conflict:
+    'Данные изменились — свежие значения подставлены, введённое осталось',
 } as const;

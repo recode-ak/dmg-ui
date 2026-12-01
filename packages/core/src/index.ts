@@ -15,6 +15,7 @@ export type {
   RouteStepState,
 } from './form/form-route';
 export { InputForm } from './form/input-form';
+export { FORM_TEXTS } from './form/input-form.const';
 export type {
   FormBlock,
   FormBlocked,
@@ -184,6 +185,7 @@ export {
   type FieldLayout,
   fieldLayout,
 } from './schema/field-layout';
+export { FIELD_LONG_KEY, fieldLong } from './schema/field-long';
 export { FIELD_WHEN_KEY, fieldWhen } from './schema/field-when';
 export type { FieldIssue } from './schema/schema-check';
 export type { ActionContext, Place } from './screen/action-context.types';

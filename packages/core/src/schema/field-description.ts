@@ -13,6 +13,7 @@ import type {
 } from './field-description.types';
 import { FIELD_HINT_KEY } from './field-hint';
 import { FIELD_LAYOUT_KEY, type FieldLayout } from './field-layout';
+import { FIELD_LONG_KEY } from './field-long';
 import { FIELD_WHEN_KEY, FIELD_WHEN_OPTIONAL_KEY } from './field-when';
 
 /** Действия pipe, по которым строка считается датой ISO, и её формат. */
@@ -75,6 +76,7 @@ export class FieldDescription {
     const example = this.example();
     const visibility = this.visibility();
     const layout = kind === 'choice' ? this.layout() : undefined;
+    const long = kind === 'string' ? this.long() : undefined;
     return {
       name: this.name,
       label: this.label(),
@@ -87,6 +89,7 @@ export class FieldDescription {
       ...(FieldDescription.secret(this.entry) ? { secret: true as const } : {}),
       ...(format === undefined ? {} : { format }),
       ...(layout === undefined ? {} : { layout }),
+      ...(long === undefined ? {} : { long }),
       ...(visibility === undefined ? {} : { when: visibility.when }),
       ...(visibility?.optional === true ? { whenOptional: true as const } : {}),
       ...(this.nullable ? { nullable: true as const } : {}),
@@ -166,6 +169,14 @@ export class FieldDescription {
     for (const layer of this.layers()) {
       const layout = v.getMetadata(layer)[FIELD_LAYOUT_KEY];
       if (layout === 'row') return layout;
+    }
+    return undefined;
+  }
+
+  /** Длинный текст из метаданных; у вида не `string` не читается. */
+  private long(): true | undefined {
+    for (const layer of this.layers()) {
+      if (v.getMetadata(layer)[FIELD_LONG_KEY] === true) return true;
     }
     return undefined;
   }

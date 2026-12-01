@@ -48,6 +48,8 @@ export type FieldShape = {
   readonly format?: FieldFormat;
   /** Раскладка вариантов из метаданных; читается только у вида `choice`. */
   readonly layout?: FieldLayout;
+  /** Признак длинного текста из метаданных; читается только у вида `string`. */
+  readonly long?: true;
   /** Условие видимости из метаданных: поле видимо, пока оно выполнено. */
   readonly when?: FieldCondition;
   /** Условие необязательно и при видимости: поле не требуется, пока видимо. */

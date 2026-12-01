@@ -66,7 +66,9 @@ describe('PackageManifest', () => {
         'FIELD_HINT_KEY',
         'FIELD_KINDS',
         'FIELD_LAYOUT_KEY',
+        'FIELD_LONG_KEY',
         'FIELD_WHEN_KEY',
+        'FORM_TEXTS',
         'FieldDate',
         'FieldDescription',
         'FieldInput',
@@ -93,6 +95,7 @@ describe('PackageManifest', () => {
         'UiSetDef',
         'fieldHint',
         'fieldLayout',
+        'fieldLong',
         'fieldWhen',
       ]);
     });

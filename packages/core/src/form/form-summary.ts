@@ -7,7 +7,9 @@ import type { FormField, SummaryRow } from './input-form.types';
 /**
  * Итог формы для подтверждения перед отправкой: на каждое поле — подпись,
  * текст «Подпись: значение» и признак изменения. Значение секрета не
- * показывается: только «задано» или «не задано».
+ * показывается: только «задано» или «не задано». Значение одного поля
+ * (`valueOf`) — та же точка, что у строки итога: канал показывает шаг тем же
+ * текстом, что и подтверждение.
  */
 export class FormSummary {
   private constructor(private readonly fields: readonly FormField[]) {}
@@ -20,10 +22,11 @@ export class FormSummary {
   rows(place: Place): readonly SummaryRow[] {
     return this.fields.map((field) => {
       const { name, label, changed } = field;
+      const value = FormSummary.valueOf(field, place) ?? FORM_TEXTS.empty;
       return {
         name,
         label,
-        text: `${label}: ${this.value(field, place)}`,
+        text: `${label}: ${value}`,
         changed,
       };
     });
@@ -31,19 +34,21 @@ export class FormSummary {
 
   /**
    * Значение для человека: подписи выбранных вариантов через запятую, подпись
-   * варианта, «Да»/«Нет», дата, «—».
+   * варианта, «Да»/«Нет», дата в зоне места, «задано»/«не задано» у секрета.
+   * Значения нет — `undefined`: подстановку решает вызывающий, итог ставит
+   * `FORM_TEXTS.empty`.
    */
-  private value(field: FormField, place: Place): string {
+  static valueOf(field: FormField, place: Place): string | undefined {
     if (FieldDescription.secret(field)) {
       return field.assigned ? FORM_TEXTS.secretSet : FORM_TEXTS.secretUnset;
     }
     const { value } = field;
     if (Array.isArray(value)) {
       return value.length === 0
-        ? FORM_TEXTS.empty
-        : value.map((item) => this.labelOf(field, item)).join(', ');
+        ? undefined
+        : value.map((item) => FormSummary.labelOf(field, item)).join(', ');
     }
-    if (value === undefined || value === '') return FORM_TEXTS.empty;
+    if (value === undefined || value === '') return undefined;
     const choice = field.choices?.find((item) => item.value === value);
     if (choice !== undefined) return choice.label;
     if (typeof value === 'boolean') {
@@ -56,7 +61,7 @@ export class FormSummary {
   }
 
   /** Подпись варианта набора; без варианта от кода подпись — само значение. */
-  private labelOf(field: FormField, value: string): string {
+  private static labelOf(field: FormField, value: string): string {
     const choice = field.choices?.find((item) => String(item.value) === value);
     return choice === undefined ? value : choice.label;
   }

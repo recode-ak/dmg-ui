@@ -293,6 +293,43 @@ export class InputForm {
     );
   }
 
+  /**
+   * Значение одного поля — тем же текстом, что строка итога; значения нет —
+   * `undefined`.
+   */
+  valueText(name: string, place: Place): string | undefined {
+    return FormSummary.valueOf(this.shownField(name), place);
+  }
+
+  /**
+   * Почему с поля нельзя идти дальше: текст причины или `undefined`. Порядок:
+   * скрытое не держит; пустое требуемое — текст готовности; набор вне
+   * пределов — словами ядра; затем замечание поля.
+   */
+  blockOf(name: string): string | undefined {
+    const field = this.shownField(name);
+    if (!field.visible) return undefined;
+    if (this.blockedRequired(name)) {
+      return `${FORM_TEXTS.required}: ${field.label}`;
+    }
+    const set = InputForm.setBlock(field);
+    return set ?? field.issues[0];
+  }
+
+  /**
+   * Замечания всей формы: без поля или с полем, которого у формы нет. Отправку
+   * не держат — исправить в них нечего; повтор текста не повторяется.
+   */
+  notes(): readonly string[] {
+    const names = new Set(this.state.fields.map((field) => field.name));
+    const texts: string[] = [];
+    for (const issue of this.state.issues) {
+      if (issue.field !== undefined && names.has(issue.field)) continue;
+      if (!texts.includes(issue.text)) texts.push(issue.text);
+    }
+    return texts;
+  }
+
   /** Маршрут по видимым полям: порядок, состояние шага и «Шаг N/M». */
   route(): FormRoute {
     return FormRoute.of(this.fields().filter((field) => field.visible));
@@ -577,6 +614,41 @@ export class InputForm {
     const field = this.state.fields.find((item) => item.name === name);
     if (field === undefined) throw new CodeDefect(`Форма: нет поля ${name}`);
     return field;
+  }
+
+  /** Поле формы по имени — со значением и выведенными из него признаками. */
+  private shownField(name: string): FormField {
+    const field = this.fields().find((item) => item.name === name);
+    if (field === undefined) throw new CodeDefect(`Форма: нет поля ${name}`);
+    return field;
+  }
+
+  /**
+   * Поле требуется при видимости и пусто: тот же расчёт, что у готовности, —
+   * причина `required` на это поле.
+   */
+  private blockedRequired(name: string): boolean {
+    return this.readiness().reasons.some(
+      (reason) => reason.kind === 'required' && reason.field === name,
+    );
+  }
+
+  /**
+   * Набор вне пределов — причина словами ядра (`few`/`many`) вместо текста
+   * схемы; в пределах и у не-набора — `undefined`.
+   */
+  private static setBlock(field: FormField): string | undefined {
+    if (field.kind !== 'choices') return undefined;
+    const count = Array.isArray(field.value) ? field.value.length : 0;
+    if (count === 0) return undefined;
+    const { minLength, maxLength } = field.limits ?? {};
+    if (minLength !== undefined && count < minLength) {
+      return FORM_TEXTS.few(minLength);
+    }
+    if (maxLength !== undefined && count > maxLength) {
+      return FORM_TEXTS.many(maxLength);
+    }
+    return undefined;
   }
 
   /**
