@@ -7,6 +7,7 @@ export {
   type AddressRejection,
 } from './address/address-codec';
 export { UiIds } from './address/ui-ids';
+export type { BoundChoice, FieldBinding } from './form/field-binding.types';
 export type { FormReadiness } from './form/form-readiness';
 export type {
   FormRoute,
@@ -14,6 +15,7 @@ export type {
   RouteStep,
   RouteStepState,
 } from './form/form-route';
+export type { FormSnapshot } from './form/form-snapshot.types';
 export { InputForm } from './form/input-form';
 export { FORM_TEXTS } from './form/input-form.const';
 export type {

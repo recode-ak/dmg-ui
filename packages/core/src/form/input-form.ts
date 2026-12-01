@@ -10,8 +10,12 @@ import type { Place } from '../screen/action-context.types';
 import { ActionInput } from '../screen/action-input';
 import type { ActionField } from '../screen/action-input.types';
 import { CodeDefect } from '../screen/code-defect';
+import type { FieldBinding } from './field-binding.types';
+import { FieldBindings } from './field-bindings';
+import { FormObserver } from './form-observer';
 import { FormReadiness } from './form-readiness';
 import { FormRoute } from './form-route';
+import type { FormSnapshot, FormSnapshotParts } from './form-snapshot.types';
 import { FormSummary } from './form-summary';
 import { FORM_JSON, FORM_JSON_VERSION, FORM_TEXTS } from './input-form.const';
 import type {
@@ -47,7 +51,10 @@ export class InputForm {
   private readonly input: ActionInput;
   private readonly requestIds: () => string;
   private readonly timeZone: string | undefined;
-  private state: FormState;
+  /** Состояние формы: каждая его замена — новое поколение для наблюдателя. */
+  private current: FormState;
+  private readonly observer: FormObserver;
+  private readonly bindings: FieldBindings;
   /** Введённые секреты: в `FormState` их нет. */
   private readonly secrets = new Map<string, FormValue>();
   /** Замечания межполевой проверки последнего состояния: кэш на пару. */
@@ -55,7 +62,7 @@ export class InputForm {
     | { readonly state: FormState; readonly issues: readonly FieldIssue[] }
     | undefined;
   /** Видимые имена последнего состояния: тот же кэш, что у `cross`. */
-  private shown:
+  private visible:
     | { readonly state: FormState; readonly names: ReadonlySet<string> }
     | undefined;
 
@@ -68,7 +75,19 @@ export class InputForm {
     this.input = input;
     this.requestIds = requestIds;
     this.timeZone = timeZone;
-    this.state = state;
+    this.current = state;
+    this.observer = new FormObserver(() => this.snapshotParts());
+    this.bindings = new FieldBindings(this, this.observer, timeZone);
+  }
+
+  private get state(): FormState {
+    return this.current;
+  }
+
+  /** Единственная точка, где наблюдатель узнаёт об изменении формы. */
+  private set state(next: FormState) {
+    this.current = next;
+    this.observer.changed();
   }
 
   /**
@@ -127,6 +146,35 @@ export class InputForm {
     const field = this.fields().find((item) => item.name === name);
     if (field === undefined) throw new CodeDefect(`Форма: нет поля ${name}`);
     return field;
+  }
+
+  /**
+   * Подписка на снимок: слушатель зовётся сразу текущим снимком и после
+   * каждого изменения формы; ответ — отписка, повторная отписка тишина.
+   */
+  subscribe(listener: (snapshot: FormSnapshot) => void): () => void {
+    return this.observer.subscribe(listener);
+  }
+
+  /** Снимок формы: та же ссылка, пока форма не менялась; считается по запросу. */
+  snapshot(): FormSnapshot {
+    return this.observer.snapshot();
+  }
+
+  /** Привязка поля к вводу; нет поля — `CodeDefect`, как у `field()`. */
+  bind(name: string): FieldBinding {
+    return this.bindings.binding(name);
+  }
+
+  /**
+   * Человек ушёл с поля: замечания тронутого видимого поля раскрываются.
+   * Нетронутое и скрытое не раскрывается; повтор ничего не меняет.
+   */
+  leave(name: string): void {
+    const field = this.field(name);
+    if (!field.visible) return;
+    if (field.source !== 'entered' && field.source !== 'cleared') return;
+    this.observer.reveal([name]);
   }
 
   /** Тексты замечаний по именам полей за один проход: порядок замечаний прежний. */
@@ -292,6 +340,7 @@ export class InputForm {
   /** Всё как в начале черновика: значения, источники, замечания, новый `requestId`. */
   reset(): void {
     this.secrets.clear();
+    this.observer.forgetShown();
     this.state = InputForm.initialState(
       this.state.fields,
       this.state.editing,
@@ -382,7 +431,10 @@ export class InputForm {
       issues: InputForm.keptIssues(this.state.issues),
     };
     const readiness = this.readiness();
-    if (!readiness.ready) return err({ reasons: readiness.reasons });
+    if (!readiness.ready) {
+      this.observer.reveal(this.visibleNames());
+      return err({ reasons: readiness.reasons });
+    }
     const checked = this.input.check(
       InputForm.rawInput(this.state, this.secrets),
     );
@@ -426,6 +478,13 @@ export class InputForm {
       (issue) =>
         !this.state.issues.some((known) => InputForm.sameIssue(known, issue)) &&
         !cross.some((known) => InputForm.sameIssue(known, issue)),
+    );
+    this.observer.add(
+      issues.flatMap((issue) =>
+        issue.field === undefined || !names.has(issue.field)
+          ? []
+          : [issue.field],
+      ),
     );
     this.state = {
       ...this.state,
@@ -564,10 +623,38 @@ export class InputForm {
 
   /** Имена видимых полей на текущих значениях — единственная точка видимости. */
   private visibleNames(): ReadonlySet<string> {
-    if (this.shown?.state === this.state) return this.shown.names;
+    if (this.visible?.state === this.state) return this.visible.names;
     const names = this.visibility().names(this.conditions());
-    this.shown = { state: this.state, names };
+    this.visible = { state: this.state, names };
     return names;
+  }
+
+  /**
+   * Части снимка для наблюдателя: поля, маршрут, готовность одной точкой и
+   * замечания формы. Отправку держат и пределы поля (`blockOf`) — причина
+   * первого такого поля по порядку маршрута.
+   */
+  private snapshotParts(): FormSnapshotParts {
+    const steps = this.route().steps;
+    const readiness = this.readiness();
+    let ready = readiness.ready;
+    let reason = readiness.reason();
+    if (ready) {
+      for (const step of steps) {
+        const block = this.blockOf(step.name);
+        if (block === undefined) continue;
+        ready = false;
+        reason = block;
+        break;
+      }
+    }
+    return {
+      fields: this.fields(),
+      steps,
+      ready,
+      ...(reason === undefined ? {} : { reason }),
+      notes: this.notes(),
+    };
   }
 
   /** Видимость по полям состояния — одна точка для формы и сервера. */
