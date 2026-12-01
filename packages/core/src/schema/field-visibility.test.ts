@@ -70,3 +70,64 @@ describe('FieldVisibility.names', () => {
     );
   });
 });
+
+// Заполненность своего поля считается по исходным значениям: секрет в `known`
+// для условий не кладётся, но без него условно-обязательный секрет был бы
+// «не заполнен» всегда (D-UI-135).
+const guarded = new ActionInput(
+  v.object({
+    kind: v.picklist(['person', 'org']),
+    org: v.optional(
+      v.pipe(v.string(), fieldWhen({ field: 'kind', in: ['org'] })),
+    ),
+    site: v.optional(
+      v.pipe(
+        v.string(),
+        fieldWhen({ field: 'kind', in: ['org'] }, { optional: true }),
+      ),
+    ),
+  }),
+);
+
+const missingOf = (values: Record<string, unknown>) =>
+  FieldVisibility.of(guarded.fields()).missing(values);
+
+describe('FieldVisibility.missing', () => {
+  test('видимое условно-обязательное без значения — в missing', () => {
+    expect(missingOf({ kind: 'org' })).toEqual(['org']);
+    expect(missingOf({ kind: 'org', org: '' })).toEqual(['org']);
+  });
+
+  test('видимое заполненное поле — не в missing', () => {
+    expect(missingOf({ kind: 'org', org: 'ACME' })).toEqual([]);
+  });
+
+  test('whenOptional: видимое, но необязательное — не в missing', () => {
+    expect(missingOf({ kind: 'org' })).not.toContain('site');
+  });
+
+  test('скрытое поле — не в missing, даже с ключом в значениях', () => {
+    expect(missingOf({ kind: 'person' })).toEqual([]);
+    expect(missingOf({ kind: 'person', org: 'ACME' })).toEqual([]);
+  });
+
+  test('условный секрет: заполненный — не в missing, пустой — в missing', () => {
+    const pin = new ActionInput(
+      v.object({
+        kind: v.picklist(['person', 'org']),
+        code: F.secret(
+          v.optional(
+            v.pipe(v.string(), fieldWhen({ field: 'kind', in: ['org'] })),
+          ),
+        ),
+      }),
+    );
+    const missing = (values: Record<string, unknown>) =>
+      FieldVisibility.of(pin.fields()).missing(values);
+
+    expect(missing({ kind: 'org', code: '1234' })).toEqual([]);
+    expect(missing({ kind: 'org' })).toEqual(['code']);
+    expect(missing({ kind: 'org', code: '' })).toEqual(['code']);
+    expect(missing({ kind: 'person' })).toEqual([]);
+  });
+});

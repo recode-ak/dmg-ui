@@ -209,7 +209,7 @@ describe('InputForm.rebase — очищенное поле остаётся оч
     expect(res.ok && res.value.input).toMatchObject({ nick: null });
   });
 
-  test('rebase без очистки: очищенное поле получает свежий initial', () => {
+  test('rebase без очистки: нетронутое поле получает свежий initial', () => {
     const form = edit();
 
     form.rebase({

@@ -31,15 +31,18 @@ export class FieldVisibility {
   /**
    * Видимые условно-обязательные поля без значения — одним списком для формы
    * и сервера: у формы это причина `required`, у сервера — замечание поля.
+   * Заполненность своего поля считается по исходным значениям, а `known` (без
+   * секрета) — только для условий: иначе заполненный условный секрет был бы
+   * «не заполнен» всегда.
    */
   missing(values: Readonly<Record<string, unknown>>): readonly string[] {
-    const { visible, known } = this.resolve(values);
+    const { visible } = this.resolve(values);
     const missing: string[] = [];
     for (const field of this.fields) {
       if (field.when === undefined) continue;
       if (!FieldDescription.required(field)) continue;
       if (!visible.has(field.name)) continue;
-      if (FieldConditions.holds({ field: field.name, filled: true }, known)) {
+      if (FieldConditions.holds({ field: field.name, filled: true }, values)) {
         continue;
       }
       missing.push(field.name);

@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import { FIELD_KINDS } from '../schema/field-description.const';
+import { FIELD_TEXTS } from '../schema/field-texts.const';
 
 /** Версия формата `FormJson`: своя, снимок беседы не переиспользуется. */
 export const FORM_JSON_VERSION = 1;
@@ -77,8 +78,8 @@ export const FORM_JSON = v.object({
  * значков, «Отправляю…» и подтверждение отмены — дело канала.
  */
 export const FORM_TEXTS = {
-  /** Обязательное видимое поле пусто. */
-  required: 'Заполните',
+  /** Обязательное видимое поле пусто; текст общий с сервером — `FIELD_TEXTS`. */
+  required: FIELD_TEXTS.required,
   /** У поля замечание; текст замечания — у поля и в итоге. */
   issue: 'Исправьте',
   /** Правка: все значения равны начальным. */

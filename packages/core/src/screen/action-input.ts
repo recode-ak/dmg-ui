@@ -1,9 +1,9 @@
 import { err, ok, type Result } from 'dmg-core';
 import type * as v from 'valibot';
-import { FORM_TEXTS } from '../form/input-form.const';
 import type { InputSchema } from '../manifest/screen-def.types';
 import { FieldDescription } from '../schema/field-description';
 import type { FieldKind } from '../schema/field-description.types';
+import { FIELD_TEXTS } from '../schema/field-texts.const';
 import { FieldVisibility } from '../schema/field-visibility';
 import { SchemaCheck } from '../schema/schema-check';
 import type { FieldIssue } from '../schema/schema-check.types';
@@ -65,7 +65,7 @@ export class ActionInput<S extends InputSchema = InputSchema> {
     const missing: readonly FieldIssue[] = visibility
       .missing(raw)
       .filter((field) => !flagged.has(field))
-      .map((field) => ({ field, text: FORM_TEXTS.required }));
+      .map((field) => ({ field, text: FIELD_TEXTS.required }));
     if (!checked.ok) {
       return err({ issues: [...checked.error, ...missing] });
     }

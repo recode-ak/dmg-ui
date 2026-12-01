@@ -1,16 +1,17 @@
 import { describe, expect, test } from 'bun:test';
+import { F } from 'dmg-core';
 import * as v from 'valibot';
 import { UiScene } from '../../testing/ui-arch';
 import { formOf } from '../../testing/ui-form-bench.fixture';
-import { FORM_TEXTS } from '../form/input-form.const';
 import type { InputSchema } from '../manifest/screen-def.types';
+import { FIELD_TEXTS } from '../schema/field-texts.const';
 import { fieldWhen } from '../schema/field-when';
 import { ActionInput } from './action-input';
 
 // Условные поля на сервере (D-UI-135): условное поле в схеме
 // необязательное, поэтому `check` срезает ключи скрытых и проверяет исходной
 // схемой — без пересборки. Видимое условно-обязательное поле без значения
-// получает замечание `FORM_TEXTS.required` — то же, что форма считает
+// получает замечание `FIELD_TEXTS.required` — то же, что форма считает
 // причиной `required`.
 
 const WHEN_ORG = fieldWhen({ field: 'kind', in: ['org'] });
@@ -51,7 +52,7 @@ describe('ActionInput.check — скрытые поля', () => {
   test('видимое условно-обязательное без значения — замечание «Заполните»', () => {
     expect(lead.check({ kind: 'org' })).toEqual({
       ok: false,
-      error: { issues: [{ field: 'org', text: FORM_TEXTS.required }] },
+      error: { issues: [{ field: 'org', text: FIELD_TEXTS.required }] },
     });
   });
 
@@ -278,4 +279,56 @@ describe('ActionInput.check — цепочка условий и согласи�
       });
     },
   );
+});
+
+// Условный секрет (D-UI-135): значение секрета в условия не идёт, но
+// заполненность своего поля считается по исходным значениям — иначе
+// заполненный секрет требовали бы всегда.
+describe('ActionInput.check — условный секрет', () => {
+  const PIN = '1234';
+  const guarded = new ActionInput(
+    v.object({
+      kind: v.picklist(['person', 'org']),
+      code: F.secret(
+        v.optional(
+          v.pipe(v.string(), fieldWhen({ field: 'kind', in: ['org'] })),
+        ),
+      ),
+    }),
+  );
+
+  test('заполненный видимый секрет проходит проверку', () => {
+    expect(guarded.check({ kind: 'org', code: PIN })).toEqual({
+      ok: true,
+      value: { kind: 'org', code: PIN },
+    });
+  });
+
+  test('пустой видимый секрет — «Заполните»', () => {
+    expect(guarded.check({ kind: 'org' })).toEqual({
+      ok: false,
+      error: { issues: [{ field: 'code', text: FIELD_TEXTS.required }] },
+    });
+  });
+
+  test('секрет скрыт: ключ отбрасывается, вход принят', () => {
+    expect(guarded.check({ kind: 'person', code: PIN })).toEqual({
+      ok: true,
+      value: { kind: 'person' },
+    });
+  });
+
+  test('InputForm.submit: введённый секрет проходит, пустой держит required', () => {
+    const form = formOf(guarded);
+    form.enter('kind', 'org');
+
+    expect(form.readiness().reasons).toEqual([
+      { kind: 'required', field: 'code' },
+    ]);
+
+    form.enter('code', PIN);
+    const res = form.submit();
+
+    expect(res.ok && res.value.input).toStrictEqual({ kind: 'org', code: PIN });
+  });
 });
