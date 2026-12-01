@@ -458,14 +458,14 @@ describe.each(MESSENGERS)('Мастер — кнопки и причины (%s)'
     });
   });
 
-  test('«След.» отключена при пустом обязательном: причина — «Заполните: Название»', async () => {
+  test('«След.» отключена при пустом обязательном: причина — «Заполни: Название»', async () => {
     const s = sceneOf(make());
     await begin(s);
     const from = s.messenger.journal.length;
 
     await s.press(off(next));
 
-    expect(s.reactions(from)).toEqual(['Заполните: Название']);
+    expect(s.reactions(from)).toEqual(['Заполни: Название']);
     expect(s.conversation.snapshot().draft?.cursor).toEqual({
       kind: 'field',
       name: 'title',
@@ -667,18 +667,18 @@ describe.each(MESSENGERS)(
       const s = sceneOf(make());
       await begin(s, 'К части');
 
-      expect(s.body()).toBe('Введите: Часть\nПределы: от 1 до 99, целое');
+      expect(s.body()).toBe('Введи: Часть\nПределы: от 1 до 99, целое');
       expect(s.labels()).toEqual([off(next), cancel]);
     });
 
-    test('«След.» отключена: «Заполните: Часть»', async () => {
+    test('«След.» отключена: «Заполни: Часть»', async () => {
       const s = sceneOf(make());
       await begin(s, 'К части');
       const from = s.messenger.journal.length;
 
       await s.press(off(next));
 
-      expect(s.reactions(from)).toEqual(['Заполните: Часть']);
+      expect(s.reactions(from)).toEqual(['Заполни: Часть']);
       expect(s.calls.sent).toEqual([]);
     });
 
@@ -727,7 +727,7 @@ describe('Мастер — локальное действие с полем', (
     await s.enter('extra');
     await s.press('Заметка');
 
-    expect(s.body()).toBe('Введите: Заметка');
+    expect(s.body()).toBe('Введи: Заметка');
     await s.text('купить хлеб');
 
     expect(s.conversation.screen()?.state).toEqual({ memo: 'купить хлеб' });

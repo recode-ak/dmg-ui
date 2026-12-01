@@ -937,7 +937,7 @@ describe('RegionFrame — справка области', () => {
 
     const lines = linesOf(model, HELP_TEXTS.items);
     expect(lines).toContain(
-      `${actions.completeSelected.label} (${HELP_TEXTS.unavailable}: Отметьте открытые задачи)`,
+      `${actions.completeSelected.label} (${HELP_TEXTS.unavailable}: Отметь открытые задачи)`,
     );
     expect(lines).toContain(
       `${actions.prev.label} (${HELP_TEXTS.unavailable}: Это первая страница)`,

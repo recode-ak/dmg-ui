@@ -5,7 +5,7 @@ import type { BrowserPage } from './browser-page';
 import { ExampleWebFixture } from './example-web.fixture';
 
 // Калибровка подставной истории `MemoryPageHistory` в режиме `deferred` по
-// настоящему Chrome: страница «Кто вы?» без скриптов приложения, записи
+// настоящему Chrome: страница «Кто ты?» без скриптов приложения, записи
 // истории — через `pushState`. Если версия Chrome изменит порядок событий,
 // красным станет этот файл: подставу перекалибруют, клиент здесь ни при чём.
 // Запускается только `bun run browser`.
@@ -18,7 +18,7 @@ afterEach(async () => {
   await Promise.all(stops.splice(0).map((stop) => stop()));
 });
 
-/** Страница «Кто вы?» с тремя своими записями `/`, `/a`, `/b` и журналом `popstate`. */
+/** Страница «Кто ты?» с тремя своими записями `/`, `/a`, `/b` и журналом `popstate`. */
 const prepared = async (): Promise<BrowserPage> => {
   const fixture = await ExampleWebFixture.start(tmp().path);
   stops.push(() => fixture.stop());

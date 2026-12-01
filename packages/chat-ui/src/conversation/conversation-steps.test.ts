@@ -291,13 +291,13 @@ describe('Conversation — ссылки шагов привязаны к пол�
 describe.each(MESSENGERS)(
   'Conversation — свободный текст и основное действие (%s)',
   (_, make) => {
-    test('основное действие без полей свободным текстом не запускается — «Выберите вариант»', async () => {
+    test('основное действие без полей свободным текстом не запускается — «Выбери вариант»', async () => {
       const s = sceneOf(make());
       await s.enter('ping');
 
       await s.say('пинг');
 
-      expect(s.last()).toContain('Выберите вариант');
+      expect(s.last()).toContain('Выбери вариант');
       expect(acted(s.kit)).toBe(0);
     });
 

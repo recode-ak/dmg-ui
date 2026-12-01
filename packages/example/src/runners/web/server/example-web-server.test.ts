@@ -98,7 +98,7 @@ const endOf = (s: Started, headers: Record<string, string>) =>
   );
 
 describe('страницы и служебные пути', () => {
-  test('GET / без cookie — страница выбора «Кто вы?», клиента нет', async () => {
+  test('GET / без cookie — страница выбора «Кто ты?», клиента нет', async () => {
     const s = await start();
 
     const response = await page(s, '/');
@@ -106,7 +106,7 @@ describe('страницы и служебные пути', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('text/html');
-    expect(html).toContain('Кто вы?');
+    expect(html).toContain('Кто ты?');
     expect(html).not.toContain(EXAMPLE_PATHS.app);
   });
 
@@ -115,7 +115,7 @@ describe('страницы и служебные пути', () => {
 
     const html = await (await page(s, '/', 'Z'.repeat(43))).text();
 
-    expect(html).toContain('Кто вы?');
+    expect(html).toContain('Кто ты?');
     expect(html).not.toContain(EXAMPLE_PATHS.app);
   });
 
@@ -129,7 +129,7 @@ describe('страницы и служебные пути', () => {
 
     expect(annaHtml).toContain(EXAMPLE_PATHS.app);
     expect(annaHtml).toContain('Анна');
-    expect(annaHtml).not.toContain('Кто вы?');
+    expect(annaHtml).not.toContain('Кто ты?');
     expect(borisHtml).toContain('Борис');
   });
 
@@ -150,7 +150,7 @@ describe('страницы и служебные пути', () => {
       const response = await page(s, path);
 
       expect(response.status).toBe(200);
-      expect(await response.text()).toContain('Кто вы?');
+      expect(await response.text()).toContain('Кто ты?');
     });
   }
 

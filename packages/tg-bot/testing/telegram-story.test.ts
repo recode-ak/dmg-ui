@@ -424,7 +424,7 @@ describe('сторис на Telegram', () => {
     expect(a.place().text).toContain(TITLE);
   });
 
-  test('ушедший экран после нажатия: прежний текст и строка «Вы выбрали: <подпись листания>», клавиатура снята; новый экран — клавиатура с callback_data', async () => {
+  test('ушедший экран после нажатия: прежний текст и строка «Твой выбор: <подпись листания>», клавиатура снята; новый экран — клавиатура с callback_data', async () => {
     const w = world();
     const { a } = w;
     await firstSteps(w);
@@ -442,7 +442,7 @@ describe('сторис на Telegram', () => {
     const retired = a
       .lines()
       .find((line) => line.message_id === page.message_id);
-    expect(retired?.text).toBe(`${page.text}\n-----\nВы выбрали: ${PREV}`);
+    expect(retired?.text).toBe(`${page.text}\n-----\nТвой выбор: ${PREV}`);
     expect(retired?.entities).toEqual(page.entities);
     expect(retired?.keyboard).toEqual([]);
     expect(a.place().message_id).toBeGreaterThan(page.message_id);

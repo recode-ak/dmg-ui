@@ -201,7 +201,7 @@ describe('Conversation — «Назад» и мастер', () => {
     expect(s.draft()?.screen).toBe(requestScreen);
   });
 
-  test('текст отложенному черновику не идёт: на экране без основного действия — «Выберите вариант.»', async () => {
+  test('текст отложенному черновику не идёт: на экране без основного действия — «Выбери вариант.»', async () => {
     const s = sceneOf();
     await s.enter('board');
     await s.press('Открыть заявку');

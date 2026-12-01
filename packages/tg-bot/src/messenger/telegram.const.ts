@@ -26,7 +26,7 @@ export const TELEGRAM_CAPABILITIES: MessengerCapabilities = {
 /** Тексты Telegram: заглушка пустого текста (Bot API требует 1–4096) и подпись строки выбора. */
 export const TELEGRAM_TEXTS = {
   empty: '…',
-  chosen: 'Вы выбрали: ',
+  chosen: 'Твой выбор: ',
 } as const;
 
 /** Акцент варианта → цвет кнопки (D-UI-67): `positive` — `success`. */

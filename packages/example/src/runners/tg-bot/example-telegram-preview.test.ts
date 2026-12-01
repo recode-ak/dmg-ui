@@ -213,7 +213,7 @@ describe('Telegram: перекрытые экраны — ключевые по�
     }
   });
 
-  test('ушедший экран: прежний текст и строка «Вы выбрали», клавиатуры нет', async () => {
+  test('ушедший экран: прежний текст и строка «Твой выбор», клавиатуры нет', async () => {
     const request = await preview().retired(
       TaskListScreenDef,
       'full',
@@ -221,7 +221,7 @@ describe('Telegram: перекрытые экраны — ключевые по�
     );
 
     expect(
-      request.text.endsWith('\n-----\nВы выбрали: Выполнить выбранные'),
+      request.text.endsWith('\n-----\nТвой выбор: Выполнить выбранные'),
     ).toBe(true);
     expect(request).not.toHaveProperty('reply_markup');
   });

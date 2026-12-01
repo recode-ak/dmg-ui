@@ -272,7 +272,7 @@ test('сторис на страничном канале: задачи A, по�
   expect(b.client.inbox().get()).toStrictEqual([
     { notification: ASSIGNED_NOTE, data: { title: 'Сыр' }, links: [ASSIGNED] },
   ]);
-  expect(b.text.page()).toContain('Входящие\n- Вам назначена задача: Сыр');
+  expect(b.text.page()).toContain('Входящие\n- Тебе назначена задача: Сыр');
   const link = b.client.inbox().get()[0]?.links[0];
   if (link === undefined) throw new Error('в уведомлении нет ссылки');
   await b.client.openLink(link);
@@ -295,7 +295,7 @@ test('сторис на страничном канале: задачи A, по�
   expect(b.client.inbox().get()).toHaveLength(2);
   expect(b.client.inbox().get()[1]?.notification).toBe(COMPLETED_NOTE);
   expect(b.text.page()).toContain(
-    'Входящие\n- Вам назначена задача: Сыр\n- Поручение выполнено: Сыр',
+    'Входящие\n- Тебе назначена задача: Сыр\n- Поручение выполнено: Сыр',
   );
 
   // 8. Форма списка по ревизии до перечитывания — stale, вид заново.

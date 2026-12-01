@@ -15,7 +15,7 @@ import { WizardGate } from './wizard-gate';
 // нажатие. «Пропустить» отменён: у необязательного поля «След.» проходит.
 
 describe('WizardGate.next — можно ли «След.» с поля', () => {
-  test('обязательное пусто — «Заполните: Название»', () => {
+  test('обязательное пусто — «Заполни: Название»', () => {
     const gate = new WizardGate(createForm());
 
     expect(gate.next('title')).toBe(`${FORM_TEXTS.required}: Название`);
@@ -32,7 +32,7 @@ describe('WizardGate.next — можно ли «След.» с поля', () => 
     expect(new WizardGate(createForm()).next('comment')).toBeUndefined();
   });
 
-  test('обязательное пустое «Дни» — причина «Заполните», а не текст схемы', () => {
+  test('обязательное пустое «Дни» — причина «Заполни», а не текст схемы', () => {
     expect(new WizardGate(createForm()).next('days')).toBe(
       `${FORM_TEXTS.required}: Дни`,
     );
@@ -85,7 +85,7 @@ describe('WizardGate.next — можно ли «След.» с поля', () => 
     );
   });
 
-  test('одно поле: пусто — «Заполните: Часть», введено — проходит', () => {
+  test('одно поле: пусто — «Заполни: Часть», введено — проходит', () => {
     const form = jumpForm();
     const gate = new WizardGate(form);
 
@@ -126,7 +126,7 @@ describe('WizardGate.send — можно ли «✅ Отправить»', () =>
     expect(new WizardGate(ready()).send()).toBeUndefined();
   });
 
-  test('не заполнено обязательное — «Заполните: …» из готовности ядра', () => {
+  test('не заполнено обязательное — «Заполни: …» из готовности ядра', () => {
     const form = createForm();
     form.enter('title', 'Помыть полы');
     const reason = form.readiness().reason();
@@ -134,10 +134,10 @@ describe('WizardGate.send — можно ли «✅ Отправить»', () =>
     const blocked = new WizardGate(form).send();
 
     expect(blocked).toBe(reason);
-    expect(blocked).toMatch(/^Заполните: Приоритет/);
+    expect(blocked).toMatch(/^Заполни: Приоритет/);
   });
 
-  test('замечание поля — «Исправьте: …»', () => {
+  test('замечание поля — «Исправь: …»', () => {
     const form = ready();
     form.enter('dueOn', 'завтра утром');
 

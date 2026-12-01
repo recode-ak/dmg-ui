@@ -135,7 +135,7 @@ describe('InputForm.toggle — добавить или снять вариант
       value: ['mon'],
       issues: [MIN_TEXT],
     });
-    expect(reasonOf(form)).toBe('Исправьте: Дни');
+    expect(reasonOf(form)).toBe('Исправь: Дни');
   });
 
   test('следующее нажатие пересчитывает замечание: исправили — замечания нет', () => {
@@ -322,7 +322,7 @@ describe('InputForm — готовность и итог множественн�
     expect(form.readiness().reasons).toEqual([
       { kind: 'required', field: 'days' },
     ]);
-    expect(reasonOf(form)).toBe('Заполните: Дни');
+    expect(reasonOf(form)).toBe('Заполни: Дни');
 
     form.enter('days', []);
     expect(form.readiness().reasons).toEqual([

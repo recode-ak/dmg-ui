@@ -10,7 +10,7 @@ import { attr, RECORD_SENDS, sends, setValue } from './example-web.probes';
 // скринридера (D-UI-115), `aria-disabled` вместо нативного `disabled`,
 // доступность с клавиатуры и скринридеру (дерево доступности), нажатие ничего
 // не отправляет. Кнопка формы следует готовности ядра формы: пока поле не
-// заполнено — «Заполните: …», поле при этом вводимо.
+// заполнено — «Заполни: …», поле при этом вводимо.
 // Ожидание — `waitFor` и `waitUntil`, таймеров нет. Наведение проверить нечем:
 // проверяется атрибут `title`. Запускается только `bun run browser`.
 
@@ -28,10 +28,10 @@ const CREATE_SUBMIT = '.region-main button[data-focus-key="submit:create"]';
 const JUMP_SUBMIT = '.region-main button[data-focus-key="submit:jumpTo"]';
 const TITLE = '.region-main input[name="title"]';
 const PART = '.region-main input[name="part"]';
-/** Начало причины неготовой формы («Заполните: Поле»): текст ядра формы, как его видит человек. */
-const REQUIRED = 'Заполните';
+/** Начало причины неготовой формы («Заполни: Поле»): текст ядра формы, как его видит человек. */
+const REQUIRED = 'Заполни';
 const PART_REASON = `${REQUIRED}: Часть`;
-const SELECT_REASON = 'Отметьте открытые задачи';
+const SELECT_REASON = 'Отметь открытые задачи';
 const LIMIT_REASON = 'Слишком много открытых задач';
 
 /** Анна вошла, список «Мои задачи» загружен: форма «Создать задачу» на странице. */
@@ -231,7 +231,7 @@ describe('форма при пределе открытых задач на ст
 
 describe('форма, не готовая к отправке, на странице', () => {
   test(
-    '«К части» без числа: aria-disabled, без disabled, title и текст по aria-describedby — «Заполните: Часть»; поле «Часть» вводимо',
+    '«К части» без числа: aria-disabled, без disabled, title и текст по aria-describedby — «Заполни: Часть»; поле «Часть» вводимо',
     async () => {
       const page = await started();
 

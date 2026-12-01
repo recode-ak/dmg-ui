@@ -10,7 +10,7 @@ import type { AppPageViews } from './app-page-views';
 /** Тексты страницы: подписи рендера вида (на них опираются снимки) и состояний области. */
 export const PAGE_TEXTS = {
   retry: 'Повторить',
-  delegate: 'Вы работаете за другого человека',
+  delegate: 'Ты работаешь за другого человека',
   readOnly: 'только чтение',
   optional: 'необязательно',
   blank: '____',

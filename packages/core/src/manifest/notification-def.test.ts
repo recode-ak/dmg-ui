@@ -10,7 +10,7 @@ describe('NotificationDef', () => {
     expect(TaskAssignedNotificationDef.normalize()).toEqual({
       dmg: 'notification',
       name: 'taskAssigned',
-      label: 'Вам назначена задача',
+      label: 'Тебе назначена задача',
       description: 'Исполнитель узнаёт о назначенной ему задаче.',
       visible: false,
       event: 'todo.task.assigned',

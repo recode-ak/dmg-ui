@@ -399,7 +399,7 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
     expect(textOf(assigned)).toBe(`${TaskAssignedNotificationDef.label}: Сыр`);
     expect(labelsOf(assigned)).toEqual(['Назначенные мне']);
     expect(
-      b.chat().some((line) => textOf(line.message).includes('Вам назначена')),
+      b.chat().some((line) => textOf(line.message).includes('Тебе назначена')),
     ).toBe(true);
     expect((await a.screen()).revision).toBe(2);
 

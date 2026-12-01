@@ -1033,7 +1033,7 @@ describe('Conversations — хранилище и сборка', () => {
     await second.conversations.settled();
 
     expect(failed.map((entry) => `${entry.via}: ${text(entry)}`)).toEqual([
-      'show: Сейчас не получилось. Попробуйте позже.',
+      'show: Сейчас не получилось. Попробуй позже.',
     ]);
     expect(failed[0]?.message.options).toEqual([]);
     expect(after).toBe(before);
@@ -1217,7 +1217,7 @@ describe('Conversations — уведомления', () => {
     const [notice, ...rest] = notices(second.messenger);
     expect(rest).toEqual([]);
     if (notice === undefined) throw new Error('уведомление не дошло');
-    expect(text(notice)).toBe('Вам назначена задача: Сыр');
+    expect(text(notice)).toBe('Тебе назначена задача: Сыр');
     expect(notice.message.options.map((o) => o.label)).toEqual([
       'Назначенные мне',
     ]);

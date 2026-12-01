@@ -182,10 +182,10 @@ describe('карточка пользователя — модель тела', 
 });
 
 describe('уведомления реестра — тексты', () => {
-  test('«Вам назначена задача: название»', () => {
+  test('«Тебе назначена задача: название»', () => {
     expect(
       exampleWebViews().notification(ID.assignedNote).text({ title: 'Хлеб' }),
-    ).toBe('Вам назначена задача: Хлеб');
+    ).toBe('Тебе назначена задача: Хлеб');
   });
 
   test('«Поручение выполнено: название»', () => {
@@ -570,7 +570,7 @@ describe('экран «Назначенные мне» — действия те
     expect(actionNamesOf(model)).toContain('completeSelected');
   });
 
-  test('до отметки «Выполнить выбранные» отключена с причиной «Отметьте открытые задачи»', async () => {
+  test('до отметки «Выполнить выбранные» отключена с причиной «Отметь открытые задачи»', async () => {
     const { w, a } = await listed();
     const b = await openTab(w, TOKEN_BORIS, 'b');
     await b.client.route('/assigned');
@@ -586,7 +586,7 @@ describe('экран «Назначенные мне» — действия те
 
     expect(action(actions, 'completeSelected')).toMatchObject({
       enabled: false,
-      reason: 'Отметьте открытые задачи',
+      reason: 'Отметь открытые задачи',
     });
   });
 });
@@ -631,7 +631,7 @@ describe.each(['main', 'modal'] as const)(
       });
       expect(action(body.actions, 'completeSelected')).toMatchObject({
         enabled: false,
-        reason: 'Отметьте открытые задачи',
+        reason: 'Отметь открытые задачи',
       });
     });
 
@@ -711,7 +711,7 @@ describe('экран «Мои задачи» — причины отключён
 
     expect(action(actions, 'completeSelected')).toMatchObject({
       enabled: false,
-      reason: 'Отметьте открытые задачи',
+      reason: 'Отметь открытые задачи',
     });
   });
 

@@ -1141,7 +1141,7 @@ describe('Conversation — «Назад» и закрытые экраны', () 
     const ops = opsOf(s.messenger, from);
     await s.text('Хлеб');
 
-    expect(asked).toBe('Введите: Текст');
+    expect(asked).toBe('Введи: Текст');
     // Мастер отложен, а не сброшен: черновик в снимке прежний, но не живой.
     expect(stepped).toBeDefined();
     expect(draft).toEqual(stepped);

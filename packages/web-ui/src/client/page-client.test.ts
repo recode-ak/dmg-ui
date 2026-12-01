@@ -777,7 +777,7 @@ describe('PageClient.inbox', () => {
         links: [ASSIGNED],
       },
     ]);
-    expect(text.page()).toContain('Входящие\n- Вам назначена задача: Сыр');
+    expect(text.page()).toContain('Входящие\n- Тебе назначена задача: Сыр');
     expect(client.region('main').view?.revision).toBe(revision);
     expect(client.region('side').view).toBeUndefined();
   });
@@ -827,9 +827,9 @@ describe('PageClient.inbox', () => {
     expect(text.page()).toBe(
       [
         'Входящие',
-        '- Вам назначена задача: Сыр',
+        '- Тебе назначена задача: Сыр',
         '- Поручение выполнено: Сыр',
-        '- Вам назначена задача: Сыр',
+        '- Тебе назначена задача: Сыр',
       ].join('\n'),
     );
   });
@@ -926,7 +926,7 @@ describe('PageClient.inbox', () => {
         links: [ASSIGNED],
       },
     ]);
-    expect(text.page()).toBe('Входящие\n- Вам назначена задача: Сыр');
+    expect(text.page()).toBe('Входящие\n- Тебе назначена задача: Сыр');
   });
 
   test('бросок подписчика входящих — в faults с узлом канала; уведомление во входящих', async () => {

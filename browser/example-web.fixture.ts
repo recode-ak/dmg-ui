@@ -23,7 +23,7 @@ export class ExampleWebFixture {
     return `http://127.0.0.1:${this.server.port}`;
   }
 
-  /** Вход как человек: страница «Кто вы?», кнопка с его ключом, загрузка приложения. */
+  /** Вход как человек: страница «Кто ты?», кнопка с его ключом, загрузка приложения. */
   async enterAs(page: BrowserPage, key: string): Promise<void> {
     await page.goto(this.origin);
     await page.clickToLoad(`form[action="/_enter/${key}"] button`);

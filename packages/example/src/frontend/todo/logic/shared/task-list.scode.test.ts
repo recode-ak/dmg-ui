@@ -91,7 +91,7 @@ describe('экран taskList: completeSelected — Policy над выбранн
 
     expect(answerOf(list.view(), 'completeSelected')).toEqual({
       kind: 'disabled',
-      text: 'Отметьте открытые задачи',
+      text: 'Отметь открытые задачи',
     });
   });
 
@@ -101,7 +101,7 @@ describe('экран taskList: completeSelected — Policy над выбранн
 
     expect(answerOf(list.view(), 'completeSelected')).toEqual({
       kind: 'disabled',
-      text: 'Отметьте открытые задачи',
+      text: 'Отметь открытые задачи',
     });
   });
 

@@ -430,7 +430,7 @@ describe('PageFormModel.of — доступность и подтвержден�
 
     expect(formOf(model(), state, 'completeSelected')).toMatchObject({
       available: false,
-      reason: 'Отметьте открытые задачи',
+      reason: 'Отметь открытые задачи',
     });
   });
 

@@ -127,7 +127,7 @@ describe('RegionControls — причина отключённого', () => {
     const action = actionOf(set, 'completeSelected');
 
     expect(action.enabled).toBe(false);
-    expect(action.reason).toBe('Отметьте открытые задачи');
+    expect(action.reason).toBe('Отметь открытые задачи');
   });
 
   test('форма с полями: недоступная видом — enabled false и reason вида', async () => {
@@ -161,7 +161,7 @@ describe('RegionControls — причина отключённого', () => {
     expect(actionOf(set, 'close')).not.toHaveProperty('reason');
   });
 
-  test('форма неготова, вид доступен: кнопка выключена (enabled false) с причиной снимка ядра («Заполните: …»), а поля вводимы (available true)', async () => {
+  test('форма неготова, вид доступен: кнопка выключена (enabled false) с причиной снимка ядра («Заполни: …»), а поля вводимы (available true)', async () => {
     const set = setOf(await listed());
 
     const model = formModel(set, 'jumpTo');

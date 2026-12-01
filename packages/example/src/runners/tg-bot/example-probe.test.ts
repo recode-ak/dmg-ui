@@ -93,7 +93,7 @@ describe('ExampleProbe — набор на подставном порту', () 
 });
 
 describe('ExampleProbe — проба «ушедший экран» (Е7)', () => {
-  test('после retire уходит editMessageText со строкой «Вы выбрали», клавиатуры нет', async () => {
+  test('после retire уходит editMessageText со строкой «Твой выбор», клавиатуры нет', async () => {
     const w = probe();
     await w.probe.run(caseId(7));
     const sent = w.api.journal.filter((call) => call.method === 'sendMessage');
@@ -109,7 +109,7 @@ describe('ExampleProbe — проба «ушедший экран» (Е7)', () =
       message_id: w.api.chat(CHAT)[0]?.message_id,
     });
     const line = w.api.chat(CHAT)[0];
-    expect(line?.text).toContain('\n-----\nВы выбрали: ');
+    expect(line?.text).toContain('\n-----\nТвой выбор: ');
     expect(line?.keyboard).toEqual([]);
   });
 });

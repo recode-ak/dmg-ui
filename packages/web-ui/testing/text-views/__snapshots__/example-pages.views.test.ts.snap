@@ -77,14 +77,14 @@ exports[`ExamplePreview через PageRenderer — снимки примеро�
   [Закрыть]"
 `;
 
-exports[`ExamplePreview через PageRenderer — снимки примеров уведомление taskAssigned sample 1`] = `"Вам назначена задача: Хлеб"`;
+exports[`ExamplePreview через PageRenderer — снимки примеров уведомление taskAssigned sample 1`] = `"Тебе назначена задача: Хлеб"`;
 
 exports[`ExamplePreview через PageRenderer — снимки примеров уведомление taskCompleted sample 1`] = `"Поручение выполнено: Сыр"`;
 
 exports[`ExamplePreview через PageRenderer — снимки примеров заместитель с readOnly — шапка и без действий с uc 1`] = `
 "# Мои задачи
 
-(Вы работаете за другого человека, только чтение)
+(Ты работаешь за другого человека, только чтение)
 
 [x] Хлеб
 [ ] Молоко — выполнена

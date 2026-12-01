@@ -17,7 +17,7 @@ export type { ActionField, InputRejection } from './action-input.types';
  * входа каналом и проверку сырого входа с отказом по полям. Поле с условием
  * видимости (`fieldWhen`) в схеме необязательное (UI-40): ключи скрытых полей
  * срезаются до проверки, а незаполненное видимое условно-обязательное поле
- * получает замечание «Заполните» — то же, что форма считает причиной
+ * получает замечание «Заполни» — то же, что форма считает причиной
  * `required`.
  */
 export class ActionInput<S extends InputSchema = InputSchema> {
@@ -60,7 +60,7 @@ export class ActionInput<S extends InputSchema = InputSchema> {
     const flagged = new Set(
       checked.ok ? [] : checked.error.map(({ field }) => field),
     );
-    // Замечание схемы на поле уже говорит, что не так: второе «Заполните»
+    // Замечание схемы на поле уже говорит, что не так: второе «Заполни»
     // о том же поле не добавляется.
     const missing: readonly FieldIssue[] = visibility
       .missing(raw)

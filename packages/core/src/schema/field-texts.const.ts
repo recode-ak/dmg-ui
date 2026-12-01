@@ -4,5 +4,5 @@
  * форме (`FORM_TEXTS.required`) и замечание сервера (`ActionInput.check`).
  */
 export const FIELD_TEXTS = {
-  required: 'Заполните',
+  required: 'Заполни',
 } as const;

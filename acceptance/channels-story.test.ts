@@ -211,7 +211,7 @@ describe('сценарий 1 — «Выполнить выбранные» по 
       expect(a.form('completeSelected')?.available).toBe(true);
       expect(a.form('completeSelected')).not.toHaveProperty('reason');
       expect(w.calls).toHaveLength(before);
-      expect(off?.reason).toBe('Отметьте открытые задачи');
+      expect(off?.reason).toBe('Отметь открытые задачи');
     });
 
     test('роль и право: исполнитель-не-владелец выбрал поручение — формы выполнения нет', async () => {
@@ -563,7 +563,7 @@ describe('сценарий 4 — createTask закрыт правилом лим
       expect(a.labels()).not.toContain(CREATE);
       expect(a.labels()).toContain(CREATE_OFF);
       expect(a.text()).toContain(LIMIT_TEXT);
-      expect(a.text()).not.toContain('Выберите вариант');
+      expect(a.text()).not.toContain('Выбери вариант');
       expect(w.calls).not.toContain('createTask');
       expect(await w.tasksOf()).toHaveLength(3);
     });
@@ -683,7 +683,7 @@ describe('сценарий 5 — поле входа: подпись, подск
     limits: { min: 1, max: 99, integer: true },
   };
   const PART_QUESTION = [
-    'Введите: Часть',
+    'Введи: Часть',
     'Номер части списка, с первой',
     'Пример: 2',
     'Пределы: от 1 до 99, целое',
@@ -758,7 +758,7 @@ describe('сценарий 5 — поле входа: подпись, подск
     const second = d.a.text();
 
     expect(question).toBe(PART_QUESTION);
-    expect(noted).toBe(`Введите номер части\n\n${PART_QUESTION}`);
+    expect(noted).toBe(`Введи номер части\n\n${PART_QUESTION}`);
     const shown = (text: string) => THREE.filter((t) => text.includes(t));
     expect(shown(first)).toHaveLength(2);
     expect(shown(second)).toHaveLength(1);
@@ -821,7 +821,7 @@ describe('сценарий 5 — поле входа: подпись, подск
 
     expect(outcome).toMatchObject({ kind: 'rejected' });
     expect(p.tab.client.region('main').issues).toEqual([
-      { field: 'part', text: 'Введите номер части' },
+      { field: 'part', text: 'Введи номер части' },
     ]);
   });
 
@@ -835,7 +835,7 @@ describe('сценарий 5 — поле входа: подпись, подск
     const onPage = p.tab.field('create', 'title');
 
     expect(a.text()).toStartWith(
-      'Введите: Название задачи\nКоротко: что нужно сделать\nПример: Купить хлеб',
+      'Введи: Название задачи\nКоротко: что нужно сделать\nПример: Купить хлеб',
     );
     expect(onPage).toMatchObject({
       label: 'Название задачи',
@@ -1190,7 +1190,7 @@ describe('сценарий 6 — меню → «Мои задачи» → окн
 
 describe('сценарий 7 — справка по живому экрану: одно содержание на двух каналах, скрытого нет', () => {
   const READ_ONLY_TEXT = 'Только чтение: изменения недоступны';
-  const SELECT_REASON = 'Отметьте открытые задачи';
+  const SELECT_REASON = 'Отметь открытые задачи';
   const { actions: menuActions } = MainMenuScreenDef;
   const { actions: listActions } = TaskListScreenDef;
 
@@ -1306,7 +1306,7 @@ describe('сценарий 7 — справка по живому экрану: 
     await c.help();
 
     expect(c.text()).toContain(COMPLETE_ALL);
-    expect(c.text()).not.toContain('недоступно: Отметьте');
+    expect(c.text()).not.toContain('недоступно: Отметь');
   });
 
   test('заместитель «только чтение»: действия с UC названы отключёнными с текстом ядра — в беседе и в листе страницы', async () => {

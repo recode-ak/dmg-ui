@@ -4,7 +4,7 @@ import { Browser } from './browser';
 import { ExampleWebFixture } from './example-web.fixture';
 
 // Дымовой сценарий: сервер примера на порту 0 и настоящий Chrome. Вход как
-// человек — через страницу «Кто вы?»; после него в DOM — приложение примера.
+// человек — через страницу «Кто ты?»; после него в DOM — приложение примера.
 // Запускается только `bun run browser`.
 
 const SECONDS = 30_000;
@@ -17,7 +17,7 @@ afterEach(async () => {
 
 describe('пример web-канала в Chrome', () => {
   test(
-    'страница выбора: «Кто вы?» и кнопка «Анна»',
+    'страница выбора: «Кто ты?» и кнопка «Анна»',
     async () => {
       const fixture = await ExampleWebFixture.start(tmp().path);
       stops.push(() => fixture.stop());
@@ -27,14 +27,14 @@ describe('пример web-канала в Chrome', () => {
 
       await page.goto(fixture.origin);
 
-      expect(await page.text('body')).toContain('Кто вы?');
+      expect(await page.text('body')).toContain('Кто ты?');
       expect(await page.text('body')).toContain('Анна');
     },
     SECONDS,
   );
 
   test(
-    'вход как Анна: в DOM корневой элемент приложения, «Кто вы?» ушло',
+    'вход как Анна: в DOM корневой элемент приложения, «Кто ты?» ушло',
     async () => {
       const fixture = await ExampleWebFixture.start(tmp().path);
       stops.push(() => fixture.stop());
@@ -45,7 +45,7 @@ describe('пример web-канала в Chrome', () => {
       await fixture.enterAs(page, 'anna');
 
       await page.waitFor('main.example-app');
-      expect(await page.text('body')).not.toContain('Кто вы?');
+      expect(await page.text('body')).not.toContain('Кто ты?');
     },
     SECONDS,
   );

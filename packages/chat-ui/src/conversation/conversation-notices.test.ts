@@ -229,7 +229,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     expect(rest).toEqual([]);
     if (notice === undefined) throw new Error('уведомление не дошло');
     expect(notice.peer).toBe(PEER);
-    expect(textOf(notice.message)).toBe('Вам назначена задача: Сыр');
+    expect(textOf(notice.message)).toBe('Тебе назначена задача: Сыр');
     expect(notice.message.options.map((o) => o.label)).toEqual([
       'Назначенные мне',
     ]);

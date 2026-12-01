@@ -12,7 +12,7 @@ export const MainMenuScreenDef = ScreenDef.define({
   name: 'mainMenu',
   label: 'Начать работу',
   description: 'Меню: свои задачи, поручения и профиль.',
-  hint: 'Отсюда начинается работа: выберите раздел',
+  hint: 'Отсюда начинается работа: выбери раздел',
   reads: [],
   data: v.object({}),
   actions: {

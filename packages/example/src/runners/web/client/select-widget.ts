@@ -6,7 +6,7 @@ import type { FieldWidget, WidgetBuild, WidgetEnv } from './field-dom.types';
 
 /**
  * Список: варианты поля (значение элемента — номер варианта) или люди примера
- * (`person`, значение — `uuid`). Пустой пункт «— выберите —» — у
+ * (`person`, значение — `uuid`). Пустой пункт «— выбери —» — у
  * необязательного поля и пока ничего не выбрано.
  */
 export class SelectWidget implements FieldWidget {

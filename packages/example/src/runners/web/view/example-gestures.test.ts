@@ -752,7 +752,7 @@ describe('ExampleGestures — бросок порта', () => {
 });
 
 describe('InboxModel.of — входящие', () => {
-  test('назначение: текст «Вам назначена задача: Хлеб» и ссылка на «Назначенные мне»', async () => {
+  test('назначение: текст «Тебе назначена задача: Хлеб» и ссылка на «Назначенные мне»', async () => {
     const { w } = gatedWorld();
     const a = await annaWith(w, ['Хлеб']);
     const b = await openTab(w, TOKEN_BORIS, 'b');
@@ -766,7 +766,7 @@ describe('InboxModel.of — входящие', () => {
     const items = InboxModel.of(entries, exampleWebViews());
 
     expect(items).toHaveLength(1);
-    expect(items[0]?.text).toBe('Вам назначена задача: Хлеб');
+    expect(items[0]?.text).toBe('Тебе назначена задача: Хлеб');
     expect(items[0]?.links).toEqual([{ screen: ASSIGNED_ID, params: {} }]);
   });
 
@@ -808,7 +808,7 @@ describe('InboxModel.of — входящие', () => {
     expect(two).not.toBe(one);
     expect(one).toHaveLength(1);
     expect(two.map((item) => item.text)).toEqual([
-      'Вам назначена задача: Хлеб',
+      'Тебе назначена задача: Хлеб',
       'Поручение выполнено: Молоко',
     ]);
   });

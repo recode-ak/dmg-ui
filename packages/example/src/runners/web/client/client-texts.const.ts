@@ -13,10 +13,10 @@ export const CLIENT_TEXTS = {
   statusDone: 'Статус: выполнена',
   optional: ' (необязательно)',
   hotkey: 'Клавиша «/» — к этому полю',
-  choose: '— выберите —',
-  zoneWaiting: 'Перетащите задачу сюда, чтобы выполнить',
+  choose: '— выбери —',
+  zoneWaiting: 'Перетащи задачу сюда, чтобы выполнить',
   zoneAccepted: 'Выполнено',
-  sidePlaceholder: 'Перетащите задачу из списка сюда или нажмите «Открыть»',
+  sidePlaceholder: 'Перетащи задачу из списка сюда или нажми «Открыть»',
   inbox: 'Входящие',
   inboxEmpty: 'Пока ничего нет',
 } as const;

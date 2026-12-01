@@ -32,7 +32,7 @@ const task = new ActionInput(
     ),
     qty: v.optional(
       v.pipe(
-        v.number('Введите количество'),
+        v.number('Введи количество'),
         v.integer('Только целое'),
         v.minValue(1, 'Не меньше одного'),
         v.title('Количество'),
@@ -82,7 +82,7 @@ describe('InputForm — создание: поля и готовность', () 
     expect(form.readiness().reasons).toEqual([
       { kind: 'required', field: 'title' },
     ]);
-    expect(reasonOf(form)).toBe('Заполните: Название');
+    expect(reasonOf(form)).toBe('Заполни: Название');
   });
 
   test('начальное значение обязательного поля — форма готова', () => {
@@ -101,11 +101,11 @@ describe('InputForm — создание: поля и готовность', () 
   });
 
   test.each([
-    [1, 'Заполните: A'],
-    [2, 'Заполните: A, B'],
-    [3, 'Заполните: A, B, C'],
-    [4, 'Заполните: A, B, C и ещё 1'],
-    [5, 'Заполните: A, B, C и ещё 2'],
+    [1, 'Заполни: A'],
+    [2, 'Заполни: A, B'],
+    [3, 'Заполни: A, B, C'],
+    [4, 'Заполни: A, B, C и ещё 1'],
+    [5, 'Заполни: A, B, C и ещё 2'],
   ])('обязательных пустых %i — текст «%s»', (count, text) => {
     const labels = ['A', 'B', 'C', 'D', 'E'].slice(0, count);
     const many = new ActionInput(
@@ -163,7 +163,7 @@ describe('InputForm.enter — ввод строкой', () => {
   });
 
   test.each([
-    ['«abc» — не число', 'abc', 'abc', 'Введите количество'],
+    ['«abc» — не число', 'abc', 'abc', 'Введи количество'],
     ['0 — меньше предела', '0', 0, 'Не меньше одного'],
     ['2.5 — не целое', '2.5', 2.5, 'Только целое'],
   ])(
@@ -178,7 +178,7 @@ describe('InputForm.enter — ввод строкой', () => {
       expect(form.readiness().reasons).toEqual([
         { kind: 'issue', field: 'qty', text: issue },
       ]);
-      expect(reasonOf(form)).toBe('Исправьте: Количество');
+      expect(reasonOf(form)).toBe('Исправь: Количество');
     },
   );
 
@@ -237,7 +237,7 @@ describe('InputForm.enter — варианты', () => {
     v.object({
       level: v.optional(
         v.pipe(
-          v.picklist(['low', 'high'], 'Выберите уровень'),
+          v.picklist(['low', 'high'], 'Выбери уровень'),
           v.title('Уровень'),
         ),
       ),
@@ -284,7 +284,7 @@ describe('InputForm.enter — варианты', () => {
 
     expect(fieldOf(form, 'level')).toMatchObject({
       value: 'Средний',
-      issues: ['Выберите уровень'],
+      issues: ['Выбери уровень'],
     });
   });
 
@@ -407,7 +407,7 @@ describe('InputForm — правка', () => {
     form.reject({ issues: [{ field: 'qty', text: 'Слишком много' }] });
 
     expect(kindsOf(form)).toEqual(['required', 'issue', 'unchanged']);
-    expect(reasonOf(form)).toBe('Заполните: Название');
+    expect(reasonOf(form)).toBe('Заполни: Название');
   });
 });
 
@@ -586,7 +586,7 @@ describe('InputForm.reject — отказ сервера', () => {
       'Уже есть',
     ]);
     expect(form.readiness().ready).toBe(false);
-    expect(reasonOf(form)).toBe('Исправьте: Название');
+    expect(reasonOf(form)).toBe('Исправь: Название');
   });
 
   test('замечание без поля и поля нет у формы — на форму, поля чисты', () => {

@@ -27,7 +27,7 @@ import { ScreenPresenter } from '../view/screen-presenter';
 import { Conversation } from './conversation';
 
 // Свободный текст при недоступном основном действии: отключённое — заметка с
-// причиной, скрытое и отсутствующее — прежнее «Выберите вариант.»; в вариантах
+// причиной, скрытое и отсутствующее — прежнее «Выбери вариант.»; в вариантах
 // отключённое — только помеченное `🚫`, скрытое — ни обычного, ни помеченного;
 // смена субъекта между показами — следующий показ с новым ответом.
 
@@ -225,28 +225,28 @@ describe('Conversation — свободный текст при недоступ
     await s.say('Хлеб');
 
     expect(s.text()).toContain(REASON);
-    expect(s.text()).not.toContain('Выберите вариант');
+    expect(s.text()).not.toContain('Выбери вариант');
     expect(s.acted()).toBe(0);
   });
 
-  test('основное скрыто — прежнее «Выберите вариант.»', async () => {
+  test('основное скрыто — прежнее «Выбери вариант.»', async () => {
     const s = sceneOf('hidden');
     await s.enter('start');
 
     await s.say('Хлеб');
 
-    expect(s.text()).toContain('Выберите вариант');
+    expect(s.text()).toContain('Выбери вариант');
     expect(s.text()).not.toContain(REASON);
     expect(s.acted()).toBe(0);
   });
 
-  test('основного действия у экрана нет — прежнее «Выберите вариант.»', async () => {
+  test('основного действия у экрана нет — прежнее «Выбери вариант.»', async () => {
     const s = sceneOf('open');
     await s.enter('plain');
 
     await s.say('Хлеб');
 
-    expect(s.text()).toContain('Выберите вариант');
+    expect(s.text()).toContain('Выбери вариант');
   });
 
   test('основное доступно — текст заполняет поле: беседа идёт по шагам', async () => {
@@ -255,7 +255,7 @@ describe('Conversation — свободный текст при недоступ
 
     await s.say('Хлеб');
 
-    expect(s.text()).not.toContain('Выберите вариант');
+    expect(s.text()).not.toContain('Выбери вариант');
     expect(s.acted()).toBe(1);
   });
 });

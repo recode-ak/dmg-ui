@@ -38,7 +38,7 @@ import { TelegramMessenger } from './telegram-messenger';
 
 // Мессенджер Telegram поверх порта Bot API: показ и уведомление —
 // `sendMessage`, правка на месте с откатом новым сообщением, уход экрана —
-// снятие клавиатуры, а с нажатым — правка текста строкой «Вы выбрали», ответ на нажатие. Собеседник — только
+// снятие клавиатуры, а с нажатым — правка текста строкой «Твой выбор», ответ на нажатие. Собеседник — только
 // целое положительное число (личный чат), `callback_data` — не длиннее 64
 // байт: иначе отказ без вызова API. Отказ Bot API — значение, бросок порта —
 // недоставка и `error` с именем ошибки; методы не бросают, лог без данных.
@@ -72,7 +72,7 @@ const TASK: FormattedText = [
 const HELLO = message('Привет');
 
 /** Строка выбора, которую уход экрана дописывает к тексту. */
-const CHOSEN_LINE = (label: string) => `\n-----\nВы выбрали: ${label}`;
+const CHOSEN_LINE = (label: string) => `\n-----\nТвой выбор: ${label}`;
 
 /** Мессенджер на подставном порту с журналом и логгером в памяти. */
 const setup = () => {
@@ -522,7 +522,7 @@ describe('TelegramMessenger — уход экрана', () => {
     });
   });
 
-  test('retire с chosen — editMessageText: прежний текст с сущностями и строка «Вы выбрали: <подпись>» после разделителя, клавиатура снята', async () => {
+  test('retire с chosen — editMessageText: прежний текст с сущностями и строка «Твой выбор: <подпись>» после разделителя, клавиатура снята', async () => {
     const { api, messenger } = setup();
     const shown = message(TASK, OPTIONS);
     await messenger.show(PEER, shown);
@@ -537,7 +537,7 @@ describe('TelegramMessenger — уход экрана', () => {
     });
     expect(textEdits(api)[0]?.reply_markup).toBeUndefined();
     const line = api.chat(CHAT)[0];
-    expect(line?.text).toBe('Задача Хлеб\n-----\nВы выбрали: Сделано');
+    expect(line?.text).toBe('Задача Хлеб\n-----\nТвой выбор: Сделано');
     expect(line?.text).not.toContain('Отмена');
     expect(line?.keyboard).toEqual([]);
     expect(line?.edits).toBe(1);
@@ -554,7 +554,7 @@ describe('TelegramMessenger — уход экрана', () => {
     await messenger.retire(PEER, '1', shown, 'r1');
 
     expect(api.chat(CHAT)[0]?.text).toBe(
-      'Задача Хлеб\n-----\nВы выбрали: Удалить',
+      'Задача Хлеб\n-----\nТвой выбор: Удалить',
     );
     expect(api.chat(CHAT)[0]?.keyboard).toEqual([]);
     expect(JSON.stringify(api.journal.slice(1))).not.toContain('"disabled"');

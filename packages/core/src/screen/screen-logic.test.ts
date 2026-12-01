@@ -455,7 +455,7 @@ describe('ScreenLogic.fields — вид, подсказка и пределы п
   test('checkInput jumpTo: строка вместо числа — замечание схемы', () => {
     expect(logicOf().checkInput('jumpTo', { part: 'abc' }, data)).toEqual({
       ok: false,
-      error: { issues: [{ field: 'part', text: 'Введите номер части' }] },
+      error: { issues: [{ field: 'part', text: 'Введи номер части' }] },
     });
   });
 });

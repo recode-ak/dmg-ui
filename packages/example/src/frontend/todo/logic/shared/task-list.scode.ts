@@ -82,7 +82,7 @@ export class TaskListScreenCode extends ScreenCode<List, ExampleUser> {
       completeSelected: ({ data, state, subject }) =>
         Availability.given(
           new TaskSelection(data.tasks, state.selected).openTasks(),
-          'Отметьте открытые задачи',
+          'Отметь открытые задачи',
           (tasks) =>
             Availability.policy(TaskPolicy.rules.canManageAll, subject, {
               tasks,

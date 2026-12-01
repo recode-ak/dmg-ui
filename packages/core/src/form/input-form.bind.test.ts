@@ -53,13 +53,13 @@ const pick = new ActionInput(
     ),
     qty: v.optional(
       v.pipe(
-        v.number('Введите количество'),
+        v.number('Введи количество'),
         v.minValue(1, 'Не меньше одного'),
         v.title('Количество'),
       ),
     ),
     level: v.pipe(
-      v.picklist(['low', 'high'], 'Выберите уровень'),
+      v.picklist(['low', 'high'], 'Выбери уровень'),
       v.title('Уровень'),
     ),
     done: v.optional(v.pipe(v.boolean(), v.title('Готово'))),
@@ -95,7 +95,7 @@ const login = new ActionInput(
 
 const lead = new ActionInput(
   v.object({
-    kind: v.pipe(v.picklist(['person', 'org'], 'Выберите вид'), v.title('Вид')),
+    kind: v.pipe(v.picklist(['person', 'org'], 'Выбери вид'), v.title('Вид')),
     org: v.optional(
       v.pipe(
         v.string(),

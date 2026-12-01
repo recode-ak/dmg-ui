@@ -7,7 +7,7 @@ export const CheckProfileStoryDef = StoryDef.define({
   name: 'checkProfile',
   label: 'Мой профиль',
   description: 'Пользователь проверяет, активна ли его учётная запись.',
-  hint: 'Проверьте, активна ли ваша учётная запись',
+  hint: 'Проверь, активна ли твоя учётная запись',
   callers: ['user'],
   goal: 'чтобы убедиться, что учётная запись активна',
   start: ProfileSummaryScreenDef,

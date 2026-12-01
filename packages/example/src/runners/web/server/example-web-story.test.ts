@@ -263,7 +263,7 @@ describe('сквозной сценарий: Анна и Борис на нас�
       (list: readonly PageInboxEntry[]) => list.length >= 1,
     );
     const first = InboxModel.of(entries, exampleWebViews())[0];
-    expect(first?.text).toBe('Вам назначена задача: Хлеб');
+    expect(first?.text).toBe('Тебе назначена задача: Хлеб');
     const link = first?.links[0];
     expect(link).toEqual({ screen: ASSIGNED_ID, params: {} });
     if (link === undefined) throw new Error('нет ссылки');

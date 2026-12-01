@@ -525,7 +525,7 @@ describe('Мастер — локальное действие после пер
 
     expect(s.reactions(from)).toContain(FORM_TEXTS.conflict);
     expect(s.reactions(from)).not.toContain(CONVERSATION_TEXTS.stale);
-    expect(s.lines()[0]).toBe('Введите: Заметка');
+    expect(s.lines()[0]).toBe('Введи: Заметка');
     expect(s.draft()).toMatchObject({
       screen: serial,
       cursor: { kind: 'field', name: 'memo' },

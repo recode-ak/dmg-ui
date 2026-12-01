@@ -401,7 +401,7 @@ describe('ScreenComposer', () => {
       two.compose(ready(delegate), false).messages.map((m) => m.text),
     ).toEqual([
       new TextBuilder()
-        .text('(Вы работаете за другого человека)')
+        .text('(Ты работаешь за другого человека)')
         .paragraph()
         .bold(TITLE)
         .build(),
@@ -415,7 +415,7 @@ describe('ScreenComposer', () => {
         ?.text,
     ).toEqual(
       TextBuilder.of(
-        '(Вы работаете за другого человека, только чтение)\n\nПанель заперта.',
+        '(Ты работаешь за другого человека, только чтение)\n\nПанель заперта.',
       ),
     );
   });

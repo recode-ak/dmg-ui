@@ -333,12 +333,12 @@ describe('Wizard.prev — «◀️ Пред.»', () => {
 });
 
 describe('Wizard.next — «След.»', () => {
-  test('обязательное пусто — «Заполните: Название», курсор на месте', () => {
+  test('обязательное пусто — «Заполни: Название», курсор на месте', () => {
     const wizard = started();
 
     const move = wizard.next();
 
-    expect(move).toEqual(refused('Заполните: Название'));
+    expect(move).toEqual(refused('Заполни: Название'));
     expect(at(wizard)).toBe('title');
   });
 
@@ -381,7 +381,7 @@ describe('Wizard.next — «След.»', () => {
     wizard.form().enter('part', '7');
     const filled = wizard.next();
 
-    expect(empty).toEqual(refused('Заполните: Часть'));
+    expect(empty).toEqual(refused('Заполни: Часть'));
     expect(filled).toEqual(SEND);
     expect(at(wizard)).toBe('part');
   });
@@ -463,7 +463,7 @@ describe('Wizard.clear — «Очистить»', () => {
     expect(move).toEqual(MOVED);
     expect(at(wizard)).toBe('title');
     expect(fieldOf(wizard.form(), 'title').value).toBeUndefined();
-    expect(wizard.next()).toEqual(refused('Заполните: Название'));
+    expect(wizard.next()).toEqual(refused('Заполни: Название'));
   });
 
   test('правка: у необязательного поля без `null` — отказ ядра, значение на месте', () => {
@@ -599,13 +599,13 @@ describe('Wizard.submit — «✅ Отправить»', () => {
 
     const submitted = wizard.submit();
 
-    expect(reason).toMatch(/^Заполните: Название/);
+    expect(reason).toMatch(/^Заполни: Название/);
     expect(submitted.ok).toBe(false);
     expect(!submitted.ok && submitted.error).toEqual({ reason });
     expect(at(wizard)).toBe('title');
   });
 
-  test('замечание поля: «Исправьте: Срок», курсор — на поле замечания', () => {
+  test('замечание поля: «Исправь: Срок», курсор — на поле замечания', () => {
     const wizard = atDueOn();
     wizard.answer('завтра утром');
     wizard.next();
@@ -1086,10 +1086,10 @@ describe('Wizard.choose — множественный выбор нажатие
     });
   });
 
-  test('М=1: на пустом наборе «След.» отказывает «Заполните: Дни»', () => {
+  test('М=1: на пустом наборе «След.» отказывает «Заполни: Дни»', () => {
     const wizard = started('week');
 
-    expect(wizard.next()).toEqual(refused('Заполните: Дни'));
+    expect(wizard.next()).toEqual(refused('Заполни: Дни'));
   });
 });
 

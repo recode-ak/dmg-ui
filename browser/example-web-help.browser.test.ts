@@ -26,7 +26,7 @@ afterEach(async () => {
 
 const HELP_BUTTON = '.region-main button[data-focus-key="help"]';
 const HELP_BLOCK = '.region-main section.help';
-const SELECT_REASON = 'Отметьте открытые задачи';
+const SELECT_REASON = 'Отметь открытые задачи';
 
 /** Условие «в основной области страницы есть текст `text`». */
 const mainHas = (text: string) =>

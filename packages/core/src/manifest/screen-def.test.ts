@@ -61,7 +61,7 @@ describe('ScreenDef — форма', () => {
           name: 'jumpTo',
           label: 'К части',
           description: 'Переход к части списка по её номеру.',
-          hint: 'Укажите номер части списка, чтобы не листать по одной',
+          hint: 'Укажи номер части списка, чтобы не листать по одной',
           visible: false,
           input: json(list.actions.jumpTo.input!),
           uc: undefined,

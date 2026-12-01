@@ -54,7 +54,7 @@ describe('страница и cookie пропуска', () => {
     );
 
     expect(status).toBe(200);
-    expect(html).toContain('Кто вы?');
+    expect(html).toContain('Кто ты?');
     expect(html).not.toContain(EXAMPLE_PATHS.app);
   });
 
@@ -72,7 +72,7 @@ describe('страница и cookie пропуска', () => {
       );
 
       expect(status).toBe(200);
-      expect(html).toContain('Кто вы?');
+      expect(html).toContain('Кто ты?');
     });
   }
 });

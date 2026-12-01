@@ -237,14 +237,14 @@ describe('Мастер — набор нажатием (editing): состоян
     expect(s.labels()).toEqual([...ALL_DAYS, prev, off(next), cancel]);
   });
 
-  test('5а · «След.» без выбора: причина — «Заполните: Дни», шаг на месте', async () => {
+  test('5а · «След.» без выбора: причина — «Заполни: Дни», шаг на месте', async () => {
     const s = sceneOf(MemoryMessenger.editing());
     await atDays(s);
     const from = s.messenger.journal.length;
 
     await s.press(off(next));
 
-    expect(s.reactions(from)).toEqual(['Заполните: Дни']);
+    expect(s.reactions(from)).toEqual(['Заполни: Дни']);
     expect(s.draft()?.cursor).toEqual({ kind: 'field', name: 'days' });
   });
 
@@ -382,7 +382,7 @@ describe('Мастер — набор нажатием (editing): снятие �
     expect(s.labels()).toEqual([...ALL_DAYS, prev, off(next), cancel]);
     const from = s.messenger.journal.length;
     await s.press(off(next));
-    expect(s.reactions(from)).toEqual(['Заполните: Дни']);
+    expect(s.reactions(from)).toEqual(['Заполни: Дни']);
   });
 
   test('значения набора — в порядке вариантов, а не в порядке нажатий', async () => {
@@ -901,7 +901,7 @@ describe('Мастер — набор из одного поля (М=1)', () => 
     expect(s.labels()).toEqual([...ALL_DAYS, off(next), cancel]);
     const from = s.messenger.journal.length;
     await s.press(off(next));
-    expect(s.reactions(from)).toEqual(['Заполните: Дни']);
+    expect(s.reactions(from)).toEqual(['Заполни: Дни']);
     expect(s.calls.sent).toEqual([]);
   });
 

@@ -355,10 +355,7 @@ describe('FieldDescription — пределы', () => {
   });
 
   test('тексты ошибок pipe-действий на пределы не влияют', () => {
-    const entry = v.pipe(
-      v.number('Введите число'),
-      v.minValue(1, 'Не меньше 1'),
-    );
+    const entry = v.pipe(v.number('Введи число'), v.minValue(1, 'Не меньше 1'));
 
     expect(shape(entry).limits).toStrictEqual({ min: 1 });
   });
@@ -509,7 +506,7 @@ describe('FieldDescription — базовые поля dmg-core', () => {
 describe('FieldDescription — полное описание', () => {
   test('числовое поле: все части вместе', () => {
     const entry = v.pipe(
-      v.number('Введите количество'),
+      v.number('Введи количество'),
       v.integer(),
       v.minValue(1, 'Не меньше одного'),
       v.maxValue(99, 'Не больше 99'),

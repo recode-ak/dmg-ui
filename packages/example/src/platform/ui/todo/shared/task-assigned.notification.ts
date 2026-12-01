@@ -6,7 +6,7 @@ import { AssignedTasksScreenDef } from '../follow-assigned/assigned-tasks.screen
 /** Исполнитель узнаёт о назначении: получатель — из payload события. */
 export const TaskAssignedNotificationDef = NotificationDef.define({
   name: 'taskAssigned',
-  label: 'Вам назначена задача',
+  label: 'Тебе назначена задача',
   description: 'Исполнитель узнаёт о назначенной ему задаче.',
   event: TaskEvents.assigned,
   recipients: { from: 'payload', fields: ['assigneeId'] },

@@ -156,19 +156,19 @@ describe('Availability.given — контекст может быть не со�
   test('контекста нет — отключено с текстом автора, then не вызван', () => {
     let called = 0;
 
-    const answer = Availability.given(undefined, 'Отметьте задачи', () => {
+    const answer = Availability.given(undefined, 'Отметь задачи', () => {
       called += 1;
       return Availability.yes();
     });
 
-    expect(answer).toEqual({ kind: 'disabled', text: 'Отметьте задачи' });
+    expect(answer).toEqual({ kind: 'disabled', text: 'Отметь задачи' });
     expect(called).toBe(0);
   });
 
   test('контекст есть — then получает его и решает ответ', () => {
     const seen: unknown[] = [];
 
-    const answer = Availability.given({ tasks: [1, 2] }, 'Отметьте', (ctx) => {
+    const answer = Availability.given({ tasks: [1, 2] }, 'Отметь', (ctx) => {
       seen.push(ctx);
       return Availability.hidden();
     });

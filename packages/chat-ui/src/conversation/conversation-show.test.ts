@@ -765,7 +765,7 @@ describe.each(MESSENGERS)(
         const texts = textsOf(s.messenger);
         expect(texts).toHaveLength(3);
         expect(texts[0]).toBe('Форма');
-        expect(texts[1]).toStartWith('Выберите: Цвет');
+        expect(texts[1]).toStartWith('Выбери: Цвет');
         expect(texts[1]).toContain('1. Красный');
         expect(texts[1]).toContain('2. Синий');
         expect(texts[2]).toBe('Форма');

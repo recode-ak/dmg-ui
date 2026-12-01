@@ -97,12 +97,12 @@ export class ConversationReplies implements RefIssuer {
   }
 
   /**
-   * Вопрос поля входа для мастера из одного поля (М=1): `Введите|Выберите: …`,
+   * Вопрос поля входа для мастера из одного поля (М=1): `Введи|Выбери: …`,
    * подсказка, пример и пределы — по строке; `note` — замечание перед ним
    * через пустую строку.
    */
   static field(field: FormField, note?: string): string {
-    const ask = field.choices === undefined ? 'Введите' : 'Выберите';
+    const ask = field.choices === undefined ? 'Введи' : 'Выбери';
     const limits = new FieldInput(field).limitsText();
     const lines = [
       `${ask}: ${field.label}`,

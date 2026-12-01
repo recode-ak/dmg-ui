@@ -24,7 +24,7 @@ export const TaskListScreenDef = ScreenDef.define({
   name: 'taskList',
   label: 'Мои задачи',
   description: 'Список задач вызывающего с выбором для выполнения.',
-  hint: 'Отметьте задачи и выполните их разом или откройте одну',
+  hint: 'Отметь задачи и выполни их разом или открой одну',
   params: v.strictObject({
     page: v.pipe(
       v.number(),
@@ -87,10 +87,10 @@ export const TaskListScreenDef = ScreenDef.define({
     jumpTo: {
       label: 'К части',
       description: 'Переход к части списка по её номеру.',
-      hint: 'Укажите номер части списка, чтобы не листать по одной',
+      hint: 'Укажи номер части списка, чтобы не листать по одной',
       input: v.object({
         part: v.pipe(
-          v.number('Введите номер части'),
+          v.number('Введи номер части'),
           v.integer(),
           v.minValue(1, 'Части начинаются с первой'),
           v.maxValue(99, 'Не больше 99'),

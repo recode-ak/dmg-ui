@@ -5,7 +5,7 @@ import { PageShell } from './page-shell';
 
 // HTML страниц примера и заголовки безопасности. Страница без данных
 // запроса: имена людей — константы примера, значения в разметку идут через
-// экранирование. Страница выбора («Кто вы?») клиента не подключает: без
+// экранирование. Страница выбора («Кто ты?») клиента не подключает: без
 // годного пропуска приложению подключаться некуда.
 
 const PORT = 51234;
@@ -51,10 +51,10 @@ describe('PageShell — страница приложения', () => {
     expect(tag).toContain('type="module"');
   });
 
-  test('вверху — «Вы: <имя>» и форма «Войти как <другой>» на POST /_enter/<ключ>', () => {
+  test('вверху — «Ты: <имя>» и форма «Войти как <другой>» на POST /_enter/<ключ>', () => {
     const { html } = app('anna');
 
-    expect(html).toMatch(/Вы:\s*(<[^>]+>\s*)*Анна/);
+    expect(html).toMatch(/Ты:\s*(<[^>]+>\s*)*Анна/);
     expect(html).toContain('Войти как Борис');
     expect(html).toMatch(/<form\b[^>]*\baction="\/_enter\/boris"/);
     expect(html).toMatch(/<form\b[^>]*\bmethod="post"/i);
@@ -63,7 +63,7 @@ describe('PageShell — страница приложения', () => {
   test('у Бориса — «Войти как Анна» на /_enter/anna', () => {
     const { html } = app('boris');
 
-    expect(html).toMatch(/Вы:\s*(<[^>]+>\s*)*Борис/);
+    expect(html).toMatch(/Ты:\s*(<[^>]+>\s*)*Борис/);
     expect(html).toContain('Войти как Анна');
     expect(html).toMatch(/<form\b[^>]*\baction="\/_enter\/anna"/);
   });
@@ -94,10 +94,10 @@ describe('PageShell — страница приложения', () => {
 });
 
 describe('PageShell — страница выбора', () => {
-  test('«Кто вы?», две формы на POST /_enter/anna и /_enter/boris, кнопки с именами', () => {
+  test('«Кто ты?», две формы на POST /_enter/anna и /_enter/boris, кнопки с именами', () => {
     const { html } = choice();
 
-    expect(html).toContain('Кто вы?');
+    expect(html).toContain('Кто ты?');
     expect(html).toMatch(/<form\b[^>]*\baction="\/_enter\/anna"/);
     expect(html).toMatch(/<form\b[^>]*\baction="\/_enter\/boris"/);
     expect(html).toContain('Анна');

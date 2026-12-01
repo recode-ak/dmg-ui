@@ -228,7 +228,7 @@ describe('InputForm.blockOf — почему с поля нельзя идти �
       ),
       qty: v.optional(
         v.pipe(
-          v.number('Введите количество'),
+          v.number('Введи количество'),
           v.minValue(1, 'Не меньше одного'),
           v.title('Количество'),
         ),
@@ -265,9 +265,9 @@ describe('InputForm.blockOf — почему с поля нельзя идти �
   test('обязательное пустое — тот же текст, что даёт готовность', () => {
     const form = formOf(week, { choices: { days: DAYS } });
 
-    expect(form.blockOf('title')).toBe('Заполните: Название');
-    expect(form.blockOf('days')).toBe('Заполните: Дни');
-    expect(reasonOf(form)).toBe('Заполните: Название, Дни');
+    expect(form.blockOf('title')).toBe('Заполни: Название');
+    expect(form.blockOf('days')).toBe('Заполни: Дни');
+    expect(reasonOf(form)).toBe('Заполни: Название, Дни');
   });
 
   test('обязательное заполнено — undefined', () => {
@@ -281,12 +281,12 @@ describe('InputForm.blockOf — почему с поля нельзя идти �
     expect(form.blockOf('tags')).toBeUndefined();
   });
 
-  test('пустая строка у обязательного — «Заполните», а не замечание схемы', () => {
+  test('пустая строка у обязательного — «Заполни», а не замечание схемы', () => {
     const form = weekOf();
     form.enter('title', '');
 
     expect(fieldOf(form, 'title').issues).not.toEqual([]);
-    expect(form.blockOf('title')).toBe('Заполните: Название');
+    expect(form.blockOf('title')).toBe('Заполни: Название');
   });
 
   test('замечание поля — его текст', () => {
@@ -362,12 +362,12 @@ describe('InputForm.blockOf — почему с поля нельзя идти �
     expect(form.blockOf('days')).toBeUndefined();
   });
 
-  test('choices с нулём выбранных у обязательного — «Заполните», а не few', () => {
+  test('choices с нулём выбранных у обязательного — «Заполни», а не few', () => {
     const form = weekOf();
     form.toggle('days', 'mon');
     form.toggle('days', 'mon');
 
-    expect(form.blockOf('days')).toBe('Заполните: Дни');
+    expect(form.blockOf('days')).toBe('Заполни: Дни');
   });
 
   test('замечание сервера на choices в пределах — его текст, а не few/many', () => {
@@ -378,14 +378,14 @@ describe('InputForm.blockOf — почему с поля нельзя идти �
     expect(form.blockOf('days')).toBe('Понедельник занят');
   });
 
-  test('readiness() не меняется: причина — прежнее «Исправьте» с текстом схемы', () => {
+  test('readiness() не меняется: причина — прежнее «Исправь» с текстом схемы', () => {
     const form = weekOf();
     form.toggle('days', 'mon');
 
     expect(form.readiness().reasons).toEqual([
       { kind: 'issue', field: 'days', text: MIN_TEXT },
     ]);
-    expect(reasonOf(form)).toBe('Исправьте: Дни');
+    expect(reasonOf(form)).toBe('Исправь: Дни');
   });
 
   describe('условные поля', () => {
@@ -393,7 +393,7 @@ describe('InputForm.blockOf — почему с поля нельзя идти �
     const lead = new ActionInput(
       v.object({
         kind: v.pipe(
-          v.picklist(['person', 'org'], 'Выберите вид'),
+          v.picklist(['person', 'org'], 'Выбери вид'),
           v.title('Вид'),
         ),
         org: v.optional(
@@ -407,12 +407,12 @@ describe('InputForm.blockOf — почему с поля нельзя идти �
       }),
     );
 
-    test('видимое условно-обязательное пустое — «Заполните», как у готовности', () => {
+    test('видимое условно-обязательное пустое — «Заполни», как у готовности', () => {
       const form = formOf(lead);
       form.enter('kind', 'org');
 
-      expect(form.blockOf('org')).toBe('Заполните: Организация');
-      expect(reasonOf(form)).toBe('Заполните: Организация');
+      expect(form.blockOf('org')).toBe('Заполни: Организация');
+      expect(reasonOf(form)).toBe('Заполни: Организация');
     });
 
     test('условно-обязательное заполнено — undefined', () => {
@@ -447,8 +447,8 @@ describe('InputForm.blockOf — почему с поля нельзя идти �
       }),
     );
 
-    test('обязательный секрет не задан — «Заполните»', () => {
-      expect(formOf(login).blockOf('password')).toBe('Заполните: Пароль');
+    test('обязательный секрет не задан — «Заполни»', () => {
+      expect(formOf(login).blockOf('password')).toBe('Заполни: Пароль');
     });
 
     test('секрет введён — undefined', () => {

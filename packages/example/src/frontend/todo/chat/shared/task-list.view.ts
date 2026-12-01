@@ -10,11 +10,11 @@ export const TaskListView = ScreenPresenter.for(
     [
       TaskListScreenDef.label,
       new TaskLines(data?.tasks ?? [], state?.selected ?? []).text(
-        'Задач пока нет. Напишите название — создам задачу.',
+        'Задач пока нет. Напиши название — создам задачу.',
       ),
     ].join('\n'),
   {
     [TaskErrors.TOO_MANY_OPEN.code]:
-      'Открытых задач слишком много — сначала выполните часть.',
+      'Открытых задач слишком много — сначала выполни часть.',
   },
 );

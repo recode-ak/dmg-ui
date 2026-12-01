@@ -186,7 +186,7 @@ export class ExampleWebServer {
     });
   }
 
-  /** Страница на любой путь: приложение с годным пропуском, иначе «Кто вы?»; клиент разбирает адрес сам. */
+  /** Страница на любой путь: приложение с годным пропуском, иначе «Кто ты?»; клиент разбирает адрес сам. */
   private page(request: Request): Response {
     const key = this.tokens.keyOf(
       ExampleWebServer.cookie(request.headers.get('cookie')) ?? '',

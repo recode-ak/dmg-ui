@@ -30,7 +30,7 @@ const task = new ActionInput(
     ),
     qty: v.optional(
       v.pipe(
-        v.number('Введите количество'),
+        v.number('Введи количество'),
         v.integer('Только целое'),
         v.minValue(1, 'Не меньше одного'),
         v.title('Количество'),
@@ -74,7 +74,7 @@ const twin = new ActionInput(
 
 const lead = new ActionInput(
   v.object({
-    kind: v.pipe(v.picklist(['person', 'org'], 'Выберите вид'), v.title('Вид')),
+    kind: v.pipe(v.picklist(['person', 'org'], 'Выбери вид'), v.title('Вид')),
     org: v.optional(
       v.pipe(
         v.string(),

@@ -38,7 +38,7 @@ describe('ActionInput.check — скрытые поля', () => {
     expect(res.ok && res.value).toStrictEqual({ kind: 'person' });
   });
 
-  test('условие выполнено — поле видимо: замечание схемы одно, без «Заполните»', () => {
+  test('условие выполнено — поле видимо: замечание схемы одно, без «Заполни»', () => {
     expect(lead.check({ kind: 'org', org: '' })).toEqual({
       ok: false,
       error: { issues: [{ field: 'org', text: NEED_ORG }] },
@@ -49,7 +49,7 @@ describe('ActionInput.check — скрытые поля', () => {
     });
   });
 
-  test('видимое условно-обязательное без значения — замечание «Заполните»', () => {
+  test('видимое условно-обязательное без значения — замечание «Заполни»', () => {
     expect(lead.check({ kind: 'org' })).toEqual({
       ok: false,
       error: { issues: [{ field: 'org', text: FIELD_TEXTS.required }] },
@@ -304,7 +304,7 @@ describe('ActionInput.check — условный секрет', () => {
     });
   });
 
-  test('пустой видимый секрет — «Заполните»', () => {
+  test('пустой видимый секрет — «Заполни»', () => {
     expect(guarded.check({ kind: 'org' })).toEqual({
       ok: false,
       error: { issues: [{ field: 'code', text: FIELD_TEXTS.required }] },

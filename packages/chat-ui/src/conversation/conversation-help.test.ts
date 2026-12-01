@@ -93,7 +93,7 @@ const DeskScreenDef = ScreenDef.define({
   name: 'desk',
   label: 'Стол',
   description: 'ОПИСАНИЕ_ЭКРАНА стол с полем и правами.',
-  hint: 'Заполните форму или отправьте её',
+  hint: 'Заполни форму или отправь её',
   reads: [],
   data: v.object({}),
   actions: {
@@ -144,7 +144,7 @@ const DocsStoryDef = StoryDef.define({
   name: 'docsStory',
   label: 'Документы приложения',
   description: 'ОПИСАНИЕ_СТОРИС документы.',
-  hint: 'Почитайте документы',
+  hint: 'Почитай документы',
   callers: ['user'],
   goal: 'ЦЕЛЬ_СТОРИС чтобы почитать',
   start: DocsScreenDef,
