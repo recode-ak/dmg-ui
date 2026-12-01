@@ -20,7 +20,7 @@ import {
   OLD_SECRET,
 } from '../../testing/ui-form.fixture';
 import { RuntimeKit, requestTrace } from '../../testing/ui-runtime.fixture';
-import type { ActionSteps } from '../screen/screen-code.types';
+import type { ActionEditing, ActionSteps } from '../screen/screen-code.types';
 
 // Формы в исполнителе (D-UI-135): режим правки в виде, секрет вне вида,
 // `catches` с полем и `expectedVersion` шагу `command`.
@@ -171,8 +171,22 @@ describe('ScreenInstance.act — expectedVersion', () => {
         },
       };
 
-    override editing(): undefined {
+    override editing(_name: string): ActionEditing | undefined {
       return undefined;
+    }
+  }
+
+  /**
+   * Экран с режимом правки: версию записи называет код (`version`), а не
+   * запрос канала.
+   */
+  class Editing extends Versioned {
+    constructor(private readonly version: number) {
+      super();
+    }
+
+    override editing(name: string) {
+      return name === 'complete' ? { version: this.version } : undefined;
     }
   }
 
@@ -220,19 +234,8 @@ describe('ScreenInstance.act — expectedVersion', () => {
     });
   });
 
-  test('код назвал режим правки — без версии в запросе уходит версия из вида действия', async () => {
-    const { kit, card } = await cardWith(new TaskCardScreenCode());
-
-    await card.act({ action: 'complete', revision: 1, trace });
-
-    expect(completeCall(kit)?.input).toStrictEqual({
-      taskId: TASK_A,
-      expectedVersion: SEEN,
-    });
-  });
-
   test('явная версия запроса главнее режима правки', async () => {
-    const { kit, card } = await cardWith(new TaskCardScreenCode());
+    const { kit, card } = await cardWith(new Editing(SEEN));
 
     await card.act({
       action: 'complete',
@@ -251,19 +254,41 @@ describe('ScreenInstance.act — expectedVersion', () => {
     ['NaN', Number.NaN],
     ['отрицательная', -1],
     ['дробная', 1.5],
-  ])('%s версия — rejected до command', async (_, expectedVersion) => {
-    const { code, kit, card } = await open();
+  ])(
+    '%s версия запроса — rejected до command, не дефект',
+    async (_, expectedVersion) => {
+      const { code, kit, card } = await open();
 
-    const outcome = await card.act({
-      action: 'complete',
-      revision: 1,
-      trace,
-      expectedVersion,
+      const outcome = await card.act({
+        action: 'complete',
+        revision: 1,
+        trace,
+        expectedVersion,
+      });
+
+      expect(outcome).toMatchObject({ kind: 'rejected' });
+      expect(code.seen).toEqual([]);
+      expect(completeCall(kit)).toBeUndefined();
+      expect(kit.observer.kinds()).not.toContain('defect');
+    },
+  );
+
+  test('версия режима правки не по схеме — дефект кода, а не отказ ввода', async () => {
+    const { kit, card } = await cardWith(new Editing(-1));
+
+    const outcome = await card.act({ action: 'complete', revision: 1, trace });
+
+    expect(outcome).toMatchObject({
+      kind: 'refused',
+      refusal: { code: 'SERVER_INTERNAL', caught: false },
     });
-
-    expect(outcome).toMatchObject({ kind: 'rejected' });
-    expect(code.seen).toEqual([]);
     expect(completeCall(kit)).toBeUndefined();
+    expect(kit.observer.records).toContainEqual(
+      expect.objectContaining({
+        kind: 'defect',
+        text: expect.stringContaining('версия режима правки'),
+      }),
+    );
   });
 
   test('без режима правки и без версии — ключа нет ни в контексте шага, ни во входе UC', async () => {

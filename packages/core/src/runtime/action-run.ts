@@ -83,11 +83,20 @@ export class ActionRun {
     // Явная версия запроса главнее: канал, заполнивший форму, прислал ту,
     // которую видел человек в ней. Без неё версию называет режим правки
     // действия — так проверку версии получает и действие без полей.
+    const asked = request.expectedVersion;
     const version = new SchemaCheck(F.expectedVersion('записи')).run(
-      request.expectedVersion ?? unit.editing(action.name, frame)?.version,
+      asked ?? unit.editing(action.name, frame)?.version,
     );
-    if (!version.ok)
+    if (!version.ok) {
+      // Версия, которую прислал канал, — ввод человека: отказ формы. Версия
+      // режима правки — код экрана: не по схеме, значит дефект (ERR-06).
+      if (asked === undefined) {
+        throw new CodeDefect(
+          `${this.where}: версия режима правки не по схеме версии записи`,
+        );
+      }
       return this.end({ kind: 'rejected', issues: version.error });
+    }
     const ctx: ErasedStepContext = {
       ...frame,
       input: input.value,

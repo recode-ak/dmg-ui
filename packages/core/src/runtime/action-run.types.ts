@@ -14,7 +14,10 @@ export type ActRequest = {
   readonly input?: unknown;
   readonly revision: number;
   readonly confirmed?: boolean;
-  /** Версия записи, которую человек видел, начав правку (D-57). */
+  /**
+   * Версия записи, которую человек видел, начав правку (D-57). Нет —
+   * ядро берёт версию режима правки действия по кадру экрана.
+   */
   readonly expectedVersion?: number;
   readonly trace: TraceJson;
 };

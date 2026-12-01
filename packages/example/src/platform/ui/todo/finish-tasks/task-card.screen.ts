@@ -19,7 +19,7 @@ import { TaskListScreenDef } from '../shared/task-list.screen';
 
 /**
  * Карточка задачи владельца: выполнение (по Policy задачи; у выполненной —
- * отключено), назначение исполнителя — текстовый вход, напоминание (булево и дата, без UC),
+ * отключено), назначение исполнителя — текстовый вход, правка формы, напоминание (булево и дата, без UC),
  * возврат к списку.
  */
 export const TaskCardScreenDef = ScreenDef.define({
@@ -48,7 +48,8 @@ export const TaskCardScreenDef = ScreenDef.define({
     },
     edit: {
       label: 'Править',
-      description: 'Правка названия, приоритета и меток задачи.',
+      description:
+        'Правка названия, приоритета, меток, причины и кода доступа задачи.',
       input: v.object({
         title: TITLE_SCHEMA,
         priority: PRIORITY_SCHEMA,

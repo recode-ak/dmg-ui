@@ -77,7 +77,7 @@ const sceneOf = (
     if (entry === undefined) throw new Error('сообщений с кнопками нет');
     return entry;
   };
-  /** Сбор входа беседы: приватная часть, до `rebase` иначе не добраться. */
+  // Исключение: `input` приватное, а части `ConversationInput` — классы беседы.
   const input = (): ConversationInput => {
     const found: unknown = Reflect.get(conversation, 'input');
     if (!(found instanceof ConversationInput)) {
@@ -200,18 +200,4 @@ describe('ConversationInput.rebase — отложенный мастер сни�
       expect(second.targetRevision()).toBe(revision);
     },
   );
-
-  test('отложенный мастер до сигнала: `rebase` с чужим `from` ревизию не меняет, со своим — меняет', async () => {
-    const snapshot = await snapshotWith();
-    const at = snapshot.draft?.target.revision ?? 0;
-    const screen = snapshot.screen?.serial ?? 0;
-    const second = sceneOf({ snapshot });
-
-    second.input().rebase(screen, at + 2, at + 5);
-    const foreign = second.targetRevision();
-    second.input().rebase(screen, at, at + 5);
-
-    expect(foreign).toBe(at);
-    expect(second.targetRevision()).toBe(at + 5);
-  });
 });

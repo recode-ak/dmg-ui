@@ -245,7 +245,7 @@ describe('экран taskList: plan — создание с формой, в д�
   ) => list.act({ action: 'plan', input, revision: 1, trace });
   const planFields = (view: InstanceView) =>
     view.actions.find((action) => action.name === 'plan')?.fields ?? [];
-  const fieldOf = (view: InstanceView, name: string) =>
+  const viewField = (view: InstanceView, name: string) =>
     planFields(view).find((field) => field.name === name);
 
   test.each([
@@ -294,42 +294,44 @@ describe('экран taskList: plan — создание с формой, в д�
       'choice',
       'boolean',
     ]);
-    expect(fieldOf(list.view(), 'reason')).toMatchObject({
+    expect(viewField(list.view(), 'reason')).toMatchObject({
       optional: true,
       long: true,
       limits: { maxLength: 500 },
       when: { field: 'priority', in: ['high'] },
     });
-    expect(fieldOf(list.view(), 'labels')?.limits).toMatchObject({
+    expect(viewField(list.view(), 'labels')?.limits).toMatchObject({
       minLength: 1,
       maxLength: 2,
     });
-    expect(fieldOf(list.view(), 'effort')).toMatchObject({
+    expect(viewField(list.view(), 'effort')).toMatchObject({
       optional: true,
       layout: 'row',
     });
-    expect(fieldOf(list.view(), 'dueOn')?.optional).toBe(true);
-    expect(fieldOf(list.view(), 'title')?.optional).toBe(false);
+    expect(viewField(list.view(), 'dueOn')?.optional).toBe(true);
+    expect(viewField(list.view(), 'title')?.optional).toBe(false);
   });
 
   test('defaults: priority — «normal», remindMe — false; у остальных полей начальных значений нет', async () => {
     const { list } = await listOf([open(TASK_A)]);
 
-    expect(fieldOf(list.view(), 'priority')).toMatchObject({
+    expect(viewField(list.view(), 'priority')).toMatchObject({
       initial: 'normal',
     });
-    expect(fieldOf(list.view(), 'remindMe')).toMatchObject({ initial: false });
+    expect(viewField(list.view(), 'remindMe')).toMatchObject({
+      initial: false,
+    });
     for (const name of ['title', 'reason', 'labels', 'dueOn', 'effort']) {
-      expect(fieldOf(list.view(), name)).not.toHaveProperty('initial');
+      expect(viewField(list.view(), name)).not.toHaveProperty('initial');
     }
   });
 
   test('choices: приоритет — «Низкий», «Обычный», «Высокий»; шкала — 1…5; меток четыре с непустыми подписями', async () => {
     const { list } = await listOf([open(TASK_A)]);
 
-    const priority = fieldOf(list.view(), 'priority')?.choices ?? [];
-    const labels = fieldOf(list.view(), 'labels')?.choices ?? [];
-    const effort = fieldOf(list.view(), 'effort')?.choices ?? [];
+    const priority = viewField(list.view(), 'priority')?.choices ?? [];
+    const labels = viewField(list.view(), 'labels')?.choices ?? [];
+    const effort = viewField(list.view(), 'effort')?.choices ?? [];
 
     expect(priority.map((choice) => [choice.value, choice.label])).toEqual([
       ['low', 'Низкий'],
@@ -350,7 +352,7 @@ describe('экран taskList: plan — создание с формой, в д�
   test('варианты меток — значения схемы: любой из них форма принимает', async () => {
     const { kit, list } = await listOf([open(TASK_A)]);
     kit.ucs.answer(CreateTaskUcDef, ok({ taskId: TASK_C }));
-    const labels = fieldOf(list.view(), 'labels')?.choices ?? [];
+    const labels = viewField(list.view(), 'labels')?.choices ?? [];
 
     for (const choice of labels) {
       expect(
@@ -388,54 +390,42 @@ describe('экран taskList: plan — создание с формой, в д�
     });
   });
 
-  test('приоритет «обычный» — скрытое поле reason не обязательно: вход принят, UC вызван', async () => {
+  test('причина обязательна при «Высоком»: без неё — rejected у поля reason, с ней — принят', async () => {
     const { kit, list } = await listOf([open(TASK_A)]);
     kit.ucs.answer(CreateTaskUcDef, ok({ taskId: TASK_C }));
 
-    await planWith(list, FILLED);
-
-    expect(kit.ucs.names()).toContain('createTask');
-  });
-
-  test('приоритет «высокий» без reason — rejected у поля reason, UC не вызван', async () => {
-    const { kit, list } = await listOf([open(TASK_A)]);
-    kit.ucs.answer(CreateTaskUcDef, ok({ taskId: TASK_C }));
-
-    const outcome = await planWith(list, { ...FILLED, priority: 'high' });
-
-    expect(outcome).toMatchObject({
-      kind: 'rejected',
-      issues: [{ field: 'reason' }],
-    });
-    expect(kit.ucs.names()).not.toContain('createTask');
-  });
-
-  test('приоритет «высокий» с причиной — принят', async () => {
-    const { kit, list } = await listOf([open(TASK_A)]);
-    kit.ucs.answer(CreateTaskUcDef, ok({ taskId: TASK_C }));
-
-    const outcome = await planWith(list, {
+    const without = await planWith(list, { ...FILLED, priority: 'high' });
+    const withReason = await planWith(list, {
       ...FILLED,
       priority: 'high',
       reason: 'Горит срок',
     });
 
-    expect(outcome).toMatchObject({ kind: 'exited', exit: 'created' });
+    expect(without).toMatchObject({
+      kind: 'rejected',
+      issues: [{ field: 'reason' }],
+    });
+    expect(withReason).toMatchObject({ kind: 'exited', exit: 'created' });
+    expect(kit.ucs.names().filter((name) => name === 'createTask')).toEqual([
+      'createTask',
+    ]);
   });
 
-  test('три метки при пределе два — rejected у поля labels, UC не вызван', async () => {
+  test('метки: пустой набор и три при пределе два — rejected у поля labels, UC не вызван', async () => {
     const { kit, list } = await listOf([open(TASK_A)]);
     kit.ucs.answer(CreateTaskUcDef, ok({ taskId: TASK_C }));
     const [one, two, three] = (
-      fieldOf(list.view(), 'labels')?.choices ?? []
+      viewField(list.view(), 'labels')?.choices ?? []
     ).map((choice) => choice.value);
 
-    const outcome = await planWith(list, {
-      ...FILLED,
-      labels: [one, two, three],
-    });
+    const empty = await planWith(list, { ...FILLED, labels: [] });
+    const many = await planWith(list, { ...FILLED, labels: [one, two, three] });
 
-    expect(outcome).toMatchObject({
+    expect(empty).toMatchObject({
+      kind: 'rejected',
+      issues: [{ field: 'labels' }],
+    });
+    expect(many).toMatchObject({
       kind: 'rejected',
       issues: [{ field: 'labels' }],
     });

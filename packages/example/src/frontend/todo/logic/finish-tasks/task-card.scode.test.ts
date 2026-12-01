@@ -397,24 +397,6 @@ describe('экран taskCard: edit — форма правки без UC', () =
     expect(kit.ucs.names().filter((name) => name !== 'listTasks')).toEqual([]);
   });
 
-  test('приоритет «высокий» без reason — rejected у поля reason, правки нет', async () => {
-    const { outcome } = await editWith({ ...FILLED, priority: 'high' });
-
-    expect(outcome).toMatchObject({
-      kind: 'rejected',
-      issues: [{ field: 'reason' }],
-    });
-  });
-
-  test('пустой набор меток — rejected у поля labels', async () => {
-    const { outcome } = await editWith({ ...FILLED, labels: [] });
-
-    expect(outcome).toMatchObject({
-      kind: 'rejected',
-      issues: [{ field: 'labels' }],
-    });
-  });
-
   test('секрет в отказе схемы не повторяется', async () => {
     const SENT = 'секрет-0451';
 

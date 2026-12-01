@@ -7,6 +7,7 @@ import {
   useTempDir,
 } from 'dmg-core/testing';
 import {
+  AssignTaskUcDef,
   CreateTaskUcDef,
   ExampleApp,
   TodoModuleDef,
@@ -40,6 +41,7 @@ import {
 // секрета и оставляет его нетронутым.
 
 const A = testUuid(1);
+const B = testUuid(2);
 const CHAT_A = 7350001234;
 const BOT = 7350009000;
 const ENTRY_POINTS = [{ entry: 'start', via: 'command', key: 'start' }];
@@ -65,7 +67,7 @@ const world = () => {
   const logger = new MemoryLogger();
   const context = { bus, logger };
   const example = new ExampleApp(
-    { mode: 'test', dataDir: tmp().path, users: [A] },
+    { mode: 'test', dataDir: tmp().path, users: [A, B] },
     { ...context, clock: () => T0 },
   );
   const dispatch = new ApiAppDispatch(example.api);
@@ -115,8 +117,8 @@ const world = () => {
     api,
     logger,
     place,
-    /** Задача владельца A создана мимо беседы. */
-    create: async (title: string): Promise<void> => {
+    /** Задача владельца A создана мимо беседы; её `taskId`. */
+    create: async (title: string): Promise<string> => {
       const trace = Trace.fromRequest({ requestId: `r-create-${title}` });
       const caller = await example.callers.resolve(A, trace);
       if (!caller.ok) throw new Error('вызывающий не найден');
@@ -127,6 +129,21 @@ const world = () => {
         trace,
       );
       if (!created.ok) throw new Error('createTask не исполнен');
+      await bus.delivered();
+      return created.value.taskId;
+    },
+    /** Задача поручена B мимо беседы: домен поднял версию записи. */
+    assign: async (taskId: string, assigneeId: string): Promise<void> => {
+      const trace = Trace.fromRequest({ requestId: `r-assign-${taskId}` });
+      const caller = await example.callers.resolve(A, trace);
+      if (!caller.ok) throw new Error('вызывающий не найден');
+      const assigned = await example.api.dispatch(
+        TodoModuleDef,
+        AssignTaskUcDef.command({ taskId, assigneeId }),
+        caller.value,
+        trace,
+      );
+      if (!assigned.ok) throw new Error('assignTask не исполнен');
       await bus.delivered();
     },
     say: (text: string) => telegram.receive(updates.text(CHAT_A, text)),
@@ -264,6 +281,30 @@ describe('Telegram — «Запланировать»: условный шаг �
     const journal = JSON.stringify(w.logger.records);
     expect(journal).not.toContain(TYPED_TITLE);
     expect(journal).not.toContain(TYPED_REASON);
+  });
+});
+
+describe('Telegram — устаревшая карточка: конфликт версий и повтор', () => {
+  test('«Выполнить» на устаревшей карточке: заметка о свежих данных, карточка жива, повтор выполняет задачу', async () => {
+    const w = world();
+    const taskId = await w.create(TITLE);
+    await w.say('/start');
+    await w.settle();
+    await w.press(TITLE);
+    await w.settle();
+    await w.assign(taskId, B);
+
+    await w.press('Выполнить');
+    await w.settle();
+
+    expect(w.place().text).toContain(FORM_TEXTS.conflict);
+    expect(w.place().text).toContain('Статус: открыта');
+    expect(rows(w.place()).flat()).toContain('Выполнить');
+
+    await w.press('Выполнить');
+    await w.settle();
+
+    expect(w.place().text).toContain('Статус: выполнена');
   });
 });
 

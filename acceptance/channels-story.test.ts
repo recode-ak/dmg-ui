@@ -1951,6 +1951,31 @@ describe('сценарий 8 — форма создания и правки: в
 
       expect(await w.tasksOf()).toEqual([{ title: TITLE, status: 'done' }]);
     });
+
+    test('беседа: после конфликта карточка перечитана с заметкой, второе «Выполнить» проходит', async () => {
+      const w = worldOf('complete-dialog-retry');
+      const taskId = await w.createTask(A, TITLE);
+      await w.bus.delivered();
+      const a = w.person(A);
+      await a.enter('start');
+      await a.press(TITLE);
+      await w.assignTask(A, taskId, B);
+
+      await a.press('Выполнить');
+      await a.settle();
+
+      expect(a.liveText()).toContain(FORM_TEXTS.conflict);
+      expect(a.labels()).toContain('Выполнить');
+      expect(await w.tasksOf()).toEqual([{ title: TITLE, status: 'open' }]);
+
+      await a.press('Выполнить');
+      await a.settle();
+
+      expect(
+        w.observer.records.filter((record) => record.kind === 'refused'),
+      ).toHaveLength(1);
+      expect(await w.tasksOf()).toEqual([{ title: TITLE, status: 'done' }]);
+    });
   });
 });
 

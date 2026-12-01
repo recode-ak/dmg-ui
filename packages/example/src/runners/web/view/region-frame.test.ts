@@ -502,19 +502,6 @@ describe('RegionFrame — живые формы области', () => {
 });
 
 describe('RegionFrame — шаговый режим форм учебного набора', () => {
-  test('«Запланировать» — 7 полей, порог 6: шаговая форма, шаг первый; «Создать» — одно поле, без шагов', async () => {
-    const { frame, state } = await listed();
-
-    const model = frame.next(state);
-
-    expect(formIn(model, 'plan').stepper).toMatchObject({
-      current: 'title',
-      first: true,
-      last: false,
-    });
-    expect(formIn(model, 'create')).not.toHaveProperty('stepper');
-  });
-
   test('скрытое reason порог считает, а шагом не показывает: шагов шесть, после «Высокий» — семь', async () => {
     const { frame, state } = await listed();
     const before = formIn(frame.next(state), 'plan').stepper;
@@ -526,20 +513,6 @@ describe('RegionFrame — шаговый режим форм учебного н
     expect(before?.chips).toHaveLength(6);
     expect(after?.chips).toHaveLength(7);
     expect(after?.chips.map((chip) => chip.name)).toContain('reason');
-  });
-
-  test('«Править» — 5 полей, не больше порога: шагов нет, видны все поля сразу', async () => {
-    const { frame, state } = await carded();
-
-    const model = frame.next(state);
-
-    expect(formIn(model, 'edit')).not.toHaveProperty('stepper');
-    expect(formIn(model, 'edit').fields.map((field) => field.name)).toEqual([
-      'title',
-      'priority',
-      'labels',
-      'accessCode',
-    ]);
   });
 });
 

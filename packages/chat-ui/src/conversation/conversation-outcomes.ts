@@ -285,6 +285,15 @@ export class ConversationOutcomes {
           );
           return;
         }
+        // Конфликт версий без мастера — тот же путь, что с мастером:
+        // перечитать экран, иначе повтор несёт ту же устаревшую версию
+        // записи и снова получает отказ (D-UI-136).
+        if (outcome.refusal.code === CoreErrors.VERSION_CONFLICT.code) {
+          if ((await screens.renewed(trace)) !== undefined) {
+            await screens.show(FORM_TEXTS.conflict);
+            return;
+          }
+        }
         await screens.show(
           this.parts.composer.refusal(instance.view(), outcome.refusal),
         );

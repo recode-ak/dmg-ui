@@ -20,6 +20,8 @@ import {
 // `waitFor` и `waitUntil`, таймеров нет. Запускается только `bun run browser`.
 
 const SECONDS = 30_000;
+/** Причина закрытых ворот «Отправить» у нетронутой формы (`FORM_TEXTS.unchanged`). */
+const UNCHANGED = 'Ничего не изменилось';
 const tmp = useTempDir('example-web-widgets-browser-');
 const stops: Array<() => Promise<void>> = [];
 
@@ -36,6 +38,10 @@ const PRIORITY = (index: number) =>
   `${EDIT} input[name="priority"][value="${index}"]`;
 const REASON = `${EDIT} textarea[name="reason"]`;
 const ACCESS_CODE = `${EDIT} input[name="accessCode"]`;
+/** Ворота «Отправить» формы «Править»: причина — `title` и `aria-disabled`. */
+const EDIT_SUBMIT = `${EDIT} button[data-focus-key="submit:edit"]`;
+/** Подпись «задано» у секрета: одинаково и до ввода, и после пересборки. */
+const SECRET_STATE = `${EDIT} .secret-state`;
 const ROWS = '.region-main .rows li';
 const STEP_TEXT = `${PLAN} .step-text`;
 const CHIPS = `${PLAN} .steps button.chip`;
@@ -238,52 +244,103 @@ describe('длинный текст («Почему срочно»)', () => {
 });
 
 describe('секрет («Код доступа»)', () => {
+  const SECRET = 'сезам-777';
+  /** Секрет нигде в разметке: ни в HTML, ни в атрибутах, ни в значении поля. */
+  const nowhereInDom = async (page: BrowserPage) => {
+    expect(
+      await page.evaluate<boolean>(
+        `document.documentElement.outerHTML.includes(${JSON.stringify(SECRET)})`,
+      ),
+    ).toBe(false);
+    expect(
+      await page.evaluate<boolean>(
+        `[...document.querySelectorAll('*')].some((element) => [...element.attributes].some((item) => item.value.includes(${JSON.stringify(SECRET)})))`,
+      ),
+    ).toBe(false);
+    expect(
+      await page.evaluate<boolean>(
+        `document.querySelector(${JSON.stringify(ACCESS_CODE)}).hasAttribute('value')`,
+      ),
+    ).toBe(false);
+    expect(
+      await page.evaluate<boolean>(
+        `document.querySelector(${JSON.stringify(ACCESS_CODE)}).value === ''`,
+      ),
+    ).toBe(true);
+  };
+
   test(
-    'password с new-password; введённое не попадает в атрибуты и разметку после пересборки формы',
+    'password с new-password; введённое держит форма (ворота открыты) и после пересборки, в разметку и на провод не попадает',
     async () => {
       const page = await onCard();
       expect(await attr(page, ACCESS_CODE, 'type')).toBe('password');
       expect(await attr(page, ACCESS_CODE, 'autocomplete')).toBe(
         'new-password',
       );
+      // Нетронутая форма: ворота закрыты причиной «Ничего не изменилось».
+      expect(await attr(page, EDIT_SUBMIT, 'title')).toBe(UNCHANGED);
+      expect(await attr(page, EDIT_SUBMIT, 'aria-disabled')).toBe('true');
+      const stateBefore = await page.evaluate<string>(
+        `document.querySelector(${JSON.stringify(SECRET_STATE)}).textContent`,
+      );
+
       await page.evaluate(
         `document.querySelector(${JSON.stringify(ACCESS_CODE)}).focus()`,
       );
-      await setValue(page, ACCESS_CODE, 'сезам-777');
-      const stateBefore = await page.evaluate<string>(
-        `document.querySelector(${JSON.stringify(`${EDIT} .secret-state`)}).textContent`,
-      );
+      await setValue(page, ACCESS_CODE, SECRET);
 
+      // Единственное отличие от начальных значений — введённый секрет: ворота
+      // открыты, значит ввод дошёл до формы, хотя значения в разметке нет.
+      await page.waitUntil(
+        `!document.querySelector(${JSON.stringify(EDIT_SUBMIT)}).hasAttribute('aria-disabled')`,
+      );
+      expect(
+        await page.evaluate<boolean>(
+          `document.querySelector(${JSON.stringify(EDIT_SUBMIT)}).hasAttribute('title')`,
+        ),
+      ).toBe(false);
+
+      // Две пересборки формы (условное поле появляется и исчезает): ввод цел.
       await page.evaluate(
         `document.querySelector(${JSON.stringify(PRIORITY(2))}).click()`,
       );
       await page.waitFor(REASON);
+      await page.evaluate(
+        `document.querySelector(${JSON.stringify(PRIORITY(1))}).click()`,
+      );
+      await page.waitUntil(`!(${exists(REASON)})`);
 
-      expect(
-        await page.evaluate<boolean>(
-          `document.querySelector(${JSON.stringify(ACCESS_CODE)}).hasAttribute('value')`,
-        ),
-      ).toBe(false);
       expect(await attr(page, ACCESS_CODE, 'type')).toBe('password');
       expect(await attr(page, ACCESS_CODE, 'autocomplete')).toBe(
         'new-password',
       );
+      await nowhereInDom(page);
+      expect(
+        await page.evaluate<string>(
+          `document.querySelector(${JSON.stringify(SECRET_STATE)}).textContent`,
+        ),
+      ).toBe(stateBefore);
+      // Секрет — по-прежнему единственное отличие: пересборка его не потеряла.
       expect(
         await page.evaluate<boolean>(
-          `document.documentElement.outerHTML.includes('сезам-777')`,
+          `document.querySelector(${JSON.stringify(EDIT_SUBMIT)}).hasAttribute('aria-disabled')`,
         ),
       ).toBe(false);
-      expect(
-        await page.evaluate<boolean>(
-          `[...document.querySelectorAll('*')].some((element) => [...element.attributes].some((item) => item.value.includes('сезам-777')))`,
-        ),
-      ).toBe(false);
-      expect(
-        await page.evaluate<boolean>(
-          `document.querySelector(${JSON.stringify(ACCESS_CODE)}).value === ''`,
-        ),
-      ).toBe(true);
-      expect(stateBefore).not.toBe('');
+
+      const sent = await sends(page);
+      await page.click(EDIT_SUBMIT);
+      await page.waitUntil(
+        `document.querySelector(${JSON.stringify(EDIT_SUBMIT)}).getAttribute('title') === ${JSON.stringify(UNCHANGED)}`,
+      );
+
+      // Отправка дошла до сервера перечитыванием данных, а сам секрет на провод
+      // не идёт: форма держит его в клиенте.
+      const frames = await page.evaluate<string[]>(
+        `window.__frames.slice(${sent})`,
+      );
+      expect(frames.length).toBeGreaterThan(0);
+      expect(frames.some((text) => text.includes(SECRET))).toBe(false);
+      await nowhereInDom(page);
     },
     SECONDS,
   );
