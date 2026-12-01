@@ -64,6 +64,7 @@ export class Conversations<U extends Identified>
   private readonly home: string;
   private readonly limit: number;
   private readonly epochs: () => string;
+  private readonly requestIds: () => string;
   private readonly hosted = new Map<string, Hosted>();
   private readonly ids: UiIds;
   private readonly lines = new PeerQueues();
@@ -97,7 +98,8 @@ export class Conversations<U extends Identified>
       this.messenger.capabilities.name,
     );
     this.contexts = new RenderContexts(spec.callers, spec.places);
-    const requestIds = spec.requestIds ?? (() => crypto.randomUUID());
+    this.requestIds = spec.requestIds ?? (() => crypto.randomUUID());
+    const requestIds = this.requestIds;
     this.traces = {
       next: () =>
         Trace.fromRequest({
@@ -304,6 +306,7 @@ export class Conversations<U extends Identified>
         person: uuid,
         home: this.home,
         epochs: this.epochs,
+        requestIds: this.requestIds,
         shown: () => this.shown(peer, conversation),
         ...(this.spec.exits === undefined ? {} : { exits: this.spec.exits }),
         ...(this.spec.texts === undefined ? {} : { texts: this.spec.texts }),

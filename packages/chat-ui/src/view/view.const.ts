@@ -10,7 +10,6 @@ export const VIEW_TEXTS = {
   back: 'Назад',
   yes: 'Да',
   no: 'Нет',
-  skip: 'Пропустить',
   more: 'Ещё',
   open: 'Открыть',
   delegate: 'Вы работаете за другого человека',

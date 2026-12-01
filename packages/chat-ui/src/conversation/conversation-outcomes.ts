@@ -6,6 +6,7 @@ import type {
   UnavailableReason,
 } from 'dmg-ui';
 import type { ScreenComposer } from '../view/screen-composer';
+import type { Wizard } from '../wizard/wizard';
 import { CONVERSATION_TEXTS } from './conversation.const';
 import type { Serial } from './conversation.types';
 import type { ConversationInput } from './conversation-input';
@@ -13,7 +14,6 @@ import type { ConversationOutput } from './conversation-output';
 import type { ConversationReplies } from './conversation-replies';
 import type { ConversationScreens } from './conversation-screens';
 import type { ExitHandoff } from './exit-handoff';
-import type { InputDraft } from './input-draft';
 
 /** Живой экран, на котором исполняется действие. */
 export type OnScreen = {
@@ -37,7 +37,7 @@ type OutcomeParts = {
   readonly output: ConversationOutput;
   /** Текст отказа: у кода из `catches` — текст представления. */
   readonly composer: ScreenComposer;
-  /** Черновик беседы — для повтора поля по отвергнутому входу. */
+  /** Мастер беседы — для отказа сервера, смены шага и отправки. */
   readonly input: ConversationInput;
   /** Приёмник выхода сторис вне набора UI: спрашивается до любого показа. */
   readonly handoff: ExitHandoff;
@@ -51,23 +51,25 @@ type OutcomeParts = {
 export class ConversationOutcomes {
   constructor(private readonly parts: OutcomeParts) {}
 
-  /** Вход черновика собран: исполнение его цели на живом экране. */
-  async run(draft: InputDraft, input: unknown, trace: Trace): Promise<void> {
-    const on = await this.parts.screens.onScreen(draft.screen());
+  /** Вход мастера собран: исполнение его цели на живом экране. */
+  async run(wizard: Wizard, input: unknown, trace: Trace): Promise<void> {
+    const { screens } = this.parts;
+    const on = await screens.onScreen(wizard.screen());
     if (on === undefined) return;
-    const target = draft.target();
+    const target = wizard.target();
     switch (target.kind) {
       case 'action': {
         const { action, revision } = target;
         const act = { action, revision, input, confirmed: false };
-        await this.act(on, act, trace, draft);
+        await this.act(on, act, trace, wizard);
         return;
       }
       case 'local':
         // Ревизию локального действия ядро не проверяет — проверяет беседа.
         if (target.revision !== on.instance.view().revision) {
-          await this.parts.screens.show(CONVERSATION_TEXTS.stale);
-        } else await this.local(on.instance, target.local, input, draft);
+          this.parts.input.drop();
+          await screens.show(CONVERSATION_TEXTS.stale);
+        } else await this.local(on.instance, target.local, input, wizard);
         return;
       default: {
         const unknownKind: never = target;
@@ -78,12 +80,12 @@ export class ConversationOutcomes {
     }
   }
 
-  /** Действие живого экрана; `draft` — черновик собранного входа. */
+  /** Действие живого экрана; `wizard` — мастер собранного входа. */
   async act(
     on: OnScreen,
     target: ActTarget,
     trace: Trace,
-    draft?: InputDraft,
+    wizard?: Wizard,
   ): Promise<void> {
     const outcome = await on.instance.act({
       action: target.action,
@@ -92,26 +94,28 @@ export class ConversationOutcomes {
       confirmed: target.confirmed,
       trace: trace.toJSON(),
     });
-    await this.settle(on, target, outcome, trace, draft);
+    await this.settle(on, target, outcome, trace, wizard);
   }
 
-  /** Локальное действие живого экрана; `draft` — черновик собранного входа. */
+  /** Локальное действие живого экрана; `wizard` — мастер собранного входа. */
   async local(
     instance: ScreenInstance,
     name: string,
     input?: unknown,
-    draft?: InputDraft,
+    wizard?: Wizard,
   ): Promise<void> {
     const { screens } = this.parts;
     const outcome = await instance.local({ name, input });
     switch (outcome.kind) {
       case 'changed':
+        this.drop(wizard);
         await screens.show();
         return;
       case 'rejected':
-        await this.rejected(outcome.issues, draft);
+        await this.rejected(outcome.issues, wizard);
         return;
       case 'refused':
+        this.drop(wizard);
         await screens.show(outcome.refusal.text);
         return;
       case 'unavailable':
@@ -163,18 +167,21 @@ export class ConversationOutcomes {
     target: ActTarget,
     outcome: ActionOutcome,
     trace: Trace,
-    draft: InputDraft | undefined,
+    wizard: Wizard | undefined,
   ): Promise<void> {
     const { screens, replies, output } = this.parts;
     const { instance } = on;
     switch (outcome.kind) {
       case 'moved':
+        this.drop(wizard);
         await screens.openJson(outcome.address, trace);
         return;
       case 'stayed':
+        this.drop(wizard);
         await screens.show();
         return;
       case 'exited': {
+        this.drop(wizard);
         const view = instance.view();
         if (await this.parts.handoff.take(view.screen, outcome, trace)) {
           await screens.release();
@@ -195,17 +202,20 @@ export class ConversationOutcomes {
         );
         return;
       case 'rejected':
-        await this.rejected(outcome.issues, draft);
+        await this.rejected(outcome.issues, wizard);
         return;
       case 'refused':
+        this.drop(wizard);
         await screens.show(
           this.parts.composer.refusal(instance.view(), outcome.refusal),
         );
         return;
       case 'stale':
+        this.drop(wizard);
         await screens.show(CONVERSATION_TEXTS.stale);
         return;
       case 'unavailable':
+        this.drop(wizard);
         await this.unavailable(outcome.reason);
         return;
       default:
@@ -213,16 +223,26 @@ export class ConversationOutcomes {
     }
   }
 
-  /** Отвергнутый вход: повтор поля черновика из первого замечания; иначе вид с текстом замечания. */
+  /**
+   * Отвергнутый вход: мастер получает замечания и показывает шаг поля с
+   * замечанием первой строкой; без мастера — вид с текстом замечания.
+   */
   private async rejected(
     issues: readonly FieldIssue[],
-    draft: InputDraft | undefined,
+    wizard: Wizard | undefined,
   ): Promise<void> {
-    if (draft !== undefined && (await this.parts.input.repeat(draft, issues)))
+    if (wizard !== undefined) {
+      await this.parts.input.rejected(wizard, { issues });
       return;
+    }
     await this.parts.screens.show(
       issues[0]?.text ?? CONVERSATION_TEXTS.unavailable,
     );
+  }
+
+  /** Мастер собранного входа больше не нужен: исход исполнен или отброшен. */
+  private drop(wizard: Wizard | undefined): void {
+    if (wizard !== undefined) this.parts.input.drop();
   }
 
   private async unavailable(reason: UnavailableReason): Promise<void> {

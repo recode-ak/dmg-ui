@@ -99,7 +99,9 @@ const Saved = v.object({
 
 /** Снимок беседы: черновик входа с полями, которые беседа спросит. */
 const Draft = v.object({
-  draft: v.object({ fields: v.array(v.unknown()) }),
+  draft: v.object({
+    form: v.object({ fields: v.array(v.unknown()) }),
+  }),
 });
 
 describe('сценарий 1 — «Выполнить выбранные» по роли и праву над выделенным, без запроса', () => {
@@ -728,7 +730,8 @@ describe('сценарий 5 — поле входа: подпись, подск
   test('поле part: вид — подпись, подсказка, пример, пределы, kind number — одинаков в беседе и на странице', async () => {
     const d = await dialogList('field-dialog-view');
     await d.a.press('К части');
-    const asked = v.parse(Draft, await d.w.store.load('peer-a')).draft.fields;
+    const asked = v.parse(Draft, await d.w.store.load('peer-a')).draft.form
+      .fields;
     const p = await pageList('field-pages-view');
 
     const onPage = p.tab.field('jumpTo', 'part');
@@ -835,21 +838,36 @@ describe('сценарий 5 — поле входа: подпись, подск
       hint: 'Коротко: что нужно сделать',
       example: 'Купить хлеб',
     });
-    const asked = v.parse(Draft, await w.store.load('peer-a')).draft.fields;
+    const asked = v.parse(Draft, await w.store.load('peer-a')).draft.form
+      .fields;
     expect(asked[0]).toEqual(onPage);
   });
 
   describe('действие remind карточки: булево и дата', () => {
     // Поля `urgent` (булево) и `remindOn` (дата) — действие без UC; каналы
     // узнают о них только из вида: подсказка, пример и «Да»/«Нет» одни и те же.
-    const URGENT_QUESTION =
-      'Выберите: Срочно\nСрочное напоминание придёт сразу';
+    const URGENT_QUESTION = [
+      '🔵 Срочно › ⚪ Когда › Итог',
+      'Шаг 1/2 · Срочно',
+      'Срочное напоминание придёт сразу',
+    ].join('\n');
     const DATE_QUESTION = [
-      'Введите: Когда',
+      '✅ Срочно › 🔵 Когда › Итог',
+      'Шаг 2/2 · Когда',
       'День напоминания',
+      'Формат: ДД.ММ.ГГГГ',
       'Пример: 2026-12-31',
     ].join('\n');
     const DATE_ISSUE = 'Дата в виде ГГГГ-ММ-ДД';
+    const DATE_ISSUE_STEP = [
+      '✅ Срочно › ⚠️ Когда › Итог',
+      DATE_ISSUE,
+      'Шаг 2/2 · Когда',
+      'Сейчас: завтра',
+      'День напоминания',
+      'Формат: ДД.ММ.ГГГГ',
+      'Пример: 2026-12-31',
+    ].join('\n');
     const MUTATING = [
       'createTask',
       'completeTask',
@@ -887,7 +905,8 @@ describe('сценарий 5 — поле входа: подпись, подск
     test('вид полей: в беседе (черновик) и на странице одинаков — подпись, подсказка, пример, kind', async () => {
       const d = await dialogCard('remind-dialog-view');
       await d.a.press('Напомнить');
-      const asked = v.parse(Draft, await d.w.store.load('peer-a')).draft.fields;
+      const asked = v.parse(Draft, await d.w.store.load('peer-a')).draft.form
+        .fields;
       const p = await pageCard('remind-pages-view');
 
       const onPage = remindFields(p.tab);
@@ -936,9 +955,10 @@ describe('сценарий 5 — поле входа: подпись, подск
       const noted = d.a.text();
       const before = d.w.calls.length;
       await d.a.say('2026-12-31');
+      await d.a.press('✅ Отправить');
       await d.a.settled();
 
-      expect(noted).toBe(`${DATE_ISSUE}\n\n${DATE_QUESTION}`);
+      expect(noted).toBe(DATE_ISSUE_STEP);
       expect(d.a.labels()).toEqual(
         expect.arrayContaining(['Напомнить', 'К списку']),
       );

@@ -144,6 +144,11 @@ export class ConversationScreens {
     return true;
   }
 
+  /** «Назад» уводит с экрана: путь не пуст. */
+  canBack(): boolean {
+    return !this.parts.path.empty();
+  }
+
   /**
    * «Назад»: верхний элемент пути через `restore` — новый живой экран без
    * записи в путь; путь пуст — живой экран снова. Элемент снимается, когда

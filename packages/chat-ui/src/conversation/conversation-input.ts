@@ -1,5 +1,12 @@
 import type { Trace } from 'dmg-core';
-import type { ActionField, ActionView, FieldIssue } from 'dmg-ui';
+import type { AddressJson, FormRejection, InstanceView } from 'dmg-ui';
+import { Wizard } from '../wizard/wizard';
+import { WIZARD_TEXTS } from '../wizard/wizard.const';
+import type {
+  WizardAct,
+  WizardMove,
+  WizardTarget,
+} from '../wizard/wizard.types';
 import { CONVERSATION_TEXTS } from './conversation.const';
 import type {
   DraftJson,
@@ -8,234 +15,459 @@ import type {
   StepEntry,
 } from './conversation.types';
 import type { ConversationOutput } from './conversation-output';
-import type { ConversationReplies } from './conversation-replies';
 import type { ConversationScreens } from './conversation-screens';
-import { InputDraft } from './input-draft';
+import type { WizardForms } from './wizard-forms';
+import type { WizardReplies } from './wizard-replies';
 
 /** Части беседы, на которых работает сбор входа. */
 type InputParts = {
   readonly screens: ConversationScreens;
-  readonly replies: ConversationReplies;
-  /** Живое место: вопрос поля — шагом; заметки и реакции на нажатие. */
+  /** Сообщения шага, итога, отмены и продолжения. */
+  readonly replies: WizardReplies;
+  /** Живое место: шаг — на месте нажатия; заметки и реакции. */
   readonly output: ConversationOutput;
-  /** Вход собран: беседа исполняет цель черновика (`input` — `undefined`, если полей не заполнено). */
-  readonly run: (
-    draft: InputDraft,
-    input: unknown,
-    trace: Trace,
-  ) => Promise<void>;
+  /** Форма по адресу и цели: схема, поля, зона и ключ повтора. */
+  readonly forms: WizardForms;
+  /** Вход собран: беседа исполняет цель мастера (`input` — `undefined`, если полей нет). */
+  readonly run: (wizard: Wizard, input: unknown, trace: Trace) => Promise<void>;
 };
 
 /**
- * Черновик беседы — сбор входа по шагам (D-UI-47): один черновик на живой
- * экран, вопрос текущего поля, шаги по записям таблицы ссылок (вариант,
- * «Пропустить», «Ещё»), свободный текст полю или первому полю основного
- * действия, отмена и повтор поля по отвергнутому входу. Собранный вход
- * исполняет беседа; черновик чужого экрана сбрасывается.
+ * Сбор входа беседы мастером (D-UI-135): один мастер на беседу, шаг
+ * текущего поля и итог, шаги по записям таблицы ссылок (вариант, кнопки
+ * мастера, «Ещё»), свободный текст полю или основному действию экрана,
+ * отмена с подтверждением и продолжение отложенного ввода. Черновик живой,
+ * пока показывается экран его мастера; уход с экрана откладывает его, а не
+ * сбрасывает.
  * @see conversation-input.test.ts
  */
 export class ConversationInput {
-  private draft: InputDraft | undefined;
+  private wizard: Wizard | undefined;
+  /** Снимок мастера до первого показа экрана: форма восстанавливается в зоне места. */
+  private pending: DraftJson | undefined;
 
   constructor(
     private readonly parts: InputParts,
     json?: DraftJson,
   ) {
-    this.draft = json === undefined ? undefined : InputDraft.of(json);
+    this.pending = json;
   }
 
-  /** Черновик живого экрана; черновик другого экрана или собранный — сброшен. */
-  active(): InputDraft | undefined {
-    const draft = this.draft;
-    if (draft === undefined) return undefined;
-    if (draft.screen() !== this.parts.screens.shownSerial() || draft.done()) {
-      this.draft = undefined;
-      return undefined;
-    }
-    return draft;
+  /** Живой мастер: экран показа совпал с экраном мастера. */
+  active(): Wizard | undefined {
+    const view = this.view();
+    if (view !== undefined) this.parts.forms.bind(view);
+    const wizard = this.restore();
+    if (wizard === undefined) return undefined;
+    if (wizard.parked(this.parts.screens.shownSerial())) return undefined;
+    return wizard;
   }
 
-  /** Начать сбор входа цели экрана `screen` по полям `fields`. */
+  /** Начать сбор входа цели на экране `screen`: спросить о продолжении или шаг 1. */
   async start(
     screen: Serial,
-    target: DraftJson['target'],
-    fields: readonly ActionField[],
-    trace: Trace,
+    address: AddressJson,
+    target: WizardTarget,
   ): Promise<void> {
-    const draft = InputDraft.start(
-      this.parts.screens.issue(),
-      screen,
-      target,
-      fields,
-    );
-    this.draft = draft;
-    await this.advance(draft, trace);
+    const view = this.view();
+    if (view === undefined || this.parts.screens.current()?.serial !== screen) {
+      return;
+    }
+    this.parts.forms.bind(view);
+    const parked = this.restore();
+    if (this.offers(parked, screen, address, target)) {
+      await this.offer(parked);
+      return;
+    }
+    const wizard = this.create(screen, address, target, view);
+    if (wizard === undefined) return;
+    this.wizard = wizard;
+    await this.ask(wizard);
   }
 
   /**
-   * Свободный текст: текущему полю, без черновика — первому полю основного
-   * действия; основное отключено — заметка с причиной; иначе «Выберите
-   * вариант.».
+   * Свободный текст: живому мастеру; без мастера — основному действию
+   * экрана, если у него есть поля. Отключённое основное — заметка с
+   * причиной, иначе «Выберите вариант.».
    */
   async text(text: string, trace: Trace): Promise<void> {
-    const active = this.active();
-    if (active !== undefined) {
-      if (active.answer(text)) await this.advance(active, trace);
-      else await this.ask(active, CONVERSATION_TEXTS.choose);
+    const live = this.active();
+    if (live !== undefined) {
+      await this.answer(live, text, trace);
       return;
     }
-    const availability = this.primaryAction()?.availability;
-    if (availability?.kind === 'disabled') {
-      await this.parts.output.note(availability.text);
+    const view = this.view();
+    const on = this.parts.screens.current();
+    const action = view?.actions.find((item) => item.name === view.primary);
+    if (action?.availability.kind === 'disabled') {
+      await this.parts.output.note(action.availability.text);
       return;
     }
-    const draft = this.primary();
-    // Действие без полей случайный текст не запускает.
-    if (draft === undefined || !draft.answer(text)) {
+    if (
+      view === undefined ||
+      on === undefined ||
+      action === undefined ||
+      action.availability.kind !== 'available' ||
+      action.fields.length === 0
+    ) {
       await this.parts.output.note(CONVERSATION_TEXTS.choose);
       return;
     }
-    this.draft = draft;
-    await this.advance(draft, trace);
+    const target = {
+      kind: 'action',
+      action: action.name,
+      revision: view.revision,
+    } as const;
+    const parked = this.restore();
+    if (this.offers(parked, on.serial, view.address, target)) {
+      await this.offer(parked);
+      return;
+    }
+    const wizard = this.create(on.serial, view.address, target, view);
+    if (wizard === undefined) {
+      await this.parts.output.note(CONVERSATION_TEXTS.choose);
+      return;
+    }
+    this.wizard = wizard;
+    await this.answer(wizard, text, trace);
   }
 
-  /** Запись — шаг черновика: вариант поля, «Пропустить» или «Ещё» вариантов поля. */
+  /** Запись — шаг мастера: вариант поля, кнопка мастера или «Ещё» вариантов. */
   static steps(entry: RefEntry): entry is StepEntry {
     return (
       entry.kind === 'choice' ||
-      entry.kind === 'skip' ||
+      entry.kind === 'wizard' ||
       (entry.kind === 'page' && entry.of === 'field')
     );
   }
 
-  /** Шаг по записи `choice`, `skip` или `page` поля; чужое поле — тот же вопрос с «Действие сейчас недоступно.», без черновика — реакция. */
+  /**
+   * Шаг по записи: вариант поля, кнопка мастера или страница. Кнопка
+   * пройденного шага — реакция «Этот шаг уже пройден…», мастер и сообщение
+   * не меняются; живого мастера нет — «Действие сейчас недоступно.».
+   */
   async step(entry: StepEntry, trace: Trace): Promise<void> {
-    const draft = this.active();
-    if (draft === undefined || !ConversationInput.fits(draft, entry)) {
-      if (draft === undefined) {
-        await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
-      } else await this.ask(draft, CONVERSATION_TEXTS.unavailable);
+    const wizard = this.restore();
+    if (wizard === undefined) {
+      await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
+      return;
+    }
+    if (!ConversationInput.fits(wizard, entry)) {
+      await this.parts.output.react(WIZARD_TEXTS.passed);
       return;
     }
     switch (entry.kind) {
       case 'choice':
-        draft.choose(entry.value);
-        await this.advance(draft, trace);
-        return;
-      case 'skip':
-        draft.skip();
-        await this.advance(draft, trace);
+        await this.walk(wizard, wizard.choose(entry.field, entry.value), trace);
         return;
       case 'page':
-        draft.turn(entry.page);
-        await this.ask(draft);
+        wizard.page(entry.page);
+        await this.ask(wizard);
+        return;
+      case 'wizard':
+        await this.act(wizard, entry.act, trace);
         return;
       default:
         return ConversationInput.notStep(entry);
     }
   }
 
-  /** Запись другого вида (ERR-06): в тексте ничего из записи. */
-  private static notStep(entry: never): never {
-    throw new Error(`ConversationInput: запись ${String(entry)} — не шаг`);
-  }
-
-  /** Отмена: черновик сброшен; был — true. */
-  cancel(): boolean {
-    const had = this.active() !== undefined;
-    this.draft = undefined;
-    return had;
-  }
-
-  /** Черновик сброшен: собеседник ушёл к другому варианту. */
-  drop(): void {
-    this.draft = undefined;
-  }
-
-  /** Отвергнутый вход: повтор поля из первого замечания с его текстом; не к полю — false. */
-  async repeat(
-    draft: InputDraft,
-    issues: readonly FieldIssue[],
-  ): Promise<boolean> {
-    const [issue] = issues;
-    if (issue?.field === undefined || !draft.repeat(issue.field)) return false;
-    this.draft = draft;
-    // Текст замечания — данные собеседника: только в его беседу, не в лог.
-    await this.ask(draft, issue.text);
-    return true;
-  }
-
-  /** Вид экрана снимка совпал с показанным: ревизия цели черновика переносится. */
-  rebase(serial: Serial, from: number, to: number): void {
-    const draft = this.draft;
-    if (draft?.screen() === serial) this.draft = draft.rebased(from, to);
-  }
-
-  /** Для снимка беседы: черновик живого экрана или экрана снимка. */
-  toJSON(): DraftJson | undefined {
-    const draft = this.draft;
-    if (draft?.screen() !== this.parts.screens.shownSerial()) return undefined;
-    return draft?.toJSON();
-  }
-
-  /** Следующее поле или, когда вход собран, — одно исполнение. */
-  private async advance(draft: InputDraft, trace: Trace): Promise<void> {
-    if (!draft.done()) {
-      await this.ask(draft);
+  /** Сигнал `cancel` и кнопка «❌ Отмена»: пусто — сразу, иначе подтверждение. */
+  async cancel(): Promise<void> {
+    const wizard = this.active();
+    if (wizard === undefined) {
+      await this.parts.screens.show();
       return;
     }
-    this.draft = undefined;
-    const input = draft.input();
-    const raw = Object.keys(input).length === 0 ? undefined : input;
-    await this.parts.run(draft, raw, trace);
+    if (!wizard.touched()) {
+      this.wizard = undefined;
+      await this.parts.screens.show(CONVERSATION_TEXTS.cancelled);
+      return;
+    }
+    await this.parts.output.step(this.parts.replies.cancelConfirm(wizard));
   }
 
-  private async ask(draft: InputDraft, note?: string): Promise<void> {
-    const question = this.parts.replies.question(draft, note);
-    if (question !== undefined) await this.parts.output.step(question);
+  /** «Назад»: при живом мастере — шаг назад; на первом шаге — уход с экрана. */
+  async back(trace: Trace): Promise<void> {
+    const wizard = this.active();
+    if (wizard === undefined) {
+      await this.parts.screens.back(trace);
+      return;
+    }
+    const move = wizard.prev();
+    if (move.kind === 'moved') {
+      await this.ask(wizard);
+      return;
+    }
+    if (this.parts.screens.canBack()) {
+      await this.parts.screens.back(trace);
+      return;
+    }
+    await this.parts.output.react(WIZARD_TEXTS.first);
   }
 
-  /** Черновик основного действия живого экрана, если оно доступно и у него есть поля. */
-  private primary(): InputDraft | undefined {
+  /** Черновик отложен или исполнен: мастера больше нет. */
+  drop(): void {
+    this.pending = undefined;
+    this.wizard = undefined;
+  }
+
+  /**
+   * Отказ сервера: замечания ложатся на форму, курсор — на первое поле
+   * замечания; шаг показывает замечание первой строкой. Не тот мастер —
+   * ничего не меняется.
+   */
+  async rejected(wizard: Wizard, rejection: FormRejection): Promise<void> {
+    if (this.wizard !== wizard) return;
+    wizard.reject(rejection);
+    await this.ask(wizard);
+  }
+
+  /** Вид экрана снимка совпал с показанным: у мастера новая ревизия цели. */
+  rebase(serial: Serial, from: number, to: number): void {
+    const pending = this.pending;
+    if (pending !== undefined) {
+      if (pending.screen !== serial || pending.target.revision !== from) return;
+      this.pending = {
+        ...pending,
+        target: { ...pending.target, revision: to },
+      };
+      return;
+    }
+    const wizard = this.wizard;
+    if (wizard === undefined || wizard.screen() !== serial) return;
+    if (wizard.target().revision !== from) return;
+    this.wizard = wizard.moved(serial, to);
+  }
+
+  /** Для снимка беседы: мастер — живой или отложенный. */
+  toJSON(): DraftJson | undefined {
+    return this.pending ?? this.wizard?.toJSON();
+  }
+
+  /** Снимок мастера — в мастер: зона места уже связана живым видом. */
+  private restore(): Wizard | undefined {
+    const pending = this.pending;
+    if (pending === undefined) return this.wizard;
+    this.pending = undefined;
+    this.wizard = Wizard.from(pending, this.parts.forms);
+    return this.wizard;
+  }
+
+  /** Текст полю: не понят каналом — поле ждёт, замечание схемы — в шаге. */
+  private async answer(
+    wizard: Wizard,
+    text: string,
+    trace: Trace,
+  ): Promise<void> {
+    const move = wizard.answer(text);
+    if (move.kind === 'refused') {
+      // На итоге текст ничего не отправляет — подсказка реакцией; иначе
+      // замечание схемы уже в форме и шаг покажет его первой строкой.
+      if (wizard.cursor().kind === 'summary') {
+        await this.parts.output.react(move.reason);
+      } else await this.ask(wizard);
+      return;
+    }
+    await this.walk(wizard, move, trace);
+  }
+
+  /** Кнопка мастера по её действию. */
+  private async act(
+    wizard: Wizard,
+    act: WizardAct,
+    trace: Trace,
+  ): Promise<void> {
+    switch (act) {
+      case 'next':
+        await this.walk(wizard, wizard.next(), trace);
+        return;
+      case 'prev':
+        await this.walk(wizard, wizard.prev(), trace);
+        return;
+      case 'clear':
+        await this.walk(wizard, wizard.clear(), trace);
+        return;
+      case 'send':
+        await this.submit(wizard, trace);
+        return;
+      case 'cancel':
+        await this.cancel();
+        return;
+      case 'cancelYes':
+        this.wizard = undefined;
+        await this.parts.screens.show(CONVERSATION_TEXTS.cancelled);
+        return;
+      case 'cancelNo':
+        await this.ask(wizard);
+        return;
+      case 'resume':
+        await this.resume(wizard);
+        return;
+      case 'restart':
+        await this.restart(wizard);
+        return;
+      default: {
+        const unknownAct: never = act;
+        throw new Error(
+          `ConversationInput: неизвестная кнопка мастера ${String(unknownAct)}`,
+        );
+      }
+    }
+  }
+
+  /** Ход мастера: шаг, отправка или причина отказа реакцией на нажатие. */
+  private async walk(
+    wizard: Wizard,
+    move: WizardMove,
+    trace: Trace,
+  ): Promise<void> {
+    switch (move.kind) {
+      case 'moved':
+        await this.ask(wizard);
+        return;
+      case 'refused':
+        await this.parts.output.react(move.reason);
+        return;
+      case 'unclear':
+        await this.ask(wizard, CONVERSATION_TEXTS.choose);
+        return;
+      case 'send':
+        await this.submit(wizard, trace);
+        return;
+      default: {
+        const unknownMove: never = move;
+        throw new Error(
+          `ConversationInput: неизвестный ход мастера ${String(unknownMove)}`,
+        );
+      }
+    }
+  }
+
+  /** Отправка итога: не готова — причина реакцией; готова — исполнение. */
+  private async submit(wizard: Wizard, trace: Trace): Promise<void> {
+    const submitted = wizard.submit();
+    if (!submitted.ok) {
+      await this.parts.output.react(submitted.error.reason);
+      return;
+    }
+    const { input } = submitted.value;
+    await this.parts.run(
+      wizard,
+      Object.keys(input).length === 0 ? undefined : input,
+      trace,
+    );
+  }
+
+  /** Продолжение на нынешнем экране: номер экрана и ревизия цели — новые. */
+  private async resume(parked: Wizard): Promise<void> {
     const live = this.parts.screens.current();
-    if (live === undefined) return undefined;
+    if (live === undefined) {
+      await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
+      return;
+    }
     const view = live.instance.view();
-    const action = view.actions.find(
-      (a) => a.name === view.primary && a.availability.kind === 'available',
-    );
-    if (action === undefined || action.fields.length === 0) return undefined;
-    return InputDraft.start(
-      this.parts.screens.issue(),
-      live.serial,
-      { kind: 'action', action: action.name, revision: view.revision },
-      action.fields,
+    this.wizard = parked.moved(live.serial, view.revision);
+    await this.ask(this.wizard);
+  }
+
+  /** Новый мастер той же цели: шаг 1, прежние значения не возвращаются. */
+  private async restart(parked: Wizard): Promise<void> {
+    const live = this.parts.screens.current();
+    if (live === undefined) {
+      await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
+      return;
+    }
+    const view = live.instance.view();
+    const target = parked.target();
+    const fresh: WizardTarget =
+      target.kind === 'action'
+        ? { kind: 'action', action: target.action, revision: view.revision }
+        : { kind: 'local', local: target.local, revision: view.revision };
+    const wizard = this.create(live.serial, view.address, fresh, view);
+    if (wizard === undefined) return;
+    this.wizard = wizard;
+    await this.ask(wizard);
+  }
+
+  /** Шаг или итог живого мастера; `note` — приписка после полосы. */
+  private async ask(wizard: Wizard, note?: string): Promise<void> {
+    const view = this.view();
+    if (view === undefined) return;
+    this.parts.forms.bind(view);
+    await this.parts.output.step(
+      this.parts.replies.step(wizard, view.context, note),
     );
   }
 
-  /** Основное действие в виде живого экрана; скрытого или отсутствующего — нет. */
-  private primaryAction(): ActionView | undefined {
-    const view = this.parts.screens.current()?.instance.view();
-    return view?.actions.find((a) => a.name === view.primary);
+  /** Новый мастер цели на экране `view`; схемы входа нет — `undefined`. */
+  private create(
+    screen: Serial,
+    address: AddressJson,
+    target: WizardTarget,
+    view: InstanceView,
+  ): Wizard | undefined {
+    const form = this.parts.forms.start(address, target, view);
+    return form === undefined
+      ? undefined
+      : Wizard.start(this.parts.screens.issue(), screen, address, target, form);
   }
 
-  /** Запись — шаг этого черновика и его текущего поля; «Пропустить» — только у необязательного. */
-  private static fits(draft: InputDraft, entry: StepEntry): boolean {
-    const field = draft.current();
+  /** Отложенный черновик той же цели и адреса: спросить о продолжении. */
+  private offers(
+    wizard: Wizard | undefined,
+    screen: Serial,
+    address: AddressJson,
+    target: WizardTarget,
+  ): wizard is Wizard {
+    if (wizard === undefined || !wizard.parked(screen)) return false;
+    if (!ConversationInput.sameTarget(wizard.target(), target)) return false;
+    return JSON.stringify(wizard.address()) === JSON.stringify(address);
+  }
+
+  /** Вопрос о продолжении отложенного ввода. */
+  private async offer(wizard: Wizard): Promise<void> {
+    const label =
+      this.parts.forms.label(wizard.address(), wizard.target()) ?? '';
+    await this.parts.output.step(this.parts.replies.unfinished(wizard, label));
+  }
+
+  /** Вид живого экрана. */
+  private view(): InstanceView | undefined {
+    return this.parts.screens.current()?.instance.view();
+  }
+
+  /** Та же цель: вид и имя совпали, ревизия — нет (возврат даёт новую). */
+  private static sameTarget(left: WizardTarget, right: WizardTarget): boolean {
+    if (left.kind === 'action' && right.kind === 'action') {
+      return left.action === right.action;
+    }
+    if (left.kind === 'local' && right.kind === 'local') {
+      return left.local === right.local;
+    }
+    return false;
+  }
+
+  /** Запись — шаг этого мастера и его текущего места (поле или итог). */
+  private static fits(wizard: Wizard, entry: StepEntry): boolean {
+    const cursor = wizard.cursor();
+    const at = cursor.kind === 'field' ? cursor.name : '';
     switch (entry.kind) {
       case 'choice':
-        return entry.draft === draft.serial() && entry.field === field?.name;
-      case 'skip':
-        return (
-          entry.draft === draft.serial() &&
-          entry.field === field?.name &&
-          field.optional
-        );
+        return entry.draft === wizard.serial() && entry.field === at;
+      case 'wizard':
+        return entry.draft === wizard.serial() && entry.at === at;
       case 'page':
-        return entry.owner === draft.serial();
+        return entry.owner === wizard.serial();
       default: {
         const unknownKind: never = entry;
         return unknownKind;
       }
     }
+  }
+
+  /** Запись другого вида (ERR-06): в тексте ничего из записи. */
+  private static notStep(entry: never): never {
+    throw new Error(`ConversationInput: запись ${String(entry)} — не шаг`);
   }
 }

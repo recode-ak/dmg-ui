@@ -1,6 +1,5 @@
 import type { Identified, Trace } from 'dmg-core';
 import type {
-  ActionField,
   AddressJson,
   AnyUiAppDef,
   AppCodeLoaders,
@@ -20,6 +19,7 @@ import type {
   MessengerPort,
 } from '../messenger/messenger.types';
 import type { AppChatViews } from '../view/app-chat-views';
+import type { WizardAct, WizardJson } from '../wizard/wizard.types';
 import type { ConversationStore } from './conversation-store.types';
 
 // Данные беседы — простые объекты JSON, классы работают над ними: сигналы
@@ -138,11 +138,16 @@ export type RefEntry =
       readonly value: ChoiceValue;
       readonly label: string;
     }
+  /**
+   * Кнопка мастера черновика `draft`: шаг, отправка, отмена и продолжение.
+   * `at` — имя поля или пустая строка у итога.
+   */
   | {
       readonly ref: string;
-      readonly kind: 'skip';
+      readonly kind: 'wizard';
       readonly draft: Serial;
-      readonly field: string;
+      readonly at: string;
+      readonly act: WizardAct;
       readonly label: string;
     }
   | {
@@ -194,7 +199,7 @@ export type RefEntry =
     }
   | { readonly ref: string; readonly kind: 'home'; readonly label: string };
 
-/** Запись шага черновика: вариант поля, «Пропустить», «Ещё» вариантов поля. */
+/** Запись шага черновика: вариант поля, кнопка мастера, «Ещё» вариантов поля. */
 export type StepEntry =
   | {
       readonly ref: string;
@@ -206,9 +211,10 @@ export type StepEntry =
     }
   | {
       readonly ref: string;
-      readonly kind: 'skip';
+      readonly kind: 'wizard';
       readonly draft: Serial;
-      readonly field: string;
+      readonly at: string;
+      readonly act: WizardAct;
       readonly label: string;
     }
   | {
@@ -253,9 +259,10 @@ export type RefTarget =
       readonly label: string;
     }
   | {
-      readonly kind: 'skip';
+      readonly kind: 'wizard';
       readonly draft: Serial;
-      readonly field: string;
+      readonly at: string;
+      readonly act: WizardAct;
       readonly label: string;
     }
   | {
@@ -310,29 +317,11 @@ export type LiveScreenJson = {
   readonly page: number;
 } & PlaceJson;
 
-/** Черновик входа в снимке: чьё действие собирается, поля и ответы. */
-export type DraftJson = {
-  readonly serial: Serial;
-  /** Номер экрана, чьё действие собирается. */
-  readonly screen: Serial;
-  readonly target:
-    | {
-        readonly kind: 'action';
-        readonly action: string;
-        readonly revision: number;
-      }
-    | {
-        readonly kind: 'local';
-        readonly local: string;
-        readonly revision: number;
-      };
-  /** Поля на момент начала черновика. */
-  readonly fields: readonly ActionField[];
-  readonly values: Readonly<Record<string, ChoiceValue>>;
-  readonly answered: readonly string[];
-  /** Страница вариантов текущего поля. */
-  readonly page: number;
-};
+/**
+ * Черновик входа в снимке: мастер — чья цель собирается, форма, курсор и
+ * страница вариантов. Форму проверяет ядро (`InputForm.fromJson`).
+ */
+export type DraftJson = WizardJson;
 
 /** Снимок беседы: данные по схеме `ConversationSnapshotSchema`. */
 export type ConversationSnapshot = {
@@ -453,6 +442,8 @@ export type ConversationSpec = {
   readonly home: string;
   /** Эпоха ссылок на каждое воплощение беседы. */
   readonly epochs: () => string;
+  /** Id запросов формы мастера: тот же генератор, что у ключей следов; нет — случайный. */
+  readonly requestIds?: () => string;
   /** Проактивный показ отработал: узел бесед пишет снимок; без обработчика беседа живёт без узла. */
   readonly shown?: () => void;
   /** Приёмник выходов сторис; нет — выход ведёт во вход «в начало». */

@@ -82,7 +82,7 @@ export class RefTable {
           ? { ...entry, revision: to }
           : entry;
       case 'choice':
-      case 'skip':
+      case 'wizard':
       case 'page':
       case 'open':
       case 'disabled':

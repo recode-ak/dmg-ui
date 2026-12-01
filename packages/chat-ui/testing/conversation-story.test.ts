@@ -357,9 +357,9 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
 
     // 6. Локальное действие: выбор двух задач вариантами поля.
     await a.press('Отметить задачу');
-    await a.press('Хлеб');
+    await a.say('Хлеб');
     await a.press('Отметить задачу');
-    await a.press('Молоко');
+    await a.say('Молоко');
     expect((await a.screen()).state).toEqual({
       selected: [expect.any(String), expect.any(String)],
     });

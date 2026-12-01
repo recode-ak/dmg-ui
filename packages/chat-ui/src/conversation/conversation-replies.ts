@@ -1,8 +1,8 @@
 import {
-  type ActionField,
   type AddressJson,
   type AnyScreenDef,
   FieldInput,
+  type FormField,
   type InstanceView,
   UiIds,
 } from 'dmg-ui';
@@ -24,7 +24,6 @@ import type {
   RefTarget,
   Serial,
 } from './conversation.types';
-import type { InputDraft } from './input-draft';
 import type { OptionLayout } from './option-layout';
 import type { RefTable } from './ref-table';
 
@@ -46,9 +45,11 @@ type ConfirmTarget = {
 /**
  * Показ беседы: показ вида (`ComposedScreen`), вопрос поля, заметка и
  * подтверждение → `Message` со ссылками таблицы. Варианты-намерения вида
- * становятся ссылками; у вопроса — варианты поля и «Пропустить». Сверх
- * лимита — страницы с «Ещё» у вариантов последнего сообщения или номера в
- * тексте вопроса (`OptionLayout`).
+ * становятся ссылками; у вопроса поля — варианты, у шага мастера — свои
+ * кнопки (`WizardReplies`). Сверх лимита — страницы с «Ещё» у вариантов
+ * последнего сообщения или номера в тексте вопроса (`OptionLayout`).
+ * Ссылки на записи таблицы выдаёт только `option` — единственное место
+ * `RefTable.add` у беседы.
  */
 export class ConversationReplies {
   private readonly ids: UiIds;
@@ -91,43 +92,25 @@ export class ConversationReplies {
     return this.message(TextBuilder.of(text), options);
   }
 
-  /** Вопрос текущего поля черновика: варианты страницы или номера, «Пропустить», «Ещё»; `note` — замечание перед вопросом. */
-  question(draft: InputDraft, note?: string): Message | undefined {
-    const field = draft.current();
-    if (field === undefined) return undefined;
-    const choices = field.choices ?? [];
-    const skip = field.optional ? [this.skip(draft, field)] : [];
-    const layout = this.layout.of(choices.length, skip.length, true);
-    const slice = ConversationReplies.slice(
-      layout,
-      choices.length,
-      draft.shownPage(),
-    );
-    const page = choices.slice(slice.start, slice.end);
-    const ask = ConversationReplies.field(field, note);
-    if (layout.kind === 'numbers') {
-      const lines = page.map(
-        (choice, i) => `${slice.start + i + 1}. ${choice.label}`,
-      );
-      return this.text(ConversationReplies.join([ask, lines.join('\n')]), [
-        ...skip,
-        ...this.more(slice, 'field', draft.serial()),
-      ]);
-    }
-    const buttons = page.map((choice) =>
-      this.option(choice.label, {
-        kind: 'choice',
-        draft: draft.serial(),
-        field: field.name,
-        value: choice.value,
-        label: choice.label,
-      }),
-    );
-    return this.text(ask, [
-      ...buttons,
-      ...skip,
-      ...this.more(slice, 'field', draft.serial()),
-    ]);
+  /**
+   * Вопрос поля входа для мастера из одного поля (М=1): `Введите|Выберите: …`,
+   * подсказка, пример и пределы — по строке; `note` — замечание перед ним
+   * через пустую строку.
+   */
+  static field(field: FormField, note?: string): string {
+    const ask = field.choices === undefined ? 'Введите' : 'Выберите';
+    const limits = new FieldInput(field).limitsText();
+    const lines = [
+      `${ask}: ${field.label}`,
+      field.hint,
+      field.example === undefined
+        ? undefined
+        : `${CONVERSATION_TEXTS.example}: ${field.example}`,
+      limits === undefined
+        ? undefined
+        : `${CONVERSATION_TEXTS.limits}: ${limits}`,
+    ].filter((line) => line !== undefined);
+    return ConversationReplies.join([note, lines.join('\n')]);
   }
 
   /** Заметка без вариантов. */
@@ -263,15 +246,6 @@ export class ConversationReplies {
     return { [field.name]: value };
   }
 
-  private skip(draft: InputDraft, field: ActionField): MessageOption {
-    return this.option(VIEW_TEXTS.skip, {
-      kind: 'skip',
-      draft: draft.serial(),
-      field: field.name,
-      label: VIEW_TEXTS.skip,
-    });
-  }
-
   /** «Ещё» — следующая страница по кругу; страница одна — кнопки нет. */
   private more(
     slice: PageSlice,
@@ -286,7 +260,7 @@ export class ConversationReplies {
   }
 
   /** Варианты страницы `page` раскладки; номер страницы берётся по кругу. */
-  private static slice(layout: Layout, items: number, page: number): PageSlice {
+  static slice(layout: Layout, items: number, page: number): PageSlice {
     if (layout.kind === 'all' || layout.count <= 1) {
       return { start: 0, end: items, next: undefined };
     }
@@ -301,17 +275,13 @@ export class ConversationReplies {
   }
 
   /** Единственное место переноса акцента: он есть только у `action` и `local`. */
-  private option(
-    label: string,
-    target: RefTarget,
-    accent?: Accent,
-  ): MessageOption {
+  option(label: string, target: RefTarget, accent?: Accent): MessageOption {
     const ref = this.refs.add(target);
     return accent === undefined ? { ref, label } : { ref, label, accent };
   }
 
   /** Строка без стилей — в сообщение. */
-  private text(text: string, options: readonly MessageOption[]): Message {
+  text(text: string, options: readonly MessageOption[]): Message {
     return this.message(TextBuilder.of(text), options);
   }
 
@@ -321,23 +291,6 @@ export class ConversationReplies {
     options: readonly MessageOption[],
   ): Message {
     return { kind: 'text', text, options };
-  }
-
-  /** Вопрос поля входа; `note` — замечание перед ним (отвергнутый вход). */
-  private static field(field: ActionField, note?: string): string {
-    const ask = field.choices === undefined ? 'Введите' : 'Выберите';
-    const limits = new FieldInput(field).limitsText();
-    const lines = [
-      `${ask}: ${field.label}`,
-      field.hint,
-      field.example === undefined
-        ? undefined
-        : `${CONVERSATION_TEXTS.example}: ${field.example}`,
-      limits === undefined
-        ? undefined
-        : `${CONVERSATION_TEXTS.limits}: ${limits}`,
-    ].filter((line) => line !== undefined);
-    return ConversationReplies.join([note, lines.join('\n')]);
   }
 
   /** Части текста через пустую строку; пустые части опускаются. */

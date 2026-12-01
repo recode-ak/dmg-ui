@@ -1,10 +1,7 @@
-import { FIELD_KINDS } from 'dmg-ui';
 import * as v from 'valibot';
 import { ACCENTS, MOMENT_SHOWS, TEXT_STYLES } from '../message/message.const';
 import {
   HASH_PATTERN,
-  MAX_FIELD_CHOICES,
-  MAX_FIELDS,
   MAX_FRAGMENT_TEXT,
   MAX_FRAGMENTS,
   MAX_HANDLES,
@@ -31,7 +28,7 @@ import type { ConversationSnapshot } from './conversation.types';
 // Последнее сообщение живого места — по схеме текстового сообщения с
 // пределами, хэш ключа следа — 64 знака hex.
 // Снимок экземпляра ядра (`screen.instance`), элементы пути переходов (до
-// `MAX_PATH`), параметры адреса, вход подтверждения и начальное значение поля
+// `MAX_PATH`), параметры адреса, вход подтверждения и форму черновика мастера
 // схема не проверяет — их проверяет ядро. Аннотация
 // `GenericSchema<unknown, …>` сверяет выход схемы с типом снимка.
 
@@ -109,9 +106,20 @@ const RefEntrySchema = v.variant('kind', [
   }),
   v.object({
     ref: Ref,
-    kind: v.literal('skip'),
+    kind: v.literal('wizard'),
     draft: Count,
-    field: Name,
+    at: v.pipe(v.string(), v.maxLength(MAX_NAME_LENGTH)),
+    act: v.picklist([
+      'prev',
+      'next',
+      'clear',
+      'send',
+      'cancel',
+      'cancelYes',
+      'cancelNo',
+      'resume',
+      'restart',
+    ]),
     label: Label,
   }),
   v.object({
@@ -184,37 +192,20 @@ const LiveScreen = v.object({
   message: v.optional(PlaceMessageSchema),
 });
 
-// Вид поля старого снимка не записан — читается как строка. `hint` и
-// `example` длиннее `MAX_LABEL_LENGTH` отвергают снимок целиком, как длинная
-// подпись (D-UI-100).
-const FieldLimits = v.object({
-  min: v.optional(v.number()),
-  max: v.optional(v.number()),
-  integer: v.optional(v.boolean()),
-  minLength: v.optional(Count),
-  maxLength: v.optional(Count),
-});
-
-const Field = v.object({
-  name: Name,
-  label: Label,
-  kind: v.optional(v.picklist(FIELD_KINDS), 'string'),
-  optional: v.boolean(),
-  hint: v.optional(Label),
-  example: v.optional(v.union([Label, v.number(), v.boolean()])),
-  limits: v.optional(FieldLimits),
-  choices: v.optional(
-    v.pipe(
-      v.array(v.object({ value: ChoiceValue, label: Label })),
-      v.maxLength(MAX_FIELD_CHOICES),
-    ),
-  ),
-  initial: v.optional(v.unknown()),
-});
+/**
+ * Черновик мастера: номер, экран, адрес и цель, форма, курсор и страница.
+ * Содержимое формы схема беседы не проверяет — его проверяет ядро
+ * (`InputForm.fromJson`); здесь только то, что форма — объект.
+ */
+const Cursor = v.variant('kind', [
+  v.object({ kind: v.literal('field'), name: Name }),
+  v.object({ kind: v.literal('summary') }),
+]);
 
 const Draft = v.object({
   serial: Count,
   screen: Count,
+  address: Address,
   target: v.variant('kind', [
     v.object({
       kind: v.literal('action'),
@@ -223,9 +214,8 @@ const Draft = v.object({
     }),
     v.object({ kind: v.literal('local'), local: Name, revision: Count }),
   ]),
-  fields: v.pipe(v.array(Field), v.maxLength(MAX_FIELDS)),
-  values: v.pipe(v.record(Name, ChoiceValue), v.maxEntries(MAX_FIELDS)),
-  answered: v.pipe(v.array(Name), v.maxLength(MAX_FIELDS)),
+  form: v.looseObject({}),
+  cursor: Cursor,
   page: Count,
 });
 

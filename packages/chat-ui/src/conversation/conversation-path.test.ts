@@ -1126,13 +1126,14 @@ describe('Conversation — «Назад» и закрытые экраны', () 
     });
   });
 
-  test('back сбрасывает черновик', async () => {
+  test('back на первом шаге откладывает мастера: профиль новым сообщением, шаг уходит, текст полю не отвечает', async () => {
     const s = sceneOf({ messenger: editingMessenger() });
     await s.enter('start');
     await s.press('Профиль');
     await s.press('Заметки');
     await s.press('Добавить');
     const asked = lastText(s.messenger);
+    const stepped = s.conversation.snapshot().draft;
     const from = s.messenger.journal.length;
 
     await s.back();
@@ -1141,37 +1142,34 @@ describe('Conversation — «Назад» и закрытые экраны', () 
     await s.text('Хлеб');
 
     expect(asked).toBe('Введите: Текст');
-    expect(draft).toBeUndefined();
-    // Сброс черновика — без заметки: профиль новым сообщением (у вопроса
-    // текстом вариантов нет — уходить месту нечем).
-    expect(ops).toEqual(['show m2']);
+    // Мастер отложен, а не сброшен: черновик в снимке прежний, но не живой.
+    expect(stepped).toBeDefined();
+    expect(draft).toEqual(stepped);
+    expect(draft?.screen).not.toBe(s.conversation.snapshot().screen?.serial);
+    // Шаг ушёл с вариантами «След.» и «Отмена»: профиль — новым сообщением.
+    expect(ops).toEqual(['retire m1', 'show m2']);
     expect(s.conversation.screen()?.address.screen).toBe(PROFILE);
     expect(s.world.calls).toEqual([]);
   });
 
-  test('back при пустом пути — живой экран снова, без заметки: черновик сброшен, экземпляр прежний, место с вариантами уходит', async () => {
+  test('back при пустом пути — живой экран снова, без заметки: экземпляр прежний, место с вариантами уходит', async () => {
     const s = sceneOf({ messenger: editingMessenger() });
     await s.enter('notes');
     const before = s.conversation.screen();
     const opened = s.kit.observer.records.filter((r) => r.kind === 'opened');
-    await s.press('Добавить');
     const from = s.messenger.journal.length;
 
     await s.back();
-    const draft = s.conversation.snapshot().draft;
     const ops = opsOf(s.messenger, from);
     const again = s.messenger.journal.length;
     await s.back();
     const repeated = opsOf(s.messenger, again);
     const texts = textsOf(s.messenger);
     const after = s.conversation.screen();
-    await s.text('Хлеб');
 
-    expect(draft).toBeUndefined();
-    // У вопроса текстом вариантов нет — уходить месту нечем.
-    expect(ops).toEqual(['show m2']);
+    expect(ops).toEqual(['retire m1', 'show m2']);
     expect(repeated).toEqual(['retire m2', 'show m3']);
-    expect(texts.slice(1)).toEqual(['Заметки', 'Заметки']);
+    expect(texts).toEqual(['Заметки', 'Заметки', 'Заметки']);
     // Экземпляр не открывался заново: тот же снимок, записей открытия не прибавилось.
     expect(after).toEqual(before);
     expect(s.kit.observer.records.filter((r) => r.kind === 'opened')).toEqual(

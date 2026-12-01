@@ -24,13 +24,16 @@ import { PlainText } from '../message/plain-text';
 import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { ScreenPresenter } from '../view/screen-presenter';
+import { VIEW_TEXTS } from '../view/view.const';
+import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { Conversation } from './conversation';
 
 // Вход беседы по шагам на локальных Def (случаи, которых нет в примере): в
 // учебном примере нет действия с несколькими полями и основного действия без
-// полей. Ссылки варианта и «Пропустить» привязаны к полю своего шага;
-// основное действие без полей свободным текстом не запускается. На обоих
-// подставных мессенджерах: проверяется видимое собеседнику, а не способ показа.
+// полей. Ссылки варианта и навигации привязаны к полю своего шага (кнопка
+// пройденного шага — «Этот шаг уже пройден…», `Пропустить` заменена «След.»);
+// основное действие без полей свободным текстом не запускается. Свободный
+// текст — на обоих подставных мессенджерах: проверяется видимое собеседнику.
 
 /** Форма: два поля с вариантами и необязательная заметка; «Огромный» схема отвергает. */
 const FormScreenDef = ScreenDef.define({
@@ -211,6 +214,15 @@ const sceneOf = (messenger: MemoryMessenger) => {
     press: (label: string) => pressRef(refOf(messenger, label)),
     /** Текст последнего сообщения беседы глазами собеседника. */
     last: () => PlainText.of(lastMessage(messenger).text),
+    /** Тексты реакции беседы после записи журнала `from`: ответы на нажатие и новые сообщения. */
+    heard: (from: number): string[] =>
+      messenger.journal.slice(from).flatMap((entry) => {
+        if (entry.op === 'answered') {
+          return entry.text === undefined ? [] : [entry.text];
+        }
+        return entry.op === 'sent' ? [PlainText.of(entry.message.text)] : [];
+      }),
+    messenger,
   };
 };
 
@@ -229,53 +241,52 @@ const refOf = (messenger: MemoryMessenger, label: string): string => {
 const acted = (kit: RuntimeKit) =>
   kit.observer.records.filter((r) => r.kind === 'acted').length;
 
-describe.each(MESSENGERS)(
-  'Conversation — ссылки варианта и «Пропустить» привязаны к полю (%s)',
-  (_, make) => {
-    test('вариант прошлого шага того же черновика текущее поле не заполняет', async () => {
-      const s = sceneOf(make());
-      await s.enter('start');
-      await s.press('Отправить');
-      const first = s.ref('Первый');
-      await s.pressRef(first);
-      const asked = s.last();
+describe('Conversation — ссылки шагов привязаны к полю и черновику (editing)', () => {
+  // Кнопки вариантов — только у мессенджера, где их хватает; у `windowed`
+  // варианты идут номерами в тексте шага и ссылок вариантов не имеют.
+  test('вариант прошлого шага того же черновика текущее поле не заполняет — «Этот шаг уже пройден»', async () => {
+    const s = sceneOf(MemoryMessenger.editing());
+    await s.enter('start');
+    await s.press('Отправить');
+    const first = s.ref('Первый');
+    await s.pressRef(first);
+    const asked = s.last();
+    const from = s.messenger.journal.length;
 
-      await s.pressRef(first);
-      const stale = s.last();
-      await s.press('Малый');
-      await s.press('Пропустить');
+    await s.pressRef(first);
+    const stale = s.heard(from);
+    await s.press('Малый');
+    await s.press(WIZARD_TEXTS.next);
+    await s.press(WIZARD_TEXTS.send);
 
-      expect(asked).toContain('Размер');
-      expect(stale).toContain('Действие сейчас недоступно');
-      expect(acted(s.kit)).toBe(1);
-      expect(
-        s.kit.observer.records.filter((r) => r.kind === 'outcome'),
-      ).toMatchObject([{ outcome: 'stayed' }]);
-    });
+    expect(asked).toContain('Размер');
+    expect(stale).toEqual([WIZARD_TEXTS.passed]);
+    expect(acted(s.kit)).toBe(1);
+    expect(
+      s.kit.observer.records.filter((r) => r.kind === 'outcome'),
+    ).toMatchObject([{ outcome: 'stayed' }]);
+  });
 
-    test('«Пропустить» прошлого шага на обязательном поле — вопрос поля снова, не бросок', async () => {
-      const s = sceneOf(make());
-      await s.enter('start');
-      await s.press('Отправить');
-      await s.press('Первый');
-      await s.press('Огромный');
-      const skip = s.ref('Пропустить');
-      await s.pressRef(skip);
-      const repeated = s.last();
+  test('«След.» прошлого шага на обязательном поле — «Этот шаг уже пройден», не бросок; текущий шаг цел', async () => {
+    const s = sceneOf(MemoryMessenger.editing());
+    await s.enter('start');
+    await s.press('Отправить');
+    await s.press('Первый');
+    const skip = s.ref(`${VIEW_TEXTS.disabledMark} ${WIZARD_TEXTS.next}`);
+    await s.press('Малый');
+    const asked = s.last();
+    const from = s.messenger.journal.length;
 
-      await s.pressRef(skip);
-      const stale = s.last();
-      await s.press('Малый');
+    await s.pressRef(skip);
+    const stale = s.heard(from);
+    await s.press(WIZARD_TEXTS.next);
 
-      expect(repeated).toContain('Размер');
-      expect(stale).toContain('Действие сейчас недоступно');
-      expect(acted(s.kit)).toBe(2);
-      expect(
-        s.kit.observer.records.filter((r) => r.kind === 'outcome').at(-1),
-      ).toMatchObject({ outcome: 'stayed' });
-    });
-  },
-);
+    expect(asked).toContain('Заметка');
+    expect(stale).toEqual([WIZARD_TEXTS.passed]);
+    expect(s.last()).toContain(WIZARD_TEXTS.summary);
+    expect(acted(s.kit)).toBe(0);
+  });
+});
 
 describe.each(MESSENGERS)(
   'Conversation — свободный текст и основное действие (%s)',

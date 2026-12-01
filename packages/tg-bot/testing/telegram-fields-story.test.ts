@@ -38,7 +38,11 @@ const ENTRY_POINTS = [
   { entry: 'assigned', via: 'command', key: 'assigned' },
 ];
 const TITLE = 'Хлеб';
-const URGENT_QUESTION = 'Выберите: Срочно\nСрочное напоминание придёт сразу';
+const URGENT_QUESTION = [
+  '🔵 Срочно › ⚪ Когда › Итог',
+  'Шаг 1/2 · Срочно',
+  'Срочное напоминание придёт сразу',
+].join('\n');
 /** Введённые людьми значения: их в журнале быть не должно. */
 const TYPED_BAD = 'завтра';
 const TYPED_DATE = '2027-01-15';
@@ -176,6 +180,7 @@ describe('Telegram — поле-дата: «Напомнить» → «Когд�
     await w.press('Да');
     await w.say(TYPED_BAD);
     await w.say(TYPED_DATE);
+    await w.press('✅ Отправить');
     await w.settle();
   };
 

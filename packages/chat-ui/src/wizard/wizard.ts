@@ -123,6 +123,31 @@ export class Wizard {
     return this.pageState;
   }
 
+  /** Мастер отложен: беседа показывает другой экран или не показывает ничего. */
+  parked(shown: number | undefined): boolean {
+    return this.screenValue !== shown;
+  }
+
+  /**
+   * Продолжение ввода на новом экране: номер экрана и ревизия цели — новые,
+   * прочее прежнее. Значения, курсор, страница и база `expectedVersion`
+   * остаются у той же формы.
+   */
+  moved(screen: number, revision: number): Wizard {
+    const target = this.targetValue;
+    return new Wizard(
+      this.serialValue,
+      screen,
+      this.addressValue,
+      target.kind === 'action'
+        ? { kind: 'action', action: target.action, revision }
+        : { kind: 'local', local: target.local, revision },
+      this.ownedForm,
+      this.cursor(),
+      this.pageState,
+    );
+  }
+
   /** Человек что-то ввёл или очистил — в том числе до восстановления. */
   touched(): boolean {
     return this.ownedForm

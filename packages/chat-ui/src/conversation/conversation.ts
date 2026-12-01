@@ -41,6 +41,8 @@ import { OptionLayout } from './option-layout';
 import { RefTable } from './ref-table';
 import { ScreenLinks } from './screen-links';
 import { SeenIds } from './seen-ids';
+import { WizardForms } from './wizard-forms';
+import { WizardReplies } from './wizard-replies';
 
 /**
  * Беседа одного собеседника (D-UI-43, D-UI-107): сигналы мессенджера и
@@ -60,6 +62,8 @@ export class Conversation {
   private readonly seen: SeenIds;
   private readonly notices: ConversationNotices;
   private readonly replies: ConversationReplies;
+  private readonly wizardReplies: WizardReplies;
+  private readonly forms: WizardForms;
   private readonly log: ConversationLog;
   private readonly output: ConversationOutput;
   private readonly path: ConversationPath;
@@ -87,6 +91,11 @@ export class Conversation {
       this.refs,
       new OptionLayout(spec.messenger.capabilities.options.max),
     );
+    this.wizardReplies = new WizardReplies(
+      this.replies,
+      spec.messenger.capabilities,
+    );
+    this.forms = new WizardForms(spec.app, spec.requestIds);
     // Один кодек адреса на беседу: живой экран и ссылки на экран.
     const codec = new AddressCodec(spec.app.set);
     const composer = new ScreenComposer(
@@ -133,9 +142,10 @@ export class Conversation {
     this.input = new ConversationInput(
       {
         screens: this.screens,
-        replies: this.replies,
+        replies: this.wizardReplies,
         output: this.output,
-        run: (draft, input, trace) => this.outcomes.run(draft, input, trace),
+        forms: this.forms,
+        run: (wizard, input, trace) => this.outcomes.run(wizard, input, trace),
       },
       snapshot?.draft,
     );
@@ -320,14 +330,10 @@ export class Conversation {
         await this.output.note(CONVERSATION_TEXTS.attachment);
         return;
       case 'cancel':
-        await this.screens.show(
-          this.input.cancel() ? CONVERSATION_TEXTS.cancelled : undefined,
-        );
+        await this.input.cancel();
         return;
       case 'back':
-        // «Назад» — уход с экрана: черновик сброшен без заметки.
-        this.input.drop();
-        await this.screens.back(trace);
+        await this.input.back(trace);
         return;
       case 'help':
         await this.output.note(this.helpText());
@@ -373,31 +379,28 @@ export class Conversation {
       await this.output.unknownRef();
       return;
     }
-    // Шаг черновика — его дело; отключённый вариант черновик не трогает,
-    // любой другой — сбрасывает.
+    // Шаг мастера — его дело; отключённый вариант мастер не трогает, любой
+    // другой уводит экран и тем откладывает черновик.
     if (ConversationInput.steps(entry)) {
       await this.input.step(entry, trace);
       return;
     }
-    // Отключённый вариант ничего не меняет: ни черновик, ни экземпляр (D-UI-105).
+    // Отключённый вариант ничего не меняет: ни мастер, ни экземпляр (D-UI-105).
     if (entry.kind === 'disabled') {
       const on = await this.screens.onScreen(entry.screen);
       if (on !== undefined) await this.outcomes.disabled(on, entry.name);
       return;
     }
-    this.input.drop();
     switch (entry.kind) {
       case 'action': {
         const on = await this.screens.onScreen(entry.screen);
         if (on === undefined) return;
         const { action, revision } = entry;
-        const fields = Conversation.fieldsOf(
-          on.instance.view().actions,
-          action,
-        );
+        const view = on.instance.view();
+        const fields = Conversation.fieldsOf(view.actions, action);
         if (fields.length > 0) {
           const target = { kind: 'action', action, revision } as const;
-          await this.input.start(on.serial, target, fields, trace);
+          await this.input.start(on.serial, view.address, target);
           return;
         }
         await this.outcomes.act(
@@ -428,7 +431,7 @@ export class Conversation {
           await this.screens.show(CONVERSATION_TEXTS.stale);
         } else if (fields.length > 0) {
           const target = { kind: 'local', local, revision } as const;
-          await this.input.start(on.serial, target, fields, trace);
+          await this.input.start(on.serial, view.address, target);
         } else {
           await this.outcomes.local(on.instance, local);
         }

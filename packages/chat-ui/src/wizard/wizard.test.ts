@@ -871,3 +871,110 @@ describe('Wizard.toJSON и Wizard.from — круг через снимок', ()
     ).toBeUndefined();
   });
 });
+
+describe('Wizard.parked — отложен или жив (В-10)', () => {
+  test('жив: номер показанного экрана совпал с экраном мастера', () => {
+    expect(started().parked(2)).toBe(false);
+  });
+
+  test('отложен: показан другой экран', () => {
+    expect(started().parked(5)).toBe(true);
+  });
+
+  test('отложен: живого экрана нет', () => {
+    expect(started().parked(undefined)).toBe(true);
+  });
+
+  test('после круга через снимок признак тот же: номер экрана сохранён', () => {
+    const restored = viaJson(atDueOn());
+
+    expect(restored?.parked(2)).toBe(false);
+    expect(restored?.parked(3)).toBe(true);
+  });
+});
+
+describe('Wizard.moved — продолжение на новом экране (В-10)', () => {
+  /** Введено: название и приоритет; курсор — «Дни», страница вариантов 1. */
+  const interrupted = (name: WizardFormName = 'create'): Wizard => {
+    const wizard = started(name);
+    wizard.answer('Помыть полы');
+    wizard.choose('priority', 'urgent');
+    wizard.page(1);
+    return wizard;
+  };
+
+  test('номер экрана и ревизия цели — новые; жив на новом экране', () => {
+    const moved = interrupted().moved(9, 7);
+
+    expect(moved.screen()).toBe(9);
+    expect(moved.target()).toEqual({
+      kind: 'action',
+      action: 'create',
+      revision: 7,
+    });
+    expect(moved.parked(9)).toBe(false);
+    expect(moved.parked(2)).toBe(true);
+  });
+
+  test('адрес, курсор, страница, значения и прогресс прежние', () => {
+    const before = interrupted();
+    const fields = before.form().fields();
+    const progress = before.progress();
+
+    const moved = before.moved(9, 7);
+
+    expect(moved.address()).toEqual(ADDRESS);
+    expect(at(moved)).toBe('days');
+    expect(moved.shownPage()).toBe(1);
+    expect(moved.form().fields()).toEqual(fields);
+    expect(moved.progress()).toEqual(progress);
+    expect(moved.touched()).toBe(true);
+  });
+
+  test('цель локального действия: вид и имя прежние, ревизия новая', () => {
+    const wizard = Wizard.start(
+      3,
+      2,
+      ADDRESS,
+      localTarget('jumpTo'),
+      jumpForm(),
+    );
+
+    const moved = wizard.moved(9, 7);
+
+    expect(moved.target()).toEqual({
+      kind: 'local',
+      local: 'jumpTo',
+      revision: 7,
+    });
+  });
+
+  test('база правки и ключ повтора прежние: expectedVersion и requestId те же, что у отложенного', () => {
+    const before = started('edit');
+    before.answer('Помыть полы завтра');
+    const first = before.submit();
+
+    const submitted = before.moved(9, 7).submit();
+
+    expect(first.ok && first.value.expectedVersion).toBe(3);
+    expect(submitted.ok && submitted.value.expectedVersion).toBe(3);
+    expect(submitted.ok ? submitted.value.requestId : undefined).toBe(
+      first.ok ? first.value.requestId : undefined,
+    );
+    expect(submitted.ok && submitted.value.input).toMatchObject({
+      title: 'Помыть полы завтра',
+    });
+  });
+
+  test('в снимок идут новый экран и новая ревизия, прочее — прежнее', () => {
+    const before = interrupted();
+
+    const json = before.moved(9, 7).toJSON();
+
+    expect(json).toEqual({
+      ...before.toJSON(),
+      screen: 9,
+      target: { kind: 'action', action: 'create', revision: 7 },
+    });
+  });
+});

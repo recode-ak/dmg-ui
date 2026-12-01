@@ -911,19 +911,16 @@ describe.each(MESSENGERS)(
       expect(lastText(s.messenger)).toBe('Форма');
     });
 
-    test('rejected без черновика — вид с текстом замечания в живом месте', async () => {
+    test('замечание схемы до подтверждения — шаг поля с замечанием, действие не зовётся', async () => {
       const s = sceneOf({ messenger: make() });
       await s.enter('form');
       await s.press('Переписать');
+
       await s.text('длинное');
-      const asked = lastText(s.messenger);
-      const from = s.messenger.journal.length;
 
-      await s.press('Да');
-
-      expect(asked).toBe('Переписать?\n\nНазвание сменится.');
-      placed(s, from);
-      expect(lastText(s.messenger)).toBe('Не длиннее 5 знаков\n\nФорма');
+      expect(lastText(s.messenger)).toBe(
+        'Не длиннее 5 знаков\n\nВведите: Название\nПределы: не длиннее 5 символов',
+      );
       expect(s.world.calls).toEqual([]);
     });
 

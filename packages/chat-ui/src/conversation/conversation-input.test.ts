@@ -24,6 +24,8 @@ import { LimitedMessenger } from '../messenger/limited-messenger';
 import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { ScreenPresenter } from '../view/screen-presenter';
+import { VIEW_TEXTS } from '../view/view.const';
+import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { Conversation } from './conversation';
 import type {
   ConversationSignal,
@@ -31,12 +33,13 @@ import type {
 } from './conversation.types';
 import { ConversationSnapshotSchema } from './conversation-snapshot';
 
-// Сбор входа беседы сверх того, что проверяют тесты фасада диалога (шаги,
-// выбор нажатием и подписью, «Пропустить», повтор по `rejected`, свободный
-// текст основному действию): варианты сверх лимита мессенджера, выбор
-// номером, отмена, черновик в снимке, вложение и текст отвергнутого входа.
-// Беседа — на исполнителе с заглушками и локальными Def; мессенджер — за
-// стражем лимитов, как у узла бесед, лог стража и беседы — один.
+// Сбор входа беседы мастером (D-UI-135) сверх того, что проверяют тесты
+// фасада диалога: варианты сверх лимита мессенджера (номера в тексте шага),
+// выбор номером, кнопки пройденного шага, текст и вложение на шаге и итоге,
+// отмена с подтверждением, черновик в снимке и текст замечания только в
+// беседе автора. Беседа — на исполнителе с заглушками и локальных Def;
+// мессенджер — за стражем лимитов, как у узла бесед, лог стража и беседы —
+// один. Подписи кнопок мастера — `WIZARD_TEXTS`, отключённых — с `🚫`.
 
 const A = testUuid(1);
 const B = testUuid(2);
@@ -333,62 +336,80 @@ const undelivered = (messenger: MemoryMessenger) =>
 const errors = (logger: MemoryLogger) =>
   logger.records.filter((record) => record.level === 'error');
 
+/** Кнопка отключена: подпись с пометкой `🚫` (D-UI-105). */
+const off = (label: string) => `${VIEW_TEXTS.disabledMark} ${label}`;
+
+const { prev, next, send, cancel } = WIZARD_TEXTS;
+
+/** Тексты реакции беседы после записи `from`: ответы на нажатие и новые сообщения. */
+const reactions = (messenger: MemoryMessenger, from: number): string[] =>
+  messenger.journal.slice(from).flatMap((entry) => {
+    if (entry.op === 'answered') {
+      return entry.text === undefined ? [] : [entry.text];
+    }
+    return entry.op === 'sent' ? [PlainText.of(entry.message.text)] : [];
+  });
+
+/** Поле курсора черновика в снимке беседы или `итог`. */
+const cursorOf = (conversation: Conversation): string | undefined => {
+  const cursor = conversation.snapshot().draft?.cursor;
+  if (cursor === undefined) return undefined;
+  return cursor.kind === 'field' ? cursor.name : 'итог';
+};
+
+/** Последний показ собеседника: новое сообщение или правка на месте. */
+const lastShown = (messenger: MemoryMessenger): Shown => {
+  const entry = visible(messenger).at(-1);
+  if (entry === undefined) throw new Error('показов нет');
+  return entry;
+};
+
+const shownText = (messenger: MemoryMessenger): string =>
+  text(lastShown(messenger));
+
 describe('Conversation — варианты сверх лимита мессенджера', () => {
-  test('варианты поля сверх лимита — листание «Ещё» по кругу на windowed, каждое сообщение ≤ 3 вариантов', async () => {
+  test('windowed: семь вариантов поля — номерами в тексте шага, кнопки — только навигация, не больше трёх', async () => {
     const w = worldOf();
     const messenger = MemoryMessenger.windowed(() => 0);
     const { conversation, signals } = w.conversationOf({ messenger });
     await conversation.receive(signals.enter('start'));
     await conversation.receive(signals.press(refOf(messenger, 'Отправить')));
 
-    for (let turn = 0; turn < 4; turn += 1) {
-      await conversation.receive(signals.press(refOf(messenger, 'Ещё')));
-    }
-    const pages = sent(messenger).slice(1);
-    await conversation.receive(signals.press(refOf(messenger, 'Пятый')));
+    const step = lastSent(messenger);
 
-    expect(pages.map(text)).toEqual(Array(5).fill('Выберите: Вид'));
-    expect(pages.map(labels)).toEqual([
-      ['Первый', 'Второй', 'Ещё'],
-      ['Третий', 'Четвёртый', 'Ещё'],
-      ['Пятый', 'Шестой', 'Ещё'],
-      ['Седьмой', 'Ещё'],
-      ['Первый', 'Второй', 'Ещё'],
-    ]);
+    expect(text(step)).toContain('Шаг 1/3 · Вид');
+    expect(text(step)).toEndWith(
+      KIND_LABELS.map((label, i) => `${i + 1}. ${label}`).join('\n'),
+    );
+    expect(labels(step)).toEqual([off(prev), off(next), cancel]);
     for (const entry of sent(messenger)) {
       expect(entry.message.options.length).toBeLessThanOrEqual(3);
     }
-    expect(conversation.snapshot().draft).toMatchObject({
-      values: { kind: 'e' },
-      answered: ['kind'],
-      page: 0,
-    });
-    expect(text(lastSent(messenger))).toStartWith('Выберите: Размер');
     expect(undelivered(messenger)).toEqual([]);
     expect(errors(w.logger)).toEqual([]);
     expect(w.calls.inputs).toEqual([]);
   });
 
-  test('выбор номером на windowed — «2» заполняет поле вторым вариантом', async () => {
+  test('выбор номером на windowed: «1» и «2» заполняют поля вариантами, итог уходит одним входом', async () => {
     const w = worldOf();
     const messenger = MemoryMessenger.windowed(() => 0);
     const { conversation, signals } = w.conversationOf({ messenger });
     await conversation.receive(signals.enter('start'));
     await conversation.receive(signals.press(refOf(messenger, 'Отправить')));
-    await conversation.receive(signals.press(refOf(messenger, 'Первый')));
+
+    await conversation.receive(signals.text('1'));
     const numbered = lastSent(messenger);
-
     await conversation.receive(signals.text('2'));
-    const next = lastSent(messenger);
-    await conversation.receive(signals.press(refOf(messenger, 'Пропустить')));
+    await conversation.receive(signals.press(refOf(messenger, next)));
+    const summary = lastSent(messenger);
+    await conversation.receive(signals.press(refOf(messenger, send)));
 
-    // Поле с «Пропустить» на трёх вариантах: номера в тексте, кнопка — одна.
-    expect(text(numbered)).toBe(
-      'Выберите: Размер\n\n1. Малый\n2. Средний\n3. Большой\n4. Огромный',
+    expect(text(numbered)).toContain('Шаг 2/3 · Размер');
+    expect(text(numbered)).toEndWith(
+      '1. Малый\n2. Средний\n3. Большой\n4. Огромный',
     );
-    expect(labels(numbered)).toEqual(['Пропустить']);
-    expect(text(next)).toBe('Введите: Заметка\nПределы: не длиннее 8 символов');
-    expect(labels(next)).toEqual(['Пропустить']);
+    expect(text(summary)).toContain('Вид: Первый');
+    expect(text(summary)).toContain('Размер: Средний');
     expect(w.calls.inputs).toEqual([{ kind: 'a', size: 'm' }]);
     expect(errors(w.logger)).toEqual([]);
   });
@@ -419,8 +440,131 @@ describe('Conversation — варианты сверх лимита мессен
   });
 });
 
-describe('Conversation — черновик входа', () => {
-  test('отмена посреди шагов — черновик сброшен, «Ввод отменён», ссылка прежнего шага — «Действие сейчас недоступно»', async () => {
+describe('Conversation — шаги мастера: пройденные кнопки и текст', () => {
+  test('кнопка варианта пройденного шага — «Этот шаг уже пройден…»: сообщение, курсор и значения не тронуты', async () => {
+    const w = worldOf();
+    const messenger = MemoryMessenger.editing();
+    const { conversation, signals } = w.conversationOf({ messenger });
+    await conversation.receive(signals.enter('start'));
+    await conversation.receive(signals.press(refOf(messenger, 'Отправить')));
+    const first = refOf(messenger, 'Первый');
+    await conversation.receive(signals.press(first));
+    const draft = conversation.snapshot().draft;
+    const journal = messenger.journal.length;
+
+    await conversation.receive(signals.press(first));
+
+    expect(reactions(messenger, journal)).toEqual([WIZARD_TEXTS.passed]);
+    expect(messenger.journal.slice(journal).map((entry) => entry.op)).toEqual([
+      'answered',
+    ]);
+    expect(conversation.snapshot().draft).toEqual(draft);
+    expect(cursorOf(conversation)).toBe('size');
+    expect(w.calls.inputs).toEqual([]);
+  });
+
+  test('текст на итоге — подсказка «Нажми «✅ Отправить»…», ничего не отправлено, итог остаётся', async () => {
+    const w = worldOf();
+    const messenger = MemoryMessenger.editing();
+    const { conversation, signals } = w.conversationOf({ messenger });
+    await conversation.receive(signals.enter('start'));
+    await conversation.receive(signals.press(refOf(messenger, 'Отправить')));
+    await conversation.receive(signals.text('Первый'));
+    await conversation.receive(signals.press(refOf(messenger, next)));
+    await conversation.receive(signals.press(refOf(messenger, next)));
+    const journal = messenger.journal.length;
+
+    await conversation.receive(signals.text('привет'));
+
+    expect(cursorOf(conversation)).toBe('итог');
+    expect(reactions(messenger, journal)).toEqual([WIZARD_TEXTS.sendHint]);
+    expect(labels(lastSent(messenger))).toEqual([]);
+    expect(w.calls.inputs).toEqual([]);
+  });
+
+  test('вложение на шаге — заметка, поле ждёт', async () => {
+    const w = worldOf();
+    const messenger = MemoryMessenger.editing();
+    const { conversation, signals } = w.conversationOf({ messenger });
+    await conversation.receive(signals.enter('start'));
+    await conversation.receive(signals.press(refOf(messenger, 'Отправить')));
+
+    await conversation.receive(signals.attachment());
+    const noted = lastSent(messenger);
+    const waiting = cursorOf(conversation);
+    await conversation.receive(signals.text('Второй'));
+
+    expect(text(noted)).toBe('Вложения здесь не принимаются.');
+    expect(labels(noted)).toEqual([]);
+    expect(waiting).toBe('kind');
+    expect(cursorOf(conversation)).toBe('size');
+    expect(shownText(messenger)).toContain('Шаг 2/3 · Размер');
+    expect(w.calls.inputs).toEqual([]);
+  });
+});
+
+describe('Conversation — отмена ввода', () => {
+  test('пусто: «❌ Отмена» сразу — «Ввод отменён.» и вид экрана, мастера нет', async () => {
+    const w = worldOf();
+    const messenger = MemoryMessenger.editing();
+    const { conversation, signals } = w.conversationOf({ messenger });
+    await conversation.receive(signals.enter('start'));
+    await conversation.receive(signals.press(refOf(messenger, 'Отправить')));
+
+    await conversation.receive(signals.press(refOf(messenger, cancel)));
+    const cancelled = lastShown(messenger);
+
+    expect(text(cancelled)).toBe('Ввод отменён.\n\nФорма');
+    expect(labels(cancelled)).toEqual(['Отправить']);
+    expect(conversation.snapshot().draft).toBeUndefined();
+  });
+
+  test('пусто: сигнал /cancel — сразу, как кнопка', async () => {
+    const w = worldOf();
+    const messenger = MemoryMessenger.editing();
+    const { conversation, signals } = w.conversationOf({ messenger });
+    await conversation.receive(signals.enter('start'));
+    await conversation.receive(signals.press(refOf(messenger, 'Отправить')));
+
+    await conversation.receive(signals.cancel());
+
+    expect(text(lastSent(messenger))).toBe('Ввод отменён.\n\nФорма');
+    expect(conversation.snapshot().draft).toBeUndefined();
+  });
+
+  test.each([
+    ['кнопка', 'press'],
+    ['сигнал /cancel', 'signal'],
+  ] as const)(
+    'введено (%s): подтверждение «Введённое пропадёт. Отменить ввод?», мастер жив',
+    async (_, via) => {
+      const w = worldOf();
+      const messenger = MemoryMessenger.editing();
+      const { conversation, signals } = w.conversationOf({ messenger });
+      await conversation.receive(signals.enter('start'));
+      await conversation.receive(signals.press(refOf(messenger, 'Отправить')));
+      await conversation.receive(signals.press(refOf(messenger, 'Первый')));
+      const draft = conversation.snapshot().draft;
+
+      await conversation.receive(
+        via === 'press'
+          ? signals.press(refOf(messenger, cancel))
+          : signals.cancel(),
+      );
+      const confirm = lastShown(messenger);
+
+      expect(text(confirm)).toBe(WIZARD_TEXTS.cancelConfirm);
+      expect(labels(confirm)).toEqual([
+        WIZARD_TEXTS.cancelYes,
+        WIZARD_TEXTS.resume,
+      ]);
+      expect(confirm.message.options[0]?.accent).toBe('danger');
+      expect(conversation.snapshot().draft).toEqual(draft);
+      expect(w.calls.inputs).toEqual([]);
+    },
+  );
+
+  test('«Отменить» — «Ввод отменён.» и вид; ссылка прежнего шага — «Действие сейчас недоступно»', async () => {
     const w = worldOf();
     const messenger = MemoryMessenger.editing();
     const { conversation, signals } = w.conversationOf({ messenger });
@@ -428,16 +572,18 @@ describe('Conversation — черновик входа', () => {
     await conversation.receive(signals.press(refOf(messenger, 'Отправить')));
     await conversation.receive(signals.press(refOf(messenger, 'Первый')));
     const small = refOf(messenger, 'Малый');
-
     await conversation.receive(signals.cancel());
-    const cancelled = lastSent(messenger);
-    const draft = conversation.snapshot().draft;
+
+    await conversation.receive(
+      signals.press(refOf(messenger, WIZARD_TEXTS.cancelYes)),
+    );
+    const cancelled = lastShown(messenger);
     const journal = messenger.journal.length;
     await conversation.receive(signals.press(small));
 
     expect(text(cancelled)).toBe('Ввод отменён.\n\nФорма');
     expect(labels(cancelled)).toEqual(['Отправить']);
-    expect(draft).toBeUndefined();
+    expect(conversation.snapshot().draft).toBeUndefined();
     // Реакция на нажатие у мессенджера с ответом — текст ответа, без сообщения.
     expect(messenger.journal.slice(journal)).toEqual([
       {
@@ -450,6 +596,43 @@ describe('Conversation — черновик входа', () => {
     expect(w.calls.inputs).toEqual([]);
   });
 
+  test('«Продолжить ввод» — тот же шаг, введённое цело', async () => {
+    const w = worldOf();
+    const messenger = MemoryMessenger.editing();
+    const { conversation, signals } = w.conversationOf({ messenger });
+    await conversation.receive(signals.enter('start'));
+    await conversation.receive(signals.press(refOf(messenger, 'Отправить')));
+    await conversation.receive(signals.press(refOf(messenger, 'Первый')));
+    const step = shownText(messenger);
+    await conversation.receive(signals.cancel());
+
+    await conversation.receive(
+      signals.press(refOf(messenger, WIZARD_TEXTS.resume)),
+    );
+
+    expect(shownText(messenger)).toBe(step);
+    expect(cursorOf(conversation)).toBe('size');
+    expect(w.calls.inputs).toEqual([]);
+  });
+
+  test('текст при подтверждении отвечает на шаг, как «Продолжить»', async () => {
+    const w = worldOf();
+    const messenger = MemoryMessenger.editing();
+    const { conversation, signals } = w.conversationOf({ messenger });
+    await conversation.receive(signals.enter('start'));
+    await conversation.receive(signals.press(refOf(messenger, 'Отправить')));
+    await conversation.receive(signals.press(refOf(messenger, 'Первый')));
+    await conversation.receive(signals.cancel());
+
+    await conversation.receive(signals.text('Малый'));
+
+    expect(shownText(messenger)).toContain('Шаг 3/3 · Заметка');
+    expect(cursorOf(conversation)).toBe('note');
+    expect(w.calls.inputs).toEqual([]);
+  });
+});
+
+describe('Conversation — черновик входа', () => {
   test('черновик переживает перезапуск: следующее поле, вход собран один раз', async () => {
     const w = worldOf();
     const before = MemoryMessenger.editing();
@@ -472,43 +655,25 @@ describe('Conversation — черновик входа', () => {
     const second = w.conversationOf({ messenger: after, snapshot: saved });
     await second.conversation.receive(second.signals.press(small));
     await second.conversation.receive(second.signals.text('к ужину'));
+    await second.conversation.receive(second.signals.press(refOf(after, send)));
 
     expect(saved.draft).toMatchObject({
       screen: saved.screen?.serial,
+      address: { screen: 'inputUi/input/form' },
       target: { kind: 'action', action: 'send' },
-      values: { kind: 'b' },
-      answered: ['kind'],
+      cursor: { kind: 'field', name: 'size' },
+      page: 0,
     });
     expect(saved.draft?.serial).toBeGreaterThan(saved.screen?.serial ?? 0);
     expect(saved.serial).toBeGreaterThanOrEqual(saved.draft?.serial ?? 0);
     const texts = sent(after).map(text);
-    expect(texts[0]).toBe('Введите: Заметка\nПределы: не длиннее 8 символов');
+    expect(texts[0]).toContain('Шаг 3/3 · Заметка');
     expect(texts.some((t) => t.includes('Экран обновился'))).toBe(false);
     expect(texts.some((t) => t.includes('недоступно'))).toBe(false);
     expect(w.calls.inputs).toEqual([{ kind: 'b', size: 's', note: 'к ужину' }]);
   });
 
-  test('вложение при ожидании поля — заметка, поле ждёт', async () => {
-    const w = worldOf();
-    const messenger = MemoryMessenger.editing();
-    const { conversation, signals } = w.conversationOf({ messenger });
-    await conversation.receive(signals.enter('start'));
-    await conversation.receive(signals.press(refOf(messenger, 'Отправить')));
-
-    await conversation.receive(signals.attachment());
-    const noted = lastSent(messenger);
-    const draft = conversation.snapshot().draft;
-    await conversation.receive(signals.text('Второй'));
-
-    expect(text(noted)).toBe('Вложения здесь не принимаются.');
-    expect(labels(noted)).toEqual([]);
-    expect(draft).toMatchObject({ values: {}, answered: [] });
-    expect(text(lastSent(messenger))).toBe('Выберите: Размер');
-    expect(conversation.snapshot().draft?.values).toEqual({ kind: 'b' });
-    expect(w.calls.inputs).toEqual([]);
-  });
-
-  test('текст отвергнутого входа — только в беседе автора: в журнале мессенджера своего собеседника, не в логе', async () => {
+  test('замечание к введённому — только в беседе автора: в журнале мессенджера своего собеседника, не в логе', async () => {
     const w = worldOf();
     const messenger = MemoryMessenger.editing();
     const a = w.conversationOf({ messenger });
@@ -518,9 +683,7 @@ describe('Conversation — черновик входа', () => {
       a.signals.press(refOf(messenger, 'Отправить')),
     );
     await a.conversation.receive(a.signals.press(refOf(messenger, 'Первый')));
-    await a.conversation.receive(
-      a.signals.press(refOf(messenger, 'Пропустить')),
-    );
+    await a.conversation.receive(a.signals.press(refOf(messenger, next)));
     await b.conversation.receive(b.signals.enter('start'));
     await b.conversation.receive(
       b.signals.press(refOf(messenger, 'Отправить', PEER_B)),
@@ -532,10 +695,11 @@ describe('Conversation — черновик входа', () => {
     );
 
     const repeated = lastSent(messenger);
-    expect(text(repeated)).toBe(
-      'Не длиннее 8 знаков: mark-z9-secret\n\nВведите: Заметка\nПределы: не длиннее 8 символов',
-    );
-    expect(labels(repeated)).toEqual(['Пропустить']);
+    expect(text(repeated).split('\n').slice(1, 3)).toEqual([
+      'Не длиннее 8 знаков: mark-z9-secret',
+      'Шаг 3/3 · Заметка',
+    ]);
+    expect(cursorOf(a.conversation)).toBe('note');
     expect(sent(messenger, PEER_B).length).toBeGreaterThan(0);
     for (const entry of sent(messenger, PEER_B)) {
       expect(JSON.stringify(entry)).not.toContain('mark-z9');

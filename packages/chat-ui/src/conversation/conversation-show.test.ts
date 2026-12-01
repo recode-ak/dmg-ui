@@ -745,12 +745,13 @@ describe.each(MESSENGERS)(
       );
     });
 
-    test('вопрос поля с вариантами — в живом месте: вопрос и ответ на него правят место на месте', async () => {
+    test('шаг с вариантами — в живом месте: шаг и ответ на него правят место на месте; у windowed варианты — номерами в тексте', async () => {
       const s = sceneOf({ messenger: make() });
       await s.enter('form');
 
       await s.press('Выбрать');
-      await s.press('Красный');
+      if (editing) await s.press('Красный');
+      else await s.text('1');
 
       expect(s.world.calls).toEqual(['pick:red']);
       if (editing) {
@@ -761,12 +762,14 @@ describe.each(MESSENGERS)(
           opsOf(s.messenger).filter((op) => op.startsWith('retire')),
         ).toEqual([]);
       } else {
-        expect(textsOf(s.messenger)).toEqual([
-          'Форма',
-          'Выберите: Цвет',
-          'Форма',
-        ]);
-        expect(opsOf(s.messenger).slice(1)).toEqual(['update m2', 'update m3']);
+        const texts = textsOf(s.messenger);
+        expect(texts).toHaveLength(3);
+        expect(texts[0]).toBe('Форма');
+        expect(texts[1]).toStartWith('Выберите: Цвет');
+        expect(texts[1]).toContain('1. Красный');
+        expect(texts[1]).toContain('2. Синий');
+        expect(texts[2]).toBe('Форма');
+        expect(opsOf(s.messenger).slice(1)).toEqual(['update m2', 'show m3']);
       }
       expect(textOf(lastLine(s.messenger).message)).toBe('Форма');
     });
@@ -982,7 +985,8 @@ describe('Conversation — мессенджер без правки', () => {
     await s.enter('form');
 
     await s.press('Выбрать');
-    await s.press('Синий');
+    // Варианты у мессенджера без правки — номерами в тексте шага: «2» — «Синий».
+    await s.text('2');
     await s.text('Хлеб');
     await s.press('Удалить');
     await s.press('Да');

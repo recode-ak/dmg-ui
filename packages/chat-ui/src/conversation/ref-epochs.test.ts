@@ -13,9 +13,10 @@ describe('RefEpochs', () => {
       expect(epoch).toMatch(/^[a-z0-9]{5}$/);
       expect(
         new RefTable(epoch).add({
-          kind: 'skip',
+          kind: 'wizard',
           draft: 1,
-          field: 'a',
+          at: 'a',
+          act: 'next',
           label: 'b',
         }),
       ).toBe(`${epoch}1`);

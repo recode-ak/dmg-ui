@@ -46,7 +46,7 @@ const ALL_KINDS: readonly RefTarget[] = [
     label: 'Да',
   },
   { kind: 'choice', draft: 2, field: 'priority', value: 3, label: 'Высокий' },
-  { kind: 'skip', draft: 2, field: 'note', label: 'Пропустить' },
+  { kind: 'wizard', draft: 2, at: 'priority', act: 'next', label: 'След.' },
   { kind: 'page', of: 'field', owner: 2, page: 1, label: 'Ещё' },
   OPEN,
   ROW,
@@ -227,6 +227,7 @@ describe('RefTable', () => {
         value: 'high',
         label: 'Высокий',
       },
+      { kind: 'wizard', draft: 1, at: 'priority', act: 'next', label: 'След.' },
       OPEN,
     ];
     const issued = targets.map((target) => refs.add(target));
@@ -245,6 +246,7 @@ describe('RefTable', () => {
       { ref: issued[8], ...targets[8] },
       { ref: issued[9], ...targets[9] },
       { ref: issued[10], ...targets[10] },
+      { ref: issued[11], ...targets[11] },
     ]);
     expect(refs.entry(issued[0] ?? '')).toMatchObject({ revision: 4 });
   });

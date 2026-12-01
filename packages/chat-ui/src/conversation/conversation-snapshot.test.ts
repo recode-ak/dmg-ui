@@ -2,10 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
 import type { Message } from '../message/message.types';
 import {
-  MAX_FIELD_CHOICES,
-  MAX_FIELDS,
   MAX_HANDLES,
   MAX_LABEL_LENGTH,
+  MAX_NAME_LENGTH,
   MAX_REFS,
 } from './conversation.const';
 import type { ConversationSnapshot, RefEntry } from './conversation.types';
@@ -55,7 +54,14 @@ const REFS: readonly RefEntry[] = [
     value: 1,
     label: 'Низкий',
   },
-  { ref: 'abcde5', kind: 'skip', draft: 3, field: 'note', label: 'Пропустить' },
+  {
+    ref: 'abcde5',
+    kind: 'wizard',
+    draft: 3,
+    at: 'priority',
+    act: 'next',
+    label: 'След.',
+  },
   {
     ref: 'abcde6',
     kind: 'page',
@@ -82,6 +88,28 @@ const PLACE: Message = {
   ],
 };
 
+/** Форма черновика, как её отдаёт `InputForm.toJSON`: схема беседы смотрит только, что это объект. */
+const FORM = {
+  form: 1,
+  requestId: 'r-1',
+  fields: [
+    { name: 'title', label: 'Название', kind: 'string', optional: false },
+    {
+      name: 'priority',
+      label: 'Приоритет',
+      kind: 'choice',
+      optional: true,
+      choices: [
+        { value: 1, label: 'Низкий' },
+        { value: 3, label: 'Высокий' },
+      ],
+    },
+  ],
+  values: { title: 'Хлеб' },
+  entered: ['title'],
+  issues: [],
+};
+
 const SNAPSHOT: ConversationSnapshot = {
   version: 1,
   person: '00000000-0000-4000-8000-000000000001',
@@ -102,23 +130,10 @@ const SNAPSHOT: ConversationSnapshot = {
   draft: {
     serial: 3,
     screen: 2,
+    address: LIST,
     target: { kind: 'action', action: 'add', revision: 4 },
-    fields: [
-      { name: 'title', label: 'Название', kind: 'string', optional: false },
-      {
-        name: 'priority',
-        label: 'Приоритет',
-        kind: 'choice',
-        optional: true,
-        choices: [
-          { value: 1, label: 'Низкий' },
-          { value: 3, label: 'Высокий' },
-        ],
-        initial: 1,
-      },
-    ],
-    values: { title: 'Хлеб' },
-    answered: ['title'],
+    form: FORM,
+    cursor: { kind: 'field', name: 'priority' },
     page: 0,
   },
 };
@@ -216,19 +231,6 @@ const options = (count: number) => ({
   })),
 });
 
-/** Снимок с черновиком: `count` полей, все отвечены. */
-const withFields = (count: number) => {
-  const names = Array.from({ length: count }, (_, i) => `f${i}`);
-  return {
-    ...SNAPSHOT,
-    draft: {
-      ...SNAPSHOT.draft,
-      fields: names.map((name) => ({ name, label: name, optional: true })),
-      answered: names,
-    },
-  };
-};
-
 /** Последнее сообщение места с акцентом варианта и моментом во фрагменте. */
 const PLACE_RICH: Message = {
   kind: 'text',
@@ -289,6 +291,18 @@ describe('ConversationSnapshotSchema', () => {
     };
 
     expect(valid(local)).toBe(true);
+  });
+
+  test('черновик на итоге — по схеме, круг JSON без изменений', () => {
+    const summary = {
+      ...SNAPSHOT,
+      draft: { ...SNAPSHOT.draft, cursor: { kind: 'summary' }, page: 2 },
+    };
+    const round = JSON.parse(JSON.stringify(summary));
+
+    expect<unknown>(v.parse(ConversationSnapshotSchema, round)).toStrictEqual(
+      summary,
+    );
   });
 
   test.each([
@@ -396,14 +410,6 @@ describe('ConversationSnapshotSchema', () => {
       { ...BARE, refs: [{ ...REFS[0], screen: -1 }] },
     ],
     ['handles 33', withHandles(33)],
-    ['полей черновика 65', withFields(65)],
-    [
-      'answered 65',
-      {
-        ...SNAPSHOT,
-        draft: { ...SNAPSHOT.draft, answered: manySeen(65) },
-      },
-    ],
     ['person длиннее 64', { ...BARE, person: 'p'.repeat(65) }],
     [
       'отпечаток длиннее 64',
@@ -422,12 +428,12 @@ describe('ConversationSnapshotSchema', () => {
       { ...BARE, refs: [{ ...REFS[3], field: 'f'.repeat(257) }] },
     ],
     [
-      'имя поля черновика длиннее 256',
+      'имя поля курсора черновика длиннее 256',
       {
         ...SNAPSHOT,
         draft: {
           ...SNAPSHOT.draft,
-          fields: [{ name: 'f'.repeat(257), label: 'Поле', optional: true }],
+          cursor: { kind: 'field', name: 'f'.repeat(MAX_NAME_LENGTH + 1) },
         },
       },
     ],
@@ -480,11 +486,6 @@ describe('ConversationSnapshotSchema', () => {
 
   test('снимок крупного экрана на пределах проходит схему', () => {
     const label = 'л'.repeat(MAX_LABEL_LENGTH);
-    const names = Array.from({ length: MAX_FIELDS }, (_, i) => `f${i}`);
-    const choices = Array.from({ length: MAX_FIELD_CHOICES }, (_, i) => ({
-      value: i,
-      label,
-    }));
     const big = {
       ...SNAPSHOT,
       screen: {
@@ -493,14 +494,9 @@ describe('ConversationSnapshotSchema', () => {
       },
       draft: {
         ...SNAPSHOT.draft,
-        fields: names.map((name) => ({
-          name,
-          label,
-          optional: true,
-          choices,
-        })),
-        answered: names,
+        cursor: { kind: 'field', name: 'f'.repeat(MAX_NAME_LENGTH) },
       },
+      refs: [{ ...REFS[0], label }],
     };
 
     expect(valid(big)).toBe(true);
@@ -581,115 +577,135 @@ describe('ConversationSnapshotSchema', () => {
   });
 });
 
-/** Снимок, у которого единственное поле черновика — `field`. */
-const withField = (field: unknown) => ({
-  ...SNAPSHOT,
-  draft: { ...SNAPSHOT.draft, fields: [field] },
-});
-
-const PAGE_FIELD = {
-  name: 'page',
-  label: 'Страница',
-  kind: 'number',
-  optional: false,
-  hint: 'Номер страницы списка, с первой',
-  example: 2,
-  limits: { min: 1, max: 99, integer: true },
-};
-
-describe('ConversationSnapshotSchema: поле черновика — вид, подсказка, пример, пределы', () => {
-  test('поле с kind, hint, example и limits проходит круг JSON и схему без потерь', () => {
-    const value = withField(PAGE_FIELD);
-    const round = JSON.parse(JSON.stringify(value));
-
-    expect<unknown>(v.parse(ConversationSnapshotSchema, round)).toStrictEqual(
-      value,
-    );
-  });
-
-  test.each(['string', 'number', 'boolean', 'date', 'choice'])(
-    'вид %s проходит схему',
-    (kind) => {
-      const value = withField({ ...PAGE_FIELD, kind });
-
-      expect(valid(value)).toBe(true);
-    },
-  );
-
-  test.each([
-    ['строка', 'Купить хлеб'],
-    ['число', 2],
-    ['булево', false],
-  ])('пример — %s проходит круг без потерь', (_, example) => {
-    const value = withField({ ...PAGE_FIELD, example });
-
-    expect<unknown>(
-      v.parse(ConversationSnapshotSchema, JSON.parse(JSON.stringify(value))),
-    ).toStrictEqual(value);
-  });
-
-  test('пределы длины строки проходят круг без потерь', () => {
-    const field = {
-      name: 'title',
-      label: 'Название',
-      kind: 'string',
-      optional: false,
-      limits: { minLength: 1, maxLength: 80 },
+describe('ConversationSnapshotSchema: черновик мастера — данные, форму проверяет ядро', () => {
+  test('форма — любой объект: её содержимое схема беседы не проверяет (InputForm.fromJson)', () => {
+    const odd = {
+      ...SNAPSHOT,
+      draft: { ...SNAPSHOT.draft, form: { form: 99 } },
     };
-    const value = withField(field);
 
-    expect<unknown>(v.parse(ConversationSnapshotSchema, value)).toStrictEqual(
-      value,
-    );
+    expect(valid(odd)).toBe(true);
   });
 
-  test('старый снимок без kind читается: kind получает умолчание string', () => {
-    const old = { name: 'title', label: 'Название', optional: false };
-
-    const parsed = v.parse(ConversationSnapshotSchema, withField(old));
-
-    expect(parsed.draft?.fields[0]).toStrictEqual({ ...old, kind: 'string' });
-  });
-
-  test('старый снимок без hint, example и limits — ключей в прочитанном поле нет', () => {
+  test('адрес и страница вариантов проходят круг JSON без потерь', () => {
+    const value = {
+      ...SNAPSHOT,
+      draft: { ...SNAPSHOT.draft, address: LIST, page: 3 },
+    };
     const parsed = v.parse(
       ConversationSnapshotSchema,
-      withField({ name: 'a', label: 'А', optional: true }),
+      JSON.parse(JSON.stringify(value)),
     );
-    const field = parsed.draft?.fields[0];
 
-    expect(field).not.toHaveProperty('hint');
-    expect(field).not.toHaveProperty('example');
-    expect(field).not.toHaveProperty('limits');
-  });
-
-  test('hint и example длиной MAX_LABEL_LENGTH проходят схему', () => {
-    const long = 'а'.repeat(MAX_LABEL_LENGTH);
-
-    expect(valid(withField({ ...PAGE_FIELD, hint: long }))).toBe(true);
-    expect(valid(withField({ ...PAGE_FIELD, example: long }))).toBe(true);
+    expect<unknown>(parsed.draft).toStrictEqual(value.draft);
   });
 
   test.each([
-    ['вид вне перечня', { ...PAGE_FIELD, kind: 'weird' }],
+    ['форма — строка', { form: 'мусор' }],
+    ['формы нет', { form: undefined }],
+    ['форма — null', { form: null }],
+    ['форма — число', { form: 1 }],
+    ['курсора нет', { cursor: undefined }],
+    ['вид курсора неизвестный', { cursor: { kind: 'done' } }],
+    ['курсор-поле без имени', { cursor: { kind: 'field' } }],
+    ['курсор — строка вместо объекта', { cursor: 'итог' }],
+    ['адреса нет', { address: undefined }],
+    ['адрес не по схеме', { address: { params: {} } }],
     [
-      'hint длиннее MAX_LABEL_LENGTH',
-      { ...PAGE_FIELD, hint: 'а'.repeat(MAX_LABEL_LENGTH + 1) },
+      'цель неизвестного вида',
+      { target: { kind: 'story', story: 'x', revision: 4 } },
     ],
-    [
-      'example-строка длиннее MAX_LABEL_LENGTH',
-      { ...PAGE_FIELD, example: 'а'.repeat(MAX_LABEL_LENGTH + 1) },
-    ],
-    ['hint не строка', { ...PAGE_FIELD, hint: 1 }],
-    ['example — массив', { ...PAGE_FIELD, example: [1] }],
-    ['example — null', { ...PAGE_FIELD, example: null }],
-    ['limits.min не число', { ...PAGE_FIELD, limits: { min: '1' } }],
-    ['limits.integer не булево', { ...PAGE_FIELD, limits: { integer: 1 } }],
-    [
-      'limits.maxLength не число',
-      { ...PAGE_FIELD, limits: { maxLength: 'a' } },
-    ],
-  ])('мусор — %s — не по схеме', (_, field) => {
-    expect(valid(withField(field))).toBe(false);
+    ['цель без ревизии', { target: { kind: 'action', action: 'add' } }],
+    ['страница отрицательная', { page: -1 }],
+    ['страница дробная', { page: 1.5 }],
+    ['номер экрана отрицательный', { screen: -1 }],
+    ['номер мастера дробный', { serial: 1.5 }],
+  ])('черновик не по схеме, без броска: %s', (_, patch) => {
+    const value = {
+      ...SNAPSHOT,
+      draft: { ...SNAPSHOT.draft, ...patch },
+    };
+
+    expect(() => v.safeParse(ConversationSnapshotSchema, value)).not.toThrow();
+    expect(valid(value)).toBe(false);
+  });
+
+  test('запись шага мастера: пустое имя поля — итог — проходит схему', () => {
+    const summary = {
+      ...BARE,
+      refs: [
+        {
+          ref: 'abcde1',
+          kind: 'wizard',
+          draft: 3,
+          at: '',
+          act: 'send',
+          label: '✅ Отправить',
+        },
+      ],
+    };
+
+    expect(valid(summary)).toBe(true);
+  });
+
+  test.each([
+    'prev',
+    'next',
+    'clear',
+    'send',
+    'cancel',
+    'cancelYes',
+    'resume',
+    'restart',
+    'cancelNo',
+  ])('запись шага мастера: действие %s проходит схему', (act) => {
+    const value = {
+      ...BARE,
+      refs: [
+        {
+          ref: 'abcde1',
+          kind: 'wizard',
+          draft: 3,
+          at: 'title',
+          act,
+          label: 'л',
+        },
+      ],
+    };
+
+    expect(valid(value)).toBe(true);
+  });
+
+  test.each([
+    ['действие неизвестное', { act: 'skip' }],
+    ['без действия', { act: undefined }],
+    ['без поля', { at: undefined }],
+    ['номер мастера отрицательный', { draft: -1 }],
+    ['подпись длиннее 1024', { label: 'л'.repeat(MAX_LABEL_LENGTH + 1) }],
+    ['имя поля длиннее 256', { at: 'f'.repeat(MAX_NAME_LENGTH + 1) }],
+  ])('запись шага мастера не по схеме: %s', (_, patch) => {
+    const entry = {
+      ref: 'abcde1',
+      kind: 'wizard',
+      draft: 3,
+      at: 'title',
+      act: 'next',
+      label: 'След.',
+      ...patch,
+    };
+
+    expect(valid({ ...BARE, refs: [entry] })).toBe(false);
+  });
+
+  test('запись skip удалена: прежний вид шага — не по схеме', () => {
+    const skip = {
+      ref: 'abcde1',
+      kind: 'skip',
+      draft: 3,
+      field: 'note',
+      label: 'Пропустить',
+    };
+
+    expect(valid({ ...BARE, refs: [skip] })).toBe(false);
   });
 });

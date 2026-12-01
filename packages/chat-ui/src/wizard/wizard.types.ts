@@ -57,6 +57,21 @@ export type WizardJson = {
   readonly page: number;
 };
 
+/**
+ * Кнопка мастера: шаг назад и вперёд, очистка, отправка, отмена со
+ * подтверждением и продолжение отложенного ввода.
+ */
+export type WizardAct =
+  | 'prev'
+  | 'next'
+  | 'clear'
+  | 'send'
+  | 'cancel'
+  | 'cancelYes'
+  | 'cancelNo'
+  | 'resume'
+  | 'restart';
+
 /** Итог разбора текста полем: значение принято ядром или текст не понят. */
 export type WizardEntry =
   | { readonly kind: 'entered' }

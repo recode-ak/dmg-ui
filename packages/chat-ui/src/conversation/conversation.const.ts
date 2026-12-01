@@ -82,12 +82,6 @@ export const MAX_LABEL_LENGTH = 1024;
 /** Длина имени действия, локального действия, поля и адреса экрана в снимке. */
 export const MAX_NAME_LENGTH = 256;
 
-/** Полей черновика и отвеченных полей в снимке. */
-export const MAX_FIELDS = 64;
-
-/** Вариантов одного поля черновика в снимке. */
-export const MAX_FIELD_CHOICES = 1024;
-
 /** Вход «в начало» узла бесед по умолчанию. */
 export const CONVERSATION_HOME = 'start';
 

@@ -618,7 +618,7 @@ describe('Ссылки — вход по коду (enter с param)', () => {
     expect(optionLabels(b, WHO_B)).not.toContain('Назад');
   });
 
-  test('черновик прежнего экрана сброшен: следующий текст не отвечает на старое поле', async () => {
+  test('черновик прежнего экрана не живой: следующий текст не отвечает на старое поле', async () => {
     const w = world();
     const a = w.node();
     const b = w.node();
@@ -631,7 +631,9 @@ describe('Ссылки — вход по коду (enter с param)', () => {
 
     await b.conversations.receive(w.signals.enter('start', WHO_B, code));
 
-    expect((await snapshotOf(w, WHO_B)).draft).toBeUndefined();
+    // Мастер прежнего экрана отложен или сброшен — но не живой: ему текст не идёт.
+    const after = await snapshotOf(w, WHO_B);
+    expect(after.draft?.screen).not.toBe(after.screen?.serial);
   });
 
   test('лог открытия: info link-opened с мессенджером, без кода, адреса и параметров', async () => {
