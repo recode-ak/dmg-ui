@@ -3,11 +3,14 @@ import { useTempDir } from 'dmg-core/testing';
 import { Browser } from './browser';
 import type { BrowserPage } from './browser-page';
 import { ExampleWebFixture } from './example-web.fixture';
+import { focused, setValue } from './example-web.probes';
 
 // Фокус и клавиша поля основной формы в настоящем Chrome (D-UI-115): экран
 // открылся — курсор в поле «Название задачи»; задача создана — курсор снова
-// там; «/» вне поля ввода переводит к полю и не вводится в него. Ожидание —
-// `waitFor` и `waitUntil`, таймеров нет. Запускается только `bun run browser`.
+// там; «/» вне поля ввода переводит к полю и не вводится в него; нажатие
+// «Отправить» при неготовой форме ставит курсор в первое поле с замечанием.
+// Ожидание — `waitFor` и `waitUntil`, таймеров нет. Запускается только
+// `bun run browser`.
 
 const SECONDS = 30_000;
 const tmp = useTempDir('example-web-focus-browser-');
@@ -18,11 +21,12 @@ afterEach(async () => {
 });
 
 const TITLE = '.region-main input[name="title"]';
+const PART = '.region-main input[name="part"]';
 const HELP = '.region-main button[data-focus-key="help"]';
-
-/** Фокус — на элементе по селектору. */
-const focused = (selector: string) =>
-  `document.activeElement?.matches(${JSON.stringify(selector)}) === true`;
+const JUMP_SUBMIT = '.region-main button[data-focus-key="submit:jumpTo"]';
+const URGENT = '.region-side input[name="urgent"]';
+const REMIND_ON = '.region-side input[name="remindOn"]';
+const REMIND_SUBMIT = '.region-side button[data-focus-key="submit:remind"]';
 
 /** Анна вошла, список «Мои задачи» загружен. */
 const started = async (): Promise<BrowserPage> => {
@@ -113,6 +117,58 @@ describe('поле основной формы на странице', () => {
           `document.querySelector(${JSON.stringify(TITLE)}).value`,
         ),
       ).toBe('/');
+    },
+    SECONDS,
+  );
+});
+
+describe('нажатие «Отправить» при неготовой форме', () => {
+  test(
+    '«К части» без числа: замечания раскрыты, фокус — в поле «Часть»',
+    async () => {
+      const page = await started();
+      await page.waitUntil(focused(TITLE));
+
+      await page.click(JUMP_SUBMIT);
+
+      await page.waitUntil(focused(PART));
+    },
+    SECONDS,
+  );
+
+  test(
+    '«Напомнить» на пустой форме: фокус — в первое поле с замечанием («Срочно»); после выбора «Да» — в «Когда»',
+    async () => {
+      const page = await started();
+      await page.clickText('Создать задачу', '.region-main');
+      await page.waitFor('.region-main .rows li');
+      await page.clickText('Открыть', '.region-main');
+      await page.waitFor('.region-side .card-head');
+
+      await page.click(REMIND_SUBMIT);
+      await page.waitUntil(focused(URGENT));
+      await page.click(URGENT);
+      await page.click(REMIND_SUBMIT);
+
+      await page.waitUntil(focused(REMIND_ON));
+    },
+    SECONDS,
+  );
+
+  test(
+    'введённое в «Название» не теряется от нажатия при неготовой форме соседнего поля',
+    async () => {
+      const page = await started();
+      await setValue(page, TITLE, 'Хлеб');
+
+      await page.click(JUMP_SUBMIT);
+      await page.waitUntil(focused(PART));
+
+      expect(
+        await page.evaluate<string>(
+          `document.querySelector(${JSON.stringify(TITLE)}).value`,
+        ),
+      ).toBe('Хлеб');
     },
     SECONDS,
   );

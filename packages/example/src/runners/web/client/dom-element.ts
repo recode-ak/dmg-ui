@@ -26,6 +26,13 @@ export const h = <K extends ElementTag>(
   if (props.step !== undefined) {
     element.setAttribute('step', String(props.step));
   }
+  if (props.role !== undefined) element.setAttribute('role', props.role);
+  if (props.autocomplete !== undefined) {
+    element.setAttribute('autocomplete', props.autocomplete);
+  }
+  if (props.rows !== undefined) {
+    element.setAttribute('rows', String(props.rows));
+  }
   if (props.novalidate === true) element.setAttribute('novalidate', '');
   if (props.disabled === true) element.setAttribute('disabled', '');
   if (props.draggable !== undefined) {
@@ -68,6 +75,7 @@ const setValue = (element: HTMLElement, value: string): void => {
   if (
     element instanceof HTMLInputElement ||
     element instanceof HTMLSelectElement ||
+    element instanceof HTMLTextAreaElement ||
     element instanceof HTMLOptionElement
   ) {
     element.value = value;

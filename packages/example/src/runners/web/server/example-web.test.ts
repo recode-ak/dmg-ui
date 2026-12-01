@@ -8,6 +8,7 @@ import { EXAMPLE_PEOPLE } from '../common/example-people.const';
 import { examplePagesRoutes } from '../example-pages.routes';
 import { ExamplePagesUiAppDef } from '../example-pages.ui-app';
 import { exampleSubjectWire } from '../example-subject.wire';
+import { taskIdOf } from '../testing/example-world';
 import { ExampleWeb } from './example-web';
 
 // Сборка примера без сети: приложение, сервер UI, хост канала и уведомитель.
@@ -93,7 +94,9 @@ describe('ExampleWeb.assemble', () => {
     const b = await tab(web, 'tB');
     await a.client.route('/');
     await a.client.submit('main', 'create', { title: 'Хлеб' });
-    await a.client.submit('main', 'open', { taskId: 'Хлеб' });
+    await a.client.submit('main', 'open', {
+      taskId: taskIdOf(a, 'Хлеб'),
+    });
 
     await a.client.submit('side', 'assign', {
       assigneeId: person('boris').uuid,

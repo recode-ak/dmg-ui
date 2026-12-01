@@ -105,7 +105,7 @@ describe('PageText', () => {
   test('page() — области через «---», затем «Входящие» по входящим вкладки', async () => {
     const { end, client, text } = page();
     await client.route('/');
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     end.emit({
       kind: 'notification',
       notification: 'exampleUi/todo/taskAssigned',
@@ -160,7 +160,7 @@ describe('PageText — три области', () => {
     const t = page(CARD_IN_MODAL);
     await t.client.route('/');
     await t.client.openLink({ screen: ASSIGNED_ID, params: {} });
-    await t.client.submit('main', 'open', { taskId: 'Молоко' });
+    await t.client.submit('main', 'open', { taskId: TASK_B });
     return t;
   };
 
@@ -183,7 +183,7 @@ describe('PageText — три области', () => {
   test('пустая средняя область опускается: main и modal через «---»', async () => {
     const { client, text } = page(CARD_IN_MODAL);
     await client.route('/');
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
 
     expect(text.region('side')).toBe('');
     expect(text.page()).toBe(
@@ -197,7 +197,7 @@ describe('PageText — три области', () => {
 
     expect(text.region('modal')).toBe('');
 
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
 
     expect(text.region('modal')).toContain('Молоко');
 

@@ -2,20 +2,36 @@ import { describe, expect, test } from 'bun:test';
 import { CoreErrors, ErrorDef, err, ok } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
 import { ListTasksUcDef, TaskEvents } from 'dmg-core/testing/example';
-import type { ActionView, FieldIssue, ScreenInstance } from 'dmg-ui';
+import type {
+  ActionField,
+  ActionOutcome,
+  ActionView,
+  InputForm,
+  LocalOutcome,
+  ScreenInstance,
+} from 'dmg-ui';
 import { ExampleUiSetDef, TASK_A, TASK_B } from 'dmg-ui/example';
-import { RuntimeKit, requestTrace } from 'dmg-ui/testing/fixtures';
-import type { PageForm, PageFormField } from './page-form.types';
+import { RuntimeKit } from 'dmg-ui/testing/fixtures';
+import { PAGE_FORM_LIMITS } from './page-form.const';
+import type { PageForm, PageFormSpec } from './page-form.types';
 import { PageFormModel } from './page-form-model';
-import type { PageEntered, PageViewState } from './page-view-state.types';
+import type { PageViewState } from './page-view-state.types';
 
-// Модель формы области: чистая функция состояния области — формы действий и
-// локальных действий с подписями из Def, вариантами и начальными значениями
-// из вида, введённым в отвергнутую форму и замечаниями по полям. Состояния —
-// вид экземпляра списка и карточки на заглушках портов исполнителя: клиент
-// и провод не нужны.
+// Модель формы области — стейтфул-потребитель ядра: на каждое действие или
+// локальное действие с полями держит живую `InputForm`, переиспользует её,
+// пока адрес области прежний, пересчитывает по новым полям (`rebase`),
+// забывает по смене адреса и по исходу (`settle`). Подписи — из Def, доступность
+// и причина — из вида (код `availability()` не менялся). Состояния — вид
+// экземпляра списка на заглушках портов исполнителя: клиент и провод не нужны.
 
-const model = () => new PageFormModel(ExampleUiSetDef);
+/** Ключи формы `r-1`, `r-2`, … — по порядку создания форм. */
+const counter = () => {
+  let n = 0;
+  return () => `r-${++n}`;
+};
+
+const model = (spec: PageFormSpec = { requestIds: counter() }) =>
+  new PageFormModel(ExampleUiSetDef, spec);
 
 const AT = Date.UTC(2026, 0, 1);
 const LIMIT_TEXT = 'Слишком много открытых задач';
@@ -30,11 +46,6 @@ const stateRow = (uuid: string, title: string) => ({
   title,
   status: 'open' as const,
 });
-
-const TITLE_ISSUE: FieldIssue = {
-  field: 'title',
-  text: 'Название не может быть пустым',
-};
 
 /** Состояние `ready` по виду экземпляра; отметки — поверх. */
 const ready = (
@@ -60,70 +71,99 @@ const listed = async (
   return { kit, instance, state: ready(instance) };
 };
 
-const formOf = (state: PageViewState, name: string): PageForm => {
-  const form = model()
-    .of(state)
-    .forms.find((f) => f.name === name);
-  if (form === undefined) throw new Error(`нет формы ${name}`);
-  return form;
+const pageOf = (
+  forms: { readonly forms: readonly PageForm[] },
+  name: string,
+): PageForm => {
+  const page = forms.forms.find((f) => f.name === name);
+  if (page === undefined) throw new Error(`нет формы ${name}`);
+  return page;
 };
 
-const fieldOf = (form: PageForm, name: string): PageFormField => {
-  const field = form.fields.find((f) => f.name === name);
-  if (field === undefined) throw new Error(`нет поля ${name}`);
-  return field;
+/** Форма `name` из набора модели для состояния. */
+const formOf = (
+  m: PageFormModel,
+  state: PageViewState,
+  name: string,
+): PageForm => pageOf(m.of(state), name);
+
+/** Живая форма ядра у формы страницы. */
+const liveOf = (page: PageForm): InputForm => {
+  if (page.form === undefined) throw new Error(`у ${page.name} нет формы`);
+  return page.form;
 };
 
-/** Состояние, в виде которого у действия `name` — ответ доступности `availability`. */
-const withAction = (
+const requestIdOf = (page: PageForm): string => liveOf(page).toJSON().requestId;
+
+const viewOf = (state: PageViewState) => {
+  if (state.view === undefined) throw new Error('нет вида');
+  return state.view;
+};
+
+/** Состояние, в котором у действия `name` подменены части вида. */
+const patchAction = (
+  state: PageViewState,
+  name: string,
+  patch: Partial<ActionView>,
+): PageViewState => ({
+  ...state,
+  view: {
+    ...viewOf(state),
+    actions: viewOf(state).actions.map((action) =>
+      action.name === name ? { ...action, ...patch } : action,
+    ),
+  },
+});
+
+/** Состояние, в котором у действия `name` подменены поля вида. */
+const withFields = (
+  state: PageViewState,
+  name: string,
+  fields: readonly ActionField[],
+): PageViewState => patchAction(state, name, { fields });
+
+const titleOf = (state: PageViewState): ActionField => {
+  const found = viewOf(state)
+    .actions.find((action) => action.name === 'create')
+    ?.fields.find((field) => field.name === 'title');
+  if (found === undefined) throw new Error('нет поля title');
+  return found;
+};
+
+const extra = (name: string, rest: Partial<ActionField> = {}): ActionField => ({
+  name,
+  label: `Поле ${name}`,
+  kind: 'string',
+  optional: true,
+  ...rest,
+});
+
+/** Название и `count - 1` необязательных полей: всего `count`. */
+const manyFields = (state: PageViewState, count: number) => [
+  titleOf(state),
+  ...Array.from({ length: count - 1 }, (_, i) => extra(`f${i + 1}`)),
+];
+
+/** Тот же экран, другие параметры: адрес области сменился. */
+const elsewhere = (state: PageViewState): PageViewState => {
+  const current = viewOf(state);
+  const address = { ...current.address, params: { page: 7 } };
+  return { ...state, address, view: { ...current, address } };
+};
+
+/** Состояние, в котором у действия `name` вид сообщает доступность `availability`. */
+const withAvailability = (
   state: PageViewState,
   name: string,
   availability: ActionView['availability'],
-): PageViewState => {
-  const view = state.view;
-  if (view === undefined) throw new Error('нет вида');
-  return {
-    ...state,
-    view: {
-      ...view,
-      actions: view.actions.map((action) =>
-        action.name === name ? { ...action, availability } : action,
-      ),
-    },
-  };
-};
-
-/** Состояние с подменённым начальным значением поля `taskId` действия `open`. */
-const withInitial = (state: PageViewState, initial: unknown): PageViewState => {
-  const view = state.view;
-  if (view === undefined) throw new Error('нет вида');
-  return {
-    ...state,
-    view: {
-      ...view,
-      actions: view.actions.map((action) =>
-        action.name === 'open'
-          ? {
-              ...action,
-              fields: action.fields.map((field) => ({ ...field, initial })),
-            }
-          : action,
-      ),
-    },
-  };
-};
-
-const entered = (
-  kind: PageEntered['kind'],
-  name: string,
-  values: Record<string, string>,
-): PageEntered => ({ kind, name, values });
+): PageViewState => patchAction(state, name, { availability });
 
 describe('PageFormModel.of — формы вида экземпляра', () => {
   test('подписи действия и поля — из Def; primary — у основного действия', async () => {
     const { state } = await listed();
+    const m = model();
 
-    const create = formOf(state, 'create');
+    const create = formOf(m, state, 'create');
 
     expect(create).toMatchObject({
       kind: 'action',
@@ -132,13 +172,9 @@ describe('PageFormModel.of — формы вида экземпляра', () => 
       description: 'Новая задача в списке.',
       primary: true,
     });
-    expect(fieldOf(create, 'title')).toMatchObject({
-      name: 'title',
-      label: 'Название задачи',
-      optional: false,
-    });
-    expect(formOf(state, 'close').primary).toBe(false);
-    expect(formOf(state, 'open').primary).toBe(false);
+    expect(liveOf(create).field('title').label).toBe('Название задачи');
+    expect(formOf(m, state, 'close').primary).toBe(false);
+    expect(formOf(m, state, 'open').primary).toBe(false);
   });
 
   test('порядок — действия в порядке вида, затем локальные действия', async () => {
@@ -158,307 +194,55 @@ describe('PageFormModel.of — формы вида экземпляра', () => 
     ]);
   });
 
-  test('локальное действие — подпись и описание из Def, не primary', async () => {
+  test('локальное действие — подпись и описание из Def, не primary, живая форма', async () => {
     const { state } = await listed();
 
-    expect(formOf(state, 'toggle')).toMatchObject({
+    const toggle = formOf(model(), state, 'toggle');
+
+    expect(toggle).toMatchObject({
       kind: 'local',
       label: 'Отметить задачу',
       description: 'Добавляет задачу в выбор или убирает из него.',
       primary: false,
       available: true,
     });
-  });
-
-  test('действие без входа — форма без полей', async () => {
-    const { state } = await listed();
-
-    expect(formOf(state, 'close').fields).toEqual([]);
-    expect(formOf(state, 'next').fields).toEqual([]);
-  });
-
-  test('модель не меняет состояние и не зависит от порядка вызовов: одно значение на одно состояние', async () => {
-    const { state } = await listed();
-    const before = JSON.stringify(state);
-
-    expect(model().of(state)).toEqual(model().of(state));
-    expect(JSON.stringify(state)).toBe(before);
-  });
-});
-
-describe('PageFormModel.of — варианты и начальные значения', () => {
-  test('варианты — подписи из данных страницы по порядку кода экрана', async () => {
-    const { state } = await listed();
-
-    expect(fieldOf(formOf(state, 'open'), 'taskId').choices).toEqual([
-      'Хлеб',
-      'Молоко',
-    ]);
-    expect(fieldOf(formOf(state, 'toggle'), 'taskId').choices).toEqual([
-      'Хлеб',
-      'Молоко',
-    ]);
-    expect(fieldOf(formOf(state, 'create'), 'title').choices).toBeUndefined();
-  });
-
-  test('после перечитывания с новыми данными — новые варианты', async () => {
-    const kit = new RuntimeKit();
-    const { instance } = await listed(kit);
-    kit.ucs.answer(
-      ListTasksUcDef,
-      ok([stateRow(TASK_B, 'Сыр'), stateRow(TASK_A, 'Яйца')]),
-    );
-
-    kit.refresh.emit({
-      event: TaskEvents.created.name,
-      eventId: 'e-1',
-      trace: { cause: { kind: 'event', eventId: 'e-1' }, correlationId: 'e-1' },
-    });
-    await instance.settled();
-
-    expect(fieldOf(formOf(ready(instance), 'open'), 'taskId').choices).toEqual([
-      'Сыр',
-      'Яйца',
-    ]);
-  });
-
-  test('начальное значение поля без вариантов — из кода экрана', async () => {
-    const { state } = await listed();
-
-    expect(fieldOf(formOf(state, 'create'), 'title').value).toBe(
-      'Новая задача',
-    );
-  });
-
-  test('поле без начального значения и без ввода — пустая строка', async () => {
-    const { state } = await listed();
-
-    expect(fieldOf(formOf(state, 'open'), 'taskId').value).toBe('');
-    expect(fieldOf(formOf(state, 'toggle'), 'taskId').value).toBe('');
-  });
-
-  test('поле с вариантами: начальное — подпись варианта с этим value, а не само value', async () => {
-    const { state } = await listed();
-
-    const field = fieldOf(formOf(withInitial(state, TASK_B), 'open'), 'taskId');
-
-    expect(field.value).toBe('Молоко');
-    expect(field.choices).toContain(field.value);
-  });
-
-  test('начальное значение вне вариантов поля с вариантами — String для строки', async () => {
-    const { state } = await listed();
-
     expect(
-      fieldOf(formOf(withInitial(state, 'нет-такого'), 'open'), 'taskId').value,
-    ).toBe('нет-такого');
+      liveOf(toggle)
+        .fields()
+        .map((f) => f.name),
+    ).toEqual(['taskId']);
+  });
+
+  test('действие без входа — формы ядра и степпера нет: остаётся кнопка', async () => {
+    const { state } = await listed();
+
+    for (const name of ['close', 'next']) {
+      const page = formOf(model(), state, name);
+      expect(page.form).toBeUndefined();
+      expect(page.stepper).toBeUndefined();
+    }
   });
 
   test.each([
-    ['число', 5, '5'],
-    ['булево', true, 'true'],
-    ['ложь', false, 'false'],
-    ['объект', { a: 1 }, ''],
-    ['null', null, ''],
-  ])('начальное значение — %s: %j → %j', async (_name, initial, expected) => {
-    const { state } = await listed();
-    const view = state.view;
-    if (view === undefined) throw new Error('нет вида');
-    const patched: PageViewState = {
-      ...state,
-      view: {
-        ...view,
-        actions: view.actions.map((action) =>
-          action.name === 'create'
-            ? {
-                ...action,
-                fields: action.fields.map((field) => ({ ...field, initial })),
-              }
-            : action,
-        ),
-      },
-    };
-
-    expect(fieldOf(formOf(patched, 'create'), 'title').value).toBe(expected);
-  });
-});
-
-describe('PageFormModel.of — доступность и подтверждение', () => {
-  test('при stale offline недоступны все формы, в том числе локальные', async () => {
-    const { state } = await listed();
-
-    const forms = model().of({ ...state, stale: 'offline' }).forms;
-
-    expect(forms.length).toBeGreaterThan(0);
-    expect(forms.every((form) => !form.available)).toBe(true);
-  });
-
-  test('stale revision доступность не гасит', async () => {
-    const { state } = await listed();
-
-    expect(formOf({ ...state, stale: 'revision' }, 'create').available).toBe(
-      true,
-    );
-  });
-
-  test('available — из availability вида: доступно — true, отключено — false', async () => {
-    const { state } = await listed();
-    const off = { kind: 'disabled', text: 'Пока нельзя' } as const;
-    const on = { kind: 'available' } as const;
-
-    expect(formOf(withAction(state, 'create', off), 'create').available).toBe(
-      false,
-    );
-    expect(formOf(withAction(state, 'close', on), 'close').available).toBe(
-      true,
-    );
-  });
-
-  test('локальное действие: availability вида решает available формы', async () => {
-    const { state } = await listed();
-    const view = state.view;
-    if (view === undefined) throw new Error('нет вида');
-    const off: PageViewState = {
-      ...state,
-      view: {
-        ...view,
-        locals: view.locals.map((local) => ({
-          ...local,
-          availability: { kind: 'disabled', text: 'Пока нельзя' } as const,
-        })),
-      },
-    };
-
-    expect(formOf(off, 'toggle').available).toBe(false);
-  });
-
-  test('скрытое действие — формы нет: без субъекта «Выполнить выбранные» не показано, владельцу — есть', async () => {
-    const nobody = await listed(new RuntimeKit(), { subject: undefined });
-    const own = await listed(new RuntimeKit());
-    for (const { instance } of [nobody, own]) {
-      await instance.local({ name: 'toggle', input: { taskId: TASK_A } });
-    }
-
-    const names = (instance: ScreenInstance) =>
-      model()
-        .of(ready(instance))
-        .forms.map((form) => form.name);
-
-    expect(names(nobody.instance)).not.toContain('completeSelected');
-    expect(names(own.instance)).toContain('completeSelected');
-  });
-
-  test('причина: отключённое действие — available false и reason с текстом из вида', async () => {
-    const { state } = await listed();
-    const off = { kind: 'disabled', text: LIMIT_TEXT } as const;
-
-    const form = formOf(withAction(state, 'create', off), 'create');
-
-    expect(form.available).toBe(false);
-    expect(form.reason).toBe(LIMIT_TEXT);
-  });
-
-  test('причина: отключённое локальное действие — reason с текстом из вида', async () => {
-    const { state } = await listed();
-    const view = state.view;
-    if (view === undefined) throw new Error('нет вида');
-    const off: PageViewState = {
-      ...state,
-      view: {
-        ...view,
-        locals: view.locals.map((local) => ({
-          ...local,
-          availability: { kind: 'disabled', text: 'Пока нельзя' } as const,
-        })),
-      },
-    };
-
-    expect(formOf(off, 'toggle')).toMatchObject({
-      available: false,
-      reason: 'Пока нельзя',
-    });
-  });
-
-  test('причина: «Выполнить выбранные» без выбора — текст отключения кода экрана', async () => {
-    const { state } = await listed();
-
-    expect(formOf(state, 'completeSelected')).toMatchObject({
-      available: false,
-      reason: 'Отметьте открытые задачи',
-    });
-  });
-
-  test('доступные действие и локальное действие — без reason', async () => {
-    const { state } = await listed();
-
-    expect(formOf(state, 'create').available).toBe(true);
-    expect(formOf(state, 'create')).not.toHaveProperty('reason');
-    expect(formOf(state, 'toggle')).not.toHaveProperty('reason');
-  });
-
-  test('причина: offline гасит available, но reason у доступного не появляется', async () => {
-    const { state } = await listed();
-
-    const form = formOf({ ...state, stale: 'offline' }, 'create');
-
-    expect(form.available).toBe(false);
-    expect(form).not.toHaveProperty('reason');
-  });
-
-  test('причина: expecting гасит available, но reason у доступного не появляется', async () => {
-    const { state } = await listed();
-
-    const form = formOf({ ...state, expected: true }, 'create');
-
-    expect(form.available).toBe(false);
-    expect(form).not.toHaveProperty('reason');
-  });
-
-  test('причина: у отключённого при offline и expecting reason — текст вида', async () => {
-    const { state } = await listed();
-    const off = { kind: 'disabled', text: LIMIT_TEXT } as const;
-    const disabled = withAction(state, 'create', off);
-
-    const offline = formOf({ ...disabled, stale: 'offline' }, 'create');
-    const expecting = formOf({ ...disabled, expected: true }, 'create');
-
-    expect(offline.reason).toBe(LIMIT_TEXT);
-    expect(expecting.reason).toBe(LIMIT_TEXT);
-  });
-
-  test('подтверждение — свойство действия: тексты Def у completeSelected, у прочих нет', async () => {
-    const { state } = await listed();
-
-    expect(formOf(state, 'completeSelected').confirm).toEqual({
-      label: 'Выполнить выбранные задачи?',
-      description: 'Выполненную задачу нельзя вернуть в работу.',
-    });
-    for (const form of model().of(state).forms) {
-      if (form.name !== 'completeSelected') {
-        expect(form.confirm).toBeUndefined();
-      }
-    }
-  });
-});
-
-describe('PageFormModel.of — другие статусы области', () => {
-  const none = { forms: [], general: [] };
-
-  test('empty — пустой набор', () => {
-    expect(
-      model().of({ status: 'empty', refreshing: false, issues: [] }),
-    ).toEqual(none);
-  });
-
-  test('loading — пустой набор', () => {
-    expect(
-      model().of({
+    [
+      'empty',
+      (): PageViewState => ({
+        status: 'empty',
+        refreshing: false,
+        issues: [],
+      }),
+    ],
+    [
+      'loading',
+      (): PageViewState => ({
         status: 'loading',
         address: { screen: 'exampleUi/todo/taskList', params: { page: 0 } },
         refreshing: false,
         issues: [],
       }),
-    ).toEqual(none);
+    ],
+  ])('статус %s — пустой набор', (_status, make) => {
+    expect(model().of(make())).toEqual({ forms: [] });
   });
 
   test('refused — пустой набор', async () => {
@@ -477,388 +261,621 @@ describe('PageFormModel.of — другие статусы области', () =
     const state = ready(await kit.openList());
 
     expect(state.status).toBe('refused');
-    expect(model().of(state)).toEqual(none);
-  });
-
-  test('замечания и введённое у пустой области формам не нужны — набор пуст', () => {
-    expect(
-      model().of({
-        status: 'empty',
-        refreshing: false,
-        issues: [TITLE_ISSUE],
-        entered: entered('action', 'create', { title: '' }),
-      }),
-    ).toEqual(none);
+    expect(model().of(state)).toEqual({ forms: [] });
   });
 });
 
-describe('PageFormModel.of — введённое и замечания', () => {
-  const rejected = async () => {
-    const { instance, state } = await listed();
-    const outcome = await instance.act({
-      action: 'create',
-      input: { title: '' },
-      revision: instance.view().revision,
-      confirmed: false,
-      trace: requestTrace('r-1'),
+describe('PageFormModel.of — поля живой формы из вида', () => {
+  test('начальное значение — из кода экрана; без начального поле пусто', async () => {
+    const { state } = await listed();
+    const m = model();
+
+    expect(liveOf(formOf(m, state, 'create')).field('title')).toMatchObject({
+      value: 'Новая задача',
+      source: 'initial',
     });
-    if (outcome.kind !== 'rejected')
-      throw new Error('вход должен быть отвергнут');
-    return {
-      ...state,
-      issues: outcome.issues,
-      entered: entered('action', 'create', { title: '' }),
-    };
-  };
-
-  test('отвергнутый вход: замечание схемы — у поля, введённое пустое значение — в value, у других форм замечаний нет', async () => {
-    const state = await rejected();
-
-    const title = fieldOf(formOf(state, 'create'), 'title');
-
-    expect(title.issues).toEqual(['Название не может быть пустым']);
-    expect(title.value).toBe('');
-    for (const form of model().of(state).forms) {
-      if (form.name === 'create') continue;
-      expect(form.issues).toEqual([]);
-      for (const field of form.fields) expect(field.issues).toEqual([]);
-    }
-    expect(model().of(state).general).toEqual([]);
-  });
-
-  test('введённое — раньше начального: пустая строка не заменяется «Новая задача»', async () => {
-    const { state } = await listed();
-
-    const field = fieldOf(
-      formOf(
-        { ...state, entered: entered('action', 'create', { title: '' }) },
-        'create',
-      ),
-      'title',
-    );
-
-    expect(field.value).toBe('');
-  });
-
-  test('введённое непустое — в value; ключа нет у поля — начальное значение', async () => {
-    const { state } = await listed();
-
-    const typed = formOf(
-      { ...state, entered: entered('action', 'create', { title: 'Хлеб' }) },
-      'create',
-    );
-    const missing = formOf(
-      { ...state, entered: entered('action', 'create', {}) },
-      'create',
-    );
-
-    expect(fieldOf(typed, 'title').value).toBe('Хлеб');
-    expect(fieldOf(missing, 'title').value).toBe('Новая задача');
-  });
-
-  test('эхо называет форму create: чужие ключи значений отфильтрованы — их нет ни в одном поле', async () => {
-    const { state } = await listed();
-    const echo = entered('action', 'create', {
-      title: 'Хлеб',
-      secret: 'не показывать',
+    expect(liveOf(formOf(m, state, 'open')).field('taskId')).toMatchObject({
+      source: 'empty',
     });
-
-    const forms = model().of({ ...state, entered: echo }).forms;
-
-    const create = forms.find((form) => form.name === 'create');
-    expect(create?.fields.map((field) => field.name)).toEqual(['title']);
-    expect(JSON.stringify(forms)).not.toContain('не показывать');
   });
 
-  test('эхо чужой формы не меняет значения остальных форм', async () => {
-    const { state } = await listed();
-    const echo = entered('action', 'create', { title: 'Хлеб' });
-
-    const forms = model().of({ ...state, entered: echo }).forms;
-
-    expect(
-      fieldOf(forms.find((f) => f.name === 'open') as PageForm, 'taskId').value,
-    ).toBe('');
-    expect(
-      fieldOf(forms.find((f) => f.name === 'toggle') as PageForm, 'taskId')
-        .value,
-    ).toBe('');
-  });
-
-  test('эхо локального действия называет локальную форму, а не действие с тем же именем', async () => {
-    const { state } = await listed();
-    const echo = entered('local', 'toggle', { taskId: 'нет' });
-
-    const forms = model().of({
-      ...state,
-      issues: [{ field: 'taskId', text: 'Неверный идентификатор' }],
-      entered: echo,
-    }).forms;
-
-    const local = forms.find((form) => form.kind === 'local');
-    expect(local && fieldOf(local, 'taskId')).toMatchObject({
-      value: 'нет',
-      issues: ['Неверный идентификатор'],
-    });
-    const open = forms.find((form) => form.name === 'open');
-    expect(open && fieldOf(open, 'taskId').issues).toEqual([]);
-  });
-
-  test('замечание без поля при названной форме — в issues формы', async () => {
+  test('варианты — из данных страницы по порядку кода экрана: значения и подписи', async () => {
     const { state } = await listed();
 
-    const set = model().of({
-      ...state,
-      issues: [{ text: 'Список закрыт для записи' }],
-      entered: entered('action', 'create', { title: 'Хлеб' }),
-    });
+    const choices = liveOf(formOf(model(), state, 'open')).bind(
+      'taskId',
+    ).choices;
 
-    expect(set.forms.find((f) => f.name === 'create')?.issues).toEqual([
-      'Список закрыт для записи',
+    expect(choices?.map((c) => [c.value, c.label])).toEqual([
+      [TASK_A, 'Хлеб'],
+      [TASK_B, 'Молоко'],
     ]);
-    expect(set.general).toEqual([]);
-    expect(
-      fieldOf(set.forms.find((f) => f.name === 'create') as PageForm, 'title')
-        .issues,
-    ).toEqual([]);
   });
 
-  test('замечания без названной формы (эха нет) — в general, с полем и без', async () => {
+  test('зона ввода момента времени — из контекста вида', async () => {
     const { state } = await listed();
-
-    const set = model().of({
-      ...state,
-      issues: [TITLE_ISSUE, { text: 'Общая беда' }],
-    });
-
-    expect(set.general).toEqual([
-      'Название не может быть пустым',
-      'Общая беда',
-    ]);
-    for (const form of set.forms) {
-      expect(form.issues).toEqual([]);
-      for (const field of form.fields) expect(field.issues).toEqual([]);
-    }
-  });
-
-  test('несколько замечаний к одному полю — все, по порядку', async () => {
-    const { state } = await listed();
-
-    const title = fieldOf(
-      formOf(
-        {
-          ...state,
-          issues: [
-            { field: 'title', text: 'Первое' },
-            { field: 'title', text: 'Второе' },
-          ],
-          entered: entered('action', 'create', { title: 'x' }),
-        },
-        'create',
-      ),
-      'title',
-    );
-
-    expect(title.issues).toEqual(['Первое', 'Второе']);
-  });
-});
-
-describe('PageFormModel.of — привязка замечаний к форме', () => {
-  /** Локальное действие переименовано в `create`: действие и локальное с одним именем. */
-  const sameName = (state: PageViewState): PageViewState => {
-    const view = state.view;
-    if (view === undefined) throw new Error('нет вида');
-    return {
-      ...state,
-      view: {
-        ...view,
-        locals: view.locals.map((local) => ({ ...local, name: 'create' })),
-      },
-    };
-  };
-
-  test('действие и локальное с одним именем: эхо называет локальное — замечание только у него', async () => {
-    const { state } = await listed();
-
-    const forms = model().of({
-      ...sameName(state),
-      issues: [{ text: 'Беда локального' }],
-      entered: entered('local', 'create', {}),
-    }).forms;
-
-    expect(
-      forms.find((f) => f.kind === 'local' && f.name === 'create')?.issues,
-    ).toEqual(['Беда локального']);
-    expect(
-      forms.find((f) => f.kind === 'action' && f.name === 'create')?.issues,
-    ).toEqual([]);
-  });
-
-  test('замечание без поля — только у названной формы, у прочих пусто', async () => {
-    const { state } = await listed();
-
-    const forms = model().of({
-      ...state,
-      issues: [{ text: 'Беда' }],
-      entered: entered('action', 'create', {}),
-    }).forms;
-
-    for (const form of forms) {
-      expect(form.issues).toEqual(form.name === 'create' ? ['Беда'] : []);
-    }
-  });
-
-  test('замечание с полем — только в поле, issues формы пуст', async () => {
-    const { state } = await listed();
-
-    const create = formOf(
-      {
-        ...state,
-        issues: [TITLE_ISSUE],
-        entered: entered('action', 'create', { title: '' }),
-      },
-      'create',
-    );
-
-    expect(create.issues).toEqual([]);
-    expect(fieldOf(create, 'title').issues).toEqual([TITLE_ISSUE.text]);
-  });
-
-  test('замечание к полю, которого у названной формы нет, остаётся в issues формы', async () => {
-    const { state } = await listed();
-
-    const set = model().of({
-      ...state,
-      issues: [{ field: 'нет-поля', text: 'Чужое поле' }],
-      entered: entered('action', 'create', {}),
-    });
-
-    expect(set.forms.find((f) => f.name === 'create')?.issues).toEqual([
-      'Чужое поле',
-    ]);
-    expect(set.general).toEqual([]);
-  });
-
-  test('эхо называет несуществующую форму — замечание в general, формы без замечаний', async () => {
-    const { state } = await listed();
-
-    const set = model().of({
-      ...state,
-      issues: [TITLE_ISSUE],
-      entered: entered('action', 'нет-такой', { title: '' }),
-    });
-
-    expect(set.general).toEqual([TITLE_ISSUE.text]);
-    for (const form of set.forms) {
-      expect(form.issues).toEqual([]);
-      for (const field of form.fields) expect(field.issues).toEqual([]);
-    }
-  });
-
-  test('optional — признак поля из вида: необязательное true, обязательное false', async () => {
-    const { state } = await listed();
-    const view = state.view;
-    if (view === undefined) throw new Error('нет вида');
-    const patched: PageViewState = {
-      ...state,
-      view: {
-        ...view,
-        actions: view.actions.map((action) =>
-          action.name === 'open'
-            ? {
-                ...action,
-                fields: action.fields.map((f) => ({ ...f, optional: true })),
-              }
-            : action,
-        ),
-      },
-    };
-
-    expect(fieldOf(formOf(patched, 'open'), 'taskId').optional).toBe(true);
-    expect(fieldOf(formOf(patched, 'create'), 'title').optional).toBe(false);
-  });
-});
-
-describe('PageFormModel.of — ожидаемый итог', () => {
-  test('expected — формы действий недоступны, локальные — как в виде', async () => {
-    const { state } = await listed();
-
-    const forms = model().of({ ...state, expected: true }).forms;
-
-    const actions = forms.filter((form) => form.kind === 'action');
-    expect(actions.length).toBeGreaterThan(0);
-    expect(actions.every((form) => !form.available)).toBe(true);
-    expect(formOf({ ...state, expected: true }, 'toggle').available).toBe(
-      formOf(state, 'toggle').available,
-    );
-    expect(formOf(state, 'toggle').available).toBe(true);
-  });
-});
-
-describe('PageFormModel.of — вид, подсказка, пример и пределы поля', () => {
-  test('поле со всеми частями описания: kind, hint, example, limits из вида', async () => {
-    const { state } = await listed();
-
-    const part = fieldOf(formOf(state, 'jumpTo'), 'part');
-
-    expect(part).toMatchObject({
-      name: 'part',
-      label: 'Часть',
-      kind: 'number',
+    const at: ActionField = {
+      name: 'at',
+      label: 'Когда',
+      kind: 'date',
       optional: false,
-      hint: 'Номер части списка, с первой',
-      example: 2,
-      limits: { min: 1, max: 99, integer: true },
-    });
-  });
-
-  test('строковое поле с подсказкой и примером: kind string, предел — непустая строка', async () => {
-    const { state } = await listed();
-
-    const title = fieldOf(formOf(state, 'create'), 'title');
-
-    expect(title).toMatchObject({
-      kind: 'string',
-      hint: 'Коротко: что нужно сделать',
-      example: 'Купить хлеб',
-    });
-    expect(title.limits).toEqual({ minLength: 1 });
-  });
-
-  test('поле без подсказки, примера и пределов — ключей hint, example, limits нет', async () => {
-    const { state } = await listed();
-
-    const task = fieldOf(formOf(state, 'open'), 'taskId');
-
-    expect(task).toHaveProperty('kind');
-    expect(task).not.toHaveProperty('hint');
-    expect(task).not.toHaveProperty('example');
-    expect(task).not.toHaveProperty('limits');
-  });
-
-  test('поле формы — данные JSON: после круга через JSON описание то же', async () => {
-    const { state } = await listed();
-
-    const part = fieldOf(formOf(state, 'jumpTo'), 'part');
-
-    expect(JSON.parse(JSON.stringify(part))).toEqual(part);
-  });
-
-  test('введённое в отвергнутую форму числовое поле остаётся строкой, как набрано', async () => {
-    const { state } = await listed();
-
-    const form = formOf(
-      {
-        ...state,
-        issues: [{ field: 'part', text: 'Введите номер части' }],
-        entered: entered('action', 'jumpTo', { part: 'abc' }),
+      format: 'timestamp',
+    };
+    const patched = withFields(state, 'create', [at]);
+    const zoned: PageViewState = {
+      ...patched,
+      view: {
+        ...viewOf(patched),
+        context: { ...viewOf(state).context, timeZone: 'Asia/Oral' },
       },
-      'jumpTo',
+    };
+
+    const form = liveOf(formOf(model(), zoned, 'create'));
+    form.enter('at', '01.02.2026 10:30');
+
+    expect(form.field('at').value).toBe('2026-02-01T05:30:00.000Z');
+  });
+});
+
+describe('PageFormModel.of — доступность и подтверждение', () => {
+  test.each<[string, Partial<PageViewState>, boolean, boolean]>([
+    [
+      'нет связи — гасит и формы действий, и локальные',
+      { stale: 'offline' },
+      false,
+      false,
+    ],
+    ['устаревшая ревизия — не гасит', { stale: 'revision' }, true, true],
+    [
+      'показан ожидаемый итог — гасит действия, локальные нет',
+      { expected: true },
+      false,
+      true,
+    ],
+  ])('%s', async (_name, marks, action, local) => {
+    const { state } = await listed();
+
+    const forms = model().of({ ...state, ...marks }).forms;
+
+    expect(forms.find((f) => f.name === 'create')?.available).toBe(action);
+    expect(forms.find((f) => f.name === 'toggle')?.available).toBe(local);
+  });
+
+  test('available и reason — из вида: отключённое — false и текст отказа, доступное — без причины', async () => {
+    const { state } = await listed();
+    const off = { kind: 'disabled', text: LIMIT_TEXT } as const;
+    const m = model();
+
+    const create = formOf(m, withAvailability(state, 'create', off), 'create');
+    const close = formOf(
+      m,
+      withAvailability(state, 'close', { kind: 'available' }),
+      'close',
     );
 
-    expect(fieldOf(form, 'part')).toMatchObject({
-      value: 'abc',
-      issues: ['Введите номер части'],
+    expect(create).toMatchObject({ available: false, reason: LIMIT_TEXT });
+    expect(close.available).toBe(true);
+    expect(close).not.toHaveProperty('reason');
+  });
+
+  test('пауза (нет связи, ожидание итога): у отключённого по виду — текст вида, у доступного причины нет', async () => {
+    const { state } = await listed();
+    const off = { kind: 'disabled', text: LIMIT_TEXT } as const;
+
+    for (const marks of [{ stale: 'offline' }, { expected: true }] as const) {
+      const disabled = formOf(
+        model(),
+        { ...withAvailability(state, 'create', off), ...marks },
+        'create',
+      );
+      const available = formOf(model(), { ...state, ...marks }, 'create');
+
+      expect(disabled.reason).toBe(LIMIT_TEXT);
+      expect(available.available).toBe(false);
+      expect(available).not.toHaveProperty('reason');
+    }
+  });
+
+  test('локальное действие: отключённое по виду — available false и текст вида', async () => {
+    const { state } = await listed();
+    const current = viewOf(state);
+    const off: PageViewState = {
+      ...state,
+      view: {
+        ...current,
+        locals: current.locals.map((local) => ({
+          ...local,
+          availability: { kind: 'disabled', text: 'Пока нельзя' } as const,
+        })),
+      },
+    };
+
+    expect(formOf(model(), off, 'toggle')).toMatchObject({
+      available: false,
+      reason: 'Пока нельзя',
     });
+  });
+
+  test('причина «Выполнить выбранные» без выбора — текст кода экрана', async () => {
+    const { state } = await listed();
+
+    expect(formOf(model(), state, 'completeSelected')).toMatchObject({
+      available: false,
+      reason: 'Отметьте открытые задачи',
+    });
+  });
+
+  test('подтверждение — свойство действия: тексты Def у completeSelected, у прочих нет', async () => {
+    const { state } = await listed();
+    const set = model().of(state);
+
+    expect(pageOf(set, 'completeSelected').confirm).toEqual({
+      label: 'Выполнить выбранные задачи?',
+      description: 'Выполненную задачу нельзя вернуть в работу.',
+    });
+    for (const page of set.forms) {
+      if (page.name !== 'completeSelected') {
+        expect(page.confirm).toBeUndefined();
+      }
+    }
+  });
+});
+
+describe('PageFormModel.of — жизнь формы между пересчётами', () => {
+  test('тот же адрес и те же поля — та же форма со введённым, тот же степпер и ключ', async () => {
+    const { instance, state } = await listed();
+    const m = model();
+    const many = manyFields(state, 8);
+    const first = formOf(m, withFields(state, 'create', many), 'create');
+    liveOf(first).enter('title', 'Хлеб');
+
+    const again = formOf(
+      m,
+      withFields(ready(instance), 'create', many),
+      'create',
+    );
+
+    expect(liveOf(again)).toBe(liveOf(first));
+    expect(again.stepper).toBe(first.stepper);
+    expect(liveOf(again).field('title').value).toBe('Хлеб');
+    expect(requestIdOf(again)).toBe(requestIdOf(first));
+  });
+
+  test('поля вида изменились — форма та же: введённое цело, нетронутые берут свежие начальные', async () => {
+    const { state } = await listed();
+    const m = model();
+    const page = formOf(
+      m,
+      withFields(state, 'create', [
+        titleOf(state),
+        extra('about', { initial: 'старое' }),
+      ]),
+      'create',
+    );
+    liveOf(page).enter('title', 'Хлеб');
+
+    const after = formOf(
+      m,
+      withFields(state, 'create', [
+        titleOf(state),
+        extra('about', { initial: 'новое' }),
+      ]),
+      'create',
+    );
+
+    expect(liveOf(after)).toBe(liveOf(page));
+    expect(liveOf(after).field('title').value).toBe('Хлеб');
+    expect(liveOf(after).field('about').value).toBe('новое');
+    expect(requestIdOf(after)).toBe(requestIdOf(page));
+  });
+
+  test('после перечитывания с новыми данными — те же формы и новые варианты', async () => {
+    const kit = new RuntimeKit();
+    const { instance } = await listed(kit);
+    const m = model();
+    const open = formOf(m, ready(instance), 'open');
+    kit.ucs.answer(
+      ListTasksUcDef,
+      ok([stateRow(TASK_B, 'Сыр'), stateRow(TASK_A, 'Яйца')]),
+    );
+
+    kit.refresh.emit({
+      event: TaskEvents.created.name,
+      eventId: 'e-1',
+      trace: { cause: { kind: 'event', eventId: 'e-1' }, correlationId: 'e-1' },
+    });
+    await instance.settled();
+    const reread = formOf(m, ready(instance), 'open');
+
+    expect(liveOf(reread)).toBe(liveOf(open));
+    expect(
+      liveOf(reread)
+        .bind('taskId')
+        .choices?.map((c) => c.label),
+    ).toEqual(['Сыр', 'Яйца']);
+  });
+
+  test('режим правки вида — в форме: версия уходит с отправкой, смена версии не теряет введённого', async () => {
+    const { state } = await listed();
+    const m = model();
+    const page = formOf(
+      m,
+      patchAction(state, 'create', { editing: { version: 3 } }),
+      'create',
+    );
+    liveOf(page).enter('title', 'Хлеб');
+    const first = liveOf(page).submit();
+
+    const next = formOf(
+      m,
+      patchAction(state, 'create', { editing: { version: 4 } }),
+      'create',
+    );
+    const second = liveOf(next).submit();
+
+    expect(first.ok && first.value.expectedVersion).toBe(3);
+    expect(liveOf(next)).toBe(liveOf(page));
+    expect(liveOf(next).field('title').value).toBe('Хлеб');
+    expect(second.ok && second.value.expectedVersion).toBe(4);
+  });
+
+  test('смена адреса области — все формы забыты: введённого нет, ключи новые', async () => {
+    const { state } = await listed();
+    const m = model();
+    const page = formOf(m, state, 'create');
+    const open = formOf(m, state, 'open');
+    liveOf(page).enter('title', 'Хлеб');
+
+    const moved = elsewhere(state);
+
+    const create = formOf(m, moved, 'create');
+    expect(liveOf(create)).not.toBe(liveOf(page));
+    expect(liveOf(create).field('title').value).toBe('Новая задача');
+    expect(requestIdOf(create)).not.toBe(requestIdOf(page));
+    expect(liveOf(formOf(m, moved, 'open'))).not.toBe(liveOf(open));
+  });
+
+  test('loading и refused между двумя ready формы не сбрасывают, пустая область — сбрасывает', async () => {
+    const { state } = await listed();
+    const m = model();
+    const page = formOf(m, state, 'create');
+    liveOf(page).enter('title', 'Хлеб');
+
+    m.of({ ...state, status: 'loading', view: undefined });
+    m.of({ ...state, status: 'refused', view: undefined });
+    const kept = formOf(m, state, 'create');
+    m.of({ status: 'empty', refreshing: false, issues: [] });
+    const dropped = formOf(m, state, 'create');
+
+    expect(liveOf(kept)).toBe(liveOf(page));
+    expect(liveOf(dropped)).not.toBe(liveOf(page));
+    expect(liveOf(dropped).field('title').value).toBe('Новая задача');
+  });
+
+  test('forget() — все формы забыты: следующий пересчёт создаёт новые', async () => {
+    const { state } = await listed();
+    const m = model();
+    const page = formOf(m, state, 'create');
+    liveOf(page).enter('title', 'Хлеб');
+
+    m.forget();
+
+    const created = formOf(m, state, 'create');
+    expect(liveOf(created)).not.toBe(liveOf(page));
+    expect(liveOf(created).field('title').value).toBe('Новая задача');
+    expect(requestIdOf(created)).not.toBe(requestIdOf(page));
+  });
+});
+
+describe('PageFormModel — шаговый режим', () => {
+  test('порог по умолчанию — PAGE_FORM_LIMITS.stepAfter (шесть): на шести полях степпера нет, на семи есть', async () => {
+    const { state } = await listed();
+    const limit = PAGE_FORM_LIMITS.stepAfter;
+
+    const flat = formOf(
+      model(),
+      withFields(state, 'create', manyFields(state, limit)),
+      'create',
+    );
+    const stepped = formOf(
+      model(),
+      withFields(state, 'create', manyFields(state, limit + 1)),
+      'create',
+    );
+
+    expect(limit).toBe(6);
+    expect(flat.stepper).toBeUndefined();
+    expect(stepped.stepper).toBeDefined();
+  });
+
+  test('stepAfter из spec: больше порога — степпер, не больше — нет', async () => {
+    const { state } = await listed();
+    const spec = { requestIds: counter(), stepAfter: 1 };
+
+    const one = formOf(model(spec), state, 'create');
+    const two = formOf(
+      model(spec),
+      withFields(state, 'create', manyFields(state, 2)),
+      'create',
+    );
+
+    expect(one.stepper).toBeUndefined();
+    expect(two.stepper).toBeDefined();
+  });
+
+  test('stepAfter: Infinity — форма всегда целиком', async () => {
+    const { state } = await listed();
+    const m = model({
+      requestIds: counter(),
+      stepAfter: Number.POSITIVE_INFINITY,
+    });
+
+    const page = formOf(
+      m,
+      withFields(state, 'create', manyFields(state, 40)),
+      'create',
+    );
+
+    expect(page.stepper).toBeUndefined();
+  });
+
+  test('скрытые условные поля считаются: режим не мигает при их появлении', async () => {
+    const { state } = await listed();
+    const ghost = extra('ghost', {
+      when: { field: 'title', in: ['никогда'] },
+    });
+    const m = model({ requestIds: counter(), stepAfter: 2 });
+
+    const page = formOf(
+      m,
+      withFields(state, 'create', [titleOf(state), extra('f1'), ghost]),
+      'create',
+    );
+
+    expect(
+      liveOf(page)
+        .fields()
+        .filter((f) => f.visible),
+    ).toHaveLength(2);
+    expect(page.stepper).toBeDefined();
+  });
+
+  test('степпер начинает с первого поля и помнит шаг между пересчётами', async () => {
+    const { state } = await listed();
+    const m = model({ requestIds: counter(), stepAfter: 1 });
+    const fields = manyFields(state, 3);
+    const page = formOf(m, withFields(state, 'create', fields), 'create');
+    expect(page.stepper?.current()).toBe('title');
+
+    page.stepper?.go('f2');
+
+    const again = formOf(m, withFields(state, 'create', fields), 'create');
+    expect(again.stepper?.current()).toBe('f2');
+  });
+});
+
+describe('PageFormModel.settle — исход действия и форма', () => {
+  const STAYED: ActionOutcome = { kind: 'stayed', revision: 2 };
+  const MOVED: ActionOutcome = {
+    kind: 'moved',
+    address: { screen: 'exampleUi/todo/taskCard', params: { taskId: TASK_A } },
+  };
+  const EXITED: ActionOutcome = { kind: 'exited', exit: 'created' };
+
+  /** Форма `create` со введённым названием. */
+  const typed = async (spec?: PageFormSpec) => {
+    const { state } = await listed();
+    const m = model(spec);
+    const page = formOf(m, state, 'create');
+    liveOf(page).enter('title', 'Хлеб');
+    return { m, state, page };
+  };
+
+  test.each<[string, ActionOutcome]>([
+    ['stayed', STAYED],
+    ['moved', MOVED],
+    ['exited', EXITED],
+  ])(
+    '%s — форма забыта: следующая новая, с новым ключом; прочие формы целы',
+    async (_kind, outcome) => {
+      const { m, state, page } = await typed();
+      const open = formOf(m, state, 'open');
+
+      m.settle(page, outcome);
+
+      const next = formOf(m, state, 'create');
+      expect(liveOf(next)).not.toBe(liveOf(page));
+      expect(liveOf(next).field('title').value).toBe('Новая задача');
+      expect(requestIdOf(next)).not.toBe(requestIdOf(page));
+      expect(liveOf(formOf(m, state, 'open'))).toBe(liveOf(open));
+    },
+  );
+
+  test('локальное действие: rejected — замечание у поля, введённое цело; changed — форма забыта', async () => {
+    const { state } = await listed();
+    const m = model();
+    const page = formOf(m, state, 'toggle');
+    liveOf(page).enter('taskId', TASK_A);
+    const rejected: LocalOutcome = {
+      kind: 'rejected',
+      issues: [{ field: 'taskId', text: 'Задача уже выбрана' }],
+    };
+
+    m.settle(page, rejected);
+
+    expect(liveOf(page).bind('taskId').issues).toEqual(['Задача уже выбрана']);
+    expect(liveOf(page).field('taskId').value).toBe(TASK_A);
+    expect(liveOf(formOf(m, state, 'toggle'))).toBe(liveOf(page));
+
+    m.settle(page, { kind: 'changed' });
+
+    expect(liveOf(formOf(m, state, 'toggle'))).not.toBe(liveOf(page));
+  });
+
+  test('rejected — замечание ложится на поле и раскрыто, введённое цело, ключ прежний', async () => {
+    const { m, state, page } = await typed();
+    const before = requestIdOf(page);
+
+    m.settle(page, {
+      kind: 'rejected',
+      issues: [{ field: 'title', text: 'Название не может быть пустым' }],
+    });
+
+    const same = formOf(m, state, 'create');
+    expect(liveOf(same)).toBe(liveOf(page));
+    expect(liveOf(same).field('title').value).toBe('Хлеб');
+    expect(liveOf(same).bind('title').issues).toEqual([
+      'Название не может быть пустым',
+    ]);
+    expect(requestIdOf(same)).toBe(before);
+  });
+
+  test('rejected в шаговой форме — шаг на первом поле с замечанием', async () => {
+    const { state } = await listed();
+    const m = model({ requestIds: counter(), stepAfter: 1 });
+    const page = formOf(
+      m,
+      withFields(state, 'create', manyFields(state, 3)),
+      'create',
+    );
+    expect(page.stepper?.current()).toBe('title');
+
+    m.settle(page, {
+      kind: 'rejected',
+      issues: [
+        { field: 'f2', text: 'Слишком длинно' },
+        { field: 'f1', text: 'Нет такого' },
+      ],
+    });
+
+    expect(page.stepper?.current()).toBe('f1');
+  });
+
+  test('refused с полем — текст отказа у поля, введённое цело, ключ прежний', async () => {
+    const { m, state, page } = await typed();
+    const before = requestIdOf(page);
+
+    m.settle(page, {
+      kind: 'refused',
+      refusal: {
+        code: 'TASK_TOO_MANY_OPEN',
+        text: LIMIT_TEXT,
+        caught: true,
+        field: 'title',
+      },
+    });
+
+    const same = formOf(m, state, 'create');
+    expect(liveOf(same)).toBe(liveOf(page));
+    expect(liveOf(same).field('title').value).toBe('Хлеб');
+    expect(liveOf(same).bind('title').issues).toEqual([LIMIT_TEXT]);
+    expect(requestIdOf(same)).toBe(before);
+  });
+
+  test.each<[string, ActionOutcome]>([
+    [
+      'refused без поля',
+      {
+        kind: 'refused',
+        refusal: { code: 'ACCESS_DENIED', text: 'Нет доступа', caught: false },
+      },
+    ],
+    [
+      'VERSION_CONFLICT',
+      {
+        kind: 'refused',
+        refusal: {
+          code: CoreErrors.VERSION_CONFLICT.code,
+          text: 'Данные изменились',
+          caught: false,
+        },
+      },
+    ],
+    [
+      'REQUEST_CONFLICT: первый запрос ещё идёт',
+      {
+        kind: 'refused',
+        refusal: {
+          code: CoreErrors.REQUEST_CONFLICT.code,
+          text: 'Запрос уже принят',
+          caught: false,
+          reason: 'in_progress',
+        },
+      },
+    ],
+    ['unavailable', { kind: 'unavailable', reason: 'disabled' }],
+    ['stale', { kind: 'stale', revision: 3 }],
+    [
+      'confirm',
+      { kind: 'confirm', label: 'Выполнить?', description: 'Необратимо.' },
+    ],
+  ])(
+    '%s — форма цела: введённое, ключ прежний, замечаний нет',
+    async (_name, outcome) => {
+      const { m, state, page } = await typed();
+      const before = requestIdOf(page);
+
+      m.settle(page, outcome);
+
+      const same = formOf(m, state, 'create');
+      expect(liveOf(same)).toBe(liveOf(page));
+      expect(liveOf(same).field('title').value).toBe('Хлеб');
+      expect(liveOf(same).bind('title').issues).toEqual([]);
+      expect(liveOf(same).snapshot().notes).toEqual([]);
+      expect(requestIdOf(same)).toBe(before);
+    },
+  );
+
+  test('VERSION_CONFLICT: форма цела, а новые поля вида потом пересчитываются — введённое цело, нетронутое свежее', async () => {
+    const { state } = await listed();
+    const m = model();
+    const page = formOf(
+      m,
+      withFields(state, 'create', [
+        titleOf(state),
+        extra('about', { initial: 'старое' }),
+      ]),
+      'create',
+    );
+    liveOf(page).enter('title', 'Хлеб');
+
+    m.settle(page, {
+      kind: 'refused',
+      refusal: {
+        code: CoreErrors.VERSION_CONFLICT.code,
+        text: 'Данные изменились',
+        caught: false,
+      },
+    });
+    const fresh = formOf(
+      m,
+      withFields(state, 'create', [
+        titleOf(state),
+        extra('about', { initial: 'свежее' }),
+      ]),
+      'create',
+    );
+
+    expect(liveOf(fresh)).toBe(liveOf(page));
+    expect(liveOf(fresh).field('title').value).toBe('Хлеб');
+    expect(liveOf(fresh).field('about').value).toBe('свежее');
+  });
+
+  test('REQUEST_CONFLICT с reason input — запрос уже исполнен другим входом: форма забыта', async () => {
+    const { m, state, page } = await typed();
+
+    m.settle(page, {
+      kind: 'refused',
+      refusal: {
+        code: CoreErrors.REQUEST_CONFLICT.code,
+        text: 'Запрос уже принят',
+        caught: false,
+        reason: 'input',
+      },
+    });
+
+    const next = formOf(m, state, 'create');
+    expect(liveOf(next)).not.toBe(liveOf(page));
+    expect(requestIdOf(next)).not.toBe(requestIdOf(page));
   });
 });

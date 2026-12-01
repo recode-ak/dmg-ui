@@ -1,5 +1,10 @@
-import type { ActionOutcome, AddressJson, LocalOutcome } from 'dmg-ui';
-import type { PageFormValues, PageRegionName } from 'dmg-ui/web-ui';
+import type {
+  ActionOutcome,
+  AddressJson,
+  FormSubmission,
+  LocalOutcome,
+} from 'dmg-ui';
+import type { PageRegionName } from 'dmg-ui/web-ui';
 import { GESTURE_FAULT } from '../../../frontend/web-kit/view-texts.const';
 import type { ClosableRegion, GesturePort } from './example-gestures.types';
 import { completed } from './expected';
@@ -52,14 +57,23 @@ export class ExampleGestures {
     return this.run(() => this.client.local(region, 'toggle', { taskId }));
   }
 
-  /** Форма действия: все поля разом. */
+  /**
+   * Форма действия: готовый вход формы, её ключ повтора и версия правки
+   * (`FormSubmission`) уходят как есть — клиент вход не приводит.
+   */
   submitForm(
     region: PageRegionName,
     action: string,
-    values: PageFormValues,
+    submission: FormSubmission,
     revision?: number,
   ): Promise<ActionOutcome | undefined> {
-    return this.run(() => this.client.submit(region, action, values, revision));
+    const { input, requestId, expectedVersion } = submission;
+    return this.run(() =>
+      this.client.submit(region, action, input, revision, {
+        requestId,
+        ...(expectedVersion === undefined ? {} : { expectedVersion }),
+      }),
+    );
   }
 
   /** Действие без полей. */
@@ -68,7 +82,7 @@ export class ExampleGestures {
     action: string,
     revision: number,
   ): Promise<ActionOutcome | undefined> {
-    return this.submitForm(region, action, {}, revision);
+    return this.run(() => this.client.submit(region, action, {}, revision));
   }
 
   /** «Подтвердить» ожидающему подтверждению области. */

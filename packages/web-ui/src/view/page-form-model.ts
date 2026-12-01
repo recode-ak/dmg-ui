@@ -1,110 +1,261 @@
+import { CoreErrors } from 'dmg-core';
 import {
+  type ActionEditing,
   type ActionField,
+  type ActionOutcome,
   type AnyUiSetDef,
-  type FieldIssue,
+  InputForm,
+  type InputSchema,
+  type LocalOutcome,
+  type Refusal,
   UiIds,
   type ViewAvailability,
 } from 'dmg-ui';
-import type { PageForm, PageFormField, PageFormSet } from './page-form.types';
-import type { PageEntered, PageViewState } from './page-view-state.types';
+import { FormStepper } from './form-stepper';
+import { PAGE_FORM_LIMITS } from './page-form.const';
+import type { PageForm, PageFormSet, PageFormSpec } from './page-form.types';
+import type { PageViewState } from './page-view-state.types';
 
-const NONE: PageFormSet = { forms: [], general: [] };
+const NONE: PageFormSet = { forms: [] };
+
+/** Живая форма области, её шаги и снимок вида, по которому она построена. */
+type Live = {
+  readonly form: InputForm;
+  stepper: FormStepper | undefined;
+  /** `JSON` полей и режима правки: те же — форма не трогается, другие — `rebase`. */
+  fields: string;
+};
+
+/** Голова формы: что берётся из Def и вида до создания живой формы. */
+type PageHead = Pick<
+  PageForm,
+  'label' | 'description' | 'primary' | 'available' | 'reason' | 'confirm'
+>;
 
 /**
- * Модель формы области: чистая функция состояния — формы действий и
- * локальных действий с подписями из Def, вариантами, значениями и замечаниями
- * по полям. Не бросает и состояние не меняет; тексты замечаний — только для
- * показа текстом.
+ * Модель формы области — стейтфул-потребитель ядра: на каждое действие или
+ * локальное действие с полями держит живую `InputForm` по ключу адреса
+ * области, вида и имени; пересчитывает по новым полям (`rebase`), забывает по
+ * смене адреса и по исходу (`settle`). Подписи — из Def, доступность и
+ * причина — из вида. Приведение ввода и замечания — ядра.
  * @see ./page-form-model.test.ts
  */
 export class PageFormModel {
   private readonly ids: UiIds;
+  private readonly requestIds: (() => string) | undefined;
+  private readonly stepAfter: number;
+  private readonly forms = new Map<string, Live>();
+  /** Адрес области последнего готового вида: смена — все формы забыты. */
+  private address: string | undefined;
 
-  constructor(set: AnyUiSetDef) {
+  constructor(set: AnyUiSetDef, spec: PageFormSpec = {}) {
     this.ids = new UiIds(set);
+    this.requestIds = spec.requestIds;
+    this.stepAfter = spec.stepAfter ?? PAGE_FORM_LIMITS.stepAfter;
   }
 
   of(state: PageViewState): PageFormSet {
+    if (state.status === 'empty') {
+      this.forget();
+      return NONE;
+    }
     const view = state.view;
     if (state.status !== 'ready' || view === undefined) return NONE;
+    const address = JSON.stringify(view.address);
+    if (this.address !== address) {
+      this.forget();
+      this.address = address;
+    }
     const def = this.ids.findScreen(view.screen);
     const offline = state.stale === 'offline';
     // Пока показан ожидаемый итог, действия области ждут ответа (D-UI-84);
     // локальные — нет: они без ревизии и на сервер не идут.
     const expecting = state.expected === true;
+    const zone = view.context.timeZone;
     const forms: PageForm[] = [
-      ...view.actions.map((action) =>
-        this.form(state, 'action', action.name, action.fields, {
-          label: def?.actions[action.name]?.label ?? action.name,
-          description: def?.actions[action.name]?.description ?? '',
-          primary: view.primary === action.name,
-          ...this.availability(action.availability, offline || expecting),
-          ...(action.confirm === undefined ? {} : { confirm: action.confirm }),
-        }),
-      ),
-      ...view.locals.map((local) =>
-        this.form(state, 'local', local.name, local.fields, {
-          label: def?.locals[local.name]?.label ?? local.name,
-          description: def?.locals[local.name]?.description ?? '',
-          primary: false,
-          ...this.availability(local.availability, offline),
-        }),
-      ),
+      ...view.actions.map((action) => {
+        const entry = def?.actions[action.name];
+        return this.page(
+          address,
+          'action',
+          action.name,
+          action.fields,
+          zone,
+          {
+            label: entry?.label ?? action.name,
+            description: entry?.description ?? '',
+            primary: view.primary === action.name,
+            ...this.availability(action.availability, offline || expecting),
+            ...(action.confirm === undefined
+              ? {}
+              : { confirm: action.confirm }),
+          },
+          entry?.input,
+          action.editing,
+        );
+      }),
+      ...view.locals.map((local) => {
+        const entry = def?.locals[local.name];
+        return this.page(
+          address,
+          'local',
+          local.name,
+          local.fields,
+          zone,
+          {
+            label: entry?.label ?? local.name,
+            description: entry?.description ?? '',
+            primary: false,
+            ...this.availability(local.availability, offline),
+          },
+          entry?.input,
+          undefined,
+        );
+      }),
     ];
-    const named = forms.some((form) => this.named(state.entered, form));
-    return {
-      forms,
-      general: named ? [] : state.issues.map((issue) => issue.text),
-    };
+    return { forms };
   }
 
-  private form(
-    state: PageViewState,
+  /**
+   * Применить исход действия к форме (таблица политик в гайде
+   * `channel-package.md`): исполненное и локальное изменение забывают форму,
+   * отказ схемы и отказ поля ложатся замечаниями, конфликт входа — забывает,
+   * конфликт версий и прочие — форма цела.
+   */
+  settle(page: PageForm, outcome: ActionOutcome | LocalOutcome): void {
+    switch (outcome.kind) {
+      case 'stayed':
+      case 'moved':
+      case 'exited':
+      case 'changed':
+        this.drop(page);
+        return;
+      case 'rejected':
+        page.form?.reject({ issues: outcome.issues });
+        page.stepper?.toIssue();
+        return;
+      case 'refused':
+        this.refused(page, outcome.refusal);
+        return;
+      case 'unavailable':
+      case 'stale':
+      case 'confirm':
+        return;
+    }
+  }
+
+  /** Забыть все формы: пустая область и смена адреса начинают с чистых. */
+  forget(): void {
+    this.forms.clear();
+    this.address = undefined;
+  }
+
+  private refused(page: PageForm, refusal: Refusal): void {
+    // Данные перечитаны — форма доживёт до `rebase`; ключ черновика прежний.
+    if (refusal.code === CoreErrors.VERSION_CONFLICT.code) return;
+    // Запрос уже исполнен другим входом: повторять его нечего.
+    if (
+      refusal.code === CoreErrors.REQUEST_CONFLICT.code &&
+      refusal.reason === 'input'
+    ) {
+      this.drop(page);
+      return;
+    }
+    if (refusal.field === undefined) return;
+    page.form?.reject({ refusal });
+    page.stepper?.toIssue();
+  }
+
+  /** Форма действия; схемы входа у Def нет — формы нет (дефект ловят правила графа). */
+  private page(
+    address: string,
     kind: PageForm['kind'],
     name: string,
     fields: readonly ActionField[],
-    head: Pick<
-      PageForm,
-      'label' | 'description' | 'primary' | 'available' | 'reason' | 'confirm'
-    >,
+    zone: string,
+    head: PageHead,
+    input: InputSchema | undefined,
+    editing: ActionEditing | undefined,
   ): PageForm {
-    const entered = this.named(state.entered, { kind, name })
-      ? state.entered
-      : undefined;
-    const issues = entered === undefined ? [] : state.issues;
-    const declared = new Set(fields.map((field) => field.name));
+    const live =
+      input === undefined
+        ? undefined
+        : this.live(address, kind, name, input, fields, editing, zone);
     return {
       kind,
       name,
       ...head,
-      fields: fields.map((field) => this.field(field, entered, issues)),
-      // Замечание к полю, которого у формы нет, не теряется — остаётся у формы.
-      issues: issues
-        .filter((i) => i.field === undefined || !declared.has(i.field))
-        .map((i) => i.text),
+      ...(live === undefined
+        ? {}
+        : {
+            form: live.form,
+            ...(live.stepper === undefined ? {} : { stepper: live.stepper }),
+          }),
     };
   }
 
-  private field(
-    field: ActionField,
-    entered: PageEntered | undefined,
-    issues: readonly FieldIssue[],
-  ): PageFormField {
-    const typed = entered?.values[field.name];
-    return {
-      name: field.name,
-      label: field.label,
-      optional: field.optional,
-      kind: field.kind,
-      ...(field.hint === undefined ? {} : { hint: field.hint }),
-      ...(field.example === undefined ? {} : { example: field.example }),
-      ...(field.limits === undefined ? {} : { limits: field.limits }),
-      ...(field.choices === undefined
-        ? {}
-        : { choices: field.choices.map((c) => c.label) }),
-      value: typed ?? this.initial(field),
-      issues: issues.filter((i) => i.field === field.name).map((i) => i.text),
-    };
+  /**
+   * Живая форма по ключу адреса, вида и имени: пока ключ жив, форма и степпер
+   * те же экземпляры. Поля вида изменились — `rebase`: введённое цело,
+   * нетронутые берут свежие начальные.
+   */
+  private live(
+    address: string,
+    kind: PageForm['kind'],
+    name: string,
+    input: InputSchema,
+    fields: readonly ActionField[],
+    editing: ActionEditing | undefined,
+    zone: string,
+  ): Live {
+    const key = `${address}|${kind}|${name}`;
+    const json = JSON.stringify({ fields, editing });
+    const known = this.forms.get(key);
+    if (known === undefined) {
+      const created: Live = {
+        form: InputForm.of(input, {
+          fields,
+          ...(editing === undefined ? {} : { editing }),
+          ...(this.requestIds === undefined
+            ? {}
+            : { requestIds: this.requestIds }),
+          timeZone: zone,
+        }),
+        stepper: undefined,
+        fields: json,
+      };
+      created.stepper = this.stepperOf(created.form, fields);
+      this.forms.set(key, created);
+      return created;
+    }
+    if (known.fields !== json) {
+      known.form.rebase({
+        fields,
+        ...(editing === undefined ? {} : { editing }),
+      });
+      known.fields = json;
+      known.stepper ??= this.stepperOf(known.form, fields);
+      if (fields.length <= this.stepAfter) known.stepper = undefined;
+    }
+    return known;
+  }
+
+  /** Шаговый режим — от всех полей, включая скрытые: режим не мигает условным полем. */
+  private stepperOf(
+    form: InputForm,
+    fields: readonly ActionField[],
+  ): FormStepper | undefined {
+    return fields.length > this.stepAfter ? FormStepper.of(form) : undefined;
+  }
+
+  /** Забыть живую форму страницы: следующая — новая, с новым ключом черновика. */
+  private drop(page: PageForm): void {
+    if (page.form === undefined) return;
+    for (const [key, live] of this.forms) {
+      if (live.form !== page.form) continue;
+      this.forms.delete(key);
+      return;
+    }
   }
 
   /**
@@ -119,28 +270,5 @@ export class PageFormModel {
     if (view.kind === 'disabled')
       return { available: false, reason: view.text };
     return { available: !paused };
-  }
-
-  /** Начальное значение: подпись варианта с этим значением, иначе строка из скаляра. */
-  private initial(field: ActionField): string {
-    const { initial } = field;
-    const choice = field.choices?.find((c) => c.value === initial);
-    if (choice !== undefined) return choice.label;
-    switch (typeof initial) {
-      case 'string':
-        return initial;
-      case 'number':
-      case 'boolean':
-        return String(initial);
-      default:
-        return '';
-    }
-  }
-
-  private named(
-    entered: PageEntered | undefined,
-    form: Pick<PageForm, 'kind' | 'name'>,
-  ): boolean {
-    return entered?.kind === form.kind && entered.name === form.name;
   }
 }

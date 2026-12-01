@@ -5,11 +5,10 @@ import type {
   PageClientSpec,
   PageClock,
   PageDialFailure,
-  PageEntered,
   PageExpected,
   PageForm,
-  PageFormField,
   PageFormSet,
+  PageFormSpec,
   PageGateRefusal,
   PageGateSpec,
   PageHeaders,
@@ -30,13 +29,16 @@ import type {
   PageUrlsSpec,
   PageViewState,
   PageViewStatus,
+  StepChip,
+  SubmitMeta,
   ViewSource,
 } from 'dmg-ui/web-ui';
 
 // Составы входов страничного пакета: канал, его имя, контракт представления,
 // текстовая страница, сообщения, провод в памяти, мост и конец сокета,
 // переподключатель и часы вкладки, ворота соединения, кодек адреса в URL,
-// модель формы области, привязка истории вкладки — в `dmg-ui/web-ui`;
+// модель формы области на ядре формы, реестр виджетов, шаговый режим и ворота
+// «Отправить», привязка истории вкладки — в `dmg-ui/web-ui`;
 // подставные часы и история — в `dmg-ui/web-ui/testing`; привязка учебного
 // проекта к каналу — вход `dmg-ui/example`. Внутренние помощники клиента,
 // представлений, сервера, истории и кодека адреса наружу не выходят.
@@ -44,9 +46,13 @@ import type {
 const WEB_UI = [
   'AppPageViews',
   'ClientMessage',
+  'FormStepper',
+  'FormSubmitGate',
   'MAX_CLIENT_TEXT',
   'MAX_SERVER_TEXT',
   'PAGE_CHANNEL',
+  'PAGE_FORM_LIMITS',
+  'PAGE_TEXTS',
   'PageBrowserHistory',
   'PageBrowserSocket',
   'PageClient',
@@ -67,10 +73,12 @@ const WEB_UI = [
   'PageViews',
   'PageWire',
   'ServerMessage',
+  'WidgetKeys',
+  'WidgetRegistry',
 ];
 
 describe('вход dmg-ui/web-ui', () => {
-  it('состав — клиент, представления, рендерер, текстовая страница, граф и маршруты, сервер, сообщения, провод в памяти, мост и конец сокета, переподключатель и часы, ворота, кодек адреса в URL, модель формы, привязка истории', async () => {
+  it('состав — клиент, представления, рендерер, текстовая страница, граф и маршруты, сервер, сообщения, провод в памяти, мост и конец сокета, переподключатель и часы, ворота, кодек адреса в URL, модель формы, реестр виджетов, шаговый режим и ворота «Отправить», привязка истории', async () => {
     expect(Object.keys(await import('dmg-ui/web-ui')).sort()).toEqual(WEB_UI);
   });
 
@@ -105,7 +113,6 @@ export type WebUiViewTypes = [
   PageViewState['note'],
   PageViewState['issues'],
   PageViewState['confirm'],
-  PageViewState['entered'],
   PageViewState['expected'],
   PageExpected,
   ViewSource<PageViewState>['get'],
@@ -158,18 +165,28 @@ export type WebUiReconnectTypes = [
 
 /**
  * Состав типов компоновки и формы во входе `dmg-ui/web-ui` — так же через
- * `tsc`: объявление размещения экранов, введённое в отвергнутую форму и
- * модель формы области пишутся по ним.
+ * `tsc`: объявление размещения экранов, форма области на ядре формы (живая
+ * `InputForm` и степпер), условия модели, чип шага и мета отправки пишутся
+ * по ним.
  */
 export type WebUiLayoutTypes = [
   PagePlacement,
   PagePlacement['screen'],
   PagePlacement['region'],
   PageClientSpec['placements'],
-  PageEntered,
   PageForm,
-  PageFormField,
+  PageForm['form'],
+  PageForm['stepper'],
   PageFormSet,
+  PageFormSet['forms'],
+  PageFormSpec['requestIds'],
+  PageFormSpec['stepAfter'],
+  StepChip['name'],
+  StepChip['label'],
+  StepChip['state'],
+  StepChip['text'],
+  SubmitMeta['requestId'],
+  SubmitMeta['expectedVersion'],
 ];
 
 /**

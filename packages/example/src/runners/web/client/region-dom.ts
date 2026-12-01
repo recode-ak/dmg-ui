@@ -17,10 +17,10 @@ import type { RegionDomSpec } from './region-dom.types';
 
 /**
  * Показ одной области: на каждое состояние модель считает `RegionFrame`, тело
- * области пересоздаётся целиком. Ввод в полях хранят черновики, фокус
- * возвращается по ключу; начальный фокус экрана — из модели (`focus`). Цель —
- * любой элемент. Справка: кнопка в шапке и блок
- * из модели; «открыто» решает кадр (`toggleHelp`), а область после щелчка
+ * области пересоздаётся целиком. Ввод в полях хранит форма ядра (формы тела
+ * подписаны на неё и до пересоздания отписываются), фокус возвращается по
+ * ключу; начальный фокус экрана — из модели (`focus`). Цель — любой элемент.
+ * Справка: кнопка в шапке и блок из модели; «открыто» решает кадр (`toggleHelp`), а область после щелчка
  * заново считает модель из последнего состояния — старую не рисует.
  */
 export class RegionDom implements PageRegionPresenter<HTMLElement> {
@@ -36,9 +36,9 @@ export class RegionDom implements PageRegionPresenter<HTMLElement> {
     this.body = new BodyDom({
       name: spec.name,
       gestures: spec.gestures,
-      drafts: spec.drafts,
+      frame: spec.frame,
       drag: spec.drag,
-      redraw: () => this.draw(),
+      redraw: () => this.redraw(),
       focus: (key) => this.focus.want(key),
     });
   }
@@ -53,6 +53,8 @@ export class RegionDom implements PageRegionPresenter<HTMLElement> {
 
   /** Новая модель из состояния: показать и сообщить. */
   private refresh(state: PageViewState): void {
+    // Прежние формы отписываются до пересчёта: `rebase` не будит снятое тело.
+    this.body.dispose();
     const model = this.spec.frame.next(state);
     this.last = model;
     this.draw();
@@ -65,7 +67,11 @@ export class RegionDom implements PageRegionPresenter<HTMLElement> {
     if (this.state !== undefined) this.refresh(this.state);
   }
 
-  /** Перерисовать последнюю модель (например, после «забыть черновики»). */
+  /** Показать область заново по последнему состоянию: формы после успеха забыты. */
+  private redraw(): void {
+    if (this.state !== undefined) this.refresh(this.state);
+  }
+
   private draw(): void {
     const { target, last: model } = this;
     if (target === undefined || model === undefined) return;
@@ -120,15 +126,6 @@ export class RegionDom implements PageRegionPresenter<HTMLElement> {
       ...(model.note === undefined
         ? []
         : [h('p', { class: 'note', text: model.note })]),
-      ...(model.issues.length === 0
-        ? []
-        : [
-            h(
-              'ul',
-              { class: 'issues' },
-              model.issues.map((issue) => h('li', { text: issue })),
-            ),
-          ]),
       ...(model.confirm === undefined
         ? []
         : [

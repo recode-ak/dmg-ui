@@ -1,4 +1,5 @@
-import type { PageConfirm, PageViewStatus } from 'dmg-ui/web-ui';
+import type { BoundChoice } from 'dmg-ui';
+import type { PageConfirm, PageViewStatus, StepChip } from 'dmg-ui/web-ui';
 
 /** Пометка области: короткий текст («Загрузка…», «Нет связи — переподключаемся»). */
 export type RegionMark = string;
@@ -19,50 +20,62 @@ export type FieldBounds = {
   readonly step: number | 'any';
 };
 
-/** Чекбокс булева поля: что отправлять при отметке и без неё. */
-export type CheckboxModel = {
-  readonly on: string;
-  readonly off: string;
-  readonly checked: boolean;
-};
-
 /**
- * Поле формы. `choice` — выбор по подписям (значение формы — подпись),
- * `person` — выбор из людей примера (значение — `uuid`), `text` — строка,
- * `number` и `date` — числовой и календарный ввод, `checkbox` — булево.
+ * Поле формы — данные JSON: ключ виджета из реестра, значение текстового
+ * ввода из привязки ядра, варианты как их отдаёт привязка. Значения секрета
+ * здесь нет: `value` у него всегда пустой, состояние — `secretState`.
  */
 export type FieldModel = {
   readonly name: string;
   readonly label: string;
-  readonly value: string;
   readonly optional: boolean;
-  readonly choices?: readonly string[];
-  readonly widget:
-    | 'text'
-    | 'choice'
-    | 'person'
-    | 'number'
-    | 'date'
-    | 'checkbox';
-  /** Подсказка, пример и пределы одной строкой. */
+  /** Ключ виджета: `WidgetRegistry.keyOf(binding)`; чем рисовать, решает оболочка. */
+  readonly widget: string;
+  readonly value: string;
+  readonly choices?: readonly BoundChoice[];
+  /** Подсказка, пример, пределы и формат одной строкой. */
   readonly help?: string;
   readonly bounds?: FieldBounds;
-  readonly checkbox?: CheckboxModel;
   /** Клавиша перехода к полю: у первого поля основной формы — «/». */
   readonly hotkey?: string;
+  /** Счётчик: длина длинного текста против предела или «выбрано k из m». */
+  readonly counter?: string;
+  /** «задано» или «не задано» — только у секрета. */
+  readonly secretState?: string;
+  /** Замечания к показу: из привязки, раскрытые уходом с поля или отправкой. */
   readonly issues: readonly string[];
 };
 
-/** Форма действия: поля, замечания к форме и признак основной. */
+/** Шаговый режим формы: текущий шаг, чипы и положение на маршруте. */
+export type StepperModel = {
+  readonly current: string;
+  /** «Шаг N/M» текущего шага. */
+  readonly text: string;
+  readonly chips: readonly StepChip[];
+  readonly first: boolean;
+  readonly last: boolean;
+  /** Почему с текущего шага нельзя идти дальше; у шага без причины ключа нет. */
+  readonly reason?: string;
+};
+
+/**
+ * Форма действия: поля, замечания к форме и признак основной. `available` —
+ * вид разрешает ввод (от него вводимость полей и фокус экрана), `enabled` —
+ * ворота «Отправить» (доступна по виду и готова), `reason` — причина ворот.
+ * `shape` — строка структуры: пока она та же, DOM форму не пересобирает.
+ */
 export type FormModel = {
   readonly kind: 'action' | 'local';
   readonly name: string;
   readonly label: string;
+  readonly available: boolean;
   readonly enabled: boolean;
   readonly reason?: string;
   readonly primary: boolean;
   readonly fields: readonly FieldModel[];
   readonly issues: readonly string[];
+  readonly shape: string;
+  readonly stepper?: StepperModel;
 };
 
 /** Строка задачи: что с ней можно сделать — решает модель, не DOM. */
@@ -155,7 +168,6 @@ export type RegionModel = {
   readonly marks: readonly RegionMark[];
   readonly busy: boolean;
   readonly note?: string;
-  readonly issues: readonly string[];
   readonly confirm?: PageConfirm;
   readonly retry: boolean;
   readonly refusal?: string;

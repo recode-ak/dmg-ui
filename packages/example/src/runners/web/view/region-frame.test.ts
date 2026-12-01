@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { testUuid, useTempDir } from 'dmg-core/testing';
+import { FORM_TEXTS } from 'dmg-ui';
 import type { PageViewState } from 'dmg-ui/web-ui';
-import type { RegionModel } from '../../../frontend/web-kit/region-model.types';
+import type {
+  FormModel,
+  RegionModel,
+} from '../../../frontend/web-kit/region-model.types';
 import { HELP_TEXTS } from '../../../frontend/web-kit/view-texts.const';
 import {
   ASSIGNED_ID,
@@ -11,6 +15,7 @@ import {
   MainMenuScreenDef,
   TaskListScreenDef,
 } from '../../../platform/ui';
+import { ExamplePagesUiAppDef } from '../example-pages.ui-app';
 import {
   exampleWorld,
   openTab,
@@ -18,6 +23,7 @@ import {
   settle,
   TOKEN_ANNA,
   TOKEN_BORIS,
+  taskIdOf,
 } from '../testing/example-world';
 import { RegionFrame } from './region-frame';
 
@@ -43,14 +49,14 @@ const controls = (model: RegionModel): boolean[] => {
       return [
         ...body.rows.flatMap((row) => [row.openable, row.selectable]),
         ...body.actions.map((action) => action.enabled),
-        ...body.forms.map((form) => form.enabled),
+        ...body.forms.flatMap((form) => [form.enabled, form.available]),
       ];
     case 'card':
       return [
         body.draggable,
         body.dropEnabled,
         ...body.actions.map((action) => action.enabled),
-        ...body.forms.map((form) => form.enabled),
+        ...body.forms.flatMap((form) => [form.enabled, form.available]),
       ];
     case 'assigned':
       return [
@@ -71,7 +77,7 @@ const world = async (titles = ['Хлеб', 'Молоко', 'Сыр']) => {
   for (const title of titles) {
     await a.client.submit('main', 'create', { title });
   }
-  await a.client.submit('main', 'open', { taskId: 'Хлеб' });
+  await a.client.submit('main', 'open', { taskId: taskIdOf(a, 'Хлеб') });
   await settle(w, a);
   return { w, a, frame: new RegionFrame() };
 };
@@ -342,7 +348,7 @@ describe('RegionFrame — переход: держать прежний пока
 describe('RegionFrame — что переносится из состояния', () => {
   test('подтверждение: действие, подпись и описание', async () => {
     const { a, frame } = await world();
-    await a.client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await a.client.local('main', 'toggle', { taskId: taskIdOf(a, 'Хлеб') });
     await a.client.submit('main', 'completeSelected', {});
     const state = a.client.region('main');
 
@@ -359,35 +365,306 @@ describe('RegionFrame — что переносится из состояния'
       frame.next({ ...a.client.region('main'), note: 'Задача создана' }).note,
     ).toBe('Задача создана');
   });
+});
 
-  test('отказ формы по полю: замечание у поля формы, общих замечаний нет, введённое в поле на месте', async () => {
-    // Две открытые: при трёх «Создать задачу» отключено пределом открытых.
-    const { a, frame } = await world(['Хлеб', 'Молоко']);
-    await a.client.submit('main', 'create', { title: '' });
+/** Модель формы `name` в теле списка или карточки; нет — бросок теста. */
+const formIn = (model: RegionModel, name: string): FormModel => {
+  const body = model.body;
+  const forms =
+    body?.kind === 'list' || body?.kind === 'card' ? body.forms : [];
+  const found = forms.find((form) => form.name === name);
+  if (found === undefined) throw new Error(`нет формы ${name} в теле`);
+  return found;
+};
 
-    const model = frame.next(a.client.region('main'));
+/** Ключ черновика живой формы `name`: по нему видно, та же это отправка или новая. */
+const requestIdOf = (frame: RegionFrame, name: string): string | undefined =>
+  frame.pageOf(name)?.form?.toJSON().requestId;
 
-    const create =
-      model.body?.kind === 'list'
-        ? model.body.forms.find((form) => form.name === 'create')
-        : undefined;
-    expect(create?.fields[0]).toMatchObject({
-      name: 'title',
-      value: '',
-      issues: ['Название не может быть пустым'],
-    });
-    expect(model.issues).toEqual([]);
+/** Живая форма ядра `name` из последнего кадра; нет — бросок теста. */
+const liveOf = (frame: RegionFrame, name: string) => {
+  const live = frame.pageOf(name)?.form;
+  if (live === undefined) throw new Error(`нет живой формы ${name}`);
+  return live;
+};
+
+/** Список Анны с одной задачей («Создать задачу» доступна), кадр списка уже построен. */
+const listed = async () => {
+  const { w, a, frame } = await world(['Хлеб']);
+  const state = a.client.region('main');
+  frame.next(state);
+  return { w, a, frame, state };
+};
+
+/** Карточка «Хлеб» в `side` и её кадр: формы «Назначить» и «Напомнить». */
+const carded = async () => {
+  const { w, a } = await world(['Хлеб']);
+  const frame = new RegionFrame();
+  const state = a.client.region('side');
+  frame.next(state);
+  return { w, a, frame, state };
+};
+
+describe('RegionFrame — живые формы области', () => {
+  test('после кадра у действия с полями есть живая форма ядра, у действия без полей её нет; чужого имени нет', async () => {
+    const { frame } = await listed();
+
+    expect(frame.pageOf('create')?.form).toBeDefined();
+    expect(frame.pageOf('jumpTo')?.form).toBeDefined();
+    expect(frame.pageOf('next')).toBeDefined();
+    expect(frame.pageOf('next')?.form).toBeUndefined();
+    expect(frame.pageOf('нет такой')).toBeUndefined();
   });
 
-  test('замечание без формы — общие замечания модели', async () => {
-    const { a, frame } = await world();
+  test('до первого кадра форм нет', () => {
+    expect(new RegionFrame().pageOf('create')).toBeUndefined();
+  });
 
-    const model = frame.next({
-      ...a.client.region('main'),
+  test('введённое живёт между кадрами: перерисовка того же вида значение не стирает', async () => {
+    const { frame, state } = await listed();
+    liveOf(frame, 'create').bind('title').onInput('Сыр');
+
+    const model = frame.next(state);
+
+    expect(formIn(model, 'create').fields[0]?.value).toBe('Сыр');
+  });
+
+  test('formOf(имя) — модель одной формы по живой: после ввода значение и готовность новые, чужого имени нет', async () => {
+    const { frame } = await listed();
+    expect(frame.formOf('jumpTo')?.enabled).toBe(false);
+
+    liveOf(frame, 'jumpTo').bind('part').onInput('2');
+
+    const model = frame.formOf('jumpTo');
+    expect(model?.enabled).toBe(true);
+    expect(model?.fields[0]?.value).toBe('2');
+    expect(frame.formOf('нет такой')).toBeUndefined();
+  });
+
+  test('пустая область забывает формы: после неё ввод начинается заново', async () => {
+    const { frame, state } = await listed();
+    liveOf(frame, 'create').bind('title').onInput('Сыр');
+
+    frame.next(empty);
+    const model = frame.next(state);
+
+    expect(frame.pageOf('create')).toBeDefined();
+    expect(formIn(model, 'create').fields[0]?.value).toBe('Новая задача');
+  });
+
+  test('другой экран в области (смена адреса) забывает ввод прежнего', async () => {
+    const { a, frame, state } = await listed();
+    liveOf(frame, 'create').bind('title').onInput('Сыр');
+
+    frame.next(a.client.region('side'));
+    const model = frame.next(state);
+
+    expect(formIn(model, 'create').fields[0]?.value).toBe('Новая задача');
+  });
+
+  test('условие шагового режима проходит в модель формы: stepAfter из второго параметра кадра', async () => {
+    const { a } = await world(['Хлеб']);
+    const state = a.client.region('main');
+
+    const plain = new RegionFrame().next(state);
+    const stepped = new RegionFrame(ExamplePagesUiAppDef, {
+      stepAfter: 0,
+    }).next(state);
+
+    expect(formIn(plain, 'create')).not.toHaveProperty('stepper');
+    expect(formIn(stepped, 'create').stepper?.current).toBe('title');
+  });
+});
+
+describe('RegionFrame.press — нажатие «Отправить»', () => {
+  test('действие недоступно по виду: ничего — замечания не раскрыты, ввод цел', async () => {
+    const { a, frame } = await listed();
+    frame.next({ ...a.client.region('main'), stale: 'offline' });
+    liveOf(frame, 'jumpTo').bind('part').onInput('0');
+
+    const press = frame.press('jumpTo');
+
+    expect(press).toEqual({ kind: 'idle' });
+    expect(liveOf(frame, 'jumpTo').snapshot().shown).toEqual([]);
+  });
+
+  test('неизвестная форма и действие без полей — ничего', async () => {
+    const { frame } = await listed();
+
+    expect(frame.press('нет такой')).toEqual({ kind: 'idle' });
+    expect(frame.press('next')).toEqual({ kind: 'idle' });
+  });
+
+  test('форма не готова: на провод ничего, замечания всех видимых полей раскрыты, фокус — первое поле с замечанием', async () => {
+    const { frame } = await carded();
+
+    const press = frame.press('remind');
+
+    expect(press).toEqual({ kind: 'blocked', focus: 'field:remind:urgent' });
+    const model = frame.formOf('remind');
+    expect(model?.fields.map((field) => field.issues.length > 0)).toEqual([
+      true,
+      true,
+    ]);
+    expect(model?.fields[0]?.issues[0]).toBe(`${FORM_TEXTS.required}: Срочно`);
+  });
+
+  test('не готово только второе поле: фокус — в него, у первого замечаний нет', async () => {
+    const { frame } = await carded();
+    liveOf(frame, 'remind').bind('urgent').onInput(true);
+
+    const press = frame.press('remind');
+
+    expect(press).toEqual({ kind: 'blocked', focus: 'field:remind:remindOn' });
+    expect(frame.formOf('remind')?.fields[0]?.issues).toEqual([]);
+  });
+
+  test('отказ схемы при отправке (поле не проходит проверку): blocked, замечание схемы у поля, введённое цело', async () => {
+    const { frame } = await listed();
+    liveOf(frame, 'jumpTo').bind('part').onInput('0');
+
+    const press = frame.press('jumpTo');
+
+    expect(press).toEqual({ kind: 'blocked', focus: 'field:jumpTo:part' });
+    const field = frame.formOf('jumpTo')?.fields[0];
+    expect(field?.value).toBe('0');
+    expect(field?.issues).toContain('Части начинаются с первой');
+  });
+
+  test('форма готова: send с готовым входом и ключом повтора; повторное нажатие — тот же ключ', async () => {
+    const { frame } = await listed();
+
+    const first = frame.press('create');
+    const again = frame.press('create');
+
+    expect(first).toMatchObject({
+      kind: 'send',
+      submission: { input: { title: 'Новая задача' } },
+    });
+    if (first.kind !== 'send' || again.kind !== 'send') {
+      throw new Error('ожидалась отправка');
+    }
+    expect(requestIdOf(frame, 'create')).toBe(first.submission.requestId);
+    expect(again.submission.requestId).toBe(first.submission.requestId);
+  });
+
+  test('число — числом, не строкой: вход формы приведён ядром', async () => {
+    const { frame } = await listed();
+    liveOf(frame, 'jumpTo').bind('part').onInput('2');
+
+    const press = frame.press('jumpTo');
+
+    expect(press).toMatchObject({
+      kind: 'send',
+      submission: { input: { part: 2 } },
+    });
+  });
+});
+
+describe('RegionFrame.settle — исход действия в форме области', () => {
+  /** Отправка готовой формы `create` на сервер: исход и ключ, с которым ушла. */
+  const sent = async (
+    a: Awaited<ReturnType<typeof listed>>['a'],
+    frame: RegionFrame,
+  ) => {
+    const press = frame.press('create');
+    if (press.kind !== 'send') throw new Error('ожидалась отправка');
+    const { requestId, input } = press.submission;
+    const outcome = await a.client.submit(
+      'main',
+      'create',
+      input,
+      a.client.region('main').view?.revision,
+      { requestId },
+    );
+    return { outcome, requestId };
+  };
+
+  test('успех: форма забыта — следующая новая, другой ключ повтора и начальные значения', async () => {
+    const { a, frame } = await listed();
+    liveOf(frame, 'create').bind('title').onInput('Сыр');
+    const { outcome, requestId } = await sent(a, frame);
+
+    frame.settle('create', outcome);
+    const model = frame.next(a.client.region('main'));
+
+    expect(outcome).toMatchObject({ kind: 'exited', exit: 'created' });
+    expect(requestIdOf(frame, 'create')).not.toBe(requestId);
+    expect(formIn(model, 'create').fields[0]?.value).toBe('Новая задача');
+  });
+
+  test('отказ схемы сервера (rejected): форма цела, замечание у поля, введённое и ключ прежние', async () => {
+    const { a, frame } = await listed();
+    liveOf(frame, 'create').bind('title').onInput('');
+    const before = requestIdOf(frame, 'create');
+    const outcome = await a.client.submit('main', 'create', { title: '' });
+
+    frame.settle('create', outcome);
+    const field = frame.formOf('create')?.fields[0];
+
+    expect(outcome).toMatchObject({ kind: 'rejected' });
+    expect(field?.value).toBe('');
+    expect(field?.issues).toContain('Название не может быть пустым');
+    expect(requestIdOf(frame, 'create')).toBe(before);
+  });
+
+  test('замечание сервера без поля — у формы (FormModel.issues), поля чисты', async () => {
+    const { frame } = await listed();
+
+    frame.settle('create', {
+      kind: 'rejected',
       issues: [{ text: 'Что-то не так' }],
     });
 
-    expect(model.issues).toEqual(['Что-то не так']);
+    const model = frame.formOf('create');
+    expect(model?.issues).toEqual(['Что-то не так']);
+    expect(model?.fields[0]?.issues).toEqual([]);
+  });
+
+  test('отказ действия с полем (refusal.field): текст отказа — замечание у поля, форма цела', async () => {
+    const { frame } = await listed();
+    const before = requestIdOf(frame, 'create');
+
+    frame.settle('create', {
+      kind: 'refused',
+      refusal: {
+        code: 'TASK_LIMIT',
+        text: 'Название занято',
+        caught: true,
+        field: 'title',
+      },
+    });
+
+    expect(frame.formOf('create')?.fields[0]?.issues).toContain(
+      'Название занято',
+    );
+    expect(requestIdOf(frame, 'create')).toBe(before);
+  });
+
+  test('отказ без поля, недоступно, устарело: форма цела — ввод и ключ прежние, замечаний у полей нет', async () => {
+    const { frame } = await listed();
+    liveOf(frame, 'create').bind('title').onInput('Сыр');
+    const before = requestIdOf(frame, 'create');
+
+    frame.settle('create', {
+      kind: 'refused',
+      refusal: { code: 'X', text: 'Нельзя', caught: false },
+    });
+    frame.settle('create', { kind: 'unavailable', reason: 'disabled' });
+    frame.settle('create', { kind: 'stale', revision: 9 });
+
+    const field = frame.formOf('create')?.fields[0];
+    expect(field?.value).toBe('Сыр');
+    expect(field?.issues).toEqual([]);
+    expect(requestIdOf(frame, 'create')).toBe(before);
+  });
+
+  test('исход неизвестной формы — ничего, без броска', async () => {
+    const { frame } = await listed();
+
+    expect(() =>
+      frame.settle('нет такой', { kind: 'stayed', revision: 1 }),
+    ).not.toThrow();
   });
 });
 
@@ -399,7 +676,9 @@ const assignedWorld = async () => {
   });
   await settle(w, a);
   await a.client.openLink({ screen: ASSIGNED_ID, params: {} });
-  await a.client.local('modal', 'toggle', { taskId: 'Хлеб' });
+  await a.client.local('modal', 'toggle', {
+    taskId: taskIdOf(a, 'Хлеб', 'modal'),
+  });
   await settle(w, a);
   return { w, a, frame };
 };
@@ -623,7 +902,7 @@ describe('RegionFrame — справка области', () => {
       ...a.client.region('main'),
       refreshing: true,
     });
-    await a.client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await a.client.local('main', 'toggle', { taskId: taskIdOf(a, 'Хлеб') });
     const changed = frame.next(a.client.region('main'));
     const offline = frame.next({
       ...a.client.region('main'),
@@ -724,5 +1003,41 @@ describe('RegionFrame — начальный фокус экрана', () => {
     frame.next(empty);
 
     expect(frame.next(a.client.region('main')).focus).toBe(TITLE_FOCUS);
+  });
+
+  test('основная форма не готова к отправке (в поле ничего нет), но доступна — фокус всё равно в её первом поле', async () => {
+    const { a, frame } = await world(['Хлеб']);
+    const state = a.client.region('main');
+    const view = state.view;
+    if (view === undefined) throw new Error('нет вида');
+    const bare = {
+      ...state,
+      view: {
+        ...view,
+        actions: view.actions.map((action) =>
+          action.name === 'create'
+            ? {
+                ...action,
+                fields: [
+                  {
+                    name: 'title',
+                    label: 'Название',
+                    kind: 'string' as const,
+                    optional: false,
+                  },
+                ],
+              }
+            : action,
+        ),
+      },
+    };
+
+    const model = frame.next(bare);
+
+    expect(formIn(model, 'create')).toMatchObject({
+      available: true,
+      enabled: false,
+    });
+    expect(model.focus).toBe(TITLE_FOCUS);
   });
 });

@@ -132,7 +132,6 @@ describe('PageOverlay — наложение и снятие', () => {
         label: 'Точно?',
         description: 'Насовсем.',
       },
-      entered: { kind: 'action', name: 'assign', values: { assigneeId: 'x' } },
     });
     const check: PageOverlayCheck = (_view, data) => {
       const parsed = v.safeParse(Row, data);
@@ -165,7 +164,6 @@ describe('PageOverlay — наложение и снятие', () => {
     expect(shown.note).toBe('Заметка');
     expect(shown.issues).toEqual(initial.issues);
     expect(shown.confirm).toEqual(initial.confirm);
-    expect(shown.entered).toEqual(initial.entered);
     expect(log).toHaveLength(2);
     expect(log[1]).toBe(shown);
     expect(overlay.expecting()).toBe(true);

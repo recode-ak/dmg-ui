@@ -17,7 +17,6 @@ import { exampleWebPlacements } from '../example-web.placements';
 import { exampleWebViews } from '../example-web-views';
 import { ExampleGestures } from '../view/example-gestures';
 import { ExampleStepPlace } from '../view/example-step-place';
-import { FormDrafts } from '../view/form-drafts';
 import { RegionFrame } from '../view/region-frame';
 import { CLIENT_TEXTS, CONSOLE_FAULT } from './client-texts.const';
 import { DialogDom } from './dialog-dom';
@@ -88,7 +87,6 @@ export class ExamplePage {
     gestures: ExampleGestures,
     layout: PageLayout,
   ): void {
-    const drafts = new FormDrafts();
     const drag = new DragDom();
     const dialog = new DialogDom(layout.modal, () =>
       gestures.closeRegion('modal'),
@@ -96,7 +94,7 @@ export class ExamplePage {
     const remember = (name: ExampleRegion) => (model: RegionModel) => {
       this.models.set(name, model);
     };
-    const common = { drafts, gestures, drag };
+    const common = { gestures, drag };
     new RegionDom({
       ...common,
       name: 'main',

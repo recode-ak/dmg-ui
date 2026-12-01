@@ -21,6 +21,10 @@ export const PAGE_TEXTS = {
   expected: 'Ждём ответа…',
   offline: 'Нет связи — переподключаемся',
   confirm: 'Подтвердить',
+  next: 'Дальше',
+  prev: 'Назад',
+  chosen: (chosen: number, total: number) => `выбрано ${chosen} из ${total}`,
+  counter: (length: number, max: number) => `${length} / ${max}`,
 } as const;
 
 /**

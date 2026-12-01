@@ -164,7 +164,7 @@ const EMPTY_REGION: PageViewState = {
 describe('PageClient — stepPlace: листание как шаг', () => {
   test('листание — шаг: pushes +1, запись с depth +1, URL /?page=1; у прежней записи выбор и страница 0', async () => {
     const { client, history } = await booted(paged);
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
 
     await client.submit('main', 'next', {});
 
@@ -178,7 +178,7 @@ describe('PageClient — stepPlace: листание как шаг', () => {
 
   test('«Назад» — первая страница с выбором из записи; «Вперёд» — вторая; новых записей нет', async () => {
     const { client, history } = await booted(paged);
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
     await client.submit('main', 'next', {});
     const pushes = history.pushes;
 
@@ -194,7 +194,7 @@ describe('PageClient — stepPlace: листание как шаг', () => {
 
   test('листание при открытой панели — запись без over; «Назад» возвращает прежнюю страницу и панель, ещё раз — список без панели', async () => {
     const { client, history } = await booted(paged);
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     expect(marksAt(history)).toEqual({ depth: 1, over: true });
 
     await client.submit('main', 'next', {});

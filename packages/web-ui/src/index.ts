@@ -14,7 +14,7 @@
 // Пределы строки кадра `MAX_CLIENT_TEXT`, `MAX_SERVER_TEXT` нужны привязке
 // сервера сокетов: от них считаются `maxPayloadLength` и `backpressureLimit`.
 // Внутренние `WirePorts`, `PageConnection`, `PageOutbox`, `serverFrame`,
-// `PageRegions`, `PagePlacements`, `PageForms`, `PageInbox`, `PageSeenKeys`,
+// `PageRegions`, `PagePlacements`, `PageInbox`, `PageSeenKeys`,
 // `ViewCell`, `PageTextPresenter`, `PagePath`, `PageParams`, `PageLayoutUrls`,
 // `PageHistory`, `PageHistoryRecord`, `PageStepKey`, `PageOverlay` наружу
 // не выходят. Жест показывает ожидаемый итог до ответа — функция
@@ -27,13 +27,13 @@ export { PageBrowserSocket } from './client/page-browser-socket';
 export {
   PageClient,
   type PageClientSpec,
-  type PageFormValues,
   type PageInboxEntry,
   type PagePlacement,
   type PageRegionName,
   type PageSlotJson,
   type PageSnapshot,
 } from './client/page-client';
+export type { SubmitMeta } from './client/page-client.types';
 export type { PageClock } from './client/page-clock.types';
 export type {
   PageBrowserWindow,
@@ -85,20 +85,23 @@ export {
   type PageUrlsSpec,
 } from './url/page-urls';
 export { AppPageViews } from './view/app-page-views';
+export { FormStepper } from './view/form-stepper';
+export type { StepChip } from './view/form-stepper.types';
+export { FormSubmitGate } from './view/form-submit-gate';
+export { PAGE_FORM_LIMITS } from './view/page-form.const';
 export type {
   PageForm,
-  PageFormField,
   PageFormSet,
+  PageFormSpec,
 } from './view/page-form.types';
 export { PageFormModel } from './view/page-form-model';
 export type {
   PageRegionPresenter,
   PageTextTarget,
 } from './view/page-region-presenter.types';
-export { PageRenderer } from './view/page-renderer';
+export { PAGE_TEXTS, PageRenderer } from './view/page-renderer';
 export type {
   PageConfirm,
-  PageEntered,
   PageExpected,
   PageStaleReason,
   PageViewState,
@@ -114,6 +117,8 @@ export {
   PageViews,
 } from './view/page-views';
 export type { ViewSource } from './view/view-source.types';
+export { WidgetKeys } from './view/widget-keys';
+export { WidgetRegistry } from './view/widget-registry';
 export { ClientMessage, ServerMessage } from './wire/page-messages';
 export type {
   CallMessage,

@@ -3,11 +3,14 @@ import { useTempDir } from 'dmg-core/testing';
 import { Browser } from './browser';
 import type { BrowserPage } from './browser-page';
 import { ExampleWebFixture } from './example-web.fixture';
+import { attr, RECORD_SENDS, sends, setValue } from './example-web.probes';
 
-// Отключённое действие на странице в настоящем Chrome: причина — подсказкой
-// (`title`) и скрытым со страницы текстом для скринридера (D-UI-115),
-// `aria-disabled` вместо нативного `disabled`, доступность с
-// клавиатуры и скринридеру (дерево доступности), нажатие ничего не отправляет.
+// Отключённое действие и неготовая форма на странице в настоящем Chrome:
+// причина — подсказкой (`title`) и скрытым со страницы текстом для
+// скринридера (D-UI-115), `aria-disabled` вместо нативного `disabled`,
+// доступность с клавиатуры и скринридеру (дерево доступности), нажатие ничего
+// не отправляет. Кнопка формы следует готовности ядра формы: пока поле не
+// заполнено — «Заполните: …», поле при этом вводимо.
 // Ожидание — `waitFor` и `waitUntil`, таймеров нет. Наведение проверить нечем:
 // проверяется атрибут `title`. Запускается только `bun run browser`.
 
@@ -22,26 +25,14 @@ afterEach(async () => {
 const COMPLETE_ALL =
   '.region-main button[data-focus-key="action:completeSelected"]';
 const CREATE_SUBMIT = '.region-main button[data-focus-key="submit:create"]';
+const JUMP_SUBMIT = '.region-main button[data-focus-key="submit:jumpTo"]';
+const TITLE = '.region-main input[name="title"]';
+const PART = '.region-main input[name="part"]';
+/** Начало причины неготовой формы («Заполните: Поле»): текст ядра формы, как его видит человек. */
+const REQUIRED = 'Заполните';
+const PART_REASON = `${REQUIRED}: Часть`;
 const SELECT_REASON = 'Отметьте открытые задачи';
 const LIMIT_REASON = 'Слишком много открытых задач';
-
-/** Значение атрибута первого элемента по селектору: `null`, если атрибута нет. */
-const attr = (page: BrowserPage, selector: string, name: string) =>
-  page.evaluate<string | null>(
-    `document.querySelector(${JSON.stringify(selector)}).getAttribute(${JSON.stringify(name)})`,
-  );
-
-/** Подсчёт отправок по WebSocket страницы: оборачивает `send` до нажатий. */
-const COUNT_SENDS = `(() => {
-  window.__sends = 0;
-  const send = WebSocket.prototype.send;
-  WebSocket.prototype.send = function (...args) {
-    window.__sends += 1;
-    return send.apply(this, args);
-  };
-})()`;
-
-const sends = (page: BrowserPage) => page.evaluate<number>('window.__sends');
 
 /** Анна вошла, список «Мои задачи» загружен: форма «Создать задачу» на странице. */
 const started = async (): Promise<BrowserPage> => {
@@ -112,7 +103,7 @@ describe('кнопка действия с причиной на страниц�
     'Enter и пробел на кнопке с причиной: ничего не отправлено, подтверждения нет',
     async () => {
       const page = await started();
-      await page.evaluate(COUNT_SENDS);
+      await page.evaluate(RECORD_SENDS);
       // Нативный disabled Tab пропускает: не дошёл — `tabTo` бросит.
       await page.tabTo(COMPLETE_ALL);
       const before = await sends(page);
@@ -226,13 +217,132 @@ describe('форма при пределе открытых задач на ст
     'Tab доходит до кнопки отправки, Enter — отправок нет, форма не ушла',
     async () => {
       const page = await limited();
-      await page.evaluate(COUNT_SENDS);
+      await page.evaluate(RECORD_SENDS);
       await page.tabTo(CREATE_SUBMIT);
       const before = await sends(page);
 
       await page.press('Enter');
 
       expect(await sends(page)).toBe(before);
+    },
+    SECONDS,
+  );
+});
+
+describe('форма, не готовая к отправке, на странице', () => {
+  test(
+    '«К части» без числа: aria-disabled, без disabled, title и текст по aria-describedby — «Заполните: Часть»; поле «Часть» вводимо',
+    async () => {
+      const page = await started();
+
+      expect(await attr(page, JUMP_SUBMIT, 'aria-disabled')).toBe('true');
+      expect(await attr(page, JUMP_SUBMIT, 'disabled')).toBeNull();
+      expect(await attr(page, JUMP_SUBMIT, 'title')).toBe(PART_REASON);
+      const reason = await page.evaluate<{
+        hidden: boolean;
+        text: string;
+      }>(`(() => {
+        const button = document.querySelector(${JSON.stringify(JUMP_SUBMIT)});
+        const note = document.getElementById(button.getAttribute('aria-describedby'));
+        const box = note.getBoundingClientRect();
+        return { hidden: box.width <= 1 && box.height <= 1, text: note.textContent };
+      })()`);
+      expect(reason).toEqual({ hidden: true, text: PART_REASON });
+      expect(
+        await page.evaluate<boolean>(
+          `document.querySelector(${JSON.stringify(PART)}).disabled`,
+        ),
+      ).toBe(false);
+    },
+    SECONDS,
+  );
+
+  test(
+    'дерево доступности: роль button, имя «К части», описание — причина, disabled и focusable',
+    async () => {
+      const page = await started();
+
+      const node = await page.accessibility(JUMP_SUBMIT);
+
+      expect(node).toEqual({
+        role: 'button',
+        name: 'К части',
+        description: PART_REASON,
+        disabled: true,
+        focusable: true,
+      });
+    },
+    SECONDS,
+  );
+
+  test(
+    'ввод числа снимает отключение: aria-disabled, title и aria-describedby исчезли, причины на странице нет',
+    async () => {
+      const page = await started();
+      const reasonId = await attr(page, JUMP_SUBMIT, 'aria-describedby');
+
+      await setValue(page, PART, '2');
+
+      await page.waitUntil(
+        `!document.querySelector(${JSON.stringify(JUMP_SUBMIT)}).hasAttribute('aria-disabled')`,
+      );
+      expect(reasonId).not.toBeNull();
+      expect(await attr(page, JUMP_SUBMIT, 'title')).toBeNull();
+      expect(await attr(page, JUMP_SUBMIT, 'aria-describedby')).toBeNull();
+      expect(
+        await page.evaluate<boolean>(
+          `document.getElementById(${JSON.stringify(reasonId)}) === null`,
+        ),
+      ).toBe(true);
+      expect((await page.accessibility(JUMP_SUBMIT)).disabled).toBe(false);
+      await page.tabTo(JUMP_SUBMIT);
+    },
+    SECONDS,
+  );
+
+  test(
+    'очистили «Название»: кнопка «Создать задачу» неготова сразу, до выхода из поля, а замечания у поля ещё нет; введённое в «Часть» цело',
+    async () => {
+      const page = await started();
+      await setValue(page, PART, '5');
+
+      await setValue(page, TITLE, '');
+
+      await page.waitUntil(
+        `document.querySelector(${JSON.stringify(CREATE_SUBMIT)}).getAttribute('aria-disabled') === 'true'`,
+      );
+      expect(await attr(page, CREATE_SUBMIT, 'title')).toBe(
+        `${REQUIRED}: Название задачи`,
+      );
+      expect(
+        await page.evaluate<number>(
+          `document.querySelectorAll('.region-main input[name="title"]').length`,
+        ),
+      ).toBe(1);
+      expect(
+        await page.evaluate<string>(
+          `document.querySelector(${JSON.stringify(PART)}).value`,
+        ),
+      ).toBe('5');
+    },
+    SECONDS,
+  );
+
+  test(
+    'Enter и пробел на неготовой кнопке: на провод ничего, замечание у поля раскрыто',
+    async () => {
+      const page = await started();
+      await page.evaluate(RECORD_SENDS);
+      await page.tabTo(JUMP_SUBMIT);
+      const before = await sends(page);
+
+      await page.press('Enter');
+      await page.press('Space');
+
+      expect(await sends(page)).toBe(before);
+      await page.waitUntil(
+        `document.querySelector(${JSON.stringify(PART)}).closest('.field').innerText.includes(${JSON.stringify(PART_REASON)})`,
+      );
     },
     SECONDS,
   );

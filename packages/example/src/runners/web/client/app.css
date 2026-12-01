@@ -277,6 +277,85 @@ body {
   border: 0;
 }
 
+/* Подпись группы (радио, набор флажков) — тот же вид, что у подписи поля. */
+.field > .label {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+/* Варианты выбора: радио и флажки в столбец; шкала — рядом, подпись под кнопкой. */
+.choices {
+  display: grid;
+  gap: 4px;
+}
+
+.field .choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.choices.scale {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.field .choices.scale .choice {
+  flex-direction: column;
+  gap: 2px;
+  text-align: center;
+}
+
+textarea {
+  resize: vertical;
+}
+
+/* Счётчик и состояние секрета: мелко, под подсказкой. */
+.counter,
+.secret-state {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* Шаговый режим: «Шаг N/M» и чипы шагов над полем; кнопки — в ряд. */
+.stepper {
+  display: grid;
+  gap: 4px;
+}
+
+.step-text {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  padding: 2px 8px;
+  font-size: 0.85rem;
+}
+
+.chip[aria-current="step"] {
+  border-color: var(--accent);
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* Клавиша поля основной формы рядом с подписью. */
 .field kbd {
   margin-left: 6px;
@@ -291,6 +370,8 @@ body {
 input[type="text"],
 input[type="number"],
 input[type="date"],
+input[type="password"],
+textarea,
 select {
   font: inherit;
   padding: 6px 8px;
@@ -320,6 +401,7 @@ button.primary {
 button:disabled,
 button[aria-disabled="true"],
 input:disabled,
+textarea:disabled,
 select:disabled {
   opacity: 0.5;
   cursor: not-allowed;

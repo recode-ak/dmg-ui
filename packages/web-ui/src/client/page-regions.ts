@@ -292,7 +292,7 @@ export class PageRegions {
    * непустой области с данными прежнего соединения, важнее `revision`.
    */
   private static stateOf(slot: RegionSlot): PageViewState {
-    const { note, issues = [], confirm, entered } = slot.marks;
+    const { note, issues = [], confirm } = slot.marks;
     const empty = slot.instance === undefined && slot.loading === undefined;
     const stale = slot.behind && !empty ? 'offline' : slot.marks.stale;
     const marks = {
@@ -300,7 +300,6 @@ export class PageRegions {
       ...(stale === undefined ? {} : { stale }),
       ...(note === undefined ? {} : { note }),
       issues,
-      ...(entered === undefined ? {} : { entered }),
       ...(confirm === undefined
         ? {}
         : {

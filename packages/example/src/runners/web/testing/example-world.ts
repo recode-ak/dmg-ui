@@ -1,6 +1,6 @@
 import { AwaitingBus, MemoryLogger } from 'dmg-core/testing';
 import { ExampleApp, type ExampleUser } from 'dmg-core/testing/example';
-import type { UiFault } from 'dmg-ui';
+import type { FormSubmission, UiFault } from 'dmg-ui';
 import {
   ApiAppDispatch,
   type UcDispatch,
@@ -14,9 +14,11 @@ import {
   PageClient,
   type PageHistoryPort,
   PageHost,
+  type PageRegionName,
   type PageStepPlace,
   PageWire,
 } from 'dmg-ui/web-ui';
+import * as v from 'valibot';
 import { ExampleUiSetDef } from '../../../platform/ui';
 import { exampleCodes } from '../../example-codes';
 import { EXAMPLE_PEOPLE } from '../common/example-people.const';
@@ -146,4 +148,35 @@ export const settle = async (world: ExampleWorld, ...tabs: ExampleTab[]) => {
 /** Отдаёт микрозадачи без таймеров. */
 export const flush = async () => {
   for (let turn = 0; turn < 200; turn += 1) await Promise.resolve();
+};
+
+const Listed = v.object({
+  tasks: v.array(v.object({ uuid: v.string(), title: v.string() })),
+});
+
+/**
+ * Идентификатор задачи по названию из данных вида области: в форму и в
+ * локальное действие уходит значение варианта (`uuid`), а не его подпись —
+ * клиент вход не приводит.
+ */
+export const taskIdOf = (
+  tab: Pick<ExampleTab, 'client'>,
+  title: string,
+  region: PageRegionName = 'main',
+): string => {
+  const { tasks } = v.parse(Listed, tab.client.region(region).view?.data);
+  const task = tasks.find((candidate) => candidate.title === title);
+  if (task === undefined) throw new Error(`нет задачи ${title}`);
+  return task.uuid;
+};
+
+let submissions = 0;
+
+/** Готовая отправка формы, как её отдаёт `form.submit()`: вход и свой ключ повтора. */
+export const submissionOf = (
+  input: Readonly<Record<string, unknown>>,
+  requestId?: string,
+): FormSubmission => {
+  submissions += 1;
+  return { input, requestId: requestId ?? `sub-${submissions}` };
 };

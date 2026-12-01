@@ -107,3 +107,24 @@ describe('ControlIds.sheet', () => {
     }
   });
 });
+
+describe('ControlIds — варианты, подпись группы и шаги', () => {
+  test('ключ фокуса варианта: первый совпадает с ключом поля, прочие различаются номером', () => {
+    expect(ControlIds.choiceFocus('remind', 'urgent', 0)).toBe(
+      ControlIds.fieldFocus('remind', 'urgent'),
+    );
+    expect(ControlIds.choiceFocus('remind', 'urgent', 1)).toBe(
+      'field:remind:urgent:1',
+    );
+  });
+
+  test('ключ чипа шага и идентификаторы разметки: форма, поле и область различают их', () => {
+    expect(ControlIds.stepFocus('create', 'title')).toBe('step:create:title');
+    expect(ControlIds.label('side', 'remind', 'urgent')).toMatch(VALID_ID);
+    const blocked = REGIONS.flatMap((region) =>
+      [0, 1].map((index) => ControlIds.blocked(region, 'f', 'days', index)),
+    );
+    expect(new Set(blocked).size).toBe(blocked.length);
+    for (const id of blocked) expect(id).toMatch(VALID_ID);
+  });
+});

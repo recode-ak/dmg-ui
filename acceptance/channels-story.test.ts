@@ -205,7 +205,7 @@ describe('сценарий 1 — «Выполнить выбранные» по 
       const before = w.calls.length;
       const off = a.form('completeSelected');
 
-      await a.client.local('main', 'toggle', { taskId: 'Хлеб' });
+      await a.client.local('main', 'toggle', { taskId: a.taskId('Хлеб') });
 
       expect(off?.available).toBe(false);
       expect(a.form('completeSelected')?.available).toBe(true);
@@ -220,7 +220,7 @@ describe('сценарий 1 — «Выполнить выбранные» по 
       const b = await w.tab(B);
       await b.client.route('/assigned');
 
-      await b.client.local('main', 'toggle', { taskId: 'Хлеб' });
+      await b.client.local('main', 'toggle', { taskId: b.taskId('Хлеб') });
 
       expect(b.form('completeSelected')).toBeUndefined();
     });
@@ -231,7 +231,7 @@ describe('сценарий 1 — «Выполнить выбранные» по 
       const c = await w.tab(C);
       await c.client.route('/assigned');
 
-      await c.client.local('main', 'toggle', { taskId: 'Молоко' });
+      await c.client.local('main', 'toggle', { taskId: c.taskId('Молоко') });
       const selected = c.form('completeSelected');
       const asked = await c.client.submit('main', 'completeSelected', {});
       const done = await c.client.confirm('main');
@@ -273,12 +273,16 @@ describe('сценарий 1 — «Выполнить выбранные» по 
       await w.assignedToBAndC();
       const before = await w.tab(B);
       await before.client.route('/assigned');
-      await before.client.local('main', 'toggle', { taskId: 'Хлеб' });
+      await before.client.local('main', 'toggle', {
+        taskId: before.taskId('Хлеб'),
+      });
 
       w.administrators.add(B);
       const after = await w.tab(B);
       await after.client.route('/assigned');
-      await after.client.local('main', 'toggle', { taskId: 'Хлеб' });
+      await after.client.local('main', 'toggle', {
+        taskId: after.taskId('Хлеб'),
+      });
 
       expect(before.form('completeSelected')).toBeUndefined();
       expect(after.form('completeSelected')?.available).toBe(true);
@@ -292,7 +296,7 @@ describe('сценарий 1 — «Выполнить выбранные» по 
       await w.assignTask(A, task, B);
       const b = await w.tab(B);
       await b.client.route('/assigned');
-      await b.client.local('main', 'toggle', { taskId: 'Хлеб' });
+      await b.client.local('main', 'toggle', { taskId: b.taskId('Хлеб') });
       expect(b.form('completeSelected')?.available).toBe(true);
 
       const asked = await b.client.submit('main', 'completeSelected', {});
@@ -632,7 +636,7 @@ describe('сценарий 4 — createTask закрыт правилом лим
       await a.client.route('/');
       expect(a.form('create')?.available).toBe(false);
 
-      await a.client.submit('main', 'open', { taskId: 'Хлеб' });
+      await a.client.submit('main', 'open', { taskId: a.taskId('Хлеб') });
       await a.client.submit('side', 'complete', {});
       await w.bus.delivered();
       await a.wire.settled();
@@ -773,7 +777,7 @@ describe('сценарий 5 — поле входа: подпись, подск
     const p = await pageList('field-pages-jump');
     expect(p.tab.titles()).toHaveLength(2);
 
-    const outcome = await p.tab.client.submit('main', 'jumpTo', { part: '2' });
+    const outcome = await p.tab.client.submit('main', 'jumpTo', { part: 2 });
     await p.tab.wire.settled();
 
     expect(outcome).toMatchObject({ kind: 'moved' });
@@ -786,8 +790,10 @@ describe('сценарий 5 — поле входа: подпись, подск
 
   test('страница, jumpTo { part: «0» }: rejected, замечание у поля part, форма и введённое остались', async () => {
     const p = await pageList('field-pages-zero');
+    p.tab.form('jumpTo')?.form?.bind('part').onInput('0');
 
-    const outcome = await p.tab.client.submit('main', 'jumpTo', { part: '0' });
+    const outcome = await p.tab.client.submit('main', 'jumpTo', { part: 0 });
+    p.tab.settle('jumpTo', outcome);
 
     expect(outcome).toMatchObject({ kind: 'rejected' });
     const state = p.tab.client.region('main');
@@ -798,13 +804,12 @@ describe('сценарий 5 — поле входа: подпись, подск
     expect(state.issues).toEqual([
       { field: 'part', text: 'Части начинаются с первой' },
     ]);
-    expect(p.tab.form('jumpTo')?.fields).toMatchObject([
-      {
-        value: '0',
-        issues: ['Части начинаются с первой'],
-        ...PART_FIELD,
-      },
-    ]);
+    const bound = p.tab.form('jumpTo')?.form?.bind('part');
+    expect(bound).toMatchObject({
+      text: '0',
+      issues: ['Части начинаются с первой'],
+    });
+    expect(bound?.field).toMatchObject(PART_FIELD);
   });
 
   test('страница, jumpTo { part: «abc» }: rejected текстом схемы, вызов не ушёл', async () => {
@@ -891,7 +896,7 @@ describe('сценарий 5 — поле входа: подпись, подск
       const tab = await w.tab(A);
       await w.ownTask(TITLE);
       await tab.client.route('/');
-      await tab.client.submit('main', 'open', { taskId: TITLE });
+      await tab.client.submit('main', 'open', { taskId: tab.taskId(TITLE) });
       await tab.wire.settled();
       return { w, tab };
     };
@@ -970,7 +975,7 @@ describe('сценарий 5 — поле входа: подпись, подск
       const p = await pageCard('remind-pages-reject');
 
       const outcome = await p.tab.client.submit('side', 'remind', {
-        urgent: 'Да',
+        urgent: true,
         remindOn: 'завтра',
       });
 
@@ -985,7 +990,7 @@ describe('сценарий 5 — поле входа: подпись, подск
       const before = p.w.calls.length;
 
       const outcome = await p.tab.client.submit('side', 'remind', {
-        urgent: 'Да',
+        urgent: true,
         remindOn: '2026-12-31',
       });
       await p.tab.wire.settled();
@@ -1068,7 +1073,7 @@ describe('сценарий 6 — меню → «Мои задачи» → окн
     await w.ownTask();
     await tab.client.boot();
     await tab.client.submit('main', 'tasks', {});
-    await tab.client.submit('main', 'open', { taskId: TITLE });
+    await tab.client.submit('main', 'open', { taskId: tab.taskId(TITLE) });
     await tab.client.submit('modal', 'assign', { assigneeId: B });
     await tab.client.submit('modal', 'complete', {});
     await tab.wire.settled();
@@ -1278,7 +1283,7 @@ describe('сценарий 7 — справка по живому экрану: 
     await b.enter('assigned');
     await b.select('Хлеб');
     await tab.client.route('/assigned');
-    await tab.client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await tab.client.local('main', 'toggle', { taskId: tab.taskId('Хлеб') });
 
     await b.help();
 
@@ -1388,7 +1393,7 @@ describe('нейтральность — один код экранов на д�
     const tab = await w.tab(A);
     await tab.client.route('/');
     await tab.client.submit('main', 'create', { title: TITLE });
-    await tab.client.submit('main', 'open', { taskId: TITLE });
+    await tab.client.submit('main', 'open', { taskId: tab.taskId(TITLE) });
     await tab.client.submit('side', 'complete', {});
     await w.bus.delivered();
     await tab.wire.settled();

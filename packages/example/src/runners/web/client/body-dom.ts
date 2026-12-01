@@ -2,31 +2,31 @@ import { ControlIds } from '../../../frontend/web-kit/control-ids';
 import type {
   ActionModel,
   CardBody,
-  FieldModel,
   FormModel,
   RegionModel,
   TaskRowModel,
 } from '../../../frontend/web-kit/region-model.types';
-import { EXAMPLE_PEOPLE } from '../common/example-people.const';
-import type { DraftKey } from '../view/form-drafts.types';
 import type { BodyDomSpec } from './body-dom.types';
 import { CLIENT_TEXTS } from './client-texts.const';
 import { h } from './dom-element';
-import type { ElementProps } from './dom-element.types';
-
-/** Читатель значения поля формы в момент отправки. */
-type FieldReader = { readonly name: string; readonly read: () => string };
-
-/** Общие свойства элемента ввода: имя, отключение, ключ фокуса, связь с подсказкой. */
-type ControlProps = Pick<ElementProps, 'name' | 'disabled' | 'data' | 'aria'>;
+import { FormDom } from './form-dom';
 
 /**
  * Построение тела области из модели: строки, карточка, зона «Выполнено»,
  * кнопки и формы. Всё решает модель; здесь только элементы и обработчики.
- * Текст людей — через `h`: `textContent` и `value`.
+ * Формы подписаны на форму ядра (`FormDom`): тело пересоздаётся — подписки
+ * снимает `dispose`. Текст людей — через `h`: `textContent` и `value`.
  */
 export class BodyDom {
+  private forms: FormDom[] = [];
+
   constructor(private readonly spec: BodyDomSpec) {}
+
+  /** Снять подписки форм прежнего тела: перед пересозданием или закрытием области. */
+  dispose(): void {
+    for (const form of this.forms) form.dispose();
+    this.forms = [];
+  }
 
   build(model: RegionModel): HTMLElement[] {
     const body = model.body;
@@ -210,195 +210,10 @@ export class BodyDom {
     void this.spec.gestures.completeTask(this.spec.name, model.revision);
   }
 
+  /** Форма с полями: своя подписка на форму ядра, снимается вместе с телом. */
   private form(form: FormModel, model: RegionModel): HTMLElement {
-    const screen = model.screen ?? '';
-    const readers: FieldReader[] = [];
-    const fields = form.fields.map((field) => {
-      const key: DraftKey = {
-        region: this.spec.name,
-        screen,
-        form: form.name,
-        field: field.name,
-      };
-      return this.field(form, field, key, readers);
-    });
-    const { reason } = form;
-    const id = ControlIds.reason(this.spec.name, form.name);
-    // Одна ветка: с причиной — фокусируемая кнопка, подсказка и скрытый текст, иначе нативный `disabled`.
-    const gate =
-      reason === undefined
-        ? { props: { disabled: !form.enabled }, note: undefined }
-        : {
-            props: {
-              title: reason,
-              aria: { disabled: 'true', describedby: id },
-            },
-            note: h('span', { class: 'reason', id, text: reason }),
-          };
-    const submit = h('button', {
-      type: 'submit',
-      class: form.primary ? 'primary' : '',
-      text: form.label,
-      ...gate.props,
-      data: { 'focus-key': `submit:${form.name}` },
-    });
-    const element = h('form', { class: 'form', novalidate: true }, [
-      ...fields,
-      this.issues(form.issues),
-      submit,
-      gate.note,
-    ]);
-    element.addEventListener('submit', (event) => {
-      event.preventDefault();
-      if (!form.enabled) return;
-      const values = Object.fromEntries(
-        readers.map((reader) => [reader.name, reader.read()]),
-      );
-      void this.submit(form, screen, values, model.revision);
-    });
-    return element;
-  }
-
-  private async submit(
-    form: FormModel,
-    screen: string,
-    values: Record<string, string>,
-    revision: number | undefined,
-  ): Promise<void> {
-    const { gestures, drafts, name, redraw, focus } = this.spec;
-    const outcome = await gestures.submitForm(
-      name,
-      form.name,
-      values,
-      revision,
-    );
-    // После успеха форма забывается; отказ и устаревание оставляют набранное.
-    if (
-      outcome?.kind === 'stayed' ||
-      outcome?.kind === 'moved' ||
-      outcome?.kind === 'exited'
-    ) {
-      drafts.forgetForm(name, screen, form.name);
-      // Курсор — в первое поле формы: следующую запись можно набирать сразу.
-      const first = form.fields[0];
-      if (first !== undefined) {
-        focus(ControlIds.fieldFocus(form.name, first.name));
-      }
-      redraw();
-    }
-  }
-
-  private field(
-    form: FormModel,
-    field: FieldModel,
-    key: DraftKey,
-    readers: FieldReader[],
-  ): HTMLElement {
-    const { drafts, name } = this.spec;
-    const value = drafts.value(key, field.value);
-    const helpId = ControlIds.help(name, form.name, field.name);
-    const aria = {
-      ...(field.help === undefined ? {} : { describedby: helpId }),
-      ...(field.hotkey === undefined ? {} : { keyshortcuts: field.hotkey }),
-    };
-    const common = {
-      name: field.name,
-      disabled: !form.enabled,
-      data: {
-        'focus-key': ControlIds.fieldFocus(form.name, field.name),
-        ...(field.hotkey === undefined ? {} : { hotkey: field.hotkey }),
-      },
-      ...(Object.keys(aria).length === 0 ? {} : { aria }),
-    };
-    const input = this.control(field, common, value, key);
-    readers.push({ name: field.name, read: input.read });
-    return h('div', { class: 'field' }, [
-      h('label', {}, [
-        h('span', { class: 'label' }, [
-          h('span', {
-            text: field.optional
-              ? `${field.label}${CLIENT_TEXTS.optional}`
-              : field.label,
-          }),
-          field.hotkey === undefined
-            ? undefined
-            : h('kbd', {
-                title: CLIENT_TEXTS.hotkey,
-                aria: { hidden: 'true' },
-                text: field.hotkey,
-              }),
-        ]),
-        input.element,
-      ]),
-      field.help === undefined
-        ? undefined
-        : h('p', { class: 'help', id: helpId, text: field.help }),
-      this.issues(field.issues),
-    ]);
-  }
-
-  /** Элемент ввода по виджету модели и читатель его значения. */
-  private control(
-    field: FieldModel,
-    common: ControlProps,
-    value: string,
-    key: DraftKey,
-  ): { element: HTMLElement; read: () => string } {
-    const { drafts } = this.spec;
-    if (field.widget === 'checkbox') {
-      if (field.checkbox === undefined) {
-        throw new Error(`Поле ${field.name}: чекбокс без модели checkbox`);
-      }
-      const { on, off } = field.checkbox;
-      const box = h('input', {
-        ...common,
-        type: 'checkbox',
-        checked: value === on,
-      });
-      box.addEventListener('change', () =>
-        drafts.track(key, box.checked ? on : off),
-      );
-      return { element: box, read: () => (box.checked ? on : off) };
-    }
-    if (field.widget === 'choice' || field.widget === 'person') {
-      const select = h('select', { ...common, value }, this.options(field));
-      select.addEventListener('change', () => drafts.track(key, select.value));
-      return { element: select, read: () => select.value };
-    }
-    const input = h('input', {
-      ...common,
-      type: field.widget === 'text' ? 'text' : field.widget,
-      value,
-      ...(field.bounds ?? {}),
-    });
-    input.addEventListener('input', () => drafts.track(key, input.value));
-    return { element: input, read: () => input.value };
-  }
-
-  /** Варианты выбора: подписи (`choice`) или люди примера по `uuid` (`person`). */
-  private options(field: FieldModel): HTMLElement[] {
-    const blank = h('option', { value: '', text: CLIENT_TEXTS.choose });
-    if (field.widget === 'person') {
-      return [
-        blank,
-        ...EXAMPLE_PEOPLE.map((person) =>
-          h('option', { value: person.uuid, text: person.name }),
-        ),
-      ];
-    }
-    return [
-      blank,
-      ...(field.choices ?? []).map((label) =>
-        h('option', { value: label, text: label }),
-      ),
-    ];
-  }
-
-  private issues(issues: readonly string[]): HTMLElement {
-    return h(
-      'ul',
-      { class: 'issues' },
-      issues.map((issue) => h('li', { text: issue })),
-    );
+    const dom = new FormDom(this.spec, form.name, model.revision);
+    this.forms.push(dom);
+    return dom.build(form);
   }
 }

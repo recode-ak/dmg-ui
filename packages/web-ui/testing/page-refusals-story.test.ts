@@ -18,6 +18,7 @@ import {
 import { ApiAppDispatch, type PersonPlaces, UiServer } from 'dmg-ui/server';
 import { MemoryUiObserver } from 'dmg-ui/testing';
 import { T0 } from 'dmg-ui/testing/fixtures';
+import * as v from 'valibot';
 import { PageClient } from '../src/client/page-client';
 import { PageText } from '../src/client/page-text';
 import { PageHost } from '../src/server/page-host';
@@ -34,6 +35,18 @@ const B = testUuid(2);
 const tmp = useTempDir('dmg-ui-page-refusals-');
 const places: PersonPlaces = {
   place: async () => ({ locale: 'ru-RU', timeZone: 'Asia/Oral' }),
+};
+
+const Listed = v.object({
+  tasks: v.array(v.object({ uuid: v.string(), title: v.string() })),
+});
+
+/** Идентификатор задачи по названию из данных вида `main`: в форму уходит значение варианта, не подпись. */
+const taskIdOf = (client: PageClient, title: string): string => {
+  const { tasks } = v.parse(Listed, client.region('main').view?.data);
+  const task = tasks.find((candidate) => candidate.title === title);
+  if (task === undefined) throw new Error(`нет задачи ${title}`);
+  return task.uuid;
 };
 
 /** Вкладка на проводе к `host` по токену. */
@@ -127,7 +140,9 @@ describe('PageClient — пути отказа через провод', () => {
     await a.client.submit('main', 'create', { title: 'Секрет' });
     await w.bus.delivered();
     await a.wire.settled();
-    await a.client.submit('main', 'open', { taskId: 'Секрет' });
+    await a.client.submit('main', 'open', {
+      taskId: taskIdOf(a.client, 'Секрет'),
+    });
     expect(a.client.region('side').view?.screen).toBe(CARD_ID);
     const snapshot = JSON.parse(JSON.stringify(a.client.snapshot()));
     const b = await tab(w.host, 'tB');

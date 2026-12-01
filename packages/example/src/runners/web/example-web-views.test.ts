@@ -32,6 +32,7 @@ import {
   settle,
   TOKEN_ANNA,
   TOKEN_BORIS,
+  taskIdOf,
 } from './testing/example-world';
 import { AppExampleViews } from './view/app-example-views';
 import { RegionFrame } from './view/region-frame';
@@ -239,10 +240,10 @@ const listed = async () => {
   for (const title of ['Хлеб', 'Молоко']) {
     await a.client.submit('main', 'create', { title });
   }
-  await a.client.submit('main', 'open', { taskId: 'Хлеб' });
+  await a.client.submit('main', 'open', { taskId: taskIdOf(a, 'Хлеб') });
   await a.client.submit('side', 'complete', {});
   await settle(w, a);
-  await a.client.submit('main', 'open', { taskId: 'Молоко' });
+  await a.client.submit('main', 'open', { taskId: taskIdOf(a, 'Молоко') });
   await settle(w, a);
   return { w, a, frame: new RegionFrame(), side: new RegionFrame() };
 };
@@ -317,6 +318,7 @@ describe('экран «Мои задачи» — модель', () => {
     );
 
     expect(form(forms, 'create').enabled).toBe(false);
+    expect(form(forms, 'create').available).toBe(false);
     expect(form(forms, 'create').fields).toHaveLength(1);
   });
 
@@ -439,20 +441,28 @@ describe('экран «Задача» — модель', () => {
     });
   });
 
-  test('форма «Напомнить»: «Срочно» — чекбокс «Да»/«Нет» без отметки, «Когда» — дата с подсказкой и примером', async () => {
+  test('форма «Напомнить»: «Срочно» — радио «Да»/«Нет» без отметки, «Когда» — дата с подсказкой и примером', async () => {
     const { a, side } = await listed();
 
     const { forms } = bodyOf(side.next(a.client.region('side')), 'card');
     const remind = form(forms, 'remind');
 
-    expect(remind).toMatchObject({ label: 'Напомнить', enabled: true });
+    // Поля формы вводимы (доступна), но «Напомнить» неготова: нет ни галочки, ни даты.
+    expect(remind).toMatchObject({
+      label: 'Напомнить',
+      available: true,
+      enabled: false,
+    });
     expect(remind.fields).toHaveLength(2);
     expect(remind.fields[0]).toMatchObject({
       name: 'urgent',
       label: 'Срочно',
-      widget: 'checkbox',
+      widget: 'radio',
       optional: false,
-      checkbox: { on: 'Да', off: 'Нет', checked: false },
+      choices: [
+        { value: true, label: 'Да', chosen: false },
+        { value: false, label: 'Нет', chosen: false },
+      ],
       help: 'Срочное напоминание придёт сразу',
     });
     expect(remind.fields[1]).toMatchObject({
@@ -587,7 +597,7 @@ const selfAssigned = async (region: 'main' | 'modal') => {
   const a = await openTab(w, TOKEN_ANNA, 'a');
   await a.client.route('/');
   await a.client.submit('main', 'create', { title: 'Хлеб' });
-  await a.client.submit('main', 'open', { taskId: 'Хлеб' });
+  await a.client.submit('main', 'open', { taskId: taskIdOf(a, 'Хлеб') });
   await a.client.submit('side', 'assign', {
     assigneeId: personOf('anna').uuid,
   });
@@ -628,7 +638,9 @@ describe.each(['main', 'modal'] as const)(
     test('отметка включает «Выполнить выбранные»: строка отмечена, причины нет', async () => {
       const { tab, frame } = await selfAssigned(region);
 
-      await tab.client.local(region, 'toggle', { taskId: 'Хлеб' });
+      await tab.client.local(region, 'toggle', {
+        taskId: taskIdOf(tab, 'Хлеб', region),
+      });
       const body = bodyOf(frame.next(tab.client.region(region)), 'assigned');
 
       expect(rowOf(body.rows, 'Хлеб').selected).toBe(true);
@@ -640,7 +652,9 @@ describe.each(['main', 'modal'] as const)(
 
     test('подтверждение выполняет: запрос подтверждения, затем строка «выполнена» и уже не выбираема', async () => {
       const { w, a, tab, frame } = await selfAssigned(region);
-      await tab.client.local(region, 'toggle', { taskId: 'Хлеб' });
+      await tab.client.local(region, 'toggle', {
+        taskId: taskIdOf(tab, 'Хлеб', region),
+      });
 
       await tab.client.submit(region, 'completeSelected', {});
       const asked = frame.next(tab.client.region(region));
@@ -665,7 +679,7 @@ describe('экран «Назначенные мне» — чужое поруч
     const b = await openTab(w, TOKEN_BORIS, 'b');
     await b.client.route('/');
     await b.client.submit('main', 'create', { title: 'Сыр' });
-    await b.client.submit('main', 'open', { taskId: 'Сыр' });
+    await b.client.submit('main', 'open', { taskId: taskIdOf(b, 'Сыр') });
     await b.client.submit('side', 'assign', {
       assigneeId: personOf('anna').uuid,
     });
@@ -679,7 +693,7 @@ describe('экран «Назначенные мне» — чужое поруч
     const { a, frame } = await foreign();
 
     const before = bodyOf(frame.next(a.client.region('main')), 'assigned');
-    await a.client.local('main', 'toggle', { taskId: 'Сыр' });
+    await a.client.local('main', 'toggle', { taskId: taskIdOf(a, 'Сыр') });
     const after = bodyOf(frame.next(a.client.region('main')), 'assigned');
 
     expect(rowOf(before.rows, 'Сыр').selectable).toBe(true);

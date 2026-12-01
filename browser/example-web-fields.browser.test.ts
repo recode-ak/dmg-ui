@@ -3,13 +3,25 @@ import { useTempDir } from 'dmg-core/testing';
 import { Browser } from './browser';
 import type { BrowserPage } from './browser-page';
 import { ExampleWebFixture } from './example-web.fixture';
+import {
+  attr,
+  focused,
+  issuesOf,
+  RECORD_SENDS,
+  regionHas,
+  sends,
+  setValue,
+} from './example-web.probes';
 
-// Вид поля на странице в настоящем Chrome: виджет решает вид поля (число,
-// дата, чекбокс, строка), подсказка, пример и пределы — видимым текстом,
-// связанным с полем через `aria-describedby` (дерево доступности). Числовой
-// ввод не перехватывает проверку браузера: замечание — текст схемы ядра.
-// Ожидание — `waitFor` и `waitUntil`, таймеров нет. Запускается только
-// `bun run browser`.
+// Вид поля на странице в настоящем Chrome на четырёх формах учебного набора
+// (`create`, `jumpTo`, `assign`, `remind`): виджет — по ключу реестра (число,
+// дата, чекбокс, выбор людей, строка), подсказка, пример и пределы — видимым
+// текстом, связанным с полем через `aria-describedby` (дерево доступности).
+// Числовой ввод не перехватывает проверка браузера: замечание — текст ядра
+// формы или схемы. Замечание поля — при выходе из него, не раньше. Новые
+// виджеты (флажки набора, длинный текст, секрет, шаги) в браузере проверяет
+// Ф6 вместе с набором. Ожидание — `waitFor` и `waitUntil`, таймеров нет.
+// Запускается только `bun run browser`.
 
 const SECONDS = 30_000;
 const tmp = useTempDir('example-web-fields-browser-');
@@ -19,24 +31,27 @@ afterEach(async () => {
   await Promise.all(stops.splice(0).map((stop) => stop()));
 });
 
-const DATE_ISSUE = 'Дата в виде ГГГГ-ММ-ДД';
+/** Начало причины неготовой формы («Заполните: Поле»): текст ядра формы, как его видит человек. */
+const REQUIRED = 'Заполните';
+const CHOOSE = '— выберите —';
+const PEOPLE = [
+  { name: 'Анна', uuid: '00000000-0000-4000-8000-000000000001' },
+  { name: 'Борис', uuid: '00000000-0000-4000-8000-000000000002' },
+];
 const PART = '.region-main input[name="part"]';
 const TITLE = '.region-main input[name="title"]';
+/** «Срочно» — радио «Да/Нет»: первая кнопка — «Да», вторая — «Нет». */
 const URGENT = '.region-side input[name="urgent"]';
+const URGENT_NO = '.region-side input[name="urgent"][value="1"]';
+const URGENT_GROUP = '.region-side [role="radiogroup"]';
 const REMIND_ON = '.region-side input[name="remindOn"]';
+const ASSIGNEE = '.region-side select[name="assigneeId"]';
 const CREATE_SUBMIT = '.region-main button[data-focus-key="submit:create"]';
+const JUMP_SUBMIT = '.region-main button[data-focus-key="submit:jumpTo"]';
+const REMIND_SUBMIT = '.region-side button[data-focus-key="submit:remind"]';
+const ASSIGN_SUBMIT = '.region-side button[data-focus-key="submit:assign"]';
 const COMPLETE_ALL =
   '.region-main button[data-focus-key="action:completeSelected"]';
-
-/** Условие «в области `region` страницы есть текст `text`». */
-const regionHas = (region: string, text: string) =>
-  `document.querySelector('.region-${region}')?.innerText.includes(${JSON.stringify(text)}) === true`;
-
-/** Значение атрибута первого элемента по селектору: `null`, если атрибута нет. */
-const attr = (page: BrowserPage, selector: string, name: string) =>
-  page.evaluate<string | null>(
-    `document.querySelector(${JSON.stringify(selector)}).getAttribute(${JSON.stringify(name)})`,
-  );
 
 /** Анна вошла, список «Мои задачи» загружен: форма «Создать задачу» на странице. */
 const started = async (): Promise<BrowserPage> => {
@@ -65,13 +80,9 @@ const onCard = async (): Promise<BrowserPage> => {
   return page;
 };
 
-/** Ставит дату в поле и сообщает странице событием `input`, как ввод человека. */
+/** Ставит дату в поле «Когда» как ввод человека. */
 const typeDate = (page: BrowserPage, value: string) =>
-  page.evaluate(`(() => {
-    const field = document.querySelector(${JSON.stringify(REMIND_ON)});
-    field.value = ${JSON.stringify(value)};
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-  })()`);
+  setValue(page, REMIND_ON, value);
 
 describe('число и строка в форме списка', () => {
   test(
@@ -135,17 +146,116 @@ describe('число и строка в форме списка', () => {
   );
 });
 
+describe('замечание поля — при выходе из него', () => {
+  test(
+    'create.title: очистили — до выхода из поля замечания нет, после Tab — «Заполните: Название задачи»',
+    async () => {
+      const page = await started();
+      await page.waitUntil(focused(TITLE));
+
+      await setValue(page, TITLE, '');
+
+      expect(await issuesOf(page, TITLE)).toEqual([]);
+      await page.press('Tab');
+      await page.waitUntil(regionHas('main', `${REQUIRED}: Название задачи`));
+      expect((await issuesOf(page, TITLE))[0]).toBe(
+        `${REQUIRED}: Название задачи`,
+      );
+    },
+    SECONDS,
+  );
+
+  test(
+    'нетронутое поле при уходе фокуса замечаний не получает: «Часть» пуста, но замечания нет',
+    async () => {
+      const page = await started();
+      await page.waitUntil(focused(TITLE));
+
+      await page.tabTo(PART);
+      await page.press('Tab');
+
+      expect(await issuesOf(page, PART)).toEqual([]);
+    },
+    SECONDS,
+  );
+
+  test(
+    'ввод в поле не пересобирает форму: набранное в «Часть» остаётся при вводе в «Название»',
+    async () => {
+      const page = await started();
+      await setValue(page, PART, '7');
+
+      await setValue(page, TITLE, 'Хлеб');
+      await setValue(page, TITLE, 'Хлеб и молоко');
+
+      expect(
+        await page.evaluate<string>(
+          `document.querySelector(${JSON.stringify(PART)}).value`,
+        ),
+      ).toBe('7');
+    },
+    SECONDS,
+  );
+});
+
+describe('число с пределами: замечание схемы', () => {
+  test(
+    'jumpTo.part = 0: нажатие «К части» — замечание текстом схемы у поля, на провод ничего, введённое на месте',
+    async () => {
+      const page = await started();
+      await page.evaluate(RECORD_SENDS);
+      await setValue(page, PART, '0');
+      const before = await sends(page);
+
+      await page.click(JUMP_SUBMIT);
+      await page.waitUntil(regionHas('main', 'Части начинаются с первой'));
+
+      expect(await sends(page)).toBe(before);
+      expect(
+        await page.evaluate<string>(
+          `document.querySelector(${JSON.stringify(PART)}).value`,
+        ),
+      ).toBe('0');
+      expect(await issuesOf(page, PART)).toContain('Части начинаются с первой');
+    },
+    SECONDS,
+  );
+
+  test(
+    'jumpTo.part = 2: форма готова, «К части» уходит на провод; вызов один',
+    async () => {
+      const page = await started();
+      await page.evaluate(RECORD_SENDS);
+      await setValue(page, PART, '2');
+      const before = await sends(page);
+
+      await page.click(JUMP_SUBMIT);
+
+      await page.waitUntil(`window.__sends > ${before}`);
+    },
+    SECONDS,
+  );
+});
+
 describe('карточка: «Напомнить» — булево и дата', () => {
   test(
-    'urgent — чекбокс с именем «Срочно» и подсказкой; примера у чекбокса нет',
+    'urgent — радио «Да/Нет» без начального значения: группа с именем «Срочно» и подсказкой, обе кнопки не выбраны; примера у логического поля нет',
     async () => {
       const page = await onCard();
 
-      const node = await page.accessibility(URGENT);
+      const group = await page.accessibility(URGENT_GROUP);
 
-      expect(await attr(page, URGENT, 'type')).toBe('checkbox');
-      expect(node.name).toBe('Срочно');
-      expect(node.description).toBe('Срочное напоминание придёт сразу');
+      expect(await attr(page, URGENT, 'type')).toBe('radio');
+      expect(await attr(page, URGENT_NO, 'type')).toBe('radio');
+      expect(await attr(page, URGENT, 'name')).toBe('urgent');
+      expect(await attr(page, URGENT_NO, 'name')).toBe('urgent');
+      expect(group.name).toBe('Срочно');
+      expect(group.description).toBe('Срочное напоминание придёт сразу');
+      expect(
+        await page.evaluate<boolean>(
+          `[...document.querySelectorAll(${JSON.stringify(URGENT)})].every((radio) => !radio.checked)`,
+        ),
+      ).toBe(true);
     },
     SECONDS,
   );
@@ -165,14 +275,17 @@ describe('карточка: «Напомнить» — булево и дата'
   );
 
   test(
-    'галочка без даты: замечание «Дата в виде ГГГГ-ММ-ДД» схемы, галочка осталась',
+    '«Да» без даты: «Напомнить» — замечание «Заполните: Когда» у поля remindOn, фокус там же, выбор остался',
     async () => {
       const page = await onCard();
       await page.click(URGENT);
 
-      await page.clickText('Напомнить', '.region-side');
-      await page.waitUntil(regionHas('side', DATE_ISSUE));
+      await page.click(REMIND_SUBMIT);
+      await page.waitUntil(regionHas('side', `${REQUIRED}: Когда`));
 
+      expect((await issuesOf(page, REMIND_ON))[0]).toBe(`${REQUIRED}: Когда`);
+      expect(await issuesOf(page, URGENT)).toEqual([]);
+      await page.waitUntil(focused(REMIND_ON));
       expect(
         await page.evaluate<boolean>(
           `document.querySelector(${JSON.stringify(URGENT)}).checked`,
@@ -183,7 +296,31 @@ describe('карточка: «Напомнить» — булево и дата'
   );
 
   test(
-    'верная дата: отправка без замечания, форма сброшена — галочки и даты нет',
+    'обязательное «Да/Нет»: не тронуто — «Заполните: Срочно»; выбрали «Нет» — ответ принят, форма готова',
+    async () => {
+      const page = await onCard();
+      await typeDate(page, '2026-12-31');
+      await page.waitUntil(
+        `document.querySelector(${JSON.stringify(REMIND_SUBMIT)}).getAttribute('title') === ${JSON.stringify(`${REQUIRED}: Срочно`)}`,
+      );
+      expect(await attr(page, REMIND_SUBMIT, 'aria-disabled')).toBe('true');
+
+      await page.click(URGENT_NO);
+
+      await page.waitUntil(
+        `!document.querySelector(${JSON.stringify(REMIND_SUBMIT)}).hasAttribute('aria-disabled')`,
+      );
+      expect(
+        await page.evaluate<boolean>(
+          `document.querySelector(${JSON.stringify(URGENT_NO)}).checked`,
+        ),
+      ).toBe(true);
+    },
+    SECONDS,
+  );
+
+  test(
+    'верная дата: отправка без замечания, форма сброшена — выбора «Да/Нет» и даты нет',
     async () => {
       const page = await onCard();
       await page.click(URGENT);
@@ -194,13 +331,61 @@ describe('карточка: «Напомнить» — булево и дата'
       await page.waitUntil(`(() => {
         const side = document.querySelector('.region-side');
         return side.querySelector('input[name="remindOn"]').value === ''
-          && !side.querySelector('input[name="urgent"]').checked;
+          && [...side.querySelectorAll('input[name="urgent"]')].every((radio) => !radio.checked);
       })()`);
       expect(
         await page.evaluate<boolean>(
-          `!document.querySelector('.region-side').innerText.includes(${JSON.stringify(DATE_ISSUE)})`,
+          `document.querySelectorAll('.region-side .issues li').length === 0`,
         ),
       ).toBe(true);
+    },
+    SECONDS,
+  );
+
+  test(
+    'assign.assigneeId: выбор людей (select), варианты — люди примера, значение — uuid; пока не выбран — «Назначить» неготова, после выбора — готова',
+    async () => {
+      const page = await onCard();
+      const options = await page.evaluate<{ text: string; value: string }[]>(
+        `[...document.querySelector(${JSON.stringify(ASSIGNEE)}).options].map((option) => ({ text: option.text, value: option.value }))`,
+      );
+      expect(options).toEqual([
+        { text: CHOOSE, value: '' },
+        ...PEOPLE.map((person) => ({ text: person.name, value: person.uuid })),
+      ]);
+      expect(await attr(page, ASSIGN_SUBMIT, 'aria-disabled')).toBe('true');
+
+      await page.evaluate(`(() => {
+        const select = document.querySelector(${JSON.stringify(ASSIGNEE)});
+        select.value = ${JSON.stringify(PEOPLE[0]?.uuid)};
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+
+      await page.waitUntil(
+        `!document.querySelector(${JSON.stringify(ASSIGN_SUBMIT)}).hasAttribute('aria-disabled')`,
+      );
+    },
+    SECONDS,
+  );
+
+  test(
+    'вид поля — по ключу реестра: data-widget у полей четырёх форм набора',
+    async () => {
+      const page = await onCard();
+
+      const widgets = await page.evaluate<Record<string, string | null>>(`
+        Object.fromEntries(
+          ['.region-main [name="title"]', '.region-main [name="part"]', '.region-side [name="assigneeId"]', '.region-side [name="urgent"]', '.region-side [name="remindOn"]']
+            .map((selector) => [selector, document.querySelector(selector)?.getAttribute('data-widget') ?? null]),
+        )`);
+
+      expect(widgets).toEqual({
+        '.region-main [name="title"]': 'text',
+        '.region-main [name="part"]': 'number',
+        '.region-side [name="assigneeId"]': 'person',
+        '.region-side [name="urgent"]': 'radio',
+        '.region-side [name="remindOn"]': 'date',
+      });
     },
     SECONDS,
   );

@@ -8,6 +8,7 @@ export type ElementTag =
   | 'h3'
   | 'p'
   | 'ul'
+  | 'ol'
   | 'li'
   | 'span'
   | 'kbd'
@@ -15,6 +16,7 @@ export type ElementTag =
   | 'form'
   | 'label'
   | 'input'
+  | 'textarea'
   | 'select'
   | 'option'
   | 'dialog';
@@ -25,7 +27,15 @@ export type ElementTag =
  */
 export type ElementProps = {
   readonly class?: string;
-  readonly type?: 'button' | 'submit' | 'text' | 'checkbox' | 'number' | 'date';
+  readonly type?:
+    | 'button'
+    | 'submit'
+    | 'text'
+    | 'password'
+    | 'checkbox'
+    | 'radio'
+    | 'number'
+    | 'date';
   /** Идентификатор — из имён Def и области (`ControlIds`), не из текстов людей. */
   readonly id?: string;
   readonly name?: string;
@@ -35,6 +45,12 @@ export type ElementProps = {
   readonly min?: number;
   readonly max?: number;
   readonly step?: number | 'any';
+  /** Роль для группы полей: `radiogroup` или `group`. */
+  readonly role?: 'radiogroup' | 'group';
+  /** Подсказка браузеру менеджера паролей: у секрета — `new-password`. */
+  readonly autocomplete?: 'new-password';
+  /** Высота многострочного поля в строках. */
+  readonly rows?: number;
   /** Форма без проверки браузера: замечания даёт схема ядра. */
   readonly novalidate?: boolean;
   readonly value?: string;

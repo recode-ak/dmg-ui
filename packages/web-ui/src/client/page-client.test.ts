@@ -13,8 +13,10 @@ import {
 import { testUuid } from 'dmg-core/testing';
 import {
   CompleteTaskUcDef,
+  CreateTaskUcDef,
   ExampleAppDef,
   ListTasksUcDef,
+  TaskErrors,
   TaskEvents,
 } from 'dmg-core/testing/example';
 import {
@@ -24,6 +26,7 @@ import {
   AppCodeLoaders,
   CodeLoader,
   CodeLoaders,
+  FORM_TEXTS,
   type InstanceView,
   type LoadContext,
   ScreenCode,
@@ -548,7 +551,7 @@ describe('PageClient — moved', () => {
   test('moved на другой Def — в side; main остаётся списком: два экрана открыты вместе', async () => {
     const { client, end } = await listed();
 
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
 
     expect(client.region('side').view?.screen).toBe(CARD_ID);
     expect(client.region('side').view?.data).toMatchObject({
@@ -561,10 +564,10 @@ describe('PageClient — moved', () => {
 
   test('второй moved в side — прежний экземпляр side закрыт', async () => {
     const { client, end } = await listed();
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     const [, card = ''] = end.watches();
 
-    await client.submit('main', 'open', { taskId: 'Хлеб' });
+    await client.submit('main', 'open', { taskId: TASK_A });
 
     expect(client.region('side').view?.data).toMatchObject({ title: 'Хлеб' });
     expect(end.unwatches()).toEqual([card]);
@@ -572,7 +575,7 @@ describe('PageClient — moved', () => {
 
   test('moved из side на другой Def — в main, прежний список закрыт, side остаётся', async () => {
     const { client, end } = await listed();
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     const [list = ''] = end.watches();
 
     await client.submit('side', 'back', {});
@@ -614,7 +617,7 @@ describe('PageClient — исходы действий', () => {
       .answer('listTasks', ok(TASKS))
       .answer('completeTasks', ok({}));
     const { client } = await listed(end);
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
 
     const asked = await client.submit('main', 'completeSelected', {});
 
@@ -640,12 +643,12 @@ describe('PageClient — исходы действий', () => {
     expect(client.region('main').confirm).toBeUndefined();
   });
 
-  test('значение поля с вариантами — подпись варианта; поле без вариантов — как есть', async () => {
+  test('вход уходит как есть: значение варианта и поле без вариантов', async () => {
     const end = new StubEnd()
       .answer('listTasks', ok(TASKS))
       .answer('assignTask', ok({}));
     const { client } = await listed(end);
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
 
     await client.submit('side', 'assign', { assigneeId: testUuid(2) });
 
@@ -659,7 +662,7 @@ describe('PageClient — исходы действий', () => {
       .answer('listTasks', ok(TASKS))
       .answer('completeTasks', err(ErrorDef.serialize(denied)));
     const { client } = await listed(end);
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
     await client.submit('main', 'completeSelected', {});
 
     const outcome = await client.confirm('main');
@@ -703,7 +706,7 @@ describe('PageClient — исходы действий', () => {
   test('локальное действие — состояние в виде без вызова на сервер', async () => {
     const { client, end } = await listed();
 
-    const outcome = await client.local('main', 'toggle', { taskId: 'Молоко' });
+    const outcome = await client.local('main', 'toggle', { taskId: TASK_B });
 
     expect(outcome).toMatchObject({ kind: 'changed' });
     expect(client.region('main').view?.state).toEqual({ selected: [TASK_B] });
@@ -980,8 +983,8 @@ describe('PageClient.inbox', () => {
 describe('PageClient — снимок вкладки', () => {
   test('snapshot — JSON без потерь; resume на новой вкладке возвращает обе области и состояние', async () => {
     const first = await listed();
-    await first.client.local('main', 'toggle', { taskId: 'Хлеб' });
-    await first.client.submit('main', 'open', { taskId: 'Молоко' });
+    await first.client.local('main', 'toggle', { taskId: TASK_A });
+    await first.client.submit('main', 'open', { taskId: TASK_B });
     const snapshot = first.client.snapshot();
 
     expect(JSON.parse(JSON.stringify(snapshot))).toStrictEqual(snapshot);
@@ -1259,7 +1262,7 @@ describe('PageClient — состояния области: открытие', (
 
   test('resume: области снимка проходят loading со своим адресом, затем ready', async () => {
     const first = await listed();
-    await first.client.submit('main', 'open', { taskId: 'Молоко' });
+    await first.client.submit('main', 'open', { taskId: TASK_B });
     const snapshot = first.client.snapshot();
     const second = tab();
     const main = journal(second.client, 'main');
@@ -1339,7 +1342,7 @@ describe('PageClient — состояния области: отказ откр�
 
   test('resume: main восстановлен, side бросил — main готова со своим видом, side пуста с заметкой', async () => {
     const first = await listed();
-    await first.client.submit('main', 'open', { taskId: 'Молоко' });
+    await first.client.submit('main', 'open', { taskId: TASK_B });
     const snapshot = first.client.snapshot();
     const { codes, broken } = breakable();
     broken.add(TaskCardScreenDef.name);
@@ -1359,7 +1362,7 @@ describe('PageClient — состояния области: отказ откр�
 
   test('resume: отказ restore — отказ вызывающему, области снимка не остаются в loading', async () => {
     const first = await listed();
-    await first.client.submit('main', 'open', { taskId: 'Молоко' });
+    await first.client.submit('main', 'open', { taskId: TASK_B });
     const snapshot = first.client.snapshot();
     const { codes, broken } = breakable();
     broken.add(TaskListScreenDef.name);
@@ -1424,7 +1427,7 @@ describe('PageClient — состояния области: перечитыва
 
   test('сигнал по подписке side не трогает refreshing в main', async () => {
     const { client, end } = await listed();
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
 
     end.emit(signalOf(watchOf(end, CARD_ID), 'e-1'));
 
@@ -1515,7 +1518,7 @@ describe('PageClient — состояния области: устаревшее
     {
       name: 'локальное changed',
       next: (client: PageClient) =>
-        client.local('main', 'toggle', { taskId: 'Хлеб' }),
+        client.local('main', 'toggle', { taskId: TASK_A }),
     },
   ])('следующий исход ($name) снимает stale', async ({ next }) => {
     const { client } = await staled();
@@ -1542,8 +1545,8 @@ describe('PageClient — состояния области: контракт и�
 
     await client.openLink({ screen: 'нет/такого', params: {} });
     await client.route('/');
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    await client.submit('main', 'open', { taskId: TASK_B });
     end.emit(signalOf(watchOf(end, LIST_ID), 'e-1'));
     await end.flush();
     await client.submit('main', 'create', { title: '' });
@@ -1651,7 +1654,7 @@ describe('PageClient — обрыв и переподключение', () => {
 
   test('без связи submit, confirm, local — unavailable disabled: исполнитель не звался, на провод ничего', async () => {
     const { client, end, observer } = await listed();
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
     await client.submit('main', 'completeSelected', {});
     expect(client.region('main').confirm).toBeDefined();
     end.drop();
@@ -1662,7 +1665,7 @@ describe('PageClient — обрыв и переподключение', () => {
     expect(await client.submit('main', 'create', { title: 'Хлеб' })).toEqual(
       disabled,
     );
-    expect(await client.local('main', 'toggle', { taskId: 'Молоко' })).toEqual(
+    expect(await client.local('main', 'toggle', { taskId: TASK_B })).toEqual(
       disabled,
     );
 
@@ -1786,7 +1789,7 @@ describe('PageClient — обрыв и переподключение', () => {
 
   test('attach: подписок по новому концу — по одной на экземпляр области; unwatch прежних нет нигде', async () => {
     const { client, end } = await listed();
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     const side = client.region('side').address;
     if (side === undefined) throw new Error('side пуста');
     end.drop();
@@ -1807,7 +1810,7 @@ describe('PageClient — обрыв и переподключение', () => {
 
   test('после attach — ревизия +1, состояние экрана из снимка; stale, refreshing и отметки сняты', async () => {
     const { client, end } = await listed();
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
     await client.submit('main', 'completeSelected', {});
     expect(client.region('main').confirm).toBeDefined();
     end.drop();
@@ -1993,7 +1996,7 @@ describe('PageClient — обрыв и переподключение', () => {
 
   test('stale offline — только у непустой области: на каждом значении журнала обеих областей', async () => {
     const { client, end } = await listed();
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     const seen: PageViewState[] = [];
     for (const region of ['main', 'side'] as const) {
       client.source(region).subscribe((state) => {
@@ -2175,7 +2178,7 @@ const answered = () =>
 const layered = async (end = answered(), placements = CARD_IN_MODAL) => {
   const t = tab(end, undefined, placements);
   await t.client.route('/');
-  await t.client.submit('main', 'open', { taskId: 'Молоко' });
+  await t.client.submit('main', 'open', { taskId: TASK_B });
   await t.client.openLink(ASSIGNED);
   return t;
 };
@@ -2201,7 +2204,7 @@ describe('PageClient — три области', () => {
       modal: client.region('modal'),
     };
 
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
 
     expect(client.region('main').view?.state).toEqual({ selected: [TASK_A] });
     expect(client.region('side')).toBe(before.side);
@@ -2213,7 +2216,7 @@ describe('PageClient — три области', () => {
   test('без объявлений открыть — в side, окно не тронуто', async () => {
     const { client } = await listed(answered());
 
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
 
     expect(client.region('side').view?.screen).toBe(CARD_ID);
     expect(client.region('modal')).toEqual(EMPTY_REGION);
@@ -2224,7 +2227,7 @@ describe('PageClient — три области', () => {
     await client.route('/');
     const side = journal(client, 'side');
 
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
 
     expect(client.region('modal').view?.data).toMatchObject({
       uuid: TASK_B,
@@ -2238,10 +2241,10 @@ describe('PageClient — три области', () => {
   test('второй переход в окно — прежний экземпляр окна закрыт', async () => {
     const { client, end } = tab(answered(), undefined, CARD_IN_MODAL);
     await client.route('/');
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     const card = watchOf(end, CARD_ID);
 
-    await client.submit('main', 'open', { taskId: 'Хлеб' });
+    await client.submit('main', 'open', { taskId: TASK_A });
 
     expect(client.region('modal').view?.data).toMatchObject({ title: 'Хлеб' });
     expect(end.unwatches()).toEqual([card]);
@@ -2321,7 +2324,7 @@ describe('PageClient.close — закрытие области', () => {
     ]);
     await client.route('/');
     await client.openLink(LIST);
-    await client.local('side', 'toggle', { taskId: 'Хлеб' });
+    await client.local('side', 'toggle', { taskId: TASK_A });
     expect(client.region('side').view?.state).toEqual({ selected: [TASK_A] });
 
     client.close('side');
@@ -2356,7 +2359,7 @@ describe('PageClient.close — закрытие области', () => {
     ]);
     await client.route('/');
     await client.openLink(LIST);
-    await client.local('side', 'toggle', { taskId: 'Хлеб' });
+    await client.local('side', 'toggle', { taskId: TASK_A });
     await client.submit('side', 'completeSelected', {});
     expect(client.region('side').confirm).toBeDefined();
 
@@ -2371,7 +2374,7 @@ describe('PageClient.close — закрытие области', () => {
     });
   });
 
-  test('закрытие снимает замечания и введённое: у пустой области их нет, после повторного открытия тоже', async () => {
+  test('закрытие снимает замечания: у пустой области их нет, после повторного открытия тоже', async () => {
     const { client } = tab(answered(), undefined, [
       { screen: TaskListScreenDef, region: 'side' },
     ]);
@@ -2379,14 +2382,12 @@ describe('PageClient.close — закрытие области', () => {
     await client.openLink(LIST);
     await client.submit('side', 'create', { title: '' });
     expect(client.region('side').issues).toHaveLength(1);
-    expect(client.region('side').entered).toBeDefined();
 
     client.close('side');
 
     expect(client.region('side')).toEqual(EMPTY_REGION);
     await client.openLink(LIST);
     expect(client.region('side').issues).toEqual([]);
-    expect(client.region('side').entered).toBeUndefined();
   });
 
   test('отложенный переход в закрываемую область вытеснен: его промис разрешён, после attach область пуста', async () => {
@@ -2454,7 +2455,7 @@ describe('PageClient — выход из экрана области и уход
       { screen: TaskCardScreenDef, region: 'side' },
     ]);
     await client.route('/');
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
 
     await client.submit('side', 'back', {});
 
@@ -2468,7 +2469,7 @@ describe('PageClient — выход из экрана области и уход
       { screen: TaskListScreenDef, region: 'modal' },
     ]);
     await client.route('/');
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     const main = client.region('main');
 
     await client.submit('modal', 'back', {});
@@ -2803,7 +2804,7 @@ describe('PageClient.url — ссылка по состоянию областе
   test('окно в ссылку не попадает', async () => {
     const { client } = tab(answered(), undefined, CARD_IN_MODAL);
     await client.route('/');
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     expect(client.region('modal').view?.screen).toBe(CARD_ID);
 
     expect(client.url()).toBe('/');
@@ -2854,19 +2855,37 @@ describe('PageClient — сборка с размещением', () => {
   });
 });
 
-// Форма целиком и жест. Отвергнутый вход возвращается состоянием области
-// (`issues` с полем и `entered` — введённое), подтверждение — свойство
-// действия и идёт исходом `confirm`, жест — готовый вход действия минуя сборку
-// из строк формы.
+// Форма целиком и жест. Вход приходит готовым — от формы ядра или жеста,
+// клиент его не приводит. Отвергнутый вход возвращается состоянием области
+// (`issues` с полем: данные для текстового канала; введённое живёт в форме
+// ядра), подтверждение — свойство действия и идёт исходом `confirm`.
 
-/** Форма с подтверждением и полем с проверкой: учебный пример такого действия не имеет. */
+/**
+ * Форма с подтверждением и полем с проверкой: учебный пример такого действия
+ * не имеет. `rename` — то же без подтверждения; `register` — вызов UC, отказ
+ * `TOO_MANY_OPEN` привязан к полю названия.
+ */
 const RewriteScreenDef = ScreenDef.define({
   name: 'rewrite',
   label: 'Переписать',
   description: 'Поле названия и подтверждение.',
   reads: [],
   data: v.object({}),
+  catches: [{ error: TaskErrors.TOO_MANY_OPEN, field: 'title' }],
   actions: {
+    rename: {
+      label: 'Переименовать',
+      description: 'Название сменится без вопросов.',
+      input: v.object({ title: v.pipe(v.string(), v.description('Название')) }),
+    },
+    register: {
+      label: 'Зарегистрировать',
+      description: 'Создаёт задачу с названием.',
+      input: v.object({
+        title: v.pipe(v.string(), v.description('Название задачи')),
+      }),
+      uc: CreateTaskUcDef,
+    },
     rewrite: {
       label: 'Переписать',
       description: 'Название сменится.',
@@ -2885,14 +2904,25 @@ const RewriteScreenDef = ScreenDef.define({
 class RewriteCode extends ScreenCode<typeof RewriteScreenDef> {
   /** Названия, с которыми действие дошло до шага `done`. */
   readonly written: string[] = [];
+  /** Версии правки, дошедшие до шага `done`: `undefined` — сверки не просили. */
+  readonly versions: (number | undefined)[] = [];
 
   override readonly actions: Partial<ActionSteps<typeof RewriteScreenDef>> = {
     rewrite: {
-      done: ({ input }) => {
+      done: ({ input, expectedVersion }) => {
         this.written.push(input.title);
+        this.versions.push(expectedVersion);
         return RewriteScreenDef.at({});
       },
     },
+    rename: {
+      done: ({ input, expectedVersion }) => {
+        this.written.push(input.title);
+        this.versions.push(expectedVersion);
+        return RewriteScreenDef.at({});
+      },
+    },
+    register: { done: () => RewriteScreenDef.at({}) },
   };
 
   override async load(): Promise<Result<Record<string, never>, DomainError>> {
@@ -2979,8 +3009,8 @@ class DropTarget {
   }
 }
 
-describe('PageClient — форма: введённое и замечания', () => {
-  test('отвергнутый вход: issues с полем и текстом, entered с введённым; вызов UC не ушёл', async () => {
+describe('PageClient — форма: замечания', () => {
+  test('отвергнутый вход: issues с полем и текстом; вызов UC не ушёл', async () => {
     const end = answered();
     const { client } = await listed(end);
 
@@ -2990,85 +3020,45 @@ describe('PageClient — форма: введённое и замечания', 
     expect(client.region('main').issues).toEqual([
       { field: 'title', text: 'Название не может быть пустым' },
     ]);
-    expect(client.region('main').entered).toEqual({
-      kind: 'action',
-      name: 'create',
-      values: { title: '' },
-    });
     expect(end.names()).not.toContain('createTask');
   });
 
-  test('следующий вход снимает замечания и введённое', async () => {
+  test('следующий вход снимает замечания', async () => {
     const { client } = await listed(answered());
     await client.submit('main', 'create', { title: '' });
 
     await client.submit('main', 'create', { title: 'Хлеб' });
 
     expect(client.region('main').issues).toEqual([]);
-    expect(client.region('main').entered).toBeUndefined();
   });
 
-  test('локальное действие снимает замечания и введённое прежней формы', async () => {
+  test('локальное действие снимает замечания прежней формы', async () => {
     const { client } = await listed(answered());
     await client.submit('main', 'create', { title: '' });
 
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
 
     expect(client.region('main').issues).toEqual([]);
-    expect(client.region('main').entered).toBeUndefined();
   });
 
-  test('в entered — только объявленные поля формы: чужие ключи значений отброшены', async () => {
-    const { client } = await listed(answered());
-
-    await client.submit('main', 'create', { title: '', lost: 'чужое' });
-
-    expect(client.region('main').entered).toEqual({
-      kind: 'action',
-      name: 'create',
-      values: { title: '' },
-    });
-  });
-
-  test('локальное действие отвергнуто: entered.kind — local, введённое по полям', async () => {
+  test('локальное действие отвергнуто: замечание есть, вызова UC нет', async () => {
     const { client, end } = await listed(answered());
 
     const outcome = await client.local('main', 'toggle', { taskId: 'нет' });
 
     expect(outcome).toMatchObject({ kind: 'rejected' });
-    expect(client.region('main').entered).toEqual({
-      kind: 'local',
-      name: 'toggle',
-      values: { taskId: 'нет' },
-    });
     expect(client.region('main').issues).toHaveLength(1);
     expect(end.names()).toEqual(['listTasks']);
   });
 
-  test('entered есть у области, чьё действие отвергнуто, и только у неё', async () => {
+  test('замечания есть у области, чьё действие отвергнуто, и только у неё', async () => {
     const { client } = await layered();
 
     await client.submit('modal', 'assign', { assigneeId: 'не-uuid' });
 
-    expect(client.region('modal').entered).toEqual({
-      kind: 'action',
-      name: 'assign',
-      values: { assigneeId: 'не-uuid' },
-    });
-    expect(client.region('main').entered).toBeUndefined();
-    expect(client.region('side').entered).toBeUndefined();
-  });
-
-  test('значения формы с вариантами — подписи — в entered как введены, не значениями', async () => {
-    const { client } = await listed(answered());
-
-    await client.local('main', 'toggle', { taskId: 'Нет такой задачи' });
-
-    expect(client.region('main').entered).toEqual({
-      kind: 'local',
-      name: 'toggle',
-      values: { taskId: 'Нет такой задачи' },
-    });
+    expect(client.region('modal').issues.length).toBeGreaterThan(0);
+    expect(client.region('main').issues).toEqual([]);
+    expect(client.region('side').issues).toEqual([]);
   });
 
   test('введённое и текст замечания не попадают в журнал исполнителя и в faults', async () => {
@@ -3076,14 +3066,12 @@ describe('PageClient — форма: введённое и замечания', 
 
     await client.submit('modal', 'assign', { assigneeId: 'секрет-не-uuid' });
 
-    expect(client.region('modal').entered?.values).toEqual({
-      assigneeId: 'секрет-не-uuid',
-    });
+    expect(client.region('modal').issues.length).toBeGreaterThan(0);
     expect(JSON.stringify(observer.records)).not.toContain('секрет-не-uuid');
     expect(faults).toEqual([]);
   });
 
-  test('подтверждение, затем отказ входа: confirm(region) показывает замечания и введённое из ожидающего подтверждения', async () => {
+  test('подтверждение, затем отказ входа: confirm(region) показывает замечания', async () => {
     const { client, code } = await rewriting();
 
     const asked = await client.submit('main', 'rewrite', {
@@ -3097,7 +3085,6 @@ describe('PageClient — форма: введённое и замечания', 
       description: 'Название сменится.',
     });
     expect(client.region('main').issues).toEqual([]);
-    expect(client.region('main').entered).toBeUndefined();
 
     const rejected = await client.confirm('main');
 
@@ -3105,11 +3092,6 @@ describe('PageClient — форма: введённое и замечания', 
     expect(client.region('main').issues).toEqual([
       { field: 'title', text: 'Не длиннее 5 знаков' },
     ]);
-    expect(client.region('main').entered).toEqual({
-      kind: 'action',
-      name: 'rewrite',
-      values: { title: 'слишком длинное' },
-    });
     expect(client.region('main').confirm).toBeUndefined();
     expect(code.written).toEqual([]);
   });
@@ -3123,7 +3105,6 @@ describe('PageClient — форма: введённое и замечания', 
     expect(done).toMatchObject({ kind: 'stayed' });
     expect(code.written).toEqual(['ок']);
     expect(client.region('main').confirm).toBeUndefined();
-    expect(client.region('main').entered).toBeUndefined();
   });
 
   test('подтверждение — свойство действия: недоступное без выбора, после выбора submit даёт confirm с текстами Def, confirm исполняет', async () => {
@@ -3133,7 +3114,7 @@ describe('PageClient — форма: введённое и замечания', 
       kind: 'unavailable',
       reason: 'disabled',
     });
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
 
     const asked = await client.submit('main', 'completeSelected', {});
 
@@ -3170,21 +3151,17 @@ describe('PageClient.submitInput — жест: готовый вход дейс�
     expect(end.unwatches()).toEqual([]);
   });
 
-  test('жест минует сборку формы: значение, совпавшее с подписью, не превращается в значение варианта', async () => {
+  test('submit шлёт вход как есть: значение варианта проходит, подпись варианта — отказ входа', async () => {
     const { client } = await listed(answered());
-    const target = new DropTarget(client, 'main', 'open', 'taskId');
 
-    const outcome = await target.drop('Молоко');
+    const byLabel = await client.submit('main', 'open', { taskId: 'Молоко' });
 
-    expect(outcome).toMatchObject({ kind: 'rejected' });
+    expect(byLabel).toMatchObject({ kind: 'rejected' });
     expect(client.region('side')).toEqual(EMPTY_REGION);
-  });
 
-  test('та же строка через форму — подпись заменяется значением варианта', async () => {
-    const { client } = await listed(answered());
+    const byValue = await client.submit('main', 'open', { taskId: TASK_B });
 
-    await client.submit('main', 'open', { taskId: 'Молоко' });
-
+    expect(byValue).toMatchObject({ kind: 'moved' });
     expect(client.region('side').view?.address).toEqual({
       screen: CARD_ID,
       params: { taskId: TASK_B },
@@ -3264,7 +3241,7 @@ describe('PageClient.submitInput — жест: готовый вход дейс�
     expect(client.region('side').note).toBe(PAGE_NOTES.closed);
   });
 
-  test('жест: отказ входа — замечания есть, введённого нет', async () => {
+  test('жест: отказ входа — замечания есть', async () => {
     const { client } = await listed(answered());
     const target = new DropTarget(client, 'main', 'create', 'title');
 
@@ -3274,7 +3251,6 @@ describe('PageClient.submitInput — жест: готовый вход дейс�
     expect(client.region('main').issues).toEqual([
       { field: 'title', text: 'Название не может быть пустым' },
     ]);
-    expect(client.region('main').entered).toBeUndefined();
   });
 
   test('жест на недоступное действие — unavailable disabled от ядра, вызова нет', async () => {
@@ -3319,8 +3295,225 @@ describe('PageClient.submitInput — жест: готовый вход дейс�
   });
 });
 
-describe('PageClient — состояние области с введённым остаётся данными JSON', () => {
-  test('на каждом значении журнала трёх областей, включая entered: JSON-копия равна, значение не меняется после выдачи; в снимок entered не входит', async () => {
+/** Ключи повтора вызовов UC `uc` по порядку отправки. */
+const keysOf = (end: StubEnd, uc: string): (string | undefined)[] =>
+  end
+    .calls()
+    .filter((call) => call.uc === uc)
+    .map((call) => ('requestId' in call ? call.requestId : undefined));
+
+describe('PageClient — провод формы: ключ повтора и версия правки', () => {
+  test('submit с requestId формы: вызов UC несёт этот ключ, а не новый из генератора', async () => {
+    const { client, end } = await listed(answered());
+
+    await client.submit('main', 'create', { title: 'Хлеб' }, undefined, {
+      requestId: 'draft-1',
+    });
+
+    expect(end.calls().find((c) => c.uc === 'createTask')).toMatchObject({
+      input: { title: 'Хлеб' },
+    });
+    expect(keysOf(end, 'createTask')).toEqual(['draft-1']);
+  });
+
+  test('повтор submit с тем же requestId уходит с тем же ключом; без меты ключ — новый на каждый вызов', async () => {
+    const { client, end } = await listed(answered());
+    const meta = { requestId: 'draft-2' };
+
+    await client.submit('main', 'create', { title: 'Хлеб' }, undefined, meta);
+    await client.submit('main', 'create', { title: 'Хлеб' }, undefined, meta);
+    await client.submit('main', 'create', { title: 'Сыр' });
+    await client.submit('main', 'create', { title: 'Сыр' });
+
+    const keys = keysOf(end, 'createTask');
+    expect(keys.slice(0, 2)).toEqual(['draft-2', 'draft-2']);
+    expect(keys[2]).not.toBe(keys[3]);
+    expect(keys).not.toContain(undefined);
+  });
+
+  test('revision и мета вместе: ревизия вида по умолчанию текущая, ключ из меты', async () => {
+    const { client, end } = await listed(answered());
+    const revision = client.region('main').view?.revision ?? 0;
+
+    const outcome = await client.submit(
+      'main',
+      'create',
+      { title: 'Хлеб' },
+      revision,
+      { requestId: 'draft-3' },
+    );
+
+    expect(outcome).toMatchObject({ kind: 'exited', exit: 'created' });
+    expect(keysOf(end, 'createTask')).toEqual(['draft-3']);
+  });
+
+  test('confirm(region) повторяет ключ и версию правки, с которыми действие спросило подтверждение', async () => {
+    const end = answered();
+    const { client } = await listed(end);
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    const asked = await client.submit(
+      'main',
+      'completeSelected',
+      {},
+      undefined,
+      { requestId: 'draft-4', expectedVersion: 7 },
+    );
+    expect(asked).toMatchObject({ kind: 'confirm' });
+    expect(end.names()).not.toContain('completeTasks');
+
+    const done = await client.confirm('main');
+
+    expect(done).toMatchObject({ kind: 'stayed' });
+    expect(keysOf(end, 'completeTasks')).toEqual(['draft-4']);
+  });
+
+  test('expectedVersion из меты доходит до шага кода экрана; без меты сверки нет', async () => {
+    const { client, code } = await rewriting();
+
+    await client.submit('main', 'rename', { title: 'Хлеб' }, undefined, {
+      expectedVersion: 3,
+    });
+    await client.submit('main', 'rename', { title: 'Сыр' });
+
+    expect(code.written).toEqual(['Хлеб', 'Сыр']);
+    expect(code.versions).toEqual([3, undefined]);
+  });
+
+  test('confirm(region) исполняет с той же версией правки, что была в submit', async () => {
+    const { client, code } = await rewriting();
+    const asked = await client.submit(
+      'main',
+      'rewrite',
+      { title: 'ок' },
+      undefined,
+      {
+        expectedVersion: 5,
+      },
+    );
+    expect(asked).toMatchObject({ kind: 'confirm' });
+    expect(code.versions).toEqual([]);
+
+    await client.confirm('main');
+
+    expect(code.written).toEqual(['ок']);
+    expect(code.versions).toEqual([5]);
+  });
+
+  test('жест submitInput версию правки не несёт: confirm после жеста — без сверки', async () => {
+    const { client, code } = await rewriting();
+    const target = new DropTarget(client, 'main', 'rewrite', 'title');
+    await target.drop('ок');
+
+    await client.confirm('main');
+
+    expect(code.versions).toEqual([undefined]);
+  });
+
+  test('local(region, name, input): вход как есть, замечание схемы — данными области', async () => {
+    const { client, end } = await listed(answered());
+
+    const changed = await client.local('main', 'toggle', { taskId: TASK_B });
+    const rejected = await client.local('main', 'toggle', { taskId: 'Молоко' });
+
+    expect(changed).toMatchObject({ kind: 'changed' });
+    expect(client.region('main').view?.state).toEqual({ selected: [TASK_B] });
+    expect(rejected).toMatchObject({ kind: 'rejected' });
+    expect(client.region('main').issues.length).toBeGreaterThan(0);
+    expect(end.names()).toEqual(['listTasks']);
+  });
+});
+
+describe('PageClient — отказы формы: поле и конфликт версий', () => {
+  const TOO_MANY = ErrorDef.serialize(
+    TaskErrors.TOO_MANY_OPEN.make({ limit: 3 }),
+  );
+
+  test('refused с refusal.field: заметки области нет — текст отказа ляжет у поля формы', async () => {
+    const { client, end } = await rewriting();
+    end.answer('createTask', err(TOO_MANY));
+
+    const outcome = await client.submit('main', 'register', { title: 'Хлеб' });
+
+    expect(outcome).toMatchObject({
+      kind: 'refused',
+      refusal: { code: TaskErrors.TOO_MANY_OPEN.code, field: 'title' },
+    });
+    expect(client.region('main').note).toBeUndefined();
+    expect(client.region('main').view?.status).toBe('ready');
+  });
+
+  test('refused без поля: заметка области с текстом отказа, как раньше', async () => {
+    const { client, end } = await rewriting();
+    end.answer('createTask', err(ErrorDef.serialize(denied)));
+
+    const outcome = await client.submit('main', 'register', { title: 'Хлеб' });
+
+    expect(outcome).toMatchObject({ kind: 'refused' });
+    expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
+  });
+
+  test('VERSION_CONFLICT: данные перечитаны, заметка — FORM_TEXTS.conflict, вид готов', async () => {
+    const end = answered().answer(
+      'createTask',
+      err(
+        ErrorDef.serialize(
+          CoreErrors.VERSION_CONFLICT.make({ aggregate: 'task', uuid: TASK_A }),
+        ),
+      ),
+    );
+    const { client } = await listed(end);
+    const log = journal(client, 'main');
+
+    const outcome = await client.submit('main', 'create', { title: 'Хлеб' });
+
+    expect(outcome).toMatchObject({
+      kind: 'refused',
+      refusal: { code: CoreErrors.VERSION_CONFLICT.code },
+    });
+    expect(end.names().filter((name) => name === 'listTasks')).toHaveLength(2);
+    expect(refreshPeriods(log)).toBe(1);
+    expect(client.region('main').note).toBe(FORM_TEXTS.conflict);
+    expect(client.region('main').view?.status).toBe('ready');
+    expect(client.region('main').refreshing).toBe(false);
+  });
+
+  test('отказ без конфликта версий не перечитывает область: один listTasks', async () => {
+    const end = answered().answer(
+      'createTask',
+      err(ErrorDef.serialize(denied)),
+    );
+    const { client } = await listed(end);
+
+    await client.submit('main', 'create', { title: 'Хлеб' });
+
+    expect(end.names().filter((name) => name === 'listTasks')).toHaveLength(1);
+    expect(client.region('main').note).not.toBe(FORM_TEXTS.conflict);
+  });
+
+  test('REQUEST_CONFLICT с reason input: заметка с текстом отказа, область не перечитывается', async () => {
+    const conflict = CoreErrors.REQUEST_CONFLICT.make({
+      requestId: 'draft-5',
+      reason: 'input',
+    });
+    const end = answered().answer(
+      'createTask',
+      err(ErrorDef.serialize(conflict)),
+    );
+    const { client } = await listed(end);
+
+    const outcome = await client.submit('main', 'create', { title: 'Хлеб' });
+
+    expect(outcome).toMatchObject({
+      kind: 'refused',
+      refusal: { code: CoreErrors.REQUEST_CONFLICT.code, reason: 'input' },
+    });
+    expect(client.region('main').note).toBe(ErrorText.of(conflict).summary);
+    expect(end.names().filter((name) => name === 'listTasks')).toHaveLength(1);
+  });
+});
+
+describe('PageClient — состояние области остаётся данными JSON', () => {
+  test('на каждом значении журнала трёх областей, в том числе с замечаниями: JSON-копия равна, значение не меняется после выдачи', async () => {
     const { client } = tab(answered(), undefined, CARD_IN_MODAL);
     const seen: { state: PageViewState; json: string }[] = [];
     for (const region of ['main', 'side', 'modal'] as const) {
@@ -3330,25 +3523,22 @@ describe('PageClient — состояние области с введённым
     }
 
     await client.route('/');
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     await client.openLink(ASSIGNED);
     await client.submit('main', 'create', { title: '' });
     await client.local('main', 'toggle', { taskId: 'нет' });
     await client.submit('modal', 'assign', { assigneeId: 'не-uuid' });
     await client.submit('main', 'create', { title: 'Хлеб' });
 
-    const kinds = seen.map((s) => s.state.entered?.kind);
-    expect(kinds).toContain('action');
-    expect(kinds).toContain('local');
+    expect(seen.some((s) => s.state.issues.length > 0)).toBe(true);
     for (const { state, json } of seen) {
       expect(JSON.parse(json)).toEqual(state);
       expect(JSON.stringify(state)).toBe(json);
     }
-    expect(JSON.stringify(client.snapshot())).not.toContain('entered');
   });
 });
 
-describe('PageClient — отказ route, окно при уходе, resume без восстановления, введённое', () => {
+describe('PageClient — отказ route, окно при уходе, resume без восстановления', () => {
   test('route: сломан код экранов main и side — отклонён первой причиной, причиной main', async () => {
     const { codes, broken } = breakable();
     broken.add('taskList');
@@ -3367,7 +3557,7 @@ describe('PageClient — отказ route, окно при уходе, resume б
       { screen: AssignedTasksScreenDef, region: 'modal' },
     ]);
     await client.route('/');
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     end.hold('listTasks');
 
     const going = client.submit('modal', 'back', {});
@@ -3414,37 +3604,6 @@ describe('PageClient — отказ route, окно при уходе, resume б
       expect(second.client.region('side').view?.screen).toBe(ASSIGNED_ID);
       expect(second.client.region('modal').view?.screen).toBe(CARD_ID);
     });
-  });
-
-  test('local с лишним ключом: в entered.values только объявленные поля', async () => {
-    const { client } = await listed(answered());
-
-    await client.local('main', 'toggle', { taskId: 'нет', лишнее: 'x' });
-
-    expect(client.region('main').entered).toEqual({
-      kind: 'local',
-      name: 'toggle',
-      values: { taskId: 'нет' },
-    });
-  });
-
-  test('submit без значения поля: в entered.values ключа нет, форма показывает начальное', async () => {
-    const { client } = await listed(answered());
-
-    const outcome = await client.submit('main', 'create', {});
-
-    expect(outcome).toMatchObject({ kind: 'rejected' });
-    expect(client.region('main').entered).toEqual({
-      kind: 'action',
-      name: 'create',
-      values: {},
-    });
-    const create = new PageFormModel(ExampleUiSetDef)
-      .of(client.region('main'))
-      .forms.find((form) => form.name === 'create');
-    expect(create?.fields.find((f) => f.name === 'title')?.value).toBe(
-      'Новая задача',
-    );
   });
 });
 
@@ -3517,7 +3676,7 @@ const booted = async (
 /** Список с выбором A, затем страница поручений: корень сменился — две записи. */
 const stepped = async () => {
   const t = await booted();
-  await t.client.local('main', 'toggle', { taskId: 'Хлеб' });
+  await t.client.local('main', 'toggle', { taskId: TASK_A });
   await t.client.route('/assigned');
   return t;
 };
@@ -3722,7 +3881,7 @@ describe('PageClient — история: шаг и замена', () => {
   test('локальное действие — та же запись заменена новым состоянием; записей одна', async () => {
     const { client, history } = await booted();
 
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
 
     expect(urlsOf(history)).toEqual(['/']);
     expect(recordAt(history).regions.main?.state).toEqual({
@@ -3733,7 +3892,7 @@ describe('PageClient — история: шаг и замена', () => {
 
   test('листание — другие параметры того же экрана — замена: запись одна, URL новый, шага нет', async () => {
     const { client, history } = await booted();
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
 
     await client.submit('main', 'next', {});
 
@@ -3762,7 +3921,7 @@ describe('PageClient — история: шаг и замена', () => {
   test('карточка рядом — новая запись с _side; у прежней слота side нет', async () => {
     const { client, history } = await booted();
 
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
 
     expect(urlsOf(history)).toEqual(['/', SIDE_B_URL]);
     expect(regionsAt(history, 0)).toEqual(['main']);
@@ -3773,7 +3932,7 @@ describe('PageClient — история: шаг и замена', () => {
   test('открытие панели — запись с over и depth 1; прежняя — без меток слоя', async () => {
     const { client, history } = await booted();
 
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
 
     expect(marksAt(history)).toEqual({ depth: 1, over: true });
     expect(marksAt(history, 0)).toEqual({ depth: 0, over: false });
@@ -3781,7 +3940,7 @@ describe('PageClient — история: шаг и замена', () => {
 
   test('close(side) при записи открытия — движение назад: записей не прибавилось, side пуста, main — тот же объект', async () => {
     const { client, end, history } = await booted();
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     const main = client.region('main');
     const pushes = history.pushes;
 
@@ -3834,7 +3993,7 @@ describe('PageClient — история: шаг и замена', () => {
 
   test('уход из окна переходом на тот же адрес main — движение назад: записей не прибавилось, окно закрыто; в записи «Вперёд» окно цело', async () => {
     const { client, end, history } = await booted(undefined, CARD_IN_MODAL);
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     expect(urlsOf(history)).toEqual(['/', '/']);
 
     await client.submit('modal', 'back', {});
@@ -3878,7 +4037,7 @@ describe('PageClient — история: шаг и замена', () => {
 
   test('сигнал перечитывания — ревизия растёт, запись не переписывается', async () => {
     const { client, end, history } = await booted();
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
     const replaces = history.replaces;
 
     await end.deliver(signalOf(watchOf(end, LIST_ID), 'e-1'));
@@ -3890,7 +4049,7 @@ describe('PageClient — история: шаг и замена', () => {
 
   test('исход stayed — записей не прибавилось', async () => {
     const { client, history } = await booted();
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
 
     const outcome = await client.submit('side', 'assign', {
       assigneeId: testUuid(2),
@@ -3902,7 +4061,7 @@ describe('PageClient — история: шаг и замена', () => {
 
   test('восстановление при attach — ни новых записей, ни замены', async () => {
     const { client, end, history } = await booted();
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
     const replaces = history.replaces;
     const revision = client.region('main').view?.revision ?? 0;
     end.drop();
@@ -3917,7 +4076,7 @@ describe('PageClient — история: шаг и замена', () => {
 
   test('листание: пока цель грузится, записи не пишутся; после готовности — одна замена с новым URL', async () => {
     const { client, end, history } = await booted();
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
     end.hold('listTasks');
     const replaces = history.replaces;
 
@@ -3937,7 +4096,7 @@ describe('PageClient — история: шаг и замена', () => {
 
   test('смена экрана корня: пока цель грузится, текущая запись — только та, что положил шаг; после готовности — одна замена', async () => {
     const { client, end, history } = await booted();
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
     end.hold('listAssignedTasks');
     const replaces = history.replaces;
 
@@ -3956,10 +4115,10 @@ describe('PageClient — история: шаг и замена', () => {
 
   test('отвергнутая форма и ожидающее подтверждение в запись не попадают: в слоте только адрес, ревизия, состояние', async () => {
     const { client, history } = await booted();
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
     await client.submit('main', 'completeSelected', {});
     await client.submit('main', 'create', { title: '' });
-    expect(client.region('main').entered).toBeDefined();
+    expect(client.region('main').issues).not.toEqual([]);
 
     await client.openLink(ASSIGNED);
 
@@ -3975,7 +4134,7 @@ describe('PageClient — история: шаг и замена', () => {
       'revision',
       'state',
     ]);
-    for (const word of ['entered', 'confirm', 'issues', 'note']) {
+    for (const word of ['confirm', 'issues', 'note']) {
       expect(history.entries()[1]?.record).not.toContain(word);
     }
   });
@@ -4065,7 +4224,7 @@ describe('PageClient — «Назад» и «Вперёд»', () => {
 
   test('закрыть панель «Назадом» — side пуста, main — тот же объект, список заново не читался', async () => {
     const { client, end, history } = await booted();
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     const main = client.region('main');
     const calls = end.names().length;
 
@@ -4078,7 +4237,7 @@ describe('PageClient — «Назад» и «Вперёд»', () => {
 
   test('открыть панель «Вперёдом» — карточка снова в side', async () => {
     const { client, history } = await booted();
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     await history.back();
 
     await history.forward();
@@ -4089,7 +4248,7 @@ describe('PageClient — «Назад» и «Вперёд»', () => {
 
   test('«Вперёд» после закрытия панели — карточка снова в side', async () => {
     const { client, end, history } = await booted();
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     client.close('side');
     await end.flush();
 
@@ -4101,7 +4260,7 @@ describe('PageClient — «Назад» и «Вперёд»', () => {
 
   test('окно в записи: «Вперёд» после закрытия — окно восстановлено; «Назад» — окно закрыто', async () => {
     const { client, end, history } = await booted(undefined, CARD_IN_MODAL);
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     client.close('modal');
     await end.flush();
     expect(urlsOf(history)).toEqual(['/', '/']);
@@ -4181,7 +4340,7 @@ describe('PageClient — «Назад» и «Вперёд»', () => {
 
   test('route с портом области вне ссылки не закрывает: side на месте', async () => {
     const { client, history } = await booted();
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     const side = client.region('side');
 
     await client.route('/assigned');
@@ -4200,8 +4359,8 @@ describe('PageClient — перезагрузка', () => {
 
   test('три области восстановлены с состоянием; записей столько же, новых нет', async () => {
     const first = await booted(undefined, ASSIGNED_IN_MODAL);
-    await first.client.local('main', 'toggle', { taskId: 'Хлеб' });
-    await first.client.submit('main', 'open', { taskId: 'Молоко' });
+    await first.client.local('main', 'toggle', { taskId: TASK_A });
+    await first.client.submit('main', 'open', { taskId: TASK_B });
     await first.client.openLink(ASSIGNED);
     expect(first.client.region('modal').view?.screen).toBe(ASSIGNED_ID);
 
@@ -4231,7 +4390,7 @@ describe('PageClient — перезагрузка', () => {
 
   test('перезагрузка на записи открытия панели: метки читаются из записи — закрытие панели идёт назад', async () => {
     const first = await booted();
-    await first.client.submit('main', 'open', { taskId: 'Молоко' });
+    await first.client.submit('main', 'open', { taskId: TASK_B });
 
     const second = await reload(first.history);
     second.client.close('side');
@@ -4416,8 +4575,8 @@ describe('PageClient — перезагрузка', () => {
 
   test('перезагрузка без связи — области в loading с пометкой, вызовов нет; после attach — восстановлены', async () => {
     const first = await booted();
-    await first.client.local('main', 'toggle', { taskId: 'Хлеб' });
-    await first.client.submit('main', 'open', { taskId: 'Молоко' });
+    await first.client.local('main', 'toggle', { taskId: TASK_A });
+    await first.client.submit('main', 'open', { taskId: TASK_B });
     const end = answered();
     const { client } = tab(end, undefined, undefined, first.history.reloaded());
     end.drop();
@@ -4634,7 +4793,7 @@ describe('PageClient — переход по записи и идущие шаг
 
   test('«Назад» во время ухода из окна на тот же адрес — новой записи нет, слот окна в записи «Вперёд» цел', async () => {
     const { client, end, history } = await booted(undefined, CARD_IN_MODAL);
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     const pushes = history.pushes;
     end.hold('listTasks');
 
@@ -4653,7 +4812,7 @@ describe('PageClient — переход по записи и идущие шаг
   test('«Вперёд» к записи с окном, пока окно грузится, — промежуточный снимок (окна ещё нет) в запись не пишется', async () => {
     const end = answered();
     const { client, history } = await booted(undefined, ASSIGNED_IN_MODAL, end);
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     await client.openLink(ASSIGNED);
     expect(regionsAt(history, 2)).toEqual(['main', 'modal', 'side']);
     await Promise.all([history.back(), history.back()]);
@@ -4737,7 +4896,7 @@ describe('PageClient — переход по записи и идущие шаг
 
   test('после перехода по записи отсев сброшен: чужая запись с тем же состоянием переписана', async () => {
     const { client, end, history } = await booted();
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
     history.push('/', 'чужая');
 
     await history.back();
@@ -4817,7 +4976,7 @@ describe('PageClient — переход по записи вытеснен де�
     await end.flush();
     expect(client.region('main').status).toBe('loading');
     await client.route('/');
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
 
     expect(urlsOf(history)).toEqual(['/assigned', '/']);
     expect(history.position).toBe(1);
@@ -4920,7 +5079,7 @@ const completing = (result: SerializedResult = ok({})) => {
 /** Список в `main` и карточка Хлеба в `side`. */
 const carded = async (end: StubEnd = completing()) => {
   const t = await listed(end);
-  await t.client.submit('main', 'open', { taskId: 'Хлеб' });
+  await t.client.submit('main', 'open', { taskId: TASK_A });
   return { ...t, rev: t.client.region('side').view?.revision ?? 0 };
 };
 
@@ -5085,7 +5244,7 @@ describe('PageClient — ожидаемый итог действия', () => {
     expect(client.region('side').view?.data).toMatchObject({ status: 'done' });
   });
 
-  test('отвергнутый вход: rejected, замечания есть, expected и введённого нет', async () => {
+  test('отвергнутый вход: rejected, замечания есть, expected нет', async () => {
     const { client, rev } = await carded();
 
     const acting = client.submitInput(
@@ -5101,7 +5260,6 @@ describe('PageClient — ожидаемый итог действия', () => {
     expect(outcome).toMatchObject({ kind: 'rejected' });
     expect(client.region('side').issues.length).toBeGreaterThan(0);
     expect(client.region('side').expected).toBeUndefined();
-    expect(client.region('side').entered).toBeUndefined();
     expect(statusOf(client.region('side'))).toBe('open');
   });
 
@@ -5222,7 +5380,7 @@ describe('PageClient — ожидаемый итог действия', () => {
   test('«Назад» во время ожидания: панель закрыта, «Вперёд» вернул карточку — итога нет', async () => {
     const end = completing();
     const { client, history } = await booted(undefined, undefined, end);
-    await client.submit('main', 'open', { taskId: 'Хлеб' });
+    await client.submit('main', 'open', { taskId: TASK_A });
     const rev = client.region('side').view?.revision ?? 0;
     const acting = client.submitInput(
       'side',
@@ -5249,7 +5407,7 @@ describe('PageClient — ожидаемый итог действия', () => {
   test('история: от постановки до снятия итога записей и замен нет; запись и ссылка — без итога', async () => {
     const end = completing();
     const { client, history } = await booted(undefined, undefined, end);
-    await client.submit('main', 'open', { taskId: 'Хлеб' });
+    await client.submit('main', 'open', { taskId: TASK_A });
     const rev = client.region('side').view?.revision ?? 0;
     const { pushes, replaces } = history;
     const url = client.url();
@@ -5280,9 +5438,9 @@ describe('PageClient — ожидаемый итог действия', () => {
   test('история после отказанной замены: итог до ответа записей и замен не даёт', async () => {
     const end = completing();
     const { client, history } = await booted(undefined, undefined, end);
-    await client.submit('main', 'open', { taskId: 'Хлеб' });
+    await client.submit('main', 'open', { taskId: TASK_A });
     history.fail(new Error('замена отказана'));
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
     history.fail(undefined);
     const { pushes, replaces } = history;
     const rev = client.region('side').view?.revision ?? 0;
@@ -5326,7 +5484,7 @@ describe('PageClient — ожидаемый итог действия', () => {
   test('подтверждение: жест с итогом — confirm без итога; «Да» с итогом — итог вместе с прежним подтверждением; после ответа снят', async () => {
     const end = completing().hold('completeTasks');
     const { client } = await listed(end);
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
     const rev = client.region('main').view?.revision ?? 0;
     const all = finished(TASK_A);
 
@@ -5360,11 +5518,11 @@ describe('PageClient — ожидаемый итог действия', () => {
     expect(client.region('main').confirm).toBeUndefined();
   });
 
-  test('введённое и замечания при итоге — от области: отвергнутая форма, затем жест с итогом в той же области', async () => {
+  test('замечания при итоге — от области: отвергнутая форма, затем жест с итогом в той же области', async () => {
     const { client } = await listed(completing());
     await client.submit('main', 'create', { title: '' });
-    const { entered, issues } = client.region('main');
-    expect(entered).toBeDefined();
+    const { issues } = client.region('main');
+    expect(issues).not.toEqual([]);
     const rev = client.region('main').view?.revision ?? 0;
 
     const acting = client.submitInput(
@@ -5376,7 +5534,6 @@ describe('PageClient — ожидаемый итог действия', () => {
     );
 
     expect(client.region('main').expected).toBe(true);
-    expect(client.region('main').entered).toEqual(entered);
     expect(client.region('main').issues).toEqual(issues);
     await acting;
   });
@@ -5647,7 +5804,7 @@ describe('PageClient — ожидаемый итог на доске', () => {
   test('подтверждение, пока итог области показан, недоступно', async () => {
     const end = completing().hold('completeTasks');
     const { client } = await listed(end);
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
     const rev = client.region('main').view?.revision ?? 0;
     await client.submitInput('main', 'completeSelected', {}, rev);
     const confirming = client.confirm('main', finished(TASK_A));
@@ -5689,14 +5846,14 @@ describe('PageClient — ожидаемый итог на доске', () => {
   test('локальное действие, пока итог показан, не блокируется: ждёт очереди экземпляра и меняет состояние', async () => {
     const end = completing().hold('completeTasks');
     const { client } = await listed(end);
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
     const rev = client.region('main').view?.revision ?? 0;
     await client.submitInput('main', 'completeSelected', {}, rev);
     const confirming = client.confirm('main', finished(TASK_A));
     await end.flush();
     expect(client.region('main').expected).toBe(true);
 
-    const toggled = client.local('main', 'toggle', { taskId: 'Молоко' });
+    const toggled = client.local('main', 'toggle', { taskId: TASK_B });
 
     expect(await soon(toggled, end)).toBe('ждёт');
     end.release('completeTasks');
@@ -5709,8 +5866,8 @@ describe('PageClient — ожидаемый итог в двух областя�
   /** Список с выбором Хлеба в `main` под вопросом подтверждения и карточка Молока в `side`. */
   const paired = async (end: StubEnd) => {
     const t = await listed(end.hold('completeTasks'));
-    await t.client.submit('main', 'open', { taskId: 'Молоко' });
-    await t.client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await t.client.submit('main', 'open', { taskId: TASK_B });
+    await t.client.local('main', 'toggle', { taskId: TASK_A });
     const main = t.client.region('main').view?.revision ?? 0;
     await t.client.submitInput('main', 'completeSelected', {}, main);
     return { ...t, side: t.client.region('side').view?.revision ?? 0 };

@@ -1,25 +1,19 @@
-import type { FieldExample, FieldKind, FieldLimits, ItemTexts } from 'dmg-ui';
+import type { InputForm, ItemTexts } from 'dmg-ui';
+import type { FormStepper } from './form-stepper';
 
-/** Значения формы по именам полей — строки, как у формы страницы. */
-export type PageFormValues = Readonly<Record<string, string>>;
-
-/** Поле формы: подпись, вид, описание, варианты (подписи), значение и замечания по полю. */
-export type PageFormField = {
-  readonly name: string;
-  readonly label: string;
-  readonly optional: boolean;
-  readonly kind: FieldKind;
-  readonly hint?: string;
-  readonly example?: FieldExample;
-  readonly limits?: FieldLimits;
-  /** Подписи вариантов в порядке кода экрана; значение формы — подпись. */
-  readonly choices?: readonly string[];
-  /** Введённое в отвергнутую форму, иначе начальное, иначе пустая строка. */
-  readonly value: string;
-  readonly issues: readonly string[];
+/** Условия модели формы области: ключи черновиков и порог шагового режима. */
+export type PageFormSpec = {
+  /** Генератор ключа черновика; по умолчанию — случайный ключ ядра. */
+  readonly requestIds?: () => string;
+  /** Полей больше, чем это число, — форма шагами; по умолчанию `PAGE_FORM_LIMITS.stepAfter`. */
+  readonly stepAfter?: number;
 };
 
-/** Форма действия или локального действия. */
+/**
+ * Форма действия или локального действия: подписи из Def, доступность из вида
+ * и живая форма ядра. У действия без полей формы и степпера нет — остаётся
+ * кнопка.
+ */
 export type PageForm = {
   readonly kind: 'action' | 'local';
   readonly name: string;
@@ -31,13 +25,12 @@ export type PageForm = {
   readonly reason?: string;
   /** Подтверждение — свойство действия. */
   readonly confirm?: ItemTexts;
-  readonly fields: readonly PageFormField[];
-  /** Замечания к этой форме без поля. */
-  readonly issues: readonly string[];
+  readonly form?: InputForm;
+  /** Шаговый режим: есть, только если полей больше порога `stepAfter`. */
+  readonly stepper?: FormStepper;
 };
 
-/** Формы области и замечания, которые не привязаны к форме. */
+/** Формы области: действия в порядке вида, затем локальные действия. */
 export type PageFormSet = {
   readonly forms: readonly PageForm[];
-  readonly general: readonly string[];
 };

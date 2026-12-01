@@ -45,6 +45,6 @@ export class BodyFreeze {
   }
 
   private forms(forms: readonly FormModel[]): FormModel[] {
-    return forms.map((form) => ({ ...form, enabled: false }));
+    return forms.map((form) => ({ ...form, enabled: false, available: false }));
   }
 }

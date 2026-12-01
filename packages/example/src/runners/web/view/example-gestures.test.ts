@@ -15,6 +15,7 @@ import {
   openTab,
   personOf,
   settle,
+  submissionOf,
   TOKEN_ANNA,
   TOKEN_BORIS,
 } from '../testing/example-world';
@@ -38,6 +39,8 @@ const EXPECTING = 'Ждём ответа…';
  */
 class GatedDispatch implements UcDispatch<ExampleUser> {
   readonly calls: string[] = [];
+  /** Вызовы UC с ключом запроса: по нему видно, какой ключ формы дошёл до сервера. */
+  readonly requests: { uc: string; requestId: string | undefined }[] = [];
   private readonly held = new Set<string>();
   private readonly gates = new Map<string, PromiseWithResolvers<void>>();
   private readonly waiters = new Map<string, PromiseWithResolvers<void>>();
@@ -60,6 +63,11 @@ class GatedDispatch implements UcDispatch<ExampleUser> {
   async dispatch(request: UcRequest<ExampleUser>) {
     const name = request.uc.name;
     this.calls.push(name);
+    const cause = request.trace.toJSON().cause;
+    this.requests.push({
+      uc: name,
+      requestId: cause.kind === 'request' ? cause.requestId : undefined,
+    });
     if (this.held.delete(name)) {
       this.waiter(name).resolve();
       await this.gates.get(name)?.promise;
@@ -152,7 +160,7 @@ const everythingDisabled = (model: RegionModel): boolean => {
     !body.draggable &&
     !body.dropEnabled &&
     body.actions.every((action) => !action.enabled) &&
-    body.forms.every((form) => !form.enabled)
+    body.forms.every((form) => !form.enabled && !form.available)
   );
 };
 
@@ -411,7 +419,11 @@ describe('ExampleGestures — формы и подтверждение', () => {
     await a.client.route('/');
     const g = new ExampleGestures(a.client, () => {});
 
-    const outcome = await g.submitForm('main', 'create', { title: 'Хлеб' });
+    const outcome = await g.submitForm(
+      'main',
+      'create',
+      submissionOf({ title: 'Хлеб' }),
+    );
 
     expect(outcome).toMatchObject({ kind: 'exited', exit: 'created' });
     expect(a.client.region('main').note).toBe('Задача создана');
@@ -420,24 +432,48 @@ describe('ExampleGestures — формы и подтверждение', () => {
     ]);
   });
 
-  test('пустое название: rejected, замечание по полю в модели, введённое на месте', async () => {
+  test('пустое название: rejected; исход в форму кадра — замечание у поля, введённое и ключ прежние, задач нет', async () => {
     const { w } = gatedWorld();
     const a = await openTab(w, TOKEN_ANNA, 'a');
     await a.client.route('/');
     const g = new ExampleGestures(a.client, () => {});
+    const frame = new RegionFrame();
+    frame.next(a.client.region('main'));
+    frame.pageOf('create')?.form?.bind('title').onInput('');
+    const key = frame.pageOf('create')?.form?.toJSON().requestId;
 
-    const outcome = await g.submitForm('main', 'create', { title: '' });
+    const outcome = await g.submitForm(
+      'main',
+      'create',
+      submissionOf({ title: '' }),
+    );
+    if (outcome === undefined) throw new Error('нет исхода');
+    frame.settle('create', outcome);
 
     expect(outcome).toMatchObject({ kind: 'rejected' });
-    const model = frameOf(a, 'main');
-    const create =
-      model.body?.kind === 'list'
-        ? model.body.forms.find((form) => form.name === 'create')
-        : undefined;
-    expect(create?.fields[0]?.issues).toEqual([
-      'Название не может быть пустым',
-    ]);
+    const field = frame.formOf('create')?.fields[0];
+    expect(field?.value).toBe('');
+    expect(field?.issues).toContain('Название не может быть пустым');
+    expect(frame.pageOf('create')?.form?.toJSON().requestId).toBe(key);
     expect(tasksOf(a.client.region('main'))).toEqual([]);
+  });
+
+  test('ключ формы доходит до сервера как есть: requestId вызова UC — ключ отправки', async () => {
+    const { w, gate } = gatedWorld();
+    const a = await openTab(w, TOKEN_ANNA, 'a');
+    await a.client.route('/');
+    const g = new ExampleGestures(a.client, () => {});
+
+    await g.submitForm(
+      'main',
+      'create',
+      submissionOf({ title: 'Хлеб' }, 'form-key-1'),
+    );
+
+    expect(gate.requests.find((call) => call.uc === 'createTask')).toEqual({
+      uc: 'createTask',
+      requestId: 'form-key-1',
+    });
   });
 
   test('«Выполнить выбранные»: вопрос в модели, затем confirm — задача выполнена', async () => {
@@ -595,20 +631,51 @@ describe('ExampleGestures — делегирование порту клиент
     expect(calls).toEqual([['local', 'modal', 'toggle', { taskId: ID }]]);
   });
 
-  test('submitForm и runAction: submit с значениями формы; без полей — пустые значения', async () => {
+  test('submitForm: submit с готовым входом формы, ревизией и ключом отправки; ключа правки без версии нет', async () => {
     const { calls, port } = recording();
     const g = new ExampleGestures(port, () => {});
 
-    await g.submitForm('main', 'create', { title: 'Хлеб' });
-    await g.runAction('main', 'next', 2);
-
-    expect(calls[0]?.slice(0, 4)).toEqual([
-      'submit',
+    await g.submitForm(
       'main',
       'create',
-      { title: 'Хлеб' },
+      submissionOf({ title: 'Хлеб' }, 'k-1'),
+      5,
+    );
+
+    expect(calls).toEqual([
+      ['submit', 'main', 'create', { title: 'Хлеб' }, 5, { requestId: 'k-1' }],
     ]);
-    expect(calls[1]).toEqual(['submit', 'main', 'next', {}, 2]);
+  });
+
+  test('submitForm: версия правки из формы уходит в meta вместе с ключом', async () => {
+    const { calls, port } = recording();
+    const g = new ExampleGestures(port, () => {});
+
+    await g.submitForm(
+      'side',
+      'assign',
+      { ...submissionOf({ assigneeId: ID }, 'k-2'), expectedVersion: 3 },
+      7,
+    );
+
+    expect(calls).toEqual([
+      [
+        'submit',
+        'side',
+        'assign',
+        { assigneeId: ID },
+        7,
+        { requestId: 'k-2', expectedVersion: 3 },
+      ],
+    ]);
+  });
+
+  test('runAction: действие без полей — submit с пустым входом и ревизией, без ключа формы', async () => {
+    const { calls, port } = recording();
+
+    await new ExampleGestures(port, () => {}).runAction('main', 'next', 2);
+
+    expect(calls).toEqual([['submit', 'main', 'next', {}, 2]]);
   });
 
   test('confirm, closeRegion, retry, openLink, follow', async () => {
@@ -663,7 +730,7 @@ describe('ExampleGestures — бросок порта', () => {
       await g.openTask(id, 1);
       await g.completeTask('side', 1);
       await g.toggleTask(id);
-      await g.submitForm('main', 'create', { title: 'Хлеб' });
+      await g.submitForm('main', 'create', submissionOf({ title: 'Хлеб' }));
       await g.runAction('main', 'next', 1);
       await g.confirm('main');
       await g.retry('side');

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ActionField, InstanceView } from 'dmg-ui';
 import { LIST_ID } from 'dmg-ui/example';
 import { examplePagesViews } from '../../testing/text-views/example-pages.views';
-import { PageRenderer } from './page-renderer';
+import { PAGE_TEXTS, PageRenderer } from './page-renderer';
 
 // Строка поля формы в тексте страницы: подпись, необязательность, вид ввода
 // и после него — подсказка, «Пример: …» и «Пределы: …» (`FieldInput.limitsText`)
@@ -114,5 +114,22 @@ describe('PageRenderer — подсказка, пример и пределы п
     expect(fieldLines([choice])).toEqual([
       '  Уровень: Низкий | Высокий — Насколько важно',
     ]);
+  });
+});
+
+describe('PAGE_TEXTS — подписи шагового режима и счётчиков формы', () => {
+  test('кнопки шагов', () => {
+    expect(PAGE_TEXTS.next).toBe('Дальше');
+    expect(PAGE_TEXTS.prev).toBe('Назад');
+  });
+
+  test('chosen — «выбрано k из m»', () => {
+    expect(PAGE_TEXTS.chosen(2, 5)).toBe('выбрано 2 из 5');
+    expect(PAGE_TEXTS.chosen(0, 3)).toBe('выбрано 0 из 3');
+  });
+
+  test('counter — «n / max»', () => {
+    expect(PAGE_TEXTS.counter(12, 500)).toBe('12 / 500');
+    expect(PAGE_TEXTS.counter(0, 80)).toBe('0 / 80');
   });
 });

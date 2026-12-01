@@ -29,6 +29,7 @@ import {
 } from 'dmg-ui/server';
 import { MemoryUiObserver } from 'dmg-ui/testing';
 import { oplogRecords, T0 } from 'dmg-ui/testing/fixtures';
+import * as v from 'valibot';
 import { PageBrowserSocket } from '../src/client/page-browser-socket';
 import { PageClient } from '../src/client/page-client';
 import { PageReconnector } from '../src/client/page-reconnector';
@@ -357,6 +358,18 @@ const until = (
 const shows = (state: PageViewState, title: string) =>
   JSON.stringify(state.view?.data ?? null).includes(`"${title}"`);
 
+const Listed = v.object({
+  tasks: v.array(v.object({ uuid: v.string(), title: v.string() })),
+});
+
+/** Идентификатор задачи по названию из данных вида `main`: в форму уходит значение варианта, не подпись. */
+const taskIdOf = (client: PageClient, title: string): string => {
+  const { tasks } = v.parse(Listed, client.region('main').view?.data);
+  const task = tasks.find((candidate) => candidate.title === title);
+  if (task === undefined) throw new Error(`нет задачи ${title}`);
+  return task.uuid;
+};
+
 /** Сырой клиент: кадры сервера по порядку, ожидание кадра — по `onmessage`. */
 class RawClient {
   readonly frames: ServerMsg[] = [];
@@ -456,7 +469,9 @@ describe('страничный канал на сокете — перечиты
     await a.client.route('/');
     await a.client.submit('main', 'create', { title: 'Сыр' });
     await until(a.client.source('main'), (s) => shows(s, 'Сыр'));
-    await a.client.submit('main', 'open', { taskId: 'Сыр' });
+    await a.client.submit('main', 'open', {
+      taskId: taskIdOf(a.client, 'Сыр'),
+    });
     expect(a.client.region('side').view?.screen).toBe(CARD_ID);
 
     await a.client.submit('side', 'assign', { assigneeId: B });
@@ -628,7 +643,9 @@ describe('страничный канал на сокете — перезапу
     await b.client.route('/');
     await b.client.submit('main', 'create', { title: 'Сыр' });
     await until(b.client.source('main'), (s) => shows(s, 'Сыр'));
-    await b.client.submit('main', 'open', { taskId: 'Сыр' });
+    await b.client.submit('main', 'open', {
+      taskId: taskIdOf(b.client, 'Сыр'),
+    });
     await b.client.submit('side', 'assign', { assigneeId: A });
     const reread = await until(a.client.source('main'), (s) => shows(s, 'Сыр'));
 

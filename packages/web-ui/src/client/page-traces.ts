@@ -3,7 +3,8 @@ import { Trace, type TraceJson } from 'dmg-core';
 /**
  * След на каждую операцию вкладки (открытие, действие): запрос канала
  * приложения UI. Его `requestId` исполнитель кладёт в простую команду
- * (`UcCall`), полный след сервер собирает сам.
+ * (`UcCall`), полный след сервер собирает сам. Готовый ключ формы (черновик
+ * одной отправки) не сбивает счёт генератора: повтор идёт с тем же ключом.
  */
 export class PageTraces {
   constructor(
@@ -11,9 +12,9 @@ export class PageTraces {
     private readonly channel: string,
   ) {}
 
-  next(): TraceJson {
+  next(requestId?: string): TraceJson {
     return Trace.fromRequest({
-      requestId: this.requestIds(),
+      requestId: requestId ?? this.requestIds(),
       channel: { name: this.channel },
     }).toJSON();
   }

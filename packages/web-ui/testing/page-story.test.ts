@@ -129,6 +129,18 @@ const settle = async (w: World) => {
   }
 };
 
+const Listed = v.object({
+  tasks: v.array(v.object({ uuid: v.string(), title: v.string() })),
+});
+
+/** Идентификатор задачи по названию из данных вида `main`: в форму уходит значение варианта, не подпись. */
+const taskIdOf = (client: PageClient, title: string): string => {
+  const { tasks } = v.parse(Listed, client.region('main').view?.data);
+  const task = tasks.find((candidate) => candidate.title === title);
+  if (task === undefined) throw new Error(`нет задачи ${title}`);
+  return task.uuid;
+};
+
 const Record = v.object({
   op: v.string(),
   caller: v.object({
@@ -212,8 +224,12 @@ test('сторис на страничном канале: задачи A, по�
   });
 
   // 4. Локальное toggle формой, «Выполнить выбранные» — подтверждение, «Да».
-  await a.client.local('main', 'toggle', { taskId: 'Хлеб' });
-  await a.client.local('main', 'toggle', { taskId: 'Молоко' });
+  await a.client.local('main', 'toggle', {
+    taskId: taskIdOf(a.client, 'Хлеб'),
+  });
+  await a.client.local('main', 'toggle', {
+    taskId: taskIdOf(a.client, 'Молоко'),
+  });
   expect(a.client.region('main').view?.state).toEqual({
     selected: [expect.any(String), expect.any(String)],
   });
@@ -231,7 +247,9 @@ test('сторис на страничном канале: задачи A, по�
 
   // 5. open «Сыр» — карточка в side; список остаётся в main: два экрана сразу.
   expect(
-    await a.client.submit('main', 'open', { taskId: 'Сыр' }),
+    await a.client.submit('main', 'open', {
+      taskId: taskIdOf(a.client, 'Сыр'),
+    }),
   ).toMatchObject({ kind: 'moved' });
   expect(a.client.region('side').view?.screen).toBe(CARD_ID);
   expect(a.client.region('side').view?.data).toMatchObject({

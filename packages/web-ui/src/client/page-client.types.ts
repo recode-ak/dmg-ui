@@ -13,10 +13,8 @@ import type {
   UiObserver,
 } from 'dmg-ui';
 import type { PageRoute } from '../url/page-urls.types';
-import type { PageFormValues } from '../view/page-form.types';
 import type {
   PageConfirm,
-  PageEntered,
   PageStaleReason,
   PageViewState,
 } from '../view/page-view-state.types';
@@ -87,24 +85,31 @@ export type PageClientSpec = {
   readonly reviveSubject?: ReviveSubject<unknown>;
 };
 
-export type { PageFormValues };
+/**
+ * Что отправка знает про повтор и версию записи: `requestId` формы (черновик
+ * одной отправки) едет в след вызова, `expectedVersion` правки — в запрос
+ * действия к экземпляру.
+ */
+export type SubmitMeta = {
+  readonly requestId?: string;
+  readonly expectedVersion?: number;
+};
 
 /**
- * Подтверждение с тем, что нужно для повтора входа с `confirmed: true`;
- * `values` — введённое в форму (у жеста нет), для эха при отказе входа.
+ * Подтверждение с тем, что нужно для повтора входа с `confirmed: true`:
+ * вход, ревизия вида и мета `submit` — «Да» шлёт ровно те же.
  */
 export type PendingConfirm = PageConfirm & {
   readonly input: unknown;
   readonly revision: number;
-  readonly values?: PageFormValues;
+  readonly meta?: SubmitMeta;
 };
 
-/** Отметки области после сигнала: заметка, замечания и введённое, подтверждение, устаревание. */
+/** Отметки области после сигнала: заметка, замечания, подтверждение, устаревание. */
 export type RegionMarks = {
   readonly note?: string;
   readonly issues?: readonly FieldIssue[];
   readonly confirm?: PendingConfirm;
-  readonly entered?: PageEntered;
   readonly stale?: PageStaleReason;
 };
 

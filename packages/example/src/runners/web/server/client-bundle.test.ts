@@ -209,6 +209,19 @@ describe('ClientBundle.build — настоящий клиент', () => {
     ).toBe(true);
   });
 
+  test('ядро формы в сборке: InputForm (привязка и подписка) есть в метафайле', async () => {
+    const bundle = await ClientBundle.build();
+
+    for (const file of [
+      'packages/core/src/form/input-form.ts',
+      'packages/core/src/form/form-observer.ts',
+      'packages/core/src/form/field-bindings.ts',
+    ]) {
+      expect(bundle.inputs.some((input) => input.endsWith(file))).toBe(true);
+    }
+    expect(ClientBundle.violations(bundle)).toEqual([]);
+  });
+
   test('в метафайле нет node: и bun:, во выводе — Bun., process., require(', async () => {
     const bundle = await ClientBundle.build();
 

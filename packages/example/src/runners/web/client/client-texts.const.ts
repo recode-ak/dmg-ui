@@ -21,5 +21,14 @@ export const CLIENT_TEXTS = {
   inboxEmpty: 'Пока ничего нет',
 } as const;
 
+/** Метки состояния шага в степпере: перед подписью поля. */
+export const STEP_MARKS = {
+  current: '🔵',
+  filled: '✅',
+  empty: '⚪',
+  issue: '⚠️',
+  changed: '✏️',
+} as const;
+
 /** Строка консоли при сбое клиента: фиксированная, без данных и адресов. */
 export const CONSOLE_FAULT = 'Сбой клиента страницы';

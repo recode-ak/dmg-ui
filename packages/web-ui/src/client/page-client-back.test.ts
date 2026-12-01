@@ -191,7 +191,7 @@ const recordAt = (history: MemoryPageHistory, at: number) =>
 describe('PageClient — «Назад» человека до popstate', () => {
   test('окно открыто: до release() оно открыто, после — закрыто; записей не прибавилось, корень не перечитан', async () => {
     const { client, end, history } = await booted(deferredAt(), CARD_IN_MODAL);
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     expect(urlsOf(history)).toEqual(['/', '/']);
     const main = client.region('main');
     const lists = end.count('listTasks');
@@ -212,10 +212,10 @@ describe('PageClient — «Назад» человека до popstate', () => {
 
   test('выбор строки в корне до release(): после popstate выбор цел, итоговая замена пишется в запись цели', async () => {
     const { client, end, history } = await booted(deferredAt(), CARD_IN_MODAL);
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     goBack(history);
 
-    await client.local('main', 'toggle', { taskId: 'Хлеб' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
     await history.release();
     await end.flush();
 
@@ -313,12 +313,12 @@ describe('PageClient — закрытие слоя клиентом до popstat
 
   test('второе закрытие слоя до release(): в порту один переход, leaves = 0', async () => {
     const { client, end, history } = await booted(deferredAt(), CARD_IN_MODAL);
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     client.close('modal');
     await end.flush();
     expect(history.pending).toBe(1);
 
-    await client.submit('main', 'open', { taskId: 'Молоко' });
+    await client.submit('main', 'open', { taskId: TASK_B });
     client.close('modal');
     await end.flush();
 

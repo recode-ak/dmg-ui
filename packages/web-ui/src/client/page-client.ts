@@ -1,11 +1,11 @@
-import { err, ok, type Result } from 'dmg-core';
+import { CoreErrors, err, ok, type Result } from 'dmg-core';
 import {
-  type ActionField,
   type ActionOutcome,
   type Address,
   AddressCodec,
   type AddressJson,
   ExitTargets,
+  FORM_TEXTS,
   type InstanceView,
   type LocalOutcome,
   type OpenOptions,
@@ -40,13 +40,12 @@ import type {
   DeferredOpen,
   PageClientSpec,
   PageClosableRegion,
-  PageFormValues,
   PageInboxEntry,
   PageRegionName,
   PageSnapshot,
   RegionMarks,
+  SubmitMeta,
 } from './page-client.types';
-import { PageForms } from './page-forms';
 import { PageHistory } from './page-history';
 import type { PageHistoryEntry } from './page-history.types';
 import { PageHistoryRecord } from './page-history-record';
@@ -62,7 +61,6 @@ import { WirePorts } from './wire-ports';
 export type {
   PageClientSpec,
   PageClosableRegion,
-  PageFormValues,
   PageInboxEntry,
   PagePlacement,
   PageRegionName,
@@ -83,8 +81,8 @@ type Act = {
   readonly input: unknown;
   readonly revision: number;
   readonly confirmed: boolean;
-  /** Введённое в форму (у жеста нет): для эха при отказе входа и повтора подтверждения. */
-  readonly values?: PageFormValues;
+  /** Повтор и версия записи из формы: `requestId` в след вызова, `expectedVersion` в запрос действия. */
+  readonly meta?: SubmitMeta;
   /** Ожидаемый итог: показан до ответа (D-UI-84). */
   readonly expected?: PageExpected;
 };
@@ -127,7 +125,6 @@ export class PageClient {
   private readonly regions: PageRegions;
   /** Что видит человек: область с ожидаемыми итогами поверх (D-UI-84). */
   private readonly overlays = new Map<PageRegionName, PageOverlay>();
-  private readonly forms = new PageForms();
   private readonly notes: PageInbox;
   /** Адрес входа `start` — куда вкладка возвращается. */
   private readonly start: Address;
@@ -306,30 +303,30 @@ export class PageClient {
   async submit(
     region: PageRegionName,
     action: string,
-    values: PageFormValues,
+    input: unknown,
     revision?: number,
+    meta?: SubmitMeta,
   ): Promise<ActionOutcome> {
     const ready = this.acting(region);
     if (ready.instance === undefined) return ready.outcome;
     const { instance } = ready;
-    const view = instance.view();
-    const fields = view.actions.find((a) => a.name === action)?.fields ?? [];
     return this.act(region, {
       instance,
       action,
-      input: this.forms.input(fields, values),
-      revision: revision ?? view.revision,
+      input,
+      revision: revision ?? instance.view().revision,
       confirmed: false,
-      values: PageClient.declared(fields, values),
+      ...(meta === undefined ? {} : { meta }),
     });
   }
 
   /**
-   * Жест: готовый вход действия, минуя сборку из строк формы (значение
-   * варианта, не подпись). Ревизия обязательна — вида, по которому нарисована
-   * цель жеста; устаревшая — исход `stale`. Наличие и доступность действия,
+   * Жест: готовый вход действия, минуя форму (значение варианта, не
+   * подпись). Ревизия обязательна — вида, по которому нарисована цель жеста;
+   * устаревшая — исход `stale`. Наличие и доступность действия,
    * подтверждение и схему входа проверяет ядро; исход — по общей таблице.
-   * `expected` — ожидаемый итог: показан до ответа (D-UI-84).
+   * Сверки версии записи жест не несёт. `expected` — ожидаемый итог: показан
+   * до ответа (D-UI-84).
    */
   async submitInput(
     region: PageRegionName,
@@ -374,7 +371,7 @@ export class PageClient {
       input: pending.input,
       revision: pending.revision,
       confirmed: true,
-      ...(pending.values === undefined ? {} : { values: pending.values }),
+      ...(pending.meta === undefined ? {} : { meta: pending.meta }),
       ...(expected === undefined ? {} : { expected }),
     });
   }
@@ -383,30 +380,18 @@ export class PageClient {
   async local(
     region: PageRegionName,
     name: string,
-    values: PageFormValues,
+    input: unknown,
   ): Promise<LocalOutcome> {
     const ready = this.ready(region);
     if (ready.instance === undefined) return ready.outcome;
     const { instance } = ready;
-    const fields =
-      instance.view().locals.find((l) => l.name === name)?.fields ?? [];
-    const outcome = await instance.local({
-      name,
-      input: this.forms.input(fields, values),
-    });
+    const outcome = await instance.local({ name, input });
     switch (outcome.kind) {
       case 'changed':
         this.regions.mark(region, {});
         break;
       case 'rejected':
-        this.regions.mark(region, {
-          issues: outcome.issues,
-          entered: {
-            kind: 'local',
-            name,
-            values: PageClient.declared(fields, values),
-          },
-        });
+        this.regions.mark(region, { issues: outcome.issues });
         break;
       case 'refused':
         this.regions.mark(region, { note: outcome.refusal.text });
@@ -508,7 +493,10 @@ export class PageClient {
         input: act.input,
         revision: act.revision,
         confirmed: act.confirmed,
-        trace: this.traces.next(),
+        trace: this.traces.next(act.meta?.requestId),
+        ...(act.meta?.expectedVersion === undefined
+          ? {}
+          : { expectedVersion: act.meta.expectedVersion }),
       });
     } finally {
       // Снятие до политики исхода: иначе отказ на миг показал бы итог вместе
@@ -549,32 +537,33 @@ export class PageClient {
             description: outcome.description,
             input: act.input,
             revision: act.revision,
-            ...(act.values === undefined ? {} : { values: act.values }),
+            ...(act.meta === undefined ? {} : { meta: act.meta }),
           },
         });
         return;
       case 'rejected':
-        this.regions.mark(region, {
-          issues: outcome.issues,
-          ...(act.values === undefined
-            ? {}
-            : {
-                entered: {
-                  kind: 'action',
-                  name: act.action,
-                  values: act.values,
-                },
-              }),
-        });
+        this.regions.mark(region, { issues: outcome.issues });
         return;
       case 'refused':
+        // Конфликт версий: область перечитывается, затем заметка о свежих
+        // данных — порядок важен, замена области сбрасывает отметки.
+        if (outcome.refusal.code === CoreErrors.VERSION_CONFLICT.code) {
+          await this.resync(region);
+          this.regions.mark(region, { note: FORM_TEXTS.conflict });
+          return;
+        }
         // Отказ из-за обрыва — не ошибка сервера: результат покажет
         // перечитывание по новому соединению.
-        this.regions.mark(region, {
-          note: this.regions.behind(region)
-            ? PAGE_NOTES.interrupted
-            : outcome.refusal.text,
-        });
+        if (this.regions.behind(region)) {
+          this.regions.mark(region, { note: PAGE_NOTES.interrupted });
+          return;
+        }
+        // Отказ привязан к полю — его текст покажет форма у поля.
+        if (outcome.refusal.field !== undefined) {
+          this.regions.mark(region, {});
+          return;
+        }
+        this.regions.mark(region, { note: outcome.refusal.text });
         return;
       case 'stale':
         // Вид уже на перечитанных данных — форма заново по нему.
@@ -1113,19 +1102,6 @@ export class PageClient {
       this.fault(PAGE_CHANNEL, new Error(PAGE_FAULTS.subject));
       return view;
     }
-  }
-
-  /** Значения только объявленных полей формы: чужие ключи отброшены. */
-  private static declared(
-    fields: readonly ActionField[],
-    values: PageFormValues,
-  ): PageFormValues {
-    const declared: Record<string, string> = {};
-    for (const field of fields) {
-      const value = values[field.name];
-      if (value !== undefined) declared[field.name] = value;
-    }
-    return declared;
   }
 
   private static note(reason: UnavailableReason): string {

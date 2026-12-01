@@ -25,6 +25,7 @@ import { examplePagesRoutes } from '../example-pages.routes';
 import { ExamplePagesUiAppDef } from '../example-pages.ui-app';
 import { exampleSubjectWire } from '../example-subject.wire';
 import { exampleWebViews } from '../example-web-views';
+import { submissionOf } from '../testing/example-world';
 import { ExampleGestures } from '../view/example-gestures';
 import { InboxModel } from '../view/inbox-model';
 import { ExampleWebServer } from './example-web-server';
@@ -232,9 +233,11 @@ describe('сквозной сценарий: Анна и Борис на нас�
     expect(tasksOf(a.client.region('main'))).toEqual([]);
     expect(tasksOf(b.client.region('main'))).toEqual([]);
 
-    const created = await a.gestures.submitForm('main', 'create', {
-      title: 'Хлеб',
-    });
+    const created = await a.gestures.submitForm(
+      'main',
+      'create',
+      submissionOf({ title: 'Хлеб' }),
+    );
     expect(created).toMatchObject({ kind: 'exited', exit: 'created' });
     expect(a.client.region('main').note).toBe('Задача создана');
     expect(titles(a.client.region('main'))).toEqual(['Хлеб']);
@@ -242,9 +245,11 @@ describe('сквозной сценарий: Анна и Борис на нас�
     const row = tasksOf(a.client.region('main'))[0];
     if (row === undefined) throw new Error('нет строки');
     await a.gestures.openTask(row.uuid, revisionOf(a.client.region('main')));
-    await a.gestures.submitForm('side', 'assign', {
-      assigneeId: personOf('boris').uuid,
-    });
+    await a.gestures.submitForm(
+      'side',
+      'assign',
+      submissionOf({ assigneeId: personOf('boris').uuid }),
+    );
 
     // Событие одного перечитывает экран другого без действия Бориса.
     const reread = await until(
@@ -294,13 +299,19 @@ describe('сквозной сценарий: Анна и Борис на нас�
     const b = await tab(s, 'boris', 'b');
     await a.client.route('/');
     await b.client.route('/assigned');
-    await a.gestures.submitForm('main', 'create', { title: 'Хлеб' });
+    await a.gestures.submitForm(
+      'main',
+      'create',
+      submissionOf({ title: 'Хлеб' }),
+    );
     const row = tasksOf(a.client.region('main'))[0];
     if (row === undefined) throw new Error('нет строки');
     await a.gestures.openTask(row.uuid, revisionOf(a.client.region('main')));
-    await a.gestures.submitForm('side', 'assign', {
-      assigneeId: personOf('boris').uuid,
-    });
+    await a.gestures.submitForm(
+      'side',
+      'assign',
+      submissionOf({ assigneeId: personOf('boris').uuid }),
+    );
     await until(b.client.inbox(), (list) => list.length >= 1);
 
     expect(a.client.inbox().get()).toEqual([]);
@@ -314,7 +325,11 @@ describe('сквозной сценарий: Анна и Борис на нас�
     await first.client.route('/');
     await second.client.route('/');
 
-    await first.gestures.submitForm('main', 'create', { title: 'Сыр' });
+    await first.gestures.submitForm(
+      'main',
+      'create',
+      submissionOf({ title: 'Сыр' }),
+    );
 
     const seen = await until(second.client.source('main'), (state) =>
       titles(state).includes('Сыр'),
@@ -327,7 +342,11 @@ describe('сквозной сценарий: Анна и Борис на нас�
     const history = new MemoryPageHistory('/');
     const a = await tab(s, 'anna', 'a', history);
     await a.client.boot();
-    await a.gestures.submitForm('main', 'create', { title: 'Хлеб' });
+    await a.gestures.submitForm(
+      'main',
+      'create',
+      submissionOf({ title: 'Хлеб' }),
+    );
     const row = tasksOf(a.client.region('main'))[0];
     if (row === undefined) throw new Error('нет строки');
     await a.gestures.openTask(row.uuid, revisionOf(a.client.region('main')));
@@ -347,7 +366,11 @@ describe('«медленный сервер»: откат показа до от
     const second = await tab(s, 'anna', 'a2');
     await first.client.route('/');
     await second.client.route('/');
-    await first.gestures.submitForm('main', 'create', { title: 'Хлеб' });
+    await first.gestures.submitForm(
+      'main',
+      'create',
+      submissionOf({ title: 'Хлеб' }),
+    );
     await until(second.client.source('main'), (state) =>
       titles(state).includes('Хлеб'),
     );
@@ -405,7 +428,11 @@ describe('«медленный сервер»: откат показа до от
     stops.push(() => first.stop());
     const a = await reconnecting(first, 'anna', 'a');
     await a.client.route('/');
-    await a.gestures.submitForm('main', 'create', { title: 'Хлеб' });
+    await a.gestures.submitForm(
+      'main',
+      'create',
+      submissionOf({ title: 'Хлеб' }),
+    );
     const row = tasksOf(a.client.region('main'))[0];
     if (row === undefined) throw new Error('нет строки');
     await a.gestures.openTask(row.uuid, revisionOf(a.client.region('main')));

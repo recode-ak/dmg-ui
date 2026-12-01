@@ -24,7 +24,10 @@ export class FocusKeeper {
     const active = target.ownerDocument.activeElement;
     if (!(active instanceof HTMLElement) || !target.contains(active)) return;
     this.key = active.dataset.focusKey;
-    if (active instanceof HTMLInputElement && active.type === 'text') {
+    if (
+      (active instanceof HTMLInputElement && active.type === 'text') ||
+      active instanceof HTMLTextAreaElement
+    ) {
       this.caret = { start: active.selectionStart, end: active.selectionEnd };
     }
   }
@@ -42,7 +45,8 @@ export class FocusKeeper {
       element.focus();
       if (
         wanted === undefined &&
-        element instanceof HTMLInputElement &&
+        (element instanceof HTMLInputElement ||
+          element instanceof HTMLTextAreaElement) &&
         this.caret !== undefined
       ) {
         element.setSelectionRange(this.caret.start, this.caret.end);

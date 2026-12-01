@@ -1,13 +1,22 @@
-import { type AnyUiAppDef, type HelpSheet, ScreenHelp } from 'dmg-ui';
 import {
+  type ActionOutcome,
+  type AnyUiAppDef,
+  type HelpSheet,
+  type LocalOutcome,
+  ScreenHelp,
+} from 'dmg-ui';
+import {
+  type PageForm,
   PageFormModel,
   type PageFormSet,
+  type PageFormSpec,
   type PageViewState,
 } from 'dmg-ui/web-ui';
 import { ControlIds } from '../../../frontend/web-kit/control-ids';
 import { HelpLines } from '../../../frontend/web-kit/help-lines';
 import { RegionControls } from '../../../frontend/web-kit/region-controls';
 import type {
+  FormModel,
   RegionMark,
   RegionModel,
   ScreenBody,
@@ -19,6 +28,9 @@ import {
 import { ExamplePagesUiAppDef } from '../example-pages.ui-app';
 import { exampleWebViews } from '../example-web-views';
 import { BodyFreeze } from './body-freeze';
+import type { FormPress } from './region-frame.types';
+
+export type { FormPress } from './region-frame.types';
 
 /** Прежний показ: тело, ревизия и лист справки того же вида. */
 type Shown = {
@@ -37,10 +49,12 @@ type Shown = {
  */
 export class RegionFrame {
   private readonly views = exampleWebViews();
-  private readonly forms = new PageFormModel(this.views.set);
+  private readonly forms: PageFormModel;
   private readonly controls = new RegionControls(GESTURE_ACTIONS);
   private readonly freezer = new BodyFreeze();
   private readonly help: ScreenHelp;
+  /** Набор форм последнего `next`: нажатия и исходы идут к ним. */
+  private pages: PageFormSet = { forms: [] };
   private held: Shown | undefined;
   private helpOpen = false;
   /** Экран, для которого справка открывалась или показана последний раз. */
@@ -50,10 +64,60 @@ export class RegionFrame {
 
   /**
    * `app` — приложение, по которому строится справка (то же, что получил
-   * `PageClient`), или готовый `ScreenHelp`; по умолчанию — учебное.
+   * `PageClient`), или готовый `ScreenHelp`; по умолчанию — учебное. `spec` —
+   * условия модели формы (порог шагового режима, ключи черновиков).
    */
-  constructor(app: AnyUiAppDef | ScreenHelp = ExamplePagesUiAppDef) {
+  constructor(
+    app: AnyUiAppDef | ScreenHelp = ExamplePagesUiAppDef,
+    spec?: PageFormSpec,
+  ) {
     this.help = app instanceof ScreenHelp ? app : new ScreenHelp(app);
+    this.forms = new PageFormModel(this.views.set, spec);
+  }
+
+  /** Форма области по имени действия из последнего кадра. */
+  pageOf(name: string): PageForm | undefined {
+    return this.pages.forms.find((page) => page.name === name);
+  }
+
+  /**
+   * Модель формы по живому состоянию; формы или показанных полей нет —
+   * `undefined`.
+   */
+  formOf(name: string): FormModel | undefined {
+    const page = this.pageOf(name);
+    if (page?.form === undefined) return undefined;
+    const model = this.controls.form(page);
+    return model.fields.length === 0 ? undefined : model;
+  }
+
+  /**
+   * Нажатие «Отправить»: вид не даёт ввод — ничего; форма не готова — замечания
+   * раскрыты, фокус на первом поле с замечанием (в шаговом режиме шаг идёт
+   * к нему); готова — вход и ключ повтора, повторное нажатие даёт тот же ключ.
+   */
+  press(name: string): FormPress {
+    const page = this.pageOf(name);
+    if (page?.form === undefined || !page.available) return { kind: 'idle' };
+    if (this.formOf(name) === undefined) return { kind: 'idle' };
+    const sent = page.form.submit();
+    if (sent.ok) return { kind: 'send', submission: sent.value };
+    page.stepper?.toIssue();
+    const field = this.formOf(name)?.fields.find(
+      (each) => each.issues.length > 0,
+    );
+    return {
+      kind: 'blocked',
+      ...(field === undefined
+        ? {}
+        : { focus: ControlIds.fieldFocus(name, field.name) }),
+    };
+  }
+
+  /** Исход действия — в форму: забыть, положить замечания или оставить как есть. */
+  settle(name: string, outcome: ActionOutcome | LocalOutcome): void {
+    const page = this.pageOf(name);
+    if (page !== undefined) this.forms.settle(page, outcome);
   }
 
   /**
@@ -67,8 +131,8 @@ export class RegionFrame {
 
   next(state: PageViewState): RegionModel {
     const screen = RegionFrame.screenOf(state);
-    const forms = this.forms.of(state);
-    const shown = this.shown(state, forms);
+    this.pages = this.forms.of(state);
+    const shown = this.shown(state, this.pages);
     const busy =
       state.stale === 'offline' ||
       state.expected === true ||
@@ -80,7 +144,6 @@ export class RegionFrame {
       marks: RegionFrame.marks(state),
       busy,
       ...(state.note === undefined ? {} : { note: state.note }),
-      issues: forms.general,
       ...(state.confirm === undefined ? {} : { confirm: state.confirm }),
       retry: state.status === 'refused',
       ...(state.status === 'refused' && state.view?.refusal !== undefined
@@ -118,7 +181,7 @@ export class RegionFrame {
     const body = shown.body;
     const forms =
       body.kind === 'list' || body.kind === 'card' ? body.forms : [];
-    const form = forms.find((each) => each.primary && each.enabled);
+    const form = forms.find((each) => each.primary && each.available);
     const field = form?.fields[0];
     return form === undefined || field === undefined
       ? {}
