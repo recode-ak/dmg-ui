@@ -1,11 +1,15 @@
+import type * as v from 'valibot';
+import type { FieldCondition } from './field-condition.types';
 import type { FIELD_KINDS } from './field-description.const';
+import type { FieldLayout } from './field-layout';
 
 /** Вид поля: по нему канал выбирает ввод и приведение строки. */
 export type FieldKind = (typeof FIELD_KINDS)[number];
 
 /**
  * Пределы значения поля из схемы. Для числа — `min`, `max`, `integer`; для
- * строки — `minLength`, `maxLength`. Пределов даты нет.
+ * строки и множественного выбора — `minLength`, `maxLength` (у выбора — число
+ * вариантов). Пределов даты нет.
  */
 export type FieldLimits = {
   readonly min?: number;
@@ -26,7 +30,8 @@ export type FieldFormat = 'date' | 'datetime' | 'timestamp';
 
 /**
  * Описание поля входа по его схеме — данные JSON: едут в снимок беседы и в
- * провод канала. `options` — варианты `picklist`; у остальных видов их нет.
+ * провод канала. `options` — варианты `picklist`; у вида `choices` их даёт
+ * элемент массива, а у прочих видов их нет.
  */
 export type FieldShape = {
   readonly name: string;
@@ -41,6 +46,21 @@ export type FieldShape = {
   readonly secret?: true;
   /** Формат даты из pipe поля; у не-даты ключа нет. */
   readonly format?: FieldFormat;
+  /** Раскладка вариантов из метаданных; читается только у вида `choice`. */
+  readonly layout?: FieldLayout;
+  /** Условие видимости из метаданных: поле видимо, пока оно выполнено. */
+  readonly when?: FieldCondition;
+  /** Условие необязательно и при видимости: поле не требуется, пока видимо. */
+  readonly whenOptional?: true;
+  /** Схема поля допускает `null`: очистка в правке шлёт `null`. */
+  readonly nullable?: true;
+};
+
+/** Обёрнутая схема поля и то, что сняли обёртки необязательности и `null`. */
+export type Unwrapped = {
+  readonly wrapped: v.GenericSchema | undefined;
+  readonly optional: boolean;
+  readonly nullable: boolean;
 };
 
 /** Действие проверки в pipe схемы: тип и требование (предел). */

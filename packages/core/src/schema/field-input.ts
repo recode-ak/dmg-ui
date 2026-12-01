@@ -33,18 +33,39 @@ export class FieldInput {
   }
 
   /**
-   * Пределы одной строкой: «от 1 до 99, целое», «от 1 до 100 символов»;
-   * пределов нет — `undefined`.
+   * Пределы одной строкой: «от 1 до 99, целое», «от 1 до 100 символов», у
+   * множественного выбора — «от 1 до 3» вариантов; пределов нет — `undefined`.
    */
   limitsText(): string | undefined {
     const { limits } = this;
     if (limits === undefined) return undefined;
+    const counts =
+      this.kind === 'choices'
+        ? FieldInput.counts(limits.minLength, limits.maxLength)
+        : undefined;
+    if (counts !== undefined) return counts;
+    if (this.kind === 'choices') return undefined;
     const parts = [
       FieldInput.range(limits.min, limits.max),
       limits.integer ? 'целое' : undefined,
       FieldInput.length(limits.minLength, limits.maxLength),
     ].filter((part) => part !== undefined);
     return parts.length === 0 ? undefined : parts.join(', ');
+  }
+
+  /**
+   * Число вариантов множественного выбора: «от N до M», «ровно N»,
+   * «не меньше N», «не больше M». Единиц нет — это счёт вариантов.
+   */
+  private static counts(
+    min: number | undefined,
+    max: number | undefined,
+  ): string | undefined {
+    if (min === undefined && max === undefined) return undefined;
+    if (min === undefined) return `не больше ${max}`;
+    if (max === undefined) return `не меньше ${min}`;
+    if (min === max) return `ровно ${min}`;
+    return `от ${min} до ${max}`;
   }
 
   /** «от 1 до 99», «от 1», «до 99»; нет границ — `undefined`. */

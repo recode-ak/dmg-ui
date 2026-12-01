@@ -94,6 +94,47 @@ describe('ActionInput.fields — неявные варианты', () => {
   });
 });
 
+describe('ActionInput.fields — множественный выбор', () => {
+  test('массив picklist — вид choices, варианты из options, подпись равна значению', () => {
+    const picks = new ActionInput(
+      v.object({
+        days: v.pipe(
+          v.array(v.picklist(['mon', 'tue'])),
+          v.minLength(1),
+          v.maxLength(2),
+        ),
+      }),
+    );
+
+    const [field] = picks.fields();
+
+    expect(field).toStrictEqual({
+      name: 'days',
+      label: 'days',
+      kind: 'choices',
+      optional: false,
+      limits: { minLength: 1, maxLength: 2 },
+      choices: [
+        { value: 'mon', label: 'mon' },
+        { value: 'tue', label: 'tue' },
+      ],
+    });
+  });
+
+  test('массив строк — вид choices без вариантов: их даёт код экрана', () => {
+    const tags = new ActionInput(v.object({ tags: v.array(v.string()) }));
+
+    const [field] = tags.fields();
+
+    expect(field).toStrictEqual({
+      name: 'tags',
+      label: 'tags',
+      kind: 'choices',
+      optional: false,
+    });
+  });
+});
+
 describe('ActionInput.check — межполевая проверка схемы', () => {
   const TEXT = 'Нужно заполнить хотя бы одно';
   const cross = new ActionInput(

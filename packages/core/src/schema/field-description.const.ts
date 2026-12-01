@@ -5,4 +5,5 @@ export const FIELD_KINDS = [
   'boolean',
   'date',
   'choice',
+  'choices',
 ] as const;

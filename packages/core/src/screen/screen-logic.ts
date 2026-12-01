@@ -142,9 +142,11 @@ export class ScreenLogic<D extends AnyScreenDef, S = unknown> {
 
   /**
    * Поля входа действия или локального действия: описание поля — из схемы,
-   * варианты и начальные значения — из кода; поле с вариантами кода — вида
-   * `choice`. У действия строки варианты поля — его строки, `choices` кода
-   * не спрашивается. Начальное значение не по схеме поля — бросок.
+   * варианты и начальные значения — из кода; вид `choices` сохраняется, поле
+   * с вариантами кода вида `choice` — как прежде. У действия строки варианты
+   * поля — его строки, `choices` кода не спрашивается. Поле `choices` без
+   * вариантов — дефект кода экрана; начальное значение не по схеме поля —
+   * бросок.
    */
   fields(
     name: ActionName<D> | LocalName<D>,
@@ -170,14 +172,30 @@ export class ScreenLogic<D extends AnyScreenDef, S = unknown> {
       );
     }
     return input.fields().map((field) => {
-      const variants = choices[field.name];
+      const variants =
+        choices[field.name] ??
+        (field.kind === 'choices' ? field.choices : undefined);
       const value = defaults.value[field.name];
       const hasDefault = value !== undefined;
+      if (
+        field.kind === 'choices' &&
+        (variants === undefined || variants.length === 0)
+      ) {
+        throw new CodeDefect(
+          `Экран ${this.def.name}, действие ${name}: у поля ${field.name} вида choices нет вариантов`,
+        );
+      }
       return {
         ...field,
         ...(variants === undefined
           ? {}
-          : { kind: 'choice' as const, choices: variants }),
+          : {
+              kind:
+                field.kind === 'choices'
+                  ? ('choices' as const)
+                  : ('choice' as const),
+              choices: variants,
+            }),
         // Значение секрета не покидает сервер как данные вида: в поле только
         // признак «задано», а пустой ввод оставляет прежнее значение.
         ...(hasDefault

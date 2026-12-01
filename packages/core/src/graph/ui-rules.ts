@@ -3,6 +3,7 @@ import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
 import { AuxiliaryModuleRule } from './rules/auxiliary-module.rule';
 import { CatchFieldRule } from './rules/catch-field.rule';
 import { CatchesOfUcRule } from './rules/catches-of-uc.rule';
+import { ConditionOrderRule } from './rules/condition-order.rule';
 import { EventNodeCommandRule } from './rules/event-node-command.rule';
 import { ExamplesBySchemaRule } from './rules/examples-by-schema.rule';
 import { ExitTargetsRule } from './rules/exit-targets.rule';
@@ -39,9 +40,9 @@ export class UiRules {
   /**
    * Правила по порядку ID: UI-01…UI-27, кроме UI-06 — полноту реестров
    * держат их конструкторы (`UiCompleteness`), затем граница модулей
-   * UI-35…UI-37, затем форма действия строки UI-38 и привязка перехваченной
-   * ошибки к полю UI-39. Набор нужен UI-20 и UI-38 (правила по Def: схемы
-   * valibot); `UiIds` здесь не строится и не бросает.
+   * UI-35…UI-37, затем форма действия строки UI-38, привязка перехваченной
+   * ошибки к полю UI-39 и условие поля UI-40. Набор нужен UI-20 и UI-38
+   * (правила по Def: схемы valibot); `UiIds` здесь не строится и не бросает.
    */
   static of(set: AnyUiSetDef): readonly GraphRule[] {
     return new UiRules(set).list();
@@ -80,6 +81,7 @@ export class UiRules {
       new AuxiliaryModuleRule(),
       new RowActionRule(this.set),
       new CatchFieldRule(),
+      new ConditionOrderRule(),
     ];
   }
 }

@@ -1,13 +1,18 @@
+import type * as v from 'valibot';
 import type { Refusal } from '../runtime/outcome.types';
 import type { FieldIssue } from '../schema/schema-check.types';
 import type { ActionField, InputRejection } from '../screen/action-input.types';
 import type { ActionEditing } from '../screen/screen-code.types';
+import type { FORM_FIELD } from './input-form.const';
 
 /** Значение поля, которое собрала форма: только данные JSON. */
-export type FormValue = string | number | boolean;
+export type FormValue = string | number | boolean | readonly string[];
 
-/** Откуда значение поля: начальное, введённое человеком или пусто. */
-export type FormValueSource = 'initial' | 'entered' | 'empty';
+/**
+ * Откуда значение поля: начальное, введённое человеком, очищенное в правке
+ * (уходит `null`) или пусто.
+ */
+export type FormValueSource = 'initial' | 'entered' | 'cleared' | 'empty';
 
 /**
  * Поле формы для канала: описание поля входа, текущее значение и то, что
@@ -19,6 +24,10 @@ export type FormField = Omit<ActionField, 'assigned'> & {
   readonly changed: boolean;
   /** Секрет задан на сервере или введён сейчас. */
   readonly assigned: boolean;
+  /** Условие `fieldWhen` выполнено: поле видно, требуется и показывается. */
+  readonly visible: boolean;
+  /** Очистка доступна: у поля без `null` в правке — только когда значения нет. */
+  readonly clearable: boolean;
   readonly issues: readonly string[];
 };
 
@@ -44,6 +53,8 @@ export type FormState = {
   readonly fields: readonly ActionField[];
   readonly values: Readonly<Record<string, FormValue>>;
   readonly entered: readonly string[];
+  /** Очищенные в правке поля: во вход уходят `null`. */
+  readonly cleared: readonly string[];
   readonly issues: readonly FieldIssue[];
   readonly editing: ActionEditing | undefined;
 };
@@ -73,6 +84,9 @@ export type FormRebaseSpec = {
   readonly editing?: ActionEditing;
 };
 
+/** Разобранное поле черновика до свёртки `when`. */
+export type FormFieldJson = v.InferOutput<typeof FORM_FIELD>;
+
 /** Сохраняемое состояние формы; версия формата своя, не снимка беседы. */
 export type FormJson = {
   readonly form: 1;
@@ -81,6 +95,8 @@ export type FormJson = {
   readonly fields: readonly ActionField[];
   readonly values: Readonly<Record<string, FormValue>>;
   readonly entered: readonly string[];
+  /** Очищенные поля; у старого черновика ключа нет — читается как пусто. */
+  readonly cleared?: readonly string[];
   readonly issues: readonly FieldIssue[];
 };
 
@@ -91,6 +107,11 @@ export type SummaryRow = {
   readonly text: string;
   readonly changed: boolean;
 };
+
+/** Итог очистки поля: отказ в правке несёт текст причины. */
+export type FormClearResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: string };
 
 /** Отказ сервера: замечания схемы или отказ действия. */
 export type FormRejection = InputRejection | { readonly refusal: Refusal };

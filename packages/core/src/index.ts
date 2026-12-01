@@ -8,10 +8,17 @@ export {
 } from './address/address-codec';
 export { UiIds } from './address/ui-ids';
 export type { FormReadiness } from './form/form-readiness';
+export type {
+  FormRoute,
+  RoutePosition,
+  RouteStep,
+  RouteStepState,
+} from './form/form-route';
 export { InputForm } from './form/input-form';
 export type {
   FormBlock,
   FormBlocked,
+  FormClearResult,
   FormField,
   FormJson,
   FormJsonSpec,
@@ -159,6 +166,7 @@ export type {
   UiObserver,
   UiRecord,
 } from './runtime/ui-observer.types';
+export type { FieldCondition } from './schema/field-condition.types';
 export { FieldDate } from './schema/field-date';
 export { FieldDescription } from './schema/field-description';
 export { FIELD_KINDS } from './schema/field-description.const';
@@ -171,6 +179,12 @@ export type {
 } from './schema/field-description.types';
 export { FIELD_HINT_KEY, fieldHint } from './schema/field-hint';
 export { FieldInput } from './schema/field-input';
+export {
+  FIELD_LAYOUT_KEY,
+  type FieldLayout,
+  fieldLayout,
+} from './schema/field-layout';
+export { FIELD_WHEN_KEY, fieldWhen } from './schema/field-when';
 export type { FieldIssue } from './schema/schema-check';
 export type { ActionContext, Place } from './screen/action-context.types';
 export {

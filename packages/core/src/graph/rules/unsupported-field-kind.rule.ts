@@ -16,7 +16,7 @@ export class UnsupportedFieldKindRule implements GraphRule {
     const add = (id: string, name: string, schema: Record<string, unknown>) => {
       for (const field of new JsonSchemaView(schema).unsupportedFields()) {
         found.push(
-          `${id}: поле ${field.name} схемы ${name} имеет вид ${field.kind}, которого нет у ввода человека (string, number, boolean, date, choice)`,
+          `${id}: поле ${field.name} схемы ${name} имеет вид ${field.kind}, которого нет у ввода человека (string, number, boolean, date, choice, choices)`,
         );
       }
     };

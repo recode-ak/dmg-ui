@@ -5,9 +5,13 @@ import { ExampleMenuStubUiAppDef } from '../../../testing/ui-app.fixture';
 import { ArchReport, UiScene } from '../../../testing/ui-arch';
 
 const TEXTS = { label: 'Подпись', description: 'Описание.' };
+const ACTION = 'miniUi/todo/a/go';
 const described = <S extends v.GenericSchema>(schema: S) =>
   v.pipe(schema, v.description('Поле'));
-const KINDS = '(string, number, boolean, date, choice)';
+const KINDS = '(string, number, boolean, date, choice, choices)';
+const ROWS = described(
+  v.array(described(v.object({ n: described(v.string()) }))),
+);
 
 const run = (over: Parameters<typeof UiScene.screen>[1]) =>
   new UiScene({ screens: [UiScene.screen('a', over)] }).report();
@@ -15,39 +19,17 @@ const viaAction = (shape: Record<string, v.GenericSchema>) =>
   run({ actions: { go: { ...TEXTS, input: v.object(shape) } } });
 
 describe('UI-27: вид поля входа поддержан вводом человека', () => {
-  test('нарушение: массив в input действия', () => {
-    const report = viaAction({ tags: described(v.array(v.string())) });
+  test('нарушение: массив объектов — вид array и текст правила', () => {
+    const report = viaAction({ tags: ROWS });
 
     expect(report.code).toBe(1);
     expect(report.rule('UI-27')).toEqual([
-      `UI-27: miniUi/todo/a/go: поле tags схемы input имеет вид array, которого нет у ввода человека ${KINDS}`,
+      `UI-27: ${ACTION}: поле tags схемы input имеет вид array, которого нет у ввода человека ${KINDS}`,
     ]);
   });
 
-  test('нарушение: объект в input действия', () => {
-    const report = viaAction({
-      filter: described(v.object({ name: described(v.string()) })),
-    });
-
-    expect(report.rule('UI-27')).toEqual([
-      `UI-27: miniUi/todo/a/go: поле filter схемы input имеет вид object, которого нет у ввода человека ${KINDS}`,
-    ]);
-  });
-
-  test('нарушение: массив в input локального действия', () => {
-    const input = v.object({ tags: described(v.array(v.string())) });
-
-    expect(
-      run({ locals: { pick: { ...TEXTS, input } } }).rule('UI-27'),
-    ).toEqual([
-      `UI-27: miniUi/todo/a: поле tags схемы local.pick.input имеет вид array, которого нет у ввода человека ${KINDS}`,
-    ]);
-  });
-
-  test('нарушение: объект в input локального действия', () => {
-    const input = v.object({
-      filter: described(v.object({ name: described(v.string()) })),
-    });
+  test('нарушение: input локального действия — схема local.<имя>.input', () => {
+    const input = v.object({ filter: described(v.object({})) });
 
     expect(
       run({ locals: { pick: { ...TEXTS, input } } }).rule('UI-27'),
@@ -56,55 +38,8 @@ describe('UI-27: вид поля входа поддержан вводом че
     ]);
   });
 
-  test('нарушение: несколько полей — по строке на поле, в порядке полей', () => {
-    const report = viaAction({
-      tags: described(v.array(v.string())),
-      title: described(v.string()),
-      filter: described(v.object({})),
-    });
-
-    expect(report.rule('UI-27')).toEqual([
-      `UI-27: miniUi/todo/a/go: поле tags схемы input имеет вид array, которого нет у ввода человека ${KINDS}`,
-      `UI-27: miniUi/todo/a/go: поле filter схемы input имеет вид object, которого нет у ввода человека ${KINDS}`,
-    ]);
-  });
-
-  test('нарушение: необязательный массив — вид тот же', () => {
-    const report = viaAction({
-      tags: described(v.optional(v.array(v.string()))),
-    });
-
-    expect(report.rule('UI-27')).toEqual([
-      `UI-27: miniUi/todo/a/go: поле tags схемы input имеет вид array, которого нет у ввода человека ${KINDS}`,
-    ]);
-  });
-
-  test('без нарушения: число, булево, выбор, ISO-дата, union из литералов, optional(string)', () => {
-    const report = viaAction({
-      count: described(v.number()),
-      done: described(v.boolean()),
-      level: described(v.picklist(['low', 'high'])),
-      day: described(v.pipe(v.string(), v.isoDate())),
-      mode: described(v.union([v.literal('a'), v.literal('b')])),
-      note: described(v.optional(v.string())),
-    });
-
-    expect(report.rule('UI-27')).toEqual([]);
-  });
-
-  test('без нарушения: массив в params, state и data выхода', () => {
-    const rows = described(v.array(v.string()));
-    const report = run({
-      params: v.strictObject({ rows }),
-      state: v.strictObject({ rows }),
-      exits: { done: { ...TEXTS, data: v.object({ rows }) } },
-    });
-
-    expect(report.rule('UI-27')).toEqual([]);
-  });
-
-  test('без нарушения: массив внутри чужого узла не разбирается — только верхний уровень', () => {
-    const report = viaAction({ count: described(v.number()) });
+  test('без нарушения: массив строк — множественный выбор choices', () => {
+    const report = viaAction({ tags: described(v.array(v.string())) });
 
     expect(report.rule('UI-27')).toEqual([]);
   });

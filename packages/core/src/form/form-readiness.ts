@@ -8,6 +8,7 @@ import type { FormBlock, FormField } from './input-form.types';
  * Порядок причин постоянный — обязательные поля, замечания полей, «ничего не
  * изменилось»: канал показывает причину, которая ждёт человека раньше.
  * Замечание на всю форму отправку не держит: исправить в нём нечего.
+ * «Поле пусто» отвечает здесь же (`empty`) — этим ответом пользуется маршрут.
  */
 export class FormReadiness {
   readonly ready: boolean;
@@ -25,16 +26,19 @@ export class FormReadiness {
 
   /**
    * Причины по полям и замечаниям сервера; `editing` — правка, где ни одно
-   * значение не изменилось.
+   * значение не изменилось. `missing` — видимые условно-обязательные поля без
+   * значения: их считает `FieldVisibility.missing`, одна точка с сервером.
    */
   static of(
     fields: readonly FormField[],
     issues: readonly FieldIssue[],
     editing: boolean,
+    missing: ReadonlySet<string> = new Set<string>(),
   ): FormReadiness {
     const required: FormBlock[] = [];
     for (const field of fields) {
-      if (field.optional || !FormReadiness.empty(field)) continue;
+      const needed = !field.optional || missing.has(field.name);
+      if (!needed || !FormReadiness.empty(field)) continue;
       required.push({ kind: 'required', field: field.name });
     }
     const found: FormBlock[] = issues.flatMap((issue) =>
@@ -60,18 +64,23 @@ export class FormReadiness {
     return `${FORM_TEXTS.issue}: ${this.list(this.names('issue'))}`;
   }
 
-  /** Поле пусто: у секрета — не задано и не введено. */
-  private static empty(field: FormField): boolean {
+  /** Поле пусто: у секрета — не задано и не введено, у набора — нет вариантов. */
+  static empty(field: FormField): boolean {
     if (FieldDescription.secret(field)) return !field.assigned;
-    return field.value === undefined || field.value === '';
+    const { value } = field;
+    if (value === undefined || value === '') return true;
+    return Array.isArray(value) && value.length === 0;
   }
 
   /** Имена полей причин этого вида без повторов, в порядке причин. */
   private names(kind: 'required' | 'issue'): string[] {
+    const seen = new Set<string>();
     const out: string[] = [];
     for (const reason of this.reasons) {
       if (reason.kind !== kind || reason.field === undefined) continue;
-      if (!out.includes(reason.field)) out.push(reason.field);
+      if (seen.has(reason.field)) continue;
+      seen.add(reason.field);
+      out.push(reason.field);
     }
     return out;
   }

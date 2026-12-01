@@ -163,12 +163,141 @@ describe('FieldDescription — вид поля', () => {
   });
 
   test.each([
-    ['массив', v.array(v.string())],
+    ['массив объектов', v.array(v.object({ a: v.string() }))],
+    ['массив чисел', v.array(v.number())],
     ['объект', v.object({ a: v.string() })],
     ['v.date()', v.date()],
   ])('неподдержанное (%s) — откат на string без броска', (_, entry) => {
     expect(() => shape(entry)).not.toThrow();
     expect(shape(entry).kind).toBe('string');
+    expect(shape(entry)).not.toHaveProperty('options');
+  });
+});
+
+describe('FieldDescription — множественный выбор (choices)', () => {
+  test('массив picklist — вид choices с вариантами options', () => {
+    expect(shape(v.array(v.picklist(['a', 'b'])))).toMatchObject({
+      kind: 'choices',
+      options: ['a', 'b'],
+      optional: false,
+    });
+  });
+
+  test('массив строк без вариантов — вид choices без options', () => {
+    const described = shape(v.array(v.string()));
+
+    expect(described.kind).toBe('choices');
+    expect(described).not.toHaveProperty('options');
+  });
+
+  test('minLength и maxLength массива — limits как число вариантов', () => {
+    const entry = v.pipe(
+      v.array(v.picklist(['a', 'b', 'c'])),
+      v.minLength(1),
+      v.maxLength(3),
+    );
+
+    expect(shape(entry)).toMatchObject({
+      kind: 'choices',
+      limits: { minLength: 1, maxLength: 3 },
+    });
+  });
+
+  test('nonEmpty массива — minLength 1', () => {
+    const entry = v.pipe(v.array(v.string()), v.nonEmpty());
+
+    expect(shape(entry).limits).toStrictEqual({ minLength: 1 });
+  });
+
+  test('без пределов — ключа limits нет', () => {
+    expect(shape(v.array(v.picklist(['a'])))).not.toHaveProperty('limits');
+  });
+
+  test('под optional — необязательное, вид и варианты с обёрнутой схемы', () => {
+    const entry = v.optional(
+      v.pipe(v.array(v.picklist(['a', 'b'])), v.maxLength(2)),
+    );
+
+    expect(shape(entry)).toMatchObject({
+      kind: 'choices',
+      optional: true,
+      options: ['a', 'b'],
+      limits: { maxLength: 2 },
+    });
+  });
+
+  test('подпись и подсказка читаются как у прочих видов', () => {
+    const entry = v.pipe(
+      v.array(v.picklist(['a', 'b'])),
+      v.title('Дни'),
+      fieldHint('Выбери дни'),
+    );
+
+    expect(shape(entry)).toMatchObject({
+      label: 'Дни',
+      hint: 'Выбери дни',
+    });
+  });
+});
+
+describe('FieldDescription — nullable (очистка в правке)', () => {
+  test.each([
+    ['nullish', v.nullish(v.string())],
+    ['nullable под optional', v.optional(v.nullable(v.string()))],
+    ['nullable под exact_optional', v.exactOptional(v.nullable(v.string()))],
+  ])('%s — необязательное и nullable', (_, entry) => {
+    expect(shape(entry)).toMatchObject({
+      optional: true,
+      nullable: true,
+      kind: 'string',
+    });
+  });
+
+  test('nullable без optional — поле обязательное: optional false', () => {
+    expect(shape(v.nullable(v.string()))).toMatchObject({
+      optional: false,
+      nullable: true,
+    });
+  });
+
+  test.each([
+    ['optional', v.optional(v.string())],
+    ['exact_optional', v.exactOptional(v.string())],
+    ['обычное поле', v.string()],
+  ])('%s без null — ключа nullable нет', (_, entry) => {
+    expect(shape(entry)).not.toHaveProperty('nullable');
+  });
+
+  test('вид и варианты под nullable разворачиваются', () => {
+    expect(shape(v.optional(v.nullable(v.picklist(['a', 'b']))))).toMatchObject(
+      {
+        kind: 'choice',
+        options: ['a', 'b'],
+        nullable: true,
+      },
+    );
+    expect(shape(v.nullable(v.picklist(['a', 'b'])))).toMatchObject({
+      kind: 'choice',
+      options: ['a', 'b'],
+    });
+  });
+
+  test('пределы и choices под nullable разворачиваются', () => {
+    const num = v.nullish(v.pipe(v.number(), v.integer(), v.minValue(1)));
+    const set = v.nullish(
+      v.pipe(v.array(v.picklist(['a', 'b'])), v.maxLength(2)),
+    );
+
+    expect(shape(num)).toMatchObject({
+      kind: 'number',
+      limits: { min: 1, integer: true },
+    });
+    expect(shape(set)).toMatchObject({
+      kind: 'choices',
+      options: ['a', 'b'],
+      limits: { maxLength: 2 },
+      nullable: true,
+    });
   });
 });
 

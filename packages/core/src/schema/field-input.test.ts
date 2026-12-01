@@ -42,7 +42,7 @@ describe('FieldInput.value — число', () => {
 });
 
 describe('FieldInput.value — остальные виды', () => {
-  test.each<FieldKind>(['string', 'boolean', 'date', 'choice'])(
+  test.each<FieldKind>(['string', 'boolean', 'date', 'choice', 'choices'])(
     '%s: строка остаётся строкой, в том числе похожая на число',
     (kind) => {
       const input = inputOf(kind);
@@ -146,5 +146,30 @@ describe('FieldInput.limitsText', () => {
     expect(inputOf('number').limitsText()).toBeUndefined();
     expect(inputOf('string').limitsText()).toBeUndefined();
     expect(inputOf('choice').limitsText()).toBeUndefined();
+    expect(inputOf('choices').limitsText()).toBeUndefined();
+  });
+});
+
+describe('FieldInput.limitsText — множественный выбор: пределы — число вариантов', () => {
+  const text = (minLength?: number, maxLength?: number) =>
+    inputOf('choices', {
+      ...(minLength === undefined ? {} : { minLength }),
+      ...(maxLength === undefined ? {} : { maxLength }),
+    }).limitsText();
+
+  test('разные пределы — «от N до M»', () => {
+    expect(text(1, 3)).toBe('от 1 до 3');
+  });
+
+  test('равные пределы — «ровно N»', () => {
+    expect(text(2, 2)).toBe('ровно 2');
+  });
+
+  test('только нижний предел — «не меньше N»', () => {
+    expect(text(1)).toBe('не меньше 1');
+  });
+
+  test('только верхний предел — «не больше M»', () => {
+    expect(text(undefined, 3)).toBe('не больше 3');
   });
 });

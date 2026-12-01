@@ -29,12 +29,20 @@ export class FormSummary {
     });
   }
 
-  /** Значение для человека: подпись варианта, «Да»/«Нет», дата, «—». */
+  /**
+   * Значение для человека: подписи выбранных вариантов через запятую, подпись
+   * варианта, «Да»/«Нет», дата, «—».
+   */
   private value(field: FormField, place: Place): string {
     if (FieldDescription.secret(field)) {
       return field.assigned ? FORM_TEXTS.secretSet : FORM_TEXTS.secretUnset;
     }
     const { value } = field;
+    if (Array.isArray(value)) {
+      return value.length === 0
+        ? FORM_TEXTS.empty
+        : value.map((item) => this.labelOf(field, item)).join(', ');
+    }
     if (value === undefined || value === '') return FORM_TEXTS.empty;
     const choice = field.choices?.find((item) => item.value === value);
     if (choice !== undefined) return choice.label;
@@ -45,5 +53,11 @@ export class FormSummary {
       return FieldDate.of(field.format, place.timeZone).show(String(value));
     }
     return String(value);
+  }
+
+  /** Подпись варианта набора; без варианта от кода подпись — само значение. */
+  private labelOf(field: FormField, value: string): string {
+    const choice = field.choices?.find((item) => String(item.value) === value);
+    return choice === undefined ? value : choice.label;
   }
 }

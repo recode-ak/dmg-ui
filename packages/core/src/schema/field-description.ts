@@ -1,5 +1,7 @@
 import { SchemaMark, SensitiveMask } from 'dmg-core';
 import * as v from 'valibot';
+import type { FieldCondition } from './field-condition.types';
+import { FieldConditions } from './field-conditions';
 import type {
   FieldCore,
   FieldExample,
@@ -7,8 +9,11 @@ import type {
   FieldLimits,
   FieldShape,
   PipeAction,
+  Unwrapped,
 } from './field-description.types';
 import { FIELD_HINT_KEY } from './field-hint';
+import { FIELD_LAYOUT_KEY, type FieldLayout } from './field-layout';
+import { FIELD_WHEN_KEY, FIELD_WHEN_OPTIONAL_KEY } from './field-when';
 
 /** Действия pipe, по которым строка считается датой ISO, и её формат. */
 const DATE_FORMATS: Readonly<Record<string, FieldFormat>> = {
@@ -20,6 +25,16 @@ const DATE_FORMATS: Readonly<Record<string, FieldFormat>> = {
 /** Обход схемы в поисках метки `F.secret`; кэш — на схеме. */
 const SECRET = new SchemaMark('secret');
 
+/** Обёртки, которые снимаются с поля: необязательность и допустимость `null`. */
+const OPTIONAL_WRAPPERS = ['optional', 'exact_optional', 'nullish'] as const;
+const NULL_WRAPPERS = ['nullable', 'nullish'] as const;
+
+/** Условие видимости и то, требуется ли поле при видимости. */
+type Visibility = {
+  readonly when: FieldCondition;
+  readonly optional: boolean;
+};
+
 /** Обход схемы в поисках метки `F.sensitive`; кэш — на схеме. */
 const SENSITIVE = new SensitiveMask();
 
@@ -29,40 +44,65 @@ const SENSITIVE = new SensitiveMask();
  * ни экрана, ни UI слой не знает, выход — данные JSON (`FieldShape`), их
  * каналы кладут в снимки и на провод.
  *
- * Необязательное поле (`optional`, `exact_optional`, `nullish`) читается на
- * двух уровнях: свои метаданные поля главнее, вид и пределы — обёрнутой
- * схемы. Вид не из поддержанных (массив, объект, `v.date()`) — `string`:
- * поле не должно ронять сборку вида.
+ * Поле под обёрткой (`optional`, `exact_optional`, `nullish`, `nullable`)
+ * читается на двух уровнях: свои метаданные поля главнее, вид и пределы —
+ * обёрнутой схемы. Вид не из поддержанных (объект, массив нестроковых
+ * элементов, `v.date()`) — `string`: поле не должно ронять сборку вида.
  * @see docs/decisions.md D-UI-135
  */
 export class FieldDescription {
   private readonly name: string;
   private readonly entry: v.GenericSchema;
-  /** Обёрнутая схема необязательного поля; у обязательного — `undefined`. */
+  /** Схема без обёрток необязательности и `null`; у поля без обёрток — `undefined`. */
   private readonly wrapped: v.GenericSchema | undefined;
+  /** Поле необязательное: `optional`, `exact_optional` или `nullish`. */
+  private readonly optional: boolean;
+  /** Схема поля допускает `null`: `nullable` или `nullish`. */
+  private readonly nullable: boolean;
 
   constructor(name: string, entry: v.GenericSchema) {
     this.name = name;
     this.entry = entry;
-    this.wrapped = FieldDescription.wrappedOf(entry);
+    const unwrapped = FieldDescription.unwrapOf(entry);
+    this.wrapped = unwrapped.wrapped;
+    this.optional = unwrapped.optional;
+    this.nullable = unwrapped.nullable;
   }
 
   describe(): FieldShape {
     const { kind, limits, options, format } = this.core();
     const hint = this.hint();
     const example = this.example();
+    const visibility = this.visibility();
+    const layout = kind === 'choice' ? this.layout() : undefined;
     return {
       name: this.name,
       label: this.label(),
       kind,
-      optional: this.wrapped !== undefined,
+      optional: this.optional,
       ...(hint === undefined ? {} : { hint }),
       ...(example === undefined ? {} : { example }),
       ...(limits === undefined ? {} : { limits }),
       ...(options === undefined ? {} : { options }),
       ...(FieldDescription.secret(this.entry) ? { secret: true as const } : {}),
       ...(format === undefined ? {} : { format }),
+      ...(layout === undefined ? {} : { layout }),
+      ...(visibility === undefined ? {} : { when: visibility.when }),
+      ...(visibility?.optional === true ? { whenOptional: true as const } : {}),
+      ...(this.nullable ? { nullable: true as const } : {}),
     };
+  }
+
+  /**
+   * Поле требуется, когда видимо: обязательное в схеме или условное без
+   * `{ optional: true }`. Одна точка для формы (готовность и очистка) и
+   * сервера — вместе с `FieldVisibility.missing`.
+   */
+  static required(
+    shape: Pick<FieldShape, 'optional' | 'when' | 'whenOptional'>,
+  ): boolean {
+    if (!shape.optional) return true;
+    return shape.when !== undefined && shape.whenOptional !== true;
   }
 
   /**
@@ -77,6 +117,15 @@ export class FieldDescription {
     return FieldDescription.isSchema(source)
       ? SECRET.contains(source)
       : source.secret === true;
+  }
+
+  /**
+   * Условие видимости из данных JSON — метаданных схемы или сохранённого
+   * описания поля; неразбираемое значение — `undefined`, без броска. Одна
+   * точка чтения условия: описание поля и черновик формы.
+   */
+  static condition(raw: unknown): FieldCondition | undefined {
+    return FieldConditions.parse(raw);
   }
 
   /**
@@ -96,6 +145,27 @@ export class FieldDescription {
     for (const layer of this.layers()) {
       const hint = v.getMetadata(layer)[FIELD_HINT_KEY];
       if (typeof hint === 'string' && hint !== '') return hint;
+    }
+    return undefined;
+  }
+
+  /** Условие видимости из метаданных; неразбираемое значение — ключа нет. */
+  private visibility(): Visibility | undefined {
+    for (const layer of this.layers()) {
+      const metadata = v.getMetadata(layer);
+      const when = FieldDescription.condition(metadata[FIELD_WHEN_KEY]);
+      if (when !== undefined) {
+        return { when, optional: metadata[FIELD_WHEN_OPTIONAL_KEY] === true };
+      }
+    }
+    return undefined;
+  }
+
+  /** Раскладка «ряд» из метаданных; иное значение — ключа нет. */
+  private layout(): FieldLayout | undefined {
+    for (const layer of this.layers()) {
+      const layout = v.getMetadata(layer)[FIELD_LAYOUT_KEY];
+      if (layout === 'row') return layout;
     }
     return undefined;
   }
@@ -131,6 +201,8 @@ export class FieldDescription {
         return FieldDescription.isLiterals(schema)
           ? { kind: 'choice' }
           : { kind: 'string' };
+      case 'array':
+        return this.array(schema);
       case 'string': {
         const format = FieldDescription.dateFormat(schema);
         return format === undefined
@@ -140,6 +212,28 @@ export class FieldDescription {
       default:
         return { kind: 'string' };
     }
+  }
+
+  /**
+   * Множественный выбор: массив строк или `picklist`. Прочие элементы —
+   * прежний откат на строку (его ловит UI-27).
+   */
+  private array(schema: v.GenericSchema): FieldCore {
+    const item = 'item' in schema ? schema.item : undefined;
+    if (!FieldDescription.isSchema(item)) return { kind: 'string' };
+    const core =
+      item.type === 'picklist'
+        ? FieldDescription.picklist(item)
+        : item.type === 'string'
+          ? { kind: 'choices' as const }
+          : undefined;
+    if (core === undefined) return { kind: 'string' };
+    const { kind, limits } = this.limited('choices', schema);
+    return {
+      kind,
+      ...(limits === undefined ? {} : { limits }),
+      ...(core.options === undefined ? {} : { options: core.options }),
+    };
   }
 
   /** Формат даты по действиям ISO в pipe строки; у не-даты — `undefined`. */
@@ -179,7 +273,7 @@ export class FieldDescription {
 
   /** Вид с пределами из pipe схемы; нет пределов — ключа `limits` нет. */
   private limited(
-    kind: 'number' | 'string',
+    kind: 'number' | 'string' | 'choices',
     schema: v.GenericSchema,
   ): FieldCore {
     const actions = FieldDescription.actionsOf(schema);
@@ -259,15 +353,40 @@ export class FieldDescription {
     return undefined;
   }
 
-  private static wrappedOf(
-    entry: v.GenericSchema,
-  ): v.GenericSchema | undefined {
-    const optional =
-      entry.type === 'optional' ||
-      entry.type === 'exact_optional' ||
-      entry.type === 'nullish';
-    if (!optional || !('wrapped' in entry)) return undefined;
-    return FieldDescription.isSchema(entry.wrapped) ? entry.wrapped : undefined;
+  /**
+   * Снятие обёрток поля по цепочке: `v.optional(v.nullable(...))` — и
+   * необязательное, и допускает `null`.
+   */
+  private static unwrapOf(entry: v.GenericSchema): Unwrapped {
+    let current = entry;
+    let optional = false;
+    let nullable = false;
+    while (FieldDescription.isWrapper(current) && 'wrapped' in current) {
+      if (FieldDescription.isOneOf(current.type, OPTIONAL_WRAPPERS)) {
+        optional = true;
+      }
+      if (FieldDescription.isOneOf(current.type, NULL_WRAPPERS)) {
+        nullable = true;
+      }
+      if (!FieldDescription.isSchema(current.wrapped)) break;
+      current = current.wrapped;
+    }
+    return {
+      wrapped: current === entry ? undefined : current,
+      optional,
+      nullable,
+    };
+  }
+
+  private static isWrapper(schema: v.GenericSchema): boolean {
+    return (
+      FieldDescription.isOneOf(schema.type, OPTIONAL_WRAPPERS) ||
+      FieldDescription.isOneOf(schema.type, NULL_WRAPPERS)
+    );
+  }
+
+  private static isOneOf(type: string, types: readonly string[]): boolean {
+    return types.includes(type);
   }
 
   private static isSchema(node: unknown): node is v.GenericSchema {

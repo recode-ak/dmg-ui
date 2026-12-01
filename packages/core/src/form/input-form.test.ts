@@ -1,73 +1,24 @@
 import { describe, expect, test } from 'bun:test';
 import { F } from 'dmg-core';
 import * as v from 'valibot';
+import {
+  counter,
+  fieldOf,
+  fieldsOf,
+  formOf,
+  kindsOf,
+  PLACE,
+  reasonOf,
+  rowOf,
+} from '../../testing/ui-form-bench.fixture';
 import { SECRET_ISSUE_TEXT } from '../schema/schema-check';
 import { ActionInput } from '../screen/action-input';
-import type { ActionField } from '../screen/action-input.types';
-import type { Choice } from '../screen/screen-code.types';
 import { InputForm } from './input-form';
 
 // Ядро формы (D-UI-135): состояние ввода поверх `ActionInput` — поля, ввод
 // строкой, готовность, итог, отправка, отказы сервера, возобновление из JSON.
-// Экрана нет: поля собирает `fieldsOf` так же, как `ScreenLogic.fields`.
-
-const PLACE = { timeZone: 'Asia/Oral', locale: 'ru-RU' };
-
-type Setup = {
-  readonly initial?: Readonly<Record<string, unknown>>;
-  readonly assigned?: readonly string[];
-  readonly choices?: Readonly<Record<string, readonly Choice[]>>;
-  readonly editing?: { readonly version?: number };
-};
-
-/** Поля входа, как их отдаёт `ScreenLogic.fields`: описание схемы, варианты, начальное, assigned. */
-const fieldsOf = (
-  input: ActionInput,
-  setup: Setup = {},
-): readonly ActionField[] =>
-  input.fields().map((field) => {
-    const choices = setup.choices?.[field.name];
-    const { initial } = setup;
-    return {
-      ...field,
-      ...(choices === undefined ? {} : { kind: 'choice' as const, choices }),
-      ...(initial !== undefined && field.name in initial
-        ? { initial: initial[field.name] }
-        : {}),
-      ...(setup.assigned?.includes(field.name) ? { assigned: true } : {}),
-    };
-  });
-
-/** Генератор `requestId`: `r-1`, `r-2`, … */
-const counter = () => {
-  let n = 0;
-  return () => `r-${++n}`;
-};
-
-const formOf = (input: ActionInput, setup: Setup = {}) =>
-  InputForm.of(input, {
-    fields: fieldsOf(input, setup),
-    ...(setup.editing === undefined ? {} : { editing: setup.editing }),
-    requestIds: counter(),
-  });
-
-const fieldOf = (form: InputForm, name: string) => {
-  const found = form.fields().find((field) => field.name === name);
-  if (found === undefined) throw new Error(`в форме нет поля ${name}`);
-  return found;
-};
-
-/** Первая причина блокировки текстом: `reason()` готовности. */
-const reasonOf = (form: InputForm) => form.readiness().reason();
-const kindsOf = (form: InputForm) =>
-  form.readiness().reasons.map((reason) => reason.kind);
-
-/** Строки итога по имени поля. */
-const rowOf = (form: InputForm, name: string, place = PLACE) => {
-  const row = form.summary(place).find((item) => item.name === name);
-  if (row === undefined) throw new Error(`в итоге нет поля ${name}`);
-  return row;
-};
+// Экрана нет: поля собирает `fieldsOf` стенда так же, как `ScreenLogic.fields`.
+// Выбор, условные поля, маршрут и очистка — в `input-form.*.test.ts`.
 
 const task = new ActionInput(
   v.object({
@@ -108,6 +59,17 @@ describe('InputForm — создание: поля и готовность', () 
       value: undefined,
       source: 'empty',
     });
+  });
+
+  test('без fieldWhen поле видимо всегда: fields() отдаёт все поля с visible true', () => {
+    const form = formOf(task);
+
+    expect(form.fields()).toHaveLength(3);
+    expect(form.fields().map((field) => field.visible)).toEqual([
+      true,
+      true,
+      true,
+    ]);
   });
 
   test('обязательное пустое — причина required с полем, необязательное не мешает', () => {

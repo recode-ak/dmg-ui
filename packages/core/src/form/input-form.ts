@@ -3,20 +3,23 @@ import * as v from 'valibot';
 import type { InputSchema } from '../manifest/screen-def.types';
 import { FieldDate } from '../schema/field-date';
 import { FieldDescription } from '../schema/field-description';
-import { FIELD_KINDS } from '../schema/field-description.const';
 import { FieldInput } from '../schema/field-input';
+import { FieldVisibility } from '../schema/field-visibility';
 import type { FieldIssue } from '../schema/schema-check.types';
 import type { Place } from '../screen/action-context.types';
 import { ActionInput } from '../screen/action-input';
 import type { ActionField } from '../screen/action-input.types';
 import { CodeDefect } from '../screen/code-defect';
 import { FormReadiness } from './form-readiness';
+import { FormRoute } from './form-route';
 import { FormSummary } from './form-summary';
-import { FORM_JSON_VERSION } from './input-form.const';
+import { FORM_JSON, FORM_JSON_VERSION, FORM_TEXTS } from './input-form.const';
 import type {
   FormBlock,
   FormBlocked,
+  FormClearResult,
   FormField,
+  FormFieldJson,
   FormJson,
   FormJsonError,
   FormJsonSpec,
@@ -30,69 +33,14 @@ import type {
   SummaryRow,
 } from './input-form.types';
 
-/** Форматы даты, которые ядро разбирает и показывает (`FieldFormat`). */
-const FIELD_FORMATS = ['date', 'datetime', 'timestamp'] as const;
-
-/**
- * Поле `FormJson`: описание поля входа и то, что к нему добавил код экрана.
- * Схема написана руками: valibot-схемы у `ActionField` нет (поле собирает
- * `FieldDescription`), а у пакета канала свой формат снимка.
- */
-const FORM_FIELD = v.object({
-  name: v.string(),
-  label: v.string(),
-  kind: v.picklist(FIELD_KINDS),
-  optional: v.boolean(),
-  hint: v.optional(v.string()),
-  example: v.optional(v.union([v.string(), v.number(), v.boolean()])),
-  limits: v.optional(
-    v.object({
-      min: v.optional(v.number()),
-      max: v.optional(v.number()),
-      integer: v.optional(v.boolean()),
-      minLength: v.optional(v.number()),
-      maxLength: v.optional(v.number()),
-    }),
-  ),
-  choices: v.optional(
-    v.array(
-      v.object({
-        value: v.union([v.string(), v.number(), v.boolean()]),
-        label: v.string(),
-      }),
-    ),
-  ),
-  initial: v.optional(v.union([v.string(), v.number(), v.boolean()])),
-  secret: v.optional(v.literal(true)),
-  format: v.optional(v.picklist(FIELD_FORMATS)),
-  assigned: v.optional(v.literal(true)),
-});
-
-/**
- * Черновик формы: своя версия формата; незнакомые ключи `v.object`
- * отбрасывает — черновик старше или новее читается тем, что понял.
- */
-const FORM_JSON = v.object({
-  form: v.literal(FORM_JSON_VERSION),
-  requestId: v.string(),
-  editing: v.optional(v.object({ version: v.optional(v.number()) })),
-  fields: v.array(FORM_FIELD),
-  values: v.record(v.string(), v.union([v.string(), v.number(), v.boolean()])),
-  entered: v.array(v.string()),
-  issues: v.array(
-    v.object({
-      field: v.optional(v.string()),
-      text: v.string(),
-    }),
-  ),
-});
-
 /**
  * Форма ввода действия: поля вида действия, ввод строкой, готовность, итог,
  * отправка и отказы сервера. Одна мутируемая оболочка над неизменяемым
  * `FormState`: каждая операция заменяет состояние целиком, а `fields()`,
- * `readiness()` и `summary()` — чистые выводы из него. Значение секрета живёт
- * только в памяти экземпляра и не попадает ни в состояние, ни в `toJSON()`.
+ * `readiness()`, `summary()` и `route()` — чистые выводы из него. Значение
+ * секрета живёт только в памяти экземпляра и не попадает ни в состояние, ни в
+ * `toJSON()`. Поле с условием `fieldWhen` скрыто, пока оно не выполнено:
+ * скрытое не требуется, не показывается и не уходит во вход.
  * @see docs/decisions.md D-UI-135
  */
 export class InputForm {
@@ -105,6 +53,10 @@ export class InputForm {
   /** Замечания межполевой проверки последнего состояния: кэш на пару. */
   private cross:
     | { readonly state: FormState; readonly issues: readonly FieldIssue[] }
+    | undefined;
+  /** Видимые имена последнего состояния: тот же кэш, что у `cross`. */
+  private shown:
+    | { readonly state: FormState; readonly names: ReadonlySet<string> }
     | undefined;
 
   private constructor(
@@ -154,29 +106,73 @@ export class InputForm {
     );
   }
 
-  /** Поля формы: описание, значение, источник, изменение и замечания. */
+  /**
+   * Поля формы: описание, значение, источник, изменение, видимость, очистка и
+   * замечания. Замечания скрытого поля пусты: их держит состояние и покажет
+   * возврат видимости.
+   */
   fields(): readonly FormField[] {
-    const cross = this.crossIssues();
-    return this.state.fields.map((field) => this.field(field, cross));
+    const visible = this.visibleNames();
+    const issues = InputForm.issuesByName([
+      ...this.state.issues,
+      ...this.crossIssues(),
+    ]);
+    return this.state.fields.map((field) =>
+      this.field(field, issues, visible.has(field.name)),
+    );
+  }
+
+  /** Тексты замечаний по именам полей за один проход: порядок замечаний прежний. */
+  private static issuesByName(
+    issues: readonly FieldIssue[],
+  ): ReadonlyMap<string, readonly string[]> {
+    const byName = new Map<string, string[]>();
+    for (const issue of issues) {
+      if (issue.field === undefined) continue;
+      const texts = byName.get(issue.field);
+      if (texts === undefined) byName.set(issue.field, [issue.text]);
+      else texts.push(issue.text);
+    }
+    return byName;
   }
 
   /**
    * Ввод человека: строка приводится по виду поля (число, дата, вариант),
-   * иначе остаётся строкой; значение проверяется схемой поля, замечание
-   * ложится на поле, а само значение не теряется. Пустой ввод секрета —
-   * «оставить как есть»: это `clear`, а не ввод.
+   * набор — к порядку вариантов, иначе остаётся строкой; значение проверяется
+   * схемой поля, замечание ложится на поле, а само значение не теряется.
+   * Пустой ввод секрета — «оставить как есть»: это `clear`, а не ввод.
+   * Набор принимает только поле `choices`: массив у прочих видов — ошибка
+   * кода канала, а не склейка через пробел. Пустая строка у `choices` —
+   * пустой набор, то есть «значения нет».
    */
-  enter(name: string, raw: string | number | boolean): void {
+  enter(
+    name: string,
+    raw: string | number | boolean | readonly string[],
+  ): void {
     const field = this.fieldNamed(name);
     if (FieldDescription.secret(field) && raw === '') {
       this.clear(name);
+      return;
+    }
+    if (Array.isArray(raw) && field.kind !== 'choices') {
+      throw new CodeDefect(`Форма: поле ${name} — не множественный выбор`);
+    }
+    if (field.kind === 'choices' && !FieldDescription.secret(field)) {
+      const items = Array.isArray(raw) ? raw : raw === '' ? [] : [raw];
+      this.storeSet(
+        field,
+        InputForm.ordered(
+          field,
+          items.map((item) => InputForm.choiceOf(field, item)),
+        ),
+      );
       return;
     }
     const value = InputForm.inputValue(field, raw, this.timeZone);
     const added = this.issueOf(field, value);
     const issues = InputForm.keptIssues(this.state.issues, name);
     if (FieldDescription.secret(field)) {
-      this.secrets.set(name, value);
+      if (value !== undefined) this.secrets.set(name, value);
       this.state = {
         ...this.state,
         issues: added === undefined ? issues : [...issues, added],
@@ -185,24 +181,59 @@ export class InputForm {
     }
     this.state = {
       ...this.state,
-      values: { ...this.state.values, [name]: value },
-      entered: this.state.entered.includes(name)
-        ? this.state.entered
-        : [...this.state.entered, name],
+      values: InputForm.withValue(this.state.values, name, value),
+      entered: InputForm.enteredWith(this.state.entered, name),
+      cleared: InputForm.withoutName(this.state.cleared, name),
       issues: added === undefined ? issues : [...issues, added],
     };
   }
 
-  /** Очистить поле: значения нет, обязательное снова требуется. */
-  clear(name: string): void {
+  /**
+   * Добавить или снять вариант множественного выбора; порядок набора —
+   * порядок вариантов. Сверх предела вариант добавляется, замечание даёт
+   * схема. Неизвестный вариант — как `enter`: замечание поля.
+   */
+  toggle(name: string, value: string | number | boolean): void {
     const field = this.fieldNamed(name);
+    if (field.kind !== 'choices') {
+      throw new CodeDefect(`Форма: поле ${name} — не множественный выбор`);
+    }
+    const current = InputForm.setOf(this.state.values[name]);
+    const chosen = InputForm.choiceOf(field, value);
+    const next = current.includes(chosen)
+      ? current.filter((item) => item !== chosen)
+      : [...current, chosen];
+    this.storeSet(field, InputForm.ordered(field, next));
+  }
+
+  /**
+   * Очистить поле: значения нет, обязательное снова требуется. В правке у
+   * необязательного поля с начальным значением: поле с `null` в схеме —
+   * во вход уходит `null` и источник `cleared`; поле без `null` — отказ, форма
+   * не меняется. Поле, требуемое при видимости (условное без
+   * `{ optional: true }`), очищается как обязательное: значения нет, а
+   * готовность держит `required`. В остальных случаях — как в создании.
+   */
+  clear(name: string): FormClearResult {
+    const field = this.fieldNamed(name);
+    if (InputForm.refusesClear(field, this.state.editing !== undefined)) {
+      return { ok: false, reason: FORM_TEXTS.clearRefused };
+    }
     if (FieldDescription.secret(field)) {
       this.secrets.delete(name);
     }
+    const toNull = InputForm.clearsToNull(
+      field,
+      this.state.editing !== undefined,
+    );
     this.state = {
       ...InputForm.unentered(this.state, name),
       values: InputForm.without(this.state.values, name),
+      cleared: toNull
+        ? InputForm.enteredWith(this.state.cleared, name)
+        : InputForm.withoutName(this.state.cleared, name),
     };
+    return { ok: true };
   }
 
   /** Вернуть начальное значение поля; у секрета и у поля без начального — ничего. */
@@ -213,16 +244,19 @@ export class InputForm {
       return;
     }
     const initial = InputForm.asValue(field.initial);
+    const cleared = InputForm.withoutName(this.state.cleared, name);
     if (initial === undefined) {
       this.state = {
         ...this.state,
         issues: InputForm.keptIssues(this.state.issues),
+        cleared,
       };
       return;
     }
     this.state = {
       ...InputForm.unentered(this.state, name),
       values: { ...this.state.values, [name]: initial },
+      cleared,
     };
   }
 
@@ -238,16 +272,30 @@ export class InputForm {
 
   /** Готовность к отправке: данные причин и текст первой. */
   readiness(): FormReadiness {
+    const visible = this.visibleNames();
+    const fields = this.fields().filter((field) => field.visible);
+    const issues = [...this.state.issues, ...this.crossIssues()].filter(
+      (issue) => issue.field === undefined || visible.has(issue.field),
+    );
+    const missing = new Set(this.visibility().missing(this.conditions()));
     return FormReadiness.of(
-      this.fields(),
-      [...this.state.issues, ...this.crossIssues()],
+      fields,
+      issues,
       this.state.editing !== undefined,
+      missing,
     );
   }
 
-  /** Строки итога в порядке полей; место — язык и зона дат. */
+  /** Строки итога по видимым полям; место — язык и зона дат. */
   summary(place: Place): readonly SummaryRow[] {
-    return FormSummary.of(this.fields()).rows(place);
+    return FormSummary.of(this.fields().filter((field) => field.visible)).rows(
+      place,
+    );
+  }
+
+  /** Маршрут по видимым полям: порядок, состояние шага и «Шаг N/M». */
+  route(): FormRoute {
+    return FormRoute.of(this.fields().filter((field) => field.visible));
   }
 
   /**
@@ -318,10 +366,11 @@ export class InputForm {
    * режим не меняется. Замечание на всю форму снимается: данные обновились.
    */
   rebase(spec: FormRebaseSpec): void {
+    const editing = spec.editing ?? this.state.editing;
     const values: Record<string, FormValue> = {};
     for (const field of spec.fields) {
       if (FieldDescription.secret(field)) continue;
-      const kept = this.state.entered.includes(field.name)
+      const kept = InputForm.touched(this.state, field.name)
         ? this.state.values[field.name]
         : InputForm.asValue(field.initial);
       if (kept !== undefined) values[field.name] = kept;
@@ -330,14 +379,38 @@ export class InputForm {
       ...this.state,
       fields: spec.fields.map((field) => InputForm.withoutSecret(field)),
       values,
+      cleared: InputForm.clearedAfterRebase(spec.fields, this.state, editing),
       issues: InputForm.keptIssues(this.state.issues),
       ...(spec.editing === undefined ? {} : { editing: spec.editing }),
     };
   }
 
+  /** Поле трогал человек: введено или очищено — свежего `initial` ему не кладут. */
+  private static touched(state: FormState, name: string): boolean {
+    return state.entered.includes(name) || state.cleared.includes(name);
+  }
+
+  /**
+   * Метки очистки после смены полей: остаются только у полей, где очистка
+   * по-прежнему уходит `null`; иначе показанное значение разошлось бы с
+   * отправленным.
+   */
+  private static clearedAfterRebase(
+    fields: readonly ActionField[],
+    state: FormState,
+    editing: FormState['editing'],
+  ): readonly string[] {
+    const isEditing = editing !== undefined;
+    return state.cleared.filter((name) => {
+      const field = fields.find((item) => item.name === name);
+      return field !== undefined && InputForm.clearsToNull(field, isEditing);
+    });
+  }
+
   /** Сохраняемое состояние: без значения секрета и без его `initial`. */
   toJSON(): FormJson {
-    const { requestId, fields, values, entered, issues, editing } = this.state;
+    const { requestId, fields, values, entered, cleared, issues, editing } =
+      this.state;
     return {
       form: FORM_JSON_VERSION,
       requestId,
@@ -345,6 +418,7 @@ export class InputForm {
       fields: fields.map((field) => InputForm.withoutSecret(field)),
       values: { ...values },
       entered,
+      cleared: [...cleared],
       issues: issues.map(({ field, text }) =>
         field === undefined ? { text } : { field, text },
       ),
@@ -352,7 +426,11 @@ export class InputForm {
   }
 
   /** Поле с выведенными из состояния значениями; `initial` секрета нет. */
-  private field(field: ActionField, cross: readonly FieldIssue[]): FormField {
+  private field(
+    field: ActionField,
+    issues: ReadonlyMap<string, readonly string[]>,
+    visible: boolean,
+  ): FormField {
     const shown = InputForm.withoutSecret(field);
     return {
       ...shown,
@@ -362,9 +440,9 @@ export class InputForm {
       source: this.source(shown),
       changed: this.changed(shown),
       assigned: this.assigned(shown),
-      issues: [...this.state.issues, ...cross]
-        .filter((issue) => issue.field === shown.name)
-        .map((issue) => issue.text),
+      visible,
+      clearable: InputForm.clearable(shown, this.state.editing !== undefined),
+      issues: visible ? [...(issues.get(shown.name) ?? [])] : [],
     };
   }
 
@@ -373,6 +451,7 @@ export class InputForm {
     if (FieldDescription.secret(field)) {
       return this.secrets.has(field.name) ? 'entered' : 'empty';
     }
+    if (this.state.cleared.includes(field.name)) return 'cleared';
     if (this.state.entered.includes(field.name)) return 'entered';
     return this.state.values[field.name] === undefined ? 'empty' : 'initial';
   }
@@ -381,7 +460,11 @@ export class InputForm {
   private changed(field: ActionField): boolean {
     if (this.state.editing === undefined) return false;
     if (FieldDescription.secret(field)) return this.secrets.has(field.name);
-    return this.state.values[field.name] !== InputForm.asValue(field.initial);
+    if (this.state.cleared.includes(field.name)) return true;
+    return !InputForm.sameValue(
+      this.state.values[field.name],
+      InputForm.asValue(field.initial),
+    );
   }
 
   /** Секрет задан на сервере или введён сейчас; у прочих полей — нет. */
@@ -399,15 +482,47 @@ export class InputForm {
     return checked.ok ? undefined : checked.error.issues[0];
   }
 
+  /** Имена видимых полей на текущих значениях — единственная точка видимости. */
+  private visibleNames(): ReadonlySet<string> {
+    if (this.shown?.state === this.state) return this.shown.names;
+    const names = this.visibility().names(this.conditions());
+    this.shown = { state: this.state, names };
+    return names;
+  }
+
+  /** Видимость по полям состояния — одна точка для формы и сервера. */
+  private visibility(): FieldVisibility {
+    return FieldVisibility.of(this.state.fields);
+  }
+
+  /** Значения для условий; очищенное поле — «нет значения». */
+  private conditions(): Readonly<Record<string, unknown>> {
+    return InputForm.conditionValues(this.state);
+  }
+
+  /**
+   * Значения для условий: очищенное поле — «нет значения». Скрытые поля
+   * отсекает `FieldVisibility` по одному проходу.
+   */
+  private static conditionValues(
+    state: FormState,
+  ): Readonly<Record<string, unknown>> {
+    const values: Record<string, unknown> = {};
+    for (const [name, value] of Object.entries(state.values)) {
+      if (!state.cleared.includes(name)) values[name] = value;
+    }
+    return values;
+  }
+
   /**
    * Замечания межполевой проверки входа (Р-8): считаются из текущих значений,
    * а не хранятся в состоянии, и в `toJSON()` не идут. Межполевое замечание —
-   * то, что досталось полю формы, которое заполнено, само по себе схеме
-   * подходит и которого ещё нет в состоянии (его записало поле или отказ
-   * сервера). Хранить его нельзя: valibot называет поле-адресата проверки, но
-   * не её участников — снять замечание правкой любого из них можно только
-   * пересчётом. Состояние неизменяемо, поэтому кэш — одна пара «состояние →
-   * замечания»: правка даёт новую ссылку и новый расчёт.
+   * то, что досталось видимому полю формы, которое заполнено, само по себе
+   * схеме подходит и которого ещё нет в состоянии (его записало поле или
+   * отказ сервера). Хранить его нельзя: valibot называет поле-адресата
+   * проверки, но не её участников — снять замечание правкой любого из них
+   * можно только пересчётом. Состояние неизменяемо, поэтому кэш — одна пара
+   * «состояние → замечания»: правка даёт новую ссылку и новый расчёт.
    */
   private crossIssues(): readonly FieldIssue[] {
     if (this.cross?.state === this.state) return this.cross.issues;
@@ -432,12 +547,14 @@ export class InputForm {
   }
 
   /**
-   * Замечание межполевое: поле есть у формы, заполнено (значение или введённый
-   * секрет), своей проверкой чисто, и такого же замечания нет в состоянии.
+   * Замечание межполевое: видимое поле есть у формы, заполнено (значение или
+   * введённый секрет), своей проверкой чисто, и такого же замечания нет в
+   * состоянии.
    */
   private isCross(issue: FieldIssue): boolean {
     const name = issue.field;
     if (name === undefined) return false;
+    if (!this.visibleNames().has(name)) return false;
     const field = this.state.fields.find((item) => item.name === name);
     if (field === undefined) return false;
     const value = FieldDescription.secret(field)
@@ -462,6 +579,23 @@ export class InputForm {
     return field;
   }
 
+  /**
+   * Запись набора поля: пустой набор — «значения нет», ключ убирается, а
+   * «введено» помнится. Замечание поля считается заново по схеме.
+   */
+  private storeSet(field: ActionField, set: readonly string[]): void {
+    const value = set.length === 0 ? undefined : set;
+    const added = value === undefined ? undefined : this.issueOf(field, value);
+    const issues = InputForm.keptIssues(this.state.issues, field.name);
+    this.state = {
+      ...this.state,
+      values: InputForm.withValue(this.state.values, field.name, value),
+      entered: InputForm.enteredWith(this.state.entered, field.name),
+      cleared: InputForm.withoutName(this.state.cleared, field.name),
+      issues: added === undefined ? issues : [...issues, added],
+    };
+  }
+
   /** Состояние черновика без значений человека — начало ввода. */
   private static initialState(
     source: readonly ActionField[],
@@ -474,7 +608,15 @@ export class InputForm {
       const initial = InputForm.asValue(field.initial);
       if (initial !== undefined) values[field.name] = initial;
     }
-    return { requestId, fields, values, entered: [], issues: [], editing };
+    return {
+      requestId,
+      fields,
+      values,
+      entered: [],
+      cleared: [],
+      issues: [],
+      editing,
+    };
   }
 
   /** Готовое состояние из разобранного `FormJson`. */
@@ -483,19 +625,120 @@ export class InputForm {
     if (!parsed.success) {
       return err({ reason: `черновик не формата ${FORM_JSON_VERSION}` });
     }
-    const { requestId, editing, fields, values, entered, issues } =
+    const { requestId, editing, values, entered, cleared, issues } =
       parsed.output;
-    const shown = fields.map((field) => InputForm.withoutSecret(field));
+    const shown = parsed.output.fields.map(InputForm.fieldOfJson);
     const secrets = shown.filter((field) => FieldDescription.secret(field));
     const hidden = new Set(secrets.map((field) => field.name));
     return ok({
       requestId,
       editing,
-      fields: shown,
-      values: InputForm.withoutNames(values, hidden),
+      fields: shown.map((field) => InputForm.withoutSecret(field)),
+      values: InputForm.orderedValues(
+        shown,
+        InputForm.withoutNames(values, hidden),
+      ),
       entered: entered.filter((name) => !hidden.has(name)),
+      cleared: cleared.filter((name) => !hidden.has(name)),
       issues,
     });
+  }
+
+  /** Поле черновика: `when` разбирается заново, неразбираемое — ключей нет. */
+  private static fieldOfJson(raw: FormFieldJson): ActionField {
+    const { when, whenOptional, ...rest } = raw;
+    const condition = FieldDescription.condition(when);
+    if (condition === undefined) return rest;
+    return {
+      ...rest,
+      when: condition,
+      ...(whenOptional === true ? { whenOptional: true as const } : {}),
+    };
+  }
+
+  /** Значения набора приводятся к порядку вариантов и без дублей. */
+  private static orderedValues(
+    fields: readonly ActionField[],
+    values: Readonly<Record<string, FormValue>>,
+  ): Readonly<Record<string, FormValue>> {
+    const out: Record<string, FormValue> = {};
+    for (const [name, value] of Object.entries(values)) {
+      const field = fields.find((item) => item.name === name);
+      if (
+        field !== undefined &&
+        field.kind === 'choices' &&
+        Array.isArray(value)
+      ) {
+        const set = InputForm.ordered(field, value);
+        if (set.length > 0) out[name] = set;
+        continue;
+      }
+      out[name] = value;
+    }
+    return out;
+  }
+
+  /** Набор поля: массив строк из значения. */
+  private static setOf(value: unknown): readonly string[] {
+    if (Array.isArray(value)) {
+      return value.filter((item): item is string => typeof item === 'string');
+    }
+    return [];
+  }
+
+  /** Вариант по значению, затем по подписи; неизвестный — своей строкой. */
+  private static choiceOf(
+    field: ActionField,
+    raw: string | number | boolean,
+  ): string {
+    const text = String(raw);
+    const choice =
+      field.choices?.find((item) => String(item.value) === text) ??
+      field.choices?.find((item) => item.label === text);
+    return choice === undefined ? text : String(choice.value);
+  }
+
+  /** Набор без дублей в порядке вариантов; неизвестные — в конце, как пришли. */
+  private static ordered(
+    field: ActionField,
+    values: readonly string[],
+  ): readonly string[] {
+    const order = new Map<string, number>();
+    for (const [index, choice] of (field.choices ?? []).entries()) {
+      order.set(String(choice.value), index);
+    }
+    const unique = [...new Set(values)];
+    return unique.sort(
+      (left, right) =>
+        (order.get(left) ?? Number.MAX_SAFE_INTEGER) -
+        (order.get(right) ?? Number.MAX_SAFE_INTEGER),
+    );
+  }
+
+  /**
+   * Очистка в правке недоступна: необязательное поле без `null` со значением.
+   * Требуемое при видимости поле (`FieldDescription.required`) очищается, как
+   * в создании: значения нет, готовность блокирует `required`.
+   */
+  private static refusesClear(field: ActionField, editing: boolean): boolean {
+    if (!editing) return false;
+    if (FieldDescription.secret(field)) return false;
+    if (FieldDescription.required(field)) return false;
+    if (field.nullable === true) return false;
+    return InputForm.asValue(field.initial) !== undefined;
+  }
+
+  /** Очистка уходит `null`: необязательное поле с `null` в правке и со значением. */
+  private static clearsToNull(field: ActionField, editing: boolean): boolean {
+    if (!editing) return false;
+    if (field.nullable !== true) return false;
+    if (FieldDescription.required(field)) return false;
+    return InputForm.asValue(field.initial) !== undefined;
+  }
+
+  /** Очистка доступна: у поля без `null` в правке — только когда значения нет. */
+  private static clearable(field: ActionField, editing: boolean): boolean {
+    return !InputForm.refusesClear(field, editing);
   }
 
   /** Записи без ключей из `names`. */
@@ -510,20 +753,32 @@ export class InputForm {
     return out;
   }
 
-  /** Вход действия по полям формы: пустые не входят, секрет — если введён. */
+  /**
+   * Вход действия по видимым полям формы: пустые не входят, секрет — если
+   * введён, очищенное в правке поле — `null`.
+   */
   private static rawInput(
     state: FormState,
     secrets: ReadonlyMap<string, FormValue>,
-  ): Record<string, FormValue> {
-    const raw: Record<string, FormValue> = {};
+  ): Record<string, unknown> {
+    const visible = FieldVisibility.of(state.fields).names(
+      InputForm.conditionValues(state),
+    );
+    const raw: Record<string, unknown> = {};
     for (const field of state.fields) {
+      if (!visible.has(field.name)) continue;
       if (FieldDescription.secret(field)) {
         const secret = secrets.get(field.name);
         if (secret !== undefined) raw[field.name] = secret;
         continue;
       }
+      if (state.cleared.includes(field.name)) {
+        raw[field.name] = null;
+        continue;
+      }
       const value = state.values[field.name];
       if (value === undefined || value === '') continue;
+      if (Array.isArray(value) && value.length === 0) continue;
       raw[field.name] = value;
     }
     return raw;
@@ -552,36 +807,60 @@ export class InputForm {
     return input instanceof ActionInput ? input : new ActionInput(input);
   }
 
-  /** Скалярное значение или `undefined`: объекты в значение поля не входят. */
+  /**
+   * Значение поля из данных: скаляр или набор строк. Объекты в значение поля
+   * не входят.
+   */
   private static asValue(value: unknown): FormValue | undefined {
-    return typeof value === 'string' ||
+    if (
+      typeof value === 'string' ||
       typeof value === 'number' ||
       typeof value === 'boolean'
-      ? value
-      : undefined;
+    ) {
+      return value;
+    }
+    if (
+      Array.isArray(value) &&
+      value.every((item) => typeof item === 'string')
+    ) {
+      return value;
+    }
+    return undefined;
+  }
+
+  /** Сравнение значений: наборы — как наборы, прочее — строго. */
+  private static sameValue(left: unknown, right: unknown): boolean {
+    if (Array.isArray(left) && Array.isArray(right)) {
+      return (
+        left.length === right.length &&
+        left.every((item) => right.includes(item))
+      );
+    }
+    return left === right;
   }
 
   /** Строка человека в значение поля по виду: число, дата, вариант. */
   private static inputValue(
     field: ActionField,
-    raw: string | number | boolean,
+    raw: string | number | boolean | readonly string[],
     zone: string | undefined,
   ): FormValue {
+    const text = Array.isArray(raw) ? raw.join(' ') : raw;
     if (field.kind === 'number') {
-      return typeof raw === 'number'
-        ? raw
-        : new FieldInput(field).value(String(raw));
+      return typeof text === 'number'
+        ? text
+        : new FieldInput(field).value(String(text));
     }
     if (field.kind === 'date' && field.format !== undefined) {
-      return FieldDate.of(field.format, zone).parse(String(raw));
+      return FieldDate.of(field.format, zone).parse(String(text));
     }
-    if (field.choices !== undefined && typeof raw === 'string') {
+    if (field.choices !== undefined && typeof text === 'string') {
       const choice =
-        field.choices.find((item) => String(item.value) === raw) ??
-        field.choices.find((item) => item.label === raw);
+        field.choices.find((item) => String(item.value) === text) ??
+        field.choices.find((item) => item.label === text);
       if (choice !== undefined) return choice.value;
     }
-    return raw;
+    return text;
   }
 
   /**
@@ -616,5 +895,32 @@ export class InputForm {
       if (key !== name) out[key] = value;
     }
     return out;
+  }
+
+  /** Записи с новым значением поля; `undefined` убирает ключ. */
+  private static withValue(
+    values: Readonly<Record<string, FormValue>>,
+    name: string,
+    value: FormValue | undefined,
+  ): Readonly<Record<string, FormValue>> {
+    return value === undefined
+      ? InputForm.without(values, name)
+      : { ...values, [name]: value };
+  }
+
+  /** Имена с `name` в конце, без повторов. */
+  private static enteredWith(
+    names: readonly string[],
+    name: string,
+  ): readonly string[] {
+    return names.includes(name) ? names : [...names, name];
+  }
+
+  /** Имена без `name`. */
+  private static withoutName(
+    names: readonly string[],
+    name: string,
+  ): readonly string[] {
+    return names.filter((item) => item !== name);
   }
 }
