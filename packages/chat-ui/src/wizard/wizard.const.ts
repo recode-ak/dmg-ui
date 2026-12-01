@@ -5,6 +5,13 @@ import { VIEW_TEXTS } from '../view/view.const';
 /** Бюджет полосы шагов в столбцах: столько помещается на телефоне. */
 export const STRIP_WIDTH = 32;
 
+/**
+ * Кнопок навигации в одном ряду (D-UI-137): больше — ряд режется
+ * на `nav`, `nav2`, `nav3`… Рычаг ручной проверки подписей на телефоне — `2`
+ * даёт раскладку 2×2; по образцу `STRIP_WIDTH`.
+ */
+export const NAV_ROW = 4;
+
 /** Графем в подписи шага: длиннее — обрезка до 11 и «…». */
 export const STRIP_LABEL_LIMIT = 12;
 
@@ -51,6 +58,16 @@ export const STRIP_COUNTERS = {
     `←${hidden}${warn ? STRIP_ICONS.issue : ''} · `,
   right: (hidden: number, warn: boolean) =>
     ` · ${hidden}${warn ? STRIP_ICONS.issue : ''}→`,
+} as const;
+
+/**
+ * Ключи рядов кнопок мастера (D-UI-137): навигация шага, итога, подтверждения
+ * отмены и продолжения — `nav` (дальше `nav2`, `nav3`… по `NAV_ROW`);
+ * варианты поля с раскладкой «ряд» (шкала) — `choices`.
+ */
+export const WIZARD_ROWS = {
+  nav: 'nav',
+  choices: 'choices',
 } as const;
 
 /** Тексты мастера: кнопки, подсказки, заметки; человеку — на «ты». */

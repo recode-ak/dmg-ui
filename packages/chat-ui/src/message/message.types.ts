@@ -43,11 +43,17 @@ export type TextFragment = {
 /** Форматированный текст: фрагменты подряд; перевод строки — `\n` внутри `text`. */
 export type FormattedText = readonly TextFragment[];
 
-/** Вариант: подпись, короткая ссылка беседы и необязательный акцент. */
+/**
+ * Вариант: подпись, короткая ссылка беседы, необязательный акцент и ключ ряда
+ * (D-UI-137). Соседние варианты с одним ключом — один ряд, если мессенджер
+ * умеет ряды, иначе — как без ключа. Ключ — непрозрачная строка общей части:
+ * не данные человека и не ссылка; пустая строка — дефект (`MessageRows`).
+ */
 export type MessageOption = {
   readonly ref: string;
   readonly label: string;
   readonly accent?: Accent;
+  readonly row?: string;
 };
 
 export type TextMessage = {

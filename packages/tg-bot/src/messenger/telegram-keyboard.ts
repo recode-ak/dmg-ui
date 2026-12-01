@@ -1,4 +1,4 @@
-import { type MessageOption, TextLength } from 'dmg-ui/chat-ui';
+import { type MessageOption, MessageRows, TextLength } from 'dmg-ui/chat-ui';
 import type {
   CallbackButton,
   InlineKeyboardMarkup,
@@ -6,9 +6,10 @@ import type {
 import { ACCENT_STYLES, TELEGRAM_LIMITS } from './telegram.const';
 
 /**
- * Инлайн-клавиатура из вариантов сообщения (D-UI-61): по кнопке в строке,
- * `text` — подпись как есть, `callback_data` — ссылка беседы как есть,
- * `style` — из акцента.
+ * Инлайн-клавиатура из вариантов сообщения (D-UI-61, D-UI-137): ряды по ключу
+ * `row` — в ряду не больше `TELEGRAM_LIMITS.row` кнопок, вариант без ключа —
+ * своя строка; `text` — подпись как есть, `callback_data` — ссылка беседы как
+ * есть, `style` — из акцента.
  */
 export class TelegramKeyboard {
   private static readonly bytes = new TextLength('utf8');
@@ -30,7 +31,9 @@ export class TelegramKeyboard {
 
   private markup(): InlineKeyboardMarkup {
     return {
-      inline_keyboard: this.options.map((option) => [this.button(option)]),
+      inline_keyboard: MessageRows.of(this.options, TELEGRAM_LIMITS.row).map(
+        (row) => row.map((option) => this.button(option)),
+      ),
     };
   }
 

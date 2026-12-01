@@ -28,6 +28,7 @@ const CHAT_UI = [
   'MemoryConversationStore',
   'MemoryLinkStore',
   'MessageFit',
+  'MessageRows',
   'MessengerCapabilitiesSchema',
   'NotificationPresenter',
   'PlainText',

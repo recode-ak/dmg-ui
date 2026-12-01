@@ -72,6 +72,7 @@ export type {
   TextMessage,
   TextStyle,
 } from './message/message.types';
+export { MessageRows } from './message/message-rows';
 export { PlainText } from './message/plain-text';
 export { type NestedText, TextBuilder } from './message/text-builder';
 export { MessengerCapabilitiesSchema } from './messenger/capabilities-schema';

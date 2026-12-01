@@ -260,6 +260,38 @@ describe('MessageFit — акцент и момент', () => {
   });
 });
 
+describe('MessageFit — ключ ряда', () => {
+  test('обрезка подписи сохраняет ключ ряда варианта', () => {
+    const source = message('Выбери', [
+      { ref: 'r1', label: 'д'.repeat(21), row: 'nav' },
+      { ref: 'r2', label: 'Да', row: 'nav' },
+      option(3),
+    ]);
+
+    const fitted = fit().message(source);
+
+    expect((fitted.value as Message).options).toEqual([
+      { ref: 'r1', label: `${'д'.repeat(19)}…`, row: 'nav' },
+      { ref: 'r2', label: 'Да', row: 'nav' },
+      option(3),
+    ]);
+  });
+
+  test('лишние варианты с хвоста отброшены, у оставленных ключ ряда цел', () => {
+    const source = message('Выбери', [
+      { ref: 'r1', label: 'А', row: 'nav' },
+      { ref: 'r2', label: 'Б', row: 'nav' },
+      { ref: 'r3', label: 'В', row: 'nav' },
+      { ref: 'r4', label: 'Лишний', row: 'nav' },
+    ]);
+
+    const kept = (fit().message(source).value as Message).options;
+
+    expect(kept.map((one) => one.row)).toEqual(['nav', 'nav', 'nav']);
+    expect(kept.map((one) => one.ref)).toEqual(['r1', 'r2', 'r3']);
+  });
+});
+
 describe('MessageFit.answer', () => {
   test('лимит ответа на нажатие', () => {
     const fitted = fit().answer('a'.repeat(201));

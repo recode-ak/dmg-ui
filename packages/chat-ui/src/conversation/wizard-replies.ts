@@ -14,9 +14,11 @@ import type { MessengerCapabilities } from '../messenger/messenger.types';
 import { VIEW_TEXTS } from '../view/view.const';
 import type { Wizard } from '../wizard/wizard';
 import {
+  NAV_ROW,
   STRIP_ELLIPSIS,
   STRIP_ICONS,
   STRIP_WIDTH,
+  WIZARD_ROWS,
   WIZARD_TEXTS,
 } from '../wizard/wizard.const';
 import type { WizardAct, WizardCursor } from '../wizard/wizard.types';
@@ -71,6 +73,7 @@ export class WizardReplies {
   constructor(
     private readonly replies: RefIssuer,
     private readonly capabilities: MessengerCapabilities,
+    private readonly navRow: number = NAV_ROW,
   ) {
     this.layout = new OptionLayout(capabilities.options.max);
     this.length = new TextLength(capabilities.text.unit);
@@ -90,27 +93,30 @@ export class WizardReplies {
   /** Подтверждение отмены: «Отменить» с опасным акцентом и «Продолжить ввод». */
   cancelConfirm(wizard: Wizard): Message {
     const at = WizardReplies.at(wizard);
-    return this.message(WIZARD_TEXTS.cancelConfirm, [
-      this.nav(wizard, at, {
-        act: 'cancelYes',
-        label: WIZARD_TEXTS.cancelYes,
-        accent: DANGER,
-      }),
-      this.nav(wizard, at, {
-        act: 'cancelNo',
-        label: WIZARD_TEXTS.resume,
-      }),
-    ]);
+    return this.message(
+      WIZARD_TEXTS.cancelConfirm,
+      this.withRows(wizard, at, [
+        {
+          act: 'cancelYes',
+          label: WIZARD_TEXTS.cancelYes,
+          accent: DANGER,
+        },
+        { act: 'cancelNo', label: WIZARD_TEXTS.resume },
+      ]),
+    );
   }
 
   /** Отложенный ввод той же цели: «Продолжить ввод» или «Начать заново». */
   unfinished(wizard: Wizard, label: string): Message {
     const { filled, total } = wizard.progress();
     const at = WizardReplies.at(wizard);
-    return this.message(WIZARD_TEXTS.unfinished(label, filled, total), [
-      this.nav(wizard, at, { act: 'resume', label: WIZARD_TEXTS.resume }),
-      this.nav(wizard, at, { act: 'restart', label: WIZARD_TEXTS.restart }),
-    ]);
+    return this.message(
+      WIZARD_TEXTS.unfinished(label, filled, total),
+      this.withRows(wizard, at, [
+        { act: 'resume', label: WIZARD_TEXTS.resume },
+        { act: 'restart', label: WIZARD_TEXTS.restart },
+      ]),
+    );
   }
 
   /** Шаг поля, когда видимых полей больше одного: полоса, шаг, значение и подсказки. */
@@ -351,13 +357,16 @@ export class WizardReplies {
       label.unit,
     );
     const shown = `${mark}${text}`;
-    return this.replies.option(shown, {
+    const option = this.replies.option(shown, {
       kind: 'choice',
       draft: wizard.serial(),
       field: field.name,
       value: choice.value,
       label: shown,
     });
+    return field.kind === 'choice' && field.layout === 'row'
+      ? { ...option, row: WIZARD_ROWS.choices }
+      : option;
   }
 
   /** «Ещё» — следующая страница вариантов поля по кругу. */
@@ -385,17 +394,47 @@ export class WizardReplies {
     at: string,
     nav: readonly NavButton[],
   ): MessageOption[] {
-    return [...nav]
-      .sort((left, right) => ORDER.indexOf(left.act) - ORDER.indexOf(right.act))
-      .map((button) => this.nav(wizard, at, button));
+    return this.withRows(
+      wizard,
+      at,
+      [...nav].sort(
+        (left, right) => ORDER.indexOf(left.act) - ORDER.indexOf(right.act),
+      ),
+    );
   }
 
-  private nav(wizard: Wizard, at: string, button: NavButton): MessageOption {
+  /**
+   * Кнопки навигации в заданном порядке с ключом ряда: `nav`, затем `nav2`,
+   * `nav3`… — по `navRow` кнопок в ряду (D-UI-137). Ряд — раскладка уже
+   * отобранных кнопок: порядок и число не меняются.
+   */
+  private withRows(
+    wizard: Wizard,
+    at: string,
+    nav: readonly NavButton[],
+  ): MessageOption[] {
+    return nav.map((button, index) =>
+      this.nav(wizard, at, button, this.rowKey(index)),
+    );
+  }
+
+  /** Ключ ряда навигации по месту кнопки — из `WIZARD_ROWS`. */
+  private rowKey(index: number): string {
+    const block = Math.floor(index / this.navRow);
+    return block === 0 ? WIZARD_ROWS.nav : `${WIZARD_ROWS.nav}${block + 1}`;
+  }
+
+  private nav(
+    wizard: Wizard,
+    at: string,
+    button: NavButton,
+    key: string,
+  ): MessageOption {
     const label =
       button.blocked === undefined
         ? button.label
         : `${VIEW_TEXTS.disabledMark} ${button.label}`;
-    return this.replies.option(
+    const option = this.replies.option(
       label,
       {
         kind: 'wizard',
@@ -406,6 +445,7 @@ export class WizardReplies {
       },
       button.accent,
     );
+    return { ...option, row: key };
   }
 
   /** Номера вариантов строками в тексте шага: `N. Подпись`. */
