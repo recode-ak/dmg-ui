@@ -36,6 +36,7 @@ import {
 } from 'dmg-ui';
 import {
   AppChatViews,
+  type CaughtTexts,
   ChatViews,
   DIALOG_CHANNEL,
   ScreenPresenter,
@@ -59,7 +60,8 @@ import {
 // доску), «Доска» (возврат к заявке — тому же адресу или другому) и
 // «Дополнительно» (форма с умолчанием, длинный текст, локальное действие с
 // полем), «Запись» (действия с UC: правка с версией и отказом на поле,
-// создание, подтверждение; данные записи — в `RecordWorld`) и «Выбор»
+// создание, подтверждение, «Обновить» — действие без полей с исходом
+// `stayed`; данные записи — в `RecordWorld`) и «Выбор»
 // (множественный выбор нажатием: набор из семи и из двадцати пяти вариантов
 // с пределами, длинная подпись, форма из одного набора). Только Def,
 // код экранов, набор и представления: беседу и исполнитель собирает тест —
@@ -263,6 +265,10 @@ export const TaskRecordScreenDef = ScreenDef.define({
         description: 'Адресат получит его сразу.',
       },
     },
+    refresh: {
+      label: 'Обновить',
+      description: 'Действие без полей: остаётся на экране, ревизия растёт.',
+    },
     toBoard: {
       label: 'На доску',
       description: 'Уход на доску заявок.',
@@ -415,6 +421,7 @@ class TaskRecordCode extends ScreenCode<Record_> {
       done: ({ input, expectedVersion }) =>
         this.take('remind', input, expectedVersion),
     },
+    refresh: { done: () => TaskRecordScreenDef.at({}) },
     toBoard: { done: () => TaskBoardScreenDef.at({}) },
   };
 
@@ -613,22 +620,30 @@ export const WizardAppDef = UiAppDef.define({
   },
 });
 
-const wizardChatViews = () =>
+/** Свои тексты отказов экрана «Запись» по коду из `catches` — для тестов, где они нужны. */
+export const RECORD_CAUGHT: CaughtTexts = {
+  [TaskErrors.ALREADY_DONE.code]: 'Срок уже прошёл.',
+};
+
+const wizardChatViews = (caught: CaughtTexts) =>
   ChatViews.of(WizardUiModuleDef, [
     ScreenPresenter.for(TaskRequestScreenDef, () => 'Заявка'),
     ScreenPresenter.for(TaskBoardScreenDef, () => 'Доска'),
     ScreenPresenter.for(TaskExtraScreenDef, () => 'Дополнительно'),
-    ScreenPresenter.for(TaskRecordScreenDef, () => 'Запись'),
+    ScreenPresenter.for(TaskRecordScreenDef, () => 'Запись', caught),
     ScreenPresenter.for(TaskPickScreenDef, () => 'Выбор'),
   ]);
 
-/** Представления экранов набора (для `Conversation`): текст вида — подпись экрана. */
-export const wizardViews = () =>
-  AppChatViews.ofSet(WizardSetDef, [wizardChatViews()]);
+/**
+ * Представления экранов набора (для `Conversation`): текст вида — подпись
+ * экрана; `caught` — свои тексты отказов «Записи» (по умолчанию нет).
+ */
+export const wizardViews = (caught: CaughtTexts = {}) =>
+  AppChatViews.ofSet(WizardSetDef, [wizardChatViews(caught)]);
 
 /** Те же представления для приложения диалога — узел бесед (`Conversations`) сверяет приложение. */
 export const wizardAppViews = () =>
-  AppChatViews.of(WizardAppDef, [wizardChatViews()]);
+  AppChatViews.of(WizardAppDef, [wizardChatViews({})]);
 
 const wizardCodeLoaders = (calls: WizardCalls, world: RecordWorld) =>
   CodeLoaders.of(WizardUiModuleDef, [

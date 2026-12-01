@@ -443,7 +443,7 @@ describe('Мастер — набор нажатием: подпись вари�
 
   const graphemes = (text: string) => new Graphemes(text).list().length;
 
-  test('подпись обрезана до предела минус два знака с «…» до префикса: «✅ » помещается в предел кнопки', async () => {
+  test('подпись без значка и выбранная с «✅ » в пределе кнопки с «…»', async () => {
     const s = sceneOf(MemoryMessenger.editing());
     const max = s.messenger.capabilities.options.label.max;
     await atTeam(s);
@@ -454,10 +454,11 @@ describe('Мастер — набор нажатием: подпись вари�
 
     expect(graphemes(LONG_LABEL)).toBeGreaterThan(max);
     expect(plainLabel).toEndWith('…');
-    expect(graphemes(plainLabel)).toBeLessThanOrEqual(max - 2);
+    expect(graphemes(plainLabel)).toBeLessThanOrEqual(max);
     expect(LONG_LABEL.startsWith(plainLabel.slice(0, -1))).toBe(true);
-    expect(chosenLabel).toBe(on(plainLabel));
+    expect(chosenLabel).toStartWith(on(''));
     expect(graphemes(chosenLabel)).toBeLessThanOrEqual(max);
+    expect(LONG_LABEL.startsWith(chosenLabel.slice(2, -1))).toBe(true);
   });
 
   test('выбранный длинный вариант не режется стражем лимитов: сообщение доставлено, ошибок в логе нет', async () => {
@@ -469,6 +470,56 @@ describe('Мастер — набор нажатием: подпись вари�
     expect(s.undelivered()).toEqual([]);
     expect(s.logger.records.filter((r) => r.level === 'error')).toEqual([]);
     expect(s.body()).toContain(`Выбрано: ${LONG_LABEL} (1 из 25)`);
+  });
+});
+
+describe('Мастер — набор нажатием: «🚫» на канале с подписью в utf16', () => {
+  /** Возможности формы канала: подпись до 64 единиц utf16; «🚫» — две единицы, «✅» — одна. */
+  const utf16Shaped = () =>
+    new MemoryMessenger({
+      capabilities: {
+        ...BASE,
+        name: 'memory-utf16',
+        options: { ...BASE.options, label: { max: 64, unit: 'utf16' } },
+      },
+    });
+
+  test('на пределе длинный невыбранный вариант — «🚫 …» не длиннее подписи кнопки в utf16; сообщение доставлено, ошибок в логе нет', async () => {
+    const s = sceneOf(utf16Shaped());
+    await atTeam(s);
+
+    await s.pressAll('Участник 2', 'Участник 3', 'Участник 4');
+
+    expect(s.undelivered()).toEqual([]);
+    expect(s.logger.records).toEqual([]);
+    const blocked = s
+      .labels()
+      .find((label) => label.startsWith(`${VIEW_TEXTS.disabledMark} Очень`));
+    expect(blocked).toBeDefined();
+    expect(blocked).toEndWith('…');
+    for (const label of s.labels()) {
+      expect(label.length).toBeLessThanOrEqual(64);
+    }
+    expect(s.labels().filter((label) => label.startsWith('✅'))).toEqual([
+      on('Участник 2'),
+      on('Участник 3'),
+      on('Участник 4'),
+    ]);
+  });
+
+  test('длинный выбранный вариант в utf16: «✅ …» в пределе подписи кнопки (характеризация: «✅» — одна единица)', async () => {
+    const s = sceneOf(utf16Shaped());
+    await atTeam(s);
+    const plain = s
+      .labels()
+      .find((label) => label.includes('Очень длинная')) as string;
+
+    await s.press(plain);
+
+    const chosen = s.labels().find((label) => label.startsWith('✅ Очень'));
+    expect(chosen).toBeDefined();
+    expect((chosen as string).length).toBeLessThanOrEqual(64);
+    expect(s.undelivered()).toEqual([]);
   });
 });
 

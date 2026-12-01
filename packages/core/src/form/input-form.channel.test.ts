@@ -46,6 +46,11 @@ describe('FORM_TEXTS — тексты для канала', () => {
     );
   });
 
+  test('reenter — «Введи заново: <подпись>», помещается в тост 200 знаков', () => {
+    expect(FORM_TEXTS.reenter('Пароль')).toBe('Введи заново: Пароль');
+    expect(FORM_TEXTS.reenter('Пароль').length).toBeLessThanOrEqual(200);
+  });
+
   test('conflict помещается в тост 200 знаков', () => {
     expect(FORM_TEXTS.conflict.length).toBeLessThanOrEqual(200);
   });
@@ -451,6 +456,26 @@ describe('InputForm.blockOf — почему с поля нельзя идти �
       form.enter('password', 'S3cr3t-Pass-9Q');
 
       expect(form.blockOf('password')).toBeUndefined();
+    });
+
+    test('необязательный секрет, введённый до перезапуска: после восстановления — «Введи заново: Пароль» (D-UI-136)', () => {
+      const optional = new ActionInput(
+        v.object({
+          note: v.optional(v.string()),
+          password: v.optional(v.pipe(F.secret(v.string()), v.title('Пароль'))),
+        }),
+      );
+      const form = formOf(optional);
+      form.enter('password', 'S3cr3t-Pass-9Q');
+      const restored = InputForm.fromJson(
+        JSON.parse(JSON.stringify(form.toJSON())),
+        optional,
+      );
+
+      expect(restored.ok && restored.value.blockOf('password')).toBe(
+        'Введи заново: Пароль',
+      );
+      expect(restored.ok && restored.value.blockOf('note')).toBeUndefined();
     });
   });
 

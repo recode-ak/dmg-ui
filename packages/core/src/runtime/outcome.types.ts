@@ -13,7 +13,8 @@ import type { ViewContext } from './context.types';
 
 /**
  * Отказ: код ошибки, главная строка `ErrorText`, признак «у экрана свой
- * ответ» (код из `catches`) и поле входа, к которому отказ привязан.
+ * ответ» (код из `catches`), поле входа, к которому отказ привязан, и причина
+ * повтора запроса у `REQUEST_CONFLICT`.
  */
 export type Refusal = {
   readonly code: string;
@@ -21,6 +22,8 @@ export type Refusal = {
   readonly caught: boolean;
   /** Поле из `catches`; ключа нет, если привязки нет или поля нет у входа. */
   readonly field?: string;
+  /** Причина `REQUEST_CONFLICT`: `input` — другой вход, `in_progress` — запрос ещё идёт. */
+  readonly reason?: string;
 };
 
 /** Почему действие недоступно. */

@@ -173,8 +173,10 @@ export class InputForm {
     const issues = InputForm.keptIssues(this.state.issues, name);
     if (FieldDescription.secret(field)) {
       if (value !== undefined) this.secrets.set(name, value);
+      else this.secrets.delete(name);
       this.state = {
         ...this.state,
+        reenter: InputForm.withoutName(this.state.reenter, name),
         issues: added === undefined ? issues : [...issues, added],
       };
       return;
@@ -228,6 +230,7 @@ export class InputForm {
     );
     this.state = {
       ...InputForm.unentered(this.state, name),
+      reenter: InputForm.withoutName(this.state.reenter, name),
       values: InputForm.without(this.state.values, name),
       cleared: toNull
         ? InputForm.enteredWith(this.state.cleared, name)
@@ -278,11 +281,15 @@ export class InputForm {
       (issue) => issue.field === undefined || visible.has(issue.field),
     );
     const missing = new Set(this.visibility().missing(this.conditions()));
+    const reenter = new Set(
+      this.state.reenter.filter((name) => visible.has(name)),
+    );
     return FormReadiness.of(
       fields,
       issues,
       this.state.editing !== undefined,
       missing,
+      reenter,
     );
   }
 
@@ -311,6 +318,9 @@ export class InputForm {
     if (!field.visible) return undefined;
     if (this.blockedRequired(name)) {
       return `${FORM_TEXTS.required}: ${field.label}`;
+    }
+    if (this.state.reenter.includes(name)) {
+      return FORM_TEXTS.reenter(field.label);
     }
     const set = InputForm.setBlock(field);
     return set ?? field.issues[0];
@@ -416,6 +426,9 @@ export class InputForm {
       ...this.state,
       fields: spec.fields.map((field) => InputForm.withoutSecret(field)),
       values,
+      reenter: this.state.reenter.filter((name) =>
+        spec.fields.some((field) => field.name === name),
+      ),
       cleared: InputForm.clearedAfterRebase(spec.fields, this.state, editing),
       issues: InputForm.keptIssues(this.state.issues),
       ...(spec.editing === undefined ? {} : { editing: spec.editing }),
@@ -448,6 +461,9 @@ export class InputForm {
   toJSON(): FormJson {
     const { requestId, fields, values, entered, cleared, issues, editing } =
       this.state;
+    const secrets = [
+      ...new Set([...this.state.reenter, ...this.secrets.keys()]),
+    ];
     return {
       form: FORM_JSON_VERSION,
       requestId,
@@ -455,6 +471,7 @@ export class InputForm {
       fields: fields.map((field) => InputForm.withoutSecret(field)),
       values: { ...values },
       entered,
+      secrets,
       cleared: [...cleared],
       issues: issues.map(({ field, text }) =>
         field === undefined ? { text } : { field, text },
@@ -685,6 +702,7 @@ export class InputForm {
       fields,
       values,
       entered: [],
+      reenter: [],
       cleared: [],
       issues: [],
       editing,
@@ -711,6 +729,9 @@ export class InputForm {
         InputForm.withoutNames(values, hidden),
       ),
       entered: entered.filter((name) => !hidden.has(name)),
+      reenter: [...new Set(parsed.output.secrets ?? [])].filter((name) =>
+        hidden.has(name),
+      ),
       cleared: cleared.filter((name) => !hidden.has(name)),
       issues,
     });

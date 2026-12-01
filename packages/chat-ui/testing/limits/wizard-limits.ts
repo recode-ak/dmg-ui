@@ -107,9 +107,11 @@ export class WizardLimits {
     });
     this.fill(form);
     const worst = preview.messages(form, example.place);
+    this.limit(form);
+    const limited = preview.messages(form, example.place);
     this.invalid(form);
     const broken = preview.messages(form, example.place);
-    const lines = [...worst, ...broken].flatMap((shown) =>
+    const lines = [...worst, ...limited, ...broken].flatMap((shown) =>
       this.lines(example, item.name, shown, fit),
     );
     return [...new Set(lines)];
@@ -120,6 +122,24 @@ export class WizardLimits {
     for (const field of form.fields()) {
       if (!field.visible) continue;
       form.enter(field.name, WizardLimits.worst(field));
+    }
+  }
+
+  /**
+   * Второй проход набора: ровно `limits.maxLength` выбранных — самые короткие
+   * подписи, самые длинные остаются невыбранными с «🚫» на пределе. Так мера
+   * видит состояние, в котором человек упёрся в предел набора.
+   */
+  private limit(form: InputForm): void {
+    for (const field of form.fields()) {
+      if (!field.visible || field.kind !== 'choices') continue;
+      const max = field.limits?.maxLength;
+      if (max === undefined) continue;
+      const chosen = [...(field.choices ?? [])]
+        .sort((left, right) => left.label.length - right.label.length)
+        .slice(0, max)
+        .map((choice) => String(choice.value));
+      form.enter(field.name, chosen);
     }
   }
 

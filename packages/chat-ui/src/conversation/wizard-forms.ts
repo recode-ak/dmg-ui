@@ -1,14 +1,27 @@
 import {
+  ActionInput,
   type ActionView,
   type AddressJson,
   type AnyUiAppDef,
+  FieldDescription,
   InputForm,
   type InputSchema,
   type InstanceView,
   type LocalView,
   UiIds,
 } from 'dmg-ui';
+import * as v from 'valibot';
 import type { WizardFormFactory, WizardTarget } from '../wizard/wizard.types';
+
+/** Поля снимка, нужные для сверки признака секрета со схемой входа. */
+const FORM_FIELDS = v.object({
+  fields: v.array(
+    v.object({
+      name: v.string(),
+      secret: v.optional(v.boolean()),
+    }),
+  ),
+});
 
 /**
  * Форма мастера по адресу и цели: схема входа берётся у Def действия или
@@ -63,11 +76,30 @@ export class WizardForms implements WizardFormFactory {
   ): InputForm | undefined {
     const input = this.inputOf(address, target);
     if (input === undefined) return undefined;
+    if (!WizardForms.sameSecrets(input, json)) return undefined;
     const restored = InputForm.fromJson(json, input, {
       ...(this.requestIds === undefined ? {} : { requestIds: this.requestIds }),
       ...(this.zone === undefined ? {} : { timeZone: this.zone }),
     });
     return restored.ok ? restored.value : undefined;
+  }
+
+  /**
+   * Признак секрета сверяется со схемой входа живого Def: поле формы, которого
+   * нет в схеме, и расхождение в любую сторону — форма негодна. Иначе снимок,
+   * проживший выкатку, положил бы новый секрет в значения открытым текстом.
+   */
+  private static sameSecrets(input: InputSchema, json: unknown): boolean {
+    const parsed = v.safeParse(FORM_FIELDS, json);
+    if (!parsed.success) return false;
+    const expected = new Map(
+      new ActionInput(input)
+        .fields()
+        .map((field) => [field.name, FieldDescription.secret(field)]),
+    );
+    return parsed.output.fields.every(
+      (field) => expected.get(field.name) === (field.secret === true),
+    );
   }
 
   /** Подпись цели — «Незаконченный ввод: «<подпись>»»; цели в наборе нет — `undefined`. */

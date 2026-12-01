@@ -12,7 +12,12 @@ import type { Accent, Message, MessageOption } from '../message/message.types';
 import type { MessengerCapabilities } from '../messenger/messenger.types';
 import { VIEW_TEXTS } from '../view/view.const';
 import type { Wizard } from '../wizard/wizard';
-import { STRIP_ICONS, STRIP_WIDTH, WIZARD_TEXTS } from '../wizard/wizard.const';
+import {
+  STRIP_ELLIPSIS,
+  STRIP_ICONS,
+  STRIP_WIDTH,
+  WIZARD_TEXTS,
+} from '../wizard/wizard.const';
 import type { WizardAct, WizardCursor } from '../wizard/wizard.types';
 import { WizardGate } from '../wizard/wizard-gate';
 import { WizardRoute } from '../wizard/wizard-route';
@@ -46,8 +51,6 @@ const SUMMARY_VALUE_LIMIT = 80;
 const ISSUE_LIMIT = 120;
 /** Подписей в «Выбрано: …», когда предел набора не задан. */
 const CHOSEN_LABELS = 3;
-/** Знаков под значком кнопки варианта: «✅ » и «🚫 ». */
-const OPTION_MARK = 2;
 /** Акцент подтверждения отмены. */
 const DANGER: Accent = 'danger';
 
@@ -323,21 +326,24 @@ export class WizardReplies {
     choice: Choice,
   ): MessageOption {
     const { label } = this.capabilities.options;
-    const text = this.clip(
-      choice.label,
-      label.max - OPTION_MARK - 1,
-      label.unit,
-    );
     const chosen = WizardReplies.chosen(field, choice);
     const blocked =
       !chosen &&
       new WizardGate(wizard.form()).choose(field.name, choice.value) !==
         undefined;
-    const shown = chosen
-      ? `${STRIP_ICONS.filled} ${text}`
+    const mark = chosen
+      ? `${STRIP_ICONS.filled} `
       : blocked
-        ? `${VIEW_TEXTS.disabledMark} ${text}`
-        : text;
+        ? `${VIEW_TEXTS.disabledMark} `
+        : '';
+    const measure = new TextLength(label.unit);
+    const width = mark === '' ? 0 : measure.ofString(mark);
+    const text = this.clip(
+      choice.label,
+      label.max - width - measure.ofString(STRIP_ELLIPSIS),
+      label.unit,
+    );
+    const shown = `${mark}${text}`;
     return this.replies.option(shown, {
       kind: 'choice',
       draft: wizard.serial(),

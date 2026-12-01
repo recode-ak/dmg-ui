@@ -66,6 +66,7 @@ export const FORM_JSON = v.object({
     v.union([v.string(), v.number(), v.boolean(), v.array(v.string())]),
   ),
   entered: v.array(v.string()),
+  secrets: v.optional(v.array(v.string())),
   cleared: v.optional(v.array(v.string()), []),
   issues: v.array(
     v.object({
@@ -106,6 +107,8 @@ export const FORM_TEXTS = {
   few: (n: number) => `Выбери хотя бы ${n}`,
   /** Множественный выбор сверх предела; число — `limits.maxLength`. */
   many: (m: number) => `Не больше ${m} — сними один из выбранных`,
+  /** Секрет был введён до перезапуска: значение не сохранено, нужен ввод заново. */
+  reenter: (label: string) => `Введи заново: ${label}`,
   /** Конфликт версий: поля обновлены, введённое сохранено. */
   conflict:
     'Данные изменились — свежие значения подставлены, введённое осталось',

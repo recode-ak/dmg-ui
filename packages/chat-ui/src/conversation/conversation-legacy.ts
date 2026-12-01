@@ -49,9 +49,20 @@ export class LegacySnapshot {
     if (!Array.isArray(entries)) return undefined;
     const passed: RefEntry[] = [];
     for (const entry of entries) {
+      // В снимке прежней версии «Да» могла нести `input` с открытым секретом:
+      // такую ссылку не читаем, нажатие по ней — «Эта кнопка устарела.».
+      if (LegacySnapshot.carriedInput(entry)) continue;
       const parsed = v.safeParse(RefEntrySchema, entry);
       if (parsed.success) passed.push(parsed.output);
     }
     return passed;
+  }
+
+  /** Ссылка `confirm` с ключом `input` — при любом значении, в том числе пустом. */
+  private static carriedInput(entry: unknown): boolean {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      return false;
+    }
+    return 'kind' in entry && entry.kind === 'confirm' && 'input' in entry;
   }
 }

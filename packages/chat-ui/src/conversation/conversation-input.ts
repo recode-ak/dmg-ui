@@ -175,9 +175,18 @@ export class ConversationInput {
    * Шаг по записи: вариант поля, кнопка мастера или страница. Кнопка
    * пройденного шага — реакция «Этот шаг уже пройден…», мастер и сообщение
    * не меняются; живого мастера нет — «Действие сейчас недоступно.».
+   * «Продолжить ввод» и «Начать заново» — только на экране, где продолжение
+   * было предложено: тот же адрес и цель мастера среди действий вида.
    */
   async step(entry: StepEntry, trace: Trace): Promise<void> {
-    const wizard = this.restore();
+    if (
+      entry.kind === 'wizard' &&
+      (entry.act === 'resume' || entry.act === 'restart')
+    ) {
+      await this.continueStep(entry, trace);
+      return;
+    }
+    const wizard = this.active();
     if (wizard === undefined) {
       await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
       return;
@@ -200,6 +209,33 @@ export class ConversationInput {
       default:
         return ConversationInput.notStep(entry);
     }
+  }
+
+  /**
+   * «Продолжить ввод» и «Начать заново»: отложенный мастер живёт на том же
+   * экране, где его предложили продолжить, — адрес совпал, цель есть среди
+   * действий живого вида. Иначе мастер и экран не меняются.
+   */
+  private async continueStep(
+    entry: Extract<StepEntry, { readonly kind: 'wizard' }>,
+    trace: Trace,
+  ): Promise<void> {
+    const view = this.view();
+    if (view !== undefined) this.parts.forms.bind(view);
+    const parked = this.restore();
+    const on = this.parts.screens.current();
+    if (
+      parked === undefined ||
+      on === undefined ||
+      view === undefined ||
+      entry.draft !== parked.serial() ||
+      !this.offers(parked, on.serial, view.address, parked.target()) ||
+      !ConversationInput.hasTarget(view, parked.target())
+    ) {
+      await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
+      return;
+    }
+    await this.act(parked, entry.act, trace);
   }
 
   /** Сигнал `cancel` и кнопка «❌ Отмена»: пусто — сразу, иначе подтверждение. */
@@ -254,10 +290,10 @@ export class ConversationInput {
   }
 
   /** Вид экрана снимка совпал с показанным: у мастера новая ревизия цели. */
-  rebase(serial: Serial, from: number, to: number): void {
+  rebase(serial: Serial, _from: number, to: number): void {
     const pending = this.pending;
     if (pending !== undefined) {
-      if (pending.screen !== serial || pending.target.revision !== from) return;
+      if (pending.screen !== serial) return;
       this.pending = {
         ...pending,
         target: { ...pending.target, revision: to },
@@ -266,7 +302,7 @@ export class ConversationInput {
     }
     const wizard = this.wizard;
     if (wizard === undefined || wizard.screen() !== serial) return;
-    if (wizard.target().revision !== from) return;
+    if (wizard.target().revision === to) return;
     this.wizard = wizard.moved(serial, to);
   }
 
@@ -460,6 +496,13 @@ export class ConversationInput {
   /** Вид живого экрана. */
   private view(): InstanceView | undefined {
     return this.parts.screens.current()?.instance.view();
+  }
+
+  /** Цель мастера есть среди действий или локальных действий живого вида. */
+  private static hasTarget(view: InstanceView, target: WizardTarget): boolean {
+    return target.kind === 'action'
+      ? view.actions.some((action) => action.name === target.action)
+      : view.locals.some((local) => local.name === target.local);
   }
 
   /** Та же цель: вид и имя совпали, ревизия — нет (возврат даёт новую). */

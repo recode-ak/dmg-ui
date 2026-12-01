@@ -14,6 +14,7 @@ import {
 import { SECRET_ISSUE_TEXT } from '../schema/schema-check';
 import { ActionInput } from '../screen/action-input';
 import { InputForm } from './input-form';
+import { FORM_TEXTS } from './input-form.const';
 
 // Ядро формы (D-UI-135): состояние ввода поверх `ActionInput` — поля, ввод
 // строкой, готовность, итог, отправка, отказы сервера, возобновление из JSON.
@@ -883,6 +884,160 @@ describe('InputForm — круг через JSON', () => {
     expect(res.ok && res.value.readiness().reasons).toEqual([
       { kind: 'required', field: 'password' },
     ]);
+  });
+});
+
+describe('InputForm — введённый секрет и перезапуск: имя без значения (D-UI-136)', () => {
+  const SECRET = 'S3cr3t-Pass-9Q';
+  const login = v.pipe(v.string(), v.nonEmpty('Нужен логин'), v.title('Логин'));
+  const optional = new ActionInput(
+    v.object({
+      login,
+      password: v.optional(v.pipe(F.secret(v.string()), v.title('Пароль'))),
+    }),
+  );
+  const stored = (form: InputForm): Record<string, unknown> =>
+    JSON.parse(JSON.stringify(form.toJSON()));
+  /** Форма после перезапуска: только то, что лежало в хранилище. */
+  const restart = (form: InputForm): InputForm => {
+    const res = InputForm.fromJson(stored(form), optional);
+    if (!res.ok) throw new Error(res.error.reason);
+    return res.value;
+  };
+  /** Правка: логин изменён, секрет задан на сервере и введён заново сейчас. */
+  const edited = () => {
+    const form = formOf(optional, {
+      initial: { login: 'ivan' },
+      assigned: ['password'],
+      editing: { version: 2 },
+    });
+    form.enter('login', 'petr');
+    form.enter('password', SECRET);
+    return form;
+  };
+  /** Создание: секрета на сервере нет, человек ввёл необязательный. */
+  const created = () => {
+    const form = formOf(optional);
+    form.enter('login', 'ivan');
+    form.enter('password', SECRET);
+    return form;
+  };
+
+  test('toJSON: имя введённого секрета в `secrets`, значения нет нигде; без введённого — список пуст', () => {
+    const json = stored(edited());
+
+    expect(json.secrets).toEqual(['password']);
+    expect(JSON.stringify(json)).not.toContain(SECRET);
+    expect(stored(formOf(optional)).secrets ?? []).toEqual([]);
+  });
+
+  test('после перезапуска правки секрет не задан заново — причина reenter, «Отправить» не готова, текст — «Введи заново: Пароль»', () => {
+    const form = restart(edited());
+
+    expect(form.readiness().ready).toBe(false);
+    expect(form.readiness().reasons).toEqual([
+      { kind: 'reenter', field: 'password' },
+    ]);
+    expect(form.readiness().reason()).toBe(FORM_TEXTS.reenter('Пароль'));
+    expect(form.readiness().reason()).toBe('Введи заново: Пароль');
+  });
+
+  test('после перезапуска создания необязательный секрет — тоже reenter: пустым он не уходит', () => {
+    const form = restart(created());
+
+    expect(form.readiness().reasons).toEqual([
+      { kind: 'reenter', field: 'password' },
+    ]);
+    expect(form.submit().ok).toBe(false);
+  });
+
+  test('submit после перезапуска — отказ с причиной reenter, вызова без секрета нет', () => {
+    const res = restart(edited()).submit();
+
+    expect(res.ok).toBe(false);
+    expect(!res.ok && res.error.reasons).toEqual([
+      { kind: 'reenter', field: 'password' },
+    ]);
+  });
+
+  test('значение в итоге после перезапуска — не «задано» как ввод: поле не changed, источник пуст', () => {
+    const form = restart(edited());
+
+    expect(fieldOf(form, 'password')).toMatchObject({
+      source: 'empty',
+      changed: false,
+      value: undefined,
+    });
+    expect(rowOf(form, 'password').changed).toBe(false);
+  });
+
+  test('секрет введён заново: причины нет, секрет уходит во вход, в JSON — снова имя без значения', () => {
+    const form = restart(edited());
+
+    form.enter('password', SECRET);
+    const res = form.submit();
+
+    expect(form.readiness().ready).toBe(true);
+    expect(res.ok && res.value.input).toStrictEqual({
+      login: 'petr',
+      password: SECRET,
+    });
+    expect(stored(form).secrets).toEqual(['password']);
+    expect(JSON.stringify(stored(form))).not.toContain(SECRET);
+  });
+
+  test('пустой ввод («оставить как есть») и clear снимают требование: ключа секрета во входе нет', () => {
+    for (const drop of [
+      (form: InputForm) => form.enter('password', ''),
+      (form: InputForm) => form.clear('password'),
+    ]) {
+      const form = restart(edited());
+
+      drop(form);
+      const res = form.submit();
+
+      expect(form.readiness().ready).toBe(true);
+      expect(res.ok && res.value.input).toStrictEqual({ login: 'petr' });
+      expect(stored(form).secrets ?? []).toEqual([]);
+    }
+  });
+
+  test('второй перезапуск без нового ввода: требование сохранено, причина прежняя', () => {
+    const first = restart(edited());
+
+    const second = restart(first);
+
+    expect(stored(first).secrets).toEqual(['password']);
+    expect(second.readiness().reasons).toEqual([
+      { kind: 'reenter', field: 'password' },
+    ]);
+  });
+
+  test('reset — всё как в начале: требования нет', () => {
+    const form = restart(edited());
+
+    form.reset();
+
+    expect(kindsOf(form)).not.toContain('reenter');
+    expect(stored(form).secrets ?? []).toEqual([]);
+  });
+
+  test.each([
+    ['поле не секрет', 'login'],
+    ['поля нет в форме', 'ghost'],
+  ])('имя в `secrets`, где %s: игнорируется, причины нет', (_, name) => {
+    const json = { ...stored(edited()), secrets: [name] };
+
+    const res = InputForm.fromJson(json, optional);
+
+    expect(res.ok).toBe(true);
+    expect(res.ok && kindsOf(res.value)).not.toContain('reenter');
+  });
+
+  test('`secrets` не массив строк — черновик негоден', () => {
+    const json = { ...stored(edited()), secrets: 'password' };
+
+    expect(InputForm.fromJson(json, optional).ok).toBe(false);
   });
 });
 

@@ -21,7 +21,9 @@ import { ConversationSnapshotSchema } from './conversation-snapshot';
 // на шаге и уход с экрана с первого шага; уход с экрана откладывает
 // черновик, возврат к тому же действию на том же адресе предлагает
 // «Продолжить ввод» или «Начать заново», другая цель заменяет отложенный
-// черновик без вопроса; отложенный черновик переживает перезапуск беседы.
+// черновик без вопроса; отложенный черновик переживает перезапуск беседы;
+// кнопки мастера с чужого экрана (шаг, «Продолжить ввод», «Начать заново»)
+// ничего не меняют — «Действие сейчас недоступно.».
 // Экраны — «Заявка» и «Доска» (`testing/wizard-screen.fixture`).
 
 const A = testUuid(1);
@@ -365,4 +367,99 @@ describe('Conversation — продолжение черновика (В-10)', (
       '←2 · 🔵 Дни › ⚪ Срок · 1→\nШаг 3/5 · Дни',
     );
   });
+});
+
+describe('Conversation — кнопки отложенного мастера на чужом экране (D-UI-136)', () => {
+  /**
+   * Мастер «Создать» на «Заявке» req-1 отложен уходом на «Доску»; возврат
+   * «Создать» предложил продолжить — кнопки предложения взяты до ухода.
+   */
+  const offered = async (s: Scene) => {
+    await interrupt(s);
+    await s.press('Открыть заявку');
+    const toBoard = s.refOf('На доску');
+    await s.press('Создать');
+    return {
+      toBoard,
+      resume: s.refOf(WIZARD_TEXTS.resume),
+      restart: s.refOf(WIZARD_TEXTS.restart),
+    };
+  };
+
+  test.each([
+    ['«Продолжить ввод»', 'resume'],
+    ['«Начать заново»', 'restart'],
+  ] as const)(
+    'старая %s на «Доске»: мастер не переезжает, экран прежний, вызова нет; текст не уходит мастеру',
+    async (_, which) => {
+      const s = sceneOf();
+      const offer = await offered(s);
+      await s.pressRef(offer.toBoard);
+      const parked = s.draft();
+      const board = s.live();
+      const from = s.messenger.journal.length;
+
+      await s.pressRef(offer[which]);
+      await s.text('Помыть полы');
+
+      expect(s.reactions(from)).toEqual([
+        CONVERSATION_TEXTS.unavailable,
+        CONVERSATION_TEXTS.choose,
+      ]);
+      expect(s.body()).toBe('Доска');
+      expect(s.live()).toBe(board);
+      expect(s.draft()).toEqual(parked);
+      expect(s.calls.sent).toEqual([]);
+    },
+  );
+
+  test.each([
+    ['«Продолжить ввод»', 'resume'],
+    ['«Начать заново»', 'restart'],
+  ] as const)(
+    'старая %s на «Заявке» другой заявки (req-2): адрес мастера не тот — мастер и экран прежние, вызова нет',
+    async (_, which) => {
+      const s = sceneOf();
+      const offer = await offered(s);
+      await s.pressRef(offer.toBoard);
+      await s.press('Открыть другую');
+      const parked = s.draft();
+      const other = s.live();
+      const from = s.messenger.journal.length;
+
+      await s.pressRef(offer[which]);
+
+      expect(s.reactions(from)).toEqual([CONVERSATION_TEXTS.unavailable]);
+      expect(s.body()).toBe('Заявка');
+      expect(s.live()).toBe(other);
+      expect(s.draft()).toEqual(parked);
+      expect(s.draft()?.address).toMatchObject({ params: { id: 'req-1' } });
+      expect(s.calls.sent).toEqual([]);
+    },
+  );
+
+  test.each([
+    ['вариант «Срочный»', 'Срочный'],
+    [`«${prev}»`, prev],
+    [`«${WIZARD_TEXTS.cancel}»`, WIZARD_TEXTS.cancel],
+  ])(
+    'кнопка шага отложенного мастера — %s — на «Доске»: «Действие сейчас недоступно.», курсор и значения не тронуты, вид «Доски» на месте',
+    async (_, label) => {
+      const s = sceneOf();
+      const toBoard = await viewOfRequest(s);
+      await s.press('Создать');
+      await s.text('Помыть полы');
+      const step = s.refOf(label);
+      await s.pressRef(toBoard);
+      const parked = s.draft();
+      const from = s.messenger.journal.length;
+
+      await s.pressRef(step);
+
+      expect(s.reactions(from)).toEqual([CONVERSATION_TEXTS.unavailable]);
+      expect(s.body()).toBe('Доска');
+      expect(s.draft()).toEqual(parked);
+      expect(parked?.cursor).toEqual({ kind: 'field', name: 'priority' });
+    },
+  );
 });

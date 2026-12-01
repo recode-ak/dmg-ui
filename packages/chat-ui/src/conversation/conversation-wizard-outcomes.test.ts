@@ -20,6 +20,7 @@ import {
   TEXTS,
 } from '../../testing/wizard-form.fixture';
 import {
+  RECORD_CAUGHT,
   RECORD_TASK,
   type RecordWorld,
   recordAnswer,
@@ -44,7 +45,8 @@ import { CONVERSATION_TEXTS } from './conversation.const';
 // даёт одну запись; отказы сервера (`rejected`, `refused` с полем и без)
 // ложатся на форму и возвращают к полю или итогу, введённое цело;
 // конфликт версий обновляет экран и нетронутые поля; подтверждение хранит в
-// ссылках номер мастера, а не вход; ревизия экрана ушла — мастер отброшен.
+// ссылках номер мастера, а не вход; ревизия экрана ушла при том же номере
+// экрана (действие без полей, подписка) — ввод цел, путь конфликта версий.
 // Экран «Запись» (`testing/wizard-screen.fixture`): UC `completeTask` — её
 // «сервер»; тест держит ключи форм (`form-N`) отдельно от ключей сигналов
 // (`r-N`), чтобы след вызова читался однозначно.
@@ -106,7 +108,10 @@ const refreshSignal = (eventId: string): RefreshSignal => ({
 });
 
 /** Беседа на исполнителе с заглушками: ключи форм — `form-N`, ключи сигналов — `r-N`. */
-const sceneOf = (messenger: MemoryMessenger = MemoryMessenger.editing()) => {
+const sceneOf = (
+  messenger: MemoryMessenger = MemoryMessenger.editing(),
+  views = wizardViews(),
+) => {
   const world: RecordWorld = recordWorld();
   const calls = wizardCalls();
   const logger = new MemoryLogger();
@@ -133,7 +138,7 @@ const sceneOf = (messenger: MemoryMessenger = MemoryMessenger.editing()) => {
       requests += 1;
       return `r-${requests}`;
     }),
-    views: wizardViews(),
+    views,
     messenger,
     logger,
     peer: PEER,
@@ -420,20 +425,112 @@ describe('Мастер — сбой при отправке и двойное н
   });
 });
 
-describe('Мастер — ревизия экрана ушла', () => {
-  test('stale: «Экран обновился.» над видом на новых данных, мастер отброшен, вызова нет', async () => {
+describe('Мастер — ревизия экрана ушла, номер экрана прежний (D-UI-136)', () => {
+  /** «Сохранить»: название изменено, итог; ссылки «Обновить» и «✅ Отправить» взяты заранее. */
+  const summaryWithLinks = async (s: Scene) => {
+    await s.enter('record');
+    const refresh = s.refOf('Обновить');
+    await s.open('Сохранить');
+    await s.text('Новое название');
+    for (let step = 0; step < 5; step += 1) await s.press(next);
+    return { refresh, sendRef: s.refOf(send) };
+  };
+
+  test('действие без полей того же экрана (stayed): «✅ Отправить» не теряет ввод — заметка «Данные изменились…», итог, мастер жив на новой ревизии', async () => {
     const s = sceneOf();
-    await createToSummary(s);
-    const sendRef = s.refOf(send);
-    s.kit.refresh.emit(refreshSignal('e-1'));
-    await s.conversation.settled();
+    const { refresh, sendRef } = await summaryWithLinks(s);
+    const serial = s.conversation.snapshot().screen?.serial;
+    const before = s.revision() ?? 0;
+    await s.pressRef(refresh);
+    expect(s.revision()).toBe(before + 1);
+    expect(s.conversation.snapshot().screen?.serial).toBe(serial);
+    const from = s.messenger.journal.length;
 
     await s.pressRef(sendRef);
 
-    expect(s.body()).toBe(`${CONVERSATION_TEXTS.stale}\n\nЗапись`);
-    expect(s.draft()).toBeUndefined();
+    expect(s.reactions(from)).toContain(FORM_TEXTS.conflict);
+    expect(s.reactions(from)).not.toContain(CONVERSATION_TEXTS.stale);
+    expect(s.lines()[1]).toBe('Итог');
+    expect(s.lines()).toContain('✏️ Название: Новое название');
+    expect(s.draft()).toMatchObject({
+      screen: serial,
+      cursor: { kind: 'summary' },
+      target: { kind: 'action', action: 'save', revision: s.revision() },
+    });
     expect(s.kit.ucs.calls).toEqual([]);
     expect(s.calls.sent).toEqual([]);
+  });
+
+  test('после заметки «✅ Отправить» отправляет: прежний ключ повтора, ревизия — нынешняя, ввод цел', async () => {
+    const s = sceneOf();
+    const { refresh, sendRef } = await summaryWithLinks(s);
+    const form = s.formId();
+    await s.pressRef(refresh);
+    await s.pressRef(sendRef);
+
+    await s.press(send);
+
+    expect(s.requestIds()).toEqual([form]);
+    expect(s.calls.sent).toMatchObject([
+      {
+        action: 'save',
+        expectedVersion: EDIT_VERSION,
+        input: { title: 'Новое название' },
+      },
+    ]);
+    expect(s.draft()).toBeUndefined();
+  });
+
+  test('перечитывание по подписке, значение на сервере изменилось: заметка, шаг первого изменившегося поля со свежим значением, введённое цело, мастер жив', async () => {
+    const s = sceneOf();
+    await editToSummary(s);
+    const sendRef = s.refOf(send);
+    s.world.record = {
+      ...s.world.record,
+      dueOn: '2026-12-20T04:30:00.000Z',
+    };
+    s.kit.refresh.emit(refreshSignal('e-1'));
+    await s.conversation.settled();
+    const from = s.messenger.journal.length;
+
+    await s.pressRef(sendRef);
+
+    expect(s.reactions(from)).toContain(FORM_TEXTS.conflict);
+    expect(s.reactions(from)).not.toContain(CONVERSATION_TEXTS.stale);
+    const lines = s.lines();
+    expect(lines[0]).toContain('🔵 Срок');
+    expect(lines[1]).toBe('Шаг 4/6 · Срок');
+    expect(lines[2]).toBe('Сейчас: 20.12.2026 09:30');
+    expect(s.draft()).toMatchObject({
+      cursor: { kind: 'field', name: 'dueOn' },
+      form: { values: { title: 'Новое название' } },
+      target: { revision: s.revision() },
+    });
+    expect(s.kit.ucs.calls).toEqual([]);
+    expect(s.calls.sent).toEqual([]);
+  });
+});
+
+describe('Мастер — локальное действие после перечитывания (D-UI-136)', () => {
+  test('ревизия экрана ушла у локального действия: заметка конфликта, мастер жив на новой ревизии, «Экран обновился.» нет', async () => {
+    const s = sceneOf();
+    await s.enter('extra');
+    await s.open('Заметка');
+    const serial = s.conversation.snapshot().screen?.serial;
+    s.kit.refresh.emit(refreshSignal('e-1'));
+    await s.conversation.settled();
+    const from = s.messenger.journal.length;
+
+    await s.text('Помыть полы');
+
+    expect(s.reactions(from)).toContain(FORM_TEXTS.conflict);
+    expect(s.reactions(from)).not.toContain(CONVERSATION_TEXTS.stale);
+    expect(s.lines()[0]).toBe('Введите: Заметка');
+    expect(s.draft()).toMatchObject({
+      screen: serial,
+      cursor: { kind: 'field', name: 'memo' },
+      target: { kind: 'local', local: 'note', revision: s.revision() },
+    });
   });
 });
 
@@ -583,6 +680,104 @@ describe.each(MESSENGERS)('Мастер — отказ сервера (%s)', (_n
     expect(s.labels()).toContain(send);
     expect(s.draft()?.cursor).toEqual({ kind: 'summary' });
     expect(s.calls.sent).toEqual([]);
+  });
+});
+
+describe.each(MESSENGERS)(
+  'Мастер — запрос уже принят: REQUEST_CONFLICT (%s)',
+  (_name, make) => {
+    /** Ответ сервера: запрос с этим ключом уже исполнен с другим входом. */
+    const conflict = () =>
+      CoreErrors.REQUEST_CONFLICT.make({
+        requestId: 'form-1',
+        reason: 'input',
+      });
+
+    test('отправка после сетевого сбоя: мастер отброшен, вид экрана с текстом отказа ядра; ввод повторно не уходит', async () => {
+      const s = sceneOf(make());
+      s.kit.ucs.answer(CompleteTaskUcDef, err(ErrorDef.serialize(conflict())));
+      await createToSummary(s);
+
+      await s.press(send);
+
+      expect(s.body()).toBe(`${ErrorText.of(conflict()).summary}\n\nЗапись`);
+      expect(s.draft()).toBeUndefined();
+      expect(s.requestIds()).toEqual(['form-1']);
+      expect(s.calls.sent).toEqual([]);
+    });
+
+    test('после отказа новый ввод — новая форма с новым ключом повтора, а не повтор с тем же', async () => {
+      const s = sceneOf(make());
+      s.kit.ucs.answer(CompleteTaskUcDef, err(ErrorDef.serialize(conflict())));
+      await createToSummary(s);
+      await s.press(send);
+      s.kit.ucs.answer(CompleteTaskUcDef, recordAnswer(s.world));
+
+      await s.open('Подать');
+      await fillCreate(s);
+      await s.press(send);
+
+      expect(s.requestIds()).toEqual(['form-1', 'form-2']);
+      expect(s.calls.sent).toHaveLength(1);
+    });
+
+    test('in_progress: первый запрос ещё идёт — мастер жив, отказ без поля на итоге, введённое цело', async () => {
+      const s = sceneOf(make());
+      const running = CoreErrors.REQUEST_CONFLICT.make({
+        requestId: 'form-1',
+        reason: 'in_progress',
+      });
+      s.kit.ucs.answer(CompleteTaskUcDef, err(ErrorDef.serialize(running)));
+      await createToSummary(s);
+
+      await s.press(send);
+
+      const lines = s.lines();
+      expect(lines[1]).toBe('Итог');
+      expect(lines[2]).toBe(ErrorText.of(running).summary);
+      expect(lines).toContain('Название: Помыть полы');
+      expect(s.labels()).toContain(send);
+      expect(s.draft()?.cursor).toEqual({ kind: 'summary' });
+      expect(s.calls.sent).toEqual([]);
+    });
+  },
+);
+
+describe('Мастер — свои тексты отказов экрана (D-UI-136)', () => {
+  test('refused с кодом из catches и полем: замечание — текст представления экрана, не текст ядра; поле и ввод целы', async () => {
+    const s = sceneOf(MemoryMessenger.editing(), wizardViews(RECORD_CAUGHT));
+    s.kit.ucs.answer(
+      CompleteTaskUcDef,
+      err(ErrorDef.serialize(TaskErrors.ALREADY_DONE.make())),
+    );
+    await createToSummary(s);
+
+    await s.press(send);
+
+    const lines = s.lines();
+    expect(lines[0]).toContain('⚠️ Срок');
+    expect(lines[1]).toBe(RECORD_CAUGHT[TaskErrors.ALREADY_DONE.code]);
+    expect(lines[1]).not.toBe(
+      ErrorText.of(TaskErrors.ALREADY_DONE.make()).summary,
+    );
+    expect(lines[2]).toBe('Шаг 4/5 · Срок');
+    expect(s.draft()?.cursor).toEqual({ kind: 'field', name: 'dueOn' });
+    expect(s.calls.sent).toEqual([]);
+  });
+
+  test('refused без своего текста у экрана: текст ядра (прежнее поведение)', async () => {
+    const s = sceneOf(MemoryMessenger.editing(), wizardViews({}));
+    s.kit.ucs.answer(
+      CompleteTaskUcDef,
+      err(ErrorDef.serialize(TaskErrors.ALREADY_DONE.make())),
+    );
+    await createToSummary(s);
+
+    await s.press(send);
+
+    expect(s.lines()[1]).toBe(
+      ErrorText.of(TaskErrors.ALREADY_DONE.make()).summary,
+    );
   });
 });
 

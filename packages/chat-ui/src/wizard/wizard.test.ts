@@ -1102,3 +1102,96 @@ describe('Wizard.choose — множественный выбор нажатие
     expect(wizard.next()).toEqual(refused('Заполните: Дни'));
   });
 });
+
+describe('Wizard.choose — значение кнопки, которого нет среди нынешних вариантов (D-UI-136)', () => {
+  test('одиночный выбор: отказ «Этот шаг уже пройден…», значение не записано, курсор на месте', () => {
+    const wizard = started();
+    wizard.answer('Помыть полы');
+
+    const move = wizard.choose('priority', 'ghost');
+
+    expect(move).toEqual(refused(WIZARD_TEXTS.gone));
+    expect(at(wizard)).toBe('priority');
+    expect(fieldOf(wizard.form(), 'priority').value).toBeUndefined();
+    expect(fieldOf(wizard.form(), 'priority').issues).toEqual([]);
+  });
+
+  test('набор: отказ, набор прежний, замечания у поля нет', () => {
+    const wizard = atDays();
+    wizard.choose('days', 'mon');
+
+    const move = wizard.choose('days', 'ghost');
+
+    expect(move).toEqual(refused(WIZARD_TEXTS.gone));
+    expect(fieldOf(wizard.form(), 'days').value).toEqual(['mon']);
+    expect(fieldOf(wizard.form(), 'days').issues).toEqual([]);
+    expect(at(wizard)).toBe('days');
+  });
+
+  test('значение есть среди вариантов: нажатие работает как прежде', () => {
+    const wizard = atDays();
+
+    expect(wizard.choose('days', 'tue')).toEqual(MOVED);
+    expect(fieldOf(wizard.form(), 'days').value).toEqual(['tue']);
+  });
+
+  test('булево поле (вариантов у ядра нет): «Да» и «Нет» нажимаются как прежде', () => {
+    const wizard = started('remind');
+
+    expect(wizard.choose('urgent', true)).toEqual(MOVED);
+    expect(fieldOf(wizard.form(), 'urgent').value).toBe(true);
+  });
+});
+
+describe('Wizard — введённый секрет после круга через снимок (D-UI-136)', () => {
+  const SECRET = 'S3cr3t-Pass-9Q';
+
+  /** Правка: название изменено, необязательный код доступа введён, курсор на итоге. */
+  const editedWithSecret = (): Wizard => {
+    const wizard = started('edit');
+    wizard.answer('Новое название');
+    for (let step = 0; step < 4; step++) wizard.next();
+    wizard.answer(SECRET);
+    return wizard;
+  };
+
+  test('без круга: итог, отправка проходит со значением секрета (характеризация)', () => {
+    const wizard = editedWithSecret();
+
+    const submitted = wizard.submit();
+
+    expect(at(wizard)).toBe('итог');
+    expect(submitted.ok && submitted.value.input).toMatchObject({
+      title: 'Новое название',
+      accessCode: SECRET,
+    });
+  });
+
+  test('после круга: отправка отказывает «Введи заново: Код доступа», курсор — на поле секрета, вызова нет', () => {
+    const restored = viaJson(editedWithSecret());
+
+    const submitted = restored?.submit();
+
+    expect(submitted?.ok).toBe(false);
+    expect(!submitted?.ok && submitted?.error.reason).toBe(
+      FORM_TEXTS.reenter('Код доступа'),
+    );
+    expect(restored && at(restored)).toBe('accessCode');
+  });
+
+  test('после круга секрет введён заново: отправка проходит со значением, курсор — итог', () => {
+    const restored = viaJson(editedWithSecret());
+    restored?.submit();
+
+    const move = restored?.answer(SECRET);
+    const submitted = restored?.submit();
+
+    expect(move).toEqual(MOVED);
+    expect(restored && at(restored)).toBe('итог');
+    expect(submitted?.ok && submitted.value.input).toMatchObject({
+      title: 'Новое название',
+      accessCode: SECRET,
+    });
+    expect(JSON.stringify(restored?.toJSON())).not.toContain(SECRET);
+  });
+});

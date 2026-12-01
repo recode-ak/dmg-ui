@@ -181,10 +181,16 @@ export class Wizard {
   /**
    * Нажатый вариант поля: у набора — добавить или снять (значение приводит
    * ядро, набор не двигает курсор), у одиночного выбора — значение и вперёд.
-   * Невыбранный вариант при набранном пределе — отказ причиной ядра.
+   * Невыбранный вариант при набранном пределе — отказ причиной ядра; вариант
+   * вне нынешних вариантов поля (ссылка до перечитывания) — отказ, форма,
+   * курсор и замечания не меняются.
    */
   choose(field: string, value: string | number | boolean): WizardMove {
-    if (this.fieldOf(field).kind === 'choices') {
+    const formField = this.fieldOf(field);
+    if (!Wizard.knownChoice(formField, value)) {
+      return Wizard.refused(WIZARD_TEXTS.gone);
+    }
+    if (formField.kind === 'choices') {
       const blocked = new WizardGate(this.ownedForm).choose(field, value);
       if (blocked !== undefined) return Wizard.refused(blocked);
       this.ownedForm.toggle(field, value);
@@ -192,6 +198,12 @@ export class Wizard {
     }
     this.ownedForm.enter(field, value);
     return this.accepted(field);
+  }
+
+  /** Значение есть среди нынешних вариантов поля; у поля без вариантов — да. */
+  private static knownChoice(field: FormField, value: unknown): boolean {
+    if (field.choices === undefined) return true;
+    return field.choices.some((choice) => choice.value === value);
   }
 
   /** «След.»: ворота поля, затем следующее видимое, с последнего — итог. */

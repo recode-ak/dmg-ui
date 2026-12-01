@@ -6,6 +6,7 @@ import {
   AppCodeLoaders,
   CodeLoader,
   CodeLoaders,
+  type FieldChoices,
   ScreenCode,
   ScreenDef,
   UiAppDef,
@@ -140,10 +141,38 @@ const FillInput = v.object({
   tag: v.pipe(v.string(), v.maxLength(10), v.title('Метка')),
 });
 
+/** Два коротких варианта и три длинных: набор до двух — на пределе выбраны короткие, длинные невыбраны. */
+const MEMBER_CHOICES = [
+  { value: 'a', label: 'Аня' },
+  { value: 'b', label: 'Борис' },
+  {
+    value: 'c',
+    label: `Очень длинное имя участника номер три ${'в'.repeat(40)}`,
+  },
+  {
+    value: 'd',
+    label: `Очень длинное имя участника номер четыре ${'г'.repeat(40)}`,
+  },
+  {
+    value: 'e',
+    label: `Очень длинное имя участника номер пять ${'д'.repeat(40)}`,
+  },
+] as const;
+
+/** Форма из одного набора: не больше двух из пяти. */
+const PickInput = v.object({
+  members: v.pipe(
+    v.array(v.picklist(MEMBER_CHOICES.map((member) => member.value))),
+    v.minLength(1),
+    v.maxLength(2),
+    v.title('Состав'),
+  ),
+});
+
 const FormScreenDef = ScreenDef.define({
   name: 'form',
   label: 'Форма',
-  description: 'Форма из двух полей.',
+  description: 'Форма из двух полей и форма из набора.',
   reads: [],
   data: v.object({}),
   actions: {
@@ -151,6 +180,11 @@ const FormScreenDef = ScreenDef.define({
       label: 'Заполнить',
       description: 'Заметка и метка.',
       input: FillInput,
+    },
+    pick: {
+      label: 'Состав',
+      description: 'Набор участников: от 1 до 2.',
+      input: PickInput,
     },
   },
   examples: {
@@ -166,10 +200,15 @@ const FormScreenDef = ScreenDef.define({
 class FormScreenCode extends ScreenCode<typeof FormScreenDef> {
   override readonly actions: Partial<ActionSteps<typeof FormScreenDef>> = {
     fill: { done: () => FormScreenDef.at({}) },
+    pick: { done: () => FormScreenDef.at({}) },
   };
 
   override async load() {
     return ok({});
+  }
+
+  override choices(name: string): FieldChoices {
+    return name === 'pick' ? { members: MEMBER_CHOICES } : {};
   }
 }
 
@@ -250,5 +289,33 @@ describe('WizardLimits: форма из двух полей', () => {
       ),
     );
     expect(lines.some((line: string) => line.includes(', шаг '))).toBe(false);
+  });
+});
+
+describe('WizardLimits: набор на пределе с длинными невыбранными (D-UI-136)', () => {
+  /** Подпись кнопки в utf16: «🚫» — две единицы, «✅» — одна. */
+  const utf16 = (max: number): MessengerCapabilities =>
+    tight({
+      options: { max: 100, label: { max, unit: 'utf16' }, ref: 64 },
+    });
+
+  test('возможности формы канала (utf16, подпись до 64): «🚫 …» длинных невыбранных в пределе — нарушений нет', () => {
+    expect(formLines(utf16(64))).toEqual([]);
+  });
+
+  test('мера видит «🚫»: подпись, где «🚫 » и «…» не помещаются вовсе (utf16, до 3), — строка о невыбранном варианте набора; выбранные «✅ …» в пределе', () => {
+    const lines = formLines(utf16(3));
+
+    expect(lines).toContainEqual(
+      expect.stringMatching(
+        /^экран formUi\/desk\/form, пример plain: действие pick, шаг members: вариант [345]: подпись длиннее лимита \(\d+ из 3 utf16\)$/,
+      ),
+    );
+    const variants = lines.filter((line: string) =>
+      line.includes('действие pick, шаг members: вариант'),
+    );
+    expect(variants.some((line: string) => /вариант [12]:/.test(line))).toBe(
+      false,
+    );
   });
 });

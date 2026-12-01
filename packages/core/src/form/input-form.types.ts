@@ -34,6 +34,7 @@ export type FormField = Omit<ActionField, 'assigned'> & {
 /** Причина, по которой форма не готова к отправке. */
 export type FormBlock =
   | { readonly kind: 'required'; readonly field: string }
+  | { readonly kind: 'reenter'; readonly field: string }
   | { readonly kind: 'issue'; readonly field?: string; readonly text: string }
   | { readonly kind: 'unchanged' };
 
@@ -53,6 +54,8 @@ export type FormState = {
   readonly fields: readonly ActionField[];
   readonly values: Readonly<Record<string, FormValue>>;
   readonly entered: readonly string[];
+  /** Введённые секреты после перезапуска: имя без значения, ввод нужен заново. */
+  readonly reenter: readonly string[];
   /** Очищенные в правке поля: во вход уходят `null`. */
   readonly cleared: readonly string[];
   readonly issues: readonly FieldIssue[];
@@ -95,6 +98,8 @@ export type FormJson = {
   readonly fields: readonly ActionField[];
   readonly values: Readonly<Record<string, FormValue>>;
   readonly entered: readonly string[];
+  /** Имена введённых секретов без значений; у старого черновика ключа нет. */
+  readonly secrets?: readonly string[];
   /** Очищенные поля; у старого черновика ключа нет — читается как пусто. */
   readonly cleared?: readonly string[];
   readonly issues: readonly FieldIssue[];

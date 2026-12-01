@@ -17,7 +17,9 @@ import {
   type LegacySnapshotJson,
   legacyHeadSnapshot,
   legacyProdSnapshot,
+  legacyReadable,
 } from '../../testing/legacy-snapshot.fixture';
+import { EDIT_VERSION } from '../../testing/wizard-form.fixture';
 import {
   WizardAppDef,
   WizardSetDef,
@@ -323,9 +325,7 @@ describe('Снимок версии 1 из прода — читается, че
     expect(JSON.stringify(raw)).not.toContain('interrupted');
     expect(saved.version).toBe(2);
     expect(saved).not.toHaveProperty('draft');
-    expect<unknown>(saved.refs).toStrictEqual(
-      prod.refs.filter((entry) => entry.kind !== 'skip'),
-    );
+    expect<unknown>(saved.refs).toStrictEqual(legacyReadable(prod.refs));
     expect(saved.person).toBe(prod.person);
     expect(saved.seen).toEqual(expect.arrayContaining(['s-1', 's-2']));
     expect(saved.notified).toEqual(prod.notified);
@@ -349,6 +349,21 @@ describe('Снимок версии 1 из прода — читается, че
     expect(n.reactions(from)).toEqual([CONVERSATION_TEXTS.unknownRef]);
     expect(n.sent()).toHaveLength(sentBefore);
     expect(await w.saved()).not.toHaveProperty('draft');
+  });
+
+  test('нажатие отброшенной «Да» с входом: «Эта кнопка устарела.», действие не исполнено, в снимке такой ссылки нет', async () => {
+    const { w, n } = nodeOn(legacyProdSnapshot());
+    await consumeLegacy(n);
+    const from = n.mark();
+
+    await n.pressRef(LEGACY_REFS.confirm);
+
+    expect(n.reactions(from)).toEqual([CONVERSATION_TEXTS.unknownRef]);
+    expect(w.calls.sent).toEqual([]);
+    const saved = await w.saved();
+    expect(
+      saved.refs.some((entry) => entry.kind === 'confirm' && 'input' in entry),
+    ).toBe(false);
   });
 
   test.each([
@@ -585,5 +600,172 @@ describe('Секрет не покидает беседу (сценарий 35)'
     expect(await leaks(w, first)).not.toContain(SECRET);
     expect(await leaks(w, second)).not.toContain(SECRET);
     expect(w.calls.sent).toEqual([]);
+  });
+});
+
+describe('Секрет после перезапуска (D-UI-136)', () => {
+  /** Всё, что узел мог записать или показать: снимок, лог и журнал мессенджера. */
+  const leaks = async (w: ReturnType<typeof world>, n: Node) =>
+    JSON.stringify({
+      snapshot: await w.raw(),
+      log: n.logger.records,
+      journal: n.messenger.journal,
+    });
+
+  /** «Править» заявки req-1: название изменено, код доступа введён, мастер на итоге. */
+  const editWithSecret = async (n: Node) => {
+    await n.enter('start');
+    await n.press('Править');
+    await n.text('Новое название');
+    for (let step = 0; step < 4; step += 1) await n.press(next);
+    await n.text(SECRET);
+  };
+
+  test('необязательный секрет в правке: перезапуск между вводом и «✅ Отправить» — отказ «Введи заново: Код доступа», курсор на поле, вызова нет', async () => {
+    const w = world();
+    const first = w.node();
+    await editWithSecret(first);
+    expect(first.lines()).toContain('✏️ Код доступа: задано');
+    const sendRef = first.refOf(send);
+    await first.conversations.close();
+
+    const second = w.node();
+    const from = second.mark();
+    await second.pressRef(sendRef);
+
+    expect(second.reactions(from)).toEqual([FORM_TEXTS.reenter('Код доступа')]);
+    expect(w.calls.sent).toEqual([]);
+    expect((await w.saved()).draft?.cursor).toEqual({
+      kind: 'field',
+      name: 'accessCode',
+    });
+    expect(await leaks(w, first)).not.toContain(SECRET);
+    expect(await leaks(w, second)).not.toContain(SECRET);
+  });
+
+  test('после отказа секрет введён заново: «✅ Отправить» доступна, вызов — со значением секрета и прежним вводом', async () => {
+    const w = world();
+    const first = w.node();
+    await editWithSecret(first);
+    const sendRef = first.refOf(send);
+    await first.conversations.close();
+    const second = w.node();
+    await second.pressRef(sendRef);
+
+    await second.text(SECRET);
+
+    expect(second.labels()).toContain(send);
+    await second.press(send);
+    expect(w.calls.sent).toMatchObject([
+      {
+        action: 'edit',
+        id: 'req-1',
+        expectedVersion: EDIT_VERSION,
+        input: { title: 'Новое название', accessCode: SECRET },
+      },
+    ]);
+    expect(await leaks(w, second)).not.toContain(SECRET);
+  });
+
+  test('секрет введён и перезапуска не было: отправка идёт без отказа (характеризация)', async () => {
+    const w = world();
+    const n = w.node();
+    await editWithSecret(n);
+
+    await n.press(send);
+
+    expect(w.calls.sent).toMatchObject([
+      { action: 'edit', input: { accessCode: SECRET } },
+    ]);
+  });
+});
+
+describe('Признак секрета: Def сменился между записью снимка и восстановлением (D-UI-136)', () => {
+  const PLAIN = 'plain-text-mark-s6';
+
+  const FormShape = v.looseObject({
+    fields: v.array(v.looseObject({ name: v.string() })),
+    values: v.record(v.string(), v.unknown()),
+    entered: v.array(v.string()),
+  });
+
+  /** Снимок с мастером «Править» заявки req-1, на поле «Приоритет»; форму правит `tamper`. */
+  const withTamperedForm = async (
+    tamper: (form: v.InferOutput<typeof FormShape>) => unknown,
+  ) => {
+    const w = world();
+    const first = w.node();
+    await first.enter('start');
+    await first.press('Править');
+    await first.text('Новое название');
+    await first.conversations.close();
+    const saved = await w.saved();
+    const form = v.parse(FormShape, saved.draft?.form);
+    w.store.put(PEER, {
+      ...saved,
+      draft: { ...saved.draft, form: tamper(form) },
+    });
+    return { w, n: w.node() };
+  };
+
+  test.each([
+    [
+      'в снимке поле «Код доступа» не секрет (в Def — секрет): значение лежит открытым',
+      (form: v.InferOutput<typeof FormShape>) => ({
+        ...form,
+        fields: form.fields.map((field) => {
+          if (field.name !== 'accessCode') return field;
+          const { secret, ...open } = field;
+          return open;
+        }),
+        values: { ...form.values, accessCode: PLAIN },
+        entered: [...form.entered, 'accessCode'],
+      }),
+    ],
+    [
+      'в снимке поле «Комментарий» — секрет (в Def — обычное)',
+      (form: v.InferOutput<typeof FormShape>) => ({
+        ...form,
+        fields: form.fields.map((field) =>
+          field.name === 'comment' ? { ...field, secret: true } : field,
+        ),
+      }),
+    ],
+    [
+      'в снимке поле, которого нет в схеме входа',
+      (form: v.InferOutput<typeof FormShape>) => ({
+        ...form,
+        fields: [
+          ...form.fields,
+          { name: 'ghost', label: 'Призрак', kind: 'string', optional: true },
+        ],
+      }),
+    ],
+  ])(
+    '%s: черновик сброшен фразой о прерванном вводе один раз, секрета нет ни в снимке, ни в журнале, экран жив',
+    async (_, tamper) => {
+      const { w, n } = await withTamperedForm(tamper);
+
+      const first = await n.react(() => n.text(PLAIN));
+      const second = await n.react(() => n.text('у'));
+
+      expect(first).toEqual([WIZARD_TEXTS.legacy, CONVERSATION_TEXTS.choose]);
+      expect(second).toEqual([CONVERSATION_TEXTS.choose]);
+      expect(await w.saved()).not.toHaveProperty('draft');
+      expect(JSON.stringify(await w.raw())).not.toContain(PLAIN);
+      expect(JSON.stringify(n.messenger.journal)).not.toContain(
+        `Сейчас: ${PLAIN}`,
+      );
+      expect(n.logger.records).toEqual([]);
+    },
+  );
+
+  test('признаки в снимке и в Def совпадают: черновик восстановлен, ввод идёт дальше (характеризация)', async () => {
+    const { n } = await withTamperedForm((form) => form);
+
+    const reaction = await n.react(() => n.text('Срочный'));
+
+    expect(reaction).not.toContain(WIZARD_TEXTS.legacy);
+    expect(n.lines()[1]).toContain('Шаг 3/6 · Дни');
   });
 });

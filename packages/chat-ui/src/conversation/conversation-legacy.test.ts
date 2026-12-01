@@ -5,6 +5,7 @@ import {
   type LegacySnapshotJson,
   legacyHeadSnapshot,
   legacyProdSnapshot,
+  legacyReadable,
 } from '../../testing/legacy-snapshot.fixture';
 import { LegacySnapshot } from './conversation-legacy';
 import { ConversationSnapshotSchema } from './conversation-snapshot';
@@ -14,8 +15,15 @@ import { ConversationSnapshotSchema } from './conversation-snapshot';
 // версии не разбирается вовсе — любой вид, и формат прода, и черновик мастера
 // до версии 2, — отбрасывается, а признак `interrupted` ставится только тогда,
 // когда черновик был. Ссылки читаются поэлементно по схеме версии 2: не
-// прошедшие (`skip` и прочие) отбрасываются, остальное — как есть. Часть не по
+// прошедшие (`skip` и прочие) отбрасываются, как и `confirm` с ключом `input`
+// (в v0.11 там мог лежать открытый секрет), остальное — как есть. Часть не по
 // схеме — снимок не по схеме. Синтетические снимки — `testing/legacy-snapshot.fixture`.
+
+/** Снимок, каким его читает читатель: ссылки — по `legacyReadable`. */
+const readable = (json: LegacySnapshotJson): LegacySnapshotJson => ({
+  ...json,
+  refs: legacyReadable(json.refs),
+});
 
 /** Снимок без ключа `draft`. */
 const withoutDraft = (json: LegacySnapshotJson): LegacySnapshotJson => {
@@ -23,7 +31,7 @@ const withoutDraft = (json: LegacySnapshotJson): LegacySnapshotJson => {
   return rest;
 };
 
-/** Снимок без записи `skip`: у него остались только виды версии 2. */
+/** Снимок без записи `skip`: у него остались только виды версии 2 (`confirm` с `input` ещё на месте). */
 const withoutSkip = (json: LegacySnapshotJson): LegacySnapshotJson => ({
   ...json,
   refs: json.refs.filter((entry) => entry.kind !== 'skip'),
@@ -39,13 +47,13 @@ describe('LegacySnapshot — снимок прода с черновиком', (
     const read = new LegacySnapshot().read(raw);
 
     expect<unknown>(read).toStrictEqual({
-      ...withoutDraft(withoutSkip(raw)),
+      ...withoutDraft(readable(raw)),
       version: 2,
       interrupted: true,
     });
   });
 
-  test('записи `skip` в таблице нет, остальные одиннадцать видов — на месте и по порядку', () => {
+  test('записей `skip` и «Да» с входом в таблице нет, остальные десять видов — на месте и по порядку', () => {
     const raw = legacyProdSnapshot();
 
     const read = new LegacySnapshot().read(raw);
@@ -53,10 +61,11 @@ describe('LegacySnapshot — снимок прода с черновиком', (
     expect(read?.refs.some((entry) => entry.ref === LEGACY_REFS.skip)).toBe(
       false,
     );
-    expect<unknown>(read?.refs).toStrictEqual(
-      raw.refs.filter((entry) => entry.ref !== LEGACY_REFS.skip),
+    expect(read?.refs.some((entry) => entry.ref === LEGACY_REFS.confirm)).toBe(
+      false,
     );
-    expect(read?.refs).toHaveLength(raw.refs.length - 1);
+    expect<unknown>(read?.refs).toStrictEqual(legacyReadable(raw.refs));
+    expect(read?.refs).toHaveLength(raw.refs.length - 2);
   });
 
   test('результат проходит схему версии 2 (признак схема не пишет)', () => {
@@ -83,7 +92,7 @@ describe('LegacySnapshot — снимок прода с черновиком', (
     const read = new LegacySnapshot().read(raw);
 
     expect(read?.interrupted).toBe(true);
-    expect(read?.refs).toHaveLength(raw.refs.length);
+    expect(read?.refs).toHaveLength(legacyReadable(raw.refs).length);
     expect(read !== undefined && 'draft' in read).toBe(false);
   });
 });
@@ -128,8 +137,8 @@ describe('LegacySnapshot — признак прерывания только з
     expect(read !== undefined && 'interrupted' in read).toBe(false);
   });
 
-  test('ни черновика, ни `skip`: снимок версии 2 без признака, остальное то же', () => {
-    const raw = withoutSkip(withoutDraft(legacyProdSnapshot()));
+  test('ни черновика, ни `skip`, ни «Да» с входом: снимок версии 2 без признака, остальное то же', () => {
+    const raw = readable(withoutDraft(legacyProdSnapshot()));
 
     const read = new LegacySnapshot().read(raw);
 
@@ -149,7 +158,7 @@ describe('LegacySnapshot — признак прерывания только з
 describe('LegacySnapshot — ссылки поэлементно', () => {
   test('не прошедшие схему версии 2 отброшены, прошедшие остались', () => {
     const raw = withoutDraft(legacyProdSnapshot());
-    const good = raw.refs.filter((entry) => entry.kind !== 'skip');
+    const good = legacyReadable(raw.refs);
     const bad: unknown[] = [
       { ref: 'abcdf1', kind: 'jump', label: 'Прыжок' },
       { ref: 'R1', kind: 'home', label: 'Заглавная ссылка' },
@@ -166,6 +175,71 @@ describe('LegacySnapshot — ссылки поэлементно', () => {
     });
 
     expect<unknown>(read?.refs).toStrictEqual(good);
+  });
+
+  test.each([
+    ['объект', { id: 'req-1' }],
+    ['секрет строкой', 'pin-secret-77'],
+    ['null', null],
+    ['пустой объект', {}],
+  ])(
+    '«Да» с ключом `input` (%s) отброшена, соседние ссылки целы',
+    (_, input) => {
+      const raw = withoutDraft(legacyProdSnapshot());
+      const confirm = {
+        ref: 'abcdf9',
+        kind: 'confirm',
+        screen: 1,
+        revision: 3,
+        action: 'edit',
+        yes: true,
+        input,
+        label: 'Да',
+      };
+
+      const read = new LegacySnapshot().read({
+        ...raw,
+        refs: [...raw.refs, confirm],
+      });
+
+      expect(read?.refs.some((entry) => entry.ref === 'abcdf9')).toBe(false);
+      expect<unknown>(read?.refs).toStrictEqual(legacyReadable(raw.refs));
+      expect(JSON.stringify(read)).not.toContain('pin-secret-77');
+    },
+  );
+
+  test('«Да» и «Нет» без ключа `input` (в том числе мастера, с номером черновика) остаются записями (характеризация)', () => {
+    const raw = withoutDraft(legacyProdSnapshot());
+    const kept = [
+      {
+        ref: 'abcdf8',
+        kind: 'confirm',
+        screen: 1,
+        revision: 3,
+        action: 'remind',
+        yes: true,
+        draft: 2,
+        label: 'Да',
+      },
+      {
+        ref: 'abcdf9',
+        kind: 'confirm',
+        screen: 1,
+        revision: 3,
+        action: 'refresh',
+        yes: false,
+        label: 'Нет',
+      },
+    ];
+
+    const read = new LegacySnapshot().read({
+      ...raw,
+      refs: [...raw.refs, ...kept],
+    });
+
+    expect<unknown>(
+      read?.refs.filter((entry) => kept.some((item) => item.ref === entry.ref)),
+    ).toStrictEqual(kept);
   });
 
   test('все ссылки не прошли: таблица пуста, снимок читается', () => {

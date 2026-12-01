@@ -3,6 +3,7 @@ import {
   type ActionOutcome,
   type FieldIssue,
   FORM_TEXTS,
+  type InstanceView,
   type Refusal,
   type ScreenInstance,
   type UnavailableReason,
@@ -95,6 +96,10 @@ export class ConversationOutcomes {
       case 'local': {
         // Ревизию локального действия ядро не проверяет — проверяет беседа.
         if (target.revision !== on.instance.view().revision) {
+          if (wizard !== undefined) {
+            await this.conflict('local', target.local, trace, wizard);
+            return;
+          }
           this.drop(wizard);
           await screens.show(CONVERSATION_TEXTS.stale);
           return;
@@ -164,7 +169,9 @@ export class ConversationOutcomes {
         return;
       case 'refused':
         if (wizard !== undefined) {
-          await this.parts.input.rejected(wizard, { refusal: outcome.refusal });
+          await this.parts.input.rejected(wizard, {
+            issues: [this.issueOf(instance.view(), outcome.refusal)],
+          });
           return;
         }
         this.drop(wizard);
@@ -269,7 +276,13 @@ export class ConversationOutcomes {
         return;
       case 'refused':
         if (wizard !== undefined) {
-          await this.refused(target, outcome.refusal, trace, wizard);
+          await this.refused(
+            instance.view(),
+            target,
+            outcome.refusal,
+            trace,
+            wizard,
+          );
           return;
         }
         await screens.show(
@@ -277,6 +290,10 @@ export class ConversationOutcomes {
         );
         return;
       case 'stale':
+        if (wizard !== undefined) {
+          await this.conflict('action', target.action, trace, wizard);
+          return;
+        }
         this.drop(wizard);
         await screens.show(CONVERSATION_TEXTS.stale);
         return;
@@ -291,20 +308,33 @@ export class ConversationOutcomes {
 
   /**
    * Отказ сервера при живом мастере (А-5): конфликт версий — перечитать
-   * экран и нетронутые поля, затем шаг; иной отказ — на форму (поле из
-   * `catches` или итог), введённое цело. Вид экрана не показывается.
+   * экран и нетронутые поля, затем шаг; `REQUEST_CONFLICT` с другим входом —
+   * запрос уже исполнен, мастер отброшен, вид с текстом отказа; иной отказ —
+   * на форму (поле из `catches` или итог), введённое цело. Вид экрана не
+   * показывается.
    */
   private async refused(
+    view: InstanceView,
     target: ActTarget,
     refusal: Refusal,
     trace: Trace,
     wizard: Wizard,
   ): Promise<void> {
     if (refusal.code === CoreErrors.VERSION_CONFLICT.code) {
-      await this.conflict(target, trace, wizard);
+      await this.conflict('action', target.action, trace, wizard);
       return;
     }
-    await this.parts.input.rejected(wizard, { refusal });
+    if (
+      refusal.code === CoreErrors.REQUEST_CONFLICT.code &&
+      refusal.reason === 'input'
+    ) {
+      this.drop(wizard);
+      await this.parts.screens.show(this.parts.composer.refusal(view, refusal));
+      return;
+    }
+    await this.parts.input.rejected(wizard, {
+      issues: [this.issueOf(view, refusal)],
+    });
   }
 
   /**
@@ -313,7 +343,8 @@ export class ConversationOutcomes {
    * сервере изменилось, иначе прежний. Заметка о свежих данных, затем шаг.
    */
   private async conflict(
-    target: ActTarget,
+    kind: 'action' | 'local',
+    name: string,
     trace: Trace,
     wizard: Wizard,
   ): Promise<void> {
@@ -323,19 +354,36 @@ export class ConversationOutcomes {
     if (view === undefined) return;
     const live = input.active();
     if (live === undefined) return;
-    const action = view.actions.find((item) => item.name === target.action);
-    if (action === undefined) {
-      await input.reask(live);
-      return;
+    if (kind === 'action') {
+      const action = view.actions.find((item) => item.name === name);
+      if (action === undefined) {
+        await input.reask(live);
+        return;
+      }
+      live.form().rebase({
+        fields: action.fields,
+        ...(action.editing === undefined ? {} : { editing: action.editing }),
+      });
+    } else {
+      const local = view.locals.find((item) => item.name === name);
+      if (local === undefined) {
+        await input.reask(live);
+        return;
+      }
+      live.form().rebase({ fields: local.fields });
     }
-    live.form().rebase({
-      fields: action.fields,
-      ...(action.editing === undefined ? {} : { editing: action.editing }),
-    });
     const changed = ConversationOutcomes.firstChanged(before, live);
     if (changed !== undefined) live.at({ kind: 'field', name: changed });
     await output.note(FORM_TEXTS.conflict);
     await input.reask(live);
+  }
+
+  /** Замечание отказа с текстом представления экрана, если у кода свой ответ. */
+  private issueOf(view: InstanceView, refusal: Refusal): FieldIssue {
+    return {
+      ...(refusal.field === undefined ? {} : { field: refusal.field }),
+      text: this.parts.composer.refusal(view, refusal),
+    };
   }
 
   /** Значения полей мастера — для поиска изменившегося на сервере. */

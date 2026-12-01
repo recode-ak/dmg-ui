@@ -4,6 +4,7 @@ import {
   type DomainError,
   ErrorText,
 } from 'dmg-core';
+import * as v from 'valibot';
 import type { Refusal } from './outcome.types';
 
 /**
@@ -36,6 +37,7 @@ export class RefusalText {
    */
   of(error: DomainError, fieldsOfAction: readonly string[] = []): Refusal {
     const field = this.fields[error.code];
+    const reason = RefusalText.reasonOf(error);
     return {
       code: error.code,
       text: ErrorText.of(error).summary,
@@ -43,7 +45,18 @@ export class RefusalText {
       ...(field === undefined || !fieldsOfAction.includes(field)
         ? {}
         : { field }),
+      ...(reason === undefined ? {} : { reason }),
     };
+  }
+
+  /** Причина `REQUEST_CONFLICT`: каналу важно, исполнен ли уже запрос. */
+  private static reasonOf(error: DomainError): string | undefined {
+    if (error.code !== CoreErrors.REQUEST_CONFLICT.code) return undefined;
+    const parsed = v.safeParse(
+      CoreErrors.REQUEST_CONFLICT.payload,
+      error.payload,
+    );
+    return parsed.success ? parsed.output.reason : undefined;
   }
 
   /** Отказ на дефект кода экрана: `SERVER_INTERNAL`, своего ответа нет. */

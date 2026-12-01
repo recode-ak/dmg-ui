@@ -34,6 +34,7 @@ export class FormReadiness {
     issues: readonly FieldIssue[],
     editing: boolean,
     missing: ReadonlySet<string> = new Set<string>(),
+    reenter: ReadonlySet<string> = new Set<string>(),
   ): FormReadiness {
     const required: FormBlock[] = [];
     for (const field of fields) {
@@ -41,6 +42,18 @@ export class FormReadiness {
       if (!needed || !FormReadiness.empty(field)) continue;
       required.push({ kind: 'required', field: field.name });
     }
+    const again = fields.flatMap((field) => {
+      if (!reenter.has(field.name)) return [];
+      // Пустое обязательное поле уже названо причиной `required` — вторая
+      // причина того же поля человеку ничего не добавляет.
+      if (
+        required.some(
+          (reason) => reason.kind === 'required' && reason.field === field.name,
+        )
+      )
+        return [];
+      return [{ kind: 'reenter' as const, field: field.name }];
+    });
     const found: FormBlock[] = issues.flatMap((issue) =>
       issue.field === undefined
         ? []
@@ -50,7 +63,12 @@ export class FormReadiness {
       editing && !fields.some((field) => field.changed)
         ? [{ kind: 'unchanged' }]
         : [];
-    return new FormReadiness(fields, [...required, ...found, ...unchanged]);
+    return new FormReadiness(fields, [
+      ...required,
+      ...again,
+      ...found,
+      ...unchanged,
+    ]);
   }
 
   /** Текст первой причины: подписи полей через запятую, больше трёх — с «и ещё». */
@@ -60,6 +78,9 @@ export class FormReadiness {
     if (first.kind === 'unchanged') return FORM_TEXTS.unchanged;
     if (first.kind === 'required') {
       return `${FORM_TEXTS.required}: ${this.list(this.names('required'))}`;
+    }
+    if (first.kind === 'reenter') {
+      return FORM_TEXTS.reenter(this.labelOf(first.field));
     }
     return `${FORM_TEXTS.issue}: ${this.list(this.names('issue'))}`;
   }
@@ -87,9 +108,13 @@ export class FormReadiness {
 
   /** Подписи полей; больше трёх — первые три и «и ещё k». */
   private list(names: readonly string[]): string {
-    const labels = names.map((name) => this.labels.get(name) ?? name);
+    const labels = names.map((name) => this.labelOf(name));
     if (labels.length <= 3) return labels.join(', ');
     const rest = labels.length - 3;
     return `${labels.slice(0, 3).join(', ')} и ещё ${rest}`;
+  }
+
+  private labelOf(name: string): string {
+    return this.labels.get(name) ?? name;
   }
 }

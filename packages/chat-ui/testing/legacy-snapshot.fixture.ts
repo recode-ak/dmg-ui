@@ -35,6 +35,8 @@ export const LEGACY_REFS = {
   choice: 'abcde5',
   /** `skip` — вид, которого в версии 2 нет. */
   skip: 'abcde6',
+  /** `confirm` с ключом `input` — в v0.11 там мог лежать открытый секрет: читатель отбрасывает. */
+  confirm: 'abcde3',
   /** `page of field` — «Ещё» шага отброшенного черновика. */
   fieldPage: 'abcde7',
   /** `page of screen` — «Ещё» вида экрана. */
@@ -45,7 +47,7 @@ export const LEGACY_REFS = {
   headFieldPage: 'abcde8',
 } as const;
 
-/** Одиннадцать видов ссылок версии 2 и `skip` — как писал прод `dmg-ui v0.11.0`. */
+/** Одиннадцать видов ссылок версии 2 (`confirm` — с `input`) и `skip` — как писал прод `dmg-ui v0.11.0`. */
 const PROD_REFS: LegacyRef[] = [
   {
     ref: 'abcde1',
@@ -278,3 +280,13 @@ export const legacyHeadSnapshot = (): LegacySnapshotJson => ({
     page: 0,
   },
 });
+
+/**
+ * Что читатель оставляет от ссылок снимка прода: без `skip` и без `confirm`
+ * с ключом `input` (D-UI-136); остальное — как есть и по порядку.
+ */
+export const legacyReadable = (refs: readonly LegacyRef[]): LegacyRef[] =>
+  refs.filter(
+    (entry) =>
+      entry.kind !== 'skip' && !(entry.kind === 'confirm' && 'input' in entry),
+  );
