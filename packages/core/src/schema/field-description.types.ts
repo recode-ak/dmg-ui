@@ -37,8 +37,8 @@ export type FieldShape = {
   readonly example?: FieldExample;
   readonly limits?: FieldLimits;
   readonly options?: readonly string[];
-  /** Поле `F.sensitive`: значение не покидает сервер и в пример не идёт. */
-  readonly sensitive?: true;
+  /** Поле `F.secret`: значение не покидает сервер, в пример не идёт. */
+  readonly secret?: true;
   /** Формат даты из pipe поля; у не-даты ключа нет. */
   readonly format?: FieldFormat;
 };

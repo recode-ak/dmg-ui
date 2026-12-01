@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { F } from 'dmg-core';
 import * as v from 'valibot';
+import { SECRET_ISSUE_TEXT } from '../schema/schema-check';
 import { ActionInput } from '../screen/action-input';
 import type { ActionField } from '../screen/action-input.types';
 import type { Choice } from '../screen/screen-code.types';
@@ -734,7 +735,7 @@ describe('InputForm — секрет', () => {
     v.object({
       login,
       password: v.pipe(
-        F.sensitive(v.string()),
+        F.secret(v.string()),
         v.nonEmpty('Нужен пароль'),
         v.title('Пароль'),
       ),
@@ -743,7 +744,7 @@ describe('InputForm — секрет', () => {
   const optional = new ActionInput(
     v.object({
       login,
-      password: v.optional(v.pipe(F.sensitive(v.string()), v.title('Пароль'))),
+      password: v.optional(v.pipe(F.secret(v.string()), v.title('Пароль'))),
     }),
   );
   const created = (input: ActionInput = required) => {
@@ -885,9 +886,7 @@ describe('InputForm — круг через JSON', () => {
     const input = new ActionInput(
       v.object({
         login: v.pipe(v.string(), v.title('Логин')),
-        password: v.optional(
-          v.pipe(F.sensitive(v.string()), v.title('Пароль')),
-        ),
+        password: v.optional(v.pipe(F.secret(v.string()), v.title('Пароль'))),
       }),
     );
     const json = {
@@ -909,7 +908,7 @@ describe('InputForm — круг через JSON', () => {
     const SECRET = 'S3cr3t-Pass-9Q';
     const input = new ActionInput(
       v.object({
-        password: v.pipe(F.sensitive(v.string()), v.title('Пароль')),
+        password: v.pipe(F.secret(v.string()), v.title('Пароль')),
       }),
     );
     const form = formOf(input);
@@ -932,7 +931,7 @@ describe('InputForm — секрет: замечание без значения
     v.object({
       login: v.pipe(v.string(), v.title('Логин')),
       token: v.pipe(
-        F.sensitive(v.string()),
+        F.secret(v.string()),
         v.regex(/^[A-Z0-9]{8}$/),
         v.title('Ключ'),
       ),
@@ -982,7 +981,7 @@ describe('InputForm — секрет: пустой ввод и начально�
   const input = new ActionInput(
     v.object({
       login: v.pipe(v.string(), v.title('Логин')),
-      password: v.optional(v.pipe(F.sensitive(v.string()), v.title('Пароль'))),
+      password: v.optional(v.pipe(F.secret(v.string()), v.title('Пароль'))),
     }),
   );
   const edited = () =>
@@ -1153,5 +1152,180 @@ describe('InputForm — зона даты', () => {
     expect(res.value.toJSON().requestId).toBe('r-1');
     res.value.reset();
     expect(res.value.toJSON().requestId).toBe('r-9');
+  });
+});
+
+describe('InputForm — F.sensitive в форме: обычное поле', () => {
+  const CONTACT = 'ivan@example.org';
+  const input = new ActionInput(
+    v.object({
+      login: v.pipe(v.string(), v.title('Логин')),
+      contact: v.optional(v.pipe(F.sensitive(v.string()), v.title('Контакт'))),
+    }),
+  );
+  const edited = () =>
+    formOf(input, {
+      initial: { login: 'ivan', contact: CONTACT },
+      editing: { version: 2 },
+    });
+
+  test('правка: начальное значение подставлено в поле, toJSON и итог', () => {
+    const form = edited();
+
+    expect(fieldOf(form, 'contact')).toMatchObject({
+      value: CONTACT,
+      source: 'initial',
+    });
+    expect(form.toJSON().values).toMatchObject({ contact: CONTACT });
+    expect(fieldOf(form, 'contact').value).toBe(CONTACT);
+    expect(JSON.stringify(form.summary(PLACE))).toContain(CONTACT);
+  });
+
+  test('ввод нового значения: оно в input и в итоге', () => {
+    const form = edited();
+    form.enter('contact', 'petr@example.org');
+
+    const res = form.submit();
+
+    expect(res.ok && res.value.input).toStrictEqual({
+      login: 'ivan',
+      contact: 'petr@example.org',
+    });
+    expect(rowOf(form, 'contact').changed).toBe(true);
+    expect(JSON.stringify(form.summary(PLACE))).toContain('petr@example.org');
+  });
+});
+
+describe('InputForm — межполевая проверка схемы входа', () => {
+  const TEXT = 'Нужно заполнить хотя бы одно';
+  const input = new ActionInput(
+    v.pipe(
+      v.object({ a: v.optional(v.string()), b: v.optional(v.string()) }),
+      v.forward(
+        v.partialCheck(
+          [['a'], ['b']],
+          ({ a, b }) => !(a !== undefined && b !== undefined),
+          TEXT,
+        ),
+        ['b'],
+      ),
+    ),
+  );
+
+  test('заполнено одно поле — замечания нет', () => {
+    const form = formOf(input);
+    form.enter('a', 'x');
+
+    expect(fieldOf(form, 'a').issues).toEqual([]);
+    expect(fieldOf(form, 'b').issues).toEqual([]);
+    expect(form.readiness().ready).toBe(true);
+  });
+
+  const both = () => {
+    const form = formOf(input);
+    form.enter('a', 'x');
+    form.enter('b', 'y');
+    return form;
+  };
+
+  test('заполнены оба и нарушают — замечание у b сразу после ввода, текст схемы', () => {
+    const form = both();
+
+    expect(fieldOf(form, 'b').issues).toEqual([TEXT]);
+    expect(fieldOf(form, 'a').issues).toEqual([]);
+  });
+
+  const secretInput = new ActionInput(
+    v.pipe(
+      v.object({
+        a: v.optional(F.secret(v.string())),
+        b: v.optional(F.secret(v.string())),
+      }),
+      v.forward(
+        v.partialCheck(
+          [['a'], ['b']],
+          ({ a, b }) => !(a !== undefined && b !== undefined),
+          TEXT,
+        ),
+        ['b'],
+      ),
+    ),
+  );
+
+  test('участники — секреты: текст замечания скрыт, значений нет в полях и в toJSON', () => {
+    const form = formOf(secretInput);
+    form.enter('a', 'секрет-а');
+    form.enter('b', 'секрет-б');
+
+    expect(fieldOf(form, 'b').issues).toEqual([SECRET_ISSUE_TEXT]);
+    expect(form.readiness().reasons).toEqual([
+      { kind: 'issue', field: 'b', text: SECRET_ISSUE_TEXT },
+    ]);
+    const fields = JSON.stringify(form.fields());
+    expect(fields).not.toContain('секрет-а');
+    expect(fields).not.toContain('секрет-б');
+    const json = JSON.stringify(form.toJSON());
+    expect(json).not.toContain('секрет-а');
+    expect(json).not.toContain('секрет-б');
+  });
+
+  test('замечание блокирует готовность причиной issue у b', () => {
+    const readiness = both().readiness();
+
+    expect(readiness.ready).toBe(false);
+    expect(readiness.reasons).toEqual([
+      { kind: 'issue', field: 'b', text: TEXT },
+    ]);
+  });
+
+  test('submit при нарушении — err с замечанием b', () => {
+    const res = both().submit();
+
+    expect(res.ok).toBe(false);
+    expect(res.ok ? undefined : res.error.reasons).toEqual([
+      { kind: 'issue', field: 'b', text: TEXT },
+    ]);
+  });
+
+  test('правка a (не b) исправляет нарушение: замечание исчезло, форма готова', () => {
+    const form = both();
+
+    form.clear('a');
+
+    expect(fieldOf(form, 'b').issues).toEqual([]);
+    expect(form.readiness().ready).toBe(true);
+    expect(form.submit().ok).toBe(true);
+  });
+
+  test('правка b тоже снимает замечание', () => {
+    const form = both();
+
+    form.clear('b');
+
+    expect(fieldOf(form, 'b').issues).toEqual([]);
+    expect(form.readiness().ready).toBe(true);
+  });
+
+  test('отказ сервера тем же замечанием, что живое межполевое, не дублирует и не залипает', () => {
+    const form = both();
+
+    form.reject({ issues: [{ field: 'b', text: TEXT }] });
+
+    expect(fieldOf(form, 'b').issues).toEqual([TEXT]);
+    form.clear('a');
+    expect(fieldOf(form, 'b').issues).toEqual([]);
+    expect(form.readiness().ready).toBe(true);
+  });
+
+  test('toJSON замечания не несёт, после fromJson оно вычислено снова', () => {
+    const form = both();
+    const json = JSON.parse(JSON.stringify(form.toJSON()));
+
+    expect(json.issues).toEqual([]);
+    const res = InputForm.fromJson(json, input);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(fieldOf(res.value, 'b').issues).toEqual([TEXT]);
+    expect(res.value.readiness().ready).toBe(false);
   });
 });

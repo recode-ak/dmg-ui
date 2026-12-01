@@ -29,6 +29,9 @@ import { RuntimeKit, StubRefreshPort, StubUcPort } from './ui-runtime.fixture';
 /** Секрет правки: значение, которое код отдаёт в `defaults`; в виде его быть не должно. */
 export const OLD_SECRET = 'старый-секрет-0451';
 
+/** Персональные данные правки (`F.sensitive`): в поле подставляются как обычное значение. */
+export const OLD_CONTACT = 'ivan@example.org';
+
 /** Версия записи, которую код экрана называет началом правки. */
 export const FORM_VERSION = 7;
 
@@ -59,7 +62,15 @@ export const FormScreenDef = ScreenDef.define({
       description: 'Правка задачи.',
       input: v.object({
         title: F.string('Название'),
-        token: v.optional(F.sensitive(v.string())),
+        token: v.optional(F.secret(v.string())),
+      }),
+    },
+    // Персональные данные: обычное поле формы, в лог не идут (F.sensitive).
+    contact: {
+      label: 'Сохранить контакт',
+      description: 'Правка контакта.',
+      input: v.object({
+        contact: v.optional(F.sensitive(v.string())),
       }),
     },
     // Ошибка `TASK_ALREADY_DONE` перехвачена без поля.
@@ -73,7 +84,7 @@ export const FormScreenDef = ScreenDef.define({
       label: 'Сохранить по ключу',
       description: 'Сохранение по ключу доступа.',
       input: v.object({
-        key: v.pipe(F.sensitive(v.string()), v.regex(/^[A-Z0-9]{8}$/)),
+        key: v.pipe(F.secret(v.string()), v.regex(/^[A-Z0-9]{8}$/)),
       }),
     },
   },
@@ -111,6 +122,7 @@ export class FormScreenCode extends ScreenCode<Screen, ExampleUser> {
     },
     save: { done: () => FormScreenDef.exits.closed.with() },
     key: { done: () => FormScreenDef.exits.closed.with() },
+    contact: { done: () => FormScreenDef.exits.closed.with() },
     complete: {
       command: () => ({ taskId: TASK_A }),
       done: () => FormScreenDef.exits.closed.with(),
@@ -124,6 +136,7 @@ export class FormScreenCode extends ScreenCode<Screen, ExampleUser> {
   override defaults(name: string, data: DataOf<Screen>): FieldValues {
     if (name === 'create') return { title: 'Новая' };
     if (name === 'save') return { title: data.title, token: OLD_SECRET };
+    if (name === 'contact') return { contact: OLD_CONTACT };
     return {};
   }
 

@@ -15,6 +15,7 @@ import * as v from 'valibot';
 import {
   FormScreenCode,
   FormScreenDef,
+  OLD_CONTACT,
   OLD_SECRET,
 } from '../../testing/ui-form.fixture';
 import type { DataOf } from '../manifest/screen-def';
@@ -323,7 +324,7 @@ describe('ScreenLogic.fields и checkInput', () => {
     ).toThrow('create');
   });
 
-  test('секрет в defaults: assigned вместо initial, значения в поле нет', () => {
+  test('F.secret в defaults: assigned вместо initial, значения в поле нет', () => {
     const logic = new ScreenLogic(FormScreenDef, new FormScreenCode());
     const data = { title: 'Хлеб', version: 7 };
 
@@ -334,10 +335,27 @@ describe('ScreenLogic.fields и checkInput', () => {
       label: 'token',
       kind: 'string',
       optional: true,
-      sensitive: true,
+      secret: true,
       assigned: true,
     });
     expect(JSON.stringify(fields)).not.toContain(OLD_SECRET);
+  });
+
+  test('F.sensitive в defaults: initial как у обычного поля, без assigned', () => {
+    const logic = new ScreenLogic(FormScreenDef, new FormScreenCode());
+    const data = { title: 'Хлеб', version: 7 };
+
+    const contact = logic
+      .fields('contact', data, undefined)
+      .find((field) => field.name === 'contact');
+
+    expect(contact).toStrictEqual({
+      name: 'contact',
+      label: 'contact',
+      kind: 'string',
+      optional: true,
+      initial: OLD_CONTACT,
+    });
   });
 
   test('defaults вернул undefined — значения нет: ни initial, ни assigned', () => {
@@ -358,7 +376,7 @@ describe('ScreenLogic.fields и checkInput', () => {
       label: 'token',
       kind: 'string',
       optional: true,
-      sensitive: true,
+      secret: true,
     });
   });
 

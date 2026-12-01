@@ -1,4 +1,4 @@
-import { SensitiveMask } from 'dmg-core';
+import { SchemaMark, SensitiveMask } from 'dmg-core';
 import * as v from 'valibot';
 import type {
   FieldCore,
@@ -16,6 +16,9 @@ const DATE_FORMATS: Readonly<Record<string, FieldFormat>> = {
   iso_date_time: 'datetime',
   iso_timestamp: 'timestamp',
 };
+
+/** Обход схемы в поисках метки `F.secret`; кэш — на схеме. */
+const SECRET = new SchemaMark('secret');
 
 /** Обход схемы в поисках метки `F.sensitive`; кэш — на схеме. */
 const SENSITIVE = new SensitiveMask();
@@ -57,26 +60,23 @@ export class FieldDescription {
       ...(example === undefined ? {} : { example }),
       ...(limits === undefined ? {} : { limits }),
       ...(options === undefined ? {} : { options }),
-      ...(FieldDescription.secret(this.entry)
-        ? { sensitive: true as const }
-        : {}),
+      ...(FieldDescription.secret(this.entry) ? { secret: true as const } : {}),
       ...(format === undefined ? {} : { format }),
     };
   }
 
   /**
-   * Поле — секрет: схема помечена `F.sensitive` под любой обёрткой, а уже
-   * описанное поле читается по своему `sensitive`. Обход — `SensitiveMask`:
+   * Поле — секрет формы: схема помечена `F.secret` под любой обёрткой, а уже
+   * описанное поле читается по своему `secret`. Обход — `SchemaMark('secret')`:
    * метка во вложенной схеме и неразбираемый вид — тоже секрет (при сомнении
-   * скрыть). Одна метка на описание, проверку схемы, поля экрана и форму:
-   * смена метки — правка здесь.
+   * скрыть). Секрет формы — только `F.secret`; `F.sensitive` — обычное поле
+   * формы, значение которого лишь не идёт в лог (`dmg-core` D-86). Одна метка
+   * на описание, проверку схемы, поля экрана и форму: смена метки — здесь.
    */
-  static secret(
-    source: v.GenericSchema | Pick<FieldShape, 'sensitive'>,
-  ): boolean {
+  static secret(source: v.GenericSchema | Pick<FieldShape, 'secret'>): boolean {
     return FieldDescription.isSchema(source)
-      ? SENSITIVE.containsSensitive(source)
-      : source.sensitive === true;
+      ? SECRET.contains(source)
+      : source.secret === true;
   }
 
   /**
@@ -101,11 +101,11 @@ export class FieldDescription {
   }
 
   /**
-   * Первый скаляр `v.examples`. У секрета примера нет: пример персональных
-   * данных видят все каналы.
+   * Первый скаляр `v.examples`. У персональных данных примера нет (и значит
+   * у секрета): пример таких данных видят все каналы.
    */
   private example(): FieldExample | undefined {
-    if (FieldDescription.secret(this.entry)) return undefined;
+    if (SENSITIVE.containsSensitive(this.entry)) return undefined;
     const layers = this.layers();
     for (const layer of layers) {
       for (const example of v.getExamples(layer)) {

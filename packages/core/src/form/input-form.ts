@@ -63,7 +63,7 @@ const FORM_FIELD = v.object({
     ),
   ),
   initial: v.optional(v.union([v.string(), v.number(), v.boolean()])),
-  sensitive: v.optional(v.literal(true)),
+  secret: v.optional(v.literal(true)),
   format: v.optional(v.picklist(FIELD_FORMATS)),
   assigned: v.optional(v.literal(true)),
 });
@@ -102,6 +102,10 @@ export class InputForm {
   private state: FormState;
   /** Введённые секреты: в `FormState` их нет. */
   private readonly secrets = new Map<string, FormValue>();
+  /** Замечания межполевой проверки последнего состояния: кэш на пару. */
+  private cross:
+    | { readonly state: FormState; readonly issues: readonly FieldIssue[] }
+    | undefined;
 
   private constructor(
     input: ActionInput,
@@ -152,7 +156,8 @@ export class InputForm {
 
   /** Поля формы: описание, значение, источник, изменение и замечания. */
   fields(): readonly FormField[] {
-    return this.state.fields.map((field) => this.field(field));
+    const cross = this.crossIssues();
+    return this.state.fields.map((field) => this.field(field, cross));
   }
 
   /**
@@ -235,7 +240,7 @@ export class InputForm {
   readiness(): FormReadiness {
     return FormReadiness.of(
       this.fields(),
-      this.state.issues,
+      [...this.state.issues, ...this.crossIssues()],
       this.state.editing !== undefined,
     );
   }
@@ -277,6 +282,7 @@ export class InputForm {
   /**
    * Отказ сервера: замечание ложится на поле, если поле есть у формы; иначе —
    * на форму. Отказ действия с полем приходит из `Refusal.field`.
+   * Замечание, совпадающее с живым межполевым, не хранится: его держит пересчёт.
    */
   reject(rejection: FormRejection): void {
     const issues: readonly FieldIssue[] =
@@ -294,11 +300,11 @@ export class InputForm {
     const laid = issues.map(({ field, text }) =>
       field !== undefined && names.has(field) ? { field, text } : { text },
     );
+    const cross = this.crossIssues();
     const added = laid.filter(
       (issue) =>
-        !this.state.issues.some(
-          (known) => known.field === issue.field && known.text === issue.text,
-        ),
+        !this.state.issues.some((known) => InputForm.sameIssue(known, issue)) &&
+        !cross.some((known) => InputForm.sameIssue(known, issue)),
     );
     this.state = {
       ...this.state,
@@ -346,7 +352,7 @@ export class InputForm {
   }
 
   /** Поле с выведенными из состояния значениями; `initial` секрета нет. */
-  private field(field: ActionField): FormField {
+  private field(field: ActionField, cross: readonly FieldIssue[]): FormField {
     const shown = InputForm.withoutSecret(field);
     return {
       ...shown,
@@ -356,7 +362,7 @@ export class InputForm {
       source: this.source(shown),
       changed: this.changed(shown),
       assigned: this.assigned(shown),
-      issues: this.state.issues
+      issues: [...this.state.issues, ...cross]
         .filter((issue) => issue.field === shown.name)
         .map((issue) => issue.text),
     };
@@ -391,6 +397,62 @@ export class InputForm {
   ): FieldIssue | undefined {
     const checked = this.input.checkFields({ [field.name]: value });
     return checked.ok ? undefined : checked.error.issues[0];
+  }
+
+  /**
+   * Замечания межполевой проверки входа (Р-8): считаются из текущих значений,
+   * а не хранятся в состоянии, и в `toJSON()` не идут. Межполевое замечание —
+   * то, что досталось полю формы, которое заполнено, само по себе схеме
+   * подходит и которого ещё нет в состоянии (его записало поле или отказ
+   * сервера). Хранить его нельзя: valibot называет поле-адресата проверки, но
+   * не её участников — снять замечание правкой любого из них можно только
+   * пересчётом. Состояние неизменяемо, поэтому кэш — одна пара «состояние →
+   * замечания»: правка даёт новую ссылку и новый расчёт.
+   */
+  private crossIssues(): readonly FieldIssue[] {
+    if (this.cross?.state === this.state) return this.cross.issues;
+    const issues = this.crossFound();
+    this.cross = { state: this.state, issues };
+    return issues;
+  }
+
+  /** Замечания полной проверки входа, которые форма относит к межполевым. */
+  private crossFound(): readonly FieldIssue[] {
+    const checked = this.input.check(
+      InputForm.rawInput(this.state, this.secrets),
+    );
+    if (checked.ok) return [];
+    const found: FieldIssue[] = [];
+    for (const issue of checked.error.issues) {
+      if (!this.isCross(issue)) continue;
+      if (found.some((known) => InputForm.sameIssue(known, issue))) continue;
+      found.push(issue);
+    }
+    return found;
+  }
+
+  /**
+   * Замечание межполевое: поле есть у формы, заполнено (значение или введённый
+   * секрет), своей проверкой чисто, и такого же замечания нет в состоянии.
+   */
+  private isCross(issue: FieldIssue): boolean {
+    const name = issue.field;
+    if (name === undefined) return false;
+    const field = this.state.fields.find((item) => item.name === name);
+    if (field === undefined) return false;
+    const value = FieldDescription.secret(field)
+      ? this.secrets.get(name)
+      : this.state.values[name];
+    if (value === undefined || value === '') return false;
+    if (this.issueOf(field, value) !== undefined) return false;
+    return !this.state.issues.some((known) =>
+      InputForm.sameIssue(known, issue),
+    );
+  }
+
+  /** То же замечание: то же поле и тот же текст. */
+  private static sameIssue(left: FieldIssue, right: FieldIssue): boolean {
+    return left.field === right.field && left.text === right.text;
   }
 
   /** Поле манифеста по имени; нет поля — ошибка кода канала. */

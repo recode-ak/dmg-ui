@@ -291,9 +291,9 @@ describe('FieldDescription — подсказка и пример', () => {
 });
 
 describe('FieldDescription — базовые поля dmg-core', () => {
-  test('F.sensitive: вид строки, пример не отдаётся, подсказка остаётся', () => {
+  test('F.secret: вид строки, пример не отдаётся, подсказка остаётся', () => {
     const entry = v.pipe(
-      F.sensitive(v.string()),
+      F.secret(v.string()),
       v.examples(['secret@example.org']),
       fieldHint('Только для связи'),
     );
@@ -301,32 +301,50 @@ describe('FieldDescription — базовые поля dmg-core', () => {
     const described = shape(entry);
 
     expect(described.kind).toBe('string');
-    expect(described.sensitive).toBe(true);
+    expect(described.secret).toBe(true);
     expect(described.hint).toBe('Только для связи');
     expect(described).not.toHaveProperty('example');
   });
 
-  test('F.sensitive на обёрнутой схеме необязательного поля — sensitive: true', () => {
-    const entry = v.optional(F.sensitive(v.string()));
+  test('F.secret на обёрнутой схеме необязательного поля — secret: true', () => {
+    const entry = v.optional(F.secret(v.string()));
 
-    expect(shape(entry)).toMatchObject({ optional: true, sensitive: true });
+    expect(shape(entry)).toMatchObject({ optional: true, secret: true });
   });
 
   test.each([
-    ['nullable', v.nullable(F.sensitive(v.string()))],
-    ['exact_optional', v.exactOptional(F.sensitive(v.string()))],
-    ['undefinedable', v.undefinedable(F.sensitive(v.string()))],
-    ['optional над nullable', v.optional(v.nullable(F.sensitive(v.string())))],
+    ['nullable', v.nullable(F.secret(v.string()))],
+    ['exact_optional', v.exactOptional(F.secret(v.string()))],
+    ['undefinedable', v.undefinedable(F.secret(v.string()))],
+    ['optional над nullable', v.optional(v.nullable(F.secret(v.string())))],
     [
       'optional над nullable над pipe с меткой',
-      v.optional(v.nullable(v.pipe(F.sensitive(v.string()), v.nonEmpty()))),
+      v.optional(v.nullable(v.pipe(F.secret(v.string()), v.nonEmpty()))),
     ],
-  ])('метка под обёртками: %s — sensitive: true', (_, entry) => {
-    expect(shape(entry).sensitive).toBe(true);
+  ])('метка под обёртками: %s — secret: true', (_, entry) => {
+    expect(shape(entry).secret).toBe(true);
   });
 
-  test('без F.sensitive ключа sensitive нет', () => {
-    expect(shape(v.picklist(['a']))).not.toHaveProperty('sensitive');
+  test.each([
+    ['обычное поле', v.picklist(['a'])],
+    ['F.sensitive', F.sensitive(v.string())],
+    ['F.sensitive под optional', v.optional(F.sensitive(v.string()))],
+  ])('%s — ключа secret нет', (_, entry) => {
+    expect(shape(entry)).not.toHaveProperty('secret');
+  });
+
+  test('F.sensitive: примера нет, подсказка остаётся', () => {
+    const entry = v.pipe(
+      F.sensitive(v.string()),
+      v.examples(['ivan@example.org']),
+      fieldHint('Только для связи'),
+    );
+
+    const described = shape(entry);
+
+    expect(described.kind).toBe('string');
+    expect(described.hint).toBe('Только для связи');
+    expect(described).not.toHaveProperty('example');
   });
 
   test('F.uuid: строка с подписью «Идентификатор …», пределов нет', () => {

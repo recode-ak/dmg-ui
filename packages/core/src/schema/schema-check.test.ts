@@ -16,9 +16,9 @@ describe('SchemaCheck', () => {
   });
 });
 
-describe('SchemaCheck — поле-секрет', () => {
+describe('SchemaCheck — поле-секрет (F.secret)', () => {
   const secretText = () =>
-    v.pipe(F.sensitive(v.string()), v.regex(/^[A-Z0-9]{8}$/));
+    v.pipe(F.secret(v.string()), v.regex(/^[A-Z0-9]{8}$/));
   const secret = () => v.object({ token: secretText(), login: v.string() });
 
   test('текст замечания секрета — без значения', () => {
@@ -32,7 +32,7 @@ describe('SchemaCheck — поле-секрет', () => {
 
   test('схема секретного поля целиком — тот же текст, ключа поля нет', () => {
     const check = new SchemaCheck(
-      v.pipe(F.sensitive(v.string()), v.regex(/^[A-Z0-9]{8}$/)),
+      v.pipe(F.secret(v.string()), v.regex(/^[A-Z0-9]{8}$/)),
     );
 
     expect(check.run('not-a-secret')).toEqual({
@@ -85,6 +85,21 @@ describe('SchemaCheck — поле-секрет', () => {
           text: 'Invalid type: Expected string but received 1',
         },
       ],
+    });
+  });
+});
+
+describe('SchemaCheck — персональные данные (F.sensitive)', () => {
+  test('текст замечания поля F.sensitive скрыт, как у F.secret', () => {
+    const check = new SchemaCheck(
+      v.object({
+        contact: v.pipe(F.sensitive(v.string()), v.regex(/^[A-Z0-9]{8}$/)),
+      }),
+    );
+
+    expect(check.run({ contact: 'not-a-contact' })).toEqual({
+      ok: false,
+      error: [{ field: 'contact', text: 'Значение не подходит' }],
     });
   });
 });

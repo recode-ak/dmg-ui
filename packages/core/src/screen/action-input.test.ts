@@ -93,3 +93,27 @@ describe('ActionInput.fields — неявные варианты', () => {
     });
   });
 });
+
+describe('ActionInput.check — межполевая проверка схемы', () => {
+  const TEXT = 'Нужно заполнить хотя бы одно';
+  const cross = new ActionInput(
+    v.pipe(
+      v.object({ a: v.optional(v.string()), b: v.optional(v.string()) }),
+      v.forward(
+        v.partialCheck(
+          [['a'], ['b']],
+          ({ a, b }) => !(a !== undefined && b !== undefined),
+          TEXT,
+        ),
+        ['b'],
+      ),
+    ),
+  );
+
+  test('нарушение — замечание у поля-адресата с текстом схемы', () => {
+    expect(cross.check({ a: 'x', b: 'y' })).toEqual({
+      ok: false,
+      error: { issues: [{ field: 'b', text: TEXT }] },
+    });
+  });
+});
