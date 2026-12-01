@@ -21,6 +21,7 @@ import { CONVERSATION_TEXTS } from './conversation.const';
 import type {
   ChoiceValue,
   Layout,
+  RefIssuer,
   RefTarget,
   Serial,
 } from './conversation.types';
@@ -54,7 +55,7 @@ type ConfirmTarget = {
  * Ссылки на записи таблицы выдаёт только `option` — единственное место
  * `RefTable.add` у беседы.
  */
-export class ConversationReplies {
+export class ConversationReplies implements RefIssuer {
   private readonly ids: UiIds;
 
   constructor(
@@ -178,7 +179,7 @@ export class ConversationReplies {
             ScreenComposer.accent(option),
           ),
         ),
-      ...this.more(slice, 'screen', serial),
+      ...this.more(slice, serial),
     ];
   }
 
@@ -251,16 +252,18 @@ export class ConversationReplies {
     return { [field.name]: value };
   }
 
-  /** «Ещё» — следующая страница по кругу; страница одна — кнопки нет. */
-  private more(
-    slice: PageSlice,
-    of: 'screen' | 'field',
-    owner: Serial,
-  ): MessageOption[] {
+  /** «Ещё» — следующая страница вариантов экрана по кругу; страница одна — кнопки нет. */
+  private more(slice: PageSlice, owner: Serial): MessageOption[] {
     if (slice.next === undefined) return [];
     const label = VIEW_TEXTS.more;
     return [
-      this.option(label, { kind: 'page', of, owner, page: slice.next, label }),
+      this.option(label, {
+        kind: 'page',
+        of: 'screen',
+        owner,
+        page: slice.next,
+        label,
+      }),
     ];
   }
 

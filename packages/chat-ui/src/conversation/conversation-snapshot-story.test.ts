@@ -34,7 +34,7 @@ import { ConversationSnapshotSchema } from './conversation-snapshot';
 import { Conversations } from './conversations';
 import { MemoryConversationStore } from './memory-conversation-store';
 
-// Снимок беседы версии 2 на узле бесед (D-UI-135, В-9, Р-20): круг посреди
+// Снимок беседы версии 2 на узле бесед (D-UI-136): круг посреди
 // шагов с перезапуском узла (32), снимок `version: 1` из прода и снимок
 // формата до версии 2 — читаются, черновик отброшен, на первом сигнале одна
 // фраза (33); версия 3, мусор, черновик, который ядро не примет (34); секрет
@@ -203,7 +203,7 @@ const brokenForm = (form: unknown): LegacySnapshotJson => ({
   draft: { ...(legacyHeadSnapshot().draft as object), form },
 });
 
-/** Первый сигнал беседы со снимком прежней версии: фраза Р-20 и обычный ответ — дальше проверки идут без неё. */
+/** Первый сигнал беседы со снимком прежней версии: фраза о прерванном вводе и обычный ответ — дальше проверки идут без неё. */
 const consumeLegacy = async (n: Node) => {
   const reaction = await n.react(() => n.text('х'));
   expect(reaction).toEqual([WIZARD_TEXTS.legacy, CONVERSATION_TEXTS.choose]);
@@ -401,17 +401,6 @@ describe('Снимок версии 1 из прода — читается, че
     );
     expect(JSON.stringify(await w.raw())).not.toContain('interrupted');
     expect(second.logger.records).toEqual([]);
-  });
-
-  test('снимок без черновика (человек стоял на виде экрана), даже с `skip`-ссылкой: фразы нет, `skip` устарела', async () => {
-    const { draft, ...rest } = legacyProdSnapshot();
-    const { n } = nodeOn(rest);
-
-    const text = await n.react(() => n.text('х'));
-    const skip = await n.react(() => n.pressRef(LEGACY_REFS.skip));
-
-    expect(text).toEqual([CONVERSATION_TEXTS.choose]);
-    expect(skip).toEqual([CONVERSATION_TEXTS.unknownRef]);
   });
 
   test('экран снимка не восстановился: фраза, затем заметка «не восстановлен» и вход home; снимок не отвергнут', async () => {

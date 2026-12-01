@@ -1,3 +1,5 @@
+import { VIEW_TEXTS } from '../view/view.const';
+
 // Пределы, значки и тексты мастера чата: навигация, подсказки, полоса шагов.
 
 /** Бюджет полосы шагов в столбцах: столько помещается на телефоне. */
@@ -31,7 +33,7 @@ export const STRIP_WIDE: readonly string[] = [
   STRIP_ICONS.empty,
   STRIP_ICONS.issue,
   STRIP_ICONS.changed,
-  '🚫',
+  VIEW_TEXTS.disabledMark,
 ];
 
 /** Столбцов у значка из `STRIP_WIDE`. */

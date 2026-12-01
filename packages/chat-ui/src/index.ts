@@ -19,7 +19,7 @@ export type {
   ChatSignalField,
   ChatSignalSpec,
 } from './community/community.types';
-export { LINK_CODE, MIN_OPTIONS } from './conversation/conversation.const';
+export { LINK_CODE } from './conversation/conversation.const';
 export type {
   Attachment,
   AttachmentKind,

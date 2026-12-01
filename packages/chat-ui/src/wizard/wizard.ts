@@ -186,7 +186,7 @@ export class Wizard {
    * курсор и замечания не меняются.
    */
   choose(field: string, value: string | number | boolean): WizardMove {
-    const formField = this.fieldOf(field);
+    const formField = this.ownedForm.field(field);
     if (!Wizard.knownChoice(formField, value)) {
       return Wizard.refused(WIZARD_TEXTS.gone);
     }
@@ -297,7 +297,7 @@ export class Wizard {
    * курсор, иначе — вперёд по маршруту.
    */
   private accepted(name: string): WizardMove {
-    const field = this.fieldOf(name);
+    const field = this.ownedForm.field(name);
     if (field.kind === 'choices') return MOVED;
     const [issue] = field.issues;
     if (issue !== undefined) return Wizard.refused(issue);
@@ -318,13 +318,6 @@ export class Wizard {
     this.cursorState = cursor;
     this.pageState = 0;
     return MOVED;
-  }
-
-  /** Поле формы по имени; нет поля — дефект вызова. */
-  private fieldOf(name: string): FormField {
-    const field = this.ownedForm.fields().find((item) => item.name === name);
-    if (field === undefined) throw new Error(`Мастер: нет поля ${name}`);
-    return field;
   }
 
   /** Отказ хода с причиной. */

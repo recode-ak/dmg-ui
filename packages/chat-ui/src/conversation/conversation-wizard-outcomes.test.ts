@@ -39,7 +39,7 @@ import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { Conversation } from './conversation';
 import { CONVERSATION_TEXTS } from './conversation.const';
 
-// Вызов действия мастером и исходы сервера (D-UI-135, В-11, В-12, А-5):
+// Вызов действия мастером и исходы сервера (D-UI-136):
 // UC получает вход формы, `requestId` мастера и версию правки; сетевой отказ
 // и бросок мастера не снимают, повтор идёт с тем же ключом; двойное нажатие
 // даёт одну запись; отказы сервера (`rejected`, `refused` с полем и без)

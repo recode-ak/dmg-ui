@@ -1,4 +1,4 @@
-import type { Choice, FormField, InputForm } from 'dmg-ui';
+import type { Choice, InputForm } from 'dmg-ui';
 import type { WizardEntry } from './wizard.types';
 
 /** Строка номера варианта: только цифры. */
@@ -22,7 +22,7 @@ export class WizardAnswer {
 
   /** Текст полю `name`: принято ядром или не понято каналом. */
   apply(name: string, text: string): WizardEntry {
-    const field = this.fieldOf(name);
+    const field = this.form.field(name);
     if (field.kind === 'choices') {
       return this.set(name, text, field.choices ?? []);
     }
@@ -74,12 +74,5 @@ export class WizardAnswer {
     if (byLabel !== undefined) return byLabel;
     if (!NUMBER.test(text)) return undefined;
     return choices[Number(text) - 1];
-  }
-
-  /** Поле формы по имени; нет поля — дефект вызова. */
-  private fieldOf(name: string): FormField {
-    const field = this.form.fields().find((item) => item.name === name);
-    if (field === undefined) throw new Error(`Мастер: нет поля ${name}`);
-    return field;
   }
 }

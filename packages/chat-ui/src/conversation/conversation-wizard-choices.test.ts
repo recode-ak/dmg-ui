@@ -18,10 +18,10 @@ import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { Conversation } from './conversation';
 import type { ConversationSnapshot } from './conversation.types';
 
-// Множественный выбор нажатием в мастере чата (D-UI-135, В-4, В-6, В-7,
-// СП-5…СП-10): состояния 5а–5д `f3-ux.md`, снятие повторным нажатием,
-// страницы «Ещё» и номера в тексте на узких каналах, правка на месте,
-// набор из одного поля, подпись варианта у предела кнопки, круг снимка.
+// Множественный выбор нажатием в мастере чата (D-UI-136): состояния набора —
+// предел, «🚫» на пределе, «Выбрано», снятие повторным нажатием; страницы
+// «Ещё» и номера в тексте на узких каналах, правка на месте, набор из одного
+// поля, подпись варианта у предела кнопки, круг снимка.
 // Экраны — «Заявка» (`Дни`: 7 вариантов, от 1 до 3) и «Выбор» («Неделя» —
 // один набор, «Команда» — название и 25 участников, от 2 до 3): фикстура
 // `testing/wizard-screen.fixture`.
@@ -41,7 +41,7 @@ const on = (label: string) => `✅ ${label}`;
 
 const BASE = MemoryMessenger.editing().capabilities;
 
-/** Правит сообщения, вариантов не больше `max` на сообщение: лесенка В-7 на `editing`. */
+/** Правит сообщения, вариантов не больше `max` на сообщение: лесенка на `editing`. */
 const narrow = (max: number) =>
   new MemoryMessenger({
     capabilities: { ...BASE, options: { ...BASE.options, max } },
@@ -431,7 +431,7 @@ describe('Мастер — набор нажатием (editing): снятие �
   });
 });
 
-describe('Мастер — набор нажатием: подпись варианта у предела кнопки (СП-9)', () => {
+describe('Мастер — набор нажатием: подпись варианта у предела кнопки', () => {
   /** Подпись кнопки варианта «Состав», первой в списке: длинная. */
   const longOption = (s: Scene) => {
     const option = s
@@ -443,7 +443,7 @@ describe('Мастер — набор нажатием: подпись вари�
 
   const graphemes = (text: string) => new Graphemes(text).list().length;
 
-  test('подпись без значка и выбранная с «✅ » в пределе кнопки с «…»', async () => {
+  test('запас под значок постоянный: подпись при выборе не меняется, «✅ » и «🚫 » укладываются в предел кнопки', async () => {
     const s = sceneOf(MemoryMessenger.editing());
     const max = s.messenger.capabilities.options.label.max;
     await atTeam(s);
@@ -454,9 +454,9 @@ describe('Мастер — набор нажатием: подпись вари�
 
     expect(graphemes(LONG_LABEL)).toBeGreaterThan(max);
     expect(plainLabel).toEndWith('…');
-    expect(graphemes(plainLabel)).toBeLessThanOrEqual(max);
+    expect(graphemes(plainLabel)).toBeLessThanOrEqual(max - graphemes(on('')));
     expect(LONG_LABEL.startsWith(plainLabel.slice(0, -1))).toBe(true);
-    expect(chosenLabel).toStartWith(on(''));
+    expect(chosenLabel).toBe(on(plainLabel));
     expect(graphemes(chosenLabel)).toBeLessThanOrEqual(max);
     expect(LONG_LABEL.startsWith(chosenLabel.slice(2, -1))).toBe(true);
   });
@@ -787,7 +787,7 @@ describe('Мастер — набор на windowed (options.max = 3): номе�
   });
 });
 
-describe('Мастер — набор нажатием: правка на месте и число обращений к порту (СП-10)', () => {
+describe('Мастер — набор нажатием: правка на месте и число обращений к порту', () => {
   test('editing: нажатие варианта — одна правка на месте, без нового показа и ухода', async () => {
     const s = sceneOf(MemoryMessenger.editing());
     await atDays(s);

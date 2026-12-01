@@ -289,11 +289,16 @@ export class ConversationInput {
     await this.ask(wizard);
   }
 
-  /** Вид экрана снимка совпал с показанным: у мастера новая ревизия цели. */
-  rebase(serial: Serial, _from: number, to: number): void {
+  /**
+   * Вид экрана снимка совпал с показанным: ревизия цели мастера, если она
+   * была прежней (`from`), — новая. Ревизия, убежавшая у живого мастера
+   * (действие того же экрана, подписка), идёт путём конфликта версий — `renew`.
+   */
+  rebase(serial: Serial, from: number, to: number): void {
     const pending = this.pending;
     if (pending !== undefined) {
       if (pending.screen !== serial) return;
+      if (pending.target.revision !== from) return;
       this.pending = {
         ...pending,
         target: { ...pending.target, revision: to },
@@ -302,8 +307,21 @@ export class ConversationInput {
     }
     const wizard = this.wizard;
     if (wizard === undefined || wizard.screen() !== serial) return;
-    if (wizard.target().revision === to) return;
+    if (wizard.target().revision !== from) return;
     this.wizard = wizard.moved(serial, to);
+  }
+
+  /**
+   * Конфликт версий: живой мастер — на ревизию живого вида, номер экрана
+   * прежний. Значения, курсор, страница и база `expectedVersion` остаются у
+   * той же формы. Живого мастера нет — `undefined`.
+   */
+  renew(revision: number): Wizard | undefined {
+    const wizard = this.active();
+    if (wizard === undefined) return undefined;
+    const moved = wizard.moved(wizard.screen(), revision);
+    this.wizard = moved;
+    return moved;
   }
 
   /** Для снимка беседы: мастер — живой или отложенный. */

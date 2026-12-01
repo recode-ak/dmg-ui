@@ -17,7 +17,7 @@ import { CONVERSATION_TEXTS } from './conversation.const';
 import type { ConversationSnapshot } from './conversation.types';
 import { ConversationSnapshotSchema } from './conversation-snapshot';
 
-// Сигналы беседы вокруг мастера (D-UI-135, В-10, В-13): `/back` — «◀️ Пред.»
+// Сигналы беседы вокруг мастера (D-UI-136): `/back` — «◀️ Пред.»
 // на шаге и уход с экрана с первого шага; уход с экрана откладывает
 // черновик, возврат к тому же действию на том же адресе предлагает
 // «Продолжить ввод» или «Начать заново», другая цель заменяет отложенный
@@ -219,7 +219,7 @@ describe('Conversation — «Назад» и мастер', () => {
   });
 });
 
-describe('Conversation — продолжение черновика (В-10)', () => {
+describe('Conversation — продолжение черновика', () => {
   /** Вернулись на «Заявку» тем же адресом: заново нажимаем то же действие. */
   const returnToRequest = async (s: Scene) => {
     await s.press('Открыть заявку');

@@ -9,6 +9,7 @@ import { Graphemes } from '../limit/graphemes';
 import type { LengthUnit } from '../limit/limit.types';
 import { TextLength } from '../limit/text-length';
 import type { Accent, Message, MessageOption } from '../message/message.types';
+import { TextBuilder } from '../message/text-builder';
 import type { MessengerCapabilities } from '../messenger/messenger.types';
 import { VIEW_TEXTS } from '../view/view.const';
 import type { Wizard } from '../wizard/wizard';
@@ -23,7 +24,7 @@ import { WizardGate } from '../wizard/wizard-gate';
 import { WizardRoute } from '../wizard/wizard-route';
 import { WizardStrip } from '../wizard/wizard-strip';
 import { CONVERSATION_TEXTS } from './conversation.const';
-import type { Layout } from './conversation.types';
+import type { Layout, RefIssuer } from './conversation.types';
 import { ConversationReplies } from './conversation-replies';
 import { OptionLayout } from './option-layout';
 
@@ -57,10 +58,10 @@ const DANGER: Accent = 'danger';
 /**
  * Сообщения мастера: шаг поля, итог, подтверждение отмены и продолжение
  * отложенного ввода. Текст собирается из данных формы (значение, замечание,
- * подсказка, пределы — ядро) и констант канала; ссылки на кнопки выдаёт
- * `ConversationReplies`. Полоса шагов — `WizardStrip`; кнопки укладываются
- * лесенкой: навигация убывает с конца, варианты сверх лимита идут номерами
- * в тексте.
+ * подсказка, пределы — ядро) и констант канала; ссылки на кнопки —
+ * у выдавателя `RefIssuer`. Полоса шагов — `WizardStrip`; кнопки
+ * укладываются лесенкой: навигация убывает с конца, варианты сверх лимита
+ * идут номерами в тексте.
  * @see wizard-replies.test.ts
  */
 export class WizardReplies {
@@ -68,7 +69,7 @@ export class WizardReplies {
   private readonly length: TextLength;
 
   constructor(
-    private readonly replies: ConversationReplies,
+    private readonly replies: RefIssuer,
     private readonly capabilities: MessengerCapabilities,
   ) {
     this.layout = new OptionLayout(capabilities.options.max);
@@ -79,7 +80,7 @@ export class WizardReplies {
   step(wizard: Wizard, place: Place, note?: string): Message {
     const cursor = wizard.cursor();
     if (cursor.kind === 'summary') return this.summary(wizard, place, note);
-    const field = WizardReplies.fieldOf(wizard, cursor.name);
+    const field = wizard.form().field(cursor.name);
     if (wizard.form().route().total === 1) {
       return this.single(wizard, field, note);
     }
@@ -89,7 +90,7 @@ export class WizardReplies {
   /** Подтверждение отмены: «Отменить» с опасным акцентом и «Продолжить ввод». */
   cancelConfirm(wizard: Wizard): Message {
     const at = WizardReplies.at(wizard);
-    return this.replies.text(WIZARD_TEXTS.cancelConfirm, [
+    return this.message(WIZARD_TEXTS.cancelConfirm, [
       this.nav(wizard, at, {
         act: 'cancelYes',
         label: WIZARD_TEXTS.cancelYes,
@@ -106,7 +107,7 @@ export class WizardReplies {
   unfinished(wizard: Wizard, label: string): Message {
     const { filled, total } = wizard.progress();
     const at = WizardReplies.at(wizard);
-    return this.replies.text(WIZARD_TEXTS.unfinished(label, filled, total), [
+    return this.message(WIZARD_TEXTS.unfinished(label, filled, total), [
       this.nav(wizard, at, { act: 'resume', label: WIZARD_TEXTS.resume }),
       this.nav(wizard, at, { act: 'restart', label: WIZARD_TEXTS.restart }),
     ]);
@@ -121,7 +122,6 @@ export class WizardReplies {
   ): Message {
     const form = wizard.form();
     const at = WizardReplies.at(wizard);
-    const route = form.route();
     const limits = new FieldInput(field).limitsText();
     const current =
       field.kind === 'choice' || field.kind === 'choices'
@@ -138,7 +138,7 @@ export class WizardReplies {
     );
     const choices = (field.choices ?? []).slice(slice.start, slice.end);
     const lines = [
-      WizardStrip.of(route.steps, wizard.cursor(), STRIP_WIDTH),
+      this.strip(wizard),
       note,
       this.issue(wizard, field),
       WizardReplies.stepText(wizard, field),
@@ -164,7 +164,7 @@ export class WizardReplies {
       ...this.more(wizard, slice.next),
       ...this.navButtons(wizard, at, fitted.nav),
     ];
-    return this.replies.text(lines.join('\n'), options);
+    return this.message(lines.join('\n'), options);
   }
 
   /** Шаг единственного видимого поля (М=1): прежний вопрос поля, без полосы и итога. */
@@ -205,7 +205,7 @@ export class WizardReplies {
       ...this.more(wizard, slice.next),
       ...this.navButtons(wizard, at, fitted.nav),
     ];
-    return this.replies.text(text, options);
+    return this.message(text, options);
   }
 
   /** Итог: полоса, «Итог», замечания формы и строки «Подпись: значение». */
@@ -224,7 +224,7 @@ export class WizardReplies {
     ];
     const fitted = this.ladder(0, nav);
     const lines = [
-      WizardStrip.of(form.route().steps, wizard.cursor(), STRIP_WIDTH),
+      this.strip(wizard),
       WIZARD_TEXTS.summary,
       note,
       ...form.notes().map((text) => this.clip(text, ISSUE_LIMIT, 'grapheme')),
@@ -238,7 +238,7 @@ export class WizardReplies {
         return `${row.changed ? `${STRIP_ICONS.changed} ` : ''}${row.label}: ${shown}`;
       }),
     ].filter((line): line is string => line !== undefined && line !== '');
-    return this.replies.text(
+    return this.message(
       lines.join('\n'),
       this.navButtons(wizard, at, fitted.nav),
     );
@@ -274,7 +274,7 @@ export class WizardReplies {
   }
 
   /**
-   * Лесенка кнопок (СП-5): для `k` от числа навигации вниз до двух берётся
+   * Лесенка кнопок: для `k` от числа навигации вниз до двух берётся
    * первое `k`, где кнопок не больше лимита и варианты остаются кнопками;
    * номера в тексте — только когда кнопками их не уложить. Навигация убывает
    * с конца: «Очистить», затем «Отмена».
@@ -317,8 +317,10 @@ export class WizardReplies {
 
   /**
    * Вариант поля кнопкой: выбранный — с «✅», недоступный при набранном
-   * пределе — с «🚫» (причина — на нажатии, D-UI-105). Подпись вместе с «…»
-   * не длиннее предела минус значок и пробел — иначе страж отверг бы кнопку.
+   * пределе — с «🚫» (причина — на нажатии, D-UI-105). Запас под значок
+   * постоянный — самый широкий из значков поля в единице подписи (у
+   * одиночного выбора — «✅ »): подпись не меняется при выборе. Подпись
+   * вместе с «…» не длиннее предела минус запас — иначе страж отверг бы кнопку.
    */
   private choice(
     wizard: Wizard,
@@ -337,10 +339,15 @@ export class WizardReplies {
         ? `${VIEW_TEXTS.disabledMark} `
         : '';
     const measure = new TextLength(label.unit);
-    const width = mark === '' ? 0 : measure.ofString(mark);
+    const markWidth = Math.max(
+      measure.ofString(`${STRIP_ICONS.filled} `),
+      field.kind === 'choices'
+        ? measure.ofString(`${VIEW_TEXTS.disabledMark} `)
+        : 0,
+    );
     const text = this.clip(
       choice.label,
-      label.max - width - measure.ofString(STRIP_ELLIPSIS),
+      label.max - markWidth - measure.ofString(STRIP_ELLIPSIS),
       label.unit,
     );
     const shown = `${mark}${text}`;
@@ -532,12 +539,17 @@ export class WizardReplies {
     return cursor.kind === 'field' ? cursor.name : '';
   }
 
-  private static fieldOf(wizard: Wizard, name: string): FormField {
-    const field = wizard
-      .form()
-      .fields()
-      .find((item) => item.name === name);
-    if (field === undefined) throw new Error(`Мастер: нет поля ${name}`);
-    return field;
+  /** Сообщение мастера: текст и уже выданные ссылки кнопок. */
+  private message(text: string, options: readonly MessageOption[]): Message {
+    return { kind: 'text', text: TextBuilder.of(text), options };
+  }
+
+  /** Первая строка шага и итога — полоса шагов маршрута. */
+  private strip(wizard: Wizard): string | undefined {
+    return WizardStrip.of(
+      wizard.form().route().steps,
+      wizard.cursor(),
+      STRIP_WIDTH,
+    );
   }
 }

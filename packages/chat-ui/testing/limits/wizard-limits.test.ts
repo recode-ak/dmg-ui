@@ -7,6 +7,7 @@ import {
   CodeLoader,
   CodeLoaders,
   type FieldChoices,
+  fieldWhen,
   ScreenCode,
   ScreenDef,
   UiAppDef,
@@ -39,7 +40,8 @@ import { WizardLimits } from './wizard-limits';
 // <шаг <поле> | итог>: <нарушение>`; нарушение — как у показа экрана без
 // номера сообщения: `сообщение длиннее лимита <лимит> (<n> из <max> <ед.>)`
 // или `вариант <k>: подпись длиннее лимита (<n> из <max> <ед.>)`. Действия
-// строк и мессенджеры с `options.max` меньше `MIN_OPTIONS` не меряются.
+// строк не меряются; на тесном мессенджере (меньше трёх кнопок) сообщений у
+// предпросмотра нет — мастер там не меряется.
 
 const EDITING = MemoryMessenger.editing().capabilities;
 const WINDOWED = MemoryMessenger.windowed(() => 0).capabilities;
@@ -122,7 +124,7 @@ describe('WizardLimits: примеры пакета', () => {
     );
   });
 
-  test('options.max меньше MIN_OPTIONS — мастер не меряется, даже на тесных текстах', () => {
+  test('меньше трёх кнопок (`options.max`) — мастер не меряется, даже на тесных текстах', () => {
     const lines = examples.check(
       exampleDialogViews(),
       tight({
@@ -159,6 +161,18 @@ const MEMBER_CHOICES = [
   },
 ] as const;
 
+/** Форма с условным полем: «Почему» видно, пока «Причина» не заполнена. */
+const WhyInput = v.object({
+  reason: v.optional(v.pipe(v.string(), v.maxLength(10), v.title('Причина'))),
+  why: v.optional(
+    v.pipe(
+      v.string(),
+      v.title('Почему'),
+      fieldWhen({ not: { field: 'reason', filled: true } }),
+    ),
+  ),
+});
+
 /** Форма из одного набора: не больше двух из пяти. */
 const PickInput = v.object({
   members: v.pipe(
@@ -186,6 +200,11 @@ const FormScreenDef = ScreenDef.define({
       description: 'Набор участников: от 1 до 2.',
       input: PickInput,
     },
+    ask: {
+      label: 'Спросить',
+      description: 'Условное поле «Почему».',
+      input: WhyInput,
+    },
   },
   examples: {
     plain: {
@@ -201,6 +220,7 @@ class FormScreenCode extends ScreenCode<typeof FormScreenDef> {
   override readonly actions: Partial<ActionSteps<typeof FormScreenDef>> = {
     fill: { done: () => FormScreenDef.at({}) },
     pick: { done: () => FormScreenDef.at({}) },
+    ask: { done: () => FormScreenDef.at({}) },
   };
 
   override async load() {
@@ -289,6 +309,20 @@ describe('WizardLimits: форма из двух полей', () => {
       ),
     );
     expect(lines.some((line: string) => line.includes(', шаг '))).toBe(false);
+  });
+});
+
+describe('WizardLimits: пустая форма (D-UI-136)', () => {
+  test('шаг условного поля, которое заполненная форма прячет, меряется на пустой: «Почему» нарушает textWithOptions', () => {
+    const lines = formLines(
+      tight({ textWithOptions: { max: 30, unit: 'codePoint' } }),
+    );
+
+    expect(lines).toContainEqual(
+      expect.stringMatching(
+        /^экран formUi\/desk\/form, пример plain: действие ask, шаг why: сообщение длиннее лимита textWithOptions \(\d+ из 30 codePoint\)$/,
+      ),
+    );
   });
 });
 

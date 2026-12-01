@@ -118,8 +118,15 @@ export class InputForm {
       ...this.crossIssues(),
     ]);
     return this.state.fields.map((field) =>
-      this.field(field, issues, visible.has(field.name)),
+      this.toFormField(field, issues, visible.has(field.name)),
     );
+  }
+
+  /** Поле формы по имени — со значением и выведенными из него признаками; нет поля — `CodeDefect`. */
+  field(name: string): FormField {
+    const field = this.fields().find((item) => item.name === name);
+    if (field === undefined) throw new CodeDefect(`Форма: нет поля ${name}`);
+    return field;
   }
 
   /** Тексты замечаний по именам полей за один проход: порядок замечаний прежний. */
@@ -206,6 +213,25 @@ export class InputForm {
       ? current.filter((item) => item !== chosen)
       : [...current, chosen];
     this.storeSet(field, InputForm.ordered(field, next));
+  }
+
+  /**
+   * Причина, по которой вариант набора не добавить: невыбранный при набранном
+   * пределе (`limits.maxLength`). Снять выбранный можно всегда — даже когда
+   * набор сверх предела. У поля не набора предел не действует — `undefined`.
+   */
+  toggleBlock(
+    name: string,
+    value: string | number | boolean,
+  ): string | undefined {
+    const field = this.fieldNamed(name);
+    if (field.kind !== 'choices') return undefined;
+    const chosen = InputForm.setOf(this.state.values[name]);
+    if (chosen.includes(InputForm.choiceOf(field, value))) return undefined;
+    const max = field.limits?.maxLength;
+    return max !== undefined && chosen.length >= max
+      ? FORM_TEXTS.many(max)
+      : undefined;
   }
 
   /**
@@ -305,7 +331,7 @@ export class InputForm {
    * `undefined`.
    */
   valueText(name: string, place: Place): string | undefined {
-    return FormSummary.valueOf(this.shownField(name), place);
+    return FormSummary.valueOf(this.field(name), place);
   }
 
   /**
@@ -314,7 +340,7 @@ export class InputForm {
    * пределов — словами ядра; затем замечание поля.
    */
   blockOf(name: string): string | undefined {
-    const field = this.shownField(name);
+    const field = this.field(name);
     if (!field.visible) return undefined;
     if (this.blockedRequired(name)) {
       return `${FORM_TEXTS.required}: ${field.label}`;
@@ -480,7 +506,7 @@ export class InputForm {
   }
 
   /** Поле с выведенными из состояния значениями; `initial` секрета нет. */
-  private field(
+  private toFormField(
     field: ActionField,
     issues: ReadonlyMap<string, readonly string[]>,
     visible: boolean,
@@ -569,7 +595,7 @@ export class InputForm {
   }
 
   /**
-   * Замечания межполевой проверки входа (Р-8): считаются из текущих значений,
+   * Замечания межполевой проверки входа: считаются из текущих значений,
    * а не хранятся в состоянии, и в `toJSON()` не идут. Межполевое замечание —
    * то, что досталось видимому полю формы, которое заполнено, само по себе
    * схеме подходит и которого ещё нет в состоянии (его записало поле или
@@ -629,13 +655,6 @@ export class InputForm {
   /** Поле манифеста по имени; нет поля — ошибка кода канала. */
   private fieldNamed(name: string): ActionField {
     const field = this.state.fields.find((item) => item.name === name);
-    if (field === undefined) throw new CodeDefect(`Форма: нет поля ${name}`);
-    return field;
-  }
-
-  /** Поле формы по имени — со значением и выведенными из него признаками. */
-  private shownField(name: string): FormField {
-    const field = this.fields().find((item) => item.name === name);
     if (field === undefined) throw new CodeDefect(`Форма: нет поля ${name}`);
     return field;
   }

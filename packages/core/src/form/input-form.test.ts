@@ -12,9 +12,11 @@ import {
   rowOf,
 } from '../../testing/ui-form-bench.fixture';
 import { SECRET_ISSUE_TEXT } from '../schema/schema-check';
-import { ActionInput } from '../screen/action-input';
+import { type ActionField, ActionInput } from '../screen/action-input';
+import { CodeDefect } from '../screen/code-defect';
 import { InputForm } from './input-form';
 import { FORM_TEXTS } from './input-form.const';
+import type { FormJson } from './input-form.types';
 
 // Ядро формы (D-UI-135): состояние ввода поверх `ActionInput` — поля, ввод
 // строкой, готовность, итог, отправка, отказы сервера, возобновление из JSON.
@@ -118,6 +120,24 @@ describe('InputForm — создание: поля и готовность', () 
     );
 
     expect(reasonOf(formOf(many))).toBe(text);
+  });
+});
+
+describe('InputForm.field — поле по имени', () => {
+  test('то же, что в `fields()`: значение, источник, замечания', () => {
+    const form = formOf(task, { initial: { title: 'Новая' } });
+    form.enter('qty', '2');
+
+    expect(form.fields()).toContainEqual(form.field('qty'));
+    expect(form.field('qty')).toMatchObject({
+      value: 2,
+      source: 'entered',
+      issues: [],
+    });
+  });
+
+  test('нет поля — дефект кода, а не `undefined`', () => {
+    expect(() => formOf(task).field('ghost')).toThrow(CodeDefect);
   });
 });
 
@@ -842,6 +862,79 @@ describe('InputForm — круг через JSON', () => {
     ['не объект: null', null],
   ])('%s — err', (_, json) => {
     expect(InputForm.fromJson(json, task).ok).toBe(false);
+  });
+
+  /** Поле черновика теста: его портят пределом. */
+  const fieldJson = (): ActionField => {
+    const [field] = formOf(task).toJSON().fields;
+    if (field === undefined) throw new Error('у формы теста нет поля');
+    return field;
+  };
+
+  test.each<[string, (json: FormJson) => unknown]>([
+    [
+      'полей больше 64',
+      (json) => ({
+        ...json,
+        fields: Array.from({ length: 65 }, (_, i) => ({
+          ...fieldJson(),
+          name: `f${i}`,
+        })),
+      }),
+    ],
+    [
+      'значений больше 64',
+      (json) => ({
+        ...json,
+        values: Object.fromEntries(
+          Array.from({ length: 65 }, (_, i) => [`f${i}`, i]),
+        ),
+      }),
+    ],
+    [
+      'введённых имён больше 64',
+      (json) => ({
+        ...json,
+        entered: Array.from({ length: 65 }, (_, i) => `f${i}`),
+      }),
+    ],
+    [
+      'вариантов поля больше 1024',
+      (json) => ({
+        ...json,
+        fields: [
+          {
+            ...fieldJson(),
+            choices: Array.from({ length: 1025 }, (_, i) => ({
+              value: String(i),
+              label: String(i),
+            })),
+          },
+        ],
+      }),
+    ],
+    [
+      'подпись поля длиннее 1024',
+      (json) => ({
+        ...json,
+        fields: [{ ...fieldJson(), label: 'л'.repeat(1025) }],
+      }),
+    ],
+    [
+      'имя поля длиннее 256',
+      (json) => ({
+        ...json,
+        fields: [{ ...fieldJson(), name: 'n'.repeat(257) }],
+      }),
+    ],
+    [
+      'строка значения длиннее 65536',
+      (json) => ({ ...json, values: { title: 'я'.repeat(65_537) } }),
+    ],
+  ])('черновик сверх предела: %s — негоден', (_name, spoil) => {
+    expect(InputForm.fromJson(spoil(formOf(task).toJSON()), task).ok).toBe(
+      false,
+    );
   });
 
   test('fromJson: значение и имя секрета из черновика срезаны', () => {

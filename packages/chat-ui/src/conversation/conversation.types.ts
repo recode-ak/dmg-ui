@@ -13,7 +13,7 @@ import type {
   ServerContext,
   UiServer,
 } from 'dmg-ui/server';
-import type { Message } from '../message/message.types';
+import type { Accent, Message, MessageOption } from '../message/message.types';
 import type {
   MessageHandle,
   MessengerPort,
@@ -373,6 +373,15 @@ export type Layout =
 /** След на каждый сигнал беседы. */
 export type SignalTraces = {
   next(): Trace;
+};
+
+/**
+ * Выдаватель ссылок у сообщений (`ConversationReplies.option`): ссылку на
+ * цель выдаёт он, а не тот, кто строит сообщение. Мастеру и предпросмотру
+ * нужен только этот метод — таблица ссылок беседы им не видна.
+ */
+export type RefIssuer = {
+  option(label: string, target: RefTarget, accent?: Accent): MessageOption;
 };
 
 /** Выход сторис, отданный приёмнику вне набора UI (D-UI-90). */

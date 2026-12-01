@@ -10,6 +10,7 @@ import {
 import { ActionInput } from '../screen/action-input';
 import { CodeDefect } from '../screen/code-defect';
 import { InputForm } from './input-form';
+import { FORM_TEXTS } from './input-form.const';
 
 // Множественный выбор (D-UI-135): набор вариантов как значение поля — `toggle`,
 // `enter` набором, готовность, итог, правка, отправка и круг через JSON.
@@ -180,6 +181,67 @@ describe('InputForm.toggle — добавить или снять вариант
     const form = weekOf();
 
     expect(() => form.toggle('ghost', 'x')).toThrow(CodeDefect);
+  });
+});
+
+describe('InputForm.toggleBlock — можно ли добавить вариант', () => {
+  test('невыбранный при набранном пределе — причина `many`; набор не меняется', () => {
+    const form = weekOf();
+    form.enter('days', ['mon', 'tue', 'wed']);
+
+    const reason = form.toggleBlock('days', 'thu');
+
+    expect(reason).toBe(FORM_TEXTS.many(3));
+    expect(fieldOf(form, 'days').value).toEqual(['mon', 'tue', 'wed']);
+    expect(fieldOf(form, 'days').issues).toEqual([]);
+  });
+
+  test('выбранный снимается всегда — и когда набор сверх предела', () => {
+    const form = weekOf();
+    form.enter('days', ['mon', 'tue', 'wed', 'thu']);
+
+    expect(form.toggleBlock('days', 'mon')).toBeUndefined();
+    expect(form.toggleBlock('days', 'thu')).toBeUndefined();
+    expect(form.toggleBlock('days', 'mon')).toBeUndefined();
+  });
+
+  test('в пределах набора — добавлять можно', () => {
+    const form = weekOf();
+    form.enter('days', ['mon', 'tue']);
+
+    expect(form.toggleBlock('days', 'wed')).toBeUndefined();
+  });
+
+  test('освободилось место — невыбранный снова добавляется', () => {
+    const form = weekOf();
+    form.enter('days', ['mon', 'tue', 'wed']);
+
+    form.toggle('days', 'tue');
+
+    expect(form.toggleBlock('days', 'thu')).toBeUndefined();
+  });
+
+  test('подпись варианта — как у `toggle`: выбранный находится по подписи', () => {
+    const form = weekOf();
+    form.enter('days', ['mon', 'tue', 'wed']);
+
+    expect(form.toggleBlock('days', 'Пн')).toBeUndefined();
+    expect(form.toggleBlock('days', 'Чт')).toBe(FORM_TEXTS.many(3));
+  });
+
+  test('у набора без предела `maxLength` — всегда можно', () => {
+    const form = formOf(optional, { choices: { tags: DAYS.slice(0, 2) } });
+    form.enter('tags', ['a']);
+
+    expect(form.toggleBlock('tags', 'b')).toBeUndefined();
+  });
+
+  test('у поля не набора предел не действует — `undefined`', () => {
+    expect(weekOf().toggleBlock('title', 'text')).toBeUndefined();
+  });
+
+  test('нет поля — `CodeDefect`', () => {
+    expect(() => weekOf().toggleBlock('ghost', 'x')).toThrow(CodeDefect);
   });
 });
 

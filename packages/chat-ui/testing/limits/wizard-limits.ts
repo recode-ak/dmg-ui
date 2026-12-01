@@ -12,7 +12,6 @@ import {
   type AppChatViews,
   type LimitCut,
   type MessengerCapabilities,
-  MIN_OPTIONS,
   WizardPreview,
   type WizardPreviewMessage,
 } from 'dmg-ui/chat-ui';
@@ -34,10 +33,10 @@ const BOOLEAN_INPUT = 'Нет';
 
 /**
  * CH-01 для мастера чата (D-UI-136): для каждого действия и локального
- * действия с полями пример строит мастер на худших значениях и на невалидном
- * вводе, меряет сообщения всех шагов и итога стражем (`ExampleFit.notice`) и
- * называет место нарушения. Действия строк и мессенджеры с `options.max`
- * меньше `MIN_OPTIONS` не меряются: кнопок мастера там не помещается.
+ * действия с полями пример строит мастер на пустой форме, на худших значениях
+ * и на невалидном вводе, меряет сообщения всех шагов и итога стражем
+ * (`ExampleFit.notice`) и называет место нарушения. Действия строк не
+ * меряются: их вход собирает ключ строки, а не мастер.
  * @see wizard-limits.test.ts
  */
 export class WizardLimits {
@@ -48,9 +47,8 @@ export class WizardLimits {
     views: AppChatViews,
     capabilities: MessengerCapabilities,
   ): readonly string[] {
-    if (capabilities.options.max < MIN_OPTIONS) return [];
     const ids = new UiIds(views.set);
-    const preview = new WizardPreview(views, capabilities);
+    const preview = new WizardPreview(capabilities);
     const fit = ExampleFit.notice(capabilities);
     const defs = new Map<string, AnyScreenDef>();
     for (const { module } of views.registries()) {
@@ -105,13 +103,14 @@ export class WizardLimits {
       fields,
       timeZone: example.place.timeZone,
     });
+    const empty = preview.messages(form, example.place);
     this.fill(form);
     const worst = preview.messages(form, example.place);
     this.limit(form);
     const limited = preview.messages(form, example.place);
     this.invalid(form);
     const broken = preview.messages(form, example.place);
-    const lines = [...worst, ...limited, ...broken].flatMap((shown) =>
+    const lines = [...empty, ...worst, ...limited, ...broken].flatMap((shown) =>
       this.lines(example, item.name, shown, fit),
     );
     return [...new Set(lines)];

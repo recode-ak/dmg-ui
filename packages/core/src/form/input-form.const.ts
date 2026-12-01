@@ -8,18 +8,49 @@ export const FORM_JSON_VERSION = 1;
 /** Форматы даты, которые ядро разбирает и показывает (`FieldFormat`). */
 const FIELD_FORMATS = ['date', 'datetime', 'timestamp'] as const;
 
+// Пределы черновика формы: поля, варианты, значения и имена — конечны, как у
+// снимка беседы (D-UI-45): снимок проверяется в пределах, а не «строгой формой
+// без размеров».
+
+/** Полей в черновике: как предел `fields` снимка беседы. */
+const MAX_FIELDS = 64;
+
+/** Вариантов у поля набора: как предел `choices` снимка беседы. */
+const MAX_FIELD_CHOICES = 1024;
+
+/** Длина имени поля или ключа значения. */
+const MAX_NAME_LENGTH = 256;
+
+/** Длина подписи, подсказки и примера поля. */
+const MAX_LABEL_LENGTH = 1024;
+
+/** Длина строки значения — как у свободного текста сигнала беседы. */
+const MAX_VALUE_LENGTH = 65_536;
+
+/** Строка значения черновика и варианта поля. */
+const VALUE_STRING = v.pipe(v.string(), v.maxLength(MAX_VALUE_LENGTH));
+
+/** Имя поля или ключ значения. */
+const NAME = v.pipe(v.string(), v.maxLength(MAX_NAME_LENGTH));
+
+/** Подпись, подсказка или пример поля. */
+const LABEL = v.pipe(v.string(), v.maxLength(MAX_LABEL_LENGTH));
+
+/** Имена полей: списки черновика не длиннее `fields`. */
+const NAMES = v.pipe(v.array(NAME), v.maxLength(MAX_FIELDS));
+
 /**
  * Поле `FormJson`: описание поля входа и то, что к нему добавил код экрана.
  * Схема написана руками: valibot-схемы у `ActionField` нет (поле собирает
  * `FieldDescription`), а у пакета канала свой формат снимка.
  */
 export const FORM_FIELD = v.object({
-  name: v.string(),
-  label: v.string(),
+  name: NAME,
+  label: LABEL,
   kind: v.picklist(FIELD_KINDS),
   optional: v.boolean(),
-  hint: v.optional(v.string()),
-  example: v.optional(v.union([v.string(), v.number(), v.boolean()])),
+  hint: v.optional(LABEL),
+  example: v.optional(v.union([LABEL, v.number(), v.boolean()])),
   limits: v.optional(
     v.object({
       min: v.optional(v.number()),
@@ -30,15 +61,18 @@ export const FORM_FIELD = v.object({
     }),
   ),
   choices: v.optional(
-    v.array(
-      v.object({
-        value: v.union([v.string(), v.number(), v.boolean()]),
-        label: v.string(),
-      }),
+    v.pipe(
+      v.array(
+        v.object({
+          value: v.union([VALUE_STRING, v.number(), v.boolean()]),
+          label: LABEL,
+        }),
+      ),
+      v.maxLength(MAX_FIELD_CHOICES),
     ),
   ),
   initial: v.optional(
-    v.union([v.string(), v.number(), v.boolean(), v.array(v.string())]),
+    v.union([VALUE_STRING, v.number(), v.boolean(), v.array(VALUE_STRING)]),
   ),
   secret: v.optional(v.literal(true)),
   format: v.optional(v.picklist(FIELD_FORMATS)),
@@ -60,19 +94,25 @@ export const FORM_JSON = v.object({
   form: v.literal(FORM_JSON_VERSION),
   requestId: v.string(),
   editing: v.optional(v.object({ version: v.optional(v.number()) })),
-  fields: v.array(FORM_FIELD),
-  values: v.record(
-    v.string(),
-    v.union([v.string(), v.number(), v.boolean(), v.array(v.string())]),
+  fields: v.pipe(v.array(FORM_FIELD), v.maxLength(MAX_FIELDS)),
+  values: v.pipe(
+    v.record(
+      NAME,
+      v.union([VALUE_STRING, v.number(), v.boolean(), v.array(VALUE_STRING)]),
+    ),
+    v.maxEntries(MAX_FIELDS),
   ),
-  entered: v.array(v.string()),
-  secrets: v.optional(v.array(v.string())),
-  cleared: v.optional(v.array(v.string()), []),
-  issues: v.array(
-    v.object({
-      field: v.optional(v.string()),
-      text: v.string(),
-    }),
+  entered: NAMES,
+  secrets: v.optional(NAMES),
+  cleared: v.optional(NAMES, []),
+  issues: v.pipe(
+    v.array(
+      v.object({
+        field: v.optional(NAME),
+        text: v.string(),
+      }),
+    ),
+    v.maxLength(MAX_FIELDS),
   ),
 });
 

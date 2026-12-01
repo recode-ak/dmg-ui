@@ -18,7 +18,7 @@ import { Wizard } from './wizard';
 import { WIZARD_TEXTS } from './wizard.const';
 import type { WizardFormFactory } from './wizard.types';
 
-// Мастер чата без беседы (D-UI-135, В-2): оболочка над `InputForm` — форма
+// Мастер чата без беседы (D-UI-136): оболочка над `InputForm` — форма
 // держит значения, замечания, секрет и `requestId`; мастер — курсор (имя поля
 // или итог), страницу вариантов и ходы. Ходы не бросают, а возвращают данные.
 // Проверка значений — у ядра: канал находит вариант, ядро приводит и проверяет.
@@ -63,7 +63,7 @@ const atDays = (): Wizard => {
   return wizard;
 };
 
-/** Курсор — «Срок»: набор введён мимо мастера (множественный — Ф3б). */
+/** Курсор — «Срок»: набор введён мимо мастера, текстом. */
 const atDueOn = (): Wizard => {
   const wizard = atDays();
   wizard.form().enter('days', ['mon', 'wed']);
@@ -872,7 +872,7 @@ describe('Wizard.toJSON и Wizard.from — круг через снимок', ()
   });
 });
 
-describe('Wizard.parked — отложен или жив (В-10)', () => {
+describe('Wizard.parked — отложен или жив', () => {
   test('жив: номер показанного экрана совпал с экраном мастера', () => {
     expect(started().parked(2)).toBe(false);
   });
@@ -893,7 +893,7 @@ describe('Wizard.parked — отложен или жив (В-10)', () => {
   });
 });
 
-describe('Wizard.moved — продолжение на новом экране (В-10)', () => {
+describe('Wizard.moved — продолжение на новом экране', () => {
   /** Введено: название и приоритет; курсор — «Дни», страница вариантов 1. */
   const interrupted = (name: WizardFormName = 'create'): Wizard => {
     const wizard = started(name);
@@ -1032,16 +1032,6 @@ describe('Wizard.choose — множественный выбор нажатие
     wizard.choose('days', 'fri');
 
     expect(wizard.shownPage()).toBe(2);
-  });
-
-  test('на пределе невыбранный вариант — отказ `many`, набор прежний, замечания нет', () => {
-    const wizard = days('mon', 'wed', 'fri');
-
-    const move = wizard.choose('days', 'tue');
-
-    expect(move).toEqual(refused(FORM_TEXTS.many(3)));
-    expect(chosen(wizard)).toEqual(['mon', 'wed', 'fri']);
-    expect(fieldOf(wizard.form(), 'days').issues).toEqual([]);
   });
 
   test('на пределе выбранный вариант снимается: освободилось место — другой добавляется', () => {
