@@ -223,6 +223,35 @@ describe('PageFormModel.of — формы вида экземпляра', () => 
     }
   });
 
+  test('схема входа есть, показанных полей нет — живой формы нет: кнопка', async () => {
+    const { state } = await listed();
+
+    const page = formOf(model(), withFields(state, 'create', []), 'create');
+
+    expect(page.form).toBeUndefined();
+    expect(page.stepper).toBeUndefined();
+  });
+
+  test('зона времени входит в ключ: смена зоны на том же адресе — новая форма', async () => {
+    const { state } = await listed();
+    const m = model();
+    const first = liveOf(formOf(m, state, 'create'));
+    const other: PageViewState = {
+      ...state,
+      view: {
+        ...viewOf(state),
+        context: { ...viewOf(state).context, timeZone: 'Europe/Berlin' },
+      },
+    };
+
+    const second = liveOf(formOf(m, other, 'create'));
+
+    expect(second).not.toBe(first);
+    expect(requestIdOf(formOf(m, other, 'create'))).not.toBe(
+      requestIdOf(formOf(m, state, 'create')),
+    );
+  });
+
   test.each([
     [
       'empty',

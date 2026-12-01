@@ -113,7 +113,7 @@ describe('WidgetRegistry.forField — свой ключ полю по имени
     expect(base.keyOf(bindingOf(PERSON))).toBe('select');
   });
 
-  test('привязка по имени сильнее вида: секрет с привязкой берёт свой ключ', () => {
+  test('секрет всегда виджетом `secret`: привязка по имени его не перебивает', () => {
     const secret: ActionField = {
       name: 'token',
       label: 'Токен',
@@ -121,14 +121,17 @@ describe('WidgetRegistry.forField — свой ключ полю по имени
       optional: true,
       secret: true,
     };
-    const registry = WidgetRegistry.of({
+    const base = WidgetRegistry.of({
       ...DEFAULTS,
       secret: 'виджет-secret',
     });
+    const bound = base.forField('token', 'text');
 
-    expect(registry.keyOf(bindingOf(secret))).toBe('secret');
-    expect(registry.forField('token', 'text').keyOf(bindingOf(secret))).toBe(
-      'text',
+    expect(base.keyOf(bindingOf(secret))).toBe('secret');
+    expect(bound.keyOf(bindingOf(secret))).toBe('secret');
+    expect(bound.widget(bindingOf(secret))).toBe('виджет-secret');
+    expect(bound.forField('title', 'person').keyOf(bindingOf(TEXT))).toBe(
+      'person',
     );
   });
 

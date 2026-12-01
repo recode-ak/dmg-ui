@@ -1,4 +1,5 @@
 import type {
+  PageConfirm,
   PageRegionPresenter,
   PageViewState,
   ViewSource,
@@ -45,10 +46,15 @@ export class RegionDom implements PageRegionPresenter<HTMLElement> {
 
   show(source: ViewSource<PageViewState>, target: HTMLElement): () => void {
     this.target = target;
-    return source.subscribe((state) => {
+    const unsubscribe = source.subscribe((state) => {
       this.state = state;
       this.refresh(state);
     });
+    // Отписка снимает и подписки форм тела: источник больше не будит область.
+    return () => {
+      unsubscribe();
+      this.body.dispose();
+    };
   }
 
   /** Новая модель из состояния: показать и сообщить. */
@@ -128,21 +134,7 @@ export class RegionDom implements PageRegionPresenter<HTMLElement> {
         : [h('p', { class: 'note', text: model.note })]),
       ...(model.confirm === undefined
         ? []
-        : [
-            h('div', { class: 'confirm' }, [
-              h('p', { class: 'confirm-label', text: model.confirm.label }),
-              h('p', { text: model.confirm.description }),
-              h('button', {
-                type: 'button',
-                text: CLIENT_TEXTS.confirm,
-                disabled: model.busy,
-                data: { 'focus-key': 'confirm' },
-                click: () => {
-                  void gestures.confirm(name);
-                },
-              }),
-            ]),
-          ]),
+        : [this.confirmBlock(model.confirm, model.busy)]),
       ...(model.refusal === undefined
         ? []
         : [h('p', { class: 'refusal', text: model.refusal })]),
@@ -161,6 +153,54 @@ export class RegionDom implements PageRegionPresenter<HTMLElement> {
       ...(model.help?.open === true ? [this.helpBlock(model.help)] : []),
       ...this.body.build(model),
     ];
+  }
+
+  /** Блок подтверждения области: заголовок, описание и «Да»; во время ожидания кнопка ждёт. */
+  private confirmBlock(confirm: PageConfirm, busy: boolean): HTMLElement {
+    return h('div', { class: 'confirm' }, [
+      h('p', { class: 'confirm-label', text: confirm.label }),
+      h('p', { text: confirm.description }),
+      h('button', {
+        type: 'button',
+        text: CLIENT_TEXTS.confirm,
+        disabled: busy,
+        data: { 'focus-key': 'confirm' },
+        click: () => {
+          void this.confirm(confirm.action);
+        },
+      }),
+    ]);
+  }
+
+  /**
+   * «Да»: исход уходит в форму действия (`PageConfirm.action`), взятую до
+   * ответа; форма сменившегося адреса его не получает. Показ после исхода —
+   * как у отправки формы: успех — фокус в первое поле новой и перерисовка,
+   * замечания серверного отказа — фокус в поле с замечанием.
+   */
+  private async confirm(action: string): Promise<void> {
+    const { frame, gestures, name } = this.spec;
+    const page = frame.pageOf(action);
+    const outcome = await gestures.confirm(name);
+    if (outcome === undefined || page === undefined) return;
+    const settled = frame.settle(page, outcome);
+    switch (settled.kind) {
+      case 'forgotten':
+        if (settled.focus !== undefined) this.focus.want(settled.focus);
+        this.redraw();
+        return;
+      case 'issues':
+        if (settled.focus !== undefined) this.want(settled.focus);
+        return;
+      case 'kept':
+        return;
+    }
+  }
+
+  /** Заказать фокус и поставить сразу: форма на месте, перерисовки не ждём. */
+  private want(key: string): void {
+    this.focus.want(key);
+    if (this.target !== undefined) this.focus.restore(this.target);
   }
 
   /** Кнопка «Справка»; у модели без справки — нет. */

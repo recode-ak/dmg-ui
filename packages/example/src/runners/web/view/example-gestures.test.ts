@@ -439,8 +439,10 @@ describe('ExampleGestures — формы и подтверждение', () => {
     const g = new ExampleGestures(a.client, () => {});
     const frame = new RegionFrame();
     frame.next(a.client.region('main'));
-    frame.pageOf('create')?.form?.bind('title').onInput('');
-    const key = frame.pageOf('create')?.form?.toJSON().requestId;
+    const page = frame.pageOf('create');
+    if (page === undefined) throw new Error('нет формы create');
+    page.form?.bind('title').onInput('');
+    const key = page.form?.toJSON().requestId;
 
     const outcome = await g.submitForm(
       'main',
@@ -448,7 +450,7 @@ describe('ExampleGestures — формы и подтверждение', () => {
       submissionOf({ title: '' }),
     );
     if (outcome === undefined) throw new Error('нет исхода');
-    frame.settle('create', outcome);
+    frame.settle(page, outcome);
 
     expect(outcome).toMatchObject({ kind: 'rejected' });
     const field = frame.formOf('create')?.fields[0];

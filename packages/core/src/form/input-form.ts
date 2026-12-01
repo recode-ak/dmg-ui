@@ -151,6 +151,7 @@ export class InputForm {
   /**
    * Подписка на снимок: слушатель зовётся сразу текущим снимком и после
    * каждого изменения формы; ответ — отписка, повторная отписка тишина.
+   * Менять форму из слушателя нельзя — поведение не определено.
    */
   subscribe(listener: (snapshot: FormSnapshot) => void): () => void {
     return this.observer.subscribe(listener);

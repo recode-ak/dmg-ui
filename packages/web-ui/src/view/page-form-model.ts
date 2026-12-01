@@ -166,7 +166,7 @@ export class PageFormModel {
     page.stepper?.toIssue();
   }
 
-  /** Форма действия; схемы входа у Def нет — формы нет (дефект ловят правила графа). */
+  /** Форма действия; схемы входа нет или полей нет — формы нет (дефект ловят правила графа). */
   private page(
     address: string,
     kind: PageForm['kind'],
@@ -178,7 +178,7 @@ export class PageFormModel {
     editing: ActionEditing | undefined,
   ): PageForm {
     const live =
-      input === undefined
+      input === undefined || fields.length === 0
         ? undefined
         : this.live(address, kind, name, input, fields, editing, zone);
     return {
@@ -195,9 +195,9 @@ export class PageFormModel {
   }
 
   /**
-   * Живая форма по ключу адреса, вида и имени: пока ключ жив, форма и степпер
-   * те же экземпляры. Поля вида изменились — `rebase`: введённое цело,
-   * нетронутые берут свежие начальные.
+   * Живая форма по ключу адреса, вида, имени и зоны времени: пока ключ жив,
+   * форма и степпер те же экземпляры. Поля вида изменились — `rebase`:
+   * введённое цело, нетронутые берут свежие начальные.
    */
   private live(
     address: string,
@@ -208,10 +208,15 @@ export class PageFormModel {
     editing: ActionEditing | undefined,
     zone: string,
   ): Live {
-    const key = `${address}|${kind}|${name}`;
+    const key = `${address}|${kind}|${name}|${zone}`;
     const json = JSON.stringify({ fields, editing });
     const known = this.forms.get(key);
     if (known === undefined) {
+      // Форма того же действия в прежней зоне больше не нужна: ключ её не найдёт.
+      const stale = `${address}|${kind}|${name}|`;
+      for (const other of this.forms.keys()) {
+        if (other.startsWith(stale)) this.forms.delete(other);
+      }
       const created: Live = {
         form: InputForm.of(input, {
           fields,

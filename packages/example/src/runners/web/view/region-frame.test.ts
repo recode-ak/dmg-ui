@@ -388,6 +388,31 @@ const liveOf = (frame: RegionFrame, name: string) => {
   return live;
 };
 
+/** Форма области `name` из последнего кадра; нет — бросок теста. */
+const pageOf = (frame: RegionFrame, name: string) => {
+  const page = frame.pageOf(name);
+  if (page === undefined) throw new Error(`нет формы ${name} в кадре`);
+  return page;
+};
+
+/** Тот же вид с ожидающим подтверждением действия `action` — как их даёт клиент. */
+const confirming = (state: PageViewState, action: string): PageViewState => ({
+  ...state,
+  confirm: {
+    action,
+    label: 'Напомнить?',
+    description: 'Напоминание уйдёт сразу.',
+  },
+});
+
+/** Тот же экран с другими параметрами адреса: смена адреса области без смены вида. */
+const atPage = (state: PageViewState, page: number): PageViewState => {
+  const view = state.view;
+  if (view === undefined) throw new Error('нет вида');
+  const address = { ...view.address, params: { page } };
+  return { ...state, address, view: { ...view, address } };
+};
+
 /** Список Анны с одной задачей («Создать задачу» доступна), кадр списка уже построен. */
 const listed = async () => {
   const { w, a, frame } = await world(['Хлеб']);
@@ -577,15 +602,15 @@ describe('RegionFrame.settle — исход действия в форме об�
       a.client.region('main').view?.revision,
       { requestId },
     );
-    return { outcome, requestId };
+    return { outcome, requestId, page: press.page };
   };
 
   test('успех: форма забыта — следующая новая, другой ключ повтора и начальные значения', async () => {
     const { a, frame } = await listed();
     liveOf(frame, 'create').bind('title').onInput('Сыр');
-    const { outcome, requestId } = await sent(a, frame);
+    const { outcome, requestId, page } = await sent(a, frame);
 
-    frame.settle('create', outcome);
+    frame.settle(page, outcome);
     const model = frame.next(a.client.region('main'));
 
     expect(outcome).toMatchObject({ kind: 'exited', exit: 'created' });
@@ -599,7 +624,7 @@ describe('RegionFrame.settle — исход действия в форме об�
     const before = requestIdOf(frame, 'create');
     const outcome = await a.client.submit('main', 'create', { title: '' });
 
-    frame.settle('create', outcome);
+    frame.settle(pageOf(frame, 'create'), outcome);
     const field = frame.formOf('create')?.fields[0];
 
     expect(outcome).toMatchObject({ kind: 'rejected' });
@@ -611,7 +636,7 @@ describe('RegionFrame.settle — исход действия в форме об�
   test('замечание сервера без поля — у формы (FormModel.issues), поля чисты', async () => {
     const { frame } = await listed();
 
-    frame.settle('create', {
+    frame.settle(pageOf(frame, 'create'), {
       kind: 'rejected',
       issues: [{ text: 'Что-то не так' }],
     });
@@ -625,7 +650,7 @@ describe('RegionFrame.settle — исход действия в форме об�
     const { frame } = await listed();
     const before = requestIdOf(frame, 'create');
 
-    frame.settle('create', {
+    const focus = frame.settle(pageOf(frame, 'create'), {
       kind: 'refused',
       refusal: {
         code: 'TASK_LIMIT',
@@ -638,6 +663,7 @@ describe('RegionFrame.settle — исход действия в форме об�
     expect(frame.formOf('create')?.fields[0]?.issues).toContain(
       'Название занято',
     );
+    expect(focus).toEqual({ kind: 'issues', focus: 'field:create:title' });
     expect(requestIdOf(frame, 'create')).toBe(before);
   });
 
@@ -646,12 +672,15 @@ describe('RegionFrame.settle — исход действия в форме об�
     liveOf(frame, 'create').bind('title').onInput('Сыр');
     const before = requestIdOf(frame, 'create');
 
-    frame.settle('create', {
+    frame.settle(pageOf(frame, 'create'), {
       kind: 'refused',
       refusal: { code: 'X', text: 'Нельзя', caught: false },
     });
-    frame.settle('create', { kind: 'unavailable', reason: 'disabled' });
-    frame.settle('create', { kind: 'stale', revision: 9 });
+    frame.settle(pageOf(frame, 'create'), {
+      kind: 'unavailable',
+      reason: 'disabled',
+    });
+    frame.settle(pageOf(frame, 'create'), { kind: 'stale', revision: 9 });
 
     const field = frame.formOf('create')?.fields[0];
     expect(field?.value).toBe('Сыр');
@@ -659,12 +688,84 @@ describe('RegionFrame.settle — исход действия в форме об�
     expect(requestIdOf(frame, 'create')).toBe(before);
   });
 
-  test('исход неизвестной формы — ничего, без броска', async () => {
+  test('исход формы другого кадра — ничего, без броска', async () => {
     const { frame } = await listed();
+    const stranger = new RegionFrame();
+    stranger.next((await listed()).state);
 
     expect(() =>
-      frame.settle('нет такой', { kind: 'stayed', revision: 1 }),
+      frame.settle(pageOf(stranger, 'create'), {
+        kind: 'stayed',
+        revision: 1,
+      }),
     ).not.toThrow();
+    expect(frame.formOf('create')?.issues).toEqual([]);
+  });
+
+  test('rejected в шаговой форме: шаг идёт к полю с замечанием, кадр отдаёт ключ фокуса', async () => {
+    const { state } = await carded();
+    const frame = new RegionFrame(ExamplePagesUiAppDef, { stepAfter: 0 });
+    frame.next(state);
+    liveOf(frame, 'remind').bind('urgent').onInput(true);
+
+    const focus = frame.settle(pageOf(frame, 'remind'), {
+      kind: 'rejected',
+      issues: [{ field: 'remindOn', text: 'Слишком поздно' }],
+    });
+
+    expect(frame.formOf('remind')?.stepper?.current).toBe('remindOn');
+    expect(focus).toEqual({ kind: 'issues', focus: 'field:remind:remindOn' });
+  });
+});
+
+describe('RegionFrame — «Да» подтверждения доходит до формы', () => {
+  test('«Да» → stayed: форма забыта — следующая новая, ключ повтора другой', async () => {
+    const { frame, state } = await carded();
+    const asked = confirming(state, 'remind');
+    frame.next(asked);
+    const before = requestIdOf(frame, 'remind');
+
+    const settled = frame.settle(pageOf(frame, 'remind'), {
+      kind: 'stayed',
+      revision: 2,
+    });
+    frame.next(asked);
+
+    expect(before).toBeDefined();
+    expect(settled).toMatchObject({ kind: 'forgotten' });
+    expect(requestIdOf(frame, 'remind')).not.toBe(before);
+  });
+
+  test('«Да» → rejected: замечание сервера — у поля формы, фокус — в него', async () => {
+    const { frame, state } = await carded();
+    frame.next(confirming(state, 'remind'));
+
+    const settled = frame.settle(pageOf(frame, 'remind'), {
+      kind: 'rejected',
+      issues: [{ field: 'remindOn', text: 'Слишком поздно' }],
+    });
+
+    const field = frame
+      .formOf('remind')
+      ?.fields.find((each) => each.name === 'remindOn');
+    expect(field?.issues).toContain('Слишком поздно');
+    expect(settled).toEqual({ kind: 'issues', focus: 'field:remind:remindOn' });
+  });
+
+  test('смена адреса во время отправки: исход прежней формы на новую не ложится', async () => {
+    const { frame, state } = await listed();
+    const page = pageOf(frame, 'create');
+    frame.next(atPage(state, 7));
+    const before = requestIdOf(frame, 'create');
+
+    const settled = frame.settle(page, {
+      kind: 'rejected',
+      issues: [{ field: 'title', text: 'Название занято' }],
+    });
+
+    expect(settled).toEqual({ kind: 'kept' });
+    expect(frame.formOf('create')?.fields[0]?.issues).toEqual([]);
+    expect(requestIdOf(frame, 'create')).toBe(before);
   });
 });
 

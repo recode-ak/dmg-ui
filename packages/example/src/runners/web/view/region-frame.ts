@@ -28,9 +28,9 @@ import {
 import { ExamplePagesUiAppDef } from '../example-pages.ui-app';
 import { exampleWebViews } from '../example-web-views';
 import { BodyFreeze } from './body-freeze';
-import type { FormPress } from './region-frame.types';
+import type { FormPress, FormSettled } from './region-frame.types';
 
-export type { FormPress } from './region-frame.types';
+export type { FormPress, FormSettled } from './region-frame.types';
 
 /** Прежний показ: тело, ревизия и лист справки того же вида. */
 type Shown = {
@@ -86,38 +86,90 @@ export class RegionFrame {
    */
   formOf(name: string): FormModel | undefined {
     const page = this.pageOf(name);
-    if (page?.form === undefined) return undefined;
-    const model = this.controls.form(page);
-    return model.fields.length === 0 ? undefined : model;
+    if (page === undefined) return undefined;
+    const model = this.modelOf(page);
+    return model === undefined || model.fields.length === 0 ? undefined : model;
   }
 
   /**
    * Нажатие «Отправить»: вид не даёт ввод — ничего; форма не готова — замечания
    * раскрыты, фокус на первом поле с замечанием (в шаговом режиме шаг идёт
-   * к нему); готова — вход и ключ повтора, повторное нажатие даёт тот же ключ.
+   * к нему); готова — вход, ключ повтора и форма, к которой ляжет исход.
    */
   press(name: string): FormPress {
     const page = this.pageOf(name);
     if (page?.form === undefined || !page.available) return { kind: 'idle' };
     if (this.formOf(name) === undefined) return { kind: 'idle' };
     const sent = page.form.submit();
-    if (sent.ok) return { kind: 'send', submission: sent.value };
+    if (sent.ok) return { kind: 'send', submission: sent.value, page };
     page.stepper?.toIssue();
-    const field = this.formOf(name)?.fields.find(
-      (each) => each.issues.length > 0,
-    );
-    return {
-      kind: 'blocked',
-      ...(field === undefined
-        ? {}
-        : { focus: ControlIds.fieldFocus(name, field.name) }),
-    };
+    const focus = this.issueFocus(page);
+    return { kind: 'blocked', ...(focus === undefined ? {} : { focus }) };
   }
 
-  /** Исход действия — в форму: забыть, положить замечания или оставить как есть. */
-  settle(name: string, outcome: ActionOutcome | LocalOutcome): void {
-    const page = this.pageOf(name);
-    if (page !== undefined) this.forms.settle(page, outcome);
+  /**
+   * Исход действия — в форму этого экземпляра: забыть, положить замечания или
+   * оставить как есть. Исход формы, которой в области уже нет (смена адреса за
+   * время ответа), не применяется. Ответ с ключом — куда оболочке поставить
+   * фокус и что обновить: форма забыта или у неё замечания.
+   */
+  settle(page: PageForm, outcome: ActionOutcome | LocalOutcome): FormSettled {
+    if (!this.current(page)) return { kind: 'kept' };
+    this.forms.settle(page, outcome);
+    switch (outcome.kind) {
+      case 'stayed':
+      case 'moved':
+      case 'exited':
+      case 'changed': {
+        const focus = this.firstFieldOf(page);
+        return { kind: 'forgotten', ...(focus === undefined ? {} : { focus }) };
+      }
+      case 'rejected':
+      case 'refused': {
+        const focus = this.issueFocus(page);
+        return focus === undefined
+          ? { kind: 'kept' }
+          : { kind: 'issues', focus };
+      }
+      default:
+        return { kind: 'kept' };
+    }
+  }
+
+  /**
+   * Ключ первого поля формы: первый шаг в шаговом режиме, иначе первое
+   * показанное.
+   */
+  private firstFieldOf(page: PageForm): string | undefined {
+    const stepping = page.stepper?.chips()[0]?.name;
+    const name = stepping ?? this.modelOf(page)?.fields[0]?.name;
+    return name === undefined
+      ? undefined
+      : ControlIds.fieldFocus(page.name, name);
+  }
+
+  /**
+   * Та же ли форма сейчас в области: кадр между нажатием и ответом мог
+   * смениться, но форма того же адреса — тот же живой экземпляр. Смена адреса
+   * старую забывает — исход к ней не идёт.
+   */
+  private current(page: PageForm): boolean {
+    return this.pageOf(page.name)?.form === page.form;
+  }
+
+  /** Ключ поля с первым замечанием формы; замечаний нет — ключа нет. */
+  private issueFocus(page: PageForm): string | undefined {
+    const field = this.modelOf(page)?.fields.find(
+      (each) => each.issues.length > 0,
+    );
+    return field === undefined
+      ? undefined
+      : ControlIds.fieldFocus(page.name, field.name);
+  }
+
+  /** Модель живой формы по последнему её состоянию; формы нет — нет. */
+  private modelOf(page: PageForm): FormModel | undefined {
+    return page.form === undefined ? undefined : this.controls.form(page);
   }
 
   /**

@@ -558,8 +558,12 @@ export class PageClient {
           this.regions.mark(region, { note: PAGE_NOTES.interrupted });
           return;
         }
-        // Отказ привязан к полю — его текст покажет форма у поля.
-        if (outcome.refusal.field !== undefined) {
+        // Отказ привязан к полю, и вызов из формы: его текст покажет форма у поля.
+        // У жеста и кнопки формы нет — текст остаётся заметкой области.
+        if (
+          outcome.refusal.field !== undefined &&
+          act.meta?.requestId !== undefined
+        ) {
           this.regions.mark(region, {});
           return;
         }

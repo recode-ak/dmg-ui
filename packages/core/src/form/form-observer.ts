@@ -40,10 +40,14 @@ export class FormObserver {
     return snapshot;
   }
 
-  /** Подписка: слушатель зовётся сразу текущим снимком; ответ — отписка, повтор — тишина. */
+  /**
+   * Подписка: слушатель зовётся сразу текущим снимком; ответ — отписка,
+   * повтор — тишина. Бросок при немедленном вызове поднимается, слушатель не
+   * подписан.
+   */
   subscribe(listener: (snapshot: FormSnapshot) => void): () => void {
-    this.listeners.add(listener);
     listener(this.snapshot());
+    this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
     };

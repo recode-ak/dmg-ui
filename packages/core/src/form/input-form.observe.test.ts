@@ -179,6 +179,24 @@ describe('InputForm.subscribe — контракт подписки', () => {
     expect(after.at(-1)).toBe(form.snapshot());
     expect(fieldOf(form, 'title').value).toBe('Масло');
   });
+
+  test('бросок при немедленном вызове: бросок поднимается, слушатель не подписан', () => {
+    const form = taskOf();
+    const after: FormSnapshot[] = [];
+    let calls = 0;
+    const bomb = () => {
+      calls += 1;
+      throw new Error('сразу');
+    };
+
+    expect(() => form.subscribe(bomb)).toThrow('сразу');
+    form.subscribe((snapshot) => after.push(snapshot));
+    expect(() => form.enter('title', 'Масло')).not.toThrow();
+
+    expect(calls).toBe(1);
+    expect(after.at(-1)).toBe(form.snapshot());
+    expect(fieldOf(form, 'title').value).toBe('Масло');
+  });
 });
 
 describe('InputForm.snapshot — снимок как данные', () => {

@@ -3428,11 +3428,17 @@ describe('PageClient — отказы формы: поле и конфликт �
     TaskErrors.TOO_MANY_OPEN.make({ limit: 3 }),
   );
 
-  test('refused с refusal.field: заметки области нет — текст отказа ляжет у поля формы', async () => {
+  test('refused с refusal.field у отправки формы: заметки области нет — текст отказа ляжет у поля формы', async () => {
     const { client, end } = await rewriting();
     end.answer('createTask', err(TOO_MANY));
 
-    const outcome = await client.submit('main', 'register', { title: 'Хлеб' });
+    const outcome = await client.submit(
+      'main',
+      'register',
+      { title: 'Хлеб' },
+      undefined,
+      { requestId: 'form-1' },
+    );
 
     expect(outcome).toMatchObject({
       kind: 'refused',
@@ -3440,6 +3446,22 @@ describe('PageClient — отказы формы: поле и конфликт �
     });
     expect(client.region('main').note).toBeUndefined();
     expect(client.region('main').view?.status).toBe('ready');
+  });
+
+  test('refused с refusal.field у жеста: заметка области с текстом отказа — формы, куда его положить, нет', async () => {
+    const { client, end } = await rewriting();
+    end.answer('createTask', err(TOO_MANY));
+
+    const outcome = await client.submitInput(
+      'main',
+      'register',
+      { title: 'Хлеб' },
+      client.region('main').view?.revision ?? 0,
+    );
+
+    if (outcome.kind !== 'refused') throw new Error('ожидался отказ');
+    expect(outcome.refusal.field).toBe('title');
+    expect(client.region('main').note).toBe(outcome.refusal.text);
   });
 
   test('refused без поля: заметка области с текстом отказа, как раньше', async () => {

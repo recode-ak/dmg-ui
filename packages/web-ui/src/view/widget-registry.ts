@@ -24,12 +24,14 @@ export class WidgetRegistry<W> {
     return new WidgetRegistry({ ...this.widgets, [key]: widget }, this.fields);
   }
 
-  /** Свой ключ полю по имени: поле с этого реестра выбирается им, а не видом. */
+  /** Свой ключ полю по имени: поле выбирается им, а не видом; у секрета — `keyOf`. */
   forField(name: string, key: string): WidgetRegistry<W> {
     return new WidgetRegistry(this.widgets, { ...this.fields, [name]: key });
   }
 
+  /** Ключ привязки: секрет — всегда `secret`, прочие — по имени поля или виду. */
   keyOf(binding: FieldBinding): string {
+    if (binding.field.secret === true) return 'secret';
     return this.fields[binding.field.name] ?? WidgetKeys.of(binding);
   }
 

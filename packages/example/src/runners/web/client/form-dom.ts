@@ -270,24 +270,19 @@ export class FormDom {
       this.revision,
     );
     if (outcome === undefined) return;
-    frame.settle(this.name, outcome);
-    // После успеха форма забыта: курсор — в первое поле новой, следующую запись можно набирать сразу.
-    if (
-      outcome.kind === 'stayed' ||
-      outcome.kind === 'moved' ||
-      outcome.kind === 'exited'
-    ) {
-      const first = this.firstField();
-      if (first !== undefined) {
-        focus(ControlIds.fieldFocus(this.name, first));
-      }
-      redraw();
+    const settled = frame.settle(press.page, outcome);
+    switch (settled.kind) {
+      case 'forgotten':
+        // После успеха форма забыта: курсор — в первое поле новой, следующую запись можно набирать сразу.
+        if (settled.focus !== undefined) focus(settled.focus);
+        redraw();
+        return;
+      case 'issues':
+        // Замечания серверного отказа: шаг и фокус — к полю с замечанием.
+        this.sync(settled.focus);
+        return;
+      case 'kept':
+        return;
     }
-  }
-
-  /** Первое поле формы: первый шаг в шаговом режиме, иначе первое показанное. */
-  private firstField(): string | undefined {
-    const model = this.spec.frame.formOf(this.name);
-    return model?.stepper?.chips[0]?.name ?? model?.fields[0]?.name;
   }
 }
