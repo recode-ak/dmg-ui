@@ -178,8 +178,18 @@ export class Wizard {
     return this.accepted(cursor.name);
   }
 
-  /** Нажатый вариант поля: значение приводит и проверяет ядро. */
+  /**
+   * Нажатый вариант поля: у набора — добавить или снять (значение приводит
+   * ядро, набор не двигает курсор), у одиночного выбора — значение и вперёд.
+   * Невыбранный вариант при набранном пределе — отказ причиной ядра.
+   */
   choose(field: string, value: string | number | boolean): WizardMove {
+    if (this.fieldOf(field).kind === 'choices') {
+      const blocked = new WizardGate(this.ownedForm).choose(field, value);
+      if (blocked !== undefined) return Wizard.refused(blocked);
+      this.ownedForm.toggle(field, value);
+      return MOVED;
+    }
     this.ownedForm.enter(field, value);
     return this.accepted(field);
   }

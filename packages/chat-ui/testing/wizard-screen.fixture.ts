@@ -48,15 +48,20 @@ import {
   EDIT_VERSION,
   EditInput,
   JumpToInput,
+  MEMBERS,
   PRIORITIES,
+  TeamInput,
+  WeekInput,
 } from './wizard-form.fixture';
 
 // Экраны мастера чата над формами `wizard-form.fixture` (D-UI-135): «Заявка»
 // (создание, правка с секретом и версией, форма из одного поля, переход на
 // доску), «Доска» (возврат к заявке — тому же адресу или другому) и
 // «Дополнительно» (форма с умолчанием, длинный текст, локальное действие с
-// полем) и «Запись» (действия с UC: правка с версией и отказом на поле,
-// создание, подтверждение; данные записи — в `RecordWorld`). Только Def,
+// полем), «Запись» (действия с UC: правка с версией и отказом на поле,
+// создание, подтверждение; данные записи — в `RecordWorld`) и «Выбор»
+// (множественный выбор нажатием: набор из семи и из двадцати пяти вариантов
+// с пределами, длинная подпись, форма из одного набора). Только Def,
 // код экранов, набор и представления: беседу и исполнитель собирает тест —
 // фикстура `src/` не импортирует. Код экранов пишет вызовы действий в
 // `WizardCalls`.
@@ -177,6 +182,27 @@ export const TaskExtraScreenDef = ScreenDef.define({
       description:
         'Локальное действие с одним полем: пишет заметку в состояние.',
       input: NoteInput,
+    },
+  },
+});
+
+/** Выбор: действия с набором — единственное поле и набор рядом с названием. */
+export const TaskPickScreenDef = ScreenDef.define({
+  name: 'taskPick',
+  label: 'Выбор',
+  description: 'Множественный выбор нажатием: неделя и команда.',
+  reads: [],
+  data: v.object({}),
+  actions: {
+    week: {
+      label: 'Неделя',
+      description: 'Единственное поле: набор дней, от 1 до 3.',
+      input: WeekInput,
+    },
+    team: {
+      label: 'Команда',
+      description: 'Название и набор участников, от 2 до 3.',
+      input: TeamInput,
     },
   },
 });
@@ -496,6 +522,38 @@ class TaskExtraCode extends ScreenCode<Extra> {
   }
 }
 
+type Pick_ = typeof TaskPickScreenDef;
+
+class TaskPickCode extends ScreenCode<Pick_> {
+  override readonly actions: Partial<ActionSteps<Pick_>> = {
+    week: { done: ({ input }) => this.take('week', input) },
+    team: { done: ({ input }) => this.take('team', input) },
+  };
+
+  constructor(private readonly calls: WizardCalls) {
+    super();
+  }
+
+  override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    return ok({});
+  }
+
+  override choices(name: string): FieldChoices {
+    if (name === 'week') return { days: DAYS };
+    return name === 'team' ? { members: MEMBERS } : {};
+  }
+
+  private take(action: string, input: unknown) {
+    this.calls.sent.push({
+      action,
+      id: undefined,
+      input,
+      expectedVersion: undefined,
+    });
+    return TaskPickScreenDef.at({});
+  }
+}
+
 export const WizardUiModuleDef = UiModuleDef.define({
   name: 'wizard',
   label: 'Мастер',
@@ -505,6 +563,7 @@ export const WizardUiModuleDef = UiModuleDef.define({
     TaskBoardScreenDef,
     TaskExtraScreenDef,
     TaskRecordScreenDef,
+    TaskPickScreenDef,
   ],
   stories: [],
 });
@@ -517,7 +576,7 @@ export const WizardSetDef = UiSetDef.define({
   modules: [WizardUiModuleDef],
 });
 
-/** Приложение диалога: вход `start` — заявка `req-1`, `board` — доска, `extra` — дополнительно, `record` — запись. */
+/** Приложение диалога: вход `start` — заявка `req-1`, `board` — доска, `extra` — дополнительно, `record` — запись, `pick` — выбор. */
 export const WizardAppDef = UiAppDef.define({
   name: 'wizardDialog',
   label: 'Мастер',
@@ -546,6 +605,11 @@ export const WizardAppDef = UiAppDef.define({
       description: 'Запись с UC: правка, создание, напоминание.',
       address: TaskRecordScreenDef.at({}),
     },
+    pick: {
+      label: 'Выбор',
+      description: 'Множественный выбор нажатием.',
+      address: TaskPickScreenDef.at({}),
+    },
   },
 });
 
@@ -555,6 +619,7 @@ const wizardChatViews = () =>
     ScreenPresenter.for(TaskBoardScreenDef, () => 'Доска'),
     ScreenPresenter.for(TaskExtraScreenDef, () => 'Дополнительно'),
     ScreenPresenter.for(TaskRecordScreenDef, () => 'Запись'),
+    ScreenPresenter.for(TaskPickScreenDef, () => 'Выбор'),
   ]);
 
 /** Представления экранов набора (для `Conversation`): текст вида — подпись экрана. */
@@ -577,6 +642,7 @@ const wizardCodeLoaders = (calls: WizardCalls, world: RecordWorld) =>
       TaskRecordScreenDef,
       async () => new TaskRecordCode(calls, world),
     ),
+    CodeLoader.screen(TaskPickScreenDef, async () => new TaskPickCode(calls)),
   ]);
 
 /** Код экранов набора; вызовы действий — в `calls`, данные «Записи» — в `world`. */

@@ -44,6 +44,10 @@ const STEP_VALUE_LIMIT = 120;
 const SUMMARY_VALUE_LIMIT = 80;
 /** Предел строки замечания: валибот повторяет в нём ввод целиком. */
 const ISSUE_LIMIT = 120;
+/** Подписей в «Выбрано: …», когда предел набора не задан. */
+const CHOSEN_LABELS = 3;
+/** Знаков под значком кнопки варианта: «✅ » и «🚫 ». */
+const OPTION_MARK = 2;
 /** Акцент подтверждения отмены. */
 const DANGER: Accent = 'danger';
 
@@ -133,7 +137,7 @@ export class WizardReplies {
     const lines = [
       WizardStrip.of(route.steps, wizard.cursor(), STRIP_WIDTH),
       note,
-      this.issue(field),
+      this.issue(wizard, field),
       WizardReplies.stepText(wizard, field),
       current === undefined
         ? undefined
@@ -143,10 +147,12 @@ export class WizardReplies {
       field.example === undefined
         ? undefined
         : `${CONVERSATION_TEXTS.example}: ${field.example}`,
+      WizardReplies.chosenText(field),
       WizardReplies.limits(field, limits),
       field.secret === true ? FORM_TEXTS.secretHint : undefined,
       this.counter(field),
       ...WizardReplies.numbers(fitted.layout, slice.start, choices),
+      WizardReplies.numbersHint(fitted.layout, field),
     ].filter((line): line is string => line !== undefined && line !== '');
     const options = [
       ...(fitted.layout.kind === 'numbers'
@@ -178,11 +184,15 @@ export class WizardReplies {
       wizard.shownPage(),
     );
     const choices = (field.choices ?? []).slice(slice.start, slice.end);
-    const ask = ConversationReplies.field(field, this.issue(field) ?? note);
+    const ask = ConversationReplies.field(
+      field,
+      this.issue(wizard, field) ?? note,
+    );
     const lines = [
       ask,
       ...WizardReplies.numbers(fitted.layout, slice.start, choices),
-    ];
+      WizardReplies.numbersHint(fitted.layout, field),
+    ].filter((line): line is string => line !== undefined && line !== '');
     const text =
       fitted.layout.kind === 'numbers' ? lines.join('\n\n') : lines.join('\n');
     const options = [
@@ -262,20 +272,26 @@ export class WizardReplies {
 
   /**
    * Лесенка кнопок (СП-5): для `k` от числа навигации вниз до двух берётся
-   * первая раскладка вариантов, у которой кнопок не больше лимита. Навигация
-   * убывает с конца: «Очистить», затем «Отмена».
+   * первое `k`, где кнопок не больше лимита и варианты остаются кнопками;
+   * номера в тексте — только когда кнопками их не уложить. Навигация убывает
+   * с конца: «Очистить», затем «Отмена».
    */
   private ladder(items: number, nav: readonly NavButton[]): Fitted {
+    const { max } = this.capabilities.options;
+    let numbered: Fitted | undefined;
     for (let k = nav.length; k >= 2; k -= 1) {
-      const kept = nav.slice(0, k);
       const layout = this.layout.of(items, k, true);
-      if (
-        WizardReplies.buttons(items, layout, k) <= this.capabilities.options.max
-      ) {
-        return { nav: kept, layout };
-      }
+      if (WizardReplies.buttons(items, layout, k) > max) continue;
+      const fitted: Fitted = { nav: nav.slice(0, k), layout };
+      if (items < 2 || layout.kind !== 'numbers') return fitted;
+      numbered ??= fitted;
     }
-    return { nav: nav.slice(0, 2), layout: this.layout.of(items, 2, true) };
+    return (
+      numbered ?? {
+        nav: nav.slice(0, 2),
+        layout: this.layout.of(items, 2, true),
+      }
+    );
   }
 
   /** Кнопок в сообщении: варианты, «Ещё» и навигация. */
@@ -296,16 +312,32 @@ export class WizardReplies {
     }
   }
 
-  /** Вариант поля кнопкой: выбранный — с «✅», подпись обрезана до предела. */
+  /**
+   * Вариант поля кнопкой: выбранный — с «✅», недоступный при набранном
+   * пределе — с «🚫» (причина — на нажатии, D-UI-105). Подпись вместе с «…»
+   * не длиннее предела минус значок и пробел — иначе страж отверг бы кнопку.
+   */
   private choice(
     wizard: Wizard,
     field: FormField,
     choice: Choice,
   ): MessageOption {
     const { label } = this.capabilities.options;
-    const text = this.clip(choice.label, label.max - 2, label.unit);
+    const text = this.clip(
+      choice.label,
+      label.max - OPTION_MARK - 1,
+      label.unit,
+    );
     const chosen = WizardReplies.chosen(field, choice);
-    const shown = chosen ? `${STRIP_ICONS.filled} ${text}` : text;
+    const blocked =
+      !chosen &&
+      new WizardGate(wizard.form()).choose(field.name, choice.value) !==
+        undefined;
+    const shown = chosen
+      ? `${STRIP_ICONS.filled} ${text}`
+      : blocked
+        ? `${VIEW_TEXTS.disabledMark} ${text}`
+        : text;
     return this.replies.option(shown, {
       kind: 'choice',
       draft: wizard.serial(),
@@ -373,6 +405,39 @@ export class WizardReplies {
     return choices.map((choice, i) => `${start + i + 1}. ${choice.label}`);
   }
 
+  /** Подсказка ввода номерами — у набора, когда варианты идут номерами в тексте. */
+  private static numbersHint(
+    layout: Layout,
+    field: FormField,
+  ): string | undefined {
+    return layout.kind === 'numbers' && field.kind === 'choices'
+      ? WIZARD_TEXTS.numbers
+      : undefined;
+  }
+
+  /**
+   * «Выбрано: …» — подписи выбранных в порядке вариантов; не больше предела
+   * набора (без предела — три), остальные — счётчиком «и ещё k».
+   */
+  private static chosenText(field: FormField): string | undefined {
+    const { value, choices } = field;
+    if (field.kind !== 'choices' || !Array.isArray(value)) return undefined;
+    if (value.length === 0) return undefined;
+    const labels = value.map((item) => {
+      const choice = (choices ?? []).find(
+        (option) => String(option.value) === String(item),
+      );
+      return choice?.label ?? String(item);
+    });
+    const shown = labels.slice(0, field.limits?.maxLength ?? CHOSEN_LABELS);
+    const rest = labels.length - shown.length;
+    const text =
+      rest === 0
+        ? shown.join(', ')
+        : `${shown.join(', ')}${WIZARD_TEXTS.andMore(rest)}`;
+    return WIZARD_TEXTS.chosen(text, labels.length, choices?.length ?? 0);
+  }
+
   /** Текущее значение варианта того же поля. */
   private static chosen(field: FormField, choice: Choice): boolean {
     const { value } = field;
@@ -382,12 +447,23 @@ export class WizardReplies {
     return value !== undefined && String(value) === String(choice.value);
   }
 
-  /** Замечание поля первой строкой: первое, обрезано до 120. */
-  private issue(field: FormField): string | undefined {
-    const [issue] = field.issues;
-    return issue === undefined
+  /**
+   * Замечание поля первой строкой: у набора — причина ворот ядра (`few`,
+   * `many`) вместо текста схемы, у прочих — замечание поля; обрезано до 120.
+   * Пустой набор причиной не считается: «Заполните» — кнопка «След.» и его
+   * причина на нажатии, а не замечание шага.
+   */
+  private issue(wizard: Wizard, field: FormField): string | undefined {
+    const chosen = Array.isArray(field.value) && field.value.length > 0;
+    const reason =
+      field.kind === 'choices' && chosen
+        ? new WizardGate(wizard.form()).next(field.name)
+        : undefined;
+    const [first] = field.issues;
+    const text = reason ?? first;
+    return text === undefined
       ? undefined
-      : this.clip(issue, ISSUE_LIMIT, 'grapheme');
+      : this.clip(text, ISSUE_LIMIT, 'grapheme');
   }
 
   /** «Шаг N/M · подпись» — номер шага ядра и подпись поля. */

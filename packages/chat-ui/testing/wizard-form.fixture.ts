@@ -113,6 +113,40 @@ export const EditInput = v.object({
   accessCode: v.optional(v.pipe(F.secret(v.string()), v.title('Код доступа'))),
 });
 
+/** Подпись варианта длиннее предела кнопки: 66 графем и больше. */
+export const LONG_LABEL =
+  'Очень длинная подпись участника, которая не помещается в кнопку мессенджера';
+
+/** Двадцать пять участников: первый — с длинной подписью, остальные — `Участник N`. */
+export const MEMBERS: readonly Choice[] = Array.from(
+  { length: 25 },
+  (_, i) => ({
+    value: `m${i + 1}`,
+    label: i === 0 ? LONG_LABEL : `Участник ${i + 1}`,
+  }),
+);
+
+/** Вход «Дни недели»: единственное поле — набор из семи вариантов, от 1 до 3. */
+export const WeekInput = v.object({
+  days: v.pipe(
+    v.array(v.picklist(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])),
+    v.minLength(1),
+    v.maxLength(3),
+    v.title('Дни'),
+  ),
+});
+
+/** Вход «Команда»: название и набор из двадцати пяти участников, от 2 до 3. */
+export const TeamInput = v.object({
+  title: v.pipe(v.string(), v.nonEmpty(), v.title('Название')),
+  members: v.pipe(
+    v.array(v.picklist(MEMBERS.map((member) => String(member.value)))),
+    v.minLength(2),
+    v.maxLength(3),
+    v.title('Состав'),
+  ),
+});
+
 /** Один шаг: целое от 1 до 99. */
 export const JumpToInput = v.object({
   part: v.pipe(
@@ -218,6 +252,8 @@ const JUMP_TO = new ActionInput(JumpToInput);
 const LEAD = new ActionInput(LeadInput);
 const SLOT = new ActionInput(SlotInput);
 const REMIND = new ActionInput(RemindInput);
+const WEEK = new ActionInput(WeekInput);
+const TEAM = new ActionInput(TeamInput);
 
 /** Начальные значения правки: запись версии 3, секрет задан на сервере. */
 export const EDIT_INITIAL = {
@@ -301,6 +337,20 @@ export const levelForm = (choices: readonly Choice[]): InputForm => {
   });
 };
 
+/** Форма из одного набора: «Дни», семь вариантов, от 1 до 3. */
+export const weekForm = (): InputForm =>
+  InputForm.of(WEEK, {
+    fields: fieldsOf(WEEK, { choices: { days: DAYS } }),
+    requestIds: counter(),
+  });
+
+/** Форма «Команда»: название и набор из двадцати пяти участников, от 2 до 3. */
+export const teamForm = (): InputForm =>
+  InputForm.of(TEAM, {
+    fields: fieldsOf(TEAM, { choices: { members: MEMBERS } }),
+    requestIds: counter(),
+  });
+
 /** Короткая форма: «Срочно» (Да/Нет) и «Когда» (дата без времени). */
 export const remindForm = (): InputForm =>
   InputForm.of(REMIND, {
@@ -361,7 +411,9 @@ export type WizardFormName =
   | 'jumpTo'
   | 'lead'
   | 'remind'
-  | 'slot';
+  | 'slot'
+  | 'team'
+  | 'week';
 
 const BUILDERS: Readonly<Record<WizardFormName, () => InputForm>> = {
   create: createForm,
@@ -370,6 +422,8 @@ const BUILDERS: Readonly<Record<WizardFormName, () => InputForm>> = {
   lead: leadForm,
   remind: remindForm,
   slot: slotForm,
+  team: teamForm,
+  week: weekForm,
 };
 
 const INPUTS: ReadonlyMap<string, ActionInput> = new Map<string, ActionInput>([
@@ -379,6 +433,8 @@ const INPUTS: ReadonlyMap<string, ActionInput> = new Map<string, ActionInput>([
   ['lead', LEAD],
   ['remind', REMIND],
   ['slot', SLOT],
+  ['team', TEAM],
+  ['week', WEEK],
 ]);
 
 /** Имя действия или локального действия цели. */

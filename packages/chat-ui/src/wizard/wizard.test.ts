@@ -978,3 +978,127 @@ describe('Wizard.moved — продолжение на новом экране (
     });
   });
 });
+
+describe('Wizard.choose — множественный выбор нажатием', () => {
+  /** Курсор — «Дни»: набор пуст. */
+  const days = (...chosen: string[]): Wizard => {
+    const wizard = atDays();
+    for (const value of chosen) wizard.choose('days', value);
+    return wizard;
+  };
+
+  const chosen = (wizard: Wizard, name = 'days') =>
+    fieldOf(wizard.form(), name).value;
+
+  test('нажатие добавляет вариант в набор: курсор стоит, ход — «на месте»', () => {
+    const wizard = days();
+
+    const move = wizard.choose('days', 'mon');
+
+    expect(move).toEqual(MOVED);
+    expect(at(wizard)).toBe('days');
+    expect(chosen(wizard)).toEqual(['mon']);
+  });
+
+  test('следующее нажатие дополняет набор, а не заменяет его', () => {
+    const wizard = days('mon');
+
+    wizard.choose('days', 'wed');
+
+    expect(chosen(wizard)).toEqual(['mon', 'wed']);
+  });
+
+  test('повторное нажатие снимает вариант; пустой набор — значения нет', () => {
+    const wizard = days('mon', 'wed');
+
+    wizard.choose('days', 'mon');
+    expect(chosen(wizard)).toEqual(['wed']);
+    wizard.choose('days', 'wed');
+
+    expect(chosen(wizard)).toBeUndefined();
+    expect(at(wizard)).toBe('days');
+  });
+
+  test('порядок значений — порядок вариантов, а не нажатий', () => {
+    const wizard = days('fri', 'mon', 'wed');
+
+    expect(chosen(wizard)).toEqual(['mon', 'wed', 'fri']);
+  });
+
+  test('страница вариантов при нажатии не меняется', () => {
+    const wizard = days();
+    wizard.page(2);
+
+    wizard.choose('days', 'fri');
+
+    expect(wizard.shownPage()).toBe(2);
+  });
+
+  test('на пределе невыбранный вариант — отказ `many`, набор прежний, замечания нет', () => {
+    const wizard = days('mon', 'wed', 'fri');
+
+    const move = wizard.choose('days', 'tue');
+
+    expect(move).toEqual(refused(FORM_TEXTS.many(3)));
+    expect(chosen(wizard)).toEqual(['mon', 'wed', 'fri']);
+    expect(fieldOf(wizard.form(), 'days').issues).toEqual([]);
+  });
+
+  test('на пределе выбранный вариант снимается: освободилось место — другой добавляется', () => {
+    const wizard = days('mon', 'wed', 'fri');
+
+    expect(wizard.choose('days', 'wed')).toEqual(MOVED);
+    expect(wizard.choose('days', 'tue')).toEqual(MOVED);
+
+    expect(chosen(wizard)).toEqual(['mon', 'tue', 'fri']);
+  });
+
+  test('набор сверх предела (текстом «1 3 5 7»): невыбранный отказ, выбранный снимается; в пределе «След.» проходит', () => {
+    const wizard = days();
+    wizard.answer('1 3 5 7');
+    expect(wizard.next()).toEqual(refused(FORM_TEXTS.many(3)));
+
+    expect(wizard.choose('days', 'tue')).toEqual(refused(FORM_TEXTS.many(3)));
+    expect(wizard.choose('days', 'sun')).toEqual(MOVED);
+
+    expect(chosen(wizard)).toEqual(['mon', 'wed', 'fri']);
+    expect(wizard.next()).toEqual(MOVED);
+    expect(at(wizard)).toBe('dueOn');
+  });
+
+  test('ниже минимума «След.» отказывает причиной `few`; набрано минимум — проходит; снято — снова отказ', () => {
+    const wizard = started('team');
+    wizard.answer('Отряд');
+
+    wizard.choose('members', 'm2');
+    expect(wizard.next()).toEqual(refused(FORM_TEXTS.few(2)));
+    wizard.choose('members', 'm3');
+    wizard.choose('members', 'm2');
+
+    expect(chosen(wizard, 'members')).toEqual(['m3']);
+    expect(wizard.next()).toEqual(refused(FORM_TEXTS.few(2)));
+    wizard.choose('members', 'm2');
+    expect(wizard.next()).toEqual(MOVED);
+    expect(at(wizard)).toBe('итог');
+  });
+
+  test('М=1: переключение не двигает курсор, «След.» — отправка, вход — набор в порядке вариантов', () => {
+    const wizard = started('week');
+
+    expect(wizard.choose('days', 'wed')).toEqual(MOVED);
+    expect(wizard.choose('days', 'mon')).toEqual(MOVED);
+    expect(at(wizard)).toBe('days');
+    expect(wizard.next()).toEqual(SEND);
+
+    const submitted = wizard.submit();
+    expect(submitted.ok && submitted.value.input).toEqual({
+      days: ['mon', 'wed'],
+    });
+  });
+
+  test('М=1: на пустом наборе «След.» отказывает «Заполните: Дни»', () => {
+    const wizard = started('week');
+
+    expect(wizard.next()).toEqual(refused('Заполните: Дни'));
+  });
+});

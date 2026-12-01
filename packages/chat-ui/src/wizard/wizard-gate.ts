@@ -21,6 +21,23 @@ export class WizardGate {
   }
 
   /**
+   * Причина, по которой вариант набора не добавить: невыбранный при набранном
+   * пределе. Снять выбранный можно всегда — даже когда набор сверх предела.
+   */
+  choose(name: string, value: string | number | boolean): string | undefined {
+    const field = this.fieldOf(name);
+    if (field.kind !== 'choices') return undefined;
+    const { value: set, limits } = field;
+    const chosen = Array.isArray(set)
+      ? set.some((item) => String(item) === String(value))
+      : false;
+    if (chosen) return undefined;
+    const max = limits?.maxLength;
+    const count = Array.isArray(set) ? set.length : 0;
+    return max !== undefined && count >= max ? FORM_TEXTS.many(max) : undefined;
+  }
+
+  /**
    * Есть ли что очищать: значение непустое, у секрета — только введённое
    * сейчас. Заданный на сервере секрет очисткой не снимается: пустой ввод
    * означает «оставить как есть».
