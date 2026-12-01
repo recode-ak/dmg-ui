@@ -795,7 +795,7 @@ describe('Conversations — независимость, лог и settled', () =
     const w = world();
     const who = { peer: 'peer-mark-q7', sender: 'sender-mark-q7' };
     w.people.set(who.sender, A);
-    w.store.put(who.peer, { version: 1, person: 'garbage-mark-q7' });
+    w.store.put(who.peer, { version: 2, person: 'garbage-mark-q7' });
     const node = w.node();
 
     await node.conversations.receive({
@@ -972,7 +972,7 @@ describe('Conversations — хранилище и сборка', () => {
     // Личность длиннее предела схемы (64): беседа её не режет, снимок выходит
     // за схему; вызывающего для неё подставляет тест. В хранилище — прежняя запись.
     const long = `mark-q7-${'x'.repeat(MAX_PERSON_LENGTH)}`;
-    const before = { version: 1, person: long, serial: 0, refs: [], seen: [] };
+    const before = { version: 2, person: long, serial: 0, refs: [], seen: [] };
     w.store.put(WHO_A.peer, before);
     const node = w.node({
       people: async () => long,

@@ -111,7 +111,7 @@ const FORM = {
 };
 
 const SNAPSHOT: ConversationSnapshot = {
-  version: 1,
+  version: 2,
   person: '00000000-0000-4000-8000-000000000001',
   serial: 3,
   refs: REFS,
@@ -139,7 +139,7 @@ const SNAPSHOT: ConversationSnapshot = {
 };
 
 const BARE: ConversationSnapshot = {
-  version: 1,
+  version: 2,
   person: '00000000-0000-4000-8000-000000000001',
   serial: 0,
   refs: [],
@@ -277,6 +277,16 @@ describe('ConversationSnapshotSchema', () => {
     );
   });
 
+  test('ключ interrupted во входящем снимке схема не принимает: подложенный признак не доходит до беседы', () => {
+    const value = { ...SNAPSHOT, interrupted: true };
+
+    const parsed = v.parse(ConversationSnapshotSchema, value);
+
+    expect(valid(value)).toBe(true);
+    expect('interrupted' in parsed).toBe(false);
+    expect<unknown>(parsed).toStrictEqual(SNAPSHOT);
+  });
+
   test('снимок без экрана и черновика — по схеме', () => {
     expect(v.parse(ConversationSnapshotSchema, BARE)).toStrictEqual(BARE);
   });
@@ -347,7 +357,11 @@ describe('ConversationSnapshotSchema', () => {
     ['строка', 'снимок'],
     ['null', null],
     ['массив', [SNAPSHOT]],
-    ['version: 2', { ...SNAPSHOT, version: 2 }],
+    [
+      'version: 1 (его читает LegacySnapshot, схема — только версию 2)',
+      { ...SNAPSHOT, version: 1 },
+    ],
+    ['version: 3', { ...SNAPSHOT, version: 3 }],
     ['ссылка R1 (заглавная)', { ...BARE, refs: [openRef('R1')] }],
     ['ссылка длиннее 16', { ...BARE, refs: [openRef('a'.repeat(17))] }],
     ['пустая ссылка', { ...BARE, refs: [openRef('')] }],

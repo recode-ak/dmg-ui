@@ -13,6 +13,7 @@ import type { DeliveredNotification } from 'dmg-ui/server';
 import type { MessengerCapabilities } from '../messenger/messenger.types';
 import { HelpText } from '../view/help-text';
 import { ScreenComposer } from '../view/screen-composer';
+import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import {
   CONVERSATION_TEXTS,
   MAX_PEER_LENGTH,
@@ -149,6 +150,7 @@ export class Conversation {
           this.outcomes.run(wizard, trace, confirmed),
       },
       snapshot?.draft,
+      snapshot?.interrupted ?? false,
     );
     this.outcomes = new ConversationOutcomes({
       screens: this.screens,
@@ -259,7 +261,7 @@ export class Conversation {
     const draft = this.input.toJSON();
     const notified = this.notices.toJSON();
     return {
-      version: 1,
+      version: 2,
       person: this.spec.person,
       serial: this.screens.last(),
       refs: this.refs.toJSON(),
@@ -306,9 +308,16 @@ export class Conversation {
     const trace = this.spec.traces.next();
     // Экран снимка не восстановлен: вход исполняется, остальное поглощает home.
     const entering = signal.kind === 'enter' || signal.kind === 'open';
-    if (!(await this.screens.wake(trace)) && !entering) {
-      await this.screens.home(trace);
-      return;
+    const live = await this.screens.wake(trace);
+    // Единственное место фразы о прерванном вводе: и снимок прежней версии с
+    // черновиком, и отложенный черновик, который ядро не восстановило.
+    if (this.input.wake()) await this.output.note(WIZARD_TEXTS.legacy);
+    if (!live) {
+      await this.output.note(CONVERSATION_TEXTS.notRestored);
+      if (!entering) {
+        await this.screens.home(trace);
+        return;
+      }
     }
     switch (signal.kind) {
       case 'enter':

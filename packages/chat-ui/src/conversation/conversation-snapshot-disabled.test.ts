@@ -45,7 +45,7 @@ const FIRE = `${MARK} Пуск`;
 const NEED = 'Нужно отметок';
 
 const BARE: ConversationSnapshot = {
-  version: 1,
+  version: 2,
   person: '00000000-0000-4000-8000-000000000001',
   serial: 2,
   refs: [],

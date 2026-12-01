@@ -328,7 +328,7 @@ export type DraftJson = WizardJson;
 
 /** Снимок беседы: данные по схеме `ConversationSnapshotSchema`. */
 export type ConversationSnapshot = {
-  readonly version: 1;
+  readonly version: 2;
   /** uuid владельца беседы — сверка с личностью сигнала, а не её источник. */
   readonly person: string;
   /** Последний выданный номер экрана и черновика. */
@@ -341,6 +341,13 @@ export type ConversationSnapshot = {
   readonly notified?: readonly string[];
   readonly screen?: LiveScreenJson;
   readonly draft?: DraftJson;
+  /**
+   * Снимок прочитан читателем версии 1 (`LegacySnapshot`), и в нём был
+   * черновик: первый сигнал беседы ответит `WIZARD_TEXTS.legacy`. Схема
+   * снимка признак не пишет — его ставит только читатель, снимок его не
+   * сохраняет.
+   */
+  readonly interrupted?: boolean;
   /**
    * Путь переходов: снимки экземпляров ядра, старые первыми, не больше
    * `MAX_PATH`; состояние экранов — данные собеседника. Пустой путь — поля нет.

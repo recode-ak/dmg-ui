@@ -21,6 +21,7 @@ import type {
   ConversationsSpec,
   SignalTraces,
 } from './conversation.types';
+import { LegacySnapshot } from './conversation-legacy';
 import { ConversationLog } from './conversation-log';
 import { ConversationSnapshotSchema } from './conversation-snapshot';
 import { PeerQueues } from './peer-queues';
@@ -66,6 +67,7 @@ export class Conversations<U extends Identified>
   private readonly epochs: () => string;
   private readonly requestIds: () => string;
   private readonly hosted = new Map<string, Hosted>();
+  private readonly legacy = new LegacySnapshot();
   private readonly ids: UiIds;
   private readonly lines = new PeerQueues();
 
@@ -257,7 +259,7 @@ export class Conversations<U extends Identified>
     return hosted;
   }
 
-  /** Снимок по схеме; нет или мусор — без снимка (беседа заново); сбой чтения — `ok: false`. */
+  /** Снимок по схеме версии 2; снимок версии 1 — через `LegacySnapshot`; нет или мусор — без снимка (беседа заново); сбой чтения — `ok: false`. */
   private async load(peer: string): Promise<Loaded> {
     let raw: unknown;
     try {
@@ -267,6 +269,8 @@ export class Conversations<U extends Identified>
       return { ok: false };
     }
     if (raw === undefined) return { ok: true, snapshot: undefined };
+    const legacy = this.legacy.read(raw);
+    if (legacy !== undefined) return { ok: true, snapshot: legacy };
     const parsed = v.safeParse(ConversationSnapshotSchema, raw);
     if (parsed.success) return { ok: true, snapshot: parsed.output };
     this.log.badSnapshot();

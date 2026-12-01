@@ -7,7 +7,7 @@ import { MemoryConversationStore } from './memory-conversation-store';
 // снимков.
 
 const snapshot = (person: string, serial: number): ConversationSnapshot => ({
-  version: 1,
+  version: 2,
   person,
   serial,
   refs: [

@@ -20,7 +20,7 @@ import {
   MAX_SIGNAL_TEXT,
   REF_PATTERN,
 } from './conversation.const';
-import type { ConversationSnapshot } from './conversation.types';
+import type { ConversationSnapshot, RefEntry } from './conversation.types';
 
 // Схема снимка беседы (D-UI-45). Строгая в пределах: массивы и строки
 // ограничены (`MAX_*` в `conversation.const.ts`), ссылка — `[a-z0-9]` до 16
@@ -60,93 +60,106 @@ const Address = v.object({
   params: v.unknown(),
 });
 
-const RefEntrySchema = v.variant('kind', [
-  v.object({
-    ref: Ref,
-    kind: v.literal('action'),
-    screen: Count,
-    revision: Count,
-    action: Name,
-    label: Label,
-  }),
-  v.object({
-    ref: Ref,
-    kind: v.literal('local'),
-    screen: Count,
-    revision: Count,
-    local: Name,
-    label: Label,
-  }),
-  v.object({
-    ref: Ref,
-    kind: v.literal('confirm'),
-    screen: Count,
-    revision: Count,
-    action: Name,
-    yes: v.boolean(),
-    input: v.optional(v.unknown()),
-    draft: v.optional(Count),
-    label: Label,
-  }),
-  v.object({
-    ref: Ref,
-    kind: v.literal('row'),
-    screen: Count,
-    revision: Count,
-    action: Name,
-    input: v.unknown(),
-    label: Label,
-  }),
-  v.object({
-    ref: Ref,
-    kind: v.literal('choice'),
-    draft: Count,
-    field: Name,
-    value: ChoiceValue,
-    label: Label,
-  }),
-  v.object({
-    ref: Ref,
-    kind: v.literal('wizard'),
-    draft: Count,
-    at: v.pipe(v.string(), v.maxLength(MAX_NAME_LENGTH)),
-    act: v.picklist([
-      'prev',
-      'next',
-      'clear',
-      'send',
-      'cancel',
-      'cancelYes',
-      'cancelNo',
-      'resume',
-      'restart',
-    ]),
-    label: Label,
-  }),
-  v.object({
-    ref: Ref,
-    kind: v.literal('page'),
-    of: v.picklist(['screen', 'field']),
-    owner: Count,
-    page: Count,
-    label: Label,
-  }),
-  v.object({
-    ref: Ref,
-    kind: v.literal('open'),
-    address: Address,
-    label: Label,
-  }),
-  v.object({
-    ref: Ref,
-    kind: v.literal('disabled'),
-    screen: Count,
-    name: Name,
-    label: Label,
-  }),
-  v.object({ ref: Ref, kind: v.literal('back'), screen: Count, label: Label }),
-  v.object({ ref: Ref, kind: v.literal('home'), label: Label }),
-]);
+/**
+ * Ссылка таблицы беседы версии 2 (D-UI-135): виды прежней версии без
+ * `skip`. Экспортируется читателю версии 1 — ссылки старого снимка читаются
+ * поэлементно этой же схемой, без копии вида.
+ */
+export const RefEntrySchema: v.GenericSchema<unknown, RefEntry> = v.variant(
+  'kind',
+  [
+    v.object({
+      ref: Ref,
+      kind: v.literal('action'),
+      screen: Count,
+      revision: Count,
+      action: Name,
+      label: Label,
+    }),
+    v.object({
+      ref: Ref,
+      kind: v.literal('local'),
+      screen: Count,
+      revision: Count,
+      local: Name,
+      label: Label,
+    }),
+    v.object({
+      ref: Ref,
+      kind: v.literal('confirm'),
+      screen: Count,
+      revision: Count,
+      action: Name,
+      yes: v.boolean(),
+      input: v.optional(v.unknown()),
+      draft: v.optional(Count),
+      label: Label,
+    }),
+    v.object({
+      ref: Ref,
+      kind: v.literal('row'),
+      screen: Count,
+      revision: Count,
+      action: Name,
+      input: v.unknown(),
+      label: Label,
+    }),
+    v.object({
+      ref: Ref,
+      kind: v.literal('choice'),
+      draft: Count,
+      field: Name,
+      value: ChoiceValue,
+      label: Label,
+    }),
+    v.object({
+      ref: Ref,
+      kind: v.literal('wizard'),
+      draft: Count,
+      at: v.pipe(v.string(), v.maxLength(MAX_NAME_LENGTH)),
+      act: v.picklist([
+        'prev',
+        'next',
+        'clear',
+        'send',
+        'cancel',
+        'cancelYes',
+        'cancelNo',
+        'resume',
+        'restart',
+      ]),
+      label: Label,
+    }),
+    v.object({
+      ref: Ref,
+      kind: v.literal('page'),
+      of: v.picklist(['screen', 'field']),
+      owner: Count,
+      page: Count,
+      label: Label,
+    }),
+    v.object({
+      ref: Ref,
+      kind: v.literal('open'),
+      address: Address,
+      label: Label,
+    }),
+    v.object({
+      ref: Ref,
+      kind: v.literal('disabled'),
+      screen: Count,
+      name: Name,
+      label: Label,
+    }),
+    v.object({
+      ref: Ref,
+      kind: v.literal('back'),
+      screen: Count,
+      label: Label,
+    }),
+    v.object({ ref: Ref, kind: v.literal('home'), label: Label }),
+  ],
+);
 
 /** Последнее сообщение живого места: текстовое, со ссылками таблицы; не проходит — место в снимке без него. */
 export const PlaceMessageSchema = v.object({
@@ -225,7 +238,7 @@ export const ConversationSnapshotSchema: v.GenericSchema<
   unknown,
   ConversationSnapshot
 > = v.object({
-  version: v.literal(1),
+  version: v.literal(2),
   person: v.pipe(v.string(), v.maxLength(MAX_PERSON_LENGTH)),
   serial: Count,
   refs: v.pipe(v.array(RefEntrySchema), v.maxLength(MAX_REFS)),

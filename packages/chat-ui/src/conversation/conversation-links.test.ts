@@ -403,7 +403,7 @@ describe('Ссылки — /link: выдача', () => {
     await a.conversations.receive(w.signals.link(WHO_A));
 
     const after = await snapshotOf(w, WHO_A);
-    expect(after.version).toBe(1);
+    expect(after.version).toBe(2);
     expect(stable(after)).toEqual(stable(before));
     expect(after.seen).toHaveLength(before.seen.length + 1);
   });

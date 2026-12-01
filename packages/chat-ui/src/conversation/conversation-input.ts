@@ -49,12 +49,16 @@ export class ConversationInput {
   private wizard: Wizard | undefined;
   /** Снимок мастера до первого показа экрана: форма восстанавливается в зоне места. */
   private pending: DraftJson | undefined;
+  /** Снимок прежней версии был с черновиком: первый сигнал ответит фразой о прерванном вводе. */
+  private interrupted: boolean;
 
   constructor(
     private readonly parts: InputParts,
     json?: DraftJson,
+    interrupted = false,
   ) {
     this.pending = json;
+    this.interrupted = interrupted;
   }
 
   /** Живой мастер: экран показа совпал с экраном мастера. */
@@ -95,6 +99,20 @@ export class ConversationInput {
     if (wizard === undefined) return;
     this.wizard = wizard;
     await this.ask(wizard);
+  }
+
+  /**
+   * Начало сигнала: форма отложенного черновика восстанавливается в зоне
+   * места. Черновик прежней версии или негодная форма — черновик сброшен,
+   * `true` — беседа один раз скажет фразу о прерванном вводе.
+   */
+  wake(): boolean {
+    const view = this.view();
+    if (view !== undefined) this.parts.forms.bind(view);
+    const dropped = this.pending !== undefined && this.restore() === undefined;
+    const interrupted = this.interrupted;
+    this.interrupted = false;
+    return dropped || interrupted;
   }
 
   /**

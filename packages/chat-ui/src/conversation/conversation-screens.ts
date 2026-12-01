@@ -114,7 +114,11 @@ export class ConversationScreens {
     return (this.live ?? this.pending)?.serial;
   }
 
-  /** Экран снимка — через `restore` ядра и отпечаток; нет снимка — true, не восстановлен — заметка и false. */
+  /**
+   * Экран снимка — через `restore` ядра и отпечаток; нет снимка — true,
+   * не восстановлен — false (заметку о потере даёт беседа — после фразы о
+   * прерванном вводе).
+   */
   async wake(trace: Trace): Promise<boolean> {
     const pending = this.pending;
     if (pending === undefined) return true;
@@ -122,7 +126,6 @@ export class ConversationScreens {
     const restored = await this.restore(pending.instance, trace);
     if (restored === undefined) {
       this.pending = undefined;
-      await this.parts.output.note(CONVERSATION_TEXTS.notRestored);
       return false;
     }
     const view = restored.view();

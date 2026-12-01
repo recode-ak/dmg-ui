@@ -549,36 +549,44 @@ export const WizardAppDef = UiAppDef.define({
   },
 });
 
-/** Представления экранов: текст вида — подпись экрана. */
+const wizardChatViews = () =>
+  ChatViews.of(WizardUiModuleDef, [
+    ScreenPresenter.for(TaskRequestScreenDef, () => 'Заявка'),
+    ScreenPresenter.for(TaskBoardScreenDef, () => 'Доска'),
+    ScreenPresenter.for(TaskExtraScreenDef, () => 'Дополнительно'),
+    ScreenPresenter.for(TaskRecordScreenDef, () => 'Запись'),
+  ]);
+
+/** Представления экранов набора (для `Conversation`): текст вида — подпись экрана. */
 export const wizardViews = () =>
-  AppChatViews.ofSet(WizardSetDef, [
-    ChatViews.of(WizardUiModuleDef, [
-      ScreenPresenter.for(TaskRequestScreenDef, () => 'Заявка'),
-      ScreenPresenter.for(TaskBoardScreenDef, () => 'Доска'),
-      ScreenPresenter.for(TaskExtraScreenDef, () => 'Дополнительно'),
-      ScreenPresenter.for(TaskRecordScreenDef, () => 'Запись'),
-    ]),
+  AppChatViews.ofSet(WizardSetDef, [wizardChatViews()]);
+
+/** Те же представления для приложения диалога — узел бесед (`Conversations`) сверяет приложение. */
+export const wizardAppViews = () =>
+  AppChatViews.of(WizardAppDef, [wizardChatViews()]);
+
+const wizardCodeLoaders = (calls: WizardCalls, world: RecordWorld) =>
+  CodeLoaders.of(WizardUiModuleDef, [
+    CodeLoader.screen(
+      TaskRequestScreenDef,
+      async () => new TaskRequestCode(calls),
+    ),
+    CodeLoader.screen(TaskBoardScreenDef, async () => new TaskBoardCode()),
+    CodeLoader.screen(TaskExtraScreenDef, async () => new TaskExtraCode(calls)),
+    CodeLoader.screen(
+      TaskRecordScreenDef,
+      async () => new TaskRecordCode(calls, world),
+    ),
   ]);
 
 /** Код экранов набора; вызовы действий — в `calls`, данные «Записи» — в `world`. */
 export const wizardLoaders = (
   calls: WizardCalls,
   world: RecordWorld = recordWorld(),
-) =>
-  AppCodeLoaders.ofSet(WizardSetDef, [
-    CodeLoaders.of(WizardUiModuleDef, [
-      CodeLoader.screen(
-        TaskRequestScreenDef,
-        async () => new TaskRequestCode(calls),
-      ),
-      CodeLoader.screen(TaskBoardScreenDef, async () => new TaskBoardCode()),
-      CodeLoader.screen(
-        TaskExtraScreenDef,
-        async () => new TaskExtraCode(calls),
-      ),
-      CodeLoader.screen(
-        TaskRecordScreenDef,
-        async () => new TaskRecordCode(calls, world),
-      ),
-    ]),
-  ]);
+) => AppCodeLoaders.ofSet(WizardSetDef, [wizardCodeLoaders(calls, world)]);
+
+/** Тот же код для приложения диалога — узел бесед (`Conversations`) сверяет приложение. */
+export const wizardAppLoaders = (
+  calls: WizardCalls,
+  world: RecordWorld = recordWorld(),
+) => AppCodeLoaders.of(WizardAppDef, [wizardCodeLoaders(calls, world)]);
