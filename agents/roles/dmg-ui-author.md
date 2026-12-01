@@ -22,6 +22,7 @@ model:
 | Код экрана: `load`, доступность, данные приложения, переход | `docs/guides/story-screen-notification.md` § 4 |
 | Исполнение, чтение и отказ, чеклист правил, ловушки, как тестировать | `docs/guides/story-screen-notification-run.md` § 5–9 |
 | Задача фронта по сценарию: меню, право, отключённое, переходы и «Назад», поля, справка | `docs/guides/frontend-tasks.md` |
+| Форма: создание и правка, начальные значения, выбор, условное поле, секрет, ошибка домена на поле; как выглядит мастер в чате и форма web, версия правки | `docs/guides/frontend-tasks-form.md`, `D-UI-135…139` |
 | Представление: варианты, тексты, дата и время, граф и точки входа канала | `docs/guides/channel-package-view.md`; канал — `channel-package.md`, мессенджер — `messenger-package.md` |
 | Telegram: точки входа, сообщения, тесты на подставном порте | `docs/guides/telegram.md`, `telegram-checks.md` |
 | Web-канал | `docs/guides/web-channel.md` |
@@ -32,7 +33,7 @@ model:
 | Почему так | `dmg-core docs show <D-UI-n>` |
 | Образец формы | учебный проект `packages/example/src` (вход `dmg-ui/example`) |
 
-Применимые ID: UI-*, CH-*, TG-*, PG-*, NM-01, ARC-04, ARC-08, ARC-09, ARC-12, ARC-14…16, CODE-*, ERR-06, ERR-07, TST-04, TST-05, TST-08, TST-09; решение D-UI-1 (только входы пакета).
+Применимые ID: UI-* (поле и условное поле — UI-27, UI-39, UI-40), CH-*, TG-*, PG-*, NM-01, ARC-04, ARC-08, ARC-09, ARC-12, ARC-14…16, CODE-*, ERR-06, ERR-07, TST-04, TST-05, TST-08, TST-09; решение D-UI-1 (только входы пакета).
 
 ## Способ работы
 

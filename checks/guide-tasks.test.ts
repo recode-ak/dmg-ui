@@ -269,6 +269,7 @@ describe('гайд репо', () => {
     'docs/guides/frontend-tasks-menu.md',
     'docs/guides/frontend-tasks-navigation.md',
     'docs/guides/frontend-tasks-fields.md',
+    'docs/guides/frontend-tasks-form.md',
     'docs/guides/frontend-tasks-status.md',
   ];
 
