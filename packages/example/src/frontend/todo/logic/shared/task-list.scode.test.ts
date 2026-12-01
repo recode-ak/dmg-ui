@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ok } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
-import { ListTasksUcDef } from 'dmg-core/testing/example';
+import { CreateTaskUcDef, ListTasksUcDef } from 'dmg-core/testing/example';
 import type { InstanceView } from 'dmg-ui';
 import { RuntimeKit, requestTrace } from 'dmg-ui/testing/fixtures';
 import {
@@ -227,5 +227,232 @@ describe('экран taskList: jumpTo — переход к части спис�
       kind: 'rejected',
       issues: [{ field: 'part' }],
     });
+  });
+});
+
+describe('экран taskList: plan — создание с формой, в домен идёт только название', () => {
+  const trace = requestTrace('r-plan');
+  /** Верное заполнение формы: приоритет «обычный», условное поле `reason` скрыто. */
+  const FILLED = {
+    title: 'Хлеб',
+    priority: 'normal',
+    labels: ['work'],
+    remindMe: true,
+  };
+  const planWith = (
+    list: Awaited<ReturnType<typeof listOf>>['list'],
+    input: unknown,
+  ) => list.act({ action: 'plan', input, revision: 1, trace });
+  const planFields = (view: InstanceView) =>
+    view.actions.find((action) => action.name === 'plan')?.fields ?? [];
+  const fieldOf = (view: InstanceView, name: string) =>
+    planFields(view).find((field) => field.name === name);
+
+  test.each([
+    ['два открытых и выполненная', [open(TASK_A), open(TASK_B), done(TASK_C)]],
+    ['три открытых', [open(TASK_A), open(TASK_B), open(TASK_C)]],
+    ['выполненные не считаются', [done(TASK_A), done(TASK_B), open(TASK_C)]],
+  ])('доступность как у create: %s', async (_, rows) => {
+    const { list } = await listOf(rows);
+
+    expect(answerOf(list.view(), 'plan')).toEqual(
+      answerOf(list.view(), 'create'),
+    );
+  });
+
+  test('предел открытых считается по всем задачам владельца, а не по странице: на второй странице plan отключён', async () => {
+    const rows = [open(TASK_A), open(TASK_B), open(TASK_C), open(TASK_D)];
+
+    const { list } = await listOf(rows, {}, 1);
+
+    expect(answerOf(list.view(), 'plan')).toStrictEqual({
+      kind: 'disabled',
+      text: 'Слишком много открытых задач',
+    });
+  });
+
+  test('поля в виде: порядок, виды и условие скрытого поля', async () => {
+    const { list } = await listOf([open(TASK_A)]);
+
+    const fields = planFields(list.view());
+
+    expect(fields.map((field) => field.name)).toEqual([
+      'title',
+      'priority',
+      'reason',
+      'labels',
+      'dueOn',
+      'effort',
+      'remindMe',
+    ]);
+    expect(fields.map((field) => field.kind)).toEqual([
+      'string',
+      'choice',
+      'string',
+      'choices',
+      'date',
+      'choice',
+      'boolean',
+    ]);
+    expect(fieldOf(list.view(), 'reason')).toMatchObject({
+      optional: true,
+      long: true,
+      limits: { maxLength: 500 },
+      when: { field: 'priority', in: ['high'] },
+    });
+    expect(fieldOf(list.view(), 'labels')?.limits).toMatchObject({
+      minLength: 1,
+      maxLength: 2,
+    });
+    expect(fieldOf(list.view(), 'effort')).toMatchObject({
+      optional: true,
+      layout: 'row',
+    });
+    expect(fieldOf(list.view(), 'dueOn')?.optional).toBe(true);
+    expect(fieldOf(list.view(), 'title')?.optional).toBe(false);
+  });
+
+  test('defaults: priority — «normal», remindMe — false; у остальных полей начальных значений нет', async () => {
+    const { list } = await listOf([open(TASK_A)]);
+
+    expect(fieldOf(list.view(), 'priority')).toMatchObject({
+      initial: 'normal',
+    });
+    expect(fieldOf(list.view(), 'remindMe')).toMatchObject({ initial: false });
+    for (const name of ['title', 'reason', 'labels', 'dueOn', 'effort']) {
+      expect(fieldOf(list.view(), name)).not.toHaveProperty('initial');
+    }
+  });
+
+  test('choices: приоритет — «Низкий», «Обычный», «Высокий»; шкала — 1…5; меток четыре с непустыми подписями', async () => {
+    const { list } = await listOf([open(TASK_A)]);
+
+    const priority = fieldOf(list.view(), 'priority')?.choices ?? [];
+    const labels = fieldOf(list.view(), 'labels')?.choices ?? [];
+    const effort = fieldOf(list.view(), 'effort')?.choices ?? [];
+
+    expect(priority.map((choice) => [choice.value, choice.label])).toEqual([
+      ['low', 'Низкий'],
+      ['normal', 'Обычный'],
+      ['high', 'Высокий'],
+    ]);
+    expect(effort.map((choice) => choice.value)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+    ]);
+    expect(labels).toHaveLength(4);
+    for (const choice of labels) expect(choice.label).toMatch(/\S/);
+  });
+
+  test('варианты меток — значения схемы: любой из них форма принимает', async () => {
+    const { kit, list } = await listOf([open(TASK_A)]);
+    kit.ucs.answer(CreateTaskUcDef, ok({ taskId: TASK_C }));
+    const labels = fieldOf(list.view(), 'labels')?.choices ?? [];
+
+    for (const choice of labels) {
+      expect(
+        await planWith(list, { ...FILLED, labels: [choice.value] }),
+      ).not.toMatchObject({ kind: 'rejected' });
+    }
+  });
+
+  test('команда пишет в createTask только title; остальные поля формы в домен не идут', async () => {
+    const { kit, list } = await listOf([open(TASK_A)]);
+    kit.ucs.answer(CreateTaskUcDef, ok({ taskId: TASK_C }));
+
+    const outcome = await planWith(list, {
+      ...FILLED,
+      dueOn: '2027-01-15',
+      effort: '3',
+    });
+
+    expect(outcome).toMatchObject({ kind: 'exited', exit: 'created' });
+    expect(
+      kit.ucs.calls.find((call) => call.uc === 'createTask')?.input,
+    ).toStrictEqual({ title: 'Хлеб' });
+  });
+
+  test('выход created несёт taskId созданной задачи, как у create', async () => {
+    const { kit, list } = await listOf([open(TASK_A)]);
+    kit.ucs.answer(CreateTaskUcDef, ok({ taskId: TASK_C }));
+
+    const outcome = await planWith(list, FILLED);
+
+    expect(outcome).toMatchObject({
+      kind: 'exited',
+      exit: 'created',
+      data: { taskId: TASK_C },
+    });
+  });
+
+  test('приоритет «обычный» — скрытое поле reason не обязательно: вход принят, UC вызван', async () => {
+    const { kit, list } = await listOf([open(TASK_A)]);
+    kit.ucs.answer(CreateTaskUcDef, ok({ taskId: TASK_C }));
+
+    await planWith(list, FILLED);
+
+    expect(kit.ucs.names()).toContain('createTask');
+  });
+
+  test('приоритет «высокий» без reason — rejected у поля reason, UC не вызван', async () => {
+    const { kit, list } = await listOf([open(TASK_A)]);
+    kit.ucs.answer(CreateTaskUcDef, ok({ taskId: TASK_C }));
+
+    const outcome = await planWith(list, { ...FILLED, priority: 'high' });
+
+    expect(outcome).toMatchObject({
+      kind: 'rejected',
+      issues: [{ field: 'reason' }],
+    });
+    expect(kit.ucs.names()).not.toContain('createTask');
+  });
+
+  test('приоритет «высокий» с причиной — принят', async () => {
+    const { kit, list } = await listOf([open(TASK_A)]);
+    kit.ucs.answer(CreateTaskUcDef, ok({ taskId: TASK_C }));
+
+    const outcome = await planWith(list, {
+      ...FILLED,
+      priority: 'high',
+      reason: 'Горит срок',
+    });
+
+    expect(outcome).toMatchObject({ kind: 'exited', exit: 'created' });
+  });
+
+  test('три метки при пределе два — rejected у поля labels, UC не вызван', async () => {
+    const { kit, list } = await listOf([open(TASK_A)]);
+    kit.ucs.answer(CreateTaskUcDef, ok({ taskId: TASK_C }));
+    const [one, two, three] = (
+      fieldOf(list.view(), 'labels')?.choices ?? []
+    ).map((choice) => choice.value);
+
+    const outcome = await planWith(list, {
+      ...FILLED,
+      labels: [one, two, three],
+    });
+
+    expect(outcome).toMatchObject({
+      kind: 'rejected',
+      issues: [{ field: 'labels' }],
+    });
+    expect(kit.ucs.names()).not.toContain('createTask');
+  });
+
+  test('при трёх открытых отправка plan — unavailable, UC не вызван', async () => {
+    const { kit, list } = await listOf([
+      open(TASK_A),
+      open(TASK_B),
+      open(TASK_C),
+    ]);
+    kit.ucs.answer(CreateTaskUcDef, ok({ taskId: TASK_D }));
+
+    const outcome = await planWith(list, FILLED);
+
+    expect(outcome).toMatchObject({ kind: 'unavailable' });
+    expect(kit.ucs.names()).not.toContain('createTask');
   });
 });

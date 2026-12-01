@@ -303,7 +303,7 @@ describe('экран «Мои задачи» — модель', () => {
     expect(action(after.actions, 'completeSelected').enabled).toBe(true);
   });
 
-  test('три открытые задачи: форма «Создать» отключена, enabled false, поле остаётся', async () => {
+  test('три открытые задачи: формы «Создать» и «Запланировать» отключены, enabled false, поле «Создать» остаётся', async () => {
     const w = exampleWorld(tmp().path);
     const a = await openTab(w, TOKEN_ANNA, 'a');
     await a.client.route('/');
@@ -320,6 +320,11 @@ describe('экран «Мои задачи» — модель', () => {
     expect(form(forms, 'create').enabled).toBe(false);
     expect(form(forms, 'create').available).toBe(false);
     expect(form(forms, 'create').fields).toHaveLength(1);
+    expect(form(forms, 'plan')).toMatchObject({
+      enabled: false,
+      available: false,
+      reason: 'Слишком много открытых задач',
+    });
   });
 
   test('действия без полей — кнопки; открытие и отметка — жесты строк, в кнопки и формы не идут', async () => {
@@ -333,7 +338,7 @@ describe('экран «Мои задачи» — модель', () => {
       'next',
       'prev',
     ]);
-    expect(names(body.forms)).toEqual(['create', 'jumpTo']);
+    expect([...names(body.forms)].sort()).toEqual(['create', 'jumpTo', 'plan']);
   });
 
   test('форма «Создать»: поле «title» с начальным значением «Новая задача»', async () => {
@@ -427,12 +432,12 @@ describe('экран «Задача» — модель', () => {
     expect(action(card.actions, 'complete').enabled).toBe(false);
   });
 
-  test('формы карточки — «Назначить» и «Напомнить»; в «Назначить» поле «assigneeId» — выбор человека', async () => {
+  test('формы карточки — «Назначить», «Править» и «Напомнить»; в «Назначить» поле «assigneeId» — выбор человека', async () => {
     const { a, side } = await listed();
 
     const { forms } = bodyOf(side.next(a.client.region('side')), 'card');
 
-    expect(names(forms)).toEqual(['assign', 'remind']);
+    expect([...names(forms)].sort()).toEqual(['assign', 'edit', 'remind']);
     expect(form(forms, 'assign').fields[0]).toMatchObject({
       name: 'assigneeId',
       widget: 'person',

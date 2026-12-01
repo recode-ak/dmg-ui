@@ -8,6 +8,13 @@ import {
 import { type AnyScreenDef, fieldHint, ScreenDef } from 'dmg-ui';
 import * as v from 'valibot';
 import { exampleTask, TASK_A, TASK_B, taskRow } from '../shared/example-tasks';
+import {
+  ACCESS_CODE_SCHEMA,
+  LABELS_SCHEMA,
+  PRIORITY_SCHEMA,
+  REASON_SCHEMA,
+  TITLE_SCHEMA,
+} from '../shared/task-form';
 import { TaskListScreenDef } from '../shared/task-list.screen';
 
 /**
@@ -38,6 +45,17 @@ export const TaskCardScreenDef = ScreenDef.define({
       description: 'Назначает исполнителя задачи.',
       input: v.object({ assigneeId: F.uuid('исполнителя') }),
       uc: AssignTaskUcDef,
+    },
+    edit: {
+      label: 'Править',
+      description: 'Правка названия, приоритета и меток задачи.',
+      input: v.object({
+        title: TITLE_SCHEMA,
+        priority: PRIORITY_SCHEMA,
+        reason: REASON_SCHEMA,
+        labels: LABELS_SCHEMA,
+        accessCode: ACCESS_CODE_SCHEMA,
+      }),
     },
     remind: {
       label: 'Напомнить',

@@ -26,7 +26,10 @@ const COMPLETE_ALL =
   '.region-main button[data-focus-key="action:completeSelected"]';
 const CREATE_SUBMIT = '.region-main button[data-focus-key="submit:create"]';
 const JUMP_SUBMIT = '.region-main button[data-focus-key="submit:jumpTo"]';
-const TITLE = '.region-main input[name="title"]';
+// Поле названия — из формы «Создать задачу»: в области есть и «Запланировать»
+// с тем же именем поля (`data-focus-key` кнопки отправки называет форму).
+const CREATE_FORM = '.region-main form:has([data-focus-key="submit:create"])';
+const TITLE = `${CREATE_FORM} input[name="title"]`;
 const PART = '.region-main input[name="part"]';
 /** Начало причины неготовой формы («Заполни: Поле»): текст ядра формы, как его видит человек. */
 const REQUIRED = 'Заполни';
@@ -316,7 +319,7 @@ describe('форма, не готовая к отправке, на страни
       );
       expect(
         await page.evaluate<number>(
-          `document.querySelectorAll('.region-main input[name="title"]').length`,
+          `document.querySelectorAll(${JSON.stringify(TITLE)}).length`,
         ),
       ).toBe(1);
       expect(

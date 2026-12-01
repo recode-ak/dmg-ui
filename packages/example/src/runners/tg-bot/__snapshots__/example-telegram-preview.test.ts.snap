@@ -17,42 +17,48 @@ exports[`снимки запросов Telegram taskList empty 1`] = `
       [
         {
           "callback_data": "2",
-          "text": "К части",
+          "text": "Запланировать",
         },
       ],
       [
         {
           "callback_data": "3",
-          "text": "Закрыть",
+          "text": "К части",
         },
       ],
       [
         {
           "callback_data": "4",
-          "text": "🚫 Открыть задачу",
+          "text": "Закрыть",
         },
       ],
       [
         {
           "callback_data": "5",
-          "text": "🚫 Выполнить выбранные",
+          "text": "🚫 Открыть задачу",
         },
       ],
       [
         {
           "callback_data": "6",
-          "text": "🚫 Дальше",
+          "text": "🚫 Выполнить выбранные",
         },
       ],
       [
         {
           "callback_data": "7",
-          "text": "🚫 Предыдущая страница",
+          "text": "🚫 Дальше",
         },
       ],
       [
         {
           "callback_data": "8",
+          "text": "🚫 Предыдущая страница",
+        },
+      ],
+      [
+        {
+          "callback_data": "9",
           "text": "🚫 Отметить задачу",
         },
       ],
@@ -94,37 +100,43 @@ exports[`снимки запросов Telegram taskList full 1`] = `
       [
         {
           "callback_data": "4",
+          "text": "Запланировать",
+        },
+      ],
+      [
+        {
+          "callback_data": "5",
           "style": "success",
           "text": "Выполнить выбранные",
         },
       ],
       [
         {
-          "callback_data": "5",
+          "callback_data": "6",
           "text": "К части",
         },
       ],
       [
         {
-          "callback_data": "6",
+          "callback_data": "7",
           "text": "Дальше",
         },
       ],
       [
         {
-          "callback_data": "7",
+          "callback_data": "8",
           "text": "Закрыть",
         },
       ],
       [
         {
-          "callback_data": "8",
+          "callback_data": "9",
           "text": "Отметить задачу",
         },
       ],
       [
         {
-          "callback_data": "9",
+          "callback_data": "10",
           "text": "🚫 Предыдущая страница",
         },
       ],
@@ -167,6 +179,12 @@ exports[`снимки запросов Telegram taskCard done 1`] = `
       [
         {
           "callback_data": "4",
+          "text": "🚫 Править",
+        },
+      ],
+      [
+        {
+          "callback_data": "5",
           "text": "🚫 Напомнить",
         },
       ],
@@ -218,6 +236,12 @@ exports[`снимки запросов Telegram taskCard open — с датой 
       [
         {
           "callback_data": "4",
+          "text": "Править",
+        },
+      ],
+      [
+        {
+          "callback_data": "5",
           "text": "Напомнить",
         },
       ],

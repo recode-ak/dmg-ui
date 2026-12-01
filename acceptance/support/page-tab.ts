@@ -19,27 +19,39 @@ const TasksData = v.object({
  * причиной, поля действий, названия задач списка.
  */
 export class PageTab {
-  /** Модель форм вкладки живёт с ней: введённое и ключ черновика переживают чтение форм. */
-  private readonly model = new PageFormModel(ExampleUiSetDef);
+  /** Модель форм у каждой области своя и живёт с вкладкой: введённое и ключ черновика переживают чтение форм. */
+  private readonly models = new Map<PageRegionName, PageFormModel>();
 
   constructor(
     readonly client: PageClient,
     readonly wire: PageWire,
   ) {}
 
-  /** Формы основной области: `available` и причина `reason`. */
-  forms() {
-    return this.model.of(this.client.region('main')).forms;
+  private model(region: PageRegionName): PageFormModel {
+    const known = this.models.get(region);
+    if (known !== undefined) return known;
+    const created = new PageFormModel(ExampleUiSetDef);
+    this.models.set(region, created);
+    return created;
   }
 
-  form(name: string) {
-    return this.forms().find((form) => form.name === name);
+  /** Формы области (по умолчанию основной): `available` и причина `reason`. */
+  forms(region: PageRegionName = 'main') {
+    return this.model(region).of(this.client.region(region)).forms;
   }
 
-  /** Исход действия — в форму `name` основной области (замечания, забвение). */
-  settle(name: string, outcome: ActionOutcome | LocalOutcome): void {
-    const page = this.form(name);
-    if (page !== undefined) this.model.settle(page, outcome);
+  form(name: string, region: PageRegionName = 'main') {
+    return this.forms(region).find((form) => form.name === name);
+  }
+
+  /** Исход действия — в форму `name` области (замечания, забвение). */
+  settle(
+    name: string,
+    outcome: ActionOutcome | LocalOutcome,
+    region: PageRegionName = 'main',
+  ): void {
+    const page = this.form(name, region);
+    if (page !== undefined) this.model(region).settle(page, outcome);
   }
 
   /** Значение варианта задачи (`uuid`) по названию из данных вида области: клиент вход не приводит. */

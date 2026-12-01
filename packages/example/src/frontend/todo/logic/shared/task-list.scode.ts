@@ -23,6 +23,11 @@ import {
   TaskRows,
   TaskSelection,
 } from '../../../../platform/ui/todo/shared/example-tasks';
+import {
+  EFFORT_CHOICES,
+  LABEL_CHOICES,
+  PRIORITY_CHOICES,
+} from '../../../../platform/ui/todo/shared/task-form';
 
 type List = typeof TaskListScreenDef;
 type ListData = DataOf<List>;
@@ -34,6 +39,8 @@ type ListState = StateOf<List>;
  * не шлёт выполненные (иначе `TASK_ALREADY_DONE`). Доступность решает домен
  * на клиенте: предел открытых (`TaskRules`) над всеми задачами вызывающего и
  * Policy набора (`TaskPolicy`) над выбранными — те же правила, что у UC.
+ * «Запланировать» — та же доступность и тот же UC, что у «Создать», но форма
+ * шире: в домен уходит только название.
  */
 export class TaskListScreenCode extends ScreenCode<List, ExampleUser> {
   /** Отметить можно только задачу из данных; чужой id выбор не меняет. */
@@ -51,6 +58,13 @@ export class TaskListScreenCode extends ScreenCode<List, ExampleUser> {
 
   override readonly actions: Partial<ActionSteps<List, ExampleUser>> = {
     create: {
+      done: (_, output) =>
+        TaskListScreenDef.exits.created.with({ taskId: output.taskId }),
+    },
+    plan: {
+      // UC создания принимает только название: остальные поля формы —
+      // учебная нагрузка, в домен они не идут.
+      command: ({ input }) => ({ title: input.title }),
       done: (_, output) =>
         TaskListScreenDef.exits.created.with({ taskId: output.taskId }),
     },
@@ -76,6 +90,10 @@ export class TaskListScreenCode extends ScreenCode<List, ExampleUser> {
   override readonly availability: Partial<AvailabilityFns<List, ExampleUser>> =
     {
       create: ({ data }) =>
+        Availability.rule(TaskRules.rules.withinOpenLimit, {
+          ownerTasks: data.owned.map((row) => TaskAr.readonly(row)),
+        }),
+      plan: ({ data }) =>
         Availability.rule(TaskRules.rules.withinOpenLimit, {
           ownerTasks: data.owned.map((row) => TaskAr.readonly(row)),
         }),
@@ -117,6 +135,12 @@ export class TaskListScreenCode extends ScreenCode<List, ExampleUser> {
   }
 
   override choices(name: string, data: ListData): FieldChoices {
+    if (name === 'plan')
+      return {
+        priority: PRIORITY_CHOICES,
+        labels: LABEL_CHOICES,
+        effort: EFFORT_CHOICES,
+      };
     if (name !== 'toggle') return {};
     return {
       taskId: data.tasks.map((task) => ({
@@ -127,6 +151,7 @@ export class TaskListScreenCode extends ScreenCode<List, ExampleUser> {
   }
 
   override defaults(name: string): FieldValues {
+    if (name === 'plan') return { priority: 'normal', remindMe: false };
     return name === 'create' ? { title: 'Новая задача' } : {};
   }
 }

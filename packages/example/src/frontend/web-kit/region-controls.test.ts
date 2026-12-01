@@ -717,6 +717,201 @@ describe('RegionControls — состав и круг JSON', () => {
 
     expect(names).not.toContain('open');
     expect(names).not.toContain('toggle');
-    expect(model.forms.map((form) => form.name)).toEqual(['create', 'jumpTo']);
+    expect(model.forms.map((form) => form.name).sort()).toEqual([
+      'create',
+      'jumpTo',
+      'plan',
+    ]);
+  });
+});
+
+describe('RegionControls — формы учебного набора: plan и edit', () => {
+  /** Шагового режима нет: все видимые поля формы в модели сразу. */
+  const wide = { stepAfter: 99 };
+  const planOf = async () => formModel(setOf(await listed(), wide), 'plan');
+  const editOf = async () => formModel(setOf(await carded(), wide), 'edit');
+  const widgetsOf = (form: FormModel) =>
+    form.fields.map((field) => [field.name, field.widget]);
+
+  test('plan: ключи виджетов по виду поля; условное reason пока скрыто', async () => {
+    const model = await planOf();
+
+    expect(widgetsOf(model)).toEqual([
+      ['title', 'text'],
+      ['priority', 'radio'],
+      ['labels', 'checkboxes'],
+      ['dueOn', 'date'],
+      ['effort', 'scale'],
+      ['remindMe', 'checkbox'],
+    ]);
+  });
+
+  test('plan: «Высокий» открывает reason — textarea со счётчиком против предела 500; структура другая', async () => {
+    const set = setOf(await listed(), wide);
+    const page = pageOf(set, 'plan');
+    const before = controls.form(page);
+
+    liveOf(page).bind('priority').onInput('high');
+    const after = controls.form(page);
+    liveOf(page).bind('reason').onInput('Горит');
+
+    expect(namesOf(after)).toEqual([
+      'title',
+      'priority',
+      'reason',
+      'labels',
+      'dueOn',
+      'effort',
+      'remindMe',
+    ]);
+    expect(fieldModel(after, 'reason')).toMatchObject({
+      widget: 'textarea',
+      counter: PAGE_TEXTS.counter(0, 500),
+    });
+    expect(fieldModel(controls.form(page), 'reason').counter).toBe(
+      PAGE_TEXTS.counter('Горит'.length, 500),
+    );
+    expect(after.shape).not.toBe(before.shape);
+  });
+
+  test('plan: при «Высоком» без причины ворота закрыты, с причиной — открыты', async () => {
+    const set = setOf(await listed(), wide);
+    const page = pageOf(set, 'plan');
+    liveOf(page).bind('title').onInput('Хлеб');
+    liveOf(page).toggle('labels', 'work');
+    const normal = controls.form(page).enabled;
+
+    liveOf(page).bind('priority').onInput('high');
+    const without = controls.form(page).enabled;
+    liveOf(page).bind('reason').onInput('Горит');
+
+    expect(normal).toBe(true);
+    expect(without).toBe(false);
+    expect(controls.form(page).enabled).toBe(true);
+  });
+
+  test('plan: возврат к «Обычному» прячет reason, введённое в нём не уходит во вход', async () => {
+    const set = setOf(await listed(), wide);
+    const page = pageOf(set, 'plan');
+    liveOf(page).bind('priority').onInput('high');
+    liveOf(page).bind('reason').onInput('Горит');
+
+    liveOf(page).bind('priority').onInput('normal');
+    liveOf(page).bind('title').onInput('Хлеб');
+    liveOf(page).toggle('labels', 'work');
+    const submitted = liveOf(page).submit();
+
+    expect(namesOf(controls.form(page))).not.toContain('reason');
+    expect(submitted.ok && submitted.value.input).not.toHaveProperty('reason');
+  });
+
+  test('plan: набор меток — счётчик «выбрано из»; на пределе два остальные варианты blocked', async () => {
+    const set = setOf(await listed(), wide);
+    const page = pageOf(set, 'plan');
+    const values = (
+      fieldModel(controls.form(page), 'labels').choices ?? []
+    ).map((choice) => choice.value);
+
+    liveOf(page).toggle('labels', values[0] ?? '');
+    liveOf(page).toggle('labels', values[1] ?? '');
+    const labels = fieldModel(controls.form(page), 'labels');
+
+    expect(labels.counter).toBe(PAGE_TEXTS.chosen(2, values.length));
+    expect(labels.choices?.map((choice) => choice.chosen)).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect(
+      labels.choices?.map((choice) => choice.blocked !== undefined),
+    ).toEqual([false, false, true, true]);
+  });
+
+  test('plan: remindMe — флажок с начальным «Нет», шкала effort — пять вариантов без выбранного', async () => {
+    const model = await planOf();
+
+    expect(fieldModel(model, 'remindMe')).toMatchObject({
+      widget: 'checkbox',
+      value: 'false',
+    });
+    expect(
+      fieldModel(model, 'effort').choices?.map((choice) => choice.label),
+    ).toEqual(['1', '2', '3', '4', '5']);
+    expect(
+      fieldModel(model, 'effort').choices?.some((choice) => choice.chosen),
+    ).toBe(false);
+  });
+
+  test('plan: 7 полей — по умолчанию шаговый режим, в модели одно поле текущего шага', async () => {
+    const model = formModel(setOf(await listed()), 'plan');
+
+    expect(namesOf(model)).toEqual(['title']);
+    expect(model.stepper).toMatchObject({ current: 'title', first: true });
+  });
+
+  test('edit: ключи виджетов; секрет — «задано», значения нет; reason скрыто', async () => {
+    const model = await editOf();
+
+    expect(widgetsOf(model)).toEqual([
+      ['title', 'text'],
+      ['priority', 'radio'],
+      ['labels', 'checkboxes'],
+      ['accessCode', 'secret'],
+    ]);
+    expect(fieldModel(model, 'accessCode')).toMatchObject({
+      value: '',
+      secretState: FORM_TEXTS.secretSet,
+    });
+  });
+
+  test('edit: 5 полей — шагового режима нет, все видимые поля в модели', async () => {
+    const model = formModel(setOf(await carded()), 'edit');
+
+    expect(model).not.toHaveProperty('stepper');
+    expect(namesOf(model)).toEqual([
+      'title',
+      'priority',
+      'labels',
+      'accessCode',
+    ]);
+  });
+
+  test('edit: начальные значения из данных; форма нетронута — ворота закрыты причиной «Ничего не изменилось»', async () => {
+    const model = await editOf();
+
+    expect(fieldModel(model, 'title').value).not.toBe('');
+    expect(
+      fieldModel(model, 'priority').choices?.find((c) => c.chosen),
+    ).toMatchObject({
+      value: 'normal',
+    });
+    expect(model.enabled).toBe(false);
+    expect(model.reason).toBe(FORM_TEXTS.unchanged);
+  });
+
+  test('edit: правка названия открывает ворота; версия записи уходит с отправкой', async () => {
+    const set = setOf(await carded(), wide);
+    const page = pageOf(set, 'edit');
+
+    liveOf(page).bind('title').onInput('Другое название');
+    const submitted = liveOf(page).submit();
+
+    expect(controls.form(page).enabled).toBe(true);
+    expect(submitted.ok && submitted.value.expectedVersion).toEqual(
+      expect.any(Number),
+    );
+  });
+
+  test('edit: секрет в итоге отправки не появляется, пока человек его не ввёл', async () => {
+    const set = setOf(await carded(), wide);
+    const page = pageOf(set, 'edit');
+    liveOf(page).bind('title').onInput('Другое название');
+
+    const submitted = liveOf(page).submit();
+
+    expect(submitted.ok && submitted.value.input).not.toHaveProperty(
+      'accessCode',
+    );
   });
 });

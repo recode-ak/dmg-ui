@@ -86,6 +86,11 @@ class LongReasonListCode extends ScreenCode<List, ExampleUser> {
       done: (_, output) =>
         TaskListScreenDef.exits.created.with({ taskId: output.taskId }),
     },
+    plan: {
+      command: ({ input }) => ({ title: input.title }),
+      done: (_, output) =>
+        TaskListScreenDef.exits.created.with({ taskId: output.taskId }),
+    },
     completeSelected: {
       command: () => ({ taskIds: [] }),
       done: ({ params }) => TaskListScreenDef.at(params),

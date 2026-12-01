@@ -43,7 +43,10 @@ const TITLE = '.region-main input[name="title"]';
 /** «Срочно» — радио «Да/Нет»: первая кнопка — «Да», вторая — «Нет». */
 const URGENT = '.region-side input[name="urgent"]';
 const URGENT_NO = '.region-side input[name="urgent"][value="1"]';
-const URGENT_GROUP = '.region-side [role="radiogroup"]';
+// Группа «Срочно» — из формы «Напомнить»: в области есть и «Приоритет»
+// из «Править» (`data-focus-key` кнопки отправки называет форму).
+const URGENT_GROUP =
+  '.region-side form:has([data-focus-key="submit:remind"]) [role="radiogroup"]';
 const REMIND_ON = '.region-side input[name="remindOn"]';
 const ASSIGNEE = '.region-side select[name="assigneeId"]';
 const CREATE_SUBMIT = '.region-main button[data-focus-key="submit:create"]';

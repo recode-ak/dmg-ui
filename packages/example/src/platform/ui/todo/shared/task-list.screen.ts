@@ -10,6 +10,15 @@ import { type AnyScreenDef, fieldHint, ScreenDef } from 'dmg-ui';
 import * as v from 'valibot';
 import { TaskCardScreenDef } from '../finish-tasks/task-card.screen';
 import { exampleTask, TASK_A, TASK_B, taskRow } from './example-tasks';
+import {
+  DUE_ON_SCHEMA,
+  EFFORT_SCHEMA,
+  LABELS_SCHEMA,
+  PRIORITY_SCHEMA,
+  REASON_SCHEMA,
+  REMIND_ME_SCHEMA,
+  TITLE_SCHEMA,
+} from './task-form';
 
 // Взаимные thunk `to` аннотированы: без типа возврата TS выводит `any` для
 // обоих экранов (TS7022, цикл вывода).
@@ -63,15 +72,21 @@ export const TaskListScreenDef = ScreenDef.define({
       label: 'Создать задачу',
       description: 'Новая задача в списке.',
       visible: true,
+      input: v.object({ title: TITLE_SCHEMA }),
+      uc: CreateTaskUcDef,
+    },
+    plan: {
+      label: 'Запланировать',
+      description: 'Новая задача с приоритетом, метками и сроком.',
+      visible: true,
       input: v.object({
-        title: v.pipe(
-          v.string(),
-          v.nonEmpty('Название не может быть пустым'),
-          v.title('Название задачи'),
-          fieldHint('Коротко: что нужно сделать'),
-          v.examples(['Купить хлеб']),
-          v.description('Название новой задачи'),
-        ),
+        title: TITLE_SCHEMA,
+        priority: PRIORITY_SCHEMA,
+        reason: REASON_SCHEMA,
+        labels: LABELS_SCHEMA,
+        dueOn: DUE_ON_SCHEMA,
+        effort: EFFORT_SCHEMA,
+        remindMe: REMIND_ME_SCHEMA,
       }),
       uc: CreateTaskUcDef,
     },
@@ -138,7 +153,7 @@ export const TaskListScreenDef = ScreenDef.define({
     { event: TaskEvents.created, subject: 'ownerId' },
     { event: TaskEvents.completed, subject: 'ownerId' },
   ],
-  catches: [TaskErrors.TOO_MANY_OPEN],
+  catches: [{ error: TaskErrors.TOO_MANY_OPEN, field: 'title' }],
   examples: {
     empty: {
       label: 'Пустой список',

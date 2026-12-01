@@ -44,6 +44,14 @@ describe('ScreenDef — форма', () => {
           to: [],
           confirm: undefined,
         },
+        expect.objectContaining({
+          name: 'plan',
+          label: 'Запланировать',
+          input: json(list.actions.plan.input!),
+          uc: 'createTask',
+          to: [],
+          confirm: undefined,
+        }),
         {
           name: 'completeSelected',
           label: 'Выполнить выбранные',
@@ -137,6 +145,7 @@ describe('ScreenDef — форма', () => {
         },
       ],
       catches: ['TASK_TOO_MANY_OPEN'],
+      catchFields: { TASK_TOO_MANY_OPEN: 'title' },
       examples: ['empty', 'full'],
     });
   });
@@ -204,6 +213,7 @@ describe('ScreenDef — форма', () => {
       'state',
       'action.open.input',
       'action.create.input',
+      'action.plan.input',
       'action.jumpTo.input',
       'local.toggle.input',
       'exit.created.data',

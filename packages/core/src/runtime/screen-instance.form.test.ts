@@ -3,6 +3,7 @@ import { type DomainError, ErrorDef, ErrorText, err, ok } from 'dmg-core';
 import {
   CompleteTaskUcDef,
   CreateTaskUcDef,
+  ListTasksUcDef,
   TaskErrors,
 } from 'dmg-core/testing/example';
 import {
@@ -10,6 +11,7 @@ import {
   TASK_A,
   TaskCardScreenCode,
   TaskCardScreenDef,
+  taskState,
 } from 'dmg-ui/example';
 import {
   FORM_VERSION,
@@ -110,19 +112,20 @@ describe('ScreenInstance.act — catches с полем', () => {
     expect(code.caught).toEqual([]);
   });
 
-  test('поля нет у входа действия — полем не считается, caught зовётся', async () => {
+  test('поля нет у входа действия — полем не считается, caught зовётся и ведёт на выход', async () => {
     const code = new FormScreenCode();
     const kit = new FormKit(code);
     kit.ucs.answer(CreateTaskUcDef, wire(OPEN_LIMIT));
     const form = await kit.open();
 
-    await form.act({
+    const outcome = await form.act({
       action: 'createNote',
       input: { note: 'Хлеб' },
       revision: 1,
       trace,
     });
 
+    expect(outcome).toEqual({ kind: 'exited', exit: 'closed' });
     expect(code.caught).toEqual([OPEN_LIMIT.code]);
   });
 
@@ -142,7 +145,13 @@ describe('ScreenInstance.act — catches с полем', () => {
 });
 
 describe('ScreenInstance.act — expectedVersion', () => {
-  /** `complete` карточки пишет версию из запроса в вход UC; шаг записывает контекст. */
+  /** Версия записи в данных карточки: её называет режим правки кода экрана. */
+  const SEEN = 7;
+
+  /**
+   * `complete` карточки пишет версию из контекста шага в вход UC; шаг
+   * записывает контекст. Режима правки нет: здесь проверяется версия запроса.
+   */
   class Versioned extends TaskCardScreenCode {
     readonly seen: object[] = [];
     override readonly actions: Partial<ActionSteps<typeof TaskCardScreenDef>> =
@@ -161,17 +170,38 @@ describe('ScreenInstance.act — expectedVersion', () => {
           done: ({ params }) => TaskCardScreenDef.at(params),
         },
       };
+
+    override editing(): undefined {
+      return undefined;
+    }
   }
 
   /** Вызов UC `completeTask`: после него экран перечитывает данные. */
   const completeCall = (kit: RuntimeKit) =>
     kit.ucs.calls.find((call) => call.uc === 'completeTask');
 
+  /** Карточка `TASK_A` с версией `SEEN` в данных и кодом `code`. */
+  const cardWith = async (code: TaskCardScreenCode) => {
+    const kit = new RuntimeKit(exampleCodes({ card: code }));
+    kit.ucs.answer(
+      ListTasksUcDef,
+      ok([
+        taskState({
+          uuid: TASK_A,
+          title: 'Хлеб',
+          status: 'open',
+          version: SEEN,
+        }),
+      ]),
+    );
+    kit.ucs.answer(CompleteTaskUcDef, ok({}));
+    return { kit, card: await kit.openCard() };
+  };
+
   const open = async () => {
     const code = new Versioned();
-    const kit = new RuntimeKit(exampleCodes({ card: code }));
-    kit.ucs.answer(CompleteTaskUcDef, ok({}));
-    return { code, kit, card: await kit.openCard() };
+    const { kit, card } = await cardWith(code);
+    return { code, kit, card };
   };
 
   test('версия запроса — в контексте шага и во входе UC', async () => {
@@ -187,6 +217,33 @@ describe('ScreenInstance.act — expectedVersion', () => {
     expect(code.seen[0]).toMatchObject({ expectedVersion: 3 });
     expect(completeCall(kit)).toMatchObject({
       input: { taskId: TASK_A, expectedVersion: 3 },
+    });
+  });
+
+  test('код назвал режим правки — без версии в запросе уходит версия из вида действия', async () => {
+    const { kit, card } = await cardWith(new TaskCardScreenCode());
+
+    await card.act({ action: 'complete', revision: 1, trace });
+
+    expect(completeCall(kit)?.input).toStrictEqual({
+      taskId: TASK_A,
+      expectedVersion: SEEN,
+    });
+  });
+
+  test('явная версия запроса главнее режима правки', async () => {
+    const { kit, card } = await cardWith(new TaskCardScreenCode());
+
+    await card.act({
+      action: 'complete',
+      revision: 1,
+      trace,
+      expectedVersion: 5,
+    });
+
+    expect(completeCall(kit)?.input).toStrictEqual({
+      taskId: TASK_A,
+      expectedVersion: 5,
     });
   });
 
@@ -209,7 +266,7 @@ describe('ScreenInstance.act — expectedVersion', () => {
     expect(completeCall(kit)).toBeUndefined();
   });
 
-  test('без версии — ключа нет ни в контексте шага, ни во входе UC', async () => {
+  test('без режима правки и без версии — ключа нет ни в контексте шага, ни во входе UC', async () => {
     const { code, kit, card } = await open();
 
     await card.act({ action: 'complete', revision: 1, trace });

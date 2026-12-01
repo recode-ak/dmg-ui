@@ -697,6 +697,7 @@ describe('UiGraphProvider: действия в графе', () => {
       `${SCREEN}/jumpTo`,
       `${SCREEN}/next`,
       `${SCREEN}/open`,
+      `${SCREEN}/plan`,
       `${SCREEN}/prev`,
     ]);
   });

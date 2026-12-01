@@ -80,8 +80,11 @@ export class ActionRun {
     if (!input.ok)
       return this.end({ kind: 'rejected', issues: input.error.issues });
     this.stage = 'версия правки';
+    // Явная версия запроса главнее: канал, заполнивший форму, прислал ту,
+    // которую видел человек в ней. Без неё версию называет режим правки
+    // действия — так проверку версии получает и действие без полей.
     const version = new SchemaCheck(F.expectedVersion('записи')).run(
-      request.expectedVersion,
+      request.expectedVersion ?? unit.editing(action.name, frame)?.version,
     );
     if (!version.ok)
       return this.end({ kind: 'rejected', issues: version.error });

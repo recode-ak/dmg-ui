@@ -14,6 +14,7 @@ import type { Availability } from '../screen/availability';
 import { CodeDefect } from '../screen/code-defect';
 import type { ScreenCode } from '../screen/screen-code';
 import type {
+  ActionEditing,
   AvailabilityContext,
   LoadContext,
 } from '../screen/screen-code.types';
@@ -201,7 +202,7 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
           ? { kind: 'disabled', text: ScreenUnit.READ_ONLY_TEXT }
           : this.logic.availability(name, ctx);
       if (answer.kind === 'hidden') continue;
-      const editing = this.logic.editing(name, data, state);
+      const editing = this.editing(name, frame);
       actions.push({
         name: action.name,
         ...(action.hint === undefined ? {} : { hint: action.hint }),
@@ -237,6 +238,16 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
       ? this.localName(name)
       : this.actionName(name);
     return this.logic.availability(known, this.judged(frame, context));
+  }
+
+  /**
+   * Режим правки действия по кадру: `version` — версия записи, которую видел
+   * человек. Одна точка для вида (`present`) и исполнителя: действие без
+   * полей несёт ту же версию, что и форма.
+   */
+  editing(name: string, frame: ScreenFrame): ActionEditing | undefined {
+    const { data, state } = this.typed(frame);
+    return this.logic.editing(this.actionName(name), data, state);
   }
 
   /** Сырой вход действия манифеста по его схеме; у действия строки — и по строкам кадра. */

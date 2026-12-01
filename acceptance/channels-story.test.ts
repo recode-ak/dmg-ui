@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { CoreErrors } from 'dmg-core';
 import { AppGraph } from 'dmg-core/graph';
 import { useTempDir } from 'dmg-core/testing';
 import { ExampleAppDef } from 'dmg-core/testing/example';
-import { type HelpSheet, ScreenHelp } from 'dmg-ui';
+import { FORM_TEXTS, type HelpSheet, ScreenHelp } from 'dmg-ui';
 import type { ConversationExit } from 'dmg-ui/chat-ui';
 import {
   ASSIGNED_ID,
@@ -23,7 +24,11 @@ import {
 import { UiGraphProvider } from 'dmg-ui/graph';
 import type { MemoryUiObserver } from 'dmg-ui/testing';
 import { oplogRecords } from 'dmg-ui/testing/fixtures';
-import type { PageHistoryEntry, PagePlacement } from 'dmg-ui/web-ui';
+import type {
+  PageHistoryEntry,
+  PagePlacement,
+  PageRegionName,
+} from 'dmg-ui/web-ui';
 import { MemoryPageHistory } from 'dmg-ui/web-ui/testing';
 import * as v from 'valibot';
 import {
@@ -33,10 +38,12 @@ import {
   C,
   type WorldOptions,
 } from './support/acceptance-world';
+import type { DialogPerson } from './support/dialog-person';
 import { LiarAssignedScreenCode } from './support/liar-assigned.scode';
+import { LiarListScreenCode } from './support/liar-list';
 import type { PageTab } from './support/page-tab';
 
-// Приёмка семи сценариев и нейтральности ядра на двух каналах — беседе
+// Приёмка восьми сценариев и нейтральности ядра на двух каналах — беседе
 // (подставной мессенджер) и странице (клиент на проводе в памяти) — над одним
 // кодом экранов, одними экранами и сторис. Общий мир, люди и вкладки — в
 // `support/`; здесь только сценарии.
@@ -50,6 +57,7 @@ import type { PageTab } from './support/page-tab';
 // | 5 поле email с пояснением                          | `jumpTo.part` (число 1…99), `create.title` (строка с подсказкой и примером) | сценарий 5   |
 // | 6 мастерская → окно → действия → закрыл → «Назад» в школу | меню → «Мои задачи» → окно над списком → «Назад»; листание — замена, «Назад» возвращает пройденный экран | сценарий 6   |
 // | 7 справка по живому экрану                         | `/help`: одно содержание в беседе и на странице, скрытого нет, `/help` не вызывает UC | сценарий 7   |
+// | 8 форма создания и правки: выбор, условное поле, длинный текст, секрет, отказ домена на поле | `plan` и `edit` набора: шаги и итог в беседе, готовность и отправка формой на странице, `reason` только при «Высокий», секрет вне снимка и журнала, `TOO_MANY_OPEN` на поле `title`, версия записи в `complete` | сценарий 8   |
 // | нейтральность: один код экранов                    | исходы и состояние равны, общий набор, порт выхода           | нейтральность |
 //
 // Лог операций между каналами не сравнивается: страничный канал держит
@@ -1374,6 +1382,578 @@ describe('сценарий 7 — справка по живому экрану: 
   });
 });
 
+describe('сценарий 8 — форма создания и правки: выбор, условное поле, длинный текст, секрет, отказ домена на поле', () => {
+  // `plan` («Запланировать», создание) и `edit` («Править», правка) — формы
+  // учебного набора с выбором, набором с пределом, условным длинным полем,
+  // необязательными полями, булевым и секретом. В домен идёт только название;
+  // остальное — учебная нагрузка формы. Содержание шагов и виджеты закрыты
+  // тестами пакетов каналов; здесь — проводка через набор на двух каналах.
+  const PLAN = 'Запланировать';
+  const EDIT = 'Править';
+  const NEXT = 'След.';
+  const PREV_STEP = '◀️ Пред.';
+  const SEND = '✅ Отправить';
+  const SEND_OFF = '🚫 ✅ Отправить';
+  const HIGH = 'Высокий';
+  const REASON = 'Горит срок';
+  const SECRET = 'секрет-4711';
+  const TOO_MANY = 'Открытых задач слишком много — сначала выполни часть.';
+  const THREE = ['Хлеб', 'Молоко', 'Сыр'];
+  const MUTATING = [
+    'createTask',
+    'completeTask',
+    'completeTasks',
+    'assignTask',
+  ];
+
+  /** «Шаг N/M» живого места беседы: пусто, если мастера нет. */
+  const stepOf = (a: DialogPerson): string =>
+    /Шаг \d+\/\d+/.exec(a.liveText())?.[0] ?? '';
+
+  /** Первые варианты набора на шаге: кнопки навигации идут после вариантов. */
+  const variants = (a: DialogPerson): [string, string, string] => {
+    const [one = '', two = '', three = ''] = a.labels();
+    return [one, two, three];
+  };
+
+  /** Беседа A: «Запланировать», название введено — шаг приоритета. */
+  const dialogPlan = async (
+    name: string,
+    options: Omit<WorldOptions, 'dataDir'> = {},
+  ) => {
+    const w = worldOf(name, options);
+    const a = w.person(A);
+    await a.enter('start');
+    await a.press(PLAN);
+    await a.say(TITLE);
+    return { w, a };
+  };
+
+  /** Пройти шаги меток, срока, шкалы и булева «След.», выбрав первую метку: итог. */
+  const toSummary = async (a: DialogPerson) => {
+    await a.press(variants(a)[0]);
+    for (let step = 0; step < 4; step += 1) await a.press(NEXT);
+  };
+
+  /** Беседа A на карточке «Хлеб». */
+  const dialogCard = async (name: string) => {
+    const w = worldOf(name);
+    await w.ownTask(TITLE);
+    const a = w.person(A);
+    await a.enter('start');
+    await a.press(TITLE);
+    return { w, a };
+  };
+
+  /** Страница A: список в `main`. */
+  const pageList = async (
+    name: string,
+    options: Omit<WorldOptions, 'dataDir'> = {},
+  ) => {
+    const w = worldOf(name, options);
+    const tab = await w.tab(A);
+    await tab.client.route('/');
+    return { w, tab };
+  };
+
+  /** Страница A: список в `main`, карточка «Хлеб» в `side`; id задачи — для вмешательства домена. */
+  const pageCard = async (name: string) => {
+    const w = worldOf(name);
+    const tab = await w.tab(A);
+    const taskId = await w.createTask(A, TITLE);
+    await w.bus.delivered();
+    await tab.client.route('/');
+    await tab.client.submit('main', 'open', { taskId });
+    await tab.wire.settled();
+    return { w, tab, taskId };
+  };
+
+  /** Живая форма ядра действия `name` области; нет — бросок теста. */
+  const liveOf = (
+    tab: PageTab,
+    name: string,
+    region: PageRegionName = 'main',
+  ) => {
+    const form = tab.form(name, region)?.form;
+    if (form === undefined) throw new Error(`нет формы ${name}`);
+    return form;
+  };
+
+  /** Верное заполнение формы «Запланировать» страницы: название и первая метка. */
+  const fillPlan = (tab: PageTab) => {
+    const form = liveOf(tab, 'plan');
+    const first = form.field('labels').choices?.[0];
+    form.enter('title', TITLE);
+    if (first !== undefined) form.toggle('labels', first.value);
+    return form;
+  };
+
+  /** Версия карточки в области `side`: то, что видел человек. */
+  const seenVersion = (tab: PageTab): number =>
+    v.parse(
+      v.object({ version: v.number() }),
+      tab.client.region('side').view?.data,
+    ).version;
+
+  describe('беседа', () => {
+    test('приоритет «Обычный» принят по умолчанию — шагов шесть, шага причины нет', async () => {
+      const { a } = await dialogPlan('plan-dialog-normal');
+      const atPriority = stepOf(a);
+
+      await a.press(NEXT);
+
+      expect(atPriority).toBe('Шаг 2/6');
+      expect(stepOf(a)).toBe('Шаг 3/6');
+    });
+
+    test('приоритет «Высокий» — появляется шаг причины: шагов семь, «След.» закрыта, пока причины нет; текст ведёт дальше', async () => {
+      const { a } = await dialogPlan('plan-dialog-high');
+
+      await a.press(HIGH);
+      const atReason = { step: stepOf(a), labels: a.labels() };
+      await a.say(REASON);
+
+      expect(atReason.step).toBe('Шаг 3/7');
+      expect(atReason.labels).toContain(`🚫 ${NEXT}`);
+      expect(stepOf(a)).toBe('Шаг 4/7');
+    });
+
+    test('набор меток: две отмечены, третья — 🚫, нажатие по ней ничего не меняет и ничего не отправляет', async () => {
+      const { w, a } = await dialogPlan('plan-dialog-limit');
+      await a.press(NEXT);
+      const [one, two, three] = variants(a);
+      await a.press(one);
+      await a.press(two);
+      const full = a.labels();
+
+      await a.press(`🚫 ${three}`);
+
+      expect(full).toEqual(
+        expect.arrayContaining([`✅ ${one}`, `✅ ${two}`, `🚫 ${three}`]),
+      );
+      expect(a.labels()).toEqual(full);
+      for (const uc of MUTATING) expect(w.calls).not.toContain(uc);
+    });
+
+    test('снятие отмеченной метки открывает третью снова', async () => {
+      const { a } = await dialogPlan('plan-dialog-unblock');
+      await a.press(NEXT);
+      const [one, two, three] = variants(a);
+      await a.press(one);
+      await a.press(two);
+
+      await a.press(`✅ ${one}`);
+
+      expect(a.labels()).toContain(three);
+      expect(a.labels()).not.toContain(`🚫 ${three}`);
+    });
+
+    test('необязательные срок и шкала пропускаются «След.»; итог показывает название; «✅ Отправить» создаёт задачу один раз', async () => {
+      const { w, a } = await dialogPlan('plan-dialog-send');
+      await a.press(NEXT);
+
+      await toSummary(a);
+      const summary = a.liveText();
+      const before = w.calls.filter((call) => call === 'createTask');
+      await a.press(SEND);
+      await a.settle();
+
+      expect(summary).toStartWith('←');
+      expect(summary).toContain(TITLE);
+      expect(a.labels()).not.toContain(SEND_OFF);
+      expect(before).toEqual([]);
+      expect(w.calls.filter((call) => call === 'createTask')).toHaveLength(1);
+      expect(await w.tasksOf()).toEqual([{ title: TITLE, status: 'open' }]);
+    });
+
+    test('причина, введённая при «Высоком» и скрытая возвратом к «Обычному», в итог не попадает', async () => {
+      const { w, a } = await dialogPlan('plan-dialog-hide-reason');
+      await a.press(HIGH);
+      await a.say(REASON);
+      await a.press(PREV_STEP);
+      await a.press(PREV_STEP);
+
+      await a.press('Обычный');
+      const atLabels = stepOf(a);
+      await toSummary(a);
+
+      expect(atLabels).toBe('Шаг 3/6');
+      expect(a.liveText()).not.toContain(REASON);
+      await a.press(SEND);
+      await a.settle();
+      expect(await w.tasksOf()).toEqual([{ title: TITLE, status: 'open' }]);
+    });
+
+    test('при «Высоком» причина — в итоге', async () => {
+      const { a } = await dialogPlan('plan-dialog-reason-summary');
+      await a.press(HIGH);
+      await a.say(REASON);
+
+      await toSummary(a);
+
+      expect(a.liveText()).toContain(REASON);
+    });
+
+    test('«Править»: первый шаг показывает «Сейчас: …» из данных задачи; шагов пять без шага причины', async () => {
+      const { a } = await dialogCard('edit-dialog-initial');
+
+      await a.press(EDIT);
+
+      expect(a.liveText()).toContain(`Сейчас: ${TITLE}`);
+      expect(stepOf(a)).toBe('Шаг 1/4');
+    });
+
+    test('«Править», форма нетронута: итог с «✅ Отправить» отключённой, нажатие отвечает «Ничего не изменилось», UC не вызван', async () => {
+      const { w, a } = await dialogCard('edit-dialog-unchanged');
+      await a.press(EDIT);
+      for (let step = 0; step < 4; step += 1) await a.press(NEXT);
+      const before = w.calls.length;
+      const sent = w.messenger.journal.length;
+
+      await a.press(SEND_OFF);
+
+      expect(a.labels()).toContain(SEND_OFF);
+      expect(w.messenger.journal.slice(sent)).toContainEqual(
+        expect.objectContaining({ op: 'answered', text: FORM_TEXTS.unchanged }),
+      );
+      expect(w.calls).toHaveLength(before);
+    });
+
+    test('«Править», секрет: введённый код не показан в итоге и нигде не хранится — ни в снимке беседы, ни в журналах; правка завершается на той же карточке без UC', async () => {
+      const { w, a } = await dialogCard('edit-dialog-secret');
+      await a.press(EDIT);
+      for (let step = 0; step < 3; step += 1) await a.press(NEXT);
+
+      await a.say(SECRET);
+      const summary = a.liveText();
+      const saved = JSON.stringify(await w.store.load('peer-a'));
+      await a.press(SEND);
+      await a.settle();
+
+      expect(summary).not.toContain(SECRET);
+      expect(summary).toContain(FORM_TEXTS.secretSet);
+      for (const place of [
+        saved,
+        JSON.stringify(w.messenger.journal),
+        JSON.stringify(w.observer.records),
+        JSON.stringify(w.context.logger.records),
+        JSON.stringify(await w.store.load('peer-a')),
+      ]) {
+        expect(place).not.toContain(SECRET);
+      }
+      expect(a.labels()).toContain(EDIT);
+      for (const uc of MUTATING) expect(w.calls).not.toContain(uc);
+    });
+
+    test('лживая доступность: отказ TOO_MANY_OPEN ложится на шаг названия — текст отказа первой строкой, введённое цело, задач по-прежнему три', async () => {
+      const w = worldOf('plan-dialog-liar', {
+        codes: { list: new LiarListScreenCode() },
+      });
+      for (const title of THREE) await w.createTask(A, title);
+      const a = w.person(A);
+      await a.enter('start');
+      await a.press(PLAN);
+      await a.say(TITLE);
+      await a.press(NEXT);
+      await toSummary(a);
+
+      await a.press(SEND);
+      await a.settle();
+
+      expect(w.calls).toContain('createTask');
+      expect(a.liveText()).toContain(TOO_MANY);
+      expect(a.liveText()).toContain(`Сейчас: ${TITLE}`);
+      expect(stepOf(a)).toBe('Шаг 1/6');
+      expect(w.observer.records).toContainEqual(
+        expect.objectContaining({
+          kind: 'refused',
+          code: 'TASK_TOO_MANY_OPEN',
+          caught: true,
+        }),
+      );
+      expect(await w.tasksOf()).toHaveLength(3);
+    });
+  });
+
+  describe('страница', () => {
+    test('форма «Запланировать»: «Обычный» — reason скрыто и не обязательно; «Высокий» — видно и обязательно, готовность по snapshot.ready', async () => {
+      const { tab } = await pageList('plan-pages-ready');
+      const form = fillPlan(tab);
+      const normal = {
+        visible: form.field('reason').visible,
+        ready: form.snapshot().ready,
+      };
+
+      form.enter('priority', 'high');
+      const high = {
+        visible: form.field('reason').visible,
+        ready: form.snapshot().ready,
+      };
+      form.enter('reason', REASON);
+
+      expect(normal).toEqual({ visible: false, ready: true });
+      expect(high).toEqual({ visible: true, ready: false });
+      expect(form.snapshot().ready).toBe(true);
+    });
+
+    test('пустая форма не готова; пока не отмечена метка и не введено название, отправка закрыта', async () => {
+      const { tab } = await pageList('plan-pages-empty');
+      const form = liveOf(tab, 'plan');
+      const empty = form.snapshot().ready;
+
+      form.enter('title', TITLE);
+      const titled = form.snapshot().ready;
+
+      expect(empty).toBe(false);
+      expect(titled).toBe(false);
+    });
+
+    test('предел меток два: третья отмеченная — форма не готова, причина у поля', async () => {
+      const { tab } = await pageList('plan-pages-limit');
+      const form = fillPlan(tab);
+      const choices = form.field('labels').choices ?? [];
+
+      for (const choice of choices.slice(1, 3))
+        form.toggle('labels', choice.value);
+
+      expect(form.snapshot().ready).toBe(false);
+      expect(form.field('labels').issues).not.toEqual([]);
+    });
+
+    test('отправка готовой формы: reason скрыто и во входе нет, задача создана одним вызовом createTask', async () => {
+      const { w, tab } = await pageList('plan-pages-send');
+      const form = fillPlan(tab);
+      form.enter('priority', 'high');
+      form.enter('reason', REASON);
+      form.enter('priority', 'normal');
+
+      const sent = form.submit();
+      if (!sent.ok) throw new Error('форма не готова');
+      const outcome = await tab.client.submit(
+        'main',
+        'plan',
+        sent.value.input,
+        undefined,
+        {
+          requestId: sent.value.requestId,
+        },
+      );
+      await w.bus.delivered();
+      await tab.wire.settled();
+
+      expect(sent.value.input).not.toHaveProperty('reason');
+      expect(outcome).toMatchObject({ kind: 'exited', exit: 'created' });
+      expect(w.calls.filter((call) => call === 'createTask')).toHaveLength(1);
+      expect(await w.tasksOf()).toEqual([{ title: TITLE, status: 'open' }]);
+    });
+
+    test('rejected сервера — замечание у поля названия, введённое цело, UC не вызван', async () => {
+      const { w, tab } = await pageList('plan-pages-rejected');
+      const form = fillPlan(tab);
+      const first = String(form.field('labels').choices?.[0]?.value);
+
+      const outcome = await tab.client.submit('main', 'plan', {
+        title: '',
+        priority: 'normal',
+        labels: [first],
+        remindMe: false,
+      });
+      tab.settle('plan', outcome);
+
+      expect(outcome).toMatchObject({
+        kind: 'rejected',
+        issues: [{ field: 'title' }],
+      });
+      expect(form.field('title').issues).not.toEqual([]);
+      expect(form.field('labels').value).toEqual([first]);
+      expect(w.calls).not.toContain('createTask');
+    });
+
+    test('лживая доступность: refused с refusal.field = title и caught, заметки области нет, текст — у поля, введённое цело', async () => {
+      const { w, tab } = await pageList('plan-pages-liar', {
+        codes: { list: new LiarListScreenCode() },
+      });
+      for (const title of THREE) await w.createTask(A, title);
+      await w.bus.delivered();
+      await tab.client.route('/');
+      const form = fillPlan(tab);
+      const sent = form.submit();
+      if (!sent.ok) throw new Error('форма не готова');
+
+      const outcome = await tab.client.submit(
+        'main',
+        'plan',
+        sent.value.input,
+        undefined,
+        {
+          requestId: sent.value.requestId,
+        },
+      );
+      tab.settle('plan', outcome);
+
+      expect(outcome).toMatchObject({
+        kind: 'refused',
+        refusal: { code: 'TASK_TOO_MANY_OPEN', field: 'title', caught: true },
+      });
+      expect(tab.client.region('main').note).toBeUndefined();
+      expect(form.field('title').issues).not.toEqual([]);
+      expect(form.field('title').value).toBe(TITLE);
+      expect(await w.tasksOf()).toHaveLength(3);
+    });
+
+    test('«Править»: версия карточки в виде действия и в отправке формы; нетронутая форма не готова с причиной «Ничего не изменилось»', async () => {
+      const { tab } = await pageCard('edit-pages-version');
+      const version = seenVersion(tab);
+      const editing = tab.client
+        .region('side')
+        .view?.actions.find((action) => action.name === 'edit')?.editing;
+      const form = liveOf(tab, 'edit', 'side');
+      const untouched = form.snapshot();
+
+      form.enter('title', 'Хлеб ржаной');
+      const sent = form.submit();
+
+      expect(editing).toEqual({ version });
+      expect(untouched.ready).toBe(false);
+      expect(untouched.reason).toBe(FORM_TEXTS.unchanged);
+      expect(sent.ok && sent.value.expectedVersion).toBe(version);
+    });
+
+    test('«Править»: отправка с версией — остаётся на карточке без UC; секрет, пока не введён, во входе не идёт', async () => {
+      const { w, tab } = await pageCard('edit-pages-send');
+      const form = liveOf(tab, 'edit', 'side');
+      form.enter('title', 'Хлеб ржаной');
+      const sent = form.submit();
+      if (!sent.ok) throw new Error('форма не готова');
+      const before = w.calls.length;
+
+      const outcome = await tab.client.submit(
+        'side',
+        'edit',
+        sent.value.input,
+        undefined,
+        {
+          requestId: sent.value.requestId,
+          ...(sent.value.expectedVersion === undefined
+            ? {}
+            : { expectedVersion: sent.value.expectedVersion }),
+        },
+      );
+      await tab.wire.settled();
+
+      expect(outcome).toMatchObject({ kind: 'stayed' });
+      expect(sent.value.input).not.toHaveProperty('accessCode');
+      for (const uc of MUTATING)
+        expect(w.calls.slice(before)).not.toContain(uc);
+    });
+
+    test('«Править», секрет: введённый код не в снимке формы и не в журналах', async () => {
+      const { w, tab } = await pageCard('edit-pages-secret');
+      const form = liveOf(tab, 'edit', 'side');
+      form.enter('accessCode', SECRET);
+
+      const sent = form.submit();
+
+      expect(JSON.stringify(form.snapshot())).not.toContain(SECRET);
+      expect(JSON.stringify(form.toJSON())).not.toContain(SECRET);
+      expect(JSON.stringify(w.observer.records)).not.toContain(SECRET);
+      expect(JSON.stringify(w.context.logger.records)).not.toContain(SECRET);
+      expect(sent.ok && sent.value.input).toMatchObject({ accessCode: SECRET });
+    });
+  });
+
+  describe('версия записи у «Выполнить»: настоящий VERSION_CONFLICT на наборе', () => {
+    // Карточка открыта на версии записи V; пока она открыта, домен меняет
+    // задачу (назначение поднимает версию). «Выполнить» несёт версию, которую
+    // видел человек, — устаревшая даёт конфликт версий, задача остаётся открытой.
+    const CONFLICT = CoreErrors.VERSION_CONFLICT.code;
+
+    test('страница: «Выполнить» с версией из вида (actions.complete.editing) при устаревшей карточке — refused VERSION_CONFLICT, область перечитана, задача открыта', async () => {
+      const { w, tab, taskId } = await pageCard('complete-pages-meta');
+      const version = tab.client
+        .region('side')
+        .view?.actions.find((action) => action.name === 'complete')
+        ?.editing?.version;
+      await w.assignTask(A, taskId, B);
+
+      const outcome = await tab.client.submit(
+        'side',
+        'complete',
+        {},
+        undefined,
+        {
+          ...(version === undefined ? {} : { expectedVersion: version }),
+        },
+      );
+      await tab.wire.settled();
+
+      expect(version).toEqual(expect.any(Number));
+      expect(outcome).toMatchObject({
+        kind: 'refused',
+        refusal: { code: CONFLICT },
+      });
+      expect(tab.client.region('side').note).toBe(FORM_TEXTS.conflict);
+      expect(seenVersion(tab)).toBeGreaterThan(
+        version ?? Number.MAX_SAFE_INTEGER,
+      );
+      expect(await w.tasksOf()).toEqual([{ title: TITLE, status: 'open' }]);
+    });
+
+    test('страница: обычное «Выполнить» без явной версии само несёт версию вида — устаревшая карточка даёт VERSION_CONFLICT', async () => {
+      const { w, tab, taskId } = await pageCard('complete-pages-stale');
+      await w.assignTask(A, taskId, B);
+
+      const outcome = await tab.client.submit('side', 'complete', {});
+      await tab.wire.settled();
+
+      expect(outcome).toMatchObject({
+        kind: 'refused',
+        refusal: { code: CONFLICT },
+      });
+      expect(await w.tasksOf()).toEqual([{ title: TITLE, status: 'open' }]);
+    });
+
+    test('страница: свежая карточка — «Выполнить» проходит, задача выполнена', async () => {
+      const { w, tab } = await pageCard('complete-pages-fresh');
+
+      const outcome = await tab.client.submit('side', 'complete', {});
+      await w.bus.delivered();
+      await tab.wire.settled();
+
+      expect(outcome).toMatchObject({ kind: 'stayed' });
+      expect(await w.tasksOf()).toEqual([{ title: TITLE, status: 'done' }]);
+    });
+
+    test('беседа: нажатие «Выполнить» на устаревшей карточке — отказ VERSION_CONFLICT, задача открыта, кнопки живы', async () => {
+      const w = worldOf('complete-dialog-stale');
+      const taskId = await w.createTask(A, TITLE);
+      await w.bus.delivered();
+      const a = w.person(A);
+      await a.enter('start');
+      await a.press(TITLE);
+      await w.assignTask(A, taskId, B);
+
+      await a.press('Выполнить');
+      await a.settle();
+
+      expect(w.observer.records).toContainEqual(
+        expect.objectContaining({ kind: 'refused', code: CONFLICT }),
+      );
+      expect(a.labels()).toContain('Выполнить');
+      expect(await w.tasksOf()).toEqual([{ title: TITLE, status: 'open' }]);
+    });
+
+    test('беседа: свежая карточка — «Выполнить» проходит, задача выполнена', async () => {
+      const { w, a } = await dialogCard('complete-dialog-fresh');
+
+      await a.press('Выполнить');
+      await a.settle();
+
+      expect(await w.tasksOf()).toEqual([{ title: TITLE, status: 'done' }]);
+    });
+  });
+});
+
 describe('нейтральность — один код экранов на двух каналах', () => {
   /** Сценарий `finishTasks` на беседе: создать задачу, открыть карточку, выполнить. */
   const onDialog = async () => {
@@ -1542,8 +2122,8 @@ describe('состав приёмки', () => {
   const ROOT = import.meta.dir;
   /** Определения ядра, которых в приёмке быть не должно: экраны, сторис и наборы — только в примере. */
   const DEFINES = /\b(ScreenDef|StoryDef|UiAppDef|UiSetDef)\.define\b/;
-  const CODE_BASE = /extends\s+ScreenCode\b/;
-  const LIAR = 'support/liar-assigned.scode.ts';
+  const CODE_BASE = /extends\s+\w*ScreenCode\b/;
+  const LIARS = ['support/liar-assigned.scode.ts', 'support/liar-list.ts'];
 
   const sources = (): { path: string; text: string }[] =>
     readdirSync(ROOT, { recursive: true, encoding: 'utf8' })
@@ -1561,11 +2141,11 @@ describe('состав приёмки', () => {
     expect(found).toEqual([]);
   });
 
-  test('единственная подмена кода экрана в приёмке — support/liar-assigned.scode.ts', () => {
+  test('подмены кода экрана в приёмке — только ложные коды support/liar-*', () => {
     const found = sources()
       .filter((file) => CODE_BASE.test(file.text))
       .map((file) => file.path);
 
-    expect(found).toEqual([LIAR]);
+    expect(found.sort()).toEqual(LIARS);
   });
 });

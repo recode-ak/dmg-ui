@@ -78,21 +78,6 @@ class ForeignExit extends TaskCardScreenCode {
   };
 }
 
-/** `create` перехватывает отказ: коды — в `seen`. */
-class Caught extends TaskListScreenCode {
-  readonly seen: string[] = [];
-  override readonly actions: Partial<ActionSteps<List>> = {
-    ...listSteps,
-    create: {
-      done: () => TaskListScreenDef.exits.closed.with(),
-      caught: (_, error) => {
-        this.seen.push(error.code);
-        return TaskListScreenDef.exits.closed.with();
-      },
-    },
-  };
-}
-
 /** Контекст `load` и шага `open` и субъект функции доступности — в `seen`. */
 class Spy extends TaskListScreenCode {
   readonly seen: unknown[] = [];
@@ -446,21 +431,6 @@ describe('ScreenInstance.act — отказ UC', () => {
     });
   });
 
-  test('перехваченный — переход из caught, caught получил ошибку', async () => {
-    const caught = new Caught();
-    const kit = new RuntimeKit(exampleCodes({ list: caught }));
-    kit.ucs.answer(
-      CreateTaskUcDef,
-      wire(TaskErrors.TOO_MANY_OPEN.make({ limit: 5 })),
-    );
-    const list = await kit.openList();
-
-    const outcome = await list.act(CREATE);
-
-    expect(outcome).toEqual({ kind: 'exited', exit: 'closed' });
-    expect(caught.seen).toEqual(['TASK_TOO_MANY_OPEN']);
-  });
-
   test('код из catches, а caught у действия нет — refused с caught: true', async () => {
     const kit = new RuntimeKit();
     kit.ucs.answer(
@@ -699,6 +669,7 @@ describe('ScreenInstance — доступность в виде', () => {
 
     expect(names).toEqual([
       'open',
+      'plan',
       'completeSelected',
       'jumpTo',
       'next',
