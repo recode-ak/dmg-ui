@@ -6,7 +6,7 @@ export {
   type AddressJson,
   type AddressRejection,
 } from './address/address-codec';
-export { ExternalUrl } from './address/external-url'; // channel-word-scanner:allowed — D-UI-142
+export { ExternalUrl } from './address/external-url';
 export { UiIds } from './address/ui-ids';
 export type { BoundChoice, FieldBinding } from './form/field-binding.types';
 export type { FormReadiness } from './form/form-readiness';

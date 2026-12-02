@@ -1,5 +1,6 @@
 import type { BoundChoice } from 'dmg-ui';
 import type { PageConfirm, PageViewStatus, StepChip } from 'dmg-ui/web-ui';
+import type { LinkModel } from './link-model.types';
 
 /** Пометка области: короткий текст («Загрузка…», «Нет связи — переподключаемся»). */
 export type RegionMark = string;
@@ -119,8 +120,6 @@ export type AssignedBody = {
   readonly empty?: string;
   readonly actions: readonly ActionModel[];
 };
-
-import type { LinkModel } from './link-model.types';
 
 /** Тело «Пользователь»: учётная запись и текст её активности, без управления. */
 export type UserBody = {

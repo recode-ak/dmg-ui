@@ -170,6 +170,7 @@ export class UiNodes {
   private notificationNode(notification: AnyNotificationDef): GraphNodeInput {
     const props: UiNotificationProps = {
       recipients: UiNodes.recipientsOf(notification.recipients),
+      data: toJsonSchema(notification.data),
       examples: Object.keys(notification.examples),
     };
     return {

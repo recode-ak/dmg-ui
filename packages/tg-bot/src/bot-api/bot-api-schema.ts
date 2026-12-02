@@ -24,7 +24,7 @@ export const SentMessageSchema = v.looseObject({
   message_id: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
 });
 
-/** `result` создания темы: `message_thread_id` — целое ≥ 1 и безопасное для JS. */
+/** `result` создания темы: `message_thread_id` — целое ≥ 2 (1 — General, не тема) и безопасное для JS. */
 export const CreatedTopicSchema = v.looseObject({
-  message_thread_id: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+  message_thread_id: v.pipe(v.number(), v.safeInteger(), v.minValue(2)),
 });

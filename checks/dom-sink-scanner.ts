@@ -7,14 +7,14 @@ const START = `(?<!${NAME})`;
 const END = `(?!${NAME})`;
 
 /**
- * Приёмники разметки и исполнения строки (`innerHTML`, `outerHTML`,
+ * Приёмники разметки, исполнения строки и адреса (`innerHTML`, `outerHTML`,
  * `insertAdjacentHTML`, `document.write`, `createContextualFragment`,
- * `DOMParser`, `srcdoc`, `eval(`, `new Function`, `javascript:`) в раннере
- * `web` и фронте учебного проекта (`packages/example/src/runners/web/`,
- * `packages/example/src/frontend/`) и клиенте `packages/web-ui/src/client/`
- * без `.test.ts`:
- * строки людей попадают в DOM только текстом. Не ловит собранное из частей
- * и вычисляемый ключ; часть имени не нарушение, слово в комментарии — нарушение.
+ * `DOMParser`, `srcdoc`, `eval(`, `new Function`, `javascript:`) и адресные
+ * (`setAttribute('href'` или `'src'`, `.href =`, `location`, `window.open`)
+ * в раннере `web` и фронте учебного проекта, и клиенте страничного пакета
+ * без `.test.ts`: строки людей попадают в DOM только текстом, а адрес — только
+ * через проверку `ExternalUrl`. Не ловит собранное из частей и вычисляемый
+ * ключ; часть имени не нарушение, слово в комментарии — нарушение.
  */
 export class DomSinkScanner {
   protected static readonly ZONES = [
@@ -34,13 +34,36 @@ export class DomSinkScanner {
     'gu',
   );
 
+  /**
+   * Адресные приёмники: `href` и `src` ставятся только там, где адрес прошёл
+   * `ExternalUrl`; переходы — только из разобранного адреса.
+   */
+  protected static readonly ADDRESS_SINKS = new RegExp(
+    [
+      `${START}setAttribute\\(\\s*['"\`](?:href|src)['"\`]`,
+      `\\.href\\s*=(?!=)`,
+      `${START}(?:window\\.)?location(?:\\.href)?\\s*=(?!=)`,
+      `${START}(?:window\\.)?location\\.(?:replace|assign)\\(`,
+      `${START}window\\.open\\(`,
+    ].join('|'),
+    'gu',
+  );
+
+  /** Единственное место сборки элементов страницы: адрес здесь проверяет `ExternalUrl`. */
+  protected static readonly ADDRESS_HOME = 'runners/web/client/dom-element.ts';
+
   scan(files: SourceFile[]): Violation[] {
     const found: Violation[] = [];
     for (const file of files) {
       if (!DomSinkScanner.inZone(file.path)) continue;
+      const patterns = file.path.endsWith(DomSinkScanner.ADDRESS_HOME)
+        ? [DomSinkScanner.SINKS]
+        : [DomSinkScanner.SINKS, DomSinkScanner.ADDRESS_SINKS];
       file.lines().forEach((text, index) => {
-        for (const match of text.matchAll(DomSinkScanner.SINKS)) {
-          found.push({ file: file.path, line: index + 1, text: match[0] });
+        for (const pattern of patterns) {
+          for (const match of text.matchAll(pattern)) {
+            found.push({ file: file.path, line: index + 1, text: match[0] });
+          }
         }
       });
     }

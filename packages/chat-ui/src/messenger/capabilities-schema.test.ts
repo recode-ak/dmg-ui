@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
 import { MemoryMessenger } from '../../testing';
+import { MAX_LINK_LENGTH } from '../conversation/conversation.const';
 import { MessengerCapabilitiesSchema } from './capabilities-schema';
 import type { MessengerCapabilities } from './messenger.types';
 
@@ -283,6 +284,14 @@ describe('MessengerCapabilitiesSchema', () => {
 
     test('предел длины адреса 1 — по схеме', () => {
       expect(valid(withLinks({ url: 1 }))).toBe(true);
+    });
+
+    test('предел адреса не больше длины адреса в снимке беседы — по схеме', () => {
+      expect(valid(withLinks({ url: MAX_LINK_LENGTH }))).toBe(true);
+    });
+
+    test('предел адреса длиннее снимка беседы — не по схеме: ссылка не сохранится', () => {
+      expect(valid(withLinks({ url: MAX_LINK_LENGTH + 1 }))).toBe(false);
     });
 
     test.each([

@@ -14,7 +14,9 @@ export const LOG_TEXTS = {
   refusedUpdate: 'апдейт вне диалога: сигнала нет',
   signalFailed: 'узел бесед или сообщества бросил на сигнале',
   badTarget: 'группа или участник не по формату: вызова Bot API нет',
-  badTopic: 'handle темы не положительное целое: вызова Bot API нет',
+  badTopic:
+    'handle темы не по формату `<chat_id>:<thread_id>`: вызова Bot API нет',
+  foreignTopic: 'handle темы из другой группы: вызова Bot API нет',
   generalTopic:
     'тема General не переименовывается и не удаляется: вызова Bot API нет',
   notDeclared: 'операция не объявлена мессенджером: вызова Bot API нет',

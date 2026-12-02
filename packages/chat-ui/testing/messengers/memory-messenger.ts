@@ -300,6 +300,9 @@ export class MemoryMessenger implements MessengerPort {
     if (failure !== undefined) return err({ reason: failure });
     const stored = this.topicOf(community, topic);
     if (stored === undefined) return err({ reason: 'rejected' });
+    // Сообщение в тему проходит те же проверки, что и показ: страж лимитов
+    // и безопасность адреса — на краю мессенджера (D-UI-142).
+    if (!this.fits(message)) return err({ reason: 'rejected' });
     stored.messages = [...stored.messages, message];
     this.journal.push({
       op: 'topic',

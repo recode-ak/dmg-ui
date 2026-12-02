@@ -1,6 +1,7 @@
 import {
   type ActionView,
   type AnyScreenDef,
+  ExternalUrl,
   type InstanceView,
   type LocalView,
   type Refusal,
@@ -101,8 +102,10 @@ export class ScreenComposer {
   /**
    * Текстовый запас канала без кнопок-ссылок (D-UI-142): ссылки последнего
    * сообщения — фрагментами `link` в конце текста, через пустую строку,
-   * каждая своей строкой; ключа `links` в показе нет. Ссылки не у последнего
-   * сообщения и пустая подпись — дефект: проверен `check` раньше.
+   * каждая своей строкой; ключа `links` в показе нет. Адрес, который отверг
+   * `ExternalUrl`, уходит в текст только подписью: ссылка без проверки на
+   * краю канала осталась бы кликабельной. Ссылки не у последнего сообщения и
+   * пустая подпись — дефект: проверен `check` раньше.
    */
   private static textLinks(
     messages: readonly ViewMessage[],
@@ -113,7 +116,11 @@ export class ScreenComposer {
     const tail: TextFragment[] = [];
     for (const [index, link] of links.entries()) {
       if (index > 0) tail.push({ text: '\n', styles: [] });
-      tail.push({ text: link.label, styles: [], link: link.url });
+      tail.push(
+        ExternalUrl.isSafe(link.url)
+          ? { text: link.label, styles: [], link: link.url }
+          : { text: link.label, styles: [] },
+      );
     }
     const text = ScreenComposer.appended(
       last.text,

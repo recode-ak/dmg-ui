@@ -1,10 +1,11 @@
 import type { DeliveredPlaceNotification, PlaceDelivery } from 'dmg-ui/server';
-import { MAX_NOTIFIED } from '../conversation/conversation.const';
 import { SeenIds } from '../conversation/seen-ids';
 import { Sha256 } from '../conversation/sha256';
 import type { Message } from '../message/message.types';
 import { TextBuilder } from '../message/text-builder';
 import { MessageFit } from '../messenger/message-fit';
+import type { CommunityPort } from '../messenger/messenger.types';
+import { MAX_PLACE_NOTICES } from './community.const';
 import type { CommunityNoticesSpec } from './community-notices.types';
 import { CommunityNoticesLog } from './community-notices-log';
 
@@ -27,7 +28,9 @@ export class CommunityNotices implements PlaceDelivery {
   private readonly handles: CommunityNoticesSpec['handles'];
   private readonly log: CommunityNoticesLog;
   private readonly fit: MessageFit;
-  private readonly seen = new SeenIds([], MAX_NOTIFIED);
+  private readonly seen = new SeenIds([], MAX_PLACE_NOTICES);
+  /** Дефект сборки уже записан: одна запись на экземпляр, а не на доставку. */
+  private reported = false;
 
   constructor(spec: CommunityNoticesSpec) {
     this.views = spec.views;
@@ -43,17 +46,14 @@ export class CommunityNotices implements PlaceDelivery {
   /** Доставка месту: `notification` — `id` уведомления, данные — проверенные сервером. */
   async deliver(notification: DeliveredPlaceNotification): Promise<void> {
     const { notification: node, community, topic } = notification;
+    const port = this.port(node);
+    if (port === undefined) return;
     const key = await Sha256.hex(
       JSON.stringify([node, notification.cause.eventId, community, topic]),
     );
     if (this.seen.has(key)) return;
     const message = this.message(notification);
     if (message === undefined) return;
-    const port = this.messenger.community;
-    if (port === undefined) {
-      this.log.unsupported(node);
-      return;
-    }
     let group: string | undefined;
     try {
       group = await this.handles(community);
@@ -77,6 +77,23 @@ export class CommunityNotices implements PlaceDelivery {
     }
     // Ключ — после доставки: повтор после недоставки доходит.
     this.seen.accept(key);
+  }
+
+  /**
+   * Порт сообщества, если мессенджер темы объявляет: иначе `undefined` и одна
+   * запись `error` на экземпляр — дефект сборки виден сразу, а записи не
+   * повторяются на каждую доставку. Как у `CommunityTopics`: нужны и
+   * `capabilities.community.topic`, и порт `community`.
+   */
+  private port(node: string): CommunityPort | undefined {
+    const port = this.messenger.community;
+    const topic = this.messenger.capabilities.community.topic;
+    if (port !== undefined && topic !== undefined) return port;
+    if (!this.reported) {
+      this.reported = true;
+      this.log.unsupported(node, topic === undefined ? 'capability' : 'port');
+    }
+    return undefined;
   }
 
   /**

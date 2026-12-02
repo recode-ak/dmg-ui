@@ -51,6 +51,18 @@ describe('UI-18: получатели из выхода query UC (from: query)',
     expect(query(GetTaskUcDef, { taskId: 'taskId' })).toEqual([]);
   });
 
+  test('нарушение: список получателей пуст', () => {
+    const [line, ...rest] = report({
+      from: 'query',
+      uc: GetTaskUcDef,
+      input: { taskId: 'taskId' },
+      fields: [],
+    }).rule('UI-18');
+
+    expect(rest).toEqual([]);
+    expect(line).toBe(`${HEAD}список получателей пуст`);
+  });
+
   test('нарушение: UC получателей — не query', () => {
     const [line, ...rest] = query(RemoveUserUcDef, { userId: 'assigneeId' });
 

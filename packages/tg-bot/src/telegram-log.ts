@@ -34,9 +34,17 @@ export class TelegramLog {
     this.error(LOG_TEXTS.badTarget, { operation, reason: subject });
   }
 
-  /** Handle темы не положительное каноническое целое и не «1» (General): вызова нет (D-UI-140). */
+  /** Handle темы не `<chat_id>:<thread_id>` (D-UI-140): вызова нет, значения не в записи. */
   badTopic(operation: TelegramOperation): void {
     this.error(LOG_TEXTS.badTopic, { operation, reason: 'topic' });
+  }
+
+  /**
+   * Тема из другой группы: номер темы уникален только в группе, иначе операция
+   * удалила бы или переписала чужую тему. Ни handle, ни группы — не в записи.
+   */
+  foreignTopic(operation: TelegramOperation): void {
+    this.error(LOG_TEXTS.foreignTopic, { operation, reason: 'group' });
   }
 
   /** Тема General: удалять и переименовывать её нельзя, запись в неё — без `message_thread_id`. */

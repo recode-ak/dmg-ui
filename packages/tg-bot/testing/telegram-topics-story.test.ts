@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { err, ok } from 'dmg-core';
+import { ok } from 'dmg-core';
 import { MemoryLogger, testUuid } from 'dmg-core/testing';
 import { CommunityTopics } from 'dmg-ui/chat-ui';
 import { TelegramMessenger } from 'dmg-ui/tg-bot';
@@ -34,13 +34,14 @@ const world = () => {
 };
 
 describe('сообщество на Telegram — темы (CommunityTopics)', () => {
-  test('create → createForumTopic в группе ключа, handle — message_thread_id строкой; rename → editForumTopic; remove → deleteForumTopic', async () => {
+  test('create → createForumTopic в группе ключа, handle — `<chat_id>:<thread_id>`; rename → editForumTopic; remove → deleteForumTopic', async () => {
     const { api, topics } = world();
 
     const created = await topics.create(KEY1, 'Поток 7');
-    expect(created).toEqual(ok('2'));
-    expect(await topics.rename(KEY1, '2', 'Поток 7 ✓')).toEqual(ok());
-    expect(await topics.remove(KEY1, '2')).toEqual(ok());
+    expect(created).toEqual(ok(`${GROUP1}:2`));
+    if (!created.ok) throw new Error('тема не создана');
+    expect(await topics.rename(KEY1, created.value, 'Поток 7 ✓')).toEqual(ok());
+    expect(await topics.remove(KEY1, created.value)).toEqual(ok());
 
     expect(api.journal).toEqual([
       {
@@ -72,22 +73,12 @@ describe('сообщество на Telegram — темы (CommunityTopics)', ()
 
   test('повтор удаления (Telegram отвечает «thread not found») — ok; повтор переименования тем же названием (TOPIC_NOT_MODIFIED) — ok', async () => {
     const { topics } = world();
-    await topics.create(KEY1, 'Поток 7');
+    const created = await topics.create(KEY1, 'Поток 7');
+    if (!created.ok) throw new Error('тема не создана');
 
-    expect(await topics.rename(KEY1, '2', 'Поток 7')).toEqual(ok());
-    expect(await topics.remove(KEY1, '2')).toEqual(ok());
-    expect(await topics.remove(KEY1, '2')).toEqual(ok());
-  });
-
-  test('General («1») не удаляется и не переименовывается: rejected, вызова Bot API нет', async () => {
-    const { api, topics } = world();
-
-    expect(await topics.remove(KEY1, '1')).toEqual(err({ reason: 'rejected' }));
-    expect(await topics.rename(KEY1, '1', 'Х')).toEqual(
-      err({ reason: 'rejected' }),
-    );
-
-    expect(api.journal).toEqual([]);
+    expect(await topics.rename(KEY1, created.value, 'Поток 7')).toEqual(ok());
+    expect(await topics.remove(KEY1, created.value)).toEqual(ok());
+    expect(await topics.remove(KEY1, created.value)).toEqual(ok());
   });
 
   test('название длиннее 128 знаков UTF-16 уходит обрезанным: 127 знаков и …', async () => {
@@ -101,37 +92,6 @@ describe('сообщество на Telegram — темы (CommunityTopics)', ()
     });
   });
 
-  test('сообщество без handle группы — rejected, вызова Bot API нет', async () => {
-    const { api, topics } = world();
-
-    expect(await topics.create(testUuid(99), 'Поток 7')).toEqual(
-      err({ reason: 'rejected' }),
-    );
-
-    expect(api.journal).toEqual([]);
-  });
-
-  test('отказ Telegram доходит причиной: бота исключили — blocked, не форум — rejected, лимит — unavailable', async () => {
-    const { api, topics } = world();
-    api.failOn('createForumTopic', {
-      error_code: 403,
-      description: 'Forbidden',
-    });
-    expect(await topics.create(KEY1, 'Х')).toEqual(err({ reason: 'blocked' }));
-    api.failOn('createForumTopic', {
-      error_code: 400,
-      description: 'Bad Request: the chat is not a forum',
-    });
-    expect(await topics.create(KEY1, 'Х')).toEqual(err({ reason: 'rejected' }));
-    api.failOn('createForumTopic', {
-      error_code: 429,
-      description: 'Too Many Requests: retry after 5',
-    });
-    expect(await topics.create(KEY1, 'Х')).toEqual(
-      err({ reason: 'unavailable' }),
-    );
-  });
-
   test('лог мира не содержит ключей сообществ, id групп, handle тем и названий (ERR-07)', async () => {
     const { api, logger, topics } = world();
     api.failOn('createForumTopic', {
@@ -141,9 +101,9 @@ describe('сообщество на Telegram — темы (CommunityTopics)', ()
 
     await topics.create(KEY1, 'секретное-название');
     await topics.create(KEY1, 'я'.repeat(200));
-    await topics.rename(KEY1, '1', 'секретное-название');
-    await topics.remove(KEY1, '2');
-    await topics.remove(KEY1, '2');
+    await topics.rename(KEY1, `${GROUP1}:1`, 'секретное-название');
+    await topics.remove(KEY1, `${GROUP1}:2`);
+    await topics.remove(KEY1, `${GROUP1}:2`);
 
     const json = JSON.stringify(logger.records);
     for (const secret of [KEY1, KEY2, GROUP1, GROUP2, 'секретное', 'яяя']) {

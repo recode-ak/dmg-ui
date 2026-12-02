@@ -116,11 +116,20 @@ export class ChannelWordScanner {
   ];
 
   /**
-   * Пометка одной строки: другого способа назвать класс в корне пакета нет —
-   * его имя и путь к нему — те же слова (D-UI-142). Пометка без причины — не
-   * исключение; тест сканера проверяет, что она действует ровно на строку.
+   * Исключение по паре «файл + дословная строка»: реэкспорт `ExternalUrl` в
+   * корне ядра — его имя и путь к нему и есть слова канала, а другого способа
+   * назвать класс в корне нет (D-UI-142). Пара проверяется целиком: соседняя
+   * строка того же файла и та же строка в другом файле — нарушения.
    */
-  protected static readonly LINE_EXEMPT = 'channel-word-scanner:allowed';
+  protected static readonly EXEMPT_LINES: readonly {
+    readonly path: string;
+    readonly line: string;
+  }[] = [
+    {
+      path: 'packages/core/src/index.ts',
+      line: "export { ExternalUrl } from './address/external-url';",
+    },
+  ];
 
   protected readonly exactPattern: RegExp;
 
@@ -148,19 +157,26 @@ export class ChannelWordScanner {
     return new ChannelWordScanner(ChannelWordScanner.WEB_UI);
   }
 
-  /** Нарушение на каждую строку, где есть слово канала; файлы из `EXEMPT` и строки с пометкой не проверяются. */
+  /** Нарушение на каждую строку, где есть слово канала; файлы из `EXEMPT` и пары из `EXEMPT_LINES` не проверяются. */
   scan(files: SourceFile[]): Violation[] {
     const found: Violation[] = [];
     for (const file of files) {
       if (ChannelWordScanner.EXEMPT.includes(file.path)) continue;
       file.lines().forEach((text, index) => {
-        if (text.includes(ChannelWordScanner.LINE_EXEMPT)) return;
+        if (ChannelWordScanner.exemptLine(file.path, text)) return;
         if (this.hasChannelWord(text)) {
           found.push({ file: file.path, line: index + 1, text: text.trim() });
         }
       });
     }
     return found;
+  }
+
+  /** Строка названа исключением целиком: файл и текст совпали, а не одно слово. */
+  protected static exemptLine(path: string, text: string): boolean {
+    return ChannelWordScanner.EXEMPT_LINES.some(
+      (pair) => pair.path === path && pair.line === text.trim(),
+    );
   }
 
   protected hasChannelWord(line: string): boolean {

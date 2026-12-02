@@ -296,7 +296,7 @@ describe('текстовый запас: мессенджер без capabilitie
     ]);
   });
 
-  test('адрес в запасном тексте не проверяется сборщиком: проверка на краю мессенджера', () => {
+  test('небезопасный адрес в запасном тексте — только подпись, фрагмента ссылки нет', () => {
     const odd: MessageLink = { label: 'Нечто', url: 'javascript:alert(1)' };
     const composer = rendering(
       (_, kit) => kit.message('Привет', kit.options, [odd]),
@@ -308,7 +308,6 @@ describe('текстовый запас: мессенджер без capabilitie
     expect(message?.text.at(-1)).toEqual({
       text: 'Нечто',
       styles: [],
-      link: 'javascript:alert(1)',
     });
   });
 });

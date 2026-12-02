@@ -152,10 +152,12 @@ describe('ChannelWordScanner — в ядре нет слов канала', () =
       ).toHaveLength(1);
     });
 
-    it('пометка строки снимает нарушение с неё одной и с причиной в тексте', () => {
+    const EXPORT = "export { ExternalUrl } from './address/external-url';";
+
+    it('исключение — пара «файл корня ядра и дословная строка экспорта»: только она, соседние строки — нарушение', () => {
       const files = SourceFile.of(
         `${CORE_SRC}/index.ts`,
-        "// url без пометки\nexport { ExternalUrl } from './address/external-url'; // channel-word-scanner:allowed — D-UI-142\n// href снова нарушение\n",
+        `// url без исключения\n${EXPORT}\n// href снова нарушение\n`,
       );
 
       expect(new ChannelWordScanner().scan([files]).map((v) => v.line)).toEqual(
@@ -163,13 +165,30 @@ describe('ChannelWordScanner — в ядре нет слов канала', () =
       );
     });
 
-    it('пометка действует ровно на свою строку, а не на файл', () => {
+    it('другая строка того же файла — нарушение: исключение не про файл', () => {
+      const files = SourceFile.of(
+        `${CORE_SRC}/index.ts`,
+        `${EXPORT}\nexport * from './address/external-url';\n`,
+      );
+
+      expect(new ChannelWordScanner().scan([files]).map((v) => v.line)).toEqual(
+        [2],
+      );
+    });
+
+    it('та же строка в другом файле — нарушение: исключение не про текст', () => {
+      expect(
+        scan(`${EXPORT}\n`, `${CORE_SRC}/address/external-url.types.ts`),
+      ).toHaveLength(1);
+    });
+
+    it('пометки строки больше нет: текст `channel-word-scanner:allowed` не снимает нарушение', () => {
       expect(
         scan(
-          '// url\n// channel-word-scanner:allowed — D-UI-142\n// http\n',
-          `${CORE_SRC}/address/address.ts`,
-        ).map((v) => v.line),
-      ).toEqual([1, 3]);
+          `${EXPORT} // channel-word-scanner:allowed\n`,
+          `${CORE_SRC}/index.ts`,
+        ),
+      ).toHaveLength(1);
     });
   });
 });

@@ -13,7 +13,7 @@ import type { BotApiOutcome } from '../bot-api/bot-api-caller.types';
 import type { BotApiFailure } from '../bot-api/bot-api-failure';
 import { CreatedTopicSchema } from '../bot-api/bot-api-schema';
 import { NO_PREVIEW } from '../messenger/telegram.const';
-import { telegramInteger } from '../messenger/telegram-integer';
+import { telegramInteger, telegramTopic } from '../messenger/telegram-integer';
 import { TelegramText } from '../messenger/telegram-text';
 import type { TelegramLog } from '../telegram-log';
 import type { TelegramOperation } from '../telegram-log.types';
@@ -121,7 +121,7 @@ export class TelegramCommunity implements CommunityPort {
       case 'done': {
         const created = v.safeParse(CreatedTopicSchema, outcome.result);
         if (created.success)
-          return ok(String(created.output.message_thread_id));
+          return ok(`${chat}:${created.output.message_thread_id}`);
         this.log.badResult('createForumTopic', 'createTopic');
         return UNAVAILABLE;
       }
@@ -142,7 +142,7 @@ export class TelegramCommunity implements CommunityPort {
   ): Promise<Delivery<void>> {
     const chat = this.chat('renameTopic', community);
     if (chat === undefined) return REJECTED;
-    const id = this.topicNumber('renameTopic', topic);
+    const id = this.topicNumber('renameTopic', chat, topic);
     if (id === undefined) return REJECTED;
     if (id === GENERAL_TOPIC) {
       this.log.generalTopic('renameTopic');
@@ -167,7 +167,7 @@ export class TelegramCommunity implements CommunityPort {
   ): Promise<Delivery<void>> {
     const chat = this.chat('deleteTopic', community);
     if (chat === undefined) return REJECTED;
-    const id = this.topicNumber('deleteTopic', topic);
+    const id = this.topicNumber('deleteTopic', chat, topic);
     if (id === undefined) return REJECTED;
     if (id === GENERAL_TOPIC) {
       this.log.generalTopic('deleteTopic');
@@ -188,7 +188,7 @@ export class TelegramCommunity implements CommunityPort {
   ): Promise<Delivery<void>> {
     const chat = this.chat('writeTopic', community);
     if (chat === undefined) return REJECTED;
-    const id = this.topicNumber('writeTopic', topic);
+    const id = this.topicNumber('writeTopic', chat, topic);
     if (id === undefined) return REJECTED;
     const shown = TelegramText.of(message.text);
     const outcome = await this.caller.call(
@@ -219,17 +219,27 @@ export class TelegramCommunity implements CommunityPort {
     return chat;
   }
 
-  /** Номер темы или `undefined` с записью `error`: handle — не положительное целое. */
+  /**
+   * Номер темы из handle `<chat_id>:<thread_id>` или `undefined` с записью
+   * `error`: формат не тот или чужая группа — вызова API нет. Номер темы
+   * уникален только в группе, и без сверки смена группы окружения удалила бы
+   * или переписала чужую тему (D-UI-140).
+   */
   private topicNumber(
     operation: TelegramOperation,
+    chat: number,
     topic: TopicHandle,
   ): number | undefined {
-    const id = telegramInteger(topic, 'positive');
-    if (id === undefined) {
+    const parsed = telegramTopic(topic);
+    if (parsed === undefined) {
       this.log.badTopic(operation);
       return undefined;
     }
-    return id;
+    if (parsed.chat !== chat) {
+      this.log.foreignTopic(operation);
+      return undefined;
+    }
+    return parsed.thread;
   }
 
   /** Адрес операции или `undefined` с записью `error`: handle не по формату — без вызова API. */

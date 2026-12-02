@@ -5,6 +5,7 @@ import {
   GetTaskUcDef,
   ListTasksUcDef,
 } from 'dmg-core/testing/example';
+import * as v from 'valibot';
 import { type ArchReport, UiScene } from '../../../testing/ui-arch';
 import type {
   NotificationSpec,
@@ -107,6 +108,76 @@ describe('UI-41: уведомление в место без ссылок и с 
     expect(found).toHaveLength(1);
     expect(found[0]).toContain('listTasks');
     expect(found[0]).not.toContain('getTaskAssignee');
+  });
+});
+
+describe('UI-41: в data уведомления в место нет помеченных полей', () => {
+  test('нарушение: поле с F.sensitive — строка с путём поля', () => {
+    const report = lines({
+      ...reads(GetTaskAssigneeUcDef),
+      data: v.object({
+        name: v.string(),
+        code: v.pipe(v.string(), v.metadata({ sensitive: true })),
+      }),
+    });
+    const [line, ...rest] = report.rule('UI-41');
+
+    expect(rest).toEqual([]);
+    expect(line).toStartWith(HEAD);
+    expect(line).toContain('code');
+    expect(line).toContain('F.sensitive');
+  });
+
+  test('нарушение: поле с F.secret — строка с путём поля', () => {
+    const report = lines({
+      ...reads(GetTaskAssigneeUcDef),
+      data: v.object({
+        contact: v.pipe(v.string(), v.metadata({ secret: true })),
+      }),
+    });
+    const [line, ...rest] = report.rule('UI-41');
+
+    expect(rest).toEqual([]);
+    expect(line).toStartWith(HEAD);
+    expect(line).toContain('contact');
+    expect(line).toContain('F.secret');
+  });
+
+  test('нарушение: поле внутри объекта — путь через точку', () => {
+    const report = lines({
+      ...reads(GetTaskAssigneeUcDef),
+      data: v.object({
+        person: v.object({
+          mail: v.pipe(v.string(), v.metadata({ sensitive: true })),
+        }),
+      }),
+    });
+    const [line, ...rest] = report.rule('UI-41');
+
+    expect(rest).toEqual([]);
+    expect(line).toContain('person.mail');
+  });
+
+  test('без нарушения: метки нет — правило молчит', () => {
+    const report = lines({
+      ...reads(GetTaskAssigneeUcDef),
+      data: v.object({ name: v.string() }),
+    });
+
+    expect(report.rule('UI-41')).toEqual([]);
+    expect(others(report)).toEqual([]);
+  });
+
+  test('без нарушения: у уведомления человеку метка допустима — правило молчит', () => {
+    const report = lines({
+      recipients: { from: 'payload', fields: ['assigneeId'] },
+      ...reads(GetTaskAssigneeUcDef),
+      data: v.object({
+        code: v.pipe(v.string(), v.metadata({ sensitive: true })),
+      }),
+    });
+
+    expect(report.rule('UI-41')).toEqual([]);
   });
 });
 

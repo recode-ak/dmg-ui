@@ -13,7 +13,12 @@ import * as v from 'valibot';
 import { MemoryMessenger } from '../../testing';
 import { PlainText } from '../message/plain-text';
 import { TextBuilder } from '../message/text-builder';
-import type { UndeliveredReason } from '../messenger/messenger.types';
+import type {
+  CommunityPort,
+  MessengerCapabilities,
+  MessengerPort,
+  UndeliveredReason,
+} from '../messenger/messenger.types';
 import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { NotificationPresenter } from '../view/notification-presenter';
@@ -77,18 +82,6 @@ const placed = (
   ...over,
 });
 
-/** Сборка: тема `t1` создана в группе `GROUP`; `handles` знает только `COMMUNITY`. */
-const setup = async (
-  handles: (key: string) => Promise<string | undefined> = async (key) =>
-    key === COMMUNITY ? GROUP : undefined,
-) => {
-  const messenger = MemoryMessenger.editing();
-  await messenger.community?.createTopic(GROUP, 'Поток');
-  const logger = new MemoryLogger();
-  const notices = new CommunityNotices({ views, messenger, handles, logger });
-  return { notices, messenger, logger };
-};
-
 /** Сообщения темы `topic` группы `GROUP`. */
 const written = (messenger: MemoryMessenger, topic = 't1') =>
   messenger.topics(GROUP).find((line) => line.handle === topic)?.messages ?? [];
@@ -97,6 +90,40 @@ const written = (messenger: MemoryMessenger, topic = 't1') =>
 const lacks = (logger: MemoryLogger, values: readonly string[]) => {
   const json = JSON.stringify(logger.records);
   for (const value of values) expect(json).not.toContain(value);
+};
+
+/** Мессенджер-оболочка: порт сообщества подменён или убран, остальное — от `MemoryMessenger`. */
+const portShell = (
+  base: MemoryMessenger,
+  port: CommunityPort | undefined,
+): MessengerPort => {
+  const shell = Object.create(base) as MessengerPort;
+  Object.defineProperty(shell, 'community', { value: port });
+  return shell;
+};
+
+/** Мир: уведомление в место на заданном мессенджере и представлениях; `handles` знает только `COMMUNITY`. */
+const world = (
+  messenger: MessengerPort,
+  handles: (key: string) => Promise<string | undefined> = async (key) =>
+    key === COMMUNITY ? GROUP : undefined,
+  shown: AppChatViews = views,
+) => {
+  const logger = new MemoryLogger();
+  return {
+    logger,
+    notices: new CommunityNotices({ views: shown, messenger, handles, logger }),
+  };
+};
+
+/** Сборка: тема `t1` создана в группе `GROUP`. */
+const setup = async (
+  handles: (key: string) => Promise<string | undefined> = async (key) =>
+    key === COMMUNITY ? GROUP : undefined,
+) => {
+  const messenger = MemoryMessenger.editing();
+  await messenger.community?.createTopic(GROUP, 'Поток');
+  return { ...world(messenger, handles), messenger };
 };
 
 describe('CommunityNotices — доставка', () => {
@@ -288,5 +315,150 @@ describe('CommunityNotices — подгонка под лимит текста',
       `${prefix}${exact}`,
     );
     expect(logger.records).toEqual([]);
+  });
+});
+
+describe('CommunityNotices — мессенджер без тем или без порта сообщества', () => {
+  const NO_TOPIC: MessengerCapabilities = {
+    ...EDITING,
+    community: { ...EDITING.community, topic: undefined },
+  };
+
+  test('нет capabilities.community.topic — одна error с причиной capability, вызовов нет', async () => {
+    const base = new MemoryMessenger({ capabilities: NO_TOPIC });
+    const { notices, logger } = world(base);
+
+    await notices.deliver(placed('e-1'));
+
+    expect(logger.records).toHaveLength(1);
+    expect(logger.records[0]).toMatchObject({
+      level: 'error',
+      source: 'chat-ui',
+      meta: {
+        messenger: NO_TOPIC.name,
+        notification: NODE,
+        reason: 'capability',
+      },
+    });
+    expect(base.journal).toEqual([]);
+    lacks(logger, [COMMUNITY, GROUP, 't1', TITLE]);
+  });
+
+  test('нет порта сообщества — одна error с причиной port, вызовов нет', async () => {
+    const base = MemoryMessenger.editing();
+    const { notices, logger } = world(portShell(base, undefined));
+
+    await notices.deliver(placed('e-1'));
+
+    expect(logger.records).toHaveLength(1);
+    expect(logger.records[0]).toMatchObject({
+      level: 'error',
+      meta: { notification: NODE, reason: 'port' },
+    });
+    expect(base.journal).toEqual([]);
+  });
+
+  test('запись одна на экземпляр: три доставки — одна error, и та же после повтора', async () => {
+    const base = MemoryMessenger.editing();
+    const { notices, logger } = world(portShell(base, undefined));
+
+    await notices.deliver(placed('e-1'));
+    await notices.deliver(placed('e-2'));
+    await notices.deliver(placed('e-3'));
+
+    expect(logger.records).toHaveLength(1);
+    expect(base.journal).toEqual([]);
+  });
+});
+
+describe('CommunityNotices — ветки «не бросает»: бросок даёт error с именем ошибки', () => {
+  const THROWING_VIEWS = AppChatViews.of(scene.app, [
+    ChatViews.of(scene.module, [
+      NotificationPresenter.for(PLACE_NOTE, () => {
+        throw new TypeError(`секрет ${TITLE}`);
+      }),
+      NotificationPresenter.for(OTHER_NOTE, ({ title }) => `Другое: ${title}`),
+    ]),
+  ]);
+
+  test.each([
+    [
+      'представление',
+      () => world(MemoryMessenger.editing(), undefined, THROWING_VIEWS),
+    ],
+    [
+      'handles',
+      () => {
+        const base = MemoryMessenger.editing();
+        return {
+          ...world(base, async () => {
+            throw new TypeError(`секрет ${GROUP}`);
+          }),
+          base,
+        };
+      },
+    ],
+  ])(
+    '%s бросил — не бросок, error с именем ошибки без текста',
+    async (_, make) => {
+      const { notices, logger } = make();
+
+      await notices.deliver(placed('e-1'));
+
+      expect(logger.records).toHaveLength(1);
+      expect(logger.records[0]).toMatchObject({
+        level: 'error',
+        meta: { notification: NODE, name: 'TypeError' },
+      });
+      lacks(logger, [COMMUNITY, GROUP, 't1', TITLE, 'секрет']);
+    },
+  );
+
+  test('бросок writeTopic — не бросок, error с именем ошибки без текста; ключ не принят: повтор после починки доходит', async () => {
+    const base = MemoryMessenger.editing();
+    await base.community?.createTopic(GROUP, 'Поток');
+    const port = base.community;
+    if (port === undefined) throw new Error('нужен порт');
+    let broken = true;
+    const shell = portShell(base, {
+      ...port,
+      writeTopic: async (community, topic, message) => {
+        if (broken) throw new TypeError(`секрет ${GROUP}`);
+        return port.writeTopic(community, topic, message);
+      },
+    });
+    const { notices, logger } = world(shell);
+
+    await notices.deliver(placed('e-1'));
+
+    expect(logger.records).toHaveLength(1);
+    expect(logger.records[0]).toMatchObject({
+      level: 'error',
+      meta: { notification: NODE, name: 'TypeError' },
+    });
+    lacks(logger, [COMMUNITY, GROUP, 't1', TITLE, 'секрет']);
+
+    broken = false;
+    await notices.deliver(placed('e-1'));
+
+    expect(written(base)).toHaveLength(1);
+  });
+
+  test('бросок handles: ключ не принят — повтор того же события доходит, когда перевод починили', async () => {
+    const base = MemoryMessenger.editing();
+    await base.community?.createTopic(GROUP, 'Поток');
+    let broken = true;
+    const { notices } = world(base, async () => {
+      if (broken) throw new TypeError('секрет');
+      return GROUP;
+    });
+
+    await notices.deliver(placed('e-1'));
+    expect(written(base)).toEqual([]);
+
+    broken = false;
+    await notices.deliver(placed('e-1'));
+
+    expect(written(base)).toHaveLength(1);
   });
 });

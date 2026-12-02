@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { MAX_LINK_LENGTH } from '../conversation/conversation.const';
 import { ELLIPSIS } from '../limit/limit.const';
 import { TextLength } from '../limit/text-length';
 import { MESSAGE_KINDS } from '../message/message.const';
@@ -55,5 +56,13 @@ export const MessengerCapabilitiesSchema: v.GenericSchema<
     operations: v.array(v.picklist(COMMUNITY_OPERATIONS)),
     topic: v.optional(v.object({ title: TextLimit })),
   }),
-  links: v.optional(v.object({ url: Count })),
+  links: v.optional(
+    v.object({
+      // Предел адреса — не больше длины адреса в снимке беседы (D-UI-142):
+      // снимок меряет знаками, возможность — байтами, и байтовый предел в тех
+      // же 2048 всегда укладывается в знаки. Иначе после перезапуска ссылка
+      // не восстановится и отпечаток показанного разойдётся.
+      url: v.pipe(Count, v.maxValue(MAX_LINK_LENGTH)),
+    }),
+  ),
 });

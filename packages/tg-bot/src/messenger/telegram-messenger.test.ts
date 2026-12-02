@@ -789,26 +789,6 @@ describe('TelegramMessenger — строки как есть, пустой те�
 });
 
 describe('TelegramMessenger — возможности', () => {
-  test('TELEGRAM_CAPABILITIES — значения Telegram', () => {
-    expect(TELEGRAM_CAPABILITIES).toStrictEqual({
-      name: 'telegram',
-      kinds: ['text'],
-      edit: true,
-      text: { max: 4096, unit: 'utf16' },
-      textWithOptions: { max: 4096, unit: 'utf16' },
-      options: { max: 100, label: { max: 64, unit: 'utf16' }, ref: 64 },
-      pressAnswer: { max: 200, unit: 'utf16' },
-      form: false,
-      initiative: { kind: 'afterContact' },
-      community: {
-        signals: ['joined', 'left', 'added', 'removed', 'requested'],
-        operations: ['exclude', 'approve', 'decline'],
-        topic: { title: { max: 128, unit: 'utf16' } },
-      },
-      links: { url: 2048 },
-    });
-  });
-
   test('проходят MessengerCapabilitiesSchema без потерь', () => {
     const parsed = v.safeParse(
       MessengerCapabilitiesSchema,

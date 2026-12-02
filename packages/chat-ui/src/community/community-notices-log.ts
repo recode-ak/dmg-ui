@@ -17,9 +17,13 @@ export class CommunityNoticesLog {
     private readonly messenger: string,
   ) {}
 
-  /** Пишем в тему некуда: мессенджер не объявляет темы или у него нет порта сообщества. */
-  unsupported(notification: string): void {
-    this.error(COMMUNITY_TEXTS.noticeUnsupported, notification, 'capability');
+  /**
+   * Пишем в тему некуда: мессенджер не объявляет темы или у него нет порта
+   * сообщества. `reason` называет, чего не хватает: `capability` — темы,
+   * `port` — порта сообщества.
+   */
+  unsupported(notification: string, reason: 'capability' | 'port'): void {
+    this.error(COMMUNITY_TEXTS.noticeUnsupported, notification, reason);
   }
 
   /** У сообщества нет handle группы: доставки нет, повтор события пройдёт. */

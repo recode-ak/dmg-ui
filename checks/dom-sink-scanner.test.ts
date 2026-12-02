@@ -56,6 +56,53 @@ describe('DomSinkScanner — приёмники разметки и исполн
   });
 });
 
+describe('DomSinkScanner — адрес и переход: href, src, location, window.open', () => {
+  const sinks: [string, string][] = [
+    ["el.setAttribute('href', value);", "setAttribute('href'"],
+    ['el.setAttribute("src", value);', 'setAttribute("src"'],
+    ['el.href = value;', '.href ='],
+    ['link.href = value;', '.href ='],
+    ['window.location = value;', 'location'],
+    ['location.href = value;', 'location'],
+    ['location.replace(value);', 'location.replace'],
+    ['window.open(value);', 'window.open('],
+  ];
+
+  for (const [line, name] of sinks) {
+    for (const path of [EXAMPLE, PAGE_CLIENT]) {
+      it(`«${line}» в ${path} — нарушение «${name}»`, () => {
+        const found = scan(`const a = 1;\n${line}\n`, path);
+
+        expect(found).toHaveLength(1);
+        expect(found[0]).toMatchObject({ file: path, line: 2 });
+        expect(found[0]?.text).toContain(name);
+      });
+    }
+  }
+
+  it('сборка элемента страницы — единственное место, где адрес ставится', () => {
+    const line = "el.setAttribute('href', value);";
+
+    expect(scan(line, `${WEB}/client/dom-element.ts`)).toEqual([]);
+    expect(
+      scan('el.innerHTML = value;', `${WEB}/client/dom-element.ts`),
+    ).toHaveLength(1);
+    expect(scan(line, `${WEB}/client/other.ts`)).toHaveLength(1);
+  });
+
+  it('адрес не приёмник там, где это не присваивание и не переход', () => {
+    for (const clean of [
+      'const href = props.link?.href;',
+      'if (model.href === value) return;',
+      'const url = props.link?.href !== undefined;',
+      'const located = 1;',
+      'const opening = window.openBox;',
+    ]) {
+      expect(scan(clean, EXAMPLE)).toEqual([]);
+    }
+  });
+});
+
 describe('DomSinkScanner — зона проверки', () => {
   const line = 'el.innerHTML = value;';
 

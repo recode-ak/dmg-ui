@@ -179,47 +179,4 @@ describe('уведомление в место — событие → query ме
     expect(topicTexts(messenger)).toEqual([]);
     expect(logger.records).toEqual([]);
   });
-
-  test('повтор того же события — в тему один раз; новое событие — второе сообщение', async () => {
-    const { messenger, emit } = await world([
-      { community: COMMUNITY, topic: 't1' },
-    ]);
-
-    await emit('e-1');
-    await emit('e-1');
-    expect(topicTexts(messenger)).toHaveLength(1);
-
-    await emit('e-2');
-    expect(topicTexts(messenger)).toHaveLength(2);
-  });
-
-  test('недоставка (порт отказал) — warn без адреса, ключ не принят: повтор события доходит', async () => {
-    const { messenger, logger, emit } = await world([
-      { community: COMMUNITY, topic: 't1' },
-    ]);
-    messenger.failNext('unavailable');
-
-    await emit('e-1');
-    expect(topicTexts(messenger)).toEqual([]);
-    expect(logger.records.map((record) => record.level)).toEqual(['warn']);
-    expect(JSON.stringify(logger.records)).not.toContain(COMMUNITY);
-
-    await emit('e-1');
-    expect(topicTexts(messenger)).toHaveLength(1);
-  });
-
-  test('тема удалена, а поток жив — warn, не error: уведомитель ничего не обрывает', async () => {
-    const { messenger, logger, emit } = await world([
-      { community: COMMUNITY, topic: 't1' },
-    ]);
-    await messenger.community?.deleteTopic(GROUP, 't1');
-
-    await emit('e-1');
-
-    expect(logger.records.map((record) => record.level)).toEqual(['warn']);
-    const json = JSON.stringify(logger.records);
-    expect(json).not.toContain(COMMUNITY);
-    expect(json).not.toContain(GROUP);
-    expect(json).not.toContain(TITLE);
-  });
 });

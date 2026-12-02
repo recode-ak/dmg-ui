@@ -211,8 +211,8 @@ export class WizardLimits {
       case 'options':
         return `вариантов больше лимита ${ExampleFit.measure(cut)}`;
       case 'link':
-        // Шаги мастера кнопок-ссылок не несут: разрез невозможен.
-        return `ссылка ${(cut.index ?? 0) + 1}: длиннее лимита ${ExampleFit.measure(cut)}`;
+        // Шаги мастера кнопок-ссылок не несут: разрез — дефект меры, а не лимит.
+        throw new Error('WizardLimits: разрез link в мастере');
       default: {
         const unknownLimit: never = cut.limit;
         throw new Error(

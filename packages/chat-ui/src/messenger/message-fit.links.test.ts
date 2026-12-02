@@ -249,6 +249,71 @@ describe('MessageFit — ссылки и число вариантов', () => {
   });
 });
 
+describe('MessageFit — ссылок больше options.max', () => {
+  test('четыре ссылки при лимите три — хвост отброшен, разрез options с числом ссылок', () => {
+    const links = [1, 2, 3, 4].map((n) =>
+      link(`Ссылка ${n}`, `https://example.org/${n}`),
+    );
+
+    const fitted = fit().message(message('Выбери', [], links));
+
+    expect(fitted.value.links).toEqual(links.slice(0, 3));
+    expect(fitted.value.options).toEqual([]);
+    expect(fitted.cuts).toStrictEqual([
+      { limit: 'options', max: 3, length: 4 },
+    ]);
+  });
+
+  test('ссылок больше лимита и варианты — ссылки заняли лимит, вариантов нет, номер ссылки в разрезах по исходному списку', () => {
+    const links = [
+      link('д'.repeat(25), 'https://example.org/first'),
+      link('Первая', 'https://example.org/second'),
+      link('Вторая', 'https://example.org/third'),
+      link('Третья', 'https://example.org/fourth'),
+    ];
+
+    const fitted = fit().message(
+      message('Выбери', [option(1), option(2)], links),
+    );
+
+    expect(fitted.value.links).toEqual([
+      link(`${'д'.repeat(19)}…`, 'https://example.org/first'),
+      ...links.slice(1, 3),
+    ]);
+    expect(fitted.value.options).toEqual([]);
+    expect(fitted.cuts).toStrictEqual([
+      { limit: 'link', max: 20, unit: 'grapheme', length: 25, index: 0 },
+      { limit: 'options', max: 3, length: 4 },
+      { limit: 'options', max: 3, length: 5 },
+    ]);
+  });
+
+  test('без возможности ссылок кнопок-ссылок нет: лимит вариантов они не занимают', () => {
+    const withoutLinks: MessengerCapabilities = {
+      name: 'проба',
+      kinds: ['text'],
+      edit: true,
+      text: { max: 4096, unit: 'codePoint' },
+      textWithOptions: { max: 1024, unit: 'codePoint' },
+      options: { max: 3, label: { max: 20, unit: 'grapheme' }, ref: 8 },
+      form: false,
+      initiative: { kind: 'always' },
+      community: { signals: [], operations: [] },
+    };
+    const links = [1, 2, 3, 4].map((n) =>
+      link(`Ссылка ${n}`, `https://example.org/${n}`),
+    );
+
+    const fitted = new MessageFit(withoutLinks).message(
+      message('Выбери', [option(1), option(2), option(3)], links),
+    );
+
+    expect(fitted.value.links).toEqual(links);
+    expect(fitted.value.options).toHaveLength(3);
+    expect(fitted.cuts).toEqual([]);
+  });
+});
+
 describe('MessageFit — текст сообщения со ссылкой', () => {
   test('ссылка без вариантов — всё равно кнопка: текст по textWithOptions, а не по text', () => {
     const long = message('a'.repeat(2000), [], [link()]);

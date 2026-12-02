@@ -34,8 +34,22 @@ export class BotApiCaller {
     if (parsed.output.ok) return { kind: 'done', result: parsed.output.result };
     const failure = new BotApiFailure(parsed.output);
     if (failure.migrated()) this.log.migrated(method, operation);
-    else if (!failure.notModified() && !failure.topicNotModified())
+    else if (!failure.notModified() && !BotApiCaller.quiet(failure, operation))
       this.log.refused(method, failure, operation);
     return { kind: 'refused', failure };
+  }
+
+  /**
+   * Отказ, который для операции — ожидаемый итог, а не «Bot API отказал»:
+   * «имя темы не изменилось» на переименовании и «такой темы нет» на
+   * удалении (D-UI-140). У переименования и записи «темы нет» — настоящий
+   * отказ, он остаётся с `warn`.
+   */
+  private static quiet(
+    failure: BotApiFailure,
+    operation: TelegramOperation | undefined,
+  ): boolean {
+    if (failure.topicNotModified()) return true;
+    return operation === 'deleteTopic' && failure.topicNotFound();
   }
 }

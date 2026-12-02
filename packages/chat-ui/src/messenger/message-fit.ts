@@ -19,11 +19,12 @@ import type {
  * Подгонка сообщения под возможности мессенджера (D-UI-39, D-UI-142): чистая,
  * без лога. Порядок разрезов: адрес ссылки (длиннее `links.url` в байтах
  * UTF-8 — ссылка отброшена), подпись ссылки (`options.label`), число
- * вариантов и ссылок вместе (`options.max`, ссылки сохраняются первыми),
- * подпись варианта, текст. Ссылка оставленного варианта длиннее `options.ref` —
- * бросок (дефект общей части); текст — по `textWithOptions`, если есть хоть
- * одна кнопка. Уложилось — тот же объект и разрезов нет; входное сообщение
- * не меняется. Безопасность адреса не проверяется: это край мессенджера.
+ * вариантов и ссылок вместе (`options.max`: ссылки сохраняются первыми, их
+ * хвост сверх лимита отброшен), подпись варианта, текст. Ссылка оставленного
+ * варианта длиннее `options.ref` — бросок (дефект общей части); текст — по
+ * `textWithOptions`, если есть хоть одна кнопка. Уложилось — тот же объект и
+ * разрезов нет; входное сообщение не меняется. Безопасность адреса не
+ * проверяется: это край мессенджера.
  */
 export class MessageFit {
   constructor(private readonly capabilities: MessengerCapabilities) {}
@@ -50,8 +51,9 @@ export class MessageFit {
 
   private textMessage(message: TextMessage): Fitted<Message> {
     const cuts: LimitCut[] = [];
-    const links = this.keptLinks(message.links, cuts);
-    const kept = this.keptOptions(message.options, links.length, cuts);
+    const links = this.keptLinkCount(this.keptLinks(message.links, cuts), cuts);
+    const buttons = this.capabilities.links === undefined ? 0 : links.length;
+    const kept = this.keptOptions(message.options, buttons, cuts);
     this.checkRefs(kept);
     const options = kept.map((option, index) =>
       this.fittedOption(option, index, cuts),
@@ -108,6 +110,23 @@ export class MessageFit {
       cuts.push({ ...this.cut('link', limit, length), index });
       return { ...link, label };
     });
+  }
+
+  /**
+   * Ссылок больше `options.max` — хвост отброшен: больше кнопок мессенджер не
+   * примет, и вариантам места уже не остаётся. Без возможности ссылок
+   * (`capabilities.links`) кнопок-ссылок нет — их показывает текстом канал, —
+   * поэтому лимит вариантов они не занимают.
+   */
+  private keptLinkCount(
+    links: readonly MessageLink[],
+    cuts: LimitCut[],
+  ): readonly MessageLink[] {
+    if (this.capabilities.links === undefined) return links;
+    const { max } = this.capabilities.options;
+    if (links.length <= max) return links;
+    cuts.push({ limit: 'options', max, length: links.length });
+    return links.slice(0, max);
   }
 
   /**

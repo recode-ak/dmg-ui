@@ -1,3 +1,4 @@
+import { ExternalUrl } from 'dmg-ui';
 import { ATTRIBUTE_KEY } from './dom-element.const';
 import type {
   ElementChildren,
@@ -44,9 +45,12 @@ export const h = <K extends ElementTag>(
   prefixed(element, 'aria-', props.aria);
   prefixed(element, 'data-', props.data);
   if (props.text !== undefined) element.textContent = props.text;
-  // Адрес — только из безопасной модели ссылки: `href` у `ElementProps` нет.
-  if (props.link?.href !== undefined) {
-    element.setAttribute('href', props.link.href);
+  // Адрес — только из безопасной модели ссылки: `href` у `ElementProps` нет,
+  // а модель проверяется повторно — второй рубеж, если её собрали в обход
+  // `LinkModels`; небезопасный адрес остаётся подписью без `href`.
+  const href = props.link?.href;
+  if (href !== undefined && ExternalUrl.isSafe(href)) {
+    element.setAttribute('href', href);
     element.setAttribute('rel', 'noopener noreferrer');
     element.setAttribute('target', '_blank');
   }

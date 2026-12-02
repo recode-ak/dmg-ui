@@ -32,3 +32,36 @@ describe('UI-12: экран вызывает только UC для челове
     expect(report.rule('UI-12')).toEqual([]);
   });
 });
+
+/** Сцена с экраном и сторис: без них UI-37 шумит в каждой проверке. */
+const placeScene = (reads: readonly (typeof GetTaskUcDef)[]) => {
+  const target = UiScene.screen('target');
+  const n = UiScene.notification('n', {
+    recipients: {
+      from: 'place',
+      uc: GetTaskUcDef,
+      input: { taskId: 'taskId' },
+      place: { community: 'community', topic: 'topic' },
+    },
+    reads: [...reads],
+  });
+  return new UiScene({
+    screens: [target],
+    stories: [UiScene.story('s', [target])],
+    notifications: [n],
+  }).report();
+};
+
+describe('UI-12: уведомление в место', () => {
+  test('место со служебным UC в reads — UI-12 молчит: данные читает система, а не человек', () => {
+    expect(placeScene([GetTaskUcDef]).rule('UI-12')).toEqual([]);
+  });
+
+  test('уведомление человеку с тем же UC — строка', () => {
+    const n = UiScene.notification('n', { reads: [GetTaskUcDef] });
+
+    const report = new UiScene({ screens: [], notifications: [n] }).report();
+
+    expect(report.rule('UI-12')).toHaveLength(1);
+  });
+});

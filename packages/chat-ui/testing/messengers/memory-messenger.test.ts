@@ -880,6 +880,19 @@ describe('MemoryMessenger — темы сообщества', () => {
     expect(port.topics(GROUP)[0]?.messages).toEqual([HEADS_UP, BYE]);
   });
 
+  test('writeTopic проверяет сообщение как show: текст длиннее предела — rejected без записи, тема не меняется', async () => {
+    const port = MemoryMessenger.editing();
+    const topic = await created(port);
+    const before = port.journal.length;
+    const long = message('я'.repeat(5000));
+
+    expect(await port.community?.writeTopic(GROUP, topic, long)).toEqual(
+      err({ reason: 'rejected' }),
+    );
+    expect(port.journal).toHaveLength(before);
+    expect(port.topics(GROUP)[0]?.messages).toEqual([]);
+  });
+
   test('writeTopic в неизвестную или удалённую тему — rejected, записи topic нет', async () => {
     const port = MemoryMessenger.editing();
     const topic = await created(port);

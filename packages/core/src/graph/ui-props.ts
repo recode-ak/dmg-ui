@@ -99,6 +99,7 @@ export const UI_PROPS = {
         place: v.strictObject({ community: v.string(), topic: v.string() }),
       }),
     ]),
+    data: nested,
     examples: v.array(v.string()),
   }),
   uiApp: v.strictObject({

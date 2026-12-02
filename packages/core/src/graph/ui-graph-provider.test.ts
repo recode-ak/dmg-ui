@@ -18,6 +18,7 @@ import {
   LIST_START,
   PlanTasksStoryDef,
   StartWorkStoryDef,
+  TaskAssignedNotificationDef,
   TaskCardScreenDef,
   TaskListScreenDef,
 } from 'dmg-ui/example';
@@ -339,6 +340,7 @@ describe('UiGraphProvider: свойства узлов', () => {
     expect(props('exampleUi')).toEqual({ app: 'example' });
     expect(props('exampleUi/todo/taskAssigned')).toEqual({
       recipients: { from: 'payload', fields: ['assigneeId'] },
+      data: toJsonSchema(TaskAssignedNotificationDef.data),
       examples: ['sample'],
     });
     expect(props(COMPLETED)).toEqual({
@@ -347,6 +349,7 @@ describe('UiGraphProvider: свойства узлов', () => {
         input: { taskId: 'taskId' },
         fields: ['assigneeId'],
       },
+      data: toJsonSchema(TaskAssignedNotificationDef.data),
       examples: ['sample'],
     });
   });

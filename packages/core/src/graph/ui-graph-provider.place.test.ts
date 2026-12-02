@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { toJsonSchema } from 'dmg-core';
 import { AppGraph } from 'dmg-core/graph';
 import {
   ExampleAppDef,
@@ -49,6 +50,7 @@ describe('UiGraphProvider: уведомление в место', () => {
         input: { taskId: 'taskId' },
         place: { community: 'community', topic: 'topic' },
       },
+      data: toJsonSchema(placeNote.data),
       examples: [],
     });
   });

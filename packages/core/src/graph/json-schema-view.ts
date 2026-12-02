@@ -120,6 +120,29 @@ export class JsonSchemaView {
     return found;
   }
 
+  /**
+   * Пути полей с меткой (`sensitive: true` или `secret: true`): обход
+   * `properties` и `items` рекурсивно, путь — как у `undescribed`. Обёртки
+   * `anyOf` / `oneOf` не разбираются.
+   */
+  markedPaths(mark: 'sensitive' | 'secret', prefix = ''): string[] {
+    const found: string[] = [];
+    const properties = JsonSchemaView.record(this.schema.properties);
+    for (const [name, child] of Object.entries(properties)) {
+      if (!JsonSchemaView.isRecord(child)) continue;
+      const path = prefix === '' ? name : `${prefix}.${name}`;
+      if (child[mark] === true) found.push(path);
+      found.push(...new JsonSchemaView(child).markedPaths(mark, path));
+    }
+    const items = this.schema.items;
+    if (JsonSchemaView.isRecord(items)) {
+      const path = `${prefix}[]`;
+      if (items[mark] === true) found.push(path);
+      found.push(...new JsonSchemaView(items).markedPaths(mark, path));
+    }
+    return found;
+  }
+
   /** Имена полей, которые схема требует (`required` JSON Schema). */
   requiredFields(): readonly string[] {
     const required = this.schema.required;

@@ -90,3 +90,28 @@ describe('ExternalUrl.isSafe — опасные адреса', () => {
     expect(ExternalUrl.isSafe(url)).toBe(false);
   });
 });
+
+describe('ExternalUrl.isSafe — подмена букв хоста и невидимые знаки', () => {
+  test.each([
+    ['кириллическая «е» в хосте', 'https://t.m\u0435/x'],
+    ['кириллица в хосте', 'https://\u0430pple.com/'],
+    ['невидимый U+3164 в хосте', 'https://t.me\u3164.evil.example/'],
+    ['невидимый U+FFA0 в хосте', 'https://t.m\uFFA0e/'],
+    ['одиночный суррогат в хосте', 'https://t\uD800me/'],
+    ['одиночный суррогат в пути', 'https://t.me/\uD800'],
+    ['неприсвоенный знак U+0378 в пути', 'https://example.org/\u0378'],
+    ['частный знак U+E000 в хосте', 'https://t\uE000me/'],
+    ['порт больше 65535', 'https://example.org:99999999/'],
+    ['порт 65536', 'https://example.org:65536/'],
+  ])('%s — небезопасен', (_, url) => {
+    expect(ExternalUrl.isSafe(url)).toBe(false);
+  });
+
+  test.each([
+    ['IDN через xn--', 'https://xn--80ak6aa92e.com/'],
+    ['порт 65535', 'https://example.org:65535/'],
+    ['IPv6 с портом', 'http://[2001:db8::1]:3000/'],
+  ])('%s — безопасен', (_, url) => {
+    expect(ExternalUrl.isSafe(url)).toBe(true);
+  });
+});

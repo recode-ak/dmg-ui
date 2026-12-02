@@ -336,6 +336,8 @@ describe('TelegramText — адрес ссылки', () => {
     'tg://proxy?server=example.com&port=443&secret=x',
     'tg://join?invite=x',
     'tg://userx?id=1',
+    'tg://resolve?domain=a\u0000b',
+    'tg://resolve?domain=a\u202Eb',
   ])('«%s» — текст без text_link, прочие стили остаются', (url) => {
     const text: FormattedText = [{ text: 'жми', styles: ['bold'], link: url }];
 

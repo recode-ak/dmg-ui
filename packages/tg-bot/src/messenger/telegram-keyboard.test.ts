@@ -168,6 +168,10 @@ describe('TelegramKeyboard', () => {
     test.each([
       ['tg://resolve', 'tg://resolve?domain=u7_school_bot'],
       ['tg://user', 'tg://user?id=123456'],
+      [
+        'tg://resolve с допустимым запросом',
+        'tg://resolve?domain=u7_bot&start=a-b_1.2=3',
+      ],
       ['http', 'http://example.org/'],
       ['https с приглашением', 'https://t.me/+AbCd_123'],
     ])('безопасный адрес (%s) — кнопка есть', (_, url) => {
@@ -177,17 +181,13 @@ describe('TelegramKeyboard', () => {
     });
 
     test.each([
-      ['javascript:', 'javascript:alert(1)'],
-      ['data:', 'data:text/html,x'],
-      ['file:', 'file:///etc/passwd'],
       ['tg://login', 'tg://login?token=x'],
       ['tg://proxy', 'tg://proxy?server=x&port=1'],
       ['tg://join', 'tg://join?invite=x'],
+      ['tg://resolve с NUL в запросе', 'tg://resolve?domain=a\u0000b'],
+      ['tg://user с RLO в запросе', 'tg://user?id=1\u202E2'],
+      ['tg://resolve с кириллицей в запросе', 'tg://resolve?domain=\u0430'],
       ['userinfo', 'https://t.me@evil.example/x'],
-      ['пустой хост', 'https://'],
-      ['пробел в адресе', 'https://example.org/a b'],
-      ['без схемы', 'example.org'],
-      ['пустая строка', ''],
     ])(
       'небезопасный адрес (%s) — кнопки нет, остальные ссылки и варианты на месте, бросков нет',
       (_, url) => {

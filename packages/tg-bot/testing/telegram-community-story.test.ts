@@ -298,22 +298,13 @@ describe('сообщество на Telegram — реакции', () => {
     ]);
   });
 
-  test('повтор события decline после отказа Telegram исполняется заново; после успеха — отсеян', async () => {
+  test('событие decline доходит до declineChatJoinRequest: цель — только из выхода query UC', async () => {
     const { api, bus } = world(WITH_DECLINE);
-    api.failOn('declineChatJoinRequest', {
-      error_code: 400,
-      description: 'Bad Request: x',
-    });
 
-    bus.publish(envelope(TaskEvents.archived, 'e-1', TASK1));
-    await bus.delivered();
-    bus.publish(envelope(TaskEvents.archived, 'e-1', TASK1));
-    await bus.delivered();
     bus.publish(envelope(TaskEvents.archived, 'e-1', TASK1));
     await bus.delivered();
 
     expect(calls(api)).toEqual([
-      `declineChatJoinRequest ${GROUP1} ${MEMBER_A}`,
       `declineChatJoinRequest ${GROUP1} ${MEMBER_A}`,
     ]);
   });

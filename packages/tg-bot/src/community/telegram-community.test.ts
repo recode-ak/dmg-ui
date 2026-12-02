@@ -570,6 +570,11 @@ const TITLE = 'Поток 7';
 const SECRET_TITLE = 'секретное-название-потока';
 const CHAT = Number(GROUP);
 
+/** Handle темы Telegram (D-UI-140): группа и номер через двоеточие. */
+const TOPIC = `${GROUP}:2`;
+const GENERAL = `${GROUP}:1`;
+const FOREIGN = `${MIGRATED_TO}:2`;
+
 const message = (text: string | FormattedText): Message => ({
   kind: 'text',
   text: typeof text === 'string' ? TextBuilder.of(text) : text,
@@ -600,11 +605,13 @@ const withTopic = async () => {
 };
 
 describe('TelegramCommunity — createTopic', () => {
-  test('createForumTopic с chat_id числом и названием; handle — message_thread_id строкой (с 2: 1 — General); записей лога нет', async () => {
+  test('createForumTopic с chat_id числом и названием; handle — `<chat_id>:<message_thread_id>` (номер темы уникален только в группе); записей лога нет', async () => {
     const { api, logger, community } = setup();
 
-    expect(await community.createTopic(GROUP, TITLE)).toEqual(ok('2'));
-    expect(await community.createTopic(GROUP, 'Поток 8')).toEqual(ok('3'));
+    expect(await community.createTopic(GROUP, TITLE)).toEqual(ok(TOPIC));
+    expect(await community.createTopic(GROUP, 'Поток 8')).toEqual(
+      ok(`${GROUP}:3`),
+    );
 
     expect(api.journal).toEqual([
       { method: 'createForumTopic', params: { chat_id: CHAT, name: TITLE } },
@@ -692,6 +699,7 @@ describe('TelegramCommunity — createTopic', () => {
     ['пустой объект', {}],
     ['номера нет', { name: TITLE }],
     ['номер 0', { message_thread_id: 0 }],
+    ['номер 1 — General', { message_thread_id: 1 }],
     ['номер отрицательный', { message_thread_id: -3 }],
     ['номер дробный', { message_thread_id: 1.5 }],
     ['номер строкой', { message_thread_id: '5' }],
@@ -717,7 +725,7 @@ describe('TelegramCommunity — createTopic', () => {
     },
   );
 
-  test('result с лишними полями (ForumTopic Telegram) принят: handle — message_thread_id строкой', async () => {
+  test('result с лишними полями (ForumTopic Telegram) принят: handle — группа и номер', async () => {
     const api = new BadTopicResult({
       message_thread_id: 7,
       name: TITLE,
@@ -728,7 +736,7 @@ describe('TelegramCommunity — createTopic', () => {
       logger: new MemoryLogger(),
     });
 
-    expect(await community.createTopic(GROUP, TITLE)).toEqual(ok('7'));
+    expect(await community.createTopic(GROUP, TITLE)).toEqual(ok(`${GROUP}:7`));
   });
 });
 
@@ -753,10 +761,10 @@ describe('TelegramCommunity — renameTopic', () => {
     expect(logger.records).toEqual([]);
   });
 
-  test('General («1») не переименовывается: rejected, порт не вызван, error без значения', async () => {
+  test('General («<группа>:1») не переименовывается: rejected, порт не вызван, error без значения', async () => {
     const { api, logger, community } = setup();
 
-    expect(await community.renameTopic(GROUP, '1', SECRET_TITLE)).toEqual(
+    expect(await community.renameTopic(GROUP, GENERAL, SECRET_TITLE)).toEqual(
       err({ reason: 'rejected' }),
     );
 
@@ -772,6 +780,12 @@ describe('TelegramCommunity — renameTopic', () => {
     ['не число', 'abc'],
     ['пустой', ''],
     ['ведущий ноль', '02'],
+    ['без группы', '2'],
+    ['номер 0', `${GROUP}:0`],
+    ['номер отрицательный', `${GROUP}:-2`],
+    ['номер с ведущим нулём', `${GROUP}:02`],
+    ['лишний разделитель', `${GROUP}:2:3`],
+    ['группа не целое', `${GROUP}:abc`],
     ['дробный', '1.5'],
     ['экспонента', '1e3'],
     ['с пробелом', ' 2'],
@@ -797,14 +811,34 @@ describe('TelegramCommunity — renameTopic', () => {
   test('группа не по формату — rejected, порт не вызван', async () => {
     const { api, community } = setup();
 
-    expect(await community.renameTopic('42', '2', TITLE)).toEqual(
+    expect(await community.renameTopic('42', TOPIC, TITLE)).toEqual(
       err({ reason: 'rejected' }),
     );
-    expect(await community.renameTopic(MEMBER, '2', TITLE)).toEqual(
+    expect(await community.renameTopic(MEMBER, TOPIC, TITLE)).toEqual(
       err({ reason: 'rejected' }),
     );
 
     expect(api.journal).toEqual([]);
+  });
+
+  test('handle темы из чужой группы — rejected без вызова API и error без значений: номер темы уникален только в группе', async () => {
+    const { api, logger, community } = setup();
+
+    expect(await community.renameTopic(GROUP, FOREIGN, SECRET_TITLE)).toEqual(
+      err({ reason: 'rejected' }),
+    );
+    expect(await community.deleteTopic(GROUP, FOREIGN)).toEqual(
+      err({ reason: 'rejected' }),
+    );
+    expect(
+      await community.writeTopic(GROUP, FOREIGN, message(SECRET_TITLE)),
+    ).toEqual(err({ reason: 'rejected' }));
+
+    expect(api.journal).toEqual([]);
+    expect(errors(logger)).toHaveLength(3);
+    for (const record of errors(logger))
+      expect(record.meta).toMatchObject({ reason: 'group' });
+    lacks(logger, [GROUP, String(MIGRATED_TO), SECRET_TITLE]);
   });
 
   test.each([
@@ -842,13 +876,18 @@ describe('TelegramCommunity — renameTopic', () => {
     );
   });
 
-  test('тема не найдена (400 thread not found) — rejected: у переименования такой идемпотентности нет', async () => {
-    const { api, community } = setup();
+  test('тема не найдена (400 thread not found) — rejected и warn: у переименования такой идемпотентности нет', async () => {
+    const { api, logger, community } = setup();
+    api.failOn('editForumTopic', {
+      error_code: 400,
+      description: 'Bad Request: message thread not found',
+    });
 
-    expect(await community.renameTopic(GROUP, '9', TITLE)).toEqual(
+    expect(await community.renameTopic(GROUP, `${GROUP}:9`, TITLE)).toEqual(
       err({ reason: 'rejected' }),
     );
     expect(methods(api)).toEqual(['editForumTopic']);
+    expect(warns(logger)).toHaveLength(1);
   });
 
   test.each([
@@ -911,10 +950,10 @@ describe('TelegramCommunity — deleteTopic', () => {
     expect(logger.records).toEqual([]);
   });
 
-  test('General («1») не удаляется: rejected, порт не вызван, error без значения', async () => {
+  test('General («<группа>:1») не удаляется: rejected, порт не вызван, error без значения', async () => {
     const { api, logger, community } = setup();
 
-    expect(await community.deleteTopic(GROUP, '1')).toEqual(
+    expect(await community.deleteTopic(GROUP, GENERAL)).toEqual(
       err({ reason: 'rejected' }),
     );
 
@@ -957,14 +996,14 @@ describe('TelegramCommunity — deleteTopic', () => {
     'BAD REQUEST: MESSAGE THREAD NOT FOUND',
     'bad request: topic_id_invalid',
   ])(
-    '400 «%s» — ok: тема уже удалена, повтор безопасен; ошибки в логе нет',
+    '400 «%s» — ok: тема уже удалена, повтор безопасен; записей лога нет — это не «Bot API отказал»',
     async (description) => {
       const { api, logger, community, topic } = await withTopic();
       api.failOn('deleteForumTopic', { error_code: 400, description });
 
       expect(await community.deleteTopic(GROUP, topic)).toEqual(ok());
 
-      expect(errors(logger)).toEqual([]);
+      expect(logger.records).toEqual([]);
       lacks(logger, [GROUP]);
     },
   );
@@ -1093,10 +1132,10 @@ describe('TelegramCommunity — writeTopic', () => {
     });
   });
 
-  test('General («1») — обычное сообщение в группу без message_thread_id', async () => {
+  test('General («<группа>:1») — обычное сообщение в группу без message_thread_id', async () => {
     const { api, logger, community } = setup();
 
-    expect(await community.writeTopic(GROUP, '1', message('Всем'))).toEqual(
+    expect(await community.writeTopic(GROUP, GENERAL, message('Всем'))).toEqual(
       ok(),
     );
 
@@ -1219,14 +1258,14 @@ describe('TelegramCommunity — темы: лог без данных', () => {
       description: 'Bad Request',
     });
     await community.renameTopic(GROUP, topic, SECRET_TITLE);
-    await community.renameTopic(GROUP, '1', SECRET_TITLE);
+    await community.renameTopic(GROUP, GENERAL, SECRET_TITLE);
     await community.renameTopic('42', topic, SECRET_TITLE);
     api.failOn('deleteForumTopic', {
       error_code: 429,
       description: 'Too Many',
     });
     await community.deleteTopic(GROUP, topic);
-    await community.deleteTopic(GROUP, '1');
+    await community.deleteTopic(GROUP, GENERAL);
     api.failOn('sendMessage', { error_code: 400, description: 'Bad Request' });
     await community.writeTopic(GROUP, topic, message(SECRET_TITLE));
     await community.writeTopic(GROUP, 'abc', message(SECRET_TITLE));
