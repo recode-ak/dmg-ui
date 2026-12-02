@@ -346,6 +346,84 @@ describe('MemoryBotApi — style, disabled и date_time', () => {
   });
 });
 
+describe('MemoryBotApi — url-кнопки (D-UI-142)', () => {
+  const NOT_MODIFIED = {
+    ok: false,
+    error_code: 400,
+    description: expect.stringContaining('not modified'),
+  };
+  const JOIN = { text: 'Войти', url: 'https://example.org/join' };
+
+  const shown = async (button: { text: string; url: string }) => {
+    const api = new MemoryBotApi();
+    await api.sendMessage({
+      chat_id: CHAT,
+      text: 'Войди',
+      reply_markup: { inline_keyboard: [[button]] },
+    });
+    return api;
+  };
+
+  const edit = (api: MemoryBotApi, button: { text: string; url: string }) =>
+    api.editMessageText({
+      chat_id: CHAT,
+      message_id: 1,
+      text: 'Войди',
+      reply_markup: { inline_keyboard: [[button]] },
+    });
+
+  test('журнал и чат хранят url-кнопку как отправлена, без callback_data', async () => {
+    const api = new MemoryBotApi();
+    const send = {
+      chat_id: CHAT,
+      text: 'Войди',
+      reply_markup: {
+        inline_keyboard: [[JOIN], [{ text: 'Готово', callback_data: 'r1' }]],
+      },
+    };
+
+    await api.sendMessage(send);
+
+    expect(api.journal).toEqual([{ method: 'sendMessage', params: send }]);
+    expect(api.chat(CHAT)[0]?.keyboard).toEqual(
+      send.reply_markup.inline_keyboard,
+    );
+    expect(api.chat(CHAT)[0]?.keyboard[0]?.[0]).not.toHaveProperty(
+      'callback_data',
+    );
+  });
+
+  test('те же текст и url-кнопка — «message is not modified»', async () => {
+    const api = await shown(JOIN);
+
+    expect(await edit(api, JOIN)).toMatchObject(NOT_MODIFIED);
+    expect(api.chat(CHAT)[0]?.edits).toBe(0);
+  });
+
+  test('правка только адреса url-кнопки — принята, не «not modified»; повтор — «not modified»', async () => {
+    const api = await shown(JOIN);
+    const moved = { ...JOIN, url: 'https://example.org/moved' };
+
+    expect(await edit(api, moved)).toMatchObject({ ok: true });
+    expect(await edit(api, moved)).toMatchObject(NOT_MODIFIED);
+    expect(api.chat(CHAT)[0]?.keyboard).toEqual([[moved]]);
+    expect(api.chat(CHAT)[0]?.edits).toBe(1);
+  });
+
+  test('url-кнопка вместо callback-кнопки с той же подписью — правка принята', async () => {
+    const api = new MemoryBotApi();
+    await api.sendMessage({
+      chat_id: CHAT,
+      text: 'Войди',
+      reply_markup: {
+        inline_keyboard: [[{ text: JOIN.text, callback_data: 'r1' }]],
+      },
+    });
+
+    expect(await edit(api, JOIN)).toMatchObject({ ok: true });
+  });
+});
+
 describe('MemoryBotApi — заданные сбои', () => {
   test('failNext — следующий вызов получает этот отказ, вызов после него — обычный', async () => {
     const api = new MemoryBotApi();

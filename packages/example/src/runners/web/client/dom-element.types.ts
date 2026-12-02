@@ -1,3 +1,5 @@
+import type { LinkModel } from '../../../frontend/web-kit/link-model.types';
+
 /** Теги, которые создаёт пример. */
 export type ElementTag =
   | 'div'
@@ -11,6 +13,7 @@ export type ElementTag =
   | 'ol'
   | 'li'
   | 'span'
+  | 'a'
   | 'kbd'
   | 'button'
   | 'form'
@@ -23,7 +26,8 @@ export type ElementTag =
 
 /**
  * Свойства элемента — белый список. Текст людей — только `text` и `value`;
- * адресов (`href`) и произвольных атрибутов нет.
+ * `href` нет: адрес ставится только из модели ссылки (`link`), а её `href`
+ * прошёл `ExternalUrl` (D-UI-142).
  */
 export type ElementProps = {
   readonly class?: string;
@@ -64,6 +68,8 @@ export type ElementProps = {
   readonly data?: Readonly<Record<string, string>>;
   /** Текст элемента — `textContent`. */
   readonly text?: string;
+  /** Ссылка: безопасный адрес `LinkModel.href`; подпись — в `text`. */
+  readonly link?: LinkModel;
   readonly click?: () => void;
 };
 

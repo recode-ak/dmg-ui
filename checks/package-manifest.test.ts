@@ -53,7 +53,7 @@ describe('PackageManifest', () => {
       }
     });
 
-    it('состав входа dmg-ui — манифесты UI, адрес, логика и исполнитель экрана', async () => {
+    it('состав входа dmg-ui — манифесты UI, адрес, проверка адреса кнопки-ссылки, логика и исполнитель экрана', async () => {
       expect(Object.keys(await import('dmg-ui')).sort()).toEqual([
         'ActionInput',
         'Address',
@@ -63,6 +63,7 @@ describe('PackageManifest', () => {
         'CodeLoader',
         'CodeLoaders',
         'ExitTargets',
+        'ExternalUrl',
         'FIELD_HINT_KEY',
         'FIELD_KINDS',
         'FIELD_LAYOUT_KEY',

@@ -378,6 +378,7 @@ export class MemoryBotApi implements BotApi {
         row.map((button) => [
           button.text,
           'callback_data' in button ? button.callback_data : null,
+          'url' in button ? button.url : null,
           'disabled' in button,
           'style' in button ? (button.style ?? null) : null,
         ]),

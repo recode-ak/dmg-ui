@@ -44,6 +44,12 @@ export const h = <K extends ElementTag>(
   prefixed(element, 'aria-', props.aria);
   prefixed(element, 'data-', props.data);
   if (props.text !== undefined) element.textContent = props.text;
+  // Адрес — только из безопасной модели ссылки: `href` у `ElementProps` нет.
+  if (props.link?.href !== undefined) {
+    element.setAttribute('href', props.link.href);
+    element.setAttribute('rel', 'noopener noreferrer');
+    element.setAttribute('target', '_blank');
+  }
   for (const child of children) {
     if (child !== undefined) element.append(child);
   }

@@ -107,6 +107,7 @@ export class LimitedMessenger implements MessengerPort {
         case 'textWithOptions':
         case 'label':
         case 'pressAnswer':
+        case 'link':
           this.logger.warn(LOG_SOURCE, LIMIT_TEXTS.trimmed, meta);
           break;
         default:

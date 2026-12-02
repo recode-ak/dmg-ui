@@ -6,12 +6,16 @@ import type {
   NotificationDataOf,
   ScreenViewOf,
 } from 'dmg-ui';
-import type { Accent, FormattedText } from '../message/message.types';
+import type {
+  Accent,
+  FormattedText,
+  MessageLink,
+} from '../message/message.types';
 import type { ViewKit } from './view-kit';
 
 // Вывод представления беседы (D-UI-50): сообщения с вариантами-намерениями
-// без ссылок — ссылки ставит беседа; формы представлений экрана и
-// уведомления.
+// и кнопками-ссылками (D-UI-142) — ссылку на запись беседы ставит она сама;
+// формы представлений экрана и уведомления.
 
 /** Вариант представления — намерение без ссылки; ссылку ставит беседа. */
 export type ViewOption =
@@ -57,6 +61,8 @@ export type ViewMessage = {
   readonly kind: 'text';
   readonly text: FormattedText;
   readonly options: readonly ViewOption[];
+  /** Кнопки-ссылки (D-UI-142): только у последнего сообщения; ключа нет, когда ссылок нет. */
+  readonly links?: readonly MessageLink[];
 };
 
 /** Вывод представления экрана: одно сообщение или несколько; варианты — только у последнего. */

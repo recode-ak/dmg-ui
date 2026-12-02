@@ -70,6 +70,14 @@ export class TelegramLog {
     });
   }
 
+  /**
+   * Адрес кнопки-ссылки небезопасен: кнопки нет, остальные — на месте.
+   * `warn`: экран живёт, ссылку видно только по записи (D-UI-142).
+   */
+  badUrl(operation: TelegramOperation): void {
+    this.warn(LOG_TEXTS.badUrl, { operation, reason: 'url' });
+  }
+
   /** Handle не `message_id`: у `update` — откат новым сообщением (`warn`), у `retire` — отказ (`error`). */
   badHandle(operation: 'update' | 'retire'): void {
     const meta = { operation, reason: 'handle' };

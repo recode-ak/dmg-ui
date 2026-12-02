@@ -15,6 +15,7 @@ import {
   AssignedTasksScreenDef,
   ExampleUiSetDef,
   MainMenuScreenDef,
+  ProfileSummaryScreenDef,
   TaskAssignedNotificationDef,
   TaskCardScreenDef,
   TaskCompletedNotificationDef,
@@ -157,7 +158,7 @@ describe('AppExampleViews — сборка на DOM', () => {
 });
 
 describe('карточка пользователя — модель тела', () => {
-  test('пример active: учётная запись и строка активности, без управления', async () => {
+  test('пример active: учётная запись, строка активности и ссылка на страницу пользователя, без управления', async () => {
     const view = await new ScreenPreview({
       set: ExampleUiSetDef,
       codes: exampleCodes(),
@@ -172,9 +173,36 @@ describe('карточка пользователя — модель тела', 
       .screen(ID.user)
       .body(view, { actions: [], forms: [] });
 
-    expect(body).toEqual({
+    // Адрес ссылки строится из `userId` экрана (D-UI-142): ссылка — данные модели, `<a>` строит клиент.
+    expect(body).toStrictEqual({
       kind: 'user',
       // `userId` примера `active` — владелец задач учебного набора.
+      userId: '1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d',
+      status: 'Учётная запись активна',
+      link: {
+        label: 'Страница пользователя',
+        href: 'https://example.org/users/1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d',
+      },
+    });
+  });
+
+  test('«Мой профиль» — то же тело `user`, но ссылки нет: ключа link в модели нет', async () => {
+    const view = await new ScreenPreview({
+      set: ExampleUiSetDef,
+      codes: exampleCodes(),
+    }).screen(ProfileSummaryScreenDef, 'active', {
+      locale: 'ru-RU',
+      timeZone: 'Asia/Oral',
+      delegate: false,
+      readOnly: false,
+    });
+
+    const body = exampleWebViews()
+      .screen('exampleUi/profile/profileSummary')
+      .body(view, { actions: [], forms: [] });
+
+    expect(body).toStrictEqual({
+      kind: 'user',
       userId: '1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d',
       status: 'Учётная запись активна',
     });

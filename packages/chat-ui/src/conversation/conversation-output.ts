@@ -267,12 +267,14 @@ export class ConversationOutput {
     return undefined;
   }
 
-  /** Прежнее последнее сообщение места с вариантами уходит; `chosen` — нажатое, если оно из его вариантов. */
+  /** Прежнее последнее сообщение места с вариантами или ссылками уходит; `chosen` — нажатое, если оно из его вариантов. */
   private async retire(): Promise<void> {
     const { message, press } = this;
     const handle = this.handles.at(-1);
     if (message === undefined || handle === undefined) return;
-    if (message.options.length === 0) return;
+    if (message.options.length === 0 && (message.links?.length ?? 0) === 0) {
+      return;
+    }
     const { messenger, peer, log } = this.parts;
     const chosen = message.options.some((o) => o.ref === press)
       ? press

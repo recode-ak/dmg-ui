@@ -9,7 +9,7 @@ import type {
   Updated,
 } from 'dmg-ui/chat-ui';
 import * as v from 'valibot';
-import type { BotApi } from '../bot-api/bot-api.types';
+import type { BotApi, InlineKeyboardMarkup } from '../bot-api/bot-api.types';
 import { BotApiCaller } from '../bot-api/bot-api-caller';
 import type { BotApiOutcome } from '../bot-api/bot-api-caller.types';
 import { SentMessageSchema } from '../bot-api/bot-api-schema';
@@ -92,7 +92,7 @@ export class TelegramMessenger implements MessengerPort {
           chat_id: chat,
           message_id: messageId,
           ...TelegramMessenger.content(TelegramText.of(message.text)),
-          reply_markup: TelegramKeyboard.of(message.options),
+          reply_markup: this.markup('update', message),
           link_preview_options: NO_PREVIEW,
         }),
       'update',
@@ -201,14 +201,15 @@ export class TelegramMessenger implements MessengerPort {
     chat: number,
     message: Message,
   ): Promise<Delivery<MessageHandle>> {
+    const markup = this.markup(operation, message);
     const outcome = await this.caller.call(
       'sendMessage',
       () =>
         this.api.sendMessage({
           chat_id: chat,
           ...TelegramMessenger.content(TelegramText.of(message.text)),
-          ...(message.options.length > 0
-            ? { reply_markup: TelegramKeyboard.of(message.options) }
+          ...(markup.inline_keyboard.length > 0
+            ? { reply_markup: markup }
             : {}),
           link_preview_options: NO_PREVIEW,
         }),
@@ -229,6 +230,17 @@ export class TelegramMessenger implements MessengerPort {
         outcome satisfies never;
         return UNAVAILABLE;
     }
+  }
+
+  /** Клавиатура: кнопки-ссылки первыми; небезопасный адрес — одна запись `warn` на вызов, без адреса. */
+  private markup(
+    operation: TelegramOperation,
+    message: Message,
+  ): InlineKeyboardMarkup {
+    const links = message.links ?? [];
+    const kept = TelegramKeyboard.linked(links);
+    if (kept.length < links.length) this.log.badUrl(operation);
+    return TelegramKeyboard.of(message.options, kept);
   }
 
   /**

@@ -193,6 +193,18 @@ export const PlaceMessageSchema = v.object({
     ),
     v.maxLength(MAX_REFS),
   ),
+  /** Кнопки-ссылки (D-UI-142): без них ключа нет; прежний снимок читается как прежде. */
+  links: v.optional(
+    v.pipe(
+      v.array(
+        v.object({
+          label: Label,
+          url: v.pipe(v.string(), v.maxLength(MAX_LINK_LENGTH)),
+        }),
+      ),
+      v.maxLength(MAX_REFS),
+    ),
+  ),
 });
 
 const LiveScreen = v.object({

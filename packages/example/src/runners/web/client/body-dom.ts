@@ -1,4 +1,5 @@
 import { ControlIds } from '../../../frontend/web-kit/control-ids';
+import type { LinkModel } from '../../../frontend/web-kit/link-model.types';
 import type {
   ActionModel,
   CardBody,
@@ -61,12 +62,20 @@ export class BodyDom {
         return [
           h('p', { class: 'title', text: body.userId }),
           h('p', { class: 'status', text: body.status }),
+          ...(body.link === undefined ? [] : [BodyDom.link(body.link)]),
         ];
       case 'menu':
         return [
           this.actions(body.actions, model, (name) => this.run(name, model)),
         ];
     }
+  }
+
+  /** Ссылка тела: безопасный адрес — `<a>` с `rel` и `target`, иначе просто текст (D-UI-142). */
+  private static link(link: LinkModel): HTMLElement {
+    return link.href === undefined
+      ? h('span', { class: 'link', text: link.label })
+      : h('a', { class: 'link', text: link.label, link });
   }
 
   private rows(

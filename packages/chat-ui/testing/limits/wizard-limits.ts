@@ -210,6 +210,9 @@ export class WizardLimits {
         return `вариант ${(cut.index ?? 0) + 1}: подпись длиннее лимита ${ExampleFit.measure(cut)}`;
       case 'options':
         return `вариантов больше лимита ${ExampleFit.measure(cut)}`;
+      case 'link':
+        // Шаги мастера кнопок-ссылок не несут: разрез невозможен.
+        return `ссылка ${(cut.index ?? 0) + 1}: длиннее лимита ${ExampleFit.measure(cut)}`;
       default: {
         const unknownLimit: never = cut.limit;
         throw new Error(

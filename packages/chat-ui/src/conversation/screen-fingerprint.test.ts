@@ -154,6 +154,46 @@ describe('ScreenFingerprint', () => {
     expect(await fingerprint(withRefsAndNote)).toBe(await fingerprint(SHOWN));
   });
 
+  describe('кнопки-ссылки (D-UI-142)', () => {
+    const JOIN = { label: 'Войти в группу', url: 'https://example.org/join' };
+    const HELP = { label: 'Справка', url: 'https://example.org/help' };
+    const linked = (links: ViewMessage['links']) => changed({ links });
+
+    test('пустой список ссылок отпечаток не меняет: он такой же, как у вида без ключа links', async () => {
+      expect(await fingerprint(linked([]))).toBe(await fingerprint(SHOWN));
+    });
+
+    test('появление ссылки — другой отпечаток; те же ссылки — тот же', async () => {
+      const first = await fingerprint(linked([JOIN]));
+
+      expect(first).toMatch(/^[0-9a-f]{64}$/);
+      expect(first).not.toBe(await fingerprint(SHOWN));
+      expect(await fingerprint(linked([{ ...JOIN }]))).toBe(first);
+    });
+
+    test.each<[string, ViewMessage['links'], ViewMessage['links']]>([
+      ['другая подпись', [JOIN], [{ ...JOIN, label: 'Вступить' }]],
+      ['другой адрес', [JOIN], [{ ...JOIN, url: 'https://example.org/other' }]],
+      ['ссылкой больше', [JOIN], [JOIN, HELP]],
+      ['ссылки в другом порядке', [JOIN, HELP], [HELP, JOIN]],
+    ])('%s — другой отпечаток', async (_, before, after) => {
+      expect(await fingerprint(linked(after))).not.toBe(
+        await fingerprint(linked(before)),
+      );
+    });
+
+    test('ссылка не сливается с текстом: ссылка «Выполнить» и тот же текст в конце сообщения — разные отпечатки', async () => {
+      const asLink = linked([
+        { label: 'Выполнить', url: 'https://example.org/x' },
+      ]);
+      const asText = changed({
+        text: [...MESSAGE.text, { text: 'Выполнить', styles: [] }],
+      });
+
+      expect(await fingerprint(asLink)).not.toBe(await fingerprint(asText));
+    });
+  });
+
   test('смена только акцента варианта — другой отпечаток; тот же акцент — тот же', async () => {
     const withAccent = (accent: 'primary' | 'positive' | 'danger') =>
       changed({

@@ -554,6 +554,66 @@ describe('ConversationSnapshotSchema', () => {
     expect(message).toStrictEqual(PLACE);
     expect('accent' in (message?.options[0] ?? {})).toBe(false);
     expect('moment' in (message?.text[0] ?? {})).toBe(false);
+    expect('links' in (message ?? {})).toBe(false);
+  });
+
+  test('кнопки-ссылки места проходят снимок и круг JSON без потерь', () => {
+    const links = [
+      { label: 'Войти в группу', url: 'https://example.org/join' },
+      { label: 'Справка', url: 'https://example.org/help' },
+    ];
+    const value = withMessage({ ...PLACE, links });
+    const round = JSON.parse(JSON.stringify(value));
+
+    const parsed = v.parse(ConversationSnapshotSchema, round);
+
+    expect<unknown>(parsed).toStrictEqual(value);
+    expect(parsed.screen?.message?.links).toStrictEqual(links);
+  });
+
+  test('пустой список ссылок читается как список: ключ в снимке сохраняется', () => {
+    const parsed = v.parse(
+      ConversationSnapshotSchema,
+      withMessage({ ...PLACE, links: [] }),
+    );
+
+    expect(parsed.screen?.message?.links).toStrictEqual([]);
+  });
+
+  test.each([
+    [
+      'адрес ссылки длиннее 2048',
+      { ...PLACE, links: [{ label: 'Да', url: 'h'.repeat(2049) }] },
+    ],
+    [
+      `ссылок ${MAX_REFS + 1}`,
+      {
+        ...PLACE,
+        links: Array.from({ length: MAX_REFS + 1 }, (_, i) => ({
+          label: `С${i}`,
+          url: 'https://example.org/1',
+        })),
+      },
+    ],
+    [
+      'подпись ссылки длиннее 1024',
+      {
+        ...PLACE,
+        links: [
+          { label: 'л'.repeat(MAX_LABEL_LENGTH + 1), url: 'https://a.b' },
+        ],
+      },
+    ],
+    ['ссылка не объект', { ...PLACE, links: ['https://example.org/join'] }],
+    [
+      'ссылки не массив',
+      { ...PLACE, links: { label: 'Да', url: 'https://a.b' } },
+    ],
+  ])('мусор в ссылках места — не по схеме: %s', (_, message) => {
+    expect(() =>
+      v.safeParse(ConversationSnapshotSchema, withMessage(message)),
+    ).not.toThrow();
+    expect(valid(withMessage(message))).toBe(false);
   });
 
   test.each([

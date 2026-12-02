@@ -59,10 +59,21 @@ export type MessageOption = {
 /** Ряд вариантов: соседние варианты, которые мессенджер рисует одной строкой. */
 export type MessageRow = readonly MessageOption[];
 
+/**
+ * Кнопка-ссылка (D-UI-142): подпись и адрес. Адрес берётся из данных экрана,
+ * безопасность проверяет край канала (`ExternalUrl`), длину — страж лимитов.
+ */
+export type MessageLink = {
+  readonly label: string;
+  readonly url: string;
+};
+
 export type TextMessage = {
   readonly kind: 'text';
   readonly text: FormattedText;
   readonly options: readonly MessageOption[];
+  /** Кнопки-ссылки; ключа нет, когда ссылок нет — сообщения без них прежние. */
+  readonly links?: readonly MessageLink[];
 };
 
 /** Сообщение, которое уходит в порт мессенджера. */

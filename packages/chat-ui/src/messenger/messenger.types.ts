@@ -124,6 +124,11 @@ export type MessengerCapabilities = {
     /** Темы сообщества (D-UI-140); поля нет — мессенджер тем не умеет. */
     readonly topic?: { readonly title: TextLimit };
   };
+  /**
+   * Кнопки-ссылки (D-UI-142): предел длины адреса в байтах UTF-8. Поля нет —
+   * мессенджер кнопок-ссылок не умеет: показ ставит ссылку текстом.
+   */
+  readonly links?: { readonly url: number };
 };
 
 /**
@@ -205,7 +210,8 @@ export type LimitName =
   | 'textWithOptions'
   | 'options'
   | 'label'
-  | 'pressAnswer';
+  | 'pressAnswer'
+  | 'link';
 
 /** Разрез при подгонке: какой лимит сработал и на какой длине. */
 export type LimitCut = {
@@ -215,7 +221,7 @@ export type LimitCut = {
   readonly unit?: LengthUnit;
   /** Исходная длина или число вариантов. */
   readonly length: number;
-  /** Номер варианта у `label`, с нуля среди оставленных. */
+  /** Номер варианта у `label` или ссылки у `link`, с нуля среди оставленных. */
   readonly index?: number;
 };
 

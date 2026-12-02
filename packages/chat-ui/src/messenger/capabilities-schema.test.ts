@@ -261,6 +261,43 @@ describe('MessengerCapabilitiesSchema', () => {
     });
   });
 
+  describe('links — кнопки-ссылки (D-UI-142)', () => {
+    const withLinks = (links: unknown) => ({ ...CAPABILITIES, links });
+
+    test('без links — по схеме: мессенджер кнопок-ссылок не умеет', () => {
+      expect(valid(CAPABILITIES)).toBe(true);
+      expect(
+        v.parse(MessengerCapabilitiesSchema, CAPABILITIES),
+      ).not.toHaveProperty('links');
+    });
+
+    test('links с пределом длины адреса — по схеме, схема не срезает поле', () => {
+      const parsed = v.safeParse(
+        MessengerCapabilitiesSchema,
+        withLinks({ url: 2048 }),
+      );
+
+      expect(parsed.success).toBe(true);
+      expect(parsed.output).toEqual(withLinks({ url: 2048 }));
+    });
+
+    test('предел длины адреса 1 — по схеме', () => {
+      expect(valid(withLinks({ url: 1 }))).toBe(true);
+    });
+
+    test.each([
+      ['без url', {}],
+      ['предел 0', { url: 0 }],
+      ['предел отрицательный', { url: -1 }],
+      ['предел дробный', { url: 1.5 }],
+      ['предел строкой', { url: '2048' }],
+      ['сам links число', 2048],
+      ['сам links строка', 'url'],
+    ])('links %s — не по схеме', (_, links) => {
+      expect(valid(withLinks(links))).toBe(false);
+    });
+  });
+
   test('пропущенное обязательное поле — не по схеме', () => {
     const { edit, ...rest } = CAPABILITIES;
 

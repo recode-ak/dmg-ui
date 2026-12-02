@@ -69,6 +69,7 @@ export type {
   FormattedText,
   Message,
   MessageKind,
+  MessageLink,
   MessageOption,
   MessageRow,
   Moment,

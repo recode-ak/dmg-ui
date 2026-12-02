@@ -19,6 +19,7 @@ export const EDITING_CAPABILITIES: MessengerCapabilities = {
     operations: ['exclude', 'invite', 'approve', 'decline'],
     topic: { title: { max: 128, unit: 'grapheme' } },
   },
+  links: { url: 2048 },
 };
 
 /** «Не правит, три варианта, окно инициативы»: ответа на нажатие нет. */

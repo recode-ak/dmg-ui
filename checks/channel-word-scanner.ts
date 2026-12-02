@@ -105,6 +105,23 @@ export class ChannelWordScanner {
   protected static readonly TOKEN =
     /\p{Lu}{2,}s?(?!\p{Ll})|\p{Lu}?\p{Ll}+|\p{Lu}+/gu;
 
+  /**
+   * Точечное исключение: проверка схемы адреса снаружи знает только схемы и
+   * разделители — это знание ядра, а не канала (D-UI-142, `ExternalUrl`).
+   * Только сам класс и его тест: соседние файлы ядра проверяются как прежде.
+   */
+  protected static readonly EXEMPT: readonly string[] = [
+    'packages/core/src/address/external-url.ts',
+    'packages/core/src/address/external-url.test.ts',
+  ];
+
+  /**
+   * Пометка одной строки: другого способа назвать класс в корне пакета нет —
+   * его имя и путь к нему — те же слова (D-UI-142). Пометка без причины — не
+   * исключение; тест сканера проверяет, что она действует ровно на строку.
+   */
+  protected static readonly LINE_EXEMPT = 'channel-word-scanner:allowed';
+
   protected readonly exactPattern: RegExp;
 
   constructor(
@@ -131,11 +148,13 @@ export class ChannelWordScanner {
     return new ChannelWordScanner(ChannelWordScanner.WEB_UI);
   }
 
-  /** Нарушение на каждую строку, где есть слово канала. */
+  /** Нарушение на каждую строку, где есть слово канала; файлы из `EXEMPT` и строки с пометкой не проверяются. */
   scan(files: SourceFile[]): Violation[] {
     const found: Violation[] = [];
     for (const file of files) {
+      if (ChannelWordScanner.EXEMPT.includes(file.path)) continue;
       file.lines().forEach((text, index) => {
+        if (text.includes(ChannelWordScanner.LINE_EXEMPT)) return;
         if (this.hasChannelWord(text)) {
           found.push({ file: file.path, line: index + 1, text: text.trim() });
         }

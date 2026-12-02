@@ -8,7 +8,7 @@ import type { ViewMessage } from '../view/view.types';
 /** Предел текста и подписей с запасом: тексты примеров не режутся. */
 const ROOMY_TEXT = { max: 1_000_000, unit: 'utf16' } as const;
 
-/** Возможности по умолчанию: вариантов с запасом, раскладка всегда целиком. */
+/** Возможности по умолчанию: вариантов и длины адреса с запасом, раскладка всегда целиком. */
 const ROOMY_CAPABILITIES: MessengerCapabilities = {
   name: 'dialog-renderer',
   kinds: ['text'],
@@ -19,6 +19,7 @@ const ROOMY_CAPABILITIES: MessengerCapabilities = {
   form: false,
   initiative: { kind: 'always' },
   community: { signals: [], operations: [] },
+  links: { url: 1_000_000 },
 };
 
 /**
@@ -49,10 +50,13 @@ export class DialogRenderer {
     return this.views.notification(preview.notification).text(preview.data);
   }
 
-  /** Текст и подписи вариантов одной строкой; пустые части опускаются. */
+  /** Текст, кнопки-ссылки и подписи вариантов построчно; пустые части опускаются. */
   private static plain(message: ViewMessage): string {
+    const links = (message.links ?? []).map(
+      (link) => `${link.label} (${link.url})`,
+    );
     const labels = message.options.map((option) => `[${option.label}]`);
-    return [PlainText.of(message.text), labels.join(' ')]
+    return [PlainText.of(message.text), links.join('\n'), labels.join(' ')]
       .filter((part) => part !== '')
       .join('\n\n');
   }

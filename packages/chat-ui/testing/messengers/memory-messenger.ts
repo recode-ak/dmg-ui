@@ -1,4 +1,5 @@
 import { err, ok } from 'dmg-core';
+import { ExternalUrl } from 'dmg-ui';
 import {
   type CommunityPort,
   type Delivery,
@@ -381,6 +382,9 @@ export class MemoryMessenger implements MessengerPort {
   private fits(message: Message): boolean {
     const { ref } = this.capabilities.options;
     if (message.options.some((option) => option.ref.length > ref)) return false;
+    if (message.links?.some((link) => !ExternalUrl.isSafe(link.url)) === true) {
+      return false;
+    }
     if (this.fit.message(message).cuts.length > 0) return false;
     return message.options.length > 0 || PlainText.of(message.text) !== '';
   }

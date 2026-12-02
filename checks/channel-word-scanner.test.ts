@@ -129,4 +129,47 @@ describe('ChannelWordScanner — в ядре нет слов канала', () =
     const files = SourceTree.read(ROOT, CORE_SRC);
     expect(new ChannelWordScanner().scan(files)).toEqual([]);
   });
+
+  describe('исключение для проверки схемы адреса снаружи (D-UI-142)', () => {
+    const URL_WORDS = '// url, http, href, https тут\n';
+
+    it('файл `ExternalUrl` и его тест слов канала не дают', () => {
+      const files = [
+        SourceFile.of(`${CORE_SRC}/address/external-url.ts`, URL_WORDS),
+        SourceFile.of(`${CORE_SRC}/address/external-url.test.ts`, URL_WORDS),
+      ];
+
+      expect(new ChannelWordScanner().scan(files)).toEqual([]);
+    });
+
+    it('исключение точечное: соседний файл каталога — нарушение', () => {
+      expect(scan(URL_WORDS, `${CORE_SRC}/address/address.ts`)).toHaveLength(1);
+    });
+
+    it('файл с таким же именем вне ядра не исключается', () => {
+      expect(
+        scan(URL_WORDS, 'packages/chat-ui/src/external-url.ts'),
+      ).toHaveLength(1);
+    });
+
+    it('пометка строки снимает нарушение с неё одной и с причиной в тексте', () => {
+      const files = SourceFile.of(
+        `${CORE_SRC}/index.ts`,
+        "// url без пометки\nexport { ExternalUrl } from './address/external-url'; // channel-word-scanner:allowed — D-UI-142\n// href снова нарушение\n",
+      );
+
+      expect(new ChannelWordScanner().scan([files]).map((v) => v.line)).toEqual(
+        [1, 3],
+      );
+    });
+
+    it('пометка действует ровно на свою строку, а не на файл', () => {
+      expect(
+        scan(
+          '// url\n// channel-word-scanner:allowed — D-UI-142\n// http\n',
+          `${CORE_SRC}/address/address.ts`,
+        ).map((v) => v.line),
+      ).toEqual([1, 3]);
+    });
+  });
 });

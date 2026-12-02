@@ -6,7 +6,9 @@ import type { ButtonStyle } from '../bot-api/bot-api.types';
  * названа в Bot API — `utf16`, самая строгая из мер для не-BMP; число кнопок и
  * длина подписи не подтверждены — 100 и 64. Сообщество: пять сигналов,
  * операции `exclude`, `approve` и `decline` и темы с лимитом названия 128
- * UTF-16; `invite` не объявлена (CH-03 запретит такую реакцию).
+ * UTF-16; `invite` не объявлена (CH-03 запретит такую реакцию). Кнопки-ссылки —
+ * предел длины адреса 2048: документацией Bot API не подтверждён, допущение
+ * как число кнопок в ряду (D-UI-142).
  */
 export const TELEGRAM_CAPABILITIES: MessengerCapabilities = {
   name: 'telegram',
@@ -23,6 +25,7 @@ export const TELEGRAM_CAPABILITIES: MessengerCapabilities = {
     operations: ['exclude', 'approve', 'decline'],
     topic: { title: { max: 128, unit: 'utf16' } },
   },
+  links: { url: 2048 },
 };
 
 /** Тексты Telegram: заглушка пустого текста (Bot API требует 1–4096) и подпись строки выбора. */
@@ -69,6 +72,13 @@ export const TELEGRAM_LIMITS = {
  */
 export const LINK_SCHEMES =
   /^(?:https?:\/\/\S+|tg:\/\/(?:resolve|user)(?:\?\S*)?)$/i;
+
+/**
+ * Внутренний адрес Telegram, допустимый URL-кнопкой (D-UI-142): только
+ * `tg://resolve` и `tg://user` — как у текстовых ссылок; внешний адрес
+ * проверяется `ExternalUrl` ядра.
+ */
+export const TELEGRAM_URL_SCHEMES = /^tg:\/\/(?:resolve|user)(?:\?\S*)?$/i;
 
 /** Каноническое десятичное целое > 0: собеседник (личный чат), `message_id`, участник группы. */
 export const POSITIVE_INTEGER = /^[1-9][0-9]*$/;

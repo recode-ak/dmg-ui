@@ -115,4 +115,99 @@ describe('TelegramKeyboard', () => {
       ]);
     });
   });
+  describe('кнопки-ссылки (D-UI-142)', () => {
+    const JOIN = { label: 'Войти в группу', url: 'https://example.org/join' };
+    const HELP = { label: 'Справка', url: 'http://example.org/help' };
+
+    test('ссылка — кнопка { text, url } без callback_data, без style', () => {
+      const button = TelegramKeyboard.of([], [JOIN]).inline_keyboard[0]?.[0];
+
+      expect(button).toStrictEqual({ text: JOIN.label, url: JOIN.url });
+    });
+
+    test('ссылки — первыми рядами над вариантами, по одной в ряду, в порядке ссылок', () => {
+      expect(
+        TelegramKeyboard.of(
+          [
+            { ref: 'a1', label: 'Один' },
+            { ref: 'b2', label: 'Два', row: 'nav' },
+            { ref: 'c3', label: 'Три', row: 'nav' },
+          ],
+          [JOIN, HELP],
+        ),
+      ).toEqual({
+        inline_keyboard: [
+          [{ text: JOIN.label, url: JOIN.url }],
+          [{ text: HELP.label, url: HELP.url }],
+          [{ text: 'Один', callback_data: 'a1' }],
+          [
+            { text: 'Два', callback_data: 'b2' },
+            { text: 'Три', callback_data: 'c3' },
+          ],
+        ],
+      });
+    });
+
+    test('без ссылок и пустой список ссылок — клавиатура как раньше', () => {
+      const options = [{ ref: 'a1', label: 'Один' }];
+
+      expect(TelegramKeyboard.of(options, [])).toEqual(
+        TelegramKeyboard.of(options),
+      );
+      expect(TelegramKeyboard.of([], [])).toEqual({ inline_keyboard: [] });
+    });
+
+    test('подпись ссылки с составными символами и знаками разметки — как есть', () => {
+      const label = '*Войти* [в группу] \u{1F44D}\u{1F3FD} <b>';
+
+      expect(
+        TelegramKeyboard.of([], [{ label, url: JOIN.url }]).inline_keyboard,
+      ).toEqual([[{ text: label, url: JOIN.url }]]);
+    });
+
+    test.each([
+      ['tg://resolve', 'tg://resolve?domain=u7_school_bot'],
+      ['tg://user', 'tg://user?id=123456'],
+      ['http', 'http://example.org/'],
+      ['https с приглашением', 'https://t.me/+AbCd_123'],
+    ])('безопасный адрес (%s) — кнопка есть', (_, url) => {
+      expect(
+        TelegramKeyboard.of([], [{ label: 'Нажми', url }]).inline_keyboard,
+      ).toEqual([[{ text: 'Нажми', url }]]);
+    });
+
+    test.each([
+      ['javascript:', 'javascript:alert(1)'],
+      ['data:', 'data:text/html,x'],
+      ['file:', 'file:///etc/passwd'],
+      ['tg://login', 'tg://login?token=x'],
+      ['tg://proxy', 'tg://proxy?server=x&port=1'],
+      ['tg://join', 'tg://join?invite=x'],
+      ['userinfo', 'https://t.me@evil.example/x'],
+      ['пустой хост', 'https://'],
+      ['пробел в адресе', 'https://example.org/a b'],
+      ['без схемы', 'example.org'],
+      ['пустая строка', ''],
+    ])(
+      'небезопасный адрес (%s) — кнопки нет, остальные ссылки и варианты на месте, бросков нет',
+      (_, url) => {
+        const options = [{ ref: 'a1', label: 'Один' }];
+
+        expect(
+          TelegramKeyboard.of(options, [{ label: 'Плохая', url }, HELP]),
+        ).toEqual({
+          inline_keyboard: [
+            [{ text: HELP.label, url: HELP.url }],
+            [{ text: 'Один', callback_data: 'a1' }],
+          ],
+        });
+      },
+    );
+
+    test('все ссылки небезопасны и вариантов нет — пустая клавиатура', () => {
+      expect(
+        TelegramKeyboard.of([], [{ label: 'Плохая', url: 'javascript:x' }]),
+      ).toEqual({ inline_keyboard: [] });
+    });
+  });
 });

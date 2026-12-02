@@ -120,11 +120,15 @@ export type AssignedBody = {
   readonly actions: readonly ActionModel[];
 };
 
+import type { LinkModel } from './link-model.types';
+
 /** Тело «Пользователь»: учётная запись и текст её активности, без управления. */
 export type UserBody = {
   readonly kind: 'user';
   readonly userId: string;
   readonly status: string;
+  /** Ссылка на страницу пользователя; ключа нет — ссылки нет (D-UI-142). */
+  readonly link?: LinkModel;
 };
 
 /** Тело «Начать работу»: кнопки переходов меню. */

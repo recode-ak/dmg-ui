@@ -55,4 +55,5 @@ export const MessengerCapabilitiesSchema: v.GenericSchema<
     operations: v.array(v.picklist(COMMUNITY_OPERATIONS)),
     topic: v.optional(v.object({ title: TextLimit })),
   }),
+  links: v.optional(v.object({ url: Count })),
 });

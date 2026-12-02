@@ -805,6 +805,7 @@ describe('TelegramMessenger — возможности', () => {
         operations: ['exclude', 'approve', 'decline'],
         topic: { title: { max: 128, unit: 'utf16' } },
       },
+      links: { url: 2048 },
     });
   });
 

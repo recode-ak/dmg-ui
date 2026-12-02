@@ -47,6 +47,9 @@ export class NotificationLimits {
       }
       case 'options':
         return [`ссылок больше лимита ${ExampleFit.measure(cut)}`];
+      case 'link':
+        // У уведомления кнопок-ссылок нет (UI-41): разрез невозможен.
+        return [];
       default: {
         const unknownLimit: never = cut.limit;
         throw new Error(

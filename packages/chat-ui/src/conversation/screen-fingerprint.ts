@@ -44,6 +44,9 @@ export class ScreenFingerprint {
               ...(option.kind === 'row' ? [option.value] : []),
             ];
           }),
+        ...((message.links?.length ?? 0) === 0
+          ? []
+          : [(message.links ?? []).map((link) => [link.label, link.url])]),
       ]),
     );
   }

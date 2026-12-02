@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { RenderContext } from 'dmg-ui';
-import { DialogRenderer } from 'dmg-ui/chat-ui';
+import { type RenderContext, ScreenPreview } from 'dmg-ui';
+import { DialogRenderer, ScreenComposer } from 'dmg-ui/chat-ui';
 import {
   ChatExamples,
   ExampleLimits,
@@ -16,6 +16,7 @@ import {
   TaskCardScreenDef,
   TaskCompletedNotificationDef,
   TaskListScreenDef,
+  UserCardScreenDef,
 } from '../../platform/ui';
 import { exampleCodes } from '../example-codes';
 import { ExampleDialogUiAppDef } from './example-dialog.ui-app';
@@ -133,5 +134,82 @@ describe('CH-01 учебного примера', () => {
         MemoryMessenger.windowed(() => 0).capabilities,
       ),
     ]).toEqual([]);
+  });
+});
+
+// Кнопка-ссылка учебного набора (D-UI-142): карточка пользователя ставит
+// ссылку «Страница пользователя» — адрес из `userId` данных экрана. Мессенджер
+// с `capabilities.links` получает её в `links`, без — текстом (текстовый запас).
+
+/** `userId` примера `active` — владелец задач учебного набора. */
+const OWNER_ID = '1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d';
+const USER_LINK = {
+  label: 'Страница пользователя',
+  url: `https://example.org/users/${OWNER_ID}`,
+};
+
+const userCardView = () =>
+  new ScreenPreview({ set: ExampleUiSetDef, codes: exampleCodes() }).screen(
+    UserCardScreenDef,
+    'active',
+    EXAMPLES_CONTEXT,
+  );
+
+describe('карточка пользователя — кнопка-ссылка', () => {
+  test('мессенджер с кнопками-ссылками: ссылка в links, текст и варианты как раньше', async () => {
+    const composer = new ScreenComposer(
+      exampleDialogViews(),
+      MemoryMessenger.editing().capabilities,
+    );
+
+    const [message] = composer.compose(await userCardView(), false).messages;
+
+    expect(message?.links).toEqual([USER_LINK]);
+    expect(message?.options.map((option) => option.label)).toEqual([
+      'К моим задачам',
+      'Закрыть',
+    ]);
+    expect(message?.text.map((fragment) => fragment.text).join('')).toBe(
+      'Пользователь\nУчётная запись активна',
+    );
+  });
+
+  test('мессенджер без кнопок-ссылок: поля links нет, ссылка — последний фрагмент текста', async () => {
+    const composer = new ScreenComposer(
+      exampleDialogViews(),
+      MemoryMessenger.windowed(() => 0).capabilities,
+    );
+
+    const [message] = composer.compose(await userCardView(), false).messages;
+
+    expect(message).not.toHaveProperty('links');
+    expect(message?.text.at(-1)).toEqual({
+      text: USER_LINK.label,
+      styles: [],
+      link: USER_LINK.url,
+    });
+  });
+
+  test('превью: подпись и адрес ссылки видны, варианты на месте', async () => {
+    const text = renderer().screen(await userCardView());
+
+    expect(text).toContain(USER_LINK.label);
+    expect(text).toContain(USER_LINK.url);
+    expect(text).toContain('[К моим задачам] [Закрыть]');
+  });
+
+  test('другие экраны примера ссылок не получили: меню без ключа links', async () => {
+    const view = await new ScreenPreview({
+      set: ExampleUiSetDef,
+      codes: exampleCodes(),
+    }).screen(MainMenuScreenDef, 'start', EXAMPLES_CONTEXT);
+    const composer = new ScreenComposer(
+      exampleDialogViews(),
+      MemoryMessenger.editing().capabilities,
+    );
+
+    for (const message of composer.compose(view, false).messages) {
+      expect(message).not.toHaveProperty('links');
+    }
   });
 });

@@ -10,6 +10,7 @@ import type {
   Accent,
   FormattedText,
   Message,
+  MessageLink,
   MessageOption,
 } from '../message/message.types';
 import { TextBuilder } from '../message/text-builder';
@@ -75,12 +76,16 @@ export class ConversationReplies implements RefIssuer {
     page = 0,
   ): readonly Message[] {
     const last = composed.messages.length - 1;
-    return composed.messages.map((message, i) =>
-      this.message(
+    return composed.messages.map((message, i) => {
+      const links = message.links ?? [];
+      return this.message(
         i === 0 ? ScreenComposer.lead(lead, message.text) : message.text,
-        i === last ? this.options(message.options, view, serial, page) : [],
-      ),
-    );
+        i === last
+          ? this.options(message.options, links.length, view, serial, page)
+          : [],
+        i === last ? links : [],
+      );
+    });
   }
 
   /**
@@ -157,15 +162,16 @@ export class ConversationReplies implements RefIssuer {
     ]);
   }
 
-  /** Варианты последнего сообщения вида: страница раскладки и «Ещё». */
+  /** Варианты последнего сообщения вида: страница раскладки и «Ещё»; ссылки занимают место как служебные кнопки. */
   private options(
     options: readonly ViewOption[],
+    links: number,
     view: InstanceView,
     serial: Serial,
     page: number,
   ): MessageOption[] {
     const slice = ConversationReplies.slice(
-      this.layout.of(options.length, 0, false),
+      this.layout.of(options.length, links, false),
       options.length,
       page,
     );
@@ -293,12 +299,18 @@ export class ConversationReplies implements RefIssuer {
     return this.message(TextBuilder.of(text), options);
   }
 
-  /** Единственное место, где беседа строит `Message`: текст и варианты со ссылками. */
+  /** Единственное место, где беседа строит `Message`: текст, варианты со ссылками и кнопки-ссылки. */
   private message(
     text: FormattedText,
     options: readonly MessageOption[],
+    links: readonly MessageLink[] = [],
   ): Message {
-    return { kind: 'text', text, options };
+    return {
+      kind: 'text',
+      text,
+      options,
+      ...(links.length === 0 ? {} : { links }),
+    };
   }
 
   /** Части текста через пустую строку; пустые части опускаются. */

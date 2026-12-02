@@ -17,6 +17,8 @@ import { MemoryMessenger } from './memory-messenger';
 // `failNext` действует и на неё. Темы (D-UI-140): хранилище по сообществу,
 // handle `t<N>`, запись журнала `topic`; удаление неизвестной темы — `ok`
 // (повтор безопасен), правка и запись в неизвестную — `rejected`.
+// Кнопки-ссылки (D-UI-142): `editing` объявляет `links: { url: 2048 }`, `windowed`
+// — нет; небезопасный адрес и сообщение, которое страж изменил бы, — `rejected`.
 
 const DAY = 86_400_000;
 const T0 = 1_700_000_000_000;
@@ -56,6 +58,7 @@ describe('MemoryMessenger — наборы возможностей', () => {
       pressAnswer: { max: 200, unit: 'utf16' },
       form: false,
       initiative: { kind: 'always' },
+      links: { url: 2048 },
     });
     expect([...community.signals].sort()).toEqual([
       'added',
@@ -442,6 +445,109 @@ describe('MemoryMessenger — строгость к лимитам', () => {
     await expect(port.notify(B, HELLO)).resolves.toEqual(
       err({ reason: 'window' }),
     );
+  });
+});
+
+describe('MemoryMessenger — кнопки-ссылки (D-UI-142)', () => {
+  const JOIN = { label: 'Войти в группу', url: 'https://example.org/join' };
+  const linked = (
+    links: NonNullable<Message['links']>,
+    options: readonly MessageOption[] = [],
+  ): Message => ({ ...message('Войди', options), links });
+  const rejected = (via: 'show' | 'update' | 'notify') =>
+    ({ op: 'undelivered', via, peer: A, reason: 'rejected' }) as const;
+
+  test('сообщение со ссылкой доставлено: журнал и chat хранят ссылки как отправлены', async () => {
+    const port = MemoryMessenger.editing();
+    const sent = linked([JOIN], [option(1)]);
+
+    expect(await port.show(A, sent)).toEqual(ok('m1'));
+
+    expect(port.journal).toEqual([
+      { op: 'sent', via: 'show', peer: A, handle: 'm1', message: sent },
+    ]);
+    expect(port.chat(A)[0]?.message.links).toEqual([JOIN]);
+  });
+
+  test('правка сообщения со ссылкой — запись edited со ссылками', async () => {
+    const port = MemoryMessenger.editing();
+    await port.show(A, HELLO);
+    const next = linked([JOIN]);
+
+    expect(await port.update(A, 'm1', next)).toEqual(
+      ok({ handle: 'm1', edited: true }),
+    );
+
+    expect(port.chat(A)[0]?.message.links).toEqual([JOIN]);
+  });
+
+  test.each([
+    ['javascript:', 'javascript:alert(1)'],
+    ['data:', 'data:text/html,x'],
+    ['file:', 'file:///etc/passwd'],
+    ['userinfo', 'https://t.me@evil.example/x'],
+    ['без схемы', 'example.org/join'],
+    ['пробел в адресе', 'https://example.org/a b'],
+  ])(
+    'небезопасный адрес (%s) — rejected с записью undelivered',
+    async (_, url) => {
+      const port = MemoryMessenger.editing();
+      const bad = linked([{ label: 'Нажми', url }]);
+
+      expect(await port.show(A, bad)).toEqual(err({ reason: 'rejected' }));
+      expect(await port.notify(A, bad)).toEqual(err({ reason: 'rejected' }));
+      await port.show(A, HELLO);
+      expect(await port.update(A, 'm1', bad)).toEqual(
+        err({ reason: 'rejected' }),
+      );
+      expect(
+        port.journal.filter((entry) => entry.op === 'undelivered'),
+      ).toEqual([rejected('show'), rejected('notify'), rejected('update')]);
+      expect(port.chat(A)).toHaveLength(1);
+    },
+  );
+
+  test('адрес на пределе 2048 байт — доставлено, на байт длиннее — rejected', async () => {
+    const port = MemoryMessenger.editing();
+    const prefix = 'https://example.org/';
+    const edge = `${prefix}${'a'.repeat(2048 - prefix.length)}`;
+
+    expect(await port.show(A, linked([{ label: 'Да', url: edge }]))).toEqual(
+      ok('m1'),
+    );
+    expect(
+      await port.show(A, linked([{ label: 'Да', url: `${edge}a` }])),
+    ).toEqual(err({ reason: 'rejected' }));
+  });
+
+  test('подпись ссылки длиннее лимита подписи (64 графемы) — rejected: страж изменил бы сообщение', async () => {
+    const port = MemoryMessenger.editing();
+
+    expect(
+      await port.show(A, linked([{ label: 'д'.repeat(65), url: JOIN.url }])),
+    ).toEqual(err({ reason: 'rejected' }));
+  });
+
+  test('ссылки и варианты сверх лимита вариантов (100 вместе) — rejected', async () => {
+    const port = MemoryMessenger.editing();
+    const options = Array.from({ length: 100 }, (_, i) => option(i + 1));
+
+    expect(await port.show(A, linked([JOIN], options))).toEqual(
+      err({ reason: 'rejected' }),
+    );
+    expect(await port.show(A, linked([JOIN], options.slice(1)))).toEqual(
+      ok('m1'),
+    );
+  });
+
+  test('заданный сбой действует и на сообщение со ссылкой', async () => {
+    const port = MemoryMessenger.editing();
+    port.failNext('unavailable');
+
+    expect(await port.show(A, linked([JOIN]))).toEqual(
+      err({ reason: 'unavailable' }),
+    );
+    expect(await port.show(A, linked([JOIN]))).toEqual(ok('m1'));
   });
 });
 

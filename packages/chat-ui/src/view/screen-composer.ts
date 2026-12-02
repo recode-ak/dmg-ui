@@ -6,7 +6,12 @@ import {
   type Refusal,
   UiIds,
 } from 'dmg-ui';
-import type { Accent, FormattedText } from '../message/message.types';
+import type {
+  Accent,
+  FormattedText,
+  MessageLink,
+  TextFragment,
+} from '../message/message.types';
 import { TextBuilder } from '../message/text-builder';
 import type { MessengerCapabilities } from '../messenger/messenger.types';
 import type { AppChatViews } from './app-chat-views';
@@ -60,8 +65,12 @@ export class ScreenComposer {
     );
     const messages = 'kind' in output ? [output] : output;
     this.check(view.screen, messages, options);
+    const shown =
+      this.capabilities.links === undefined
+        ? ScreenComposer.textLinks(messages)
+        : messages;
     const history = presenter.history(view);
-    const composed = { messages: this.headed(view, messages) };
+    const composed = { messages: this.headed(view, shown) };
     return history === undefined ? composed : { ...composed, history };
   }
 
@@ -87,6 +96,59 @@ export class ScreenComposer {
       return [{ ...first, text: paragraph + first.text }, ...rest];
     }
     return [...TextBuilder.of(paragraph), ...text];
+  }
+
+  /**
+   * Текстовый запас канала без кнопок-ссылок (D-UI-142): ссылки последнего
+   * сообщения — фрагментами `link` в конце текста, через пустую строку,
+   * каждая своей строкой; ключа `links` в показе нет. Ссылки не у последнего
+   * сообщения и пустая подпись — дефект: проверен `check` раньше.
+   */
+  private static textLinks(
+    messages: readonly ViewMessage[],
+  ): readonly ViewMessage[] {
+    const last = messages.at(-1);
+    const links: readonly MessageLink[] = last?.links ?? [];
+    if (last === undefined || links.length === 0) return messages;
+    const tail: TextFragment[] = [];
+    for (const [index, link] of links.entries()) {
+      if (index > 0) tail.push({ text: '\n', styles: [] });
+      tail.push({ text: link.label, styles: [], link: link.url });
+    }
+    const text = ScreenComposer.appended(
+      last.text,
+      { text: '\n\n', styles: [] },
+      tail,
+    );
+    return [
+      ...messages.slice(0, -1),
+      { kind: 'text', text, options: last.options },
+    ];
+  }
+
+  /**
+   * Текст с абзацем и хвостом: абзац в конец простого фрагмента (как у
+   * `TextBuilder`), иначе отдельным фрагментом.
+   */
+  private static appended(
+    text: FormattedText,
+    paragraph: TextFragment,
+    tail: readonly TextFragment[],
+  ): FormattedText {
+    const last = text.at(-1);
+    if (last === undefined) return tail;
+    if (
+      last.styles.length === 0 &&
+      last.link === undefined &&
+      last.moment === undefined
+    ) {
+      return [
+        ...text.slice(0, -1),
+        { ...last, text: last.text + paragraph.text },
+        ...tail,
+      ];
+    }
+    return [...text, paragraph, ...tail];
   }
 
   /** Вид в отказе: представление не вызывается, ключа истории нет. */
@@ -154,7 +216,7 @@ export class ScreenComposer {
     ];
   }
 
-  /** Проверка вывода: число сообщений, варианты только у последнего и только из вариантов по умолчанию. */
+  /** Проверка вывода: число сообщений, варианты и ссылки только у последнего и только из вариантов по умолчанию. */
   private check(
     screen: string,
     messages: readonly ViewMessage[],
@@ -172,6 +234,14 @@ export class ScreenComposer {
     if (messages.slice(0, -1).some((message) => message.options.length > 0)) {
       defect('варианты не у последнего сообщения');
     }
+    if (
+      messages.slice(0, -1).some((message) => (message.links?.length ?? 0) > 0)
+    ) {
+      defect('ссылки не у последнего сообщения');
+    }
+    const links = messages.at(-1)?.links ?? [];
+    if (links.some((link) => link.label === ''))
+      defect('пустая подпись ссылки');
     const allowed = new Set(defaults.map(ScreenComposer.key));
     const used = new Set<string>();
     for (const option of messages.at(-1)?.options ?? []) {

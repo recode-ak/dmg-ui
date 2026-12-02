@@ -49,6 +49,7 @@ export class ScreenLimits {
             ref: STUB_REF,
             label,
           })),
+          ...(message.links === undefined ? {} : { links: message.links }),
         };
       default: {
         const unknownKind: never = message.kind;
@@ -71,6 +72,10 @@ export class ScreenLimits {
       case 'label':
         return [
           `сообщение ${n}, вариант ${(cut.index ?? 0) + 1}: подпись длиннее лимита ${ExampleFit.measure(cut)}`,
+        ];
+      case 'link':
+        return [
+          `сообщение ${n}, ссылка ${(cut.index ?? 0) + 1}: длиннее лимита ${ExampleFit.measure(cut)}`,
         ];
       case 'options':
         return [];

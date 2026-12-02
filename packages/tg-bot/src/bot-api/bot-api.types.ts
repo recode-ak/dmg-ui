@@ -47,8 +47,17 @@ export type DisabledButton = {
   readonly disabled: Record<string, never>;
 };
 
-/** Кнопка инлайн-клавиатуры: нажимаемая или отключённая. */
-export type InlineKeyboardButton = CallbackButton | DisabledButton;
+/**
+ * Кнопка-ссылка (D-UI-142): `url` вместо `callback_data`; ни `style`, ни
+ * `disabled` у неё нет. Адрес проверяет мессенджер (`ExternalUrl` и `tg://`).
+ */
+export type UrlButton = {
+  readonly text: string;
+  readonly url: string;
+};
+
+/** Кнопка инлайн-клавиатуры: нажимаемая, отключённая или ссылка. */
+export type InlineKeyboardButton = CallbackButton | DisabledButton | UrlButton;
 
 /** Инлайн-клавиатура: строки кнопок; пустая — клавиатуры нет. */
 export type InlineKeyboardMarkup = {
