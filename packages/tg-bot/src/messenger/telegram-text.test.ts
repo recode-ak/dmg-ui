@@ -338,6 +338,11 @@ describe('TelegramText — адрес ссылки', () => {
     'tg://userx?id=1',
     'tg://resolve?domain=a\u0000b',
     'tg://resolve?domain=a\u202Eb',
+    'https://t.m\u0435/x',
+    'https://\u0430pple.com/',
+    'https://t.me@evil.example/',
+    'https://t.me\u0000.evil.example/',
+    'https://t.me\u202E.evil.example/',
   ])('«%s» — текст без text_link, прочие стили остаются', (url) => {
     const text: FormattedText = [{ text: 'жми', styles: ['bold'], link: url }];
 

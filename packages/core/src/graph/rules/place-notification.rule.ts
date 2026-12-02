@@ -45,20 +45,18 @@ export class PlaceNotificationRule implements GraphRule {
     ];
   }
 
-  /** Поля `data` с `F.sensitive` и `F.secret`: группе их видеть нельзя. */
+  /**
+   * Поля `data` с `F.sensitive` и `F.secret`: группе их видеть нельзя. Путь —
+   * одна строка: `F.secret` ставит обе метки, и две строки об одном поле
+   * читались бы как две находки.
+   */
   private static data(
     head: string,
     data: Readonly<Record<string, unknown>>,
   ): string[] {
-    const view = new JsonSchemaView(data);
-    return [
-      ...view
-        .markedPaths('sensitive')
-        .map((path) => `${head}: поле ${path} схемы data с F.sensitive`),
-      ...view
-        .markedPaths('secret')
-        .map((path) => `${head}: поле ${path} схемы data с F.secret`),
-    ];
+    return new JsonSchemaView(data)
+      .markedPaths()
+      .map(({ path, mark }) => `${head}: поле ${path} схемы data с F.${mark}`);
   }
 
   /** UC чтения места — только с системным вызывающим. */

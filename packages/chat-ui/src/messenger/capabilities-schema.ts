@@ -1,8 +1,7 @@
 import * as v from 'valibot';
-import { MAX_LINK_LENGTH } from '../conversation/conversation.const';
 import { ELLIPSIS } from '../limit/limit.const';
 import { TextLength } from '../limit/text-length';
-import { MESSAGE_KINDS } from '../message/message.const';
+import { MAX_LINK_URL, MESSAGE_KINDS } from '../message/message.const';
 import {
   COMMUNITY_OPERATIONS,
   COMMUNITY_SIGNALS,
@@ -62,7 +61,7 @@ export const MessengerCapabilitiesSchema: v.GenericSchema<
       // снимок меряет знаками, возможность — байтами, и байтовый предел в тех
       // же 2048 всегда укладывается в знаки. Иначе после перезапуска ссылка
       // не восстановится и отпечаток показанного разойдётся.
-      url: v.pipe(Count, v.maxValue(MAX_LINK_LENGTH)),
+      url: v.pipe(Count, v.maxValue(MAX_LINK_URL)),
     }),
   ),
 });

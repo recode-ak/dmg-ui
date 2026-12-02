@@ -60,8 +60,11 @@ describe('DomSinkScanner — адрес и переход: href, src, location, 
   const sinks: [string, string][] = [
     ["el.setAttribute('href', value);", "setAttribute('href'"],
     ['el.setAttribute("src", value);', 'setAttribute("src"'],
+    ["el.setAttributeNS(null, 'href', value);", 'setAttributeNS('],
     ['el.href = value;', '.href ='],
     ['link.href = value;', '.href ='],
+    ['img.src = value;', '.src ='],
+    ['frame.src = value;', '.src ='],
     ['window.location = value;', 'location'],
     ['location.href = value;', 'location'],
     ['location.replace(value);', 'location.replace'],
@@ -90,13 +93,28 @@ describe('DomSinkScanner — адрес и переход: href, src, location, 
     expect(scan(line, `${WEB}/client/other.ts`)).toHaveLength(1);
   });
 
+  it('исключение — полный путь сборки элемента, а не любой файл с таким именем', () => {
+    const line = "el.setAttribute('href', value);";
+
+    for (const path of [
+      `${WEB}/deep/client/dom-element.ts`,
+      `packages/example/src/frontend/client/dom-element.ts`,
+      'packages/web-ui/src/client/dom-element.ts',
+    ]) {
+      expect(scan(line, path)).toHaveLength(1);
+    }
+  });
+
   it('адрес не приёмник там, где это не присваивание и не переход', () => {
     for (const clean of [
       'const href = props.link?.href;',
       'if (model.href === value) return;',
       'const url = props.link?.href !== undefined;',
+      'const src = props.image?.src;',
+      'if (image.src === value) return;',
       'const located = 1;',
       'const opening = window.openBox;',
+      'const ns = el.setAttributeNSBox;',
     ]) {
       expect(scan(clean, EXAMPLE)).toEqual([]);
     }

@@ -173,6 +173,28 @@ describe('MessageFit — подпись ссылки', () => {
     ]);
   });
 
+  test('номер разреза подписи — по исходному списку: первая ссылка отброшена по адресу, подпись второй обрезана', () => {
+    const dropped = link('Длинная', `https://example.org/${'a'.repeat(40)}`);
+    const source = message(
+      'Войди',
+      [],
+      [dropped, link('д'.repeat(21), 'https://example.org/b')],
+    );
+
+    const fitted = fit().message(source);
+
+    expect(fitted.value).toStrictEqual({
+      kind: 'text',
+      text: TextBuilder.of('Войди'),
+      options: [],
+      links: [link(`${'д'.repeat(19)}…`, 'https://example.org/b')],
+    });
+    expect(fitted.cuts).toStrictEqual([
+      { limit: 'link', max: 40, unit: 'utf8', length: 60, index: 0 },
+      { limit: 'link', max: 20, unit: 'grapheme', length: 21, index: 1 },
+    ]);
+  });
+
   test('обрезка подписи не меняет адрес ссылки', () => {
     const url = 'https://example.org/keep';
 
@@ -264,7 +286,7 @@ describe('MessageFit — ссылок больше options.max', () => {
     ]);
   });
 
-  test('ссылок больше лимита и варианты — ссылки заняли лимит, вариантов нет, номер ссылки в разрезах по исходному списку', () => {
+  test('ссылок больше лимита и варианты — ссылки заняли лимит, вариантов нет, разрез options один: ссылки и варианты вместе', () => {
     const links = [
       link('д'.repeat(25), 'https://example.org/first'),
       link('Первая', 'https://example.org/second'),
@@ -282,9 +304,55 @@ describe('MessageFit — ссылок больше options.max', () => {
     ]);
     expect(fitted.value.options).toEqual([]);
     expect(fitted.cuts).toStrictEqual([
+      { limit: 'options', max: 3, length: 6 },
       { limit: 'link', max: 20, unit: 'grapheme', length: 25, index: 0 },
+    ]);
+  });
+
+  test('хвост ссылок сверх лимита отрезан до подгонки подписи: подпись отброшенной ссылки разреза не даёт', () => {
+    const links = [
+      link('Первая', 'https://example.org/1'),
+      link('Вторая', 'https://example.org/2'),
+      link('Третья', 'https://example.org/3'),
+      link('д'.repeat(25), 'https://example.org/4'),
+    ];
+
+    const fitted = fit().message(message('Выбери', [], links));
+
+    expect(fitted.value.links).toEqual(links.slice(0, 3));
+    expect(fitted.cuts).toStrictEqual([
       { limit: 'options', max: 3, length: 4 },
-      { limit: 'options', max: 3, length: 5 },
+    ]);
+  });
+
+  test('без возможности ссылок хвост вариантов режется, а ссылки остаются текстом целиком', () => {
+    const links = [1, 2].map((n) =>
+      link(`Ссылка ${n}`, `https://example.org/${n}`),
+    );
+    const withoutLinks: MessengerCapabilities = {
+      name: 'проба',
+      kinds: ['text'],
+      edit: true,
+      text: { max: 4096, unit: 'codePoint' },
+      textWithOptions: { max: 1024, unit: 'codePoint' },
+      options: { max: 3, label: { max: 20, unit: 'grapheme' }, ref: 8 },
+      form: false,
+      initiative: { kind: 'always' },
+      community: { signals: [], operations: [] },
+    };
+
+    const fitted = new MessageFit(withoutLinks).message(
+      message(
+        'Выбери',
+        [1, 2, 3, 4].map((n) => option(n)),
+        links,
+      ),
+    );
+
+    expect(fitted.value.links).toEqual(links);
+    expect(fitted.value.options).toHaveLength(3);
+    expect(fitted.cuts).toStrictEqual([
+      { limit: 'options', max: 3, length: 4 },
     ]);
   });
 
@@ -334,7 +402,7 @@ describe('MessageFit — текст сообщения со ссылкой', () 
 });
 
 describe('MessageFit — порядок разрезов со ссылками', () => {
-  test('адрес ссылки, подпись ссылки, число вариантов, подпись варианта, текст', () => {
+  test('адрес ссылки, число ссылок и вариантов, подпись ссылки, подпись варианта, текст', () => {
     const source = message(
       'a'.repeat(1100),
       [option(1), option(2, 'д'.repeat(25)), option(3)],
@@ -348,8 +416,8 @@ describe('MessageFit — порядок разрезов со ссылками',
 
     expect(fitted.cuts).toStrictEqual([
       { limit: 'link', max: 40, unit: 'utf8', length: 60, index: 1 },
-      { limit: 'link', max: 20, unit: 'grapheme', length: 25, index: 0 },
       { limit: 'options', max: 3, length: 4 },
+      { limit: 'link', max: 20, unit: 'grapheme', length: 25, index: 0 },
       { limit: 'label', max: 20, unit: 'grapheme', length: 25, index: 1 },
       { limit: 'textWithOptions', max: 1024, unit: 'codePoint', length: 1100 },
     ]);

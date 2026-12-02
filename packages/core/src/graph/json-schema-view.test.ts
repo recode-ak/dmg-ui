@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { toJsonSchema } from 'dmg-core';
+import { F, toJsonSchema } from 'dmg-core';
 import * as v from 'valibot';
 import { JsonSchemaView } from './json-schema-view';
 
@@ -123,5 +123,140 @@ describe('JsonSchemaView.requiredFields: обязательные поля об�
 
   test('чужая схема без required — пусто', () => {
     expect(new JsonSchemaView({ properties: {} }).requiredFields()).toEqual([]);
+  });
+});
+
+describe('JsonSchemaView.markedPaths: метка поля, в том числе в ветке anyOf/oneOf', () => {
+  test.each([
+    ['под v.nullable', (entry: v.GenericSchema) => v.nullable(entry)],
+    ['под v.nullish', (entry: v.GenericSchema) => v.nullish(entry)],
+    [
+      'под v.optional(v.nullable(...))',
+      (entry: v.GenericSchema) => v.optional(v.nullable(entry)),
+    ],
+  ])('%s: помеченная ветка помечает поле', (_, wrap) => {
+    const fields = view(v.object({ pin: wrap(F.sensitive(v.string())) }));
+
+    expect(fields.markedPaths()).toEqual([{ path: 'pin', mark: 'sensitive' }]);
+  });
+
+  test('F.secret ставит и sensitive, и secret — путь называется один раз, секретом', () => {
+    const fields = view(
+      v.object({ pin: v.nullish(F.secret(v.string())), name: v.string() }),
+    );
+
+    expect(fields.markedPaths()).toEqual([{ path: 'pin', mark: 'secret' }]);
+  });
+
+  test('v.union: поле помечено, если метка есть хоть в одной ветке', () => {
+    const fields = view(
+      v.object({
+        person: v.union([
+          v.object({ name: v.string(), code: F.sensitive(v.string()) }),
+          v.object({ name: v.string() }),
+        ]),
+      }),
+    );
+
+    expect(fields.markedPaths()).toEqual([
+      { path: 'person.code', mark: 'sensitive' },
+    ]);
+  });
+
+  test('v.variant (oneOf): поле помечено, если метка есть хоть в одной ветке', () => {
+    const fields = view(
+      v.object({
+        kinded: v.variant('kind', [
+          v.object({ kind: v.literal('a'), code: F.secret(v.string()) }),
+          v.object({ kind: v.literal('b'), title: v.string() }),
+        ]),
+      }),
+    );
+
+    expect(fields.markedPaths()).toEqual([
+      { path: 'kinded.code', mark: 'secret' },
+    ]);
+  });
+
+  test('массив: помеченный элемент — путь с []', () => {
+    const fields = view(
+      v.object({
+        pins: v.array(v.nullable(F.sensitive(v.string()))),
+        rows: v.array(v.object({ mail: F.sensitive(v.string()) })),
+      }),
+    );
+
+    expect(fields.markedPaths()).toEqual([
+      { path: 'pins[]', mark: 'sensitive' },
+      { path: 'rows[].mail', mark: 'sensitive' },
+    ]);
+  });
+
+  test('соседние поля без метки в список не входят, порядок — как у полей', () => {
+    const fields = view(
+      v.object({
+        title: v.string(),
+        code: F.sensitive(v.string()),
+        name: v.string(),
+        pin: F.secret(v.string()),
+      }),
+    );
+
+    expect(fields.markedPaths()).toEqual([
+      { path: 'code', mark: 'sensitive' },
+      { path: 'pin', mark: 'secret' },
+    ]);
+  });
+
+  test('чужое значение метки и форма не по схеме — пропуск, не бросок', () => {
+    const schema = {
+      properties: {
+        a: { type: 'string', sensitive: 'yes' },
+        b: { anyOf: [{ type: 'string', sensitive: true }, 'x'] },
+        c: 1,
+      },
+    };
+
+    expect(new JsonSchemaView(schema).markedPaths()).toEqual([
+      { path: 'b', mark: 'sensitive' },
+    ]);
+  });
+});
+
+describe('JsonSchemaView.secretFields: секрет в ветке anyOf/oneOf', () => {
+  test('v.union: поле секрета в одной ветке — имя поля в списке', () => {
+    const fields = view(
+      v.object({
+        pin: v.union([F.secret(v.string()), v.string()]),
+        name: v.string(),
+      }),
+    );
+
+    expect(fields.secretFields()).toEqual(['pin']);
+  });
+});
+
+describe('JsonSchemaView.sensitiveWithExamples: пример под обёрткой anyOf/oneOf', () => {
+  test('v.nullable: чувствительное поле с примером в ветке — путь назван', () => {
+    const fields = view(
+      v.object({
+        pin: v.nullable(v.pipe(F.sensitive(v.string()), v.examples(['1234']))),
+      }),
+    );
+
+    expect(fields.sensitiveWithExamples()).toEqual(['pin']);
+  });
+
+  test('v.union: метка и пример в ветке — путь назван', () => {
+    const fields = view(
+      v.object({
+        contact: v.union([
+          v.string(),
+          v.pipe(F.sensitive(v.string()), v.examples(['a@b.kz'])),
+        ]),
+      }),
+    );
+
+    expect(fields.sensitiveWithExamples()).toEqual(['contact']);
   });
 });

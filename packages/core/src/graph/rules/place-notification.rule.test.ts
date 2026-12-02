@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { AnyUseCaseDef } from 'dmg-core';
+import { type AnyUseCaseDef, F } from 'dmg-core';
 import {
   GetTaskAssigneeUcDef,
   GetTaskUcDef,
@@ -117,7 +117,7 @@ describe('UI-41: в data уведомления в место нет помеч�
       ...reads(GetTaskAssigneeUcDef),
       data: v.object({
         name: v.string(),
-        code: v.pipe(v.string(), v.metadata({ sensitive: true })),
+        code: F.sensitive(v.string()),
       }),
     });
     const [line, ...rest] = report.rule('UI-41');
@@ -131,9 +131,7 @@ describe('UI-41: в data уведомления в место нет помеч�
   test('нарушение: поле с F.secret — строка с путём поля', () => {
     const report = lines({
       ...reads(GetTaskAssigneeUcDef),
-      data: v.object({
-        contact: v.pipe(v.string(), v.metadata({ secret: true })),
-      }),
+      data: v.object({ contact: F.secret(v.string()) }),
     });
     const [line, ...rest] = report.rule('UI-41');
 
@@ -147,15 +145,54 @@ describe('UI-41: в data уведомления в место нет помеч�
     const report = lines({
       ...reads(GetTaskAssigneeUcDef),
       data: v.object({
-        person: v.object({
-          mail: v.pipe(v.string(), v.metadata({ sensitive: true })),
-        }),
+        person: v.object({ mail: F.sensitive(v.string()) }),
       }),
     });
     const [line, ...rest] = report.rule('UI-41');
 
     expect(rest).toEqual([]);
     expect(line).toContain('person.mail');
+  });
+
+  test('F.secret ставит и sensitive, и secret — строка о поле одна, секретом', () => {
+    const found = lines({
+      ...reads(GetTaskAssigneeUcDef),
+      data: v.object({ contact: F.secret(v.string()) }),
+    }).rule('UI-41');
+
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('contact');
+    expect(found[0]).toContain('F.secret');
+    expect(found[0]).not.toContain('F.sensitive');
+  });
+
+  test.each([
+    ['под v.nullable', (entry: v.GenericSchema) => v.nullable(entry)],
+    ['под v.nullish', (entry: v.GenericSchema) => v.nullish(entry)],
+  ])('%s: помеченная ветка anyOf — строка о поле', (_, wrap) => {
+    const found = lines({
+      ...reads(GetTaskAssigneeUcDef),
+      data: v.object({ code: wrap(F.sensitive(v.string())) }),
+    }).rule('UI-41');
+
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('code');
+    expect(found[0]).toContain('F.sensitive');
+  });
+
+  test('поле внутри v.union: метка хоть в одной ветке — строка о поле', () => {
+    const found = lines({
+      ...reads(GetTaskAssigneeUcDef),
+      data: v.object({
+        person: v.union([
+          v.object({ name: v.string(), mail: F.sensitive(v.string()) }),
+          v.object({ name: v.string() }),
+        ]),
+      }),
+    }).rule('UI-41');
+
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('person.mail');
   });
 
   test('без нарушения: метки нет — правило молчит', () => {
@@ -172,9 +209,7 @@ describe('UI-41: в data уведомления в место нет помеч�
     const report = lines({
       recipients: { from: 'payload', fields: ['assigneeId'] },
       ...reads(GetTaskAssigneeUcDef),
-      data: v.object({
-        code: v.pipe(v.string(), v.metadata({ sensitive: true })),
-      }),
+      data: v.object({ code: F.sensitive(v.string()) }),
     });
 
     expect(report.rule('UI-41')).toEqual([]);

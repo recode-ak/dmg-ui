@@ -1,12 +1,16 @@
 import * as v from 'valibot';
-import { ACCENTS, MOMENT_SHOWS, TEXT_STYLES } from '../message/message.const';
+import {
+  ACCENTS,
+  MAX_LINK_URL,
+  MOMENT_SHOWS,
+  TEXT_STYLES,
+} from '../message/message.const';
 import {
   HASH_PATTERN,
   MAX_FRAGMENT_TEXT,
   MAX_FRAGMENTS,
   MAX_HANDLES,
   MAX_LABEL_LENGTH,
-  MAX_LINK_LENGTH,
   MAX_NAME_LENGTH,
   MAX_NOTIFIED,
   MAX_NOTIFIED_KEY,
@@ -172,7 +176,7 @@ export const PlaceMessageSchema = v.object({
           v.array(v.picklist(TEXT_STYLES)),
           v.maxLength(TEXT_STYLES.length),
         ),
-        link: v.optional(v.pipe(v.string(), v.maxLength(MAX_LINK_LENGTH))),
+        link: v.optional(v.pipe(v.string(), v.maxLength(MAX_LINK_URL))),
         moment: v.optional(
           v.object({
             at: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
@@ -199,7 +203,7 @@ export const PlaceMessageSchema = v.object({
       v.array(
         v.object({
           label: Label,
-          url: v.pipe(v.string(), v.maxLength(MAX_LINK_LENGTH)),
+          url: v.pipe(v.string(), v.maxLength(MAX_LINK_URL)),
         }),
       ),
       v.maxLength(MAX_REFS),

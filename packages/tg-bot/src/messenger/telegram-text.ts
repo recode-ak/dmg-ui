@@ -1,3 +1,4 @@
+import { ExternalUrl } from 'dmg-ui';
 import {
   type FormattedText,
   PlainText,
@@ -8,14 +9,21 @@ import type {
   MessageEntity,
   MessageEntityType,
 } from '../bot-api/bot-api.types';
-import { LINK_SCHEMES, MOMENT_FORMATS, TELEGRAM_TEXTS } from './telegram.const';
+import {
+  MOMENT_FORMATS,
+  TELEGRAM_TEXTS,
+  TELEGRAM_URL_SCHEMES,
+} from './telegram.const';
 import type { TelegramContent } from './telegram-messenger.types';
 
 /**
  * Форматированный текст → `text` и `entities` Bot API (D-UI-61). Одиночный
  * суррогат — U+FFFD. Стили и ссылка — на каждый фрагмент, цитата — одна на
- * серию; строчный код в цитате и код под ссылкой отбрасываются. Момент —
- * `date_time` на весь фрагмент; со ссылкой или кодом снимается (D-UI-67).
+ * серию; строчный код в цитате и код под ссылкой отбрасываются. Адрес
+ * ссылки — та же мера, что у URL-кнопки (D-UI-142): внешний — `ExternalUrl`,
+ * внутренний Telegram — `tg://resolve` и `tg://user`; прочее остаётся
+ * текстом без ссылки. Момент — `date_time` на весь фрагмент; со ссылкой или
+ * кодом снимается (D-UI-67).
  */
 export class TelegramText {
   private readonly entities: MessageEntity[] = [];
@@ -45,7 +53,9 @@ export class TelegramText {
     if (quoted && this.quoteStart === undefined) this.quoteStart = this.offset;
     if (!quoted) this.closeQuote();
     const linked =
-      fragment.link !== undefined && LINK_SCHEMES.test(fragment.link);
+      fragment.link !== undefined &&
+      (ExternalUrl.isSafe(fragment.link) ||
+        TELEGRAM_URL_SCHEMES.test(fragment.link));
     for (const style of fragment.styles) {
       // Ссылка сильнее кода: `code`/`pre` с `text_link` на одном диапазоне Telegram показывает кодом без ссылки.
       if (linked && (style === 'code' || style === 'codeBlock')) continue;

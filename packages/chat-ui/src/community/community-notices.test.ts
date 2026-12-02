@@ -344,21 +344,7 @@ describe('CommunityNotices — мессенджер без тем или без 
     lacks(logger, [COMMUNITY, GROUP, 't1', TITLE]);
   });
 
-  test('нет порта сообщества — одна error с причиной port, вызовов нет', async () => {
-    const base = MemoryMessenger.editing();
-    const { notices, logger } = world(portShell(base, undefined));
-
-    await notices.deliver(placed('e-1'));
-
-    expect(logger.records).toHaveLength(1);
-    expect(logger.records[0]).toMatchObject({
-      level: 'error',
-      meta: { notification: NODE, reason: 'port' },
-    });
-    expect(base.journal).toEqual([]);
-  });
-
-  test('запись одна на экземпляр: три доставки — одна error, и та же после повтора', async () => {
+  test('нет порта сообщества — одна error с причиной port на экземпляр, вызовов нет', async () => {
     const base = MemoryMessenger.editing();
     const { notices, logger } = world(portShell(base, undefined));
 
@@ -367,6 +353,10 @@ describe('CommunityNotices — мессенджер без тем или без 
     await notices.deliver(placed('e-3'));
 
     expect(logger.records).toHaveLength(1);
+    expect(logger.records[0]).toMatchObject({
+      level: 'error',
+      meta: { notification: NODE, reason: 'port' },
+    });
     expect(base.journal).toEqual([]);
   });
 });
@@ -381,38 +371,22 @@ describe('CommunityNotices — ветки «не бросает»: бросок 
     ]),
   ]);
 
-  test.each([
-    [
-      'представление',
-      () => world(MemoryMessenger.editing(), undefined, THROWING_VIEWS),
-    ],
-    [
-      'handles',
-      () => {
-        const base = MemoryMessenger.editing();
-        return {
-          ...world(base, async () => {
-            throw new TypeError(`секрет ${GROUP}`);
-          }),
-          base,
-        };
-      },
-    ],
-  ])(
-    '%s бросил — не бросок, error с именем ошибки без текста',
-    async (_, make) => {
-      const { notices, logger } = make();
+  test('бросок представления — не бросок, error с именем ошибки без текста', async () => {
+    const { notices, logger } = world(
+      MemoryMessenger.editing(),
+      undefined,
+      THROWING_VIEWS,
+    );
 
-      await notices.deliver(placed('e-1'));
+    await notices.deliver(placed('e-1'));
 
-      expect(logger.records).toHaveLength(1);
-      expect(logger.records[0]).toMatchObject({
-        level: 'error',
-        meta: { notification: NODE, name: 'TypeError' },
-      });
-      lacks(logger, [COMMUNITY, GROUP, 't1', TITLE, 'секрет']);
-    },
-  );
+    expect(logger.records).toHaveLength(1);
+    expect(logger.records[0]).toMatchObject({
+      level: 'error',
+      meta: { notification: NODE, name: 'TypeError' },
+    });
+    lacks(logger, [COMMUNITY, GROUP, 't1', TITLE, 'секрет']);
+  });
 
   test('бросок writeTopic — не бросок, error с именем ошибки без текста; ключ не принят: повтор после починки доходит', async () => {
     const base = MemoryMessenger.editing();
@@ -444,16 +418,23 @@ describe('CommunityNotices — ветки «не бросает»: бросок 
     expect(written(base)).toHaveLength(1);
   });
 
-  test('бросок handles: ключ не принят — повтор того же события доходит, когда перевод починили', async () => {
+  test('бросок handles — не бросок, error с именем ошибки без текста; ключ не принят: повтор после починки доходит', async () => {
     const base = MemoryMessenger.editing();
     await base.community?.createTopic(GROUP, 'Поток');
     let broken = true;
-    const { notices } = world(base, async () => {
-      if (broken) throw new TypeError('секрет');
+    const { notices, logger } = world(base, async () => {
+      if (broken) throw new TypeError(`секрет ${GROUP}`);
       return GROUP;
     });
 
     await notices.deliver(placed('e-1'));
+
+    expect(logger.records).toHaveLength(1);
+    expect(logger.records[0]).toMatchObject({
+      level: 'error',
+      meta: { notification: NODE, name: 'TypeError' },
+    });
+    lacks(logger, [COMMUNITY, GROUP, 't1', TITLE, 'секрет']);
     expect(written(base)).toEqual([]);
 
     broken = false;

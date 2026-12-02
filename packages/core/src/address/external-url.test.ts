@@ -103,12 +103,16 @@ describe('ExternalUrl.isSafe — подмена букв хоста и неви�
     ['частный знак U+E000 в хосте', 'https://t\uE000me/'],
     ['порт больше 65535', 'https://example.org:99999999/'],
     ['порт 65536', 'https://example.org:65536/'],
+    ['порт 0', 'https://example.org:0/'],
+    ['пустая метка хоста', 'https://a..b/'],
+    ['завершающая точка в хосте', 'https://a.b./'],
   ])('%s — небезопасен', (_, url) => {
     expect(ExternalUrl.isSafe(url)).toBe(false);
   });
 
   test.each([
     ['IDN через xn--', 'https://xn--80ak6aa92e.com/'],
+    ['порт 1', 'https://example.org:1/'],
     ['порт 65535', 'https://example.org:65535/'],
     ['IPv6 с портом', 'http://[2001:db8::1]:3000/'],
   ])('%s — безопасен', (_, url) => {

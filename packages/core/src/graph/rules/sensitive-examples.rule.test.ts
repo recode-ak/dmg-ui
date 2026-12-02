@@ -89,6 +89,26 @@ describe('UI-26: у поля с F.sensitive нет examples', () => {
     ]);
   });
 
+  test('нарушение: поле data уведомления — данные уходят в место и человеку', () => {
+    const n = UiScene.notification('n', { data: v.object({ pin: exposed() }) });
+    const scene = new UiScene({ screens: [], notifications: [n] });
+
+    expect(scene.report().rule('UI-26')).toEqual([
+      'UI-26: miniUi/todo/n: у поля pin схемы data с F.sensitive есть examples',
+    ]);
+  });
+
+  test('нарушение: поле data уведомления под v.nullable — метка в ветке anyOf', () => {
+    const n = UiScene.notification('n', {
+      data: v.object({ pin: v.nullish(exposed()) }),
+    });
+    const scene = new UiScene({ screens: [], notifications: [n] });
+
+    expect(scene.report().rule('UI-26')).toEqual([
+      'UI-26: miniUi/todo/n: у поля pin схемы data с F.sensitive есть examples',
+    ]);
+  });
+
   test('без нарушения: F.sensitive без examples', () => {
     const params = v.strictObject({ pin: secret() });
 

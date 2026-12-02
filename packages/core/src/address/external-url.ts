@@ -14,16 +14,19 @@ const BROKEN = /[\s\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/u;
 const SCHEME = /^https?:\/\//i;
 
 /**
- * Хост: только ASCII LDH — латинские буквы, цифры, дефис, точка (IDN — через
- * `xn--`); целиком — `[IPv6]`. Юникодные буквы и невидимые знаки в хосте
- * дают чужое имя, неотличимое на глаз: `t.mе`, `t.meㅤ`.
+ * Хост: только ASCII LDH — латинские буквы, цифры, дефис (IDN — через
+ * `xn--`) — метками через точку, метка не пустая; целиком — `[IPv6]`.
+ * Юникодные буквы и невидимые знаки в хосте дают чужое имя, неотличимое на
+ * глаз: `t.mе`, `t.meㅤ`; пустая метка (`a..b`) — тот же подлог.
  */
-const HOST = /^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/;
+const HOST_LABEL = '[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?';
+const HOST = new RegExp(`^${HOST_LABEL}(?:\\.${HOST_LABEL})*$`);
 
 /** Хост в квадратных скобках: адрес IPv6 в шестнадцатеричных знаках. */
 const HOST_V6 = /^\[[0-9A-Fa-f:.]+\]$/;
 
-/** Порт после двоеточия: до 65535 — предел TCP/UDP. */
+/** Порт после двоеточия: от 1 до 65535 — предел TCP/UDP. */
+const MIN_PORT = 1;
 const MAX_PORT = 65535;
 
 /**
@@ -49,12 +52,13 @@ export const ExternalUrl = {
     if (host === '') return false;
     const known = host.startsWith('[') ? HOST_V6.test(host) : HOST.test(host);
     if (!known) return false;
-    return port === '' || safePort(port);
+    return port === '' || ExternalUrl.safePort(port);
+  },
+
+  /** Порт — цифры и значение от 1 до 65535. */
+  safePort(value: string): boolean {
+    if (!/^\d+$/.test(value)) return false;
+    const port = Number(value);
+    return port >= MIN_PORT && port <= MAX_PORT;
   },
 } as const;
-
-/** Порт — цифры и значение не больше 65535. */
-function safePort(value: string): boolean {
-  if (!/^\d+$/.test(value)) return false;
-  return Number(value) <= MAX_PORT;
-}

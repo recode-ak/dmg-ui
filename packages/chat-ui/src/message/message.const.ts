@@ -37,6 +37,13 @@ export const ACCENTS = [
   'danger',
 ] as const satisfies readonly Accent[];
 
+/**
+ * Длина адреса ссылки (`MessageLink.url`, фрагмент `TextFragment.link`): предел
+ * снимка беседы и, через схему возможностей, `capabilities.links.url` — адрес
+ * длиннее не пережил бы перезапуск.
+ */
+export const MAX_LINK_URL = 2048;
+
 /** Все виды показа момента. */
 export const MOMENT_SHOWS = [
   'date',

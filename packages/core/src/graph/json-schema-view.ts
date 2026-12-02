@@ -1,5 +1,7 @@
 import type {
   ConditionsField,
+  FieldNode,
+  MarkedField,
   UnsupportedField,
 } from './json-schema-view.types';
 
@@ -63,30 +65,20 @@ export class JsonSchemaView {
   }
 
   /**
-   * Пути чувствительных полей (`sensitive: true`), у которых есть `examples`:
-   * обход `properties` и `items` рекурсивно, путь — как у `undescribed`.
-   * Обёртки `anyOf` / `oneOf` не разбираются.
+   * Пути чувствительных полей (`F.sensitive`, он же в `F.secret`) с
+   * `examples`: обход полей — `walk`, метка и пример ищутся в ветках, путь —
+   * как у `undescribed`.
    */
-  sensitiveWithExamples(prefix = ''): string[] {
-    const found: string[] = [];
-    const properties = JsonSchemaView.record(this.schema.properties);
-    for (const [name, child] of Object.entries(properties)) {
-      if (!JsonSchemaView.isRecord(child)) continue;
-      const path = prefix === '' ? name : `${prefix}.${name}`;
-      if (child.sensitive === true && child.examples !== undefined) {
-        found.push(path);
+  sensitiveWithExamples(): string[] {
+    const found = new Set<string>();
+    for (const field of this.walk()) {
+      if (JsonSchemaView.mark(field.node) === undefined) continue;
+      const branches = JsonSchemaView.variants(field.node);
+      if (branches.some((branch) => branch.examples !== undefined)) {
+        found.add(field.path);
       }
-      found.push(...new JsonSchemaView(child).sensitiveWithExamples(path));
     }
-    const items = this.schema.items;
-    if (JsonSchemaView.isRecord(items)) {
-      const path = `${prefix}[]`;
-      if (items.sensitive === true && items.examples !== undefined) {
-        found.push(path);
-      }
-      found.push(...new JsonSchemaView(items).sensitiveWithExamples(path));
-    }
-    return found;
+    return [...found];
   }
 
   /**
@@ -108,39 +100,35 @@ export class JsonSchemaView {
     return found;
   }
 
-  /** Имена полей первого уровня с признаком секрета (`secret: true`). */
+  /**
+   * Имена полей первого уровня с признаком секрета (`secret: true`) — хоть в
+   * одной ветке `anyOf` / `oneOf`.
+   */
   secretFields(): string[] {
-    const found: string[] = [];
-    for (const [name, child] of Object.entries(
-      JsonSchemaView.record(this.schema.properties),
-    )) {
-      if (!JsonSchemaView.isRecord(child)) continue;
-      if (JsonSchemaView.unwrapNull(child).secret === true) found.push(name);
-    }
-    return found;
+    return this.markedPaths()
+      .filter(
+        ({ path, mark }) =>
+          mark === 'secret' && !path.includes('.') && !path.includes('[]'),
+      )
+      .map(({ path }) => path);
   }
 
   /**
-   * Пути полей с меткой (`sensitive: true` или `secret: true`): обход
-   * `properties` и `items` рекурсивно, путь — как у `undescribed`. Обёртки
-   * `anyOf` / `oneOf` не разбираются.
+   * Пути полей с меткой `F.sensitive` или `F.secret`: обход `properties` и
+   * `items` рекурсивно, путь — как у `undescribed`; `anyOf` / `oneOf`
+   * разворачиваются — метка хоть в одной ветке помечает поле (при сомнении
+   * скрыть, как `SchemaMark.at` ядра). `F.secret` ставит обе метки: путь
+   * называется один раз, секретом.
    */
-  markedPaths(mark: 'sensitive' | 'secret', prefix = ''): string[] {
-    const found: string[] = [];
-    const properties = JsonSchemaView.record(this.schema.properties);
-    for (const [name, child] of Object.entries(properties)) {
-      if (!JsonSchemaView.isRecord(child)) continue;
-      const path = prefix === '' ? name : `${prefix}.${name}`;
-      if (child[mark] === true) found.push(path);
-      found.push(...new JsonSchemaView(child).markedPaths(mark, path));
+  markedPaths(): MarkedField[] {
+    const found = new Map<string, MarkedField>();
+    for (const field of this.walk()) {
+      const mark = JsonSchemaView.mark(field.node);
+      if (mark === undefined) continue;
+      if (found.get(field.path)?.mark === 'secret') continue;
+      found.set(field.path, { path: field.path, mark });
     }
-    const items = this.schema.items;
-    if (JsonSchemaView.isRecord(items)) {
-      const path = `${prefix}[]`;
-      if (items[mark] === true) found.push(path);
-      found.push(...new JsonSchemaView(items).markedPaths(mark, path));
-    }
-    return found;
+    return [...found.values()];
   }
 
   /** Имена полей, которые схема требует (`required` JSON Schema). */
@@ -169,6 +157,69 @@ export class JsonSchemaView {
       }
     }
     return found;
+  }
+
+  /**
+   * Поля схемы по путям: `properties` и `items` рекурсивно, ветки `anyOf` /
+   * `oneOf` — те же поля по своим путям. Порядок — порядок ключей и полей
+   * ветки; чужие формы пропускаются.
+   */
+  private walk(prefix = ''): FieldNode[] {
+    return JsonSchemaView.fieldsOf(this.schema, prefix);
+  }
+
+  private static fieldsOf(
+    node: Record<string, unknown>,
+    prefix: string,
+  ): FieldNode[] {
+    const found: FieldNode[] = [];
+    for (const branch of JsonSchemaView.variants(node)) {
+      for (const [name, child] of Object.entries(
+        JsonSchemaView.record(branch.properties),
+      )) {
+        if (!JsonSchemaView.isRecord(child)) continue;
+        const path = prefix === '' ? name : `${prefix}.${name}`;
+        found.push({ path, node: child });
+        found.push(...JsonSchemaView.fieldsOf(child, path));
+      }
+      const items = branch.items;
+      if (JsonSchemaView.isRecord(items)) {
+        const path = `${prefix}[]`;
+        found.push({ path, node: items });
+        found.push(...JsonSchemaView.fieldsOf(items, path));
+      }
+    }
+    return found;
+  }
+
+  /**
+   * Ветки схемы под `anyOf` / `oneOf`, включая вложенные обёртки; нет
+   * веток — сама схема. Ветка не по форме пропускается.
+   */
+  private static variants(
+    node: Record<string, unknown>,
+  ): Record<string, unknown>[] {
+    const branches = node.anyOf ?? node.oneOf;
+    if (!Array.isArray(branches)) return [node];
+    const known = branches.filter((branch): branch is Record<string, unknown> =>
+      JsonSchemaView.isRecord(branch),
+    );
+    if (known.length === 0) return [node];
+    return known.flatMap((branch) => JsonSchemaView.variants(branch));
+  }
+
+  /**
+   * Метка поля: `secret` сильнее `sensitive` (`F.secret` ставит обе), метка
+   * считается найденной, если она есть хоть в одной ветке.
+   */
+  private static mark(
+    node: Record<string, unknown>,
+  ): MarkedField['mark'] | undefined {
+    const branches = JsonSchemaView.variants(node);
+    if (branches.some((branch) => branch.secret === true)) return 'secret';
+    if (branches.some((branch) => branch.sensitive === true))
+      return 'sensitive';
+    return undefined;
   }
 
   /**

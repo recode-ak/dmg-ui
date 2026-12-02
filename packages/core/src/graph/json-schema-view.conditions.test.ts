@@ -104,4 +104,15 @@ describe('JsonSchemaView.secretFields: секрет под обёрткой null
 
     expect(fields.secretFields()).toEqual(['pin']);
   });
+
+  test('секрет внутри массива — не имя поля первого уровня', () => {
+    const fields = view(
+      v.object({
+        pins: v.array(F.secret(v.string())),
+        pin: F.secret(v.string()),
+      }),
+    );
+
+    expect(fields.secretFields()).toEqual(['pin']);
+  });
 });

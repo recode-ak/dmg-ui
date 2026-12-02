@@ -64,9 +64,6 @@ export const MAX_FRAGMENTS = 1024;
 /** Длина текста фрагмента сообщения места в снимке. */
 export const MAX_FRAGMENT_TEXT = 65_536;
 
-/** Длина адреса ссылки фрагмента сообщения места в снимке. */
-export const MAX_LINK_LENGTH = 2048;
-
 /** Хэш ключа следа в истории в снимке: SHA-256 в hex. */
 export const HASH_PATTERN = /^[0-9a-f]{64}$/;
 

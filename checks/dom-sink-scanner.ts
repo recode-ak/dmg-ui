@@ -10,11 +10,14 @@ const END = `(?!${NAME})`;
  * Приёмники разметки, исполнения строки и адреса (`innerHTML`, `outerHTML`,
  * `insertAdjacentHTML`, `document.write`, `createContextualFragment`,
  * `DOMParser`, `srcdoc`, `eval(`, `new Function`, `javascript:`) и адресные
- * (`setAttribute('href'` или `'src'`, `.href =`, `location`, `window.open`)
- * в раннере `web` и фронте учебного проекта, и клиенте страничного пакета
- * без `.test.ts`: строки людей попадают в DOM только текстом, а адрес — только
- * через проверку `ExternalUrl`. Не ловит собранное из частей и вычисляемый
- * ключ; часть имени не нарушение, слово в комментарии — нарушение.
+ * (`setAttribute('href'` или `'src'`, `setAttributeNS`, `.href =`, `.src =`,
+ * `location`, `window.open`) в раннере `web` и фронте учебного проекта, и
+ * клиенте страничного пакета без `.test.ts`: строки людей попадают в DOM
+ * только текстом, а адрес — только через проверку `ExternalUrl`. Не ловит
+ * собранное из частей и вычисляемый ключ (имя атрибута в переменной),
+ * голый `open(` (свой помощник может звать `window.open` внутри) и
+ * `globalThis.open(` — вызов через псевдоним глобала; часть имени не
+ * нарушение, слово в комментарии — нарушение.
  */
 export class DomSinkScanner {
   protected static readonly ZONES = [
@@ -41,7 +44,9 @@ export class DomSinkScanner {
   protected static readonly ADDRESS_SINKS = new RegExp(
     [
       `${START}setAttribute\\(\\s*['"\`](?:href|src)['"\`]`,
+      `${START}setAttributeNS\\(`,
       `\\.href\\s*=(?!=)`,
+      `\\.src\\s*=(?!=)`,
       `${START}(?:window\\.)?location(?:\\.href)?\\s*=(?!=)`,
       `${START}(?:window\\.)?location\\.(?:replace|assign)\\(`,
       `${START}window\\.open\\(`,
@@ -49,16 +54,22 @@ export class DomSinkScanner {
     'gu',
   );
 
-  /** Единственное место сборки элементов страницы: адрес здесь проверяет `ExternalUrl`. */
-  protected static readonly ADDRESS_HOME = 'runners/web/client/dom-element.ts';
+  /**
+   * Единственное место сборки элементов страницы — полный путь от корня
+   * репо: адрес здесь проверяет `ExternalUrl`. По концу пути исключение не
+   * годится: файл с тем же именем в другом каталоге — не это место.
+   */
+  protected static readonly ADDRESS_HOME =
+    'packages/example/src/runners/web/client/dom-element.ts';
 
   scan(files: SourceFile[]): Violation[] {
     const found: Violation[] = [];
     for (const file of files) {
       if (!DomSinkScanner.inZone(file.path)) continue;
-      const patterns = file.path.endsWith(DomSinkScanner.ADDRESS_HOME)
-        ? [DomSinkScanner.SINKS]
-        : [DomSinkScanner.SINKS, DomSinkScanner.ADDRESS_SINKS];
+      const patterns =
+        file.path === DomSinkScanner.ADDRESS_HOME
+          ? [DomSinkScanner.SINKS]
+          : [DomSinkScanner.SINKS, DomSinkScanner.ADDRESS_SINKS];
       file.lines().forEach((text, index) => {
         for (const pattern of patterns) {
           for (const match of text.matchAll(pattern)) {

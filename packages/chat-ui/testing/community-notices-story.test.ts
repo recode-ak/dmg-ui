@@ -156,7 +156,7 @@ const topicTexts = (messenger: MemoryMessenger, topic = 't1') =>
   ).map((message) => PlainText.of(message.text));
 
 describe('уведомление в место — событие → query мест → тема группы', () => {
-  test('событие потока с темой: текст представления лёг в тему, личного чата и вызывающего-получателя не было', async () => {
+  test('событие с местом: текст представления лёг в тему, личного чата и вызывающего-получателя не было', async () => {
     const { messenger, transport, personal, resolved, emit } = await world([
       { community: COMMUNITY, topic: 't1' },
     ]);
@@ -171,7 +171,7 @@ describe('уведомление в место — событие → query ме
     expect(messenger.journal.some((entry) => entry.op === 'sent')).toBe(false);
   });
 
-  test('поток без темы (пустой выход query) — в тему ничего, записей лога нет', async () => {
+  test('место без темы (пустой выход query) — в тему ничего, записей лога нет', async () => {
     const { messenger, logger, emit } = await world([]);
 
     await emit('e-1');

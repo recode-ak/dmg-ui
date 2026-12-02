@@ -15,16 +15,22 @@ import type {
   MessengerCapabilities,
 } from './messenger.types';
 
+/** Ссылка с номером во входном списке: разрез называет ту же ссылку. */
+type IndexedLink = { readonly link: MessageLink; readonly index: number };
+
 /**
  * Подгонка сообщения под возможности мессенджера (D-UI-39, D-UI-142): чистая,
  * без лога. Порядок разрезов: адрес ссылки (длиннее `links.url` в байтах
- * UTF-8 — ссылка отброшена), подпись ссылки (`options.label`), число
- * вариантов и ссылок вместе (`options.max`: ссылки сохраняются первыми, их
- * хвост сверх лимита отброшен), подпись варианта, текст. Ссылка оставленного
- * варианта длиннее `options.ref` — бросок (дефект общей части); текст — по
- * `textWithOptions`, если есть хоть одна кнопка. Уложилось — тот же объект и
- * разрезов нет; входное сообщение не меняется. Безопасность адреса не
- * проверяется: это край мессенджера.
+ * UTF-8 — ссылка отброшена), число ссылок и вариантов вместе (`options.max`:
+ * ссылки сохраняются первыми, их хвост сверх лимита отброшен), подпись
+ * ссылки (`options.label`), подпись варианта, текст. Хвост ссылок режется до
+ * подписи: подпись отброшенной ссылки разреза не даёт. `index` разреза —
+ * номер во входном списке ссылок, а не в оставленных: адрес и подпись
+ * ссылаются на одну и ту же ссылку. Ссылка оставленного варианта длиннее
+ * `options.ref` — бросок (дефект общей части); текст — по `textWithOptions`,
+ * если есть хоть одна кнопка. Уложилось — тот же объект и разрезов нет;
+ * входное сообщение не меняется. Безопасность адреса не проверяется: это
+ * край мессенджера.
  */
 export class MessageFit {
   constructor(private readonly capabilities: MessengerCapabilities) {}
@@ -51,11 +57,13 @@ export class MessageFit {
 
   private textMessage(message: TextMessage): Fitted<Message> {
     const cuts: LimitCut[] = [];
-    const links = this.keptLinkCount(this.keptLinks(message.links, cuts), cuts);
-    const buttons = this.capabilities.links === undefined ? 0 : links.length;
-    const kept = this.keptOptions(message.options, buttons, cuts);
-    this.checkRefs(kept);
-    const options = kept.map((option, index) =>
+    const byUrl = this.keptLinks(message.links ?? [], cuts);
+    const kept = this.keptButtons(byUrl, message.options, cuts);
+    this.checkRefs(kept.options);
+    const links = kept.links.map(({ link, index }) =>
+      this.fittedLink(link, index, cuts),
+    );
+    const options = kept.options.map((option, index) =>
       this.fittedOption(option, index, cuts),
     );
     const text = this.fittedText(
@@ -76,19 +84,20 @@ export class MessageFit {
   }
 
   /**
-   * Ссылки в пределах `links.url`: адрес длиннее — отброшена; подпись длиннее
-   * `options.label` — обрезана с «…». Сначала все адреса, затем все подписи:
-   * разрезы идут в порядке измерения. Нет возможности — ссылки как есть.
+   * Ссылки в пределах `links.url`: адрес длиннее — отброшена. `index` —
+   * номер ссылки во входном списке: подпись той же ссылки называется тем же
+   * номером. Нет возможности — ссылки как есть.
    */
   private keptLinks(
-    links: readonly MessageLink[] | undefined,
+    links: readonly MessageLink[],
     cuts: LimitCut[],
-  ): readonly MessageLink[] {
-    if (links === undefined || links.length === 0) return [];
+  ): readonly IndexedLink[] {
     const urlLimit = this.capabilities.links?.url;
-    if (urlLimit === undefined) return links;
+    if (urlLimit === undefined) {
+      return links.map((link, index) => ({ link, index }));
+    }
     const byUrl = new TextLength('utf8');
-    const fitted = links
+    return links
       .map((link, index) => ({ link, index }))
       .filter(({ link, index }) => {
         const length = byUrl.ofString(link.url);
@@ -102,47 +111,45 @@ export class MessageFit {
         });
         return false;
       });
-    return fitted.map(({ link }, index) => {
-      const limit = this.capabilities.options.label;
-      const label = new TextTrimmer(limit).trimString(link.label);
-      if (label === link.label) return link;
-      const length = new TextLength(limit.unit).ofString(link.label);
-      cuts.push({ ...this.cut('link', limit, length), index });
-      return { ...link, label };
-    });
   }
 
   /**
-   * Ссылок больше `options.max` — хвост отброшен: больше кнопок мессенджер не
-   * примет, и вариантам места уже не остаётся. Без возможности ссылок
-   * (`capabilities.links`) кнопок-ссылок нет — их показывает текстом канал, —
-   * поэтому лимит вариантов они не занимают.
+   * Кнопок больше `options.max` — хвост отброшен одним разрезом: ссылки
+   * сохраняются первыми, вариантам остаётся остаток лимита. Мессенджер без
+   * `capabilities.links` кнопок-ссылок не рисует (их показывает текстом
+   * канал), поэтому лимит вариантов они не занимают.
    */
-  private keptLinkCount(
-    links: readonly MessageLink[],
-    cuts: LimitCut[],
-  ): readonly MessageLink[] {
-    if (this.capabilities.links === undefined) return links;
-    const { max } = this.capabilities.options;
-    if (links.length <= max) return links;
-    cuts.push({ limit: 'options', max, length: links.length });
-    return links.slice(0, max);
-  }
-
-  /**
-   * Варианты сверх лимита: ссылки занимают его первыми, лишние варианты
-   * отбрасываются с хвоста.
-   */
-  private keptOptions(
+  private keptButtons(
+    links: readonly IndexedLink[],
     options: readonly MessageOption[],
-    links: number,
     cuts: LimitCut[],
-  ): readonly MessageOption[] {
+  ): { links: readonly IndexedLink[]; options: readonly MessageOption[] } {
     const { max } = this.capabilities.options;
-    const total = options.length + links;
-    if (total <= max) return options;
+    const buttons = this.capabilities.links === undefined ? 0 : links.length;
+    const total = buttons + options.length;
+    if (total <= max) return { links, options };
     cuts.push({ limit: 'options', max, length: total });
-    return options.slice(0, Math.max(max - links, 0));
+    if (this.capabilities.links === undefined) {
+      return { links, options: options.slice(0, max) };
+    }
+    return {
+      links: links.slice(0, max),
+      options: options.slice(0, Math.max(max - buttons, 0)),
+    };
+  }
+
+  /** Подпись ссылки в пределах `options.label`: длиннее — обрезана с «…». */
+  private fittedLink(
+    link: MessageLink,
+    index: number,
+    cuts: LimitCut[],
+  ): MessageLink {
+    const limit = this.capabilities.options.label;
+    const label = new TextTrimmer(limit).trimString(link.label);
+    if (label === link.label) return link;
+    const length = new TextLength(limit.unit).ofString(link.label);
+    cuts.push({ ...this.cut('link', limit, length), index });
+    return { ...link, label };
   }
 
   private checkRefs(options: readonly MessageOption[]): void {

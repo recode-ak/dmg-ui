@@ -72,16 +72,6 @@ export const TELEGRAM_LIMITS = {
 const TG_QUERY = '[A-Za-z0-9_=&.-]*';
 
 /**
- * Адрес ссылки — `http`, `https` и из `tg` только `tg://resolve` и `tg://user`
- * (профиль): `tg://login`, `tg://proxy`, `tg://join` под чужой подписью —
- * фишинг. Прочее остаётся текстом без ссылки.
- */
-export const LINK_SCHEMES = new RegExp(
-  `^(?:https?://\\S+|tg://(?:resolve|user)(?:\\?${TG_QUERY})?)$`,
-  'i',
-);
-
-/**
  * Внутренний адрес Telegram, допустимый URL-кнопкой (D-UI-142): только
  * `tg://resolve` и `tg://user` — как у текстовых ссылок; внешний адрес
  * проверяется `ExternalUrl` ядра. Запрос — `TG_QUERY`: невидимый знак в нём
