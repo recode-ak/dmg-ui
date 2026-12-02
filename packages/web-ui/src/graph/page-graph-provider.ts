@@ -12,6 +12,7 @@ import type { AnyPageRouteDef } from '../url/page-route-def.types';
 import type { PageAppSpec, PageGraphSpec } from './page-graph-provider.types';
 import { PAGE_EDGE_KINDS, PAGE_KINDS, PAGE_NODE_KINDS } from './page-kinds';
 import { EntryRouteRule } from './rules/entry-route.rule';
+import { PagePlaceRule } from './rules/page-place.rule';
 import { RouteCommonRule } from './rules/route-common.rule';
 import { RouteEntryRule } from './rules/route-entry.rule';
 import { RouteOverlapRule } from './rules/route-overlap.rule';
@@ -24,7 +25,7 @@ export type { PageAppSpec, PageGraphSpec } from './page-graph-provider.types';
 /**
  * Поставщик графа страничного канала (D-UI-77) — один на все приложения web:
  * узлы маршрутов под приложением UI, ребро `opens` к экрану входа. Правила —
- * PG-01…PG-07. Бросок конструктора — только структура спеки: повтор
+ * PG-01…PG-08. Бросок конструктора — только структура спеки: повтор
  * приложения, разные наборы UI; остальное (пути, параметры) — правила.
  */
 export class PageGraphProvider implements GraphProvider {
@@ -74,6 +75,9 @@ export class PageGraphProvider implements GraphProvider {
       new RouteParamsRule(),
       new RouteCommonRule(),
       new ScreenUrlRule(),
+      new PagePlaceRule(
+        this.spec.apps.map(({ app }) => new UiIds(app.set).app(app)),
+      ),
     ];
   }
 

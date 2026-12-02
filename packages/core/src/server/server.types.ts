@@ -64,6 +64,32 @@ export type NotificationDelivery = {
   deliver(notification: DeliveredNotification): Promise<void>;
 };
 
+/** Адресат-место уведомления (D-UI-143): ключ сообщества и handle темы. */
+export type PlaceRecipient = {
+  readonly community: string;
+  readonly topic: string;
+};
+
+/**
+ * Уведомление месту: ни получателя-человека, ни ссылок — ссылки-варианты
+ * ведут в личный диалог, которого у места нет; `cause.eventId` — для отсева
+ * повторов каналом.
+ */
+export type DeliveredPlaceNotification = {
+  /** `id` уведомления в графе. */
+  readonly notification: string;
+  readonly community: string;
+  readonly topic: string;
+  readonly data: unknown;
+  readonly cause: { readonly event: string; readonly eventId: string };
+  readonly trace: TraceJson;
+};
+
+/** Доставка уведомления месту (D-UI-143); сбой — бросок, сервер его логирует. */
+export type PlaceDelivery = {
+  deliver(notification: DeliveredPlaceNotification): Promise<void>;
+};
+
 /** Узел канала (сигналы канала): вызывает `uses`, слушает `listens`. */
 export type ChannelNode = {
   readonly id: string;
@@ -89,6 +115,8 @@ export type UiNotifierSpec<U extends Identified> = {
   readonly dispatch: UcDispatch<U>;
   readonly callers: RecipientCallers<U>;
   readonly delivery: NotificationDelivery;
+  /** Доставка уведомлений в место; обязательна, если такие уведомления есть (D-UI-143). */
+  readonly places?: PlaceDelivery;
   readonly observer: UiObserver;
   readonly context: ServerContext;
 };

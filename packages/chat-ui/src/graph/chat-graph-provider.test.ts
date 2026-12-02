@@ -464,12 +464,16 @@ describe('ChatGraphProvider — сообщество: узлы', () => {
     expect(edges).not.toContain('reads');
   });
 
-  test('правила поставщика — ровно CH-02 и CH-03', () => {
+  test('правила поставщика — ровно CH-02, CH-03 и CH-04', () => {
     const chat = new ChatGraphProvider({
       apps: [dialogSpec()],
     });
 
-    expect(chat.rules().map((rule) => rule.id)).toEqual(['CH-02', 'CH-03']);
+    expect(chat.rules().map((rule) => rule.id)).toEqual([
+      'CH-02',
+      'CH-03',
+      'CH-04',
+    ]);
   });
 });
 

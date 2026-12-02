@@ -5,7 +5,8 @@ import { UI_EDGE_KINDS } from '../ui-kinds';
 /**
  * UI-18: получатели уведомления — непустой список полей. Из payload — поля
  * payload его события; из query UC — UC query с `system` в `callers`, а
- * значения входа UC — поля payload события.
+ * значения входа UC — поля payload события; место (D-UI-143) — то же, только
+ * списка полей нет: адресат задан именами полей выхода UC.
  */
 export class RecipientFieldsRule implements GraphRule {
   readonly id = 'UI-18';
@@ -16,23 +17,42 @@ export class RecipientFieldsRule implements GraphRule {
     for (const { node, props } of reader.notifications()) {
       const { recipients } = props;
       const head = `уведомление ${node.id}`;
-      if (recipients.fields.length === 0) {
-        found.push(`${head}: список получателей пуст`);
-      }
-      const fromPayload =
-        recipients.from === 'payload'
-          ? recipients.fields
-          : Object.values(recipients.input);
-      for (const event of reader.targets(node.id, UI_EDGE_KINDS.notifiedBy)) {
-        const payload = reader.payloadFields(event);
-        for (const field of fromPayload) {
-          if (payload && !payload.has(field)) {
-            found.push(`${head}: поля ${field} нет в payload события ${event}`);
-          }
+      if (recipients.from === 'payload') {
+        if (recipients.fields.length === 0) {
+          found.push(`${head}: список получателей пуст`);
         }
+        found.push(
+          ...this.fieldLines(reader, node.id, head, recipients.fields),
+        );
+        continue;
       }
-      if (recipients.from === 'query') {
-        found.push(...this.queryLines(reader, node.id, head));
+      found.push(
+        ...this.fieldLines(
+          reader,
+          node.id,
+          head,
+          Object.values(recipients.input),
+        ),
+      );
+      found.push(...this.queryLines(reader, node.id, head));
+    }
+    return found;
+  }
+
+  /** Поля получателей — поля payload события уведомления. */
+  private fieldLines(
+    reader: UiGraphReader,
+    id: string,
+    head: string,
+    fields: readonly string[],
+  ): string[] {
+    const found: string[] = [];
+    for (const event of reader.targets(id, UI_EDGE_KINDS.notifiedBy)) {
+      const payload = reader.payloadFields(event);
+      for (const field of fields) {
+        if (payload && !payload.has(field)) {
+          found.push(`${head}: поля ${field} нет в payload события ${event}`);
+        }
       }
     }
     return found;

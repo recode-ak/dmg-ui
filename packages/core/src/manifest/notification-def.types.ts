@@ -5,9 +5,20 @@ import type { NotificationDef } from './notification-def';
 import type { AnyScreenDef } from './screen-def.types';
 
 /**
+ * Поля места из выхода query UC: ключ сообщества и handle темы.
+ * `topic` обязателен — без него уведомление ушло бы в общую ленту.
+ */
+export type PlaceRecipientFields = {
+  readonly community: string;
+  readonly topic: string;
+};
+
+/**
  * Получатели уведомления: `payload` — поля payload с `uuid` получателя;
  * `query` — поля выхода query UC (объект или элементы массива), вызванного
- * системой; `input` — поле входа UC → поле payload. Сверка — правило графа.
+ * системой; `place` — строки `{ community, topic }` из выхода query UC —
+ * адресат-место, а не человек; `input` — поле входа UC → поле payload.
+ * Сверка — правило графа.
  */
 export type RecipientsSpec =
   | {
@@ -19,6 +30,12 @@ export type RecipientsSpec =
       readonly uc: AnyUseCaseDef;
       readonly input: Readonly<Record<string, string>>;
       readonly fields: readonly string[];
+    }
+  | {
+      readonly from: 'place';
+      readonly uc: AnyUseCaseDef;
+      readonly input: Readonly<Record<string, string>>;
+      readonly place: PlaceRecipientFields;
     };
 
 /** Получатели в нормализованной форме: UC — именем. */
@@ -29,6 +46,12 @@ export type NormalizedRecipients =
       readonly uc: string;
       readonly input: Readonly<Record<string, string>>;
       readonly fields: readonly string[];
+    }
+  | {
+      readonly from: 'place';
+      readonly uc: string;
+      readonly input: Readonly<Record<string, string>>;
+      readonly place: PlaceRecipientFields;
     };
 
 /** Пример уведомления; соответствие схеме проверяет правило графа, а не конструктор. */

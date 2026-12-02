@@ -129,13 +129,24 @@ export type UiRowProps = {
   readonly label: string;
 };
 
-/** Получатели в `props` уведомления; UC варианта `query` — ребро `recipients`. */
+/**
+ * Получатели в `props` уведомления; UC вариантов `query` и `place` — ребро
+ * `recipients`. `place` — имена полей выхода UC: ключ сообщества и handle темы.
+ */
 export type UiRecipientsProps =
   | { readonly from: 'payload'; readonly fields: readonly string[] }
   | {
       readonly from: 'query';
       readonly input: Readonly<Record<string, string>>;
       readonly fields: readonly string[];
+    }
+  | {
+      readonly from: 'place';
+      readonly input: Readonly<Record<string, string>>;
+      readonly place: {
+        readonly community: string;
+        readonly topic: string;
+      };
     };
 
 /** `props` узла `notification`. */

@@ -10,6 +10,7 @@
 
 1. **Описание.**
    - Файл — в `UI/<m>/<story>/`; экран двух сторис — в `UI/<m>/shared/`.
+   - Уведомление в место (`recipients: { from: 'place', … }`) в учебном наборе не объявлено: сообщества и тем у учебного проекта нет; его покрытие — тесты `core` и `chat-ui` (D-UI-143).
    - Запись — в `UI/<m>/<m>.ui-module.ts`; новый модуль — ещё в `UI/example-ui.set.ts`.
    - Имена Def — в `UI/index.ts` и во вход `packages/example/index.ts`, если их берут тесты других пакетов; состав входа `packages/example/index.ts` закреплён `checks/package-manifest.example.test.ts`.
 2. **Достижимость (UI-07).**

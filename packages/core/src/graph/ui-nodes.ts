@@ -237,8 +237,30 @@ export class UiNodes {
 
   /** UC получателей уходит в ребро `recipients`, в свойствах — вход и поля. */
   private static recipientsOf(recipients: RecipientsSpec): UiRecipientsProps {
-    if (recipients.from === 'payload') return recipients;
-    const { from, input, fields } = recipients;
-    return { from, input, fields };
+    switch (recipients.from) {
+      case 'payload':
+        return recipients;
+      case 'query':
+        return {
+          from: 'query',
+          input: recipients.input,
+          fields: recipients.fields,
+        };
+      case 'place':
+        return {
+          from: 'place',
+          input: recipients.input,
+          place: recipients.place,
+        };
+      default:
+        return UiNodes.unknownRecipients(recipients);
+    }
+  }
+
+  /** Вид получателей, которого общий слой не знает (ERR-06). */
+  private static unknownRecipients(recipients: never): never {
+    throw new Error(
+      `UiNodes: неизвестный вид получателей ${String((recipients as { from?: unknown }).from)}`,
+    );
   }
 }

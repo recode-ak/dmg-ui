@@ -66,7 +66,7 @@
 - **Погашает:** отдельная таблица ссылок уведомлений или доля уведомлений в общей.
 
 ### DEBT-UI-24: отсев сообщества — в памяти
-- **Место:** `packages/chat-ui/src/community/community-signals.ts` (`CommunitySignals`), `packages/chat-ui/src/community/community-reactions.ts` (`CommunityReactions`) — `SeenIds` по ключу сигнала (вид, handle, участник, id) и по ключу исполненной операции.
+- **Место:** `packages/chat-ui/src/community/community-signals.ts` (`CommunitySignals`), `packages/chat-ui/src/community/community-reactions.ts` (`CommunityReactions`) — `SeenIds` по ключу сигнала (вид, handle, участник, id) и по ключу исполненной операции; `packages/chat-ui/src/community/community-notices.ts` (`CommunityNotices`) — `SeenIds` по ключу уведомления в место `[notification, eventId, community, topic]` (D-UI-143).
 - **Суть:** отсев повторов сигналов и реакций живёт в памяти процесса: после перезапуска повтор сигнала снова вызовет UC, повтор события — снова операцию. Отсев запроса платформой для вызывающего `system` не действует (D-56 `dmg-core`); пока на повтор отвечает идемпотентность UC домена. Для реакции это граница доступа: query UC сверяет текущее состояние — повтор устаревшего события (человек ушёл и вернулся) иначе исключил бы вернувшегося.
 - **Триггер:** мессенджер или outbox с повторной доставкой после перезапуска.
 - **Погашает:** порт хранилища отсева сообщества.

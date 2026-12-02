@@ -92,6 +92,12 @@ export const UI_PROPS = {
         input: v.record(v.string(), v.string()),
         fields: v.array(v.string()),
       }),
+      // Место (D-UI-143): имена полей выхода UC, где ключ сообщества и handle темы.
+      v.strictObject({
+        from: v.literal('place'),
+        input: v.record(v.string(), v.string()),
+        place: v.strictObject({ community: v.string(), topic: v.string() }),
+      }),
     ]),
     examples: v.array(v.string()),
   }),

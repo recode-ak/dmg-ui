@@ -64,11 +64,28 @@ export class NotificationDef<
     };
   }
 
+  /**
+   * Нормализация получателей: у вариантов с UC он входит именем. Ветка
+   * `payload` — без UC, поэтому её форма совпадает с нормализованной.
+   */
   private static normalizedRecipients(
     recipients: RecipientsSpec,
   ): NormalizedRecipients {
-    return recipients.from === 'payload'
-      ? recipients
-      : { ...recipients, uc: recipients.uc.name };
+    switch (recipients.from) {
+      case 'payload':
+        return recipients;
+      case 'query':
+      case 'place':
+        return { ...recipients, uc: recipients.uc.name };
+      default:
+        return NotificationDef.unknownRecipients(recipients);
+    }
+  }
+
+  /** Вид получателей, которого общая часть ещё не знает (ERR-06). */
+  private static unknownRecipients(recipients: never): never {
+    throw new Error(
+      `NotificationDef: неизвестный вид получателей ${String((recipients as { from?: unknown }).from)}`,
+    );
   }
 }

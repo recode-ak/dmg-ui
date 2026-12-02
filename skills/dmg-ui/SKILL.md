@@ -18,6 +18,7 @@ description: ЗАГРУЖАТЬ ПЕРВЫМ при создании или пр
 - Не ясно, это сторис или экран — `docs/concepts/frontend-layers.md`, «Как это работает», п. 7.
 - Действие отключено с причиной, а не скрыто — `docs/guides/frontend-tasks-menu.md` § 3.
 - Экрану нужны данные приложения (не домена) — `docs/guides/story-screen-notification.md` § 4.
+- Выбираешь метку поля (`F.sensitive` или `F.secret`): читает ли значение кто-то обратно; `F.sensitive` в форме виден в итоге мастера и снимке беседы — `docs/guides/frontend-tasks-form.md` § 11, таблица — `node_modules/dmg-core/docs/reference/oplog.md` § 2.
 - Экран ведёт себя не так, как ждёшь, или пишешь тесты, натолкнулся на ловушку Bun — `docs/guides/story-screen-notification-run.md` § 8–9.
 - Куда положить файл фронта и как его назвать — `docs/reference/naming.md`.
 

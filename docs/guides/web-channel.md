@@ -10,7 +10,7 @@
 
 | Вопрос | Запись | Раздел гайда |
 |---|---|---|
-| Адрес в URL: параметры строкой, маршрут — точка входа | [D-UI-76](../decisions.md), граф — [D-UI-77](../decisions.md) | [6](./web-channel-client.md#6-адрес-в-url-и-маршруты), [11](./web-channel-checks.md#11-граф-и-правила-pg-01pg-07) |
+| Адрес в URL: параметры строкой, маршрут — точка входа | [D-UI-76](../decisions.md), граф — [D-UI-77](../decisions.md) | [6](./web-channel-client.md#6-адрес-в-url-и-маршруты), [11](./web-channel-checks.md#11-граф-и-правила-pg-01pg-08) |
 | «Назад», в том числе в экран другого UI-модуля | [D-UI-81](../decisions.md), [D-UI-82](../decisions.md), [D-UI-83](../decisions.md), шаг и замена — [D-UI-97](../decisions.md) (соответствие беседе — [D-UI-108](../decisions.md)), гонки «Назад» и правило шага приложения — [D-UI-104](../decisions.md) | [8](./web-channel-client.md#8-история-назад-перезагрузка) |
 | Субъект на странице: «кто смотрит» в коде экрана | [D-UI-98](../decisions.md), провод — [D-UI-99](../decisions.md) | [4](./web-channel-wire.md#4-провод-и-привязка-сервера), [12](./web-channel-wire.md#12-личность-и-её-смена) |
 | Где исполняется код экрана | [D-UI-16](../decisions.md), [D-UI-33](../decisions.md), [D-UI-89](../decisions.md), сборка клиента — [D-UI-85](../decisions.md) | [4](./web-channel-wire.md#4-провод-и-привязка-сервера), [5](./web-channel-client.md#5-клиент-в-браузере), [14](./web-channel-contract.md#14-решения-без-реализации) |
@@ -25,4 +25,5 @@
 | Подписка представления на экземпляр | [D-UI-70](../decisions.md), DOM без фреймворка — [D-UI-85](../decisions.md); работа реактивности фреймворка не проверена — [D-UI-89](../decisions.md) | [3](./web-channel-contract.md#3-контракт-представления), [14](./web-channel-contract.md#14-решения-без-реализации) |
 | Серверный рендер | [D-UI-86](../decisions.md) (цель на горизонте, сейчас не реализуется) | [14](./web-channel-contract.md#14-решения-без-реализации) |
 | Markdown контента | [D-UI-87](../decisions.md) | [14](./web-channel-contract.md#14-решения-без-реализации) |
+| Уведомления в место: адресат — тема сообщества | [D-UI-143](../decisions.md); страничному каналу их нет — PG-08 | [11](./web-channel-checks.md#11-граф-и-правила-pg-01pg-08) |
 | Смена человека: кто и как перестраивает приложение, оповещение других вкладок | [D-UI-88](../decisions.md), [D-UI-109](../decisions.md) | [12](./web-channel-wire.md#12-личность-и-её-смена), [14](./web-channel-contract.md#14-решения-без-реализации) |

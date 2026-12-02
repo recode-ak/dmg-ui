@@ -28,6 +28,7 @@ import {
 } from './chat-kinds';
 import { CommunityCapabilitiesRule } from './rules/community-capabilities.rule';
 import { EntryPointRule } from './rules/entry-point.rule';
+import { PlaceTopicRule } from './rules/place-topic.rule';
 
 export type {
   ChatAppSpec,
@@ -39,7 +40,7 @@ export type {
  * Поставщик графа общей части мессенджеров (D-UI-57) — один на все
  * приложения: под приложением UI узлы `chatMessenger`, `chatEntry`,
  * `chatEntryPoint`, сигналы `chatSignal` и реакции `chatReaction` сообщества;
- * правила CH-02, CH-03. Бросок — повтор приложения, возможности не по схеме,
+ * правила CH-02, CH-03, CH-04. Бросок — повтор приложения, возможности не по схеме,
  * точка на несуществующий вход, манифест не прошёл `CommunityManifest`.
  */
 export class ChatGraphProvider implements GraphProvider {
@@ -82,9 +83,16 @@ export class ChatGraphProvider implements GraphProvider {
     return CHAT_KINDS;
   }
 
-  /** CH-02: у входа есть точка входа; CH-03: мессенджер умеет сигналы и реакции. */
+  /**
+   * CH-02: у входа есть точка входа; CH-03: мессенджер умеет сигналы и
+   * реакции; CH-04: уведомление в место — только у мессенджера с темами.
+   */
   rules(): readonly GraphRule[] {
-    return [new EntryPointRule(), new CommunityCapabilitiesRule()];
+    return [
+      new EntryPointRule(),
+      new CommunityCapabilitiesRule(),
+      new PlaceTopicRule(),
+    ];
   }
 
   contribute(): GraphContribution {

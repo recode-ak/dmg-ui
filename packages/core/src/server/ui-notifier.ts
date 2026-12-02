@@ -1,29 +1,48 @@
 import {
+  type Caller,
   CoreErrors,
   type DomainError,
   type Identified,
   ok,
   type Result,
+  SystemCaller,
 } from 'dmg-core';
 import { EventSubscriber } from 'dmg-core/app';
 import { AddressCodec } from '../address/address-codec';
 import { UiIds } from '../address/ui-ids';
+import type { AnyNotificationDef } from '../manifest/notification-def.types';
 import { DeclaredReads } from '../runtime/declared-reads';
+import type { NotificationCode } from '../runtime/notification-code';
 import { UcCalls } from '../runtime/uc-calls';
 import { SchemaCheck } from '../schema/schema-check';
 import { CodeDefect } from '../screen/code-defect';
 import { RecipientList } from './recipient-list';
-import type { DeliveredNotification, UiNotifierSpec } from './server.types';
+import type {
+  DeliveredNotification,
+  PlaceRecipient,
+  UiNotifierSpec,
+} from './server.types';
 import { ServerCalls } from './server-calls';
 import { UcRoutes } from './uc-routes';
 import type { NotifyEvent } from './ui-notifier.types';
 
+/** Данные уведомления, прочитанные один раз на все места-адресаты. */
+type PlaceData = { readonly data: unknown };
+
+/** Код уведомления с его данными: общий результат чтения человека и места. */
+type LoadedNotification = {
+  readonly code: NotificationCode<AnyNotificationDef>;
+  readonly data: unknown;
+};
+
 /**
  * Уведомления одного приложения UI: подписка на события его уведомлений,
  * на каждого получателя — данные от его имени со следом события, ссылки
- * только из `links()`, доставка каналу. В записях наблюдателя значений нет;
- * в лог payload не идёт, но `logger.error` несёт `message` чужого броска
- * (как подписка событий платформы).
+ * только из `links()`, доставка каналу. Получатель-место (D-UI-143) читает
+ * данные от `SystemCaller` приложения, а не от человека, и уходит в порт
+ * `places` без ссылок. В записях наблюдателя значений нет; в лог payload не
+ * идёт, но `logger.error` несёт `message` чужого броска (как подписка
+ * событий платформы).
  */
 export class UiNotifier<U extends Identified> {
   private readonly spec: UiNotifierSpec<U>;
@@ -37,7 +56,10 @@ export class UiNotifier<U extends Identified> {
   /** Отписка действующего запуска; `undefined` — не запущен. */
   private running: (() => void) | undefined;
 
-  /** Сборка кода не этого приложения (другого, набора) — бросок. */
+  /**
+   * Сборка кода не этого приложения (другого, набора) или уведомление в
+   * место без порта мест — бросок.
+   */
   constructor(spec: UiNotifierSpec<U>) {
     const { app, codes, context, dispatch } = spec;
     if (codes.app !== app) {
@@ -61,8 +83,21 @@ export class UiNotifier<U extends Identified> {
       source: this.name,
     });
     this.ucCalls = new UcCalls(app.set);
-    this.recipients = new RecipientList({ set: app.set, dispatch });
+    this.recipients = new RecipientList({
+      set: app.set,
+      dispatch,
+      logger: context.logger,
+      source: this.name,
+    });
     this.subscriber = new EventSubscriber(context, this.name);
+    const place = app.notifications.find(
+      (def) => def.recipients.from === 'place',
+    );
+    if (place !== undefined && spec.places === undefined) {
+      throw new Error(
+        `UiNotifier: уведомление ${place.name} — в место, а порта мест нет`,
+      );
+    }
   }
 
   /**
@@ -96,6 +131,10 @@ export class UiNotifier<U extends Identified> {
   }
 
   private async notify(event: NotifyEvent): Promise<void> {
+    if (event.def.recipients.from === 'place') {
+      await this.notifyPlace(event);
+      return;
+    }
     const recipients = await this.recipientsOf(event);
     if (recipients === undefined) return;
     for (const recipient of recipients) {
@@ -104,14 +143,40 @@ export class UiNotifier<U extends Identified> {
     }
   }
 
+  /** Уведомление в место: данные от системы, по доставке на каждое место. */
+  private async notifyPlace(event: NotifyEvent): Promise<void> {
+    const places = await this.placesOf(event);
+    if (places === undefined || places.length === 0) return;
+    const built = await this.guard(event, () => this.buildPlace(event));
+    if (built === undefined) return;
+    for (const place of places) await this.deliverPlace(event, built, place);
+  }
+
   /** Сбой бэкенда UC получателей — не дефект кода: `error` без `message` броска и `refused`. */
   private async recipientsOf(
     event: NotifyEvent,
   ): Promise<readonly string[] | undefined> {
-    const { def, envelope, trace } = event;
+    return this.recipientsCall(event, () =>
+      this.recipients.of(event.def, event.envelope.payload, event.trace),
+    );
+  }
+
+  /** То же для мест: строки `{ community, topic }` из выхода query. */
+  private async placesOf(
+    event: NotifyEvent,
+  ): Promise<readonly PlaceRecipient[] | undefined> {
+    return this.recipientsCall(event, () =>
+      this.recipients.placesOf(event.def, event.envelope.payload, event.trace),
+    );
+  }
+
+  /** Общий путь получателей: бросок бэкенда — `error` и `refused`, отказ — `warn` и `refused`. */
+  private async recipientsCall<T>(
+    event: NotifyEvent,
+    run: () => Promise<Result<T, DomainError>>,
+  ): Promise<T | undefined> {
     try {
-      const found = await this.recipients.of(def, envelope.payload, trace);
-      return this.accepted(event, found);
+      return this.accepted(event, await run());
     } catch (error) {
       this.logError(
         event,
@@ -135,37 +200,18 @@ export class UiNotifier<U extends Identified> {
    * `err`; дефект кода — бросок (`CodeDefect` с текстом из имён).
    */
   private async build(
-    { def, node, envelope, trace, json }: NotifyEvent,
+    event: NotifyEvent,
     recipient: string,
   ): Promise<Result<DeliveredNotification, DomainError>> {
-    const caller = await this.spec.callers.resolve(recipient, trace);
-    if (!caller.ok) return caller;
-    const code = await this.spec.codes.notification(def);
+    const { def, node, envelope, json } = event;
     // Внутренний путь: причина вызова — `eventId` события, след — его
     // настоящий след, а не собранный по причине.
-    const { read } = new DeclaredReads({
-      owner: `Уведомление ${def.name}`,
-      calls: this.ucCalls,
-      reads: def.reads,
-      ucs: {
-        call: (call) =>
-          this.calls.call(call, {
-            trace: () => trace,
-            resolve: async () => caller,
-          }),
-      },
-      trace: json,
-    });
-    const loaded = await code.load({ payload: envelope.payload, read });
+    const loaded = await this.loaded(event, () =>
+      this.spec.callers.resolve(recipient, event.trace),
+    );
     if (!loaded.ok) return loaded;
-    const data = new SchemaCheck(def.data).run(loaded.value);
-    if (!data.ok) {
-      const fields = [...new Set(data.error.flatMap((i) => i.field ?? []))];
-      throw new CodeDefect(
-        `Уведомление ${def.name}: данные не по схеме (поля: ${fields.join(', ')})`,
-      );
-    }
-    const links = code.links?.(data.value, envelope.payload) ?? [];
+    const links =
+      loaded.value.code.links?.(loaded.value.data, envelope.payload) ?? [];
     const allowed = def.links();
     for (const link of links) {
       if (!allowed.includes(link.screen)) {
@@ -177,11 +223,67 @@ export class UiNotifier<U extends Identified> {
     return ok({
       notification: node,
       recipient,
-      data: data.value,
+      data: loaded.value.data,
       links: links.map((link) => this.codec.encode(link)),
       cause: { event: envelope.name, eventId: envelope.eventId },
       trace: json,
     });
+  }
+
+  /**
+   * Данные уведомления в место: читаются от `SystemCaller` приложения, ссылок
+   * нет (UI-41). Отказ чтения — `err`; данные не по схеме — дефект кода.
+   */
+  private async buildPlace(
+    event: NotifyEvent,
+  ): Promise<Result<PlaceData, DomainError>> {
+    const caller = this.placeCaller(event.def);
+    const loaded = await this.loaded(event, async () => ok(caller));
+    return loaded.ok ? ok({ data: loaded.value.data }) : loaded;
+  }
+
+  /** Вызывающий-место: система от имени приложения UI, своего `uuid` нет. */
+  private placeCaller(def: AnyNotificationDef): Caller<U> {
+    return new SystemCaller<U>({
+      kind: 'app',
+      module: this.spec.app.set.name,
+      name: this.ids.notification(def),
+    });
+  }
+
+  /**
+   * Код уведомления и его данные по схеме: общий путь человека и места.
+   * Внутренний путь чтения: след — настоящий след события, а не собранный
+   * по причине.
+   */
+  private async loaded(
+    { def, envelope, trace, json }: NotifyEvent,
+    resolve: () => Promise<Result<Caller<U>, DomainError>>,
+  ): Promise<Result<LoadedNotification, DomainError>> {
+    const code = await this.spec.codes.notification(def);
+    const { read } = new DeclaredReads({
+      owner: `Уведомление ${def.name}`,
+      calls: this.ucCalls,
+      reads: def.reads,
+      ucs: {
+        call: (call) =>
+          this.calls.call(call, {
+            trace: () => trace,
+            resolve,
+          }),
+      },
+      trace: json,
+    });
+    const result = await code.load({ payload: envelope.payload, read });
+    if (!result.ok) return result;
+    const data = new SchemaCheck(def.data).run(result.value);
+    if (!data.ok) {
+      const fields = [...new Set(data.error.flatMap((i) => i.field ?? []))];
+      throw new CodeDefect(
+        `Уведомление ${def.name}: данные не по схеме (поля: ${fields.join(', ')})`,
+      );
+    }
+    return ok({ code, data: data.value });
   }
 
   /** Доставка каналу; сбой — `logger.error` с `message` броска канала. */
@@ -201,6 +303,41 @@ export class UiNotifier<U extends Identified> {
       node: event.node,
       trace: event.json,
       recipient: notification.recipient,
+      eventId: event.envelope.eventId,
+    });
+  }
+
+  /**
+   * Доставка месту: адреса в записи наблюдателя нет (ERR-07), в записи —
+   * вид адресата. Сбой одного места не обрывает остальные.
+   */
+  private async deliverPlace(
+    event: NotifyEvent,
+    built: PlaceData,
+    place: PlaceRecipient,
+  ): Promise<void> {
+    const delivery = this.spec.places;
+    // Конструктор уже бросил бы: порт есть у любого приложения с местами.
+    if (delivery === undefined) return;
+    try {
+      await delivery.deliver({
+        notification: event.node,
+        community: place.community,
+        topic: place.topic,
+        data: built.data,
+        cause: { event: event.envelope.name, eventId: event.envelope.eventId },
+        trace: event.json,
+      });
+    } catch (error) {
+      const cause = error instanceof Error ? error.message : String(error);
+      this.logError(event, 'доставка уведомления в место не удалась', cause);
+      return;
+    }
+    this.spec.observer.record({
+      kind: 'notified',
+      node: event.node,
+      trace: event.json,
+      to: 'place',
       eventId: event.envelope.eventId,
     });
   }

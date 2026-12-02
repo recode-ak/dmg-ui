@@ -29,6 +29,15 @@ export type UiRecord = {
       readonly recipient: string;
       readonly eventId: string;
     }
+  /**
+   * Доставка месту (D-UI-143): адреса — сообщества и темы — в записи нет
+   * (ERR-07), поэтому вместо `recipient` вид адресата.
+   */
+  | {
+      readonly kind: 'notified';
+      readonly to: 'place';
+      readonly eventId: string;
+    }
   | { readonly kind: 'defect'; readonly text: string }
 );
 

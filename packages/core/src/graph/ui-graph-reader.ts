@@ -49,6 +49,19 @@ export class UiGraphReader {
     return this.graph.nodes().filter((node) => kinds.includes(node.kind));
   }
 
+  /**
+   * Уведомление в место (D-UI-143): свойства по схеме и `from: 'place'`.
+   * Свойства не по схеме — `false`: правило не бросает.
+   */
+  isPlaceNotification(id: string): boolean {
+    const node = this.graph.node(id);
+    if (node?.kind !== UI_NODE_KINDS.notification) return false;
+    return (
+      UiGraphReader.parse(UI_PROPS.notification, node)?.recipients.from ===
+      'place'
+    );
+  }
+
   /** `id` концов исходящих рёбер вида `kind`. */
   targets(from: string, kind: string): string[] {
     return this.graph.outgoing(from, kind).map((edge) => edge.to);

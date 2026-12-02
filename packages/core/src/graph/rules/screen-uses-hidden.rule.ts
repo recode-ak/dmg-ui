@@ -2,18 +2,24 @@ import type { Graph, GraphRule } from 'dmg-core/graph';
 import { UiGraphReader } from '../ui-graph-reader';
 import { UI_EDGE_KINDS, UI_NODE_KINDS } from '../ui-kinds';
 
-/** UI-12: экран, его действие и уведомление вызывают только UC для человека (`visible`). */
+/**
+ * UI-12: экран, его действие и уведомление человеку вызывают только UC для
+ * человека (`visible`). Уведомление в место (D-UI-143) читает данные от
+ * системы — как узел канала, а не от человека, — и этим правилом не
+ * проверяется.
+ */
 export class ScreenUsesHiddenRule implements GraphRule {
   readonly id = 'UI-12';
 
   check(graph: Graph): readonly string[] {
     const reader = new UiGraphReader(graph);
     const found: string[] = [];
-    const callers = reader.nodes(
-      UI_NODE_KINDS.screen,
-      UI_NODE_KINDS.action,
-      UI_NODE_KINDS.notification,
-    );
+    const callers = [
+      ...reader.nodes(UI_NODE_KINDS.screen, UI_NODE_KINDS.action),
+      ...reader
+        .nodes(UI_NODE_KINDS.notification)
+        .filter((node) => !reader.isPlaceNotification(node.id)),
+    ];
     for (const node of callers) {
       const called = [
         ...reader.targets(node.id, UI_EDGE_KINDS.reads),

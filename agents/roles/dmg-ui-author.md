@@ -23,6 +23,7 @@ model:
 | Исполнение, чтение и отказ, чеклист правил, ловушки, как тестировать | `docs/guides/story-screen-notification-run.md` § 5–9 |
 | Задача фронта по сценарию: меню, право, отключённое, переходы и «Назад», поля, справка | `docs/guides/frontend-tasks.md` |
 | Форма: создание и правка, начальные значения, выбор, условное поле, секрет, ошибка домена на поле; как выглядит мастер в чате и форма web, версия правки | `docs/guides/frontend-tasks-form.md`, `D-UI-135…139` |
+| Метка поля: `F.sensitive` или `F.secret` — по вопросу «читает ли значение кто-то обратно»; `F.sensitive` в форме попадает в итог мастера, черновик и снимок беседы | `docs/guides/frontend-tasks-form.md` § 11; таблица меток — `node_modules/dmg-core/docs/reference/oplog.md` § 2 |
 | Представление: варианты, тексты, дата и время, граф и точки входа канала | `docs/guides/channel-package-view.md`; канал — `channel-package.md`, мессенджер — `messenger-package.md` |
 | Telegram: точки входа, сообщения, тесты на подставном порте | `docs/guides/telegram.md`, `telegram-checks.md` |
 | Web-канал | `docs/guides/web-channel.md` |

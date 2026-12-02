@@ -4,7 +4,8 @@
 // намерениями, реестр модуля с перекрытием под мессенджер и сборка области;
 // сообщение, помощники лимита, порт мессенджера, его возможности и страж
 // лимитов; поставщик графа общей части мессенджеров и его имя, рендерер
-// примеров, манифесты сообщества и их исполнитель; узел бесед доставляет и
+// примеров, манифесты сообщества и их исполнитель, прямой вызов тем и
+// доставка уведомлений в место (D-UI-143); узел бесед доставляет и
 // уведомления.
 
 export {
@@ -19,6 +20,8 @@ export type {
   ChatSignalField,
   ChatSignalSpec,
 } from './community/community.types';
+export { CommunityNotices } from './community/community-notices';
+export type { CommunityNoticesSpec } from './community/community-notices.types';
 export { CommunityTopics } from './community/community-topics';
 export { LINK_CODE } from './conversation/conversation.const';
 export type {
