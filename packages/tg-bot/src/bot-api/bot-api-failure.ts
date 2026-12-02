@@ -1,5 +1,9 @@
 import type { UndeliveredReason } from 'dmg-ui/chat-ui';
-import { NOT_MODIFIED } from './bot-api.const';
+import {
+  NOT_MODIFIED,
+  TOPIC_NOT_FOUND,
+  TOPIC_NOT_MODIFIED,
+} from './bot-api.const';
 import type { BotApiRefusal } from './bot-api.types';
 
 /**
@@ -24,6 +28,27 @@ export class BotApiFailure {
       this.refusal.error_code === 400 &&
       this.refusal.description.toLowerCase().includes(NOT_MODIFIED)
     );
+  }
+
+  /**
+   * Отказ «имя темы не изменилось» (D-UI-140): повтор переименования
+   * идемпотентен — подстрока без учёта регистра и только у 400.
+   */
+  topicNotModified(): boolean {
+    return (
+      this.refusal.error_code === 400 &&
+      this.refusal.description.toLowerCase().includes(TOPIC_NOT_MODIFIED)
+    );
+  }
+
+  /**
+   * Отказ «такой темы нет» (D-UI-140): удаление уже удалённой темы
+   * идемпотентно — подстрока без учёта регистра и только у 400.
+   */
+  topicNotFound(): boolean {
+    if (this.refusal.error_code !== 400) return false;
+    const description = this.refusal.description.toLowerCase();
+    return TOPIC_NOT_FOUND.some((text) => description.includes(text));
   }
 
   /** Отказ с новым id группы: группа стала супергруппой. */

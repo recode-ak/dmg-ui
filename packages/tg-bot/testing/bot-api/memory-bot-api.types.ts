@@ -2,6 +2,10 @@ import type {
   AnswerCallbackQueryParams,
   ApproveChatJoinRequestParams,
   BanChatMemberParams,
+  CreateForumTopicParams,
+  DeclineChatJoinRequestParams,
+  DeleteForumTopicParams,
+  EditForumTopicParams,
   EditMessageReplyMarkupParams,
   EditMessageTextParams,
   InlineKeyboardButton,
@@ -41,6 +45,22 @@ export type BotApiCall =
   | {
       readonly method: 'approveChatJoinRequest';
       readonly params: ApproveChatJoinRequestParams;
+    }
+  | {
+      readonly method: 'declineChatJoinRequest';
+      readonly params: DeclineChatJoinRequestParams;
+    }
+  | {
+      readonly method: 'createForumTopic';
+      readonly params: CreateForumTopicParams;
+    }
+  | {
+      readonly method: 'editForumTopic';
+      readonly params: EditForumTopicParams;
+    }
+  | {
+      readonly method: 'deleteForumTopic';
+      readonly params: DeleteForumTopicParams;
     };
 
 /** Отказ, который получит следующий вызов. */
@@ -75,4 +95,18 @@ export type StoredMessage = {
   entities: readonly MessageEntity[];
   keyboard: readonly (readonly InlineKeyboardButton[])[];
   edits: number;
+};
+
+/** Тема форума в хранилище подставного порта: номер, название и сообщения. */
+export type StoredTopic = {
+  message_thread_id: number;
+  name: string;
+  messages: StoredMessage[];
+};
+
+/** Тема чата глазами теста: номер, название и сообщения темы. */
+export type TopicLine = {
+  readonly message_thread_id: number;
+  readonly name: string;
+  readonly messages: readonly BotChatLine[];
 };

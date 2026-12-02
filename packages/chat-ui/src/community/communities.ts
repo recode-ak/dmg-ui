@@ -52,11 +52,6 @@ export class Communities<U extends Identified> {
       if (!operations.includes(operation)) {
         this.fail(`реакция ${name}: мессенджер не исполняет ${operation}`);
       }
-      if (operation === 'inviteLink') {
-        this.fail(
-          `реакция ${name}: операция inviteLink — не реализовано (DEBT-UI-25)`,
-        );
-      }
     }
     const log = new CommunityLog(
       spec.context.logger,

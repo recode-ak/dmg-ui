@@ -18,10 +18,10 @@
 
 Пакет мессенджера даёт:
 
-1. **Порт** `MessengerPort`: `show`, `update`, `retire`, `answer`, `notify` и, если есть сообщество, `community` (`CommunityPort`: `exclude`, `invite`, `approve`). Недоставка — значение `Delivery<T>` с причиной `window`, `blocked`, `rejected`, `unavailable`; бросок порта — дефект. Способ выбирает мессенджер: `update` без правки на месте даёт новое сообщение и `edited: false`; `retire` без правки ничего не делает; `answer` без ответа на нажатие — `ok`.
-2. **Возможности** `capabilities` — JSON по `MessengerCapabilitiesSchema`: `name`, `kinds`, `edit`, `text`, `textWithOptions`, `options` (`max`, `label`, `ref`), `pressAnswer`, `initiative`, `community`. Лимиты — числа и единица (`TextLimit`: графема, кодовая точка, UTF-16, байт UTF-8); мессенджер без объявленного предела ставит практическое число. Схема нестрогая: свои поля допустимы. Возможности не по схеме — бросок при сборке.
+1. **Порт** `MessengerPort`: `show`, `update`, `retire`, `answer`, `notify` и, если есть сообщество, `community` (`CommunityPort`: `exclude`, `invite`, `approve`, `decline`, а если мессенджер умеет темы — `createTopic`, `renameTopic`, `deleteTopic`, `writeTopic`; D-UI-140, D-UI-141). Недоставка — значение `Delivery<T>` с причиной `window`, `blocked`, `rejected`, `unavailable`; бросок порта — дефект. Способ выбирает мессенджер: `update` без правки на месте даёт новое сообщение и `edited: false`; `retire` без правки ничего не делает; `answer` без ответа на нажатие — `ok`.
+2. **Возможности** `capabilities` — JSON по `MessengerCapabilitiesSchema`: `name`, `kinds`, `edit`, `text`, `textWithOptions`, `options` (`max`, `label`, `ref`), `pressAnswer`, `initiative`, `community` (`signals`, `operations`, `topic?` — лимит названия темы, D-UI-140). Лимиты — числа и единица (`TextLimit`: графема, кодовая точка, UTF-16, байт UTF-8); мессенджер без объявленного предела ставит практическое число. Схема нестрогая: свои поля допустимы. Возможности не по схеме — бросок при сборке.
 3. **Сигналы**: апдейт мессенджера → `ConversationSignal` (`enter`, `text`, `press`, `attachment`, `cancel`, `back`, `help`, `link`; у каждого `id`, `peer`, `sender`; `open` — только от проекта, пакет его не строит) → `Conversations.receive`. Сигналы сообщества — `CommunitySignal` → `Communities.receive`. Входящие внешние данные: `receive` не бросает.
-4. **Порт сообщества** — если мессенджер исполняет операции (`CommunityPort`); без него реакции сообщества не собираются.
+4. **Порт сообщества** — если мессенджер исполняет операции или умеет темы (`CommunityPort`); без него реакции сообщества не собираются и темы не вызываются.
 5. **Точки входа** — `ChatAppSpec.entryPoints`: `{ entry, via, key }`, где `entry` — вход приложения, а `via` и `key` — слова мессенджера (команда, ссылка, кнопка меню); `chat-ui` их не трактует.
 6. **`ChatAppSpec`** — `{ app, capabilities, entryPoints?, community? }` для поставщика графа; представлений спека не принимает (D-UI-118).
 7. **Перекрытие представлений** — `ChatViews.over(presenters)`: новый реестр, где представления пакета перекрывают общие по Def; прежний не меняется. Перекрывается реестр UI-модуля (`<m>ChatViews.over`): так пакет показывает то, что умеет только его мессенджер, не меняя экраны модуля.
@@ -63,13 +63,15 @@
 
 Включается, если у приложения есть манифесты `ChatCommunitySpec` (`signals`, `reactions`) в `ChatAppSpec.community` (D-UI-59, 60). Один и тот же объект получают граф и `Communities` — копии не нужны.
 
-- **Манифесты.** Сигнал — вид сигнала мессенджера (`joined`, `left`, `added`, `removed`, `requested`) → command UC; `input` — поле входа UC → `community` (ключ домена) или `person` (uuid); `strangers` — вызывать и для незнакомого. Реакция — событие домена → query UC → операция (`exclude`, `invite`, `approve`; `inviteLink` объявлена, но не исполняется — DEBT-UI-25); цель — поля выхода UC `targets.community` и `targets.person`.
+- **Манифесты.** Сигнал — вид сигнала мессенджера (`joined`, `left`, `added`, `removed`, `requested`) → command UC; `input` — поле входа UC → `community` (ключ домена) или `person` (uuid); `strangers` — вызывать и для незнакомого. Реакция — событие домена → query UC → операция (`exclude`, `invite`, `approve`, `decline`); цель — поля выхода UC `targets.community` и `targets.person`.
 - **Исполнитель.** `new Communities({ app, community, messenger, dispatch, context, people, members, keys, handles, limit? })`, `receive(signal)` — вход сигнала (не бросает), `start()` — подписка реакций, возвращает отписку; повторный `start()` без остановки бросает. Домен видит только свои ключи: handle группы и личность транспорта до него не доходят — переводят четыре порта.
 - **Вызывающий — `system`.** UC сигнала вызывается от `SystemCaller` узла, без человека; в `callers` UC должно быть `system`, политика — явная, `allowAll` только при `callers: ['system']` (иначе UC вызовет любой человек с чужим `userId`).
 - **Query UC реакции — граница доступа.** Вызывается без субъекта, поэтому сам проверяет текущее состояние и не отдаёт целью поля своего входа.
 - **Повтор события.** Сигнал отсеивается по ключу (вид, handle, участник, `id`); один апдейт на нескольких вступивших — несколько сигналов; исполненная операция реакции — по своему ключу. Отсев в памяти и после перезапуска не переживает (DEBT-UI-24); пределы — `CommunityLimits` (`signals`, `reactions`; по умолчанию 1024).
 - **Данные сигнала — строки.** Числа транспорта пакет переводит `String(...)`; иначе сигнал отвергнут по пределу.
 - Сигналы и операции должны быть объявлены в `capabilities.community` (CH-03, раздел 7).
+
+**Темы — прямой вызов, без реакции (D-UI-140).** Темы нет в `CommunityOperation`: у неё нет события и узла графа, CH-03 её не проверяет. Вместо реакции — `CommunityTopics` (`dmg-ui/chat-ui`): `new CommunityTopics({ messenger, handles, logger })`, методы `create(key, title)` → `Delivery<TopicHandle>` (handle отдаётся вызвавшему), `rename(key, topic, title)` и `remove(key, topic)` → `Delivery<void>`. Ключ в handle группы переводит `handles`; нет `capabilities.community.topic` или порта `messenger.community` — `rejected` и одна запись `error` на класс (дефект сборки виден); название подгоняется `TextTrimmer` по пределу названия (`warn` без текста), пустое после обрезки — `rejected` без вызова порта; не бросает (ERR-01), бросок порта — `unavailable` и `error` с именем ошибки; лог без ключа, handle и названия (ERR-07). Отсева повторов у класса нет — идемпотентность держат вызывающий и мессенджер; D-UI-59 (порт без стража лимитов) уточнён: название режет `CommunityTopics`.
 
 ## 7. Граф и правила
 
@@ -99,7 +101,7 @@
 
 ## 9. Как тестировать
 
-- **Два подставных мессенджера.** `MemoryMessenger.editing()` — правит на месте, много вариантов, писать первым можно всегда; `MemoryMessenger.windowed(clock)` — не правит, три варианта, окно инициативы на сутки, ответа на нажатие нет (D-UI-40). Они строгие: сообщение, которое страж изменил бы, и пустой текст без вариантов отвергаются как `rejected`; `failNext` задаёт следующую недоставку; журнал — `journal`, что видит собеседник — `chat(peer)` (`ChatLine`).
+- **Два подставных мессенджера.** `MemoryMessenger.editing()` — правит на месте, много вариантов, писать первым можно всегда, объявляет операции сообщества и темы (лимит названия 128 графем); журнал тем — `journal` (`op: 'topic'`), хранилище — `topics(community)`; `MemoryMessenger.windowed(clock)` — не правит, три варианта, окно инициативы на сутки, ответа на нажатие нет (D-UI-40). Они строгие: сообщение, которое страж изменил бы, и пустой текст без вариантов отвергаются как `rejected`; `failNext` задаёт следующую недоставку; журнал — `journal`, что видит собеседник — `chat(peer)` (`ChatLine`).
 - **Тест на каждый мессенджер** — `describe.each([['editing', …], ['windowed', …]])`: код, который полагается на правку или на окно, ловится на противоположном наборе. Образец — `packages/chat-ui/testing/conversation-story.test.ts`.
 - **Свой мессенджер** проверяется тем же сценарием: порт пакета против подставного там, где различие в способе, а не в возможностях.
 - **Граф.** `ExampleDialogArch` и учебные приложения — `dmg-ui/example`; сцену со своим мессенджером собирают по его образцу (`ArchApp` с `UiGraphProvider` и `ChatGraphProvider`), код выхода и `report.rule(id)` — `ArchReport` из `dmg-ui/testing/fixtures`.
@@ -140,6 +142,7 @@
 - Разметка: стили, ссылки и экранирование под мессенджер; ветка `never` на виде сообщения; пустая часть `TextSplitter` обработана.
 - Уведомления: `notify` отвечает окну инициативы (`window`, `blocked`).
 - Сообщество (если есть): манифесты в `ChatAppSpec.community`, UC с `system` в `callers`, query UC — граница доступа, четыре порта перевода, `capabilities.community` объявляет всё исполняемое (CH-03).
+- Темы (если есть): `capabilities.community.topic` с лимитом названия и четыре метода порта (`createTopic`, `renameTopic`, `deleteTopic`, `writeTopic`), идемпотентность удаления и переименования — на стороне API (D-UI-140); операции сообщества — `exclude`, `invite`, `approve`, `decline` (D-UI-141).
 - Граф: `ChatAppSpec` с `entryPoints` на каждый вход (CH-02), примеры в лимитах (CH-01), свой префикс правил и имя поставщика (ARC-13).
 - Лог без данных (ERR-07); нейтральность: слов мессенджера нет в экранах и ядре.
 - Тесты: два подставных мессенджера через `describe.each`, `ExampleDialogArch`, сквозной сценарий на мессенджер (TST-09), недоверенный вход.

@@ -65,7 +65,7 @@ const SEND: SendMessageParams = {
   link_preview_options: { is_disabled: true },
 };
 
-/** Восемь методов порта: имя, вызов и параметры. */
+/** Двенадцать методов порта: имя, вызов и параметры. */
 const METHODS: readonly {
   readonly method: BotApiMethod;
   readonly params: object;
@@ -166,6 +166,32 @@ const METHODS: readonly {
     } satisfies ApproveChatJoinRequestParams,
     call: (api) => api.approveChatJoinRequest({ chat_id: -1001, user_id: 42 }),
   },
+  {
+    method: 'declineChatJoinRequest',
+    params: { chat_id: -1001, user_id: 42 },
+    call: (api) => api.declineChatJoinRequest({ chat_id: -1001, user_id: 42 }),
+  },
+  {
+    method: 'createForumTopic',
+    params: { chat_id: -1001, name: 'Поток 7' },
+    call: (api) => api.createForumTopic({ chat_id: -1001, name: 'Поток 7' }),
+  },
+  {
+    method: 'editForumTopic',
+    params: { chat_id: -1001, message_thread_id: 5, name: 'Поток 7 ✓' },
+    call: (api) =>
+      api.editForumTopic({
+        chat_id: -1001,
+        message_thread_id: 5,
+        name: 'Поток 7 ✓',
+      }),
+  },
+  {
+    method: 'deleteForumTopic',
+    params: { chat_id: -1001, message_thread_id: 5 },
+    call: (api) =>
+      api.deleteForumTopic({ chat_id: -1001, message_thread_id: 5 }),
+  },
 ];
 
 describe('GrammyBotApi — тело запроса на проводе', () => {
@@ -204,6 +230,23 @@ describe('GrammyBotApi — тело запроса на проводе', () => {
       }
     },
   );
+
+  test('sendMessage в тему: message_thread_id доходит числом рядом с chat_id, без лишних полей', async () => {
+    const api = connect();
+    const params: SendMessageParams = {
+      chat_id: -1001,
+      message_thread_id: 5,
+      text: 'Поток завершён',
+      link_preview_options: { is_disabled: true },
+    };
+
+    await api.sendMessage(params);
+
+    expect(server.calls[0]?.body).toEqual(
+      params as unknown as Record<string, unknown>,
+    );
+    expect(typeof server.calls[0]?.body.message_thread_id).toBe('number');
+  });
 
   test('успех: порт возвращает ok и result ответа Telegram', async () => {
     const message = { message_id: 9, chat: { id: CHAT, type: 'private' } };

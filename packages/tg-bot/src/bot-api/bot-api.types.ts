@@ -65,6 +65,8 @@ export type SendMessageParams = {
   readonly entities?: readonly MessageEntity[];
   readonly reply_markup?: InlineKeyboardMarkup;
   readonly link_preview_options?: LinkPreviewOptions;
+  /** Тема форума (D-UI-140): `message_thread_id`; нет — сообщение в общий чат. */
+  readonly message_thread_id?: number;
 };
 
 /** Правка текста; без `reply_markup` Bot API снимает клавиатуру. */
@@ -125,6 +127,31 @@ export type ApproveChatJoinRequestParams = {
   readonly user_id: number;
 };
 
+/** Отклонение заявки на вступление: то же право `can_invite_users`, что у принятия. */
+export type DeclineChatJoinRequestParams = {
+  readonly chat_id: number;
+  readonly user_id: number;
+};
+
+/** Создание темы форума: `name` — название; нужно право `can_manage_topics`. */
+export type CreateForumTopicParams = {
+  readonly chat_id: number;
+  readonly name: string;
+};
+
+/** Переименование темы форума: своя тема — без права, чужая — `can_manage_topics`. */
+export type EditForumTopicParams = {
+  readonly chat_id: number;
+  readonly message_thread_id: number;
+  readonly name: string;
+};
+
+/** Удаление темы форума: по документации Bot API нужно право `can_delete_messages`. */
+export type DeleteForumTopicParams = {
+  readonly chat_id: number;
+  readonly message_thread_id: number;
+};
+
 /** Отказ Bot API: код и описание сервера. */
 export type BotApiRefusal = {
   readonly ok: false;
@@ -162,6 +189,16 @@ export type BotApi = {
   ): Promise<BotApiResult<unknown>>;
   approveChatJoinRequest(
     params: ApproveChatJoinRequestParams,
+  ): Promise<BotApiResult<unknown>>;
+  declineChatJoinRequest(
+    params: DeclineChatJoinRequestParams,
+  ): Promise<BotApiResult<unknown>>;
+  createForumTopic(
+    params: CreateForumTopicParams,
+  ): Promise<BotApiResult<unknown>>;
+  editForumTopic(params: EditForumTopicParams): Promise<BotApiResult<unknown>>;
+  deleteForumTopic(
+    params: DeleteForumTopicParams,
   ): Promise<BotApiResult<unknown>>;
 };
 

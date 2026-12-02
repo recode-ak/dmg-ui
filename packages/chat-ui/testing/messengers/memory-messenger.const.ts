@@ -16,7 +16,8 @@ export const EDITING_CAPABILITIES: MessengerCapabilities = {
   initiative: { kind: 'always' },
   community: {
     signals: ['joined', 'left', 'added', 'removed', 'requested'],
-    operations: ['exclude', 'invite', 'approve', 'inviteLink'],
+    operations: ['exclude', 'invite', 'approve', 'decline'],
+    topic: { title: { max: 128, unit: 'grapheme' } },
   },
 };
 

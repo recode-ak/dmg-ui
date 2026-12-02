@@ -57,7 +57,7 @@ describe('TracingBotApi — без пути', () => {
     expect(readdirSync(tmp().path)).toEqual([]);
   });
 
-  test('восемь методов порта проходят в обёрнутый порт со своими параметрами', async () => {
+  test('двенадцать методов порта проходят в обёрнутый порт со своими параметрами', async () => {
     const { inner, api } = build(undefined);
 
     await api.sendMessage(SEND);
@@ -68,6 +68,14 @@ describe('TracingBotApi — без пути', () => {
     await api.banChatMember({ chat_id: -1001, user_id: 42 });
     await api.unbanChatMember({ chat_id: -1001, user_id: 42 });
     await api.approveChatJoinRequest({ chat_id: -1001, user_id: 42 });
+    await api.declineChatJoinRequest({ chat_id: -1001, user_id: 42 });
+    await api.createForumTopic({ chat_id: -1001, name: 'Поток 7' });
+    await api.editForumTopic({
+      chat_id: -1001,
+      message_thread_id: 2,
+      name: 'Поток 7 ✓',
+    });
+    await api.deleteForumTopic({ chat_id: -1001, message_thread_id: 2 });
 
     expect(inner.journal).toEqual([
       { method: 'sendMessage', params: SEND },
@@ -89,6 +97,22 @@ describe('TracingBotApi — без пути', () => {
       {
         method: 'approveChatJoinRequest',
         params: { chat_id: -1001, user_id: 42 },
+      },
+      {
+        method: 'declineChatJoinRequest',
+        params: { chat_id: -1001, user_id: 42 },
+      },
+      {
+        method: 'createForumTopic',
+        params: { chat_id: -1001, name: 'Поток 7' },
+      },
+      {
+        method: 'editForumTopic',
+        params: { chat_id: -1001, message_thread_id: 2, name: 'Поток 7 ✓' },
+      },
+      {
+        method: 'deleteForumTopic',
+        params: { chat_id: -1001, message_thread_id: 2 },
       },
     ]);
   });

@@ -34,6 +34,16 @@ export class TelegramLog {
     this.error(LOG_TEXTS.badTarget, { operation, reason: subject });
   }
 
+  /** Handle темы не положительное каноническое целое и не «1» (General): вызова нет (D-UI-140). */
+  badTopic(operation: TelegramOperation): void {
+    this.error(LOG_TEXTS.badTopic, { operation, reason: 'topic' });
+  }
+
+  /** Тема General: удалять и переименовывать её нельзя, запись в неё — без `message_thread_id`. */
+  generalTopic(operation: TelegramOperation): void {
+    this.error(LOG_TEXTS.generalTopic, { operation, reason: 'general' });
+  }
+
   /** Операция сообщества, которую Telegram не объявляет: вызова нет. */
   notDeclared(operation: TelegramOperation): void {
     this.error(LOG_TEXTS.notDeclared, { operation, reason: 'operation' });

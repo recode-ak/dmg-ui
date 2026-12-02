@@ -3,6 +3,7 @@ import {
   type AnyEventDef,
   type AnyUseCaseDef,
   CoreErrors,
+  err,
   ok,
   type SerializedResult,
   Trace,
@@ -204,6 +205,27 @@ class GatedCommunity implements CommunityPort {
 
   approve(community: string, member: string): Promise<Delivery<void>> {
     return this.run('approve', community, member);
+  }
+
+  decline(community: string, member: string): Promise<Delivery<void>> {
+    return this.run('decline', community, member);
+  }
+
+  // Темы исполнителю сообщества не нужны (реакций тем нет, D-UI-140): порт сцены их не исполняет.
+  async createTopic(): Promise<Delivery<string>> {
+    return err({ reason: 'rejected' });
+  }
+
+  async renameTopic(): Promise<Delivery<void>> {
+    return err({ reason: 'rejected' });
+  }
+
+  async deleteTopic(): Promise<Delivery<void>> {
+    return err({ reason: 'rejected' });
+  }
+
+  async writeTopic(): Promise<Delivery<void>> {
+    return err({ reason: 'rejected' });
   }
 
   private async run(
@@ -951,7 +973,7 @@ describe('Communities — реакция: событие → query UC → опе
     ]);
   });
 
-  test.each(['exclude', 'invite', 'approve'] as const)(
+  test.each(['exclude', 'invite', 'approve', 'decline'] as const)(
     'операция %s манифеста — тот же метод порта',
     async (operation) => {
       const { communities, bus, messenger } = sceneOf({
@@ -1471,14 +1493,6 @@ describe('Communities — сборка', () => {
       expect(text).toContain(reason);
     },
   );
-
-  test('операция inviteLink (объявлена в возможностях editing) — бросок «не реализовано» с именем приложения и манифеста (С5-C)', () => {
-    const text = build({ reactions: [{ ...DROP, operation: 'inviteLink' }] });
-
-    expect(text).toContain('не реализовано');
-    expect(text).toContain('exampleDialog');
-    expect(text).toContain('drop');
-  });
 
   test.each([
     [

@@ -19,6 +19,7 @@ export type {
   ChatSignalField,
   ChatSignalSpec,
 } from './community/community.types';
+export { CommunityTopics } from './community/community-topics';
 export { LINK_CODE } from './conversation/conversation.const';
 export type {
   Attachment,
@@ -95,6 +96,7 @@ export type {
   MessengerPort,
   OptionLimits,
   SendOptions,
+  TopicHandle,
   Undelivered,
   UndeliveredReason,
   Updated,

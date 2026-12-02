@@ -7,6 +7,7 @@ import type {
 } from '../messenger/messenger.types';
 import type { ReactionCause } from './communities.types';
 import { COMMUNITY_TEXTS } from './community.const';
+import type { TopicOperation } from './community-topics.types';
 
 /**
  * Записи лога исполнителя сообщества. В `meta` — имя мессенджера, вид
@@ -82,6 +83,44 @@ export class CommunityLog {
     this.error(COMMUNITY_TEXTS.reactionFailed, {
       ...cause,
       ...(operation === undefined ? {} : { operation }),
+      name: CommunityLog.nameOf(error),
+    });
+  }
+
+  /** Название темы обрезано по лимиту мессенджера: само название в запись не идёт. */
+  topicTrimmed(operation: TopicOperation): void {
+    this.warn(COMMUNITY_TEXTS.topicTrimmed, { operation, reason: 'trimmed' });
+  }
+
+  /** Операция с темой не начата: нет handle группы или пустое название. */
+  topicSkipped(operation: TopicOperation, reason: 'noHandle' | 'empty'): void {
+    const text =
+      reason === 'empty'
+        ? COMMUNITY_TEXTS.topicEmpty
+        : COMMUNITY_TEXTS.topicNoHandle;
+    this.warn(text, { operation, reason });
+  }
+
+  /** Мессенджер не объявляет темы или у него нет порта сообщества: дефект сборки. */
+  topicUnsupported(
+    operation: TopicOperation,
+    reason: 'capability' | 'port',
+  ): void {
+    this.error(COMMUNITY_TEXTS.topicUnsupported, { operation, reason });
+  }
+
+  /** Бросок перевода ключа в handle группы: имя ошибки без её текста. */
+  topicLookupFailed(operation: TopicOperation, error: unknown): void {
+    this.error(COMMUNITY_TEXTS.topicLookupFailed, {
+      operation,
+      name: CommunityLog.nameOf(error),
+    });
+  }
+
+  /** Бросок порта сообщества на операции с темой: операция и имя ошибки, без её текста. */
+  topicFailed(operation: TopicOperation, error: unknown): void {
+    this.error(COMMUNITY_TEXTS.topicFailed, {
+      operation,
       name: CommunityLog.nameOf(error),
     });
   }

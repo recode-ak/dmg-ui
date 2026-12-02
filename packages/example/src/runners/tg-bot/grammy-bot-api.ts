@@ -5,6 +5,10 @@ import type {
   BotApi,
   BotApiRefusal,
   BotApiResult,
+  CreateForumTopicParams,
+  DeclineChatJoinRequestParams,
+  DeleteForumTopicParams,
+  EditForumTopicParams,
   EditMessageReplyMarkupParams,
   EditMessageTextParams,
   SendMessageParams,
@@ -84,6 +88,36 @@ export class GrammyBotApi implements BotApi {
   ): Promise<BotApiResult<unknown>> {
     return GrammyBotApi.call(() =>
       this.api.raw.approveChatJoinRequest(GrammyBotApi.wire(params)),
+    );
+  }
+
+  declineChatJoinRequest(
+    params: DeclineChatJoinRequestParams,
+  ): Promise<BotApiResult<unknown>> {
+    return GrammyBotApi.call(() =>
+      this.api.raw.declineChatJoinRequest(GrammyBotApi.wire(params)),
+    );
+  }
+
+  createForumTopic(
+    params: CreateForumTopicParams,
+  ): Promise<BotApiResult<unknown>> {
+    return GrammyBotApi.call(() =>
+      this.api.raw.createForumTopic(GrammyBotApi.wire(params)),
+    );
+  }
+
+  editForumTopic(params: EditForumTopicParams): Promise<BotApiResult<unknown>> {
+    return GrammyBotApi.call(() =>
+      this.api.raw.editForumTopic(GrammyBotApi.wire(params)),
+    );
+  }
+
+  deleteForumTopic(
+    params: DeleteForumTopicParams,
+  ): Promise<BotApiResult<unknown>> {
+    return GrammyBotApi.call(() =>
+      this.api.raw.deleteForumTopic(GrammyBotApi.wire(params)),
     );
   }
 

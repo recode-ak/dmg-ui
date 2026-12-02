@@ -7,4 +7,9 @@ export type TelegramOperation =
   | 'publishMenu'
   | 'exclude'
   | 'approve'
-  | 'invite';
+  | 'decline'
+  | 'invite'
+  | 'createTopic'
+  | 'renameTopic'
+  | 'deleteTopic'
+  | 'writeTopic';

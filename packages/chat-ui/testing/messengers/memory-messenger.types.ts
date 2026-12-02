@@ -3,6 +3,7 @@ import type {
   Message,
   MessageHandle,
   MessengerCapabilities,
+  TopicHandle,
   UndeliveredReason,
 } from 'dmg-ui/chat-ui';
 
@@ -29,6 +30,20 @@ export type ChatLine = {
   readonly retired: boolean;
   readonly chosen?: string;
 };
+
+/** Тема сообщества в хранилище подставного мессенджера. */
+export type TopicLine = {
+  readonly handle: TopicHandle;
+  readonly title: string;
+  readonly messages: readonly Message[];
+};
+
+/** Операция с темой — в записи журнала `topic`. */
+export type MemoryTopicOperation =
+  | 'createTopic'
+  | 'renameTopic'
+  | 'deleteTopic'
+  | 'writeTopic';
 
 /** Запись журнала подставного мессенджера. */
 export type MessengerEntry =
@@ -70,4 +85,13 @@ export type MessengerEntry =
       readonly operation: keyof CommunityPort;
       readonly community: string;
       readonly member: string;
+    }
+  | {
+      /** Операция с темой дошла (недоставка записи не даёт, D-UI-140). */
+      readonly op: 'topic';
+      readonly operation: MemoryTopicOperation;
+      readonly community: string;
+      readonly topic?: TopicHandle;
+      readonly title?: string;
+      readonly message?: Message;
     };

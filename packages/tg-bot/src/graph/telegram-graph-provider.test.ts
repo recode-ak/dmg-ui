@@ -126,7 +126,7 @@ describe('TG-01…TG-06: область — приложения с мессен
 
 // Критерий 7: реакция в приложении, которое её не умеет, — CH-03 общей части
 // (сам CH-03 здесь не перепроверяется — TST-08). Telegram объявляет пять
-// сигналов и операции `exclude`, `approve`; `invite` — нет.
+// сигналов и операции `exclude`, `approve`, `decline`; `invite` — нет.
 
 /** Сигнал вида `signal` → `removeUser`. */
 const signalOf = (name: string, signal: CommunitySignalKind) =>
@@ -167,7 +167,7 @@ describe('сообщество в приложении Telegram: CH-03', () => {
     ]);
   });
 
-  test('реакции exclude, approve и все пять сигналов — нарушений нет', () => {
+  test('реакции exclude, approve, decline и все пять сигналов — нарушений нет', () => {
     const report = ArchReport.of(
       telegramScene({
         entryPoints: POINTS,
@@ -182,6 +182,7 @@ describe('сообщество в приложении Telegram: CH-03', () => {
           reactions: [
             reactionOf('drop', 'exclude'),
             reactionOf('let', 'approve'),
+            reactionOf('turn', 'decline'),
           ],
         },
       }),

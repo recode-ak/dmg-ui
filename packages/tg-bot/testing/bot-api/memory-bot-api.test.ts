@@ -504,6 +504,7 @@ const MEMBER = 7350001234;
 const BAN = { chat_id: GROUP, user_id: MEMBER, until_date: 1_700_000_060 };
 const UNBAN = { chat_id: GROUP, user_id: MEMBER, only_if_banned: true };
 const APPROVE = { chat_id: GROUP, user_id: MEMBER };
+const DECLINE = { chat_id: GROUP, user_id: MEMBER };
 
 /** Ждёт условия микрозадачами, без таймеров; не наступило — тест падает явно. */
 const until = async (condition: () => boolean): Promise<void> => {
@@ -515,7 +516,7 @@ const until = async (condition: () => boolean): Promise<void> => {
 };
 
 describe('MemoryBotApi — операции группы', () => {
-  test('banChatMember, unbanChatMember, approveChatJoinRequest — ok с result true, журнал — метод и параметры как есть', async () => {
+  test('banChatMember, unbanChatMember, approveChatJoinRequest, declineChatJoinRequest — ok с result true, журнал — метод и параметры как есть', async () => {
     const api = new MemoryBotApi();
 
     expect(await api.banChatMember(BAN)).toEqual({ ok: true, result: true });
@@ -527,10 +528,15 @@ describe('MemoryBotApi — операции группы', () => {
       ok: true,
       result: true,
     });
+    expect(await api.declineChatJoinRequest(DECLINE)).toEqual({
+      ok: true,
+      result: true,
+    });
     expect(api.journal).toEqual([
       { method: 'banChatMember', params: BAN },
       { method: 'unbanChatMember', params: UNBAN },
       { method: 'approveChatJoinRequest', params: APPROVE },
+      { method: 'declineChatJoinRequest', params: DECLINE },
     ]);
   });
 
@@ -550,6 +556,252 @@ describe('MemoryBotApi — операции группы', () => {
 
     expect(await api.banChatMember(BAN)).toEqual({ ok: true, result: true });
     expect(api.journal).toHaveLength(2);
+  });
+});
+
+// Темы форума (D-UI-140): id тем в чате с 2 (1 — General), не переиспользуются;
+// сообщение в тему лежит в теме, а не в основном чате; неизвестная и удалённая
+// тема — 400 «thread not found»; переименование тем же названием —
+// 400 «TOPIC_NOT_MODIFIED»; удаление чистит сообщения темы. Описания — как у Bot API.
+
+describe('MemoryBotApi — темы форума', () => {
+  const TOPIC = (id: number) => ({ chat_id: GROUP, message_thread_id: id });
+
+  test('createForumTopic — ok с message_thread_id, с 2 и далее по порядку, в каждом чате отдельно; журнал — метод и параметры как есть', async () => {
+    const api = new MemoryBotApi();
+
+    const first = await api.createForumTopic({
+      chat_id: GROUP,
+      name: 'Поток 1',
+    });
+    const second = await api.createForumTopic({
+      chat_id: GROUP,
+      name: 'Поток 2',
+    });
+    const other = await api.createForumTopic({
+      chat_id: CHAT,
+      name: 'Другой чат',
+    });
+
+    expect(first).toMatchObject({ ok: true, result: { message_thread_id: 2 } });
+    expect(second).toMatchObject({
+      ok: true,
+      result: { message_thread_id: 3 },
+    });
+    expect(other).toMatchObject({ ok: true, result: { message_thread_id: 2 } });
+    expect(api.journal).toEqual([
+      {
+        method: 'createForumTopic',
+        params: { chat_id: GROUP, name: 'Поток 1' },
+      },
+      {
+        method: 'createForumTopic',
+        params: { chat_id: GROUP, name: 'Поток 2' },
+      },
+      {
+        method: 'createForumTopic',
+        params: { chat_id: CHAT, name: 'Другой чат' },
+      },
+    ]);
+  });
+
+  test('topics(чат) — темы по порядку создания: номер, название и сообщения; чат без тем — пусто', async () => {
+    const api = new MemoryBotApi();
+    await api.createForumTopic({ chat_id: GROUP, name: 'Поток 1' });
+    await api.createForumTopic({ chat_id: GROUP, name: 'Поток 2' });
+
+    expect(api.topics(GROUP)).toEqual([
+      { message_thread_id: 2, name: 'Поток 1', messages: [] },
+      { message_thread_id: 3, name: 'Поток 2', messages: [] },
+    ]);
+    expect(api.topics(CHAT)).toEqual([]);
+  });
+
+  test('editForumTopic — ok с result true, название новое', async () => {
+    const api = new MemoryBotApi();
+    await api.createForumTopic({ chat_id: GROUP, name: 'Поток 1' });
+
+    expect(
+      await api.editForumTopic({ ...TOPIC(2), name: 'Поток 1 ✓' }),
+    ).toEqual({ ok: true, result: true });
+
+    expect(api.topics(GROUP)[0]?.name).toBe('Поток 1 ✓');
+    expect(api.journal.at(-1)).toEqual({
+      method: 'editForumTopic',
+      params: { ...TOPIC(2), name: 'Поток 1 ✓' },
+    });
+  });
+
+  test('editForumTopic тем же названием — 400 «TOPIC_NOT_MODIFIED», название прежнее', async () => {
+    const api = new MemoryBotApi();
+    await api.createForumTopic({ chat_id: GROUP, name: 'Поток 1' });
+
+    const outcome = await api.editForumTopic({ ...TOPIC(2), name: 'Поток 1' });
+
+    expect(outcome).toMatchObject({ ok: false, error_code: 400 });
+    expect(JSON.stringify(outcome)).toContain('TOPIC_NOT_MODIFIED');
+    expect(api.topics(GROUP)[0]?.name).toBe('Поток 1');
+  });
+
+  test('editForumTopic неизвестной темы и темы другого чата — 400 «thread not found»', async () => {
+    const api = new MemoryBotApi();
+    await api.createForumTopic({ chat_id: CHAT, name: 'Поток 1' });
+
+    for (const params of [
+      { ...TOPIC(9), name: 'Х' },
+      { chat_id: GROUP, message_thread_id: 2, name: 'Х' },
+    ]) {
+      const outcome = await api.editForumTopic(params);
+
+      expect(outcome).toMatchObject({ ok: false, error_code: 400 });
+      expect(JSON.stringify(outcome).toLowerCase()).toContain(
+        'thread not found',
+      );
+    }
+    expect(api.topics(CHAT)[0]?.name).toBe('Поток 1');
+  });
+
+  test('deleteForumTopic — ok с result true, темы нет в topics, номер не выдаётся заново', async () => {
+    const api = new MemoryBotApi();
+    await api.createForumTopic({ chat_id: GROUP, name: 'Поток 1' });
+    await api.createForumTopic({ chat_id: GROUP, name: 'Поток 2' });
+
+    expect(await api.deleteForumTopic(TOPIC(2))).toEqual({
+      ok: true,
+      result: true,
+    });
+    const third = await api.createForumTopic({
+      chat_id: GROUP,
+      name: 'Поток 3',
+    });
+
+    expect(api.topics(GROUP).map((topic) => topic.message_thread_id)).toEqual([
+      3, 4,
+    ]);
+    expect(third).toMatchObject({ ok: true, result: { message_thread_id: 4 } });
+  });
+
+  test('deleteForumTopic неизвестной или уже удалённой темы — 400 «thread not found», как Bot API', async () => {
+    const api = new MemoryBotApi();
+    await api.createForumTopic({ chat_id: GROUP, name: 'Поток 1' });
+    await api.deleteForumTopic(TOPIC(2));
+
+    for (const id of [2, 9]) {
+      const outcome = await api.deleteForumTopic(TOPIC(id));
+
+      expect(outcome).toMatchObject({ ok: false, error_code: 400 });
+      expect(JSON.stringify(outcome).toLowerCase()).toContain(
+        'thread not found',
+      );
+    }
+  });
+
+  test('sendMessage с message_thread_id — ok с message_id, сообщение в теме: текст, сущности, клавиатура; в основном чате его нет; журнал — параметры как есть', async () => {
+    const api = new MemoryBotApi();
+    await api.createForumTopic({ chat_id: GROUP, name: 'Поток 1' });
+    const send = {
+      chat_id: GROUP,
+      message_thread_id: 2,
+      text: 'Привет',
+      entities: [...BOLD],
+      link_preview_options: { is_disabled: true },
+    };
+
+    const sent = await api.sendMessage(send);
+
+    expect(sent).toMatchObject({ ok: true });
+    expect(
+      (sent as { result: { message_id: number } }).result.message_id,
+    ).toBeGreaterThanOrEqual(1);
+    expect(api.topics(GROUP)[0]?.messages).toEqual([
+      expect.objectContaining({
+        text: 'Привет',
+        entities: [...BOLD],
+        keyboard: [],
+        edits: 0,
+      }),
+    ]);
+    expect(api.chat(GROUP)).toEqual([]);
+    expect(api.journal.at(-1)).toEqual({ method: 'sendMessage', params: send });
+  });
+
+  test('сообщения темы идут по порядку; у разных тем — раздельно', async () => {
+    const api = new MemoryBotApi();
+    await api.createForumTopic({ chat_id: GROUP, name: 'Поток 1' });
+    await api.createForumTopic({ chat_id: GROUP, name: 'Поток 2' });
+
+    await api.sendMessage({ ...TOPIC(2), text: 'один' });
+    await api.sendMessage({ ...TOPIC(3), text: 'другой' });
+    await api.sendMessage({ ...TOPIC(2), text: 'два' });
+
+    expect(
+      api.topics(GROUP).map((topic) => topic.messages.map((line) => line.text)),
+    ).toEqual([['один', 'два'], ['другой']]);
+  });
+
+  test('sendMessage в неизвестную тему — 400 «thread not found», сообщения нет; без message_thread_id — как прежде, в основной чат', async () => {
+    const api = new MemoryBotApi();
+    await api.createForumTopic({ chat_id: GROUP, name: 'Поток 1' });
+
+    const outcome = await api.sendMessage({ ...TOPIC(9), text: 'в никуда' });
+    const plain = await api.sendMessage({ chat_id: GROUP, text: 'в чат' });
+
+    expect(outcome).toMatchObject({ ok: false, error_code: 400 });
+    expect(JSON.stringify(outcome).toLowerCase()).toContain('thread not found');
+    expect(api.topics(GROUP)[0]?.messages).toEqual([]);
+    expect(plain).toMatchObject({ ok: true });
+    expect(api.chat(GROUP).map((line) => line.text)).toEqual(['в чат']);
+  });
+
+  test('sendMessage в удалённую тему — 400 «thread not found»; удаление темы чистит её сообщения', async () => {
+    const api = new MemoryBotApi();
+    await api.createForumTopic({ chat_id: GROUP, name: 'Поток 1' });
+    await api.sendMessage({ ...TOPIC(2), text: 'один' });
+    await api.deleteForumTopic(TOPIC(2));
+
+    const outcome = await api.sendMessage({ ...TOPIC(2), text: 'два' });
+
+    expect(outcome).toMatchObject({ ok: false, error_code: 400 });
+    expect(JSON.stringify(outcome).toLowerCase()).toContain('thread not found');
+    expect(api.topics(GROUP)).toEqual([]);
+  });
+
+  test('failOn(createForumTopic) — отказ, вызов в журнале, темы нет и номер не потрачен', async () => {
+    const api = new MemoryBotApi();
+    api.failOn('createForumTopic', {
+      error_code: 400,
+      description: 'Bad Request: the chat is not a forum',
+    });
+
+    const failed = await api.createForumTopic({ chat_id: GROUP, name: 'Х' });
+    const created = await api.createForumTopic({ chat_id: GROUP, name: 'Х' });
+
+    expect(failed).toMatchObject({ ok: false, error_code: 400 });
+    expect(created).toMatchObject({
+      ok: true,
+      result: { message_thread_id: 2 },
+    });
+    expect(api.topics(GROUP)).toHaveLength(1);
+    expect(api.journal.map((call) => call.method)).toEqual([
+      'createForumTopic',
+      'createForumTopic',
+    ]);
+  });
+
+  test('failNext и throwNext действуют на операции тем: правка и удаление не происходят', async () => {
+    const api = new MemoryBotApi();
+    await api.createForumTopic({ chat_id: GROUP, name: 'Поток 1' });
+    api.failNext({ error_code: 403, description: 'Forbidden' });
+    const edit = await api.editForumTopic({ ...TOPIC(2), name: 'Х' });
+    api.throwNext(new TypeError('сеть'));
+    await expect(api.deleteForumTopic(TOPIC(2))).rejects.toBeInstanceOf(
+      TypeError,
+    );
+
+    expect(edit).toMatchObject({ ok: false, error_code: 403 });
+    expect(api.topics(GROUP)).toEqual([
+      { message_thread_id: 2, name: 'Поток 1', messages: [] },
+    ]);
   });
 });
 

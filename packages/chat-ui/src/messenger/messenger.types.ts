@@ -10,6 +10,12 @@ import type { Message, MessageKind } from '../message/message.types';
 /** Идентификатор показанного сообщения: выдаёт мессенджер, общая часть хранит как есть (JSON). */
 export type MessageHandle = string;
 
+/**
+ * Handle темы мессенджера (D-UI-140): непрозрачная строка, её не разбирает ни
+ * общая часть, ни домен: мессенджер выдаёт его и хранит смысл сам.
+ */
+export type TopicHandle = string;
+
 /** Причина недоставки — без данных. */
 export type UndeliveredReason =
   /** Нет права писать первым сейчас. */
@@ -80,12 +86,19 @@ export type CommunitySignal = {
   readonly member?: string;
 };
 
-/** Операция сообщества; `inviteLink` объявлена, но не исполняется (DEBT-UI-25). */
+/**
+ * Операция сообщества (D-UI-60, D-UI-140, D-UI-141) — человеческая, у узла
+ * реакции: темы сюда не входят — у них нет реакции и узла графа.
+ */
 export type CommunityOperation =
+  /** Исключить участника. */
   | 'exclude'
+  /** Пригласить человека; мессенджер может её не объявлять. */
   | 'invite'
+  /** Принять заявку на вступление. */
   | 'approve'
-  | 'inviteLink';
+  /** Отклонить заявку на вступление. */
+  | 'decline';
 
 /** Возможности мессенджера: JSON-данные, проверяются `MessengerCapabilitiesSchema`. */
 export type MessengerCapabilities = {
@@ -108,13 +121,17 @@ export type MessengerCapabilities = {
   readonly community: {
     readonly signals: readonly CommunitySignalKind[];
     readonly operations: readonly CommunityOperation[];
+    /** Темы сообщества (D-UI-140); поля нет — мессенджер тем не умеет. */
+    readonly topic?: { readonly title: TextLimit };
   };
 };
 
 /**
  * Порт сообщества: операции над группой (`community` — handle, `member` —
- * личность транспорта); способ исполнения выбирает мессенджер. Недоставка —
- * значение; бросок — дефект: исполнитель ловит его и пишет имя ошибки.
+ * личность транспорта) и над темами (`topic` — handle темы, `title` —
+ * название, `message` — сообщение без вариантов); способ исполнения выбирает
+ * мессенджер. Недоставка — значение; бросок — дефект: исполнитель ловит его и
+ * пишет имя ошибки.
  */
 export type CommunityPort = {
   /** Исключить участника. */
@@ -123,6 +140,24 @@ export type CommunityPort = {
   invite(community: string, member: string): Promise<Delivery<void>>;
   /** Принять заявку на вступление. */
   approve(community: string, member: string): Promise<Delivery<void>>;
+  /** Отклонить заявку на вступление. */
+  decline(community: string, member: string): Promise<Delivery<void>>;
+  /** Создать тему: handle новой темы отдаётся вызвавшему (D-UI-140). */
+  createTopic(community: string, title: string): Promise<Delivery<TopicHandle>>;
+  /** Переименовать тему. */
+  renameTopic(
+    community: string,
+    topic: TopicHandle,
+    title: string,
+  ): Promise<Delivery<void>>;
+  /** Удалить тему. */
+  deleteTopic(community: string, topic: TopicHandle): Promise<Delivery<void>>;
+  /** Написать в тему; вариантов у такого сообщения нет. */
+  writeTopic(
+    community: string,
+    topic: TopicHandle,
+    message: Message,
+  ): Promise<Delivery<void>>;
 };
 
 /** Порт мессенджера: намерения общей части, способ выбирает мессенджер. Недоставка — значение, не бросок. */

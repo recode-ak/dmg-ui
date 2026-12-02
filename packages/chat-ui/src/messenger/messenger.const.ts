@@ -35,5 +35,5 @@ export const COMMUNITY_OPERATIONS = [
   'exclude',
   'invite',
   'approve',
-  'inviteLink',
+  'decline',
 ] as const satisfies readonly CommunityOperation[];

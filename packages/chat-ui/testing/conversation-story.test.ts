@@ -155,7 +155,10 @@ const world = (messenger: MemoryMessenger) => {
 
   const journal = (who: Who) =>
     messenger.journal.filter(
-      (entry) => entry.op !== 'community' && entry.peer === who.peer,
+      (entry) =>
+        entry.op !== 'community' &&
+        entry.op !== 'topic' &&
+        entry.peer === who.peer,
     );
 
   /** Уведомления, дошедшие до собеседника: записи журнала `notify`. */

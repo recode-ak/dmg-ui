@@ -53,5 +53,6 @@ export const MessengerCapabilitiesSchema: v.GenericSchema<
   community: v.object({
     signals: v.array(v.picklist(COMMUNITY_SIGNALS)),
     operations: v.array(v.picklist(COMMUNITY_OPERATIONS)),
+    topic: v.optional(v.object({ title: TextLimit })),
   }),
 });

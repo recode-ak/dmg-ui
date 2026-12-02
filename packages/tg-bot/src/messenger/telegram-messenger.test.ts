@@ -118,6 +118,10 @@ const brokenResult = (result: unknown): BotApi => {
     banChatMember: (params) => api.banChatMember(params),
     unbanChatMember: (params) => api.unbanChatMember(params),
     approveChatJoinRequest: (params) => api.approveChatJoinRequest(params),
+    declineChatJoinRequest: (params) => api.declineChatJoinRequest(params),
+    createForumTopic: (params) => api.createForumTopic(params),
+    editForumTopic: (params) => api.editForumTopic(params),
+    deleteForumTopic: (params) => api.deleteForumTopic(params),
   };
 };
 
@@ -798,7 +802,8 @@ describe('TelegramMessenger — возможности', () => {
       initiative: { kind: 'afterContact' },
       community: {
         signals: ['joined', 'left', 'added', 'removed', 'requested'],
-        operations: ['exclude', 'approve'],
+        operations: ['exclude', 'approve', 'decline'],
+        topic: { title: { max: 128, unit: 'utf16' } },
       },
     });
   });
@@ -817,13 +822,17 @@ describe('TelegramMessenger — возможности', () => {
     expect(setup().messenger.capabilities).toBe(TELEGRAM_CAPABILITIES);
   });
 
-  test('возможности сообщества объявляют ровно exclude и approve', () => {
+  test('возможности сообщества объявляют ровно exclude, approve и decline: invite и inviteLink — нет, темы — полем topic', () => {
     const { messenger } = setup();
 
     expect(messenger.capabilities.community.operations).toEqual([
       'exclude',
       'approve',
+      'decline',
     ]);
+    expect(messenger.capabilities.community.topic).toEqual({
+      title: { max: 128, unit: 'utf16' },
+    });
   });
 });
 

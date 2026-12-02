@@ -5,34 +5,44 @@ import type {
   BotApi,
   BotApiMethod,
   BotApiResult,
+  CreateForumTopicParams,
+  DeclineChatJoinRequestParams,
+  DeleteForumTopicParams,
+  EditForumTopicParams,
   EditMessageReplyMarkupParams,
   EditMessageTextParams,
   SendMessageParams,
   SetMyCommandsParams,
   UnbanChatMemberParams,
 } from 'dmg-ui/tg-bot';
-import { MEMORY_BOT_API_TEXTS } from './memory-bot-api.const';
+import { GENERAL_TOPIC, MEMORY_BOT_API_TEXTS } from './memory-bot-api.const';
 import type {
   BotApiCall,
   BotApiFailNext,
   BotChatLine,
   PlannedFailure,
   StoredMessage,
+  StoredTopic,
+  TopicLine,
 } from './memory-bot-api.types';
 
 /**
- * Подставной порт Bot API в памяти (D-UI-63): журнал вызовов как есть,
- * `message_id` растёт в каждом чате; правка неизвестного сообщения и правка
- * тем же содержимым отвечают отказом 400, как Bot API; `failNext`, `throwNext`
- * и `failOn(метод)` действуют на один следующий вызов (он есть в журнале,
- * чат не меняется); `holdOn(метод)` держит такой вызов до `release`, `reached`
- * ждёт записи вызова — очередь без таймеров. Операции группы — журнал и `ok`, модели членства нет.
+ * Подставной порт Bot API в памяти (D-UI-63, D-UI-140): журнал вызовов как
+ * есть, `message_id` растёт в каждом чате; правка неизвестного сообщения и
+ * правка тем же содержимым отвечают отказом 400, как Bot API; темы форума
+ * нумеруются с 2 в каждом чате (номер не выдаётся заново), сообщение с
+ * `message_thread_id` лежит в теме, а не в чате, удаление темы чистит её
+ * сообщения; `failNext`, `throwNext` и `failOn(метод)` действуют на один
+ * следующий вызов (он есть в журнале, чат не меняется); `holdOn(метод)` держит
+ * такой вызов до `release`, `reached` ждёт записи вызова — очередь без
+ * таймеров. Операции группы — журнал и `ok`, модели членства нет.
  *
  * @see memory-bot-api.test.ts
  */
 export class MemoryBotApi implements BotApi {
   readonly journal: BotApiCall[] = [];
   private readonly chats = new Map<number, StoredMessage[]>();
+  private readonly topicsByChat = new Map<number, StoredTopic[]>();
   private planned: PlannedFailure | undefined;
   private readonly plannedOn = new Map<BotApiMethod, BotApiFailNext>();
   private readonly held = new Map<BotApiMethod, Promise<void>>();
@@ -86,17 +96,28 @@ export class MemoryBotApi implements BotApi {
     return (this.chats.get(chatId) ?? []).map((stored) => ({ ...stored }));
   }
 
+  /** Темы чата по порядку создания: номер, название и сообщения темы. */
+  topics(chatId: number): readonly TopicLine[] {
+    return (this.topicsByChat.get(chatId) ?? []).map((topic) => ({
+      message_thread_id: topic.message_thread_id,
+      name: topic.name,
+      messages: topic.messages.map((message) => ({ ...message })),
+    }));
+  }
+
   async sendMessage(params: SendMessageParams): Promise<BotApiResult<unknown>> {
     return this.handle({ method: 'sendMessage', params }, () => {
-      const messages = this.messages(params.chat_id);
+      const thread = this.thread(params.chat_id, params.message_thread_id);
+      if (thread !== undefined) return thread;
+      const target = this.threadMessages(params);
       const stored: StoredMessage = {
-        message_id: messages.length + 1,
+        message_id: target.length + 1,
         text: params.text,
         entities: params.entities ?? [],
         keyboard: params.reply_markup?.inline_keyboard ?? [],
         edits: 0,
       };
-      messages.push(stored);
+      target.push(stored);
       return MemoryBotApi.message(params.chat_id, stored);
     });
   }
@@ -163,6 +184,67 @@ export class MemoryBotApi implements BotApi {
       { method: 'approveChatJoinRequest', params },
       MemoryBotApi.done,
     );
+  }
+
+  async declineChatJoinRequest(
+    params: DeclineChatJoinRequestParams,
+  ): Promise<BotApiResult<unknown>> {
+    return this.handle(
+      { method: 'declineChatJoinRequest', params },
+      MemoryBotApi.done,
+    );
+  }
+
+  async createForumTopic(
+    params: CreateForumTopicParams,
+  ): Promise<BotApiResult<unknown>> {
+    return this.handle({ method: 'createForumTopic', params }, () => {
+      const topics = this.topicStore(params.chat_id);
+      const last = topics.at(-1);
+      const messageThreadId = (last?.message_thread_id ?? GENERAL_TOPIC) + 1;
+      const stored: StoredTopic = {
+        message_thread_id: messageThreadId,
+        name: params.name,
+        messages: [],
+      };
+      topics.push(stored);
+      return {
+        ok: true,
+        result: {
+          message_thread_id: stored.message_thread_id,
+          name: stored.name,
+        },
+      };
+    });
+  }
+
+  async editForumTopic(
+    params: EditForumTopicParams,
+  ): Promise<BotApiResult<unknown>> {
+    return this.handle({ method: 'editForumTopic', params }, () => {
+      const topic = this.topicOf(params.chat_id, params.message_thread_id);
+      if (topic === undefined)
+        return MemoryBotApi.badRequest(MEMORY_BOT_API_TEXTS.threadNotFound);
+      if (topic.name === params.name)
+        return MemoryBotApi.badRequest(MEMORY_BOT_API_TEXTS.topicNotModified);
+      topic.name = params.name;
+      return MemoryBotApi.done();
+    });
+  }
+
+  async deleteForumTopic(
+    params: DeleteForumTopicParams,
+  ): Promise<BotApiResult<unknown>> {
+    return this.handle({ method: 'deleteForumTopic', params }, () => {
+      const topics = this.topicStore(params.chat_id);
+      const index = topics.findIndex(
+        (topic) => topic.message_thread_id === params.message_thread_id,
+      );
+      if (index < 0)
+        return MemoryBotApi.badRequest(MEMORY_BOT_API_TEXTS.threadNotFound);
+      topics.splice(index, 1);
+      return MemoryBotApi.done();
+    });
   }
 
   /** Запись в журнал, ожидание `release`, затем заданный сбой или обычный ответ. */
@@ -237,6 +319,43 @@ export class MemoryBotApi implements BotApi {
     const created: StoredMessage[] = [];
     this.chats.set(chatId, created);
     return created;
+  }
+
+  /** Сообщения темы чата, если `message_thread_id` задан фигурно; иначе — сообщения чата. */
+  private threadMessages(params: SendMessageParams): StoredMessage[] {
+    const topic = this.topicOf(params.chat_id, params.message_thread_id);
+    return topic === undefined ? this.messages(params.chat_id) : topic.messages;
+  }
+
+  /** Отказ «темы нет» или `undefined`: `message_thread_id` не задан или тема есть. */
+  private thread(
+    chatId: number,
+    messageThreadId: number | undefined,
+  ): BotApiResult<unknown> | undefined {
+    if (messageThreadId === undefined) return undefined;
+    return this.topicOf(chatId, messageThreadId) === undefined
+      ? MemoryBotApi.badRequest(MEMORY_BOT_API_TEXTS.threadNotFound)
+      : undefined;
+  }
+
+  /** Темы чата в хранилище; нет — пустое. */
+  private topicStore(chatId: number): StoredTopic[] {
+    const existing = this.topicsByChat.get(chatId);
+    if (existing !== undefined) return existing;
+    const created: StoredTopic[] = [];
+    this.topicsByChat.set(chatId, created);
+    return created;
+  }
+
+  /** Тема чата по номеру; нет — `undefined`. */
+  private topicOf(
+    chatId: number,
+    messageThreadId: number | undefined,
+  ): StoredTopic | undefined {
+    if (messageThreadId === undefined) return undefined;
+    return this.topicStore(chatId).find(
+      (topic) => topic.message_thread_id === messageThreadId,
+    );
   }
 
   /** Тот же текст, сущности и клавиатура; порядок ключей объектов не важен. */

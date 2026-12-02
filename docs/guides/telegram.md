@@ -14,7 +14,7 @@
 
 ## 2. Сборка
 
-Порт `BotApi` — восемь методов ([bot-api.types.ts](../../packages/tg-bot/src/bot-api/bot-api.types.ts)): `sendMessage`, `editMessageText`, `editMessageReplyMarkup`, `answerCallbackQuery`, `setMyCommands`, `banChatMember`, `unbanChatMember`, `approveChatJoinRequest`. Параметры — JSON Bot API как есть (`snake_case`); результат — `BotApiResult`: `{ ok: true, result }` или отказ `{ ok: false, error_code, description }`. Отказ — значение, не бросок; бросок порта пакет считает сбоем транспорта. Адаптер порта проекта — несколько строк: отказ библиотеки перевести в значение.
+Порт `BotApi` — двенадцать методов ([bot-api.types.ts](../../packages/tg-bot/src/bot-api/bot-api.types.ts)): `sendMessage` (с `message_thread_id`, D-UI-140), `editMessageText`, `editMessageReplyMarkup`, `answerCallbackQuery`, `setMyCommands`, `banChatMember`, `unbanChatMember`, `approveChatJoinRequest`, `declineChatJoinRequest` (D-UI-141), `createForumTopic`, `editForumTopic`, `deleteForumTopic`. Параметры — JSON Bot API как есть (`snake_case`); результат — `BotApiResult`: `{ ok: true, result }` или отказ `{ ok: false, error_code, description }`. Отказ — значение, не бросок; бросок порта пакет считает сбоем транспорта. Адаптер порта проекта — несколько строк: отказ библиотеки перевести в значение.
 
 Узлы сборки, все из `dmg-ui/tg-bot`:
 
@@ -77,10 +77,10 @@
 - Пакет импортируется только по входам `dmg-ui/tg-bot` и `dmg-ui/tg-bot/testing`; адаптер вызывает операции через приложение (ARC-08).
 - Токен и окружение читает одна точка входа проекта (ARC-09).
 - ERR-07 — в логе нет токена, id людей, текстов; порт `BotApi` проекта не пишет в журнал тела вызовов.
-- Порт `BotApi` проекта — все восемь методов; отказ библиотеки — значение `{ ok: false, ... }`, не бросок.
+- Порт `BotApi` проекта — все двенадцать методов; отказ библиотеки — значение `{ ok: false, ... }`, не бросок.
 - Подача апдейтов: только от Telegram (`getUpdates` или вебхук с секретом); `allowed_updates` = `TELEGRAM_ALLOWED_UPDATES`; один исполнитель на токен.
 - `bot` и `username` (для `TelegramLinks.url`) — из `getMe`; `people` — регистрация человека до `receive`; `peers` отдаёт личный чат.
 - Один массив точек входа в `ChatAppSpec` и `TelegramUpdatesSpec`; есть точка `start` (TG-05); `menu.publish()` при старте.
 - Сообщество, если нужно: бот — администратор; `chat_member` в `allowed_updates`; часы сервера синхронны.
 - Тесты на `MemoryBotApi` и `TestUpdates`; пример и пробу запустить на тестовом боте, не боевом; пункты [раздела 11](./telegram-checks.md#11-что-не-проверено-на-живом-telegram) пройти на домене проекта.
-- Принятые долги: DEBT-UI-26 (429), 27 (миграция группы), 28 (отклонить заявку), 29 (превью).
+- Принятые долги: DEBT-UI-26 (429), 27 (миграция группы), 29 (превью).

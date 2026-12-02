@@ -77,9 +77,22 @@ const LET_IN: ChatReactionSpec = {
   event: TaskEvents.completed,
   operation: 'approve',
 };
+const TURN_DOWN: ChatReactionSpec = {
+  ...DROP,
+  name: 'turnDown',
+  label: 'Отклонить заявку',
+  description: 'Владелец архивной задачи получает отказ по заявке.',
+  event: TaskEvents.archived,
+  operation: 'decline',
+};
 const COMMUNITY: ChatCommunitySpec = {
   signals: [JOINED, LEFT, REQUESTED],
   reactions: [DROP, LET_IN],
+};
+/** То же и отклонение заявки: отдельный мир, чтобы `decline` не влиял на прочие сценарии. */
+const WITH_DECLINE: ChatCommunitySpec = {
+  ...COMMUNITY,
+  reactions: [DROP, LET_IN, TURN_DOWN],
 };
 
 /** Строки задач: ключ сообщества — `uuid`, владелец — `ownerId`. */
@@ -108,7 +121,10 @@ class StubDispatch implements UcDispatch<ExampleUser> {
 
 /** Конверт события домена с id `eventId` по задаче `taskId`. */
 const envelope = (
-  event: typeof TaskEvents.assigned | typeof TaskEvents.completed,
+  event:
+    | typeof TaskEvents.assigned
+    | typeof TaskEvents.completed
+    | typeof TaskEvents.archived,
   eventId: string,
   taskId: string,
 ): EventEnvelope => {
@@ -128,7 +144,7 @@ const envelope = (
 };
 
 /** Мир: сообщество на Telegram; личности и группы — по таблицам теста. */
-const world = () => {
+const world = (community: ChatCommunitySpec = COMMUNITY) => {
   const bus = new AwaitingBus();
   const logger = new MemoryLogger();
   const api = new MemoryBotApi();
@@ -153,7 +169,7 @@ const world = () => {
   ]);
   const communities = new Communities<ExampleUser>({
     app: ExampleDialogUiAppDef,
-    community: COMMUNITY,
+    community,
     messenger,
     dispatch,
     context: { bus, logger },
@@ -263,6 +279,42 @@ describe('сообщество на Telegram — реакции', () => {
         method: 'approveChatJoinRequest',
         params: { chat_id: GROUP1, user_id: MEMBER_B },
       },
+    ]);
+  });
+
+  test('заявка (requested) → UC; затем событие домена → decline: declineChatJoinRequest с числами, принятия нет', async () => {
+    const { api, bus, dispatch, telegram, updates } = world(WITH_DECLINE);
+
+    await telegram.receive(updates.joinRequest(GROUP1, MEMBER_B));
+    bus.publish(envelope(TaskEvents.archived, 'e-1', TASK2));
+    await bus.delivered();
+
+    expect(dispatch.requests[0]?.uc.name).toBe(RemoveUserUcDef.name);
+    expect(api.journal).toEqual([
+      {
+        method: 'declineChatJoinRequest',
+        params: { chat_id: GROUP1, user_id: MEMBER_B },
+      },
+    ]);
+  });
+
+  test('повтор события decline после отказа Telegram исполняется заново; после успеха — отсеян', async () => {
+    const { api, bus } = world(WITH_DECLINE);
+    api.failOn('declineChatJoinRequest', {
+      error_code: 400,
+      description: 'Bad Request: x',
+    });
+
+    bus.publish(envelope(TaskEvents.archived, 'e-1', TASK1));
+    await bus.delivered();
+    bus.publish(envelope(TaskEvents.archived, 'e-1', TASK1));
+    await bus.delivered();
+    bus.publish(envelope(TaskEvents.archived, 'e-1', TASK1));
+    await bus.delivered();
+
+    expect(calls(api)).toEqual([
+      `declineChatJoinRequest ${GROUP1} ${MEMBER_A}`,
+      `declineChatJoinRequest ${GROUP1} ${MEMBER_A}`,
     ]);
   });
 

@@ -183,9 +183,8 @@ export class CommunityReactions<U extends Identified> {
         return this.port.invite(community, member);
       case 'approve':
         return this.port.approve(community, member);
-      case 'inviteLink':
-        // Сборка `Communities` не пускает такую реакцию (DEBT-UI-25).
-        throw new Error('операция inviteLink не реализована');
+      case 'decline':
+        return this.port.decline(community, member);
       default:
         return CommunityReactions.unknown(operation);
     }

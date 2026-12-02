@@ -23,3 +23,8 @@ export const BotApiAnswerSchema = v.variant('ok', [
 export const SentMessageSchema = v.looseObject({
   message_id: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
 });
+
+/** `result` создания темы: `message_thread_id` — целое ≥ 1 и безопасное для JS. */
+export const CreatedTopicSchema = v.looseObject({
+  message_thread_id: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+});

@@ -482,6 +482,8 @@ const opsOf = (messenger: MemoryMessenger, from = 0): string[] =>
         return `undelivered ${record.via} ${record.reason}`;
       case 'community':
         return `community ${record.operation}`;
+      case 'topic':
+        return `topic ${record.operation}`;
       default: {
         const unknown: never = record;
         throw new Error(`неизвестная запись ${String(unknown)}`);

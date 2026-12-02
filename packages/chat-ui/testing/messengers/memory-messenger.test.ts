@@ -14,7 +14,9 @@ import { MemoryMessenger } from './memory-messenger';
 // отвергаются. Недоставка — значение и запись `undelivered` в журнале.
 // `chat` — тот же журнал глазами собеседника: что он видит и что ушло.
 // Порт сообщества — только у `editing`: операция пишет запись `community`,
-// `failNext` действует и на неё.
+// `failNext` действует и на неё. Темы (D-UI-140): хранилище по сообществу,
+// handle `t<N>`, запись журнала `topic`; удаление неизвестной темы — `ok`
+// (повтор безопасен), правка и запись в неизвестную — `rejected`.
 
 const DAY = 86_400_000;
 const T0 = 1_700_000_000_000;
@@ -64,10 +66,11 @@ describe('MemoryMessenger — наборы возможностей', () => {
     ]);
     expect([...community.operations].sort()).toEqual([
       'approve',
+      'decline',
       'exclude',
       'invite',
-      'inviteLink',
     ]);
+    expect(community.topic).toEqual({ title: { max: 128, unit: 'grapheme' } });
   });
 
   test('windowed — не правит, три варианта, окно инициативы на сутки', () => {
@@ -547,7 +550,7 @@ describe('MemoryMessenger — порт сообщества', () => {
   const GROUP = 'group-1';
   const MEMBER = 'member-a';
 
-  test.each(['exclude', 'invite', 'approve'] as const)(
+  test.each(['exclude', 'invite', 'approve', 'decline'] as const)(
     'editing: %s — ok и запись community с сообществом и участником',
     async (operation) => {
       const port = MemoryMessenger.editing();
@@ -590,5 +593,275 @@ describe('MemoryMessenger — порт сообщества', () => {
 
   test('windowed: порта сообщества нет', () => {
     expect(MemoryMessenger.windowed(() => T0).community).toBeUndefined();
+  });
+
+  test('порт сообщества есть и при одном community.topic без операций', () => {
+    const port = new MemoryMessenger({
+      capabilities: {
+        ...MemoryMessenger.editing().capabilities,
+        community: {
+          signals: [],
+          operations: [],
+          topic: { title: { max: 128, unit: 'grapheme' } },
+        },
+      },
+    });
+
+    expect(port.community).toBeDefined();
+  });
+});
+
+describe('MemoryMessenger — темы сообщества', () => {
+  const GROUP = 'group-1';
+  const OTHER = 'group-2';
+  const HEADS_UP = message('Всем привет');
+  const created = async (port: MemoryMessenger, title = 'Поток 1') => {
+    const topic = await port.community?.createTopic(GROUP, title);
+    if (topic?.ok !== true) throw new Error('тема не создана');
+    return topic.value;
+  };
+
+  test('createTopic — ok с handle t1, затем t2; хранилище читает topics(сообщество)', async () => {
+    const port = MemoryMessenger.editing();
+
+    expect(await port.community?.createTopic(GROUP, 'Поток 1')).toEqual(
+      ok('t1'),
+    );
+    expect(await port.community?.createTopic(GROUP, 'Поток 2')).toEqual(
+      ok('t2'),
+    );
+    expect(port.topics(GROUP)).toEqual([
+      { handle: 't1', title: 'Поток 1', messages: [] },
+      { handle: 't2', title: 'Поток 2', messages: [] },
+    ]);
+  });
+
+  test('createTopic пишет запись topic с сообществом и названием, без handle', async () => {
+    const port = MemoryMessenger.editing();
+
+    await port.community?.createTopic(GROUP, 'Поток 1');
+
+    expect(port.journal).toEqual([
+      {
+        op: 'topic',
+        operation: 'createTopic',
+        community: GROUP,
+        title: 'Поток 1',
+      },
+    ]);
+  });
+
+  test('темы разных сообществ хранятся раздельно; чужое сообщество темы не видит', async () => {
+    const port = MemoryMessenger.editing();
+    const topic = await created(port);
+    await port.community?.createTopic(OTHER, 'Другая группа');
+
+    expect(port.topics(GROUP).map((line) => line.title)).toEqual(['Поток 1']);
+    expect(port.topics(OTHER).map((line) => line.title)).toEqual([
+      'Другая группа',
+    ]);
+    expect(await port.community?.renameTopic('group-3', topic, 'Х')).toEqual(
+      err({ reason: 'rejected' }),
+    );
+    expect(port.topics(GROUP)[0]?.title).toBe('Поток 1');
+  });
+
+  test('сообщество без тем — topics пуст', () => {
+    expect(MemoryMessenger.editing().topics(GROUP)).toEqual([]);
+  });
+
+  test('renameTopic — ok, новое название в хранилище, запись topic с handle и названием', async () => {
+    const port = MemoryMessenger.editing();
+    const topic = await created(port);
+
+    expect(
+      await port.community?.renameTopic(GROUP, topic, 'Поток 1 ✓'),
+    ).toEqual(ok());
+
+    expect(port.topics(GROUP)).toEqual([
+      { handle: topic, title: 'Поток 1 ✓', messages: [] },
+    ]);
+    expect(port.journal.at(-1)).toEqual({
+      op: 'topic',
+      operation: 'renameTopic',
+      community: GROUP,
+      topic,
+      title: 'Поток 1 ✓',
+    });
+  });
+
+  test('renameTopic тем же названием — ok, название прежнее (повтор безопасен)', async () => {
+    const port = MemoryMessenger.editing();
+    const topic = await created(port);
+
+    expect(await port.community?.renameTopic(GROUP, topic, 'Поток 1')).toEqual(
+      ok(),
+    );
+    expect(port.topics(GROUP)[0]?.title).toBe('Поток 1');
+  });
+
+  test('renameTopic неизвестной темы — rejected, записи topic нет', async () => {
+    const port = MemoryMessenger.editing();
+
+    expect(await port.community?.renameTopic(GROUP, 't9', 'Х')).toEqual(
+      err({ reason: 'rejected' }),
+    );
+    expect(port.journal).toEqual([]);
+  });
+
+  test('deleteTopic — ok, темы нет в хранилище, запись topic с handle', async () => {
+    const port = MemoryMessenger.editing();
+    const topic = await created(port);
+    await created(port, 'Поток 2');
+
+    expect(await port.community?.deleteTopic(GROUP, topic)).toEqual(ok());
+
+    expect(port.topics(GROUP).map((line) => line.title)).toEqual(['Поток 2']);
+    expect(port.journal.at(-1)).toEqual({
+      op: 'topic',
+      operation: 'deleteTopic',
+      community: GROUP,
+      topic,
+    });
+  });
+
+  test('deleteTopic неизвестной или уже удалённой темы — ok: повтор безопасен, хранилище не меняется', async () => {
+    const port = MemoryMessenger.editing();
+    const topic = await created(port);
+    await port.community?.deleteTopic(GROUP, topic);
+
+    expect(await port.community?.deleteTopic(GROUP, topic)).toEqual(ok());
+    expect(await port.community?.deleteTopic(GROUP, 't9')).toEqual(ok());
+    expect(port.topics(GROUP)).toEqual([]);
+  });
+
+  test('handle удалённой темы не выдаётся заново', async () => {
+    const port = MemoryMessenger.editing();
+    const first = await created(port);
+    await port.community?.deleteTopic(GROUP, first);
+
+    expect(await created(port, 'Поток 2')).not.toBe(first);
+  });
+
+  test('writeTopic — ok, сообщение в теме, запись topic с handle и сообщением; беседа собеседника не затронута', async () => {
+    const port = MemoryMessenger.editing();
+    const topic = await created(port);
+
+    expect(await port.community?.writeTopic(GROUP, topic, HEADS_UP)).toEqual(
+      ok(),
+    );
+
+    expect(port.topics(GROUP)[0]?.messages).toEqual([HEADS_UP]);
+    expect(port.journal.at(-1)).toEqual({
+      op: 'topic',
+      operation: 'writeTopic',
+      community: GROUP,
+      topic,
+      message: HEADS_UP,
+    });
+    expect(port.journal.filter((entry) => entry.op === 'sent')).toEqual([]);
+    expect(port.chat(GROUP)).toEqual([]);
+    expect(port.chat(topic)).toEqual([]);
+  });
+
+  test('writeTopic: сообщения идут в теме по порядку записи', async () => {
+    const port = MemoryMessenger.editing();
+    const topic = await created(port);
+
+    await port.community?.writeTopic(GROUP, topic, HEADS_UP);
+    await port.community?.writeTopic(GROUP, topic, BYE);
+
+    expect(port.topics(GROUP)[0]?.messages).toEqual([HEADS_UP, BYE]);
+  });
+
+  test('writeTopic в неизвестную или удалённую тему — rejected, записи topic нет', async () => {
+    const port = MemoryMessenger.editing();
+    const topic = await created(port);
+    await port.community?.deleteTopic(GROUP, topic);
+    const before = port.journal.length;
+
+    expect(await port.community?.writeTopic(GROUP, topic, HEADS_UP)).toEqual(
+      err({ reason: 'rejected' }),
+    );
+    expect(await port.community?.writeTopic(GROUP, 't9', HEADS_UP)).toEqual(
+      err({ reason: 'rejected' }),
+    );
+    expect(port.journal).toHaveLength(before);
+  });
+
+  test.each([
+    [
+      'createTopic',
+      (port: MemoryMessenger) => port.community?.createTopic(GROUP, 'Х'),
+    ],
+    [
+      'renameTopic',
+      (port: MemoryMessenger) => port.community?.renameTopic(GROUP, 't1', 'Х'),
+    ],
+    [
+      'deleteTopic',
+      (port: MemoryMessenger) => port.community?.deleteTopic(GROUP, 't1'),
+    ],
+    [
+      'writeTopic',
+      (port: MemoryMessenger) =>
+        port.community?.writeTopic(GROUP, 't1', HEADS_UP),
+    ],
+  ] as const)(
+    'failNext: %s — недоставка с заданной причиной, записи topic и изменений нет; следующий вызов обычный',
+    async (_, call) => {
+      const port = MemoryMessenger.editing();
+      await created(port);
+      const before = port.journal.length;
+      port.failNext('blocked');
+
+      expect(await call(port)).toEqual(err({ reason: 'blocked' }));
+
+      expect(port.journal).toHaveLength(before);
+      expect(port.topics(GROUP)).toEqual([
+        { handle: 't1', title: 'Поток 1', messages: [] },
+      ]);
+      expect((await call(port))?.ok).toBe(true);
+    },
+  );
+
+  test('название по лимиту (128 графем) принято, длиннее — rejected: тема не создана и не переименована', async () => {
+    const port = MemoryMessenger.editing();
+    const long = 'я'.repeat(129);
+    const edge = 'я'.repeat(128);
+
+    expect(await port.community?.createTopic(GROUP, long)).toEqual(
+      err({ reason: 'rejected' }),
+    );
+    expect(port.topics(GROUP)).toEqual([]);
+    expect(port.journal).toEqual([]);
+
+    expect(await port.community?.createTopic(GROUP, edge)).toEqual(ok('t1'));
+    expect(await port.community?.renameTopic(GROUP, 't1', long)).toEqual(
+      err({ reason: 'rejected' }),
+    );
+    expect(port.topics(GROUP)[0]?.title).toBe(edge);
+  });
+
+  test('лимит названия считается в графемах: 128 эмодзи из двух кодовых точек — по лимиту', async () => {
+    const port = MemoryMessenger.editing();
+
+    expect(
+      await port.community?.createTopic(GROUP, '👩‍🏫'.repeat(128)),
+    ).toEqual(ok('t1'));
+    expect(
+      await port.community?.createTopic(GROUP, '👩‍🏫'.repeat(129)),
+    ).toEqual(err({ reason: 'rejected' }));
+  });
+
+  test('операции тем — не строки беседы: chat() пуст', async () => {
+    const port = MemoryMessenger.editing();
+    const topic = await created(port);
+    await port.community?.renameTopic(GROUP, topic, 'Х');
+    await port.community?.writeTopic(GROUP, topic, HEADS_UP);
+    await port.community?.deleteTopic(GROUP, topic);
+
+    expect(port.chat(A)).toEqual([]);
+    expect(port.chat(GROUP)).toEqual([]);
   });
 });

@@ -7,6 +7,10 @@ import type {
   BotApi,
   BotApiMethod,
   BotApiResult,
+  CreateForumTopicParams,
+  DeclineChatJoinRequestParams,
+  DeleteForumTopicParams,
+  EditForumTopicParams,
   EditMessageReplyMarkupParams,
   EditMessageTextParams,
   SendMessageParams,
@@ -87,6 +91,36 @@ export class TracingBotApi implements BotApi {
   ): Promise<BotApiResult<unknown>> {
     return this.traced('approveChatJoinRequest', params, () =>
       this.api.approveChatJoinRequest(params),
+    );
+  }
+
+  declineChatJoinRequest(
+    params: DeclineChatJoinRequestParams,
+  ): Promise<BotApiResult<unknown>> {
+    return this.traced('declineChatJoinRequest', params, () =>
+      this.api.declineChatJoinRequest(params),
+    );
+  }
+
+  createForumTopic(
+    params: CreateForumTopicParams,
+  ): Promise<BotApiResult<unknown>> {
+    return this.traced('createForumTopic', params, () =>
+      this.api.createForumTopic(params),
+    );
+  }
+
+  editForumTopic(params: EditForumTopicParams): Promise<BotApiResult<unknown>> {
+    return this.traced('editForumTopic', params, () =>
+      this.api.editForumTopic(params),
+    );
+  }
+
+  deleteForumTopic(
+    params: DeleteForumTopicParams,
+  ): Promise<BotApiResult<unknown>> {
+    return this.traced('deleteForumTopic', params, () =>
+      this.api.deleteForumTopic(params),
     );
   }
 

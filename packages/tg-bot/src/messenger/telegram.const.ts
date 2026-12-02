@@ -2,10 +2,11 @@ import type { Accent, MessengerCapabilities, MomentShow } from 'dmg-ui/chat-ui';
 import type { ButtonStyle } from '../bot-api/bot-api.types';
 
 /**
- * Возможности Telegram (D-UI-61). Единица текста не названа в Bot API —
- * `utf16`, самая строгая из мер для не-BMP; число кнопок и длина подписи не
- * подтверждены — 100 и 64. Сообщество: пять сигналов, операции `exclude` и
- * `approve`; `invite` не объявлена (CH-03 запретит такую реакцию).
+ * Возможности Telegram (D-UI-61, D-UI-140, D-UI-141). Единица текста не
+ * названа в Bot API — `utf16`, самая строгая из мер для не-BMP; число кнопок и
+ * длина подписи не подтверждены — 100 и 64. Сообщество: пять сигналов,
+ * операции `exclude`, `approve` и `decline` и темы с лимитом названия 128
+ * UTF-16; `invite` не объявлена (CH-03 запретит такую реакцию).
  */
 export const TELEGRAM_CAPABILITIES: MessengerCapabilities = {
   name: 'telegram',
@@ -19,7 +20,8 @@ export const TELEGRAM_CAPABILITIES: MessengerCapabilities = {
   initiative: { kind: 'afterContact' },
   community: {
     signals: ['joined', 'left', 'added', 'removed', 'requested'],
-    operations: ['exclude', 'approve'],
+    operations: ['exclude', 'approve', 'decline'],
+    topic: { title: { max: 128, unit: 'utf16' } },
   },
 };
 

@@ -62,6 +62,9 @@ const DROP = {
 /** Реакция с операцией `invite`. */
 const ASK = { ...DROP, name: 'ask', operation: 'invite' } as const;
 
+/** Реакция с операцией `decline`. */
+const DECLINE = { ...DROP, name: 'turn', operation: 'decline' } as const;
+
 const COMMUNITY: ChatCommunitySpec = { signals: [GONE], reactions: [DROP] };
 
 /** По точке входа на каждый вход приложения (без неё CH-02 даёт код 1). */
@@ -167,6 +170,24 @@ describe('CH-03: сигнал или реакция только в прилож
 
     expect(report.rule('CH-03')).toEqual([]);
     expect(report.code).toBe(0);
+  });
+
+  test('реакция decline на мессенджере, который всё умеет (editing), — CH-03 молчит, код 0', () => {
+    const report = ArchReport.of(
+      sceneOf([dialog({ reactions: [DECLINE] }), windowed()]),
+    );
+
+    expect(report.rule('CH-03')).toEqual([]);
+    expect(report.code).toBe(0);
+  });
+
+  test('реакция decline в exampleWindowed — строка CH-03 о реакции', () => {
+    const report = ArchReport.of(sceneOf([windowed({ reactions: [DECLINE] })]));
+
+    expect(report.code).toBe(1);
+    expect(report.rule('CH-03')).toEqual([
+      'CH-03: приложение exampleWindowed: реакция exampleWindowed/reaction-turn (decline) — мессенджер memory-windowed её не исполняет',
+    ]);
   });
 
   test('мессенджер с частью возможностей — строка только о сигнале и операции, которых нет в его списках', () => {

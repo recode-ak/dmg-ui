@@ -200,10 +200,65 @@ describe('MessengerCapabilitiesSchema', () => {
         ...CAPABILITIES,
         community: {
           signals: ['joined', 'left', 'added', 'removed', 'requested'],
-          operations: ['exclude', 'invite', 'approve', 'inviteLink'],
+          operations: ['exclude', 'invite', 'approve', 'decline'],
         },
       }),
     ).toBe(true);
+  });
+
+  test('операция inviteLink снята (D-UI-141) — не по схеме', () => {
+    expect(
+      valid({
+        ...CAPABILITIES,
+        community: { signals: [], operations: ['inviteLink'] },
+      }),
+    ).toBe(false);
+  });
+
+  test.each(['createTopic', 'renameTopic', 'deleteTopic', 'writeTopic'])(
+    'операция темы %s — не операция сообщества: темы объявляет community.topic (D-UI-140)',
+    (operation) => {
+      expect(
+        valid({
+          ...CAPABILITIES,
+          community: { signals: [], operations: [operation] },
+        }),
+      ).toBe(false);
+    },
+  );
+
+  describe('community.topic — возможность тем', () => {
+    const TITLE = { max: 128, unit: 'grapheme' } as const;
+    const withTopic = (topic: unknown) => ({
+      ...CAPABILITIES,
+      community: { ...CAPABILITIES.community, topic },
+    });
+
+    test('без topic — по схеме: мессенджер тем не умеет', () => {
+      expect(valid(CAPABILITIES)).toBe(true);
+    });
+
+    test('topic с лимитом названия — по схеме, схема не срезает поле', () => {
+      const parsed = v.safeParse(
+        MessengerCapabilitiesSchema,
+        withTopic({ title: TITLE }),
+      );
+
+      expect(parsed.success).toBe(true);
+      expect(parsed.output).toEqual(withTopic({ title: TITLE }));
+    });
+
+    test.each([
+      ['без title', {}],
+      ['предел 0', { title: { max: 0, unit: 'grapheme' } }],
+      ['предел дробный', { title: { max: 1.5, unit: 'utf16' } }],
+      ['неизвестная единица', { title: { max: 128, unit: 'bytes' } }],
+      ['предел короче знака обрезки', { title: { max: 2, unit: 'utf8' } }],
+      ['title не объект', { title: 128 }],
+      ['сам topic строка', 'title'],
+    ])('topic %s — не по схеме', (_, topic) => {
+      expect(valid(withTopic(topic))).toBe(false);
+    });
   });
 
   test('пропущенное обязательное поле — не по схеме', () => {

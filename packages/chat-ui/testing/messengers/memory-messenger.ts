@@ -9,6 +9,8 @@ import {
   type MessengerPort,
   PlainText,
   type SendOptions,
+  TextLength,
+  type TopicHandle,
   type UndeliveredReason,
   type Updated,
 } from 'dmg-ui/chat-ui';
@@ -22,13 +24,18 @@ import type {
   MemoryMessengerSpec,
   MemoryOperation,
   MessengerEntry,
+  TopicLine,
 } from './memory-messenger.types';
 
+/** Тема в хранилище подставного мессенджера: название и сообщения меняются. */
+type StoredTopic = { handle: TopicHandle; title: string; messages: Message[] };
+
 /**
- * Подставной мессенджер в памяти (D-UI-40): одна реализация порта с журналом,
- * поведение выводится из возможностей. Окно инициативы — по часам теста, без
- * таймеров; ответ собеседнику сам открывает окно. Порт сообщества — если
- * возможности объявляют операции.
+ * Подставной мессенджер в памяти (D-UI-40, D-UI-140): одна реализация порта с
+ * журналом, поведение выводится из возможностей. Окно инициативы — по часам
+ * теста, без таймеров; ответ собеседнику сам открывает окно. Порт сообщества —
+ * если возможности объявляют операции или темы; темы хранятся по сообществу,
+ * handle — `t<N>` и не выдаётся заново.
  *
  * @see memory-messenger.test.ts
  */
@@ -38,18 +45,30 @@ export class MemoryMessenger implements MessengerPort {
   readonly community?: CommunityPort;
   private readonly clock: () => number;
   private readonly fit: MessageFit;
+  /** Предел названия темы; `undefined` — тем нет. */
+  private readonly titleLimit: TextLength | undefined;
+  /** Сообщение темы сверх предела — `rejected` без записи. */
+  private readonly titleMax: number;
+  /** Темы по handle сообщества. */
+  private readonly topicStore = new Map<string, StoredTopic[]>();
   /** Последний контакт собеседника, мс. */
   private readonly contacts = new Map<string, number>();
   /** Чей handle: правка на месте — только по handle того же собеседника. */
   private readonly owners = new Map<MessageHandle, string>();
   private shown = 0;
+  private topicsShown = 0;
   private failure: UndeliveredReason | undefined;
 
   constructor(spec: MemoryMessengerSpec) {
     this.capabilities = spec.capabilities;
     this.clock = spec.clock ?? (() => 0);
     this.fit = new MessageFit(spec.capabilities);
-    if (spec.capabilities.community.operations.length > 0) {
+    const topic = spec.capabilities.community.topic;
+    this.titleLimit =
+      topic === undefined ? undefined : new TextLength(topic.title.unit);
+    this.titleMax = topic?.title.max ?? 0;
+    const { operations } = spec.capabilities.community;
+    if (operations.length > 0 || topic !== undefined) {
       this.community = {
         exclude: (community, member) =>
           this.operate('exclude', community, member),
@@ -57,6 +76,14 @@ export class MemoryMessenger implements MessengerPort {
           this.operate('invite', community, member),
         approve: (community, member) =>
           this.operate('approve', community, member),
+        decline: (community, member) =>
+          this.operate('decline', community, member),
+        createTopic: (community, title) => this.addTopic(community, title),
+        renameTopic: (community, topic, title) =>
+          this.renameTopic(community, topic, title),
+        deleteTopic: (community, topic) => this.deleteTopic(community, topic),
+        writeTopic: (community, topic, message) =>
+          this.writeTopic(community, topic, message),
       };
     }
   }
@@ -85,7 +112,12 @@ export class MemoryMessenger implements MessengerPort {
   chat(peer: string): readonly ChatLine[] {
     const lines = new Map<MessageHandle, ChatLine>();
     for (const entry of this.journal) {
-      if (entry.op === 'community' || entry.peer !== peer) continue;
+      if (
+        entry.op === 'community' ||
+        entry.op === 'topic' ||
+        entry.peer !== peer
+      )
+        continue;
       if (entry.op === 'sent') {
         const { handle, message } = entry;
         lines.set(handle, { handle, message, edits: 0, retired: false });
@@ -175,6 +207,15 @@ export class MemoryMessenger implements MessengerPort {
     return ok(this.sent('notify', peer, message));
   }
 
+  /** Темы сообщества: по порядку создания, с названием и сообщениями; копия хранилища. */
+  topics(community: string): readonly TopicLine[] {
+    return (this.topicStore.get(community) ?? []).map((topic) => ({
+      handle: topic.handle,
+      title: topic.title,
+      messages: [...topic.messages],
+    }));
+  }
+
   /** Операция сообщества: заданный сбой — недоставка без записи; иначе запись `community`. */
   private async operate(
     operation: keyof CommunityPort,
@@ -185,6 +226,115 @@ export class MemoryMessenger implements MessengerPort {
     if (failure !== undefined) return err({ reason: failure });
     this.journal.push({ op: 'community', operation, community, member });
     return ok();
+  }
+
+  /** Создание темы: handle `t<N>` и запись `topic`; название сверх предела — `rejected` без записи. */
+  private async addTopic(
+    community: string,
+    title: string,
+  ): Promise<Delivery<TopicHandle>> {
+    const failure = this.takeFailure();
+    if (failure !== undefined) return err({ reason: failure });
+    if (!this.topicFits(title)) return err({ reason: 'rejected' });
+    this.topicsShown += 1;
+    const handle = `t${this.topicsShown}`;
+    this.topicLines(community).push({ handle, title, messages: [] });
+    this.journal.push({
+      op: 'topic',
+      operation: 'createTopic',
+      community,
+      title,
+    });
+    return ok(handle);
+  }
+
+  /** Переименование: неизвестная тема — `rejected` без записи; прежнее название — тоже `ok`. */
+  private async renameTopic(
+    community: string,
+    topic: TopicHandle,
+    title: string,
+  ): Promise<Delivery<void>> {
+    const failure = this.takeFailure();
+    if (failure !== undefined) return err({ reason: failure });
+    if (!this.topicFits(title)) return err({ reason: 'rejected' });
+    const stored = this.topicOf(community, topic);
+    if (stored === undefined) return err({ reason: 'rejected' });
+    stored.title = title;
+    this.journal.push({
+      op: 'topic',
+      operation: 'renameTopic',
+      community,
+      topic,
+      title,
+    });
+    return ok();
+  }
+
+  /** Удаление: неизвестная или уже удалённая тема — `ok`, повтор безопасен (идемпотентность мессенджера). */
+  private async deleteTopic(
+    community: string,
+    topic: TopicHandle,
+  ): Promise<Delivery<void>> {
+    const failure = this.takeFailure();
+    if (failure !== undefined) return err({ reason: failure });
+    const lines = this.topicLines(community);
+    const index = lines.findIndex((candidate) => candidate.handle === topic);
+    if (index >= 0) lines.splice(index, 1);
+    this.journal.push({
+      op: 'topic',
+      operation: 'deleteTopic',
+      community,
+      topic,
+    });
+    return ok();
+  }
+
+  /** Запись в тему: неизвестная или удалённая тема — `rejected` без записи. */
+  private async writeTopic(
+    community: string,
+    topic: TopicHandle,
+    message: Message,
+  ): Promise<Delivery<void>> {
+    const failure = this.takeFailure();
+    if (failure !== undefined) return err({ reason: failure });
+    const stored = this.topicOf(community, topic);
+    if (stored === undefined) return err({ reason: 'rejected' });
+    stored.messages = [...stored.messages, message];
+    this.journal.push({
+      op: 'topic',
+      operation: 'writeTopic',
+      community,
+      topic,
+      message,
+    });
+    return ok();
+  }
+
+  /** Название темы в пределах лимита мессенджера. */
+  private topicFits(title: string): boolean {
+    return (
+      this.titleLimit !== undefined &&
+      this.titleLimit.ofString(title) <= this.titleMax
+    );
+  }
+
+  /** Темы сообщества в хранилище; нет — пустое. */
+  private topicLines(community: string): StoredTopic[] {
+    const existing = this.topicStore.get(community);
+    if (existing !== undefined) return existing;
+    const created: StoredTopic[] = [];
+    this.topicStore.set(community, created);
+    return created;
+  }
+
+  /** Тема сообщества по handle; нет — `undefined`. */
+  private topicOf(
+    community: string,
+    topic: TopicHandle,
+  ): StoredTopic | undefined {
+    return this.topicLines(community).find(
+      (candidate) => candidate.handle === topic,
+    );
   }
 
   /** Признак инициативы; ответ собеседнику — контакт, он открывает окно. */

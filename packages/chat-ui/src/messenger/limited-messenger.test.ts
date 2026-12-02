@@ -88,7 +88,11 @@ const guarded = (port: MessengerPort) => {
 
 const lastSent = (port: MemoryMessenger): Message => {
   const entry = port.journal.at(-1);
-  if (entry === undefined || !('message' in entry))
+  if (
+    entry === undefined ||
+    !('message' in entry) ||
+    entry.message === undefined
+  )
     throw new Error('в журнале нет сообщения');
   return entry.message;
 };

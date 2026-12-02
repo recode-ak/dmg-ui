@@ -1223,7 +1223,8 @@ describe('Conversations — уведомления', () => {
     ]);
     expect(
       second.messenger.journal.filter(
-        (e) => e.op === 'community' || e.peer !== WHO_A.peer,
+        (e) =>
+          e.op === 'community' || e.op === 'topic' || e.peer !== WHO_A.peer,
       ),
     ).toEqual([]);
     const saved = await snapshotOf(w.store);
@@ -1393,7 +1394,10 @@ describe('Conversations — уведомления', () => {
 
     expect(whileHeld).toEqual([]);
     const journal = node.messenger.journal.filter(
-      (entry) => entry.op !== 'community' && entry.peer === WHO_A.peer,
+      (entry) =>
+        entry.op !== 'community' &&
+        entry.op !== 'topic' &&
+        entry.peer === WHO_A.peer,
     );
     const answeredAt = journal.findIndex((entry) => entry.op === 'answered');
     const noticeAt = journal.findIndex(
