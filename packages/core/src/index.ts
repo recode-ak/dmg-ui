@@ -35,10 +35,13 @@ export type {
 } from './form/input-form.types';
 export { type ExitTarget, ExitTargets } from './manifest/exit-targets';
 export type { NormalizedSchema } from './manifest/normalized.types';
+export { NotificationAction } from './manifest/notification-action';
 export {
   type AnyNotificationDef,
   type NormalizedNotification,
+  type NormalizedNotificationAction,
   type NormalizedRecipients,
+  type NotificationActionSpec,
   NotificationDef,
   type NotificationExampleSpec,
   type NotificationSpec,
@@ -125,6 +128,12 @@ export {
   type ModuleRegistry,
   type RegistryScope,
 } from './runtime/module-registries';
+export {
+  type NotificationActionResult,
+  NotificationActions,
+  type NotificationActionsSpec,
+  type NotificationPress,
+} from './runtime/notification-actions';
 export {
   NotificationCode,
   type NotificationDataOf,

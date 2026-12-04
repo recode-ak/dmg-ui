@@ -1,5 +1,5 @@
 import { type Identified, Trace } from 'dmg-core';
-import { ScreenRuntime, UiIds } from 'dmg-ui';
+import { NotificationActions, ScreenRuntime, UiIds } from 'dmg-ui';
 import {
   type DeliveredNotification,
   type NotificationDelivery,
@@ -301,6 +301,11 @@ export class Conversations<U extends Identified>
       {
         app,
         runtime,
+        actions: new NotificationActions({
+          set: app.set,
+          ucs: session,
+          observer,
+        }),
         contexts: { context: (trace) => this.contexts.of(uuid, trace) },
         traces: this.traces,
         views: this.spec.views,

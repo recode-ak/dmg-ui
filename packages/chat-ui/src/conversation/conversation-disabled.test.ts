@@ -174,6 +174,7 @@ const sceneOf = (mode: Mode) => {
   const conversation = new Conversation({
     app: GateAppDef,
     runtime: kit.runtime,
+    actions: kit.actions,
     contexts: {
       context: async (): Promise<RenderContext> => ({
         ...testRenderContext,

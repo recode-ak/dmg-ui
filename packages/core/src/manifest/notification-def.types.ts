@@ -1,8 +1,14 @@
-import type { AnyEventDef, AnyUseCaseDef, DefSpec, DefTexts } from 'dmg-core';
+import type {
+  AnyErrorDef,
+  AnyEventDef,
+  AnyUseCaseDef,
+  DefSpec,
+  DefTexts,
+} from 'dmg-core';
 import type * as v from 'valibot';
 import type { NormalizedSchema } from './normalized.types';
 import type { NotificationDef } from './notification-def';
-import type { AnyScreenDef } from './screen-def.types';
+import type { AnyScreenDef, ItemTexts } from './screen-def.types';
 
 /**
  * Поля места из выхода query UC: ключ сообщества и handle темы.
@@ -61,6 +67,19 @@ export type NotificationExampleSpec = {
   readonly data: unknown;
 };
 
+/**
+ * Действие уведомления: вызывает command UC от имени получателя. `input` —
+ * поле входа UC → поле payload события (как `recipients.input`); `catches` —
+ * отказы UC, которые считаются обычным ходом; `reply` — ответ на успех.
+ * Сверка — правило графа.
+ */
+export type NotificationActionSpec = ItemTexts & {
+  readonly uc: AnyUseCaseDef;
+  readonly input: Readonly<Record<string, string>>;
+  readonly catches?: readonly AnyErrorDef[];
+  readonly reply: string;
+};
+
 /** Спека уведомления: событие, получатели, чтение от имени получателя. */
 export type NotificationSpec = DefSpec & {
   readonly event: AnyEventDef;
@@ -70,12 +89,24 @@ export type NotificationSpec = DefSpec & {
   readonly data: v.GenericSchema;
   /** Экраны, на которые ведёт уведомление; thunk — как `to` действия: взаимные ссылки иначе падают при импорте. */
   readonly links?: () => readonly AnyScreenDef[];
+  /** Действия уведомления: имя → действие. */
+  readonly actions?: Readonly<Record<string, NotificationActionSpec>>;
   readonly examples?: Readonly<Record<string, NotificationExampleSpec>>;
 };
 
 /** Любой Def уведомления — структурный тип публичных членов. */
 export type AnyNotificationDef = {
   readonly [K in keyof NotificationDef]: NotificationDef[K];
+};
+
+/** Действие уведомления в нормализованной форме: UC и ошибки — именами. */
+export type NormalizedNotificationAction = ItemTexts & {
+  readonly name: string;
+  readonly uc: string;
+  readonly input: Readonly<Record<string, string>>;
+  /** Коды перехваченных ошибок. */
+  readonly catches: readonly string[];
+  readonly reply: string;
 };
 
 /** Сериализуемая форма уведомления; ссылки — именами. */
@@ -87,6 +118,7 @@ export type NormalizedNotification = DefTexts & {
   readonly reads: readonly string[];
   readonly data: NormalizedSchema;
   readonly links: readonly string[];
+  readonly actions: readonly NormalizedNotificationAction[];
   /** Имена примеров. */
   readonly examples: readonly string[];
 };

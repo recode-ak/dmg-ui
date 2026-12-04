@@ -7,7 +7,7 @@ import {
 import * as v from 'valibot';
 import type { ChatExamples } from './chat-examples';
 import { NOT_COMPOSED } from './example-limits.const';
-import type { NoticeLink } from './example-limits.types';
+import type { NoticeButton, NoticeLink } from './example-limits.types';
 import { NotificationLimits } from './notification-limits';
 import { ScreenLimits } from './screen-limits';
 import { WizardLimits } from './wizard-limits';
@@ -17,8 +17,8 @@ import { WizardLimits } from './wizard-limits';
  * представлений области — приложения UI или набора — укладываются в лимиты
  * мессенджера. Проверка единицы: примеры собирает тест (`ChatExamples`), а
  * `check` вызывает на каждой паре «сборка × возможности» и получает строки
- * `CH-01: …`. Число вариантов экрана — не нарушение, число ссылок
- * уведомления — нарушение. Дефект представления — строкой; примеры другого
+ * `CH-01: …`. Число вариантов экрана — не нарушение, число кнопок
+ * уведомления (действия и ссылки) — нарушение. Дефект представления — строкой; примеры другого
  * набора и возможности не по схеме — бросок программисту.
  */
 export class ExampleLimits {
@@ -107,10 +107,11 @@ export class ExampleLimits {
       if (def === undefined) return [];
       const presenter = views.notification(id);
       const links = ExampleLimits.links(ids, def);
+      const actions = ExampleLimits.actions(def);
       return ExampleLimits.lines(
         `${area}: уведомление ${id}, пример ${name}`,
         () => presenter.text(data),
-        (text) => limits.check(text, links),
+        (text) => limits.check(text, links, actions),
       );
     });
   }
@@ -131,6 +132,15 @@ export class ExampleLimits {
     return def
       .links()
       .map((screen) => ({ screen: ids.screen(screen), label: screen.label }));
+  }
+
+  /** Действия уведомления из Def: подпись кнопки и ответ на нажатие. */
+  private static actions(def: AnyNotificationDef): NoticeButton[] {
+    return Object.values(def.actions).map(({ name, label, reply }) => ({
+      name,
+      label,
+      reply,
+    }));
   }
 
   /**

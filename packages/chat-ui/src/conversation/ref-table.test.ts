@@ -32,7 +32,16 @@ const rowOf = (screen: number, revision: number): RefTarget => ({
 
 const ROW = rowOf(1, 3);
 
-/** Цель каждого из восьми видов. */
+/** Цель действия уведомления: без экрана и ревизии, вход — только в снимке. */
+const NOTICE: RefTarget = {
+  kind: 'notice',
+  notification: 'exampleUi/todo/taskAssigned',
+  action: 'complete',
+  input: { taskId: 'task-1' },
+  label: 'Выполнить',
+};
+
+/** Цель каждого из девяти видов. */
 const ALL_KINDS: readonly RefTarget[] = [
   NEXT,
   { kind: 'local', screen: 1, revision: 1, local: 'toggle', label: 'Свернуть' },
@@ -50,6 +59,7 @@ const ALL_KINDS: readonly RefTarget[] = [
   { kind: 'page', of: 'field', owner: 2, page: 1, label: 'Ещё' },
   OPEN,
   ROW,
+  NOTICE,
 ];
 
 /** Цель действия, отличимая по ревизии. */
@@ -229,6 +239,7 @@ describe('RefTable', () => {
       },
       { kind: 'wizard', draft: 1, at: 'priority', act: 'next', label: 'След.' },
       OPEN,
+      NOTICE,
     ];
     const issued = targets.map((target) => refs.add(target));
 
@@ -247,6 +258,7 @@ describe('RefTable', () => {
       { ref: issued[9], ...targets[9] },
       { ref: issued[10], ...targets[10] },
       { ref: issued[11], ...targets[11] },
+      { ref: issued[12], ...targets[12] },
     ]);
     expect(refs.entry(issued[0] ?? '')).toMatchObject({ revision: 4 });
   });

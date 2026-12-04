@@ -133,6 +133,7 @@ const sceneOf = (
   const conversation = new Conversation({
     app: WizardAppDef,
     runtime,
+    actions: kit.actions,
     contexts: { context: async () => testRenderContext },
     traces: new DialogTraces(() => {
       requests += 1;

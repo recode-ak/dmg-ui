@@ -299,6 +299,7 @@ const sceneOf = (
     {
       app: ConvAppDef,
       runtime: kit.runtime,
+      actions: kit.actions,
       contexts: { context: async () => testRenderContext },
       traces: new DialogTraces(() => {
         requests += 1;

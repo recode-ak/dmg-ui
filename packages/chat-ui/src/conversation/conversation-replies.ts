@@ -18,10 +18,11 @@ import type { AppChatViews } from '../view/app-chat-views';
 import { type ComposedScreen, ScreenComposer } from '../view/screen-composer';
 import { VIEW_TEXTS } from '../view/view.const';
 import type { ViewOption } from '../view/view.types';
-import { CONVERSATION_TEXTS } from './conversation.const';
+import { CONVERSATION_TEXTS, NOTICE_ACTIONS_ROW } from './conversation.const';
 import type {
   ChoiceValue,
   Layout,
+  NoticeAction,
   RefIssuer,
   RefTarget,
   Serial,
@@ -89,16 +90,40 @@ export class ConversationReplies implements RefIssuer {
   }
 
   /**
-   * Уведомление: текст и по варианту-ссылке `open` на каждый адрес; подпись —
-   * экрана-цели (вне набора — «Открыть»). Ссылки — после текста, не раньше.
+   * Уведомление: текст, затем варианты-действия `notice` одним рядом (подпись
+   * — `label` действия из Def, D-UI-147), затем по варианту-ссылке `open` на
+   * каждый адрес; подпись ссылки — экрана-цели (вне набора — «Открыть»).
+   * Действия нет в Def уведомления — ошибка доставки, бросок.
    */
-  notice(text: string, links: readonly AddressJson[]): Message {
+  notice(
+    text: string,
+    links: readonly AddressJson[],
+    actions: readonly NoticeAction[],
+  ): Message {
+    const buttons = actions.map((action) => {
+      const label = this.actionLabel(action);
+      return {
+        ...this.option(label, { kind: 'notice', ...action, label }),
+        row: NOTICE_ACTIONS_ROW,
+      };
+    });
     const options = links.map((address) => {
       const label =
         this.ids.findScreen(address.screen)?.label ?? VIEW_TEXTS.open;
       return this.option(label, { kind: 'open', address, label });
     });
-    return this.message(TextBuilder.of(text), options);
+    return this.message(TextBuilder.of(text), [...buttons, ...options]);
+  }
+
+  /** Подпись действия уведомления из Def набора. */
+  private actionLabel({ notification, action }: NoticeAction): string {
+    const def = this.ids.findNotification(notification)?.actions[action];
+    if (def === undefined) {
+      throw new Error(
+        `ConversationReplies: у уведомления ${notification} нет действия ${action}`,
+      );
+    }
+    return def.label;
   }
 
   /**

@@ -16,9 +16,11 @@ import type { NotificationCode } from '../runtime/notification-code';
 import { UcCalls } from '../runtime/uc-calls';
 import { SchemaCheck } from '../schema/schema-check';
 import { CodeDefect } from '../screen/code-defect';
+import { jsonRecord } from './json-record';
 import { RecipientList } from './recipient-list';
 import type {
   DeliveredNotification,
+  NotificationActionInput,
   PlaceRecipient,
   UiNotifierSpec,
 } from './server.types';
@@ -196,8 +198,9 @@ export class UiNotifier<U extends Identified> {
   }
 
   /**
-   * Уведомление получателю: вызывающий, данные по схеме, ссылки. Отказ —
-   * `err`; дефект кода — бросок (`CodeDefect` с текстом из имён).
+   * Уведомление получателю: вызывающий, данные по схеме, ссылки, вход
+   * действий. Отказ — `err`; дефект кода — бросок (`CodeDefect` с текстом из
+   * имён).
    */
   private async build(
     event: NotifyEvent,
@@ -225,8 +228,42 @@ export class UiNotifier<U extends Identified> {
       recipient,
       data: loaded.value.data,
       links: links.map((link) => this.codec.encode(link)),
+      actions: UiNotifier.actionInputs(def, envelope.payload),
       cause: { event: envelope.name, eventId: envelope.eventId },
       trace: json,
+    });
+  }
+
+  /**
+   * Вход каждого действия из payload по `input` (D-UI-147), сверенный со
+   * схемой входа UC. Поля нет в payload или вход не по схеме — дефект
+   * манифеста или события: текст из имён, значений в нём нет (ERR-07).
+   * В канал идёт собранный из payload JSON, а не выход схемы: запись живёт в
+   * снимке беседы, а выход схемы может не пережить JSON.
+   */
+  private static actionInputs(
+    def: AnyNotificationDef,
+    payload: unknown,
+  ): readonly NotificationActionInput[] {
+    const fields = jsonRecord(payload);
+    return Object.values(def.actions).map((action) => {
+      const input: Record<string, unknown> = {};
+      for (const [key, field] of Object.entries(action.input)) {
+        if (!Object.hasOwn(fields, field)) {
+          throw new CodeDefect(
+            `Уведомление ${def.name}: действие ${action.name} — поля ${field} нет в payload`,
+          );
+        }
+        input[key] = fields[field];
+      }
+      const checked = new SchemaCheck(action.uc.input).run(input);
+      if (!checked.ok) {
+        const keys = [...new Set(checked.error.flatMap((i) => i.field ?? []))];
+        throw new CodeDefect(
+          `Уведомление ${def.name}: действие ${action.name} — вход UC ${action.uc.name} не по схеме (поля: ${keys.join(', ')})`,
+        );
+      }
+      return { name: action.name, input };
     });
   }
 

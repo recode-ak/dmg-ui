@@ -74,6 +74,11 @@ export class UiIds {
     return `${this.screen(screen)}/${name}`;
   }
 
+  /** `id` действия уведомления — под своим уведомлением. */
+  notificationAction(notification: AnyNotificationDef, name: string): string {
+    return `${this.notification(notification)}/${name}`;
+  }
+
   /** `id` приложения UI — его имя: приложение не входит в набор. */
   app(def: AnyUiAppDef): string {
     return def.name;

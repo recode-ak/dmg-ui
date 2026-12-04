@@ -13,6 +13,7 @@ import { ForeignTargetRule } from './rules/foreign-target.rule';
 import { InvokesOnlyCommandRule } from './rules/invokes-only-command.rule';
 import { LocalActionNamesRule } from './rules/local-action-names.rule';
 import { ModuleScreensRule } from './rules/module-screens.rule';
+import { NotificationActionRule } from './rules/notification-action.rule';
 import { OrphanReferenceRule } from './rules/orphan-reference.rule';
 import { PlaceNotificationRule } from './rules/place-notification.rule';
 import { PrimaryActionRule } from './rules/primary-action.rule';
@@ -42,7 +43,8 @@ export class UiRules {
    * Правила по порядку ID: UI-01…UI-27, кроме UI-06 — полноту реестров
    * держат их конструкторы (`UiCompleteness`), затем граница модулей
    * UI-35…UI-37, затем форма действия строки UI-38, привязка перехваченной
-   * ошибки к полю UI-39, условие поля UI-40 и уведомление в место UI-41.
+   * ошибки к полю UI-39, условие поля UI-40, уведомление в место UI-41 и
+   * форма действия уведомления UI-42.
    * Набор нужен UI-20 и UI-38
    * (правила по Def: схемы valibot); `UiIds` здесь не строится и не бросает.
    */
@@ -85,6 +87,7 @@ export class UiRules {
       new CatchFieldRule(),
       new ConditionOrderRule(),
       new PlaceNotificationRule(),
+      new NotificationActionRule(),
     ];
   }
 }

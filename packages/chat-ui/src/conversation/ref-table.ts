@@ -85,6 +85,7 @@ export class RefTable {
       case 'wizard':
       case 'page':
       case 'open':
+      case 'notice':
       case 'disabled':
       case 'back':
       case 'home':

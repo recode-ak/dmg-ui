@@ -16,7 +16,7 @@ export const UI_RULE_PREFIX = 'UI';
 // Литеральные типы нужны пакетам каналов: `as const` оставляет значения
 // строками-литералами, а не `string`.
 
-/** Имена видов узлов; совпадают с `dmg` Def, у действия Def нет. */
+/** Имена видов узлов; совпадают с `dmg` Def, у действий Def нет. */
 export const UI_NODE_KINDS = {
   set: 'uiSet',
   module: 'uiModule',
@@ -24,6 +24,7 @@ export const UI_NODE_KINDS = {
   screen: 'screen',
   action: 'action',
   notification: 'notification',
+  notificationAction: 'notificationAction',
   app: 'uiApp',
 } as const;
 
@@ -87,6 +88,13 @@ export const UI_KINDS: GraphKinds = {
       props: UI_PROPS.notification,
     },
     {
+      kind: UI_NODE_KINDS.notificationAction,
+      label: 'Действие уведомления',
+      description:
+        'Действие уведомления: вызов command UC от имени получателя; вход — из payload события.',
+      props: UI_PROPS.notificationAction,
+    },
+    {
       kind: UI_NODE_KINDS.app,
       label: 'Приложение UI',
       description: 'Набор UI в одном канале: сторис, уведомления и входы.',
@@ -119,7 +127,8 @@ export const UI_KINDS: GraphKinds = {
     {
       kind: UI_EDGE_KINDS.invokes,
       label: 'Вызывает UC',
-      description: 'Действие (или сигнал канала) вызывает command UC.',
+      description:
+        'Действие экрана, действие уведомления (или сигнал канала) вызывает command UC.',
     },
     {
       kind: UI_EDGE_KINDS.leadsTo,
@@ -147,7 +156,7 @@ export const UI_KINDS: GraphKinds = {
       kind: UI_EDGE_KINDS.catches,
       label: 'Перехватывает ошибку',
       description:
-        'У экрана свой ответ на код отказа; привязка к полю — в свойствах.',
+        'У экрана или действия уведомления свой ответ на код отказа; привязка к полю — в свойствах.',
       props: UI_PROPS.catchField,
     },
     {

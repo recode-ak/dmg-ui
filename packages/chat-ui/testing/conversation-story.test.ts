@@ -400,7 +400,7 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
     if (assigned === undefined) throw new Error('уведомления в чате B нет');
     expect(restB).toEqual([]);
     expect(textOf(assigned)).toBe(`${TaskAssignedNotificationDef.label}: Сыр`);
-    expect(labelsOf(assigned)).toEqual(['Назначенные мне']);
+    expect(labelsOf(assigned)).toEqual(['Выполнить', 'Назначенные мне']);
     expect(
       b.chat().some((line) => textOf(line.message).includes('Тебе назначена')),
     ).toBe(true);
@@ -418,7 +418,7 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
       `${TaskCompletedNotificationDef.label}: Сыр`,
     ]);
     expect(b.notices().map(labelsOf)).toEqual([
-      ['Назначенные мне'],
+      ['Выполнить', 'Назначенные мне'],
       ['Назначенные мне'],
     ]);
 

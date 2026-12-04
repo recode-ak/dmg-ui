@@ -122,6 +122,7 @@ export class Conversation {
         replies: this.replies,
         log: this.log,
         output: this.output,
+        actions: spec.actions,
       },
       snapshot?.notified,
     );
@@ -474,6 +475,9 @@ export class Conversation {
         return;
       case 'open':
         await this.screens.openJson(entry.address, trace);
+        return;
+      case 'notice':
+        await this.notices.act(entry, trace);
         return;
       case 'back': {
         // «Назад» чужого экрана не снимает путь живого.

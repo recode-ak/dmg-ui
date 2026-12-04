@@ -102,6 +102,10 @@ export const UI_PROPS = {
     data: nested,
     examples: v.array(v.string()),
   }),
+  notificationAction: v.strictObject({
+    input: v.record(v.string(), v.string()),
+    reply: v.string(),
+  }),
   uiApp: v.strictObject({
     set: v.string(),
     channel: v.string(),

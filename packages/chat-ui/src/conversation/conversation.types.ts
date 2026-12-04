@@ -3,6 +3,7 @@ import type {
   AddressJson,
   AnyUiAppDef,
   AppCodeLoaders,
+  NotificationActions,
   RenderContext,
   ScreenRuntime,
   UiObserver,
@@ -167,6 +168,19 @@ export type RefEntry =
       readonly label: string;
     }
   /**
+   * Кнопка действия уведомления: нажатие исполняет `action` уведомления
+   * `notification` с входом `input` — без живого экрана, как `open`. Вход —
+   * данные собеседника: только в снимке, не в логе.
+   */
+  | {
+      readonly ref: string;
+      readonly kind: 'notice';
+      readonly notification: string;
+      readonly action: string;
+      readonly input: unknown;
+      readonly label: string;
+    }
+  /**
    * Строка действия строки живого экрана `screen` (D-UI-129): нажатие
    * исполняет `action` с входом строки. Вход — данные собеседника: только в
    * снимке, не в логе.
@@ -228,6 +242,16 @@ export type StepEntry =
       readonly label: string;
     };
 
+/** Запись кнопки действия уведомления. */
+export type NoticeEntry = Extract<RefEntry, { readonly kind: 'notice' }>;
+
+/** Действие доставленного уведомления: `id` уведомления, имя действия и вход UC. */
+export type NoticeAction = {
+  readonly notification: string;
+  readonly action: string;
+  readonly input: unknown;
+};
+
 /** Цель без ссылки — то, что передаётся в `RefTable.add`; варианты те же, что у `RefEntry`. */
 export type RefTarget =
   | {
@@ -278,6 +302,13 @@ export type RefTarget =
   | {
       readonly kind: 'open';
       readonly address: AddressJson;
+      readonly label: string;
+    }
+  | {
+      readonly kind: 'notice';
+      readonly notification: string;
+      readonly action: string;
+      readonly input: unknown;
       readonly label: string;
     }
   | {
@@ -453,6 +484,8 @@ export type ConversationLinks = {
 export type ConversationSpec = {
   readonly app: AnyUiAppDef;
   readonly runtime: ScreenRuntime;
+  /** Исполнитель действий уведомления на порте сессии личности собеседника. */
+  readonly actions: NotificationActions;
   readonly contexts: ConversationContexts;
   readonly traces: SignalTraces;
   /** Представления приложения мессенджера; сборщик показа строит беседа. */

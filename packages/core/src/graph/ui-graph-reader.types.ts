@@ -13,6 +13,9 @@ export type StoryView = v.InferOutput<typeof UI_PROPS.story>;
 export type ScreenView = v.InferOutput<typeof UI_PROPS.screen>;
 export type ActionView = v.InferOutput<typeof UI_PROPS.action>;
 export type NotificationView = v.InferOutput<typeof UI_PROPS.notification>;
+export type NotificationActionView = v.InferOutput<
+  typeof UI_PROPS.notificationAction
+>;
 export type AppView = v.InferOutput<typeof UI_PROPS.uiApp>;
 export type RefreshedByView = v.InferOutput<typeof UI_PROPS.refreshedBy>;
 export type UcView = v.InferOutput<typeof UC_VIEW>;

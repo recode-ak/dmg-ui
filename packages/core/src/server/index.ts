@@ -12,6 +12,7 @@ export type {
   ChannelNode,
   DeliveredNotification,
   DeliveredPlaceNotification,
+  NotificationActionInput,
   NotificationDelivery,
   PersonPlaces,
   PlaceDelivery,

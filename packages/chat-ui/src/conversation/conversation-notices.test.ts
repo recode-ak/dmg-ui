@@ -1,8 +1,17 @@
 import { describe, expect, test } from 'bun:test';
-import { ok, Trace } from 'dmg-core';
+import { ErrorDef, ErrorText, ok, Trace } from 'dmg-core';
 import { MemoryLogger, testUuid } from 'dmg-core/testing';
-import { ListAssignedTasksUcDef, TaskEvents } from 'dmg-core/testing/example';
-import { ExampleDialogUiAppDef, exampleDialogViews } from 'dmg-ui/example';
+import {
+  CompleteTaskUcDef,
+  ListAssignedTasksUcDef,
+  TaskErrors,
+  TaskEvents,
+} from 'dmg-core/testing/example';
+import {
+  ExampleDialogUiAppDef,
+  exampleDialogViews,
+  TASK_A,
+} from 'dmg-ui/example';
 import type { DeliveredNotification } from 'dmg-ui/server';
 import { RuntimeKit, T0, testRenderContext } from 'dmg-ui/testing/fixtures';
 import { MemoryMessenger, type MessengerEntry } from '../../testing';
@@ -22,7 +31,7 @@ import {
   MAX_NOTIFIED,
   MAX_REFS,
 } from './conversation.const';
-import type { ConversationSnapshot } from './conversation.types';
+import type { ConversationSnapshot, RefEntry } from './conversation.types';
 
 // Входящее уведомление в беседе: сообщение собеседнику по порту `notify`,
 // ссылки — записи `open` таблицы, отсев повтора по событию-причине в снимке,
@@ -36,6 +45,11 @@ const DAY_MS = 86_400_000;
 const LIST = 'exampleUi/todo/taskList';
 const ASSIGNED = 'exampleUi/todo/assignedTasks';
 const MORE = VIEW_TEXTS.more;
+const TASK_ASSIGNED = 'exampleUi/todo/taskAssigned';
+/** Действие `complete` Def `taskAssigned`: вход — `taskId` из payload события. */
+const COMPLETE = { name: 'complete', input: { taskId: TASK_A } } as const;
+const COMPLETE_LABEL = 'Выполнить';
+const COMPLETE_REPLY = 'Задача выполнена.';
 
 /** Подставной мессенджер, который помнит сообщения, пришедшие на `notify` (в том числе недошедшие). */
 class RecordingMessenger extends MemoryMessenger {
@@ -74,10 +88,11 @@ const assigned = (
   eventId: string,
   over: Partial<DeliveredNotification> = {},
 ): DeliveredNotification => ({
-  notification: 'exampleUi/todo/taskAssigned',
+  notification: TASK_ASSIGNED,
   recipient: A,
   data: { title: 'Сыр' },
   links: [{ screen: ASSIGNED, params: {} }],
+  actions: [],
   cause: { event: TaskEvents.assigned.name, eventId },
   trace: Trace.fromEvent({ eventId, correlationId: 'r-assign' }).toJSON(),
   ...over,
@@ -99,6 +114,7 @@ const sceneOf = (
     {
       app: ExampleDialogUiAppDef,
       runtime: kit.runtime,
+      actions: kit.actions,
       contexts: { context: async () => testRenderContext },
       traces: new DialogTraces(() => {
         requests += 1;
@@ -167,6 +183,7 @@ const sceneOf = (
     clock,
     messenger,
     logger,
+    kit,
     conversation,
     enter,
     cancel,
@@ -193,6 +210,32 @@ const notices = (messenger: MemoryMessenger): Sent[] =>
   );
 
 const textOf = (message: Message) => PlainText.of(message.text);
+
+/** Ссылка кнопки-действия из `index`-го дошедшего сообщения уведомления. */
+const actionRef = (
+  s: { readonly messenger: RecordingMessenger },
+  index = 0,
+) => {
+  const option = s.messenger.notified[index]?.options.find(
+    (o) => o.label === COMPLETE_LABEL,
+  );
+  if (option === undefined)
+    throw new Error('у уведомления нет кнопки действия');
+  return option.ref;
+};
+
+/** Реакции на нажатие по журналу: ответы на нажатие и заметки (новые сообщения). */
+const reactions = (fresh: readonly MessengerEntry[]): string[] =>
+  fresh.flatMap((entry) => {
+    if (entry.op === 'answered' && entry.text !== undefined)
+      return [entry.text];
+    if (entry.op === 'sent') return [textOf(entry.message)];
+    return [];
+  });
+
+/** Вызовы `completeTask` порта UC беседы. */
+const completions = (s: { readonly kit: RuntimeKit }) =>
+  s.kit.ucs.calls.filter((call) => call.uc === 'completeTask');
 
 /** Снимок без частей, которые уведомление меняет: таблица ссылок, отсев, положение места. */
 const untouched = (snapshot: ConversationSnapshot) => ({
@@ -350,6 +393,201 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     );
   });
 
+  test('уведомление с действием: кнопка-действие с подписью из Def первой, в своём ряду, затем ссылка; запись notice в таблице', async () => {
+    const s = sceneOf(make);
+    await s.enter('start');
+    const before = s.conversation.snapshot();
+
+    await s.notify(assigned('e-1', { actions: [COMPLETE] }));
+
+    const [notice] = notices(s.messenger);
+    expect(notice?.message.options).toHaveLength(2);
+    const [action, link] = notice?.message.options ?? [];
+    if (action === undefined || link === undefined) {
+      throw new Error('у уведомления нет кнопок');
+    }
+    expect(action.label).toBe(COMPLETE_LABEL);
+    expect(action.row).toBe('actions');
+    expect(link.label).toBe('Назначенные мне');
+    expect(link.row).toBeUndefined();
+    const refs = s.conversation.snapshot().refs;
+    expect(refs).toHaveLength(before.refs.length + 2);
+    expect(refs).toContainEqual({
+      ref: action.ref,
+      kind: 'notice',
+      notification: TASK_ASSIGNED,
+      action: 'complete',
+      input: { taskId: TASK_A },
+      label: COMPLETE_LABEL,
+    });
+    expect(refs).toContainEqual({
+      ref: link.ref,
+      kind: 'open',
+      address: { screen: ASSIGNED, params: {} },
+      label: 'Назначенные мне',
+    });
+  });
+
+  test('нажатие действия: UC вызван со входом записи и причиной-запросом, ответ на нажатие — reply, других сообщений нет; экран, черновик, путь и номер прежние', async () => {
+    const s = sceneOf(make);
+    s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+    await s.busy();
+    await s.notify(assigned('e-1', { actions: [COMPLETE] }));
+    const before = s.conversation.snapshot();
+    expect(before.screen).toBeDefined();
+    expect(before.draft).toBeDefined();
+    expect(before.path).toBeDefined();
+    const mark = s.messenger.journal.length;
+
+    await s.pressRef(actionRef(s));
+
+    const fresh = s.messenger.journal.slice(mark);
+    const [call] = completions(s);
+    expect(completions(s)).toHaveLength(1);
+    expect(call?.module).toBe('todo');
+    expect(call?.input).toEqual({ taskId: TASK_A });
+    expect(
+      call !== undefined && 'requestId' in call ? call.requestId : '',
+    ).toMatch(/^r-\d+$/);
+    expect(reactions(fresh)).toEqual([COMPLETE_REPLY]);
+    expect(fresh).toHaveLength(1);
+    expect(
+      fresh.every(
+        (entry) => entry.op !== 'sent' || entry.message.options.length === 0,
+      ),
+    ).toBe(true);
+    const after = s.conversation.snapshot();
+    expect(after.screen?.serial).toBe(before.screen?.serial);
+    expect(after.screen?.instance).toEqual(before.screen?.instance);
+    expect(after.draft).toEqual(before.draft);
+    expect(after.path).toEqual(before.path);
+    expect(after.serial).toBe(before.serial);
+  });
+
+  test('нажатие действия работает без живого экрана', async () => {
+    const s = sceneOf(make);
+    s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+    s.reopen();
+    await s.notify(assigned('e-1', { actions: [COMPLETE] }));
+    expect(s.conversation.snapshot().screen).toBeUndefined();
+    const mark = s.messenger.journal.length;
+
+    await s.pressRef(actionRef(s));
+
+    expect(completions(s)).toHaveLength(1);
+    expect(reactions(s.messenger.journal.slice(mark))).toEqual([
+      COMPLETE_REPLY,
+    ]);
+    expect(s.conversation.snapshot().screen).toBeUndefined();
+  });
+
+  test('отказ UC из catches — ответ на нажатие текстом ошибки', async () => {
+    const error = TaskErrors.ALREADY_DONE.make();
+    const s = sceneOf(make);
+    s.kit.ucs.answer(CompleteTaskUcDef, {
+      ok: false,
+      error: ErrorDef.serialize(error),
+    });
+    await s.enter('start');
+    await s.notify(assigned('e-1', { actions: [COMPLETE] }));
+    const mark = s.messenger.journal.length;
+
+    await s.pressRef(actionRef(s));
+
+    expect(completions(s)).toHaveLength(1);
+    expect(reactions(s.messenger.journal.slice(mark))).toEqual([
+      ErrorText.of(error).summary,
+    ]);
+  });
+
+  test('запись вытеснена из таблицы — «Эта кнопка устарела.», UC не вызван', async () => {
+    const s = sceneOf(make);
+    await s.enter('start');
+    await s.notify(assigned('e-0', { actions: [COMPLETE] }));
+    const first = actionRef(s);
+    for (let i = 1; i <= MAX_REFS; i += 1) {
+      await s.notify(assigned(`e-${i}`, { actions: [COMPLETE] }));
+    }
+    expect(
+      s.conversation.snapshot().refs.some((entry) => entry.ref === first),
+    ).toBe(false);
+    const mark = s.messenger.journal.length;
+
+    await s.pressRef(first);
+
+    expect(reactions(s.messenger.journal.slice(mark))).toEqual([
+      CONVERSATION_TEXTS.unknownRef,
+    ]);
+    expect(completions(s)).toEqual([]);
+  });
+
+  test('действия или уведомления нет в наборе — «Эта кнопка устарела.», UC не вызван', async () => {
+    const first = sceneOf(make);
+    await first.enter('start');
+    const base = first.conversation.snapshot();
+    first.conversation.close();
+    const stale = (
+      ref: string,
+      over: { action?: string; notification?: string },
+    ): RefEntry => ({
+      ref,
+      kind: 'notice',
+      notification: TASK_ASSIGNED,
+      action: 'complete',
+      input: { taskId: TASK_A },
+      label: 'Кнопка',
+      ...over,
+    });
+    const saved: ConversationSnapshot = JSON.parse(
+      JSON.stringify({
+        ...base,
+        refs: [
+          ...base.refs,
+          stale('zz001', { action: 'vanished' }),
+          stale('zz002', { notification: 'exampleUi/todo/vanished' }),
+        ],
+      }),
+    );
+    const second = sceneOf(make, { snapshot: saved });
+    second.reopen();
+
+    for (const ref of ['zz001', 'zz002']) {
+      const mark = second.messenger.journal.length;
+      await second.pressRef(ref);
+      expect(reactions(second.messenger.journal.slice(mark))).toEqual([
+        CONVERSATION_TEXTS.unknownRef,
+      ]);
+    }
+
+    expect(completions(second)).toEqual([]);
+  });
+
+  test('запись notice переживает снимок и новую беседу — нажатие старого сообщения работает после перезапуска', async () => {
+    const first = sceneOf(make);
+    await first.enter('start');
+    await first.notify(assigned('e-1', { actions: [COMPLETE] }));
+    const ref = actionRef(first);
+    const saved: ConversationSnapshot = JSON.parse(
+      JSON.stringify(first.conversation.snapshot()),
+    );
+    first.conversation.close();
+    expect(saved.refs).toContainEqual(
+      expect.objectContaining({ ref, kind: 'notice', action: 'complete' }),
+    );
+
+    const second = sceneOf(make, { snapshot: saved });
+    second.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+    second.reopen();
+    const mark = second.messenger.journal.length;
+    await second.pressRef(ref);
+
+    expect(completions(second)).toHaveLength(1);
+    expect(completions(second)[0]?.input).toEqual({ taskId: TASK_A });
+    expect(reactions(second.messenger.journal.slice(mark))).toEqual([
+      COMPLETE_REPLY,
+    ]);
+  });
+
   test('после уведомления показ экрана — новым сообщением, а не правкой', async () => {
     const s = sceneOf(make);
     await s.enter('start');
@@ -461,23 +699,22 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     expect(notices(s.messenger)).toHaveLength(1);
   });
 
-  test('недошедшее уведомление не оставляет ссылок в таблице: refs прежние, счётчик назад не идёт', async () => {
+  test('недошедшее уведомление не оставляет в таблице ни ссылок, ни действий: refs прежние, счётчик назад не идёт', async () => {
     const s = sceneOf(make);
     await s.enter('start');
     const before = s.conversation.snapshot();
     s.refuse();
 
-    await s.notify(assigned('e-1'));
+    await s.notify(assigned('e-1', { actions: [COMPLETE] }));
 
-    const dropped = s.messenger.notified[0]?.options[0]?.ref;
-    if (dropped === undefined) throw new Error('сообщение не собрано');
+    const dropped = actionRef(s, 0);
+    expect(s.messenger.notified[0]?.options).toHaveLength(2);
     expect(s.conversation.snapshot().refs).toEqual(before.refs);
 
     s.reopen();
-    await s.notify(assigned('e-1'));
+    await s.notify(assigned('e-1', { actions: [COMPLETE] }));
 
-    const later = s.messenger.notified[1]?.options[0]?.ref;
-    if (later === undefined) throw new Error('повтор не собран');
+    const later = actionRef(s, 1);
     expect(later).not.toBe(dropped);
     expect(Number.parseInt(later.slice(5), 36)).toBeGreaterThan(
       Number.parseInt(dropped.slice(5), 36),

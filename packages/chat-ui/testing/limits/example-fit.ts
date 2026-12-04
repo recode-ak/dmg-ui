@@ -36,6 +36,11 @@ export class ExampleFit {
     return this.fit.message(message).cuts;
   }
 
+  /** Разрезы ответа на нажатие (`pressAnswer`); лимита нет — разрезов нет. */
+  answerCuts(text: string): readonly LimitCut[] {
+    return this.fit.answer(text).cuts;
+  }
+
   /** Длина и предел разреза: `(<длина> из <предел> <единица>)`. */
   static measure(cut: LimitCut): string {
     const unit = cut.unit === undefined ? '' : ` ${cut.unit}`;

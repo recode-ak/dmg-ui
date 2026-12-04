@@ -47,6 +47,7 @@ const sceneOf = (messenger: MemoryMessenger) => {
   const conversation = new Conversation({
     app: WizardAppDef,
     runtime: kit.runtime,
+    actions: kit.actions,
     contexts: { context: async () => testRenderContext },
     traces: new DialogTraces(() => {
       requests += 1;

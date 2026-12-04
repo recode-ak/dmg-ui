@@ -3,6 +3,7 @@ import { ListTasksUcDef } from 'dmg-core/testing/example';
 import {
   type AddressJson,
   type AppCodeLoaders,
+  NotificationActions,
   type RefreshPort,
   type RefreshSignal,
   type RenderContext,
@@ -153,6 +154,8 @@ export class RuntimeKit {
   /** Сырые броски кода экрана и слушателей — точка диагностики `faults`. */
   readonly faults: UiFault[] = [];
   readonly runtime: ScreenRuntime;
+  /** Действия уведомления на том же порте UC и наблюдателе. */
+  readonly actions: NotificationActions;
 
   constructor(codes: AppCodeLoaders = exampleCodes()) {
     const { set, app } = codes;
@@ -164,6 +167,11 @@ export class RuntimeKit {
       refresh: this.refresh,
       observer: this.observer,
       faults: (fault) => this.faults.push(fault),
+    });
+    this.actions = new NotificationActions({
+      set,
+      ucs: this.ucs,
+      observer: this.observer,
     });
   }
 

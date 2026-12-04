@@ -375,6 +375,7 @@ const sceneOf = (options: {
   const conversation = new Conversation({
     app: PressAppDef,
     runtime: kit.runtime,
+    actions: kit.actions,
     contexts: { context: async () => context },
     traces: new DialogTraces(() => {
       requests += 1;

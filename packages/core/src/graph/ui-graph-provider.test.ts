@@ -93,9 +93,12 @@ const expectedNodes = (): string[] => [
       ),
     ]),
     ...module.stories.map((story) => `story ${idOf(story)}`),
-    ...(module.notifications ?? []).map(
-      (notification) => `notification ${idOf(notification)}`,
-    ),
+    ...(module.notifications ?? []).flatMap((notification) => [
+      `notification ${idOf(notification)}`,
+      ...Object.keys(notification.actions).map(
+        (action) => `notificationAction ${idOf(notification)}/${action}`,
+      ),
+    ]),
   ]),
 ];
 
@@ -157,6 +160,7 @@ describe('UiGraphProvider: узлы', () => {
     expect(info?.nodeKinds.map((k) => k.kind)).toEqual([
       'action',
       'notification',
+      'notificationAction',
       'screen',
       'story',
       'uiApp',
@@ -179,6 +183,37 @@ describe('UiGraphProvider: узлы', () => {
       'refreshedBy',
       'requires',
     ]);
+  });
+});
+
+describe('UiGraphProvider: действие уведомления', () => {
+  const NOTICE_ACTION = 'exampleUi/todo/taskAssigned/complete';
+
+  test('узел notificationAction под уведомлением: подписи и props { input, reply }, ребро invokes к UC и catches к ошибке; UI-10 на примере молчит', () => {
+    expect(graph.node(NOTICE_ACTION)).toMatchObject({
+      kind: 'notificationAction',
+      parent: 'exampleUi/todo/taskAssigned',
+      provider: 'dmg-ui',
+      label: 'Выполнить',
+      description: 'Исполнитель отмечает назначенную ему задачу выполненной.',
+    });
+    expect(props(NOTICE_ACTION)).toEqual({
+      input: { taskId: 'taskId' },
+      reply: 'Задача выполнена.',
+    });
+    expect(pairs('invokes')).toContain(
+      `${NOTICE_ACTION} -> example/todo/completeTask`,
+    );
+    expect(pairs('catches')).toContain(
+      `${NOTICE_ACTION} -> example/todo/task/TASK_ALREADY_DONE`,
+    );
+    expect(graph.outgoing(NOTICE_ACTION, 'invokes')).toHaveLength(1);
+    expect(graph.outgoing(NOTICE_ACTION, 'catches')).toHaveLength(1);
+    expect(
+      ArchReport.of(UiScene.appOf(ExampleUiSetDef, [ExampleStubUiAppDef])).rule(
+        'UI-10',
+      ),
+    ).toEqual([]);
   });
 });
 

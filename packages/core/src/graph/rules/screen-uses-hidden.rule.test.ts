@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { GetTaskUcDef, ListTasksUcDef } from 'dmg-core/testing/example';
+import {
+  GetTaskUcDef,
+  ListTasksUcDef,
+  RemoveUserUcDef,
+} from 'dmg-core/testing/example';
 import { UiScene } from '../../../testing/ui-arch';
 
 describe('UI-12: экран вызывает только UC для человека (visible)', () => {
@@ -63,5 +67,29 @@ describe('UI-12: уведомление в место', () => {
     const report = new UiScene({ screens: [], notifications: [n] }).report();
 
     expect(report.rule('UI-12')).toHaveLength(1);
+  });
+});
+
+describe('UI-12: действие уведомления вызывает только UC для человека', () => {
+  test('нарушение: действие уведомления вызывает UC с visible: false', () => {
+    const n = UiScene.notification('n', {
+      actions: {
+        remove: {
+          label: 'Удалить',
+          description: 'Удаляет пользователя из уведомления.',
+          uc: RemoveUserUcDef,
+          input: { userId: 'assigneeId' },
+          reply: 'Удалён.',
+        },
+      },
+    });
+
+    const report = new UiScene({ screens: [], notifications: [n] }).report();
+
+    const [line, ...rest] = report.rule('UI-12');
+    expect(rest).toEqual([]);
+    expect(line).toContain('miniUi/todo/n/remove');
+    expect(line).toContain('example/users/removeUser');
+    expect(line).toContain('visible: false');
   });
 });

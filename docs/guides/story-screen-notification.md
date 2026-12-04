@@ -19,7 +19,7 @@
 | UI-модуль | экраны, сторис, уведомления одной области | `UiModuleDef` |
 | сторис | кто (`callers`), зачем (`goal`), старт, экраны, исходы с целью, связи (`leads`), доступ (`access`), правила (`rules`) | `StoryDef` |
 | экран | параметры, чтение, данные, состояние, действия, выходы | `ScreenDef` |
-| уведомление | событие, получатели, чтение, ссылки | `NotificationDef` |
+| уведомление | событие, получатели, чтение, ссылки, действия | `NotificationDef` |
 
 Принципы: экран читает, действие пишет; экран адресуем; вход действия объявляет схема; состояние — данные по схеме; код экрана не знает, где исполняется; открытых экранов может быть несколько; сторис — описание, а не диспетчер; манифест статичен, код ленив; логика показа (доступность, варианты) — в коде экрана, а не в представлении. Причины — в [decisions.md](../decisions.md) (D-UI-6, D-UI-7, D-UI-10).
 
@@ -68,12 +68,29 @@
      },
    });
    ```
-7. **Уведомление** — `NotificationDef.define`: `event`, `recipients`, `reads`, `data`, `links`, `examples`. Получатели — `{ from: 'payload', fields: ['assigneeId'] }` или `{ from: 'query', uc, input, fields }`: query UC вызывает система (`SystemCaller` с `kind: 'app'`, `module` — имя набора UI, D-UI-23). Адресат бывает не человеком, а местом — третий вариант, «Уведомление в место» ниже.
+7. **Уведомление** — `NotificationDef.define`: `event`, `recipients`, `reads`, `data`, `links`, необязательные `actions` (кнопки, «Действия уведомления» ниже), `examples`. Получатели — `{ from: 'payload', fields: ['assigneeId'] }` или `{ from: 'query', uc, input, fields }`: query UC вызывает система (`SystemCaller` с `kind: 'app'`, `module` — имя набора UI, D-UI-23). Адресат бывает не человеком, а местом — третий вариант, «Уведомление в место» ниже.
 8. **Сборка** — `UiModuleDef.define({ screens, stories, notifications })`, затем `UiSetDef.define({ app: <AppDef домена>, modules })` и `UiAppDef.define({ set, channel, stories, notifications, entries })`. Вход — `entries.start.address: TaskListScreenDef.at({ page: 0 })`.
 9. **Адрес.** `Screen.at(params)` даёт `Address`; через границу JSON адрес идёт как `AddressJson` (`AddressCodec.encode/decode`). `id` экрана — `<набор>/<модуль>/<экран>` (`UiIds.screen`). `decode` — внешние данные: отказ приходит значением (`AddressRejection`), не броском (D-UI-9). Параметры, влияющие на чтение (страница, фильтр, id), — параметры адреса, а не состояние; кэша диалога нет — экран читает заново по адресу. Значение вне диапазона (страница за концом) код экрана приводит к ближайшему допустимому, фактическое кладёт в `data`.
 10. **Пути к экрану.** Человек попадает на экран входом приложения (`entries`), переходом (`to`), ссылкой уведомления (`links`), ссылкой на экран и входом по адресу от проекта: в беседе `/link` выдаёт короткий код адреса живого экрана, код открывает тот же адрес у любого (D-UI-127); в web — общий путь `/<модуль>/<экран>` (D-UI-76). В ссылку идёт только адрес — не состояние и не путь, и параметры видны тому, кому её дали: секретов в `params` не клади. Права — у чтения экрана при открытии: каждый видит экран по своим данным.
 
 **Уведомление в место** (D-UI-143). Адресат — не человек, а место: сообщество и тема. `recipients: { from: 'place', uc, input, place: { community, topic } }`: `uc` — query UC получателей с `system` в `callers` (как у `from: 'query'`), `input` — поле входа UC → поле payload события, `place` — имена полей **выхода** UC, где ключ сообщества и handle темы. Выход — строки `{ community, topic }` (объект или элементы массива): пусто — «место без темы», уведомление не отправляется, писать в общую ленту нельзя; `topic` обязателен без вариантов (иначе уведомление молча ушло бы в общую ветку). Данные `reads` читает `SystemCaller` приложения, а не получатель: своего вызывающего у места нет. Ссылок у такого уведомления нет — они ведут в личный диалог, — и в `reads` только UC с `system`; это правило UI-41. Данные места видит вся группа, включая вступивших позже: в `data` — только то, что положено видеть каждому участнику; поля `F.sensitive`/`F.secret` запрещены UI-41. Доставка — порт ядра `PlaceDelivery` (`dmg-ui/server`), его даёт канал: в чате — `CommunityNotices`, тексты — обычное `NotificationPresenter` ([Пакет мессенджера](./messenger-package.md#6-сообщество)); в приложении мессенджера без тем — CH-04, в страничном канале таких уведомлений нет — PG-08. Уведомитель без порта мест бросает при сборке, если такое уведомление в приложении есть.
+
+**Действия уведомления** (D-UI-147). Кнопка на сообщении, которая одним нажатием вызывает command UC: «Выполнить», «Продолжаю». `actions` — имя → `{ label, description, uc, input, catches?, reply }`:
+
+```ts
+actions: {
+  complete: {
+    label: 'Выполнить',
+    description: 'Исполнитель отмечает назначенную ему задачу выполненной.',
+    uc: CompleteTaskUcDef, // command UC с visible: true (UI-09, UI-12)
+    input: { taskId: 'taskId' }, // поле входа UC → поле payload события
+    catches: [TaskErrors.ALREADY_DONE], // ожидаемые отказы (UI-15)
+    reply: 'Задача выполнена.', // ответ на нажатие при успехе
+  },
+},
+```
+
+Вход UC собирает ядро из payload события по `input` и сверяет со схемой входа UC при доставке: поля нет или значение не по схеме — дефект, сообщение не уходит. Имена полей сверяет UI-42. Вызывающий — человек, который нажал кнопку (сессия владельца беседы), а не значение из payload: кнопка есть только в беседе получателя, права перепроверяет Policy UC. Ответ — тост: `reply` на успех, текст ошибки на отказ (с `catches` или без — `catches` отличает ожидаемый отказ в записи наблюдателя и в графе); сообщение после нажатия не меняется, повторное нажатие — снова вызов UC, ответ решает его состояние. Действие одношаговое: решение с выбором или вводом — экран по ссылке (`links`). У уведомления в место действий нет (UI-42); страничный канал действий не показывает (DEBT-UI-68). В графе — узел `notificationAction` `<уведомление>/<имя>` с рёбрами `invokes` и `catches`.
 
 **Поле входа** (D-UI-100). Ядро читает схему поля и отдаёт каналу `ActionField`: подпись, вид, обязательность, подсказку, пример, пределы. Пиши поле так:
 
@@ -123,6 +140,6 @@ new ScreenHelp(ExampleDialogUiAppDef).of(menuView);
 
 Переход — `Address` (свой экран с теми же параметрами значит «остаться и перечитать») или `exits.имя.with(data)`. Образец: [task-card.scode.ts](../../packages/example/src/frontend/todo/logic/finish-tasks/task-card.scode.ts).
 
-`NotificationCode<D>`: `load({ payload, read })` собирает данные уведомления от имени получателя, `links(data, payload)` возвращает адреса из `links()` манифеста. Образец — [task-assigned.ncode.ts](../../packages/example/src/frontend/todo/logic/shared/task-assigned.ncode.ts).
+`NotificationCode<D>`: `load({ payload, read })` собирает данные уведомления от имени получателя, `links(data, payload)` возвращает адреса из `links()` манифеста. Действий код уведомления не знает: вход UC действия ядро берёт из payload по `input`, ответ — `reply` манифеста. Образец — [task-assigned.ncode.ts](../../packages/example/src/frontend/todo/logic/shared/task-assigned.ncode.ts).
 
 Код модуля подключает реестр модуля `CodeLoaders.of(<M>UiModuleDef, [CodeLoader.screen(def, async () => new (await import('./x.scode')).XScreenCode()), CodeLoader.notification(def, async () => new (await import('./x.ncode')).XNotificationCode())])` в `frontend/<m>/logic/<m>-codes.ts`; загрузчик возвращает объект кода, а не модуль, и нужен каждому экрану и уведомлению модуля — иначе отказ конструктора UI-06 (образец — [profile-codes.ts](../../packages/example/src/frontend/profile/logic/profile-codes.ts)). Оболочка собирает реестры модулей приложения в `AppCodeLoaders.of(app, modules)` (образец — [example-codes.ts](../../packages/example/src/runners/example-codes.ts)).

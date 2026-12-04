@@ -150,6 +150,14 @@ export const RefEntrySchema: v.GenericSchema<unknown, RefEntry> = v.variant(
     }),
     v.object({
       ref: Ref,
+      kind: v.literal('notice'),
+      notification: Name,
+      action: Name,
+      input: v.unknown(),
+      label: Label,
+    }),
+    v.object({
+      ref: Ref,
       kind: v.literal('disabled'),
       screen: Count,
       name: Name,

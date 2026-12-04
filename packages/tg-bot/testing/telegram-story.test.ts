@@ -339,7 +339,7 @@ describe('сторис на Telegram', () => {
     await a.say(B);
     await w.settle();
 
-    // 9. У B — уведомление в его чат: `sendMessage` с кнопкой «Назначенные мне».
+    // 9. У B — уведомление в его чат: `sendMessage` с кнопками «Выполнить» и «Назначенные мне».
     const noticesOfB = () =>
       b
         .calls()
@@ -355,6 +355,7 @@ describe('сторис на Telegram', () => {
       `${TaskAssignedNotificationDef.label}: ${TITLE}`,
     );
     expect(assigned?.reply_markup?.inline_keyboard).toEqual([
+      [{ text: 'Выполнить', callback_data: expect.any(String) }],
       [{ text: 'Назначенные мне', callback_data: expect.any(String) }],
     ]);
 
@@ -367,11 +368,11 @@ describe('сторис на Telegram', () => {
       `${TaskAssignedNotificationDef.label}: ${TITLE}`,
       `${TaskCompletedNotificationDef.label}: ${TITLE}`,
     ]);
-    for (const notice of noticesOfB()) {
-      expect(
+    expect(
+      noticesOfB().map((notice) =>
         notice.reply_markup?.inline_keyboard.flat().map((b) => b.text),
-      ).toEqual(['Назначенные мне']);
-    }
+      ),
+    ).toEqual([['Выполнить', 'Назначенные мне'], ['Назначенные мне']]);
 
     // На каждое нажатие — ровно один ответ с его id.
     expect(w.answers().map((answer) => answer.callback_query_id)).toEqual(

@@ -340,6 +340,7 @@ const sceneOf = (options: {
     {
       app: HelpAppDef,
       runtime: kit.runtime,
+      actions: kit.actions,
       contexts: { context: async () => context },
       traces: new DialogTraces(() => {
         requests += 1;

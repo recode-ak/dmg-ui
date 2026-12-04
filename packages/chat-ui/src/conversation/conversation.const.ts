@@ -21,6 +21,9 @@ export const MAX_SIGNAL_ID = 256;
 /** Записей в таблице ссылок беседы; сверх — вытесняются старейшие. */
 export const MAX_REFS = 256;
 
+/** Ключ ряда кнопок-действий уведомления: все действия — одним рядом над ссылками. */
+export const NOTICE_ACTIONS_ROW = 'actions';
+
 /** Длина ссылки: эпоха и 11 знаков base36 для `Number.MAX_SAFE_INTEGER`. */
 export const MAX_REF_LENGTH = 16;
 

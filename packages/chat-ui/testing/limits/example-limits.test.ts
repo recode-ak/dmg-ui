@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ok } from 'dmg-core';
 import {
+  CompleteTaskUcDef,
   ExampleAppDef,
   ListTasksUcDef,
   TaskEvents,
@@ -210,13 +211,14 @@ describe('CH-01: варианты экрана', () => {
     }
   });
 
-  test('вариантов больше options.max — нарушения нет: число вариантов раскладывает беседа', () => {
-    expect(
-      limits.check(
-        windowed(),
-        tight({ options: { ...EDITING.options, max: 1 } }),
-      ),
-    ).toEqual([]);
+  test('вариантов экрана больше options.max — нарушения нет: число вариантов раскладывает беседа', () => {
+    const lines = limits.check(
+      windowed(),
+      tight({ options: { ...EDITING.options, max: 1 } }),
+    );
+
+    // Уведомления беседа не раскладывает: у `taskAssigned` два варианта (действие и ссылка) — строка о нём ждёт.
+    expect(lines.filter((line) => line.includes(': экран '))).toEqual([]);
   });
 });
 
@@ -447,6 +449,148 @@ describe('CH-01: уведомление', () => {
     expect(
       noteLines(tight({ options: { ...EDITING.options, max: 2 } })),
     ).toEqual([]);
+  });
+});
+
+/** Подпись действия длиннее подписи ссылки на доску (22 знака): лимит подписи режет только действие. */
+const LONG_LABEL = 'Завершить занятие досрочно';
+const REMIND_REPLY = 'Занятие завершено.';
+const REMIND_HEAD =
+  'CH-01: приложение remindChat: уведомление remindUi/desk/remind, пример sample: ';
+
+/**
+ * Уведомление с действием `complete` и ссылкой на доску поверх учебного
+ * домена: кнопок два — действие и ссылка. Строки CH-01 по возможностям.
+ */
+const remindLines = async (
+  over: { readonly label?: string; readonly reply?: string },
+  capabilities: MessengerCapabilities,
+) => {
+  const Remind = NotificationDef.define({
+    name: 'remind',
+    label: 'Напоминание',
+    description: 'Уведомление с действием и ссылкой.',
+    event: TaskEvents.assigned,
+    recipients: { from: 'payload', fields: ['assigneeId'] },
+    reads: [ListTasksUcDef],
+    data: v.object({ title: v.string() }),
+    links: () => [BoardScreenDef],
+    actions: {
+      complete: {
+        label: over.label ?? 'Завершить',
+        description: 'Завершает занятие из уведомления.',
+        uc: CompleteTaskUcDef,
+        input: { taskId: 'taskId' },
+        reply: over.reply ?? REMIND_REPLY,
+      },
+    },
+    examples: {
+      sample: {
+        label: 'Напоминание',
+        description: 'Напоминание о задаче «Хлеб».',
+        data: { title: 'Хлеб' },
+      },
+    },
+  });
+  const Module = UiModuleDef.define({
+    name: 'desk',
+    label: 'Стол',
+    description: 'Доска и напоминание с действием.',
+    screens: [BoardScreenDef],
+    stories: [],
+    notifications: [Remind],
+  });
+  const set = UiSetDef.define({
+    name: 'remindUi',
+    label: 'Набор напоминаний',
+    description: 'Напоминание с действием поверх учебного домена.',
+    app: ExampleAppDef,
+    modules: [Module],
+  });
+  const app = UiAppDef.define({
+    name: 'remindChat',
+    label: 'Напоминания в мессенджере',
+    description: 'Приложение напоминаний теста.',
+    set,
+    channel: DIALOG_CHANNEL,
+    stories: [],
+    notifications: [Remind],
+    entries: {
+      start: {
+        label: 'Доска',
+        description: 'Доска с начала.',
+        address: BoardScreenDef.at({}),
+      },
+    },
+  });
+  class RemindCode extends NotificationCode<typeof Remind> {
+    override async load() {
+      return ok({ title: 'Хлеб' });
+    }
+  }
+  const examples = await ChatExamples.collect({
+    set,
+    codes: AppCodeLoaders.ofSet(set, [
+      CodeLoaders.of(Module, [
+        CodeLoader.screen(BoardScreenDef, async () => new BoardScreenCode()),
+        CodeLoader.notification(Remind, async () => new RemindCode()),
+      ]),
+    ]),
+  });
+  const views = AppChatViews.of(app, [
+    ChatViews.of(Module, [
+      ScreenPresenter.for(BoardScreenDef, () => 'Доска'),
+      NotificationPresenter.for(Remind, ({ title }) => `Напоминание: ${title}`),
+    ]),
+  ]);
+  return new ExampleLimits(examples).check(views, capabilities);
+};
+
+describe('CH-01: действия уведомления', () => {
+  test('подпись действия длиннее options.label — нарушение с именем действия и длиной, ссылка в лимите', async () => {
+    const lines = await remindLines(
+      { label: LONG_LABEL },
+      tight({ options: labelLimit(LONG_LABEL.length - 1) }),
+    );
+
+    expect(lines).toEqual([
+      `${REMIND_HEAD}действие complete: подпись длиннее лимита (${LONG_LABEL.length} из ${LONG_LABEL.length - 1} grapheme)`,
+    ]);
+    expect(lines.join('\n')).not.toContain(LONG_LABEL);
+  });
+
+  test('действий и ссылок вместе больше options.max — одно нарушение с числом кнопок и лимитом; ровно options.max — нет', async () => {
+    const over = await remindLines(
+      {},
+      tight({ options: { ...EDITING.options, max: 1 } }),
+    );
+    const exact = await remindLines(
+      {},
+      tight({ options: { ...EDITING.options, max: 2 } }),
+    );
+
+    expect(over).toHaveLength(1);
+    expect(over[0]).toStartWith(REMIND_HEAD);
+    expect(over[0]).toEndWith('(2 из 1)');
+    expect(exact).toEqual([]);
+  });
+
+  test('reply длиннее pressAnswer — нарушение с именем действия и длиной, текст ответа в строке не виден', async () => {
+    const lines = await remindLines(
+      {},
+      tight({ pressAnswer: { max: REMIND_REPLY.length - 1, unit: 'utf16' } }),
+    );
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toStartWith(`${REMIND_HEAD}действие complete: `);
+    expect(lines[0]).toEndWith(
+      `pressAnswer (${REMIND_REPLY.length} из ${REMIND_REPLY.length - 1} utf16)`,
+    );
+    expect(lines.join('\n')).not.toContain(REMIND_REPLY);
+  });
+
+  test('уведомление с действием в пределах просторных возможностей — нарушений нет', async () => {
+    expect(await remindLines({}, EDITING)).toEqual([]);
   });
 });
 

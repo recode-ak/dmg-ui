@@ -5,6 +5,7 @@ import { EVENT_KIND, EVENT_VIEW, UC_KIND, UC_VIEW } from './ui-domain-props';
 import type {
   ActionView,
   AppView,
+  NotificationActionView,
   NotificationView,
   RefreshedByView,
   ScreenView,
@@ -38,6 +39,14 @@ export class UiGraphReader {
 
   notifications(): UiEntry<NotificationView>[] {
     return this.entries(UI_NODE_KINDS.notification, UI_PROPS.notification);
+  }
+
+  /** Действия уведомлений (D-UI-147); уведомление — `parent` узла. */
+  notificationActions(): UiEntry<NotificationActionView>[] {
+    return this.entries(
+      UI_NODE_KINDS.notificationAction,
+      UI_PROPS.notificationAction,
+    );
   }
 
   actions(): UiEntry<ActionView>[] {

@@ -338,6 +338,7 @@ const assigned = (
   recipient,
   data: { title: 'Сыр' },
   links: [{ screen: 'exampleUi/todo/assignedTasks', params: {} }],
+  actions: [],
   cause: { event: TaskEvents.assigned.name, eventId },
   trace: Trace.fromEvent({ eventId, correlationId: 'r-assign' }).toJSON(),
   ...over,
@@ -1676,6 +1677,78 @@ describe('Conversations — уведомления: отказы и выгруз
       }
     },
   );
+});
+
+describe('Conversations — действия уведомления', () => {
+  /** Вызывающие мира, помнящие, чьё `uuid` у них спрашивали. */
+  const spied = (w: ReturnType<typeof world>) => {
+    const resolved: string[] = [];
+    const callers: ConversationsSpec<ExampleUser>['callers'] = {
+      resolve: (uuid, trace) => {
+        resolved.push(uuid);
+        return w.example.callers.resolve(uuid, trace);
+      },
+    };
+    return { resolved, callers };
+  };
+
+  /** Уведомление A с кнопкой «Выполнить» по задаче `taskId` — ссылка кнопки. */
+  const deliverAction = async (
+    w: Awaited<ReturnType<typeof breadWorld>>,
+    node: ReturnType<ReturnType<typeof world>['node']>,
+  ): Promise<string> => {
+    await node.conversations.deliver(
+      assigned(A, 'e-1', {
+        actions: [{ name: 'complete', input: { taskId: w.bread } }],
+      }),
+    );
+    const [notice] = notices(node.messenger);
+    const ref = notice?.message.options.find(
+      (option) => option.label === 'Выполнить',
+    )?.ref;
+    if (ref === undefined) throw new Error('у уведомления нет кнопки действия');
+    return ref;
+  };
+
+  const replies = (messenger: MemoryMessenger, peer: string = WHO_A.peer) =>
+    messenger.journal.flatMap((entry) =>
+      entry.op === 'answered' && entry.peer === peer && entry.text !== undefined
+        ? [entry.text]
+        : [],
+    );
+
+  test('нажатие идёт через сессию личности получателя: вызывающий — владелец беседы, задача выполнена, ответ — reply', async () => {
+    const w = await breadWorld();
+    const spy = spied(w);
+    const node = w.node({ callers: spy.callers });
+    const ref = await deliverAction(w, node);
+    spy.resolved.length = 0;
+
+    await node.conversations.receive(w.signals.press(ref, 'p-act'));
+
+    expect(spy.resolved).toEqual([A]);
+    expect(records('completeTask')).toEqual([
+      { op: 'completeTask', result: { ok: true } },
+    ]);
+    expect(replies(node.messenger)).toEqual(['Задача выполнена.']);
+  });
+
+  test('ссылка действия из беседы другой личности — «Эта кнопка устарела.», UC не вызван', async () => {
+    const w = await breadWorld();
+    const spy = spied(w);
+    const node = w.node({ callers: spy.callers });
+    await node.conversations.receive(w.signals.enter('start', WHO_B));
+    const ref = await deliverAction(w, node);
+    spy.resolved.length = 0;
+
+    await node.conversations.receive(w.signals.press(ref, 'p-foreign', WHO_B));
+
+    expect(replies(node.messenger, WHO_B.peer)).toEqual([
+      CONVERSATION_TEXTS.unknownRef,
+    ]);
+    expect(records('completeTask')).toEqual([]);
+    expect(spy.resolved).toEqual([]);
+  });
 });
 
 describe('Conversations — снимок экрана не восстановлен', () => {

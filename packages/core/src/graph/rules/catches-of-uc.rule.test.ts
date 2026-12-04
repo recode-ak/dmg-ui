@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { CoreErrors } from 'dmg-core';
 import { DomainIds } from 'dmg-core/graph';
 import {
+  CompleteTaskUcDef,
   CreateTaskUcDef,
   ExampleAppDef,
   GetTaskUcDef,
@@ -54,5 +55,29 @@ describe('UI-15: перехваченная ошибка есть среди о�
     });
 
     expect(report.rule('UI-15')).toEqual([]);
+  });
+});
+
+describe('UI-15: перехват действия уведомления — ошибка его UC', () => {
+  test('нарушение: ошибка не из ошибок UC действия уведомления', () => {
+    const n = UiScene.notification('n', {
+      actions: {
+        complete: {
+          label: 'Выполнить',
+          description: 'Выполняет задачу из уведомления.',
+          uc: CompleteTaskUcDef,
+          input: { taskId: 'taskId' },
+          catches: [TaskErrors.TOO_MANY_OPEN],
+          reply: 'Готово.',
+        },
+      },
+    });
+
+    const report = new UiScene({ screens: [], notifications: [n] }).report();
+
+    const [line, ...rest] = report.rule('UI-15');
+    expect(rest).toEqual([]);
+    expect(line).toContain('miniUi/todo/n/complete');
+    expect(line).toContain('example/todo/task/TASK_TOO_MANY_OPEN');
   });
 });

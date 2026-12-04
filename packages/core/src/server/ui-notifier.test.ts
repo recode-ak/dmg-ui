@@ -10,6 +10,7 @@ import {
 import { ModuleApi } from 'dmg-core/app';
 import { AwaitingBus, MemoryLogger, testUuid } from 'dmg-core/testing';
 import {
+  CompleteTaskUcDef,
   GetTaskUcDef,
   TaskEvents,
   TodoModuleDef,
@@ -91,6 +92,34 @@ const ownerCodes = () =>
     ]),
   ]);
 
+/** Уведомление с действием `complete`: вход UC — по `input` из payload события. */
+const actionNotification = (input: Readonly<Record<string, string>>) =>
+  UiScene.notification('remind', {
+    actions: {
+      complete: {
+        label: 'Выполнить',
+        description: 'Выполняет задачу из уведомления.',
+        uc: CompleteTaskUcDef,
+        input,
+        reply: 'Готово.',
+      },
+    },
+  });
+
+const REMIND_ID = 'miniUi/todo/remind';
+
+/** Сцена с одним уведомлением-действием и кодом, не читающим payload. */
+const actionApp = (input: Readonly<Record<string, string>>) => {
+  const notification = actionNotification(input);
+  const scene = new UiScene({ screens: [], notifications: [notification] });
+  const codes = AppCodeLoaders.of(scene.app, [
+    CodeLoaders.of(scene.module, [
+      CodeLoader.notification(notification, async () => new OwnerCode()),
+    ]),
+  ]);
+  return { app: scene.app, codes };
+};
+
 type Setup = {
   readonly app?: AnyUiAppDef;
   readonly codes?: AppCodeLoaders;
@@ -142,6 +171,7 @@ describe('UiNotifier — получатели из payload', () => {
         recipient: ASSIGNEE,
         data: { title: 'Хлеб' },
         links: [{ screen: ASSIGNED_ID, params: {} }],
+        actions: [{ name: 'complete', input: { taskId: TASK_A } }],
         cause: { event: TaskEvents.assigned.name, eventId: 'e-1' },
         trace: eventTrace,
       },
@@ -222,7 +252,9 @@ describe('UiNotifier — получатели из выхода query UC', () =>
     expect(query?.command.input).toEqual({ taskId: TASK_A });
     expect(query?.caller).toBeInstanceOf(SystemCaller);
     expect(query?.caller).toMatchObject({ from: { kind: 'app' } });
-    expect(delivery.delivered).toMatchObject([{ recipient: OWNER }]);
+    expect(delivery.delivered).toMatchObject([
+      { recipient: OWNER, actions: [] },
+    ]);
   });
 });
 
@@ -245,6 +277,29 @@ describe('UiNotifier — дефекты, сбои и записи', () => {
     expect(observer.records).toContainEqual(
       expect.objectContaining({ kind: 'defect', node: N_ID }),
     );
+  });
+
+  test.each([
+    ['поля из input нет в payload', { ownerId: OWNER, assigneeId: ASSIGNEE }],
+    [
+      'значение поля не по схеме входа UC',
+      { taskId: 'not-a-uuid-mark', ownerId: OWNER, assigneeId: ASSIGNEE },
+    ],
+  ])('действие: %s — дефект, доставки нет', async (_, payload) => {
+    const { delivery, observer } = await notify({
+      ...actionApp({ taskId: 'taskId' }),
+      envelope: envelopeOf(TaskEvents.assigned, payload, 'e-1', 'r-assign'),
+    });
+
+    expect(delivery.delivered).toEqual([]);
+    expect(observer.records).toContainEqual(
+      expect.objectContaining({
+        kind: 'defect',
+        node: REMIND_ID,
+        text: expect.stringContaining('complete'),
+      }),
+    );
+    expect(JSON.stringify(observer.records)).not.toContain('not-a-uuid-mark');
   });
 
   test('сбой доставки — logger.error без данных уведомления', async () => {

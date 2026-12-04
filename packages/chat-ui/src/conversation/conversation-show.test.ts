@@ -588,6 +588,7 @@ const sceneOf = <M extends MemoryMessenger>(options: {
     {
       app: ShowAppDef,
       runtime: kit.runtime,
+      actions: kit.actions,
       contexts: { context: async () => testRenderContext },
       traces: new DialogTraces(() => {
         requests += 1;

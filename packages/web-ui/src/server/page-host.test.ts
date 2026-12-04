@@ -137,6 +137,7 @@ const assignedFor = (recipient: string, eventId: string) =>
     recipient,
     data: { title: 'Сыр' },
     links: [ASSIGNED],
+    actions: [],
     cause: { event: TaskEvents.assigned.name, eventId },
     trace: Trace.fromEvent({
       eventId,

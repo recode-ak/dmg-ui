@@ -523,6 +523,7 @@ const sceneOf = (options: {
     {
       app: PathAppDef,
       runtime: kit.runtime,
+      actions: kit.actions,
       contexts: {
         context: async () => {
           if (port.broken) throw new Error('context-mark-q7');

@@ -1,4 +1,9 @@
-import { ListAssignedTasksUcDef, TaskEvents } from 'dmg-core/testing/example';
+import {
+  CompleteTaskUcDef,
+  ListAssignedTasksUcDef,
+  TaskErrors,
+  TaskEvents,
+} from 'dmg-core/testing/example';
 import { NotificationDef } from 'dmg-ui';
 import * as v from 'valibot';
 import { AssignedTasksScreenDef } from '../follow-assigned/assigned-tasks.screen';
@@ -15,6 +20,16 @@ export const TaskAssignedNotificationDef = NotificationDef.define({
     title: v.pipe(v.string(), v.description('Название задачи')),
   }),
   links: () => [AssignedTasksScreenDef],
+  actions: {
+    complete: {
+      label: 'Выполнить',
+      description: 'Исполнитель отмечает назначенную ему задачу выполненной.',
+      uc: CompleteTaskUcDef,
+      input: { taskId: 'taskId' },
+      catches: [TaskErrors.ALREADY_DONE],
+      reply: 'Задача выполнена.',
+    },
+  },
   examples: {
     sample: {
       label: 'Назначение',

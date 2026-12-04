@@ -53,7 +53,7 @@ describe('PackageManifest', () => {
       }
     });
 
-    it('состав входа dmg-ui — манифесты UI, адрес, проверка адреса кнопки-ссылки, логика и исполнитель экрана', async () => {
+    it('состав входа dmg-ui — манифесты UI, адрес, проверка адреса кнопки-ссылки, логика, исполнитель экрана и действий уведомления', async () => {
       expect(Object.keys(await import('dmg-ui')).sort()).toEqual([
         'ActionInput',
         'Address',
@@ -75,6 +75,8 @@ describe('PackageManifest', () => {
         'FieldInput',
         'InputForm',
         'ModuleRegistries',
+        'NotificationAction',
+        'NotificationActions',
         'NotificationCode',
         'NotificationDef',
         'RefreshOn',

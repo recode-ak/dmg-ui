@@ -123,6 +123,13 @@ export class UiEdges {
         : [this.operation('recipients', from, notification.recipients.uc)]),
       this.event('notifiedBy', from, notification.event),
       ...notification.links().map((to) => this.edge('links', from, to)),
+      ...Object.values(notification.actions).flatMap((action) => {
+        const node = this.ids.notificationAction(notification, action.name);
+        return [
+          this.operation('invokes', node, action.uc),
+          ...action.catches.map((error) => this.error(node, error)),
+        ];
+      }),
     ];
   }
 

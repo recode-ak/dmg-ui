@@ -26,7 +26,10 @@ export class UcRoutes {
     for (const node of nodes) this.add(index, node);
   }
 
-  /** Для сессии: `reads ∪ actions[].uc` экранов и `uses` узлов канала. */
+  /**
+   * Для сессии: `reads ∪ actions[].uc` экранов, UC действий уведомлений
+   * (их вызывает человек нажатием, D-UI-147) и `uses` узлов канала.
+   */
   static forSession(
     spec: UcRoutesSpec,
     channel: readonly ChannelNode[],
@@ -43,10 +46,18 @@ export class UcRoutes {
         ],
       })),
     );
-    return new UcRoutes(spec, [...screens, ...channel]);
+    const notices = spec.set.modules.flatMap((module) =>
+      (module.notifications ?? []).flatMap((def) =>
+        Object.values(def.actions).map((action) => ({
+          id: ids.notificationAction(def, action.name),
+          uses: [action.uc],
+        })),
+      ),
+    );
+    return new UcRoutes(spec, [...screens, ...notices, ...channel]);
   }
 
-  /** Для уведомителя: `reads` уведомлений набора. */
+  /** Для уведомителя: только `reads` уведомлений набора — command по событию сюда не идёт. */
   static forNotifications(spec: UcRoutesSpec): UcRoutes {
     const ids = new UiIds(spec.set);
     const notifications = spec.set.modules.flatMap((module) =>

@@ -48,6 +48,12 @@ export type PersonPlaces = {
   place(uuid: string, trace: Trace): Promise<Place>;
 };
 
+/** Действие доставленного уведомления: имя в `actions` Def и вход UC. */
+export type NotificationActionInput = {
+  readonly name: string;
+  readonly input: unknown;
+};
+
 /** Уведомление одному получателю; `cause.eventId` — для отсева повторов каналом. */
 export type DeliveredNotification = {
   /** `id` уведомления в графе. */
@@ -55,6 +61,8 @@ export type DeliveredNotification = {
   readonly recipient: string;
   readonly data: unknown;
   readonly links: readonly AddressJson[];
+  /** Действия уведомления: имя из `actions` Def и вход UC из payload; подпись канал берёт из Def. */
+  readonly actions: readonly NotificationActionInput[];
   readonly cause: { readonly event: string; readonly eventId: string };
   readonly trace: TraceJson;
 };

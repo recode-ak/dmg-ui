@@ -171,6 +171,16 @@ const ROW: RefEntry = {
   label: 'Хлеб',
 };
 
+/** Запись действия уведомления: вход — только в снимке. */
+const NOTICE: RefEntry = {
+  ref: 'abcdeb',
+  kind: 'notice',
+  notification: 'exampleUi/todo/taskAssigned',
+  action: 'complete',
+  input: { taskId: 'task-1' },
+  label: 'Выполнить',
+};
+
 /** Путь из `count` снимков экземпляров разных экранов, старые первыми. */
 const steps = (count: number) =>
   Array.from({ length: count }, (_, i) => ({
@@ -277,6 +287,16 @@ describe('ConversationSnapshotSchema', () => {
     );
   });
 
+  test('снимок с записью notice проходит схему и круг JSON без изменений', () => {
+    const value = { ...SNAPSHOT, refs: [...REFS, NOTICE] };
+    const round = JSON.parse(JSON.stringify(value));
+
+    expect(round).toStrictEqual(value);
+    expect<unknown>(v.parse(ConversationSnapshotSchema, round)).toStrictEqual(
+      value,
+    );
+  });
+
   test('ключ interrupted во входящем снимке схема не принимает: подложенный признак не доходит до беседы', () => {
     const value = { ...SNAPSHOT, interrupted: true };
 
@@ -337,6 +357,15 @@ describe('ConversationSnapshotSchema', () => {
     ['пустой путь', { ...BARE, path: [] }],
     ['запись back', { ...BARE, refs: [BACK] }],
     [
+      'запись notice с именами уведомления и действия длиной 256',
+      {
+        ...BARE,
+        refs: [
+          { ...NOTICE, notification: 'n'.repeat(256), action: 'a'.repeat(256) },
+        ],
+      },
+    ],
+    [
       'место без положения, хэша и сообщения (снимок прежней формы)',
       {
         ...SNAPSHOT,
@@ -384,6 +413,40 @@ describe('ConversationSnapshotSchema', () => {
           },
         ],
       },
+    ],
+    [
+      'запись notice без notification',
+      {
+        ...BARE,
+        refs: [
+          {
+            ref: 'abcdeb',
+            kind: 'notice',
+            action: 'complete',
+            input: {},
+            label: 'Выполнить',
+          },
+        ],
+      },
+    ],
+    [
+      'запись notice без action',
+      {
+        ...BARE,
+        refs: [
+          {
+            ref: 'abcdeb',
+            kind: 'notice',
+            notification: 'exampleUi/todo/taskAssigned',
+            input: {},
+            label: 'Выполнить',
+          },
+        ],
+      },
+    ],
+    [
+      'запись notice с действием длиннее 256',
+      { ...BARE, refs: [{ ...NOTICE, action: 'a'.repeat(257) }] },
     ],
     [
       'запись неизвестного вида',

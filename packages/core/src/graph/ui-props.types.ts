@@ -157,6 +157,12 @@ export type UiNotificationProps = {
   readonly examples: readonly string[];
 };
 
+/** `props` узла `notificationAction`: поле входа UC → поле payload события и ответ на успех. */
+export type UiNotificationActionProps = {
+  readonly input: Readonly<Record<string, string>>;
+  readonly reply: string;
+};
+
 /** `props` узла `uiApp`. */
 export type UiAppProps = {
   /** `id` набора UI. */

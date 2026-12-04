@@ -21,6 +21,7 @@ import type {
   UiExitProps,
   UiLocalProps,
   UiModuleProps,
+  UiNotificationActionProps,
   UiNotificationProps,
   UiOutcomeAfterProps,
   UiRecipientsProps,
@@ -57,7 +58,10 @@ export class UiNodes {
       }
       for (const story of module.stories) nodes.push(this.storyNode(story));
       for (const notification of module.notifications ?? []) {
-        nodes.push(this.notificationNode(notification));
+        nodes.push(
+          this.notificationNode(notification),
+          ...this.notificationActionNodes(notification),
+        );
       }
     }
     for (const app of this.apps) nodes.push(this.appNode(app));
@@ -181,6 +185,26 @@ export class UiNodes {
       visible: notification.visible,
       props,
     };
+  }
+
+  /** Действия уведомления (D-UI-147): видимость — как у уведомления, своей у действия нет. */
+  private notificationActionNodes(
+    notification: AnyNotificationDef,
+  ): GraphNodeInput[] {
+    return Object.values(notification.actions).map((action) => {
+      const props: UiNotificationActionProps = {
+        input: action.input,
+        reply: action.reply,
+      };
+      return {
+        kind: UI_NODE_KINDS.notificationAction,
+        id: this.ids.notificationAction(notification, action.name),
+        label: action.label,
+        description: action.description,
+        visible: notification.visible,
+        props,
+      };
+    });
   }
 
   private appNode(app: AnyUiAppDef): GraphNodeInput {

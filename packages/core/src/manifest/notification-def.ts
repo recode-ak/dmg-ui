@@ -1,4 +1,5 @@
 import { type AnyEventDef, Def, type DefSchemas, toJsonSchema } from 'dmg-core';
+import { NotificationAction } from './notification-action';
 import type {
   NormalizedNotification,
   NormalizedRecipients,
@@ -11,7 +12,9 @@ import type { AnyScreenDef } from './screen-def.types';
 export type {
   AnyNotificationDef,
   NormalizedNotification,
+  NormalizedNotificationAction,
   NormalizedRecipients,
+  NotificationActionSpec,
   NotificationExampleSpec,
   NotificationSpec,
   RecipientsSpec,
@@ -31,6 +34,8 @@ export class NotificationDef<
   readonly data: S['data'];
   readonly examples: Readonly<Record<string, NotificationExampleSpec>>;
   readonly links: () => readonly AnyScreenDef[];
+  /** Действия уведомления по имени; без `actions` в спеке — пусто. */
+  readonly actions: Readonly<Record<string, NotificationAction>>;
 
   constructor(spec: S) {
     super(spec);
@@ -40,6 +45,12 @@ export class NotificationDef<
     this.data = spec.data;
     this.examples = spec.examples ?? {};
     this.links = spec.links ?? (() => []);
+    this.actions = Object.fromEntries(
+      Object.entries(spec.actions ?? {}).map(([name, action]) => [
+        name,
+        new NotificationAction(name, action),
+      ]),
+    );
   }
 
   static define<const S extends NotificationSpec>(spec: S): NotificationDef<S> {
@@ -60,6 +71,7 @@ export class NotificationDef<
       reads: this.reads.map((uc) => uc.name),
       data: toJsonSchema(this.data),
       links: this.links().map((s) => s.name),
+      actions: Object.values(this.actions).map((action) => action.normalize()),
       examples: Object.keys(this.examples),
     };
   }

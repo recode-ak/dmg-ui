@@ -15,12 +15,14 @@ import {
   TodoUiModuleDef,
 } from 'dmg-ui/example';
 import * as v from 'valibot';
+import { UiScene } from '../../testing/ui-arch';
 import {
   StubCallerSource,
   StubTransport,
 } from '../../testing/ui-server.fixture';
 import { UiSetDef } from '../manifest/ui-set-def';
 import { ModuleApiDispatch } from './module-api-dispatch';
+import { UcRoutes } from './uc-routes';
 import { UiServer } from './ui-server';
 
 // Маршрут вызова на сервере: пара (модуль, UC) → Def в объединении объявленного
@@ -268,5 +270,45 @@ describe('UcRoutes — маршрут UC по паре (module, uc)', () => {
     expect(() => setup([{ id: NODE, uses: [stray], listens: [] }])).toThrow(
       'strayQuery',
     );
+  });
+});
+
+describe('UcRoutes — действия уведомлений', () => {
+  test('UC действия уведомления — маршрут сессии, но не уведомителя', async () => {
+    const farewell = UiScene.notification('farewell', {
+      actions: {
+        remove: {
+          label: 'Удалить',
+          description: 'Удаляет пользователя из уведомления.',
+          uc: RemoveUserUcDef,
+          input: { userId: 'assigneeId' },
+          reply: 'Удалён.',
+        },
+      },
+    });
+    const scene = new UiScene({ screens: [], notifications: [farewell] });
+    const logger = new MemoryLogger();
+    const transport = new StubTransport();
+    const server = new UiServer({
+      set: scene.set,
+      dispatch: new ModuleApiDispatch(
+        [TodoModuleDef, UsersModuleDef].map(
+          (def) => new ModuleApi(def, transport, logger),
+        ),
+      ),
+      context: { bus: new AwaitingBus(), logger },
+    });
+    const session = server.session(new StubCallerSource(OWNER));
+
+    await session.call(call('users', 'removeUser'));
+    const notifier = UcRoutes.forNotifications({
+      set: scene.set,
+      logger,
+      source: 'test',
+    }).route('users', 'removeUser');
+
+    expect(transport.names()).toEqual(['removeUser']);
+    expect(notifier.ok).toBe(false);
+    if (!notifier.ok) expect(notifier.error.code).toBe('OPERATION_NOT_FOUND');
   });
 });

@@ -1,0 +1,24 @@
+import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
+import type { Refusal } from './outcome.types';
+import type { UcPort } from './ports.types';
+import type { UiObserver } from './ui-observer.types';
+
+/** Сборка исполнителя действий уведомления: набор, порт UC сессии личности, наблюдатель. */
+export type NotificationActionsSpec = {
+  readonly set: AnyUiSetDef;
+  readonly ucs: UcPort;
+  readonly observer: UiObserver;
+};
+
+/** Нажатие действия: `id` узла уведомления, имя действия и вход из записи канала. */
+export type NotificationPress = {
+  readonly notification: string;
+  readonly action: string;
+  readonly input: unknown;
+};
+
+/** Итог нажатия: ответ на успех, отказ или «действия уже нет в наборе». */
+export type NotificationActionResult =
+  | { readonly kind: 'done'; readonly reply: string }
+  | { readonly kind: 'refused'; readonly refusal: Refusal }
+  | { readonly kind: 'unknown' };

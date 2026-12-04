@@ -1,0 +1,254 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  CoreErrors,
+  type DomainError,
+  ErrorDef,
+  ErrorText,
+  type SerializedResult,
+} from 'dmg-core';
+import { ModuleApi } from 'dmg-core/app';
+import { AwaitingBus, MemoryLogger, testUuid } from 'dmg-core/testing';
+import {
+  CompleteTaskUcDef,
+  TaskErrors,
+  TodoModuleDef,
+} from 'dmg-core/testing/example';
+import { ExampleUiSetDef, TASK_A } from 'dmg-ui/example';
+import { MemoryUiObserver } from '../../testing/memory-ui-observer';
+import { StubUcPort } from '../../testing/ui-runtime.fixture';
+import {
+  StubRecipientCallers,
+  StubTransport,
+} from '../../testing/ui-server.fixture';
+import { ModuleApiDispatch } from '../server/module-api-dispatch';
+import { UiServer } from '../server/ui-server';
+import { NotificationActions } from './notification-actions';
+
+// Исполнитель действий уведомления: по записи «уведомление, действие, вход»
+// вызывает command UC через порт сессии личности. Вызывающий — только из
+// порта сессии, причина — `requestId` следа нажатия; отказ и сбой — итог, а
+// не бросок. Мир — учебный набор: `taskAssigned/complete` (UC `completeTask`,
+// перехват `TASK_ALREADY_DONE`, ответ «Задача выполнена.»).
+
+const RECIPIENT = testUuid(7);
+const STRANGER = testUuid(8);
+const NOTIFICATION = 'exampleUi/todo/taskAssigned';
+const ACTION_NODE = `${NOTIFICATION}/complete`;
+const TRACE = {
+  cause: { kind: 'request', requestId: 'r-press' },
+  correlationId: 'r-press',
+} as const;
+const press = (input: unknown = { taskId: TASK_A }) => ({
+  notification: NOTIFICATION,
+  action: 'complete',
+  input,
+});
+
+const failed = (error: DomainError): SerializedResult => ({
+  ok: false,
+  error: ErrorDef.serialize(error),
+});
+
+/** Исполнитель на заглушке порта UC: ответы — по `ucs.answer` теста. */
+const stubbed = () => {
+  const ucs = new StubUcPort();
+  const observer = new MemoryUiObserver();
+  const actions = new NotificationActions({
+    set: ExampleUiSetDef,
+    ucs,
+    observer,
+  });
+  return { ucs, observer, actions };
+};
+
+/**
+ * Исполнитель на настоящей сессии сервера личности `RECIPIENT`: вызывающий —
+ * `callers.resolve(uuid)`, как в узле бесед; транспорт-заглушка записывает
+ * то, что дошло до UC.
+ */
+const sessioned = () => {
+  const logger = new MemoryLogger();
+  const transport = new StubTransport();
+  const callers = new StubRecipientCallers();
+  const server = new UiServer({
+    set: ExampleUiSetDef,
+    dispatch: new ModuleApiDispatch([
+      new ModuleApi(TodoModuleDef, transport, logger),
+    ]),
+    context: { bus: new AwaitingBus(), logger },
+  });
+  const session = server.session({
+    subjectId: RECIPIENT,
+    resolve: (trace) => callers.resolve(RECIPIENT, trace),
+  });
+  const observer = new MemoryUiObserver();
+  const actions = new NotificationActions({
+    set: ExampleUiSetDef,
+    ucs: session,
+    observer,
+  });
+  return { transport, callers, observer, actions };
+};
+
+describe('NotificationActions — исход нажатия', () => {
+  test('успех: UC вызван с requestId следа нажатия, входом записи и вызывающим из порта сессии — итог done с reply', async () => {
+    const { transport, callers, actions } = sessioned();
+
+    const result = await actions.run(press(), TRACE);
+
+    expect(result).toEqual({ kind: 'done', reply: 'Задача выполнена.' });
+    expect(transport.sent).toHaveLength(1);
+    const [sent] = transport.sent;
+    expect(sent?.module).toBe('todo');
+    expect(sent?.command.uc).toBe('completeTask');
+    expect(sent?.command.input).toEqual({ taskId: TASK_A });
+    expect(sent?.trace.toJSON().cause).toEqual(TRACE.cause);
+    expect(sent?.caller.subject()?.uuid).toBe(RECIPIENT);
+    expect(callers.resolved).toEqual([RECIPIENT]);
+  });
+
+  test('отказ UC из catches — refused, caught: true, текст ошибки; запись refused без входа', async () => {
+    const error = TaskErrors.ALREADY_DONE.make();
+    const { ucs, observer, actions } = stubbed();
+    ucs.answer(CompleteTaskUcDef, failed(error));
+
+    const result = await actions.run(press(), TRACE);
+
+    expect(result).toEqual({
+      kind: 'refused',
+      refusal: {
+        code: 'TASK_ALREADY_DONE',
+        text: ErrorText.of(error).summary,
+        caught: true,
+      },
+    });
+    expect(observer.records).toEqual([
+      {
+        kind: 'refused',
+        node: ACTION_NODE,
+        trace: TRACE,
+        code: 'TASK_ALREADY_DONE',
+        caught: true,
+      },
+    ]);
+    expect(JSON.stringify(observer.records)).not.toContain(TASK_A);
+  });
+
+  test('отказ UC вне catches — refused, caught: false, текст ошибки', async () => {
+    const error = TaskErrors.ARCHIVED.make();
+    const { ucs, observer, actions } = stubbed();
+    ucs.answer(CompleteTaskUcDef, failed(error));
+
+    const result = await actions.run(press(), TRACE);
+
+    expect(result).toEqual({
+      kind: 'refused',
+      refusal: {
+        code: 'TASK_ARCHIVED',
+        text: ErrorText.of(error).summary,
+        caught: false,
+      },
+    });
+    expect(observer.records).toMatchObject([
+      { kind: 'refused', node: ACTION_NODE, code: 'TASK_ARCHIVED' },
+    ]);
+  });
+
+  test('чужой получатель: uuid во входе записи не меняет вызывающего — вызывающий из порта сессии, Policy UC отказывает, итог refused с текстом', async () => {
+    const denied = CoreErrors.ACCESS_DENIED.make({
+      rule: 'canManage',
+      denyMessage: 'не владелец',
+    });
+    const { transport, callers, actions } = sessioned();
+    transport.answer('completeTask', failed(denied));
+
+    const result = await actions.run(
+      press({ taskId: TASK_A, uuid: STRANGER, ownerId: STRANGER }),
+      TRACE,
+    );
+
+    expect(result).toEqual({
+      kind: 'refused',
+      refusal: {
+        code: 'ACCESS_DENIED',
+        text: ErrorText.of(denied).summary,
+        caught: false,
+      },
+    });
+    expect(transport.sent.map((s) => s.caller.subject()?.uuid)).toEqual([
+      RECIPIENT,
+    ]);
+    expect(callers.resolved).toEqual([RECIPIENT]);
+  });
+});
+
+describe('NotificationActions — устаревшее действие и сбои', () => {
+  test('уведомления нет в наборе — unknown, UC не вызван', async () => {
+    const { ucs, observer, actions } = stubbed();
+
+    const result = await actions.run(
+      { ...press(), notification: 'exampleUi/todo/vanished' },
+      TRACE,
+    );
+
+    expect(result).toEqual({ kind: 'unknown' });
+    expect(ucs.calls).toEqual([]);
+    expect(observer.records).toEqual([]);
+  });
+
+  test('у уведомления нет такого действия — unknown, UC не вызван', async () => {
+    const { ucs, actions } = stubbed();
+
+    const result = await actions.run({ ...press(), action: 'vanished' }, TRACE);
+
+    expect(result).toEqual({ kind: 'unknown' });
+    expect(ucs.calls).toEqual([]);
+  });
+
+  test('сбой транспорта UC — refused SERVER_INTERNAL, не бросок', async () => {
+    const { transport, actions } = sessioned();
+    transport.send = async () => {
+      throw new Error('сеть');
+    };
+
+    const result = await actions.run(press(), TRACE);
+
+    expect(result).toEqual({
+      kind: 'refused',
+      refusal: {
+        code: 'SERVER_INTERNAL',
+        text: ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary,
+        caught: false,
+      },
+    });
+  });
+
+  test('бросок самого порта — refused SERVER_INTERNAL и запись defect без текста броска, не бросок', async () => {
+    const observer = new MemoryUiObserver();
+    const actions = new NotificationActions({
+      set: ExampleUiSetDef,
+      ucs: {
+        call: async () => {
+          throw new Error('секрет порта');
+        },
+      },
+      observer,
+    });
+
+    const result = await actions.run(press(), TRACE);
+
+    expect(result).toEqual({
+      kind: 'refused',
+      refusal: {
+        code: 'SERVER_INTERNAL',
+        text: ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary,
+        caught: false,
+      },
+    });
+    expect(observer.kinds()).toEqual(['defect']);
+    expect(observer.records).toMatchObject([
+      { kind: 'defect', node: ACTION_NODE },
+    ]);
+    expect(JSON.stringify(observer.records)).not.toContain('секрет');
+  });
+});

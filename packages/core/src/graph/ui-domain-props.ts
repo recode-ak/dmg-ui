@@ -10,12 +10,14 @@ export const FAILS_WITH_KIND = 'failsWith';
 export const EVENT_KIND = 'event';
 
 /**
- * Что правила читают из свойств узла UC: тип и допущенные вызывающие.
- * Остальные свойства домена не нужны, поэтому схема нестрогая.
+ * Что правила читают из свойств узла UC: тип, допущенные вызывающие и JSON
+ * Schema входа (поля входа — UI-42). Остальные свойства домена не нужны,
+ * поэтому схема нестрогая.
  */
 export const UC_VIEW = v.looseObject({
   type: v.picklist(['command', 'query']),
   callers: v.array(v.string()),
+  input: v.record(v.string(), v.unknown()),
 });
 
 /** Что правила читают из свойств узла события: схему payload. */
