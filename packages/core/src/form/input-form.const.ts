@@ -116,6 +116,15 @@ export const FORM_JSON = v.object({
   ),
 });
 
+/** Образец ввода даты: у `timestamp` с зоной — «по времени UTC+5». */
+const datePattern = (
+  format: (typeof FIELD_FORMATS)[number],
+  zone?: string,
+): string =>
+  format === 'date'
+    ? 'ДД.ММ.ГГГГ'
+    : `ДД.ММ.ГГГГ ЧЧ:ММ${zone === undefined ? '' : ` по времени ${zone}`}`;
+
 /**
  * Тексты ядра формы (D-UI-135). Ядро называет причину и подпись поля, показ
  * значков, «Отправляю…» и подтверждение отмены — дело канала.
@@ -140,9 +149,16 @@ export const FORM_TEXTS = {
   step: (number: number, total: number) => `Шаг ${number}/${total}`,
   /** Пустой ввод поля-секрета: значение остаётся прежним. */
   secretHint: 'Пустой ввод — оставить как есть',
-  /** Подсказка формата даты полю; у `date` части времени нет. */
-  format: (format: (typeof FIELD_FORMATS)[number]) =>
-    format === 'date' ? 'Формат: ДД.ММ.ГГГГ' : 'Формат: ДД.ММ.ГГГГ ЧЧ:ММ',
+  /** Подпись строки формата даты. */
+  formatLabel: 'Формат',
+  /**
+   * Образец ввода даты; у `date` части времени нет. `zone` — зона ввода
+   * `timestamp` («UTC+5», `FieldDate.zoneText`): время человек вводит в ней.
+   */
+  pattern: datePattern,
+  /** Подсказка формата даты полю: «Формат: <образец>». */
+  format: (format: (typeof FIELD_FORMATS)[number], zone?: string) =>
+    `Формат: ${datePattern(format, zone)}`,
   /** Множественный выбор ниже минимума; число — `limits.minLength`. */
   few: (n: number) => `Выбери хотя бы ${n}`,
   /** Множественный выбор сверх предела; число — `limits.maxLength`. */

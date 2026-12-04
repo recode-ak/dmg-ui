@@ -138,8 +138,9 @@ const TITLE_STRIP = '🔵 Название › ⚪ Приоритет · 3→';
 /** Первый шаг «Создать» без введённого. */
 const TITLE_STEP = [
   TITLE_STRIP,
-  'Шаг 1/5 · Название',
-  'Коротко: что нужно сделать',
+  '',
+  'Шаг 1/5: Название',
+  'Подсказка: Коротко: что нужно сделать',
   'Пример: Помыть полы',
   'Пределы: от 1 до 80 символов',
 ].join('\n');
@@ -173,9 +174,10 @@ describe('Conversation — «Назад» и мастер', () => {
     expect(s.body()).toBe(
       [
         TITLE_STRIP,
-        'Шаг 1/5 · Название',
+        '',
+        'Шаг 1/5: Название',
         'Сейчас: Помыть полы',
-        'Коротко: что нужно сделать',
+        'Подсказка: Коротко: что нужно сделать',
         'Пример: Помыть полы',
         'Пределы: от 1 до 80 символов',
       ].join('\n'),
@@ -248,7 +250,7 @@ describe('Conversation — продолжение черновика', () => {
 
     await s.press(WIZARD_TEXTS.resume);
 
-    expect(s.body()).toStartWith('←2 · 🔵 Дни › ⚪ Срок · 1→\nШаг 3/5 · Дни');
+    expect(s.body()).toStartWith('←2 · 🔵 Дни › ⚪ Срок · 1→\n\nШаг 3/5: Дни');
     expect(s.draft()).toMatchObject({
       screen: s.live(),
       target: {
@@ -312,7 +314,7 @@ describe('Conversation — продолжение черновика', () => {
     await s.press('Править');
 
     expect(s.body()).toStartWith(
-      '🔵 Название › ✅ Приоритет · 4→\nШаг 1/6 · Название',
+      '🔵 Название › ✅ Приоритет · 4→\n\nШаг 1/6: Название',
     );
     expect(s.draft()?.target).toMatchObject({ kind: 'action', action: 'edit' });
   });
@@ -364,7 +366,7 @@ describe('Conversation — продолжение черновика', () => {
     expect(second.body()).toBe(WIZARD_TEXTS.unfinished('Создать', 2, 5));
     await second.press(WIZARD_TEXTS.resume);
     expect(second.body()).toStartWith(
-      '←2 · 🔵 Дни › ⚪ Срок · 1→\nШаг 3/5 · Дни',
+      '←2 · 🔵 Дни › ⚪ Срок · 1→\n\nШаг 3/5: Дни',
     );
   });
 });

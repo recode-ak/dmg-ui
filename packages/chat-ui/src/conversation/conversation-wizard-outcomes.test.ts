@@ -211,8 +211,11 @@ const sceneOf = (
       throw new Error(`кнопки «${label}» нет на страницах вида`);
     },
     body,
-    /** Строки текста последнего сообщения с кнопками. */
-    lines: () => body().split('\n'),
+    /** Непустые строки последнего сообщения с кнопками; пустую после полосы проверяет `wizard-replies.test.ts`. */
+    lines: () =>
+      body()
+        .split('\n')
+        .filter((line) => line !== ''),
     labels: () => latest().message.options.map((o) => o.label),
     /** Тексты реакции беседы после записи `from`: ответы на нажатие и новые сообщения. */
     reactions: (from: number): string[] =>
@@ -499,7 +502,7 @@ describe('Мастер — ревизия экрана ушла, номер эк
     expect(s.reactions(from)).not.toContain(CONVERSATION_TEXTS.stale);
     const lines = s.lines();
     expect(lines[0]).toContain('🔵 Срок');
-    expect(lines[1]).toBe('Шаг 4/6 · Срок');
+    expect(lines[1]).toBe('Шаг 4/6: Срок');
     expect(lines[2]).toBe('Сейчас: 20.12.2026 09:30');
     expect(s.draft()).toMatchObject({
       cursor: { kind: 'field', name: 'dueOn' },
@@ -622,7 +625,7 @@ describe.each(MESSENGERS)('Мастер — отказ сервера (%s)', (_n
     const lines = s.lines();
     expect(lines[0]).toContain('⚠️ Название');
     expect(lines[1]).toBe(TEXTS.titleMax);
-    expect(lines[2]).toBe('Шаг 1/5 · Название');
+    expect(lines[2]).toBe('Шаг 1/5: Название');
     expect(s.draft()?.cursor).toEqual({ kind: 'field', name: 'title' });
     expect(s.kit.ucs.calls).toEqual([]);
   });
@@ -656,7 +659,7 @@ describe.each(MESSENGERS)('Мастер — отказ сервера (%s)', (_n
     const lines = s.lines();
     expect(lines[0]).toContain('⚠️ Срок');
     expect(lines[1]).toBe(ErrorText.of(TaskErrors.ALREADY_DONE.make()).summary);
-    expect(lines[2]).toBe('Шаг 4/5 · Срок');
+    expect(lines[2]).toBe('Шаг 4/5: Срок');
     expect(lines[3]).toBe('Сейчас: 12.12.2026 09:30');
     expect(s.draft()?.cursor).toEqual({ kind: 'field', name: 'dueOn' });
     expect(s.calls.sent).toEqual([]);
@@ -760,7 +763,7 @@ describe('Мастер — свои тексты отказов экрана (D-
     expect(lines[1]).not.toBe(
       ErrorText.of(TaskErrors.ALREADY_DONE.make()).summary,
     );
-    expect(lines[2]).toBe('Шаг 4/5 · Срок');
+    expect(lines[2]).toBe('Шаг 4/5: Срок');
     expect(s.draft()?.cursor).toEqual({ kind: 'field', name: 'dueOn' });
     expect(s.calls.sent).toEqual([]);
   });
@@ -830,9 +833,9 @@ describe.each(MESSENGERS)('Мастер — конфликт версий (%s)',
     const [note, step, ...rest] = s.reactions(from);
     expect(note).toBe(FORM_TEXTS.conflict);
     expect(rest).toEqual([]);
-    const lines = (step ?? '').split('\n');
+    const lines = (step ?? '').split('\n').filter((line) => line !== '');
     expect(lines[0]).toContain('🔵 Срок');
-    expect(lines[1]).toBe('Шаг 4/6 · Срок');
+    expect(lines[1]).toBe('Шаг 4/6: Срок');
     expect(lines[2]).toBe('Сейчас: 20.12.2026 09:30');
     expect(s.draft()?.cursor).toEqual({ kind: 'field', name: 'dueOn' });
   });

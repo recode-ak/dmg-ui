@@ -313,8 +313,8 @@ describe('WizardStrip — маршрут формы', () => {
     expect(opened).toBe('🔵 Вид › ⚪ Организация · 2→');
   });
 
-  test('бюджет канала — 32 столбца', () => {
-    expect(STRIP_WIDTH).toBe(32);
+  test('бюджет канала — 36 столбцов', () => {
+    expect(STRIP_WIDTH).toBe(36);
   });
 });
 

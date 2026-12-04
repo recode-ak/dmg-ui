@@ -132,3 +132,27 @@ describe('FieldDate.parse — невалидный текст остаётся �
     expect(FieldDate.of(format, ORAL).parse(text)).toBe(text);
   });
 });
+
+describe('FieldDate.zoneText — зона ввода timestamp', () => {
+  const at = Date.UTC(2026, 11, 4, 12, 0);
+
+  test('timestamp с зоной — смещение «UTC+5» на момент `at`', () => {
+    expect(FieldDate.of('timestamp', ORAL).zoneText(at)).toBe('UTC+5');
+  });
+
+  test('дробное и отрицательное смещение — «UTC+5:30», «UTC−3», нулевое — «UTC»', () => {
+    expect(FieldDate.of('timestamp', 'Asia/Kolkata').zoneText(at)).toBe(
+      'UTC+5:30',
+    );
+    expect(FieldDate.of('timestamp', 'America/Sao_Paulo').zoneText(at)).toBe(
+      'UTC−3',
+    );
+    expect(FieldDate.of('timestamp', 'UTC').zoneText(at)).toBe('UTC');
+  });
+
+  test('наивные форматы и timestamp без зоны — зоны нет', () => {
+    expect(FieldDate.of('date', ORAL).zoneText(at)).toBeUndefined();
+    expect(FieldDate.of('datetime', ORAL).zoneText(at)).toBeUndefined();
+    expect(FieldDate.of('timestamp').zoneText(at)).toBeUndefined();
+  });
+});

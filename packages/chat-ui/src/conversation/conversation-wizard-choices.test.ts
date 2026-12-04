@@ -222,7 +222,7 @@ const atWeek = async (s: Scene) => {
 };
 
 const DAYS_STRIP = '←2 · 🔵 Дни › ⚪ Срок · 1→';
-const DAYS_HEAD = [DAYS_STRIP, 'Шаг 3/5 · Дни'];
+const DAYS_HEAD = [DAYS_STRIP, '', 'Шаг 3/5: Дни'];
 const LIMITS = 'Можно несколько · от 1 до 3';
 const ALL_DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const SERVICE = [prev, next, clear, cancel];
@@ -310,8 +310,9 @@ describe('Мастер — набор нажатием (editing): состоян
     const lines = s.body().split('\n');
     expect(lines).toEqual([
       '←2 · ⚠️ Дни › ⚪ Срок · 1→',
+      '',
       FORM_TEXTS.many(3),
-      'Шаг 3/5 · Дни',
+      'Шаг 3/5: Дни',
       'Выбрано: Пн, Ср, Пт и ещё 1 (4 из 7)',
       LIMITS,
     ]);
@@ -362,7 +363,7 @@ describe('Мастер — набор нажатием (editing): состоян
     await s.press(next);
 
     expect(s.body()).toStartWith(
-      '←3 · 🔵 Срок › ⚪ Комментарий\nШаг 4/5 · Срок',
+      '←3 · 🔵 Срок › ⚪ Комментарий › Итог\n\nШаг 4/5: Срок',
     );
     expect(s.draft()?.form).toMatchObject({
       values: { days: ['mon', 'wed'] },
@@ -675,7 +676,7 @@ describe('Мастер — набор: замечание поля — прич�
 
     await s.press('Участник 2');
 
-    expect(s.body().split('\n')[1]).toBe(FORM_TEXTS.few(2));
+    expect(s.body().split('\n')[2]).toBe(FORM_TEXTS.few(2));
     expect(s.body()).not.toContain('Invalid length');
   });
 
@@ -685,7 +686,7 @@ describe('Мастер — набор: замечание поля — прич�
 
     await s.text(Array.from({ length: 25 }, (_, i) => String(i + 1)).join(' '));
 
-    expect(s.body().split('\n')[1]).toBe(FORM_TEXTS.many(3));
+    expect(s.body().split('\n')[2]).toBe(FORM_TEXTS.many(3));
     expect(s.body()).not.toContain('Invalid length');
   });
 

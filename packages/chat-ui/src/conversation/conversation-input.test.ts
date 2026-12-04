@@ -377,7 +377,7 @@ describe('Conversation — варианты сверх лимита мессен
 
     const step = lastSent(messenger);
 
-    expect(text(step)).toContain('Шаг 1/3 · Вид');
+    expect(text(step)).toContain('Шаг 1/3: Вид');
     expect(text(step)).toEndWith(
       KIND_LABELS.map((label, i) => `${i + 1}. ${label}`).join('\n'),
     );
@@ -404,7 +404,7 @@ describe('Conversation — варианты сверх лимита мессен
     const summary = lastSent(messenger);
     await conversation.receive(signals.press(refOf(messenger, send)));
 
-    expect(text(numbered)).toContain('Шаг 2/3 · Размер');
+    expect(text(numbered)).toContain('Шаг 2/3: Размер');
     expect(text(numbered)).toEndWith(
       '1. Малый\n2. Средний\n3. Большой\n4. Огромный',
     );
@@ -498,7 +498,7 @@ describe('Conversation — шаги мастера: пройденные кно�
     expect(labels(noted)).toEqual([]);
     expect(waiting).toBe('kind');
     expect(cursorOf(conversation)).toBe('size');
-    expect(shownText(messenger)).toContain('Шаг 2/3 · Размер');
+    expect(shownText(messenger)).toContain('Шаг 2/3: Размер');
     expect(w.calls.inputs).toEqual([]);
   });
 });
@@ -626,7 +626,7 @@ describe('Conversation — отмена ввода', () => {
 
     await conversation.receive(signals.text('Малый'));
 
-    expect(shownText(messenger)).toContain('Шаг 3/3 · Заметка');
+    expect(shownText(messenger)).toContain('Шаг 3/3: Заметка');
     expect(cursorOf(conversation)).toBe('note');
     expect(w.calls.inputs).toEqual([]);
   });
@@ -667,7 +667,7 @@ describe('Conversation — черновик входа', () => {
     expect(saved.draft?.serial).toBeGreaterThan(saved.screen?.serial ?? 0);
     expect(saved.serial).toBeGreaterThanOrEqual(saved.draft?.serial ?? 0);
     const texts = sent(after).map(text);
-    expect(texts[0]).toContain('Шаг 3/3 · Заметка');
+    expect(texts[0]).toContain('Шаг 3/3: Заметка');
     expect(texts.some((t) => t.includes('Экран обновился'))).toBe(false);
     expect(texts.some((t) => t.includes('недоступно'))).toBe(false);
     expect(w.calls.inputs).toEqual([{ kind: 'b', size: 's', note: 'к ужину' }]);
@@ -695,9 +695,9 @@ describe('Conversation — черновик входа', () => {
     );
 
     const repeated = lastSent(messenger);
-    expect(text(repeated).split('\n').slice(1, 3)).toEqual([
+    expect(text(repeated).split('\n').slice(2, 4)).toEqual([
       'Не длиннее 8 знаков: mark-z9-secret',
-      'Шаг 3/3 · Заметка',
+      'Шаг 3/3: Заметка',
     ]);
     expect(cursorOf(a.conversation)).toBe('note');
     expect(sent(messenger, PEER_B).length).toBeGreaterThan(0);

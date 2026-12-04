@@ -1,5 +1,6 @@
 import {
   type Choice,
+  FieldDate,
   FieldInput,
   FORM_TEXTS,
   type FormField,
@@ -38,6 +39,15 @@ type NavButton = {
   readonly accent?: Accent;
 };
 
+/**
+ * Строка текста мастера: простая, жирная целиком (`bold`) или
+ * «**Подпись:** значение» — подпись жирным, значение как есть.
+ */
+type Line =
+  | string
+  | { readonly bold: string }
+  | { readonly label: string; readonly value: string };
+
 /** Навигация шага после лесенки и раскладка вариантов под тот же лимит. */
 type Fitted = {
   readonly nav: readonly NavButton[];
@@ -68,7 +78,6 @@ const DANGER: Accent = 'danger';
  */
 export class WizardReplies {
   private readonly layout: OptionLayout;
-  private readonly length: TextLength;
 
   constructor(
     private readonly replies: RefIssuer,
@@ -82,7 +91,6 @@ export class WizardReplies {
       );
     }
     this.layout = new OptionLayout(capabilities.options.max);
-    this.length = new TextLength(capabilities.text.unit);
   }
 
   /** Сообщение шага или итога живого мастера; `note` — приписка после полосы. */
@@ -149,26 +157,32 @@ export class WizardReplies {
       wizard.shownPage(),
     );
     const choices = (field.choices ?? []).slice(slice.start, slice.end);
-    const lines = [
-      this.strip(wizard),
+    const lines: readonly (Line | undefined)[] = [
       note,
       this.issue(wizard, field),
       WizardReplies.stepText(wizard, field),
-      current === undefined
-        ? undefined
-        : `${WIZARD_TEXTS.current}: ${this.clip(WizardReplies.oneLine(current), STEP_VALUE_LIMIT, 'grapheme')}`,
-      field.hint,
-      WizardReplies.format(field),
-      field.example === undefined
-        ? undefined
-        : `${CONVERSATION_TEXTS.example}: ${field.example}`,
+      WizardReplies.labeled(
+        WIZARD_TEXTS.current,
+        current === undefined
+          ? undefined
+          : this.clip(
+              WizardReplies.oneLine(current),
+              STEP_VALUE_LIMIT,
+              'grapheme',
+            ),
+      ),
+      WizardReplies.labeled(WIZARD_TEXTS.hint, field.hint),
+      WizardReplies.format(field, place),
+      WizardReplies.labeled(
+        CONVERSATION_TEXTS.example,
+        field.example === undefined ? undefined : String(field.example),
+      ),
       WizardReplies.chosenText(field),
       WizardReplies.limits(field, limits),
       field.secret === true ? FORM_TEXTS.secretHint : undefined,
-      this.counter(field),
       ...WizardReplies.numbers(fitted.layout, slice.start, choices),
       WizardReplies.numbersHint(fitted.layout, field),
-    ].filter((line): line is string => line !== undefined && line !== '');
+    ];
     const options = [
       ...(fitted.layout.kind === 'numbers'
         ? []
@@ -176,7 +190,7 @@ export class WizardReplies {
       ...this.more(wizard, slice.next),
       ...this.navButtons(wizard, at, fitted.nav),
     ];
-    return this.message(lines.join('\n'), options);
+    return this.headed(this.strip(wizard), lines, options);
   }
 
   /** Шаг единственного видимого поля (М=1): прежний вопрос поля, без полосы и итога. */
@@ -235,9 +249,8 @@ export class WizardReplies {
       { act: 'cancel', label: WIZARD_TEXTS.cancel },
     ];
     const fitted = this.ladder(0, nav);
-    const lines = [
-      this.strip(wizard),
-      WIZARD_TEXTS.summary,
+    const lines: readonly (Line | undefined)[] = [
+      { bold: WIZARD_TEXTS.summary },
       note,
       ...form.notes().map((text) => this.clip(text, ISSUE_LIMIT, 'grapheme')),
       ...form.summary(place).map((row) => {
@@ -247,11 +260,15 @@ export class WizardReplies {
           SUMMARY_VALUE_LIMIT,
           'grapheme',
         );
-        return `${row.changed ? `${STRIP_ICONS.changed} ` : ''}${row.label}: ${shown}`;
+        return {
+          label: `${row.changed ? `${STRIP_ICONS.changed} ` : ''}${row.label}`,
+          value: shown,
+        };
       }),
-    ].filter((line): line is string => line !== undefined && line !== '');
-    return this.message(
-      lines.join('\n'),
+    ];
+    return this.headed(
+      this.strip(wizard),
+      lines,
       this.navButtons(wizard, at, fitted.nav),
     );
   }
@@ -478,7 +495,7 @@ export class WizardReplies {
    * «Выбрано: …» — подписи выбранных в порядке вариантов; не больше предела
    * набора (без предела — три), остальные — счётчиком «и ещё k».
    */
-  private static chosenText(field: FormField): string | undefined {
+  private static chosenText(field: FormField): Line | undefined {
     const { value, choices } = field;
     if (field.kind !== 'choices' || !Array.isArray(value)) return undefined;
     if (value.length === 0) return undefined;
@@ -494,7 +511,10 @@ export class WizardReplies {
       rest === 0
         ? shown.join(', ')
         : `${shown.join(', ')}${WIZARD_TEXTS.andMore(rest)}`;
-    return WIZARD_TEXTS.chosen(text, labels.length, choices?.length ?? 0);
+    return {
+      label: WIZARD_TEXTS.chosenLabel,
+      value: WIZARD_TEXTS.chosen(text, labels.length, choices?.length ?? 0),
+    };
   }
 
   /** Текущее значение варианта того же поля. */
@@ -525,41 +545,48 @@ export class WizardReplies {
       : this.clip(text, ISSUE_LIMIT, 'grapheme');
   }
 
-  /** «Шаг N/M · подпись» — номер шага ядра и подпись поля. */
-  private static stepText(
-    wizard: Wizard,
-    field: FormField,
-  ): string | undefined {
-    const text = wizard.form().route().text(field.name);
-    return text === undefined ? undefined : `${text} · ${field.label}`;
+  /** «**Шаг N/M:** подпись» — номер шага ядра и подпись поля. */
+  private static stepText(wizard: Wizard, field: FormField): Line | undefined {
+    return WizardReplies.labeled(
+      wizard.form().route().text(field.name),
+      field.label,
+    );
   }
 
-  /** «Формат: …» у поля даты. */
-  private static format(field: FormField): string | undefined {
-    return field.kind === 'date' && field.format !== undefined
-      ? FORM_TEXTS.format(field.format)
-      : undefined;
+  /**
+   * «**Формат:** …» у поля даты; у `timestamp` — с зоной места на сейчас
+   * («по времени UTC+5»): время человек вводит в ней.
+   */
+  private static format(field: FormField, place: Place): Line | undefined {
+    if (field.kind !== 'date' || field.format === undefined) return undefined;
+    const zone = FieldDate.of(field.format, place.timeZone).zoneText(
+      Date.now(),
+    );
+    return {
+      label: FORM_TEXTS.formatLabel,
+      value: FORM_TEXTS.pattern(field.format, zone),
+    };
   }
 
-  /** «Пределы: …»; у набора — «Можно несколько · …» вместо них. */
+  /** «**Подпись:** значение»; нет подписи или значения — строки нет. */
+  private static labeled(
+    label: string | undefined,
+    value: string | undefined,
+  ): Line | undefined {
+    return label === undefined || value === undefined || value === ''
+      ? undefined
+      : { label, value };
+  }
+
+  /** «**Пределы:** …»; у набора — «Можно несколько · …» вместо них. */
   private static limits(
     field: FormField,
     limits: string | undefined,
-  ): string | undefined {
+  ): Line | undefined {
     if (field.kind === 'choices') {
       return limits === undefined ? undefined : WIZARD_TEXTS.multiple(limits);
     }
-    return limits === undefined
-      ? undefined
-      : `${CONVERSATION_TEXTS.limits}: ${limits}`;
-  }
-
-  /** Счётчик длинного текста: длина в единице порта и предел. */
-  private counter(field: FormField): string | undefined {
-    if (field.long !== true) return undefined;
-    const limit = field.limits?.maxLength ?? this.capabilities.text.max;
-    const value = typeof field.value === 'string' ? field.value : '';
-    return `${this.length.ofString(value)} / ${limit}`;
+    return WizardReplies.labeled(CONVERSATION_TEXTS.limits, limits);
   }
 
   /** Значение поля — одной строкой: перевод строки заменяется пробелом. */
@@ -588,6 +615,36 @@ export class WizardReplies {
   /** Сообщение мастера: текст и уже выданные ссылки кнопок. */
   private message(text: string, options: readonly MessageOption[]): Message {
     return { kind: 'text', text: TextBuilder.of(text), options };
+  }
+
+  /**
+   * Сообщение шага или итога: полоса шагов жирным, пустая строка, затем
+   * строки; у строки с подписью — подпись жирным, значение как есть.
+   */
+  private headed(
+    head: string | undefined,
+    lines: readonly (Line | undefined)[],
+    options: readonly MessageOption[],
+  ): Message {
+    const shown = lines.filter(
+      (line): line is Line => line !== undefined && line !== '',
+    );
+    const text = new TextBuilder();
+    if (head !== undefined) {
+      text.bold(head);
+      if (shown.length > 0) text.paragraph();
+    }
+    shown.forEach((line, index) => {
+      if (index > 0) text.line();
+      if (typeof line === 'string') {
+        text.text(line);
+      } else if ('bold' in line) {
+        text.bold(line.bold);
+      } else {
+        text.bold(`${line.label}:`).text(` ${line.value}`);
+      }
+    });
+    return { kind: 'text', text: text.build(), options };
   }
 
   /** Первая строка шага и итога — полоса шагов маршрута. */

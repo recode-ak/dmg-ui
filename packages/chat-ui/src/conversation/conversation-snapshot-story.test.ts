@@ -299,7 +299,7 @@ describe('Снимок версии 1 из прода — читается, че
 
     const texts = n.sent().map((entry) => PlainText.of(entry.message.text));
     expect(texts[0]).toBe(WIZARD_TEXTS.legacy);
-    expect(texts.at(-1)).toContain('Шаг 1/5 · Название');
+    expect(texts.at(-1)).toContain('Шаг 1/5: Название');
     expect(texts).not.toContain(CONVERSATION_TEXTS.notRestored);
     const saved = await w.saved();
     expect(saved.draft).toMatchObject({
@@ -755,6 +755,6 @@ describe('Признак секрета: Def сменился между зап�
     const reaction = await n.react(() => n.text('Срочный'));
 
     expect(reaction).not.toContain(WIZARD_TEXTS.legacy);
-    expect(n.lines()[1]).toContain('Шаг 3/6 · Дни');
+    expect(n.lines()[2]).toContain('Шаг 3/6: Дни');
   });
 });

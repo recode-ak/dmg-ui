@@ -66,6 +66,23 @@ export class FieldDate {
     return new Date(FieldDate.instant(parts, this.zone)).toISOString();
   }
 
+  /**
+   * Зона, в которой человек вводит `timestamp`: смещение места на момент `at` —
+   * «UTC+5», «UTC+5:30», «UTC−3», «UTC». У наивных форматов и без зоны —
+   * `undefined`: текст человека зону не несёт.
+   */
+  zoneText(at: number): string | undefined {
+    if (this.format !== 'timestamp' || this.zone === undefined) {
+      return undefined;
+    }
+    const minutes = Math.round(FieldDate.offset(this.zone, at) / MINUTE_MS);
+    if (minutes === 0) return 'UTC';
+    const sign = minutes > 0 ? '+' : '−';
+    const hours = Math.floor(Math.abs(minutes) / 60);
+    const rest = Math.abs(minutes) % 60;
+    return `UTC${sign}${hours}${rest === 0 ? '' : `:${FieldDate.pad(rest)}`}`;
+  }
+
   /** Части ISO-значения; строка не той формы или не дата — `undefined`. */
   private static isoParts(
     value: string,

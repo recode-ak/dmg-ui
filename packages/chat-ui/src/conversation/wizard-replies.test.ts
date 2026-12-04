@@ -182,15 +182,15 @@ const editing = async (s: Scene, steps: number) => {
 
 const TITLE_STRIP = '🔵 Название › ⚪ Приоритет · 3→';
 const TITLE_HINTS = [
-  'Коротко: что нужно сделать',
+  'Подсказка: Коротко: что нужно сделать',
   'Пример: Помыть полы',
   'Пределы: от 1 до 80 символов',
 ];
 const PRIORITY_STRIP = '←1 · 🔵 Приоритет › ⚪ Дни · 2→';
-const DUE_STRIP = '←3 · 🔵 Срок › ⚪ Комментарий';
+const DUE_STRIP = '←3 · 🔵 Срок › ⚪ Комментарий › Итог';
 const DUE_HINTS = [
-  'Когда задача должна быть готова',
-  'Формат: ДД.ММ.ГГГГ ЧЧ:ММ',
+  'Подсказка: Когда задача должна быть готова',
+  'Формат: ДД.ММ.ГГГГ ЧЧ:ММ по времени UTC+5',
 ];
 
 /** Кнопки по возможностям: `editing` — все, `windowed` — лесенка без «Очистить». */
@@ -213,7 +213,7 @@ const STATES: readonly State[] = [
   {
     name: '1 · первый шаг, пусто',
     flow: begin,
-    lines: [TITLE_STRIP, 'Шаг 1/5 · Название', ...TITLE_HINTS],
+    lines: [TITLE_STRIP, '', 'Шаг 1/5: Название', ...TITLE_HINTS],
     labels: {
       editing: [off(prev), off(next), cancel],
       windowed: [off(prev), off(next), cancel],
@@ -227,7 +227,8 @@ const STATES: readonly State[] = [
     },
     lines: [
       TITLE_STRIP,
-      'Шаг 1/5 · Название',
+      '',
+      'Шаг 1/5: Название',
       'Сейчас: Помыть полы',
       ...TITLE_HINTS,
     ],
@@ -239,7 +240,7 @@ const STATES: readonly State[] = [
   {
     name: '3 · обязательное пусто (дата)',
     flow: atDueOn,
-    lines: [DUE_STRIP, 'Шаг 4/5 · Срок', ...DUE_HINTS],
+    lines: [DUE_STRIP, '', 'Шаг 4/5: Срок', ...DUE_HINTS],
     labels: {
       editing: [prev, off(next), cancel],
       windowed: [prev, off(next), cancel],
@@ -248,7 +249,7 @@ const STATES: readonly State[] = [
   {
     name: '4б · одиночный выбор, ничего не выбрано',
     flow: atPriority,
-    lines: [PRIORITY_STRIP, 'Шаг 2/5 · Приоритет'],
+    lines: [PRIORITY_STRIP, '', 'Шаг 2/5: Приоритет'],
     numbered: ['1. Обычный', '2. Срочный'],
     labels: {
       editing: ['Обычный', 'Срочный', prev, off(next), cancel],
@@ -263,7 +264,8 @@ const STATES: readonly State[] = [
     },
     lines: [
       DUE_STRIP,
-      'Шаг 4/5 · Срок',
+      '',
+      'Шаг 4/5: Срок',
       'Сейчас: 12.12.2026 09:30',
       ...DUE_HINTS,
     ],
@@ -277,6 +279,7 @@ const STATES: readonly State[] = [
     flow: atSummary,
     lines: [
       '←4 · ⚪ Комментарий › 🔵 Итог',
+      '',
       'Итог',
       'Название: Помыть полы',
       'Приоритет: Срочный',
@@ -294,7 +297,8 @@ const STATES: readonly State[] = [
     flow: (s) => editing(s, 5),
     lines: [
       '←5 · 🔵 Код доступа › Итог',
-      'Шаг 6/6 · Код доступа',
+      '',
+      'Шаг 6/6: Код доступа',
       'Сейчас: задано',
       FORM_TEXTS.secretHint,
     ],
@@ -312,6 +316,7 @@ const STATES: readonly State[] = [
     },
     lines: [
       '←5 · ✅ Код доступа › 🔵 Итог',
+      '',
       'Итог',
       '✏️ Название: Помыть полы завтра',
       'Приоритет: Обычный',
@@ -330,6 +335,7 @@ const STATES: readonly State[] = [
     flow: (s) => editing(s, 6),
     lines: [
       '←5 · ✅ Код доступа › 🔵 Итог',
+      '',
       'Итог',
       'Название: Помыть полы',
       'Приоритет: Обычный',
@@ -385,7 +391,7 @@ describe('Мастер — одиночный выбор, текущий вар�
     await s.press(prev);
 
     expect(s.body()).toBe(
-      ['←1 · 🔵 Приоритет › ⚪ Дни · 2→', 'Шаг 2/5 · Приоритет'].join('\n'),
+      ['←1 · 🔵 Приоритет › ⚪ Дни · 2→', '', 'Шаг 2/5: Приоритет'].join('\n'),
     );
     expect(s.labels()).toEqual([
       '✅ Обычный',
@@ -410,7 +416,7 @@ describe('Мастер — выбор нажатием и текстом (editin
     const [change, ...rest] = s.since(from);
     expect(change).toMatchObject({ op: 'edited', handle: step.handle });
     expect(rest.map((entry) => entry.op)).toEqual(['answered']);
-    expect(s.body()).toStartWith('←2 · 🔵 Дни › ⚪ Срок · 1→\nШаг 3/5 · Дни');
+    expect(s.body()).toStartWith('←2 · 🔵 Дни › ⚪ Срок · 1→\n\nШаг 3/5: Дни');
   });
 
   test('текстовый ответ — новое сообщение, прежнее шаг-сообщение уходит (retire)', async () => {
@@ -424,7 +430,7 @@ describe('Мастер — выбор нажатием и текстом (editin
     const ops = s.since(from).map((entry) => entry.op);
     expect(ops).toEqual(['retired', 'sent']);
     expect(s.since(from)[0]).toMatchObject({ handle: step.handle });
-    expect(s.body()).toStartWith('←2 · 🔵 Дни › ⚪ Срок · 1→\nШаг 3/5 · Дни');
+    expect(s.body()).toStartWith('←2 · 🔵 Дни › ⚪ Срок · 1→\n\nШаг 3/5: Дни');
   });
 });
 
@@ -439,7 +445,7 @@ describe('Мастер — windowed не правит сообщения', () =>
     const journal = s.since(from);
     expect(journal.some((entry) => entry.op === 'edited')).toBe(false);
     expect(journal.filter((entry) => entry.op === 'sent')).toHaveLength(1);
-    expect(s.body()).toStartWith(`${TITLE_STRIP}\nШаг 1/5 · Название`);
+    expect(s.body()).toStartWith(`${TITLE_STRIP}\n\nШаг 1/5: Название`);
   });
 });
 
@@ -508,7 +514,7 @@ describe('Мастер — «Очистить» при создании', () => 
     await s.press(clear);
 
     expect(s.body()).toBe(
-      [TITLE_STRIP, 'Шаг 1/5 · Название', ...TITLE_HINTS].join('\n'),
+      [TITLE_STRIP, '', 'Шаг 1/5: Название', ...TITLE_HINTS].join('\n'),
     );
     expect(s.labels()).toEqual([off(prev), off(next), cancel]);
   });
@@ -557,7 +563,8 @@ describe('Мастер — «Очистить» при правке', () => {
     expect(s.body()).toBe(
       [
         '←5 · 🔵 Код доступа › Итог',
-        'Шаг 6/6 · Код доступа',
+        '',
+        'Шаг 6/6: Код доступа',
         'Сейчас: не задано',
         FORM_TEXTS.secretHint,
       ].join('\n'),
@@ -574,10 +581,11 @@ describe.each(MESSENGERS)('Мастер — состав строк (%s)', (_nam
     await s.text('мусор');
 
     const lines = s.body().split('\n');
-    expect(lines.slice(0, 3)).toEqual([
-      '←3 · ⚠️ Срок › ⚪ Комментарий',
+    expect(lines.slice(0, 4)).toEqual([
+      '←3 · ⚠️ Срок › ⚪ Комментарий › Итог',
+      '',
       'Укажи дату и время',
-      'Шаг 4/5 · Срок',
+      'Шаг 4/5: Срок',
     ]);
     expect(s.body()).toContain('Формат: ДД.ММ.ГГГГ ЧЧ:ММ');
   });
@@ -599,11 +607,11 @@ describe.each(MESSENGERS)('Мастер — состав строк (%s)', (_nam
 
     expect(s.body()).toBe(
       [
-        '←4 · 🔵 Комментарий › Итог',
-        'Шаг 5/5 · Комментарий',
+        '←3 · ✅ Срок › 🔵 Комментарий › Итог',
+        '',
+        'Шаг 5/5: Комментарий',
         `Сейчас: ${'ж'.repeat(120)}…`,
         'Пределы: не длиннее 1000 символов',
-        '123 / 1000',
       ].join('\n'),
     );
   });
@@ -623,39 +631,20 @@ describe.each(MESSENGERS)('Мастер — состав строк (%s)', (_nam
 });
 
 describe.each(MESSENGERS)(
-  'Мастер — счётчик длинного текста (%s)',
-  (name, make) => {
-    /** «Дополнительно» → «Написать»: тема введена, курсор на длинном тексте без предела длины. */
-    const atBody = async (s: Scene, body: string) => {
+  'Мастер — длинный текст без счётчика (%s)',
+  (_name, make) => {
+    test('длина и предел порта не показываются: предел — строкой «Пределы», если задан, превышение — замечанием', async () => {
+      const s = sceneOf(make());
       await s.enter('extra');
       await s.open('Написать');
       await s.text('Тема');
-      await s.text(body);
-      await s.press(prev);
-    };
-
-    test('длина — в единицах порта: utf16 у editing, кодовые точки у windowed; предел — длина текста порта', async () => {
-      const s = sceneOf(make());
-
-      await atBody(s, '😀'.repeat(10));
-
-      const count = name === 'editing' ? 20 : 10;
-      expect(s.body()).toBe(
-        [
-          '✅ Тема › 🔵 Текст › Итог',
-          'Шаг 2/2 · Текст',
-          `Сейчас: ${'😀'.repeat(10)}`,
-          `${count} / 4096`,
-        ].join('\n'),
-      );
-    });
-
-    test('поле без признака «длинный» счётчика не имеет', async () => {
-      const s = sceneOf(make());
-      await atPriority(s);
+      await s.text('😀'.repeat(10));
       await s.press(prev);
 
-      expect(s.body().split('\n').at(-1)).not.toMatch(/ \/ \d+$/);
+      expect(s.body().split('\n').slice(2)).toEqual([
+        'Шаг 2/2: Текст',
+        `Сейчас: ${'😀'.repeat(10)}`,
+      ]);
     });
   },
 );
@@ -732,5 +721,44 @@ describe('Мастер — локальное действие с полем', (
 
     expect(s.conversation.screen()?.state).toEqual({ memo: 'купить хлеб' });
     expect(s.conversation.snapshot().draft).toBeUndefined();
+  });
+});
+
+describe.each(MESSENGERS)('Мастер — жирные подписи (%s)', (_name, make) => {
+  /** Жирные фрагменты последнего сообщения по порядку. */
+  const bold = (s: Scene): string[] =>
+    s
+      .latest()
+      .message.text.filter((fragment) => fragment.styles.includes('bold'))
+      .map((fragment) => fragment.text);
+
+  test('шаг: полоса, «Шаг N/M:», «Сейчас:», «Подсказка:», «Пример:», «Пределы:» — жирные', async () => {
+    const s = sceneOf(make());
+    await atPriority(s);
+    await s.press(prev);
+
+    expect(bold(s)).toEqual([
+      TITLE_STRIP,
+      'Шаг 1/5:',
+      'Сейчас:',
+      'Подсказка:',
+      'Пример:',
+      'Пределы:',
+    ]);
+  });
+
+  test('итог: полоса, «Итог» и подписи строк — жирные, значения — нет', async () => {
+    const s = sceneOf(make());
+    await atSummary(s);
+
+    expect(bold(s)).toEqual([
+      '←4 · ⚪ Комментарий › 🔵 Итог',
+      'Итог',
+      'Название:',
+      'Приоритет:',
+      'Дни:',
+      'Срок:',
+      'Комментарий:',
+    ]);
   });
 });
