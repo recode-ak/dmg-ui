@@ -41,12 +41,13 @@ type NavButton = {
 
 /**
  * Строка текста мастера: простая, жирная целиком (`bold`) или
- * «**Подпись:** значение» — подпись жирным, значение как есть.
+ * «**Подпись:** значение» — подпись жирным, значение как есть, а при `code` —
+ * строчным кодом (мессенджер копирует его по нажатию, D-UI-146).
  */
 type Line =
   | string
   | { readonly bold: string }
-  | { readonly label: string; readonly value: string };
+  | { readonly label: string; readonly value: string; readonly code?: true };
 
 /** Навигация шага после лесенки и раскладка вариантов под тот же лимит. */
 type Fitted = {
@@ -161,21 +162,27 @@ export class WizardReplies {
       note,
       this.issue(wizard, field),
       WizardReplies.stepText(wizard, field),
-      WizardReplies.labeled(
-        WIZARD_TEXTS.current,
-        current === undefined
-          ? undefined
-          : this.clip(
-              WizardReplies.oneLine(current),
-              STEP_VALUE_LIMIT,
-              'grapheme',
-            ),
+      WizardReplies.copyable(
+        field,
+        WizardReplies.labeled(
+          WIZARD_TEXTS.current,
+          current === undefined
+            ? undefined
+            : this.clip(
+                WizardReplies.oneLine(current),
+                STEP_VALUE_LIMIT,
+                'grapheme',
+              ),
+        ),
       ),
       WizardReplies.labeled(WIZARD_TEXTS.hint, field.hint),
       WizardReplies.format(field, place),
-      WizardReplies.labeled(
-        CONVERSATION_TEXTS.example,
-        field.example === undefined ? undefined : String(field.example),
+      WizardReplies.copyable(
+        field,
+        WizardReplies.labeled(
+          CONVERSATION_TEXTS.example,
+          field.example === undefined ? undefined : String(field.example),
+        ),
       ),
       WizardReplies.chosenText(field),
       WizardReplies.limits(field, limits),
@@ -568,6 +575,22 @@ export class WizardReplies {
     };
   }
 
+  /**
+   * Значение шага, которое человек берёт за основу ввода, — строчным кодом
+   * (D-UI-146): у поля даты «Сейчас» и «Пример» вводятся по шаблону, нажатие
+   * копирует их целиком для правки. Текст обрезается «…» и в основу не
+   * годится, у выбора ввод — кнопкой; там строка как есть.
+   */
+  private static copyable(
+    field: FormField,
+    line: Line | undefined,
+  ): Line | undefined {
+    if (field.kind !== 'date' || line === undefined) return line;
+    return typeof line === 'object' && 'label' in line
+      ? { ...line, code: true }
+      : line;
+  }
+
   /** «**Подпись:** значение»; нет подписи или значения — строки нет. */
   private static labeled(
     label: string | undefined,
@@ -641,7 +664,9 @@ export class WizardReplies {
       } else if ('bold' in line) {
         text.bold(line.bold);
       } else {
-        text.bold(`${line.label}:`).text(` ${line.value}`);
+        text.bold(`${line.label}:`).text(' ');
+        if (line.code === true) text.code(line.value);
+        else text.text(line.value);
       }
     });
     return { kind: 'text', text: text.build(), options };

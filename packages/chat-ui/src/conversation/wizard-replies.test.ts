@@ -191,6 +191,7 @@ const DUE_STRIP = '←3 · 🔵 Срок › ⚪ Комментарий › Ит
 const DUE_HINTS = [
   'Подсказка: Когда задача должна быть готова',
   'Формат: ДД.ММ.ГГГГ ЧЧ:ММ по времени UTC+5',
+  'Пример: 31.12.2026 18:00',
 ];
 
 /** Кнопки по возможностям: `editing` — все, `windowed` — лесенка без «Очистить». */
@@ -762,3 +763,40 @@ describe.each(MESSENGERS)('Мастер — жирные подписи (%s)', (
     ]);
   });
 });
+
+describe.each(MESSENGERS)(
+  'Мастер — значение даты строчным кодом (%s)',
+  (_name, make) => {
+    /** Фрагменты последнего сообщения со стилем `code` по порядку. */
+    const code = (s: Scene): string[] =>
+      s
+        .latest()
+        .message.text.filter((fragment) => fragment.styles.includes('code'))
+        .map((fragment) => fragment.text);
+
+    // Строчный код мессенджер копирует по нажатию: значение и пример даты
+    // человек берёт за основу ввода и правит (D-UI-146).
+    test('шаг даты: «Сейчас» и «Пример» — строчный код, подписи — жирные', async () => {
+      const s = sceneOf(make());
+      await atComment(s);
+      await s.press(prev);
+
+      expect(code(s)).toEqual(['12.12.2026 09:30', '31.12.2026 18:00']);
+    });
+
+    test('шаг текста: значение и пример — без кода', async () => {
+      const s = sceneOf(make());
+      await atPriority(s);
+      await s.press(prev);
+
+      expect(code(s)).toEqual([]);
+    });
+
+    test('итог: значение даты — без кода (обзор, не основа ввода)', async () => {
+      const s = sceneOf(make());
+      await atSummary(s);
+
+      expect(code(s)).toEqual([]);
+    });
+  },
+);

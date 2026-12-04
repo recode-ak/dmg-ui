@@ -41,7 +41,7 @@ const tmp = useTempDir('dmg-ui-telegram-wizard-');
 
 /** Подписи кнопок мастера, как их видит человек (WIZARD_TEXTS не экспортирован из входа пакета). */
 const PREV = '◀️ Пред.';
-const NEXT = 'След.';
+const NEXT = 'След. ▶️';
 const CANCEL = '❌ Отмена';
 const SEND = '✅ Отправить';
 const FIRST_STEP = 'Это первый шаг';

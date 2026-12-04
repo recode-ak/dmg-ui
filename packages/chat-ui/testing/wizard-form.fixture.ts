@@ -87,6 +87,7 @@ const DUE_ON = v.pipe(
   v.isoTimestamp(TEXTS.dueOn),
   v.title('Срок'),
   fieldHint('Когда задача должна быть готова'),
+  v.examples(['31.12.2026 18:00']),
 );
 
 const COMMENT = v.optional(
