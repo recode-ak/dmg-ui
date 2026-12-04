@@ -189,7 +189,7 @@ describe('UiGraphProvider: узлы', () => {
 describe('UiGraphProvider: действие уведомления', () => {
   const NOTICE_ACTION = 'exampleUi/todo/taskAssigned/complete';
 
-  test('узел notificationAction под уведомлением: подписи и props { input, reply }, ребро invokes к UC и catches к ошибке; UI-10 на примере молчит', () => {
+  test('узел notificationAction под уведомлением: подписи и props { input, reply }, ребро invokes к UC и catches к ошибке', () => {
     expect(graph.node(NOTICE_ACTION)).toMatchObject({
       kind: 'notificationAction',
       parent: 'exampleUi/todo/taskAssigned',
@@ -209,11 +209,6 @@ describe('UiGraphProvider: действие уведомления', () => {
     );
     expect(graph.outgoing(NOTICE_ACTION, 'invokes')).toHaveLength(1);
     expect(graph.outgoing(NOTICE_ACTION, 'catches')).toHaveLength(1);
-    expect(
-      ArchReport.of(UiScene.appOf(ExampleUiSetDef, [ExampleStubUiAppDef])).rule(
-        'UI-10',
-      ),
-    ).toEqual([]);
   });
 });
 

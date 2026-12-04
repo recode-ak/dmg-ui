@@ -89,11 +89,7 @@ export class ConversationNotices {
    */
   async act(entry: NoticeEntry, trace: Trace): Promise<void> {
     const { actions, output } = this.parts;
-    const { notification, action, input } = entry;
-    const result = await actions.run(
-      { notification, action, input },
-      trace.toJSON(),
-    );
+    const result = await actions.run(entry, trace.toJSON());
     switch (result.kind) {
       case 'done':
         await output.react(result.reply);

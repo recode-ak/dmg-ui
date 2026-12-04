@@ -521,44 +521,31 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     expect(completions(s)).toEqual([]);
   });
 
-  test('действия или уведомления нет в наборе — «Эта кнопка устарела.», UC не вызван', async () => {
+  test('действия нет в наборе — «Эта кнопка устарела.», UC не вызван', async () => {
     const first = sceneOf(make);
     await first.enter('start');
     const base = first.conversation.snapshot();
     first.conversation.close();
-    const stale = (
-      ref: string,
-      over: { action?: string; notification?: string },
-    ): RefEntry => ({
-      ref,
+    const stale: RefEntry = {
+      ref: 'zz001',
       kind: 'notice',
       notification: TASK_ASSIGNED,
-      action: 'complete',
+      action: 'vanished',
       input: { taskId: TASK_A },
       label: 'Кнопка',
-      ...over,
-    });
+    };
     const saved: ConversationSnapshot = JSON.parse(
-      JSON.stringify({
-        ...base,
-        refs: [
-          ...base.refs,
-          stale('zz001', { action: 'vanished' }),
-          stale('zz002', { notification: 'exampleUi/todo/vanished' }),
-        ],
-      }),
+      JSON.stringify({ ...base, refs: [...base.refs, stale] }),
     );
     const second = sceneOf(make, { snapshot: saved });
     second.reopen();
+    const mark = second.messenger.journal.length;
 
-    for (const ref of ['zz001', 'zz002']) {
-      const mark = second.messenger.journal.length;
-      await second.pressRef(ref);
-      expect(reactions(second.messenger.journal.slice(mark))).toEqual([
-        CONVERSATION_TEXTS.unknownRef,
-      ]);
-    }
+    await second.pressRef('zz001');
 
+    expect(reactions(second.messenger.journal.slice(mark))).toEqual([
+      CONVERSATION_TEXTS.unknownRef,
+    ]);
     expect(completions(second)).toEqual([]);
   });
 

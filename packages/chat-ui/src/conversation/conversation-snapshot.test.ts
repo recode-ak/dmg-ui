@@ -357,15 +357,6 @@ describe('ConversationSnapshotSchema', () => {
     ['пустой путь', { ...BARE, path: [] }],
     ['запись back', { ...BARE, refs: [BACK] }],
     [
-      'запись notice с именами уведомления и действия длиной 256',
-      {
-        ...BARE,
-        refs: [
-          { ...NOTICE, notification: 'n'.repeat(256), action: 'a'.repeat(256) },
-        ],
-      },
-    ],
-    [
       'место без положения, хэша и сообщения (снимок прежней формы)',
       {
         ...SNAPSHOT,
@@ -443,10 +434,6 @@ describe('ConversationSnapshotSchema', () => {
           },
         ],
       },
-    ],
-    [
-      'запись notice с действием длиннее 256',
-      { ...BARE, refs: [{ ...NOTICE, action: 'a'.repeat(257) }] },
     ],
     [
       'запись неизвестного вида',

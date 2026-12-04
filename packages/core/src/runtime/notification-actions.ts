@@ -43,7 +43,10 @@ export class NotificationActions {
     trace: TraceJson,
   ): Promise<NotificationActionResult> {
     const def = this.ids.findNotification(press.notification);
-    const action = def === undefined ? undefined : def.actions[press.action];
+    const action =
+      def !== undefined && Object.hasOwn(def.actions, press.action)
+        ? def.actions[press.action]
+        : undefined;
     if (def === undefined || action === undefined) return { kind: 'unknown' };
     const node = this.ids.notificationAction(def, action.name);
     try {

@@ -4,6 +4,7 @@ import {
   FieldInput,
   type FormField,
   type InstanceView,
+  type NotificationPress,
   UiIds,
 } from 'dmg-ui';
 import type {
@@ -22,7 +23,6 @@ import { CONVERSATION_TEXTS, NOTICE_ACTIONS_ROW } from './conversation.const';
 import type {
   ChoiceValue,
   Layout,
-  NoticeAction,
   RefIssuer,
   RefTarget,
   Serial,
@@ -98,15 +98,16 @@ export class ConversationReplies implements RefIssuer {
   notice(
     text: string,
     links: readonly AddressJson[],
-    actions: readonly NoticeAction[],
+    actions: readonly NotificationPress[],
   ): Message {
-    const buttons = actions.map((action) => {
-      const label = this.actionLabel(action);
-      return {
-        ...this.option(label, { kind: 'notice', ...action, label }),
-        row: NOTICE_ACTIONS_ROW,
-      };
-    });
+    const labelled = actions.map((action) => ({
+      action,
+      label: this.actionLabel(action),
+    }));
+    const buttons = labelled.map(({ action, label }) => ({
+      ...this.option(label, { kind: 'notice', ...action, label }),
+      row: NOTICE_ACTIONS_ROW,
+    }));
     const options = links.map((address) => {
       const label =
         this.ids.findScreen(address.screen)?.label ?? VIEW_TEXTS.open;
@@ -116,8 +117,12 @@ export class ConversationReplies implements RefIssuer {
   }
 
   /** Подпись действия уведомления из Def набора. */
-  private actionLabel({ notification, action }: NoticeAction): string {
-    const def = this.ids.findNotification(notification)?.actions[action];
+  private actionLabel({ notification, action }: NotificationPress): string {
+    const actions = this.ids.findNotification(notification)?.actions;
+    const def =
+      actions !== undefined && Object.hasOwn(actions, action)
+        ? actions[action]
+        : undefined;
     if (def === undefined) {
       throw new Error(
         `ConversationReplies: у уведомления ${notification} нет действия ${action}`,

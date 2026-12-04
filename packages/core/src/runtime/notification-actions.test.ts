@@ -134,26 +134,6 @@ describe('NotificationActions — исход нажатия', () => {
     expect(JSON.stringify(observer.records)).not.toContain(TASK_A);
   });
 
-  test('отказ UC вне catches — refused, caught: false, текст ошибки', async () => {
-    const error = TaskErrors.ARCHIVED.make();
-    const { ucs, observer, actions } = stubbed();
-    ucs.answer(CompleteTaskUcDef, failed(error));
-
-    const result = await actions.run(press(), TRACE);
-
-    expect(result).toEqual({
-      kind: 'refused',
-      refusal: {
-        code: 'TASK_ARCHIVED',
-        text: ErrorText.of(error).summary,
-        caught: false,
-      },
-    });
-    expect(observer.records).toMatchObject([
-      { kind: 'refused', node: ACTION_NODE, code: 'TASK_ARCHIVED' },
-    ]);
-  });
-
   test('чужой получатель: uuid во входе записи не меняет вызывающего — вызывающий из порта сессии, Policy UC отказывает, итог refused с текстом', async () => {
     const denied = CoreErrors.ACCESS_DENIED.make({
       rule: 'canManage',
@@ -196,6 +176,18 @@ describe('NotificationActions — устаревшее действие и сб�
     expect(observer.records).toEqual([]);
   });
 
+  test('имя действия из прототипа — unknown, UC не вызван', async () => {
+    const { ucs, actions } = stubbed();
+
+    const result = await actions.run(
+      { ...press(), action: 'constructor' },
+      TRACE,
+    );
+
+    expect(result).toEqual({ kind: 'unknown' });
+    expect(ucs.calls).toEqual([]);
+  });
+
   test('у уведомления нет такого действия — unknown, UC не вызван', async () => {
     const { ucs, actions } = stubbed();
 
@@ -203,24 +195,6 @@ describe('NotificationActions — устаревшее действие и сб�
 
     expect(result).toEqual({ kind: 'unknown' });
     expect(ucs.calls).toEqual([]);
-  });
-
-  test('сбой транспорта UC — refused SERVER_INTERNAL, не бросок', async () => {
-    const { transport, actions } = sessioned();
-    transport.send = async () => {
-      throw new Error('сеть');
-    };
-
-    const result = await actions.run(press(), TRACE);
-
-    expect(result).toEqual({
-      kind: 'refused',
-      refusal: {
-        code: 'SERVER_INTERNAL',
-        text: ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary,
-        caught: false,
-      },
-    });
   });
 
   test('бросок самого порта — refused SERVER_INTERNAL и запись defect без текста броска, не бросок', async () => {

@@ -14,18 +14,21 @@ export class ScreenUsesHiddenRule implements GraphRule {
   check(graph: Graph): readonly string[] {
     const reader = new UiGraphReader(graph);
     const found: string[] = [];
+    // Уведомление узла: у уведомления — его `id`, у действия — `parent`.
+    const noticeOf = (node: {
+      id: string;
+      kind: string;
+      parent?: string;
+    }): string | undefined =>
+      node.kind === UI_NODE_KINDS.notification ? node.id : node.parent;
     const callers = [
       ...reader.nodes(UI_NODE_KINDS.screen, UI_NODE_KINDS.action),
       ...reader
         .nodes(UI_NODE_KINDS.notification, UI_NODE_KINDS.notificationAction)
-        .filter(
-          (node) =>
-            !reader.isPlaceNotification(node.id) &&
-            !(
-              node.parent !== undefined &&
-              reader.isPlaceNotification(node.parent)
-            ),
-        ),
+        .filter((node) => {
+          const notice = noticeOf(node);
+          return notice === undefined || !reader.isPlaceNotification(notice);
+        }),
     ];
     for (const node of callers) {
       const called = [

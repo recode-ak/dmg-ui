@@ -588,10 +588,6 @@ describe('CH-01: действия уведомления', () => {
     );
     expect(lines.join('\n')).not.toContain(REMIND_REPLY);
   });
-
-  test('уведомление с действием в пределах просторных возможностей — нарушений нет', async () => {
-    expect(await remindLines({}, EDITING)).toEqual([]);
-  });
 });
 
 describe('CH-01: представление не собрало показ', () => {

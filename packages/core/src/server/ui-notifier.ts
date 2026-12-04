@@ -16,7 +16,6 @@ import type { NotificationCode } from '../runtime/notification-code';
 import { UcCalls } from '../runtime/uc-calls';
 import { SchemaCheck } from '../schema/schema-check';
 import { CodeDefect } from '../screen/code-defect';
-import { jsonRecord } from './json-record';
 import { RecipientList } from './recipient-list';
 import type {
   DeliveredNotification,
@@ -137,10 +136,18 @@ export class UiNotifier<U extends Identified> {
       await this.notifyPlace(event);
       return;
     }
+    // Вход действий — один на событие: дефект даёт одну запись `defect`, а не
+    // по записи и чтению на получателя.
+    const actions = await this.guard(event, async () =>
+      ok(UiNotifier.actionInputs(event)),
+    );
+    if (actions === undefined) return;
     const recipients = await this.recipientsOf(event);
     if (recipients === undefined) return;
     for (const recipient of recipients) {
-      const built = await this.guard(event, () => this.build(event, recipient));
+      const built = await this.guard(event, () =>
+        this.build(event, recipient, actions),
+      );
       if (built !== undefined) await this.deliver(event, built);
     }
   }
@@ -205,6 +212,7 @@ export class UiNotifier<U extends Identified> {
   private async build(
     event: NotifyEvent,
     recipient: string,
+    actions: readonly NotificationActionInput[],
   ): Promise<Result<DeliveredNotification, DomainError>> {
     const { def, node, envelope, json } = event;
     // Внутренний путь: причина вызова — `eventId` события, след — его
@@ -228,43 +236,21 @@ export class UiNotifier<U extends Identified> {
       recipient,
       data: loaded.value.data,
       links: links.map((link) => this.codec.encode(link)),
-      actions: UiNotifier.actionInputs(def, envelope.payload),
+      actions,
       cause: { event: envelope.name, eventId: envelope.eventId },
       trace: json,
     });
   }
 
-  /**
-   * Вход каждого действия из payload по `input` (D-UI-147), сверенный со
-   * схемой входа UC. Поля нет в payload или вход не по схеме — дефект
-   * манифеста или события: текст из имён, значений в нём нет (ERR-07).
-   * В канал идёт собранный из payload JSON, а не выход схемы: запись живёт в
-   * снимке беседы, а выход схемы может не пережить JSON.
-   */
+  /** Вход каждого действия события; дефект — бросок `CodeDefect`. */
   private static actionInputs(
-    def: AnyNotificationDef,
-    payload: unknown,
+    event: NotifyEvent,
   ): readonly NotificationActionInput[] {
-    const fields = jsonRecord(payload);
-    return Object.values(def.actions).map((action) => {
-      const input: Record<string, unknown> = {};
-      for (const [key, field] of Object.entries(action.input)) {
-        if (!Object.hasOwn(fields, field)) {
-          throw new CodeDefect(
-            `Уведомление ${def.name}: действие ${action.name} — поля ${field} нет в payload`,
-          );
-        }
-        input[key] = fields[field];
-      }
-      const checked = new SchemaCheck(action.uc.input).run(input);
-      if (!checked.ok) {
-        const keys = [...new Set(checked.error.flatMap((i) => i.field ?? []))];
-        throw new CodeDefect(
-          `Уведомление ${def.name}: действие ${action.name} — вход UC ${action.uc.name} не по схеме (поля: ${keys.join(', ')})`,
-        );
-      }
-      return { name: action.name, input };
-    });
+    const { def, envelope } = event;
+    return Object.values(def.actions).map((action) => ({
+      name: action.name,
+      input: action.inputFrom(def.name, envelope.payload),
+    }));
   }
 
   /**

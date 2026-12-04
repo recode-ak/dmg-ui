@@ -245,13 +245,6 @@ export type StepEntry =
 /** Запись кнопки действия уведомления. */
 export type NoticeEntry = Extract<RefEntry, { readonly kind: 'notice' }>;
 
-/** Действие доставленного уведомления: `id` уведомления, имя действия и вход UC. */
-export type NoticeAction = {
-  readonly notification: string;
-  readonly action: string;
-  readonly input: unknown;
-};
-
 /** Цель без ссылки — то, что передаётся в `RefTable.add`; варианты те же, что у `RefEntry`. */
 export type RefTarget =
   | {

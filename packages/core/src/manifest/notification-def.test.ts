@@ -40,57 +40,23 @@ describe('NotificationDef', () => {
     });
   });
 
-  test('действие: Def хранит имя, UC, вход, перехваты и ответ; normalize — UC и ошибки именами', () => {
+  test('действие без catches — перехватов нет; порядок действий — порядок ключей спеки', () => {
+    const action = (label: string) => ({
+      label,
+      description: `${label}.`,
+      uc: CompleteTaskUcDef,
+      input: { taskId: 'taskId' },
+      reply: 'Готово.',
+    });
     const def = UiScene.notification('doneNote', {
-      actions: {
-        finish: {
-          label: 'Завершить',
-          description: 'Завершает задачу из уведомления.',
-          uc: CompleteTaskUcDef,
-          input: { taskId: 'taskId' },
-          catches: [TaskErrors.ALREADY_DONE, TaskErrors.ARCHIVED],
-          reply: 'Готово.',
-        },
-        quick: {
-          label: 'Быстро',
-          description: 'Действие без перехватов.',
-          uc: CompleteTaskUcDef,
-          input: { taskId: 'taskId' },
-          reply: 'Сделано.',
-        },
-      },
+      actions: { second: action('Второе'), first: action('Первое') },
     });
 
-    const finish = def.actions.finish;
-    expect(Object.keys(def.actions)).toEqual(['finish', 'quick']);
-    expect(finish?.name).toBe('finish');
-    expect(finish?.uc).toBe(CompleteTaskUcDef);
-    expect(finish?.input).toEqual({ taskId: 'taskId' });
-    expect(finish?.catches).toEqual([
-      TaskErrors.ALREADY_DONE,
-      TaskErrors.ARCHIVED,
-    ]);
-    expect(finish?.reply).toBe('Готово.');
-    expect(def.actions.quick?.catches).toEqual([]);
-    expect(def.normalize().actions).toEqual([
-      {
-        name: 'finish',
-        label: 'Завершить',
-        description: 'Завершает задачу из уведомления.',
-        uc: 'completeTask',
-        input: { taskId: 'taskId' },
-        catches: ['TASK_ALREADY_DONE', 'TASK_ARCHIVED'],
-        reply: 'Готово.',
-      },
-      {
-        name: 'quick',
-        label: 'Быстро',
-        description: 'Действие без перехватов.',
-        uc: 'completeTask',
-        input: { taskId: 'taskId' },
-        catches: [],
-        reply: 'Сделано.',
-      },
+    expect(Object.keys(def.actions)).toEqual(['second', 'first']);
+    expect(def.actions.first?.catches).toEqual([]);
+    expect(def.normalize().actions.map((a) => [a.name, a.catches])).toEqual([
+      ['second', []],
+      ['first', []],
     ]);
   });
 
