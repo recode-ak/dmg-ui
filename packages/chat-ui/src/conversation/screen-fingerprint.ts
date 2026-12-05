@@ -10,7 +10,8 @@ import { Sha256 } from './sha256';
  * варианты (`disabled`) в отпечаток не входят: ревизии их ссылки не несут, а
  * прежние отпечатки сохранённых бесед остаются прежними (D-UI-105). У
  * строки (`row`) в конце — значение ключа: строки с одной подписью
- * различаются (D-UI-129).
+ * различаются (D-UI-129). Ключ ряда (D-UI-148) — объектом `{ row }` в самом
+ * конце и только когда он есть.
  * @see screen-fingerprint.test.ts
  */
 export class ScreenFingerprint {
@@ -36,12 +37,14 @@ export class ScreenFingerprint {
           .filter((option) => option.kind !== 'disabled')
           .map((option) => {
             const accent = ScreenComposer.accent(option);
+            const row = ScreenComposer.row(option);
             return [
               option.kind,
               ScreenComposer.target(option) ?? null,
               option.label,
               ...(accent === undefined ? [] : [accent]),
               ...(option.kind === 'row' ? [option.value] : []),
+              ...(row === undefined ? [] : [{ row }]),
             ];
           }),
         ...((message.links?.length ?? 0) === 0

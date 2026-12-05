@@ -1319,3 +1319,146 @@ describe('Conversations — место в снимке и размер пока�
     expect(opsOf(messenger, from)).toEqual(['show m2']);
   });
 });
+
+describe('Conversation — ряд варианта (D-UI-148)', () => {
+  test('ключ ряда из ViewOption доходит до MessageOption тех же вариантов; без ряда поля нет', async () => {
+    const bus = new AwaitingBus();
+    const example = new ExampleApp(
+      { mode: 'test', dataDir: tmp().path, users: [A] },
+      { bus, logger: new MemoryLogger(), clock: () => T0 },
+    );
+    const server = new UiServer({
+      set: ExampleUiSetDef,
+      dispatch: new ApiAppDispatch(example.api),
+      context: { bus, logger: new MemoryLogger() },
+    });
+    const rowed = dialogWithTodo(
+      todoChatViews.over([
+        ScreenPresenter.of(TaskListScreenDef, {
+          render: (view, kit) =>
+            kit.message(
+              `Список: ${view.data?.tasks.length ?? 0}`,
+              kit.options.map((option) =>
+                option.label === 'Создать задачу' || option.label === 'Закрыть'
+                  ? { ...option, row: 'pair' }
+                  : option,
+              ),
+            ),
+        }),
+      ]),
+    );
+    const nodeOf = (registry: AppChatViews) => {
+      const messenger = MemoryMessenger.editing();
+      const conversations = new Conversations({
+        app: ExampleDialogUiAppDef,
+        codes: exampleCodes({}, ExampleDialogUiAppDef),
+        server,
+        views: registry,
+        observer: new MemoryUiObserver(),
+        messenger,
+        store: new MemoryConversationStore(),
+        logger: new MemoryLogger(),
+        people: async () => A,
+        peers: async () => undefined,
+        callers: example.callers,
+        places: {
+          place: async () => ({ locale: 'ru-RU', timeZone: 'Asia/Oral' }),
+        },
+      });
+      return { conversations, messenger };
+    };
+    const common = nodeOf(exampleDialogViews(ExampleDialogUiAppDef));
+    const own = nodeOf(rowed);
+
+    for (const [i, node] of [common, own].entries()) {
+      await node.conversations.receive({
+        id: `row-${i}`,
+        peer: PEER,
+        sender: 'sender-a',
+        kind: 'enter',
+        entry: 'start',
+      });
+    }
+
+    const commonOptions = lineAt(common.messenger, 0).message.options;
+    const ownOptions = lineAt(own.messenger, 0).message.options;
+    expect(ownOptions.map((o) => o.label)).toEqual(
+      commonOptions.map((o) => o.label),
+    );
+    expect(ownOptions.length).toBeGreaterThan(1);
+    expect(ownOptions.find((o) => o.label === 'Создать задачу')?.row).toBe(
+      'pair',
+    );
+    expect(ownOptions.find((o) => o.label === 'Закрыть')?.row).toBe('pair');
+    for (const option of commonOptions) expect('row' in option).toBe(false);
+  });
+});
+
+describe('Conversations — место в снимке и размер показанного', () => {
+  test('экран с текстом больше предела схемы — снимок записан: свежие seen и экран, у места нет сообщения; после перезапуска сигнал без броска и без retire', async () => {
+    const bus = new AwaitingBus();
+    const example = new ExampleApp(
+      { mode: 'test', dataDir: tmp().path, users: [A] },
+      { bus, logger: new MemoryLogger(), clock: () => T0 },
+    );
+    const server = new UiServer({
+      set: ExampleUiSetDef,
+      dispatch: new ApiAppDispatch(example.api),
+      context: { bus, logger: new MemoryLogger() },
+    });
+    // Фрагмент длиннее предела схемы сообщения места: мессенджер его
+    // принимает, снимок — нет.
+    const huge = dialogWithTodo(
+      todoChatViews.over([
+        ScreenPresenter.of(TaskListScreenDef, {
+          render: (_view, kit) =>
+            kit.message(`Список ${'x'.repeat(MAX_FRAGMENT_TEXT)}`),
+        }),
+      ]),
+    );
+    const store = new MemoryConversationStore();
+    const messenger = MemoryMessenger.editing();
+    const nodeOf = () =>
+      new Conversations({
+        app: ExampleDialogUiAppDef,
+        codes: exampleCodes({}, ExampleDialogUiAppDef),
+        server,
+        views: huge,
+        observer: new MemoryUiObserver(),
+        messenger,
+        store,
+        logger: new MemoryLogger(),
+        people: async () => A,
+        peers: async () => undefined,
+        callers: example.callers,
+        places: {
+          place: async () => ({ locale: 'ru-RU', timeZone: 'Asia/Oral' }),
+        },
+      });
+    const signal = (id: string) => ({ id, peer: PEER, sender: 'sender-a' });
+    const first = nodeOf();
+    await first.receive({ ...signal('huge-1'), kind: 'enter', entry: 'start' });
+    const raw = await store.load(PEER);
+    await first.close();
+
+    const second = nodeOf();
+    const from = messenger.journal.length;
+    await second.receive({ ...signal('huge-2'), kind: 'cancel' });
+    const after = await store.load(PEER);
+    await second.close();
+
+    expect(v.safeParse(ConversationSnapshotSchema, raw).success).toBe(true);
+    const saved = v.parse(ConversationSnapshotSchema, raw);
+    expect(saved.seen).toEqual(['huge-1']);
+    expect(saved.screen?.instance).toMatchObject({
+      address: { screen: 'exampleUi/todo/taskList' },
+    });
+    expect(saved.screen?.handles).toHaveLength(1);
+    expect(saved.screen).not.toHaveProperty('message');
+    expect(v.parse(ConversationSnapshotSchema, after).seen).toEqual([
+      'huge-1',
+      'huge-2',
+    ]);
+    expect(opsOf(messenger, from)).toEqual(['show m2']);
+  });
+});

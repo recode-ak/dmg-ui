@@ -210,6 +210,28 @@ describe('ScreenFingerprint', () => {
     expect(positive).toBe(await fingerprint(withAccent('positive')));
   });
 
+  test('ключ ряда варианта (D-UI-148): появление и смена — другой отпечаток; без ряда — прежний', async () => {
+    const withRow = (row?: string) =>
+      changed({
+        options: [
+          {
+            kind: 'action',
+            name: 'complete',
+            label: 'Выполнить',
+            ...(row === undefined ? {} : { row }),
+          },
+          ...MESSAGE.options.slice(1),
+        ],
+      });
+
+    const nav = await fingerprint(withRow('nav'));
+
+    expect(await fingerprint(withRow())).toBe(await fingerprint(SHOWN));
+    expect(nav).not.toBe(await fingerprint(SHOWN));
+    expect(nav).not.toBe(await fingerprint(withRow('tail')));
+    expect(nav).toBe(await fingerprint(withRow('nav')));
+  });
+
   test('смена только момента — другой отпечаток: время, вид показа, появление и снятие', async () => {
     const at = (moment?: { at: number; show: 'date' | 'time' }) =>
       changed({

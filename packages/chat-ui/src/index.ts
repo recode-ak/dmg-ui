@@ -122,3 +122,4 @@ export type {
   ViewOutput,
 } from './view/view.types';
 export type { ViewKit } from './view/view-kit';
+export { ViewRows } from './view/view-rows';

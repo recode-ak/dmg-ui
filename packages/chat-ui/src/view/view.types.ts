@@ -17,19 +17,27 @@ import type { ViewKit } from './view-kit';
 // и кнопками-ссылками (D-UI-142) — ссылку на запись беседы ставит она сама;
 // формы представлений экрана и уведомления.
 
-/** Вариант представления — намерение без ссылки; ссылку ставит беседа. */
+/**
+ * Вариант представления — намерение без ссылки; ссылку ставит беседа.
+ * Необязательный `row` — ключ ряда (D-UI-148): соседние варианты с одним
+ * ключом мессенджер рисует одной строкой (`MessageOption.row`, D-UI-137);
+ * ставит его представление (`ViewRows`). У строки списка (`row`-вариант)
+ * ключа нет: её место задаёт действие строки.
+ */
 export type ViewOption =
   | {
       readonly kind: 'action';
       readonly name: string;
       readonly label: string;
       readonly accent?: Accent;
+      readonly row?: string;
     }
   | {
       readonly kind: 'local';
       readonly name: string;
       readonly label: string;
       readonly accent?: Accent;
+      readonly row?: string;
     }
   /**
    * Строка действия строки (D-UI-129): нажатие исполняет действие `name` со
@@ -51,10 +59,11 @@ export type ViewOption =
       readonly kind: 'disabled';
       readonly name: string;
       readonly label: string;
+      readonly row?: string;
     }
-  | { readonly kind: 'back'; readonly label: string }
-  | { readonly kind: 'retry'; readonly label: string }
-  | { readonly kind: 'home'; readonly label: string };
+  | { readonly kind: 'back'; readonly label: string; readonly row?: string }
+  | { readonly kind: 'retry'; readonly label: string; readonly row?: string }
+  | { readonly kind: 'home'; readonly label: string; readonly row?: string };
 
 /** Сообщение представления: текст и варианты-намерения; вид — как у `Message`. */
 export type ViewMessage = {

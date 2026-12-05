@@ -213,6 +213,7 @@ export class ConversationReplies implements RefIssuer {
             option.label,
             this.target(view, serial, option),
             ScreenComposer.accent(option),
+            ScreenComposer.row(option),
           ),
         ),
       ...this.more(slice, serial),
@@ -318,10 +319,23 @@ export class ConversationReplies implements RefIssuer {
     };
   }
 
-  /** Единственное место переноса акцента: он есть только у `action` и `local`. */
-  option(label: string, target: RefTarget, accent?: Accent): MessageOption {
+  /**
+   * Единственное место переноса акцента (он есть только у `action` и
+   * `local`) и ключа ряда (D-UI-148): без них полей нет.
+   */
+  option(
+    label: string,
+    target: RefTarget,
+    accent?: Accent,
+    row?: string,
+  ): MessageOption {
     const ref = this.refs.add(target);
-    return accent === undefined ? { ref, label } : { ref, label, accent };
+    return {
+      ref,
+      label,
+      ...(accent === undefined ? {} : { accent }),
+      ...(row === undefined ? {} : { row }),
+    };
   }
 
   /** Строка без стилей — в сообщение. */

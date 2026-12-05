@@ -405,7 +405,12 @@ export type SignalTraces = {
  * нужен только этот метод — таблица ссылок беседы им не видна.
  */
 export type RefIssuer = {
-  option(label: string, target: RefTarget, accent?: Accent): MessageOption;
+  option(
+    label: string,
+    target: RefTarget,
+    accent?: Accent,
+    row?: string,
+  ): MessageOption;
 };
 
 /** Выход сторис, отданный приёмнику вне набора UI (D-UI-90). */
