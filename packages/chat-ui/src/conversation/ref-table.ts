@@ -1,3 +1,4 @@
+import type { MessageHandle } from '../messenger/messenger.types';
 import { MAX_REFS, REF_EPOCH_LENGTH, REF_PATTERN } from './conversation.const';
 import type { RefEntry, RefTarget, Serial } from './conversation.types';
 
@@ -41,6 +42,20 @@ export class RefTable {
   /** Снять ссылки (недошедшее уведомление); неизвестные — не ошибка; счётчик назад не идёт. */
   drop(refs: readonly string[]): void {
     for (const ref of refs) this.entries.delete(ref);
+  }
+
+  /**
+   * Сообщение уведомления дошло (D-UI-150): записи действий среди `refs`
+   * узнают его handle и все ссылки сообщения; порядок прежний, прочие записи
+   * и неизвестные ссылки — как есть.
+   */
+  delivered(refs: readonly string[], handle: MessageHandle): void {
+    const message = { handle, refs: [...refs] };
+    for (const ref of refs) {
+      const entry = this.entries.get(ref);
+      if (entry?.kind === 'notice')
+        this.entries.set(ref, { ...entry, message });
+    }
   }
 
   /** Записи действий экрана с прежней ревизией получают новую; ссылки и порядок прежние. */

@@ -110,7 +110,7 @@ const world = async () => {
 };
 
 describe('Telegram — действие уведомления', () => {
-  test('кнопка действия — callback_data ссылки беседы в ряду над ссылкой; нажатие исполняет UC и отвечает текстом reply', async () => {
+  test('кнопка действия — callback_data ссылки беседы в ряду над ссылкой; нажатие исполняет UC, правит уведомление текстом reply без кнопок (D-UI-150) и отвечает тем же текстом', async () => {
     const w = await world();
     await w.conversations.deliver(w.notice);
     const [sent] = w.api.journal.flatMap((call) =>
@@ -139,6 +139,16 @@ describe('Telegram — действие уведомления', () => {
     await w.conversations.settled();
 
     expect(w.api.journal.slice(mark)).toEqual([
+      {
+        method: 'editMessageText',
+        params: {
+          chat_id: CHAT_A,
+          message_id: line.message_id,
+          text: 'Задача выполнена.',
+          reply_markup: { inline_keyboard: [] },
+          link_preview_options: { is_disabled: true },
+        },
+      },
       {
         method: 'answerCallbackQuery',
         params: {

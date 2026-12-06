@@ -170,7 +170,9 @@ export type RefEntry =
   /**
    * Кнопка действия уведомления: нажатие исполняет `action` уведомления
    * `notification` с входом `input` — без живого экрана, как `open`. Вход —
-   * данные собеседника: только в снимке, не в логе.
+   * данные собеседника: только в снимке, не в логе. `message` — дошедшее
+   * сообщение уведомления (D-UI-150): его правят на месте после нажатия;
+   * ключа нет у записи до доставки и в снимках до `0.18.0`.
    */
   | {
       readonly ref: string;
@@ -179,6 +181,7 @@ export type RefEntry =
       readonly action: string;
       readonly input: unknown;
       readonly label: string;
+      readonly message?: NoticeMessage;
     }
   /**
    * Строка действия строки живого экрана `screen` (D-UI-129): нажатие
@@ -244,6 +247,12 @@ export type StepEntry =
 
 /** Запись кнопки действия уведомления. */
 export type NoticeEntry = Extract<RefEntry, { readonly kind: 'notice' }>;
+
+/** Дошедшее сообщение уведомления (D-UI-150): handle мессенджера и ссылки всех его вариантов. */
+export type NoticeMessage = {
+  readonly handle: MessageHandle;
+  readonly refs: readonly string[];
+};
 
 /** Цель без ссылки — то, что передаётся в `RefTable.add`; варианты те же, что у `RefEntry`. */
 export type RefTarget =

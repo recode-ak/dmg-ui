@@ -155,6 +155,13 @@ export const RefEntrySchema: v.GenericSchema<unknown, RefEntry> = v.variant(
       action: Name,
       input: v.unknown(),
       label: Label,
+      // Сообщение уведомления (D-UI-150); в снимках до 0.18.0 ключа нет.
+      message: v.optional(
+        v.object({
+          handle: v.string(),
+          refs: v.pipe(v.array(Ref), v.maxLength(MAX_REFS)),
+        }),
+      ),
     }),
     v.object({
       ref: Ref,

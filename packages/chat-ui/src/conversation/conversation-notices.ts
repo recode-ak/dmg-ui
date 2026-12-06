@@ -30,7 +30,8 @@ type NoticesParts = {
  * (память — в снимке), сборка сообщения, доставка порту `notify`. Живой
  * экран, черновик и путь не трогает; дошедшее сбивает положение места,
  * недошедшее — ни отсева, ни ссылок и действий в таблице. Нажатие действия
- * уведомления (D-UI-147) — ответом на нажатие, тоже без экрана и черновика.
+ * уведомления (D-UI-147) — ответом на нажатие, тоже без экрана и черновика;
+ * сообщение уведомления при этом правится на месте (D-UI-150).
  *
  * @see conversation-notices.test.ts
  */
@@ -76,6 +77,8 @@ export class ConversationNotices {
       log.undelivered('notify', delivery.error.reason);
       return 'undelivered';
     }
+    // Записи действий узнают сообщение: после нажатия его правят на месте (D-UI-150).
+    refs.delivered(links, delivery.value);
     // Ключ — после доставки: повтор после недоставки доходит.
     this.seen.accept(key);
     output.knock();
@@ -85,16 +88,21 @@ export class ConversationNotices {
   /**
    * Нажатие действия уведомления: UC от имени человека сессии, ответ на
    * нажатие — `reply` манифеста или текст отказа; действия уже нет в
-   * наборе — «кнопка устарела».
+   * наборе — «кнопка устарела». Успех и ожидаемый отказ (`catches`)
+   * закрывают сообщение уведомления (D-UI-150); прочий отказ — нет: повтор
+   * возможен.
    */
   async act(entry: NoticeEntry, trace: Trace): Promise<void> {
     const { actions, output } = this.parts;
     const result = await actions.run(entry, trace.toJSON());
     switch (result.kind) {
       case 'done':
+        await this.settle(entry, result.reply);
         await output.react(result.reply);
         return;
       case 'refused':
+        if (result.refusal.caught)
+          await this.settle(entry, result.refusal.text);
         await output.react(result.refusal.text);
         return;
       case 'unknown':
@@ -107,6 +115,29 @@ export class ConversationNotices {
         );
       }
     }
+  }
+
+  /**
+   * Сообщение уведомления после ответа (D-UI-150): у мессенджера с правкой
+   * — текст ответа без вариантов и ссылок, ссылки сообщения сняты из таблицы.
+   * Сообщение неизвестно (снимок до `0.18.0`) или правки нет — не трогается;
+   * правка не дошла — warn, кнопки живы. Мессенджер прислал новое сообщение
+   * вместо правки — положение места сбито.
+   */
+  private async settle(entry: NoticeEntry, text: string): Promise<void> {
+    const { messenger, peer, refs, replies, log, output } = this.parts;
+    if (entry.message === undefined || !messenger.capabilities.edit) return;
+    const updated = await messenger.update(
+      peer,
+      entry.message.handle,
+      replies.note(text),
+    );
+    if (!updated.ok) {
+      log.undelivered('update', updated.error.reason);
+      return;
+    }
+    refs.drop(entry.message.refs);
+    if (!updated.value.edited) output.knock();
   }
 
   /** Для снимка: ключи отсева, старые первыми. */

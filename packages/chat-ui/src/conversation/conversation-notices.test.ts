@@ -224,6 +224,12 @@ const actionRef = (
   return option.ref;
 };
 
+type Edited = Extract<MessengerEntry, { op: 'edited' }>;
+
+/** Правки на месте по журналу. */
+const editsOf = (fresh: readonly MessengerEntry[]): Edited[] =>
+  fresh.filter((entry): entry is Edited => entry.op === 'edited');
+
 /** Реакции на нажатие по журналу: ответы на нажатие и заметки (новые сообщения). */
 const reactions = (fresh: readonly MessengerEntry[]): string[] =>
   fresh.flatMap((entry) => {
@@ -401,8 +407,9 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     await s.notify(assigned('e-1', { actions: [COMPLETE] }));
 
     const [notice] = notices(s.messenger);
-    expect(notice?.message.options).toHaveLength(2);
-    const [action, link] = notice?.message.options ?? [];
+    if (notice === undefined) throw new Error('уведомление не дошло');
+    expect(notice.message.options).toHaveLength(2);
+    const [action, link] = notice.message.options;
     if (action === undefined || link === undefined) {
       throw new Error('у уведомления нет кнопок');
     }
@@ -419,6 +426,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
       action: 'complete',
       input: { taskId: TASK_A },
       label: COMPLETE_LABEL,
+      message: { handle: notice.handle, refs: [action.ref, link.ref] },
     });
     expect(refs).toContainEqual({
       ref: link.ref,
@@ -450,7 +458,8 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
       call !== undefined && 'requestId' in call ? call.requestId : '',
     ).toMatch(/^r-\d+$/);
     expect(reactions(fresh)).toEqual([COMPLETE_REPLY]);
-    expect(fresh).toHaveLength(1);
+    // Кроме правки самого уведомления (D-UI-150) — один ответ.
+    expect(fresh.filter((entry) => entry.op !== 'edited')).toHaveLength(1);
     expect(
       fresh.every(
         (entry) => entry.op !== 'sent' || entry.message.options.length === 0,
@@ -498,6 +507,181 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     expect(reactions(s.messenger.journal.slice(mark))).toEqual([
       ErrorText.of(error).summary,
     ]);
+  });
+
+  test('нажатие действия: у мессенджера с правкой сообщение уведомления правится на месте — текст reply, ни вариантов, ни ссылок; без правки — не трогается', async () => {
+    const s = sceneOf(make);
+    s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+    await s.enter('start');
+    await s.notify(assigned('e-1', { actions: [COMPLETE] }));
+    const [sent] = notices(s.messenger);
+    const mark = s.messenger.journal.length;
+
+    await s.pressRef(actionRef(s));
+
+    const fresh = s.messenger.journal.slice(mark);
+    const edits = editsOf(fresh);
+    expect(reactions(fresh)).toEqual([COMPLETE_REPLY]);
+    if (!editing) {
+      expect(edits).toEqual([]);
+      return;
+    }
+    expect(edits).toHaveLength(1);
+    const [edit] = edits;
+    expect(edit?.handle).toBe(sent?.handle);
+    expect(edit === undefined ? '' : textOf(edit.message)).toBe(COMPLETE_REPLY);
+    expect(edit?.message.options).toEqual([]);
+    expect(edit?.message.links ?? []).toEqual([]);
+  });
+
+  test('после правки кнопки уведомления сняты: повторное действие и ссылка — «Эта кнопка устарела.», UC второй раз не вызван', async () => {
+    const s = sceneOf(make);
+    s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+    await s.enter('start');
+    await s.notify(assigned('e-1', { actions: [COMPLETE] }));
+    const action = actionRef(s);
+    const link = s.messenger.notified[0]?.options.find(
+      (o) => o.label !== COMPLETE_LABEL,
+    )?.ref;
+    expect(link).toBeDefined();
+    await s.pressRef(action);
+    const mark = s.messenger.journal.length;
+
+    await s.pressRef(action);
+    await s.pressRef(link ?? '');
+
+    const fresh = s.messenger.journal.slice(mark);
+    if (editing) {
+      expect(completions(s)).toHaveLength(1);
+      expect(reactions(fresh)).toEqual([
+        CONVERSATION_TEXTS.unknownRef,
+        CONVERSATION_TEXTS.unknownRef,
+      ]);
+    } else {
+      // Без правки кнопки на месте — и ссылки живы.
+      expect(completions(s)).toHaveLength(2);
+    }
+  });
+
+  test('ожидаемый отказ (catches) — сообщение уведомления правится текстом отказа, кнопки сняты', async () => {
+    const error = TaskErrors.ALREADY_DONE.make();
+    const s = sceneOf(make);
+    s.kit.ucs.answer(CompleteTaskUcDef, {
+      ok: false,
+      error: ErrorDef.serialize(error),
+    });
+    await s.enter('start');
+    await s.notify(assigned('e-1', { actions: [COMPLETE] }));
+    const mark = s.messenger.journal.length;
+
+    await s.pressRef(actionRef(s));
+
+    const edits = editsOf(s.messenger.journal.slice(mark));
+    if (!editing) {
+      expect(edits).toEqual([]);
+      return;
+    }
+    expect(edits.map((edit) => textOf(edit.message))).toEqual([
+      ErrorText.of(error).summary,
+    ]);
+    expect(edits[0]?.message.options).toEqual([]);
+  });
+
+  test('прочий отказ (не из catches) — только ответ на нажатие: сообщение и кнопки прежние, повтор возможен', async () => {
+    const error = TaskErrors.NOT_FOUND.make({ taskId: TASK_A });
+    const s = sceneOf(make);
+    s.kit.ucs.answer(CompleteTaskUcDef, {
+      ok: false,
+      error: ErrorDef.serialize(error),
+    });
+    await s.enter('start');
+    await s.notify(assigned('e-1', { actions: [COMPLETE] }));
+    const mark = s.messenger.journal.length;
+
+    await s.pressRef(actionRef(s));
+    await s.pressRef(actionRef(s));
+
+    const fresh = s.messenger.journal.slice(mark);
+    expect(editsOf(fresh)).toEqual([]);
+    expect(completions(s)).toHaveLength(2);
+    // Ошибки нет в errors UC — отказ вне catches, текст общий.
+    expect(reactions(fresh)).toHaveLength(2);
+  });
+
+  test('правка уведомления не дошла — warn без данных, ответ на нажатие есть, кнопки живы', async () => {
+    const s = sceneOf(make);
+    s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+    await s.enter('start');
+    await s.notify(assigned('e-1', { actions: [COMPLETE] }));
+    const action = actionRef(s);
+    if (editing) s.messenger.failNext('unavailable');
+    const mark = s.messenger.journal.length;
+
+    await s.pressRef(action);
+    await s.pressRef(action);
+
+    expect(editsOf(s.messenger.journal.slice(mark))).toHaveLength(
+      editing ? 1 : 0,
+    );
+    expect(completions(s)).toHaveLength(2);
+    if (editing) {
+      const warns = s.logger.records.filter(
+        (record) =>
+          record.level === 'warn' && record.meta?.operation === 'update',
+      );
+      expect(warns).toHaveLength(1);
+      expect(JSON.stringify(warns)).not.toContain(TASK_A);
+    }
+  });
+
+  test('запись notice хранит handle сообщения и его ссылки; снимок переносит их в новую беседу', async () => {
+    const first = sceneOf(make);
+    await first.enter('start');
+    await first.notify(assigned('e-1', { actions: [COMPLETE] }));
+    const [sent] = notices(first.messenger);
+    const refs = first.messenger.notified[0]?.options.map((o) => o.ref);
+    const saved: ConversationSnapshot = JSON.parse(
+      JSON.stringify(first.conversation.snapshot()),
+    );
+    first.conversation.close();
+
+    expect(
+      saved.refs.find((entry) => entry.ref === actionRef(first)),
+    ).toMatchObject({
+      kind: 'notice',
+      message: { handle: sent?.handle, refs },
+    });
+    const second = sceneOf(make, { snapshot: saved });
+    expect(second.conversation.snapshot().refs).toEqual(saved.refs);
+  });
+
+  test('запись notice без сообщения (снимок до D-UI-150) — нажатие работает, без правки', async () => {
+    const first = sceneOf(make);
+    await first.enter('start');
+    const base = first.conversation.snapshot();
+    first.conversation.close();
+    const old: RefEntry = {
+      ref: 'zz001',
+      kind: 'notice',
+      notification: TASK_ASSIGNED,
+      action: 'complete',
+      input: { taskId: TASK_A },
+      label: COMPLETE_LABEL,
+    };
+    const saved: ConversationSnapshot = JSON.parse(
+      JSON.stringify({ ...base, refs: [...base.refs, old] }),
+    );
+    const second = sceneOf(make, { snapshot: saved });
+    second.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+    second.reopen();
+    const mark = second.messenger.journal.length;
+
+    await second.pressRef('zz001');
+
+    const fresh = second.messenger.journal.slice(mark);
+    expect(completions(second)).toHaveLength(1);
+    expect(editsOf(fresh)).toEqual([]);
+    expect(reactions(fresh)).toEqual([COMPLETE_REPLY]);
   });
 
   test('запись вытеснена из таблицы — «Эта кнопка устарела.», UC не вызван', async () => {
@@ -570,9 +754,12 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
 
     expect(completions(second)).toHaveLength(1);
     expect(completions(second)[0]?.input).toEqual({ taskId: TASK_A });
-    expect(reactions(second.messenger.journal.slice(mark))).toEqual([
-      COMPLETE_REPLY,
-    ]);
+    // Новый подставной мессенджер не знает handle прежнего: правка уходит
+    // новым сообщением (`update`, `edited: false`) — в ответы её не считаем.
+    const fresh = second.messenger.journal
+      .slice(mark)
+      .filter((entry) => !(entry.op === 'sent' && entry.via === 'update'));
+    expect(reactions(fresh)).toEqual([COMPLETE_REPLY]);
   });
 
   test('после уведомления показ экрана — новым сообщением, а не правкой', async () => {
