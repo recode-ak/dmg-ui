@@ -134,7 +134,12 @@ export class WizardReplies {
     );
   }
 
-  /** Шаг поля, когда видимых полей больше одного: полоса, шаг, значение и подсказки. */
+  /**
+   * Шаг поля, когда видимых полей больше одного: полоса, шаг, значение и
+   * подсказки. При правке (D-UI-149) поле человеку знакомо: «Подсказки»,
+   * «Примера» и «Пределов» нет, «Сейчас» есть всегда — пустое «не задано»;
+   * «Формат» даты, «Можно несколько» набора и подсказка секрета остаются.
+   */
   private wide(
     wizard: Wizard,
     field: FormField,
@@ -142,12 +147,20 @@ export class WizardReplies {
     note?: string,
   ): Message {
     const form = wizard.form();
+    const editing = form.isEditing();
     const at = WizardReplies.at(wizard);
     const limits = new FieldInput(field).limitsText();
-    const current =
+    const value =
       field.kind === 'choice' || field.kind === 'choices'
         ? undefined
         : form.valueText(field.name, place);
+    const current =
+      editing &&
+      field.kind !== 'choice' &&
+      field.kind !== 'choices' &&
+      (value === undefined || value === '')
+        ? WIZARD_TEXTS.unset
+        : value;
     const fitted = this.ladder(
       field.choices?.length ?? 0,
       this.fieldNav(wizard, field),
@@ -175,17 +188,23 @@ export class WizardReplies {
               ),
         ),
       ),
-      WizardReplies.labeled(WIZARD_TEXTS.hint, field.hint),
+      editing
+        ? undefined
+        : WizardReplies.labeled(WIZARD_TEXTS.hint, field.hint),
       WizardReplies.format(field, place),
-      WizardReplies.copyable(
-        field,
-        WizardReplies.labeled(
-          CONVERSATION_TEXTS.example,
-          field.example === undefined ? undefined : String(field.example),
-        ),
-      ),
+      editing
+        ? undefined
+        : WizardReplies.copyable(
+            field,
+            WizardReplies.labeled(
+              CONVERSATION_TEXTS.example,
+              field.example === undefined ? undefined : String(field.example),
+            ),
+          ),
       WizardReplies.chosenText(field),
-      WizardReplies.limits(field, limits),
+      editing && field.kind !== 'choices'
+        ? undefined
+        : WizardReplies.limits(field, limits),
       field.secret === true ? FORM_TEXTS.secretHint : undefined,
       ...WizardReplies.numbers(fitted.layout, slice.start, choices),
       WizardReplies.numbersHint(fitted.layout, field),

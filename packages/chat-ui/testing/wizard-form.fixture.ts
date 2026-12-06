@@ -276,14 +276,17 @@ export const createForm = (): InputForm =>
   });
 
 /**
- * Правка заявки: начальные значения, версия — `EDIT_VERSION`; секрет задан на
- * сервере, если не сказано иное.
+ * Правка заявки: начальные значения (по умолчанию — `EDIT_INITIAL`), версия —
+ * `EDIT_VERSION`; секрет задан на сервере, если не сказано иное.
  */
-export const editForm = (secretAssigned = true): InputForm =>
+export const editForm = (
+  secretAssigned = true,
+  initial: WizardFormSetup['initial'] = EDIT_INITIAL,
+): InputForm =>
   InputForm.of(EDIT, {
     fields: fieldsOf(EDIT, {
       choices: CHOICES,
-      initial: EDIT_INITIAL,
+      initial,
       assigned: secretAssigned ? ['accessCode'] : [],
     }),
     editing: { version: EDIT_VERSION },

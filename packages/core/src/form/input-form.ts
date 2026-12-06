@@ -349,6 +349,11 @@ export class InputForm {
     );
   }
 
+  /** Правка ли это: форма начата над записью (`editing`), а не создание. */
+  isEditing(): boolean {
+    return this.state.editing !== undefined;
+  }
+
   /** Готовность к отправке: данные причин и текст первой. */
   readiness(): FormReadiness {
     const visible = this.visibleNames();
