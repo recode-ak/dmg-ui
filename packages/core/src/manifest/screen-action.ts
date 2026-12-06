@@ -1,4 +1,5 @@
 import { type AnyUseCaseDef, toJsonSchema } from 'dmg-core';
+import { ActionFields } from './action-fields';
 import type {
   ActionSpec,
   AnyScreenDef,
@@ -30,15 +31,17 @@ export class ScreenAction<
   readonly row: RowSpec | undefined;
   private readonly to: (() => readonly AnyScreenDef[]) | undefined;
 
-  constructor(name: string, spec: ActionSpec) {
+  /** `screen` — имя экрана для текста ошибки спеки `fields`. */
+  constructor(name: string, spec: ActionSpec, screen: string) {
     this.name = name;
     this.label = spec.label;
     this.description = spec.description;
     this.visible = spec.visible ?? false;
     this.hint = spec.hint;
-    // Без `input` в спеке `I` — `undefined` (`InputSchemaOf`), то есть ровно
-    // `spec.input`; TS не связывает отсутствие ключа с параметром типа.
-    this.input = spec.input as I;
+    // `I` — `ActionInputOf` спеки: схема из `fields`, `input` или `undefined`
+    // без обоих — ровно то, что строит `ActionFields`; TS не связывает ключи
+    // спеки с параметром типа.
+    this.input = new ActionFields(screen, name, spec).input() as I;
     // То же для `U` (`UcOf`): без `uc` в спеке — `undefined`.
     this.uc = spec.uc as U;
     this.confirm = spec.confirm;

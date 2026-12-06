@@ -1,4 +1,9 @@
-import { SchemaMark, SensitiveMask } from 'dmg-core';
+import {
+  FieldMeaning,
+  type FieldMeaningJson,
+  SchemaMark,
+  SensitiveMask,
+} from 'dmg-core';
 import * as v from 'valibot';
 import type { FieldCondition } from './field-condition.types';
 import { FieldConditions } from './field-conditions';
@@ -11,7 +16,6 @@ import type {
   PipeAction,
   Unwrapped,
 } from './field-description.types';
-import { FIELD_HINT_KEY } from './field-hint';
 import { FIELD_LAYOUT_KEY, type FieldLayout } from './field-layout';
 import { FIELD_LONG_KEY } from './field-long';
 import { FIELD_WHEN_KEY, FIELD_WHEN_OPTIONAL_KEY } from './field-when';
@@ -41,7 +45,8 @@ const SENSITIVE = new SensitiveMask();
 
 /**
  * Описание поля входа по его схеме valibot: подпись, вид, обязательность,
- * подсказка, пример и пределы. Одна схема на один канал-независимый разбор:
+ * подсказка, пример и пределы; подпись, подсказка и пример — из смысла поля
+ * ядра (`FieldMeaning`, D-UI-151). Одна схема на один канал-независимый разбор:
  * ни экрана, ни UI слой не знает, выход — данные JSON (`FieldShape`), их
  * каналы кладут в снимки и на провод.
  *
@@ -60,10 +65,13 @@ export class FieldDescription {
   private readonly optional: boolean;
   /** Схема поля допускает `null`: `nullable` или `nullish`. */
   private readonly nullable: boolean;
+  /** Смысл поля из ядра: подпись, подсказка, пример. */
+  private readonly meaning: FieldMeaningJson;
 
   constructor(name: string, entry: v.GenericSchema) {
     this.name = name;
     this.entry = entry;
+    this.meaning = new FieldMeaning(entry).toJSON();
     const unwrapped = FieldDescription.unwrapOf(entry);
     this.wrapped = unwrapped.wrapped;
     this.optional = unwrapped.optional;
@@ -132,24 +140,22 @@ export class FieldDescription {
   }
 
   /**
-   * Подпись: `title` поля, `title` обёрнутой схемы, `description` поля,
-   * `description` обёрнутой схемы, имя поля.
+   * Подпись: смысл поля, затем `v.title` поля и обёрнутой схемы, затем их
+   * `description`, затем имя поля. `v.title` — для схем без смысла.
    */
   private label(): string {
     const layers = this.layers();
     return (
+      this.meaning.label ??
       FieldDescription.first(layers, v.getTitle) ??
       FieldDescription.first(layers, v.getDescription) ??
       this.name
     );
   }
 
+  /** Подсказка — только из смысла; ключ `hint` чужого `v.metadata` тот же. */
   private hint(): string | undefined {
-    for (const layer of this.layers()) {
-      const hint = v.getMetadata(layer)[FIELD_HINT_KEY];
-      if (typeof hint === 'string' && hint !== '') return hint;
-    }
-    return undefined;
+    return this.meaning.hint;
   }
 
   /** Условие видимости из метаданных; неразбираемое значение — ключа нет. */
@@ -182,11 +188,12 @@ export class FieldDescription {
   }
 
   /**
-   * Первый скаляр `v.examples`. У персональных данных примера нет (и значит
-   * у секрета): пример таких данных видят все каналы.
+   * Пример из смысла, иначе первый скаляр `v.examples`. У персональных
+   * данных примера нет (и значит у секрета): пример видят все каналы.
    */
   private example(): FieldExample | undefined {
     if (SENSITIVE.containsSensitive(this.entry)) return undefined;
+    if (this.meaning.example !== undefined) return this.meaning.example;
     const layers = this.layers();
     for (const layer of layers) {
       for (const example of v.getExamples(layer)) {

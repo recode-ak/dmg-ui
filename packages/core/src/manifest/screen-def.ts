@@ -85,7 +85,7 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
     this.state = spec.state as StateSchemaOf<S>;
     this.actions = ScreenDef.group(
       spec.actions,
-      (name, a) => new ScreenAction(name, a),
+      (name, a) => new ScreenAction(name, a, spec.name),
     ) as ScreenActions<S>;
     this.locals = ScreenDef.group(
       spec.locals,

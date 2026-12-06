@@ -3,7 +3,6 @@ import { F } from 'dmg-core';
 import * as v from 'valibot';
 import { FieldDescription } from './field-description';
 import type { FieldShape } from './field-description.types';
-import { FIELD_HINT_KEY, fieldHint } from './field-hint';
 
 // Описание поля по схеме valibot: подпись, вид, обязательность, подсказка,
 // пример и пределы. Слой не знает ни экрана, ни UI: выход — данные JSON.
@@ -227,10 +226,9 @@ describe('FieldDescription — множественный выбор (choices)',
   });
 
   test('подпись и подсказка читаются как у прочих видов', () => {
-    const entry = v.pipe(
-      v.array(v.picklist(['a', 'b'])),
-      v.title('Дни'),
-      fieldHint('Выбери дни'),
+    const entry = F.meaning(
+      v.pipe(v.array(v.picklist(['a', 'b'])), v.title('Дни')),
+      { hint: 'Выбери дни' },
     );
 
     expect(shape(entry)).toMatchObject({
@@ -362,36 +360,61 @@ describe('FieldDescription — пределы', () => {
 });
 
 describe('FieldDescription — подсказка и пример', () => {
-  test('fieldHint пишет метаданные под ключом FIELD_HINT_KEY', () => {
-    expect(FIELD_HINT_KEY).toBe('hint');
-    expect(v.getMetadata(v.pipe(v.string(), fieldHint('Совет')))).toEqual({
-      [FIELD_HINT_KEY]: 'Совет',
+  const MEANING = { label: 'Заголовок', hint: 'Совет', example: 'Хлеб' };
+
+  test.each([
+    ['F.string с смыслом', F.string('Описание', MEANING)],
+    ['F.meaning на схеме', F.meaning(v.string(), MEANING)],
+    ['под optional', v.optional(F.string('Описание', MEANING))],
+    ['над optional', F.meaning(v.optional(v.string()), MEANING)],
+    ['под nullish', v.nullish(F.string('Описание', MEANING))],
+  ])('подпись, подсказка и пример — из смысла: %s', (_, entry) => {
+    expect(shape(entry)).toMatchObject({
+      label: 'Заголовок',
+      hint: 'Совет',
+      example: 'Хлеб',
     });
   });
 
-  test.each([[''], ['   ']])(
-    'fieldHint(%p): пустая подсказка — бросок',
-    (text) => {
-      expect(() => fieldHint(text)).toThrow('подсказка');
-    },
-  );
+  test('смысл главнее v.title и v.examples той же схемы', () => {
+    const entry = F.meaning(
+      v.pipe(v.string(), v.title('Старая'), v.examples(['старый'])),
+      { label: 'Новая', example: 'новый' },
+    );
 
-  test('hint — из fieldHint поля', () => {
-    const entry = v.pipe(v.string(), fieldHint('Коротко: что нужно сделать'));
-
-    expect(shape(entry).hint).toBe('Коротко: что нужно сделать');
+    expect(shape(entry)).toMatchObject({ label: 'Новая', example: 'новый' });
   });
 
-  test('hint с обёрнутой схемы необязательного поля', () => {
-    const entry = v.optional(v.pipe(v.string(), fieldHint('Внутри')));
+  test('внешние v.title и v.examples не перекрывают смысл внутреннего слоя', () => {
+    const entry = v.pipe(
+      F.string('Описание', { label: 'Из домена', example: 'домен' }),
+      v.title('Экран'),
+      v.examples(['экран']),
+    );
 
-    expect(shape(entry).hint).toBe('Внутри');
+    expect(shape(entry)).toMatchObject({
+      label: 'Из домена',
+      example: 'домен',
+    });
   });
 
-  test('hint с самого необязательного поля', () => {
-    const entry = v.pipe(v.optional(v.string()), fieldHint('Снаружи'));
+  test('ключ, которого в смысле нет, читается из v.title и v.examples', () => {
+    const entry = F.meaning(
+      v.pipe(v.string(), v.title('Своя'), v.examples(['пример'])),
+      { hint: 'Только подсказка' },
+    );
 
-    expect(shape(entry).hint).toBe('Снаружи');
+    expect(shape(entry)).toMatchObject({
+      label: 'Своя',
+      hint: 'Только подсказка',
+      example: 'пример',
+    });
+  });
+
+  test('чужая схема с v.metadata({ hint }) — подсказка читается', () => {
+    const entry = v.pipe(v.string(), v.metadata({ hint: 'Из метаданных' }));
+
+    expect(shape(entry).hint).toBe('Из метаданных');
   });
 
   test('пример — первый скаляр v.examples: строка, число, булево', () => {
@@ -418,10 +441,9 @@ describe('FieldDescription — подсказка и пример', () => {
 
 describe('FieldDescription — базовые поля dmg-core', () => {
   test('F.secret: вид строки, пример не отдаётся, подсказка остаётся', () => {
-    const entry = v.pipe(
-      F.secret(v.string()),
-      v.examples(['secret@example.org']),
-      fieldHint('Только для связи'),
+    const entry = F.meaning(
+      v.pipe(F.secret(v.string()), v.examples(['secret@example.org'])),
+      { hint: 'Только для связи' },
     );
 
     const described = shape(entry);
@@ -460,15 +482,26 @@ describe('FieldDescription — базовые поля dmg-core', () => {
   });
 
   test('F.sensitive: примера нет, подсказка остаётся', () => {
-    const entry = v.pipe(
-      F.sensitive(v.string()),
-      v.examples(['ivan@example.org']),
-      fieldHint('Только для связи'),
+    const entry = F.meaning(
+      v.pipe(F.sensitive(v.string()), v.examples(['ivan@example.org'])),
+      { hint: 'Только для связи' },
     );
 
     const described = shape(entry);
 
     expect(described.kind).toBe('string');
+    expect(described.hint).toBe('Только для связи');
+    expect(described).not.toHaveProperty('example');
+  });
+
+  test('пример из смысла у чувствительного поля не отдаётся, подсказка остаётся', () => {
+    const entry = v.pipe(
+      F.string('Контакт', { hint: 'Только для связи', example: 'ivan@x.org' }),
+      v.metadata({ sensitive: true }),
+    );
+
+    const described = shape(entry);
+
     expect(described.hint).toBe('Только для связи');
     expect(described).not.toHaveProperty('example');
   });
@@ -505,15 +538,15 @@ describe('FieldDescription — базовые поля dmg-core', () => {
 
 describe('FieldDescription — полное описание', () => {
   test('числовое поле: все части вместе', () => {
-    const entry = v.pipe(
-      v.number('Введи количество'),
-      v.integer(),
-      v.minValue(1, 'Не меньше одного'),
-      v.maxValue(99, 'Не больше 99'),
-      v.title('Количество'),
-      v.examples([2]),
-      fieldHint('Сколько штук, от одной'),
-      v.description('Количество штук'),
+    const entry = F.meaning(
+      v.pipe(
+        v.number('Введи количество'),
+        v.integer(),
+        v.minValue(1, 'Не меньше одного'),
+        v.maxValue(99, 'Не больше 99'),
+        v.description('Количество штук'),
+      ),
+      { label: 'Количество', hint: 'Сколько штук, от одной', example: 2 },
     );
 
     expect(shape(entry, 'qty')).toStrictEqual({

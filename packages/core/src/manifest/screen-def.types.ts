@@ -6,6 +6,7 @@ import type {
   DefTexts,
 } from 'dmg-core';
 import type * as v from 'valibot';
+import type { ActionFieldsSpec, ActionInputOf } from './action-fields.types';
 import type { NormalizedSchema } from './normalized.types';
 import type { ScreenAction } from './screen-action';
 import type { ScreenDef } from './screen-def';
@@ -69,6 +70,11 @@ export type ActionSpec = ItemTexts &
     readonly input?: InputSchema;
     /** Command UC действия; что он command — правило графа. */
     readonly uc?: AnyUseCaseDef;
+    /**
+     * Форма из входа UC вместо `input`: схему входа действия собирает
+     * `ActionFields` при определении экрана; требует `uc`.
+     */
+    readonly fields?: ActionFieldsSpec;
     readonly to?: () => readonly AnyScreenDef[];
     /** Подтверждение; тексты статичны, данные рисует представление. */
     readonly confirm?: ItemTexts;
@@ -171,7 +177,7 @@ export type UcOf<A extends ActionSpec> = A extends {
 /** Действия экрана по ключам спеки. */
 export type ScreenActions<S extends ScreenSpec> = {
   readonly [K in keyof NonNullable<S['actions']>]: ScreenAction<
-    InputSchemaOf<NonNullable<S['actions']>[K]>,
+    ActionInputOf<NonNullable<S['actions']>[K]>,
     UcOf<NonNullable<S['actions']>[K]>
   >;
 };

@@ -10,7 +10,7 @@ export const FIELD_WHEN_KEY = 'when';
 export const FIELD_WHEN_OPTIONAL_KEY = 'whenOptional';
 
 /**
- * Условие видимости поля в pipe его схемы, рядом с `v.title` и `fieldHint`:
+ * Условие видимости поля в pipe его схемы, рядом со смыслом поля (`F.meaning`):
  * `v.pipe(v.string(), fieldWhen({ field: 'kind', in: ['org'] }))`. Ключ
  * называется только здесь: опечатка в `v.metadata({ when })` молчала бы.
  * Условие неразбираемого вида — бросок, как ошибка программиста: иначе поле

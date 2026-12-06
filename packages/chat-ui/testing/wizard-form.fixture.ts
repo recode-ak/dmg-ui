@@ -5,7 +5,6 @@ import {
   ActionInput,
   type AddressJson,
   type Choice,
-  fieldHint,
   fieldLong,
   fieldWhen,
   InputForm,
@@ -64,13 +63,15 @@ export const TEXTS = {
   org: 'Нужно название',
 } as const;
 
-const TITLE = v.pipe(
-  v.string(),
-  v.nonEmpty(),
-  v.maxLength(80, TEXTS.titleMax),
-  v.title('Название'),
-  fieldHint('Коротко: что нужно сделать'),
-  v.examples(['Помыть полы']),
+const TITLE = F.meaning(
+  v.pipe(
+    v.string(),
+    v.nonEmpty(),
+    v.maxLength(80, TEXTS.titleMax),
+    v.title('Название'),
+    v.examples(['Помыть полы']),
+  ),
+  { hint: 'Коротко: что нужно сделать' },
 );
 
 const PRIORITY = v.pipe(v.picklist(['normal', 'urgent']), v.title('Приоритет'));
@@ -82,12 +83,14 @@ const DAYS_FIELD = v.pipe(
   v.title('Дни'),
 );
 
-const DUE_ON = v.pipe(
-  v.string(),
-  v.isoTimestamp(TEXTS.dueOn),
-  v.title('Срок'),
-  fieldHint('Когда задача должна быть готова'),
-  v.examples(['31.12.2026 18:00']),
+const DUE_ON = F.meaning(
+  v.pipe(
+    v.string(),
+    v.isoTimestamp(TEXTS.dueOn),
+    v.title('Срок'),
+    v.examples(['31.12.2026 18:00']),
+  ),
+  { hint: 'Когда задача должна быть готова' },
 );
 
 const COMMENT = v.optional(
@@ -195,12 +198,14 @@ export const SlotInput = v.object({
 /** Два поля, как `taskCard.remind` примера: булево и дата. */
 export const RemindInput = v.object({
   urgent: v.pipe(v.boolean(), v.title('Срочно')),
-  remindOn: v.pipe(
-    v.string(),
-    v.isoDate('Дата в виде ГГГГ-ММ-ДД'),
-    v.title('Когда'),
-    fieldHint('День напоминания'),
-    v.examples(['2026-12-31']),
+  remindOn: F.meaning(
+    v.pipe(
+      v.string(),
+      v.isoDate('Дата в виде ГГГГ-ММ-ДД'),
+      v.title('Когда'),
+      v.examples(['2026-12-31']),
+    ),
+    { hint: 'День напоминания' },
   ),
 });
 

@@ -3,8 +3,8 @@ import * as v from 'valibot';
 import { FieldDescription } from './field-description';
 import { FIELD_LAYOUT_KEY, fieldLayout } from './field-layout';
 
-// Раскладка варианта «ряд»: совет каналу в метаданных схемы, по образцу
-// `fieldHint`. Правила графа нет; читается только у вида `choice`.
+// Раскладка варианта «ряд»: совет каналу в метаданных схемы, рядом со смыслом
+// поля (`F.meaning`). Правила графа нет; читается только у вида `choice`.
 
 const shape = (entry: v.GenericSchema) =>
   new FieldDescription('f', entry).describe();

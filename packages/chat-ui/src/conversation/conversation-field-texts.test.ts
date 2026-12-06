@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { type DomainError, ok, type Result } from 'dmg-core';
+import { type DomainError, F, ok, type Result } from 'dmg-core';
 import { MemoryLogger, testUuid } from 'dmg-core/testing';
 import { ExampleAppDef } from 'dmg-core/testing/example';
 import {
@@ -7,7 +7,6 @@ import {
   AppCodeLoaders,
   CodeLoader,
   CodeLoaders,
-  fieldHint,
   ScreenCode,
   ScreenDef,
   UiAppDef,
@@ -43,15 +42,17 @@ const HintedScreenDef = ScreenDef.define({
       label: 'К части',
       description: 'Поле со всеми частями описания.',
       input: v.object({
-        part: v.pipe(
-          v.number('Введи номер части'),
-          v.integer(),
-          v.minValue(1, 'Части начинаются с первой'),
-          v.maxValue(99, 'Не больше 99'),
-          v.title('Часть'),
-          v.examples([2]),
-          fieldHint('Номер части списка, с первой'),
-          v.description('Номер части'),
+        part: F.meaning(
+          v.pipe(
+            v.number('Введи номер части'),
+            v.integer(),
+            v.minValue(1, 'Части начинаются с первой'),
+            v.maxValue(99, 'Не больше 99'),
+            v.title('Часть'),
+            v.examples([2]),
+            v.description('Номер части'),
+          ),
+          { hint: 'Номер части списка, с первой' },
         ),
       }),
     },
@@ -59,11 +60,13 @@ const HintedScreenDef = ScreenDef.define({
       label: 'Название',
       description: 'Поле с одной подсказкой.',
       input: v.object({
-        title: v.pipe(
-          v.string(),
-          v.title('Название задачи'),
-          fieldHint('Коротко: что нужно сделать'),
-          v.description('Название'),
+        title: F.meaning(
+          v.pipe(
+            v.string(),
+            v.title('Название задачи'),
+            v.description('Название'),
+          ),
+          { hint: 'Коротко: что нужно сделать' },
         ),
       }),
     },
@@ -96,11 +99,13 @@ const HintedScreenDef = ScreenDef.define({
       label: 'Уровень',
       description: 'Выбор с подсказкой.',
       input: v.object({
-        level: v.pipe(
-          v.picklist(['low', 'high']),
-          v.title('Уровень'),
-          fieldHint('Насколько важно'),
-          v.description('Уровень'),
+        level: F.meaning(
+          v.pipe(
+            v.picklist(['low', 'high']),
+            v.title('Уровень'),
+            v.description('Уровень'),
+          ),
+          { hint: 'Насколько важно' },
         ),
       }),
     },
@@ -108,11 +113,9 @@ const HintedScreenDef = ScreenDef.define({
       label: 'Срочность',
       description: 'Булево с подсказкой.',
       input: v.object({
-        urgent: v.pipe(
-          v.boolean(),
-          v.title('Срочно'),
-          fieldHint('Срочно ли это'),
-          v.description('Срочность'),
+        urgent: F.meaning(
+          v.pipe(v.boolean(), v.title('Срочно'), v.description('Срочность')),
+          { hint: 'Срочно ли это' },
         ),
       }),
     },

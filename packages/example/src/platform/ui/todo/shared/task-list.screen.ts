@@ -6,7 +6,7 @@ import {
   TaskErrors,
   TaskEvents,
 } from 'dmg-core/testing/example';
-import { type AnyScreenDef, fieldHint, ScreenDef } from 'dmg-ui';
+import { type AnyScreenDef, ScreenDef } from 'dmg-ui';
 import * as v from 'valibot';
 import { TaskCardScreenDef } from '../finish-tasks/task-card.screen';
 import { exampleTask, TASK_A, TASK_B, taskRow } from './example-tasks';
@@ -104,15 +104,15 @@ export const TaskListScreenDef = ScreenDef.define({
       description: 'Переход к части списка по её номеру.',
       hint: 'Укажи номер части списка, чтобы не листать по одной',
       input: v.object({
-        part: v.pipe(
-          v.number('Введи номер части'),
-          v.integer(),
-          v.minValue(1, 'Части начинаются с первой'),
-          v.maxValue(99, 'Не больше 99'),
-          v.title('Часть'),
-          v.examples([2]),
-          fieldHint('Номер части списка, с первой'),
-          v.description('Номер части списка, с первой'),
+        part: F.meaning(
+          v.pipe(
+            v.number('Введи номер части'),
+            v.integer(),
+            v.minValue(1, 'Части начинаются с первой'),
+            v.maxValue(99, 'Не больше 99'),
+            v.description('Номер части списка, с первой'),
+          ),
+          { label: 'Часть', hint: 'Номер части списка, с первой', example: 2 },
         ),
       }),
     },

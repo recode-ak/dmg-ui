@@ -4,7 +4,7 @@ import type { FieldCondition } from './field-condition.types';
 import { FieldDescription } from './field-description';
 import { FIELD_WHEN_KEY, fieldWhen } from './field-when';
 
-// Условие видимости поля: метка в pipe схемы рядом с `fieldHint`, чтение — через
+// Условие видимости поля: метка в pipe схемы рядом со смыслом поля (`F.meaning`), чтение — через
 // `FieldDescription`. Вычисляет условие `FieldConditions`, здесь — только метка.
 
 const shape = (entry: v.GenericSchema) =>
@@ -49,7 +49,7 @@ describe('fieldWhen — метка условия', () => {
     ['поле без in и filled', { field: 'kind' }],
     ['filled не true', { field: 'kind', filled: false }],
     ['не объект', 'kind'],
-  ])('%s — бросок Error, как у fieldHint', (_, condition) => {
+  ])('%s — бросок Error, как у F.meaning', (_, condition) => {
     expect(() => fieldWhen(condition as FieldCondition)).toThrow(Error);
   });
 });

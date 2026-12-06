@@ -5,7 +5,7 @@ import {
   ListTasksUcDef,
   TaskEvents,
 } from 'dmg-core/testing/example';
-import { type AnyScreenDef, fieldHint, ScreenDef } from 'dmg-ui';
+import { type AnyScreenDef, ScreenDef } from 'dmg-ui';
 import * as v from 'valibot';
 import { exampleTask, TASK_A, TASK_B, taskRow } from '../shared/example-tasks';
 import {
@@ -43,8 +43,13 @@ export const TaskCardScreenDef = ScreenDef.define({
     assign: {
       label: 'Назначить',
       description: 'Назначает исполнителя задачи.',
-      input: v.object({ assigneeId: F.uuid('исполнителя') }),
       uc: AssignTaskUcDef,
+      fields: [
+        {
+          name: 'assigneeId',
+          meaning: { label: 'Исполнитель', hint: 'Кому поручить задачу' },
+        },
+      ],
     },
     edit: {
       label: 'Править',
@@ -62,19 +67,20 @@ export const TaskCardScreenDef = ScreenDef.define({
       label: 'Напомнить',
       description: 'Напоминание о задаче.',
       input: v.object({
-        urgent: v.pipe(
-          v.boolean(),
-          v.title('Срочно'),
-          fieldHint('Срочное напоминание придёт сразу'),
-          v.description('Срочное напоминание придёт сразу'),
+        urgent: F.meaning(
+          v.pipe(
+            v.boolean(),
+            v.description('Срочное напоминание придёт сразу'),
+          ),
+          { label: 'Срочно', hint: 'Срочное напоминание придёт сразу' },
         ),
-        remindOn: v.pipe(
-          v.string(),
-          v.isoDate('Дата в виде ГГГГ-ММ-ДД'),
-          v.title('Когда'),
-          fieldHint('День напоминания'),
-          v.examples(['2026-12-31']),
-          v.description('День напоминания'),
+        remindOn: F.meaning(
+          v.pipe(
+            v.string(),
+            v.isoDate('Дата в виде ГГГГ-ММ-ДД'),
+            v.description('День напоминания'),
+          ),
+          { label: 'Когда', hint: 'День напоминания', example: '2026-12-31' },
         ),
       }),
     },

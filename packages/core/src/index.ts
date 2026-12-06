@@ -33,6 +33,11 @@ export type {
   FormValue,
   SummaryRow,
 } from './form/input-form.types';
+export type {
+  ActionFieldEdit,
+  ActionFieldsSpec,
+  ActionInputOf,
+} from './manifest/action-fields.types';
 export { type ExitTarget, ExitTargets } from './manifest/exit-targets';
 export type { NormalizedSchema } from './manifest/normalized.types';
 export { NotificationAction } from './manifest/notification-action';
@@ -190,7 +195,6 @@ export type {
   FieldLimits,
   FieldShape,
 } from './schema/field-description.types';
-export { FIELD_HINT_KEY, fieldHint } from './schema/field-hint';
 export { FieldInput } from './schema/field-input';
 export {
   FIELD_LAYOUT_KEY,

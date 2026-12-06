@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ok } from 'dmg-core';
+import { F, ok } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
 import { type ExampleUser, ListTasksUcDef } from 'dmg-core/testing/example';
 import {
@@ -19,7 +19,6 @@ import { ExampleStubUiAppDef } from '../../testing/ui-app.fixture';
 import { UiScene } from '../../testing/ui-arch';
 import { testRenderContext } from '../../testing/ui-runtime.fixture';
 import { ScreenDef } from '../manifest/screen-def';
-import { fieldHint } from '../schema/field-hint';
 import { CodeDefect } from '../screen/code-defect';
 import { ScreenCode } from '../screen/screen-code';
 import type { LoadContext } from '../screen/screen-code.types';
@@ -344,7 +343,9 @@ const HintedScreenDef = ScreenDef.define({
       description: 'Действие с подсказкой.',
       hint: 'Подсказка действия',
       input: v.object({
-        qty: v.pipe(v.number(), v.minValue(1), fieldHint('Сколько штук')),
+        qty: F.meaning(v.pipe(v.number(), v.minValue(1)), {
+          hint: 'Сколько штук',
+        }),
       }),
     },
     stop: { label: 'Стоп', description: 'Действие без подсказки.' },

@@ -4,7 +4,6 @@ import { ExampleUiSetDef } from 'dmg-ui/example';
 import * as v from 'valibot';
 import { ExampleMenuStubUiAppDef } from '../../../testing/ui-app.fixture';
 import { ArchReport, UiScene } from '../../../testing/ui-arch';
-import { fieldHint } from '../../schema/field-hint';
 
 const TEXTS = { label: 'Подпись', description: 'Описание.' };
 
@@ -129,7 +128,7 @@ describe('UI-26: у поля с F.sensitive нет examples', () => {
 
   test('без нарушения: F.sensitive с hint — подсказка допустима', () => {
     const params = v.strictObject({
-      pin: v.pipe(secret(), fieldHint('Только для связи')),
+      pin: F.meaning(secret(), { hint: 'Только для связи' }),
     });
 
     expect(run({ params }).rule('UI-26')).toEqual([]);
