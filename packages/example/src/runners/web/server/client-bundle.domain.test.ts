@@ -50,7 +50,15 @@ describe('ClientBundle — домен на клиенте', () => {
     expect(ClientBundle.violations(bundle).join('\n')).toContain('node:fs');
   });
 
-  test('использованный ExampleApp — backend/, runners/, node:*, Bun./process. в нарушениях', async () => {
+  test('тот же вход + Bun.file — нарушение называет слово среды Bun.', async () => {
+    const bundle = await ClientBundle.build(
+      virtual('domain-bun', `${DOMAIN}export const f = () => Bun.file('x');`),
+    );
+
+    expect(ClientBundle.violations(bundle).join('\n')).toContain('Bun\\.');
+  });
+
+  test('использованный ExampleApp — backend/, runners/, node:*, process. в нарушениях', async () => {
     const bundle = await ClientBundle.build(
       virtual(
         'domain-app',
@@ -63,7 +71,6 @@ describe('ClientBundle — домен на клиенте', () => {
     expect(found).toContain('dmg-core/src/testing/example/backend/');
     expect(found).toContain('dmg-core/src/testing/example/runners/');
     expect(found).toContain('node:');
-    expect(found).toContain('Bun\\.');
     expect(found).toContain('process\\.');
   });
 });
