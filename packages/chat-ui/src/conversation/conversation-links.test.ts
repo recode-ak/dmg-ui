@@ -94,8 +94,6 @@ class SpyLinkStore implements LinkStore {
 type NodeOptions = {
   /** Без `links` узел ведёт себя как до ссылок. */
   readonly links?: boolean;
-  /** Приёмник выходов принимает выход: после него живого экрана нет. */
-  readonly exits?: boolean;
   readonly people?: (sender: string) => Promise<string | undefined>;
   /** URL кода проекта; по умолчанию — `urlOf`. */
   readonly url?: (code: string) => string;
@@ -146,9 +144,6 @@ const world = () => {
         epoch += 1;
         return `e${String(epoch).padStart(4, '0')}`;
       },
-      ...(options.exits === true
-        ? { exits: { accept: async () => true } }
-        : {}),
       ...(options.links === false
         ? {}
         : { links: { store: links, url: options.url ?? urlOf } }),
@@ -447,23 +442,6 @@ describe('Ссылки — /link: выдача', () => {
     expect(texts(a, WHO_A)).toEqual([CONVERSATION_TEXTS.noLinkScreen]);
     expect(w.links.puts).toEqual([]);
     expect(w.links.gets).toEqual([]);
-  });
-
-  test('нет живого экрана после выхода сторис: «Здесь нет экрана для ссылки.»', async () => {
-    const w = world();
-    const a = w.node({ exits: true });
-    await a.conversations.receive(w.signals.enter('menu', WHO_A));
-    await a.conversations.receive(
-      w.signals.press(refOf(a, WHO_A, 'Закрыть'), WHO_A),
-    );
-    expect(await screenIdOf(w, WHO_A)).toBeUndefined();
-    const before = texts(a, WHO_A).length;
-
-    await a.conversations.receive(w.signals.link(WHO_A));
-
-    expect(texts(a, WHO_A)).toHaveLength(before + 1);
-    expect(lastText(a, WHO_A)).toBe(CONVERSATION_TEXTS.noLinkScreen);
-    expect(w.links.puts).toEqual([]);
   });
 
   test('экран с отказом чтения: «Здесь нет экрана для ссылки.», запись не создана', async () => {

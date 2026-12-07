@@ -16,7 +16,6 @@ import type { ConversationInput } from './conversation-input';
 import type { ConversationOutput } from './conversation-output';
 import type { ConversationReplies } from './conversation-replies';
 import type { ConversationScreens } from './conversation-screens';
-import type { ExitHandoff } from './exit-handoff';
 
 /** Живой экран, на котором исполняется действие. */
 export type OnScreen = {
@@ -46,8 +45,6 @@ type OutcomeParts = {
   readonly composer: ScreenComposer;
   /** Мастер беседы — для отказа сервера, смены шага и отправки. */
   readonly input: ConversationInput;
-  /** Приёмник выхода сторис вне набора UI: спрашивается до любого показа. */
-  readonly handoff: ExitHandoff;
 };
 
 /**
@@ -242,12 +239,8 @@ export class ConversationOutcomes {
       case 'exited': {
         this.drop(wizard);
         const view = instance.view();
-        if (await this.parts.handoff.take(view.screen, outcome, trace)) {
-          await screens.release();
-        } else {
-          const lead = replies.exit(view, outcome.exit);
-          await screens.exited(view.screen, outcome.exit, trace, lead);
-        }
+        const lead = replies.exit(view, outcome.exit);
+        await screens.exited(view.screen, outcome.exit, trace, lead);
         return;
       }
       case 'confirm':

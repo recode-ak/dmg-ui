@@ -27,8 +27,6 @@ export { LINK_CODE } from './conversation/conversation.const';
 export type {
   Attachment,
   AttachmentKind,
-  ConversationExit,
-  ConversationExits,
   ConversationLinks,
   ConversationSignal,
   ConversationSnapshot,

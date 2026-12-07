@@ -34,10 +34,7 @@ import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { ScreenPresenter } from '../view/screen-presenter';
 import { Conversation } from './conversation';
-import type {
-  ConversationExit,
-  ConversationSnapshot,
-} from './conversation.types';
+import type { ConversationSnapshot } from './conversation.types';
 
 // Сигнал `help`: справка по живому экрану (без него — общая) приходит
 // заметкой, новым сообщением без вариантов. Экземпляр, ссылки, путь, черновик
@@ -355,13 +352,6 @@ const sceneOf = (options: {
       peer: PEER,
       person: A,
       home: 'start',
-      ...(options.exits === true
-        ? {
-            exits: {
-              accept: async (_exit: ConversationExit) => true,
-            },
-          }
-        : {}),
       epochs: () => {
         epochs += 1;
         return `ep${String(epochs).padStart(3, '0')}`;
@@ -487,21 +477,6 @@ describe.each(MESSENGERS)('Conversation — справка (%s)', (_, make) => {
     expect(lines.join('\n')).not.toContain(HubScreenDef.hint!);
     expect(s.conversation.screen()).toBeUndefined();
     untouched(s);
-  });
-
-  test('нет живого экрана после выхода сторис (release): общая справка', async () => {
-    const s = sceneOf({ messenger: make(), exits: true });
-    await s.enter('start');
-    await s.press(HubScreenDef.actions.close.label);
-    expect(s.conversation.screen()).toBeUndefined();
-
-    await s.help();
-
-    const lines = s.lines();
-    expect(lines).toContain(`Справка: ${HelpAppDef.label}`);
-    expect(lines).toContain(`• ${WorkStoryDef.label} — ${WorkStoryDef.hint}`);
-    expect(lines.join('\n')).not.toContain(HubScreenDef.hint!);
-    expect(s.conversation.screen()).toBeUndefined();
   });
 
   test('черновик ввода жив: вопрос поля начат, справка — заметка, следующий текст отвечает на поле', async () => {

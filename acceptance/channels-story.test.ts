@@ -6,7 +6,6 @@ import { AppGraph } from 'dmg-core/graph';
 import { useTempDir } from 'dmg-core/testing';
 import { ExampleAppDef } from 'dmg-core/testing/example';
 import { FORM_TEXTS, type HelpSheet, ScreenHelp } from 'dmg-ui';
-import type { ConversationExit } from 'dmg-ui/chat-ui';
 import {
   ASSIGNED_ID,
   ExampleDialogUiAppDef,
@@ -2041,29 +2040,6 @@ describe('нейтральность — один код экранов на д�
     ).toEqual([]);
     expect(ExamplePagesUiAppDef.stories).toContain(FollowAssignedStoryDef);
     expect(ExamplePagesUiAppDef.set).toBe(ExampleDialogUiAppDef.set);
-  });
-
-  test('беседа, порт выхода: принятый выход при непустом пути сбрасывает путь', async () => {
-    const taken: ConversationExit[] = [];
-    const w = worldOf('dialog-exit-port', {
-      exits: (exit) => {
-        taken.push(exit);
-        return true;
-      },
-    });
-    const a = w.person(A);
-    await w.assignToA();
-    await a.enter('assigned');
-    await a.press(CARD);
-
-    await a.press('Закрыть');
-    await a.settled();
-
-    const saved = v.parse(Saved, await w.store.load('peer-a'));
-    expect(taken).toHaveLength(1);
-    expect(taken[0]?.screen).toBe(USER_CARD);
-    expect(saved).toEqual({});
-    expect(a.hasLive()).toBe(false);
   });
 });
 

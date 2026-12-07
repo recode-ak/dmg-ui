@@ -21,11 +21,7 @@ import {
   TodoModuleDef,
 } from 'dmg-core/testing/example';
 import type { AnyUiAppDef } from 'dmg-ui';
-import {
-  type ConversationExit,
-  Conversations,
-  MemoryConversationStore,
-} from 'dmg-ui/chat-ui';
+import { Conversations, MemoryConversationStore } from 'dmg-ui/chat-ui';
 import { MemoryMessenger } from 'dmg-ui/chat-ui/testing';
 import {
   type ExampleCodeOverrides,
@@ -90,8 +86,6 @@ export type WorldOptions = {
   readonly codes?: ExampleCodeOverrides;
   /** Приложение беседы; по умолчанию — `ExampleDialogUiAppDef`. */
   readonly dialogApp?: AnyUiAppDef;
-  /** Порт выхода беседы: принять ли выход. */
-  readonly exits?: (exit: ConversationExit) => boolean;
 };
 
 /** Дополнения вкладки страницы: история браузера и размещения областей. */
@@ -167,7 +161,6 @@ export class AcceptanceWorld {
       dispatch,
       context: this.context,
     });
-    const exits = options.exits;
     this.conversations = new Conversations({
       app: this.dialogApp(),
       codes: this.codes(this.dialogApp()),
@@ -186,9 +179,6 @@ export class AcceptanceWorld {
         this.dialogRequests += 1;
         return `r-${this.dialogRequests}`;
       },
-      ...(exits === undefined
-        ? {}
-        : { exits: { accept: async (exit) => exits(exit) } }),
     });
   }
 
