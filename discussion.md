@@ -99,7 +99,13 @@
   - `Conversations.receive` разрешается после обработки и снимка — `conversations.ts:112-129`;
   - `/link` выдаёт ссылку на любой экран без отказа, в том числе на состояние «нет данных» (`screen-links.ts:53-58`) — D-UI-132 говорит только об отказе;
   - `/cancel` без черновика — экран заново, без живого экрана — тишина (`conversation.ts:322-325`, `conversation-screens.ts:295-297`);
-  - команда — только текст, начинающийся сущностью `bot_command`; имя — в нижнем регистре, `@бот` отбрасывается (`tg-bot/src/updates/telegram-signals.ts:139-160`); гайд `telegram.md` правила не называет (u7-school, трек `main-menu-dmg-ui`, Ф4, 2026-12-07: потребитель разбирал команды своей регуляркой и разошёлся с пакетом — см. DISC-UI-35).
+  - команда — только текст, начинающийся сущностью `bot_command`; имя — в нижнем регистре, `@бот` отбрасывается (`tg-bot/src/updates/telegram-signals.ts:139-160`); гайд `telegram.md` правила не называет (u7-school, трек `main-menu-dmg-ui`, Ф4, 2026-12-07: потребитель разбирал команды своей регуляркой и разошёлся с пакетом — см. DISC-UI-35);
+  - u7-school, трек `main-menu-dmg-ui` (Ф1–Ф2, 2026-12-07), найдено только в коде или решениях:
+    - выход модуля в меню приложения (`after: 'home'`) — только D-UI-96 и `conversation-screens.ts`;
+    - вход `enter` против `open` в беседе — `screen-links.ts:75-106`, `conversation-screens.ts:243-263`;
+    - отказ одного чтения экрана скрывает только свою дверь, и что при этом логируется, — `screen-unit.ts`, `declared-reads.ts`, `server-calls.ts`;
+    - превью передаёт `context.subject` в `availability` (`screen-unit.ts`, `judged`), а `story-screen-notification-run.md:36` говорит только «строит вид по `examples`»; снимки по ролям держатся на неописанном поведении;
+    - имя корневой сторис меню (папка сторис в корне UI-модуля, `gen story`) — нет в `naming.md` и `gen-kinds.md`.
 - **Сейчас:** гайды `story-screen-notification*.md`, `channel-package-view.md`, `messenger-package.md`, `frontend-tasks-fields.md` этих строк не содержат.
 - **Открыто:** какие строки — в гайды (вероятно, все, кроме `receive` — это деталь моста потребителя); при следующей правке листов или выпуске пакета.
 
