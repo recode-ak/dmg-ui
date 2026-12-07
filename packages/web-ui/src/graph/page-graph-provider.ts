@@ -1,5 +1,6 @@
 import type {
   GraphContribution,
+  GraphDocsKind,
   GraphEdgeInput,
   GraphKinds,
   GraphNodeInput,
@@ -10,7 +11,12 @@ import { UiIds } from 'dmg-ui';
 import { PAGE_CHANNEL, PAGE_VERSION } from '../page-channel.const';
 import type { AnyPageRouteDef } from '../url/page-route-def.types';
 import type { PageAppSpec, PageGraphSpec } from './page-graph-provider.types';
-import { PAGE_EDGE_KINDS, PAGE_KINDS, PAGE_NODE_KINDS } from './page-kinds';
+import {
+  PAGE_DOCS,
+  PAGE_EDGE_KINDS,
+  PAGE_KINDS,
+  PAGE_NODE_KINDS,
+} from './page-kinds';
 import { EntryRouteRule } from './rules/entry-route.rule';
 import { PagePlaceRule } from './rules/page-place.rule';
 import { RouteCommonRule } from './rules/route-common.rule';
@@ -49,6 +55,11 @@ export class PageGraphProvider implements GraphProvider {
 
   kinds(): GraphKinds {
     return PAGE_KINDS;
+  }
+
+  /** Раскладка вида маршрута для `docs gen` (D-121); раскладка — в `PAGE_DOCS`. */
+  docs(): readonly GraphDocsKind[] {
+    return PAGE_DOCS;
   }
 
   contribute(): GraphContribution {

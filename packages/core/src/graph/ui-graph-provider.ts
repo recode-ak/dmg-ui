@@ -1,5 +1,6 @@
 import {
   type GraphContribution,
+  type GraphDocsKind,
   GraphError,
   type GraphKinds,
   type GraphProvider,
@@ -8,6 +9,7 @@ import {
 } from 'dmg-core/graph';
 import { UiIds } from '../address/ui-ids';
 import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
+import { UI_DOCS } from './ui-docs';
 import { UiEdges } from './ui-edges';
 import { SHARED_FOLDER } from './ui-graph-provider.const';
 import type { UiGraphSpec } from './ui-graph-provider.types';
@@ -58,6 +60,11 @@ export class UiGraphProvider implements GraphProvider {
 
   layers(): readonly SourceLayer[] {
     return this.frontLayers.list();
+  }
+
+  /** Раскладка видов ядра UI для `docs gen` (D-121); раскладка — в `UI_DOCS`. */
+  docs(): readonly GraphDocsKind[] {
+    return UI_DOCS;
   }
 
   // Папка сторис — `<модуль>/<сторис>/`, рядом с `<модуль>/shared/` общих

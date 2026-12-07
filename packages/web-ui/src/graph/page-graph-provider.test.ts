@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { AppGraph } from 'dmg-core/graph';
+import { AppGraph, StateDocs } from 'dmg-core/graph';
 import { ExampleAppDef, ListTasksUcDef } from 'dmg-core/testing/example';
 import {
   type AnyUiAppDef,
@@ -21,6 +21,7 @@ import * as v from 'valibot';
 import { PAGE_CHANNEL, PAGE_VERSION } from '../page-channel.const';
 import { PageRouteDef } from '../url/page-route-def';
 import { PageGraphProvider } from './page-graph-provider';
+import { PAGE_DOCS, PAGE_KINDS } from './page-kinds';
 
 // Второй поставщик графа — страничный канал `dmg-ui-pages` (образец —
 // `dmg-core/testing/example/screen`): свой вид узла `pageRoute` и ребро
@@ -361,5 +362,38 @@ describe('PageGraphProvider: документ', () => {
       .providers.map((provider) => provider.name);
 
     expect(names).toEqual(['dmg-core', 'dmg-ui', 'dmg-ui-pages']);
+  });
+});
+
+describe('PageGraphProvider.docs: раскладка маршрута для состояния', () => {
+  const files = new Map(
+    new StateDocs(ExampleWebArch).files().map((f) => [f.path, f.text]),
+  );
+  const index = files.get('index.md') ?? '';
+
+  test('объявлен вид pageRoute строкой таблицы', () => {
+    const declared = new PageGraphProvider({ apps: [] }).docs();
+
+    expect(declared.map((d) => d.kind)).toEqual(
+      PAGE_KINDS.nodes.map((kind) => kind.kind),
+    );
+    expect(declared.map((d) => d.layout)).toEqual(['row']);
+    expect(declared).toBe(PAGE_DOCS);
+  });
+
+  test('файлов у маршрутов нет', () => {
+    expect(
+      [...files.keys()].filter((path) => path.startsWith('examplePages/')),
+    ).toEqual([]);
+  });
+
+  test('строка маршрута — в секции index.md приложения, якорь по id и связь с экраном', () => {
+    const row = index
+      .split('\n')
+      .find((line) => line.includes('<a id="examplePages/tasks">'));
+
+    expect(row).toStartWith('| <a id="examplePages/tasks"></a>');
+    expect(row).toContain('Открывает экран');
+    expect(row).toMatch(/\(exampleUi\/todo\/[A-Za-z]+\.md\)/);
   });
 });

@@ -1,4 +1,4 @@
-import type { GraphKinds } from 'dmg-core/graph';
+import type { GraphDocsKind, GraphKinds } from 'dmg-core/graph';
 import {
   CHAT_ENTRY_POINT_PROPS,
   CHAT_ENTRY_PROPS,
@@ -83,3 +83,11 @@ export const CHAT_KINDS: GraphKinds = {
     },
   ],
 };
+
+/**
+ * Раскладка видов мессенджера для состояния из графа (D-UI-155): строка
+ * таблицы приложения — своих файлов у узлов мессенджера нет.
+ */
+export const CHAT_DOCS: readonly GraphDocsKind[] = CHAT_KINDS.nodes.map(
+  (spec) => ({ kind: spec.kind, layout: 'row' }),
+);

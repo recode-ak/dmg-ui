@@ -1,6 +1,7 @@
 import {
   DomainIds,
   type GraphContribution,
+  type GraphDocsKind,
   type GraphEdgeInput,
   type GraphKinds,
   type GraphNodeInput,
@@ -20,6 +21,7 @@ import type {
 } from './chat-graph-provider.types';
 import { ChatIds } from './chat-ids';
 import {
+  CHAT_DOCS,
   CHAT_EDGE_KINDS,
   CHAT_KINDS,
   CHAT_NODE_KINDS,
@@ -81,6 +83,11 @@ export class ChatGraphProvider implements GraphProvider {
 
   kinds(): GraphKinds {
     return CHAT_KINDS;
+  }
+
+  /** Раскладка видов мессенджера для `docs gen` (D-121); раскладка — в `CHAT_DOCS`. */
+  docs(): readonly GraphDocsKind[] {
+    return CHAT_DOCS;
   }
 
   /**

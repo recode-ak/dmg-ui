@@ -102,6 +102,25 @@ export class UiGraphReader {
     return this.targets(storyId, UI_EDGE_KINDS.leads);
   }
 
+  /** Свойства сторис по схеме; нет узла, другой вид или свойства не по схеме — `undefined`. */
+  story(id: string): StoryView | undefined {
+    const node = this.graph.node(id);
+    return node?.kind === UI_NODE_KINDS.story
+      ? UiGraphReader.parse(UI_PROPS.story, node)
+      : undefined;
+  }
+
+  /**
+   * Свойства уведомления по схеме; нет узла, другой вид или свойства не по
+   * схеме — `undefined`.
+   */
+  notification(id: string): NotificationView | undefined {
+    const node = this.graph.node(id);
+    return node?.kind === UI_NODE_KINDS.notification
+      ? UiGraphReader.parse(UI_PROPS.notification, node)
+      : undefined;
+  }
+
   /** `id` стартового экрана сторис; нет узла или свойства не по схеме — `undefined`. */
   startOf(storyId: string): string | undefined {
     const node = this.graph.node(storyId);

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ArchApp } from 'dmg-core/arch';
-import { AppGraph, DomainIds, type Graph } from 'dmg-core/graph';
+import { AppGraph, DomainIds, type Graph, StateDocs } from 'dmg-core/graph';
 import {
   CompleteTaskUcDef,
   ExampleAppDef,
@@ -23,7 +23,7 @@ import { MemoryMessenger } from '../../testing';
 import type { ChatCommunitySpec } from '../community/community.types';
 import type { MessengerCapabilities } from '../messenger/messenger.types';
 import { ChatGraphProvider } from './chat-graph-provider';
-import { CHAT_VERSION } from './chat-kinds';
+import { CHAT_DOCS, CHAT_KINDS, CHAT_VERSION } from './chat-kinds';
 
 // Поставщик графа общей части мессенджеров `dmg-ui-chat` (D-UI-57): один на
 // все приложения; под каждым приложением — узел возможностей `chatMessenger`,
@@ -588,5 +588,54 @@ describe('ChatGraphProvider — сообщество: документ граф�
             ['invokes', 'notifiedBy', 'reads'].includes(edge.kind),
         ),
     ).toEqual([]);
+  });
+});
+
+describe('ChatGraphProvider.docs: раскладка видов для состояния', () => {
+  const files = new Map(
+    new StateDocs(ExampleDialogArch).files().map((f) => [f.path, f.text]),
+  );
+  const index = files.get('index.md') ?? '';
+
+  test('объявлены те же пять видов, что и в kinds(), все строками таблицы', () => {
+    const declared = new ChatGraphProvider({ apps: [] }).docs();
+
+    expect(declared.map((d) => d.kind).sort()).toEqual(
+      CHAT_KINDS.nodes.map((kind) => kind.kind).sort(),
+    );
+    expect(declared.map((d) => d.layout)).toEqual(declared.map(() => 'row'));
+    expect(declared).toBe(CHAT_DOCS);
+  });
+
+  test('файлов у узлов мессенджера нет: ни входов, ни точек входа, ни возможностей', () => {
+    const own = [...files.keys()].filter((path) =>
+      /^(exampleDialog|exampleTrimmed|exampleWindowed)\//.test(path),
+    );
+
+    expect(own).toEqual([]);
+  });
+
+  test('строки лежат в секции index.md приложения, якорь по id и связь с экраном входа', () => {
+    const row = index
+      .split('\n')
+      .find((line) => line.includes('<a id="exampleDialog/enter-start">'));
+
+    expect(row).toStartWith('| <a id="exampleDialog/enter-start"></a>');
+    expect(row).toContain('Открывает экран');
+    expect(row).toContain('(exampleUi/todo/taskList.md)');
+    expect(index).toContain('<a id="exampleDialog/messenger"></a>');
+    expect(index).toContain('<a id="exampleDialog/point-start-1"></a>');
+  });
+
+  test('таблицы видов идут в порядке объявления', () => {
+    const labels = CHAT_DOCS.map(
+      (d) => CHAT_KINDS.nodes.find((kind) => kind.kind === d.kind)?.label,
+    );
+    const positions = labels
+      .map((label) => index.search(new RegExp(`^#+ ${label}$`, 'm')))
+      .filter((position) => position >= 0);
+
+    expect(positions).toHaveLength(3);
+    expect(positions).toEqual(positions.toSorted((a, b) => a - b));
   });
 });

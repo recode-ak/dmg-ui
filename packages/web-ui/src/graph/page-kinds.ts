@@ -1,4 +1,4 @@
-import type { GraphKinds } from 'dmg-core/graph';
+import type { GraphDocsKind, GraphKinds } from 'dmg-core/graph';
 import * as v from 'valibot';
 
 /** Имена видов узлов страничного канала. */
@@ -31,3 +31,8 @@ export const PAGE_KINDS: GraphKinds = {
     },
   ],
 };
+
+/** Раскладка вида маршрута для состояния из графа (D-UI-155): строка таблицы приложения. */
+export const PAGE_DOCS: readonly GraphDocsKind[] = [
+  { kind: PAGE_NODE_KINDS.route, layout: 'row' },
+];
