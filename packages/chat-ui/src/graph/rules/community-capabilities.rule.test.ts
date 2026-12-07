@@ -4,6 +4,7 @@ import {
   AppGraph,
   Graph,
   type GraphContribution,
+  type GraphFinding,
   type GraphProvider,
   type GraphRule,
 } from 'dmg-core/graph';
@@ -241,7 +242,7 @@ describe('CH-03: свойства и охват', () => {
 
     expect(rule).toBeDefined();
     expect(rule?.check(built).length).toBe(2);
-    let lines: readonly string[] = ['не вызван'];
+    let lines: readonly (string | GraphFinding)[] = ['не вызван'];
     expect(() => {
       lines = rule?.check(broken) ?? ['не вызван'];
     }).not.toThrow();
@@ -264,7 +265,7 @@ describe('CH-03: свойства и охват', () => {
     });
 
     expect(rule).toBeDefined();
-    let lines: readonly string[] = ['не вызван'];
+    let lines: readonly (string | GraphFinding)[] = ['не вызван'];
     expect(() => {
       lines = rule?.check(broken) ?? ['не вызван'];
     }).not.toThrow();

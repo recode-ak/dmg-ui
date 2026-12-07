@@ -20,4 +20,12 @@ describe('UiRules', () => {
       expected,
     );
   });
+
+  test('отступление записью долга (debt) объявляет только UI-37', () => {
+    expect(
+      UiRules.of(ExampleUiSetDef)
+        .filter((rule) => rule.debt === true)
+        .map((rule) => rule.id),
+    ).toEqual(['UI-37']);
+  });
 });

@@ -4,6 +4,7 @@ import {
   AppGraph,
   Graph,
   type GraphContribution,
+  type GraphFinding,
   type GraphProvider,
   type GraphRule,
 } from 'dmg-core/graph';
@@ -228,7 +229,7 @@ describe('CH-02: читает только узлы и рёбра', () => {
     });
 
     expect(rule).toBeDefined();
-    let lines: readonly string[] = [];
+    let lines: readonly (string | GraphFinding)[] = [];
     expect(() => {
       lines = rule?.check(broken) ?? [];
     }).not.toThrow();
