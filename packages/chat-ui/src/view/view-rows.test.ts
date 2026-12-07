@@ -20,8 +20,40 @@ const OPTIONS: readonly ViewOption[] = [
 const labels = (options: readonly ViewOption[]) =>
   options.map((option) => option.label);
 
-const rowOf = (option: ViewOption | undefined) =>
-  option !== undefined && option.kind !== 'row' ? option.row : undefined;
+const rowOf = (option: ViewOption | undefined) => option?.row;
+
+// Строки действия `pick` вперемежку с другими вариантами (D-UI-129): ряд
+// цифр вопроса с выбором. `other` — строки другого действия.
+const pickRow = (value: string, label: string): ViewOption => ({
+  kind: 'row',
+  name: 'pick',
+  value,
+  label,
+});
+
+const PREV: ViewOption = {
+  kind: 'action',
+  name: 'prev',
+  label: 'Назад к вопросу',
+};
+const SKIP: ViewOption = { kind: 'action', name: 'skip', label: 'Пропустить' };
+const OTHER: ViewOption = {
+  kind: 'row',
+  name: 'other',
+  value: 'x',
+  label: 'Чужая',
+};
+const BACK: ViewOption = { kind: 'back', label: 'Назад' };
+
+const WITH_ROWS: readonly ViewOption[] = [
+  PREV,
+  pickRow('a', '1'),
+  SKIP,
+  pickRow('b', '2'),
+  OTHER,
+  pickRow('c', '3'),
+  BACK,
+];
 
 describe('ViewRows', () => {
   test('join: названные варианты — один ключ ряда, подряд на месте первого; остальные на местах', () => {
@@ -73,11 +105,21 @@ describe('ViewRows', () => {
     expect(labels(options)).toEqual(labels(OPTIONS));
   });
 
-  test('строка списка (`row`) в ряд не входит: у неё своё место', () => {
-    const options = ViewRows.of(OPTIONS).join('nav', ['open', 'prev']).options;
+  test('join по имени действия строки (D-UI-129), в том числе вместе с действием: все названные — один ключ, подряд на месте первой, порядок как в вариантах; значения и подписи прежние, остальные на местах', () => {
+    const options = ViewRows.of(WITH_ROWS).join('digits', [
+      'skip',
+      'pick',
+    ]).options;
 
-    // Строка осталась на своём месте и тем же объектом — без ключа ряда.
-    expect(options[5]).toBe(OPTIONS[5]);
+    expect(options).toEqual([
+      PREV,
+      { ...pickRow('a', '1'), row: 'digits' },
+      { ...SKIP, row: 'digits' },
+      { ...pickRow('b', '2'), row: 'digits' },
+      { ...pickRow('c', '3'), row: 'digits' },
+      OTHER,
+      BACK,
+    ]);
   });
 
   test('несколько рядов — цепочкой; исходные варианты не меняются', () => {

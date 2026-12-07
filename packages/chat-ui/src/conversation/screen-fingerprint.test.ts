@@ -210,7 +210,7 @@ describe('ScreenFingerprint', () => {
     expect(positive).toBe(await fingerprint(withAccent('positive')));
   });
 
-  test('ключ ряда варианта (D-UI-148): появление и смена — другой отпечаток; без ряда — прежний', async () => {
+  test('ключ ряда варианта (D-UI-148): появление — другой отпечаток; без ряда — прежний', async () => {
     const withRow = (row?: string) =>
       changed({
         options: [
@@ -230,6 +230,28 @@ describe('ScreenFingerprint', () => {
     expect(nav).not.toBe(await fingerprint(SHOWN));
     expect(nav).not.toBe(await fingerprint(withRow('tail')));
     expect(nav).toBe(await fingerprint(withRow('nav')));
+  });
+
+  test('ключ ряда у строки действия строки (D-UI-148): появление — другой отпечаток; без ключа — прежний (литерал до правки)', async () => {
+    const picks = (row?: string): readonly ViewMessage[] =>
+      changed({
+        text: new TextBuilder().text('Вопрос').build(),
+        options: ['a', 'b'].map((value, i) => ({
+          kind: 'row',
+          name: 'pick',
+          value,
+          label: `${i + 1}`,
+          ...(row === undefined ? {} : { row }),
+        })),
+      });
+
+    const digits = await fingerprint(picks('digits'));
+
+    // Литерал получен кодом `ScreenFingerprint` до ключа ряда у строки.
+    expect(await fingerprint(picks())).toBe(
+      '7198d60a8cbb2ca573ccdb5c0b716840e3e514a6ed04be1f4740f1e930d07bbe',
+    );
+    expect(digits).not.toBe(await fingerprint(picks()));
   });
 
   test('смена только момента — другой отпечаток: время, вид показа, появление и снятие', async () => {

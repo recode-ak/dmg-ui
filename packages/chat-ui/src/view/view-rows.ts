@@ -5,9 +5,9 @@ import type { ViewOption } from './view.types';
  * одной строкой, например `[◀️ Пред.] [След. ▶️]`. `join` ставит названным
  * вариантам ключ ряда и собирает их подряд на месте первого: мессенджер
  * рисует рядом только соседей с одним ключом (`MessageRows`, D-UI-137).
- * Берёт действия, локальные и отключённые по имени; скрытого действия в
- * вариантах нет — ряд собирается из оставшихся. Строка списка (`row`) в ряд не
- * входит. Исходные варианты не меняются.
+ * Берёт по имени действия, локальные, отключённые и строки списка (`row` —
+ * все строки действия); скрытого действия в вариантах нет — ряд собирается
+ * из оставшихся. Исходные варианты не меняются.
  */
 export class ViewRows {
   private constructor(readonly options: readonly ViewOption[]) {}
@@ -24,7 +24,8 @@ export class ViewRows {
     const named = (option: ViewOption) =>
       (option.kind === 'action' ||
         option.kind === 'local' ||
-        option.kind === 'disabled') &&
+        option.kind === 'disabled' ||
+        option.kind === 'row') &&
       names.includes(option.name);
     const first = this.options.findIndex(named);
     if (first === -1) return this;

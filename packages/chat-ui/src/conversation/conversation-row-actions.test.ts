@@ -28,6 +28,7 @@ import { PlainText } from '../message/plain-text';
 import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { ScreenPresenter } from '../view/screen-presenter';
+import { ViewRows } from '../view/view-rows';
 import { Conversation } from './conversation';
 import type { ConversationSnapshot } from './conversation.types';
 
@@ -200,6 +201,23 @@ const views = AppChatViews.ofSet(RowsSetDef, [
   ]),
 ]);
 
+/** Те же экраны, но представление доски ставит строкам `open` ряд `digits` (D-UI-148). */
+const rowedViews = AppChatViews.ofSet(RowsSetDef, [
+  ChatViews.of(RowsUiModuleDef, [
+    ScreenPresenter.of(BoardScreenDef, {
+      render: (view, kit) =>
+        kit.message(
+          `Доска: ${view.data?.items.length ?? 0}`,
+          ViewRows.of(kit.options).join('digits', ['open']).options,
+        ),
+    }),
+    ScreenPresenter.for(
+      ItemScreenDef,
+      ({ data }) => `Карточка: ${data?.itemId}`,
+    ),
+  ]),
+]);
+
 const editing = () => MemoryMessenger.editing();
 /** Мессенджер с тремя вариантами на сообщение: листание «Ещё». */
 const windowed = () =>
@@ -247,6 +265,7 @@ const refOf = (messenger: MemoryMessenger, label: string): string => {
 const sceneOf = (options: {
   readonly messenger: MemoryMessenger;
   readonly world?: World;
+  readonly views?: AppChatViews;
   readonly snapshot?: ConversationSnapshot;
 }) => {
   const world = options.world ?? worldOf();
@@ -269,7 +288,7 @@ const sceneOf = (options: {
         requests += 1;
         return `r-${requests}`;
       }),
-      views,
+      views: options.views ?? views,
       messenger,
       logger,
       peer: PEER,
@@ -324,6 +343,22 @@ describe('Conversation — строки списка кнопками', () => {
       'Молоко',
       'Обновить',
       'Сыр',
+    ]);
+  });
+});
+
+describe('Conversation — ряд строк (D-UI-148)', () => {
+  test('ключ ряда строк доходит до MessageOption.row', async () => {
+    const s = sceneOf({ messenger: editing(), views: rowedViews });
+
+    await s.enter();
+
+    const options = lastLine(s.messenger).message.options;
+    expect(options.map((o) => [o.label, o.row])).toEqual([
+      ['Хлеб', 'digits'],
+      ['Молоко', 'digits'],
+      ['Обновить', undefined],
+      ['Сыр', undefined],
     ]);
   });
 });
