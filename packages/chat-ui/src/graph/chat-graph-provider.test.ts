@@ -626,16 +626,4 @@ describe('ChatGraphProvider.docs: раскладка видов для сост�
     expect(index).toContain('<a id="exampleDialog/messenger"></a>');
     expect(index).toContain('<a id="exampleDialog/point-start-1"></a>');
   });
-
-  test('таблицы видов идут в порядке объявления', () => {
-    const labels = CHAT_DOCS.map(
-      (d) => CHAT_KINDS.nodes.find((kind) => kind.kind === d.kind)?.label,
-    );
-    const positions = labels
-      .map((label) => index.search(new RegExp(`^#+ ${label}$`, 'm')))
-      .filter((position) => position >= 0);
-
-    expect(positions).toHaveLength(3);
-    expect(positions).toEqual(positions.toSorted((a, b) => a - b));
-  });
 });

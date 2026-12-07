@@ -85,7 +85,7 @@ export class ChatGraphProvider implements GraphProvider {
     return CHAT_KINDS;
   }
 
-  /** Раскладка видов мессенджера для `docs gen` (D-121); раскладка — в `CHAT_DOCS`. */
+  /** Раскладка видов мессенджера для `docs gen` (D-UI-155); раскладка — в `CHAT_DOCS`. */
   docs(): readonly GraphDocsKind[] {
     return CHAT_DOCS;
   }

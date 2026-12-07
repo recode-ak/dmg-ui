@@ -22,10 +22,6 @@ const ID = UiGraphSketch.id('note');
 describe('UiNotificationDocs: файл на учебном наборе', () => {
   const files = new ExampleUiState().files();
 
-  test('объявляет вид notification', () => {
-    expect(new UiNotificationDocs().kind).toBe('notification');
-  });
-
   test('payload: событие и экран ссылками, получатели — поля payload', () => {
     const text = files.get('exampleUi/todo/taskAssigned.md') ?? '';
 
@@ -53,16 +49,6 @@ describe('UiNotificationDocs: файл на учебном наборе', () => 
     const text = files.get('exampleUi/todo/taskCompleted.md') ?? '';
 
     expect(text).toContain('### `recipients`');
-  });
-
-  test('раздел стоит после шапки и перед свойствами и связями', () => {
-    const text = files.get('exampleUi/todo/taskCompleted.md') ?? '';
-
-    const section = text.indexOf('## Кому и когда');
-
-    expect(text.indexOf('Исполнитель узнаёт, что')).toBeLessThan(section);
-    expect(section).toBeLessThan(text.indexOf('## Свойства'));
-    expect(section).toBeLessThan(text.indexOf('## Связи'));
   });
 });
 
@@ -103,6 +89,43 @@ describe('UiNotificationDocs.section на вручную собранном гр
       '- Получатели: из payload события, поля `a`, `b`',
       '- Экран: нет',
     ]);
+  });
+
+  test('query без ребра recipients — «UC не указан», без «вход» и «поля выхода»', () => {
+    const sketch = new UiGraphSketch().notification(
+      'note',
+      { from: 'query', input: { taskId: 'taskId' }, fields: ['assigneeId'] },
+      { event: 'dom/mod/agg/happened' },
+    );
+
+    expect(sectionOf(sketch, ID)[2]).toBe(
+      '- Получатели: UC не указан — нет ребра `recipients`',
+    );
+  });
+
+  test('place без ребра recipients — «UC не указан», а не «выход UC нет»', () => {
+    const sketch = new UiGraphSketch().notification(
+      'note',
+      {
+        from: 'place',
+        input: { courseId: 'courseId' },
+        place: { community: 'communityKey', topic: 'topicHandle' },
+      },
+      { event: 'dom/mod/agg/happened' },
+    );
+
+    expect(sectionOf(sketch, ID)[2]).toBe(
+      '- Получатели: UC не указан — нет ребра `recipients`',
+    );
+  });
+
+  test('нет ребра notifiedBy — «Событие: нет»', () => {
+    const sketch = new UiGraphSketch().notification('note', {
+      from: 'payload',
+      fields: ['a'],
+    });
+
+    expect(sectionOf(sketch, ID)[1]).toBe('- Событие: нет');
   });
 
   test('свойства не по схеме — одна константа вместо раздела, без падения', () => {

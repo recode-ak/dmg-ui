@@ -57,7 +57,7 @@ export class PageGraphProvider implements GraphProvider {
     return PAGE_KINDS;
   }
 
-  /** Раскладка вида маршрута для `docs gen` (D-121); раскладка — в `PAGE_DOCS`. */
+  /** Раскладка вида маршрута для `docs gen` (D-UI-155); раскладка — в `PAGE_DOCS`. */
   docs(): readonly GraphDocsKind[] {
     return PAGE_DOCS;
   }

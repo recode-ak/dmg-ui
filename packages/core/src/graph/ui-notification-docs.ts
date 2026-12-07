@@ -7,7 +7,7 @@ import {
 import { UiGraphReader } from './ui-graph-reader';
 import { UI_EDGE_KINDS, UI_NODE_KINDS } from './ui-kinds';
 import type { UiRecipientsProps } from './ui-props.types';
-import { SECTION_NOT_BY_SCHEMA } from './ui-story-docs';
+import { SECTION_NOT_BY_SCHEMA } from './ui-story-docs.const';
 
 /**
  * Раздел уведомления (D-UI-155) — «Кому и когда»: событие, получатели по виду
@@ -15,6 +15,9 @@ import { SECTION_NOT_BY_SCHEMA } from './ui-story-docs';
  * вместо раздела; остальное выводит общий рендер.
  */
 export class UiNotificationDocs implements GraphDocsKind {
+  /** Нет ребра `recipients`: откуда брать получателей, граф не говорит. */
+  private static readonly NO_UC = 'UC не указан — нет ребра `recipients`';
+
   readonly kind = UI_NODE_KINDS.notification;
 
   section(node: GraphNode, context: GraphDocsContext): readonly string[] {
@@ -40,15 +43,19 @@ export class UiNotificationDocs implements GraphDocsKind {
       case 'payload':
         return `из payload события, поля ${UiNotificationDocs.fieldNames(recipients.fields)}`;
       case 'query':
-        return [
-          `выход UC ${UiNotificationDocs.linkOf(uc, context)} (ребро \`${UI_EDGE_KINDS.recipients}\`), вход: ${UiNotificationDocs.pairs(recipients.input)}`,
-          `поля выхода ${UiNotificationDocs.fieldNames(recipients.fields)}`,
-        ].join('; ');
+        return uc === undefined
+          ? UiNotificationDocs.NO_UC
+          : [
+              `выход UC ${UiNotificationDocs.linkOf(uc, context)} (ребро \`${UI_EDGE_KINDS.recipients}\`), вход: ${UiNotificationDocs.pairs(recipients.input)}`,
+              `поля выхода ${UiNotificationDocs.fieldNames(recipients.fields)}`,
+            ].join('; ');
       case 'place':
-        return [
-          `место по выходу UC ${UiNotificationDocs.linkOf(uc, context)}: сообщество — поле \`${recipients.place.community}\`, тема — поле \`${recipients.place.topic}\``,
-          `вход: ${UiNotificationDocs.pairs(recipients.input)}`,
-        ].join('; ');
+        return uc === undefined
+          ? UiNotificationDocs.NO_UC
+          : [
+              `место по выходу UC ${UiNotificationDocs.linkOf(uc, context)}: сообщество — поле \`${recipients.place.community}\`, тема — поле \`${recipients.place.topic}\``,
+              `вход: ${UiNotificationDocs.pairs(recipients.input)}`,
+            ].join('; ');
       default:
         return UiNotificationDocs.unknownRecipients(recipients);
     }

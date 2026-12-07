@@ -7,10 +7,7 @@ import { UiGraphReader } from './ui-graph-reader';
 import { UI_NODE_KINDS } from './ui-kinds';
 import type { UiStartsFromProps } from './ui-props.types';
 import { UiStoryDiagram } from './ui-story-diagram';
-
-/** Строка раздела, когда свойства узла не по схеме `dmg-ui` (ERR-06). */
-export const SECTION_NOT_BY_SCHEMA =
-  '_Свойства не по схеме `dmg-ui` — раздел не построен._';
+import { SECTION_NOT_BY_SCHEMA } from './ui-story-docs.const';
 
 /**
  * Раздел сторис (D-UI-155): «Вход» — записи `startsFrom` ссылками на источник
@@ -27,14 +24,16 @@ export class UiStoryDocs implements GraphDocsKind {
     if (story === undefined) return [SECTION_NOT_BY_SCHEMA];
     return [
       '## Вход',
+      '',
       `- Старт: ${context.link(story.start)}`,
       ...(story.startsFrom.length === 0
-        ? [UiStoryDocs.NO_ENTRIES]
+        ? ['', UiStoryDocs.NO_ENTRIES]
         : story.startsFrom.map((entry) =>
             UiStoryDocs.entryLine(entry, context),
           )),
       '',
       '## Переходы',
+      '',
       '```mermaid',
       ...new UiStoryDiagram(context.graph).lines(node.id),
       '```',
@@ -52,8 +51,13 @@ export class UiStoryDocs implements GraphDocsKind {
         return `- Вход приложения ${context.link(entry.from)} (\`${entry.name}\`) → ${screen}`;
       case 'notification':
         return `- Уведомление ${context.link(entry.from)}, событие ${context.link(entry.event)} → ${screen}`;
-      case 'action':
-        return `- Действие ${context.link(entry.from)} → ${screen}`;
+      case 'action': {
+        const host = context.graph.node(entry.from)?.parent;
+        const action = context.link(entry.from);
+        return host === undefined
+          ? `- Действие ${action} → ${screen}`
+          : `- Действие ${action} на экране ${context.link(host)} → ${screen}`;
+      }
       case 'redirect':
         return `- Исход сторис ${context.link(entry.from)} → ${screen}`;
       default:

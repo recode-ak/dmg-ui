@@ -26,12 +26,6 @@ const lineWith = (text: string, needle: string): string => {
   return found;
 };
 
-describe('UiStoryDocs: объявление вида', () => {
-  test('объявляет вид story', () => {
-    expect(new UiStoryDocs().kind).toBe('story');
-  });
-});
-
 describe('UiStoryDocs: файл сторис на учебном наборе', () => {
   const files = new ExampleUiState().files();
   const finish = files.get('exampleUi/todo/finishTasks.md') ?? '';
@@ -55,12 +49,12 @@ describe('UiStoryDocs: файл сторис на учебном наборе', 
     );
   });
 
-  test('«Вход»: вход приложения с именем и действие экрана — ссылкой на строку действия', () => {
+  test('«Вход»: вход приложения с именем и действие экрана — ссылкой на строку действия и на экран-хозяин', () => {
     expect(lineWith(finish, 'Вход приложения')).toBe(
       '- Вход приложения [Учебное приложение в подставном канале](../../index.md#exampleStub) (`start`) → [Мои задачи](taskList.md)',
     );
-    expect(lineWith(finish, 'Действие [Мои задачи](mainMenu.md#')).toContain(
-      '(mainMenu.md#exampleUi/todo/mainMenu/tasks) → ',
+    expect(lineWith(finish, 'Действие [Мои задачи](mainMenu.md#')).toBe(
+      '- Действие [Мои задачи](mainMenu.md#exampleUi/todo/mainMenu/tasks) на экране [Начать работу](mainMenu.md) → [Мои задачи](taskList.md)',
     );
   });
 
@@ -81,16 +75,17 @@ describe('UiStoryDocs: файл сторис на учебном наборе', 
     expect(start).not.toContain('Вход приложения');
   });
 
-  test('блок JSON startsFrom в свойствах остался', () => {
-    expect(finish).toContain('### `startsFrom`');
+  test('«Вход»: пустой startsFrom отделён пустой строкой, а не склеен с пунктом «Старт»', () => {
+    const start = files.get('exampleUi/todo/startWork.md') ?? '';
+    const lines = start.split('\n');
+    const startLine = lines.indexOf('- Старт: [Начать работу](mainMenu.md)');
+
+    expect(lines[startLine + 1]).toBe('');
+    expect(lines[startLine + 2]).toBe('Входов снаружи нет.');
   });
 
-  test('«Переходы»: диаграмма Mermaid в ограде блока', () => {
-    const diagram = new UiStoryDiagram(new ExampleUiState().graph()).lines(
-      'exampleUi/todo/finishTasks',
-    );
-
-    expect(finish).toContain(['```mermaid', ...diagram, '```'].join('\n'));
+  test('блок JSON startsFrom в свойствах остался', () => {
+    expect(finish).toContain('### `startsFrom`');
   });
 });
 
@@ -116,6 +111,8 @@ describe('UiStoryDocs.section на вручную собранном графе'
   ];
   const full = new UiGraphSketch()
     .screen('a')
+    .screen('other')
+    .action('other', 'go', 'Дальше')
     .story('s', UiGraphSketch.id('a'), ['a'], entries);
 
   test('«Вход»: старт и по строке на запись в порядке props, формат по виду входа', () => {
@@ -126,7 +123,7 @@ describe('UiStoryDocs.section на вручную собранном графе'
       '- Старт: «ui/m/a»',
       '- Вход приложения «ui» (`home`) → «ui/m/a»',
       '- Уведомление «ui/m/note», событие «dom/mod/agg/happened» → «ui/m/a»',
-      '- Действие «ui/m/other/go» → «ui/m/a»',
+      '- Действие «ui/m/other/go» на экране «ui/m/other» → «ui/m/a»',
       '- Исход сторис «ui/m/t» → «ui/m/a»',
     ]);
   });

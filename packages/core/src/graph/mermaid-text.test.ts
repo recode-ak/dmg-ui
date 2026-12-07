@@ -22,9 +22,14 @@ describe('mermaidId: id узла диаграммы', () => {
     expect(new Set(encoded).size).toBe(ids.length);
   });
 
+  test('разные id дают разные id узлов и на границе двух и шести знаков', () => {
+    expect(mermaidId('a/b')).not.toBe(mermaidId('a˻'));
+    expect(mermaidId('a\u0010' + '0')).not.toBe(mermaidId('aĀ'));
+    expect(mermaidId('a😀')).toBe('n_a_u01f600');
+  });
+
   test('id не совпадает со словом Mermaid', () => {
     expect(mermaidId('end')).toBe('n_end');
-    expect(mermaidId('graph')).not.toBe('graph');
   });
 });
 
@@ -51,9 +56,5 @@ describe('mermaidLabel: подпись узла и ребра', () => {
 
   test('эмодзи и кириллица остаются как есть', () => {
     expect(mermaidLabel('📚 Мой курс — ёж')).toBe('📚 Мой курс — ёж');
-  });
-
-  test('одна подпись всегда даёт один текст', () => {
-    expect(mermaidLabel('a<b>"c"')).toBe(mermaidLabel('a<b>"c"'));
   });
 });

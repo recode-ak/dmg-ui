@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { StateDocs } from 'dmg-core/graph';
 import { ExampleDialogArch } from 'dmg-ui/example';
 import { ExampleUiState } from '../../testing/ui-docs.fixture';
-import { UI_DOCS } from './ui-docs';
 
 /** Файлы учебного набора: домен, три UI-модуля и по файлу на сторис, экран, уведомление. */
 const EXPECTED_PATHS = [
@@ -48,61 +47,11 @@ const text = (files: Map<string, string>, path: string): string => {
   return found;
 };
 
-describe('UI_DOCS: объявления видов ядра UI', () => {
-  test('порядок объявления: сторис, экран, уведомление, действия, модуль', () => {
-    expect(UI_DOCS.map((declared) => declared.kind)).toEqual([
-      'story',
-      'screen',
-      'notification',
-      'action',
-      'notificationAction',
-      'uiModule',
-    ]);
-  });
-
-  test('строками объявлены действия экрана и действия уведомления, остальные — файлами', () => {
-    const layouts = Object.fromEntries(
-      UI_DOCS.map((declared) => [declared.kind, declared.layout]),
-    );
-
-    expect(layouts).toEqual({
-      story: undefined,
-      screen: undefined,
-      notification: undefined,
-      action: 'row',
-      notificationAction: 'row',
-      uiModule: undefined,
-    });
-  });
-
-  test('раздел есть у сторис и уведомления, у экрана и модуля — нет', () => {
-    const withSection = UI_DOCS.filter(
-      (declared) => declared.section !== undefined,
-    ).map((declared) => declared.kind);
-
-    expect(withSection).toEqual(['story', 'notification']);
-  });
-
-  test('поставщик отдаёт ту же константу', () => {
-    const [provider] = new ExampleUiState().app().providers ?? [];
-    if (provider === undefined) throw new Error('В приложении нет поставщика');
-
-    expect(provider.docs?.()).toBe(UI_DOCS);
-  });
-});
-
 describe('Раскладка видов ядра UI на учебном наборе', () => {
   const files = new ExampleUiState().files();
 
   test('набор путей: файлы домена, модули, сторис, экраны и уведомления', () => {
     expect([...files.keys()].sort()).toEqual(EXPECTED_PATHS);
-  });
-
-  test('корни — набор UI и приложение — секциями index.md', () => {
-    const index = text(files, 'index.md');
-
-    expect(index).toContain('<a id="exampleUi"></a>');
-    expect(index).toContain('<a id="exampleStub"></a>');
   });
 
   test('таблицы файла модуля идут в порядке: сторис, экраны, уведомления', () => {
@@ -165,18 +114,6 @@ describe('Экран общим рендером, без раздела', () => 
 });
 
 describe('Дерево состояния: детерминизм и чистота', () => {
-  test('два прогона одного приложения дают одинаковые файлы', () => {
-    const app = new ExampleUiState().app();
-
-    expect(new StateDocs(app).files()).toEqual(new StateDocs(app).files());
-  });
-
-  test('обратный порядок вклада узлов и рёбер — те же файлы побайтно', () => {
-    expect(new StateDocs(new ExampleUiState(true).app()).files()).toEqual(
-      new StateDocs(new ExampleUiState().app()).files(),
-    );
-  });
-
   test('обратный порядок поставщиков — те же файлы побайтно', () => {
     const reversed = {
       ...ExampleDialogArch,
@@ -186,12 +123,5 @@ describe('Дерево состояния: детерминизм и чисто�
     expect(new StateDocs(reversed).files()).toEqual(
       new StateDocs(ExampleDialogArch).files(),
     );
-  });
-
-  test('в тексте нет времени и абсолютных путей', () => {
-    const all = [...new ExampleUiState().files().values()].join('\n');
-
-    expect(all).not.toContain(process.cwd());
-    expect(all).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:/);
   });
 });

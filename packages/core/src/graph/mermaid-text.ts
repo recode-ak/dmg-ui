@@ -1,4 +1,4 @@
-/** Символы разметки и их код в записи `#NN;`. */
+/** Символы разметки Mermaid и их замена на сущность Mermaid. */
 const ESCAPED: ReadonlyMap<string, string> = new Map([
   ['#', '#35;'],
   ['"', '#quot;'],
@@ -9,18 +9,30 @@ const ESCAPED: ReadonlyMap<string, string> = new Map([
   ['`', '#96;'],
 ]);
 
+/** Символ, который в `id` узла остаётся как есть. */
+const PLAIN = /^[A-Za-z0-9]$/;
+
 /**
  * `id` узла диаграммы: `n_` и `id` графа, где каждый символ вне `[A-Za-z0-9]`
- * заменён на `_` и код символа в шестнадцатеричной записи двумя знаками.
- * Кодирование инъективно и не совпадает со словами Mermaid (`end`, `graph`).
+ * заменён на код своего символа в шестнадцатеричной записи: `_` и два знака до
+ * U+00FF, `_u` и шесть знаков начиная с U+0100. Префикс `u` не входит в
+ * шестнадцатеричные цифры, поэтому кодирование инъективно (разбор однозначен);
+ * оно не совпадает и со словами Mermaid (`end`, `graph`). Перебор — по кодовым
+ * точкам, поэтому эмодзи кодируется одной записью.
  * Функция, а не класс: преобразование без состояния (biome `noStaticOnlyClass`).
  */
 export function mermaidId(id: string): string {
   let text = 'n_';
   for (const char of id) {
-    text += isPlain(char)
-      ? char
-      : `_${(char.codePointAt(0) ?? 0).toString(16).padStart(2, '0')}`;
+    if (PLAIN.test(char)) {
+      text += char;
+      continue;
+    }
+    const code = char.codePointAt(0) ?? 0;
+    text +=
+      code <= 0xff
+        ? `_${code.toString(16).padStart(2, '0')}`
+        : `_u${code.toString(16).padStart(6, '0')}`;
   }
   return text;
 }
@@ -38,8 +50,4 @@ export function mermaidLabel(text: string): string {
       ESCAPED.get(char) ?? (char === '\n' || char === '\r' ? ' ' : char);
   }
   return escaped;
-}
-
-function isPlain(char: string): boolean {
-  return /^[A-Za-z0-9]$/.test(char);
 }
