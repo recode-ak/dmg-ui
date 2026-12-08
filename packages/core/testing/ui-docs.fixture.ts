@@ -2,6 +2,7 @@
 // и вручную собранный граф для случаев, которых в учебном наборе нет.
 import {
   AppGraph,
+  type CodePaths,
   Graph,
   type GraphApp,
   type GraphContribution,
@@ -13,6 +14,7 @@ import {
 import { ExampleAppDef } from 'dmg-core/testing/example';
 import { ExampleUiSetDef } from 'dmg-ui/example';
 import { UiGraphProvider } from '../src/graph/ui-graph-provider';
+import type { UiChannelSpec } from '../src/graph/ui-graph-provider.types';
 import { UI_KINDS, UI_PROVIDER, UI_VERSION } from '../src/graph/ui-kinds';
 import { ExampleStubUiAppDef } from './ui-app.fixture';
 
@@ -24,21 +26,30 @@ class ReversedUiGraphProvider extends UiGraphProvider {
   }
 }
 
+/** Параметры `ExampleUiState`; без них — как до путей к коду: каналов и кода нет. */
+export type ExampleUiStateOptions = {
+  /** Вклад узлов и рёбер поставщика идёт в обратном порядке. */
+  readonly reversed?: boolean;
+  /** Каналы проекта; по умолчанию пусто. */
+  readonly channels?: readonly UiChannelSpec[];
+  /** Индекс файлов кода; без него «Кода:» нет. */
+  readonly codePaths?: CodePaths;
+};
+
 /** Учебное приложение с набором UI: вход `StateDocs`, граф и файлы дерева. */
 export class ExampleUiState {
-  /** `reversed` — вклад узлов и рёбер поставщика идёт в обратном порядке. */
-  constructor(private readonly reversed = false) {}
+  constructor(private readonly options: ExampleUiStateOptions = {}) {}
 
   app(): GraphApp {
     const options = {
       set: ExampleUiSetDef,
       apps: [ExampleStubUiAppDef],
-      channels: [],
+      channels: this.options.channels ?? [],
     };
     return {
       def: ExampleAppDef,
       providers: [
-        this.reversed
+        this.options.reversed
           ? new ReversedUiGraphProvider(options)
           : new UiGraphProvider(options),
       ],
@@ -49,10 +60,17 @@ export class ExampleUiState {
     return new AppGraph(this.app()).build();
   }
 
+  /** Состояние: покрытие кода — `state().codeCoverage()`. */
+  state(): StateDocs {
+    return new StateDocs(this.app(), this.options.codePaths);
+  }
+
   /** Файлы дерева состояния: путь → текст. */
   files(): Map<string, string> {
     return new Map(
-      new StateDocs(this.app()).files().map((f) => [f.path, f.text]),
+      this.state()
+        .files()
+        .map((f) => [f.path, f.text]),
     );
   }
 }

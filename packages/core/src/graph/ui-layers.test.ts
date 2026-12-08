@@ -5,8 +5,12 @@ import { type ArchApp, ArchChecker } from 'dmg-core/arch';
 import { ExampleAppDef, useTempDir } from 'dmg-core/testing';
 import { ExampleUiSetDef } from 'dmg-ui/example';
 import { ArchReport, UiScene } from '../../testing/ui-arch';
+import { RecordingCode } from '../../testing/ui-code.fixture';
+import { ExampleUiState, UiGraphSketch } from '../../testing/ui-docs.fixture';
+import { UiCode } from './ui-code';
 import { UiGraphProvider } from './ui-graph-provider';
 import type { UiChannelSpec } from './ui-graph-provider.types';
+import { UiLayers } from './ui-layers';
 
 // Мини-проект во временном каталоге `<base>`: проект — `<base>/proj`, реестр
 // долга кода — `<base>/debt/code.md`, Место записи — от `<base>`. Набор —
@@ -441,5 +445,39 @@ describe('слои фронта: сцена без домена', () => {
       'ui',
     ]);
     expect([...report.rule('ARC-13'), ...report.rule('ARC-16')]).toEqual([]);
+  });
+});
+
+describe('слои фронта: согласие имён с путями к коду', () => {
+  const graph = new ExampleUiState({ channels: CHANNELS }).graph();
+
+  it('константы имён слоёв и правило имени слоя канала', () => {
+    expect(UiLayers.UI).toBe('ui');
+    expect(UiLayers.LOGIC).toBe('fe-logic');
+    expect(UiLayers.channelLayer('voice')).toBe('fe-voice');
+  });
+
+  it('слои слотов UiCode есть среди слоёв, которые объявляет UiLayers', () => {
+    const code = new RecordingCode();
+    const codes = new UiCode(CHANNELS);
+    for (const id of [
+      'exampleUi/todo',
+      'exampleUi/todo/finishTasks',
+      'exampleUi/todo/taskList',
+      'exampleUi/todo/taskAssigned',
+    ]) {
+      codes.of(UiGraphSketch.nodeOf(graph, id), code);
+    }
+    const asked = new Set(
+      code.queries.map((q) =>
+        typeof q.place === 'object' ? q.place.layer : '',
+      ),
+    );
+    const declared = new UiLayers(ExampleUiSetDef, CHANNELS)
+      .list()
+      .map((layer) => layer.name);
+
+    expect([...asked].length).toBeGreaterThan(CHANNELS.length);
+    for (const layer of asked) expect(declared).toContain(layer);
   });
 });

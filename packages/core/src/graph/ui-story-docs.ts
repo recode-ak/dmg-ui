@@ -1,27 +1,32 @@
-import type {
-  GraphDocsContext,
-  GraphDocsKind,
-  GraphNode,
-} from 'dmg-core/graph';
+import type { GraphDocsContext, GraphNode } from 'dmg-core/graph';
+import type { UiCode } from './ui-code';
+import { UiCodedDocs } from './ui-coded-docs';
 import { UiGraphReader } from './ui-graph-reader';
 import { UI_NODE_KINDS } from './ui-kinds';
 import type { UiStartsFromProps } from './ui-props.types';
-import { UiStoryDiagram } from './ui-story-diagram';
 import { SECTION_NOT_BY_SCHEMA } from './ui-story-docs.const';
+import { UiStoryMoves } from './ui-story-moves';
 
 /**
- * Раздел сторис (D-UI-155): «Вход» — записи `startsFrom` ссылками на источник
- * и экран, «Переходы» — диаграмма Mermaid переходов её экранов. Свойства не по
- * схеме — одна пометка вместо раздела; остальное выводит общий рендер.
+ * Раздел сторис (D-UI-155): «Вход» — старт и записи `startsFrom`
+ * ссылками на источник и экран, «Переходы» — список переходов её экранов
+ * (`UiStoryMoves`); переходов нет — раздела «Переходы» нет. `start` и
+ * `startsFrom` раздел выводит сам (`owns`), в «Свойствах» их нет. Свойства не
+ * по схеме — одна пометка вместо раздела; остальное выводит общий рендер.
  */
-export class UiStoryDocs implements GraphDocsKind {
+export class UiStoryDocs extends UiCodedDocs {
   private static readonly NO_ENTRIES = 'Входов снаружи нет.';
 
-  readonly kind = UI_NODE_KINDS.story;
+  readonly owns: readonly string[] = ['start', 'startsFrom'];
+
+  constructor(codes: UiCode) {
+    super(UI_NODE_KINDS.story, codes);
+  }
 
   section(node: GraphNode, context: GraphDocsContext): readonly string[] {
     const story = new UiGraphReader(context.graph).story(node.id);
     if (story === undefined) return [SECTION_NOT_BY_SCHEMA];
+    const moves = new UiStoryMoves(context).lines(node.id);
     return [
       '## Вход',
       '',
@@ -31,12 +36,7 @@ export class UiStoryDocs implements GraphDocsKind {
         : story.startsFrom.map((entry) =>
             UiStoryDocs.entryLine(entry, context),
           )),
-      '',
-      '## Переходы',
-      '',
-      '```mermaid',
-      ...new UiStoryDiagram(context.graph).lines(node.id),
-      '```',
+      ...(moves.length === 0 ? [] : ['', '## Переходы', '', ...moves]),
     ];
   }
 

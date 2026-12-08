@@ -32,6 +32,16 @@ const TAKEN_CHANNELS: readonly string[] = ['app', 'logic'];
  * @see ./ui-layers.test.ts
  */
 export class UiLayers {
+  /** Слой описания UI: корень без `{m}`, модуль — папка под ним. */
+  static readonly UI = 'ui';
+  /** Слой кода модуля фронта. */
+  static readonly LOGIC = 'fe-logic';
+
+  /** Слой модуля канала: одно правило имени для слоёв и путей к коду. */
+  static channelLayer(name: string): string {
+    return `fe-${name}`;
+  }
+
   /**
    * Без повторов: повтор модуля в наборе — `GraphError` при сборке графа
    * («граф не собран»), а не отказ проверки слоёв.
@@ -57,7 +67,7 @@ export class UiLayers {
 
   private ui(): SourceLayer {
     return {
-      name: 'ui',
+      name: UiLayers.UI,
       axis: 'platform',
       rule: 'UI-28',
       sees: PLATFORM,
@@ -70,18 +80,18 @@ export class UiLayers {
       name: 'fe-app',
       axis: 'implementation',
       rule: 'UI-29',
-      sees: [...PLATFORM, { layer: 'ui' }],
+      sees: [...PLATFORM, { layer: UiLayers.UI }],
       seenBy: SHELL,
     };
   }
 
   private logic(): SourceLayer {
     return {
-      name: 'fe-logic',
+      name: UiLayers.LOGIC,
       axis: 'implementation',
       perModule: this.modules,
       rule: 'UI-30',
-      sees: [...PLATFORM, { layer: 'ui' }, { layer: 'fe-app' }],
+      sees: [...PLATFORM, { layer: UiLayers.UI }, { layer: 'fe-app' }],
       seenBy: SHELL_ENTRY,
     };
   }
@@ -91,11 +101,14 @@ export class UiLayers {
    * канала — через `public.ts`, и только это нарушение снимается долгом.
    */
   private channel({ name, base }: UiChannelSpec): SourceLayer {
-    const own = `fe-${name}`;
+    const own = UiLayers.channelLayer(name);
     const fromBase: readonly LayerAccess[] =
       base === undefined
         ? []
-        : [{ layer: `fe-${base}`, others: 'none' }, { layer: `${base}-kit` }];
+        : [
+            { layer: UiLayers.channelLayer(base), others: 'none' },
+            { layer: `${base}-kit` },
+          ];
     return {
       name: own,
       axis: 'implementation',
@@ -104,9 +117,9 @@ export class UiLayers {
       rule: 'UI-31',
       sees: [
         ...PLATFORM,
-        { layer: 'ui' },
+        { layer: UiLayers.UI },
         { layer: 'fe-app' },
-        { layer: 'fe-logic', others: 'none' },
+        { layer: UiLayers.LOGIC, others: 'none' },
         { layer: `${name}-kit` },
         ...fromBase,
         { layer: own, entries: ['public'], rule: 'UI-32', debt: true },
@@ -122,7 +135,7 @@ export class UiLayers {
       rule: 'UI-33',
       sees: [
         ...PLATFORM,
-        { layer: 'ui' },
+        { layer: UiLayers.UI },
         { layer: 'fe-app' },
         ...(base === undefined ? [] : [{ layer: `${base}-kit` }]),
       ],

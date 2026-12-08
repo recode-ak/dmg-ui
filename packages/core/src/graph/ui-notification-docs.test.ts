@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { ExampleUiState, UiGraphSketch } from '../../testing/ui-docs.fixture';
+import { UiCode } from './ui-code';
 import { UiNotificationDocs } from './ui-notification-docs';
 
 const NOT_BY_SCHEMA = '_Свойства не по схеме `dmg-ui` — раздел не построен._';
 
 const sectionOf = (sketch: UiGraphSketch, id: string): string[] => {
   const graph = sketch.build();
-  return new UiNotificationDocs()
+  return new UiNotificationDocs(new UiCode([]))
     .section(UiGraphSketch.nodeOf(graph, id), UiGraphSketch.context(graph))
     .filter((line) => line !== '');
 };
@@ -22,38 +23,47 @@ const ID = UiGraphSketch.id('note');
 describe('UiNotificationDocs: файл на учебном наборе', () => {
   const files = new ExampleUiState().files();
 
-  test('payload: событие и экран ссылками, получатели — поля payload', () => {
+  test('payload: заголовок «Получатели» и одна строка; «Событие» и «Экран» ссылками — только в «Связях»', () => {
     const text = files.get('exampleUi/todo/taskAssigned.md') ?? '';
 
-    expect(text).toContain('## Кому и когда');
-    expect(lineWith(text, 'Событие:')).toMatch(
-      /^- Событие: \[.+\]\(\.\.\/\.\.\/events\.md#example\/todo\/task\/assigned\)$/,
+    expect(text).toContain(
+      '## Получатели\n\nиз payload события, поля `assigneeId`',
     );
-    expect(lineWith(text, 'Получатели:')).toBe(
-      '- Получатели: из payload события, поля `assigneeId`',
-    );
-    expect(lineWith(text, 'Экран:')).toBe(
-      '- Экран: [Назначенные мне](assignedTasks.md)',
+    expect(text).not.toContain('## Кому и когда');
+    expect(text).not.toContain('- Событие:');
+    expect(text).not.toContain('- Экран:');
+    expect(text).not.toContain('- Получатели:');
+    expect(text).toContain('→ Уведомляется событием: ');
+    expect(lineWith(text, '→ Ведёт на экран:')).toContain(
+      '[Назначенные мне](assignedTasks.md)',
     );
   });
 
   test('query: выход UC из ребра recipients, вход «поле UC ← payload», поля выхода', () => {
     const text = files.get('exampleUi/todo/taskCompleted.md') ?? '';
 
-    expect(lineWith(text, 'Получатели:')).toBe(
-      '- Получатели: выход UC [Исполнитель задачи](../../example/todo/getTaskAssignee.md) (ребро `recipients`), вход: `taskId` ← payload `taskId`; поля выхода `assigneeId`',
+    expect(text).toContain(
+      'выход UC [Исполнитель задачи](../../example/todo/getTaskAssignee.md) (ребро `recipients`), вход: `taskId` ← payload `taskId`; поля выхода `assigneeId`',
     );
   });
 
-  test('блок JSON recipients в свойствах остался', () => {
-    const text = files.get('exampleUi/todo/taskCompleted.md') ?? '';
+  test('«Свойства»: JSON recipients не дублирует раздел, data остаётся', () => {
+    for (const id of ['taskAssigned', 'taskCompleted']) {
+      const text = files.get(`exampleUi/todo/${id}.md`) ?? '';
+      const props = text.slice(text.indexOf('## Свойства'));
 
-    expect(text).toContain('### `recipients`');
+      expect(props).not.toContain('### `recipients`');
+      expect(props).toContain('### `data`');
+    }
   });
 });
 
 describe('UiNotificationDocs.section на вручную собранном графе', () => {
-  test('place: место по выходу UC, поля сообщества и темы, вход', () => {
+  test('объявлен ключ, который раздел выводит сам: recipients', () => {
+    expect(new UiNotificationDocs(new UiCode([])).owns).toEqual(['recipients']);
+  });
+
+  test('place: заголовок и одна строка — место по выходу UC, поля сообщества и темы, вход', () => {
     const sketch = new UiGraphSketch().screen('a').notification(
       'note',
       {
@@ -69,25 +79,20 @@ describe('UiNotificationDocs.section на вручную собранном гр
     );
 
     expect(sectionOf(sketch, ID)).toEqual([
-      '## Кому и когда',
-      '- Событие: «dom/mod/agg/happened»',
-      '- Получатели: место по выходу UC «dom/mod/getPlace»: сообщество — поле `communityKey`, тема — поле `topicHandle`; вход: `courseId` ← payload `courseId`, `groupId` ← payload `group`',
-      '- Экран: «ui/m/a»',
+      '## Получатели',
+      'место по выходу UC «dom/mod/getPlace»: сообщество — поле `communityKey`, тема — поле `topicHandle`; вход: `courseId` ← payload `courseId`, `groupId` ← payload `group`',
     ]);
   });
 
-  test('нет ребра links — «Экран: нет»', () => {
-    const sketch = new UiGraphSketch().notification(
-      'note',
-      { from: 'payload', fields: ['a', 'b'] },
-      { event: 'dom/mod/agg/happened' },
-    );
+  test('payload: поля события; ребер event и links нет — строк о них нет', () => {
+    const sketch = new UiGraphSketch().notification('note', {
+      from: 'payload',
+      fields: ['a', 'b'],
+    });
 
     expect(sectionOf(sketch, ID)).toEqual([
-      '## Кому и когда',
-      '- Событие: «dom/mod/agg/happened»',
-      '- Получатели: из payload события, поля `a`, `b`',
-      '- Экран: нет',
+      '## Получатели',
+      'из payload события, поля `a`, `b`',
     ]);
   });
 
@@ -98,9 +103,10 @@ describe('UiNotificationDocs.section на вручную собранном гр
       { event: 'dom/mod/agg/happened' },
     );
 
-    expect(sectionOf(sketch, ID)[2]).toBe(
-      '- Получатели: UC не указан — нет ребра `recipients`',
-    );
+    expect(sectionOf(sketch, ID)).toEqual([
+      '## Получатели',
+      'UC не указан — нет ребра `recipients`',
+    ]);
   });
 
   test('place без ребра recipients — «UC не указан», а не «выход UC нет»', () => {
@@ -114,18 +120,9 @@ describe('UiNotificationDocs.section на вручную собранном гр
       { event: 'dom/mod/agg/happened' },
     );
 
-    expect(sectionOf(sketch, ID)[2]).toBe(
-      '- Получатели: UC не указан — нет ребра `recipients`',
+    expect(sectionOf(sketch, ID)[1]).toBe(
+      'UC не указан — нет ребра `recipients`',
     );
-  });
-
-  test('нет ребра notifiedBy — «Событие: нет»', () => {
-    const sketch = new UiGraphSketch().notification('note', {
-      from: 'payload',
-      fields: ['a'],
-    });
-
-    expect(sectionOf(sketch, ID)[1]).toBe('- Событие: нет');
   });
 
   test('свойства не по схеме — одна константа вместо раздела, без падения', () => {

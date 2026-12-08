@@ -9,7 +9,7 @@ import {
 } from 'dmg-core/graph';
 import { UiIds } from '../address/ui-ids';
 import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
-import { UI_DOCS } from './ui-docs';
+import { UiDocs } from './ui-docs';
 import { UiEdges } from './ui-edges';
 import { SHARED_FOLDER } from './ui-graph-provider.const';
 import type { UiGraphSpec } from './ui-graph-provider.types';
@@ -31,10 +31,13 @@ export class UiGraphProvider implements GraphProvider {
   // слоем, и сторис `shared` — отказ сборки поставщика, до проверки
   // архитектуры.
   private readonly frontLayers: UiLayers;
+  // Раскладка — после слоёв: каналы проверены, слоты кода берут их имена.
+  private readonly docsKinds: readonly GraphDocsKind[];
 
   constructor(private readonly spec: UiGraphSpec) {
     UiGraphProvider.verifyStoryNames(spec.set);
     this.frontLayers = new UiLayers(spec.set, spec.channels);
+    this.docsKinds = new UiDocs(spec.channels).kinds();
   }
 
   kinds(): GraphKinds {
@@ -62,9 +65,9 @@ export class UiGraphProvider implements GraphProvider {
     return this.frontLayers.list();
   }
 
-  /** Раскладка видов ядра UI для `docs gen` (D-UI-155); раскладка — в `UI_DOCS`. */
+  /** Раскладка видов ядра UI для `docs gen` (D-UI-155); раскладка — в `UiDocs`. */
   docs(): readonly GraphDocsKind[] {
-    return UI_DOCS;
+    return this.docsKinds;
   }
 
   // Папка сторис — `<модуль>/<сторис>/`, рядом с `<модуль>/shared/` общих

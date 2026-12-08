@@ -1,0 +1,83 @@
+import {
+  type GraphDocsCode,
+  type GraphDocsCodeQuery,
+  GraphId,
+  type GraphNode,
+} from 'dmg-core/graph';
+import type { UiCodeSlot, UiCodeTarget } from './ui-code.types';
+import type { UiChannelSpec } from './ui-graph-provider.types';
+import { UI_NODE_KINDS } from './ui-kinds';
+import { UiLayers } from './ui-layers';
+
+/**
+ * Пути к коду узлов ядра UI по слоям фронта (`UiLayers`): описание — в слое
+ * `ui` внутри папки модуля, код модуля — в `fe-logic`, представления — в слое
+ * каждого канала проекта в порядке `channels`. Слоты выбираются словарём по
+ * виду; вида нет в словаре — путей нет и поиска нет. Модуль — сегмент 1 `id`,
+ * имя — последний сегмент.
+ * @see ./ui-code.test.ts
+ */
+export class UiCode {
+  private readonly slots: ReadonlyMap<string, readonly UiCodeSlot[]>;
+
+  constructor(channels: readonly UiChannelSpec[]) {
+    const views = channels.map(UiCode.view);
+    this.slots = new Map([
+      [UI_NODE_KINDS.module, [UiCode.ui('ui-module')]],
+      [UI_NODE_KINDS.story, [UiCode.ui('story')]],
+      [
+        UI_NODE_KINDS.screen,
+        [UiCode.ui('screen'), UiCode.logic('scode'), ...views],
+      ],
+      [
+        UI_NODE_KINDS.notification,
+        [UiCode.ui('notification'), UiCode.logic('ncode'), ...views],
+      ],
+    ]);
+  }
+
+  /** Пути в порядке слотов: Def, код модуля, представления; промахи копит `lookup`. */
+  of(node: GraphNode, lookup: GraphDocsCode): readonly string[] {
+    const target = UiCode.targetOf(node);
+    return (this.slots.get(node.kind) ?? []).flatMap((slot) =>
+      lookup.find(UiCode.query(slot, target)),
+    );
+  }
+
+  private static targetOf(node: GraphNode): UiCodeTarget {
+    const { segments } = GraphId.parse(node.id);
+    return { module: segments[1] ?? '', name: segments.at(-1) ?? '' };
+  }
+
+  private static query(
+    slot: UiCodeSlot,
+    { module, name }: UiCodeTarget,
+  ): GraphDocsCodeQuery {
+    return {
+      place: { layer: slot.layer },
+      module,
+      name,
+      suffix: slot.suffix,
+      ...(slot.inModule === true ? { within: module } : {}),
+      ...(slot.optional === true ? { optional: true } : {}),
+    };
+  }
+
+  /** Описание UI: каталог слоя без `{m}`, поэтому поиск — внутри папки модуля. */
+  private static ui(suffix: string): UiCodeSlot {
+    return { layer: UiLayers.UI, suffix, inModule: true };
+  }
+
+  private static logic(suffix: string): UiCodeSlot {
+    return { layer: UiLayers.LOGIC, suffix };
+  }
+
+  /** Канал на базе перекрывает часть представлений базы: его файл необязателен. */
+  private static view({ name, base }: UiChannelSpec): UiCodeSlot {
+    return {
+      layer: UiLayers.channelLayer(name),
+      suffix: 'view',
+      ...(base === undefined ? {} : { optional: true }),
+    };
+  }
+}
