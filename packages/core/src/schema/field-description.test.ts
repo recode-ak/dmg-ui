@@ -560,3 +560,16 @@ describe('FieldDescription — полное описание', () => {
     });
   });
 });
+
+describe('FieldDescription — служебное поле (F.service)', () => {
+  test('описание без отличий от поля без метки, секретом не считается', () => {
+    const plain = v.pipe(v.string(), v.title('Счётчик'));
+
+    expect(shape(F.service(plain))).toEqual(shape(plain));
+    expect(FieldDescription.secret(F.service(plain))).toBe(false);
+  });
+
+  test('F.service(F.secret(x)) — по-прежнему секрет', () => {
+    expect(shape(F.service(F.secret(v.string()))).secret).toBe(true);
+  });
+});

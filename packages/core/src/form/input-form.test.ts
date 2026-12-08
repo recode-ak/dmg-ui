@@ -10,7 +10,6 @@ import {
   reasonOf,
   rowOf,
 } from '../../testing/ui-form-bench.fixture';
-import { SECRET_ISSUE_TEXT } from '../schema/schema-check';
 import { type ActionField, ActionInput } from '../screen/action-input';
 import { CodeDefect } from '../screen/code-defect';
 import { InputForm } from './input-form';
@@ -1132,7 +1131,7 @@ describe('InputForm — введённый секрет и перезапуск:
 
 describe('InputForm — секрет: замечание без значения', () => {
   const BAD = 'not-a-secret-42';
-  const TEXT = 'Значение не подходит';
+  const TEXT = 'Значение не подходит (regex)';
   const input = new ActionInput(
     v.object({
       login: v.pipe(v.string(), v.title('Логин')),
@@ -1463,9 +1462,15 @@ describe('InputForm — межполевая проверка схемы вхо�
     form.enter('a', 'секрет-а');
     form.enter('b', 'секрет-б');
 
-    expect(form.field('b').issues).toEqual([SECRET_ISSUE_TEXT]);
+    expect(form.field('b').issues).toEqual([
+      'Значение не подходит (partial_check)',
+    ]);
     expect(form.readiness().reasons).toEqual([
-      { kind: 'issue', field: 'b', text: SECRET_ISSUE_TEXT },
+      {
+        kind: 'issue',
+        field: 'b',
+        text: 'Значение не подходит (partial_check)',
+      },
     ]);
     const fields = JSON.stringify(form.fields());
     expect(fields).not.toContain('секрет-а');
@@ -1533,5 +1538,51 @@ describe('InputForm — межполевая проверка схемы вхо�
     if (!res.ok) return;
     expect(res.value.field('b').issues).toEqual([TEXT]);
     expect(res.value.readiness().ready).toBe(false);
+  });
+});
+
+describe('InputForm — служебное поле (F.service) форму не меняет', () => {
+  const build = (mark: (s: v.GenericSchema) => v.GenericSchema) =>
+    new ActionInput(
+      v.object({
+        title: v.pipe(v.string(), v.nonEmpty('Нужно'), v.title('Название')),
+        trace: v.optional(mark(v.pipe(v.string(), v.title('След')))),
+      }),
+    );
+  const plain = build((s) => s);
+  const marked = build((s) => F.service(s));
+
+  test('поля, готовность и сводка — те же, что у поля без метки', () => {
+    const a = formOf(plain);
+    const b = formOf(marked);
+    expect(b.fields()).toEqual(a.fields());
+    expect(b.readiness()).toEqual(a.readiness());
+
+    for (const form of [a, b]) {
+      form.enter('title', 'Хлеб');
+      form.enter('trace', 'x1');
+    }
+
+    expect(b.fields()).toEqual(a.fields());
+    expect(b.readiness()).toEqual(a.readiness());
+    expect(b.field('trace').value).toBe('x1');
+  });
+
+  test('отправка — тот же вход, значение служебного поля уходит', () => {
+    const forms = [formOf(plain), formOf(marked)];
+    for (const form of forms) {
+      form.enter('title', 'Хлеб');
+      form.enter('trace', 'x1');
+    }
+
+    const [a, b] = forms.map((form) => form.submit());
+
+    expect(a?.ok && b?.ok && b.value.input).toStrictEqual(
+      a?.ok ? a.value.input : undefined,
+    );
+    expect(b?.ok && b.value.input).toStrictEqual({
+      title: 'Хлеб',
+      trace: 'x1',
+    });
   });
 });

@@ -49,6 +49,18 @@ export class RefusalText {
     };
   }
 
+  /**
+   * Запрос уже исполнен: `REQUEST_CONFLICT` с другим входом (`input`) или
+   * без хранимого ответа (`executed`); повторять его нечего. `in_progress` —
+   * запрос ещё идёт, не исполнен. Каналы спрашивают только здесь.
+   */
+  static spent(refusal: Refusal): boolean {
+    return (
+      refusal.code === CoreErrors.REQUEST_CONFLICT.code &&
+      (refusal.reason === 'input' || refusal.reason === 'executed')
+    );
+  }
+
   /** Причина `REQUEST_CONFLICT`: каналу важно, исполнен ли уже запрос. */
   private static reasonOf(error: DomainError): string | undefined {
     if (error.code !== CoreErrors.REQUEST_CONFLICT.code) return undefined;

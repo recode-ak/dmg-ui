@@ -162,6 +162,7 @@ export type {
   UcCall,
   UcPort,
 } from './runtime/ports.types';
+export { RefusalText } from './runtime/refusal-text';
 export {
   type HelpItem,
   type HelpSheet,

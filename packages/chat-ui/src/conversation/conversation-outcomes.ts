@@ -5,6 +5,7 @@ import {
   FORM_TEXTS,
   type InstanceView,
   type Refusal,
+  RefusalText,
   type ScreenInstance,
   type UnavailableReason,
 } from 'dmg-ui';
@@ -310,8 +311,8 @@ export class ConversationOutcomes {
 
   /**
    * Отказ сервера при живом мастере: конфликт версий — перечитать экран и
-   * нетронутые поля, затем шаг; `REQUEST_CONFLICT` с другим входом — запрос
-   * уже исполнен, мастер отброшен, вид с текстом отказа; иной отказ — на
+   * нетронутые поля, затем шаг; `REQUEST_CONFLICT` с другим входом или уже
+   * исполненный запрос — мастер отброшен, вид с текстом отказа; иной отказ — на
    * форму (поле из `catches` или итог), введённое цело. Вид экрана не
    * показывается.
    */
@@ -326,10 +327,7 @@ export class ConversationOutcomes {
       await this.conflict('action', target.action, trace, wizard);
       return;
     }
-    if (
-      refusal.code === CoreErrors.REQUEST_CONFLICT.code &&
-      refusal.reason === 'input'
-    ) {
+    if (RefusalText.spent(refusal)) {
       this.drop(wizard);
       await this.parts.screens.show(this.parts.composer.refusal(view, refusal));
       return;

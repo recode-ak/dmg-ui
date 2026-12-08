@@ -126,6 +126,26 @@ describe('UI-26: у поля с F.sensitive нет examples', () => {
     expect(run({ params }).rule('UI-26')).toEqual([]);
   });
 
+  test('без нарушения: F.service с примером — служебное поле не закрыто', () => {
+    const params = v.strictObject({
+      trace: v.pipe(
+        F.service(v.string()),
+        v.description('След'),
+        v.examples(['t-1']),
+      ),
+    });
+
+    expect(run({ params }).rule('UI-26')).toEqual([]);
+  });
+
+  test('нарушение остаётся: F.service(F.sensitive(...)) с примером', () => {
+    const params = v.strictObject({ pin: F.service(exposed()) });
+
+    expect(run({ params }).rule('UI-26')).toEqual([
+      'UI-26: miniUi/todo/a: у поля pin схемы params с F.sensitive есть examples',
+    ]);
+  });
+
   test('без нарушения: F.sensitive с hint — подсказка допустима', () => {
     const params = v.strictObject({
       pin: F.meaning(secret(), { hint: 'Только для связи' }),
