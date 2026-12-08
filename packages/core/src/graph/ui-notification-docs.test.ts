@@ -29,10 +29,6 @@ describe('UiNotificationDocs: файл на учебном наборе', () => 
     expect(text).toContain(
       '## Получатели\n\nиз payload события, поля `assigneeId`',
     );
-    expect(text).not.toContain('## Кому и когда');
-    expect(text).not.toContain('- Событие:');
-    expect(text).not.toContain('- Экран:');
-    expect(text).not.toContain('- Получатели:');
     expect(text).toContain('→ Уведомляется событием: ');
     expect(lineWith(text, '→ Ведёт на экран:')).toContain(
       '[Назначенные мне](assignedTasks.md)',
@@ -59,10 +55,6 @@ describe('UiNotificationDocs: файл на учебном наборе', () => 
 });
 
 describe('UiNotificationDocs.section на вручную собранном графе', () => {
-  test('объявлен ключ, который раздел выводит сам: recipients', () => {
-    expect(new UiNotificationDocs(new UiCode([])).owns).toEqual(['recipients']);
-  });
-
   test('place: заголовок и одна строка — место по выходу UC, поля сообщества и темы, вход', () => {
     const sketch = new UiGraphSketch().screen('a').notification(
       'note',

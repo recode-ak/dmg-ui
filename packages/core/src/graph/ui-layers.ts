@@ -148,7 +148,7 @@ export class UiLayers {
     for (const { name, base } of this.channels) {
       if (TAKEN_CHANNELS.includes(name)) {
         throw new Error(
-          `слои фронта: канал ${name} — слой fe-${name} уже занят, имя канала зарезервировано`,
+          `слои фронта: канал ${name} — слой ${UiLayers.channelLayer(name)} уже занят, имя канала зарезервировано`,
         );
       }
       if (names.filter((n) => n === name).length > 1) {

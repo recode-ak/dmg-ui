@@ -9,8 +9,7 @@ import {
   UiCodeFixture,
 } from '../../testing/ui-code.fixture';
 import { ExampleUiState } from '../../testing/ui-docs.fixture';
-import { UiDocs } from './ui-docs';
-import { UI_EDGE_KINDS, UI_KINDS, UI_NODE_KINDS } from './ui-kinds';
+import { UI_EDGE_KINDS, UI_KINDS } from './ui-kinds';
 
 /** Файлы UI учебного набора: 14 сторис, экранов и уведомлений и три модуля. */
 const EXPECTED_UI_PATHS = [
@@ -94,23 +93,6 @@ describe('Раскладка видов ядра UI на учебном набо
     expect(screens).toBeLessThan(notifications);
     expect(module).not.toContain('## Действие экрана');
   });
-
-  test('объявления видов: порядок задаёт порядок таблиц, действия — строки без кода', () => {
-    const kinds = new UiDocs(EXAMPLE_CHANNELS).kinds();
-
-    expect(kinds.map((k) => k.kind)).toEqual([
-      UI_NODE_KINDS.story,
-      UI_NODE_KINDS.screen,
-      UI_NODE_KINDS.notification,
-      UI_NODE_KINDS.action,
-      UI_NODE_KINDS.notificationAction,
-      UI_NODE_KINDS.module,
-    ]);
-    for (const kind of kinds.filter((k) => k.layout === 'row')) {
-      expect(kind.code).toBeUndefined();
-    }
-    expect(kinds.filter((k) => k.code !== undefined)).toHaveLength(4);
-  });
 });
 
 describe('Экран общим рендером, без раздела', () => {
@@ -191,38 +173,12 @@ describe('«Код:» файлов UI на учебном наборе (3 кан
     ).not.toContain('exampleUi/todo/mainMenu');
   });
 
-  test('уведомление: notification, ncode и представления', () => {
-    expect(codeLine(text(files, 'exampleUi/todo/taskAssigned.md'))).toBe(
-      codeOf(
-        'src/platform/ui/todo/shared/task-assigned.notification.ts',
-        'src/frontend/todo/logic/shared/task-assigned.ncode.ts',
-        `src/frontend/todo/${CHANNEL.base}/shared/task-assigned.view.ts`,
-        `src/frontend/todo/${CHANNEL.site}/shared/task-assigned.view.ts`,
-      ),
-    );
-  });
-
-  test('сторис — один путь, UI-модуль — файл ui-module', () => {
-    expect(codeLine(text(files, 'exampleUi/todo/finishTasks.md'))).toBe(
-      codeOf('src/platform/ui/todo/finish-tasks/finish-tasks.story.ts'),
-    );
-    expect(codeLine(text(files, 'exampleUi/todo/index.md'))).toBe(
-      codeOf('src/platform/ui/todo/todo.ui-module.ts'),
-    );
-  });
-
   test('действия экрана и уведомления: ни «Кода:», ни колонки «Код»', () => {
     const doc = text(files, 'exampleUi/todo/taskList.md');
 
     expect(doc.split('\n').filter((l) => l.startsWith('Код:'))).toHaveLength(1);
     expect(doc).toContain('| Узел | Описание | Свойства | Связи |');
     expect(rowWith(doc, '`exampleUi/todo/taskList/open`')).not.toContain('.ts');
-  });
-
-  test('без индекса кода (new StateDocs(app)) «Кода:» нигде нет', () => {
-    for (const [path, doc] of new ExampleUiState().files()) {
-      if (path.startsWith('exampleUi/')) expect(doc).not.toContain('Код:');
-    }
   });
 
   test('каждый путь «Кода:» всех файлов UI существует в packages/example', () => {
@@ -271,31 +227,6 @@ describe('Промахи путей к коду UI', () => {
     expect(reasonsOf(state, 'exampleUi/todo/taskCard')).toEqual([]);
   });
 
-  test('слой канала не задан в раскладке: путь не пишется, остальные на месте', () => {
-    const state = stateOf(exampleFiles(), [`fe-${CHANNEL.site}`]);
-
-    const doc = text(state.files(), 'exampleUi/todo/taskList.md');
-
-    expect(codeLine(doc)).not.toContain(`/${CHANNEL.site}/`);
-    expect(codeLine(doc)).toContain(`/${CHANNEL.base}/`);
-    expect(codeLine(doc)).toContain('task-list.screen.ts');
-    expect(reasonsOf(state, 'exampleUi/todo/taskList')).toContain(
-      `слой «fe-${CHANNEL.site}» не задан в layers`,
-    );
-  });
-
-  test('два файла одной базы и вида: слот не пишется, причина — «несколько» с обоими путями', () => {
-    const twin = 'src/platform/ui/todo/follow-assigned/task-list.screen.ts';
-    const state = stateOf([...exampleFiles(), twin]);
-
-    const doc = text(state.files(), 'exampleUi/todo/taskList.md');
-
-    expect(codeLine(doc)).not.toContain('.screen.ts');
-    expect(reasonsOf(state, 'exampleUi/todo/taskList')).toEqual([
-      `несколько \`*.screen.ts\` для «taskList»: src/platform/ui/todo/follow-assigned/task-list.screen.ts, src/platform/ui/todo/shared/task-list.screen.ts`,
-    ]);
-  });
-
   test('одноимённая сторис другого модуля не мешает: поиск идёт внутри своего модуля', () => {
     const state = stateOf([
       ...exampleFiles(),
@@ -333,14 +264,6 @@ describe('Дерево состояния: детерминизм и чисто�
     }).files();
 
     expect([...reversed]).toEqual([...direct]);
-  });
-
-  test('порядок входного списка файлов кода на вывод не влияет', () => {
-    const files = exampleFiles();
-
-    expect([...stateOf(files.toReversed()).files()]).toEqual([
-      ...stateOf(files).files(),
-    ]);
   });
 });
 

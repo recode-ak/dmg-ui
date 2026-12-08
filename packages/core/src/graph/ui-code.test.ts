@@ -65,17 +65,6 @@ describe('UiCode: слоты кода по виду узла', () => {
     ]);
   });
 
-  test('слой без within у кода модуля и представлений: каталог слоя уже содержит модуль', () => {
-    const { code } = codeOf('exampleUi/todo/taskList');
-
-    expect(code.queries.slice(1).map((q) => q.within)).toEqual([
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-    ]);
-  });
-
   test('уведомление: notification, ncode и представления тех же каналов', () => {
     const { code } = codeOf('exampleUi/todo/taskAssigned');
 

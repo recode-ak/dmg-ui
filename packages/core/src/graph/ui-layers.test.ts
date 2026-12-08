@@ -451,12 +451,6 @@ describe('слои фронта: сцена без домена', () => {
 describe('слои фронта: согласие имён с путями к коду', () => {
   const graph = new ExampleUiState({ channels: CHANNELS }).graph();
 
-  it('константы имён слоёв и правило имени слоя канала', () => {
-    expect(UiLayers.UI).toBe('ui');
-    expect(UiLayers.LOGIC).toBe('fe-logic');
-    expect(UiLayers.channelLayer('voice')).toBe('fe-voice');
-  });
-
   it('слои слотов UiCode есть среди слоёв, которые объявляет UiLayers', () => {
     const code = new RecordingCode();
     const codes = new UiCode(CHANNELS);

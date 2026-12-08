@@ -1,4 +1,4 @@
-import { type GraphDocsContext, GraphId } from 'dmg-core/graph';
+import { type GraphDocsContext, GraphId, type GraphNode } from 'dmg-core/graph';
 import { UiGraphReader } from './ui-graph-reader';
 import { UI_EDGE_KINDS, UI_NODE_KINDS } from './ui-kinds';
 import type { StoryMove } from './ui-story-moves.types';
@@ -43,11 +43,14 @@ export class UiStoryMoves {
     const screens = new Set(this.reader.storyScreens(storyId));
     const actions = this.reader
       .nodes(UI_NODE_KINDS.action)
-      .filter((node) => node.parent !== undefined && screens.has(node.parent))
+      .filter(
+        (node): node is GraphNode & { readonly parent: string } =>
+          node.parent !== undefined && screens.has(node.parent),
+      )
       .sort((a, b) => GraphId.compare(a.id, b.id));
     const found = new Map<string, StoryMove>();
     for (const action of actions) {
-      const from = action.parent ?? '';
+      const from = action.parent;
       for (const edge of this.context.graph.outgoing(
         action.id,
         UI_EDGE_KINDS.leadsTo,

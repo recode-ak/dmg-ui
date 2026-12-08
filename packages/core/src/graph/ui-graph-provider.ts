@@ -65,7 +65,7 @@ export class UiGraphProvider implements GraphProvider {
     return this.frontLayers.list();
   }
 
-  /** Раскладка видов ядра UI для `docs gen` (D-UI-155); раскладка — в `UiDocs`. */
+  /** Раскладка видов ядра UI для `docs gen` (D-UI-155, D-UI-156); раскладка — в `UiDocs`. */
   docs(): readonly GraphDocsKind[] {
     return this.docsKinds;
   }

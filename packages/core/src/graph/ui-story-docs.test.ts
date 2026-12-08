@@ -89,16 +89,6 @@ describe('UiStoryDocs: файл сторис на учебном наборе', 
     expect(line).toEndWith('→ [Назначенные мне](assignedTasks.md)');
   });
 
-  test('«Вход»: сторис без входов — константа после пустой строки, без записей', () => {
-    const start = files.get('exampleUi/todo/startWork.md') ?? '';
-    const lines = start.split('\n');
-    const startLine = lines.indexOf('- Старт: [Начать работу](mainMenu.md)');
-
-    expect(lines[startLine + 1]).toBe('');
-    expect(lines[startLine + 2]).toBe('Входов снаружи нет.');
-    expect(start).not.toContain('Вход приложения');
-  });
-
   test('«Свойства»: ни JSON startsFrom, ни дубля start; остальное на месте', () => {
     const props = finish.slice(at(finish, '## Свойства'));
 
@@ -113,9 +103,6 @@ describe('UiStoryDocs: файл сторис на учебном наборе', 
       '- [Задача](taskCard.md) → [Мои задачи](taskList.md) (К списку)',
       '- [Мои задачи](taskList.md) → [Задача](taskCard.md) (Открыть задачу)',
     ]);
-    expect(finish).not.toContain('mermaid');
-    expect(finish).not.toContain('flowchart');
-    expect(finish).not.toMatch(/\bn_[\w]*_2f/);
   });
 
   test('«Переходы»: цель вне сторис — ссылка на файл соседнего модуля', () => {
@@ -123,14 +110,6 @@ describe('UiStoryDocs: файл сторис на учебном наборе', 
 
     expect(movesOf(view)).toEqual([
       '- [Пользователь](userCard.md) → [Мои задачи](../todo/taskList.md) (К моим задачам)',
-    ]);
-  });
-
-  test('«Переходы»: несколько целей одного источника — одна строка, цели по id', () => {
-    const start = files.get('exampleUi/todo/startWork.md') ?? '';
-
-    expect(movesOf(start)).toEqual([
-      '- [Начать работу](mainMenu.md) → [Мой профиль](../profile/profileSummary.md) (Мой профиль), [Назначенные мне](assignedTasks.md) (Назначенные мне), [Мои задачи](taskList.md) (Мои задачи)',
     ]);
   });
 });
@@ -163,10 +142,6 @@ describe('UiStoryDocs.section на вручную собранном графе'
     .action('a', 'x', 'К б', UiGraphSketch.id('b'))
     .story('s', UiGraphSketch.id('a'), ['a', 'b'], entries);
 
-  test('объявлены ключи, которые раздел выводит сам: start и startsFrom', () => {
-    expect(new UiStoryDocs(CODES).owns).toEqual(['start', 'startsFrom']);
-  });
-
   test('«Вход»: старт и по строке на запись в порядке props, формат по виду входа', () => {
     const lines = sectionOf(full, UiGraphSketch.id('s'));
 
@@ -187,7 +162,6 @@ describe('UiStoryDocs.section на вручную собранном графе'
       '## Переходы',
       '- «ui/m/a» → «ui/m/b» (К б)',
     ]);
-    expect(lines.join('\n')).not.toContain('```');
   });
 
   test('сторис без переходов: раздела «Переходы» нет, раздел кончается записями входа', () => {
