@@ -8,7 +8,7 @@ export const UI_PROVIDER = 'dmg-ui';
  * Версия поставщика; равна `version` пакета (тест сверяет): импорт
  * `package.json` из `src` запрещён проверкой направлений.
  */
-export const UI_VERSION = '0.23.0';
+export const UI_VERSION = '0.24.0';
 
 /** Префикс правил графа ядра UI: у каждого пакета канала свой. */
 export const UI_RULE_PREFIX = 'UI';
@@ -68,24 +68,28 @@ export const UI_KINDS: GraphKinds = {
       description:
         'Путь пользователя по экранам модуля к исходам; входы — свойство `startsFrom`.',
       props: UI_PROPS.story,
+      partOfParent: true,
     },
     {
       kind: UI_NODE_KINDS.screen,
       label: 'Экран',
       description: 'Экран: параметры адреса, состояние, выходы и примеры.',
       props: UI_PROPS.screen,
+      partOfParent: true,
     },
     {
       kind: UI_NODE_KINDS.action,
       label: 'Действие экрана',
       description: 'Действие экрана: вызов command UC или переход.',
       props: UI_PROPS.action,
+      partOfParent: true,
     },
     {
       kind: UI_NODE_KINDS.notification,
       label: 'Уведомление',
       description: 'Уведомление человеку по доменному событию.',
       props: UI_PROPS.notification,
+      partOfParent: true,
     },
     {
       kind: UI_NODE_KINDS.notificationAction,
@@ -93,6 +97,7 @@ export const UI_KINDS: GraphKinds = {
       description:
         'Действие уведомления: вызов command UC от имени получателя; вход — из payload события.',
       props: UI_PROPS.notificationAction,
+      partOfParent: true,
     },
     {
       kind: UI_NODE_KINDS.app,
@@ -107,6 +112,7 @@ export const UI_KINDS: GraphKinds = {
       label: 'Включает',
       description:
         'Приложение UI включает сторис и уведомление, сторис включает экран.',
+      impact: 'depends',
     },
     {
       kind: UI_EDGE_KINDS.entry,
@@ -117,18 +123,21 @@ export const UI_KINDS: GraphKinds = {
       kind: UI_EDGE_KINDS.reads,
       label: 'Читает UC',
       description: 'Экран или уведомление читает данные query UC.',
+      impact: 'calls',
     },
     {
       kind: UI_EDGE_KINDS.recipients,
       label: 'Получатели из UC',
       description:
         'Уведомление берёт получателей из выхода query UC, вызванного системой.',
+      impact: 'calls',
     },
     {
       kind: UI_EDGE_KINDS.invokes,
       label: 'Вызывает UC',
       description:
         'Действие экрана, действие уведомления (или сигнал канала) вызывает command UC.',
+      impact: 'calls',
     },
     {
       kind: UI_EDGE_KINDS.leadsTo,
@@ -141,11 +150,13 @@ export const UI_KINDS: GraphKinds = {
       description:
         'Экран перечитывает данные по событию; записи — в свойствах.',
       props: UI_PROPS.refreshedBy,
+      impact: 'launchedBy',
     },
     {
       kind: UI_EDGE_KINDS.notifiedBy,
       label: 'Уведомляется событием',
       description: 'Уведомление отправляется по доменному событию.',
+      impact: 'launchedBy',
     },
     {
       kind: UI_EDGE_KINDS.links,
@@ -158,6 +169,7 @@ export const UI_KINDS: GraphKinds = {
       description:
         'У экрана или действия уведомления свой ответ на код отказа; привязка к полю — в свойствах.',
       props: UI_PROPS.catchField,
+      impact: 'depends',
     },
     {
       kind: UI_EDGE_KINDS.leads,
@@ -170,6 +182,7 @@ export const UI_KINDS: GraphKinds = {
       label: 'Требует правило',
       description:
         'Сторис показывает человеку доменное правило, которое проверяет UC.',
+      impact: 'depends',
     },
     {
       kind: UI_EDGE_KINDS.omits,
