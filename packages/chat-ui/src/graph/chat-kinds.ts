@@ -61,6 +61,7 @@ export const CHAT_KINDS: GraphKinds = {
       description:
         'Сигнал мессенджера о группе, вызывающий объявленный command UC.',
       props: CHAT_SIGNAL_PROPS,
+      partOfParent: true,
     },
     {
       kind: CHAT_NODE_KINDS.reaction,
@@ -68,6 +69,7 @@ export const CHAT_KINDS: GraphKinds = {
       description:
         'Операция мессенджера над группой по событию домена; цель — из выхода query UC.',
       props: CHAT_REACTION_PROPS,
+      partOfParent: true,
     },
   ],
   edges: [
