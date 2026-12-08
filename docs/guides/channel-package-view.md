@@ -89,7 +89,7 @@ const todoOwnViews = todoChatViews.over([OwnCardView]); // перекрытие 
    export const ExampleDialogArch: ArchApp = { ...ExampleDialogGraph, ...EXAMPLE_PLACES, graphEntry };
    ```
 
-   Состояние из графа (`dmg-core docs gen`): пакет канала со своими видами узлов объявляет раскладку методом `docs()` поставщика — строка таблицы (`layout: 'row'`) вместо файла на узел; вид без объявления рисуется файлом (порт — `node_modules/dmg-core/docs/reference/state.md`, D-UI-155).
+   Состояние из графа (`dmg-core docs gen`): пакет канала со своими видами узлов объявляет раскладку методом `docs()` поставщика — строка таблицы (`layout: 'row'`) вместо файла на узел; вид без объявления рисуется файлом (порт — `node_modules/dmg-core/docs/reference/state.md`, D-UI-155). «Код:» у видов канала — по необходимости: слои `fe-<канал>` объявляет проект, у видов ядра UI пути к представлению канала строит `UiCode` (D-UI-156).
 
    Имя поставщика `dmg-ui` уникально в графе: один `UiGraphProvider` на граф, два набора не поддержаны (DEBT-UI-12).
 6. **Представления на DOM** — страничный канал, гайд [Web-канал](./web-channel.md), [раздел 11](./web-channel-checks.md#11-граф-и-правила-pg-01pg-08).

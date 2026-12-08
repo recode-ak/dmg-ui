@@ -8,7 +8,7 @@ import { SECTION_NOT_BY_SCHEMA } from './ui-story-docs.const';
 import { UiStoryMoves } from './ui-story-moves';
 
 /**
- * Раздел сторис (D-UI-155): «Вход» — старт и записи `startsFrom`
+ * Раздел сторис (D-UI-156): «Вход» — старт и записи `startsFrom`
  * ссылками на источник и экран, «Переходы» — список переходов её экранов
  * (`UiStoryMoves`); переходов нет — раздела «Переходы» нет. `start` и
  * `startsFrom` раздел выводит сам (`owns`), в «Свойствах» их нет. Свойства не

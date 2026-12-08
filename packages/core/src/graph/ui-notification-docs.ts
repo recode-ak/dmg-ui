@@ -7,7 +7,7 @@ import type { UiRecipientsProps } from './ui-props.types';
 import { SECTION_NOT_BY_SCHEMA } from './ui-story-docs.const';
 
 /**
- * Раздел уведомления (D-UI-155) — «Получатели» одной строкой по виду
+ * Раздел уведомления (D-UI-156) — «Получатели» одной строкой по виду
  * (`payload`, `query`, `place`); свойство `recipients` раздел выводит сам
  * (`owns`). Событие и экран — рёбра `notifiedBy` и `links`, их выводят
  * «Связи». Свойства не по схеме — одна пометка вместо раздела; остальное
