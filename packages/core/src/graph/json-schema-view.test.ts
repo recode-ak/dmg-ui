@@ -260,3 +260,27 @@ describe('JsonSchemaView.sensitiveWithExamples: пример под обёртк
     expect(fields.sensitiveWithExamples()).toEqual(['contact']);
   });
 });
+
+describe('JsonSchemaView — служебное поле (F.service) не помечено', () => {
+  const service = () => v.pipe(F.service(v.string()), v.examples(['abc']));
+
+  test('markedPaths, secretFields, sensitiveWithExamples его не называют', () => {
+    const fields = view(v.object({ trace: service(), name: v.string() }));
+
+    expect(fields.markedPaths()).toEqual([]);
+    expect(fields.secretFields()).toEqual([]);
+    expect(fields.sensitiveWithExamples()).toEqual([]);
+  });
+
+  test('F.service(F.sensitive(x)) — только как sensitive', () => {
+    const fields = view(
+      v.object({
+        pin: F.service(F.sensitive(v.pipe(v.string(), v.examples(['1234'])))),
+      }),
+    );
+
+    expect(fields.markedPaths()).toEqual([{ path: 'pin', mark: 'sensitive' }]);
+    expect(fields.secretFields()).toEqual([]);
+    expect(fields.sensitiveWithExamples()).toEqual(['pin']);
+  });
+});

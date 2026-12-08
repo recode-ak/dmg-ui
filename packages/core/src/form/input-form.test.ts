@@ -10,7 +10,6 @@ import {
   reasonOf,
   rowOf,
 } from '../../testing/ui-form-bench.fixture';
-import { SECRET_ISSUE_TEXT } from '../schema/schema-check';
 import { type ActionField, ActionInput } from '../screen/action-input';
 import { CodeDefect } from '../screen/code-defect';
 import { InputForm } from './input-form';
@@ -1132,7 +1131,8 @@ describe('InputForm — введённый секрет и перезапуск:
 
 describe('InputForm — секрет: замечание без значения', () => {
   const BAD = 'not-a-secret-42';
-  const TEXT = 'Значение не подходит';
+  /** Замечание есть, значения в нём нет; точный формат — у `IssueText`. */
+  const closed = expect.stringMatching(/\S/);
   const input = new ActionInput(
     v.object({
       login: v.pipe(v.string(), v.title('Логин')),
@@ -1153,9 +1153,10 @@ describe('InputForm — секрет: замечание без значения
   test('enter: текст замечания общий, значения нет нигде', () => {
     const f = form();
 
-    expect(f.field('token').issues).toEqual([TEXT]);
+    expect(f.field('token').issues).toEqual([closed]);
+    expect(f.field('token').issues.join()).not.toContain(BAD);
     expect(f.readiness().reasons).toEqual([
-      { kind: 'issue', field: 'token', text: TEXT },
+      { kind: 'issue', field: 'token', text: closed },
     ]);
     expect(JSON.stringify(f.toJSON())).not.toContain(BAD);
     expect(JSON.stringify(f.fields())).not.toContain(BAD);
@@ -1167,7 +1168,7 @@ describe('InputForm — секрет: замечание без значения
 
     expect(res.ok).toBe(false);
     expect(res.ok ? undefined : res.error.reasons).toEqual([
-      { kind: 'issue', field: 'token', text: TEXT },
+      { kind: 'issue', field: 'token', text: closed },
     ]);
     expect(JSON.stringify(res)).not.toContain(BAD);
   });
@@ -1177,7 +1178,8 @@ describe('InputForm — секрет: замечание без значения
     const f = formOf(input, { initial: { login: 'ivan' } });
     f.reject(checked.ok ? { issues: [] } : checked.error);
 
-    expect(f.field('token').issues).toEqual([TEXT]);
+    expect(f.field('token').issues).toEqual([closed]);
+    expect(f.field('token').issues.join()).not.toContain(BAD);
     expect(JSON.stringify(f.toJSON())).not.toContain(BAD);
   });
 });
@@ -1463,10 +1465,11 @@ describe('InputForm — межполевая проверка схемы вхо�
     form.enter('a', 'секрет-а');
     form.enter('b', 'секрет-б');
 
-    expect(form.field('b').issues).toEqual([SECRET_ISSUE_TEXT]);
+    expect(form.field('b').issues).toHaveLength(1);
     expect(form.readiness().reasons).toEqual([
-      { kind: 'issue', field: 'b', text: SECRET_ISSUE_TEXT },
+      { kind: 'issue', field: 'b', text: expect.any(String) },
     ]);
+    expect(JSON.stringify(form.readiness())).not.toContain('секрет-');
     const fields = JSON.stringify(form.fields());
     expect(fields).not.toContain('секрет-а');
     expect(fields).not.toContain('секрет-б');
@@ -1533,5 +1536,52 @@ describe('InputForm — межполевая проверка схемы вхо�
     if (!res.ok) return;
     expect(res.value.field('b').issues).toEqual([TEXT]);
     expect(res.value.readiness().ready).toBe(false);
+  });
+});
+
+describe('InputForm — служебное поле (F.service) форму не меняет', () => {
+  const build = (mark: (s: v.GenericSchema) => v.GenericSchema) =>
+    new ActionInput(
+      v.object({
+        title: v.pipe(v.string(), v.nonEmpty('Нужно'), v.title('Название')),
+        trace: v.optional(mark(v.pipe(v.string(), v.title('След')))),
+      }),
+    );
+  const plain = build((s) => s);
+  const marked = build((s) => F.service(s));
+
+  test('поля, готовность и сводка — те же, что у поля без метки', () => {
+    const a = formOf(plain);
+    const b = formOf(marked);
+    expect(b.fields()).toEqual(a.fields());
+    expect(b.readiness()).toEqual(a.readiness());
+
+    for (const form of [a, b]) {
+      form.enter('title', 'Хлеб');
+      form.enter('trace', 'x1');
+    }
+
+    expect(b.fields()).toEqual(a.fields());
+    expect(b.readiness()).toEqual(a.readiness());
+    expect(b.field('trace').value).toBe('x1');
+  });
+
+  test('отправка — тот же вход, значение служебного поля уходит', () => {
+    const forms = [formOf(plain), formOf(marked)];
+    for (const form of forms) {
+      form.enter('title', 'Хлеб');
+      form.enter('trace', 'x1');
+    }
+
+    const [a, b] = forms.map((form) => form.submit());
+
+    expect(a?.ok && a.value.input).toStrictEqual({
+      title: 'Хлеб',
+      trace: 'x1',
+    });
+    expect(b?.ok && b.value.input).toStrictEqual({
+      title: 'Хлеб',
+      trace: 'x1',
+    });
   });
 });

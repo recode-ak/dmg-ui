@@ -8,6 +8,7 @@ import {
   type InputSchema,
   type LocalOutcome,
   type Refusal,
+  RefusalText,
   UiIds,
   type ViewAvailability,
 } from 'dmg-ui';
@@ -153,11 +154,8 @@ export class PageFormModel {
   private refused(page: PageForm, refusal: Refusal): void {
     // Данные перечитаны — форма доживёт до `rebase`; ключ черновика прежний.
     if (refusal.code === CoreErrors.VERSION_CONFLICT.code) return;
-    // Запрос уже исполнен другим входом: повторять его нечего.
-    if (
-      refusal.code === CoreErrors.REQUEST_CONFLICT.code &&
-      refusal.reason === 'input'
-    ) {
+    // Запрос уже исполнен (другим входом или ранее): повторять его нечего.
+    if (RefusalText.spent(refusal)) {
       this.drop(page);
       return;
     }

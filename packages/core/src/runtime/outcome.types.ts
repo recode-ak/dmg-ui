@@ -22,7 +22,10 @@ export type Refusal = {
   readonly caught: boolean;
   /** Поле из `catches`; ключа нет, если привязки нет или поля нет у входа. */
   readonly field?: string;
-  /** Причина `REQUEST_CONFLICT`: `input` — другой вход, `in_progress` — запрос ещё идёт. */
+  /**
+   * Причина `REQUEST_CONFLICT`: `input` — другой вход, `in_progress` — запрос
+   * ещё идёт, `executed` — запрос уже исполнен, ответ не хранится.
+   */
   readonly reason?: string;
 };
 

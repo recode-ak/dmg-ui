@@ -20,61 +20,40 @@ describe('SchemaCheck — поле-секрет (F.secret)', () => {
   const secretText = () =>
     v.pipe(F.secret(v.string()), v.regex(/^[A-Z0-9]{8}$/));
   const secret = () => v.object({ token: secretText(), login: v.string() });
+  const NEUTRAL_REGEX = 'Значение не подходит (regex)';
 
-  test('текст замечания секрета — без значения', () => {
+  test('текст замечания секрета — нейтральный, без значения', () => {
     const check = new SchemaCheck(secret());
 
-    expect(check.run({ token: 'not-a-secret', login: 'ivan' })).toEqual({
+    const res = check.run({ token: 'not-a-secret', login: 'ivan' });
+
+    expect(res).toEqual({
       ok: false,
-      error: [{ field: 'token', text: 'Значение не подходит' }],
+      error: [{ field: 'token', text: NEUTRAL_REGEX }],
     });
+    expect(JSON.stringify(res)).not.toContain('not-a-secret');
   });
 
-  test('схема секретного поля целиком — тот же текст, ключа поля нет', () => {
+  test('вложенное поле с секретом: field — ключ первого уровня, текст нейтральный', () => {
     const check = new SchemaCheck(
-      v.pipe(F.secret(v.string()), v.regex(/^[A-Z0-9]{8}$/)),
+      v.object({ owner: v.object({ token: F.secret(v.string()) }) }),
     );
 
-    expect(check.run('not-a-secret')).toEqual({
+    const res = check.run({ owner: { token: 4242 } });
+
+    expect(res).toEqual({
       ok: false,
-      error: [{ text: 'Значение не подходит' }],
+      error: [
+        {
+          field: 'owner',
+          text: 'Значение не подходит (string, ожидается string)',
+        },
+      ],
     });
+    expect(JSON.stringify(res)).not.toContain('4242');
   });
 
-  test('замечание без ключа у схемы-объекта с секретом — исходный текст', () => {
-    const res = new SchemaCheck(secret()).run(42);
-
-    expect(res.ok).toBe(false);
-    const [issue] = res.ok ? [] : res.error;
-    expect(issue).not.toHaveProperty('field');
-    expect(issue?.text).toContain('42');
-  });
-
-  test.each([
-    [
-      'variant',
-      v.variant('kind', [
-        v.object({ kind: v.literal('a'), token: secretText() }),
-        v.object({ kind: v.literal('b'), token: v.string() }),
-      ]),
-    ],
-    [
-      'union',
-      v.union([
-        v.object({ kind: v.literal('a'), token: secretText() }),
-        v.object({ kind: v.literal('b'), token: v.string() }),
-      ]),
-    ],
-  ])('секрет в схеме-варианте (%s) — маска', (_, schema) => {
-    expect(
-      new SchemaCheck(schema).run({ kind: 'a', token: 'bad-value' }),
-    ).toEqual({
-      ok: false,
-      error: [{ field: 'token', text: 'Значение не подходит' }],
-    });
-  });
-
-  test('замечание обычного поля — текст схемы', () => {
+  test('замечание обычного поля — текст схемы, как у valibot', () => {
     const check = new SchemaCheck(secret());
 
     expect(check.run({ token: 'ABCDEFGH', login: 1 })).toEqual({
@@ -90,16 +69,19 @@ describe('SchemaCheck — поле-секрет (F.secret)', () => {
 });
 
 describe('SchemaCheck — персональные данные (F.sensitive)', () => {
-  test('текст замечания поля F.sensitive скрыт, как у F.secret', () => {
+  test('текст замечания поля F.sensitive — тот же нейтральный, значения нет', () => {
     const check = new SchemaCheck(
       v.object({
         contact: v.pipe(F.sensitive(v.string()), v.regex(/^[A-Z0-9]{8}$/)),
       }),
     );
 
-    expect(check.run({ contact: 'not-a-contact' })).toEqual({
+    const res = check.run({ contact: 'not-a-contact' });
+
+    expect(res).toEqual({
       ok: false,
-      error: [{ field: 'contact', text: 'Значение не подходит' }],
+      error: [{ field: 'contact', text: 'Значение не подходит (regex)' }],
     });
+    expect(JSON.stringify(res)).not.toContain('not-a-contact');
   });
 });

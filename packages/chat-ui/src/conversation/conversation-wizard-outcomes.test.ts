@@ -690,40 +690,53 @@ describe.each(MESSENGERS)('Мастер — отказ сервера (%s)', (_n
 describe.each(MESSENGERS)(
   'Мастер — запрос уже принят: REQUEST_CONFLICT (%s)',
   (_name, make) => {
-    /** Ответ сервера: запрос с этим ключом уже исполнен с другим входом. */
-    const conflict = () =>
-      CoreErrors.REQUEST_CONFLICT.make({
-        requestId: 'form-1',
-        reason: 'input',
-      });
+    /** Ответ сервера: запрос с этим ключом уже принят, повторять его нечего. */
+    const conflict = (reason: 'input' | 'in_progress' | 'executed') =>
+      CoreErrors.REQUEST_CONFLICT.make({ requestId: 'form-1', reason });
+    /** Запрос исполнен: другой вход (`input`) или ответ не хранится (`executed`). */
+    const SPENT = ['input', 'executed'] as const;
 
-    test('отправка после сетевого сбоя: мастер отброшен, вид экрана с текстом отказа ядра; ввод повторно не уходит', async () => {
-      const s = sceneOf(make());
-      s.kit.ucs.answer(CompleteTaskUcDef, err(ErrorDef.serialize(conflict())));
-      await createToSummary(s);
+    test.each(SPENT)(
+      '%s: отправка после сетевого сбоя: мастер отброшен, вид экрана с текстом отказа ядра; ввод повторно не уходит',
+      async (reason) => {
+        const s = sceneOf(make());
+        s.kit.ucs.answer(
+          CompleteTaskUcDef,
+          err(ErrorDef.serialize(conflict(reason))),
+        );
+        await createToSummary(s);
 
-      await s.press(send);
+        await s.press(send);
 
-      expect(s.body()).toBe(`${ErrorText.of(conflict()).summary}\n\nЗапись`);
-      expect(s.draft()).toBeUndefined();
-      expect(s.requestIds()).toEqual(['form-1']);
-      expect(s.calls.sent).toEqual([]);
-    });
+        expect(s.body()).toBe(
+          `${ErrorText.of(conflict(reason)).summary}\n\nЗапись`,
+        );
+        expect(s.draft()).toBeUndefined();
+        expect(s.requestIds()).toEqual(['form-1']);
+        expect(s.calls.sent).toEqual([]);
+      },
+    );
 
-    test('после отказа новый ввод — новая форма с новым ключом повтора, а не повтор с тем же', async () => {
-      const s = sceneOf(make());
-      s.kit.ucs.answer(CompleteTaskUcDef, err(ErrorDef.serialize(conflict())));
-      await createToSummary(s);
-      await s.press(send);
-      s.kit.ucs.answer(CompleteTaskUcDef, recordAnswer(s.world));
+    test.each(SPENT)(
+      '%s: после отказа новый ввод — новая форма с новым ключом повтора, а не повтор с тем же',
+      async (reason) => {
+        const s = sceneOf(make());
+        s.kit.ucs.answer(
+          CompleteTaskUcDef,
+          err(ErrorDef.serialize(conflict(reason))),
+        );
+        await createToSummary(s);
+        await s.press(send);
+        s.kit.ucs.answer(CompleteTaskUcDef, recordAnswer(s.world));
 
-      await s.open('Подать');
-      await fillCreate(s);
-      await s.press(send);
+        await s.open('Подать');
+        await fillCreate(s);
+        await s.press(send);
 
-      expect(s.requestIds()).toEqual(['form-1', 'form-2']);
-      expect(s.calls.sent).toHaveLength(1);
-    });
+        expect(s.requestIds()).toEqual(['form-1', 'form-2']);
+        expect(s.calls.sent).toHaveLength(1);
+      },
+    );
 
     test('in_progress: первый запрос ещё идёт — мастер жив, отказ без поля на итоге, введённое цело', async () => {
       const s = sceneOf(make());

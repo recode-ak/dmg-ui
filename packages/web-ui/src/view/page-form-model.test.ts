@@ -891,21 +891,24 @@ describe('PageFormModel.settle — исход действия и форма', (
     expect(liveOf(fresh).field('about').value).toBe('свежее');
   });
 
-  test('REQUEST_CONFLICT с reason input — запрос уже исполнен другим входом: форма забыта', async () => {
-    const { m, state, page } = await typed();
+  test.each(['input', 'executed'])(
+    'REQUEST_CONFLICT с reason %s — запрос уже исполнен: форма забыта',
+    async (reason) => {
+      const { m, state, page } = await typed();
 
-    m.settle(page, {
-      kind: 'refused',
-      refusal: {
-        code: CoreErrors.REQUEST_CONFLICT.code,
-        text: 'Запрос уже принят',
-        caught: false,
-        reason: 'input',
-      },
-    });
+      m.settle(page, {
+        kind: 'refused',
+        refusal: {
+          code: CoreErrors.REQUEST_CONFLICT.code,
+          text: 'Запрос уже принят',
+          caught: false,
+          reason,
+        },
+      });
 
-    const next = formOf(m, state, 'create');
-    expect(liveOf(next)).not.toBe(liveOf(page));
-    expect(requestIdOf(next)).not.toBe(requestIdOf(page));
-  });
+      const next = formOf(m, state, 'create');
+      expect(liveOf(next)).not.toBe(liveOf(page));
+      expect(requestIdOf(next)).not.toBe(requestIdOf(page));
+    },
+  );
 });
