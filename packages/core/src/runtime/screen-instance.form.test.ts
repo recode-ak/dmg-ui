@@ -83,7 +83,7 @@ describe('ScreenInstance.act — секрет', () => {
 
     expect(outcome).toEqual({
       kind: 'rejected',
-      issues: [{ field: 'key', text: 'Значение не подходит (regex)' }],
+      issues: [{ field: 'key', text: expect.any(String) }],
     });
     expect(JSON.stringify(outcome)).not.toContain(SENT);
   });

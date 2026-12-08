@@ -690,7 +690,7 @@ describe.each(MESSENGERS)('Мастер — отказ сервера (%s)', (_n
 describe.each(MESSENGERS)(
   'Мастер — запрос уже принят: REQUEST_CONFLICT (%s)',
   (_name, make) => {
-    /** Ответ сервера: запрос с этим ключом уже исполнен с другим входом. */
+    /** Ответ сервера: запрос с этим ключом уже принят, повторять его нечего. */
     const conflict = (reason: 'input' | 'in_progress' | 'executed') =>
       CoreErrors.REQUEST_CONFLICT.make({ requestId: 'form-1', reason });
     /** Запрос исполнен: другой вход (`input`) или ответ не хранится (`executed`). */

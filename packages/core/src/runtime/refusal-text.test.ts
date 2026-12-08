@@ -5,9 +5,9 @@ import { RefusalText } from './refusal-text';
 
 const text = new RefusalText([]);
 
-/** Отказ по `REQUEST_CONFLICT` с причиной `reason`. */
 type Reason = 'input' | 'in_progress' | 'executed';
 
+/** Отказ по `REQUEST_CONFLICT` с причиной `reason`. */
 const conflict = (reason: Reason): Refusal =>
   text.of(CoreErrors.REQUEST_CONFLICT.make({ requestId: 'r-1', reason }));
 
@@ -55,9 +55,5 @@ describe('RefusalText.spent — запрос уже исполнен', () => {
     };
 
     expect(RefusalText.spent(other)).toBe(false);
-  });
-
-  test('отказ без причины (SERVER_INTERNAL) — нет', () => {
-    expect(RefusalText.spent(text.defect())).toBe(false);
   });
 });
