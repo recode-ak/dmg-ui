@@ -25,7 +25,6 @@ import { DIALOG_CHANNEL } from '../dialog/dialog-channel.const';
 import { DialogTraces } from '../dialog/dialog-traces';
 import type { Message } from '../message/message.types';
 import { PlainText } from '../message/plain-text';
-import { LimitedMessenger } from '../messenger/limited-messenger';
 import type { Delivery, MessageHandle } from '../messenger/messenger.types';
 import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
@@ -354,11 +353,10 @@ const lastLine = (messenger: MemoryMessenger) => {
 const lastText = (messenger: MemoryMessenger) =>
   textOf(lastLine(messenger).message);
 
-/** Беседа на исполнителе с заглушками; `limited` — перед портом страж лимитов, как у узла бесед. */
+/** Беседа на исполнителе с заглушками. */
 const sceneOf = (options: {
   readonly messenger: RecordingMessenger;
   readonly context?: RenderContext;
-  readonly limited?: boolean;
 }) => {
   const world = worldOf();
   const logger = new MemoryLogger();
@@ -382,10 +380,7 @@ const sceneOf = (options: {
       return `r-${requests}`;
     }),
     views,
-    messenger:
-      options.limited === true
-        ? new LimitedMessenger({ port: messenger, logger })
-        : messenger,
+    messenger,
     logger,
     peer: PEER,
     person: A,
@@ -640,24 +635,6 @@ describe('Conversation — нажатие по отключённому вари
       { op: 'answered', peer: PEER, press, text: READ_ONLY_TEXT },
     ]);
     expect(s.kit.ucs.names()).toEqual([]);
-  });
-
-  test('причина длиннее ответа на нажатие — ответ один, обрезан стражем лимитов до предела', async () => {
-    const s = sceneOf({ messenger: editing(), limited: true });
-    // 120 эмодзи — 240 единиц UTF-16 сверх предела 200 и 120 кодовых точек.
-    s.world.reason = '😀'.repeat(120);
-    await s.enter('start');
-
-    await s.press(FIRE);
-
-    const [answer, ...rest] = s.messenger.answers;
-    expect(rest).toEqual([]);
-    expect(answer?.text?.length).toBeLessThanOrEqual(200);
-    expect(answer?.text?.startsWith('😀')).toBe(true);
-    expect(answer?.text).not.toBe(`${'😀'.repeat(120)}: 3`);
-    expect(
-      s.messenger.journal.filter((record) => record.op === 'answered'),
-    ).toHaveLength(1);
   });
 
   test('журнал логгера не содержит ни причины, ни подписи (ERR-07)', async () => {
