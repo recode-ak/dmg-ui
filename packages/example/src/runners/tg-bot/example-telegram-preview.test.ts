@@ -19,8 +19,8 @@ import { exampleTelegramViews } from './example-telegram-views';
 
 // Перекрытие общего представления под Telegram (D-UI-67): `exampleTelegramViews`
 // = общие представления + перекрытие `taskList` и `taskCard`. Проверки —
-// точечные `toEqual` по ключевым полям запроса (цвет, дата, отключённая
-// кнопка); снимки JSON запроса — в конце файла, их `.snap` создаёт первый
+// точечные `toEqual` по ключевым полям запроса (цвет, дата); отключённая
+// кнопка — в снимках `taskList empty`, `taskCard done`; снимки JSON запроса — в конце файла, их `.snap` создаёт первый
 // зелёный прогон автора после этих проверок. Мир — `MemoryBotApi` внутри
 // `ExampleTelegramPreview`; таймеров нет.
 
