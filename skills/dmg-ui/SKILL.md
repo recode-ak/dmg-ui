@@ -19,6 +19,7 @@ description: ЗАГРУЖАТЬ ПЕРВЫМ при создании или пр
 - Действие отключено с причиной, а не скрыто — `docs/guides/frontend-tasks-menu.md` § 3.
 - Какие кнопки ставить на экран и сколько — `docs/guides/story-screen-notification.md` § 3, «Набор действий экрана».
 - Как писать строки карточки (статус, сроки, счётчики) — `docs/guides/channel-package-view.md`, «Подпись строки».
+- Текст, подпись или кусок представления уже есть в другом UI-модуле или нужен второму — не копируй: `docs/guides/shared-brick.md` § 1.
 - Экрану нужны данные приложения (не домена) — `docs/guides/story-screen-notification.md` § 4.
 - Выбираешь метку поля (`F.sensitive` или `F.secret`): читает ли значение кто-то обратно; `F.sensitive` в форме виден в итоге мастера и снимке беседы — `docs/guides/frontend-tasks-form.md` § 11, таблица — `node_modules/dmg-core/docs/reference/oplog.md` § 2.
 - Пишешь или пересматриваешь тесты UI: что и на каком уровне проверять, чего не повторять, red для вида — `docs/reference/testing.md`.
