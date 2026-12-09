@@ -19,8 +19,8 @@ import { exampleTelegramViews } from './example-telegram-views';
 
 // Перекрытие общего представления под Telegram (D-UI-67): `exampleTelegramViews`
 // = общие представления + перекрытие `taskList` и `taskCard`. Проверки —
-// точечные `toEqual` по ключевым полям запроса (цвет, дата, отключённая
-// кнопка); снимки JSON запроса — в конце файла, их `.snap` создаёт первый
+// точечные `toEqual` по ключевым полям запроса (цвет, дата); отключённая
+// кнопка — в снимках `taskList empty`, `taskCard done`; снимки JSON запроса — в конце файла, их `.snap` создаёт первый
 // зелёный прогон автора после этих проверок. Мир — `MemoryBotApi` внутри
 // `ExampleTelegramPreview`; таймеров нет.
 
@@ -152,24 +152,6 @@ describe('Telegram: перекрытые экраны — ключевые по�
     for (const button of tasks) expect(button).toHaveProperty('callback_data');
   });
 
-  test('taskList empty: без выбора кнопка помечена «🚫 Выполнить выбранные» (callback_data, без disabled), обычной нет, цвета нет совсем', async () => {
-    const request = await preview().screen(TaskListScreenDef, 'empty');
-    const all = buttons(request.reply_markup);
-    const marked = all.filter(
-      (button) => button.text === '🚫 Выполнить выбранные',
-    );
-
-    expect(marked).toHaveLength(1);
-    expect(marked[0]).toHaveProperty('callback_data');
-    expect(marked[0]).not.toHaveProperty('disabled');
-    expect(all.map((button) => button.text)).not.toContain(
-      'Выполнить выбранные',
-    );
-    for (const button of all) {
-      expect(button).not.toHaveProperty('style');
-    }
-  });
-
   test('taskCard open: «Выполнить» — success, остальные без цвета', async () => {
     const request = await preview().screen(TaskCardScreenDef, 'open');
     const all = buttons(request.reply_markup);
@@ -197,20 +179,6 @@ describe('Telegram: перекрытые экраны — ключевые по�
         date_time_format: 'dt',
       },
     ]);
-  });
-
-  test('taskCard done: кнопка помечена «🚫 Выполнить» (callback_data, без disabled), обычной нет — цвета нет', async () => {
-    const request = await preview().screen(TaskCardScreenDef, 'done');
-    const all = buttons(request.reply_markup);
-    const marked = all.filter((button) => button.text === '🚫 Выполнить');
-
-    expect(marked).toHaveLength(1);
-    expect(marked[0]).toHaveProperty('callback_data');
-    expect(marked[0]).not.toHaveProperty('disabled');
-    expect(all.map((button) => button.text)).not.toContain('Выполнить');
-    for (const button of all) {
-      expect(button).not.toHaveProperty('style');
-    }
   });
 
   test('ушедший экран: прежний текст и строка «Твой выбор», клавиатуры нет', async () => {

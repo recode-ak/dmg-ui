@@ -56,6 +56,7 @@ checks/                              проверки репо, не поста�
 Место фикстур и снимков:
 
 - Снимки — `__snapshots__/` рядом с тестом.
+- Точечная проверка представления (фрагмент-ссылка, жирный, наличие варианта, логика, которую снимок не различает) — только `<имя>.view.test.ts` рядом с `<имя>.view.ts`, не в тесте превью оболочки; когда она нужна — строка «Представление» [Тесты UI](./testing.md#2-пирамида-ui).
 - Фикстуры ядра: публичные — вход `dmg-ui/testing/fixtures` ([fixtures.ts](../../packages/core/testing/fixtures.ts), D-UI-34, D-UI-69); внутренние — `packages/core/testing/ui-*.fixture.ts`.
 - Подставные порты — `Memory*` в `testing/` канала (`MemoryMessenger`, `MemoryBotApi`, `MemoryPageHistory`).
 - Учебные данные — помощник без вида в папке модуля описания (`platform/ui/todo/shared/example-tasks.ts`).

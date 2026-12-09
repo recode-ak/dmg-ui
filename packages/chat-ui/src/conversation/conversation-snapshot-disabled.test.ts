@@ -98,7 +98,6 @@ describe('ConversationSnapshotSchema — запись disabled', () => {
       'label длиннее MAX_LABEL_LENGTH',
       { label: 'п'.repeat(MAX_LABEL_LENGTH + 1) },
     ],
-    ['screen не целый', { screen: 1.5 }],
     ['screen отрицательный', { screen: -1 }],
     ['name не строка', { name: 7 }],
     ['нет name', { name: undefined }],

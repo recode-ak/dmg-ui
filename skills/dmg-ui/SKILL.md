@@ -21,7 +21,8 @@ description: ЗАГРУЖАТЬ ПЕРВЫМ при создании или пр
 - Как писать строки карточки (статус, сроки, счётчики) — `docs/guides/channel-package-view.md`, «Подпись строки».
 - Экрану нужны данные приложения (не домена) — `docs/guides/story-screen-notification.md` § 4.
 - Выбираешь метку поля (`F.sensitive` или `F.secret`): читает ли значение кто-то обратно; `F.sensitive` в форме виден в итоге мастера и снимке беседы — `docs/guides/frontend-tasks-form.md` § 11, таблица — `node_modules/dmg-core/docs/reference/oplog.md` § 2.
-- Экран ведёт себя не так, как ждёшь, или пишешь тесты, натолкнулся на ловушку Bun — `docs/guides/story-screen-notification-run.md` § 8–9.
+- Пишешь или пересматриваешь тесты UI: что и на каком уровне проверять, чего не повторять, red для вида — `docs/reference/testing.md`.
+- Экран ведёт себя не так, как ждёшь, или в тесте натолкнулся на ловушку Bun — `docs/guides/story-screen-notification-run.md` § 8–9.
 - Куда положить файл фронта и как его назвать — `docs/reference/naming.md`.
 
 ## 3. Остальное — оглавления
