@@ -24,6 +24,16 @@ export type Choice = {
   readonly label: string;
 };
 
+/**
+ * Строка действия строки в виде (D-UI-159): вариант и смысл выбора —
+ * полное описание `line` и отметка `chosen`; ключи есть, только когда их
+ * задаёт `RowSpec`.
+ */
+export type RowChoice = Choice & {
+  readonly line?: string;
+  readonly chosen?: boolean;
+};
+
 /** Варианты полей входа по именам полей; поле без вариантов не указано. */
 export type FieldChoices = Readonly<Partial<Record<string, readonly Choice[]>>>;
 

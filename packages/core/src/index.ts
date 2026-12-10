@@ -232,6 +232,7 @@ export {
   type LocalFn,
   type LocalFns,
   type ReadPort,
+  type RowChoice,
   ScreenCode,
   type StepContext,
   type UcInputFor,

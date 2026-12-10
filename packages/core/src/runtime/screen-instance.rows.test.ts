@@ -167,3 +167,123 @@ describe('действие строки — путь списка', () => {
     expect(pickOf({}).rows).toEqual([]);
   });
 });
+
+// Выбор из списка (D-UI-159): смысл строки у `RowSpec` — отмеченная строка,
+// полное описание и множественный выбор; канал берёт его из вида.
+const CityScreenDef = ScreenDef.define({
+  name: 'city',
+  label: 'Город',
+  description: 'Выбор города с отметкой текущего.',
+  reads: [],
+  data: v.object({
+    cities: v.array(
+      v.object({
+        zone: v.pipe(v.string(), v.description('Зона')),
+        city: v.pipe(v.string(), v.description('Город')),
+        line: v.pipe(v.string(), v.description('Строка списка')),
+        current: v.pipe(v.boolean(), v.description('Зона человека')),
+      }),
+    ),
+    tags: v.optional(
+      v.array(
+        v.object({
+          zone: v.pipe(v.string(), v.description('Зона')),
+          city: v.pipe(v.string(), v.description('Город')),
+        }),
+      ),
+    ),
+  }),
+  actions: {
+    pick: {
+      label: 'Выбрать город',
+      description: 'Одиночный выбор с отметкой.',
+      input: v.object({ zone: v.pipe(v.string(), v.description('Зона')) }),
+      row: {
+        list: 'cities',
+        key: 'zone',
+        label: 'city',
+        line: 'line',
+        chosen: 'current',
+      },
+    },
+    tag: {
+      label: 'Отметить',
+      description: 'Множественный выбор.',
+      input: v.object({ zone: v.pipe(v.string(), v.description('Зона')) }),
+      row: { list: 'tags', key: 'zone', label: 'city', many: true },
+    },
+  },
+});
+
+type City = typeof CityScreenDef;
+type CityData = v.InferOutput<City['data']>;
+
+class CityCode extends ScreenCode<City> {
+  override readonly actions: Partial<ActionSteps<City>> = {
+    pick: { done: () => CityScreenDef.at({}) },
+    tag: { done: () => CityScreenDef.at({}) },
+  };
+
+  override async load(): Promise<Result<CityData, DomainError>> {
+    return ok({ cities: [] });
+  }
+}
+
+/** Вид действия `name` экрана городов для данных. */
+const cityAction = (name: string, data: CityData) => {
+  const unit = new ScreenUnit(CityScreenDef, new CityCode());
+  const { actions } = unit.present(
+    { params: {}, data, state: undefined },
+    testRenderContext,
+  );
+  const found = actions.find((action) => action.name === name);
+  if (found === undefined) throw new Error(`действия ${name} в виде нет`);
+  return found;
+};
+
+describe('действие строки — выбор из списка (D-UI-159)', () => {
+  test('line и chosen — из полей элемента; у одиночного выбора many нет', () => {
+    const pick = cityAction('pick', {
+      cities: [
+        {
+          zone: 'Asia/Oral',
+          city: 'Уральск',
+          line: 'Уральск (UTC+5)',
+          current: true,
+        },
+        {
+          zone: 'Asia/Aqtau',
+          city: 'Актау',
+          line: 'Актау (UTC+5)',
+          current: false,
+        },
+      ],
+    });
+
+    expect(pick.rows).toEqual([
+      {
+        value: 'Asia/Oral',
+        label: 'Уральск',
+        line: 'Уральск (UTC+5)',
+        chosen: true,
+      },
+      {
+        value: 'Asia/Aqtau',
+        label: 'Актау',
+        line: 'Актау (UTC+5)',
+        chosen: false,
+      },
+    ]);
+    expect(pick).not.toHaveProperty('many');
+  });
+
+  test('many: true — признак в виде действия; без line и chosen — строки прежние', () => {
+    const tag = cityAction('tag', {
+      cities: [],
+      tags: [{ zone: 'a', city: 'Первая' }],
+    });
+
+    expect(tag.many).toBe(true);
+    expect(tag.rows).toEqual([{ value: 'a', label: 'Первая' }]);
+  });
+});

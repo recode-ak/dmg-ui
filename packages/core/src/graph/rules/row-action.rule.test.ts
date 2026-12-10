@@ -178,6 +178,57 @@ describe('правило строки: форма действия строки'
     expect(found[0]).toContain('title');
   });
 
+  test('без нарушений: chosen — булево поле элемента, line — строковое (D-UI-159)', () => {
+    const task = v.object({
+      uuid: described(v.string()),
+      title: described(v.string()),
+      line: described(v.string()),
+      done: described(v.boolean()),
+    });
+
+    expect(
+      violationsOf(
+        { tasks: v.array(task) },
+        { ...ROW, line: 'line', chosen: 'done', many: true },
+      ),
+    ).toEqual([]);
+  });
+
+  test('нарушение: поле chosen элемента — не булево или его нет', () => {
+    const found = violationsOf(
+      { tasks: v.array(TASK) },
+      { ...ROW, chosen: 'title' },
+    );
+    const missing = violationsOf(
+      { tasks: v.array(TASK) },
+      { ...ROW, chosen: 'done' },
+    );
+
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('chosen');
+    expect(found[0]).toContain('title');
+    expect(missing).toHaveLength(1);
+    expect(missing[0]).toContain('done');
+  });
+
+  test('нарушение: поле line элемента — не строка', () => {
+    const found = violationsOf(
+      {
+        tasks: v.array(
+          v.object({
+            uuid: described(v.string()),
+            title: described(v.string()),
+            line: described(v.number()),
+          }),
+        ),
+      },
+      { ...ROW, line: 'line' },
+    );
+
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('line');
+  });
+
   test('нарушение: у input два поля', () => {
     const found = violationsOf(
       { tasks: v.array(TASK) },

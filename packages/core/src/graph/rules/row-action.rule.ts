@@ -96,6 +96,18 @@ export class RowActionRule implements GraphRule {
     if (RowActionRule.child(item, row.label)?.type !== 'string') {
       return `поле подписи ${row.label} элемента списка ${row.list} не строка`;
     }
+    if (
+      row.line !== undefined &&
+      RowActionRule.child(item, row.line)?.type !== 'string'
+    ) {
+      return `поле строки списка line ${row.line} элемента списка ${row.list} не строка`;
+    }
+    if (
+      row.chosen !== undefined &&
+      RowActionRule.child(item, row.chosen)?.type !== 'boolean'
+    ) {
+      return `поле отметки chosen ${row.chosen} элемента списка ${row.list} не булево`;
+    }
     return undefined;
   }
 

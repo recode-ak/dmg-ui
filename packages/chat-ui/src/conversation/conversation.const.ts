@@ -111,6 +111,8 @@ export const CONVERSATION_TEXTS = {
   closed: 'Эта кнопка устарела.',
   unavailable: 'Действие сейчас недоступно.',
   choose: 'Выбери вариант.',
+  /** Набранный номер выбора из списка вне строк экрана (D-UI-159). */
+  noNumber: (number: number) => `Нет варианта с номером ${number}.`,
   example: 'Пример',
   limits: 'Пределы',
   unknownRef: 'Эта кнопка устарела.',

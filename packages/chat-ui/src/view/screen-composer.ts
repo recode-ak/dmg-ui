@@ -16,8 +16,9 @@ import type {
 import { TextBuilder } from '../message/text-builder';
 import type { MessengerCapabilities } from '../messenger/messenger.types';
 import type { AppChatViews } from './app-chat-views';
+import { ChoiceList } from './choice-list';
 import { MAX_VIEW_MESSAGES, VIEW_TEXTS } from './view.const';
-import type { ViewMessage, ViewOption } from './view.types';
+import type { AnyScreenPresenter, ViewMessage, ViewOption } from './view.types';
 import { ViewKit } from './view-kit';
 
 /** Показ вида: сообщения без заметки перед видом и ключ истории. */
@@ -59,13 +60,13 @@ export class ScreenComposer {
       return { messages: this.headed(view, [this.refused(view, back)]) };
     }
     const presenter = this.views.screen(view.screen);
-    const options = this.options(view, back);
-    const output = presenter.render(
-      view,
-      new ViewKit(this.capabilities, options),
-    );
-    const messages = 'kind' in output ? [output] : output;
-    this.check(view.screen, messages, options);
+    const lists = ScreenComposer.lists(view, presenter);
+    const options = this.options(view, back, lists);
+    const kit = new ViewKit(this.capabilities, options, lists);
+    const output = presenter.render(view, kit);
+    const rendered = 'kind' in output ? [output] : output;
+    this.check(view.screen, rendered, options);
+    const messages = ScreenComposer.withChoices(rendered, lists, kit);
     const shown =
       this.capabilities.links === undefined
         ? ScreenComposer.textLinks(messages)
@@ -174,7 +175,57 @@ export class ScreenComposer {
    * отключённые (действия, затем локальные) с пометкой в подписи, «Назад»
    * при `back`. Причина в вариант не идёт.
    */
-  private options(view: InstanceView, back: boolean): readonly ViewOption[] {
+  /** Списки действий выбора вида по записи представления: строки и их показ. */
+  private static lists(
+    view: InstanceView,
+    presenter: AnyScreenPresenter,
+  ): ReadonlyMap<string, ChoiceList> {
+    return new Map(
+      view.actions
+        .filter((action) => action.rows !== undefined)
+        .map((action) => [
+          action.name,
+          new ChoiceList(action, presenter.choice(action.name)),
+        ]),
+    );
+  }
+
+  /**
+   * Блоки списков номерами (D-UI-159), которых представление не поставило
+   * само (`kit.choices`), — абзацем в конец текста последнего сообщения;
+   * только если строки действия в его вариантах остались.
+   */
+  private static withChoices(
+    messages: readonly ViewMessage[],
+    lists: ReadonlyMap<string, ChoiceList>,
+    kit: ViewKit,
+  ): readonly ViewMessage[] {
+    const last = messages.at(-1);
+    if (last === undefined) return messages;
+    const blocks = [...lists]
+      .filter(
+        ([name, list]) =>
+          list.numbered() &&
+          !kit.hasPlaced(name) &&
+          last.options.some(
+            (option) => option.kind === 'row' && option.name === name,
+          ),
+      )
+      .map(([, list]) => list.lines());
+    if (blocks.length === 0) return messages;
+    const text = ScreenComposer.appended(
+      last.text,
+      { text: '\n\n', styles: [] },
+      [{ text: blocks.join('\n\n'), styles: [] }],
+    );
+    return [...messages.slice(0, -1), { ...last, text }];
+  }
+
+  private options(
+    view: InstanceView,
+    back: boolean,
+    lists: ReadonlyMap<string, ChoiceList>,
+  ): readonly ViewOption[] {
     const labels = this.labelsOf(view.screen);
     const actionLabel = (name: string) => labels.actions.get(name) ?? name;
     const localLabel = (name: string) => labels.locals.get(name) ?? name;
@@ -199,12 +250,7 @@ export class ScreenComposer {
                   label: actionLabel(action.name),
                 },
               ]
-            : action.rows.map((row) => ({
-                kind: 'row',
-                name: action.name,
-                value: row.value,
-                label: row.label,
-              })),
+            : (lists.get(action.name)?.options() ?? []),
         ),
       ...view.locals.filter(available).map(
         (local): ViewOption => ({

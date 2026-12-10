@@ -2,7 +2,7 @@ import { err, ok, type Result } from 'dmg-core';
 import type { RowSpec } from '../manifest/screen-def.types';
 import type { InputRejection } from './action-input.types';
 import { CodeDefect } from './code-defect';
-import type { Choice } from './screen-code.types';
+import type { RowChoice } from './screen-code.types';
 
 /**
  * Строки действия строки по данным экземпляра: список — по пути `list`
@@ -33,7 +33,7 @@ export class ActionRows {
   }
 
   /** Варианты строк текущих данных, в порядке списка. */
-  of(data: unknown): readonly Choice[] {
+  of(data: unknown): readonly RowChoice[] {
     const rows = this.items(data).map((item) => this.choice(item));
     if (new Set(rows.map((row) => row.value)).size !== rows.length) {
       throw this.defect('ключи строк повторяются');
@@ -62,7 +62,7 @@ export class ActionRows {
     return at;
   }
 
-  private choice(item: unknown): Choice {
+  private choice(item: unknown): RowChoice {
     const value = this.member(item, this.spec.key);
     const label = this.member(item, this.spec.label);
     const scalar =
@@ -70,7 +70,19 @@ export class ActionRows {
       typeof value === 'number' ||
       typeof value === 'boolean';
     if (!scalar || typeof label !== 'string') throw this.misshapen();
-    return { value, label };
+    const { line, chosen } = this.spec;
+    const lined = line === undefined ? undefined : this.member(item, line);
+    const marked = chosen === undefined ? undefined : this.member(item, chosen);
+    if (line !== undefined && typeof lined !== 'string') throw this.misshapen();
+    if (chosen !== undefined && typeof marked !== 'boolean') {
+      throw this.misshapen();
+    }
+    return {
+      value,
+      label,
+      ...(lined === undefined ? {} : { line: lined as string }),
+      ...(marked === undefined ? {} : { chosen: marked as boolean }),
+    };
   }
 
   private member(at: unknown, name: string): unknown {

@@ -1,4 +1,5 @@
 import type {
+  ActionName,
   AnyNotificationDef,
   AnyScreenDef,
   Choice,
@@ -97,6 +98,12 @@ export type HistoryKey<D extends AnyScreenDef> =
 /** Полная форма представления экрана: вывод, свои тексты отказов, след в истории. */
 export type ScreenPresenterSpec<D extends AnyScreenDef> = {
   readonly render: ScreenRender<D>;
+  /**
+   * Показ строк действий выбора (D-UI-159): `numbers` — номер на кнопке и
+   * блок «`N. строка`» в тексте, набранный номер — нажатие; без записи —
+   * кнопки с подписью.
+   */
+  readonly choices?: ChoiceShows<D>;
   /** Свои тексты отказов по коду из `catches`. */
   readonly caught?: CaughtTexts;
   /** Есть — экран остаётся в беседе следом в истории. */
@@ -108,6 +115,14 @@ export type NotificationRender<D extends AnyNotificationDef> = (
   data: NotificationDataOf<D>,
 ) => string;
 
+/** Показ строк действия выбора в беседе: номерами (D-UI-159). */
+export type ChoiceShow = 'numbers';
+
+/** Показ строк по именам действий экрана. */
+export type ChoiceShows<D extends AnyScreenDef> = Readonly<
+  Partial<Record<ActionName<D>, ChoiceShow>>
+>;
+
 /** Свои тексты отказов экрана по коду ошибки из `catches`. */
 export type CaughtTexts = Readonly<Record<string, string>>;
 
@@ -118,6 +133,8 @@ export type AnyScreenPresenter = {
   caught(code: string): string | undefined;
   /** Ключ истории вида; экран без следа — `undefined`. */
   history(view: InstanceView): string | undefined;
+  /** Показ строк действия выбора `action`; без записи — `undefined`. */
+  choice(action: string): ChoiceShow | undefined;
 };
 
 /** Представление уведомления без генерика — так его хранит реестр. */

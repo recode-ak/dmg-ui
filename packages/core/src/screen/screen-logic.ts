@@ -15,8 +15,8 @@ import type { ScreenCode } from './screen-code';
 import type {
   ActionEditing,
   AvailabilityContext,
-  Choice,
   InputOf,
+  RowChoice,
 } from './screen-code.types';
 import type {
   ActionName,
@@ -135,7 +135,7 @@ export class ScreenLogic<D extends AnyScreenDef, S = unknown> {
    * Строки действия строки по текущим данным; у действия без `row` —
    * `undefined`. Неизвестное имя — бросок.
    */
-  rows(name: ActionName<D>, data: DataOf<D>): readonly Choice[] | undefined {
+  rows(name: ActionName<D>, data: DataOf<D>): readonly RowChoice[] | undefined {
     this.actionInput(name);
     return this.actionRows.get(name)?.of(data);
   }
@@ -161,7 +161,14 @@ export class ScreenLogic<D extends AnyScreenDef, S = unknown> {
     const choices =
       rows === undefined
         ? (this.code.choices?.(name, data, state) ?? {})
-        : Object.fromEntries(input.fields().map((field) => [field.name, rows]));
+        : Object.fromEntries(
+            input
+              .fields()
+              .map((field) => [
+                field.name,
+                rows.map(({ value, label }) => ({ value, label })),
+              ]),
+          );
     const defaults = input.checkFields(
       this.code.defaults?.(name, data, state) ?? {},
     );

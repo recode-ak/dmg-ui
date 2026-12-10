@@ -41,6 +41,7 @@ import { OptionLayout } from './option-layout';
 import { RefTable } from './ref-table';
 import { ScreenLinks } from './screen-links';
 import { SeenIds } from './seen-ids';
+import { TypedChoice } from './typed-choice';
 import { WizardForms } from './wizard-forms';
 import { WizardReplies } from './wizard-replies';
 
@@ -325,7 +326,8 @@ export class Conversation {
       case 'text':
         if (this.screens.current() === undefined)
           await this.screens.home(trace);
-        else await this.input.text(signal.text, trace);
+        else if (!(await this.typed(signal.text, trace)))
+          await this.input.text(signal.text, trace);
         return;
       case 'press':
         await this.press(signal.ref, trace);
@@ -377,6 +379,36 @@ export class Conversation {
   }
 
   /** Нажатие по записи таблицы ссылок. */
+  /**
+   * Номер строки текстом (D-UI-159), когда живого мастера нет: строка — как
+   * нажатие её кнопки (подтверждение и ревизия — те же), номер вне списка —
+   * заметка. `false` — текст не номер выбора: его берёт сбор входа.
+   */
+  private async typed(text: string, trace: Trace): Promise<boolean> {
+    const on = this.screens.current();
+    if (on === undefined || this.input.active() !== undefined) return false;
+    const view = on.instance.view();
+    const hit = new TypedChoice(view, this.spec.views.screen(view.screen)).of(
+      text,
+    );
+    if (hit === undefined) return false;
+    if (hit.kind === 'missing') {
+      await this.output.note(CONVERSATION_TEXTS.noNumber(hit.number));
+      return true;
+    }
+    await this.outcomes.act(
+      on,
+      {
+        action: hit.action,
+        revision: view.revision,
+        input: hit.input,
+        confirmed: false,
+      },
+      trace,
+    );
+    return true;
+  }
+
   private async press(ref: string, trace: Trace): Promise<void> {
     const entry = this.refs.entry(ref);
     if (entry === undefined) {

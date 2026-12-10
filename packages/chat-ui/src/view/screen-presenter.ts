@@ -2,6 +2,7 @@ import type { AnyScreenDef, InstanceView, ScreenViewOf } from 'dmg-ui';
 import type {
   AnyScreenPresenter,
   CaughtTexts,
+  ChoiceShow,
   ScreenPresenterSpec,
   ScreenText,
   ViewOutput,
@@ -45,6 +46,12 @@ export class ScreenPresenter<D extends AnyScreenDef>
   caught(code: string): string | undefined {
     const texts = this.spec.caught ?? {};
     return Object.hasOwn(texts, code) ? texts[code] : undefined;
+  }
+
+  choice(action: string): ChoiceShow | undefined {
+    const shows: Readonly<Record<string, ChoiceShow | undefined>> =
+      this.spec.choices ?? {};
+    return Object.hasOwn(shows, action) ? shows[action] : undefined;
   }
 
   history(view: InstanceView): string | undefined {

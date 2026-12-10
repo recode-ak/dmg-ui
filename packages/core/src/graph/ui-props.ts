@@ -77,7 +77,14 @@ export const UI_PROPS = {
     input: v.optional(nested),
     confirm: v.optional(v.strictObject(item)),
     row: v.optional(
-      v.strictObject({ list: v.string(), key: v.string(), label: v.string() }),
+      v.strictObject({
+        list: v.string(),
+        key: v.string(),
+        label: v.string(),
+        many: v.optional(v.literal(true)),
+        chosen: v.optional(v.string()),
+        line: v.optional(v.string()),
+      }),
     ),
   }),
   notification: v.strictObject({

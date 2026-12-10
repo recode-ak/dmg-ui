@@ -110,6 +110,8 @@ export { ScreenComposer } from './view/screen-composer';
 export { ScreenPresenter } from './view/screen-presenter';
 export type {
   CaughtTexts,
+  ChoiceShow,
+  ChoiceShows,
   HistoryKey,
   NotificationRender,
   ScreenPresenterSpec,

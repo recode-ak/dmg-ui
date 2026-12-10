@@ -122,11 +122,18 @@ export type UiActionProps = {
   readonly row?: UiRowProps;
 };
 
-/** Строки действия строки в `props`: путь к списку в данных, поля ключа и подписи. */
+/**
+ * Строки действия строки в `props`: путь к списку в данных, поля ключа и
+ * подписи; смысл выбора — множественный, поле отметки и поле строки списка
+ * (D-UI-159).
+ */
 export type UiRowProps = {
   readonly list: string;
   readonly key: string;
   readonly label: string;
+  readonly many?: true;
+  readonly chosen?: string;
+  readonly line?: string;
 };
 
 /**

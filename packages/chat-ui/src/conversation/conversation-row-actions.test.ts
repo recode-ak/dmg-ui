@@ -218,6 +218,22 @@ const rowedViews = AppChatViews.ofSet(RowsSetDef, [
   ]),
 ]);
 
+/** Представление доски показывает строки номерами (D-UI-159): `shows` — каким действиям. */
+const numberedViews = (shows: Readonly<Record<string, 'numbers'>>) =>
+  AppChatViews.ofSet(RowsSetDef, [
+    ChatViews.of(RowsUiModuleDef, [
+      ScreenPresenter.of(BoardScreenDef, {
+        choices: shows,
+        render: (view, kit) =>
+          kit.message(`Доска: ${view.data?.items.length ?? 0}`),
+      }),
+      ScreenPresenter.for(
+        ItemScreenDef,
+        ({ data }) => `Карточка: ${data?.itemId}`,
+      ),
+    ]),
+  ]);
+
 const editing = () => MemoryMessenger.editing();
 /** Мессенджер с тремя вариантами на сообщение: листание «Ещё». */
 const windowed = () =>
@@ -322,6 +338,8 @@ const sceneOf = (options: {
     },
     pressRef,
     press: (label: string) => pressRef(refOf(messenger, label)),
+    text: (text: string) =>
+      conversation.receive({ ...head(), kind: 'text', text }),
     /** Перечитывание по событию и ожидание проактивного показа (TST-04). */
     refresh: async () => {
       signals += 1;
@@ -487,5 +505,72 @@ describe('Conversation — запись row и снимок беседы', () =>
       params: { itemId: 'm2' },
     });
     expect(lastText(messenger)).toBe('Карточка: m2');
+  });
+});
+
+describe('Conversation — номер строки текстом (D-UI-159)', () => {
+  test('кнопки — номера, список — в тексте; «2» — нажатие второй строки', async () => {
+    const s = sceneOf({
+      messenger: editing(),
+      views: numberedViews({ open: 'numbers' }),
+    });
+    await s.enter();
+    const board = lastLine(s.messenger).message;
+
+    await s.text(' 2 ');
+
+    expect(textOf(board)).toBe('Доска: 2\n\n1. Хлеб\n2. Молоко');
+    expect(labelsOf(board)).toEqual(expect.arrayContaining(['1', '2']));
+    expect(lastText(s.messenger)).toBe('Карточка: m2');
+  });
+
+  test('номер вне списка — заметка, экран тот же', async () => {
+    const s = sceneOf({
+      messenger: editing(),
+      views: numberedViews({ open: 'numbers' }),
+    });
+    await s.enter();
+
+    await s.text('7');
+
+    expect(lastText(s.messenger)).toContain('Нет варианта с номером 7.');
+    expect(s.conversation.screen()?.address.screen).toBe(BOARD);
+  });
+
+  test('действие с confirm — номер ведёт к подтверждению, «Да» исполняет', async () => {
+    const s = sceneOf({
+      messenger: editing(),
+      views: numberedViews({ drop: 'numbers' }),
+    });
+    await s.enter();
+
+    await s.text('1');
+    const asked = lastLine(s.messenger).message;
+    await s.press('Да');
+
+    expect(textOf(asked)).toBe('Удалить строку?\n\nВернуть нельзя.');
+    expect(s.world.calls).toEqual(['drop:c3']);
+  });
+
+  test('без записи choices номер текстом не разбирается', async () => {
+    const s = sceneOf({ messenger: editing() });
+    await s.enter();
+
+    await s.text('2');
+
+    expect(s.conversation.screen()?.address.screen).toBe(BOARD);
+  });
+
+  test('два действия номерами — номер неоднозначен и не разбирается', async () => {
+    const s = sceneOf({
+      messenger: editing(),
+      views: numberedViews({ open: 'numbers', drop: 'numbers' }),
+    });
+    await s.enter();
+
+    await s.text('1');
+
+    expect(s.conversation.screen()?.address.screen).toBe(BOARD);
+    expect(s.world.calls).toEqual([]);
   });
 });

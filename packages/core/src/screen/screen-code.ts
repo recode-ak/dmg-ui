@@ -29,6 +29,7 @@ export type {
   LocalFn,
   LocalFns,
   ReadPort,
+  RowChoice,
   StepContext,
   UcInputFor,
   UcOutputFor,

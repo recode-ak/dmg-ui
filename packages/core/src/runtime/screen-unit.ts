@@ -264,9 +264,11 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
   private rowsOf(
     name: ActionName<D>,
     data: DataOf<D>,
-  ): Pick<ActionView, 'rows'> {
+  ): Pick<ActionView, 'rows' | 'many'> {
     const rows = this.logic.rows(name, data);
-    return rows === undefined ? {} : { rows };
+    if (rows === undefined) return {};
+    const many = this.def.actions[name]?.row?.many === true;
+    return many ? { rows, many } : { rows };
   }
 
   /** Локальное действие: новое состояние или отказ на вход. */

@@ -8,7 +8,7 @@ import type {
 import type { FieldIssue } from '../schema/schema-check.types';
 import type { ActionField } from '../screen/action-input.types';
 import type { ViewAvailability } from '../screen/availability.types';
-import type { ActionEditing, Choice } from '../screen/screen-code.types';
+import type { ActionEditing, RowChoice } from '../screen/screen-code.types';
 import type { ViewContext } from './context.types';
 
 /**
@@ -69,7 +69,9 @@ export type ActionView = {
   /** Признак правки из кода экрана; у создания ключа нет. */
   readonly editing?: ActionEditing;
   readonly confirm?: ItemTexts;
-  readonly rows?: readonly Choice[];
+  readonly rows?: readonly RowChoice[];
+  /** Множественный выбор строк (`RowSpec.many`, D-UI-159); у прочих ключа нет. */
+  readonly many?: true;
 };
 
 /** Локальное действие в виде экземпляра; скрытого в виде нет. */
