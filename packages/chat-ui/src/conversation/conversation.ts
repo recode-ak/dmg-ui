@@ -378,20 +378,24 @@ export class Conversation {
     await this.screens.enter(entry.address, trace);
   }
 
-  /** Нажатие по записи таблицы ссылок. */
   /**
-   * Номер строки текстом (D-UI-159), когда живого мастера нет: строка — как
-   * нажатие её кнопки (подтверждение и ревизия — те же), номер вне списка —
-   * заметка. `false` — текст не номер выбора: его берёт сбор входа.
+   * Номер строки текстом (D-UI-159): строка — как нажатие её кнопки
+   * (подтверждение и ревизия — те же), номер вне списка — заметка. При живом
+   * мастере того же экрана (D-UI-161) номер видимой строки — тоже нажатие, а
+   * прочий текст, и число вне списка тоже, — мастеру. `false` — текст не
+   * номер выбора: его берёт сбор входа.
    */
   private async typed(text: string, trace: Trace): Promise<boolean> {
     const on = this.screens.current();
-    if (on === undefined || this.input.active() !== undefined) return false;
+    if (on === undefined) return false;
     const view = on.instance.view();
     const hit = new TypedChoice(view, this.spec.views.screen(view.screen)).of(
       text,
     );
     if (hit === undefined) return false;
+    if (hit.kind === 'missing' && this.input.active() !== undefined) {
+      return false;
+    }
     if (hit.kind === 'missing') {
       await this.output.note(CONVERSATION_TEXTS.noNumber(hit.number));
       return true;
@@ -409,6 +413,7 @@ export class Conversation {
     return true;
   }
 
+  /** Нажатие по записи таблицы ссылок. */
   private async press(ref: string, trace: Trace): Promise<void> {
     const entry = this.refs.entry(ref);
     if (entry === undefined) {

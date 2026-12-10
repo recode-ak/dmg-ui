@@ -49,6 +49,8 @@ type World = {
   extras: readonly Row[];
   /** `open` отключено с причиной. */
   openOff: boolean;
+  /** Видно действие `note` с полем — мини-форма на экране доски. */
+  noteOn: boolean;
   readonly calls: string[];
 };
 
@@ -60,6 +62,7 @@ const worldOf = (): World => ({
   items: [BREAD, MILK],
   extras: [CHEESE],
   openOff: false,
+  noteOn: false,
   calls: [],
 });
 
@@ -108,6 +111,13 @@ const BoardScreenDef = ScreenDef.define({
       row: { list: 'extras', key: 'id', label: 'title' },
       confirm: { label: 'Удалить строку?', description: 'Вернуть нельзя.' },
     },
+    note: {
+      label: 'Заметка',
+      description: 'Действие с полем: мастер ввода на экране доски.',
+      input: v.object({
+        text: v.pipe(v.string(), v.description('Текст заметки')),
+      }),
+    },
   },
 });
 
@@ -124,6 +134,12 @@ class BoardCode extends ScreenCode<Board> {
         return BoardScreenDef.at({});
       },
     },
+    note: {
+      done: ({ input }) => {
+        this.world.calls.push(`note:${input.text}`);
+        return BoardScreenDef.at({});
+      },
+    },
   };
 
   override readonly availability = {
@@ -131,6 +147,8 @@ class BoardCode extends ScreenCode<Board> {
       this.world.openOff
         ? Availability.disabled('Список закрыт')
         : Availability.yes(),
+    note: () =>
+      this.world.noteOn ? Availability.yes() : Availability.hidden(),
   };
 
   constructor(private readonly world: World) {
@@ -550,6 +568,44 @@ describe('Conversation — номер строки текстом (D-UI-159)', (
 
     expect(textOf(asked)).toBe('Удалить строку?\n\nВернуть нельзя.');
     expect(s.world.calls).toEqual(['drop:c3']);
+  });
+
+  test('живая мини-форма того же экрана: номер видимой строки — нажатие строки, а не ответ форме', async () => {
+    const world = { ...worldOf(), noteOn: true };
+    const s = sceneOf({
+      messenger: editing(),
+      world,
+      views: numberedViews({ open: 'numbers' }),
+    });
+    await s.enter();
+    await s.press('Заметка');
+
+    await s.text('2');
+
+    expect(lastText(s.messenger)).toBe('Карточка: m2');
+    expect(world.calls).toEqual([]);
+  });
+
+  test('живая мини-форма того же экрана: число вне списка — ответ форме, заметки «нет варианта» нет', async () => {
+    const world = { ...worldOf(), noteOn: true };
+    const s = sceneOf({
+      messenger: editing(),
+      world,
+      views: numberedViews({ open: 'numbers' }),
+    });
+    await s.enter();
+    await s.press('Заметка');
+
+    await s.text('7');
+
+    expect(world.calls).toEqual(['note:7']);
+    expect(
+      s.messenger
+        .chat(PEER)
+        .some((line) =>
+          textOf(line.message).includes('Нет варианта с номером 7.'),
+        ),
+    ).toBe(false);
   });
 
   test('без записи choices номер текстом не разбирается', async () => {
