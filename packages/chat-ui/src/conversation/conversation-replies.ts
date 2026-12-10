@@ -132,16 +132,16 @@ export class ConversationReplies implements RefIssuer {
   }
 
   /**
-   * Вопрос поля входа для мастера из одного поля (М=1): `Введи|Выбери: …`,
-   * подсказка, пример и пределы — по строке; `note` — замечание перед ним
-   * через пустую строку.
+   * Вопрос поля входа для мастера из одного поля (М=1) абзацами (D-UI-160):
+   * `Введи|Выбери: …`, подсказка, затем пример и пределы — по строке;
+   * `note` — замечание перед ним через пустую строку. Скрытая подпись
+   * (`labelHidden`) снимает строку вопроса, если есть подсказка: вопрос
+   * задаёт она; без подсказки строка остаётся — пустого вопроса нет.
    */
   static field(field: FormField, note?: string): string {
     const ask = field.choices === undefined ? 'Введи' : 'Выбери';
     const limits = new FieldInput(field).limitsText();
-    const lines = [
-      `${ask}: ${field.label}`,
-      field.hint,
+    const facts = [
       field.example === undefined
         ? undefined
         : `${CONVERSATION_TEXTS.example}: ${field.example}`,
@@ -149,7 +149,16 @@ export class ConversationReplies implements RefIssuer {
         ? undefined
         : `${CONVERSATION_TEXTS.limits}: ${limits}`,
     ].filter((line) => line !== undefined);
-    return ConversationReplies.join([note, lines.join('\n')]);
+    const asked =
+      field.labelHidden === true && field.hint !== undefined
+        ? undefined
+        : `${ask}: ${field.label}`;
+    return ConversationReplies.join([
+      note,
+      asked,
+      field.hint,
+      facts.join('\n'),
+    ]);
   }
 
   /** Заметка без вариантов. */

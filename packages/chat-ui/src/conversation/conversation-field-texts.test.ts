@@ -7,6 +7,7 @@ import {
   AppCodeLoaders,
   CodeLoader,
   CodeLoaders,
+  fieldShow,
   ScreenCode,
   ScreenDef,
   UiAppDef,
@@ -22,6 +23,7 @@ import { PlainText } from '../message/plain-text';
 import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { ScreenPresenter } from '../view/screen-presenter';
+import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { Conversation } from './conversation';
 import type { ConversationSignal } from './conversation.types';
 
@@ -50,6 +52,7 @@ const HintedScreenDef = ScreenDef.define({
             v.maxValue(99, 'Не больше 99'),
             v.title('Часть'),
             v.examples([2]),
+            fieldShow({ example: true }),
             v.description('Номер части'),
           ),
           { hint: 'Номер части списка, с первой' },
@@ -91,6 +94,7 @@ const HintedScreenDef = ScreenDef.define({
           v.string(),
           v.title('Код'),
           v.examples(['AB-1']),
+          fieldShow({ example: true }),
           v.description('Код'),
         ),
       }),
@@ -124,6 +128,42 @@ const HintedScreenDef = ScreenDef.define({
       description: 'Поле без подсказки.',
       input: v.object({
         note: v.pipe(v.string(), v.title('Заметка'), v.description('Заметка')),
+      }),
+    },
+    memo: {
+      label: 'Памятка',
+      description: 'Необязательное поле.',
+      input: v.object({
+        memo: v.optional(
+          v.pipe(v.string(), v.title('Памятка'), v.description('Памятка')),
+        ),
+      }),
+    },
+    days: {
+      label: 'Дни',
+      description: 'Набор вариантов.',
+      input: v.object({
+        days: v.pipe(
+          v.array(v.picklist(['mon', 'tue'])),
+          v.minLength(1),
+          v.title('Дни'),
+          v.description('Дни'),
+        ),
+      }),
+    },
+    ask: {
+      label: 'Вопрос',
+      description: 'Подпись скрыта: вопрос — подсказкой.',
+      input: v.object({
+        name: F.meaning(
+          v.pipe(
+            v.string(),
+            v.title('Имя'),
+            v.description('Имя'),
+            fieldShow({ label: false }),
+          ),
+          { hint: 'Как тебя зовут?' },
+        ),
       }),
     },
   },
@@ -176,6 +216,9 @@ class HintedCode extends ScreenCode<typeof HintedScreenDef> {
     level: { done: ({ input }) => this.take(input) },
     flag: { done: ({ input }) => this.take(input) },
     plain: { done: ({ input }) => this.take(input) },
+    memo: { done: ({ input }) => this.take(input) },
+    days: { done: ({ input }) => this.take(input) },
+    ask: { done: ({ input }) => this.take(input) },
   };
 
   constructor(private readonly inputs: unknown[]) {
@@ -268,37 +311,44 @@ const asked = async (label: string): Promise<string> => {
 };
 
 describe('Беседа — вопрос поля с подсказкой', () => {
-  test('все части: подпись, подсказка, пример и пределы — по строке', async () => {
+  // Абзацы вопроса единственного поля (D-UI-160): «Введи: …», подсказка,
+  // затем пример и пределы строками.
+  test('все части: подпись, подсказка, пример и пределы — абзацами', async () => {
     expect(await asked('К части')).toBe(
       [
         'Введи: Часть',
+        '',
         'Номер части списка, с первой',
+        '',
         'Пример: 2',
         'Пределы: от 1 до 99, целое',
       ].join('\n'),
     );
   });
 
-  test('только подсказка: две строки, примера и пределов нет', async () => {
+  test('только подсказка: два абзаца, примера и пределов нет', async () => {
     expect(await asked('Название')).toBe(
-      'Введи: Название задачи\nКоротко: что нужно сделать',
+      'Введи: Название задачи\n\nКоротко: что нужно сделать',
     );
   });
 
-  test('только пределы длины: «Пределы: …» без подсказки и примера', async () => {
+  test('только пределы длины: «Пределы: …» абзацем, без подсказки и примера', async () => {
     expect(await asked('Метка')).toBe(
-      'Введи: Метка\nПределы: от 2 до 8 символов',
+      'Введи: Метка\n\nПределы: от 2 до 8 символов',
     );
   });
 
-  test('только пример: «Пример: …» без подсказки и пределов', async () => {
-    expect(await asked('Код')).toBe('Введи: Код\nПример: AB-1');
+  test('только пример: «Пример: …» абзацем, без подсказки и пределов', async () => {
+    expect(await asked('Код')).toBe('Введи: Код\n\nПример: AB-1');
   });
 
   test('без подсказки, примера и пределов — как прежде: одна строка', async () => {
     expect(await asked('Заметка')).toBe('Введи: Заметка');
   });
 
+  test('подпись скрыта: вопрос — подсказкой, без «Введи: …»', async () => {
+    expect(await asked('Вопрос')).toBe('Как тебя зовут?');
+  });
   test('выбор: «Выбери: …» и подсказка; варианты — кнопками', async () => {
     const s = scene();
     await s.start();
@@ -307,7 +357,7 @@ describe('Беседа — вопрос поля с подсказкой', () =>
     const entry = s.last();
 
     expect(PlainText.of(entry.message.text)).toBe(
-      'Выбери: Уровень\nНасколько важно',
+      'Выбери: Уровень\n\nНасколько важно',
     );
     expect(entry.message.options.map((o) => o.label)).toContain('low');
   });
@@ -320,7 +370,7 @@ describe('Беседа — вопрос поля с подсказкой', () =>
     const entry = s.last();
 
     expect(PlainText.of(entry.message.text)).toBe(
-      'Выбери: Срочно\nСрочно ли это',
+      'Выбери: Срочно\n\nСрочно ли это',
     );
     expect(entry.message.options.map((o) => o.label)).toEqual(
       expect.arrayContaining(['Да', 'Нет']),
@@ -339,7 +389,9 @@ describe('Беседа — вопрос поля с подсказкой', () =>
         'Введи номер части',
         '',
         'Введи: Часть',
+        '',
         'Номер части списка, с первой',
+        '',
         'Пример: 2',
         'Пределы: от 1 до 99, целое',
       ].join('\n'),
@@ -368,5 +420,41 @@ describe('Беседа — вопрос поля с подсказкой', () =>
       'Части начинаются с первой\n\nВведи: Часть',
     );
     expect(s.inputs).toEqual([]);
+  });
+});
+
+describe('Беседа — кнопки вопроса единственного поля (D-UI-160)', () => {
+  /** Подписи кнопок вопроса после нажатия действия `label`. */
+  const buttons = async (label: string): Promise<readonly string[]> => {
+    const s = scene();
+    await s.start();
+    await s.press(label);
+    return s.last().message.options.map((option) => option.label);
+  };
+
+  test('обязательный текст: только «Отмена» — ответ уходит вводом', async () => {
+    expect(await buttons('Заметка')).toEqual([WIZARD_TEXTS.cancel]);
+  });
+
+  test('одиночный выбор: варианты и «Отмена», без «След.»', async () => {
+    expect(await buttons('Уровень')).toEqual([
+      'low',
+      'high',
+      WIZARD_TEXTS.cancel,
+    ]);
+  });
+
+  test('необязательное поле: «След.» — пропустить пустым', async () => {
+    expect(await buttons('Памятка')).toEqual([
+      WIZARD_TEXTS.next,
+      WIZARD_TEXTS.cancel,
+    ]);
+  });
+
+  test('набор: «След.» подтверждает отмеченное (пока пусто — отключена)', async () => {
+    const shown = await buttons('Дни');
+
+    expect(shown).toContain(WIZARD_TEXTS.cancel);
+    expect(shown.some((label) => label.endsWith(WIZARD_TEXTS.next))).toBe(true);
   });
 });

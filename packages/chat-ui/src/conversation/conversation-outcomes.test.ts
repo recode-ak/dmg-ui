@@ -796,9 +796,11 @@ describe.each(MESSENGERS)(
       const repeated = lastText(s.messenger);
       await s.text('Хлеб');
 
-      expect(question).toBe('Введи: Название\nПределы: не длиннее 5 символов');
+      expect(question).toBe(
+        'Введи: Название\n\nПределы: не длиннее 5 символов',
+      );
       expect(repeated).toBe(
-        'Не длиннее 5 знаков\n\nВведи: Название\nПределы: не длиннее 5 символов',
+        'Не длиннее 5 знаков\n\nВведи: Название\n\nПределы: не длиннее 5 символов',
       );
       expect(s.world.calls).toEqual(['rename:Хлеб']);
       expect(lastText(s.messenger)).toBe('Форма');
@@ -812,7 +814,7 @@ describe.each(MESSENGERS)(
       await s.text('длинное');
 
       expect(lastText(s.messenger)).toBe(
-        'Не длиннее 5 знаков\n\nВведи: Название\nПределы: не длиннее 5 символов',
+        'Не длиннее 5 знаков\n\nВведи: Название\n\nПределы: не длиннее 5 символов',
       );
       expect(s.world.calls).toEqual([]);
     });
@@ -952,7 +954,7 @@ describe.each(MESSENGERS)(
       await s.text('мин');
 
       expect(repeated).toBe(
-        'Не длиннее 3 знаков\n\nВведи: Уровень\nПределы: не длиннее 3 символов',
+        'Не длиннее 3 знаков\n\nВведи: Уровень\n\nПределы: не длиннее 3 символов',
       );
       expect(lastText(s.messenger)).toBe('Лаборатория: 0, уровень «мин»');
     });

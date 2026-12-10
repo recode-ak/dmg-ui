@@ -1,5 +1,11 @@
 import { F } from 'dmg-core';
-import { type Choice, fieldLayout, fieldLong, fieldWhen } from 'dmg-ui';
+import {
+  type Choice,
+  fieldLayout,
+  fieldLong,
+  fieldShow,
+  fieldWhen,
+} from 'dmg-ui';
 import * as v from 'valibot';
 
 // Поля формы задачи, общие для «Запланировать» (список) и «Править»
@@ -81,6 +87,7 @@ export const DUE_ON_SCHEMA = v.optional(
       v.string(),
       v.isoDate('Дата в виде ГГГГ-ММ-ДД'),
       v.description('День, к которому нужно сделать задачу'),
+      fieldShow({ example: true }),
     ),
     {
       label: 'Срок',

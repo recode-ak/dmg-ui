@@ -219,17 +219,22 @@ export class WizardReplies {
     return this.headed(this.strip(wizard), lines, options);
   }
 
-  /** Шаг единственного видимого поля (М=1): прежний вопрос поля, без полосы и итога. */
+  /**
+   * Шаг единственного видимого поля (М=1): прежний вопрос поля, без полосы и
+   * итога. «След.» — только где её можно нажать (D-UI-160): у набора всегда
+   * (подтверждает отмеченное; пустой — отключена с причиной), у прочих —
+   * когда ворота пропускают: необязательное пустым, значение из кода экрана.
+   * Иначе ответ уходит вводом или нажатием варианта.
+   */
   private single(wizard: Wizard, field: FormField, note?: string): Message {
     const at = WizardReplies.at(wizard);
     const gate = new WizardGate(wizard.form());
     const items = field.choices?.length ?? 0;
+    const blocked = gate.next(field.name);
     const nav: readonly NavButton[] = [
-      {
-        act: 'next',
-        label: WIZARD_TEXTS.next,
-        blocked: gate.next(field.name),
-      },
+      ...(field.kind === 'choices' || blocked === undefined
+        ? [{ act: 'next' as const, label: WIZARD_TEXTS.next, blocked }]
+        : []),
       { act: 'cancel', label: WIZARD_TEXTS.cancel },
     ];
     const fitted = this.ladder(items, nav);

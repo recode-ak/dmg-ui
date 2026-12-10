@@ -203,6 +203,11 @@ export {
   fieldLayout,
 } from './schema/field-layout';
 export { FIELD_LONG_KEY, fieldLong } from './schema/field-long';
+export {
+  FIELD_SHOW_KEY,
+  type FieldShown,
+  fieldShow,
+} from './schema/field-show';
 export { FIELD_WHEN_KEY, fieldWhen } from './schema/field-when';
 export type { FieldIssue } from './schema/schema-check';
 export type { ActionContext, Place } from './screen/action-context.types';

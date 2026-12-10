@@ -5,7 +5,7 @@ import {
   ListTasksUcDef,
   TaskEvents,
 } from 'dmg-core/testing/example';
-import { type AnyScreenDef, ScreenDef } from 'dmg-ui';
+import { type AnyScreenDef, fieldShow, ScreenDef } from 'dmg-ui';
 import * as v from 'valibot';
 import { exampleTask, TASK_A, TASK_B, taskRow } from '../shared/example-tasks';
 import {
@@ -79,6 +79,8 @@ export const TaskCardScreenDef = ScreenDef.define({
             v.string(),
             v.isoDate('Дата в виде ГГГГ-ММ-ДД'),
             v.description('День напоминания'),
+            // Дату вводят по образцу — экран показывает пример (D-UI-160).
+            fieldShow({ example: true }),
           ),
           { label: 'Когда', hint: 'День напоминания', example: '2026-12-31' },
         ),

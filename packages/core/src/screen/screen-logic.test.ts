@@ -290,7 +290,6 @@ describe('ScreenLogic.fields и checkInput', () => {
         kind: 'string',
         optional: false,
         hint: 'Коротко: что нужно сделать',
-        example: 'Купить хлеб',
         limits: { minLength: 1 },
         initial: 'Новая задача',
       },
@@ -306,7 +305,6 @@ describe('ScreenLogic.fields и checkInput', () => {
         kind: 'string',
         optional: false,
         hint: 'Коротко: что нужно сделать',
-        example: 'Купить хлеб',
         limits: { minLength: 1 },
       },
     ]);
@@ -421,7 +419,6 @@ describe('ScreenLogic.fields — вид, подсказка и пределы п
       name: 'title',
       kind: 'choice',
       hint: 'Коротко: что нужно сделать',
-      example: 'Купить хлеб',
     });
   });
 

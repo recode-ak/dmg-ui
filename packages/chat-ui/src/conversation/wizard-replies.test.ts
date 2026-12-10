@@ -654,23 +654,12 @@ describe.each(MESSENGERS)(
 describe.each(MESSENGERS)(
   'Мастер — одно поле, без итога (%s)',
   (_name, make) => {
-    test('нет полосы, «Шаг 1/1» и итога: текст — прежний вопрос поля с пределами', async () => {
+    test('нет полосы, «Шаг 1/1» и итога: вопрос поля абзацами; пустое обязательное — без «След.» (D-UI-160)', async () => {
       const s = sceneOf(make());
       await begin(s, 'К части');
 
-      expect(s.body()).toBe('Введи: Часть\nПределы: от 1 до 99, целое');
-      expect(s.labels()).toEqual([off(next), cancel]);
-    });
-
-    test('«След.» отключена: «Заполни: Часть»', async () => {
-      const s = sceneOf(make());
-      await begin(s, 'К части');
-      const from = s.messenger.journal.length;
-
-      await s.press(off(next));
-
-      expect(s.reactions(from)).toEqual(['Заполни: Часть']);
-      expect(s.calls.sent).toEqual([]);
+      expect(s.body()).toBe('Введи: Часть\n\nПределы: от 1 до 99, целое');
+      expect(s.labels()).toEqual([cancel]);
     });
 
     test('текст сразу отправляет: мастера больше нет, дальше — вид экрана', async () => {

@@ -6,7 +6,7 @@ import {
   TaskErrors,
   TaskEvents,
 } from 'dmg-core/testing/example';
-import { type AnyScreenDef, ScreenDef } from 'dmg-ui';
+import { type AnyScreenDef, fieldShow, ScreenDef } from 'dmg-ui';
 import * as v from 'valibot';
 import { TaskCardScreenDef } from '../finish-tasks/task-card.screen';
 import { exampleTask, TASK_A, TASK_B, taskRow } from './example-tasks';
@@ -111,6 +111,7 @@ export const TaskListScreenDef = ScreenDef.define({
             v.minValue(1, 'Части начинаются с первой'),
             v.maxValue(99, 'Не больше 99'),
             v.description('Номер части списка, с первой'),
+            fieldShow({ example: true }),
           ),
           { label: 'Часть', hint: 'Номер части списка, с первой', example: 2 },
         ),

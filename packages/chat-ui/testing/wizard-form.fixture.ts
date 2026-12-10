@@ -6,6 +6,7 @@ import {
   type AddressJson,
   type Choice,
   fieldLong,
+  fieldShow,
   fieldWhen,
   InputForm,
   type Place,
@@ -70,6 +71,7 @@ const TITLE = F.meaning(
     v.maxLength(80, TEXTS.titleMax),
     v.title('Название'),
     v.examples(['Помыть полы']),
+    fieldShow({ example: true }),
   ),
   { hint: 'Коротко: что нужно сделать' },
 );
@@ -89,6 +91,7 @@ const DUE_ON = F.meaning(
     v.isoTimestamp(TEXTS.dueOn),
     v.title('Срок'),
     v.examples(['31.12.2026 18:00']),
+    fieldShow({ example: true }),
   ),
   { hint: 'Когда задача должна быть готова' },
 );
@@ -204,6 +207,7 @@ export const RemindInput = v.object({
       v.isoDate('Дата в виде ГГГГ-ММ-ДД'),
       v.title('Когда'),
       v.examples(['2026-12-31']),
+      fieldShow({ example: true }),
     ),
     { hint: 'День напоминания' },
   ),

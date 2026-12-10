@@ -180,11 +180,10 @@ describe('Мастер — ключи рядов: навигация', () => {
     ]);
   });
 
-  test('единственное поле формы: «След.» и «Отмена» — один ряд навигации', () => {
+  test('единственное пустое обязательное поле: «Отмена» в ряду навигации, «След.» нет (D-UI-160)', () => {
     const wizard = Wizard.start(3, 2, ADDRESS, target('jumpTo'), jumpForm());
 
     expect(rowsOf(replies().step(wizard, PLACE))).toEqual([
-      [off(next), WIZARD_ROWS.nav],
       [cancel, WIZARD_ROWS.nav],
     ]);
   });

@@ -691,7 +691,9 @@ describe('сценарий 5 — поле входа: подпись, подск
   };
   const PART_QUESTION = [
     'Введи: Часть',
+    '',
     'Номер части списка, с первой',
+    '',
     'Пример: 2',
     'Пределы: от 1 до 99, целое',
   ].join('\n');
@@ -832,7 +834,7 @@ describe('сценарий 5 — поле входа: подпись, подск
     ]);
   });
 
-  test('create.title: подсказка и пример в виде поля и в вопросе беседы; на странице — в форме', async () => {
+  test('create.title: подсказка в виде поля и в вопросе беседы абзацем, пример домена скрыт (D-UI-160); на странице — в форме', async () => {
     const w = worldOf('field-dialog-title');
     const a = w.person(A);
     await a.enter('start');
@@ -842,14 +844,15 @@ describe('сценарий 5 — поле входа: подпись, подск
     const onPage = p.tab.field('create', 'title');
 
     expect(a.text()).toStartWith(
-      'Введи: Название задачи\nКоротко: что нужно сделать\nПример: Купить хлеб',
+      'Введи: Название задачи\n\nКоротко: что нужно сделать',
     );
+    expect(a.text()).not.toContain('Пример');
     expect(onPage).toMatchObject({
       label: 'Название задачи',
       kind: 'string',
       hint: 'Коротко: что нужно сделать',
-      example: 'Купить хлеб',
     });
+    expect(onPage).not.toHaveProperty('example');
     const asked = v.parse(Draft, await w.store.load('peer-a')).draft.form
       .fields;
     expect(asked[0]).toEqual(onPage);
@@ -1030,7 +1033,7 @@ describe('сценарий 5 — поле входа: подпись, подск
     });
   });
 
-  test('граф: hint, title, пределы и пример полей part и title — те же, что в виде полей каналов', async () => {
+  test('граф: hint, title, пределы и пример полей part и title — смысл домена; пример title в виде полей скрыт (D-UI-160)', async () => {
     const p = await pageList('field-graph');
     const part = p.tab.field('jumpTo', 'part');
     const title = p.tab.field('create', 'title');
@@ -1048,8 +1051,9 @@ describe('сценарий 5 — поле входа: подпись, подск
     expect(create.title).toMatchObject({
       title: title?.label,
       hint: title?.hint,
-      examples: [title?.example],
+      examples: ['Купить хлеб'],
     });
+    expect(title).not.toHaveProperty('example');
   });
 });
 

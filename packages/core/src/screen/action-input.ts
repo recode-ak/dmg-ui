@@ -3,6 +3,7 @@ import type * as v from 'valibot';
 import type { InputSchema } from '../manifest/screen-def.types';
 import { FieldDescription } from '../schema/field-description';
 import type { FieldKind } from '../schema/field-description.types';
+import { FieldShow } from '../schema/field-show';
 import { FIELD_TEXTS } from '../schema/field-texts.const';
 import { FieldVisibility } from '../schema/field-visibility';
 import { SchemaCheck } from '../schema/schema-check';
@@ -96,10 +97,9 @@ export class ActionInput<S extends InputSchema = InputSchema> {
   private shapesOf(): readonly ActionField[] {
     if (this.shapes !== undefined) return this.shapes;
     const shapes = Object.entries(this.schema.entries).map(([name, entry]) => {
-      const { options, ...field } = new FieldDescription(
-        name,
-        entry,
-      ).describe();
+      const { options, ...field } = FieldShow.of(entry).apply(
+        new FieldDescription(name, entry).describe(),
+      );
       const choices = ActionInput.implicitChoices(field.kind, options);
       return choices === undefined ? field : { ...field, choices };
     });

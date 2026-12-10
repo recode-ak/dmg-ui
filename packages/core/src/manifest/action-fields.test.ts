@@ -521,7 +521,7 @@ describe('fields — манифест и исполнитель', () => {
     expect(normalized?.uc).toBe('bookVisit');
   });
 
-  test('InputForm показывает подпись, подсказку и пример домена и правки', () => {
+  test('InputForm показывает подпись и подсказку домена и правки; пример скрыт (D-UI-160)', () => {
     const input = inputOf(screen());
     const form = InputForm.of(input, {
       fields: new ActionInput(input).fields(),
@@ -530,13 +530,13 @@ describe('fields — манифест и исполнитель', () => {
     expect(form.field('title')).toMatchObject({
       label: 'Название сущности',
       hint: 'Подсказка UC',
-      example: 'Пример сущности',
     });
     expect(form.field('venue')).toMatchObject({
       label: 'Место',
       hint: 'Подсказка экрана',
-      example: 'Офис',
     });
+    expect(form.field('title')).not.toHaveProperty('example');
+    expect(form.field('venue')).not.toHaveProperty('example');
   });
 
   describe('исполнение', () => {
