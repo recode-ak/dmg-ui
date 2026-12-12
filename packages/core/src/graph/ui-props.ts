@@ -86,6 +86,8 @@ export const UI_PROPS = {
         line: v.optional(v.string()),
       }),
     ),
+    /** Путь к полю адреса в `data` экрана у действия-ссылки (D-UI-168). */
+    link: v.optional(v.string()),
   }),
   notification: v.strictObject({
     recipients: v.variant('from', [

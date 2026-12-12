@@ -159,6 +159,7 @@ export class UiNodes {
           : { input: toJsonSchema(action.input) }),
         ...(action.confirm === undefined ? {} : { confirm: action.confirm }),
         ...(action.row === undefined ? {} : { row: action.row }),
+        ...(action.link === undefined ? {} : { link: action.link }),
       };
       return {
         kind: UI_NODE_KINDS.action,

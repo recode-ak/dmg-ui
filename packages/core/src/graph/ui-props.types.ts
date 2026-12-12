@@ -120,6 +120,12 @@ export type UiActionProps = {
   readonly confirm?: UiItemProps;
   /** Строки действия строки (`RowSpec`); у прочих действий ключа нет. */
   readonly row?: UiRowProps;
+  /**
+   * Путь к полю адреса в `data` экрана у действия-ссылки; у прочих действий
+   * ключа нет.
+   * @see D-UI-168
+   */
+  readonly link?: string;
 };
 
 /**

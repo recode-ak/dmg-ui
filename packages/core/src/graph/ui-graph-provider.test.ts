@@ -250,6 +250,50 @@ describe('UiGraphProvider: действие-ссылка уведомления 
   });
 });
 
+describe('UiGraphProvider: действие-ссылка экрана (D-UI-168)', () => {
+  const card = UiScene.screen('card', {
+    data: v.object({
+      group: v.object({ invite: v.pipe(v.string(), v.description('Адрес')) }),
+    }),
+    actions: {
+      join: {
+        label: 'Войти',
+        description: 'Приглашение в группу.',
+        link: 'group.invite',
+      },
+      done: { label: 'Готово', description: 'Закончить просмотр.' },
+    },
+  });
+  const built = new AppGraph(new UiScene({ screens: [card] }).arch()).build();
+  const JOIN = 'miniUi/todo/card/join';
+
+  test('узел ссылки под экраном: подписи и props { link }, рёбер нет', () => {
+    expect(built.node(JOIN)).toMatchObject({
+      kind: 'action',
+      parent: 'miniUi/todo/card',
+      label: 'Войти',
+      description: 'Приглашение в группу.',
+    });
+    expect(built.node(JOIN)?.props).toStrictEqual({ link: 'group.invite' });
+    expect(built.outgoing(JOIN)).toEqual([]);
+  });
+
+  test('действие без ссылки — без ключа link', () => {
+    expect(built.node('miniUi/todo/card/done')?.props).toStrictEqual({});
+  });
+
+  test('читатель графа: у ссылки — props { link }', () => {
+    const reader = new UiGraphReader(built);
+
+    expect(
+      reader.actions().map(({ node, props }) => [node.id, props]),
+    ).toStrictEqual([
+      ['miniUi/todo/card/done', {}],
+      [JOIN, { link: 'group.invite' }],
+    ]);
+  });
+});
+
 describe('UiGraphProvider: свойства узлов', () => {
   test('экран taskList: схемы, основное действие, локальные, выходы, примеры', () => {
     expect(props(SCREEN)).toEqual({

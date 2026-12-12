@@ -2,7 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { StateDocs } from 'dmg-core/graph';
-import { ExampleDialogArch } from 'dmg-ui/example';
+import {
+  ExampleDialogArch,
+  TaskAssignedNotificationDef,
+  UserCardScreenDef,
+} from 'dmg-ui/example';
 import {
   CHANNEL,
   EXAMPLE_CHANNELS,
@@ -92,6 +96,40 @@ describe('Раскладка видов ядра UI на учебном набо
     expect(stories).toBeLessThan(screens);
     expect(screens).toBeLessThan(notifications);
     expect(module).not.toContain('## Действие экрана');
+  });
+});
+
+describe('Действие-ссылка в состоянии из графа (D-UI-168)', () => {
+  const files = new ExampleUiState().files();
+
+  /** Имя и путь единственной ссылки Def; имена не пишутся словами канала. */
+  const linkOf = (actions: Readonly<Record<string, object>>) => {
+    const found = Object.entries(actions).flatMap(([name, action]) =>
+      'link' in action && typeof action.link === 'string'
+        ? [{ name, link: action.link }]
+        : [],
+    );
+    expect(found).toHaveLength(1);
+    return found[0] ?? { name: '', link: '' };
+  };
+
+  test.each([
+    [
+      'действие карточки пользователя',
+      'exampleUi/users/userCard',
+      UserCardScreenDef.actions,
+    ],
+    [
+      'действие уведомления о назначении',
+      'exampleUi/todo/taskAssigned',
+      TaskAssignedNotificationDef.actions,
+    ],
+  ] as const)('%s — строка со свойством link: <путь>', (_, owner, actions) => {
+    const { name, link } = linkOf(actions);
+
+    expect(
+      rowWith(text(files, `${owner}.md`), `\`${owner}/${name}\``),
+    ).toContain(`| link: ${link} |`);
   });
 });
 
