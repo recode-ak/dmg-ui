@@ -133,3 +133,23 @@ describe('PAGE_TEXTS — подписи шагового режима и счё�
     expect(PAGE_TEXTS.counter(0, 80)).toBe('0 / 80');
   });
 });
+
+describe('PageRenderer — действие-ссылка (D-UI-168)', () => {
+  test('ссылка не рисуется кнопкой действия', () => {
+    const base = viewOf([]);
+    const view: InstanceView = {
+      ...base,
+      actions: [
+        {
+          name: 'join',
+          availability: { kind: 'available' },
+          fields: [],
+          link: 'https://example.org/join',
+        },
+        ...base.actions,
+      ],
+    };
+
+    expect(renderer.screen(view)).toBe(renderer.screen(base));
+  });
+});

@@ -195,6 +195,33 @@ describe('PageFormModel.of — формы вида экземпляра', () => 
     ]);
   });
 
+  test('действие-ссылка — не форма: в формах её нет (D-UI-168)', async () => {
+    const { state } = await listed();
+    const view = state.view;
+    if (view === undefined) throw new Error('вида нет');
+    const link: ActionView = {
+      name: 'join',
+      availability: { kind: 'available' },
+      fields: [],
+      link: 'https://example.org/join',
+    };
+    const linked = {
+      ...state,
+      view: { ...view, actions: [link, ...view.actions] },
+    };
+
+    const names = model()
+      .of(linked)
+      .forms.map((form) => form.name);
+
+    expect(names).not.toContain('join');
+    expect(names).toEqual(
+      model()
+        .of(state)
+        .forms.map((form) => form.name),
+    );
+  });
+
   test('локальное действие — подпись и описание из Def, не primary, живая форма', async () => {
     const { state } = await listed();
 

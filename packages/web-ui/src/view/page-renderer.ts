@@ -60,7 +60,12 @@ export class PageRenderer {
     return [
       this.views.screen(view.screen).text(view),
       ...view.actions
-        .filter((action) => action.availability.kind === 'available')
+        // Действие-ссылка — не кнопка действия (D-UI-168).
+        .filter(
+          (action) =>
+            action.availability.kind === 'available' &&
+            action.link === undefined,
+        )
         .map((action) =>
           this.form(
             def?.actions[action.name]?.label ?? action.name,

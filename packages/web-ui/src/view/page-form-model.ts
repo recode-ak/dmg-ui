@@ -73,8 +73,10 @@ export class PageFormModel {
     // локальные — нет: они без ревизии и на сервер не идут.
     const expecting = state.expected === true;
     const zone = view.context.timeZone;
+    // Действие-ссылка — не форма: клиент её не исполняет (D-UI-168).
+    const actions = view.actions.filter((action) => action.link === undefined);
     const forms: PageForm[] = [
-      ...view.actions.map((action) => {
+      ...actions.map((action) => {
         const entry = def?.actions[action.name];
         return this.page(
           address,
