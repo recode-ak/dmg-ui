@@ -76,7 +76,7 @@ bun add valibot @valibot/to-json-schema \
 
 ## Документы
 
-Вход — [`llms.txt`](llms.txt): оглавление документации, процесс продукта на слое UI и очереди. Агентам: процесс — [`docs/product/index.md`](docs/product/index.md), навык слоя — [`docs/guides/index.md`](docs/guides/index.md). Команде пакета — [`AGENTS.md`](AGENTS.md).
+Вход — [`llms.txt`](llms.txt): оглавление документации и процесс продукта на слое UI. Агентам: процесс — [`docs/product/index.md`](docs/product/index.md), навык слоя — [`docs/guides/index.md`](docs/guides/index.md). Команде пакета — [`AGENTS.md`](AGENTS.md).
 
 ## Разработка пакета
 

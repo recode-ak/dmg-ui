@@ -361,10 +361,10 @@
 - *Отвергнуто:* одна версия с ролями и новыми листами рядом — два процесса в одном пакете; полные листы шляп у продукта — общее для любого продукта на `dmg-ui` жило бы в одном из них.
 - *Переиграть:* три листа навыка — слить в один `layer.md` (ссылки продуктов на листы меняются); вернуть роли — дорого: доставки в `dmg-core` нет (D-129 `dmg-core`).
 
-*Что сломано.* В API, видах `gen` и поведении UI — ничего. Из пакета убраны `agents/` (роли `dmg-ui-author`, `dmg-ux`), `skills/` (скил `dmg-ui`), `docs/process.md`; реестры `debt.md` и `discussion.md` переехали из корня в `docs/roadmap/` — ссылки продукта на прежние пути битые (видно в `docs --check` продукта).
+*Что сломано.* В API, видах `gen` и поведении UI — ничего. Из пакета убраны `agents/` (роли `dmg-ui-author`, `dmg-ux`), `skills/` (скил `dmg-ui`), `docs/process.md`; реестры `debt.md` и `discussion.md` переехали из корня в `docs/roadmap/` — относительные ссылки продукта на прежние пути битые (видно в `docs --check` продукта); пути кодом и имена ролей `docs --check` не видит — их находит поиск `agents/`, `skills/`, `docs/process.md`, `dmg-ux`, `dmg-ui-author`.
 
 *Подъём.*
-1. `agents/roles/dmg-ux.md` → [ux](./product/people/ux.md) (`docs/product/people/ux.md`).
+1. `agents/roles/dmg-ux.md` → [ux](./product/people/ux.md) (`docs/product/people/ux.md`); сведения на шаге («подпись: значение») — [ui](./product/people/ui.md), читаемость решения в графе — `layer-review.md` § 3.
 2. `agents/roles/dmg-ui-author.md` → [Код и тесты слоя UI](./guides/layer-code.md) (`docs/guides/layer-code.md`).
 3. `skills/dmg-ui/SKILL.md` → `docs/guides/index.md`, раздел «Навык слоя».
 4. `docs/process.md` → [План, срез и ревью слоя UI](./guides/layer-review.md) (`docs/guides/layer-review.md`) и `docs/product/` (место ux в постановке — лист ux).
