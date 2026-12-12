@@ -1,19 +1,19 @@
 import {
   type ActionView,
   type AnyScreenDef,
-  ExternalUrl,
   type InstanceView,
   type LocalView,
   type Refusal,
   UiIds,
 } from 'dmg-ui';
+import { LinkText } from '../message/link-text';
 import type {
   Accent,
   FormattedText,
   MessageLink,
-  TextFragment,
 } from '../message/message.types';
 import { TextBuilder } from '../message/text-builder';
+import { TextTail } from '../message/text-tail';
 import type { MessengerCapabilities } from '../messenger/messenger.types';
 import type { AppChatViews } from './app-chat-views';
 import { ChoiceList } from './choice-list';
@@ -138,10 +138,7 @@ export class ScreenComposer {
 
   /**
    * Текстовый запас канала без кнопок-ссылок (D-UI-142): ссылки последнего
-   * сообщения — фрагментами `link` в конце текста, через пустую строку,
-   * каждая своей строкой; ключа `links` в показе нет. Адрес, который отверг
-   * `ExternalUrl`, уходит в текст только подписью: ссылка без проверки на
-   * краю канала осталась бы кликабельной.
+   * сообщения уходят в его текст (`LinkText`); ключа `links` в показе нет.
    */
   private static textLinks(
     messages: readonly ComposedMessage[],
@@ -149,49 +146,14 @@ export class ScreenComposer {
     const last = messages.at(-1);
     const links: readonly MessageLink[] = last?.links ?? [];
     if (last === undefined || links.length === 0) return messages;
-    const tail: TextFragment[] = [];
-    for (const [index, link] of links.entries()) {
-      if (index > 0) tail.push({ text: '\n', styles: [] });
-      tail.push(
-        ExternalUrl.isSafe(link.url)
-          ? { text: link.label, styles: [], link: link.url }
-          : { text: link.label, styles: [] },
-      );
-    }
-    const text = ScreenComposer.appended(
-      last.text,
-      { text: '\n\n', styles: [] },
-      tail,
-    );
     return [
       ...messages.slice(0, -1),
-      { kind: 'text', text, options: last.options },
+      {
+        kind: 'text',
+        text: LinkText.appended(last.text, links),
+        options: last.options,
+      },
     ];
-  }
-
-  /**
-   * Текст с абзацем и хвостом: абзац в конец простого фрагмента (как у
-   * `TextBuilder`), иначе отдельным фрагментом.
-   */
-  private static appended(
-    text: FormattedText,
-    paragraph: TextFragment,
-    tail: readonly TextFragment[],
-  ): FormattedText {
-    const last = text.at(-1);
-    if (last === undefined) return tail;
-    if (
-      last.styles.length === 0 &&
-      last.link === undefined &&
-      last.moment === undefined
-    ) {
-      return [
-        ...text.slice(0, -1),
-        { ...last, text: last.text + paragraph.text },
-        ...tail,
-      ];
-    }
-    return [...text, paragraph, ...tail];
   }
 
   /** Вид в отказе: представление не вызывается, ключа истории нет. */
@@ -242,11 +204,9 @@ export class ScreenComposer {
       )
       .map(([, list]) => list.lines());
     if (blocks.length === 0) return messages;
-    const text = ScreenComposer.appended(
-      last.text,
-      { text: '\n\n', styles: [] },
-      [{ text: blocks.join('\n\n'), styles: [] }],
-    );
+    const text = TextTail.paragraph(last.text, [
+      { text: blocks.join('\n\n'), styles: [] },
+    ]);
     return [...messages.slice(0, -1), { ...last, text }];
   }
 
