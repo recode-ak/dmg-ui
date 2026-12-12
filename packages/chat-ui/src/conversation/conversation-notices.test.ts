@@ -1027,6 +1027,22 @@ describe('уведомление беседы — кнопка-ссылка (D-U
     expect(notices(s.messenger)).toEqual([]);
   });
 
+  test('ссылки нет в Def рядом с действием — бросок, таблица ссылок прежняя', async () => {
+    const s = sceneOf(MESSENGERS[0][1]);
+    await s.enter('start');
+    const before = s.conversation.snapshot();
+
+    await expect(
+      s.notify(
+        assigned('e-1', {
+          actions: [COMPLETE],
+          outlinks: [{ name: 'missing', link: TASK_LINK }],
+        }),
+      ),
+    ).rejects.toThrow(`у уведомления ${TASK_ASSIGNED} нет ссылки missing`);
+    expect(s.conversation.snapshot().refs).toEqual(before.refs);
+  });
+
   test('мессенджер без кнопок-ссылок: ссылка — в конце текста через пустую строку, ключа links нет', async () => {
     const s = sceneOf(MESSENGERS[1][1]);
     await s.enter('start');

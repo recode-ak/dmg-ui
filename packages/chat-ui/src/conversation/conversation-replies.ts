@@ -108,10 +108,17 @@ export class ConversationReplies implements RefIssuer {
     actions: readonly NotificationPress[],
     outlinks: readonly NoticeOutlink[] = [],
   ): Message {
+    // Подписи — до выдачи записей таблицы: бросок по Def не оставляет записей.
     const labelled = actions.map((action) => ({
       action,
       label: this.actionLabel(action),
     }));
+    const external = outlinks.map(
+      ({ notification, name, link }): MessageLink => ({
+        label: this.linkLabel(notification, name),
+        url: link,
+      }),
+    );
     const buttons = labelled.map(({ action, label }) => ({
       ...this.option(label, { kind: 'notice', ...action, label }),
       row: NOTICE_ACTIONS_ROW,
@@ -121,12 +128,6 @@ export class ConversationReplies implements RefIssuer {
         this.ids.findScreen(address.screen)?.label ?? VIEW_TEXTS.open;
       return this.option(label, { kind: 'open', address, label });
     });
-    const external = outlinks.map(
-      ({ notification, name, link }): MessageLink => ({
-        label: this.linkLabel(notification, name),
-        url: link,
-      }),
-    );
     return this.message(
       TextBuilder.of(text),
       [...buttons, ...options],
