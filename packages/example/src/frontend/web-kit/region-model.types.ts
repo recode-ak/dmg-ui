@@ -118,12 +118,14 @@ export type CardBody = ScreenControls & {
   readonly dropEnabled: boolean;
 };
 
-/** Тело «Назначенные мне»: строки с галочкой у открытых и действия экрана. */
-export type AssignedBody = {
+/**
+ * Тело «Назначенные мне»: строки с галочкой у открытых, действия и ссылки
+ * экрана, без форм.
+ */
+export type AssignedBody = Pick<ScreenControls, 'actions' | 'links'> & {
   readonly kind: 'assigned';
   readonly rows: readonly TaskRowModel[];
   readonly empty?: string;
-  readonly actions: readonly ActionModel[];
 };
 
 /**

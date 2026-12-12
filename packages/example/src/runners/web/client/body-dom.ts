@@ -59,6 +59,7 @@ export class BodyDom {
             ? []
             : [h('p', { class: 'empty', text: body.empty })]),
           this.actions(body.actions, model, (name) => this.run(name, model)),
+          ...BodyDom.links(body.links),
         ];
       case 'user':
         return [

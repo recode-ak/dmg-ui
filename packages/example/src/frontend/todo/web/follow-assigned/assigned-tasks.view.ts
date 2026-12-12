@@ -10,7 +10,8 @@ const ASSIGNED_ACTIONS: readonly string[] = [
 
 /**
  * «Назначенные мне»: поручения со статусом; у открытых — галочка;
- * кнопки — «Карточка исполнителя», «Закрыть» и «Выполнить выбранные».
+ * кнопки — «Карточка исполнителя», «Закрыть» и «Выполнить выбранные»;
+ * ссылки экрана — все, что дало управление (D-UI-168).
  */
 export const AssignedTasksView = ExampleScreenView.for(
   AssignedTasksScreenDef,
@@ -30,6 +31,7 @@ export const AssignedTasksView = ExampleScreenView.for(
       actions: controls.actions.filter((action) =>
         ASSIGNED_ACTIONS.includes(action.name),
       ),
+      links: controls.links,
     };
   },
 );

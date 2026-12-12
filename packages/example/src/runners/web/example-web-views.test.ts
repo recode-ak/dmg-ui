@@ -235,6 +235,30 @@ describe('карточка пользователя — модель тела', 
   });
 });
 
+describe('«Назначенные мне» — модель тела', () => {
+  test('ссылки управления — в теле, рядом с отобранными действиями', async () => {
+    const view = await new ScreenPreview({
+      set: ExampleUiSetDef,
+      codes: exampleCodes(),
+    }).screen(AssignedTasksScreenDef, 'two', {
+      locale: 'ru-RU',
+      timeZone: 'Asia/Oral',
+      delegate: false,
+      readOnly: false,
+    });
+    const links = [
+      { label: 'Справка', href: 'https://example.org/help' },
+      { label: 'Небезопасная' },
+    ];
+
+    const body = exampleWebViews()
+      .screen(ID.assigned)
+      .body(view, { actions: [], forms: [], links });
+
+    expect(body).toMatchObject({ kind: 'assigned', links });
+  });
+});
+
 describe('уведомления реестра — тексты', () => {
   test('«Тебе назначена задача: название»', () => {
     expect(
