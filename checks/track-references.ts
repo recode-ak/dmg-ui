@@ -1,25 +1,38 @@
 import type { SourceFile } from './source-tree';
 import type { Violation } from './violation.types';
 
-/** Поиск ссылок на локальные номера и слова трека разработки (Т-N, ФР-N, П-N, «бриф», «фаза N», «design §N») и, в документах, на `conductor/` и `u7-school`. */
+/** Шаблоны трека, кроме «брифа»: номера, фазы, критерии, аудит, design. */
+const NUMBERED = [
+  '[\\u0422\\u0421]-[0-9]+',
+  'ФР-[0-9]+',
+  '(?<![\\p{L}\\p{N}_-])П-[0-9]+',
+  '(?<![\\p{L}\\p{N}_])Ф[0-9]+(?![\\p{L}\\p{N}_])',
+  'фаз(?:а|ы|е|у|ой)? [0-9]+',
+  'критери(?:й|я|ю|ем) [0-9]+',
+  'расхождени(?:е|я|ю) [0-9]+',
+  'аудит(?:а)? (?:№|Ф)',
+  'ревью Ф',
+  '[Dd]esign §[0-9]+',
+];
+
+/**
+ * Поиск ссылок на локальные номера и слова трека разработки (Т-N, ФР-N, П-N, «бриф», «фаза N», «design §N») и, в документах, на `conductor/` и `u7-school`.
+ * Листы процесса (`docs/product/`, навык слоя `docs/guides/layer-*.md`) «бриф» несут по праву: это артефакт процесса ядра.
+ */
 export class TrackReferenceScanner {
   /** `Т`, `С` — кириллические Т и С: латинские в `TST-04`, `UTC-8` не считаются. */
   protected static readonly TRACK = new RegExp(
-    [
-      '[\\u0422\\u0421]-[0-9]+',
-      'ФР-[0-9]+',
-      '(?<![\\p{L}\\p{N}_-])П-[0-9]+',
-      '[Бб]риф',
-      '(?<![\\p{L}\\p{N}_])Ф[0-9]+(?![\\p{L}\\p{N}_])',
-      'фаз(?:а|ы|е|у|ой)? [0-9]+',
-      'критери(?:й|я|ю|ем) [0-9]+',
-      'расхождени(?:е|я|ю) [0-9]+',
-      'аудит(?:а)? (?:№|Ф)',
-      'ревью Ф',
-      '[Dd]esign §[0-9]+',
-    ].join('|'),
+    [...NUMBERED, '[Бб]риф'].join('|'),
     'gu',
   );
+
+  protected static readonly PROCESS_TRACK = new RegExp(
+    NUMBERED.join('|'),
+    'gu',
+  );
+
+  protected static readonly PROCESS_DOCUMENT =
+    /^docs\/(?:product\/|guides\/layer-[^/]+\.md$)/;
 
   protected static readonly OUTSIDE = /conductor\/|u7-school/g;
 
@@ -28,12 +41,19 @@ export class TrackReferenceScanner {
     return this.scan(files, [TrackReferenceScanner.TRACK]);
   }
 
-  /** Документы: шаблоны трека и ссылки на внешние репо. */
+  /** Документы: шаблоны трека и ссылки на внешние репо; в листах процесса — без «брифа». */
   scanDocuments(files: SourceFile[]): Violation[] {
-    return this.scan(files, [
-      TrackReferenceScanner.TRACK,
-      TrackReferenceScanner.OUTSIDE,
-    ]);
+    return files.flatMap((file) =>
+      this.scan(
+        [file],
+        [
+          TrackReferenceScanner.PROCESS_DOCUMENT.test(file.path)
+            ? TrackReferenceScanner.PROCESS_TRACK
+            : TrackReferenceScanner.TRACK,
+          TrackReferenceScanner.OUTSIDE,
+        ],
+      ),
+    );
   }
 
   protected scan(files: SourceFile[], patterns: RegExp[]): Violation[] {

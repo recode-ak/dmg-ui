@@ -82,6 +82,33 @@ describe('TrackReferenceScanner — шаблоны трека', () => {
     expect(doc('решает Т-2')).toHaveLength(1);
   });
 
+  // «Бриф» — артефакт процесса ядра: листы процесса пакета им пользуются.
+  const at = (path: string, text: string) =>
+    new TrackReferenceScanner()
+      .scanDocuments([SourceFile.of(path, text)])
+      .map((v) => v.text);
+
+  for (const path of [
+    'docs/product/people/ux.md',
+    'docs/product/index.md',
+    'docs/guides/layer-review.md',
+  ]) {
+    it(`в листе процесса ${path} «бриф» допустим, номер фазы и u7-school — нет`, () => {
+      expect(at(path, 'бриф фазы; Бриф среза')).toEqual([]);
+      expect(at(path, 'см. Ф6 и u7-school')).toEqual(['Ф6', 'u7-school']);
+    });
+  }
+
+  for (const path of [
+    'docs/guides/telegram.md',
+    'docs/layer-code.md',
+    'README.md',
+  ]) {
+    it(`вне листов процесса (${path}) «бриф» — нарушение`, () => {
+      expect(at(path, 'см. бриф')).toEqual(['бриф']);
+    });
+  }
+
   it('чистый документ проходит', () => {
     expect(doc('# Заголовок\n\nИсход ведёт на экран, см. D-UI-12.')).toEqual(
       [],
