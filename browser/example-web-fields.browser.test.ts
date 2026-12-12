@@ -133,7 +133,7 @@ describe('число и строка в форме списка', () => {
   );
 
   test(
-    'create.title: type=text, описание — подсказка, пример и пределы',
+    'create.title: type=text, описание — подсказка и пределы (пример скрыт по умолчанию, D-UI-160)',
     async () => {
       const page = await started();
 
@@ -142,7 +142,7 @@ describe('число и строка в форме списка', () => {
       expect(await attr(page, TITLE, 'type')).toBe('text');
       expect(node.name).toBe('Название задачи');
       expect(node.description).toBe(
-        'Коротко: что нужно сделать; Пример: Купить хлеб; Пределы: не пустое',
+        'Коротко: что нужно сделать; Пределы: не пустое',
       );
     },
     SECONDS,
