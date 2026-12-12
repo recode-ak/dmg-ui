@@ -207,8 +207,8 @@
 - **Погашает:** разбор без комментариев и строковых литералов (вырезать их до поиска; вид в `UiFileNames` уже берётся из текста без комментариев, D-UI-112) в `ModuleSpecifiers`.
 
 ### DEBT-UI-62: виды генератора держат копии механики `dmg-core gen`
-- **Место:** `packages/gen/src/line-width.ts` (`LineWidth`), `packages/gen/src/ui-module-sources.const.ts` (`PACKAGE_TEST`), тесты видов `packages/gen/src/*.cli.test.ts`, `*.applied.test.ts` — запись плана через `DmgCoreCli.gen(…, '--write')`
-- **Суть:** перенос строк по ширине biome и скрипт тестов пакета единицы повторяют внутренние `dmg-core` (`src/gen/kinds/*`, `src/gen/kinds/module-package.ts`); `applyPlan` во входе `dmg-core/gen` нет, поэтому тест вида поднимает CLI и временный проект. Разойдутся форма кода или скрипт — виды `dmg-ui` и `dmg-core` создадут разное.
+- **Место:** `packages/gen/src/line-width.ts` (`LineWidth`), тесты видов `packages/gen/src/*.cli.test.ts`, `*.applied.test.ts` — запись плана через `DmgCoreCli.gen(…, '--write')`
+- **Суть:** перенос строк по ширине biome повторяет внутренние `dmg-core` (`src/gen/kinds/*`); скрипты пакета единицы — не копия: берутся из `layout.packageScripts` (D-UI-169); `applyPlan` во входе `dmg-core/gen` нет, поэтому тест вида поднимает CLI и временный проект. Разойдётся форма кода — виды `dmg-ui` и `dmg-core` создадут разное.
 - **Погашает:** вход `dmg-core/gen` для авторов видов — пункт «Механика `gen` для авторов видов поставщика» в `discussion.md` `dmg-core`.
 
 ### DEBT-UI-63: `story`, `screen`, `notification` без модуля или сторис не отказывают

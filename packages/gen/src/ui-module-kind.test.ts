@@ -63,6 +63,8 @@ type Setup = {
   manifest?: unknown;
   /** Текст package.json как есть — для невалидного JSON */
   rawManifest?: string;
+  /** Секция `gen` конфига: скрипты пакета единицы */
+  packageScripts?: Record<string, string>;
 };
 
 const without = (...names: string[]): Record<string, LayerPlace> =>
@@ -97,7 +99,12 @@ const planIn = (args: string[], setup: Setup = {}) => {
     writeFileSync(join(root, 'package.json'), JSON.stringify(manifest));
   }
   const layout = GenLayout.from(
-    ProjectConfig.parse({ layers: setup.layers ?? LAYERS }),
+    ProjectConfig.parse({
+      layers: setup.layers ?? LAYERS,
+      ...(setup.packageScripts === undefined
+        ? {}
+        : { gen: { packageScripts: setup.packageScripts } }),
+    }),
     root,
   );
   const plan = () => new UiModuleKind().plan(args, { layout });
@@ -181,6 +188,45 @@ describe('UiModuleKind — план «courses runners/bot»', () => {
     };
     expect(JSON.parse(text)).toEqual(manifest);
     expect(text).toBe(`${JSON.stringify(manifest, null, 2)}\n`);
+  });
+
+  it('скрипты пакета единицы — gen.packageScripts проекта, {m} — имя модуля', () => {
+    const { root, plan } = planned(['courses', 'runners/bot'], {
+      packageScripts: {
+        test: 'bun test --pass-with-no-tests',
+        lint: 'biome check .',
+        tslint: 'tsc --noEmit -p {m}',
+      },
+    });
+
+    for (const dir of ['logic', 'chat', 'web']) {
+      const manifest = JSON.parse(
+        textOf(root, plan, `frontend/courses/${dir}/package.json`),
+      );
+      expect(manifest.scripts).toEqual({
+        test: 'bun test --pass-with-no-tests',
+        lint: 'biome check .',
+        tslint: 'tsc --noEmit -p courses',
+      });
+    }
+  });
+
+  it('зависимости пакета единицы — по алфавиту, как у bun add', () => {
+    const { root, plan } = planned(['courses', 'runners/bot'], {
+      manifest: {
+        ...ROOT_MANIFEST,
+        dependencies: { 'dmg-ui': DMG_UI },
+      },
+      layers: {
+        ...LAYERS,
+        ui: { dir: 'platform/ui/src', package: 'zeta-ui' },
+      },
+    });
+
+    const manifest = JSON.parse(
+      textOf(root, plan, 'frontend/courses/logic/package.json'),
+    );
+    expect(Object.keys(manifest.dependencies)).toEqual(['dmg-ui', 'zeta-ui']);
   });
 
   it('package.json канала chat — свои имя и те же зависимости', () => {

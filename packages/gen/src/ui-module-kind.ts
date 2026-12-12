@@ -57,7 +57,9 @@ export class UiModuleKind implements GenProviderKind {
     return {
       files: [
         ...this.sourceFiles(front, sources, templated),
-        ...(units === undefined ? [] : this.packageFiles(sources, units)),
+        ...(units === undefined
+          ? []
+          : this.packageFiles(sources, units, layout.packageScripts(module))),
       ],
       edits: [
         {
@@ -169,11 +171,12 @@ export class UiModuleKind implements GenProviderKind {
   private packageFiles(
     sources: UiModuleSources,
     { packages, ui, dmgUi }: UnitPackages,
+    scripts: Record<string, string>,
   ): PlannedFile[] {
     return packages.flatMap((pkg) => [
       {
         path: join(pkg.dir, 'package.json'),
-        content: sources.packageJson(pkg, ui, dmgUi),
+        content: sources.packageJson(pkg, ui, dmgUi, scripts),
       },
       { path: join(pkg.dir, 'tsconfig.json'), content: sources.tsconfig(pkg) },
     ]);

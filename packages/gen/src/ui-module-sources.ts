@@ -3,7 +3,6 @@ import { DMG_UI } from './dmg-ui.const';
 import type { ChannelTech } from './front-layout.types';
 import { ImportLines } from './import-lines';
 import { LineWidth } from './line-width';
-import { PACKAGE_TEST } from './ui-module-sources.const';
 import { UiName } from './ui-name';
 
 /**
@@ -123,15 +122,28 @@ ${this.width.registry(
 )}`;
   }
 
-  /** `package.json` пакета единицы: вход `src/index.ts`, описание и `dmg-ui` */
-  packageJson(pkg: LayerPackage, ui: LayerPackage, dmgUi: string): string {
+  /**
+   * `package.json` пакета единицы: вход `src/index.ts`, скрипты проекта
+   * (`GenLayout.packageScripts`), описание и `dmg-ui` — зависимости по алфавиту
+   */
+  packageJson(
+    pkg: LayerPackage,
+    ui: LayerPackage,
+    dmgUi: string,
+    scripts: Record<string, string>,
+  ): string {
+    const dependencies = Object.fromEntries(
+      Object.entries({ [ui.name]: 'workspace:*', [DMG_UI]: dmgUi }).sort(
+        ([a], [b]) => a.localeCompare(b),
+      ),
+    );
     const manifest = {
       name: pkg.name,
       private: true,
       type: 'module',
       exports: { '.': './src/index.ts' },
-      scripts: { test: PACKAGE_TEST },
-      dependencies: { [ui.name]: 'workspace:*', [DMG_UI]: dmgUi },
+      scripts,
+      dependencies,
     };
     return `${JSON.stringify(manifest, null, 2)}\n`;
   }
