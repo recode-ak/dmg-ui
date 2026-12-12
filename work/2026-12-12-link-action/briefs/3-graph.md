@@ -71,4 +71,17 @@
 
 ## 14. Сдача
 
-*Пишет исполнитель.*
+**Сделано.** Случаи § 7 зелёные.
+- `DataPath.schema(schema, path)` — узел JSON Schema по пути через `properties` (необязательный родитель допустим; `items`, `anyOf`, `$ref` не обходятся; схема не объект — `undefined`). UI-38 обходит `list` через него; поля элемента списка (`key`, `label`, `line`, `chosen`) — прежним одним шагом `properties` (имя поля, не путь: точка в имени ключа не должна стать вложенным путём). Тексты и тесты UI-38 без правки.
+- Граф: `UI_PROPS.action.link?`, `UiActionProps.link?`, `UiNodes.actionNodes` пишет `link` только у ссылки. Тест `ui-graph-provider` — узел ссылки `{ link }`, рёбер нет, без ссылки ключа нет, читатель графа отдаёт `{ link }`.
+- UI-43 `LinkActionRule` (по Def, `@see D-UI-168`): тексты как в брифе § 3; строка — `type: 'string'` или `anyOf` ровно из строки и `null`. Форма `toJsonSchema` сверена: `v.optional(string)` — узел `{ type: 'string' }` (обязательность — в `required` родителя), `v.nullable`/`v.nullish` — `anyOf [string, null]`, `v.optional(object)` — объект с `properties`. В реестре после UI-42, `ui-rules.test.ts` — до UI-43.
+- Пример: граф без нарушений (`example-dialog.arch.test.ts`). Состояние из графа: `ui-docs.test.ts` — строки `userCard` и `taskAssigned` содержат `| link: <путь> |`, имя и путь берутся из Def (слово `page` в тестах ядра запрещено сканером).
+- `docs/reference/rules.md`: строка UI-43 (тексты дословно), пометка в UI-38 об общем `DataPath.schema`, UI-43 в исключениях «правило по Def» (вводный абзац), оговорка UI-43 в «Ограничениях правил».
+
+**Коммиты.** `4118d65` feat(core): DataPath.schema — путь по JSON Schema, UI-38 на нём; `9289664` feat(core): узел действия-ссылки экрана — props { link }; `563b14c` feat(core): правило UI-43 — форма действия-ссылки.
+
+**Гейт.** `flock ~/.cache/heavy-run.lock bun run check` — зелёный: biome, `tsc`, `bun test` 8059 из 8059 (база 8031), `docs --check` — нарушений нет. Тест `tg-bot` «сообщество на Telegram — очередь» не падал.
+
+**Отклонения от брифа и почему.**
+- Тест читателя графа (`reader.actions()`) и тест состояния дописаны после кода узла — покрытие, не новое поведение.
+- UI-43 у уведомления берёт схему из Def, хотя `data` уведомления есть в `props` узла: одно правило по Def на оба хозяина, как велит бриф.
