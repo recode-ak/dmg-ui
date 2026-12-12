@@ -62,6 +62,7 @@ describe('PackageManifest', () => {
         'Availability',
         'CodeLoader',
         'CodeLoaders',
+        'DataPath',
         'ExitTargets',
         'ExternalUrl',
         'FIELD_KINDS',

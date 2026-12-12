@@ -246,17 +246,17 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
 
   /**
    * Вид действия-ссылки (D-UI-168): адрес — непустая строка по пути `link`
-   * в данных (`DataPath.url`), ответ кода — «доступно»; иначе ссылки в виде
-   * нет. «Только чтение» ссылку не гасит: она ничего не меняет.
+   * в данных (`DataPath.filled`), ответ кода — «доступно»; иначе ссылки в
+   * виде нет. «Только чтение» ссылку не гасит: она ничего не меняет.
    */
   private linkView(
     action: ScreenAction,
-    link: string,
+    path: string,
     data: DataOf<D>,
     ctx: AvailabilityContext<D>,
   ): ActionView | undefined {
-    const url = DataPath.url(data, link);
-    if (url === undefined) return undefined;
+    const link = DataPath.filled(data, path);
+    if (link === undefined) return undefined;
     const answer = this.logic.availability(this.actionName(action.name), ctx);
     if (answer.kind !== 'available') return undefined;
     return {
@@ -264,7 +264,7 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
       ...(action.hint === undefined ? {} : { hint: action.hint }),
       availability: answer,
       fields: [],
-      link: url,
+      link,
     };
   }
 

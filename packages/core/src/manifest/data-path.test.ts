@@ -6,14 +6,14 @@ import { DataPath } from './data-path';
 
 const DATA = {
   title: 'Группа',
-  group: { inviteUrl: 'https://example.org/join/zq', empty: '', none: null },
+  group: { invite: 'example.org/join/zq', empty: '', none: null },
   items: [{ id: 'a' }],
 };
 
 describe('DataPath.value — значение по пути', () => {
   test.each([
     ['поле верхнего уровня', 'title', 'Группа'],
-    ['вложенное поле', 'group.inviteUrl', 'https://example.org/join/zq'],
+    ['вложенное поле', 'group.invite', 'example.org/join/zq'],
     ['элемент массива по номеру', 'items.0.id', 'a'],
     ['значение null — как есть', 'group.none', null],
   ] as const)('%s', (_, path, expected) => {
@@ -22,8 +22,8 @@ describe('DataPath.value — значение по пути', () => {
 
   test.each([
     ['нет поля', 'missing'],
-    ['нет родителя', 'missing.url'],
-    ['родитель null', 'group.none.url'],
+    ['нет родителя', 'missing.at'],
+    ['родитель null', 'group.none.at'],
     ['родитель — строка', 'title.length.x'],
   ] as const)('%s — undefined', (_, path) => {
     expect(DataPath.value(DATA, path)).toBeUndefined();
@@ -36,11 +36,9 @@ describe('DataPath.value — значение по пути', () => {
   });
 });
 
-describe('DataPath.url — адрес ссылки', () => {
+describe('DataPath.filled — адрес ссылки', () => {
   test('непустая строка по пути — адрес как есть', () => {
-    expect(DataPath.url(DATA, 'group.inviteUrl')).toBe(
-      'https://example.org/join/zq',
-    );
+    expect(DataPath.filled(DATA, 'group.invite')).toBe('example.org/join/zq');
   });
 
   test.each([
@@ -48,9 +46,9 @@ describe('DataPath.url — адрес ссылки', () => {
     ['пустая строка', 'group.empty'],
     ['null', 'group.none'],
     ['не строка', 'items'],
-    ['нет родителя', 'other.url'],
+    ['нет родителя', 'other.at'],
   ] as const)('%s — undefined', (_, path) => {
-    expect(DataPath.url(DATA, path)).toBeUndefined();
+    expect(DataPath.filled(DATA, path)).toBeUndefined();
   });
 });
 

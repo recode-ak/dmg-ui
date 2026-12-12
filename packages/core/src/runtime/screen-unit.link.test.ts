@@ -24,7 +24,7 @@ import { ScreenUnit } from './screen-unit';
 // ссылку не гасит. Шаг кода ссылке не нужен, заданный шаг — дефект;
 // исполнить ссылку нельзя — `unavailable: unknown`.
 
-const URL_JOIN = 'https://example.org/join/zq-group';
+const JOIN_AT = 'example.org/join/zq-group';
 
 const GroupScreenDef = ScreenDef.define({
   name: 'group',
@@ -34,7 +34,7 @@ const GroupScreenDef = ScreenDef.define({
   data: v.object({
     group: v.optional(
       v.object({
-        inviteUrl: v.optional(
+        invite: v.optional(
           v.nullable(v.pipe(v.string(), v.description('Адрес'))),
         ),
       }),
@@ -45,7 +45,7 @@ const GroupScreenDef = ScreenDef.define({
       label: 'Войти в группу',
       description: 'Ссылка на приглашение группы.',
       hint: 'Откроется в браузере',
-      link: 'group.inviteUrl',
+      link: 'group.invite',
     },
     stay: { label: 'Остаться', description: 'Остаётся на экране.' },
   },
@@ -62,7 +62,7 @@ class GroupCode extends ScreenCode<Group> {
   override readonly availability: Partial<AvailabilityFns<Group>>;
 
   constructor(
-    private readonly data: GroupData = { group: { inviteUrl: URL_JOIN } },
+    private readonly data: GroupData = { group: { invite: JOIN_AT } },
     join: Availability = { kind: 'available' },
   ) {
     super();
@@ -94,22 +94,22 @@ const joinOf = (
 
 describe('ScreenUnit.present — действие-ссылка', () => {
   test('адрес по вложенному пути — ActionView.link, доступно, без полей', () => {
-    expect(joinOf({ group: { inviteUrl: URL_JOIN } })).toStrictEqual({
+    expect(joinOf({ group: { invite: JOIN_AT } })).toStrictEqual({
       name: 'join',
       hint: 'Откроется в браузере',
       availability: { kind: 'available' },
       fields: [],
-      link: URL_JOIN,
+      link: JOIN_AT,
     });
   });
 
   test.each<[string, unknown]>([
     ['нет родителя', {}],
     ['нет поля', { group: {} }],
-    ['undefined', { group: { inviteUrl: undefined } }],
-    ['null', { group: { inviteUrl: null } }],
-    ['пустая строка', { group: { inviteUrl: '' } }],
-    ['не строка', { group: { inviteUrl: 42 } }],
+    ['undefined', { group: { invite: undefined } }],
+    ['null', { group: { invite: null } }],
+    ['пустая строка', { group: { invite: '' } }],
+    ['не строка', { group: { invite: 42 } }],
   ])('%s — ссылки в виде нет', (_, data) => {
     expect(joinOf(data)).toBeUndefined();
   });
@@ -120,18 +120,18 @@ describe('ScreenUnit.present — действие-ссылка', () => {
   ])('ответ доступности %s — ссылки в виде нет', (_, answer) => {
     const code = new GroupCode(undefined, answer);
 
-    expect(joinOf({ group: { inviteUrl: URL_JOIN } }, code)).toBeUndefined();
+    expect(joinOf({ group: { invite: JOIN_AT } }, code)).toBeUndefined();
   });
 
   test('«только чтение» ссылку не гасит', () => {
-    const join = joinOf({ group: { inviteUrl: URL_JOIN } }, new GroupCode(), {
+    const join = joinOf({ group: { invite: JOIN_AT } }, new GroupCode(), {
       ...testRenderContext,
       readOnly: true,
     });
 
     expect(join).toMatchObject({
       availability: { kind: 'available' },
-      link: URL_JOIN,
+      link: JOIN_AT,
     });
   });
 

@@ -32,11 +32,11 @@ export const DataPath = {
   },
 
   /**
-   * Адрес ссылки по пути: непустая строка как есть, иначе (пустая строка,
-   * `null`, не строка, нет поля) — `undefined`. Адрес не проверяется —
-   * проверяет край канала (`ExternalUrl`).
+   * Заполненная строка по пути — адрес действия-ссылки: непустая строка как
+   * есть, иначе (пустая строка, `null`, не строка, нет поля) — `undefined`.
+   * Адрес здесь не проверяется — его проверяет край канала.
    */
-  url(data: unknown, path: string): string | undefined {
+  filled(data: unknown, path: string): string | undefined {
     const value = DataPath.value(data, path);
     return typeof value === 'string' && value !== '' ? value : undefined;
   },

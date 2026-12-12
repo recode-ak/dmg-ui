@@ -16,14 +16,14 @@ const GroupScreenDef = ScreenDef.define({
   description: 'Карточка группы со ссылкой-приглашением.',
   reads: [],
   data: v.object({
-    group: v.object({ inviteUrl: v.pipe(v.string(), v.description('Адрес')) }),
+    group: v.object({ invite: v.pipe(v.string(), v.description('Адрес')) }),
   }),
   actions: {
     join: {
       label: 'Войти в группу',
       description: 'Ссылка на приглашение группы.',
       hint: 'Откроется в браузере',
-      link: 'group.inviteUrl',
+      link: 'group.invite',
     },
     stay: { label: 'Остаться', description: 'Остаётся на экране.' },
   },
@@ -33,7 +33,7 @@ type Group = typeof GroupScreenDef;
 
 describe('ScreenDef — действие-ссылка в манифесте', () => {
   test('ScreenAction.link — путь из спеки; у прочих действий undefined', () => {
-    expect(GroupScreenDef.actions.join.link).toBe('group.inviteUrl');
+    expect(GroupScreenDef.actions.join.link).toBe('group.invite');
     expect(GroupScreenDef.actions.stay.link).toBeUndefined();
   });
 
@@ -50,7 +50,7 @@ describe('ScreenDef — действие-ссылка в манифесте', ()
       uc: undefined,
       to: [],
       confirm: undefined,
-      link: 'group.inviteUrl',
+      link: 'group.invite',
     });
     expect(stay).not.toHaveProperty('link');
   });
@@ -63,12 +63,12 @@ describe('ScreenDef — ссылка вместе с исполнением — 
       label: 'Группа',
       description: 'Ссылка с лишним ключом.',
       reads: [],
-      data: v.object({ url: v.pipe(v.string(), v.description('Адрес')) }),
+      data: v.object({ to: v.pipe(v.string(), v.description('Адрес')) }),
       actions: {
         join: {
           label: 'Войти',
           description: 'Ссылка.',
-          link: 'url',
+          link: 'to',
           ...extra,
         },
       },
