@@ -37,7 +37,7 @@ export class ScreenFingerprint {
           .filter((option) => option.kind !== 'disabled')
           .map((option) => {
             const accent = ScreenComposer.accent(option);
-            const row = ScreenComposer.row(option);
+            const { row } = option;
             return [
               option.kind,
               ScreenComposer.target(option) ?? null,

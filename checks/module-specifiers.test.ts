@@ -44,3 +44,36 @@ describe('ModuleSpecifiers — разбор спецификаторов', () =>
     ]);
   });
 });
+
+describe('ModuleSpecifiers — комментарии и строки (DEBT-UI-61)', () => {
+  it('код-спан в JSDoc спецификатора не даёт', () => {
+    const text = ['/** `from` ведёт на `start` */', "import 'x';"].join('\n');
+    expect(list(text)).toEqual([{ specifier: 'x', line: 2 }]);
+  });
+
+  it('строчный и блочный комментарий с импортом спецификатора не дают', () => {
+    const text = [
+      "// import 'a';",
+      "/* export * from 'b'; */",
+      "import 'x';",
+    ].join('\n');
+    expect(list(text)).toEqual([{ specifier: 'x', line: 3 }]);
+  });
+
+  it('импорт в тексте строки спецификатора не даёт', () => {
+    const text = ['const s = \'import x from "node:fs"\';', "import 'x';"].join(
+      '\n',
+    );
+    expect(list(text)).toEqual([{ specifier: 'x', line: 2 }]);
+  });
+
+  it('импорт в шаблоне спецификатора не даёт, строки после шаблона — прежние', () => {
+    const text = ['const s = `', "import 'a';", '`;', "import 'x';"].join('\n');
+    expect(list(text)).toEqual([{ specifier: 'x', line: 4 }]);
+  });
+
+  it('// внутри строки — не комментарий', () => {
+    const text = "const u = 'a//b'; import 'x';";
+    expect(list(text)).toEqual([{ specifier: 'x', line: 1 }]);
+  });
+});
