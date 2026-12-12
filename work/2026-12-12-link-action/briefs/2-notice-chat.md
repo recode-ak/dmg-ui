@@ -2,6 +2,8 @@
 
 Вход — [plan.md](../plan.md) § 3, § 4 Ф2; spec — К-2, К-3, К-4, К-10, К-11. Опирается на Ф1: `DataPath` (экспорт во входе `dmg-ui`), `ComposedMessage`, запас текстом `ScreenComposer.textLinks`. Бриф — заказ исполнителю: spec читать не нужно.
 
+**Учесть из Ф1 (сдача брифа 1, § 14).** `DataPath` — объект во входе `dmg-ui`: `value(data, path)`, `filled(data, path)` (непустая строка или `undefined`). Сканер нейтральности ядра (`checks/channel-word-scanner.ts`) запрещает в `packages/core` слова `url`, `href`, `https`, `page`, `button`, «кнопк…», «сообщени…», «страниц…» — в именах и текстах ядра, включая тесты (адреса в тестах ядра — `example.org/…` без схемы или через константу вне ядра). Отсюда имена доставки: `outlinks`, `link`. Запас текстом экрана — `ScreenComposer.textLinks` (вынести в `LinkText` в этой фазе). Состав входа `dmg-ui` закреплён `checks/package-manifest.test.ts` — новые экспорты дописать туда.
+
 ## 1. Цель и режим
 
 Автор объявляет кнопку-ссылку **действием уведомления в Def**: `actions: { join: { label, description, link: 'inviteUrl' } }` — путь к строковому полю `data` уведомления. Сообщение уведомления в беседе и Telegram несёт URL-кнопку с подписью из Def; мессенджер без `capabilities.links` — ссылку в конце текста. Режим — новое поведение; объединение типов действия уведомления — ломающее для читающих `uc`/`reply` (так задумано).
@@ -9,25 +11,25 @@
 ## 2. Границы
 
 **Трогаем:**
-- ядро: `packages/core/src/manifest/notification-def.types.ts`, `notification-action.ts`, новый `notification-link.ts` (класс `NotificationLink`), `notification-def.ts`; `packages/core/src/server/server.types.ts` (`DeliveredNotification.urls`, `NotificationUrl`), `ui-notifier.ts` (`actionInputs`, `build`), `uc-routes.ts`; `packages/core/src/runtime/notification-actions.ts`; граф действия уведомления — `packages/core/src/graph/ui-props.ts` (`notificationAction`), `ui-props.types.ts`, `ui-nodes.ts` (`notificationActionNodes`), `ui-edges.ts` (действия уведомления), `ui-graph-reader.ts`/`.types.ts` (`notificationActions`), `rules/notification-action.rule.ts` (UI-42 — не читать `input` у ссылки; запрет действий у места остаётся и для ссылок);
+- ядро: `packages/core/src/manifest/notification-def.types.ts`, `notification-action.ts`, новый `notification-link.ts` (класс `NotificationLink`), `notification-def.ts`; `packages/core/src/server/server.types.ts` (`DeliveredNotification.outlinks`, `NotificationOutlink`), `ui-notifier.ts` (`actionInputs`, `build`), `uc-routes.ts`; `packages/core/src/runtime/notification-actions.ts`; граф действия уведомления — `packages/core/src/graph/ui-props.ts` (`notificationAction`), `ui-props.types.ts`, `ui-nodes.ts` (`notificationActionNodes`), `ui-edges.ts` (действия уведомления), `ui-graph-reader.ts`/`.types.ts` (`notificationActions`), `rules/notification-action.rule.ts` (UI-42 — не читать `input` у ссылки; запрет действий у места остаётся и для ссылок);
 - `chat-ui`: `packages/chat-ui/src/conversation/conversation-replies.ts` (`notice`), `conversation-notices.ts` (`deliver` — адреса, запас текстом), общий `LinkText` (вынос `ScreenComposer.textLinks`, им пользуются составитель и уведомление); CH-01 — `packages/chat-ui/testing/limits/notification-limits.ts`, `example-limits.ts`;
 - пример: `packages/example/src/platform/ui/todo/shared/task-assigned.notification.ts` (поле `taskUrl` в `data`, действие-ссылка), код `frontend/todo/logic/shared/task-assigned.ncode.ts` (адрес `https://example.org/tasks/<taskId>` — по образцу `UserPage` из Ф1), пример `sample` получает `taskUrl`;
 - сквозной тест `tg-bot` (образец — `packages/tg-bot/testing/telegram-notice-action-story.test.ts`): уведомление со ссылкой — URL-кнопка первым рядом.
 
-**Не трогаем:** уведомление в место (UI-41/UI-42 запрещают ему действия — ссылки тоже; `DeliveredPlaceNotification` без правки); страница — `web-ui` и учебный набор (Ф4; но `tsc` должен остаться зелёным — если `PageDelivery` строит сообщение из `DeliveredNotification`, `urls` он пока не передаёт); `UI_PROPS.action.link` и правило UI-43 (Ф3); край канала (`TelegramKeyboard`, `MessageFit`, `MemoryMessenger`, `ExternalUrl`); `docs/` (Ф5), кроме JSDoc.
+**Не трогаем:** уведомление в место (UI-41/UI-42 запрещают ему действия — ссылки тоже; `DeliveredPlaceNotification` без правки); страница — `web-ui` и учебный набор (Ф4; но `tsc` должен остаться зелёным — если `PageDelivery` строит сообщение из `DeliveredNotification`, `outlinks` он пока не передаёт); `UI_PROPS.action.link` и правило UI-43 (Ф3); край канала (`TelegramKeyboard`, `MessageFit`, `MemoryMessenger`, `ExternalUrl`); `docs/` (Ф5), кроме JSDoc.
 
 ## 3. Было → станет
 
 - **Было:** элемент `actions` уведомления — только действие с UC (`uc`, `input`, `catches?`, `reply`); кнопки-ссылки у уведомления нет.
 - **Станет:**
   - `NotificationSpec.actions: Readonly<Record<string, NotificationActionSpec | NotificationLinkSpec>>`; `NotificationLinkSpec = ItemTexts & { readonly link: string; readonly uc?: never; readonly input?: never; readonly catches?: never; readonly reply?: never }`; у `NotificationActionSpec` — `readonly link?: never`. Смешение в рантайме (ссылка с `uc`/`input`/`catches`/`reply`) — бросок конструктора `NotificationDef` (текст с именами уведомления и действия).
-  - `NotificationLink` — `name`, `label`, `description`, `link`; `url(data): string | undefined` через `DataPath`; `normalize()` → `{ name, label, description, link }`. `NotificationDef.actions: Readonly<Record<string, NotificationAction | NotificationLink>>`; различать — по полю (`link` у ссылки, `uc` у действия) или признаку `kind` — на исполнителе, один способ на весь код. `NormalizedNotificationAction` — объединение.
-  - `UiNotifier.actionInputs` — вход только у действий с UC; `build` — `urls` получателя: по каждой ссылке в порядке Def `url(data)`, непустые → `[{ name, url }]`; ключ `urls` только когда список не пуст (доставки без ссылок побайтно прежние).
+  - `NotificationLink` — `name`, `label`, `description`, `link`; адрес по данным через `DataPath.filled` (имя метода без `url`); `normalize()` → `{ name, label, description, link }`. `NotificationDef.actions: Readonly<Record<string, NotificationAction | NotificationLink>>`; различать — по полю (`link` у ссылки, `uc` у действия) или признаку `kind` — на исполнителе, один способ на весь код. `NormalizedNotificationAction` — объединение.
+  - `UiNotifier.actionInputs` — вход только у действий с UC; `build` — `outlinks` получателя: по каждой ссылке в порядке Def адрес по данным, непустые → `[{ name, link }]`; ключ `outlinks` только когда список не пуст (доставки без ссылок побайтно прежние).
   - `NotificationActions.run` — имя ссылки → `unknown`, UC не зовётся.
   - `uc-routes.ts` — маршрут UC только у действий с UC.
   - Граф: `UI_PROPS.notificationAction` — вариант `{ input, reply }` | `{ link }`; `UiNodes` пишет свойства по виду; `UiEdges` — у ссылки нет `invokes` и рёбер ошибок; `UiGraphReader.notificationActions` — по виду. UI-42 пропускает ссылки в сверке входа; у места — нарушение и для ссылки (текст прежний).
-  - `ConversationReplies.notice(text, links, actions, urls = [])` — `MessageLink { label из Def действия, url }` в порядке доставки; подпись — тем же поиском, что `actionLabel` (нет действия или это не ссылка — бросок). `ConversationNotices.deliver` передаёт `n.urls ?? []`; при `messenger.capabilities.links === undefined` — запас текстом `LinkText` (тот же, что у экрана: через пустую строку, каждая ссылка своей строкой, небезопасный адрес — одной подписью).
-  - CH-01: `NotificationLimits.check(text, links, actions, urls = [])` — подписи ссылок-кнопок в разрезе `label`, разрез `link` по адресу (вместо броска — строка «ссылка <имя>: адрес длиннее лимита …»), индексы `line()` пересчитать под порядок вариантов, который строит мера; `ExampleLimits` — адреса ссылок из данных примера (`DataPath`/`NotificationLink.url`), `reply` — только у действий с UC.
+  - `ConversationReplies.notice(text, links, actions, outlinks = [])` — `MessageLink { label из Def действия, url: link }` в порядке доставки; подпись — тем же поиском, что `actionLabel` (нет действия или это не ссылка — бросок). `ConversationNotices.deliver` передаёт `n.outlinks ?? []`; при `messenger.capabilities.links === undefined` — запас текстом `LinkText` (тот же, что у экрана: через пустую строку, каждая ссылка своей строкой, небезопасный адрес — одной подписью).
+  - CH-01: `NotificationLimits.check(text, links, actions, outlinks = [])` — подписи ссылок-кнопок в разрезе `label`, разрез `link` по адресу (вместо броска — строка «ссылка <имя>: адрес длиннее лимита …»), индексы `line()` пересчитать под порядок вариантов, который строит мера; `ExampleLimits` — адреса ссылок из данных примера (`DataPath.filled`), `reply` — только у действий с UC.
 
 ## 4. Что уже есть
 
@@ -38,9 +40,9 @@
 ## 5. Контракты
 
 - `NotificationLinkSpec`, `NotificationLink` (во входе `dmg-ui` рядом с `NotificationAction`).
-- `NotificationUrl = { readonly name: string; readonly url: string }`; `DeliveredNotification.urls?: readonly NotificationUrl[]`.
+- `NotificationOutlink = { readonly name: string; readonly link: string }`; `DeliveredNotification.outlinks?: readonly NotificationOutlink[]`.
 - `NormalizedNotificationAction` — объединение `{ name, label, description, uc, input, catches, reply } | { name, label, description, link }`.
-- `ConversationReplies.notice(…, urls?)`; `LinkText` — внутренний помощник `chat-ui` (экспорт не нужен).
+- `ConversationReplies.notice(…, outlinks?)`; `LinkText` — внутренний помощник `chat-ui` (экспорт не нужен).
 
 ## 6. Сохраняемое поведение
 
@@ -51,7 +53,7 @@
 Ядро:
 1. Def со ссылкой нормализуется с `link`; действие с UC — как раньше.
 2. Ссылка с `uc`/`input`/`catches`/`reply` — бросок `NotificationDef` (таблица).
-3. `UiNotifier`: адрес по пути → `urls: [{ name, url }]`; пусто/`null`/`''`/нет поля → без ключа `urls`; две ссылки — порядок Def; вход UC — только у действий с UC.
+3. `UiNotifier`: адрес по пути → `outlinks: [{ name, link }]`; пусто/`null`/`''`/нет поля → без ключа `outlinks`; две ссылки — порядок Def; вход UC — только у действий с UC.
 4. `NotificationActions.run` по имени ссылки → `unknown`.
 5. `uc-routes`: ссылка маршрута не даёт.
 6. Граф: узел ссылки — свойства `{ link }`, без `invokes`; узел действия с UC — прежний; UI-42 на ссылке без нарушений; у места — нарушение.

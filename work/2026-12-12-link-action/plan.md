@@ -6,7 +6,7 @@
 
 ## 0. Саммари
 
-**Как делаем.** `link: '<путь>'` у действия экрана (`ActionSpec`) и у действия уведомления (вид элемента `actions`). Ядро при сборке вида разворачивает путь по `data`, отсекает «нет адреса», `hidden`, `disabled` — в `ActionView.link` лежит адрес, только если кнопка есть. Доставка уведомления несёт адреса ссылок получателя (`DeliveredNotification.urls`, ключ только когда есть). Беседа ставит кнопки-ссылки на последнее сообщение из вида (экран) и из доставки (уведомление); подпись — из Def. Ссылки представления (`kit.link`, 3-й аргумент `kit.message`, `ViewMessage.links`) удалены. Страница: действие-ссылка — не форма, а ссылка; уведомление на странице несёт адреса. Граф: свойство `link`, без `invokes`/`leadsTo`; новое правило UI-43. Край канала (Telegram, `MemoryMessenger`, текстовый запас, `ExternalUrl`) — как есть.
+**Как делаем.** `link: '<путь>'` у действия экрана (`ActionSpec`) и у действия уведомления (вид элемента `actions`). Ядро при сборке вида разворачивает путь по `data`, отсекает «нет адреса», `hidden`, `disabled` — в `ActionView.link` лежит адрес, только если кнопка есть. Доставка уведомления несёт адреса ссылок получателя (`DeliveredNotification.outlinks`, ключ только когда есть). Беседа ставит кнопки-ссылки на последнее сообщение из вида (экран) и из доставки (уведомление); подпись — из Def. Ссылки представления (`kit.link`, 3-й аргумент `kit.message`, `ViewMessage.links`) удалены. Страница: действие-ссылка — не форма, а ссылка; уведомление на странице несёт адреса. Граф: свойство `link`, без `invokes`/`leadsTo`; новое правило UI-43. Край канала (Telegram, `MemoryMessenger`, текстовый запас, `ExternalUrl`) — как есть.
 
 **Фазы.**
 1. **Экран в беседе и Telegram насквозь** — Def, вид, исполнитель, составитель, удаление ссылок представления, пример карточки, CH-01 экрана (US-2, US-3).
@@ -49,21 +49,21 @@ gen — не затронут: заготовки экрана и уведомл
 - `NotificationSpec.actions: Record<string, NotificationActionSpec | NotificationLinkSpec>`, `NotificationLinkSpec = ItemTexts & { link: string; uc?: never; input?: never; catches?: never; reply?: never }`, у `NotificationActionSpec` — `link?: never`; смешение в рантайме — бросок конструктора `NotificationDef`. Класс `NotificationLink` рядом с `NotificationAction`; `NotificationDef.actions` — их объединение, общее у обоих — `name`, `label`, `description`, признак вида. `NormalizedNotificationAction` — объединение (`link` вместо `uc`/`input`/`catches`/`reply`).
 - `DataPath` — `value(data, path)`: непустая строка или `undefined` (пустая строка, `null`, не строка, нет поля → `undefined`; одно правило для экрана и уведомления, К-3); `schema(json, path)` для правил (Ф3). Поглощает обход пути `screen/action-rows.ts` (по данным) и `rules/row-action.rule.ts` (по схеме, Ф3). Экспорт во входе `dmg-ui` — его читает CH-01 (`chat-ui/testing`).
 - `ActionView.link?: string` — адрес; у ссылки `fields: []`, `availability: { kind: 'available' }`.
-- `DeliveredNotification.urls?: readonly NotificationUrl[]`, `NotificationUrl = { name, url }` — порядок Def, только непустые адреса.
+- `DeliveredNotification.outlinks?: readonly NotificationOutlink[]`, `NotificationOutlink = { name, link }` (в ядре нет слова `url` — сканер нейтральности) — порядок Def, только непустые адреса.
 - `ActionRun` (после `unit.action`, до `readOnly`), `NotificationActions.run` — ссылка → `unknown`.
 - `ScreenHelp` — ссылка уже попадает в «Что можно сделать» (без правки кода, только тест).
 
 **Чат (`chat-ui`, `tg-bot`).**
 - `ViewKit.link`, `ViewMessage.links`, 3-й аргумент `kit.message` — удалены. `MessageLink` во входе остаётся (тип мессенджера).
 - `ScreenComposer`: ссылки последнего сообщения — `ActionView` с `link` в порядке вида, подпись из Def; `options()` их пропускает; выход — `ComposedScreen.messages: readonly ComposedMessage[]`, `ComposedMessage = ViewMessage & { links? }` (читают `ConversationReplies.screen`, `screen-fingerprint.ts`, `dialog-renderer.ts`, `testing/limits/screen-limits.ts`); запас текстом — общий `LinkText` (вынос `textLinks`), им же пользуется уведомление.
-- `ConversationReplies.notice(text, links, actions, urls)` — `MessageLink` из `urls` с подписью из Def. Запас текстом без `capabilities.links` — в `ConversationNotices` (у неё есть `messenger.capabilities`), `LinkText`; конструктор `ConversationReplies` не меняется.
+- `ConversationReplies.notice(text, links, actions, outlinks)` — `MessageLink` из `outlinks` с подписью из Def. Запас текстом без `capabilities.links` — в `ConversationNotices` (у неё есть `messenger.capabilities`), `LinkText`; конструктор `ConversationReplies` не меняется.
 - Устаревшая ссылка беседы на действие, которое в Def — ссылка, — «Эта кнопка устарела.» без броска: проверка по Def (`def.actions[name].link`) до `ActionRun` (ревизия проверяется раньше — чаще будет «Экран обновился.»).
 - CH-01: `NotificationLimits.check` получает адреса — разрез подписи и разрез `link` по адресу, индексы `line()` пересчитать; `ExampleLimits` берёт адреса из данных примера через `DataPath`, `reply` — только у действий с `uc`.
 - `tg-bot` — без правки кода.
 
 **Страница (`web-ui`, пример).**
 - `PageFormModel`: действие с `link` — не форма; `PageFormSet.links` (подпись из Def, адрес). `PageRenderer` — строкой ссылки. Пропуск формы — уже в Ф1 (иначе страница нарисует ссылку кнопкой действия); рисование — Ф4.
-- `NotificationMessage.urls?` — тип и строгая схема провода `wire/page-messages.ts` (`v.optional(v.array(v.strictObject({ name, url })))`), `PageDelivery`, `PageInbox`, `PageInboxEntry`.
+- `NotificationMessage.outlinks?` — тип и строгая схема провода `wire/page-messages.ts` (`v.optional(v.array(v.strictObject({ name, link })))`), `PageDelivery`, `PageInbox`, `PageInboxEntry`.
 - Учебный набор: `ScreenControls` (`region-model.types.ts`) получает `links`, рисуют `body-dom` и `body-freeze`; `link?` у тела `user` удаляется — ссылка карточки идёт из `ActionView.link`; `inbox-model`/`inbox-dom` — ссылки уведомления. Связь пропала — ссылка остаётся активной (на сервер не идёт).
 
 **Граф.** `UI_PROPS.notificationAction` — вариант `{ input, reply }` | `{ link }`, `UiNodes`, `UiEdges` (у ссылки уведомления нет `invokes`), `UiGraphReader.notificationActions` — **в Ф2** (объединение типов иначе краснит `tsc` и проверку свойств). `UI_PROPS.action.link?` и правила — Ф3. UI-43 (по Def, как UI-38): путь ведёт к полю `type: string` (с `null`-веткой `anyOf` — допустимо, поле необязательное — допустимо), ссылка не `primary`; для уведомления — по схеме `data` уведомления. UI-42 пропускает ссылки, запрет действий у места остаётся (и для ссылок). Версии поставщиков — на выпуске.
@@ -114,12 +114,12 @@ gen — не затронут: заготовки экрана и уведомл
 
 ## 7. Решено без человека
 
-- **Объединение типов действия уведомления, а не ключ `links`** — один «вид действия» в экране и уведомлении; `links` уже занят экранами. *Переиграть:* отдельный ключ `urls` в `NotificationSpec`.
-- **`DeliveredNotification.urls` — ключ только когда есть** — доставки без ссылок побайтно прежние (К-11), исчерпывающие разборы у пакетов канала не ломаются. *Переиграть:* обязательный массив.
+- **Объединение типов действия уведомления, а не ключ `links`** — один «вид действия» в экране и уведомлении; `links` уже занят экранами. *Переиграть:* отдельный ключ в `NotificationSpec`.
+- **`DeliveredNotification.outlinks` — ключ только когда есть** (имя без `url`: сканер нейтральности ядра) — доставки без ссылок побайтно прежние (К-11), исчерпывающие разборы у пакетов канала не ломаются. *Переиграть:* обязательный массив.
 - **Ссылка в «Что можно сделать»** — переход наружу — то, что человек может сделать. *Переиграть:* фильтр в `ScreenHelp`.
 - **Устаревшая ссылка беседы — «Эта кнопка устарела.»** — человек со старой клавиатурой не должен ронять беседу. *Переиграть:* бросок, как у прочих неизвестных действий.
-- **Асимметрия экрана и уведомления:** у экрана адрес — в виде действия (`ActionView.link`), у уведомления — отдельные `urls` доставки: у доставки нет вида действий, а К-5 закрепляет «ссылка в виде — кнопка есть». *Переиграть:* `InstanceView.urls` вместо `ActionView.link` (снимет тихое место «чужой обход `view.actions`»).
-- **Тихие поломки — в «Что сломано» (Ф5):** пакет канала или представление, которые сами обходят `view.actions`, покажут ссылку кнопкой (нажатие — `unknown`, в `chat-ui` — устарела/бросок); реализация `NotificationDelivery`, не читающая `urls`, потеряет кнопку; `MessengerPort.notify` впервые получает `Message` с `links`; строгая схема провода страницы — вкладка старой сборки отвергнет уведомление с `urls`. Ловит `tsc`: `ViewKit.link`, 3-й аргумент `kit.message`, `ViewMessage.links`, `ComposedScreen.messages`, объединения `NotificationDef.actions`, `NotificationSpec.actions`, `NormalizedNotificationAction`.
+- **Асимметрия экрана и уведомления:** у экрана адрес — в виде действия (`ActionView.link`), у уведомления — отдельные `outlinks` доставки: у доставки нет вида действий, а К-5 закрепляет «ссылка в виде — кнопка есть». *Переиграть:* `InstanceView.outlinks` вместо `ActionView.link` (снимет тихое место «чужой обход `view.actions`»).
+- **Тихие поломки — в «Что сломано» (Ф5):** пакет канала или представление, которые сами обходят `view.actions`, покажут ссылку кнопкой (нажатие — `unknown`, в `chat-ui` — устарела/бросок); реализация `NotificationDelivery`, не читающая `outlinks`, потеряет кнопку; `MessengerPort.notify` впервые получает `Message` с `links`; строгая схема провода страницы — вкладка старой сборки отвергнет уведомление с `outlinks`. Ловит `tsc`: `ViewKit.link`, 3-й аргумент `kit.message`, `ViewMessage.links`, `ComposedScreen.messages`, объединения `NotificationDef.actions`, `NotificationSpec.actions`, `NormalizedNotificationAction`.
 - **Ревью после Ф2 и после Ф4** (а не после каждой фазы) — Ф1/Ф2 и Ф3/Ф4 делят код. *Переиграть:* ревью на каждой фазе.
 
 ## 8. Вердикты
