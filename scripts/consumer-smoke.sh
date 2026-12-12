@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Проверка установки dmg-ui глазами потребителя: пустой проект, установка по
-# спецификатору, импорт тринадцати входов и сверка их с `exports`, запуск и tsc;
+# спецификатору, состав `node_modules/dmg-ui` (поставка деревом выпуска,
+# D-UI-170), импорт тринадцати входов и сверка их с `exports`, запуск и tsc;
 # поставщик `dmg-ui` в `providers`: `dmg-core gen` видит его четыре вида.
 # Сеть и ssh нужны, поэтому в `bun run check` скрипт не входит.
 #
@@ -45,6 +46,25 @@ cat >package.json <<'JSON'
 JSON
 bun add valibot @valibot/to-json-schema "$CORE" "$SOURCE" >/dev/null
 bun add -d typescript @types/bun >/dev/null
+
+# Состав: Bun ставит из git всё дерево тега — тег стоит на коммите выпуска с
+# деревом `bun pm pack` (D-132 `dmg-core`, D-UI-170). Теги до `v0.33.1` ставят
+# всё дерево репо: на них проверка красная.
+echo "smoke: состав node_modules/dmg-ui"
+# `.bun-tag` — метка Bun у установки из git, не файл пакета.
+TOP="$(cd node_modules/dmg-ui && find . -mindepth 1 -maxdepth 1 ! -name .bun-tag | sed 's|^\./||' | LC_ALL=C sort | paste -sd ' ')"
+if [ "$TOP" != "LICENSE README.md docs llms.txt package.json packages" ]; then
+  echo "smoke: верхний уровень node_modules/dmg-ui — $TOP" >&2
+  echo "smoke: ждали только поставку: LICENSE README.md docs llms.txt package.json packages" >&2
+  exit 1
+fi
+EXTRA="$(cd node_modules/dmg-ui && find packages -type f \( -name '*.test.ts' -o -path '*/__snapshots__/*' \) |
+  grep -vE '^packages/[^/]+/testing/[^/]+-story\.test\.ts$' || true)"
+if [ -n "$EXTRA" ]; then
+  echo "smoke: тесты вне сценариев каналов в node_modules/dmg-ui:" >&2
+  echo "$EXTRA" >&2
+  exit 1
+fi
 
 cat >tsconfig.json <<'JSON'
 {

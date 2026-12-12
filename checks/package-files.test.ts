@@ -5,8 +5,9 @@ import { PackageManifest } from './package-manifest';
 // Состав поставки (заявка R-18): поле `files` в `package.json` — что уходит в
 // архив пакета. Список берётся у `bun pm pack --dry-run`: он применяет `files`
 // так же, как установка из архива. Установка из git (`git+ssh`) у Bun 1.4.4
-// поле не применяет и кладёт всё дерево тега — это вход отдельной работы
-// платформы (поставка деревом выпуска), а не этого теста.
+// поле не применяет, поэтому тег стоит на коммите выпуска с деревом
+// `bun pm pack` (D-132 `dmg-core`, D-UI-170): этот же список — и состав
+// `node_modules/dmg-ui` у продукта. Его после установки сверяет smoke.
 
 const ROOT = resolve(import.meta.dir, '..');
 
@@ -40,12 +41,16 @@ describe('Состав поставки — files в package.json (R-18)', () =>
     ]);
   });
 
-  it('тестов и снимков тестов в архиве нет', () => {
+  it('тесты — только сквозные сценарии каналов, снимков нет (D-UI-170)', () => {
     const tests = files.filter(
       (path) => path.endsWith('.test.ts') || path.includes('/__snapshots__/'),
     );
+    const story = /^packages\/[^/]+\/testing\/[^/]+-story\.test\.ts$/;
 
-    expect(tests).toEqual([]);
+    expect(tests.filter((path) => !story.test(path))).toEqual([]);
+    expect(tests).toContain(
+      'packages/chat-ui/testing/conversation-story.test.ts',
+    );
   });
 
   it('цели exports — в архиве', () => {
