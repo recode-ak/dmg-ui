@@ -18,8 +18,8 @@ const REGISTRIES: Record<string, string> = {
   TG: 'docs/reference/rules.md',
   NM: 'docs/reference/rules.md',
   'GR-UI': 'docs/concepts/frontend-layers.md',
-  'DEBT-UI': 'debt.md',
-  'DISC-UI': 'discussion.md',
+  'DEBT-UI': 'docs/roadmap/debt.md',
+  'DISC-UI': 'docs/roadmap/discussion.md',
 };
 
 /** Первый живой ID серии в её файле: заголовок записи `### ID` или строка таблицы `| ID`. */

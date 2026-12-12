@@ -131,17 +131,26 @@ describe('ссылки на трек в репо', () => {
     expect(format(new TrackReferenceScanner().scanCode(files))).toEqual([]);
   });
 
-  it('в README, docs, agents, skills, llms.txt, debt.md нет ссылок на трек, conductor/ и u7-school', () => {
+  // Обсуждение — очередь с историей происхождения пунктов («Откуда»): трек и репо в ней — по праву.
+  const QUEUES = ['docs/roadmap/discussion.md'];
+
+  it('в README, AGENTS.md, llms.txt, docs (с product и roadmap), agents, skills нет ссылок на трек, conductor/ и u7-school', () => {
     const files = [
-      ...['README.md', 'llms.txt', 'debt.md'].flatMap((path) => {
+      ...['README.md', 'AGENTS.md', 'llms.txt'].flatMap((path) => {
         const file = TextTree.file(ROOT, path);
         return file ? [file] : [];
       }),
-      ...TextTree.read(ROOT, 'docs', ['.md']),
+      ...TextTree.read(ROOT, 'docs', ['.md']).filter(
+        (file) => !QUEUES.includes(file.path),
+      ),
       ...TextTree.read(ROOT, 'agents', ['.md']),
       ...TextTree.read(ROOT, 'skills', ['.md']),
       ...TextTree.read(ROOT, 'packages/example', ['.md']),
     ];
+    const paths = files.map((file) => file.path);
+    expect(paths).toContain('AGENTS.md');
+    expect(paths).toContain('docs/roadmap/debt.md');
+    expect(paths).toContain('docs/product/index.md');
     expect(format(new TrackReferenceScanner().scanDocuments(files))).toEqual(
       [],
     );
