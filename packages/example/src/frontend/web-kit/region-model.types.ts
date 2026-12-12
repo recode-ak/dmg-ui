@@ -89,10 +89,15 @@ export type TaskRowModel = {
   readonly openable: boolean;
 };
 
-/** Действия и формы экрана — из модели формы пакета, без жестов примера. */
+/**
+ * Действия, формы и ссылки экрана — из модели формы пакета, без жестов
+ * примера. Ссылки — действия-ссылки вида: на сервер не идут, поэтому ни
+ * обрыв, ни ожидание итога их не гасят (D-UI-168).
+ */
 export type ScreenControls = {
   readonly actions: readonly ActionModel[];
   readonly forms: readonly FormModel[];
+  readonly links: readonly LinkModel[];
 };
 
 /** Тело «Мои задачи». */
@@ -121,13 +126,14 @@ export type AssignedBody = {
   readonly actions: readonly ActionModel[];
 };
 
-/** Тело «Пользователь»: учётная запись и текст её активности, без управления. */
-export type UserBody = {
+/**
+ * Тело «Пользователь»: учётная запись, текст её активности и ссылки экрана,
+ * без кнопок и форм.
+ */
+export type UserBody = Pick<ScreenControls, 'links'> & {
   readonly kind: 'user';
   readonly userId: string;
   readonly status: string;
-  /** Ссылка на страницу пользователя; ключа нет — ссылки нет (D-UI-142). */
-  readonly link?: LinkModel;
 };
 
 /** Тело «Начать работу»: кнопки переходов меню. */

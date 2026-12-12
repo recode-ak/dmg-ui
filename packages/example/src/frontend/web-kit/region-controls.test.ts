@@ -725,6 +725,35 @@ describe('RegionControls — состав и круг JSON', () => {
   });
 });
 
+describe('RegionControls — ссылки экрана (D-UI-168)', () => {
+  const link = (name: string, url: string) => ({
+    name,
+    label: `Подпись ${name}`,
+    link: url,
+  });
+
+  test('ссылки набора — LinkModel в порядке набора: безопасный адрес — href, небезопасный — только подпись', () => {
+    const model = controls.of({
+      forms: [],
+      links: [
+        link('page', 'https://example.org/users/1'),
+        link('bad', 'javascript:alert(1)'),
+      ],
+    });
+
+    expect(model.links).toStrictEqual([
+      { label: 'Подпись page', href: 'https://example.org/users/1' },
+      { label: 'Подпись bad' },
+    ]);
+    expect(model.actions).toEqual([]);
+    expect(model.forms).toEqual([]);
+  });
+
+  test('ссылок нет — links: []', async () => {
+    expect(controls.of(setOf(await listed())).links).toStrictEqual([]);
+  });
+});
+
 describe('RegionControls — формы учебного набора: plan и edit', () => {
   /** Шагового режима нет: все видимые поля формы в модели сразу. */
   const wide = { stepAfter: 99 };

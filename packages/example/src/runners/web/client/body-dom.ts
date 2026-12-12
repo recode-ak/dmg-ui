@@ -14,7 +14,7 @@ import { FormDom } from './form-dom';
 
 /**
  * Построение тела области из модели: строки, карточка, зона «Выполнено»,
- * кнопки и формы. Всё решает модель; здесь только элементы и обработчики.
+ * кнопки, ссылки и формы. Всё решает модель; здесь только элементы и обработчики.
  * Формы подписаны на форму ядра (`FormDom`): тело пересоздаётся — подписки
  * снимает `dispose`. Текст людей — через `h`: `textContent` и `value`.
  */
@@ -40,6 +40,7 @@ export class BodyDom {
             ? []
             : [h('p', { class: 'empty', text: body.empty })]),
           this.actions(body.actions, model, (name) => this.run(name, model)),
+          ...BodyDom.links(body.links),
           ...body.forms.map((form) => this.form(form, model)),
         ];
       case 'card':
@@ -48,6 +49,7 @@ export class BodyDom {
           this.actions(body.actions, model, (name) =>
             name === 'complete' ? this.complete(model) : this.run(name, model),
           ),
+          ...BodyDom.links(body.links),
           ...body.forms.map((form) => this.form(form, model)),
         ];
       case 'assigned':
@@ -62,13 +64,22 @@ export class BodyDom {
         return [
           h('p', { class: 'title', text: body.userId }),
           h('p', { class: 'status', text: body.status }),
-          ...(body.link === undefined ? [] : [BodyDom.link(body.link)]),
+          ...BodyDom.links(body.links),
         ];
       case 'menu':
         return [
           this.actions(body.actions, model, (name) => this.run(name, model)),
+          ...BodyDom.links(body.links),
         ];
     }
+  }
+
+  /**
+   * Ссылки тела — кнопки-ссылки экрана (D-UI-168). Приглушённое тело их не
+   * гасит: ссылка на сервер не идёт.
+   */
+  private static links(links: readonly LinkModel[]): HTMLElement[] {
+    return links.map((link) => BodyDom.link(link));
   }
 
   /** Ссылка тела: безопасный адрес — `<a>` с `rel` и `target`, иначе просто текст (D-UI-142). */

@@ -241,6 +241,32 @@ describe('RegionFrame — пометки и приглушение', () => {
   });
 });
 
+describe('RegionFrame — ссылка тела (D-UI-168)', () => {
+  const USER_ID = 'exampleUi/users/userCard';
+
+  test('нет связи и ожидание итога: тело приглушено, ссылка остаётся с адресом — на сервер она не идёт', async () => {
+    const { w, a, frame } = await world();
+    const anna = personOf('anna').uuid;
+    await a.client.openLink({ screen: USER_ID, params: { userId: anna } });
+    await settle(w, a);
+    const state = a.client.region('side');
+    const links = [
+      {
+        label: 'Страница пользователя',
+        href: `https://example.org/users/${anna}`,
+      },
+    ];
+
+    expect(frame.next(state).body).toMatchObject({ kind: 'user', links });
+    for (const marks of [{ stale: 'offline' }, { expected: true }] as const) {
+      const model = frame.next({ ...state, ...marks });
+
+      expect(model.busy).toBe(true);
+      expect(model.body).toMatchObject({ kind: 'user', links });
+    }
+  });
+});
+
 describe('RegionFrame — отказ', () => {
   const missing = { screen: CARD_ID, params: { taskId: testUuid(9) } };
 

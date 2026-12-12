@@ -13,6 +13,7 @@ import {
   WidgetRegistry,
 } from 'dmg-ui/web-ui';
 import { CHOSEN_WIDGET_KEYS, FIELD_WIDGET_KEYS } from './field-widgets.const';
+import { LinkModels } from './link-model';
 import type {
   ActionModel,
   FieldBounds,
@@ -24,9 +25,10 @@ import type {
 import { FIELD_HOTKEY, FIELD_TEXTS, PERSON_FIELD } from './view-texts.const';
 
 /**
- * Действия и формы экрана из модели формы пакета: действие без полей — кнопка,
- * с полями — форма. Локальные действия и жесты строк (`open`) в кнопки и формы
- * не идут. Доступность — как её говорят ворота «Отправить» (`FormSubmitGate`),
+ * Действия, формы и ссылки экрана из модели формы пакета: действие без полей —
+ * кнопка, с полями — форма, действие-ссылка — `LinkModel` (`href` только по
+ * безопасному адресу, D-UI-168). Локальные действия и жесты строк (`open`) в
+ * кнопки и формы не идут. Доступность — как её говорят ворота «Отправить» (`FormSubmitGate`),
  * вид поля — ключ реестра виджетов, значения и замечания — привязки ядра.
  * Модель строится заново по живому состоянию форм на каждый вызов.
  */
@@ -58,7 +60,8 @@ export class RegionControls {
         forms.push(form);
       }
     }
-    return { actions, forms };
+    const links = set.links.map((link) => LinkModels.of(link.label, link.link));
+    return { actions, forms, links };
   }
 
   /** Модель одной формы страницы по её живой форме ядра; формы нет — дефект кода. */
