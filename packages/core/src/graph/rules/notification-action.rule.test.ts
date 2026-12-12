@@ -30,6 +30,13 @@ const complete = (
   },
 });
 
+/** Действие-ссылка: путь в данных уведомления, вход у неё не сверяется. */
+const join = {
+  label: 'Войти',
+  description: 'Приглашение в группу.',
+  link: 'invite',
+} as const;
+
 /** Строки UI-42 по уведомлению `over` поверх уведомления сцены. */
 const lines = (over: Partial<NotificationSpec>) =>
   new UiScene({
@@ -90,5 +97,26 @@ describe('UI-42: форма действия уведомления', () => {
 
   test('без нарушения: ключ input — поле входа UC, значение — поле payload; необязательное поле без значения', () => {
     expect(lines({ actions: complete() })).toEqual([]);
+  });
+
+  test('без нарушения: действие-ссылка — вход не сверяется (D-UI-168)', () => {
+    expect(lines({ actions: { join } })).toEqual([]);
+  });
+
+  test('нарушение: ссылка у уведомления в место — тот же текст, что у действия', () => {
+    const line = single(
+      lines({
+        recipients: {
+          from: 'place',
+          uc: GetTaskUcDef,
+          input: { taskId: 'taskId' },
+          place: { community: 'community', topic: 'topic' },
+        },
+        reads: [GetTaskAssigneeUcDef],
+        actions: { complete: join },
+      }),
+    );
+
+    expect(line).toContain('у уведомления в место действий нет');
   });
 });

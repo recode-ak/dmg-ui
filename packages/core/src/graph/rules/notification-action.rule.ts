@@ -8,7 +8,9 @@ import { UI_EDGE_KINDS } from '../ui-kinds';
  * события уведомления, ключи `input` — поля входа UC, обязательное поле
  * входа получает значение; у уведомления в место действий нет. Типы полей
  * правило не сверяет: это проверка входа при доставке. Вход UC не объект
- * (`anyOf`, вариант) — ключи и обязательные поля не сверяются.
+ * (`anyOf`, вариант) — ключи и обязательные поля не сверяются. Действие-ссылка
+ * (D-UI-168) входа не имеет — сверки нет; у места и она — нарушение.
+ * @see D-UI-168
  */
 export class NotificationActionRule implements GraphRule {
   readonly id = 'UI-42';
@@ -27,6 +29,8 @@ export class NotificationActionRule implements GraphRule {
         );
         continue;
       }
+      // У действия-ссылки входа нет — сверять нечего (D-UI-168).
+      if ('link' in props) continue;
       found.push(
         ...NotificationActionRule.payloadLines(
           reader,

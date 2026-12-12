@@ -312,3 +312,41 @@ describe('UcRoutes — действия уведомлений', () => {
     if (!notifier.ok) expect(notifier.error.code).toBe('OPERATION_NOT_FOUND');
   });
 });
+
+describe('UcRoutes — действие-ссылка уведомления (D-UI-168)', () => {
+  test('ссылка маршрута не даёт: сессия собирается, UC соседнего действия — маршрут', async () => {
+    const invite = UiScene.notification('invite', {
+      actions: {
+        join: {
+          label: 'Войти',
+          description: 'Приглашение в группу.',
+          link: 'invite',
+        },
+        remove: {
+          label: 'Удалить',
+          description: 'Удаляет пользователя из уведомления.',
+          uc: RemoveUserUcDef,
+          input: { userId: 'assigneeId' },
+          reply: 'Удалён.',
+        },
+      },
+    });
+    const scene = new UiScene({ screens: [], notifications: [invite] });
+    const logger = new MemoryLogger();
+    const transport = new StubTransport();
+    const server = new UiServer({
+      set: scene.set,
+      dispatch: new ModuleApiDispatch(
+        [TodoModuleDef, UsersModuleDef].map(
+          (def) => new ModuleApi(def, transport, logger),
+        ),
+      ),
+      context: { bus: new AwaitingBus(), logger },
+    });
+    const session = server.session(new StubCallerSource(OWNER));
+
+    await session.call(call('users', 'removeUser'));
+
+    expect(transport.names()).toEqual(['removeUser']);
+  });
+});

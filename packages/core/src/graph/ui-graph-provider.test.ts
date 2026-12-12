@@ -36,6 +36,7 @@ import type { StoryBranch } from '../manifest/story-tree.types';
 import { UiModuleDef } from '../manifest/ui-module-def';
 import { UiSetDef } from '../manifest/ui-set-def';
 import { UiGraphProvider } from './ui-graph-provider';
+import { UiGraphReader } from './ui-graph-reader';
 import { UI_VERSION } from './ui-kinds';
 import { UiStoryEntries } from './ui-story-entries';
 
@@ -209,6 +210,42 @@ describe('UiGraphProvider: действие уведомления', () => {
     );
     expect(graph.outgoing(NOTICE_ACTION, 'invokes')).toHaveLength(1);
     expect(graph.outgoing(NOTICE_ACTION, 'catches')).toHaveLength(1);
+  });
+});
+
+describe('UiGraphProvider: действие-ссылка уведомления (D-UI-168)', () => {
+  const invite = UiScene.notification('invite', {
+    actions: {
+      join: {
+        label: 'Войти',
+        description: 'Приглашение в группу.',
+        link: 'group.invite',
+      },
+    },
+  });
+  const built = new AppGraph(
+    new UiScene({ screens: [], notifications: [invite] }).arch(),
+  ).build();
+  const JOIN = 'miniUi/todo/invite/join';
+
+  test('узел ссылки под уведомлением: подписи и props { link }, без invokes и catches', () => {
+    expect(built.node(JOIN)).toMatchObject({
+      kind: 'notificationAction',
+      parent: 'miniUi/todo/invite',
+      label: 'Войти',
+      description: 'Приглашение в группу.',
+    });
+    expect(built.node(JOIN)?.props).toStrictEqual({ link: 'group.invite' });
+    expect(built.outgoing(JOIN, 'invokes')).toEqual([]);
+    expect(built.outgoing(JOIN, 'catches')).toEqual([]);
+  });
+
+  test('читатель графа: ссылка — вид { link }', () => {
+    const reader = new UiGraphReader(built);
+
+    expect(
+      reader.notificationActions().map(({ node, props }) => [node.id, props]),
+    ).toStrictEqual([[JOIN, { link: 'group.invite' }]]);
   });
 });
 

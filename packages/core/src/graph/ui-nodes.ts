@@ -187,15 +187,18 @@ export class UiNodes {
     };
   }
 
-  /** Действия уведомления (D-UI-147): видимость — как у уведомления, своей у действия нет. */
+  /**
+   * Действия уведомления (D-UI-147): видимость — как у уведомления, своей у
+   * действия нет; свойства — по виду: у ссылки только путь (D-UI-168).
+   */
   private notificationActionNodes(
     notification: AnyNotificationDef,
   ): GraphNodeInput[] {
     return Object.values(notification.actions).map((action) => {
-      const props: UiNotificationActionProps = {
-        input: action.input,
-        reply: action.reply,
-      };
+      const props: UiNotificationActionProps =
+        'link' in action
+          ? { link: action.link }
+          : { input: action.input, reply: action.reply };
       return {
         kind: UI_NODE_KINDS.notificationAction,
         id: this.ids.notificationAction(notification, action.name),

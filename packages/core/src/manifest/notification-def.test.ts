@@ -53,8 +53,11 @@ describe('NotificationDef', () => {
     });
 
     expect(Object.keys(def.actions)).toEqual(['second', 'first']);
-    expect(def.actions.first?.catches).toEqual([]);
-    expect(def.normalize().actions.map((a) => [a.name, a.catches])).toEqual([
+    const first = def.actions.first;
+    expect(first && !('link' in first) ? first.catches : undefined).toEqual([]);
+    expect(
+      def.normalize().actions.map((a) => [a.name, !('link' in a) && a.catches]),
+    ).toEqual([
       ['second', []],
       ['first', []],
     ]);

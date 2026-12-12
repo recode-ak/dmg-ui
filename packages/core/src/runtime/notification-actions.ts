@@ -36,7 +36,7 @@ export class NotificationActions {
 
   /**
    * Исход нажатия: `unknown` — уведомления или действия уже нет в наборе
-   * (UC не вызван); `refused` — отказ UC или сбой; `done` — ответ манифеста.
+   * или это действие-ссылка (UC не вызван); `refused` — отказ UC или сбой; `done` — ответ манифеста.
    */
   async run(
     press: NotificationPress,
@@ -47,7 +47,10 @@ export class NotificationActions {
       def !== undefined && Object.hasOwn(def.actions, press.action)
         ? def.actions[press.action]
         : undefined;
-    if (def === undefined || action === undefined) return { kind: 'unknown' };
+    // Ссылка не исполняется (D-UI-168): запись на неё — как устаревшая.
+    if (def === undefined || action === undefined || 'link' in action) {
+      return { kind: 'unknown' };
+    }
     const node = this.ids.notificationAction(def, action.name);
     try {
       return await this.call(action, node, press.input, trace);

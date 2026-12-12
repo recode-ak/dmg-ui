@@ -3,10 +3,13 @@ import { NotificationAction } from './notification-action';
 import type {
   NormalizedNotification,
   NormalizedRecipients,
+  NotificationActionSpec,
   NotificationExampleSpec,
+  NotificationLinkSpec,
   NotificationSpec,
   RecipientsSpec,
 } from './notification-def.types';
+import { NotificationLink } from './notification-link';
 import type { AnyScreenDef } from './screen-def.types';
 
 export type {
@@ -16,9 +19,13 @@ export type {
   NormalizedRecipients,
   NotificationActionSpec,
   NotificationExampleSpec,
+  NotificationLinkSpec,
   NotificationSpec,
   RecipientsSpec,
 } from './notification-def.types';
+
+/** Ключи спеки, несовместимые со ссылкой: у ссылки нет исполнения (D-UI-168). */
+const NOT_WITH_LINK = ['uc', 'input', 'catches', 'reply'] as const;
 
 /**
  * Манифест уведомления: кому и что сообщить по доменному событию. Данные
@@ -34,8 +41,13 @@ export class NotificationDef<
   readonly data: S['data'];
   readonly examples: Readonly<Record<string, NotificationExampleSpec>>;
   readonly links: () => readonly AnyScreenDef[];
-  /** Действия уведомления по имени; без `actions` в спеке — пусто. */
-  readonly actions: Readonly<Record<string, NotificationAction>>;
+  /**
+   * Действия уведомления по имени: с UC или ссылки (D-UI-168, различаются
+   * полем `link`); без `actions` в спеке — пусто.
+   */
+  readonly actions: Readonly<
+    Record<string, NotificationAction | NotificationLink>
+  >;
 
   constructor(spec: S) {
     super(spec);
@@ -48,7 +60,7 @@ export class NotificationDef<
     this.actions = Object.fromEntries(
       Object.entries(spec.actions ?? {}).map(([name, action]) => [
         name,
-        new NotificationAction(name, action),
+        NotificationDef.action(spec.name, name, action),
       ]),
     );
   }
@@ -74,6 +86,25 @@ export class NotificationDef<
       actions: Object.values(this.actions).map((action) => action.normalize()),
       examples: Object.keys(this.examples),
     };
+  }
+
+  /**
+   * Действие по спеке: с `link` — ссылка, вместе с исполнением (`uc`,
+   * `input`, `catches`, `reply`) — бросок с именами уведомления и действия.
+   */
+  private static action(
+    notification: string,
+    name: string,
+    spec: NotificationActionSpec | NotificationLinkSpec,
+  ): NotificationAction | NotificationLink {
+    if (spec.link === undefined) return new NotificationAction(name, spec);
+    const extra = NOT_WITH_LINK.find((key) => spec[key] !== undefined);
+    if (extra !== undefined) {
+      throw new Error(
+        `Уведомление ${notification}, действие ${name}: link и ${extra} вместе — ссылка ведёт наружу и не исполняется`,
+      );
+    }
+    return new NotificationLink(name, spec);
   }
 
   /**

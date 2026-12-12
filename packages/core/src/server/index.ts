@@ -14,6 +14,7 @@ export type {
   DeliveredPlaceNotification,
   NotificationActionInput,
   NotificationDelivery,
+  NotificationOutlink,
   PersonPlaces,
   PlaceDelivery,
   PlaceRecipient,

@@ -54,6 +54,17 @@ export type NotificationActionInput = {
   readonly input: unknown;
 };
 
+/**
+ * Действие-ссылка доставленного уведомления: имя в `actions` Def и адрес по
+ * данным получателя; подпись канал берёт из Def. Адрес не проверен — его
+ * проверяет край канала.
+ * @see D-UI-168
+ */
+export type NotificationOutlink = {
+  readonly name: string;
+  readonly link: string;
+};
+
 /** Уведомление одному получателю; `cause.eventId` — для отсева повторов каналом. */
 export type DeliveredNotification = {
   /** `id` уведомления в графе. */
@@ -63,6 +74,11 @@ export type DeliveredNotification = {
   readonly links: readonly AddressJson[];
   /** Действия уведомления: имя из `actions` Def и вход UC из payload; подпись канал берёт из Def. */
   readonly actions: readonly NotificationActionInput[];
+  /**
+   * Действия-ссылки с непустым адресом в порядке Def (D-UI-168); без
+   * адресов ключа нет.
+   */
+  readonly outlinks?: readonly NotificationOutlink[];
   readonly cause: { readonly event: string; readonly eventId: string };
   readonly trace: TraceJson;
 };

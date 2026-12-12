@@ -50,9 +50,11 @@ export {
   type NotificationActionSpec,
   NotificationDef,
   type NotificationExampleSpec,
+  type NotificationLinkSpec,
   type NotificationSpec,
   type RecipientsSpec,
 } from './manifest/notification-def';
+export { NotificationLink } from './manifest/notification-link';
 export { RefreshOn } from './manifest/refresh-on';
 export { ScreenAction } from './manifest/screen-action';
 export {

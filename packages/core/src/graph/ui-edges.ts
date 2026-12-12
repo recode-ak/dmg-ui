@@ -124,6 +124,8 @@ export class UiEdges {
       this.event('notifiedBy', from, notification.event),
       ...notification.links().map((to) => this.edge('links', from, to)),
       ...Object.values(notification.actions).flatMap((action) => {
+        // У действия-ссылки нет ни UC, ни перехватов (D-UI-168).
+        if ('link' in action) return [];
         const node = this.ids.notificationAction(notification, action.name);
         return [
           this.operation('invokes', node, action.uc),

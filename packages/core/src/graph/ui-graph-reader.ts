@@ -41,7 +41,11 @@ export class UiGraphReader {
     return this.entries(UI_NODE_KINDS.notification, UI_PROPS.notification);
   }
 
-  /** Действия уведомлений (D-UI-147); уведомление — `parent` узла. */
+  /**
+   * Действия уведомлений (D-UI-147); уведомление — `parent` узла. Свойства —
+   * по виду: `{ input, reply }` у действия с UC, `{ link }` у ссылки
+   * (D-UI-168).
+   */
   notificationActions(): UiEntry<NotificationActionView>[] {
     return this.entries(
       UI_NODE_KINDS.notificationAction,

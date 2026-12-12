@@ -48,10 +48,17 @@ export class UcRoutes {
     );
     const notices = spec.set.modules.flatMap((module) =>
       (module.notifications ?? []).flatMap((def) =>
-        Object.values(def.actions).map((action) => ({
-          id: ids.notificationAction(def, action.name),
-          uses: [action.uc],
-        })),
+        Object.values(def.actions).flatMap((action) =>
+          // У действия-ссылки UC нет — маршрута тоже (D-UI-168).
+          'link' in action
+            ? []
+            : [
+                {
+                  id: ids.notificationAction(def, action.name),
+                  uses: [action.uc],
+                },
+              ],
+        ),
       ),
     );
     return new UcRoutes(spec, [...screens, ...notices, ...channel]);

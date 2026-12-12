@@ -15,6 +15,7 @@ import {
 } from 'dmg-core/testing/example';
 import { ExampleUiSetDef, TASK_A } from 'dmg-ui/example';
 import { MemoryUiObserver } from '../../testing/memory-ui-observer';
+import { UiScene } from '../../testing/ui-arch';
 import { StubUcPort } from '../../testing/ui-runtime.fixture';
 import {
   StubRecipientCallers,
@@ -224,5 +225,34 @@ describe('NotificationActions — устаревшее действие и сб�
       { kind: 'defect', node: ACTION_NODE },
     ]);
     expect(JSON.stringify(observer.records)).not.toContain('секрет');
+  });
+});
+
+describe('NotificationActions — действие-ссылка (D-UI-168)', () => {
+  test('имя ссылки — unknown, UC не вызван', async () => {
+    const invite = UiScene.notification('invite', {
+      actions: {
+        join: {
+          label: 'Войти',
+          description: 'Приглашение в группу.',
+          link: 'invite',
+        },
+      },
+    });
+    const scene = new UiScene({ screens: [], notifications: [invite] });
+    const ucs = new StubUcPort();
+    const actions = new NotificationActions({
+      set: scene.set,
+      ucs,
+      observer: new MemoryUiObserver(),
+    });
+
+    const result = await actions.run(
+      { notification: 'miniUi/todo/invite', action: 'join', input: {} },
+      TRACE,
+    );
+
+    expect(result).toEqual({ kind: 'unknown' });
+    expect(ucs.calls).toEqual([]);
   });
 });

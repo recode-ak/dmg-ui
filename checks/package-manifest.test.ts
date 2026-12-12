@@ -82,6 +82,7 @@ describe('PackageManifest', () => {
         'NotificationActions',
         'NotificationCode',
         'NotificationDef',
+        'NotificationLink',
         'RefreshOn',
         'RefusalText',
         'ScreenAction',

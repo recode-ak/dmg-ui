@@ -20,6 +20,7 @@ import { RecipientList } from './recipient-list';
 import type {
   DeliveredNotification,
   NotificationActionInput,
+  NotificationOutlink,
   PlaceRecipient,
   UiNotifierSpec,
 } from './server.types';
@@ -206,7 +207,7 @@ export class UiNotifier<U extends Identified> {
 
   /**
    * Уведомление получателю: вызывающий, данные по схеме, ссылки, вход
-   * действий. Отказ — `err`; дефект кода — бросок (`CodeDefect` с текстом из
+   * действий, адреса действий-ссылок по данным (D-UI-168). Отказ — `err`; дефект кода — бросок (`CodeDefect` с текстом из
    * имён).
    */
   private async build(
@@ -231,26 +232,49 @@ export class UiNotifier<U extends Identified> {
         );
       }
     }
+    const outlinks = UiNotifier.outlinks(def, loaded.value.data);
     return ok({
       notification: node,
       recipient,
       data: loaded.value.data,
       links: links.map((link) => this.codec.encode(link)),
       actions,
+      ...(outlinks.length === 0 ? {} : { outlinks }),
       cause: { event: envelope.name, eventId: envelope.eventId },
       trace: json,
     });
   }
 
-  /** Вход каждого действия события; дефект — бросок `CodeDefect`. */
+  /** Вход каждого действия с UC события; дефект — бросок `CodeDefect`. */
   private static actionInputs(
     event: NotifyEvent,
   ): readonly NotificationActionInput[] {
     const { def, envelope } = event;
-    return Object.values(def.actions).map((action) => ({
-      name: action.name,
-      input: action.inputFrom(def.name, envelope.payload),
-    }));
+    return Object.values(def.actions).flatMap((action) =>
+      'link' in action
+        ? []
+        : [
+            {
+              name: action.name,
+              input: action.inputFrom(def.name, envelope.payload),
+            },
+          ],
+    );
+  }
+
+  /**
+   * Адреса действий-ссылок по данным получателя в порядке Def; пустые
+   * опускаются (D-UI-168).
+   */
+  private static outlinks(
+    def: AnyNotificationDef,
+    data: unknown,
+  ): readonly NotificationOutlink[] {
+    return Object.values(def.actions).flatMap((action) => {
+      if (!('link' in action)) return [];
+      const link = action.filled(data);
+      return link === undefined ? [] : [{ name: action.name, link }];
+    });
   }
 
   /**

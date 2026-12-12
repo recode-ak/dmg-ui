@@ -109,10 +109,14 @@ export const UI_PROPS = {
     data: nested,
     examples: v.array(v.string()),
   }),
-  notificationAction: v.strictObject({
-    input: v.record(v.string(), v.string()),
-    reply: v.string(),
-  }),
+  /** Действие уведомления с UC (`input`, `reply`) или ссылка (`link`, D-UI-168). */
+  notificationAction: v.union([
+    v.strictObject({
+      input: v.record(v.string(), v.string()),
+      reply: v.string(),
+    }),
+    v.strictObject({ link: v.string() }),
+  ]),
   uiApp: v.strictObject({
     set: v.string(),
     channel: v.string(),
