@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { toJsonSchema } from 'dmg-core';
+import * as v from 'valibot';
 import { DataPath } from './data-path';
 
 // Путь через точку по данным экрана: значение поля, адрес ссылки (непустая
@@ -67,5 +69,50 @@ describe('DataPath.strict — родитель не объект — бросо�
     expect(() => DataPath.strict(data, 'group.items', defect)).toThrow(
       'данные не той формы',
     );
+  });
+});
+
+describe('DataPath.schema — узел JSON Schema по пути', () => {
+  const described = <S extends v.GenericSchema>(schema: S) =>
+    v.pipe(schema, v.description('Поле'));
+  const SCHEMA = toJsonSchema(
+    v.object({
+      title: described(v.string()),
+      group: v.optional(
+        v.object({
+          invite: described(v.nullable(v.string())),
+          rows: v.array(v.object({ id: described(v.string()) })),
+        }),
+      ),
+    }),
+  );
+
+  test('поле верхнего уровня — его узел', () => {
+    expect(DataPath.schema(SCHEMA, 'title')).toEqual({
+      type: 'string',
+      description: 'Поле',
+    });
+  });
+
+  test('вложенное поле через необязательного родителя — его узел', () => {
+    expect(DataPath.schema(SCHEMA, 'group.invite')).toEqual({
+      anyOf: [{ type: 'string' }, { type: 'null' }],
+      description: 'Поле',
+    });
+  });
+
+  test.each([
+    ['нет поля', 'missing'],
+    ['нет поля у родителя', 'group.missing'],
+    ['родитель — строка', 'title.length'],
+    ['шаг через массив — items не обходятся', 'group.rows.0'],
+  ] as const)('%s — undefined', (_, path) => {
+    expect(DataPath.schema(SCHEMA, path)).toBeUndefined();
+  });
+
+  test('схема не объект — undefined', () => {
+    expect(DataPath.schema(undefined, 'a')).toBeUndefined();
+    expect(DataPath.schema(null, 'a')).toBeUndefined();
+    expect(DataPath.schema([], 'a')).toBeUndefined();
   });
 });

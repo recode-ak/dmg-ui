@@ -1,6 +1,17 @@
 // Путь через точку по данным экрана (`data`): одно правило обхода для
 // действия-ссылки (адрес по `ActionSpec.link`, D-UI-168) и действия строки
 // (список по `RowSpec.list`). Шаг — ключ объекта или номер элемента массива.
+// Тот же путь по JSON Schema данных (`schema`) — для правил графа UI-38, UI-43.
+
+/** Узел JSON Schema: произвольный объект, каждый шаг сужается проверкой. */
+type SchemaNode = Readonly<Record<string, unknown>>;
+
+/** Объект (не массив и не `null`) — узел схемы; иначе `undefined`. */
+function node(value: unknown): SchemaNode | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as SchemaNode)
+    : undefined;
+}
 
 /**
  * Обход пути: нет поля на шаге — `undefined`, дальше не идём; родитель шага
@@ -50,5 +61,19 @@ export const DataPath = {
     return walk(data, path, () => {
       throw defect();
     });
+  },
+
+  /**
+   * Узел JSON Schema по пути: шаг — поле `properties` узла. Необязательный
+   * родитель допустим (обязательность лежит в `required`, а не в узле);
+   * `items`, `anyOf` и `$ref` не обходятся. Пути нет — `undefined`.
+   */
+  schema(schema: unknown, path: string): SchemaNode | undefined {
+    let at = node(schema);
+    for (const step of path.split('.')) {
+      at = node(node(at?.properties)?.[step]);
+      if (at === undefined) return undefined;
+    }
+    return at;
   },
 } as const;

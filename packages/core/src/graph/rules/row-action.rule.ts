@@ -1,6 +1,7 @@
 import { toJsonSchema } from 'dmg-core';
 import type { GraphRule } from 'dmg-core/graph';
 import { UiIds } from '../../address/ui-ids';
+import { DataPath } from '../../manifest/data-path';
 import type { ScreenAction } from '../../manifest/screen-action';
 import type { AnyScreenDef, RowSpec } from '../../manifest/screen-def.types';
 import type { AnyUiSetDef } from '../../manifest/ui-set-def.types';
@@ -76,11 +77,8 @@ export class RowActionRule implements GraphRule {
     data: SchemaNode,
     row: RowSpec,
   ): string | undefined {
-    let at: SchemaNode | undefined = data;
-    for (const step of row.list.split('.')) {
-      at = RowActionRule.child(at, step);
-      if (at === undefined) return `пути ${row.list} нет в данных экрана`;
-    }
+    const at = DataPath.schema(data, row.list);
+    if (at === undefined) return `пути ${row.list} нет в данных экрана`;
     if (at.type !== 'array') return `путь ${row.list} ведёт не к массиву`;
     const item = RowActionRule.record(at.items);
     if (item === undefined || item.type !== 'object') {
@@ -111,6 +109,7 @@ export class RowActionRule implements GraphRule {
     return undefined;
   }
 
+  /** Поле элемента списка — один шаг `properties`: имя поля, а не путь. */
   private static child(node: SchemaNode | undefined, name: string) {
     const properties = RowActionRule.record(node?.properties);
     return properties === undefined
