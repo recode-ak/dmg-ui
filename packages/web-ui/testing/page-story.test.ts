@@ -269,14 +269,14 @@ test('сторис на страничном канале: задачи A, по�
   expect(b.client.region('main').view?.data).toMatchObject({
     tasks: [{ title: 'Сыр' }],
   });
+  const taskUrl = expect.stringMatching(/^https:\/\/example\.org\/tasks\//);
+  // Кнопка-ссылка «Открыть задачу» доходит по проводу с подписью из Def (D-UI-168).
   expect(b.client.inbox().get()).toStrictEqual([
     {
       notification: ASSIGNED_NOTE,
-      data: {
-        title: 'Сыр',
-        taskUrl: expect.stringMatching(/^https:\/\/example\.org\/tasks\//),
-      },
+      data: { title: 'Сыр', taskUrl },
       links: [ASSIGNED],
+      outlinks: [{ name: 'details', label: 'Открыть задачу', link: taskUrl }],
     },
   ]);
   expect(b.text.page()).toContain('Входящие\n- Тебе назначена задача: Сыр');
@@ -344,7 +344,8 @@ test('сторис на страничном канале: задачи A, по�
         m.call.uc === 'listAssignedTasks',
     ),
   ).toBe(true);
-  // Сигналы без payload, уведомления без trace и recipient.
+  // Сигналы без payload, уведомления без trace и recipient; у «Поручение
+  // выполнено» ссылок нет — ключа outlinks нет.
   for (const { wire } of [a, b]) {
     for (const message of serverSide(wire)) {
       if (message.kind === 'signal') {
@@ -360,12 +361,14 @@ test('сторис на страничном канале: задачи A, по�
         ]);
       }
       if (message.kind === 'notification') {
+        // `outlinks` — только у уведомления с кнопкой-ссылкой (D-UI-168).
         expect(Object.keys(message).toSorted()).toEqual([
           'data',
           'eventId',
           'kind',
           'links',
           'notification',
+          ...(message.notification === ASSIGNED_NOTE ? ['outlinks'] : []),
         ]);
       }
     }

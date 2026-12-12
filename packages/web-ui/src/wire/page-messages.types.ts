@@ -72,8 +72,20 @@ export type NotificationMessage = {
   readonly notification: string;
   readonly data: unknown;
   readonly links: readonly AddressJson[];
+  /**
+   * Кнопки-ссылки уведомления: имя действия-ссылки Def и адрес из данных, в
+   * порядке Def; ключа нет, когда ссылок нет (D-UI-168). Подпись — из Def на
+   * клиенте, адрес не проверен — `href` ставит представление.
+   */
+  readonly outlinks?: readonly PageOutlink[];
   /** Событие-причина: ключ отсева повтора на клиенте. */
   readonly eventId: string;
+};
+
+/** Кнопка-ссылка уведомления в проводе: имя действия-ссылки Def и адрес. */
+export type PageOutlink = {
+  readonly name: string;
+  readonly link: string;
 };
 
 /** Почему сервер не принял строку клиента: не по схеме или длиннее предела. */

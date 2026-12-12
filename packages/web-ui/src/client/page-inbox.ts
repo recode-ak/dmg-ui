@@ -1,7 +1,11 @@
-import type { UiIds, UiObserver } from 'dmg-ui';
+import type { AnyNotificationDef, UiIds, UiObserver } from 'dmg-ui';
 import * as v from 'valibot';
+import type { PageLink } from '../view/page-form.types';
 import type { ViewSource } from '../view/view-source.types';
-import type { NotificationMessage } from '../wire/page-messages.types';
+import type {
+  NotificationMessage,
+  PageOutlink,
+} from '../wire/page-messages.types';
 import {
   INBOX_LIMIT,
   PAGE_DEFECTS,
@@ -17,8 +21,9 @@ import { ViewCell } from './view-cell';
  * Входящие вкладки — источник вида: уведомления сервера с данными и ссылками,
  * до `INBOX_LIMIT` записей, старейшая вытесняется. Повтор по `notification` +
  * `eventId` отсеивается с пределом и сроком (D-UI-24, D-UI-75). Данные
- * проверяет схема Def уведомления, текст строит представление. Области не
- * трогает: ссылку открывает `PageClient.openLink` — в `side`.
+ * проверяет схема Def уведомления, текст строит представление; подпись
+ * кнопки-ссылки — из Def (D-UI-168). Области не трогает: ссылку на экран
+ * открывает `PageClient.openLink` — в `side`.
  */
 export class PageInbox {
   private readonly ids: UiIds;
@@ -62,12 +67,33 @@ export class PageInbox {
       return;
     }
     this.seen.add(key);
+    const outlinks = this.outlinks(def, message.outlinks ?? []);
     const entry: PageInboxEntry = {
       notification: message.notification,
       data: message.data,
       links: message.links,
+      ...(outlinks.length === 0 ? {} : { outlinks }),
     };
     this.cell.set([...this.cell.get(), entry].slice(-INBOX_LIMIT));
+  }
+
+  /**
+   * Кнопки-ссылки с подписью из Def по имени (D-UI-168). Имя не ссылка Def
+   * (нет такого действия или оно с UC) — внешние данные: ссылка не показана,
+   * без броска.
+   */
+  private outlinks(
+    def: AnyNotificationDef,
+    outlinks: readonly PageOutlink[],
+  ): PageLink[] {
+    return outlinks.flatMap(({ name, link }): PageLink[] => {
+      const action = Object.hasOwn(def.actions, name)
+        ? def.actions[name]
+        : undefined;
+      return action === undefined || !('link' in action)
+        ? []
+        : [{ name, label: action.label, link }];
+    });
   }
 
   /** След — свой на входящий сигнал вкладки, как у прочих сигналов. */

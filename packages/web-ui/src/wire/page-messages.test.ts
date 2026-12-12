@@ -57,3 +57,46 @@ describe('ServerMessage — hello', () => {
     expect(parse({ ...rest, subject: { uuid: 'u-1' } }).success).toBe(false);
   });
 });
+
+// Схема `notification`: кнопки-ссылки уведомления (D-UI-168) — необязательный
+// список `{ name, link }`; элемент строгий, как конверт. Без `outlinks`
+// сообщение прежнее.
+describe('ServerMessage — notification с outlinks', () => {
+  const NOTE = {
+    kind: 'notification' as const,
+    notification: 'exampleUi/todo/taskAssigned',
+    data: { title: 'Сыр' },
+    links: [],
+    eventId: 'e-1',
+  };
+  const OUTLINK = { name: 'details', link: 'https://example.org/tasks/1' };
+  const parse = (message: unknown) => v.safeParse(ServerMessage, message);
+
+  test('с outlinks — проходит схему, список как пришёл', () => {
+    const parsed = parse({ ...NOTE, outlinks: [OUTLINK] });
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.output).toEqual({
+      ...NOTE,
+      outlinks: [OUTLINK],
+    });
+  });
+
+  test('без outlinks — проходит схему, ключа outlinks в результате нет', () => {
+    const parsed = parse(NOTE);
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && 'outlinks' in parsed.output).toBe(false);
+  });
+
+  test.each([
+    ['лишний ключ в элементе', [{ ...OUTLINK, label: 'Открыть' }]],
+    ['пустое имя', [{ ...OUTLINK, name: '' }]],
+    ['имя длиннее 256 символов', [{ ...OUTLINK, name: 'x'.repeat(257) }]],
+    ['адрес не строка', [{ ...OUTLINK, link: 5 }]],
+    ['нет адреса', [{ name: 'details' }]],
+    ['не список', OUTLINK],
+  ])('%s — не по схеме', (_name, outlinks) => {
+    expect(parse({ ...NOTE, outlinks }).success).toBe(false);
+  });
+});

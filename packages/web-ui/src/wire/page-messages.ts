@@ -114,6 +114,10 @@ export const ServerMessage: v.GenericSchema<unknown, ServerMessageType> =
       notification: PageId,
       data: v.unknown(),
       links: v.array(Address),
+      // Кнопки-ссылки уведомления (D-UI-168): элемент строгий, как конверт.
+      outlinks: v.optional(
+        v.array(v.strictObject({ name: PageId, link: v.string() })),
+      ),
       eventId: PageId,
     }),
     v.strictObject({

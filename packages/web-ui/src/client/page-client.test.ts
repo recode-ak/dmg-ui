@@ -889,6 +889,55 @@ describe('PageClient.inbox', () => {
     ]);
   });
 
+  test('кнопки-ссылки уведомления — во входящих с подписью из Def по имени (D-UI-168)', async () => {
+    const { client, end } = tab();
+    const link = 'https://example.org/tasks/1';
+
+    end.emit({
+      kind: 'notification',
+      notification: ASSIGNED_NOTE,
+      data: { title: 'Сыр' },
+      links: [ASSIGNED],
+      eventId: 'e-1',
+      outlinks: [{ name: 'details', link }],
+    });
+    await end.flush();
+
+    expect(client.inbox().get()).toStrictEqual([
+      {
+        notification: ASSIGNED_NOTE,
+        data: { title: 'Сыр' },
+        links: [ASSIGNED],
+        outlinks: [{ name: 'details', label: 'Открыть задачу', link }],
+      },
+    ]);
+  });
+
+  test('кнопка-ссылка не из Def (нет такого имени или это действие с UC) — не показана, без броска', async () => {
+    const { client, end } = tab();
+
+    end.emit({
+      kind: 'notification',
+      notification: ASSIGNED_NOTE,
+      data: { title: 'Сыр' },
+      links: [ASSIGNED],
+      eventId: 'e-1',
+      outlinks: [
+        { name: 'нетТакой', link: 'https://example.org/a' },
+        { name: 'complete', link: 'https://example.org/b' },
+      ],
+    });
+    await end.flush();
+
+    expect(client.inbox().get()).toStrictEqual([
+      {
+        notification: ASSIGNED_NOTE,
+        data: { title: 'Сыр' },
+        links: [ASSIGNED],
+      },
+    ]);
+  });
+
   test('уведомление с неизвестным id — не показано, без броска; запись defect без данных', async () => {
     const { client, end, observer } = tab();
 

@@ -664,6 +664,27 @@ describe('PageDelivery', () => {
     expect(text).not.toContain(B);
   });
 
+  test('кнопки-ссылки уведомления — outlinks в сообщении как в доставке (D-UI-168)', async () => {
+    const w = world();
+    const b = await open(w, 'tB');
+    const outlinks = [
+      { name: 'details', link: 'https://example.org/tasks/1' },
+    ] as const;
+
+    await w.host.delivery.deliver({ ...assignedFor(B, 'e-1'), outlinks });
+
+    expect(b.pushed.of('notification')).toStrictEqual([
+      {
+        kind: 'notification',
+        notification: 'exampleUi/todo/taskAssigned',
+        data: { title: 'Сыр' },
+        links: [ASSIGNED],
+        outlinks,
+        eventId: 'e-1',
+      },
+    ]);
+  });
+
   test('все соединения получателя получают уведомление, чужие — нет', async () => {
     const w = world();
     const tab1 = await open(w, 'tB');

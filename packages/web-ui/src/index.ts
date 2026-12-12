@@ -126,6 +126,7 @@ export type {
   HelloContext,
   HelloMessage,
   NotificationMessage,
+  PageOutlink,
   PageRefusal,
   RefusedMessage,
   ResultMessage,

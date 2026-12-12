@@ -13,6 +13,7 @@ import type {
   UiObserver,
 } from 'dmg-ui';
 import type { PageRoute } from '../url/page-urls.types';
+import type { PageLink } from '../view/page-form.types';
 import type {
   PageConfirm,
   PageStaleReason,
@@ -140,12 +141,20 @@ export type RegionSlot = {
 
 /**
  * Уведомление во входящих вкладки: `id` уведомления, данные — как пришли,
- * после проверки схемой Def, — и ссылки. Текста нет: его строит представление.
+ * после проверки схемой Def, — ссылки на экраны и кнопки-ссылки. Текста нет:
+ * его строит представление.
  */
 export type PageInboxEntry = {
   readonly notification: string;
   readonly data: unknown;
   readonly links: readonly AddressJson[];
+  /**
+   * Кнопки-ссылки: подпись — из Def уведомления по имени, адрес — как пришёл
+   * (не проверен: `href` ставит представление по `ExternalUrl`). Ключа нет,
+   * когда ссылок нет.
+   * @see D-UI-168
+   */
+  readonly outlinks?: readonly PageLink[];
 };
 
 /**
