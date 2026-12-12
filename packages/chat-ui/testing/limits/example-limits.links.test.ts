@@ -35,14 +35,15 @@ const tight = (
   over: Partial<MessengerCapabilities>,
 ): MessengerCapabilities => ({ ...EDITING, name: 'memory-tight', ...over });
 
-/** Строки CH-01 о ссылках карточки пользователя. */
-const linkLines = (capabilities: MessengerCapabilities) =>
+/** Все строки CH-01 карточки пользователя. */
+const cardLines = (capabilities: MessengerCapabilities) =>
   limits
     .check(views, capabilities)
-    .filter(
-      (line) =>
-        line.includes(`: экран ${USER}, пример `) && line.includes(', ссылка '),
-    );
+    .filter((line) => line.includes(`: экран ${USER}, пример `));
+
+/** Строки CH-01 о ссылках карточки пользователя. */
+const linkLines = (capabilities: MessengerCapabilities) =>
+  cardLines(capabilities).filter((line) => line.includes(', ссылка '));
 
 describe('CH-01: кнопка-ссылка экрана', () => {
   test('ссылка примера в лимитах — строк о ней нет', () => {
@@ -72,16 +73,41 @@ describe('CH-01: кнопка-ссылка экрана', () => {
     expect(linkLines(tight({ links: { url: PAGE_URL.length } }))).toEqual([]);
   });
 
-  test('ссылок больше options.max — не нарушение: число вариантов раскладывает беседа', () => {
+  test('ссылок больше options.max — не нарушение: строки «больше лимита» нет, подпись ссылки меряется', () => {
+    // Подпись ссылки (21) сверх предела, подпись варианта (14) — в нём:
+    // единственная строка карточки — о ссылке, хотя кнопок больше max.
     expect(
-      linkLines(tight({ options: { ...EDITING.options, max: 1 } })),
-    ).toEqual([]);
+      cardLines(
+        tight({
+          options: {
+            ...EDITING.options,
+            max: 1,
+            label: { max: 15, unit: 'grapheme' },
+          },
+        }),
+      ),
+    ).toEqual([
+      `CH-01: набор exampleUi: экран ${USER}, пример active: сообщение 1, ссылка 1: длиннее лимита (21 из 15 grapheme)`,
+    ]);
   });
 
-  test('мессенджер без links: адрес не меряется, ссылка — часть текста', () => {
-    const { links, ...bare } = EDITING;
+  test('мессенджер без links: адрес не меряется, ссылка — часть текста (её подпись в длине текста)', () => {
+    const { links: _, ...bare } = EDITING;
+    const one = { max: 1, unit: 'utf16' } as const;
+    const textLine = (length: number) =>
+      `CH-01: набор exampleUi: экран ${USER}, пример active: сообщение 1 длиннее лимита textWithOptions (${length} из 1 utf16)`;
+    const [buttons] = cardLines(tight({ text: one, textWithOptions: one }));
+    const base = Number(buttons?.match(/\((\d+) из 1 utf16\)$/)?.[1]);
 
-    expect(linkLines({ ...bare, name: 'memory-bare' })).toEqual([]);
+    expect(buttons).toBe(textLine(base));
+    expect(
+      cardLines({
+        ...bare,
+        name: 'memory-bare',
+        text: one,
+        textWithOptions: one,
+      }),
+    ).toEqual([textLine(base + '\n\n'.length + LABEL.length)]);
   });
 
   test('текст нарушения не содержит подписи и адреса ссылки (ERR-07)', () => {
