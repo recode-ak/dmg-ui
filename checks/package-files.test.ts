@@ -8,6 +8,12 @@ import { PackageManifest } from './package-manifest';
 // поле не применяет, поэтому тег стоит на коммите выпуска с деревом
 // `bun pm pack` (D-132 `dmg-core`, D-UI-170): этот же список — и состав
 // `node_modules/dmg-ui` у продукта. Его после установки сверяет smoke.
+// Глобы `files`: отрицание у Bun сильнее включения при любом порядке, поэтому
+// образцы оставлены исключениями «кроме»: `!(example)` — учебный проект
+// целиком; `!(*-story).test.ts` — все тесты, кроме сценариев; второе
+// отрицание снимает сценарии глубже `packages/<пакет>/testing/` (`src/**`,
+// вложенные каталоги). Сценарий прямо в `packages/<пакет>/` или `src/`
+// глобы пропустят — его поймает этот тест.
 
 const ROOT = resolve(import.meta.dir, '..');
 
@@ -41,15 +47,24 @@ describe('Состав поставки — files в package.json (R-18)', () =>
     ]);
   });
 
-  it('тесты — только сквозные сценарии каналов, снимков нет (D-UI-170)', () => {
+  it('тесты и снимки — только учебного проекта и сценарии каналов (D-UI-170)', () => {
     const tests = files.filter(
       (path) => path.endsWith('.test.ts') || path.includes('/__snapshots__/'),
     );
-    const story = /^packages\/[^/]+\/testing\/[^/]+-story\.test\.ts$/;
+    const sample =
+      /^packages\/example\/|^packages\/[^/]+\/testing\/[^/]+-story\.test\.ts$/;
 
-    expect(tests.filter((path) => !story.test(path))).toEqual([]);
-    expect(tests).toContain(
-      'packages/chat-ui/testing/conversation-story.test.ts',
+    expect(tests.filter((path) => !sample.test(path))).toEqual([]);
+    // Образцы, которые называют гайды: без них ссылка у продукта пуста.
+    expect(tests).toEqual(
+      expect.arrayContaining([
+        'packages/chat-ui/testing/conversation-story.test.ts',
+        'packages/tg-bot/testing/telegram-community-story.test.ts',
+        'packages/web-ui/testing/page-story.test.ts',
+        'packages/example/src/frontend/profile/logic/check-profile/profile-summary.scode.test.ts',
+        'packages/example/src/runners/dialog/example-dialog-views.test.ts',
+        'packages/example/src/runners/dialog/__snapshots__/example-dialog-views.test.ts.snap',
+      ]),
     );
   });
 

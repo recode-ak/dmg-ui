@@ -59,9 +59,9 @@ if [ "$TOP" != "LICENSE README.md docs llms.txt package.json packages" ]; then
   exit 1
 fi
 EXTRA="$(cd node_modules/dmg-ui && find packages -type f \( -name '*.test.ts' -o -path '*/__snapshots__/*' \) |
-  grep -vE '^packages/[^/]+/testing/[^/]+-story\.test\.ts$' || true)"
+  grep -vE '^packages/example/|^packages/[^/]+/testing/[^/]+-story\.test\.ts$' || true)"
 if [ -n "$EXTRA" ]; then
-  echo "smoke: тесты вне сценариев каналов в node_modules/dmg-ui:" >&2
+  echo "smoke: тесты вне учебного проекта и сценариев каналов в node_modules/dmg-ui:" >&2
   echo "$EXTRA" >&2
   exit 1
 fi

@@ -11,14 +11,14 @@ Bun 1.4.4 при установке из git кладёт в `node_modules` вс
 Тег `vX.Y.Z` — на коммите выпуска ветки `release`, дерево которого = `bun pm pack` коммита релиза main (D-132). Команда — из зависимости ядра: `bunx dmg-core release-tree`. Спецификатор потребителя прежний.
 
 - devDependency `dmg-core` → `#v0.21.1` (в нём команда); peer не меняется (`>=0.21.0 <0.22.0`).
-- Состав `files`: прежний (`packages/` без тестов и снимков, `docs/`, `llms.txt`) плюс сквозные сценарии каналов `packages/*/testing/*-story.test.ts` — гайды называют их образцами (`story-screen-notification-run.md`, `channel-package.md`, `telegram-community.md`); без них ссылка «Образец» у продукта ведёт в пустоту. Прочие тесты, `acceptance/`, `browser/` не поставляются: ссылки «Проверено:» в гайдах — адрес для проверки репо, у продукта не открываются.
+- Состав `files`: прежний (`packages/` без тестов и снимков, `docs/`, `llms.txt`) плюс образцы для автора продукта — учебный проект `packages/example/` со снимками и сквозные сценарии каналов `packages/*/testing/*-story.test.ts` (гайды зовут их «Образец»; без них ссылка у продукта ведёт в пустоту). Прочие тесты, `acceptance/`, `browser/` не поставляются: «Проверено:» и образцы автора пакета канала — адрес в репо (уточнено по ревью).
 - Проверка состава после установки по git: `consumer-smoke.sh` — верхний уровень `node_modules/dmg-ui` и тесты; `bun run smoke:release` — smoke по коммиту выпуска из `HEAD` через временный голый репо (до тега).
 
 ## Критерии
 
 1. `bunx dmg-core release-tree` работает в репо `dmg-ui`; `--verify` зелёный.
-2. Тест состава архива: верхний уровень — `LICENSE`, `README.md`, `docs`, `llms.txt`, `package.json`, `packages`; тесты — только `packages/*/testing/*-story.test.ts`.
-3. smoke: в `node_modules/dmg-ui` нет `work/`, `AGENTS.md`, `RELEASING.md`, `acceptance/`, `browser/`, `checks/`, `scripts/`, тестов вне сценариев каналов; входы импортируются, `tsc` зелёный.
+2. Тест состава архива: верхний уровень — `LICENSE`, `README.md`, `docs`, `llms.txt`, `package.json`, `packages`; тесты — только `packages/example/**` и `packages/*/testing/*-story.test.ts`.
+3. smoke: в `node_modules/dmg-ui` нет `work/`, `AGENTS.md`, `RELEASING.md`, `acceptance/`, `browser/`, `checks/`, `scripts/`, тестов вне учебного проекта и сценариев каналов; входы импортируются, `tsc` зелёный.
 4. `bun run smoke:release` зелёный на коммите релиза.
 5. `RELEASING.md`: шаг тега — команды координатору; «Состав поставки» по D-132.
 6. Решение `D-UI-170` (версия `0.33.1`, «Что сломано: ничего»); D-UI-2 уточнено.

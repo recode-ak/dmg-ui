@@ -37,7 +37,7 @@
 
 ```sh
 bun add valibot @valibot/to-json-schema \
-  git+ssh://git@github.com/recode-ak/dmg-core.git#v0.20.0 \
+  git+ssh://git@github.com/recode-ak/dmg-core.git#v0.21.1 \
   git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.33.0
 ```
 
@@ -76,7 +76,7 @@ bun add valibot @valibot/to-json-schema \
 
 ## Документы
 
-Вход — [`llms.txt`](llms.txt): оглавление документации и процесс продукта на слое UI. Агентам: процесс — [`docs/product/index.md`](docs/product/index.md), навык слоя — [`docs/guides/index.md`](docs/guides/index.md). Команде пакета — [`AGENTS.md`](AGENTS.md).
+Вход — [`llms.txt`](llms.txt): оглавление документации и процесс продукта на слое UI. Агентам: процесс — [`docs/product/index.md`](docs/product/index.md), навык слоя — [`docs/guides/index.md`](docs/guides/index.md). Команде пакета — `AGENTS.md` в репо `dmg-ui` (в поставку не входит).
 
 ## Разработка пакета
 

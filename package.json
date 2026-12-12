@@ -8,9 +8,9 @@
   "sideEffects": false,
   "files": [
     "packages",
-    "!packages/**/!(*-story).test.ts",
-    "!packages/*/*/*/**/*-story.test.ts",
-    "!packages/**/__snapshots__",
+    "!packages/!(example)/**/!(*-story).test.ts",
+    "!packages/!(example)/*/*/**/*-story.test.ts",
+    "!packages/!(example)/**/__snapshots__",
     "docs",
     "llms.txt"
   ],

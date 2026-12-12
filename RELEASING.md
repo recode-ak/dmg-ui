@@ -22,4 +22,4 @@
 
 ## Состав поставки
 
-Поле `files` в `package.json` задаёт архив пакета (`bun pm pack`; тест `checks/package-files.test.ts`): `packages/` без тестов и снимков, кроме сквозных сценариев каналов `packages/*/testing/*-story.test.ts` (образцы гайдов), `docs/`, `llms.txt`, `README.md`, `LICENSE`. Установка из git у Bun поле не применяет, поэтому тег стоит на коммите выпуска с деревом этого архива — тот же состав у продукта в `node_modules/dmg-ui` ([D-UI-170](docs/decisions.md)); после установки его сверяет `bun run smoke`.
+Поле `files` в `package.json` задаёт архив пакета (`bun pm pack`; тест `checks/package-files.test.ts`): `packages/` без тестов и снимков, кроме образцов — учебного проекта `packages/example/` и сквозных сценариев каналов `packages/*/testing/*-story.test.ts`, `docs/`, `llms.txt`, `README.md`, `LICENSE`. Установка из git у Bun поле не применяет, поэтому тег стоит на коммите выпуска с деревом этого архива — тот же состав у продукта в `node_modules/dmg-ui` ([D-UI-170](docs/decisions.md)); после установки его сверяет `bun run smoke`.

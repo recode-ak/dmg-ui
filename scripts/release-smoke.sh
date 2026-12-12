@@ -9,7 +9,8 @@
 set -euo pipefail
 
 PKG="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="$(jq -r .version "$PKG/package.json")"
+# Версия — из HEAD, как и дерево выпуска: незакоммиченный подъём не в счёт.
+VERSION="$(git -C "$PKG" show HEAD:package.json | jq -r .version)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
