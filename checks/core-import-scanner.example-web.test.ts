@@ -113,7 +113,7 @@ describe('CoreImportScanner — канал web учебного проекта, 
   it('common/ видит только себя и valibot', () => {
     const text = [
       "import * as v from 'valibot';",
-      "import { WEB_REGIONS } from './runner-web.const';",
+      "import { WEB_REGIONS } from './web.const';",
     ].join('\n');
 
     expect(scan(text, COMMON)).toEqual([]);
