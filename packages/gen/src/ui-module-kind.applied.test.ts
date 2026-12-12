@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { DmgCoreCli, PackageSource } from 'dmg-core/cli';
@@ -69,10 +69,10 @@ const put = async (root: string, path: string, text: string) => {
 };
 
 /**
- * Проект-потребитель и его сборка шагами `--write`. Возвращает корень и
- * строки «Вставь вручную» всех шагов; отказ шага — исключение с его текстом.
+ * Проект-потребитель: конфиг, корневой `package.json`, вход описания.
+ * `gen` — шаг `--write` через `dmg-core gen`, результат как есть.
  */
-const build = async (steps: string[][]) => {
+const project = async () => {
   const root = tmp().path;
   await mkdir(join(root, 'node_modules'), { recursive: true });
   await symlink(REPO, join(root, 'node_modules/dmg-ui'));
@@ -96,9 +96,21 @@ const build = async (steps: string[][]) => {
   const cli = new DmgCoreCli(
     await PackageSource.load(join(REPO, 'node_modules/dmg-core')),
   );
+  return {
+    root,
+    gen: (step: readonly string[]) => cli.gen(root, [...step, '--write']),
+  };
+};
+
+/**
+ * Сборка проекта шагами `--write`. Возвращает корень и строки «Вставь
+ * вручную» всех шагов; отказ шага — исключение с его текстом.
+ */
+const build = async (steps: string[][]) => {
+  const { root, gen } = await project();
   const hints: string[] = [];
   for (const step of steps) {
-    const result = await cli.gen(root, [...step, '--write']);
+    const result = await gen(step);
     if (!result.ok) {
       throw new Error(`${step.join(' ')}: ${result.messages.join('\n')}`);
     }
@@ -254,4 +266,85 @@ describe('ui-module, story, screen, notification — применённый пл
       report: '',
     });
   }, 30_000);
+});
+
+// TDD (как у `gen` ядра с 0.21.3, DISC-20/39): тест автора пишется раньше
+// `gen` — каталог модуля или папки уже есть. Коллизия — файл плана
+// (манифест), а не каталог; тест автора планом не трогается.
+describe('ui-module и узлы — red-тест автора раньше gen', () => {
+  const RED = '// red-тест автора\n';
+
+  it('gen ui-module: каталоги модуля с тестами автора есть — план записан, тесты целы', async () => {
+    const { root, gen } = await project();
+    const tests = [
+      'platform/ui/src/courses/courses.ui-module.test.ts',
+      'frontend/courses/logic/src/browse/course-list.scode.test.ts',
+      'frontend/courses/chat/src/browse/course-list.view.test.ts',
+    ];
+    for (const path of tests) await put(root, path, RED);
+
+    const result = await gen(['ui-module', 'courses']);
+
+    expect(result).toMatchObject({ ok: true });
+    expect(existsSync(join(root, UI_MODULE))).toBe(true);
+    expect(existsSync(join(root, CODES))).toBe(true);
+    for (const path of tests) expect(read(root, path)).toBe(RED);
+  });
+
+  it('gen ui-module: манифест модуля уже есть — коллизия по файлу, ничего не записано', async () => {
+    const { root, gen } = await project();
+    await put(root, UI_MODULE, '// модуль автора\n');
+
+    const result = await gen(['ui-module', 'courses']);
+
+    expect(result.ok).toBe(false);
+    expect(result.messages.join('\n')).toContain(
+      `Файлы уже существуют, ничего не записано (перезапись запрещена):\n  ${join(root, UI_MODULE)}`,
+    );
+    expect(existsSync(join(root, CODES))).toBe(false);
+    expect(read(root, UI_MODULE)).toBe('// модуль автора\n');
+  });
+
+  it('gen story и screen: тесты кода и представления автора есть — план записан, тесты целы', async () => {
+    const { root, gen } = await project();
+    expect(await gen(['ui-module', 'courses'])).toMatchObject({ ok: true });
+    const tests = [
+      'frontend/courses/logic/src/browse/course-list.scode.test.ts',
+      'frontend/courses/logic/src/browse/course-card.scode.test.ts',
+      'frontend/courses/web/src/browse/course-card.view.test.ts',
+      'platform/ui/src/courses/browse/browse.story.test.ts',
+    ];
+    for (const path of tests) await put(root, path, RED);
+
+    expect(
+      await gen(['story', 'courses', 'browse', 'course-list']),
+    ).toMatchObject({ ok: true });
+    expect(
+      await gen(['screen', 'courses', 'browse', 'course-card']),
+    ).toMatchObject({ ok: true });
+
+    expect(existsSync(join(root, STORY))).toBe(true);
+    expect(
+      existsSync(
+        join(root, 'frontend/courses/logic/src/browse/course-card.scode.ts'),
+      ),
+    ).toBe(true);
+    for (const path of tests) expect(read(root, path)).toBe(RED);
+  });
+
+  it('gen screen: манифест экрана уже есть — коллизия по файлу', async () => {
+    const { root, gen } = await project();
+    expect(await gen(['ui-module', 'courses'])).toMatchObject({ ok: true });
+    expect(
+      await gen(['story', 'courses', 'browse', 'course-list']),
+    ).toMatchObject({ ok: true });
+    const screen = 'platform/ui/src/courses/browse/course-card.screen.ts';
+    await put(root, screen, '// экран автора\n');
+
+    const result = await gen(['screen', 'courses', 'browse', 'course-card']);
+
+    expect(result.ok).toBe(false);
+    expect(result.messages.join('\n')).toContain(`  ${join(root, screen)}`);
+    expect(read(root, screen)).toBe('// экран автора\n');
+  });
 });
