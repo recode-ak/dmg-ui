@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { F } from 'dmg-core';
 import { TASK_A, TaskListScreenDef } from 'dmg-ui/example';
 import * as v from 'valibot';
 import { ScreenDef } from './screen-def';
@@ -50,5 +51,41 @@ describe('ScreenExit — заметка выхода', () => {
   test('в нормализованной форме ключ note — только у выхода без заметки', () => {
     expect(done.normalize()).not.toHaveProperty('note');
     expect(menu.normalize()).toMatchObject({ name: 'menu', note: false });
+  });
+});
+
+describe('ScreenExit — текст броска без значения закрытого поля (ERR-07)', () => {
+  const SecretScreenDef = ScreenDef.define({
+    name: 'secretExit',
+    label: 'Экран с секретом в выходе',
+    description: 'Выход несёт код и имя.',
+    reads: [],
+    data: v.object({}),
+    exits: {
+      done: {
+        label: 'Готово',
+        description: 'Код принят.',
+        data: v.object({
+          code: v.pipe(F.secret(v.string()), v.regex(/^[A-Z]{4}$/)),
+          name: v.string(),
+        }),
+      },
+    },
+  });
+  const { done } = SecretScreenDef.exits;
+
+  test('значение F.secret в бросок не попадает, текст — нейтральный с полем', () => {
+    expect(() => done.with({ code: 'tajna-42', name: 'Иван' })).toThrow(
+      'Выход secretExit.done: данные не по схеме — code: Значение не подходит (regex)',
+    );
+    expect(() => done.with({ code: 'tajna-42', name: 'Иван' })).not.toThrow(
+      'tajna-42',
+    );
+  });
+
+  test('открытое поле — текст valibot и поле', () => {
+    expect(() => done.with({ code: 'ABCD', name: 7 })).toThrow(
+      /данные не по схеме — name: Invalid type/,
+    );
   });
 });

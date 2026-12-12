@@ -1,6 +1,7 @@
 import { type AnyErrorDef, Def, type DefSchemas, toJsonSchema } from 'dmg-core';
 import * as v from 'valibot';
 import { Address } from '../address/address';
+import { SchemaCheck } from '../schema/schema-check';
 import { RefreshOn } from './refresh-on';
 import { ScreenAction } from './screen-action';
 import type {
@@ -160,7 +161,7 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
     const parsed = v.safeParse(this.params, params);
     if (!parsed.success) {
       throw new Error(
-        `Экран ${this.name}: параметры адреса не по схеме — ${v.summarize(parsed.issues)}`,
+        `Экран ${this.name}: параметры адреса не по схеме — ${SchemaCheck.summary(this.params, parsed.issues)}`,
       );
     }
     return new Address(this, parsed.output);

@@ -25,6 +25,24 @@ export class SchemaCheck<S extends v.GenericSchema = v.GenericSchema> {
     return err(parsed.issues.map((issue) => this.issueOf(issue)));
   }
 
+  /**
+   * Текст замечаний для броска ошибки программиста (`ScreenDef.at`,
+   * `ScreenExit.with`): `путь: текст` через «; », текст — `IssueText`
+   * ядра, без значения закрытых полей (ERR-07), в отличие от `v.summarize`.
+   */
+  static summary(
+    schema: v.GenericSchema,
+    issues: readonly v.BaseIssue<unknown>[],
+  ): string {
+    return issues
+      .map((issue) => {
+        const text = IssueText.of(schema, issue);
+        const path = v.getDotPath(issue);
+        return path === null ? text : `${path}: ${text}`;
+      })
+      .join('; ');
+  }
+
   private issueOf(issue: v.BaseIssue<unknown>): FieldIssue {
     const key = issue.path?.[0]?.key;
     const field = key === undefined ? undefined : String(key);

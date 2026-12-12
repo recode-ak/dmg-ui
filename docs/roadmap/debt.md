@@ -248,11 +248,6 @@
 - **Суть:** публичный метод без своей логики — лишняя точка API; снят не был, чтобы не ломать экспорт ради одной строки (ревью у потребителя, 2026-12-07).
 - **Триггер:** следующий слом API `chat-ui` — снять метод, вызывающим читать `option.row`.
 
-### DEBT-UI-70: бросок при параметрах адреса и данных выхода не по схеме несёт значение поля
-- **Место:** `packages/core/src/manifest/screen-def.ts` (`ScreenDef.at`), `packages/core/src/manifest/screen-exit.ts` (`ScreenExit.with`) — текст броска из `v.summarize(parsed.issues)`.
-- **Суть:** `summarize` повторяет полученное значение (`received`), в том числе у поля `F.secret` или `F.sensitive`; ERR-07 (`docs/reference/rules.md`) запрещает данные человека в тексте броска. Это ошибка программиста, а не замечание поля, поэтому D-UI-158 её не закрыл.
-- **Триггер:** следующая правка `ScreenDef` или `ScreenExit` — текст проблем через `IssueText.of` `dmg-core`, тест: значение `F.secret` не в тексте броска.
-
 ### DEBT-UI-71: лишний тест — точечные проверки перекрытия в превью примера
 - **Место:** `packages/example/src/runners/tg-bot/example-telegram-preview.test.ts` — `toEqual` по `success` у «Выполнить выбранные» и «Выполнить», `callback_data` на каждую задачу, `date_time` (тесты `taskList full`, `taskCard open`).
 - **Суть:** по [testing.md](../reference/testing.md) § 2 («Примеры и снимки») текстом и кнопками владеет снимок примера, точечная проверка — только для неразличимой примером логики, в `<имя>.view.test.ts`. Снимки `taskList full` и `taskCard open` эти поля уже держат; при правке перекрытия меняются два места.

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { toJsonSchema } from 'dmg-core';
+import { F, toJsonSchema } from 'dmg-core';
 import { TaskErrors, TaskEvents } from 'dmg-core/testing/example';
 import { TASK_A, TaskCardScreenDef, TaskListScreenDef } from 'dmg-ui/example';
 import * as v from 'valibot';
@@ -247,6 +247,26 @@ describe('ScreenDef — типы и адрес', () => {
   test('at() с параметрами не по схеме — бросок с именем экрана', () => {
     expect(() => TaskCardScreenDef.at({ taskId: 'не uuid' })).toThrow(
       'taskCard',
+    );
+  });
+
+  test('at() с параметром F.secret не по схеме — бросок без значения (ERR-07)', () => {
+    const SecretScreenDef = ScreenDef.define({
+      name: 'secretParams',
+      label: 'Экран по коду',
+      description: 'Адрес несёт код приглашения.',
+      params: v.strictObject({
+        code: v.pipe(F.secret(v.string()), v.regex(/^[A-Z]{4}$/)),
+      }),
+      reads: [],
+      data: v.object({}),
+    });
+
+    expect(() => SecretScreenDef.at({ code: 'tajna-42' })).toThrow(
+      'Экран secretParams: параметры адреса не по схеме — code: Значение не подходит (regex)',
+    );
+    expect(() => SecretScreenDef.at({ code: 'tajna-42' })).not.toThrow(
+      'tajna-42',
     );
   });
 
