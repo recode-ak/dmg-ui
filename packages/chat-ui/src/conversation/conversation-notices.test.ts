@@ -30,6 +30,7 @@ import {
   CONVERSATION_TEXTS,
   MAX_NOTIFIED,
   MAX_REFS,
+  NOTICE_ACTIONS_ROW,
 } from './conversation.const';
 import type { ConversationSnapshot, RefEntry } from './conversation.types';
 
@@ -950,5 +951,158 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     );
     expect(cuts).toHaveLength(links.length > max ? 1 : 0);
     expect(cuts.every((record) => record.meta?.limit === 'options')).toBe(true);
+  });
+});
+
+/** Ссылка `details` Def `taskAssigned` (D-UI-168): подпись — из Def, адрес — из доставки. */
+const DETAILS_LABEL = 'Открыть задачу';
+const TASK_LINK = `https://example.org/tasks/${TASK_A}`;
+const UNSAFE_LINK = 'javascript:alert(1)';
+const details = (link = TASK_LINK) => ({ name: 'details', link });
+
+describe('уведомление беседы — кнопка-ссылка (D-UI-168)', () => {
+  test('мессенджер с кнопками-ссылками: links — подпись из Def и адрес; ряд действия и ссылки на экраны прежние, записи у ссылки нет', async () => {
+    const s = sceneOf(MESSENGERS[0][1]);
+    await s.enter('start');
+    const before = s.conversation.snapshot().refs.length;
+
+    await s.notify(
+      assigned('e-1', { actions: [COMPLETE], outlinks: [details()] }),
+    );
+
+    const [notice] = notices(s.messenger);
+    expect(notice?.message.links).toEqual([
+      { label: DETAILS_LABEL, url: TASK_LINK },
+    ]);
+    expect(
+      notice?.message.options.map(({ label, row }) => ({ label, row })),
+    ).toEqual([
+      { label: COMPLETE_LABEL, row: NOTICE_ACTIONS_ROW },
+      { label: 'Назначенные мне', row: undefined },
+    ]);
+    expect(
+      textOf(notice?.message ?? { kind: 'text', text: [], options: [] }),
+    ).toBe('Тебе назначена задача: Сыр');
+    // Записи — только у вариантов: действие и ссылка на экран.
+    expect(s.conversation.snapshot().refs).toHaveLength(before + 2);
+    expect(JSON.stringify(s.conversation.snapshot())).not.toContain(TASK_LINK);
+  });
+
+  test('ссылки в порядке доставки', async () => {
+    const s = sceneOf(MESSENGERS[0][1]);
+    await s.enter('start');
+    const other = 'https://example.org/tasks/other';
+
+    await s.notify(
+      assigned('e-1', {
+        outlinks: [details(other), details()],
+      }),
+    );
+
+    expect(notices(s.messenger)[0]?.message.links?.map((l) => l.url)).toEqual([
+      other,
+      TASK_LINK,
+    ]);
+  });
+
+  test('без outlinks — ключа links в сообщении нет (как раньше)', async () => {
+    const s = sceneOf(MESSENGERS[0][1]);
+    await s.enter('start');
+
+    await s.notify(assigned('e-1', { actions: [COMPLETE] }));
+
+    expect(notices(s.messenger)[0]?.message).not.toHaveProperty('links');
+  });
+
+  test.each([
+    ['нет действия в Def', 'missing'],
+    ['действие с UC, а не ссылка', 'complete'],
+  ])('%s — бросок наружу, сообщения нет', async (_, name) => {
+    const s = sceneOf(MESSENGERS[0][1]);
+    await s.enter('start');
+
+    await expect(
+      s.notify(assigned('e-1', { outlinks: [{ name, link: TASK_LINK }] })),
+    ).rejects.toThrow(`у уведомления ${TASK_ASSIGNED} нет ссылки ${name}`);
+    expect(notices(s.messenger)).toEqual([]);
+  });
+
+  test('мессенджер без кнопок-ссылок: ссылка — в конце текста через пустую строку, ключа links нет', async () => {
+    const s = sceneOf(MESSENGERS[1][1]);
+    await s.enter('start');
+
+    await s.notify(
+      assigned('e-1', { actions: [COMPLETE], outlinks: [details()] }),
+    );
+
+    const [notice] = notices(s.messenger);
+    if (notice === undefined) throw new Error('уведомление не дошло');
+    expect(notice.message).not.toHaveProperty('links');
+    expect(textOf(notice.message)).toBe(
+      `Тебе назначена задача: Сыр\n\n${DETAILS_LABEL}`,
+    );
+    expect(notice.message.text.at(-1)).toEqual({
+      text: DETAILS_LABEL,
+      styles: [],
+      link: TASK_LINK,
+    });
+    expect(notice.message.options.map((o) => o.label)).toEqual([
+      COMPLETE_LABEL,
+      'Назначенные мне',
+    ]);
+  });
+
+  test('мессенджер без кнопок-ссылок: небезопасный адрес — одна подпись, без ссылки', async () => {
+    const s = sceneOf(MESSENGERS[1][1]);
+    await s.enter('start');
+
+    await s.notify(assigned('e-1', { outlinks: [details(UNSAFE_LINK)] }));
+
+    const [notice] = notices(s.messenger);
+    expect(notice?.message.text.at(-1)).toEqual({
+      text: DETAILS_LABEL,
+      styles: [],
+    });
+    expect(JSON.stringify(notice?.message)).not.toContain(UNSAFE_LINK);
+  });
+
+  test('небезопасный адрес кнопкой — мессенджер отверг (rejected): записи вариантов сняты, отсева нет', async () => {
+    const s = sceneOf(MESSENGERS[0][1]);
+    await s.enter('start');
+    const before = s.conversation.snapshot();
+
+    const delivered = await s.notify(
+      assigned('e-1', {
+        actions: [COMPLETE],
+        outlinks: [details(UNSAFE_LINK)],
+      }),
+    );
+
+    expect(delivered).toBe(false);
+    expect(notices(s.messenger)).toEqual([]);
+    expect(s.logger.records).toMatchObject([
+      { level: 'warn', meta: { operation: 'notify', reason: 'rejected' } },
+    ]);
+    expect(JSON.stringify(s.logger.records)).not.toContain(UNSAFE_LINK);
+    expect(s.conversation.snapshot().refs).toEqual(before.refs);
+    expect(notifiedOf(s.conversation)).toEqual([]);
+  });
+
+  test('нажатие действия рядом со ссылкой — правка на месте текстом reply без кнопок и ссылок', async () => {
+    const s = sceneOf(MESSENGERS[0][1]);
+    s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+    await s.enter('start');
+    await s.notify(
+      assigned('e-1', { actions: [COMPLETE], outlinks: [details()] }),
+    );
+    const mark = s.messenger.journal.length;
+
+    await s.pressRef(actionRef(s));
+
+    const [edit, ...rest] = editsOf(s.messenger.journal.slice(mark));
+    expect(rest).toEqual([]);
+    expect(edit === undefined ? '' : textOf(edit.message)).toBe(COMPLETE_REPLY);
+    expect(edit?.message.options).toEqual([]);
+    expect(edit?.message).not.toHaveProperty('links');
   });
 });

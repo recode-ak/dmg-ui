@@ -1,6 +1,7 @@
 import type { Trace } from 'dmg-core';
 import type { NotificationActions } from 'dmg-ui';
 import type { DeliveredNotification } from 'dmg-ui/server';
+import { LinkText } from '../message/link-text';
 import type { Message } from '../message/message.types';
 import type { MessengerPort } from '../messenger/messenger.types';
 import type { AppChatViews } from '../view/app-chat-views';
@@ -27,12 +28,15 @@ type NoticesParts = {
 
 /**
  * Входящее уведомление беседы (D-UI-56): отсев повтора по событию-причине
- * (память — в снимке), сборка сообщения, доставка порту `notify`. Живой
- * экран, черновик и путь не трогает; дошедшее сбивает положение места,
- * недошедшее — ни отсева, ни ссылок и действий в таблице. Нажатие действия
- * уведомления (D-UI-147) — ответом на нажатие, тоже без экрана и черновика;
- * сообщение уведомления при этом правится на месте (D-UI-150).
+ * (память — в снимке), сборка сообщения (кнопки-ссылки — из `outlinks`,
+ * без кнопок-ссылок у мессенджера — текстом, D-UI-168), доставка порту
+ * `notify`. Живой экран, черновик и путь не трогает; дошедшее сбивает
+ * положение места, недошедшее — ни отсева, ни ссылок и действий в таблице.
+ * Нажатие действия уведомления (D-UI-147) — ответом на нажатие, тоже без
+ * экрана и черновика; сообщение уведомления при этом правится на месте
+ * (D-UI-150).
  *
+ * @see D-UI-168
  * @see conversation-notices.test.ts
  */
 export class ConversationNotices {
@@ -62,7 +66,13 @@ export class ConversationNotices {
       action: name,
       input,
     }));
-    const message: Message = replies.notice(text, n.links, actions);
+    const outlinks = (n.outlinks ?? []).map((outlink) => ({
+      notification: n.notification,
+      ...outlink,
+    }));
+    const message = this.shown(
+      replies.notice(text, n.links, actions, outlinks),
+    );
     const links = message.options.map((option) => option.ref);
     let delivery: Awaited<ReturnType<typeof messenger.notify>>;
     try {
@@ -83,6 +93,23 @@ export class ConversationNotices {
     this.seen.accept(key);
     output.knock();
     return 'delivered';
+  }
+
+  /**
+   * Сообщение для мессенджера: без кнопок-ссылок (`capabilities.links` нет)
+   * ссылки уходят в конец текста (`LinkText`, как у показа экрана), ключа
+   * `links` нет (D-UI-168).
+   */
+  private shown(message: Message): Message {
+    const links = message.links ?? [];
+    if (this.parts.messenger.capabilities.links !== undefined) return message;
+    if (links.length === 0) return message;
+    // Тот же запас, что у показа экрана (`ScreenComposer`).
+    return {
+      kind: message.kind,
+      text: LinkText.appended(message.text, links),
+      options: message.options,
+    };
   }
 
   /**

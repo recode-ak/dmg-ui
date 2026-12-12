@@ -399,8 +399,18 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
     const [assigned, ...restB] = b.notices();
     if (assigned === undefined) throw new Error('уведомления в чате B нет');
     expect(restB).toEqual([]);
-    expect(textOf(assigned)).toBe(`${TaskAssignedNotificationDef.label}: Сыр`);
+    // Ссылка на задачу (D-UI-168): у `editing` — кнопкой-ссылкой, у
+    // `windowed` (кнопок-ссылок нет) — строкой в конце текста.
+    const details = 'Открыть задачу';
+    expect(textOf(assigned)).toBe(
+      editing
+        ? `${TaskAssignedNotificationDef.label}: Сыр`
+        : `${TaskAssignedNotificationDef.label}: Сыр\n\n${details}`,
+    );
     expect(labelsOf(assigned)).toEqual(['Выполнить', 'Назначенные мне']);
+    expect(assigned.links?.map((link) => link.label)).toEqual(
+      editing ? [details] : undefined,
+    );
     expect(
       b.chat().some((line) => textOf(line.message).includes('Тебе назначена')),
     ).toBe(true);
@@ -414,7 +424,7 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
     expect(afterDone).not.toContain('Выполнить');
     expect(afterDone).toContain('🚫 Выполнить');
     expect(b.notices().map((n) => textOf(n))).toEqual([
-      `${TaskAssignedNotificationDef.label}: Сыр`,
+      textOf(assigned),
       `${TaskCompletedNotificationDef.label}: Сыр`,
     ]);
     expect(b.notices().map(labelsOf)).toEqual([

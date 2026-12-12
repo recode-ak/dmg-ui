@@ -1,4 +1,4 @@
-import { type AnyNotificationDef, UiIds } from 'dmg-ui';
+import { type AnyNotificationDef, DataPath, UiIds } from 'dmg-ui';
 import {
   type AppChatViews,
   type MessengerCapabilities,
@@ -7,7 +7,11 @@ import {
 import * as v from 'valibot';
 import type { ChatExamples } from './chat-examples';
 import { NOT_COMPOSED } from './example-limits.const';
-import type { NoticeButton, NoticeLink } from './example-limits.types';
+import type {
+  NoticeButton,
+  NoticeLink,
+  NoticeOutlink,
+} from './example-limits.types';
 import { NotificationLimits } from './notification-limits';
 import { ScreenLimits } from './screen-limits';
 import { WizardLimits } from './wizard-limits';
@@ -108,10 +112,11 @@ export class ExampleLimits {
       const presenter = views.notification(id);
       const links = ExampleLimits.links(ids, def);
       const actions = ExampleLimits.actions(def);
+      const outlinks = ExampleLimits.outlinks(def, data);
       return ExampleLimits.lines(
         `${area}: уведомление ${id}, пример ${name}`,
         () => presenter.text(data),
-        (text) => limits.check(text, links, actions),
+        (text) => limits.check(text, links, actions, outlinks),
       );
     });
   }
@@ -141,6 +146,24 @@ export class ExampleLimits {
         ? []
         : [{ name: action.name, label: action.label, reply: action.reply }],
     );
+  }
+
+  /**
+   * Кнопки-ссылки уведомления (D-UI-168): подпись из Def, адрес — по пути из
+   * данных примера (`DataPath.filled`), как его кладёт уведомитель; без
+   * адреса кнопки нет.
+   */
+  private static outlinks(
+    def: AnyNotificationDef,
+    data: unknown,
+  ): NoticeOutlink[] {
+    return Object.values(def.actions).flatMap((action) => {
+      if (!('link' in action)) return [];
+      const link = DataPath.filled(data, action.link);
+      return link === undefined
+        ? []
+        : [{ name: action.name, label: action.label, link }];
+    });
   }
 
   /**

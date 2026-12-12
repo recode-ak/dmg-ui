@@ -7,3 +7,10 @@ export type NoticeButton = {
   readonly label: string;
   readonly reply: string;
 };
+
+/** Кнопка-ссылка уведомления при мере (D-UI-168): имя, подпись из Def и адрес из данных примера. */
+export type NoticeOutlink = {
+  readonly name: string;
+  readonly label: string;
+  readonly link: string;
+};

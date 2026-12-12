@@ -5,20 +5,26 @@ import {
 } from 'dmg-ui/chat-ui';
 import { ExampleFit } from './example-fit';
 import { STUB_REF } from './example-limits.const';
-import type { NoticeButton, NoticeLink } from './example-limits.types';
+import type {
+  NoticeButton,
+  NoticeLink,
+  NoticeOutlink,
+} from './example-limits.types';
 
 /**
  * Мера уведомления для CH-01 — как его строит беседа (`notice`): текст
  * представления строкой, варианты-действия с подписью из Def, затем по
- * варианту на ссылку с подписью экрана-цели. Без вариантов текст меряется по
- * `text`, с ними — по `textWithOptions`; кнопки беседа не раскладывает — их
- * число меряется по `options.max`. Ответ действия (`reply`) меряется по
- * `pressAnswer` (D-UI-147).
+ * варианту на ссылку с подписью экрана-цели; кнопки-ссылки (D-UI-168) — с
+ * подписью из Def и адресом из данных примера, у мессенджера без
+ * `capabilities.links` — строками в конце текста (как `LinkText` беседы).
+ * Без вариантов текст меряется по `text`, с ними — по `textWithOptions`;
+ * кнопки беседа не раскладывает — их число меряется по `options.max`. Ответ
+ * действия (`reply`) меряется по `pressAnswer` (D-UI-147).
  */
 export class NotificationLimits {
   private readonly fit: ExampleFit;
 
-  constructor(capabilities: MessengerCapabilities) {
+  constructor(private readonly capabilities: MessengerCapabilities) {
     this.fit = ExampleFit.notice(capabilities);
   }
 
@@ -27,17 +33,30 @@ export class NotificationLimits {
     text: string,
     links: readonly NoticeLink[],
     actions: readonly NoticeButton[] = [],
+    outlinks: readonly NoticeOutlink[] = [],
   ): string[] {
+    const buttons = this.capabilities.links !== undefined;
+    // Без кнопок-ссылок беседа дописывает подписи в конец текста: через
+    // пустую строку, каждая своей строкой (`LinkText`).
+    const shown =
+      buttons || outlinks.length === 0
+        ? text
+        : `${text}\n\n${outlinks.map(({ label }) => label).join('\n')}`;
     const message = this.fit
       .cuts({
         kind: 'text',
-        text: TextBuilder.of(text),
+        text: TextBuilder.of(shown),
         options: [...actions, ...links].map(({ label }) => ({
           ref: STUB_REF,
           label,
         })),
+        ...(buttons && outlinks.length > 0
+          ? {
+              links: outlinks.map(({ label, link }) => ({ label, url: link })),
+            }
+          : {}),
       })
-      .flatMap((cut) => NotificationLimits.line(cut, links, actions));
+      .flatMap((cut) => this.line(cut, links, actions, outlinks));
     const replies = actions.flatMap(({ name, reply }) =>
       this.fit
         .answerCuts(reply)
@@ -49,11 +68,17 @@ export class NotificationLimits {
     return [...message, ...replies];
   }
 
-  /** Строка разреза; подпись — по действию или ссылке с номером варианта. */
-  private static line(
+  /**
+   * Строка разреза. Подпись варианта (`label`) — по номеру среди вариантов
+   * меры: сначала действия, затем ссылки на экраны. Разрез `link` — по
+   * номеру кнопки-ссылки: адрес сверх `links.url` (байты) или подпись сверх
+   * `options.label`.
+   */
+  private line(
     cut: LimitCut,
     links: readonly NoticeLink[],
     actions: readonly NoticeButton[],
+    outlinks: readonly NoticeOutlink[],
   ): string[] {
     switch (cut.limit) {
       case 'text':
@@ -75,12 +100,19 @@ export class NotificationLimits {
         ];
       }
       case 'options': {
-        const what = actions.length === 0 ? 'ссылок' : 'действий и ссылок';
+        const what =
+          actions.length === 0 && outlinks.length === 0
+            ? 'ссылок'
+            : 'действий и ссылок';
         return [`${what} больше лимита ${ExampleFit.measure(cut)}`];
       }
-      case 'link':
-        // Кнопок-ссылок мера не строит: разрез — дефект меры, а не лимит.
-        throw new Error('NotificationLimits: разрез link у уведомления');
+      case 'link': {
+        const name = outlinks[cut.index ?? 0]?.name ?? '';
+        const what = this.isAddress(cut) ? 'адрес' : 'подпись';
+        return [
+          `ссылка ${name}: ${what} длиннее лимита ${ExampleFit.measure(cut)}`,
+        ];
+      }
       default: {
         const unknownLimit: never = cut.limit;
         throw new Error(
@@ -88,5 +120,14 @@ export class NotificationLimits {
         );
       }
     }
+  }
+
+  /**
+   * Разрез `link` об адресе: страж меряет адрес байтами против `links.url`,
+   * подпись — единицей и пределом `options.label`.
+   */
+  private isAddress(cut: LimitCut): boolean {
+    const url = this.capabilities.links?.url;
+    return url !== undefined && cut.unit === 'utf8' && cut.max === url;
   }
 }

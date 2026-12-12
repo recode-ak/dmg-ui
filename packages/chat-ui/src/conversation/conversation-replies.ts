@@ -7,6 +7,7 @@ import {
   type NotificationPress,
   UiIds,
 } from 'dmg-ui';
+import type { NotificationOutlink } from 'dmg-ui/server';
 import type {
   Accent,
   FormattedText,
@@ -36,6 +37,9 @@ type PageSlice = {
   readonly end: number;
   readonly next: number | undefined;
 };
+
+/** Кнопка-ссылка уведомления: `id` уведомления, имя ссылки в Def и адрес (D-UI-168). */
+type NoticeOutlink = NotificationOutlink & { readonly notification: string };
 
 /** Подтверждаемое действие живого экрана и собранный вход. */
 type ConfirmTarget = {
@@ -93,12 +97,16 @@ export class ConversationReplies implements RefIssuer {
    * Уведомление: текст, затем варианты-действия `notice` одним рядом (подпись
    * — `label` действия из Def, D-UI-147), затем по варианту-ссылке `open` на
    * каждый адрес; подпись ссылки — экрана-цели (вне набора — «Открыть»).
-   * Действия нет в Def уведомления — ошибка доставки, бросок.
+   * Кнопки-ссылки `outlinks` — в `links` сообщения в порядке доставки,
+   * подпись — `label` действия-ссылки из Def (D-UI-168); записей таблицы у
+   * них нет. Действия или ссылки нет в Def уведомления — ошибка доставки,
+   * бросок.
    */
   notice(
     text: string,
     links: readonly AddressJson[],
     actions: readonly NotificationPress[],
+    outlinks: readonly NoticeOutlink[] = [],
   ): Message {
     const labelled = actions.map((action) => ({
       action,
@@ -113,22 +121,47 @@ export class ConversationReplies implements RefIssuer {
         this.ids.findScreen(address.screen)?.label ?? VIEW_TEXTS.open;
       return this.option(label, { kind: 'open', address, label });
     });
-    return this.message(TextBuilder.of(text), [...buttons, ...options]);
+    const external = outlinks.map(
+      ({ notification, name, link }): MessageLink => ({
+        label: this.linkLabel(notification, name),
+        url: link,
+      }),
+    );
+    return this.message(
+      TextBuilder.of(text),
+      [...buttons, ...options],
+      external,
+    );
   }
 
   /** Подпись действия уведомления из Def набора. */
   private actionLabel({ notification, action }: NotificationPress): string {
-    const actions = this.ids.findNotification(notification)?.actions;
-    const def =
-      actions !== undefined && Object.hasOwn(actions, action)
-        ? actions[action]
-        : undefined;
+    const def = this.noticeAction(notification, action);
     if (def === undefined) {
       throw new Error(
         `ConversationReplies: у уведомления ${notification} нет действия ${action}`,
       );
     }
     return def.label;
+  }
+
+  /** Подпись действия-ссылки уведомления из Def набора; не ссылка — бросок. */
+  private linkLabel(notification: string, name: string): string {
+    const def = this.noticeAction(notification, name);
+    if (def === undefined || !('link' in def)) {
+      throw new Error(
+        `ConversationReplies: у уведомления ${notification} нет ссылки ${name}`,
+      );
+    }
+    return def.label;
+  }
+
+  /** Действие уведомления из Def набора по имени; нет — `undefined`. */
+  private noticeAction(notification: string, name: string) {
+    const actions = this.ids.findNotification(notification)?.actions;
+    return actions !== undefined && Object.hasOwn(actions, name)
+      ? actions[name]
+      : undefined;
   }
 
   /**

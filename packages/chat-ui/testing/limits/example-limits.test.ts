@@ -463,9 +463,28 @@ const REMIND_HEAD =
  * домена: кнопок два — действие и ссылка. Строки CH-01 по возможностям.
  */
 const remindLines = async (
-  over: { readonly label?: string; readonly reply?: string },
+  over: {
+    readonly label?: string;
+    readonly reply?: string;
+    /** Действие-ссылка `join` (D-UI-168): подпись и адрес в данных примера. */
+    readonly join?: { readonly label: string; readonly address: string };
+  },
   capabilities: MessengerCapabilities,
 ) => {
+  const join =
+    over.join === undefined
+      ? {}
+      : {
+          join: {
+            label: over.join.label,
+            description: 'Ссылка на вход в группу.',
+            link: 'joinAt',
+          },
+        };
+  const data = {
+    title: 'Хлеб',
+    ...(over.join === undefined ? {} : { joinAt: over.join.address }),
+  };
   const Remind = NotificationDef.define({
     name: 'remind',
     label: 'Напоминание',
@@ -473,7 +492,7 @@ const remindLines = async (
     event: TaskEvents.assigned,
     recipients: { from: 'payload', fields: ['assigneeId'] },
     reads: [ListTasksUcDef],
-    data: v.object({ title: v.string() }),
+    data: v.object({ title: v.string(), joinAt: v.optional(v.string()) }),
     links: () => [BoardScreenDef],
     actions: {
       complete: {
@@ -483,12 +502,13 @@ const remindLines = async (
         input: { taskId: 'taskId' },
         reply: over.reply ?? REMIND_REPLY,
       },
+      ...join,
     },
     examples: {
       sample: {
         label: 'Напоминание',
         description: 'Напоминание о задаче «Хлеб».',
-        data: { title: 'Хлеб' },
+        data,
       },
     },
   });
@@ -525,7 +545,7 @@ const remindLines = async (
   });
   class RemindCode extends NotificationCode<typeof Remind> {
     override async load() {
-      return ok({ title: 'Хлеб' });
+      return ok(data);
     }
   }
   const examples = await ChatExamples.collect({
@@ -754,5 +774,86 @@ describe('CH-01: область сборки и броски', () => {
     for (const line of lines) {
       expect(line.startsWith('CH-01: набор exampleUi: ')).toBe(true);
     }
+  });
+});
+
+/** Ссылка `join` уведомления: подпись длиннее подписей действия и ссылки на доску (22), адрес — 40 байт. */
+const JOIN_LABEL = 'Войти в группу занятия сейчас';
+const JOIN_AT = 'https://example.org/join/zq-group-000001';
+
+describe('CH-01: кнопка-ссылка уведомления (D-UI-168)', () => {
+  test('ссылка в лимитах — строк о ней нет', async () => {
+    expect(
+      await remindLines(
+        { join: { label: JOIN_LABEL, address: JOIN_AT } },
+        EDITING,
+      ),
+    ).toEqual([]);
+  });
+
+  test('подпись ссылки длиннее options.label — строка с именем ссылки, длиной и пределом; подписи в строке нет', async () => {
+    const lines = await remindLines(
+      { join: { label: JOIN_LABEL, address: JOIN_AT } },
+      tight({ options: labelLimit(JOIN_LABEL.length - 1) }),
+    );
+
+    expect(lines).toEqual([
+      `${REMIND_HEAD}ссылка join: подпись длиннее лимита (${JOIN_LABEL.length} из ${JOIN_LABEL.length - 1} grapheme)`,
+    ]);
+    expect(lines.join('\n')).not.toContain(JOIN_LABEL);
+  });
+
+  test('адрес длиннее links.url — строка «адрес длиннее лимита» с длиной в байтах; адреса в строке нет', async () => {
+    const lines = await remindLines(
+      { join: { label: JOIN_LABEL, address: JOIN_AT } },
+      tight({ links: { url: JOIN_AT.length - 1 } }),
+    );
+
+    expect(lines).toEqual([
+      `${REMIND_HEAD}ссылка join: адрес длиннее лимита (${JOIN_AT.length} из ${JOIN_AT.length - 1} utf8)`,
+    ]);
+    expect(lines.join('\n')).not.toContain(JOIN_AT);
+  });
+
+  test('кнопка-ссылка занимает место в options.max: действие, ссылка на экран и ссылка — 3 из 2; ровно 3 — нет', async () => {
+    const join = { label: JOIN_LABEL, address: JOIN_AT };
+    const over = await remindLines(
+      { join },
+      tight({ options: { ...EDITING.options, max: 2 } }),
+    );
+    const exact = await remindLines(
+      { join },
+      tight({ options: { ...EDITING.options, max: 3 } }),
+    );
+
+    expect(over).toEqual([
+      `${REMIND_HEAD}действий и ссылок больше лимита (3 из 2)`,
+    ]);
+    expect(exact).toEqual([]);
+  });
+
+  test('мессенджер без links: ссылка — строкой в конце текста; адрес и место в options.max не меряются', async () => {
+    const { links: _, ...bare } = EDITING;
+    const join = { label: JOIN_LABEL, address: JOIN_AT };
+    const text = 'Напоминание: Хлеб';
+    const withTail = `${text}\n\n${JOIN_LABEL}`.length;
+
+    expect(
+      await remindLines(
+        { join },
+        { ...bare, options: { ...EDITING.options, max: 2 } },
+      ),
+    ).toEqual([]);
+    expect(
+      await remindLines(
+        { join },
+        {
+          ...bare,
+          textWithOptions: { max: withTail - 1, unit: 'utf16' },
+        },
+      ),
+    ).toEqual([
+      `${REMIND_HEAD}текст длиннее лимита textWithOptions (${withTail} из ${withTail - 1} utf16)`,
+    ]);
   });
 });
