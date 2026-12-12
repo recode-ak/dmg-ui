@@ -11,7 +11,7 @@
 
 ## Первая задача — гейт
 
-- [ ] 0. Гейт красный с коммита заведения трека: `checks/docs-tree.test.ts` («каждый .md репо входит в дерево docs --check») считает `work/*.md`, а их нет в дереве от `llms.txt`. Исключить `work/` в `markdownFiles` (как `node_modules`, `.git`): работы — не документация пакета; `bun run check` зелёный. Решение Нурболата 2026-12-12 (herald `q_8609iunlew`, вариант B)
+- [x] 0. Гейт красный с коммита заведения трека: `checks/docs-tree.test.ts` («каждый .md репо входит в дерево docs --check») считает `work/*.md`, а их нет в дереве от `llms.txt`. Исключить `work/` в `markdownFiles` (как `node_modules`, `.git`): работы — не документация пакета; `bun run check` зелёный. Решение Нурболата 2026-12-12 (herald `q_8609iunlew`, вариант B)
 
 ## (б) Заявка u7: D-DEBT-29 и `gen ui-module` из D-DEBT-35
 

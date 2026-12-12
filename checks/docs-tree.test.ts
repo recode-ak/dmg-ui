@@ -28,10 +28,13 @@ const liveId = (series: string, path: string): string | undefined => {
   return record.exec(readFileSync(join(ROOT, path), 'utf8'))?.[1];
 };
 
-/** Все `.md` репо, кроме `node_modules` и `.git`, — пути от корня. */
+/** Каталоги вне дерева документов. */
+const SKIPPED = new Set(['node_modules', '.git', 'work']);
+
+/** Все `.md` репо, кроме `node_modules`, `.git` и `work/` (работы — не документация пакета), — пути от корня. */
 const markdownFiles = (dir = ROOT): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    if (entry.name === 'node_modules' || entry.name === '.git') return [];
+    if (SKIPPED.has(relative(ROOT, join(dir, entry.name)))) return [];
     const full = join(dir, entry.name);
     if (entry.isDirectory()) return markdownFiles(full);
     return entry.name.endsWith('.md') ? [relative(ROOT, full)] : [];
