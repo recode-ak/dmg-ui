@@ -7,8 +7,16 @@ export type NotificationDataOf<D extends AnyNotificationDef> = v.InferOutput<
   D['data']
 >;
 
+/**
+ * Payload события уведомления — выход схемы `payload` события Def. Сервер
+ * отдаёт коду payload записанного события, проверенный по этой схеме.
+ */
+export type NotificationPayloadOf<D extends AnyNotificationDef> = v.InferOutput<
+  D['event']['payload']
+>;
+
 /** Вход загрузки уведомления: payload события и чтение от имени получателя. */
 export type NotificationLoadContext<D extends AnyNotificationDef> = {
-  readonly payload: unknown;
+  readonly payload: NotificationPayloadOf<D>;
   readonly read: ReadPort<D>;
 };
