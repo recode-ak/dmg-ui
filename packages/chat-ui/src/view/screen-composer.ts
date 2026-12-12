@@ -72,7 +72,7 @@ export class ScreenComposer {
     const options = this.options(view, back, lists);
     const kit = new ViewKit(this.capabilities, options, lists);
     const output = presenter.render(view, kit);
-    const rendered = 'kind' in output ? [output] : output;
+    const rendered = ScreenComposer.own('kind' in output ? [output] : output);
     this.check(view.screen, rendered, options);
     const messages = this.withLinks(
       view,
@@ -109,6 +109,15 @@ export class ScreenComposer {
       return [{ ...first, text: paragraph + first.text }, ...rest];
     }
     return [...TextBuilder.of(paragraph), ...text];
+  }
+
+  /**
+   * Вывод представления — только поля `ViewMessage` (D-UI-168): посторонний
+   * ключ (свои `links` в обход Def) в показ не проходит — разворот дальше
+   * несёт сообщение целиком.
+   */
+  private static own(messages: readonly ViewMessage[]): readonly ViewMessage[] {
+    return messages.map(({ kind, text, options }) => ({ kind, text, options }));
   }
 
   /**

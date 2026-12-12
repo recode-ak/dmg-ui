@@ -155,6 +155,8 @@ const ready = (
 
 const JOIN: MessageLink = { label: 'Войти в группу', url: JOIN_URL };
 const HELP: MessageLink = { label: 'Справка', url: HELP_URL };
+/** Ссылка, которую представление подставило бы само, в обход Def. */
+const FORGED: MessageLink = { label: 'Чужая', url: 'https://example.org/x' };
 
 const rendering = (
   render: ScreenRender<Panel>,
@@ -263,6 +265,41 @@ describe('ScreenComposer — ссылки из вида', () => {
     expect(PlainText.of(message?.text ?? [])).not.toBe('Панель');
     expect(PlainText.of(message?.text ?? [])).toEndWith('Панель');
     expect(message?.links).toEqual([JOIN]);
+  });
+
+  test('свои links представления в обход Def в показ не идут: вид без действий-ссылок', () => {
+    const composer = rendering((_, kit) => ({
+      ...kit.message('Панель'),
+      links: [FORGED],
+    }));
+
+    const { messages } = composer.compose(
+      ready([SAVE_VIEW, LEAVE_VIEW]),
+      false,
+    );
+
+    expect(messages).toStrictEqual([
+      { kind: 'text', text: TextBuilder.of('Панель'), options: DEFAULTS },
+    ]);
+  });
+
+  test('свои links представления в обход Def в показ не идут: вид с действием-ссылкой', () => {
+    const composer = rendering((_, kit) => [
+      { ...kit.message('Первое', []), links: [FORGED] },
+      { ...kit.message('Второе'), links: [FORGED] },
+    ]);
+
+    const { messages } = composer.compose(ready(), false);
+
+    expect(messages).toStrictEqual([
+      { kind: 'text', text: TextBuilder.of('Первое'), options: [] },
+      {
+        kind: 'text',
+        text: TextBuilder.of('Второе'),
+        options: DEFAULTS,
+        links: [JOIN],
+      },
+    ]);
   });
 
   test('вид в отказе — ссылок нет', () => {
