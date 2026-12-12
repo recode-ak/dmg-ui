@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import type { ActionField, InstanceView } from 'dmg-ui';
-import { LIST_ID } from 'dmg-ui/example';
+import { type ActionField, type InstanceView, ScreenPreview } from 'dmg-ui';
+import {
+  ExampleUiSetDef,
+  exampleCodes,
+  LIST_ID,
+  OWNER,
+  UserCardScreenDef,
+} from 'dmg-ui/example';
 import { examplePagesViews } from '../../testing/text-views/example-pages.views';
 import { PAGE_TEXTS, PageRenderer } from './page-renderer';
 
@@ -135,7 +141,7 @@ describe('PAGE_TEXTS — подписи шагового режима и счё�
 });
 
 describe('PageRenderer — действие-ссылка (D-UI-168)', () => {
-  test('ссылка не рисуется кнопкой действия', () => {
+  test('ссылка — строкой «подпись: адрес» на месте действия в порядке вида, не кнопкой', () => {
     const base = viewOf([]);
     const view: InstanceView = {
       ...base,
@@ -150,6 +156,30 @@ describe('PageRenderer — действие-ссылка (D-UI-168)', () => {
       ],
     };
 
-    expect(renderer.screen(view)).toBe(renderer.screen(base));
+    expect(renderer.screen(view)).toBe(
+      renderer
+        .screen(base)
+        .replace(
+          '  [К части]',
+          'join: https://example.org/join\n\n  [К части]',
+        ),
+    );
+  });
+
+  test('карточка пользователя примера: подпись ссылки — из Def, адрес — из вида', async () => {
+    const view = await new ScreenPreview({
+      set: ExampleUiSetDef,
+      codes: exampleCodes(),
+    }).screen(UserCardScreenDef, 'active', CONTEXT);
+
+    expect(renderer.screen(view)).toBe(
+      [
+        '# Пользователь',
+        'Учётная запись активна',
+        `Страница пользователя: https://example.org/users/${OWNER}`,
+        '  [К моим задачам]',
+        '  [Закрыть]',
+      ].join('\n\n'),
+    );
   });
 });

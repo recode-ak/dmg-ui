@@ -54,7 +54,7 @@ export class RegionFrame {
   private readonly freezer = new BodyFreeze();
   private readonly help: ScreenHelp;
   /** Набор форм последнего `next`: нажатия и исходы идут к ним. */
-  private pages: PageFormSet = { forms: [] };
+  private pages: PageFormSet = { forms: [], links: [] };
   private held: Shown | undefined;
   private helpOpen = false;
   /** Экран, для которого справка открывалась или показана последний раз. */

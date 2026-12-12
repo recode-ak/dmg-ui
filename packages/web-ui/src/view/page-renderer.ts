@@ -29,8 +29,9 @@ export const PAGE_TEXTS = {
 
 /**
  * Рендер вида и уведомления в текст страницы без клиента, провода и сервера:
- * заголовок, тело представления, формы действий с подписями полей и кнопкой.
- * Подписи — из Def экрана (`UiIds.findScreen`). Реализует порт
+ * заголовок, тело представления, формы действий с подписями полей и кнопкой,
+ * действие-ссылка — строкой «подпись: адрес» (D-UI-168). Подписи — из Def
+ * экрана (`UiIds.findScreen`). Реализует порт
  * `ExampleRenderer` помощника рендера примеров.
  */
 export class PageRenderer {
@@ -60,18 +61,14 @@ export class PageRenderer {
     return [
       this.views.screen(view.screen).text(view),
       ...view.actions
-        // Действие-ссылка — не кнопка действия (D-UI-168).
-        .filter(
-          (action) =>
-            action.availability.kind === 'available' &&
-            action.link === undefined,
-        )
-        .map((action) =>
-          this.form(
-            def?.actions[action.name]?.label ?? action.name,
-            action.fields,
-          ),
-        ),
+        .filter((action) => action.availability.kind === 'available')
+        .map((action) => {
+          const label = def?.actions[action.name]?.label ?? action.name;
+          // Действие-ссылка — строка «подпись: адрес», не кнопка (D-UI-168).
+          return action.link === undefined
+            ? this.form(label, action.fields)
+            : `${label}: ${action.link}`;
+        }),
       ...view.locals
         .filter((local) => local.availability.kind === 'available')
         .map((local) =>

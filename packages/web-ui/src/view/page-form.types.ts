@@ -30,7 +30,24 @@ export type PageForm = {
   readonly stepper?: FormStepper;
 };
 
-/** Формы области: действия в порядке вида, затем локальные действия. */
+/**
+ * Кнопка-ссылка области: подпись из Def, адрес из вида. Не форма — клиент её
+ * не исполняет и на сервер не шлёт, поэтому ни доступности, ни `offline` у
+ * неё нет. Адрес не проверен: `href` ставит представление только по
+ * безопасному адресу (`ExternalUrl`).
+ * @see D-UI-168
+ */
+export type PageLink = {
+  readonly name: string;
+  readonly label: string;
+  readonly link: string;
+};
+
+/**
+ * Формы области: действия в порядке вида, затем локальные действия; ссылки —
+ * действия-ссылки вида в его порядке.
+ */
 export type PageFormSet = {
   readonly forms: readonly PageForm[];
+  readonly links: readonly PageLink[];
 };

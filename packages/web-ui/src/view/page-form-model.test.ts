@@ -2,15 +2,23 @@ import { describe, expect, test } from 'bun:test';
 import { CoreErrors, ErrorDef, err, ok } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
 import { ListTasksUcDef, TaskEvents } from 'dmg-core/testing/example';
-import type {
-  ActionField,
-  ActionOutcome,
-  ActionView,
-  InputForm,
-  LocalOutcome,
-  ScreenInstance,
+import {
+  type ActionField,
+  type ActionOutcome,
+  type ActionView,
+  type InputForm,
+  type LocalOutcome,
+  type ScreenInstance,
+  ScreenPreview,
 } from 'dmg-ui';
-import { ExampleUiSetDef, TASK_A, TASK_B } from 'dmg-ui/example';
+import {
+  ExampleUiSetDef,
+  exampleCodes,
+  OWNER,
+  TASK_A,
+  TASK_B,
+  UserCardScreenDef,
+} from 'dmg-ui/example';
 import { RuntimeKit } from 'dmg-ui/testing/fixtures';
 import { PAGE_FORM_LIMITS } from './page-form.const';
 import type { PageForm, PageFormSpec } from './page-form.types';
@@ -299,7 +307,7 @@ describe('PageFormModel.of — формы вида экземпляра', () => 
       }),
     ],
   ])('статус %s — пустой набор', (_status, make) => {
-    expect(model().of(make())).toEqual({ forms: [] });
+    expect(model().of(make())).toEqual({ forms: [], links: [] });
   });
 
   test('refused — пустой набор', async () => {
@@ -318,7 +326,7 @@ describe('PageFormModel.of — формы вида экземпляра', () => 
     const state = ready(await kit.openList());
 
     expect(state.status).toBe('refused');
-    expect(model().of(state)).toEqual({ forms: [] });
+    expect(model().of(state)).toEqual({ forms: [], links: [] });
   });
 });
 
@@ -938,4 +946,87 @@ describe('PageFormModel.settle — исход действия и форма', (
       expect(requestIdOf(next)).not.toBe(requestIdOf(page));
     },
   );
+});
+
+describe('PageFormModel.of — ссылки вида (D-UI-168)', () => {
+  const CONTEXT = {
+    locale: 'ru-RU',
+    timeZone: 'Asia/Oral',
+    delegate: false,
+    readOnly: false,
+  };
+
+  /** Карточка пользователя примера `active`: у вида — действие-ссылка `page`. */
+  const userCard = async (): Promise<PageViewState> => {
+    const view = await new ScreenPreview({
+      set: ExampleUiSetDef,
+      codes: exampleCodes(),
+    }).screen(UserCardScreenDef, 'active', CONTEXT);
+    return {
+      status: 'ready',
+      address: view.address,
+      view,
+      refreshing: false,
+      issues: [],
+    };
+  };
+
+  const PAGE = `https://example.org/users/${OWNER}`;
+
+  test('вид со ссылкой — links: { name, label из Def, link из вида }; формы для неё нет', async () => {
+    const set = model().of(await userCard());
+
+    expect(set.links).toStrictEqual([
+      { name: 'page', label: 'Страница пользователя', link: PAGE },
+    ]);
+    expect(set.forms.map((form) => form.name)).not.toContain('page');
+  });
+
+  test('вид без ссылок — links: []', async () => {
+    const { state } = await listed();
+
+    expect(model().of(state).links).toStrictEqual([]);
+  });
+
+  test('пустая область и загрузка — links: []', async () => {
+    const state = await userCard();
+
+    expect(
+      model().of({ status: 'empty', refreshing: false, issues: [] }).links,
+    ).toStrictEqual([]);
+    expect(model().of({ ...state, status: 'loading' }).links).toStrictEqual([]);
+  });
+
+  test('ссылки — в порядке вида; подписи нет в Def — имя', async () => {
+    const { state } = await listed();
+    const view = viewOf(state);
+    const link = (name: string): ActionView => ({
+      name,
+      availability: { kind: 'available' },
+      fields: [],
+      link: `https://example.org/${name}`,
+    });
+    const linked: PageViewState = {
+      ...state,
+      view: {
+        ...view,
+        actions: [link('b'), ...view.actions, link('a')],
+      },
+    };
+
+    expect(model().of(linked).links).toStrictEqual([
+      { name: 'b', label: 'b', link: 'https://example.org/b' },
+      { name: 'a', label: 'a', link: 'https://example.org/a' },
+    ]);
+  });
+
+  test('связь пропала и ожидание итога — ссылка остаётся: на сервер она не идёт', async () => {
+    const state = await userCard();
+
+    for (const marks of [{ stale: 'offline' }, { expected: true }] as const) {
+      expect(model().of({ ...state, ...marks }).links).toStrictEqual([
+        { name: 'page', label: 'Страница пользователя', link: PAGE },
+      ]);
+    }
+  });
 });

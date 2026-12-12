@@ -14,10 +14,15 @@ import {
 } from 'dmg-ui';
 import { FormStepper } from './form-stepper';
 import { PAGE_FORM_LIMITS } from './page-form.const';
-import type { PageForm, PageFormSet, PageFormSpec } from './page-form.types';
+import type {
+  PageForm,
+  PageFormSet,
+  PageFormSpec,
+  PageLink,
+} from './page-form.types';
 import type { PageViewState } from './page-view-state.types';
 
-const NONE: PageFormSet = { forms: [] };
+const NONE: PageFormSet = { forms: [], links: [] };
 
 /** Живая форма области, её шаги и снимок вида, по которому она построена. */
 type Live = {
@@ -38,8 +43,10 @@ type PageHead = Pick<
  * локальное действие с полями держит живую `InputForm` по ключу адреса
  * области, вида и имени; пересчитывает по новым полям (`rebase`), забывает по
  * смене адреса и по исходу (`settle`). Подписи — из Def, доступность и
- * причина — из вида. Приведение ввода и замечания — ядра.
+ * причина — из вида. Приведение ввода и замечания — ядра. Действия-ссылки
+ * вида — не формы, а `links` с подписью из Def (D-UI-168).
  * @see ./page-form-model.test.ts
+ * @see D-UI-168
  */
 export class PageFormModel {
   private readonly ids: UiIds;
@@ -75,6 +82,17 @@ export class PageFormModel {
     const zone = view.context.timeZone;
     // Действие-ссылка — не форма: клиент её не исполняет (D-UI-168).
     const actions = view.actions.filter((action) => action.link === undefined);
+    const links = view.actions.flatMap((action): PageLink[] =>
+      action.link === undefined
+        ? []
+        : [
+            {
+              name: action.name,
+              label: def?.actions[action.name]?.label ?? action.name,
+              link: action.link,
+            },
+          ],
+    );
     const forms: PageForm[] = [
       ...actions.map((action) => {
         const entry = def?.actions[action.name];
@@ -116,7 +134,7 @@ export class PageFormModel {
         );
       }),
     ];
-    return { forms };
+    return { forms, links };
   }
 
   /**
