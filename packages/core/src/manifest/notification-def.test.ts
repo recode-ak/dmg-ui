@@ -35,6 +35,13 @@ describe('NotificationDef', () => {
           catches: [TaskErrors.ALREADY_DONE.code],
           reply: 'Задача выполнена.',
         },
+        {
+          name: 'details',
+          label: 'Открыть задачу',
+          description: 'Ссылка на задачу в учебном приложении.',
+          // Путь адреса — поле примера; его форму проверяет notification-link.test.ts.
+          link: expect.any(String),
+        },
       ],
       examples: ['sample'],
     });

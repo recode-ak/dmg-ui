@@ -104,7 +104,10 @@ describe('ExampleWeb.assemble', () => {
     const entries = await until(b.client.inbox(), (list) => list.length >= 1);
 
     expect(entries[0]?.notification).toBe('exampleUi/todo/taskAssigned');
-    expect(entries[0]?.data).toEqual({ title: 'Хлеб' });
+    expect(entries[0]?.data).toEqual({
+      title: 'Хлеб',
+      taskUrl: expect.stringMatching(/^https:\/\/example\.org\/tasks\//),
+    });
     await web.close();
   });
 

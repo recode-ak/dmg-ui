@@ -270,7 +270,14 @@ test('сторис на страничном канале: задачи A, по�
     tasks: [{ title: 'Сыр' }],
   });
   expect(b.client.inbox().get()).toStrictEqual([
-    { notification: ASSIGNED_NOTE, data: { title: 'Сыр' }, links: [ASSIGNED] },
+    {
+      notification: ASSIGNED_NOTE,
+      data: {
+        title: 'Сыр',
+        taskUrl: expect.stringMatching(/^https:\/\/example\.org\/tasks\//),
+      },
+      links: [ASSIGNED],
+    },
   ]);
   expect(b.text.page()).toContain('Входящие\n- Тебе назначена задача: Сыр');
   const link = b.client.inbox().get()[0]?.links[0];

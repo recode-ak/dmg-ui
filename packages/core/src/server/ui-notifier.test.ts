@@ -162,16 +162,19 @@ const notify = async (over: Setup = {}) => {
 };
 
 describe('UiNotifier — получатели из payload', () => {
-  test('доставка получателю: данные, ссылки, причина-событие и след', async () => {
+  test('доставка получателю: данные, ссылки, действия, адрес ссылки, причина-событие и след', async () => {
     const { delivery } = await notify();
+    const link = expect.stringContaining(`example.org/tasks/${TASK_A}`);
 
     expect(delivery.delivered).toEqual([
       {
         notification: N_ID,
         recipient: ASSIGNEE,
-        data: { title: 'Хлеб' },
+        // Адрес задачи — поле данных примера (D-UI-168); его же несёт outlinks.
+        data: expect.objectContaining({ title: 'Хлеб' }),
         links: [{ screen: ASSIGNED_ID, params: {} }],
         actions: [{ name: 'complete', input: { taskId: TASK_A } }],
+        outlinks: [{ name: 'details', link }],
         cause: { event: TaskEvents.assigned.name, eventId: 'e-1' },
         trace: eventTrace,
       },

@@ -294,7 +294,7 @@ describe('ScreenPreview.notification — данные по примеру', () =
       preview().notification(TaskAssignedNotificationDef, 'sample'),
     ).toEqual({
       notification: 'exampleUi/todo/taskAssigned',
-      data: { title: 'Хлеб' },
+      data: TaskAssignedNotificationDef.examples.sample?.data,
     });
   });
 

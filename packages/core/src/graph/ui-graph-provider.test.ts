@@ -20,6 +20,7 @@ import {
   StartWorkStoryDef,
   TaskAssignedNotificationDef,
   TaskCardScreenDef,
+  TaskCompletedNotificationDef,
   TaskListScreenDef,
 } from 'dmg-ui/example';
 import * as v from 'valibot';
@@ -416,7 +417,7 @@ describe('UiGraphProvider: свойства узлов', () => {
         input: { taskId: 'taskId' },
         fields: ['assigneeId'],
       },
-      data: toJsonSchema(TaskAssignedNotificationDef.data),
+      data: toJsonSchema(TaskCompletedNotificationDef.data),
       examples: ['sample'],
     });
   });

@@ -134,13 +134,13 @@ export class ExampleLimits {
       .map((screen) => ({ screen: ids.screen(screen), label: screen.label }));
   }
 
-  /** Действия уведомления из Def: подпись кнопки и ответ на нажатие. */
+  /** Действия с UC уведомления из Def: подпись кнопки и ответ на нажатие. */
   private static actions(def: AnyNotificationDef): NoticeButton[] {
-    return Object.values(def.actions).map(({ name, label, reply }) => ({
-      name,
-      label,
-      reply,
-    }));
+    return Object.values(def.actions).flatMap((action) =>
+      'link' in action
+        ? []
+        : [{ name: action.name, label: action.label, reply: action.reply }],
+    );
   }
 
   /**

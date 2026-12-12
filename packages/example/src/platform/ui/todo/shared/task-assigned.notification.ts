@@ -7,8 +7,13 @@ import {
 import { NotificationDef } from 'dmg-ui';
 import * as v from 'valibot';
 import { AssignedTasksScreenDef } from '../follow-assigned/assigned-tasks.screen';
+import { TASK_A } from './example-tasks';
 
-/** Исполнитель узнаёт о назначении: получатель — из payload события. */
+/**
+ * Исполнитель узнаёт о назначении: получатель — из payload события. Адрес
+ * задачи кладёт код уведомления; кнопку-ссылку объявляет действие `details`
+ * (D-UI-168).
+ */
 export const TaskAssignedNotificationDef = NotificationDef.define({
   name: 'taskAssigned',
   label: 'Тебе назначена задача',
@@ -18,6 +23,7 @@ export const TaskAssignedNotificationDef = NotificationDef.define({
   reads: [ListAssignedTasksUcDef],
   data: v.object({
     title: v.pipe(v.string(), v.description('Название задачи')),
+    taskUrl: v.optional(v.pipe(v.string(), v.description('Адрес задачи'))),
   }),
   links: () => [AssignedTasksScreenDef],
   actions: {
@@ -29,12 +35,17 @@ export const TaskAssignedNotificationDef = NotificationDef.define({
       catches: [TaskErrors.ALREADY_DONE],
       reply: 'Задача выполнена.',
     },
+    details: {
+      label: 'Открыть задачу',
+      description: 'Ссылка на задачу в учебном приложении.',
+      link: 'taskUrl',
+    },
   },
   examples: {
     sample: {
       label: 'Назначение',
       description: 'Назначена задача «Хлеб».',
-      data: { title: 'Хлеб' },
+      data: { title: 'Хлеб', taskUrl: `https://example.org/tasks/${TASK_A}` },
     },
   },
 });
