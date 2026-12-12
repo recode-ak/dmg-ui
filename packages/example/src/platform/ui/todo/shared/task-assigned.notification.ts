@@ -23,6 +23,12 @@ export const TaskAssignedNotificationDef = NotificationDef.define({
   reads: [ListAssignedTasksUcDef],
   data: v.object({
     title: v.pipe(v.string(), v.description('Название задачи')),
+    /**
+     * Адрес задачи для ссылки `details`. Адреса может не быть — ссылка
+     * необязательна: нет адреса — нет кнопки (D-UI-168). Обязательное поле
+     * здесь тоже допустимо: необязательность — выбор этого уведомления, а не
+     * правило поля ссылки.
+     */
     taskUrl: v.optional(v.pipe(v.string(), v.description('Адрес задачи'))),
   }),
   links: () => [AssignedTasksScreenDef],
