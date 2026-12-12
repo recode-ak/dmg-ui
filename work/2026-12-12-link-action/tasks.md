@@ -28,18 +28,18 @@
 - [x] Гейт зелёный (7997) — после черновика D-UI-168 в `docs/decisions.md` (DOC-07 на `@see D-UI-168`)
 
 ### Ф2. Уведомление в беседе и Telegram насквозь (US-1, US-8)
-- [ ] Бриф `briefs/2-notice-chat.md`
-- [ ] Тесты до кода и код → исполнитель (ядро: `NotificationLink`, доставка, исполнитель, `uc-routes`, граф действия уведомления; `chat-ui`: `notice`, `LinkText`, CH-01; пример `task-assigned`; сквозной тест `tg-bot`)
-- [ ] Гейт зелёный
+- [x] Бриф [briefs/2-notice-chat.md](./briefs/2-notice-chat.md)
+- [x] Тесты до кода и код → исполнитель (ядро: `NotificationLink`, доставка, исполнитель, `uc-routes`, граф действия уведомления; `chat-ui`: `notice`, `LinkText`, CH-01; пример `task-assigned`; сквозной тест `tg-bot`) — коммиты `f34c65c`…`a45c025`, сдача в брифе § 14
+- [x] Гейт зелёный (8031)
 - [ ] Ревью Ф1–Ф2 → reviewer, отдельная комната
 
 ### Ф3. Граф и правило (US-5, US-9)
-- [ ] Бриф `briefs/3-graph.md`
+- [x] Бриф [briefs/3-graph.md](./briefs/3-graph.md)
 - [ ] Тесты до кода и код → исполнитель (`UI_PROPS.action.link`, `UiNodes` экрана, UI-43, UI-42, UI-38 на `DataPath`)
 - [ ] Гейт зелёный
 
 ### Ф4. Страница (US-2 страница)
-- [ ] Бриф `briefs/4-page.md`
+- [x] Бриф [briefs/4-page.md](./briefs/4-page.md)
 - [ ] Тесты до кода и код → исполнитель (`web-ui`, учебный набор, браузерный сценарий)
 - [ ] Гейт зелёный, `bun run browser`
 - [ ] Ревью Ф3–Ф4 → reviewer, отдельная комната
