@@ -7,7 +7,9 @@ import { TaskListScreenDef } from '../../todo/shared/task-list.screen';
 
 /**
  * Карточка пользователя: активна ли его учётная запись. Данные — ответ
- * `getUser`; человеку он отдаётся по праву «сам или администратор».
+ * `getUser`; человеку он отдаётся по праву «сам или администратор». Адрес
+ * страницы пользователя кладёт код экрана; кнопку-ссылку объявляет действие
+ * `page` (D-UI-168).
  */
 export const UserCardScreenDef = ScreenDef.define({
   name: 'userCard',
@@ -18,8 +20,14 @@ export const UserCardScreenDef = ScreenDef.define({
   data: v.object({
     userId: F.uuid('пользователя'),
     active: F.boolean('Учётная запись активна'),
+    pageUrl: F.string('Адрес страницы пользователя'),
   }),
   actions: {
+    page: {
+      label: 'Страница пользователя',
+      description: 'Ссылка на страницу пользователя в учебном приложении.',
+      link: 'pageUrl',
+    },
     // D-UI-108: структурный переход — обычное действие `to`, уходящая карточка попадает в путь.
     tasks: {
       label: 'К моим задачам',
@@ -42,7 +50,11 @@ export const UserCardScreenDef = ScreenDef.define({
       label: 'Активная учётная запись',
       description: 'Пользователь активен.',
       params: { userId: OWNER },
-      data: { userId: OWNER, active: true },
+      data: {
+        userId: OWNER,
+        active: true,
+        pageUrl: `https://example.org/users/${OWNER}`,
+      },
     },
   },
 });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { TaskPolicy } from 'dmg-core/testing/example';
+import { ExampleAppDef, TaskPolicy } from 'dmg-core/testing/example';
 import {
   ASSIGNED_ID,
   ExampleUiSetDef,
@@ -13,6 +13,10 @@ import * as v from 'valibot';
 import { ExampleMenuStubUiAppDef } from '../../testing/ui-app.fixture';
 import { UiScene } from '../../testing/ui-arch';
 import { UiIds } from '../address/ui-ids';
+import { ScreenDef } from '../manifest/screen-def';
+import { UiAppDef } from '../manifest/ui-app-def';
+import { UiModuleDef } from '../manifest/ui-module-def';
+import { UiSetDef } from '../manifest/ui-set-def';
 import type { ActionView, InstanceView, LocalView } from './outcome.types';
 import { ScreenHelp } from './screen-help';
 
@@ -437,5 +441,67 @@ describe('ScreenHelp.of: вид не из набора приложения — 
     expect(() =>
       help.of(viewOf(LIST_ID, { locals: [local('phantom')] })),
     ).toThrow('phantom');
+  });
+});
+
+describe('ScreenHelp.of: действие-ссылка (D-UI-168)', () => {
+  const GroupScreenDef = ScreenDef.define({
+    name: 'group',
+    label: 'Группа',
+    description: 'Карточка группы со ссылкой-приглашением.',
+    reads: [],
+    data: v.object({ invite: v.pipe(v.string(), v.description('Адрес')) }),
+    actions: {
+      join: {
+        label: 'Войти в группу',
+        description: 'Ссылка на приглашение группы.',
+        link: 'invite',
+      },
+      stay: { label: 'Остаться', description: 'Остаётся на экране.' },
+    },
+  });
+  const GroupUiModuleDef = UiModuleDef.define({
+    name: 'groups',
+    label: 'Группы',
+    description: 'Экран группы со ссылкой.',
+    screens: [GroupScreenDef],
+    stories: [],
+  });
+  const GroupSetDef = UiSetDef.define({
+    name: 'groupUi',
+    label: 'Набор групп',
+    description: 'Экран со ссылкой для справки.',
+    app: ExampleAppDef,
+    modules: [GroupUiModuleDef],
+  });
+  const GroupAppDef = UiAppDef.define({
+    name: 'groupApp',
+    label: 'Группы',
+    description: 'Приложение UI экрана со ссылкой.',
+    set: GroupSetDef,
+    channel: 'dmg-ui-stub',
+    stories: [],
+    entries: {
+      start: {
+        label: 'Группа',
+        description: 'Вход: карточка группы.',
+        address: GroupScreenDef.at({}),
+      },
+    },
+  });
+  const GROUP_ID = new UiIds(GroupSetDef).screen(GroupScreenDef);
+
+  test('ссылка — в «Что можно сделать» с подписью из Def, не дверь', () => {
+    const sheet = new ScreenHelp(GroupAppDef).of(
+      viewOf(GROUP_ID, {
+        actions: [act('join', { link: 'example.org/join/zq' }), act('stay')],
+      }),
+    );
+
+    expect(sheet.items).toEqual([
+      { name: 'join', label: 'Войти в группу' },
+      { name: 'stay', label: 'Остаться' },
+    ]);
+    expect(sheet.leads).toEqual([]);
   });
 });

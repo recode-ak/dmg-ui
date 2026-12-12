@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { TextBuilder } from '../message/text-builder';
-import type { ViewMessage } from '../view/view.types';
+import type { ComposedMessage } from '../view/view.types';
 import { ScreenFingerprint } from './screen-fingerprint';
 
 // Отпечаток показанного вида — SHA-256 (hex) канонического JSON сообщений
 // показа по порядку: текст каждого сообщения и его варианты (вид, имя цели,
 // подпись). Ссылки вариантов и заметка перед видом в него не входят.
 
-const MESSAGE: ViewMessage = {
+const MESSAGE: ComposedMessage = {
   kind: 'text',
   text: new TextBuilder().bold('Хлеб').text('\nКупить к ужину').build(),
   options: [
@@ -17,19 +17,19 @@ const MESSAGE: ViewMessage = {
   ],
 };
 
-const SHOWN: readonly ViewMessage[] = [MESSAGE];
+const SHOWN: readonly ComposedMessage[] = [MESSAGE];
 
-const fingerprint = (messages: readonly ViewMessage[]) =>
+const fingerprint = (messages: readonly ComposedMessage[]) =>
   ScreenFingerprint.of(messages);
 
 /** Тот же показ, но у единственного сообщения поменяно поле. */
-const changed = (change: Partial<ViewMessage>): readonly ViewMessage[] => [
-  { ...MESSAGE, ...change },
-];
+const changed = (
+  change: Partial<ComposedMessage>,
+): readonly ComposedMessage[] => [{ ...MESSAGE, ...change }];
 
 describe('ScreenFingerprint', () => {
   test('тот же вид — тот же отпечаток', async () => {
-    const same: readonly ViewMessage[] = [
+    const same: readonly ComposedMessage[] = [
       {
         options: [
           { label: 'Выполнить', name: 'complete', kind: 'action' },
@@ -55,7 +55,7 @@ describe('ScreenFingerprint', () => {
     );
   });
 
-  test.each<[string, readonly ViewMessage[]]>([
+  test.each<[string, readonly ComposedMessage[]]>([
     [
       'другой текст',
       changed({ text: TextBuilder.of('Молоко\nКупить к ужину') }),
@@ -157,7 +157,7 @@ describe('ScreenFingerprint', () => {
   describe('кнопки-ссылки (D-UI-142)', () => {
     const JOIN = { label: 'Войти в группу', url: 'https://example.org/join' };
     const HELP = { label: 'Справка', url: 'https://example.org/help' };
-    const linked = (links: ViewMessage['links']) => changed({ links });
+    const linked = (links: ComposedMessage['links']) => changed({ links });
 
     test('пустой список ссылок отпечаток не меняет: он такой же, как у вида без ключа links', async () => {
       expect(await fingerprint(linked([]))).toBe(await fingerprint(SHOWN));
@@ -171,7 +171,7 @@ describe('ScreenFingerprint', () => {
       expect(await fingerprint(linked([{ ...JOIN }]))).toBe(first);
     });
 
-    test.each<[string, ViewMessage['links'], ViewMessage['links']]>([
+    test.each<[string, ComposedMessage['links'], ComposedMessage['links']]>([
       ['другая подпись', [JOIN], [{ ...JOIN, label: 'Вступить' }]],
       ['другой адрес', [JOIN], [{ ...JOIN, url: 'https://example.org/other' }]],
       ['ссылкой больше', [JOIN], [JOIN, HELP]],
@@ -233,7 +233,7 @@ describe('ScreenFingerprint', () => {
   });
 
   test('ключ ряда у строки действия строки (D-UI-148): появление — другой отпечаток; без ключа — прежний (литерал до правки)', async () => {
-    const picks = (row?: string): readonly ViewMessage[] =>
+    const picks = (row?: string): readonly ComposedMessage[] =>
       changed({
         text: new TextBuilder().text('Вопрос').build(),
         options: ['a', 'b'].map((value, i) => ({

@@ -18,12 +18,17 @@ import type { MessengerCapabilities } from '../messenger/messenger.types';
 import type { AppChatViews } from './app-chat-views';
 import { ChoiceList } from './choice-list';
 import { MAX_VIEW_MESSAGES, VIEW_TEXTS } from './view.const';
-import type { AnyScreenPresenter, ViewMessage, ViewOption } from './view.types';
+import type {
+  AnyScreenPresenter,
+  ComposedMessage,
+  ViewMessage,
+  ViewOption,
+} from './view.types';
 import { ViewKit } from './view-kit';
 
 /** Показ вида: сообщения без заметки перед видом и ключ истории. */
 export type ComposedScreen = {
-  readonly messages: readonly ViewMessage[];
+  readonly messages: readonly ComposedMessage[];
   /** Ключ следа в истории как его дало представление; экран без следа — нет. */
   readonly history?: string;
 };
@@ -36,12 +41,15 @@ type ScreenLabels = {
 
 /**
  * Сборщик показа (D-UI-50): вид → сообщения представления без беседы,
- * ссылок и сервера. Варианты по умолчанию — доступные действия, затем
+ * ссылок на её записи и сервера. Варианты по умолчанию — доступные действия, затем
  * локальные (подписи из Def), затем отключённые — вариант `disabled` с
  * пометкой в подписи (D-UI-105), «Назад» последним при непустом пути; вид в
  * отказе — текст отказа, «Повторить», «Назад», «В начало»; шапка — первым
- * абзацем первого сообщения. Вывод не по правилам — дефект представления.
+ * абзацем первого сообщения. Действия-ссылки вида — не варианты, а
+ * кнопки-ссылки последнего сообщения с подписью из Def (D-UI-168). Вывод не
+ * по правилам — дефект представления.
  * @see screen-composer.test.ts
+ * @see screen-composer-links.test.ts
  */
 export class ScreenComposer {
   private readonly ids: UiIds;
@@ -66,7 +74,10 @@ export class ScreenComposer {
     const output = presenter.render(view, kit);
     const rendered = 'kind' in output ? [output] : output;
     this.check(view.screen, rendered, options);
-    const messages = ScreenComposer.withChoices(rendered, lists, kit);
+    const messages = this.withLinks(
+      view,
+      ScreenComposer.withChoices(rendered, lists, kit),
+    );
     const shown =
       this.capabilities.links === undefined
         ? ScreenComposer.textLinks(messages)
@@ -101,16 +112,40 @@ export class ScreenComposer {
   }
 
   /**
+   * Кнопки-ссылки последнего сообщения (D-UI-168): действия-ссылки вида в
+   * порядке вида, подпись — из Def, адрес — `ActionView.link`; ссылок нет —
+   * сообщения как есть, ключа `links` нет.
+   */
+  private withLinks(
+    view: InstanceView,
+    messages: readonly ViewMessage[],
+  ): readonly ComposedMessage[] {
+    const last = messages.at(-1);
+    const labels = this.labelsOf(view.screen);
+    const links = view.actions.flatMap((action): readonly MessageLink[] =>
+      action.link === undefined
+        ? []
+        : [
+            {
+              label: labels.actions.get(action.name) ?? action.name,
+              url: action.link,
+            },
+          ],
+    );
+    if (last === undefined || links.length === 0) return messages;
+    return [...messages.slice(0, -1), { ...last, links }];
+  }
+
+  /**
    * Текстовый запас канала без кнопок-ссылок (D-UI-142): ссылки последнего
    * сообщения — фрагментами `link` в конце текста, через пустую строку,
    * каждая своей строкой; ключа `links` в показе нет. Адрес, который отверг
    * `ExternalUrl`, уходит в текст только подписью: ссылка без проверки на
-   * краю канала осталась бы кликабельной. Ссылки не у последнего сообщения и
-   * пустая подпись — дефект: проверен `check` раньше.
+   * краю канала осталась бы кликабельной.
    */
   private static textLinks(
-    messages: readonly ViewMessage[],
-  ): readonly ViewMessage[] {
+    messages: readonly ComposedMessage[],
+  ): readonly ComposedMessage[] {
     const last = messages.at(-1);
     const links: readonly MessageLink[] = last?.links ?? [];
     if (last === undefined || links.length === 0) return messages;
@@ -169,12 +204,6 @@ export class ScreenComposer {
     return { kind: 'text', text: TextBuilder.of(text), options };
   }
 
-  /**
-   * Варианты по умолчанию: доступные действия (действие строки — вариантом
-   * на каждую строку, на своём месте), доступные локальные, затем
-   * отключённые (действия, затем локальные) с пометкой в подписи, «Назад»
-   * при `back`. Причина в вариант не идёт.
-   */
   /** Списки действий выбора вида по записи представления: строки и их показ. */
   private static lists(
     view: InstanceView,
@@ -221,6 +250,13 @@ export class ScreenComposer {
     return [...messages.slice(0, -1), { ...last, text }];
   }
 
+  /**
+   * Варианты по умолчанию: доступные действия (действие строки — вариантом
+   * на каждую строку, на своём месте), доступные локальные, затем
+   * отключённые (действия, затем локальные) с пометкой в подписи, «Назад»
+   * при `back`. Причина в вариант не идёт; действие-ссылка — не вариант
+   * (`withLinks`).
+   */
   private options(
     view: InstanceView,
     back: boolean,
@@ -233,25 +269,24 @@ export class ScreenComposer {
       item.availability.kind === 'available';
     const disabled = (item: ActionView | LocalView) =>
       item.availability.kind === 'disabled';
+    const actions = view.actions.filter((action) => action.link === undefined);
     const marked = (name: string, label: string): ViewOption => ({
       kind: 'disabled',
       name,
       label: `${VIEW_TEXTS.disabledMark} ${label}`,
     });
     return [
-      ...view.actions
-        .filter(available)
-        .flatMap((action): readonly ViewOption[] =>
-          action.rows === undefined
-            ? [
-                {
-                  kind: 'action',
-                  name: action.name,
-                  label: actionLabel(action.name),
-                },
-              ]
-            : (lists.get(action.name)?.options() ?? []),
-        ),
+      ...actions.filter(available).flatMap((action): readonly ViewOption[] =>
+        action.rows === undefined
+          ? [
+              {
+                kind: 'action',
+                name: action.name,
+                label: actionLabel(action.name),
+              },
+            ]
+          : (lists.get(action.name)?.options() ?? []),
+      ),
       ...view.locals.filter(available).map(
         (local): ViewOption => ({
           kind: 'local',
@@ -259,7 +294,7 @@ export class ScreenComposer {
           label: localLabel(local.name),
         }),
       ),
-      ...view.actions
+      ...actions
         .filter(disabled)
         .map((action) => marked(action.name, actionLabel(action.name))),
       ...view.locals
@@ -269,7 +304,7 @@ export class ScreenComposer {
     ];
   }
 
-  /** Проверка вывода: число сообщений, варианты и ссылки только у последнего и только из вариантов по умолчанию. */
+  /** Проверка вывода: число сообщений, варианты только у последнего и только из вариантов по умолчанию. */
   private check(
     screen: string,
     messages: readonly ViewMessage[],
@@ -287,14 +322,6 @@ export class ScreenComposer {
     if (messages.slice(0, -1).some((message) => message.options.length > 0)) {
       defect('варианты не у последнего сообщения');
     }
-    if (
-      messages.slice(0, -1).some((message) => (message.links?.length ?? 0) > 0)
-    ) {
-      defect('ссылки не у последнего сообщения');
-    }
-    const links = messages.at(-1)?.links ?? [];
-    if (links.some((link) => link.label === ''))
-      defect('пустая подпись ссылки');
     const allowed = new Set(defaults.map(ScreenComposer.key));
     const used = new Set<string>();
     for (const option of messages.at(-1)?.options ?? []) {
@@ -354,8 +381,8 @@ export class ScreenComposer {
   /** Шапка заместителя и «только чтение» — первым абзацем первого сообщения. */
   private headed(
     view: InstanceView,
-    messages: readonly ViewMessage[],
-  ): readonly ViewMessage[] {
+    messages: readonly ComposedMessage[],
+  ): readonly ComposedMessage[] {
     const header = this.header(view);
     if (header === undefined) return messages;
     return messages.map((message, i) =>

@@ -1,11 +1,11 @@
 import { ScreenPresenter } from 'dmg-ui/chat-ui';
 import { UserCardScreenDef } from '../../../../platform/ui';
-import { UserPage } from '../../logic/shared/user-page';
 import { AccountStatus } from '../shared/account-status';
 
 /**
- * Карточка пользователя в диалоге: активна ли учётная запись и кнопка-ссылка
- * «Страница пользователя» (D-UI-142) — адрес из `userId` данных экрана.
+ * Карточка пользователя в диалоге: активна ли учётная запись. Кнопку-ссылку
+ * «Страница пользователя» ставит сборщик показа из действия-ссылки `page`
+ * (D-UI-168).
  */
 export const UserCardView = ScreenPresenter.of(UserCardScreenDef, {
   render: ({ data }, kit) =>
@@ -13,9 +13,5 @@ export const UserCardView = ScreenPresenter.of(UserCardScreenDef, {
       data === undefined
         ? UserCardScreenDef.label
         : [UserCardScreenDef.label, AccountStatus.line(data.active)].join('\n'),
-      kit.options,
-      data === undefined
-        ? []
-        : [kit.link(UserPage.label, UserPage.url(data.userId))],
     ),
 });

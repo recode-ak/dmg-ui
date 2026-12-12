@@ -112,6 +112,7 @@ export type {
   CaughtTexts,
   ChoiceShow,
   ChoiceShows,
+  ComposedMessage,
   HistoryKey,
   NotificationRender,
   ScreenPresenterSpec,

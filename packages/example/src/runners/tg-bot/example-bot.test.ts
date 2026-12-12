@@ -471,6 +471,23 @@ describe('ExampleBot — что показывает пример: отключ�
 
     expect(s.place(A).text).toStartWith('Мои задачи');
   });
+
+  test('карточка исполнителя: «Страница пользователя» — URL-кнопка первым рядом (D-UI-168)', async () => {
+    const s = await session();
+    await openCard(s);
+    await s.press('Назначить');
+    await s.say(EXAMPLE_USER_A);
+    await s.say('/assigned');
+
+    await s.press('Карточка исполнителя');
+
+    expect(s.place(A).keyboard[0]).toEqual([
+      {
+        text: UserCardScreenDef.actions.page.label,
+        url: `https://example.org/users/${EXAMPLE_USER_A}`,
+      },
+    ]);
+  });
 });
 
 describe('ExampleBot — ссылка на экран (/link и /start <код>)', () => {

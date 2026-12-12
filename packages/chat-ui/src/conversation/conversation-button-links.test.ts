@@ -24,13 +24,16 @@ import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { ScreenPresenter } from '../view/screen-presenter';
 import { Conversation } from './conversation';
+import type { ConversationSnapshot, RefEntry } from './conversation.types';
 
-// Кнопка-ссылка в беседе (D-UI-142): ссылки идут в `Message.links` у
-// последнего сообщения вида и места на каждой странице «Ещё» — как служебные
-// кнопки; на страницу вариантов они отнимают места у лимита мессенджера. У
-// мессенджера без кнопок-ссылок ссылка лежит в тексте и места не занимает.
-// Сообщение только со ссылкой (без вариантов) при смене места уходит
-// (`retire`), как сообщение с вариантами: ссылка пропадает вместе с ними.
+// Кнопка-ссылка в беседе (D-UI-142, D-UI-168): действие-ссылка экрана из Def
+// идёт в `Message.links` у последнего сообщения вида и места на каждой
+// странице «Ещё» — как служебные кнопки; на страницу вариантов они отнимают
+// места у лимита мессенджера. У мессенджера без кнопок-ссылок ссылка лежит в
+// тексте и места не занимает. Сообщение только со ссылкой (без вариантов) при
+// смене места уходит (`retire`), как сообщение с вариантами: ссылка пропадает
+// вместе с ними. Запись ссылки беседы на действие, ставшее ссылкой, —
+// «Эта кнопка устарела.».
 
 const A = testUuid(1);
 const PEER = 'peer-a';
@@ -43,6 +46,13 @@ const DataShape = v.object({
   joinUrl: v.pipe(v.string(), v.description('Адрес входа')),
 });
 
+/** Действие-ссылка: адрес — поле `joinUrl` данных экрана. */
+const JOIN_ACTION = {
+  label: JOIN.label,
+  description: 'Ссылка на вход в группу.',
+  link: 'joinUrl',
+} as const;
+
 /** Экран с тремя действиями и ссылкой: адрес — из данных экрана. */
 const InviteScreenDef = ScreenDef.define({
   name: 'invite',
@@ -51,6 +61,7 @@ const InviteScreenDef = ScreenDef.define({
   reads: [],
   data: DataShape,
   actions: {
+    join: JOIN_ACTION,
     first: { label: 'Первое', description: 'Остаётся на экране.' },
     second: { label: 'Второе', description: 'Остаётся на экране.' },
     third: { label: 'Третье', description: 'Остаётся на экране.' },
@@ -64,6 +75,7 @@ const BareScreenDef = ScreenDef.define({
   description: 'Сообщение со ссылкой без вариантов.',
   reads: [],
   data: DataShape,
+  actions: { join: JOIN_ACTION },
 });
 
 type Invite = typeof InviteScreenDef;
@@ -131,18 +143,10 @@ const LinkAppDef = UiAppDef.define({
 const views = AppChatViews.ofSet(LinkSetDef, [
   ChatViews.of(InviteUiModuleDef, [
     ScreenPresenter.of(InviteScreenDef, {
-      render: ({ data }, kit) =>
-        kit.message('Приглашение', kit.options, [
-          kit.link(JOIN.label, data?.joinUrl ?? ''),
-        ]),
+      render: (_view, kit) => kit.message('Приглашение'),
     }),
     ScreenPresenter.of(BareScreenDef, {
-      render: ({ data }, kit) =>
-        kit.message(
-          'Только ссылка',
-          [],
-          [kit.link(JOIN.label, data?.joinUrl ?? '')],
-        ),
+      render: (_view, kit) => kit.message('Только ссылка', []),
     }),
   ]),
 ]);
@@ -167,7 +171,10 @@ let signals = 0;
 let requests = 0;
 let epochs = 0;
 
-const sceneOf = (messenger: MemoryMessenger) => {
+const sceneOf = (
+  messenger: MemoryMessenger,
+  snapshot?: ConversationSnapshot,
+) => {
   const logger = new MemoryLogger();
   const codes = AppCodeLoaders.ofSet(LinkSetDef, [
     CodeLoaders.of(InviteUiModuleDef, [
@@ -176,26 +183,29 @@ const sceneOf = (messenger: MemoryMessenger) => {
     ]),
   ]);
   const kit = new RuntimeKit(codes);
-  const conversation = new Conversation({
-    app: LinkAppDef,
-    runtime: kit.runtime,
-    actions: kit.actions,
-    contexts: { context: async () => testRenderContext },
-    traces: new DialogTraces(() => {
-      requests += 1;
-      return `r-${requests}`;
-    }),
-    views,
-    messenger,
-    logger,
-    peer: PEER,
-    person: A,
-    home: 'start',
-    epochs: () => {
-      epochs += 1;
-      return `ep${String(epochs).padStart(3, '0')}`;
+  const conversation = new Conversation(
+    {
+      app: LinkAppDef,
+      runtime: kit.runtime,
+      actions: kit.actions,
+      contexts: { context: async () => testRenderContext },
+      traces: new DialogTraces(() => {
+        requests += 1;
+        return `r-${requests}`;
+      }),
+      views,
+      messenger,
+      logger,
+      peer: PEER,
+      person: A,
+      home: 'start',
+      epochs: () => {
+        epochs += 1;
+        return `ep${String(epochs).padStart(3, '0')}`;
+      },
     },
-  });
+    snapshot,
+  );
   const head = () => {
     signals += 1;
     return { id: `s-${signals}`, peer: PEER, sender: 'sender-a' };
@@ -205,22 +215,24 @@ const sceneOf = (messenger: MemoryMessenger) => {
     if (line === undefined) throw new Error('сообщений нет');
     return line;
   };
+  const pressRef = async (ref: string): Promise<string> => {
+    const at = head();
+    const press = `p-${at.id}`;
+    await conversation.receive({ ...at, kind: 'press', ref, press });
+    return press;
+  };
   return {
     messenger,
     logger,
+    snapshot: () => conversation.snapshot(),
+    pressRef,
     enter: (entry = 'start') =>
       conversation.receive({ ...head(), kind: 'enter', entry }),
     /** Нажатие варианта последнего сообщения по подписи. */
     press: async (label: string) => {
       const option = last().message.options.find((o) => o.label === label);
       if (option === undefined) throw new Error(`нет варианта «${label}»`);
-      const at = head();
-      await conversation.receive({
-        ...at,
-        kind: 'press',
-        ref: option.ref,
-        press: `p-${at.id}`,
-      });
+      await pressRef(option.ref);
     },
     last,
     labels: () => last().message.options.map((o) => o.label),
@@ -334,5 +346,35 @@ describe('Conversation — сообщение только со ссылкой',
     expect(retired).toHaveLength(1);
     expect(retired[0]).toMatchObject({ peer: PEER, handle: shown });
     expect(s.messenger.chat(PEER)[0]?.retired).toBe(true);
+  });
+});
+
+describe('Conversation — запись ссылки беседы на действие-ссылку', () => {
+  /** Снимок, где запись варианта «Первое» ведёт к действию `join` — вариант, показанный до подъёма. */
+  const staleSnapshot = (snapshot: ConversationSnapshot) => {
+    const first = snapshot.refs.find(
+      (entry): entry is Extract<RefEntry, { kind: 'action' }> =>
+        entry.kind === 'action' && entry.action === 'first',
+    );
+    if (first === undefined) throw new Error('записи «Первое» нет');
+    const refs = snapshot.refs.map((entry) =>
+      entry === first ? { ...first, action: 'join' } : entry,
+    );
+    return { snapshot: { ...snapshot, refs }, ref: first.ref };
+  };
+
+  test('нажатие — «Эта кнопка устарела.», экран и исполнитель не тронуты', async () => {
+    const messenger = messengerOf(4);
+    const before = sceneOf(messenger);
+    await before.enter();
+    const { snapshot, ref } = staleSnapshot(before.snapshot());
+    const s = sceneOf(messenger, snapshot);
+    const shown = messenger.journal.length;
+
+    const press = await s.pressRef(ref);
+
+    expect(messenger.journal.slice(shown)).toEqual([
+      { op: 'answered', peer: PEER, press, text: 'Эта кнопка устарела.' },
+    ]);
   });
 });

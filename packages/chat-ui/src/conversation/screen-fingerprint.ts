@@ -1,5 +1,5 @@
 import { ScreenComposer } from '../view/screen-composer';
-import type { ViewMessage } from '../view/view.types';
+import type { ComposedMessage } from '../view/view.types';
 import { Sha256 } from './sha256';
 
 /**
@@ -15,10 +15,10 @@ import { Sha256 } from './sha256';
  * @see screen-fingerprint.test.ts
  */
 export class ScreenFingerprint {
-  private constructor(private readonly messages: readonly ViewMessage[]) {}
+  private constructor(private readonly messages: readonly ComposedMessage[]) {}
 
   /** 64 знака hex. */
-  static async of(messages: readonly ViewMessage[]): Promise<string> {
+  static async of(messages: readonly ComposedMessage[]): Promise<string> {
     return Sha256.hex(new ScreenFingerprint(messages).canonical());
   }
 

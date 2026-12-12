@@ -8,6 +8,7 @@ import {
   type LocalView,
   ScreenHelp,
   type ScreenInstance,
+  UiIds,
 } from 'dmg-ui';
 import type { DeliveredNotification } from 'dmg-ui/server';
 import type { MessengerCapabilities } from '../messenger/messenger.types';
@@ -159,6 +160,7 @@ export class Conversation {
       output: this.output,
       composer,
       input: this.input,
+      ids: new UiIds(spec.app.set),
     });
     this.screenLinks = new ScreenLinks({
       ...(spec.links === undefined ? {} : { links: spec.links }),

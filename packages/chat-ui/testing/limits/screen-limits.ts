@@ -1,11 +1,11 @@
 import type { InstanceView } from 'dmg-ui';
 import {
   type AppChatViews,
+  type ComposedMessage,
   type LimitCut,
   type Message,
   type MessengerCapabilities,
   ScreenComposer,
-  type ViewMessage,
 } from 'dmg-ui/chat-ui';
 import { ExampleFit } from './example-fit';
 import { STUB_REF } from './example-limits.const';
@@ -25,12 +25,12 @@ export class ScreenLimits {
   }
 
   /** Сообщения показа вида — вызов представления; его дефект — бросок. */
-  compose(view: InstanceView): readonly ViewMessage[] {
+  compose(view: InstanceView): readonly ComposedMessage[] {
     return this.composer.compose(view, true).messages;
   }
 
   /** Нарушения сообщений показа — без текста примера и данных вида. */
-  check(messages: readonly ViewMessage[]): string[] {
+  check(messages: readonly ComposedMessage[]): string[] {
     return messages.flatMap((message, index) =>
       this.fit
         .cuts(ScreenLimits.message(message))
@@ -39,7 +39,7 @@ export class ScreenLimits {
   }
 
   /** Сообщение вида → сообщение порта: подписи вида, ссылки — заглушки. */
-  private static message(message: ViewMessage): Message {
+  private static message(message: ComposedMessage): Message {
     switch (message.kind) {
       case 'text':
         return {

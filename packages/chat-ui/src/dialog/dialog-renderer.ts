@@ -3,7 +3,7 @@ import { PlainText } from '../message/plain-text';
 import type { MessengerCapabilities } from '../messenger/messenger.types';
 import type { AppChatViews } from '../view/app-chat-views';
 import { ScreenComposer } from '../view/screen-composer';
-import type { ViewMessage } from '../view/view.types';
+import type { ComposedMessage } from '../view/view.types';
 
 /** Предел текста и подписей с запасом: тексты примеров не режутся. */
 const ROOMY_TEXT = { max: 1_000_000, unit: 'utf16' } as const;
@@ -51,7 +51,7 @@ export class DialogRenderer {
   }
 
   /** Текст, кнопки-ссылки и подписи вариантов построчно; пустые части опускаются. */
-  private static plain(message: ViewMessage): string {
+  private static plain(message: ComposedMessage): string {
     const links = (message.links ?? []).map(
       (link) => `${link.label} (${link.url})`,
     );

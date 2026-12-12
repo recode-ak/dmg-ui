@@ -3,8 +3,10 @@ import { ErrorDef, err, ok } from 'dmg-core';
 import { GetUserUcDef, UserErrors } from 'dmg-core/testing/example';
 import { RuntimeKit, requestTrace } from 'dmg-ui/testing/fixtures';
 import { LIST_ID, OWNER, UserCardScreenDef } from '../../../../platform/ui';
+import { UserPage } from '../shared/user-page';
 
-// Карточка пользователя: загрузка `getUser` по параметру и отказ.
+// Карточка пользователя: загрузка `getUser` по параметру и отказ; адрес
+// страницы пользователя — в данных, ссылка `page` — в виде (D-UI-168).
 
 const open = (kit: RuntimeKit) =>
   kit.runtime.open(
@@ -29,7 +31,23 @@ describe('экран userCard', () => {
     ]);
     expect(instance.view()).toMatchObject({
       status: 'ready',
-      data: { userId: OWNER, active: true },
+      data: { userId: OWNER, active: true, pageUrl: UserPage.url(OWNER) },
+    });
+  });
+
+  test('ссылка page — в виде с адресом страницы пользователя, без вызова UC', async () => {
+    const kit = new RuntimeKit();
+    kit.ucs.answer(GetUserUcDef, ok({ userId: OWNER, active: true }));
+
+    const instance = await open(kit);
+
+    expect(
+      instance.view().actions.find((action) => action.name === 'page'),
+    ).toEqual({
+      name: 'page',
+      availability: { kind: 'available' },
+      fields: [],
+      link: UserPage.url(OWNER),
     });
   });
 

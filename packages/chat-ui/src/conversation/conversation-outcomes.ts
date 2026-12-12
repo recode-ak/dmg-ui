@@ -7,6 +7,7 @@ import {
   type Refusal,
   RefusalText,
   type ScreenInstance,
+  type UiIds,
   type UnavailableReason,
 } from 'dmg-ui';
 import type { ScreenComposer } from '../view/screen-composer';
@@ -46,6 +47,8 @@ type OutcomeParts = {
   readonly composer: ScreenComposer;
   /** Мастер беседы — для отказа сервера, смены шага и отправки. */
   readonly input: ConversationInput;
+  /** Def экрана живого вида — признак действия-ссылки (D-UI-168). */
+  readonly ids: UiIds;
 };
 
 /**
@@ -125,13 +128,27 @@ export class ConversationOutcomes {
     }
   }
 
-  /** Действие живого экрана; `wizard` — мастер собранного входа. */
+  /**
+   * Действие живого экрана; `wizard` — мастер собранного входа. Запись,
+   * ведущая к действию-ссылке Def (вариант, показанный до подъёма, D-UI-168), —
+   * «Эта кнопка устарела.» без исполнителя: ссылку исполнить нельзя. Ревизия
+   * проверяется раньше — при сменившемся виде ответит исполнитель
+   * («Экран обновился.»).
+   */
   async act(
     on: OnScreen,
     target: ActTarget,
     trace: Trace,
     wizard?: Wizard,
   ): Promise<void> {
+    if (
+      target.revision === on.instance.view().revision &&
+      this.isLink(on, target.action)
+    ) {
+      this.drop(wizard);
+      await this.parts.output.unknownRef();
+      return;
+    }
     const outcome = await on.instance.act({
       action: target.action,
       input: target.input,
@@ -442,6 +459,18 @@ export class ConversationOutcomes {
     }
     if (reason === 'closed') await this.parts.output.closed();
     else await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
+  }
+
+  /** Действие `name` в Def живого экрана — ссылка (D-UI-168). */
+  private isLink(on: OnScreen, name: string): boolean {
+    const actions = this.parts.ids.findScreen(
+      on.instance.view().screen,
+    )?.actions;
+    return (
+      actions !== undefined &&
+      Object.hasOwn(actions, name) &&
+      actions[name]?.link !== undefined
+    );
   }
 
   /** Исход, которого беседа не знает (новый в ядре), — дефект беседы, бросок (ERR-06); в тексте — только вид. */
