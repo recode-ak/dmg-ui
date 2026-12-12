@@ -8,6 +8,7 @@
 
 | Работа | Что это | Где сейчас |
 |---|---|---|
+| [2026-12-12-release-tree](./2026-12-12-release-tree/tasks.md) | трек 7 карты заявок продуктов (часть dmg-ui): поставка деревом выпуска — тег на коммите с деревом `bun pm pack` командой `dmg-core release-tree` (D-132 ядра), заявка R-18 | задачи 2–6, выпуск `0.33.1` |
 | [2026-12-12-process-new-format](./2026-12-12-process-new-format/tasks.md) | трек UI карты уборки старого процесса (`u7-school`, `work/maps/legacy-process.md`): (а) процесс `dmg-ui` в новом формате — вместо ролей `dmg-ux`, `dmg-ui-author`, скила `dmg-ui` и `docs/process.md`; (б) заявка u7 — D-DEBT-29 (выход в главное меню без строк выхода) и пункт `gen ui-module` из D-DEBT-35 | (б) выложена `0.29.0`; (а) выложена `0.30.0` (тег на `d50c68f`, smoke по тегу — ok); ждёт ответов u7 и координатору, архив; итог — [summary.md](./2026-12-12-process-new-format/summary.md) |
 
 ## Очередь
