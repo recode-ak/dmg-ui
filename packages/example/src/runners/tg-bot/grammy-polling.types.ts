@@ -15,7 +15,7 @@ export type BotIdentity = {
   readonly username: string;
 };
 
-/** Приёмник апдейтов: `ExampleBot.receive`. */
+/** Приёмник апдейтов: `RunnerBot.receive`. */
 export type UpdateTarget = {
   receive(update: unknown): Promise<void>;
 };

@@ -3,7 +3,7 @@ import type {
   FieldModel,
   FormModel,
 } from '../../../frontend/web-kit/region-model.types';
-import type { ExampleRegion } from '../common/example-web.types';
+import type { WebRegion } from '../common/web.types';
 import type { ElementProps } from './dom-element.types';
 
 /** Общие свойства элемента ввода: имя, отключение, ключ фокуса и виджета. */
@@ -15,7 +15,7 @@ export type ControlProps = Pick<ElementProps, 'name' | 'disabled' | 'data'>;
  * свойства элемента.
  */
 export type WidgetEnv = {
-  readonly region: ExampleRegion;
+  readonly region: WebRegion;
   readonly form: FormModel;
   readonly field: FieldModel;
   /** Идентификатор подписи поля — для группы, у которой подписи-обёртки нет. */

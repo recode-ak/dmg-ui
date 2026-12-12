@@ -26,7 +26,7 @@ import { examplePagesRoutes } from '../example-pages.routes';
 import { ExamplePagesUiAppDef } from '../example-pages.ui-app';
 import { exampleSubjectWire } from '../example-subject.wire';
 import { exampleWebPlacements } from '../example-web.placements';
-import { PLACES } from '../server/example-web.const';
+import { PLACES } from '../server/runner-web.const';
 
 // Мир для тестов моделей представлений: учебное приложение во временном
 // каталоге, сервер UI, хост канала, уведомитель и вкладки на проводе в

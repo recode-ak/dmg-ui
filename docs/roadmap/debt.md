@@ -4,7 +4,7 @@
 
 **Серия:** `DEBT-UI-<n>`
 
-**Последний выданный ID:** DEBT-UI-72
+**Последний выданный ID:** DEBT-UI-73
 
 Номер новой записи — следующий после «Последнего выданного», строка правится тем же коммитом; номера не переиспользуются, закрытая запись удаляется. Серия `DEBT-UI-<n>`: голый `DEBT-<n>` принадлежит `dmg-core`. Долг тестов (лишние и дублирующие тесты) ведётся тем же реестром, в названии — «лишний тест». Решения пакета — [decisions.md](../decisions.md).
 
@@ -80,7 +80,7 @@
 - **Погашает:** порт проекта `migrated` и перепривязка `keys`/`handles` на связке поток ↔ группа (handle со знаком).
 
 ### DEBT-UI-29: превью Telegram перехватывает `ViewMessage`
-- **Место:** `packages/example/src/runners/tg-bot/example-telegram-preview.ts` (`ExampleTelegramPreview.message`) — вид превращается в `Message` перехватом вывода на пути `DialogRenderer`, а не публичным показом.
+- **Место:** `packages/example/src/runners/tg-bot/telegram-preview.ts` (`TelegramPreview.message`) — вид превращается в `Message` перехватом вывода на пути `DialogRenderer`, а не публичным показом.
 - **Суть:** превью не повторяет беседу целиком (гайд «Telegram» это документирует): нет шапки заместителя, раскладки «Ещё» и стража `MessageFit`, берётся только последнее сообщение, ссылки вариантов — `1..n`.
 - **Триггер:** проекту нужен показ «вид → `Message`» или запрос превью разошёлся с живым.
 - **Погашает:** публичный показ «вид → `Message`» в `chat-ui`; после него превью становится тонким.
@@ -150,13 +150,13 @@
 - **Триггер:** представлению нужна доступность по ожидаемым данным (кнопка гаснет сразу) или второе действие той же области уходит, не дожидаясь ответа на первое.
 
 ### DEBT-UI-42: два набора представлений и два пути форм у учебного примера
-- **Место:** `packages/web-ui/testing/text-views/*.view.ts` (текст), `packages/web-ui/src/view/page-renderer.ts` (форма текстом по виду экземпляра), `packages/example/src/frontend/*/web/*` (DOM), `packages/example/src/frontend/web-kit/region-controls.ts` (форма по `PageFormModel` состояния области), `packages/example/src/frontend/todo/web/shared/task-assigned.view.ts`, `packages/example/src/frontend/todo/web/shared/task-completed.view.ts` (копии двух уведомлений), `packages/example/src/runners/web/view/example-gestures.ts` (`toggleTask(taskId, region)`).
+- **Место:** `packages/web-ui/testing/text-views/*.view.ts` (текст), `packages/web-ui/src/view/page-renderer.ts` (форма текстом по виду экземпляра), `packages/example/src/frontend/*/web/*` (DOM), `packages/example/src/frontend/web-kit/region-controls.ts` (форма по `PageFormModel` состояния области), `packages/example/src/frontend/todo/web/shared/task-assigned.view.ts`, `packages/example/src/frontend/todo/web/shared/task-completed.view.ts` (копии двух уведомлений), `packages/example/src/runners/web/view/gestures.ts` (`toggleTask(taskId, region)`).
 - **Суть:** представления экранов учебного примера написаны дважды (текст для тестов и снимков, DOM для браузера) плюс телеграм-представления: правка экрана требует правки трёх мест. Форму текстом строит `PageRenderer` из вида экземпляра, DOM — `PageFormModel` из состояния области (с `entered`, `expected`, `offline`): к общей модели вида они не сводятся, цели разные. Два уведомления дублируют текстовый набор. Отметка строки списка и окна «Назначенные мне» идёт через `local(region, 'toggle', { taskId })` по `uuid`: `local` принимает подписи вариантов, а подпись, не совпавшая ни с одним, проходит как есть, — это обход, не API жеста; две задачи с одним названием на нём держатся тестом.
-- **Погашает:** сцены показа итога до ответа в `packages/example/src/runners/web/view/example-gestures.test.ts` (после ответа, второе действие, отказ, локальное действие) вероятно повторяют сцены уровня клиента в `packages/web-ui/src/client/page-client.test.ts`; уникальное для примера — форма ожидаемого итога `completed` и проход итога по схеме данных экрана: сверить и снять дубли при погашении. Общая модель вида в пакете представлений при втором DOM-потребителе (привязка к фреймворку) или при расхождении наборов; жест `local` со значением варианта в пакете.
+- **Погашает:** сцены показа итога до ответа в `packages/example/src/runners/web/view/gestures.test.ts` (после ответа, второе действие, отказ, локальное действие) вероятно повторяют сцены уровня клиента в `packages/web-ui/src/client/page-client.test.ts`; уникальное для примера — форма ожидаемого итога `completed` и проход итога по схеме данных экрана: сверить и снять дубли при погашении. Общая модель вида в пакете представлений при втором DOM-потребителе (привязка к фреймворку) или при расхождении наборов; жест `local` со значением варианта в пакете.
 - **Триггер:** второй DOM-потребитель страничного канала или правка экрана учебного примера, затронувшая оба набора.
 
 ### DEBT-UI-43: пауза переподключения без ускорения по сети
-- **Место:** `packages/web-ui/src/client/page-reconnector.ts` (`PageReconnector`) — вызова «попробовать сейчас» нет; привязка страницы примера (`packages/example/src/runners/web/client/example-page.ts`) слушает `pagehide` и `pageshow`, но не `online` и `visibilitychange`.
+- **Место:** `packages/web-ui/src/client/page-reconnector.ts` (`PageReconnector`) — вызова «попробовать сейчас» нет; привязка страницы примера (`packages/example/src/runners/web/client/runner-client.ts`) слушает `pagehide` и `pageshow`, но не `online` и `visibilitychange`.
 - **Суть:** после обрыва пауза до следующей попытки растёт до 30 с (`RECONNECT`, D-UI-74); человек, вернувший сеть или вкладку, ждёт конца паузы с пометкой «Нет связи», хотя связь уже есть. Мешает при перезапуске сервера на глазах и при возврате на вкладку.
 - **Погашает:** вызов `PageReconnector`, который сбрасывает паузу текущей попытки, и привязка страницы, зовущая его по `online` и `visibilitychange` (D-UI-85).
 - **Триггер:** замечание людей у первого web-приложения потребителя пакета.
@@ -244,7 +244,7 @@
 - **Погашает:** кнопка действия во вкладке и вызов `NotificationActions.run` сессией вкладки (вход нажатия берётся из серверной записи, а не от клиента) — или правило страничного канала, запрещающее действия, если во вкладке они не нужны.
 
 ### DEBT-UI-71: лишний тест — точечные проверки перекрытия в превью примера
-- **Место:** `packages/example/src/runners/tg-bot/example-telegram-preview.test.ts` — `toEqual` по `success` у «Выполнить выбранные» и «Выполнить», `callback_data` на каждую задачу, `date_time` (тесты `taskList full`, `taskCard open`).
+- **Место:** `packages/example/src/runners/tg-bot/telegram-preview.test.ts` — `toEqual` по `success` у «Выполнить выбранные» и «Выполнить», `callback_data` на каждую задачу, `date_time` (тесты `taskList full`, `taskCard open`).
 - **Суть:** по [testing.md](../reference/testing.md) § 2 («Примеры и снимки») текстом и кнопками владеет снимок примера, точечная проверка — только для неразличимой примером логики, в `<имя>.view.test.ts`. Снимки `taskList full` и `taskCard open` эти поля уже держат; при правке перекрытия меняются два места.
 - **Погашает:** аудит тестов пакета; найдено ревью удаления дублей отключённого варианта беседы.
 
@@ -252,3 +252,8 @@
 - **Место:** `packages/chat-ui/src/view/notification-presenter.ts` (`NotificationPresenter.text`), `packages/web-ui/src/view/page-views.ts` (`PageNotePresenter.text`) — `v.parse(this.def.data, data)`; `UiNotifier.deliver` пишет `message` броска канала в `logger.error`.
 - **Суть:** `ValiError` повторяет присланное значение (`received`), в том числе у `F.secret`/`F.sensitive` (ERR-07). Данные к этому месту уже проверены схемой в `UiNotifier`, поэтому бросок возможен только при повторном разборе выхода схемы с `transform` — сегодня таких данных у уведомлений нет. Найдено ревью D-UI-171.
 - **Триггер:** первая схема `data` уведомления с `transform` или следующая правка представления уведомления — текст через `SchemaCheck.summary`.
+
+### DEBT-UI-73: свои проверки пакета не сверены с правилом «только важное»
+- **Место:** шаги `bun run check` (`lint`, `tslint`, `bun test`, `docs:check`); сканеры и тесты-проверки `checks/` (нейтральность ядра `channel-word-scanner.ts`, импорты `core-import-scanner*`, зоны примера `example-zone-scanner*`, имена файлов `repo-file-names.test.ts` на `UiFileNames` — `NM-01`, состав и манифесты `package-files`, `package-manifest*`, дерево документов `docs-tree`); скрипты `scripts/` и `browser/run.ts`.
+- **Суть:** правило ядра (`rules.md` `dmg-core`, «Уровни проверки», D-133 `dmg-core`, выпуск `0.21.4`): своя проверка (скрипт, сканер, тест-проверка, команда-чекер) — только на важное свойство, дефект которого дорого пропустить; иначе — тип, линтер, ревью или ожидание инструмента: каждая своя проверка — время на каждом гейте. Проверки пакета копились по случаю и на правило не сверены. Сделать: замерить вклад каждой в время гейта; решить по каждой — оставить, слить с другой, отдать в `biome` или `tsc`, снять в ревью.
+- **Триггер:** выпуск `dmg-core 0.21.4` с правилом — первый трек `dmg-ui` после него берёт запись в план; раньше — если `bun run check` дольше 30 с на машине разработки (сейчас около 15 с).

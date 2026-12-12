@@ -17,7 +17,7 @@ const BOT_ID = 7350009000;
 const CHAT = 7350001234;
 const SECRET_TEXT = 'секретный текст человека';
 
-/** Приёмник апдейтов (роль `ExampleBot.receive`): помнит принятое и будит ожидающих. */
+/** Приёмник апдейтов (роль `RunnerBot.receive`): помнит принятое и будит ожидающих. */
 class Receiver {
   readonly received: unknown[] = [];
   private waiters: { count: number; resolve: () => void }[] = [];

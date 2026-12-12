@@ -4,7 +4,7 @@
 
 Как подключить `dmg-ui/tg-bot` к своему проекту — в гайде [Telegram](../../../../../docs/guides/telegram.md).
 
-Сборка узла (`example-bot.ts`) не знает ни сети, ни библиотеки: порт Bot API — параметр. Библиотека `grammy` импортируется только из `grammy-bot-api.ts` (порт), `grammy-polling.ts` (опрос) и их файлов типов; `grammy` — зависимость разработки репо, потребителям пакета она не нужна. Апдейты приходят только длинным опросом `getUpdates`: порт не открывается, публичный адрес и секрет вебхука не нужны. Беседы хранятся в памяти: после перезапуска они забыты.
+Сборка узла (`runner-bot.ts`) не знает ни сети, ни библиотеки: порт Bot API — параметр. Библиотека `grammy` импортируется только из `grammy-bot-api.ts` (порт), `grammy-polling.ts` (опрос) и их файлов типов; `grammy` — зависимость разработки репо, потребителям пакета она не нужна. Апдейты приходят только длинным опросом `getUpdates`: порт не открывается, публичный адрес и секрет вебхука не нужны. Беседы хранятся в памяти: после перезапуска они забыты.
 
 ## Запуск
 
@@ -35,7 +35,7 @@
 
 ## Трасса вызовов
 
-С `EXAMPLE_TG_TRACE=packages/example/src/runners/tg-bot/.trace/trace.jsonl` пример дописывает в файл по строке JSON на каждый исходящий вызов Bot API: `method`, `params`, `ok` и, при отказе, `error_code`. Токена в вызове нет, но в файле лежат тексты и id людей: каталог `packages/example/src/runners/tg-bot/.trace/` в `.gitignore`, файл не коммитить и не прикладывать к обращениям и отчётам. Для пункта Б14 чек-листа — выбрать текст, разметку и кнопки живых запросов и сравнить со снимками превью в `packages/example/src/runners/tg-bot/__snapshots__/example-telegram-preview.test.ts.snap`:
+С `EXAMPLE_TG_TRACE=packages/example/src/runners/tg-bot/.trace/trace.jsonl` пример дописывает в файл по строке JSON на каждый исходящий вызов Bot API: `method`, `params`, `ok` и, при отказе, `error_code`. Токена в вызове нет, но в файле лежат тексты и id людей: каталог `packages/example/src/runners/tg-bot/.trace/` в `.gitignore`, файл не коммитить и не прикладывать к обращениям и отчётам. Для пункта Б14 чек-листа — выбрать текст, разметку и кнопки живых запросов и сравнить со снимками превью в `packages/example/src/runners/tg-bot/__snapshots__/telegram-preview.test.ts.snap`:
 
 ```sh
 jq -c 'select(.method == "sendMessage" or .method == "editMessageText") | {text: .params.text, entities: .params.entities, reply_markup: .params.reply_markup}' packages/example/src/runners/tg-bot/.trace/trace.jsonl

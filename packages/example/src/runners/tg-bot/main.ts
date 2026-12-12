@@ -2,17 +2,17 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConsoleLogger, InProcEventBus } from 'dmg-core/app';
-import { ExampleBot } from './example-bot';
-import { ENTRY_POINTS, EXAMPLE_USER_B } from './example-bot.const';
-import { ExampleEnv } from './example-env';
 import { GrammyPolling } from './grammy-polling';
+import { RunnerBot } from './runner-bot';
+import { ENTRY_POINTS, EXAMPLE_USER_B } from './runner-bot.const';
+import { RunnerEnv } from './runner-env';
 import { TracingBotApi } from './tracing-bot-api';
 
 // Вход примера (D-UI-68): единственный читатель окружения (ARC-09). Отказ
 // окружения печатает имя переменной без значений и завершает процесс.
 // Ни токена, ни id людей в консоль не идёт.
 
-const env = ExampleEnv.read(process.env);
+const env = RunnerEnv.read(process.env);
 if (!env.ok) {
   console.error(`Окружение не годится: ${env.error.text}`);
   process.exit(1);
@@ -31,7 +31,7 @@ const me = await polling.identify().catch(() => {
   console.error('Не удалось получить данные бота: проверьте токен и сеть.');
   process.exit(1);
 });
-const example = new ExampleBot({
+const example = new RunnerBot({
   api,
   bot: me.id,
   username: me.username,

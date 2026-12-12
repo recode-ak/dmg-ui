@@ -3,7 +3,7 @@ import type {
   RegionModel,
   ScreenBody,
 } from '../../../frontend/web-kit/region-model.types';
-import type { ExampleGestures } from '../view/example-gestures';
+import type { Gestures } from '../view/gestures';
 import type { RegionFrame } from '../view/region-frame';
 import { BodyDom } from './body-dom';
 import type { DragDom } from './drag-dom';
@@ -22,7 +22,7 @@ const LINKS = [
 const bodyDom = () =>
   new BodyDom({
     name: 'main',
-    gestures: {} as ExampleGestures,
+    gestures: {} as Gestures,
     frame: {} as RegionFrame,
     drag: {} as DragDom,
     redraw: () => {},

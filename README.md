@@ -37,8 +37,8 @@
 
 ```sh
 bun add valibot @valibot/to-json-schema \
-  git+ssh://git@github.com/recode-ak/dmg-core.git#v0.21.1 \
-  git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.34.0
+  git+ssh://git@github.com/recode-ak/dmg-core.git#v0.21.4 \
+  git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.34.1
 ```
 
 Почему одной. `dmg-core` у `dmg-ui` — peer-зависимость, а Bun ищет peer в реестре npm и получает 404. Если `dmg-core` назван в той же команде, Bun берёт его из git и peer удовлетворён. `@valibot/to-json-schema` — peer самого `dmg-core`.
@@ -95,7 +95,7 @@ bun run check
 
 ## Статус
 
-Версия `0.34.0` не замораживает контракт между ядром и каналами: пока его определяют мессенджеры и страничный канал. Что в страничном канале не проверено без фреймворка — [D-UI-89](docs/decisions.md). Что сломано между версиями — поиск «Что сломано» по [decisions.md](docs/decisions.md): ломающий выпуск — решение с первой строкой «Версия `X.Y.Z`.», разделами «Что сломано» и «Подъём»; прежние выпуски до `0.31.0` — перечнем в [D-UI-167](docs/decisions.md). Контракт правится релизом с записью в [decisions.md](docs/decisions.md) ([D-UI-5](docs/decisions.md)). Открытое — в [debt.md](docs/roadmap/debt.md).
+Версия `0.34.1` не замораживает контракт между ядром и каналами: пока его определяют мессенджеры и страничный канал. Что в страничном канале не проверено без фреймворка — [D-UI-89](docs/decisions.md). Что сломано между версиями — поиск «Что сломано» по [decisions.md](docs/decisions.md): ломающий выпуск — решение с первой строкой «Версия `X.Y.Z`.», разделами «Что сломано» и «Подъём»; прежние выпуски до `0.31.0` — перечнем в [D-UI-167](docs/decisions.md). Контракт правится релизом с записью в [decisions.md](docs/decisions.md) ([D-UI-5](docs/decisions.md)). Открытое — в [debt.md](docs/roadmap/debt.md).
 
 ## Лицензия
 

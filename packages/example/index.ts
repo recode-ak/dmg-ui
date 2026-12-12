@@ -58,8 +58,11 @@ export {
   type ExampleCodeOverrides,
   exampleCodes,
 } from './src/runners/example-codes';
-export { ExampleTelegramPreview } from './src/runners/tg-bot/example-telegram-preview';
 export { exampleTelegramViews } from './src/runners/tg-bot/example-telegram-views';
+// Внутри раннеров код процесса назван по роли (naming.md ядра, «Принцип», правило 3),
+// а на входе пример встречается с кодом продукта — имя с приложением, как у
+// входа примера `dmg-core` (D-101 ядра).
+export { TelegramPreview as ExampleTelegramPreview } from './src/runners/tg-bot/telegram-preview';
 export { examplePagesRoutes } from './src/runners/web/example-pages.routes';
 export { ExamplePagesUiAppDef } from './src/runners/web/example-pages.ui-app';
 export { exampleSubjectWire } from './src/runners/web/example-subject.wire';

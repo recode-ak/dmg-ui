@@ -48,7 +48,7 @@ checks/                              проверки репо, не поста�
 Тест лежит рядом со своим файлом; наличие теста `NM-01` не требует — только место и форму. Допустимые формы:
 
 - `<файл>.test.ts` — тест файла (`task-list.scode.test.ts`, `entry-point.rule.test.ts`);
-- `<файл>.<грань>.test.ts` — грань теста файла, грань — kebab-слово без точки (`example-tokens.guard.test.ts`, `package-manifest.web-ui.test.ts`);
+- `<файл>.<грань>.test.ts` — грань теста файла, грань — kebab-слово без точки (`people-tokens.guard.test.ts`, `package-manifest.web-ui.test.ts`);
 - `<тема>-<что>.test.ts` — тест темы: `<тема>` — собственный дефисный префикс имени теста, и в том же каталоге есть голова — `<тема>.ts` или `<тема>.<вид>.ts` (`conversation-help.test.ts` при `conversation.ts`, `cart-list-help.test.ts` при `cart-list.screen.ts`). Головой не служат `.types.ts`, `.const.ts`, `.fixture.ts`, `.test-kit.ts`, тесты и файлы-сводки `.ui-module.ts`, `.set.ts`: иначе `<m>.ui-module.ts` дал бы голову любому `<m>-….test.ts` в папке модуля. Префикс соседних файлов тему не задаёт — `cart-sync.test.ts` при одних `cart-host.ts` и `cart-client.ts` не по форме;
 - `readme.test.ts` — проверка README своего каталога или каталога выше (`runners/web/readme.test.ts` → `runners/web/README.md`);
 - сквозной сценарий без одного файла — только прямо в каталоге `testing/`, `acceptance/`, `browser/` или `checks/` (не в его подкаталоге); сценарий канала — `<тема>-story.test.ts` (`telegram-story.test.ts`). `<имя>.story.test.ts` — только тест файла `<имя>.story.ts`.

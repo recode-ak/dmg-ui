@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { EXAMPLE_PEOPLE } from '../common/example-people.const';
-import { EXAMPLE_COOKIE } from '../common/example-web.const';
+import { WEB_COOKIE } from '../common/web.const';
 import { PageShell } from './page-shell';
 
 // HTML страниц примера и заголовки безопасности. Страница без данных
@@ -78,8 +78,8 @@ describe('PageShell — страница приложения', () => {
   });
 
   test('в разметке нет имени cookie: данных запроса страница не несёт', () => {
-    expect(app().html).not.toContain(EXAMPLE_COOKIE);
-    expect(choice().html).not.toContain(EXAMPLE_COOKIE);
+    expect(app().html).not.toContain(WEB_COOKIE);
+    expect(choice().html).not.toContain(WEB_COOKIE);
   });
 
   test('значение в разметку подставляется экранированным', () => {

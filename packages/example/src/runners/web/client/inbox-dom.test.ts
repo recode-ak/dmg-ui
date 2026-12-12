@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { PageInboxEntry, ViewSource } from 'dmg-ui/web-ui';
 import { NOTE_UNSHOWN } from '../../../frontend/web-kit/view-texts.const';
-import type { ExampleGestures } from '../view/example-gestures';
+import type { Gestures } from '../view/gestures';
 import { CLIENT_TEXTS } from './client-texts.const';
 import { InboxDom } from './inbox-dom';
 import { FakeDocument } from './testing/fake-document';
@@ -23,10 +23,10 @@ const sourceOf = (
 /** Входящие одной записью; цель — поддельный элемент. */
 const shown = (entry: PageInboxEntry) => {
   const target = FakeDocument.element();
-  new InboxDom(
-    { findNotification: () => undefined },
-    {} as ExampleGestures,
-  ).show(sourceOf([entry]), target as unknown as HTMLElement);
+  new InboxDom({ findNotification: () => undefined }, {} as Gestures).show(
+    sourceOf([entry]),
+    target as unknown as HTMLElement,
+  );
   return target;
 };
 
