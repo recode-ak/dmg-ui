@@ -76,4 +76,29 @@ describe('ModuleSpecifiers — комментарии и строки (DEBT-UI-6
     const text = "const u = 'a//b'; import 'x';";
     expect(list(text)).toEqual([{ specifier: 'x', line: 1 }]);
   });
+
+  it('место спецификатора через переносы и глубокий отступ — находится (строка — ключевого слова)', () => {
+    const pad = ' '.repeat(16);
+    const text = [
+      'await import(',
+      `${pad}'x'`,
+      ');',
+      'import {} from',
+      "  'y';",
+    ].join('\n');
+    expect(list(text)).toEqual([
+      { specifier: 'x', line: 1 },
+      { specifier: 'y', line: 4 },
+    ]);
+  });
+
+  it('экранированная кавычка в строке перед импортом не сбивает маску', () => {
+    const text = "const s = 'it\\'s'; import 'x';";
+    expect(list(text)).toEqual([{ specifier: 'x', line: 1 }]);
+  });
+
+  it('многострочный блочный комментарий — строки после него прежние', () => {
+    const text = ['/*', " * import 'a';", ' */', "import 'x';"].join('\n');
+    expect(list(text)).toEqual([{ specifier: 'x', line: 4 }]);
+  });
 });
