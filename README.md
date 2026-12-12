@@ -43,7 +43,7 @@ bun add valibot @valibot/to-json-schema \
 
 Почему одной. `dmg-core` у `dmg-ui` — peer-зависимость, а Bun ищет peer в реестре npm и получает 404. Если `dmg-core` назван в той же команде, Bun берёт его из git и peer удовлетворён. `@valibot/to-json-schema` — peer самого `dmg-core`.
 
-Версия пакета — тег. Обновление — правка тега в `package.json` проекта и `bun install`. Диапазоны peer-зависимостей: `dmg-core >=0.21.0 <0.22.0`, `valibot ^1.5.0`. Репо ставится целиком: поле `files` (состав архива пакета) при установке из git не действует ([D-UI-2](docs/decisions.md)).
+Версия пакета — тег. Обновление — правка тега в `package.json` проекта и `bun install`. Диапазоны peer-зависимостей: `dmg-core >=0.21.0 <0.22.0`, `valibot ^1.5.0`. Ставится только поставка — `packages/`, `docs/`, `llms.txt`: тег стоит на коммите выпуска с деревом `bun pm pack` ([D-UI-170](docs/decisions.md)).
 
 ## Входы
 
