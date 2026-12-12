@@ -20,6 +20,7 @@
 - как рисуют каналы: Telegram — URL-кнопка первыми рядами; без `capabilities.links` — ссылка в конце текста; страница — `<a>` по безопасному адресу; правка на месте после нажатия действия уведомления убирает и ссылку (D-UI-150);
 - представление экрана ссылку не ставит; представление, которое само строит варианты из `view.actions`, пропускает действия с `link`;
 - пакет канала (дочерний): `ActionView.link`, `ComposedMessage`, `DeliveredNotification.outlinks`, `Message` из `notify` может нести `links`.
+- ограничения типов (ревью Ф1–Ф2, п. 6): спека действия, расширенная до `ActionSpec` (не литерал), даёт `LinkOf = undefined` — `tsc` примет шаг у ссылки, бросит `ScreenUnit`; сочетание `link` + `uc` у экрана ловит конструктор, не `tsc` (у уведомления — `never`-ключи); поле `actions` кода без аннотации — лишний шаг ловит только `ScreenUnit`.
 
 **D-UI-168 — «Что сломано»** (для потребителя, по plan § 7):
 - ловит `tsc`: `ViewKit.link`, третий аргумент `kit.message`, `ViewMessage.links` удалены; `ComposedScreen.messages` — `ComposedMessage`; элементы `NotificationSpec.actions`/`NotificationDef.actions` и `NormalizedNotificationAction` — объединение (чтение `uc`, `input`, `reply`, `catches`, `inputFrom` — после сужения `'link' in action`);
