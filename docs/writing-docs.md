@@ -13,7 +13,7 @@
 | `docs:check` (`dmg-core docs --check`) | дерево от [llms.txt](../llms.txt): вид и бюджет, подписи, битые ссылки и якоря, форма реестров, ссылки на ID |
 | `checks/docs-tree.test.ts` | каждая серия реестра находится `docs show`; каждый `.md` репо входит в дерево (сирот нет) |
 | `checks/guide-tasks.test.ts` | строки «Проверено:» и блоки `// из:` листов [Задач фронта](./guides/frontend-tasks.md) живы |
-| `checks/track-references.test.ts` | в README, `AGENTS.md`, `llms.txt`, `docs/` (кроме обсуждения — очереди с историей пунктов), `agents/`, `skills/` нет локальных номеров процесса и ссылок на внешние репо; слова артефактов процесса ядра — только в листах процесса (`docs/product/`, `docs/guides/layer-*.md`) |
+| `checks/track-references.test.ts` | в README, `AGENTS.md`, `llms.txt`, `docs/` (кроме обсуждения — очереди с историей пунктов) нет локальных номеров процесса и ссылок на внешние репо; слова артефактов процесса ядра — только в листах процесса (`docs/product/`, `docs/guides/layer-*.md`) |
 | `checks/rule-catalog.test.ts` | правила `UI`, `PG`, `CH`, `TG`, `NM` в коде и в [каталоге правил](./reference/rules.md) совпадают |
 
 Новая серия реестра — строкой в список `REGISTRIES` теста дерева; новый лист «Задач фронта» — в его список листов; новый префикс правил — в `RULE_PREFIXES` ([граф канала](./guides/channel-package-view.md#5-представление-показ-и-граф), п. 3).

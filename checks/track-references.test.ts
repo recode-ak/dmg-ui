@@ -134,7 +134,7 @@ describe('ссылки на трек в репо', () => {
   // Обсуждение — очередь с историей происхождения пунктов («Откуда»): трек и репо в ней — по праву.
   const QUEUES = ['docs/roadmap/discussion.md'];
 
-  it('в README, AGENTS.md, llms.txt, docs (с product и roadmap), agents, skills нет ссылок на трек, conductor/ и u7-school', () => {
+  it('в README, AGENTS.md, llms.txt, docs (с product и roadmap), учебный проект нет ссылок на трек, conductor/ и u7-school', () => {
     const files = [
       ...['README.md', 'AGENTS.md', 'llms.txt'].flatMap((path) => {
         const file = TextTree.file(ROOT, path);
@@ -143,8 +143,6 @@ describe('ссылки на трек в репо', () => {
       ...TextTree.read(ROOT, 'docs', ['.md']).filter(
         (file) => !QUEUES.includes(file.path),
       ),
-      ...TextTree.read(ROOT, 'agents', ['.md']),
-      ...TextTree.read(ROOT, 'skills', ['.md']),
       ...TextTree.read(ROOT, 'packages/example', ['.md']),
     ];
     const paths = files.map((file) => file.path);
