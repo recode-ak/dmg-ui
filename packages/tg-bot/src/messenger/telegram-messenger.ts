@@ -177,6 +177,20 @@ export class TelegramMessenger implements MessengerPort {
     return TelegramMessenger.settled(outcome);
   }
 
+  /**
+   * Удаление служебной строки группы о выводе участника ботом (R-8 п. 3):
+   * после `exclude` Telegram оставляет в ленте «<бот> исключил(а) <имя>».
+   * Нет права `can_delete_messages` — отказ Bot API уходит в лог `warn`
+   * (без id), строка остаётся. Не бросает (ERR-01).
+   */
+  async removeLeftNotice(chat: number, message: number): Promise<void> {
+    await this.caller.call(
+      'deleteMessage',
+      () => this.api.deleteMessage({ chat_id: chat, message_id: message }),
+      'exclude',
+    );
+  }
+
   private async deliver(
     operation: 'show' | 'notify',
     peer: string,

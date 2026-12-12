@@ -10,6 +10,7 @@ import type {
   CreateForumTopicParams,
   DeclineChatJoinRequestParams,
   DeleteForumTopicParams,
+  DeleteMessageParams,
   EditForumTopicParams,
   EditMessageReplyMarkupParams,
   EditMessageTextParams,
@@ -121,6 +122,12 @@ export class TracingBotApi implements BotApi {
   ): Promise<BotApiResult<unknown>> {
     return this.traced('deleteForumTopic', params, () =>
       this.api.deleteForumTopic(params),
+    );
+  }
+
+  deleteMessage(params: DeleteMessageParams): Promise<BotApiResult<unknown>> {
+    return this.traced('deleteMessage', params, () =>
+      this.api.deleteMessage(params),
     );
   }
 

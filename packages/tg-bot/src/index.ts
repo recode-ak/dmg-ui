@@ -19,6 +19,7 @@ export type {
   CreateForumTopicParams,
   DeclineChatJoinRequestParams,
   DeleteForumTopicParams,
+  DeleteMessageParams,
   DisabledButton,
   EditForumTopicParams,
   EditMessageReplyMarkupParams,

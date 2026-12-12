@@ -60,10 +60,20 @@ export type RefusedUpdate = {
   readonly press?: string;
 };
 
-/** Итог перевода апдейта: сигнал беседы, сигнал сообщества, отказ, чужой бот (`my_chat_member` не про `bot` проекта) или «ничего» — апдейт вне диалога и группы, без записи. */
+/**
+ * Итог перевода апдейта: сигнал беседы, сигнал сообщества, служебная строка
+ * группы о выводе участника ботом — к удалению (`leftNotice`, R-8 п. 3),
+ * отказ, чужой бот (`my_chat_member` не про `bot` проекта) или «ничего» —
+ * апдейт вне диалога и группы, без записи.
+ */
 export type SignalOutcome =
   | { readonly kind: 'signal'; readonly signal: ConversationSignal }
   | { readonly kind: 'community'; readonly signal: CommunitySignal }
+  | {
+      readonly kind: 'leftNotice';
+      readonly chat: number;
+      readonly message: number;
+    }
   | RefusedUpdate
   | { readonly kind: 'wrongBot' }
   | { readonly kind: 'ignored' };

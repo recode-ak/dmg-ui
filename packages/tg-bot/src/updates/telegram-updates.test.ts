@@ -167,6 +167,48 @@ describe('TelegramUpdates — сигнал в узел бесед', () => {
   });
 });
 
+describe('TelegramUpdates — служебная строка исключения (R-8 п. 3)', () => {
+  /** Служебное сообщение группы: `from` убрал участника `NEWBIE`. */
+  const left = (from: number) => ({
+    update_id: 103,
+    message: {
+      message_id: 42,
+      date: 1_700_000_000,
+      chat: chat(GROUP, 'supergroup'),
+      from: { id: from, is_bot: from === BOT, first_name: 'Кто' },
+      left_chat_member: user(NEWBIE),
+    },
+  });
+
+  test('бот исключил — строка удаляется deleteMessage; сигнала нет, лог пуст', async () => {
+    const { api, logger, signals, updates } = setup();
+    await updates.receive(left(BOT));
+    expect(signals).toEqual([]);
+    expect(api.journal).toEqual([
+      { method: 'deleteMessage', params: { chat_id: GROUP, message_id: 42 } },
+    ]);
+    expect(logger.records).toEqual([]);
+  });
+
+  test('нет права удалять — отказ Bot API в лог warn без id, строка остаётся; не бросает', async () => {
+    const { api, logger, updates } = setup();
+    api.failNext({
+      error_code: 400,
+      description: "Bad Request: message can't be deleted",
+    });
+    await updates.receive(left(BOT));
+    expect(api.journal.map((call) => call.method)).toEqual(['deleteMessage']);
+    expect(logger.records.map((record) => record.level)).toEqual(['warn']);
+    clean(logger);
+  });
+
+  test('участника убрал человек — порт не вызван', async () => {
+    const { api, updates } = setup();
+    await updates.receive(left(ADMIN));
+    expect(api.journal).toEqual([]);
+  });
+});
+
 describe('TelegramUpdates — вне диалога', () => {
   for (const [name, type] of [
     ['группе', 'group'],

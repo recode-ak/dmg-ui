@@ -463,6 +463,41 @@ describe('TelegramSignals — вложения', () => {
   }
 });
 
+describe('TelegramSignals — служебная строка исключения (R-8 п. 3)', () => {
+  const BOT_ID = 7350007777;
+  const bot = { id: BOT_ID, is_bot: true, first_name: 'Бот' };
+  const left = (from: unknown, chat: Record<string, unknown> = supergroup) =>
+    message({ left_chat_member: user(OTHER) }, chat, from);
+
+  test('бот исключил участника в группе — строка к удалению: chat и message_id', () => {
+    expect(signal(left(bot))).toEqual({
+      kind: 'leftNotice',
+      chat: supergroup.id,
+      message: 5,
+    });
+    expect(signal(left(bot, group))).toEqual({
+      kind: 'leftNotice',
+      chat: group.id,
+      message: 5,
+    });
+  });
+
+  test('участника убрал человек или он вышел сам — ничего: строка не бота', () => {
+    expect(signal(left(user(ME)))).toEqual({ kind: 'ignored' });
+    expect(signal(left(user(OTHER)))).toEqual({ kind: 'ignored' });
+  });
+
+  test('без message_id — ничего: удалять нечего', () => {
+    const update = left(bot);
+    const { message_id: _drop, ...rest } = update.message;
+    expect(signal({ ...update, message: rest })).toEqual({ kind: 'ignored' });
+  });
+
+  test('в канале — ничего', () => {
+    expect(signal(left(bot, channel))).toEqual({ kind: 'ignored' });
+  });
+});
+
 describe('TelegramSignals — только личный чат', () => {
   for (const [name, chat] of [
     ['группа', group],

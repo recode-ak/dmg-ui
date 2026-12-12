@@ -39,11 +39,13 @@ const IGNORED: SignalOutcome = { kind: 'ignored' };
 export class TelegramSignals {
   private readonly table: TelegramEntryTable;
   private readonly community: TelegramCommunitySignals;
+  private readonly bot: number;
 
   /** Сборка: `bot` проверяет `TelegramCommunitySignals` (бросок при неверном). */
   constructor(spec: TelegramSignalsSpec) {
     this.table = new TelegramEntryTable(spec.entryPoints);
     this.community = new TelegramCommunitySignals(spec.bot);
+    this.bot = spec.bot;
   }
 
   of(update: unknown): SignalOutcome {
@@ -64,6 +66,22 @@ export class TelegramSignals {
       return this.community.request(update_id, chat_join_request);
     }
     return IGNORED;
+  }
+
+  /**
+   * Служебная строка группы «бот исключил участника» (`left_chat_member`,
+   * `from` — бот): к удалению (R-8 п. 3). Человек убрал участника, участник
+   * вышел сам, канал, нет `message_id` — «ничего».
+   */
+  private leftNotice(message: TelegramMessage): SignalOutcome {
+    const { chat, from, left_chat_member, message_id } = message;
+    const group =
+      (chat.type === 'group' || chat.type === 'supergroup') && chat.id < 0;
+    if (!group || left_chat_member === undefined || message_id === undefined) {
+      return IGNORED;
+    }
+    if (from?.id !== this.bot) return IGNORED;
+    return { kind: 'leftNotice', chat: chat.id, message: message_id };
   }
 
   /** Апдейт не по схеме; id нажатия читается — отказ с ним; апдейт группы — с видом. */
@@ -112,7 +130,7 @@ export class TelegramSignals {
 
   private message(id: string, message: TelegramMessage): SignalOutcome {
     const { chat, from } = message;
-    if (chat.type !== 'private') return IGNORED;
+    if (chat.type !== 'private') return this.leftNotice(message);
     if (!TelegramSignals.dialog(chat)) {
       return TelegramSignals.refusedMessage('chat');
     }

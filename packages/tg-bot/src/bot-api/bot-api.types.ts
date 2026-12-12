@@ -161,6 +161,16 @@ export type DeleteForumTopicParams = {
   readonly message_thread_id: number;
 };
 
+/**
+ * Удаление сообщения: пакет удаляет служебную строку группы о выводе
+ * участника после `exclude` (R-8 п. 3); нужно право бота
+ * `can_delete_messages`, без него — отказ.
+ */
+export type DeleteMessageParams = {
+  readonly chat_id: number;
+  readonly message_id: number;
+};
+
 /** Отказ Bot API: код и описание сервера. */
 export type BotApiRefusal = {
   readonly ok: false;
@@ -209,6 +219,7 @@ export type BotApi = {
   deleteForumTopic(
     params: DeleteForumTopicParams,
   ): Promise<BotApiResult<unknown>>;
+  deleteMessage(params: DeleteMessageParams): Promise<BotApiResult<unknown>>;
 };
 
 /** Имя метода порта — для лога и журнала. */

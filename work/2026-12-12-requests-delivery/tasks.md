@@ -14,7 +14,7 @@
 ## Минорная — уведомления и документы
 
 - [x] Подпись пропуска необязательного поля мастера (R-8 п. 2) — `fieldSkip(подпись)`, `FieldShape.skip`, подпись «След.» у пустого пропускаемого поля в беседе; D-UI-164
-- [ ] `deleteMessage` в Bot API `tg-bot`, служебная строка после `ban`/`unban`; гайд `telegram-community.md` § 6 (R-8 п. 3)
+- [x] `deleteMessage` в Bot API `tg-bot`, служебная строка после `ban`/`unban`; гайд `telegram-community.md` § 6 (R-8 п. 3) — итог перевода `leftNotice`, `TelegramMessenger.removeLeftNotice`, `BotApi` — тринадцать методов; D-UI-165
 - [ ] Тестовый помощник получателей уведомления в `dmg-ui/testing` (R-8 п. 4)
 - [ ] `visible: true` в `layer-code.md` ссылкой на `layer-review.md` § 2 (R-13)
 - [ ] tester «Живой прогон» (R-9 п. 1)

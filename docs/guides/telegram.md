@@ -14,7 +14,7 @@
 
 ## 2. Сборка
 
-Порт `BotApi` — двенадцать методов ([bot-api.types.ts](../../packages/tg-bot/src/bot-api/bot-api.types.ts)): `sendMessage` (с `message_thread_id`, D-UI-140), `editMessageText`, `editMessageReplyMarkup`, `answerCallbackQuery`, `setMyCommands`, `banChatMember`, `unbanChatMember`, `approveChatJoinRequest`, `declineChatJoinRequest` (D-UI-141), `createForumTopic`, `editForumTopic`, `deleteForumTopic`. Параметры — JSON Bot API как есть (`snake_case`); результат — `BotApiResult`: `{ ok: true, result }` или отказ `{ ok: false, error_code, description }`. Отказ — значение, не бросок; бросок порта пакет считает сбоем транспорта. Адаптер порта проекта — несколько строк: отказ библиотеки перевести в значение.
+Порт `BotApi` — тринадцать методов ([bot-api.types.ts](../../packages/tg-bot/src/bot-api/bot-api.types.ts)): `sendMessage` (с `message_thread_id`, D-UI-140), `editMessageText`, `editMessageReplyMarkup`, `answerCallbackQuery`, `setMyCommands`, `banChatMember`, `unbanChatMember`, `approveChatJoinRequest`, `declineChatJoinRequest` (D-UI-141), `createForumTopic`, `editForumTopic`, `deleteForumTopic`, `deleteMessage` (служебная строка после исключения, D-UI-165). Параметры — JSON Bot API как есть (`snake_case`); результат — `BotApiResult`: `{ ok: true, result }` или отказ `{ ok: false, error_code, description }`. Отказ — значение, не бросок; бросок порта пакет считает сбоем транспорта. Адаптер порта проекта — несколько строк: отказ библиотеки перевести в значение.
 
 Узлы сборки, все из `dmg-ui/tg-bot`:
 
@@ -78,7 +78,7 @@
 - Пакет импортируется только по входам `dmg-ui/tg-bot` и `dmg-ui/tg-bot/testing`; адаптер вызывает операции через приложение (ARC-08).
 - Токен и окружение читает одна точка входа проекта (ARC-09).
 - ERR-07 — в логе нет токена, id людей, текстов; порт `BotApi` проекта не пишет в журнал тела вызовов.
-- Порт `BotApi` проекта — все двенадцать методов; отказ библиотеки — значение `{ ok: false, ... }`, не бросок.
+- Порт `BotApi` проекта — все тринадцать методов; отказ библиотеки — значение `{ ok: false, ... }`, не бросок.
 - Подача апдейтов: только от Telegram (`getUpdates` или вебхук с секретом); `allowed_updates` = `TELEGRAM_ALLOWED_UPDATES`; один исполнитель на токен.
 - `bot` и `username` (для `TelegramLinks.url`) — из `getMe`; `people` — регистрация человека до `receive`; `peers` отдаёт личный чат.
 - Один массив точек входа в `ChatAppSpec` и `TelegramUpdatesSpec`; есть точка `start` (TG-05); `menu.publish()` при старте.

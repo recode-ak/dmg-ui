@@ -37,6 +37,8 @@ export class TelegramUpdates {
         return this.deliver(outcome.signal);
       case 'community':
         return this.deliverCommunity(outcome.signal);
+      case 'leftNotice':
+        return this.messenger.removeLeftNotice(outcome.chat, outcome.message);
       case 'refused':
         return this.refuse(outcome);
       case 'wrongBot':

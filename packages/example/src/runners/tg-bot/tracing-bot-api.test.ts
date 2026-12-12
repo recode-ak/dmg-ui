@@ -57,7 +57,7 @@ describe('TracingBotApi — без пути', () => {
     expect(readdirSync(tmp().path)).toEqual([]);
   });
 
-  test('двенадцать методов порта проходят в обёрнутый порт со своими параметрами', async () => {
+  test('тринадцать методов порта проходят в обёрнутый порт со своими параметрами', async () => {
     const { inner, api } = build(undefined);
 
     await api.sendMessage(SEND);
@@ -76,6 +76,7 @@ describe('TracingBotApi — без пути', () => {
       name: 'Поток 7 ✓',
     });
     await api.deleteForumTopic({ chat_id: -1001, message_thread_id: 2 });
+    await api.deleteMessage({ chat_id: -1001, message_id: 9 });
 
     expect(inner.journal).toEqual([
       { method: 'sendMessage', params: SEND },
@@ -113,6 +114,10 @@ describe('TracingBotApi — без пути', () => {
       {
         method: 'deleteForumTopic',
         params: { chat_id: -1001, message_thread_id: 2 },
+      },
+      {
+        method: 'deleteMessage',
+        params: { chat_id: -1001, message_id: 9 },
       },
     ]);
   });

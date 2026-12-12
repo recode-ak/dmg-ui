@@ -192,6 +192,11 @@ const METHODS: readonly {
     call: (api) =>
       api.deleteForumTopic({ chat_id: -1001, message_thread_id: 5 }),
   },
+  {
+    method: 'deleteMessage',
+    params: { chat_id: -1001, message_id: 9 },
+    call: (api) => api.deleteMessage({ chat_id: -1001, message_id: 9 }),
+  },
 ];
 
 describe('GrammyBotApi — тело запроса на проводе', () => {

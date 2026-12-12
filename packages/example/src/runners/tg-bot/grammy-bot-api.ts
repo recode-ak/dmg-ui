@@ -8,6 +8,7 @@ import type {
   CreateForumTopicParams,
   DeclineChatJoinRequestParams,
   DeleteForumTopicParams,
+  DeleteMessageParams,
   EditForumTopicParams,
   EditMessageReplyMarkupParams,
   EditMessageTextParams,
@@ -118,6 +119,12 @@ export class GrammyBotApi implements BotApi {
   ): Promise<BotApiResult<unknown>> {
     return GrammyBotApi.call(() =>
       this.api.raw.deleteForumTopic(GrammyBotApi.wire(params)),
+    );
+  }
+
+  deleteMessage(params: DeleteMessageParams): Promise<BotApiResult<unknown>> {
+    return GrammyBotApi.call(() =>
+      this.api.raw.deleteMessage(GrammyBotApi.wire(params)),
     );
   }
 

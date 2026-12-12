@@ -122,6 +122,7 @@ const brokenResult = (result: unknown): BotApi => {
     createForumTopic: (params) => api.createForumTopic(params),
     editForumTopic: (params) => api.editForumTopic(params),
     deleteForumTopic: (params) => api.deleteForumTopic(params),
+    deleteMessage: (params) => api.deleteMessage(params),
   };
 };
 

@@ -23,9 +23,14 @@ const EntitySchema = v.looseObject({
   length: v.pipe(v.number(), v.integer()),
 });
 
-/** Сообщение: чат, отправитель, текст с сущностями, вложения. */
+/**
+ * Сообщение: чат, отправитель, текст с сущностями, вложения; у служебного
+ * сообщения группы о выводе — `left_chat_member` и номер `message_id`.
+ */
 export const TelegramMessageSchema = v.looseObject({
+  message_id: v.optional(IdSchema),
   chat: ChatSchema,
+  left_chat_member: v.optional(UserSchema),
   from: v.optional(UserSchema),
   text: v.optional(v.string()),
   entities: v.optional(v.array(EntitySchema)),

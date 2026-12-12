@@ -5,6 +5,7 @@ import type {
   CreateForumTopicParams,
   DeclineChatJoinRequestParams,
   DeleteForumTopicParams,
+  DeleteMessageParams,
   EditForumTopicParams,
   EditMessageReplyMarkupParams,
   EditMessageTextParams,
@@ -61,6 +62,10 @@ export type BotApiCall =
   | {
       readonly method: 'deleteForumTopic';
       readonly params: DeleteForumTopicParams;
+    }
+  | {
+      readonly method: 'deleteMessage';
+      readonly params: DeleteMessageParams;
     };
 
 /** Отказ, который получит следующий вызов. */
