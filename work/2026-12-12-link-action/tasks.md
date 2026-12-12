@@ -35,8 +35,8 @@
 
 ### Ф3. Граф и правило (US-5, US-9)
 - [x] Бриф [briefs/3-graph.md](./briefs/3-graph.md)
-- [ ] Тесты до кода и код → исполнитель (`UI_PROPS.action.link`, `UiNodes` экрана, UI-43, UI-42, UI-38 на `DataPath`)
-- [ ] Гейт зелёный
+- [x] Тесты до кода и код → исполнитель (`UI_PROPS.action.link`, `UiNodes` экрана, UI-43, UI-42, UI-38 на `DataPath`) — коммиты `4118d65`…`563b14c`, сдача в брифе § 14
+- [x] Гейт зелёный (8059)
 
 ### Ф4. Страница (US-2 страница)
 - [x] Бриф [briefs/4-page.md](./briefs/4-page.md)
