@@ -4,43 +4,33 @@ import {
   ListAssignedTasksUcDef,
   ListTasksUcDef,
 } from 'dmg-core/testing/example';
-import { TASK_A, TaskAssignedNotificationCode } from 'dmg-ui/example';
 import { ReadStub } from './read-stub';
 
 // Подставное чтение для кода уведомления и `load` экрана (D-UI-172): ответ
-// по UC задаёт тест, вызовы записываются; порт `read` подходит любому Def.
-
-const payload = { taskId: TASK_A, ownerId: 'u-owner', assigneeId: 'u-a' };
+// по Def UC задаёт тест, вызовы записываются. Образец на коде уведомления —
+// `task-assigned.ncode.test.ts` учебного проекта.
 
 describe('ReadStub', () => {
-  test('код уведомления читает заданный ответ; вызов записан с входом', async () => {
-    const stub = new ReadStub().answer(ListAssignedTasksUcDef, ok([]));
+  test('чтение отдаёт заданный ответ этого UC; вызов записан с входом', async () => {
+    const stub = new ReadStub()
+      .answer(ListAssignedTasksUcDef, ok([]))
+      .answer(
+        ListTasksUcDef,
+        CoreErrors.UNAUTHORIZED.err({ callerKind: 'person' }),
+      );
 
-    const loaded = await new TaskAssignedNotificationCode().load({
-      payload,
-      read: stub.read,
-    });
-
-    expect(loaded.ok).toBe(false);
-    expect(stub.calls).toEqual([{ uc: 'listAssignedTasks', input: {} }]);
-  });
-
-  test('отказ UC — ответ err как есть', async () => {
-    const refusal = CoreErrors.UNAUTHORIZED.err({ callerKind: 'person' });
-    const stub = new ReadStub().answer(ListAssignedTasksUcDef, refusal);
-
-    const loaded = await new TaskAssignedNotificationCode().load({
-      payload,
-      read: stub.read,
-    });
-
-    expect(loaded).toEqual(refusal);
+    expect(await stub.read(ListAssignedTasksUcDef, {})).toEqual(ok([]));
+    expect(await stub.read(ListTasksUcDef, {})).toEqual(
+      CoreErrors.UNAUTHORIZED.err({ callerKind: 'person' }),
+    );
+    expect(stub.calls).toEqual([
+      { uc: 'listAssignedTasks', input: {} },
+      { uc: 'listTasks', input: {} },
+    ]);
   });
 
   test('UC без ответа — бросок с именем UC', async () => {
-    const stub = new ReadStub();
-
-    await expect(stub.read(ListTasksUcDef, {})).rejects.toThrow(
+    await expect(new ReadStub().read(ListTasksUcDef, {})).rejects.toThrow(
       'ReadStub: нет ответа на listTasks',
     );
   });

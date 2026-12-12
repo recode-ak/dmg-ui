@@ -7,10 +7,7 @@ import { TaskErrors } from 'dmg-core/testing/example';
 /** Задача из `listAssignedTasks`: нужны только `uuid` и название. */
 type AssignedTask = { readonly uuid: string; readonly title: string };
 
-/**
- * Уведомление о задаче из payload события: тип payload — из схемы события
- * Def (`NotificationPayloadOf`), сервер отдаёт его проверенным.
- */
+/** Уведомление о задаче из payload события: тип payload — по событию Def (`NotificationPayloadOf`). */
 export class TaskNote {
   readonly taskId: string;
 

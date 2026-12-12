@@ -137,9 +137,9 @@
 - *Отвергнуто:* оставить метод до следующего слома — запись долга живёт дольше, чем стоит снять одну строку.
 - *Переиграть:* вернуть статический метод — одна строка в `ScreenComposer`.
 
-*Что сломано:* (1) `ScreenComposer.row` удалён — вызов даёт ошибку `tsc`; (2) тип `payload` у кода уведомления — payload события, D-UI-172; (3) текст броска `ScreenDef.at` и `ScreenExit.with` — `путь: текст` замечаний через `IssueText` ядра вместо `v.summarize` (D-UI-171): тест продукта, который сверял текст valibot с `received`, увидит новый текст.
+*Что сломано:* (1) `ScreenComposer.row` удалён — вызов даёт ошибку `tsc`; (2) тип `payload` у кода уведомления — payload события: литерал payload в тесте — по типу события, D-UI-172; (3) текст броска `ScreenDef.at` и `ScreenExit.with` — `путь: текст` замечаний через `IssueText` ядра вместо `v.summarize` (D-UI-171): тест продукта, который сверял текст valibot с `received`, увидит новый текст.
 
-*Подъём.* Тег `v0.34.0` во всех `package.json` продукта, где объявлен `dmg-ui`, и `bun install`. `ScreenComposer.row(option)` → `option.row`. Необязательно: приведение `payload as <тип>` в коде уведомления снять; свои копии подставного чтения и пустого реестра чужого модуля заменить `ReadStub` и `ForeignCodes` из `dmg-ui/testing`; свой наблюдатель, который пишет `defect` в лог, — `LoggedUiObserver` из `dmg-ui/server`.
+*Подъём.* Тег `v0.34.0` во всех `package.json` продукта, где объявлен `dmg-ui`, и `bun install`. `ScreenComposer.row(option)` → `option.row`. Необязательно: приведение `payload as <тип>` в коде уведомления снять; свои копии подставного чтения и пустого реестра чужого модуля заменить `ReadStub` и `ForeignCodes` из `dmg-ui/testing` (ответы `ReadStub` — полные выходы UC); свой наблюдатель, который пишет `defect` в лог, — `LoggedUiObserver` из `dmg-ui/server`.
 
 ## Раскладка фронта и единица выноса
 
@@ -701,8 +701,8 @@
 ### D-UI-172. Тип payload у кода уведомления; `ReadStub` и `ForeignCodes` во входе `dmg-ui/testing`.
 
 Версия `0.34.0`. Трек 10 карты заявок платформы; DISC-UI-10, DISC-UI-15 (у продукта-потребителя — общие копии `ReadStub` и `ForeignCodes` в тестовой обвязке приложения, восемь наборов с чужими модулями). Опирается на D-UI-32 (вход `testing`) и D-UI-166.
-- **Тип payload.** `NotificationDef<S>.event` — событие спеки (`S['event']`), `NotificationPayloadOf<D>` — выход схемы `payload` события; `NotificationLoadContext<D>.payload` и второй аргумент `links(data, payload)` — этого типа. Сервер отдаёт коду payload записанного события, проверенный схемой события.
-- **`ReadStub`.** `new ReadStub().answer(uc, result)` — ответ по типу выхода и ошибок UC; `read` — порт для `load` кода уведомления и экрана любого Def; вызовы — в `calls` (`{ uc, input }`); UC без ответа — бросок с именем UC.
+- **Тип payload.** `NotificationDef<S>.event` — событие спеки (`S['event']`), `NotificationPayloadOf<D>` — выход схемы `payload` события; `NotificationLoadContext<D>.payload` и второй аргумент `links(data, payload)` — этого типа. Тип — из контракта `EventDef.make` (выход схемы, как `EnvelopeOf` ядра); в рантайме payload схемой не проверяется: конверт идёт по шине в процессе.
+- **`ReadStub`.** `new ReadStub().answer(uc, result)` — ответ по типу выхода и ошибок UC (полный выход, только объявленные ошибки UC — TST-10); `read` — порт для `load` кода уведомления и экрана любого Def; вызовы — в `calls` (`{ uc, input }`); UC без ответа — бросок с именем UC. Образец — тест кода уведомления учебного проекта `task-assigned.ncode.test.ts`.
 - **`ForeignCodes.of(module)`** — реестр кода модуля для тестового набора: полнота UI-06 выполнена, загрузка экрана или уведомления — бросок с именем модуля.
 - *Почему:* каждый код уведомления повторял тип payload своего события и приводил его; подставное чтение и пустой реестр чужого модуля продукт писал копиями (DISC-UI-10 — три копии `ReadStub`, DISC-UI-15 — восемь `foreign`).
 - *Отвергнуто:* `CodeLoaders.unused(module)` в корне — помощник тестов в рабочем входе; `ReadStub` на `UcPort` (`StubUcPort` у `RuntimeKit`) — код уведомления зовёт `read`, а не порт UC, ответ сериализованный и без типа UC.
@@ -710,7 +710,7 @@
 - *Цена:* два класса во входе `testing`; состав — `checks/package-manifest.testing.test.ts`.
 - *Переиграть:* `payload: unknown` — снять `NotificationPayloadOf` (приведение вернётся в код продукта); помощники — снять из входа.
 
-*Что сломано:* тип `NotificationLoadContext<D>.payload` — из `unknown` в payload события. Приведение `payload as <тип payload>` и `links(_data: unknown, payload: unknown)` в коде продукта компилируются по-прежнему; код, который приводил payload к несовместимому типу, получит ошибку `tsc` — это была ошибка.
+*Что сломано:* тип `NotificationLoadContext<D>.payload` — из `unknown` в payload события. Приведение `payload as <тип payload>` и `links(_data: unknown, payload: unknown)` в коде продукта компилируются по-прежнему. Ошибку `tsc` получат: код, который приводил payload к несовместимому типу; тест, который передаёт в `load` или `links` payload литералом не по типу события — неполный или расширенный (`string` вместо объединения литералов: фабрика без `as const`). Переход со своей копии подставного чтения на `ReadStub` требует полных выходов UC и только объявленных ошибок.
 
 ### D-UI-166. Получатели уведомления в тесте: `NotificationRecipients` во входе `dmg-ui/testing`.
 

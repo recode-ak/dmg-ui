@@ -22,13 +22,14 @@ export type ReadCall = { readonly uc: string; readonly input: unknown };
  */
 export class ReadStub {
   readonly calls: ReadCall[] = [];
-  private readonly answers = new Map<string, Answer>();
+  /** Ключ — сам Def UC: ответ положен с типом именно этого UC. */
+  private readonly answers = new Map<AnyUseCaseDef, Answer>();
 
   answer<U extends AnyUseCaseDef>(
     uc: U,
     result: Result<OutputOf<U>, UseCaseErrorOf<U>>,
   ): this {
-    this.answers.set(uc.name, result);
+    this.answers.set(uc, result);
     return this;
   }
 
@@ -36,11 +37,11 @@ export class ReadStub {
   readonly read: ReadPort<{ readonly reads: readonly AnyUseCaseDef[] }> =
     async <U extends AnyUseCaseDef>(uc: U, input: InputOf<U>) => {
       this.calls.push({ uc: uc.name, input });
-      const answer = this.answers.get(uc.name);
+      const answer = this.answers.get(uc);
       if (answer === undefined) {
         throw new Error(`ReadStub: нет ответа на ${uc.name}`);
       }
-      // Ответ положен `answer` с типом этого UC: в карте тип стёрт.
+      // Ответ положен `answer` с типом этого Def: в карте тип стёрт.
       return answer as Result<OutputOf<U>, UseCaseErrorOf<U>>;
     };
 }

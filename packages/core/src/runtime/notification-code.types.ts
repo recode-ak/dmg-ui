@@ -8,8 +8,9 @@ export type NotificationDataOf<D extends AnyNotificationDef> = v.InferOutput<
 >;
 
 /**
- * Payload события уведомления — выход схемы `payload` события Def. Сервер
- * отдаёт коду payload записанного события, проверенный по этой схеме.
+ * Payload события уведомления — выход схемы `payload` события Def: тип — из
+ * контракта `EventDef.make`. Схемой payload в рантайме не проверяется —
+ * конверт идёт по шине в процессе, как `EnvelopeOf` `dmg-core`.
  */
 export type NotificationPayloadOf<D extends AnyNotificationDef> = v.InferOutput<
   D['event']['payload']

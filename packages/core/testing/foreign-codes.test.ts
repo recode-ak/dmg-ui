@@ -12,7 +12,7 @@ import { ForeignCodes } from './foreign-codes';
 describe('ForeignCodes', () => {
   const codes = ForeignCodes.of(TodoUiModuleDef);
 
-  test('реестр модуля полный: каждый экран и уведомление на месте', () => {
+  test('реестр собран: полнота UI-06 по экранам и уведомлениям модуля выполнена', () => {
     expect(codes.module).toBe(TodoUiModuleDef);
   });
 
