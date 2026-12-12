@@ -107,6 +107,21 @@ const DeskScreenDef = ScreenDef.define({
   },
 });
 
+/** Пост: единственный выход — навигация без заметки (D-UI-162). */
+const PostScreenDef = ScreenDef.define({
+  name: 'post',
+  label: 'Пост',
+  description: 'Выход-навигация во вход.',
+  reads: [],
+  data: v.object({}),
+  actions: {
+    leave: { label: 'Уйти', description: 'Выход-навигация.' },
+  },
+  exits: {
+    left: { label: 'Ухожу', description: 'Открываю лобби.', note: false },
+  },
+});
+
 /** Хранилище: подтверждение и действие с UC; у одного кода отказа — свой текст. */
 const VaultScreenDef = ScreenDef.define({
   name: 'vault',
@@ -214,6 +229,16 @@ const BrokenScreenDef = ScreenDef.define({
 });
 
 class LobbyCode extends ScreenCode<typeof LobbyScreenDef> {
+  override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    return ok({});
+  }
+}
+
+class PostCode extends ScreenCode<typeof PostScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof PostScreenDef>> = {
+    leave: { done: () => PostScreenDef.exits.left.with() },
+  };
+
   override async load(): Promise<Result<Record<string, never>, DomainError>> {
     return ok({});
   }
@@ -386,6 +411,7 @@ const OutUiModuleDef = UiModuleDef.define({
   screens: [
     LobbyScreenDef,
     DeskScreenDef,
+    PostScreenDef,
     VaultScreenDef,
     FormScreenDef,
     SwitchScreenDef,
@@ -419,6 +445,7 @@ const OutAppDef = UiAppDef.define({
   entries: {
     start: entry('Лобби', LobbyScreenDef.at({})),
     desk: entry('Стол', DeskScreenDef.at({})),
+    post: entry('Пост', PostScreenDef.at({})),
     vault: entry('Хранилище', VaultScreenDef.at({})),
     form: entry('Форма', FormScreenDef.at({})),
     switch: entry('Пульт', SwitchScreenDef.at({})),
@@ -431,6 +458,7 @@ const views = AppChatViews.ofSet(OutSetDef, [
   ChatViews.of(OutUiModuleDef, [
     ScreenPresenter.for(LobbyScreenDef, () => 'Лобби'),
     ScreenPresenter.for(DeskScreenDef, ({ data }) => `Стол: ${data?.count}`),
+    ScreenPresenter.for(PostScreenDef, () => 'Пост'),
     ScreenPresenter.for(VaultScreenDef, () => 'Хранилище', {
       [TaskErrors.ALREADY_DONE.code]: 'Уже сделано.',
     }),
@@ -586,6 +614,7 @@ const sceneOf = (options: {
     CodeLoaders.of(OutUiModuleDef, [
       CodeLoader.screen(LobbyScreenDef, async () => new LobbyCode()),
       CodeLoader.screen(DeskScreenDef, async () => new DeskCode(world)),
+      CodeLoader.screen(PostScreenDef, async () => new PostCode()),
       CodeLoader.screen(VaultScreenDef, async () => new VaultCode(world)),
       CodeLoader.screen(FormScreenDef, async () => new FormCode(world)),
       CodeLoader.screen(SwitchScreenDef, async () => new SwitchCode(world)),
@@ -740,6 +769,18 @@ describe.each(MESSENGERS)(
       expect(lastText(s.messenger)).toBe(
         'Работа завершена\n\nРабота за столом окончена.\n\nЛобби',
       );
+      expect(s.conversation.screen()?.address.screen).toBe(LOBBY);
+    });
+
+    test('exited с note: false — вид входа без текста выхода (D-UI-162)', async () => {
+      const s = sceneOf({ messenger: make() });
+      await s.enter('post');
+      const from = s.messenger.journal.length;
+
+      await s.press('Уйти');
+
+      placed(s, from);
+      expect(lastText(s.messenger)).toBe('Лобби');
       expect(s.conversation.screen()?.address.screen).toBe(LOBBY);
     });
 

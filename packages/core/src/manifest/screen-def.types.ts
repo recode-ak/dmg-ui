@@ -101,6 +101,13 @@ export type LocalSpec = ItemTexts &
 /** Выход экрана; выходы объявляет экран, а не действие: любое действие вправе вернуть любой выход. */
 export type ExitSpec = ItemTexts & {
   readonly data?: v.GenericSchema;
+  /**
+   * Заметка выхода: `false` — канал не показывает текст выхода перед видом
+   * цели (выход-навигация: вид цели сам говорит, где человек). Тексты выхода
+   * остаются для графа и документов. Нет ключа — заметка есть.
+   * @see D-UI-162
+   */
+  readonly note?: false;
 };
 
 /**
@@ -251,6 +258,8 @@ export type NormalizedLocal = DefTexts &
 /** Сериализуемая форма выхода. */
 export type NormalizedExit = DefTexts & {
   readonly data: NormalizedSchema | undefined;
+  /** Только у выхода без заметки (D-UI-162); иначе ключа нет. */
+  readonly note?: false;
 };
 
 /** Сериализуемая форма записи перечитывания; событие — именем. */

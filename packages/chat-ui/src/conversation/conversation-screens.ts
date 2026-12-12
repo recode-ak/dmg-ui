@@ -175,7 +175,7 @@ export class ConversationScreens {
     screen: string,
     exit: string,
     trace: Trace,
-    lead: string,
+    lead: string | undefined,
   ): Promise<void> {
     const target = this.targets.find(screen, exit);
     switch (target.kind) {

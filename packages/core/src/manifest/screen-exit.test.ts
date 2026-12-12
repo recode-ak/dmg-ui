@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { TASK_A, TaskListScreenDef } from 'dmg-ui/example';
+import * as v from 'valibot';
+import { ScreenDef } from './screen-def';
 
 const { created, closed } = TaskListScreenDef.exits;
 
@@ -21,5 +23,32 @@ describe('ScreenExit', () => {
 
   test('выход ссылается на свой экран', () => {
     expect(created.screen).toBe(TaskListScreenDef);
+  });
+});
+
+describe('ScreenExit — заметка выхода', () => {
+  const MenuScreenDef = ScreenDef.define({
+    name: 'menuExit',
+    label: 'Экран с выходами',
+    description: 'Выход с заметкой и выход-навигация.',
+    reads: [],
+    data: v.object({}),
+    exits: {
+      done: { label: 'Готово', description: 'Работа окончена.' },
+      menu: { label: 'В меню', description: 'Открываю меню.', note: false },
+    },
+  });
+  const { done, menu } = MenuScreenDef.exits;
+
+  test('по умолчанию заметка есть; note: false — канал её не показывает', () => {
+    expect({ done: done.note, menu: menu.note }).toEqual({
+      done: true,
+      menu: false,
+    });
+  });
+
+  test('в нормализованной форме ключ note — только у выхода без заметки', () => {
+    expect(done.normalize()).not.toHaveProperty('note');
+    expect(menu.normalize()).toMatchObject({ name: 'menu', note: false });
   });
 });

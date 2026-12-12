@@ -611,7 +611,9 @@ export class PageClient {
     exit: string,
   ): Promise<void> {
     const screen = instance.view().screen;
-    const note = this.ids.findScreen(screen)?.exits[exit]?.label ?? exit;
+    const spec = this.ids.findScreen(screen)?.exits[exit];
+    // Выход-навигация (`note: false`) — без подписи (D-UI-162).
+    const note = spec?.note === false ? undefined : (spec?.label ?? exit);
     const target = this.targets.find(screen, exit);
     if (region !== PAGE_ROOT_REGION) {
       const address =

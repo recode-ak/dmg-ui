@@ -92,7 +92,7 @@ const instance = await runtime.open(address, { context: renderContext, trace: tr
 
 Страничный канал — три области (`main`, `side`, `modal`), а не один живой экран беседы; его политики по исходам (области, размещение, форма и жест, состояние области) — в гайде [Web-канал](./web-channel-contract.md#3-контракт-представления), разделы [3](./web-channel-contract.md#3-контракт-представления), [7](./web-channel-client.md#7-области-и-окно), [9](./web-channel-client.md#9-форма-и-жест).
 
-Подписи действий и выходов канал берёт из Def: `UiIds.findScreen(id)` даёт `AnyScreenDef` с `actions`, `locals` и `exits` (у каждого `label`); `normalize()` для этого не нужен. Уведомление набора по `id` — `UiIds.findNotification(id)` (чужой `id` и `id` экрана дают `undefined`).
+Подписи действий и выходов канал берёт из Def: `UiIds.findScreen(id)` даёт `AnyScreenDef` с `actions`, `locals` и `exits` (у каждого `label`; у выхода с `note: false` заметку выхода канал не показывает, D-UI-162); `normalize()` для этого не нужен. Уведомление набора по `id` — `UiIds.findNotification(id)` (чужой `id` и `id` экрана дают `undefined`).
 
 ## 10. Чеклист
 

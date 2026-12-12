@@ -20,6 +20,8 @@ export class ScreenExit {
   readonly label: string;
   readonly description: string;
   readonly data: v.GenericSchema | undefined;
+  /** Показывает ли канал текст выхода перед видом цели (D-UI-162). */
+  readonly note: boolean;
 
   constructor(screen: AnyScreenDef, name: string, spec: ExitSpec) {
     this.screen = screen;
@@ -27,6 +29,7 @@ export class ScreenExit {
     this.label = spec.label;
     this.description = spec.description;
     this.data = spec.data;
+    this.note = spec.note !== false;
   }
 
   /**
@@ -50,6 +53,7 @@ export class ScreenExit {
       label: this.label,
       description: this.description,
       data: this.data === undefined ? undefined : toJsonSchema(this.data),
+      ...(this.note ? {} : { note: false as const }),
     };
   }
 }

@@ -166,8 +166,11 @@ export class ConversationReplies implements RefIssuer {
     return this.text(text, []);
   }
 
-  /** Текст выхода из Def экрана: подпись и описание. */
-  exit(view: InstanceView, exit: string): string {
+  /**
+   * Текст выхода из Def экрана: подпись и описание; у выхода с `note: false` —
+   * `undefined`, вид цели идёт без заметки (D-UI-162).
+   */
+  exit(view: InstanceView, exit: string): string | undefined {
     const def = this.def(view.screen);
     const found = Object.entries(def.exits).find(
       ([name]) => name === exit,
@@ -177,6 +180,7 @@ export class ConversationReplies implements RefIssuer {
         `ConversationReplies: у экрана ${view.screen} нет выхода ${exit}`,
       );
     }
+    if (found.note === false) return undefined;
     return ConversationReplies.join([found.label, found.description]);
   }
 
