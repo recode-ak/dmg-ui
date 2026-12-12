@@ -21,4 +21,4 @@
 
 - `bun run check` — гейт любой правки (biome, `tsc`, `bun test`, `dmg-core docs --check`); правка страничного канала — ещё `bun run browser`.
 - Что куда писать при правке — [docs/writing-docs.md](docs/writing-docs.md).
-- Выпуск — версия в `package.json`, строка «Что сломано» в разделе «Статус» [README](README.md), тег `v<версия>`, `bun run smoke` по тегу; ломающее — решение с «Что сломано» и «Подъём» в [docs/decisions.md](docs/decisions.md).
+- Выпуск — [RELEASING.md](RELEASING.md): версия, «Что сломано» в решении выпуска (без CHANGELOG и перечня в README), коммит `chore(release): vX.Y.Z — …`, тег, `bun run smoke` по тегу, шаг после тега.
