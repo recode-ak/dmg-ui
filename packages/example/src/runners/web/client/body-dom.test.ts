@@ -3,11 +3,11 @@ import type {
   RegionModel,
   ScreenBody,
 } from '../../../frontend/web-kit/region-model.types';
-import { FakeDocument, type FakeElement } from '../testing/fake-document';
 import type { ExampleGestures } from '../view/example-gestures';
 import type { RegionFrame } from '../view/region-frame';
 import { BodyDom } from './body-dom';
 import type { DragDom } from './drag-dom';
+import { FakeDocument, type FakeElement } from './testing/fake-document';
 
 // Ссылки тела (D-UI-168) на поддельном документе: безопасный адрес —
 // `<a href target rel>`, небезопасный (модель без `href`) — `span` с

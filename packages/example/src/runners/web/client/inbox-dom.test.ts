@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { PageInboxEntry, ViewSource } from 'dmg-ui/web-ui';
 import { NOTE_UNSHOWN } from '../../../frontend/web-kit/view-texts.const';
-import { FakeDocument } from '../testing/fake-document';
 import type { ExampleGestures } from '../view/example-gestures';
 import { CLIENT_TEXTS } from './client-texts.const';
 import { InboxDom } from './inbox-dom';
+import { FakeDocument } from './testing/fake-document';
 
 // Блок «Входящие» на поддельном документе: кнопки-ссылки уведомления
 // (D-UI-168) — `<a href target rel>` по безопасному адресу, иначе `span` с
