@@ -22,10 +22,13 @@
 - пакет канала (дочерний): `ActionView.link`, `ComposedMessage`, `DeliveredNotification.outlinks`, `Message` из `notify` может нести `links`.
 - ограничения типов (ревью Ф1–Ф2, п. 6): спека действия, расширенная до `ActionSpec` (не литерал), даёт `LinkOf = undefined` — `tsc` примет шаг у ссылки, бросит `ScreenUnit`; сочетание `link` + `uc` у экрана ловит конструктор, не `tsc` (у уведомления — `never`-ключи); поле `actions` кода без аннотации — лишний шаг ловит только `ScreenUnit`.
 
+**Страница (из сдачи Ф4):** `web-channel-contract.md` и решение о входящих страницы — `PageFormSet.links` (`PageLink { name, label, link }`), `NotificationMessage.outlinks` (`PageOutlink { name, link }`), `PageInboxEntry.outlinks` (с подписью из Def), ссылка с чужим именем отбрасывается молча; `checklist.md` примера web — строка о ссылке во входящих; текстовая страница `PageTextPresenter` ссылки входящих не показывает — записать как ограничение.
+
 **D-UI-168 — «Что сломано»** (для потребителя, по plan § 7):
 - ловит `tsc`: `ViewKit.link`, третий аргумент `kit.message`, `ViewMessage.links` удалены; `ComposedScreen.messages` — `ComposedMessage`; элементы `NotificationSpec.actions`/`NotificationDef.actions` и `NormalizedNotificationAction` — объединение (чтение `uc`, `input`, `reply`, `catches`, `inputFrom` — после сужения `'link' in action`);
 - тихо (`tsc` не ловит): пакет канала или представление, сами обходящие `view.actions`, увидят действие-ссылку; реализация `NotificationDelivery`, не читающая `outlinks`, потеряет кнопку; `MessengerPort.notify` впервые получает `Message` с `links`; строгая схема провода страницы — вкладка старой сборки отвергнет уведомление с `outlinks`; отпечаток показанного вида у экранов со ссылкой сменится один раз — после выкатки одно «Экран обновился.»;
 - граф: новое правило UI-43; версии поставщиков графа — у выпуска.
+- страница: `PageFormSet.links` обязательное — свой литерал набора форм у потребителя не скомпилируется; в примере удалены `UserBody.link` и `UserPage.label`.
 - **Без строки о peer `dmg-core`** (расширение диапазона — не поломка; указание координатора).
 
 **D-UI-168 — «Подъём»** (шаги продукта, US-4, US-6):
