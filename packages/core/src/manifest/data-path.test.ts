@@ -110,9 +110,55 @@ describe('DataPath.schema — узел JSON Schema по пути', () => {
     expect(DataPath.schema(SCHEMA, path)).toBeUndefined();
   });
 
+  test('ключ прототипа — не поле: __proto__ — undefined', () => {
+    expect(DataPath.schema(SCHEMA, '__proto__')).toBeUndefined();
+    expect(DataPath.schema(SCHEMA, 'constructor')).toBeUndefined();
+  });
+
   test('схема не объект — undefined', () => {
     expect(DataPath.schema(undefined, 'a')).toBeUndefined();
     expect(DataPath.schema(null, 'a')).toBeUndefined();
     expect(DataPath.schema([], 'a')).toBeUndefined();
+  });
+});
+
+describe('DataPath.schema — родитель nullable/nullish (опция nullable)', () => {
+  const described = <S extends v.GenericSchema>(schema: S) =>
+    v.pipe(schema, v.description('Поле'));
+  const INNER = v.object({ u: described(v.string()) });
+  const SCHEMA = toJsonSchema(
+    v.object({
+      nullish: v.nullish(INNER),
+      nullable: described(v.nullable(INNER)),
+      deep: v.nullable(v.object({ g: v.nullish(INNER) })),
+      either: v.nullable(
+        v.union([INNER, v.object({ w: described(v.string()) })]),
+      ),
+    }),
+  );
+  const FIELD = { type: 'string', description: 'Поле' };
+
+  test.each([
+    ['nullish-родитель', 'nullish.u'],
+    ['nullable-родитель с описанием', 'nullable.u'],
+    ['два nullable-родителя подряд', 'deep.g.u'],
+  ] as const)('%s — шаг внутрь объектной ветки', (_, path) => {
+    expect(DataPath.schema(SCHEMA, path, { nullable: true })).toEqual(FIELD);
+  });
+
+  test('без опции nullable-родитель не обходится (UI-38: строгий путь)', () => {
+    expect(DataPath.schema(SCHEMA, 'nullish.u')).toBeUndefined();
+  });
+
+  test('anyOf не из одного объекта и null — не обходится', () => {
+    expect(
+      DataPath.schema(SCHEMA, 'either.u', { nullable: true }),
+    ).toBeUndefined();
+  });
+
+  test('конечный узел не разворачивается — anyOf как есть', () => {
+    expect(
+      DataPath.schema(SCHEMA, 'nullish', { nullable: true }),
+    ).toMatchObject({ anyOf: [{ type: 'object' }, { type: 'null' }] });
   });
 });

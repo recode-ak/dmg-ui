@@ -64,16 +64,42 @@ export const DataPath = {
   },
 
   /**
-   * Узел JSON Schema по пути: шаг — поле `properties` узла. Необязательный
-   * родитель допустим (обязательность лежит в `required`, а не в узле);
-   * `items`, `anyOf` и `$ref` не обходятся. Пути нет — `undefined`.
+   * Узел JSON Schema по пути: шаг — собственное поле `properties` узла (ключи
+   * прототипа вроде `__proto__` — не поля). Необязательный родитель допустим
+   * (обязательность лежит в `required`, а не в узле); `items` и `$ref` не
+   * обходятся. `anyOf` родителя обходится только с `nullable: true` и только
+   * из одной объектной ветки и `null` (`v.nullable`, `v.nullish`) — для
+   * ссылки (UI-43: `null`-родитель даёт «нет адреса»); у строк (UI-38) такой
+   * родитель — дефект, обход без опции. Конечный узел не разворачивается.
+   * Пути нет — `undefined`.
    */
-  schema(schema: unknown, path: string): SchemaNode | undefined {
+  schema(
+    schema: unknown,
+    path: string,
+    options: { readonly nullable?: boolean } = {},
+  ): SchemaNode | undefined {
     let at = node(schema);
     for (const step of path.split('.')) {
-      at = node(node(at?.properties)?.[step]);
+      const parent = options.nullable === true ? orNull(at) : at;
+      const fields = node(parent?.properties);
+      at =
+        fields !== undefined && Object.hasOwn(fields, step)
+          ? node(fields[step])
+          : undefined;
       if (at === undefined) return undefined;
     }
     return at;
   },
 } as const;
+
+/**
+ * Объектная ветка `anyOf` из ровно двух веток — объекта и `null`
+ * (`v.nullable`/`v.nullish` объекта); иначе узел как есть.
+ */
+function orNull(at: SchemaNode | undefined): SchemaNode | undefined {
+  const branches = Array.isArray(at?.anyOf) ? at.anyOf.map(node) : [];
+  if (branches.length !== 2) return at;
+  const objects = branches.filter((branch) => branch?.type === 'object');
+  const nulls = branches.filter((branch) => branch?.type === 'null');
+  return objects.length === 1 && nulls.length === 1 ? objects[0] : at;
+}

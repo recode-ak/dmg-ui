@@ -14,7 +14,9 @@ type SchemaNode = Readonly<Record<string, unknown>>;
  * UI-43: форма действия-ссылки экрана и уведомления. Правило по Def, как
  * UI-38: схемы `data` экрана в `props` графа нет — она нормализуется здесь и
  * только у экранов и уведомлений со ссылкой. Сочетания ссылки с `uc`, `to`,
- * `input` и прочим не проверяются — их бросает конструктор Def.
+ * `input` и прочим не проверяются — их бросает конструктор Def. Родитель
+ * `v.nullable`/`v.nullish` объекта на пути допустим: `null` — нет адреса
+ * (у UI-38 такой родитель — дефект строк, там обход строже).
  * @see D-UI-168
  * @see ../../../../../docs/reference/rules.md
  */
@@ -83,7 +85,7 @@ export class LinkActionRule implements GraphRule {
     link: string,
     owner: 'экрана' | 'уведомления',
   ): string | undefined {
-    const field = DataPath.schema(data, link);
+    const field = DataPath.schema(data, link, { nullable: true });
     if (field === undefined) return `пути ${link} нет в данных ${owner}`;
     return LinkActionRule.isString(field)
       ? undefined

@@ -72,6 +72,20 @@ describe('UI-43: форма действия-ссылки экрана', () => {
       'invite',
     ],
     ['nullish строка', { invite: v.nullish(described(v.string())) }, 'invite'],
+    [
+      'вложенный путь через nullish-родителя',
+      { group: v.nullish(v.object({ invite: described(v.string()) })) },
+      'group.invite',
+    ],
+    [
+      'вложенный путь через nullable-родителя',
+      {
+        group: described(
+          v.nullable(v.object({ invite: described(v.string()) })),
+        ),
+      },
+      'group.invite',
+    ],
   ] as const)('без нарушений: %s', (_, data, link) => {
     expect(screenLines(data, link)).toEqual([]);
   });
@@ -106,6 +120,12 @@ describe('UI-43: форма действия-ссылки экрана', () => {
     ]);
   });
 
+  test('нарушение: ключ прототипа — пути нет', () => {
+    expect(screenLines({ invite: described(v.string()) }, '__proto__')).toEqual(
+      [`UI-43: действие ${ACTION}: пути __proto__ нет в данных экрана`],
+    );
+  });
+
   test('экран без ссылок — без нарушений, данные не сверяются', () => {
     expect(
       new UiScene({
@@ -132,6 +152,15 @@ describe('UI-43: форма действия-ссылки уведомления
     expect(noticeLines({ title: described(v.string()) }, 'invite')).toEqual([
       `UI-43: действие уведомления ${NOTICE_ACTION}: пути invite нет в данных уведомления`,
     ]);
+  });
+
+  test('без нарушений: путь через nullish-родителя данных уведомления', () => {
+    expect(
+      noticeLines(
+        { group: v.nullish(v.object({ invite: described(v.string()) })) },
+        'group.invite',
+      ),
+    ).toEqual([]);
   });
 
   test('нарушение: путь ведёт не к строке', () => {
