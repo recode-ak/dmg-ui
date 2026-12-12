@@ -265,6 +265,33 @@ describe('RegionFrame — ссылка тела (D-UI-168)', () => {
       expect(model.body).toMatchObject({ kind: 'user', links });
     }
   });
+
+  test('загрузка другого экрана: прежнее тело приглушено, его ссылка остаётся с адресом', async () => {
+    const { w, a, frame } = await world();
+    const anna = personOf('anna').uuid;
+    await a.client.openLink({ screen: USER_ID, params: { userId: anna } });
+    await settle(w, a);
+    frame.next(a.client.region('side'));
+
+    const model = frame.next({
+      status: 'loading',
+      address: { screen: CARD_ID, params: { taskId: testUuid(5) } },
+      refreshing: false,
+      issues: [],
+    });
+
+    expect(model.marks).toEqual([LOADING]);
+    expect(model.busy).toBe(true);
+    expect(model.body).toMatchObject({
+      kind: 'user',
+      links: [
+        {
+          label: 'Страница пользователя',
+          href: `https://example.org/users/${anna}`,
+        },
+      ],
+    });
+  });
 });
 
 describe('RegionFrame — отказ', () => {
