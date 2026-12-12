@@ -490,7 +490,7 @@
 - Ловит `tsc`: удалены `ViewKit.link`, третий аргумент `kit.message` и `ViewMessage.links`; `ComposedScreen.messages` — `ComposedMessage`; элементы `NotificationSpec.actions` и `NotificationDef.actions` и `NormalizedNotificationAction` — объединение: чтение `uc`, `input`, `reply`, `catches` и вызов `inputFrom` (у `NotificationAction`) — после сужения `'link' in action`.
 - Тихо (`tsc` не ловит): пакет канала или представление, сами обходящие `view.actions`, увидят действие-ссылку и покажут его кнопкой (нажатие — `unknown`); реализация `NotificationDelivery`, не читающая `outlinks`, потеряет кнопку; `MessengerPort.notify` впервые получает `Message` с `links`; провод страницы строгий — вкладка старой сборки отвергнет уведомление с `outlinks`; отпечаток показанного вида (D-UI-46) у экранов со ссылкой сменится один раз — после выкатки одно «Экран обновился.».
 - Граф: новое правило UI-43; узел действия-ссылки — свойство `link`. Версии поставщиков графа — `0.32.0`.
-- Страница: `PageFormSet.links` обязательное — свой литерал набора форм у потребителя не скомпилируется. Учебный набор: удалены `UserBody.link` и `UserPage.label`, ссылки тела — `ScreenControls.links`.
+- Страница: `PageFormSet.links` обязательное — свой литерал набора форм у потребителя не скомпилируется. Учебный набор: удалены `UserBody.link` и `UserPage.label`, ссылки тела — `ScreenControls.links` (тело «Назначенные мне» — тоже, `AssignedBody`).
 
 **Подъём.** Прежняя версия работает — подъём можно отложить.
 1. Признак: `tsc` (основной: третий аргумент `kit.message`, собранный помощником вне представления, `grep` не найдёт) и `grep -rn 'kit\.link' frontend/`; своя ссылка страницы — поиск в представлениях страницы (у учебного набора был `LinkModels.of` над адресом из данных).
