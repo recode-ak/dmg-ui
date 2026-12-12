@@ -2,6 +2,7 @@ import {
   type LimitCut,
   type MessengerCapabilities,
   TextBuilder,
+  TextLength,
 } from 'dmg-ui/chat-ui';
 import { ExampleFit } from './example-fit';
 import { STUB_REF } from './example-limits.const';
@@ -107,8 +108,12 @@ export class NotificationLimits {
         return [`${what} больше лимита ${ExampleFit.measure(cut)}`];
       }
       case 'link': {
-        const name = outlinks[cut.index ?? 0]?.name ?? '';
-        const what = this.isAddress(cut) ? 'адрес' : 'подпись';
+        const outlink = outlinks[cut.index ?? 0];
+        const name = outlink?.name ?? '';
+        const what =
+          outlink !== undefined && this.isAddress(outlink)
+            ? 'адрес'
+            : 'подпись';
         return [
           `ссылка ${name}: ${what} длиннее лимита ${ExampleFit.measure(cut)}`,
         ];
@@ -123,11 +128,15 @@ export class NotificationLimits {
   }
 
   /**
-   * Разрез `link` об адресе: страж меряет адрес байтами против `links.url`,
-   * подпись — единицей и пределом `options.label`.
+   * Разрез `link` об адресе — по самой ссылке: её адрес в байтах UTF-8
+   * длиннее `links.url` (страж такую ссылку снимает, подпись не меряет);
+   * иначе разрез о подписи. Единица и предел разреза не различают: у подписи
+   * в `utf8` предел может совпасть с `links.url`.
    */
-  private isAddress(cut: LimitCut): boolean {
+  private isAddress(outlink: NoticeOutlink): boolean {
     const url = this.capabilities.links?.url;
-    return url !== undefined && cut.unit === 'utf8' && cut.max === url;
+    return (
+      url !== undefined && new TextLength('utf8').ofString(outlink.link) > url
+    );
   }
 }

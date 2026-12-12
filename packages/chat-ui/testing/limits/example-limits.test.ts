@@ -816,6 +816,23 @@ describe('CH-01: кнопка-ссылка уведомления (D-UI-168)', (
     expect(lines.join('\n')).not.toContain(JOIN_AT);
   });
 
+  test('подпись в utf8 с пределом, равным links.url, — строка о подписи, а не об адресе', async () => {
+    // Предел — байт на один меньше подписи: адрес (40 байт) в нём, подпись — нет.
+    const bytes = new TextEncoder().encode(JOIN_LABEL).length;
+    const max = bytes - 1;
+    const lines = await remindLines(
+      { join: { label: JOIN_LABEL, address: JOIN_AT } },
+      tight({
+        options: { ...EDITING.options, label: { max, unit: 'utf8' } },
+        links: { url: max },
+      }),
+    );
+
+    expect(lines).toEqual([
+      `${REMIND_HEAD}ссылка join: подпись длиннее лимита (${bytes} из ${max} utf8)`,
+    ]);
+  });
+
   test('кнопка-ссылка занимает место в options.max: действие, ссылка на экран и ссылка — 3 из 2; ровно 3 — нет', async () => {
     const join = { label: JOIN_LABEL, address: JOIN_AT };
     const over = await remindLines(
