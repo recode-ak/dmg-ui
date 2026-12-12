@@ -34,7 +34,8 @@ const IGNORED: SignalOutcome = { kind: 'ignored' };
  * без порта и лога; экземпляр со спекой — таблицей точек входа и id бота.
  * Диалог — только личный чат, где `from.id === chat.id` > 0; поля сигнала —
  * строки. Апдейты группы — `TelegramCommunitySignals`; сообщение вне личного
- * чата — «ничего»; отвергнутое нажатие несёт свой id — ответ обязателен.
+ * чата — «ничего», кроме служебной строки группы о выводе участника самим
+ * ботом — она к удалению (`leftNotice`, D-UI-165); отвергнутое нажатие несёт свой id — ответ обязателен.
  */
 export class TelegramSignals {
   private readonly table: TelegramEntryTable;
@@ -70,7 +71,7 @@ export class TelegramSignals {
 
   /**
    * Служебная строка группы «бот исключил участника» (`left_chat_member`,
-   * `from` — бот): к удалению (R-8 п. 3). Человек убрал участника, участник
+   * `from` — бот): к удалению (D-UI-165). Человек убрал участника, участник
    * вышел сам, канал, нет `message_id` — «ничего».
    */
   private leftNotice(message: TelegramMessage): SignalOutcome {

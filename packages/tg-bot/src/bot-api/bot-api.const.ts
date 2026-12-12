@@ -16,3 +16,9 @@ export const TOPIC_NOT_FOUND = [
   'thread not found',
   'topic_id_invalid',
 ] as const;
+
+/**
+ * Подстрока описания отказа «сообщения нет» на удалении (D-UI-165), в нижнем
+ * регистре: служебную строку уже удалил админ или апдейт пришёл повтором.
+ */
+export const MESSAGE_NOT_FOUND = 'message to delete not found';

@@ -167,7 +167,7 @@ describe('TelegramUpdates — сигнал в узел бесед', () => {
   });
 });
 
-describe('TelegramUpdates — служебная строка исключения (R-8 п. 3)', () => {
+describe('TelegramUpdates — служебная строка исключения (D-UI-165)', () => {
   /** Служебное сообщение группы: `from` убрал участника `NEWBIE`. */
   const left = (from: number) => ({
     update_id: 103,
@@ -200,6 +200,17 @@ describe('TelegramUpdates — служебная строка исключени
     expect(api.journal.map((call) => call.method)).toEqual(['deleteMessage']);
     expect(logger.records.map((record) => record.level)).toEqual(['warn']);
     clean(logger);
+  });
+
+  test('строку уже удалили (повтор апдейта) — отказ «not found» без записи', async () => {
+    const { api, logger, updates } = setup();
+    api.failNext({
+      error_code: 400,
+      description: 'Bad Request: message to delete not found',
+    });
+    await updates.receive(left(BOT));
+    expect(api.journal.map((call) => call.method)).toEqual(['deleteMessage']);
+    expect(logger.records).toEqual([]);
   });
 
   test('участника убрал человек — порт не вызван', async () => {

@@ -463,7 +463,7 @@ describe('TelegramSignals — вложения', () => {
   }
 });
 
-describe('TelegramSignals — служебная строка исключения (R-8 п. 3)', () => {
+describe('TelegramSignals — служебная строка исключения (D-UI-165)', () => {
   const BOT_ID = 7350007777;
   const bot = { id: BOT_ID, is_bot: true, first_name: 'Бот' };
   const left = (from: unknown, chat: Record<string, unknown> = supergroup) =>
@@ -485,6 +485,12 @@ describe('TelegramSignals — служебная строка исключени
   test('участника убрал человек или он вышел сам — ничего: строка не бота', () => {
     expect(signal(left(user(ME)))).toEqual({ kind: 'ignored' });
     expect(signal(left(user(OTHER)))).toEqual({ kind: 'ignored' });
+  });
+
+  test('без from — ничего: чья строка, неизвестно', () => {
+    const update = left(bot);
+    const { from: _drop, ...rest } = update.message;
+    expect(signal({ ...update, message: rest })).toEqual({ kind: 'ignored' });
   });
 
   test('без message_id — ничего: удалять нечего', () => {

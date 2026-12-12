@@ -12,4 +12,5 @@ export type TelegramOperation =
   | 'createTopic'
   | 'renameTopic'
   | 'deleteTopic'
-  | 'writeTopic';
+  | 'writeTopic'
+  | 'leftNotice';

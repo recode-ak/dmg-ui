@@ -39,11 +39,12 @@ const SOURCE = 'test:notification-recipients';
 
 /**
  * Кому уйдёт уведомление по манифесту и payload — без сервера, исполнителя и
- * каналов (заявка R-8 п. 4). Правила — те же, что у доставки: `uuid` из полей
+ * каналов (D-UI-166). Правила — те же, что у доставки: `uuid` из полей
  * payload или выхода UC получателей без повторов и пустых, места —
  * непустые пары `{ community, topic }`. Вызовы UC получателей — в `queries`;
  * предупреждения доставки (места сверх предела) — в `logger`. Уведомление
- * вне набора и query без `answer` — бросок.
+ * вне набора и query без `answer` — бросок. Payload со схемой события не
+ * сверяется: его форму держит событие домена.
  * @see notification-recipients.test.ts
  */
 export class NotificationRecipients {
@@ -113,8 +114,9 @@ export class NotificationRecipients {
     }
     const { recipients } = def;
     if (recipients.from !== 'payload' && this.answer === undefined) {
+      const whom = recipients.from === 'place' ? 'места' : 'получателей';
       throw new Error(
-        `NotificationRecipients: уведомление ${def.name} берёт получателей из query ${recipients.uc.name} — задайте answer`,
+        `NotificationRecipients: уведомление ${def.name} берёт ${whom} из query ${recipients.uc.name} — задайте answer`,
       );
     }
   }

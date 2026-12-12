@@ -95,7 +95,7 @@ export const ComposeInput = v.object({
   body: v.optional(v.pipe(v.string(), v.title('Текст'), fieldLong())),
 });
 
-/** Подпись пропуска поля «Слово» (заявка R-8 п. 2). */
+/** Подпись пропуска поля «Слово» (D-UI-164). */
 export const SKIP_WORD = 'Без слова';
 
 /** Вход «Отказать»: единственное необязательное поле с подписью пропуска. */

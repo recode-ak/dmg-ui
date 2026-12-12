@@ -11,7 +11,7 @@ import * as v from 'valibot';
 import { NotificationRecipients } from './notification-recipients';
 import { UiScene } from './ui-arch';
 
-// Тестовый помощник получателей уведомления (заявка R-8 п. 4): кому уйдёт
+// Тестовый помощник получателей уведомления (D-UI-166): кому уйдёт
 // уведомление по манифесту и payload — без сервера, исполнителя и каналов.
 // `from: 'payload'` читает поля payload; `from: 'query'` спрашивает ответ UC
 // получателей у теста (`answer`) и показывает, с каким входом он вызван;
@@ -121,6 +121,16 @@ describe('NotificationRecipients — из query', () => {
 });
 
 describe('NotificationRecipients — места', () => {
+  test('без answer у места — бросок про места', async () => {
+    const recipients = new NotificationRecipients({ set });
+
+    await expect(
+      recipients.placesOf(placed, { taskId: 't-1' }),
+    ).rejects.toThrow(
+      'NotificationRecipients: уведомление taskPlaced берёт места из query getTask — задайте answer',
+    );
+  });
+
   test('placesOf — пары { community, topic } из выхода query', async () => {
     const recipients = new NotificationRecipients({
       set,

@@ -69,6 +69,7 @@ describe('PackageManifest', () => {
         'FIELD_LONG_KEY',
         'FIELD_SHOW_KEY',
         'FIELD_SKIP_KEY',
+        'FIELD_SKIP_MAX',
         'FIELD_WHEN_KEY',
         'FORM_TEXTS',
         'FieldDate',

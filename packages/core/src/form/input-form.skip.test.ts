@@ -5,7 +5,7 @@ import { fieldSkip } from '../schema/field-skip';
 import { ActionInput } from '../screen/action-input';
 import { InputForm } from './input-form';
 
-// Подпись пропуска в форме (заявка R-8 п. 2): `field().skip` и круг
+// Подпись пропуска в форме (D-UI-164): `field().skip` и круг
 // черновика `FormJson`. Метка и её чтение схемой — `schema/field-skip.test.ts`.
 
 describe('InputForm — подпись пропуска', () => {

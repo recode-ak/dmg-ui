@@ -163,7 +163,7 @@ export type DeleteForumTopicParams = {
 
 /**
  * Удаление сообщения: пакет удаляет служебную строку группы о выводе
- * участника после `exclude` (R-8 п. 3); нужно право бота
+ * участника после `exclude` (D-UI-165); нужно право бота
  * `can_delete_messages`, без него — отказ.
  */
 export type DeleteMessageParams = {

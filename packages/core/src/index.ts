@@ -208,7 +208,11 @@ export {
   type FieldShown,
   fieldShow,
 } from './schema/field-show';
-export { FIELD_SKIP_KEY, fieldSkip } from './schema/field-skip';
+export {
+  FIELD_SKIP_KEY,
+  FIELD_SKIP_MAX,
+  fieldSkip,
+} from './schema/field-skip';
 export { FIELD_WHEN_KEY, fieldWhen } from './schema/field-when';
 export type { FieldIssue } from './schema/schema-check';
 export type { ActionContext, Place } from './screen/action-context.types';

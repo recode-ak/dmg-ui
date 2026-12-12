@@ -42,14 +42,16 @@ export class BotApiCaller {
   /**
    * Отказ, который для операции — ожидаемый итог, а не «Bot API отказал»:
    * «имя темы не изменилось» на переименовании и «такой темы нет» на
-   * удалении (D-UI-140). У переименования и записи «темы нет» — настоящий
-   * отказ, он остаётся с `warn`.
+   * удалении (D-UI-140), «сообщения нет» на удалении служебной строки
+   * (D-UI-165). У переименования и записи «темы нет» — настоящий отказ, он
+   * остаётся с `warn`.
    */
   private static quiet(
     failure: BotApiFailure,
     operation: TelegramOperation | undefined,
   ): boolean {
     if (failure.topicNotModified()) return true;
+    if (operation === 'leftNotice') return failure.messageNotFound();
     return operation === 'deleteTopic' && failure.topicNotFound();
   }
 }

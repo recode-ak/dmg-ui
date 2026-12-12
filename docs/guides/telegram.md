@@ -82,6 +82,6 @@
 - Подача апдейтов: только от Telegram (`getUpdates` или вебхук с секретом); `allowed_updates` = `TELEGRAM_ALLOWED_UPDATES`; один исполнитель на токен.
 - `bot` и `username` (для `TelegramLinks.url`) — из `getMe`; `people` — регистрация человека до `receive`; `peers` отдаёт личный чат.
 - Один массив точек входа в `ChatAppSpec` и `TelegramUpdatesSpec`; есть точка `start` (TG-05); `menu.publish()` при старте.
-- Сообщество, если нужно: бот — администратор; `chat_member` в `allowed_updates`; часы сервера синхронны.
+- Сообщество, если нужно: бот — администратор; `chat_member` в `allowed_updates`; право «удалять сообщения» (`can_delete_messages`) — иначе служебная строка исключения остаётся в группе (D-UI-165); часы сервера синхронны.
 - Тесты на `MemoryBotApi` и `TestUpdates`; пример и пробу запустить на тестовом боте, не боевом; пункты [раздела 11](./telegram-checks.md#11-что-не-проверено-на-живом-telegram) пройти на домене проекта.
 - Принятые долги: DEBT-UI-26 (429), 27 (миграция группы), 29 (превью).

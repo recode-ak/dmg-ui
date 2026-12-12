@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
 import { FieldDescription } from './field-description';
-import { FIELD_SKIP_KEY, fieldSkip } from './field-skip';
+import { FIELD_SKIP_KEY, FIELD_SKIP_MAX, fieldSkip } from './field-skip';
 
-// Подпись пропуска необязательного поля (заявка R-8 п. 2): совет каналу в
+// Подпись пропуска необязательного поля (D-UI-164): совет каналу в
 // метаданных схемы, по образцу `fieldLong`. Читается только у необязательного
 // поля — у обязательного пропуска нет.
 
@@ -24,6 +24,14 @@ describe('fieldSkip — метка подписи пропуска', () => {
   ])('%s подпись — бросок при объявлении', (_name, label) => {
     expect(() => fieldSkip(label)).toThrow('fieldSkip: подпись пропуска пуста');
   });
+});
+
+test('подпись длиннее предела — бросок; ровно предел — можно', () => {
+  expect(FIELD_SKIP_MAX).toBe(32);
+  expect(() => fieldSkip('я'.repeat(FIELD_SKIP_MAX))).not.toThrow();
+  expect(() => fieldSkip('я'.repeat(FIELD_SKIP_MAX + 1))).toThrow(
+    'fieldSkip: подпись пропуска длиннее 32 знаков',
+  );
 });
 
 describe('FieldDescription — skip', () => {

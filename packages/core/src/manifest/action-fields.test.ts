@@ -336,7 +336,7 @@ describe('fields — показ поверх поля (show)', () => {
       options: ['visit', 'call'],
     });
   });
-  test('skip — подпись пропуска у необязательного поля UC (R-8 п. 2)', () => {
+  test('skip — подпись пропуска у необязательного поля UC (D-UI-164)', () => {
     const screen = screenOf({
       fields: [{ name: 'note', show: [fieldSkip('Без заметки')] }],
     });

@@ -1,5 +1,6 @@
 import type { UndeliveredReason } from 'dmg-ui/chat-ui';
 import {
+  MESSAGE_NOT_FOUND,
   NOT_MODIFIED,
   TOPIC_NOT_FOUND,
   TOPIC_NOT_MODIFIED,
@@ -49,6 +50,17 @@ export class BotApiFailure {
     if (this.refusal.error_code !== 400) return false;
     const description = this.refusal.description.toLowerCase();
     return TOPIC_NOT_FOUND.some((text) => description.includes(text));
+  }
+
+  /**
+   * Отказ «сообщения нет» на удалении (D-UI-165): строку уже удалили или
+   * апдейт пришёл повтором — подстрока без учёта регистра и только у 400.
+   */
+  messageNotFound(): boolean {
+    return (
+      this.refusal.error_code === 400 &&
+      this.refusal.description.toLowerCase().includes(MESSAGE_NOT_FOUND)
+    );
   }
 
   /** Отказ с новым id группы: группа стала супергруппой. */
