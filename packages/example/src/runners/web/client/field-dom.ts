@@ -3,7 +3,7 @@ import type {
   FieldModel,
   FormModel,
 } from '../../../frontend/web-kit/region-model.types';
-import type { ExampleRegion } from '../common/example-web.types';
+import type { WebRegion } from '../common/web.types';
 import type { RegionFrame } from '../view/region-frame';
 import { CLIENT_TEXTS } from './client-texts.const';
 import { h } from './dom-element';
@@ -12,7 +12,7 @@ import { WIDGET_TABLE } from './widget-table.const';
 
 /** Что нужно построителю поля. */
 type FieldDomSpec = {
-  readonly region: ExampleRegion;
+  readonly region: WebRegion;
   readonly frame: RegionFrame;
 };
 

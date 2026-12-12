@@ -4,8 +4,8 @@ import { TELEGRAM_CAPABILITIES } from 'dmg-ui/tg-bot';
 import { ExampleUiSetDef } from '../../platform/ui';
 import { ExampleDialogUiAppDef } from '../dialog/example-dialog.ui-app';
 import { exampleCodes } from '../example-codes';
-import { EXAMPLE_CONTEXT } from './example-telegram.const';
 import { exampleTelegramViews } from './example-telegram-views';
+import { EXAMPLE_CONTEXT } from './telegram-preview.const';
 
 // Сборка представлений учебного примера под Telegram на возможностях
 // Telegram: лимиты примеров (CH-01) меряет тест на сборке приложения;

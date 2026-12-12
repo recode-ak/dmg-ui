@@ -26,7 +26,7 @@
 
 ### 4.4. Привязка к `Bun.serve`
 
-Привязка к серверу сокетов — у приложения, не в пакете: в пакете нет глобалов среды, сокет сервера проходит узкий тип `PageServerSocket` без адаптера. Образец — [example-web-server.ts](../../packages/example/src/runners/web/server/example-web-server.ts) (страница, вход, ворота, пульс, остановка) с опциями в [example-web-server.const.ts](../../packages/example/src/runners/web/server/example-web-server.const.ts) и [page-socket-story.test.ts](../../packages/web-ui/testing/page-socket-story.test.ts). Без любого из шести условий ниже привязка небезопасна. На раздел 4.4 ссылаются [D-UI-71](../decisions.md) и [D-UI-85](../decisions.md); условия пронумерованы для ссылок из текста.
+Привязка к серверу сокетов — у приложения, не в пакете: в пакете нет глобалов среды, сокет сервера проходит узкий тип `PageServerSocket` без адаптера. Образец — [web-server.ts](../../packages/example/src/runners/web/server/web-server.ts) (страница, вход, ворота, пульс, остановка) с опциями в [web-server.const.ts](../../packages/example/src/runners/web/server/web-server.const.ts) и [page-socket-story.test.ts](../../packages/web-ui/testing/page-socket-story.test.ts). Без любого из шести условий ниже привязка небезопасна. На раздел 4.4 ссылаются [D-UI-71](../decisions.md) и [D-UI-85](../decisions.md); условия пронумерованы для ссылок из текста.
 
 1. **Методы `PageSockets` — лямбдами** (`open`, `message`, `close`): сервер сокетов не обязан звать их с `this`. Обработчик `close` обязателен: без него доставка, подписки и сессия закрытого сокета не освобождаются.
 2. **`data` при `upgrade` — только результат `gate.admit(request.headers)`**: пропуск, собранный в обход ворот, обходит и проверку источника.

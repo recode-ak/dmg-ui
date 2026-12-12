@@ -1,14 +1,14 @@
 import type { RegionModel } from '../../../frontend/web-kit/region-model.types';
-import type { ExampleRegion } from '../common/example-web.types';
-import type { ExampleGestures } from '../view/example-gestures';
+import type { WebRegion } from '../common/web.types';
+import type { Gestures } from '../view/gestures';
 import type { RegionFrame } from '../view/region-frame';
 import type { DragDom } from './drag-dom';
 
 /** Сборка показа одной области. */
 export type RegionDomSpec = {
-  readonly name: ExampleRegion;
+  readonly name: WebRegion;
   readonly frame: RegionFrame;
-  readonly gestures: ExampleGestures;
+  readonly gestures: Gestures;
   readonly drag: DragDom;
   /** Закрытие области кнопкой; без него кнопки нет. */
   readonly close?: () => void;

@@ -17,9 +17,9 @@ const P = 'packages/example/src';
 const WEB = `${P}/runners/web`;
 const COMMON = `${WEB}/common/example-people.const.ts`;
 const VIEW = `${WEB}/view/region-frame.ts`;
-const CLIENT = `${WEB}/client/example-page.ts`;
+const CLIENT = `${WEB}/client/runner-client.ts`;
 const SHELL = `${WEB}/example-pages.ui-app.ts`;
-const SERVER = `${WEB}/server/example-web-server.ts`;
+const SERVER = `${WEB}/server/web-server.ts`;
 const FIXTURE = `${WEB}/testing/example-world.ts`;
 const FRONT = `${P}/frontend/todo/web/shared/task-list.view.ts`;
 
@@ -74,7 +74,7 @@ describe('CoreImportScanner — канал web учебного проекта, 
       '../../../frontend/users/chat/view-user/user-card.view',
       '../../../frontend/todo/telegram',
       '../../../frontend/telegram-kit/example-moment.const',
-      '../../tg-bot/example-bot',
+      '../../tg-bot/runner-bot',
       '../../dialog/example-dialog-views',
     ]);
     eachViolates(VIEW, ['../../dialog/example-dialog-views']);
@@ -90,7 +90,7 @@ describe('CoreImportScanner — канал web учебного проекта, 
     ]);
     eachViolates(`${P}/frontend/web-kit/example-views.ts`, [
       '../todo/chat',
-      '../../runners/tg-bot/example-bot',
+      '../../runners/tg-bot/runner-bot',
     ]);
   });
 
@@ -113,7 +113,7 @@ describe('CoreImportScanner — канал web учебного проекта, 
   it('common/ видит только себя и valibot', () => {
     const text = [
       "import * as v from 'valibot';",
-      "import { EXAMPLE_REGIONS } from './example-web.const';",
+      "import { WEB_REGIONS } from './runner-web.const';",
     ].join('\n');
 
     expect(scan(text, COMMON)).toEqual([]);
@@ -179,7 +179,7 @@ describe('CoreImportScanner — сервер и фикстура раннера 
       "import { ManualPageClock } from 'dmg-ui/web-ui/testing';",
       "import { ExamplePreview } from 'dmg-ui/testing';",
       "import { fixtures } from 'dmg-ui/testing/fixtures';",
-      "import { ExampleWeb } from './example-web';",
+      "import { RunnerWeb } from './runner-web';",
       "import { a } from '../view/x';",
       "import { a } from '../common/x';",
       "import { a } from '../example-web-views';",
@@ -196,7 +196,7 @@ describe('CoreImportScanner — сервер и фикстура раннера 
       "import { AwaitingBus } from 'dmg-core/testing';",
       "import { UiServer } from 'dmg-ui/server';",
       "import { PageHost } from 'dmg-ui/web-ui';",
-      "import { PLACES } from '../server/example-web.const';",
+      "import { PLACES } from '../server/runner-web.const';",
       "import { EXAMPLE_PEOPLE } from '../common/example-people.const';",
       "import { exampleWebPlacements } from '../example-web.placements';",
     ].join('\n');

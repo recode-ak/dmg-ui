@@ -2,10 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TaskListScreenDef, UserCardScreenDef } from '../../platform/ui';
-import { EXAMPLE_USER_A, EXAMPLE_USER_B } from './example-bot.const';
-import { EXAMPLE_VARIABLES } from './example-env.const';
-import { PROBE_CASES } from './example-probe.const';
-import type { ProbeCase } from './example-probe.types';
+import { EXAMPLE_USER_A, EXAMPLE_USER_B } from './runner-bot.const';
+import { ENV_VARIABLES } from './runner-env.const';
+import { PROBE_CASES } from './runner-probe.const';
+import type { ProbeCase } from './runner-probe.types';
 
 // README примера и `.env.example` согласованы с кодом: переменные окружения,
 // uuid учебных пользователей, пробы группы Е. Ссылки на трек, токен и живые
@@ -28,7 +28,7 @@ const hasRow = (text: string, probeCase: ProbeCase): boolean =>
     );
 
 describe('README примера и .env.example', () => {
-  test.each(EXAMPLE_VARIABLES)('переменная %s описана в README', (name) => {
+  test.each(ENV_VARIABLES)('переменная %s описана в README', (name) => {
     expect(readme).toContain(name);
   });
 
@@ -39,11 +39,11 @@ describe('README примера и .env.example', () => {
       .filter((line) => line !== '' && !line.startsWith('#'));
 
     expect(lines.sort()).toEqual(
-      EXAMPLE_VARIABLES.map((name) => `${name}=`).sort(),
+      ENV_VARIABLES.map((name) => `${name}=`).sort(),
     );
   });
 
-  test('uuid учебных пользователей A и B из example-bot.const.ts есть в README', () => {
+  test('uuid учебных пользователей A и B из runner-bot.const.ts есть в README', () => {
     expect(readme).toContain(EXAMPLE_USER_A);
     expect(readme).toContain(EXAMPLE_USER_B);
   });

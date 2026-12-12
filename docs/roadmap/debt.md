@@ -80,7 +80,7 @@
 - **Погашает:** порт проекта `migrated` и перепривязка `keys`/`handles` на связке поток ↔ группа (handle со знаком).
 
 ### DEBT-UI-29: превью Telegram перехватывает `ViewMessage`
-- **Место:** `packages/example/src/runners/tg-bot/example-telegram-preview.ts` (`ExampleTelegramPreview.message`) — вид превращается в `Message` перехватом вывода на пути `DialogRenderer`, а не публичным показом.
+- **Место:** `packages/example/src/runners/tg-bot/telegram-preview.ts` (`TelegramPreview.message`) — вид превращается в `Message` перехватом вывода на пути `DialogRenderer`, а не публичным показом.
 - **Суть:** превью не повторяет беседу целиком (гайд «Telegram» это документирует): нет шапки заместителя, раскладки «Ещё» и стража `MessageFit`, берётся только последнее сообщение, ссылки вариантов — `1..n`.
 - **Триггер:** проекту нужен показ «вид → `Message`» или запрос превью разошёлся с живым.
 - **Погашает:** публичный показ «вид → `Message`» в `chat-ui`; после него превью становится тонким.
@@ -150,13 +150,13 @@
 - **Триггер:** представлению нужна доступность по ожидаемым данным (кнопка гаснет сразу) или второе действие той же области уходит, не дожидаясь ответа на первое.
 
 ### DEBT-UI-42: два набора представлений и два пути форм у учебного примера
-- **Место:** `packages/web-ui/testing/text-views/*.view.ts` (текст), `packages/web-ui/src/view/page-renderer.ts` (форма текстом по виду экземпляра), `packages/example/src/frontend/*/web/*` (DOM), `packages/example/src/frontend/web-kit/region-controls.ts` (форма по `PageFormModel` состояния области), `packages/example/src/frontend/todo/web/shared/task-assigned.view.ts`, `packages/example/src/frontend/todo/web/shared/task-completed.view.ts` (копии двух уведомлений), `packages/example/src/runners/web/view/example-gestures.ts` (`toggleTask(taskId, region)`).
+- **Место:** `packages/web-ui/testing/text-views/*.view.ts` (текст), `packages/web-ui/src/view/page-renderer.ts` (форма текстом по виду экземпляра), `packages/example/src/frontend/*/web/*` (DOM), `packages/example/src/frontend/web-kit/region-controls.ts` (форма по `PageFormModel` состояния области), `packages/example/src/frontend/todo/web/shared/task-assigned.view.ts`, `packages/example/src/frontend/todo/web/shared/task-completed.view.ts` (копии двух уведомлений), `packages/example/src/runners/web/view/gestures.ts` (`toggleTask(taskId, region)`).
 - **Суть:** представления экранов учебного примера написаны дважды (текст для тестов и снимков, DOM для браузера) плюс телеграм-представления: правка экрана требует правки трёх мест. Форму текстом строит `PageRenderer` из вида экземпляра, DOM — `PageFormModel` из состояния области (с `entered`, `expected`, `offline`): к общей модели вида они не сводятся, цели разные. Два уведомления дублируют текстовый набор. Отметка строки списка и окна «Назначенные мне» идёт через `local(region, 'toggle', { taskId })` по `uuid`: `local` принимает подписи вариантов, а подпись, не совпавшая ни с одним, проходит как есть, — это обход, не API жеста; две задачи с одним названием на нём держатся тестом.
-- **Погашает:** сцены показа итога до ответа в `packages/example/src/runners/web/view/example-gestures.test.ts` (после ответа, второе действие, отказ, локальное действие) вероятно повторяют сцены уровня клиента в `packages/web-ui/src/client/page-client.test.ts`; уникальное для примера — форма ожидаемого итога `completed` и проход итога по схеме данных экрана: сверить и снять дубли при погашении. Общая модель вида в пакете представлений при втором DOM-потребителе (привязка к фреймворку) или при расхождении наборов; жест `local` со значением варианта в пакете.
+- **Погашает:** сцены показа итога до ответа в `packages/example/src/runners/web/view/gestures.test.ts` (после ответа, второе действие, отказ, локальное действие) вероятно повторяют сцены уровня клиента в `packages/web-ui/src/client/page-client.test.ts`; уникальное для примера — форма ожидаемого итога `completed` и проход итога по схеме данных экрана: сверить и снять дубли при погашении. Общая модель вида в пакете представлений при втором DOM-потребителе (привязка к фреймворку) или при расхождении наборов; жест `local` со значением варианта в пакете.
 - **Триггер:** второй DOM-потребитель страничного канала или правка экрана учебного примера, затронувшая оба набора.
 
 ### DEBT-UI-43: пауза переподключения без ускорения по сети
-- **Место:** `packages/web-ui/src/client/page-reconnector.ts` (`PageReconnector`) — вызова «попробовать сейчас» нет; привязка страницы примера (`packages/example/src/runners/web/client/example-page.ts`) слушает `pagehide` и `pageshow`, но не `online` и `visibilitychange`.
+- **Место:** `packages/web-ui/src/client/page-reconnector.ts` (`PageReconnector`) — вызова «попробовать сейчас» нет; привязка страницы примера (`packages/example/src/runners/web/client/runner-client.ts`) слушает `pagehide` и `pageshow`, но не `online` и `visibilitychange`.
 - **Суть:** после обрыва пауза до следующей попытки растёт до 30 с (`RECONNECT`, D-UI-74); человек, вернувший сеть или вкладку, ждёт конца паузы с пометкой «Нет связи», хотя связь уже есть. Мешает при перезапуске сервера на глазах и при возврате на вкладку.
 - **Погашает:** вызов `PageReconnector`, который сбрасывает паузу текущей попытки, и привязка страницы, зовущая его по `online` и `visibilitychange` (D-UI-85).
 - **Триггер:** замечание людей у первого web-приложения потребителя пакета.
@@ -244,7 +244,7 @@
 - **Погашает:** кнопка действия во вкладке и вызов `NotificationActions.run` сессией вкладки (вход нажатия берётся из серверной записи, а не от клиента) — или правило страничного канала, запрещающее действия, если во вкладке они не нужны.
 
 ### DEBT-UI-71: лишний тест — точечные проверки перекрытия в превью примера
-- **Место:** `packages/example/src/runners/tg-bot/example-telegram-preview.test.ts` — `toEqual` по `success` у «Выполнить выбранные» и «Выполнить», `callback_data` на каждую задачу, `date_time` (тесты `taskList full`, `taskCard open`).
+- **Место:** `packages/example/src/runners/tg-bot/telegram-preview.test.ts` — `toEqual` по `success` у «Выполнить выбранные» и «Выполнить», `callback_data` на каждую задачу, `date_time` (тесты `taskList full`, `taskCard open`).
 - **Суть:** по [testing.md](../reference/testing.md) § 2 («Примеры и снимки») текстом и кнопками владеет снимок примера, точечная проверка — только для неразличимой примером логики, в `<имя>.view.test.ts`. Снимки `taskList full` и `taskCard open` эти поля уже держат; при правке перекрытия меняются два места.
 - **Погашает:** аудит тестов пакета; найдено ревью удаления дублей отключённого варианта беседы.
 

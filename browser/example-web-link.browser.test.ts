@@ -24,7 +24,7 @@ afterEach(async () => {
   await Promise.all(stops.splice(0).map((stop) => stop()));
 });
 
-/** Cookie Анны: uuid из `example-people` — тот же, что в данных примера. */
+/** Cookie Анны: uuid из `telegram-people` — тот же, что в данных примера. */
 const ANNA = '00000000-0000-4000-8000-000000000001';
 const CREATE_SUBMIT = '.region-main button[data-focus-key="submit:create"]';
 const ASSIGNEE = '.region-side select[name="assigneeId"]';

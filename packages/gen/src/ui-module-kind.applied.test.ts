@@ -268,7 +268,7 @@ describe('ui-module, story, screen, notification — применённый пл
   }, 30_000);
 });
 
-// TDD (как у `gen` ядра с 0.21.3, DISC-20/39): тест автора пишется раньше
+// TDD (как у `gen` ядра с 0.21.3, DISC-20 и DISC-39 `dmg-core`): тест автора пишется раньше
 // `gen` — каталог модуля или папки уже есть. Коллизия — файл плана
 // (манифест), а не каталог; тест автора планом не трогается.
 describe('ui-module и узлы — red-тест автора раньше gen', () => {
@@ -280,12 +280,15 @@ describe('ui-module и узлы — red-тест автора раньше gen',
       'platform/ui/src/courses/courses.ui-module.test.ts',
       'frontend/courses/logic/src/browse/course-list.scode.test.ts',
       'frontend/courses/chat/src/browse/course-list.view.test.ts',
+      'frontend/courses/web/src/browse/course-list.view.test.ts',
     ];
     for (const path of tests) await put(root, path, RED);
 
     const result = await gen(['ui-module', 'courses']);
 
     expect(result).toMatchObject({ ok: true });
+    // Тестов виды не планируют: пропуска «тест автора» ядра у них нет.
+    expect(result.messages.join('\n')).not.toContain('тест автора');
     expect(existsSync(join(root, UI_MODULE))).toBe(true);
     expect(existsSync(join(root, CODES))).toBe(true);
     for (const path of tests) expect(read(root, path)).toBe(RED);
@@ -305,7 +308,7 @@ describe('ui-module и узлы — red-тест автора раньше gen',
     expect(read(root, UI_MODULE)).toBe('// модуль автора\n');
   });
 
-  it('gen story и screen: тесты кода и представления автора есть — план записан, тесты целы', async () => {
+  it('gen story, screen и notification: тесты кода и представления автора есть — план записан, тесты целы', async () => {
     const { root, gen } = await project();
     expect(await gen(['ui-module', 'courses'])).toMatchObject({ ok: true });
     const tests = [
@@ -313,20 +316,29 @@ describe('ui-module и узлы — red-тест автора раньше gen',
       'frontend/courses/logic/src/browse/course-card.scode.test.ts',
       'frontend/courses/web/src/browse/course-card.view.test.ts',
       'platform/ui/src/courses/browse/browse.story.test.ts',
+      'frontend/courses/logic/src/shared/course-opened.ncode.test.ts',
     ];
     for (const path of tests) await put(root, path, RED);
 
-    expect(
-      await gen(['story', 'courses', 'browse', 'course-list']),
-    ).toMatchObject({ ok: true });
-    expect(
-      await gen(['screen', 'courses', 'browse', 'course-card']),
-    ).toMatchObject({ ok: true });
+    for (const step of [
+      ['story', 'courses', 'browse', 'course-list'],
+      ['screen', 'courses', 'browse', 'course-card'],
+      ['notification', 'courses', 'shared', 'course-opened'],
+    ]) {
+      const result = await gen(step);
+      expect(result).toMatchObject({ ok: true });
+      expect(result.messages.join('\n')).not.toContain('тест автора');
+    }
 
     expect(existsSync(join(root, STORY))).toBe(true);
     expect(
       existsSync(
         join(root, 'frontend/courses/logic/src/browse/course-card.scode.ts'),
+      ),
+    ).toBe(true);
+    expect(
+      existsSync(
+        join(root, 'frontend/courses/logic/src/shared/course-opened.ncode.ts'),
       ),
     ).toBe(true);
     for (const path of tests) expect(read(root, path)).toBe(RED);
@@ -344,7 +356,14 @@ describe('ui-module и узлы — red-тест автора раньше gen',
     const result = await gen(['screen', 'courses', 'browse', 'course-card']);
 
     expect(result.ok).toBe(false);
-    expect(result.messages.join('\n')).toContain(`  ${join(root, screen)}`);
+    expect(result.messages.join('\n')).toContain(
+      `Файлы уже существуют, ничего не записано (перезапись запрещена):\n  ${join(root, screen)}`,
+    );
+    expect(
+      existsSync(
+        join(root, 'frontend/courses/logic/src/browse/course-card.scode.ts'),
+      ),
+    ).toBe(false);
     expect(read(root, screen)).toBe('// экран автора\n');
   });
 });

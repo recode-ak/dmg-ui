@@ -2,15 +2,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConsoleLogger } from 'dmg-core/app';
 import { EXAMPLE_PEOPLE } from '../common/example-people.const';
-import { ExampleDataDir } from './example-data-dir';
-import { ExampleEnv } from './example-env';
-import { ExampleWebServer } from './example-web-server';
+import { DataDir } from './data-dir';
+import { RunnerEnv } from './runner-env';
+import { WebServer } from './web-server';
 
 // Вход примера: единственный читатель окружения и сигналов (ARC-09). Отказ
 // окружения печатает имя переменной без значения и завершает процесс. Ни
 // пропусков, ни заголовков запросов, ни адресов из браузера в консоль не идёт.
 
-const env = ExampleEnv.read(process.env);
+const env = RunnerEnv.read(process.env);
 if (!env.ok) {
   console.error(`Окружение не годится: ${env.error.text}`);
   process.exit(1);
@@ -21,7 +21,7 @@ const { port, delayMs, logLevel } = env.value;
 const dataDir = env.value.dataDir ?? join(tmpdir(), 'dmg-ui-example-web');
 
 try {
-  await ExampleDataDir.prepare(
+  await DataDir.prepare(
     dataDir,
     process.getuid?.(),
     env.value.dataDir === undefined,
@@ -33,7 +33,7 @@ try {
   process.exit(1);
 }
 
-const server = await ExampleWebServer.start({
+const server = await WebServer.start({
   port,
   dataDir,
   delayMs,

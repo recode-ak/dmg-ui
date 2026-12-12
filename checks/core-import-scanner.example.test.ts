@@ -124,7 +124,7 @@ describe('CoreImportScanner — виды каналов chat и telegram уче�
 
 describe('CoreImportScanner — раннеры dialog и tg-bot учебного проекта', () => {
   const DIALOG = `${P}/runners/dialog/example-dialog.ui-app.ts`;
-  const TG = `${P}/runners/tg-bot/example-bot.ts`;
+  const TG = `${P}/runners/tg-bot/runner-bot.ts`;
 
   it('раннер dialog: сборка приложения диалога и тестовые входы — чисто', () => {
     const text = [

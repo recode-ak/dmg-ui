@@ -28,7 +28,7 @@
 
 Порядок: один массив точек входа (раздел 5) идёт и в `ChatAppSpec.entryPoints`, и в `TelegramUpdatesSpec.entryPoints`; `Conversations` получает `messenger`, `people`, `peers` (общая часть — [messenger-package.md](./messenger-package.md)) и для ссылок на экран — `links: { store, url: TelegramLinks.url(me.username) }` ([channel-package.md](./channel-package.md#4-политики-по-исходам), D-UI-127); `TelegramUpdates` — `conversations`, `messenger`, `logger`, `entryPoints`, `bot` и, если есть сообщество, `communities`; при старте — `UiNotifier.start()` и `menu.publish()`.
 
-**Образец — [packages/example/src/runners/tg-bot](../../packages/example/src/runners/tg-bot/README.md)**: `ExampleBot` ([example-bot.ts](../../packages/example/src/runners/tg-bot/example-bot.ts)) собирает всё на порте `BotApi`, не зная сети и библиотеки; `GrammyBotApi` и `GrammyPolling` — адаптер порта и опрос на `grammy`, их проект пишет под свою библиотеку (D-UI-68).
+**Образец — [packages/example/src/runners/tg-bot](../../packages/example/src/runners/tg-bot/README.md)**: `RunnerBot` ([runner-bot.ts](../../packages/example/src/runners/tg-bot/runner-bot.ts)) собирает всё на порте `BotApi`, не зная сети и библиотеки; `GrammyBotApi` и `GrammyPolling` — адаптер порта и опрос на `grammy`, их проект пишет под свою библиотеку (D-UI-68).
 
 ## 3. Подача апдейтов и подлинность
 

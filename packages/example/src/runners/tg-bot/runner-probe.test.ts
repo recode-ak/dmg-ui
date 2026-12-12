@@ -1,0 +1,115 @@
+import { describe, expect, test } from 'bun:test';
+import { MemoryLogger } from 'dmg-core/testing';
+import { MemoryBotApi } from 'dmg-ui/tg-bot/testing';
+import { RunnerProbe } from './runner-probe';
+import { PROBE_CASES } from './runner-probe.const';
+
+// Проба Bot API (D-UI-68): набор сообщений в чат человека через настоящий
+// `TelegramMessenger` под стражем лимитов (`LimitedMessenger`: режет, не отвергает); таблица `PROBE_CASES` — единственный источник группы Е
+// чек-листа. Здесь проба идёт на подставном порту, не на Telegram; согласованность
+// с README — в `readme.test.ts`. Идентификаторы проб — `Е1…Е13`: кириллическая
+// «Е», как в таблице группы Е чек-листа.
+
+const CHAT = 7350001234;
+const CYRILLIC_E = String.fromCharCode(0x415);
+const caseId = (n: number): string => `${CYRILLIC_E}${n}`;
+
+const probe = () => {
+  const api = new MemoryBotApi();
+  const logger = new MemoryLogger();
+  return { api, logger, probe: new RunnerProbe({ api, chat: CHAT, logger }) };
+};
+
+describe('PROBE_CASES — таблица проб', () => {
+  test('тринадцать проб Е1…Е13 по порядку, id не повторяются', () => {
+    expect(PROBE_CASES.map((probeCase) => probeCase.id)).toEqual(
+      Array.from({ length: 13 }, (_, index) => caseId(index + 1)),
+    );
+  });
+
+  test('у каждой пробы есть непустое ожидание', () => {
+    for (const probeCase of PROBE_CASES) {
+      expect(probeCase.expected.trim()).not.toBe('');
+    }
+  });
+});
+
+describe('RunnerProbe — набор на подставном порту', () => {
+  test('run(id): у каждой пробы есть вызов — хотя бы одно сообщение в чат человека, первая строка называет пробу', async () => {
+    for (const probeCase of PROBE_CASES) {
+      const w = probe();
+
+      await w.probe.run(probeCase.id);
+
+      const first = w.api.journal.find((call) => call.method === 'sendMessage');
+      expect(first?.params).toMatchObject({ chat_id: CHAT });
+      const text =
+        first?.method === 'sendMessage' ? first.params.text : undefined;
+      const firstLine = text?.split('\n')[0];
+      expect(firstLine).toContain(probeCase.id);
+    }
+  });
+
+  test('весь набор доставлен: сообщения в каждой пробе есть, недоставленных нет', async () => {
+    const w = probe();
+
+    const results = await w.probe.runAll();
+
+    expect(results.map((result) => result.id)).toEqual(
+      PROBE_CASES.map((probeCase) => probeCase.id),
+    );
+    for (const result of results) {
+      expect({ id: result.id, failed: result.failed }).toEqual({
+        id: result.id,
+        failed: 0,
+      });
+      expect(result.sent).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  test('«100 и 101 кнопка»: есть сообщение ровно со ста кнопками', async () => {
+    const w = probe();
+
+    await w.probe.run(caseId(9));
+
+    const buttons = w.api.journal.flatMap((call) =>
+      call.method === 'sendMessage'
+        ? [call.params.reply_markup?.inline_keyboard.flat().length ?? 0]
+        : [],
+    );
+    expect(buttons).toContain(100);
+  });
+
+  test('«4096 и 4097 знаков»: есть сообщение ровно в 4096 знаков', async () => {
+    const w = probe();
+
+    await w.probe.run(caseId(13));
+
+    const lengths = w.api.journal.flatMap((call) =>
+      call.method === 'sendMessage' ? [call.params.text.length] : [],
+    );
+    expect(lengths).toContain(4096);
+  });
+});
+
+describe('RunnerProbe — проба «ушедший экран» (Е7)', () => {
+  test('после retire уходит editMessageText со строкой «Твой выбор», клавиатуры нет', async () => {
+    const w = probe();
+    await w.probe.run(caseId(7));
+    const sent = w.api.journal.filter((call) => call.method === 'sendMessage');
+    const live = sent[0]?.params.reply_markup?.inline_keyboard.flat();
+    expect(live?.some((button) => 'callback_data' in button)).toBe(true);
+
+    await w.probe.retire(caseId(7));
+
+    const edit = w.api.journal.at(-1);
+    expect(edit?.method).toBe('editMessageText');
+    expect(edit?.params).toMatchObject({
+      chat_id: CHAT,
+      message_id: w.api.chat(CHAT)[0]?.message_id,
+    });
+    const line = w.api.chat(CHAT)[0];
+    expect(line?.text).toContain('\n-----\nТвой выбор: ');
+    expect(line?.keyboard).toEqual([]);
+  });
+});

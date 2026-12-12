@@ -1,15 +1,15 @@
 import { MemoryLogger } from 'dmg-core/testing';
-import { ExampleWebServer } from '../packages/example/src/runners/web/server/example-web-server';
-import type { ExampleWebServerHandle } from '../packages/example/src/runners/web/server/example-web-server.types';
+import { WebServer } from '../packages/example/src/runners/web/server/web-server';
+import type { WebServerHandle } from '../packages/example/src/runners/web/server/web-server.types';
 import type { BrowserPage } from './browser-page';
 
 /** Сервер раннера `web` учебного проекта на свободном порту: цель браузерных тестов. */
 export class ExampleWebFixture {
-  private constructor(private readonly server: ExampleWebServerHandle) {}
+  private constructor(private readonly server: WebServerHandle) {}
 
   /** Запускает сервер без искусственной задержки; `dataDir` — каталог данных (в тестах временный). */
   static async start(dataDir: string): Promise<ExampleWebFixture> {
-    const server = await ExampleWebServer.start({
+    const server = await WebServer.start({
       port: 0,
       dataDir,
       delayMs: 0,

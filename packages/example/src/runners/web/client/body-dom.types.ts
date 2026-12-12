@@ -1,12 +1,12 @@
-import type { ExampleRegion } from '../common/example-web.types';
-import type { ExampleGestures } from '../view/example-gestures';
+import type { WebRegion } from '../common/web.types';
+import type { Gestures } from '../view/gestures';
 import type { RegionFrame } from '../view/region-frame';
 import type { DragDom } from './drag-dom';
 
 /** Что нужно построителю тела области. */
 export type BodyDomSpec = {
-  readonly name: ExampleRegion;
-  readonly gestures: ExampleGestures;
+  readonly name: WebRegion;
+  readonly gestures: Gestures;
   /** Кадр области: живые формы, нажатие «Отправить» и применение исхода. */
   readonly frame: RegionFrame;
   readonly drag: DragDom;

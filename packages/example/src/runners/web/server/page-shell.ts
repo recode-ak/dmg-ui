@@ -1,6 +1,6 @@
 import { EXAMPLE_PEOPLE } from '../common/example-people.const';
 import type { ExamplePerson } from '../common/example-people.types';
-import { EXAMPLE_PATHS } from '../common/example-web.const';
+import { WEB_PATHS } from '../common/web.const';
 import { examplePagesRoutes } from '../example-pages.routes';
 import { SHELL_HOSTS, SHELL_TEXTS } from './page-shell.const';
 import type { PageShellPage, PageShellSpec } from './page-shell.types';
@@ -49,7 +49,7 @@ export class PageShell {
       `<nav class="example-nav">${links}</nav>`,
       switches,
       '</header>',
-      `<script type="module" src="${EXAMPLE_PATHS.app}"></script>`,
+      `<script type="module" src="${WEB_PATHS.app}"></script>`,
     ].join('\n');
     return this.document(SHELL_TEXTS.title, body);
   }
@@ -77,7 +77,7 @@ export class PageShell {
       '<meta charset="utf-8">',
       '<meta name="viewport" content="width=device-width, initial-scale=1">',
       `<title>${PageShell.esc(title)}</title>`,
-      `<link rel="stylesheet" href="${EXAMPLE_PATHS.styles}">`,
+      `<link rel="stylesheet" href="${WEB_PATHS.styles}">`,
       '</head>',
       '<body>',
       body,
@@ -109,7 +109,7 @@ export class PageShell {
 
   /** Адрес входа человека: константа пути и ключ из списка людей. */
   protected enter(person: ExamplePerson): string {
-    return PageShell.esc(`${EXAMPLE_PATHS.enter}${person.key}`);
+    return PageShell.esc(`${WEB_PATHS.enter}${person.key}`);
   }
 
   protected static esc(text: string): string {

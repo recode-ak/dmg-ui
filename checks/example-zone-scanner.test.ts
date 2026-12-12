@@ -51,7 +51,7 @@ describe('ExampleZoneScanner — библиотека Telegram вне приме
 });
 
 describe('ExampleZoneScanner — внутри раннера tg-bot учебного проекта', () => {
-  for (const name of ['main.ts', 'tracing-bot-api.ts', 'example-bot.test.ts']) {
+  for (const name of ['main.ts', 'tracing-bot-api.ts', 'runner-bot.test.ts']) {
     test(`${name} — библиотека запрещена`, () => {
       const found = scan(`${EXAMPLE}/${name}`, importFrom(LIB));
       expect(found).toHaveLength(1);
@@ -62,8 +62,8 @@ describe('ExampleZoneScanner — внутри раннера tg-bot учебно
 
 describe('ExampleZoneScanner — адаптеры библиотеки видны не всем', () => {
   for (const [name, specifier] of [
-    ['example-bot.ts', './grammy-polling.ts'],
-    ['example-probe.ts', './grammy-bot-api'],
+    ['runner-bot.ts', './grammy-polling.ts'],
+    ['runner-probe.ts', './grammy-bot-api'],
     ['tracing-bot-api.ts', './grammy-bot-api'],
   ] as const) {
     test(`«${specifier}» из ${name} — нарушение`, () => {
@@ -99,25 +99,25 @@ describe('ExampleZoneScanner — адаптер определяется шаб�
     });
   }
 
-  test('example-bot.ts — библиотека запрещена', () => {
-    const found = scan(`${EXAMPLE}/example-bot.ts`, importFrom(LIB));
+  test('runner-bot.ts — библиотека запрещена', () => {
+    const found = scan(`${EXAMPLE}/runner-bot.ts`, importFrom(LIB));
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({
-      file: `${EXAMPLE}/example-bot.ts`,
+      file: `${EXAMPLE}/runner-bot.ts`,
       line: 2,
     });
   });
 
-  test('«./grammy-anything» из example-bot.ts — нарушение', () => {
+  test('«./grammy-anything» из runner-bot.ts — нарушение', () => {
     const found = scan(
-      `${EXAMPLE}/example-bot.ts`,
+      `${EXAMPLE}/runner-bot.ts`,
       importFrom('./grammy-anything'),
     );
     expect(found).toHaveLength(1);
     expect(found[0]?.text).toContain('./grammy-anything');
   });
 
-  for (const name of ['main.ts', 'probe.ts', 'example-bot.test.ts']) {
+  for (const name of ['main.ts', 'probe.ts', 'runner-bot.test.ts']) {
     test(`«./grammy-anything» из ${name} — чисто`, () => {
       expect(
         scan(`${EXAMPLE}/${name}`, importFrom('./grammy-anything')),
@@ -129,7 +129,7 @@ describe('ExampleZoneScanner — адаптер определяется шаб�
 describe('ExampleZoneScanner — абсолютный путь в учебном проекте', () => {
   for (const path of [
     `${EXAMPLE}/main.ts`,
-    `${EXAMPLE}/example-bot.test.ts`,
+    `${EXAMPLE}/runner-bot.test.ts`,
     'packages/example/src/runners/web/server/x.ts',
     'packages/example/src/frontend/todo/chat/x.ts',
   ]) {
@@ -145,7 +145,7 @@ describe('ExampleZoneScanner — абсолютный путь в учебном
 
   for (const specifier of [
     'dmg-ui/tg-bot',
-    './example-env',
+    './runner-env',
     '../README',
     '../../platform/ui',
   ]) {

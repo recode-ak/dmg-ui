@@ -1,16 +1,16 @@
 import { createInterface } from 'node:readline/promises';
 import { ConsoleLogger } from 'dmg-core/app';
-import { ExampleEnv } from './example-env';
-import { ExampleProbe } from './example-probe';
-import { RETIRING_PROBE } from './example-probe.const';
 import { GrammyBotApi } from './grammy-bot-api';
+import { RunnerEnv } from './runner-env';
+import { RunnerProbe } from './runner-probe';
+import { RETIRING_PROBE } from './runner-probe.const';
 
 // Вход пробы Bot API (D-UI-68): `bun run example:tg:probe <chat_id>`. Тот же
 // токен и порт, что у примера, но без бесед и без опроса: набор сообщений в чат
 // человека, затем по Enter — «ушедший экран» (проба Е7). Читает окружение
 // только вход (ARC-09); токен и id чата в консоль не идут.
 
-const env = ExampleEnv.read(process.env);
+const env = RunnerEnv.read(process.env);
 if (!env.ok) {
   console.error(`Окружение не годится: ${env.error.text}`);
   process.exit(1);
@@ -22,7 +22,7 @@ if (!Number.isSafeInteger(chat) || chat <= 0) {
 }
 
 const logger = new ConsoleLogger({ level: env.value.logLevel });
-const probe = new ExampleProbe({
+const probe = new RunnerProbe({
   api: GrammyBotApi.fromToken(env.value.token),
   chat,
   logger,

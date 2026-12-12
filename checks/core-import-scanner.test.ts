@@ -327,7 +327,7 @@ describe('CoreImportScanner — browser/ (клиент DevTools и раннер)
 
   it('относительный импорт сервера примера разрешён', () => {
     const text =
-      "import { ExampleWebServer } from '../packages/example/src/runners/web/server/example-web-server';";
+      "import { WebServer } from '../packages/example/src/runners/web/server/web-server';";
 
     expect(scan(text, BROWSER)).toEqual([]);
   });
