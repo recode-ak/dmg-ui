@@ -104,3 +104,24 @@
 ## 14. Сдача
 
 *Пишет исполнитель:* что сделано, коммиты, итог гейта (число тестов), отклонения от брифа и почему.
+
+**Сделано.** Случаи § 7 — зелёные (1–7 ядро, 8–13 чат и пример).
+- Ядро: `ActionSpec.link`, `ScreenAction<I, U, L>` с `link` и броском конструктора на `uc`/`to`/`input`/`fields`/`confirm`/`row`; `NormalizedAction.link` только у ссылки; `LinkOf`, `ScreenActions` с `L`; `ActionSteps` без ключей-ссылок (`AvailabilityFns` их оставляет); `ScreenUnit` — шаг у ссылки `CodeDefect`, `present` — адрес по пути, без адреса / `hidden` / `disabled` — нет в виде, «только чтение» не гасит; `ActionRun` — ссылка → `unavailable: unknown` сразу после имени; `ActionView.link`; `DataPath` во входе `dmg-ui`, `ActionRows` на `DataPath.strict` (поведение строк прежнее). `ScreenHelp` — только тест.
+- `chat-ui`: `ScreenComposer` ставит ссылки из вида (после `withChoices`, до запаса текстом), `options()` их пропускает, `check()` ссылок не проверяет; выход — `ComposedMessage` (во входе `chat-ui`), читатели переведены (`ConversationReplies.screen` — через `ComposedScreen`, `screen-fingerprint.ts`, `dialog-renderer.ts`, `testing/limits/screen-limits.ts`); `ViewKit.link`, 3-й аргумент `kit.message`, `ViewMessage.links` удалены; устаревшая запись на действие-ссылку — «Эта кнопка устарела.» до исполнителя.
+- Страница: `PageFormModel` и `PageRenderer` пропускают действия с `link`.
+- Пример: `UserCardScreenDef` — `data.pageUrl` (`F.string`), действие-ссылка `page`, пример `active` с `pageUrl`; код карточки кладёт `UserPage.url(userId)`; чат-представление без ссылки. Снимки страницы и диалога примера не изменились.
+- Тесты переписаны с `kit.link` на действие-ссылку: `screen-composer-links.test.ts`, `conversation-button-links.test.ts` (+ случай 12 через снимок беседы), `example-limits.links.test.ts` (на карточке пользователя); новые — `data-path.test.ts`, `screen-def.link.test.ts`, `screen-unit.link.test.ts`, ссылка в `screen-help.test.ts`, `page-form-model.test.ts`, `page-renderer.test.ts`, `user-card.scode.test.ts`, сквозной Telegram в `example-bot.test.ts` (URL-кнопка первым рядом — новый, переносить было нечего).
+
+**Коммиты.** `7d5aeb6` feat(core): DataPath; `c78a90d` feat(core): действие-ссылка экрана; `4a3dd7a` feat(web-ui): ссылка — не форма; `dad6815` refactor(core): ядро без слов канала; `a655dce` feat(chat-ui)!: кнопка-ссылка из вида, ссылки представления удалены.
+
+**Гейт.** `bun run check`: biome — чисто; `tsc` обоих проектов — чисто; `bun test` — 7996 из 7997 (база 7950), единственный красный — `checks/docs-tree.test.ts`: `docs --check` даёт 29 нарушений DOC-07 «ID D-UI-168 без записи в реестре серии D-UI» — на ссылки `@see D-UI-168` в JSDoc, которых требует § 8. Прочих нарушений `docs --check` нет. `grep -rn 'kit\.link' packages/ --include=*.ts` — пусто. **Нужно решение менеджера:** запись D-UI-168 в `docs/decisions.md` (мне `docs/` трогать нельзя; прецедент пакета — запись решения в коммите кода) — после неё гейт зелёный без правки кода.
+
+**Отклонения от брифа и почему.**
+- Текст устаревшей записи: бриф называет `CONVERSATION_TEXTS.stale`, но это «Экран обновился.»; «Эта кнопка устарела.» — `unknownRef`. Взят `ConversationOutput.unknownRef()` (текст заменяем приложением через `texts.unknownRef`, как у прочих устаревших записей).
+- Проверка устаревшей записи — в `ConversationOutcomes.act` (одна точка для нажатия, номера строки, подтверждения и мастера), только при совпавшей ревизии; `OutcomeParts` получил `ids: UiIds` — у `ScreenInstance` нет Def.
+- `DataPath` — объект, а не класс (biome `noStaticOnlyClass`, как `ExternalUrl`), в `core/src/manifest/data-path.ts`: `value`, `filled` (вместо `url` — сканер нейтральности ядра запрещает слово `url`), `strict` (для `ActionRows`: родитель не объект — `CodeDefect`, как раньше).
+- Тесты ядра без слов канала (`url`, `https`, `page`): адреса вида `example.org/…`, справка — на своём экране, а не на карточке пользователя (её действие называется `page`). Первые два коммита ядра этим сканером краснели — исправлено коммитом `dad6815`, историю не переписывал.
+- `region-controls.ts` не правился: он читает `PageFormSet`, а ссылку уже отсекает `PageFormModel`.
+- Граф: у карточки пользователя прибавился узел действия `page` (без свойства `link` — Ф3).
+
+**Вне фазы.** Документы со старой моделью (`kit.link`, `ViewMessage.links`): `docs/guides/channel-package-view.md`, `frontend-tasks-status.md`, `web-channel-contract.md`, D-UI-142 — Ф5.
