@@ -101,15 +101,9 @@ export class ConversationNotices {
    * `links` нет (D-UI-168).
    */
   private shown(message: Message): Message {
-    const links = message.links ?? [];
-    if (this.parts.messenger.capabilities.links !== undefined) return message;
-    if (links.length === 0) return message;
-    // Тот же запас, что у показа экрана (`ScreenComposer`).
-    return {
-      kind: message.kind,
-      text: LinkText.appended(message.text, links),
-      options: message.options,
-    };
+    return this.parts.messenger.capabilities.links === undefined
+      ? LinkText.message(message)
+      : message;
   }
 
   /**

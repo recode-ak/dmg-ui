@@ -1,4 +1,4 @@
-import { type AnyNotificationDef, DataPath, UiIds } from 'dmg-ui';
+import { type AnyNotificationDef, UiIds } from 'dmg-ui';
 import {
   type AppChatViews,
   type MessengerCapabilities,
@@ -150,8 +150,8 @@ export class ExampleLimits {
 
   /**
    * Кнопки-ссылки уведомления (D-UI-168): подпись из Def, адрес — по пути из
-   * данных примера (`DataPath.filled`), как его кладёт уведомитель; без
-   * адреса кнопки нет.
+   * данных примера (`NotificationLink.filled`), как его кладёт уведомитель;
+   * без адреса кнопки нет.
    */
   private static outlinks(
     def: AnyNotificationDef,
@@ -159,7 +159,7 @@ export class ExampleLimits {
   ): NoticeOutlink[] {
     return Object.values(def.actions).flatMap((action) => {
       if (!('link' in action)) return [];
-      const link = DataPath.filled(data, action.link);
+      const link = action.filled(data);
       return link === undefined
         ? []
         : [{ name: action.name, label: action.label, link }];

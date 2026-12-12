@@ -147,22 +147,15 @@ export class ScreenComposer {
 
   /**
    * Текстовый запас канала без кнопок-ссылок (D-UI-142): ссылки последнего
-   * сообщения уходят в его текст (`LinkText`); ключа `links` в показе нет.
+   * сообщения уходят в его текст (`LinkText.message`, как у уведомления);
+   * ключа `links` в показе нет.
    */
   private static textLinks(
     messages: readonly ComposedMessage[],
   ): readonly ComposedMessage[] {
     const last = messages.at(-1);
-    const links: readonly MessageLink[] = last?.links ?? [];
-    if (last === undefined || links.length === 0) return messages;
-    return [
-      ...messages.slice(0, -1),
-      {
-        kind: 'text',
-        text: LinkText.appended(last.text, links),
-        options: last.options,
-      },
-    ];
+    if (last === undefined) return messages;
+    return [...messages.slice(0, -1), LinkText.message(last)];
   }
 
   /** Вид в отказе: представление не вызывается, ключа истории нет. */

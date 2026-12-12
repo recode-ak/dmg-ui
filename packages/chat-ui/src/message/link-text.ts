@@ -2,6 +2,14 @@ import { ExternalUrl } from 'dmg-ui';
 import type { FormattedText, MessageLink, TextFragment } from './message.types';
 import { TextTail } from './text-tail';
 
+/** Сообщение со ссылками: у показа экрана варианты — намерения, у порта — с записью. */
+type LinkedMessage<O> = {
+  readonly kind: 'text';
+  readonly text: FormattedText;
+  readonly options: readonly O[];
+  readonly links?: readonly MessageLink[];
+};
+
 /**
  * Текстовый запас канала без кнопок-ссылок (D-UI-142, D-UI-168): ссылки —
  * фрагментами `link` в конце текста, через пустую строку, каждая своей
@@ -24,5 +32,18 @@ export const LinkText = {
       );
     }
     return TextTail.paragraph(text, tail);
+  },
+
+  /**
+   * Сообщение для канала без кнопок-ссылок (`capabilities.links` нет):
+   * ссылки — в конец текста (`appended`), ключа `links` нет. Канал с
+   * кнопками-ссылками сюда не идёт — решает зовущий.
+   */
+  message<O>(message: LinkedMessage<O>): LinkedMessage<O> {
+    return {
+      kind: message.kind,
+      text: LinkText.appended(message.text, message.links ?? []),
+      options: message.options,
+    };
   },
 } as const;
