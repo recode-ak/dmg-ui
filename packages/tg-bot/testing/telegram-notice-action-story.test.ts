@@ -106,7 +106,7 @@ const world = async () => {
       correlationId: 'r-assign',
     }).toJSON(),
   };
-  return { api, updates, telegram, conversations, notice };
+  return { api, updates, telegram, conversations, notice, taskId };
 };
 
 describe('Telegram — действие уведомления', () => {
@@ -161,5 +161,26 @@ describe('Telegram — действие уведомления', () => {
       (record) => record.op === 'completeTask',
     );
     expect(done).toHaveLength(1);
+  });
+
+  test('кнопка-ссылка уведомления (D-UI-168) — URL-кнопка первым рядом с подписью из Def, под ней ряд действия и ссылка на экран', async () => {
+    const w = await world();
+    const link = `https://example.org/tasks/${w.taskId}`;
+    await w.conversations.deliver({
+      ...w.notice,
+      outlinks: [{ name: 'details', link }],
+    });
+    const [sent] = w.api.journal.flatMap((call) =>
+      call.method === 'sendMessage' ? [call.params] : [],
+    );
+    const keyboard = sent?.reply_markup?.inline_keyboard ?? [];
+
+    expect(keyboard.map((row) => row.map((button) => button.text))).toEqual([
+      ['Открыть задачу'],
+      ['Выполнить'],
+      ['Назначенные мне'],
+    ]);
+    expect(keyboard[0]?.[0]).toEqual({ text: 'Открыть задачу', url: link });
+    expect(sent?.text).toBe('Тебе назначена задача: Хлеб');
   });
 });

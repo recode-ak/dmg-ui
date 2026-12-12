@@ -220,7 +220,7 @@ describe('ExampleBot — меню и уведомления', () => {
     });
   });
 
-  test('назначение задачи B: уведомление «Поручение» доходит в чат B с кнопками «Выполнить» и «Назначенные мне»', async () => {
+  test('назначение задачи B: уведомление «Поручение» доходит в чат B с URL-кнопкой задачи первым рядом и кнопками «Выполнить» и «Назначенные мне»', async () => {
     const w = await world();
     const { bot, settle } = await w.launch();
     const press = async (label: string) => {
@@ -240,6 +240,12 @@ describe('ExampleBot — меню и уведомления', () => {
     expect(w.sendMessages(B)).toHaveLength(1);
     expect(notice?.text).toBe(`${TaskAssignedNotificationDef.label}: Хлеб`);
     expect(notice?.reply_markup?.inline_keyboard).toEqual([
+      [
+        {
+          text: 'Открыть задачу',
+          url: expect.stringMatching(/^https:\/\/example\.org\/tasks\//),
+        },
+      ],
       [{ text: 'Выполнить', callback_data: expect.any(String) }],
       [{ text: 'Назначенные мне', callback_data: expect.any(String) }],
     ]);
