@@ -12,6 +12,7 @@ import {
   CodeLoaders,
   NotificationCode,
   NotificationDef,
+  type NotificationLinkSpec,
   ScreenCode,
   ScreenDef,
   UiAppDef,
@@ -471,7 +472,7 @@ const remindLines = async (
   },
   capabilities: MessengerCapabilities,
 ) => {
-  const join =
+  const join: Readonly<Record<string, NotificationLinkSpec>> =
     over.join === undefined
       ? {}
       : {
