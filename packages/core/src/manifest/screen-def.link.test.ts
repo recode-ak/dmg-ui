@@ -56,7 +56,7 @@ describe('ScreenDef — действие-ссылка в манифесте', ()
   });
 });
 
-describe('ScreenDef — ссылка вместе с исполнением — бросок конструктора', () => {
+describe('ScreenDef — ссылка с исполнением или битым путём — бросок конструктора', () => {
   const screenWith = (extra: Partial<ActionSpec>) =>
     ScreenDef.define({
       name: 'group',
@@ -86,6 +86,15 @@ describe('ScreenDef — ссылка вместе с исполнением — 
 
     expect(run).toThrow(`Экран group, действие join: link и ${key}`);
   });
+
+  test.each(['', 'a..b', '.a', 'a.'])(
+    'путь link «%s» пустой или с пустым шагом — бросок с именами экрана и действия',
+    (link) => {
+      expect(() => screenWith({ link })).toThrow(
+        `Экран group, действие join: путь link «${link}» пустой или с пустым шагом`,
+      );
+    },
+  );
 
   test('link с visible и hint — без броска', () => {
     expect(() =>

@@ -1,4 +1,5 @@
 import { type AnyEventDef, Def, type DefSchemas, toJsonSchema } from 'dmg-core';
+import { DataPath } from './data-path';
 import { NotificationAction } from './notification-action';
 import type {
   NormalizedNotification,
@@ -90,7 +91,8 @@ export class NotificationDef<
 
   /**
    * Действие по спеке: с `link` — ссылка, вместе с исполнением (`uc`,
-   * `input`, `catches`, `reply`) — бросок с именами уведомления и действия.
+   * `input`, `catches`, `reply`) или с путём пустым либо с пустым шагом —
+   * бросок с именами уведомления и действия.
    */
   private static action(
     notification: string,
@@ -102,6 +104,11 @@ export class NotificationDef<
     if (extra !== undefined) {
       throw new Error(
         `Уведомление ${notification}, действие ${name}: link и ${extra} вместе — ссылка ведёт наружу и не исполняется`,
+      );
+    }
+    if (DataPath.malformed(spec.link)) {
+      throw new Error(
+        `Уведомление ${notification}, действие ${name}: путь link «${spec.link}» пустой или с пустым шагом`,
       );
     }
     return new NotificationLink(name, spec);

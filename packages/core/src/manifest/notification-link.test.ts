@@ -91,3 +91,18 @@ describe('NotificationDef — ссылка вместе с исполнение�
     );
   });
 });
+
+describe('NotificationDef — путь ссылки пустой или с пустым шагом — бросок конструктора', () => {
+  test.each(['', 'a..b', '.a', 'a.'])(
+    'путь link «%s» — бросок с именами уведомления и действия',
+    (link) => {
+      expect(() =>
+        UiScene.notification('inviteNote', {
+          actions: { join: { ...join, link } },
+        }),
+      ).toThrow(
+        `Уведомление inviteNote, действие join: путь link «${link}» пустой или с пустым шагом`,
+      );
+    },
+  );
+});

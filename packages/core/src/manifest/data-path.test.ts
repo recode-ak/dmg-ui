@@ -72,6 +72,16 @@ describe('DataPath.strict — родитель не объект — бросо�
   });
 });
 
+describe('DataPath.malformed — путь пустой или с пустым шагом', () => {
+  test.each(['', 'a..b', '.a', 'a.', '.'])('«%s» — да', (path) => {
+    expect(DataPath.malformed(path)).toBe(true);
+  });
+
+  test.each(['a', 'a.b', 'items.0.id'])('«%s» — нет', (path) => {
+    expect(DataPath.malformed(path)).toBe(false);
+  });
+});
+
 describe('DataPath.schema — узел JSON Schema по пути', () => {
   const described = <S extends v.GenericSchema>(schema: S) =>
     v.pipe(schema, v.description('Поле'));

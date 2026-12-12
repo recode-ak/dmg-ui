@@ -1,5 +1,6 @@
 import { type AnyUseCaseDef, toJsonSchema } from 'dmg-core';
 import { ActionFields } from './action-fields';
+import { DataPath } from './data-path';
 import type {
   ActionSpec,
   AnyScreenDef,
@@ -72,13 +73,21 @@ export class ScreenAction<
     this.to = spec.to;
   }
 
-  /** Ссылка без исполнения: лишний ключ — бросок с именами экрана и действия. */
+  /**
+   * Ссылка без исполнения: лишний ключ или путь пустой либо с пустым шагом —
+   * бросок с именами экрана и действия.
+   */
   private static checkLink(name: string, spec: ActionSpec, screen: string) {
     if (spec.link === undefined) return;
     const extra = NOT_WITH_LINK.find((key) => spec[key] !== undefined);
     if (extra !== undefined) {
       throw new Error(
         `Экран ${screen}, действие ${name}: link и ${extra} вместе — ссылка ведёт наружу и не исполняется`,
+      );
+    }
+    if (DataPath.malformed(spec.link)) {
+      throw new Error(
+        `Экран ${screen}, действие ${name}: путь link «${spec.link}» пустой или с пустым шагом`,
       );
     }
   }
