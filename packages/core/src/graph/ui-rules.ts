@@ -11,6 +11,7 @@ import { ExitWithoutOutcomeRule } from './rules/exit-without-outcome.rule';
 import { FilledTextsRule } from './rules/filled-texts.rule';
 import { ForeignTargetRule } from './rules/foreign-target.rule';
 import { InvokesOnlyCommandRule } from './rules/invokes-only-command.rule';
+import { LinkActionRule } from './rules/link-action.rule';
 import { LocalActionNamesRule } from './rules/local-action-names.rule';
 import { ModuleScreensRule } from './rules/module-screens.rule';
 import { NotificationActionRule } from './rules/notification-action.rule';
@@ -43,9 +44,9 @@ export class UiRules {
    * Правила по порядку ID: UI-01…UI-27, кроме UI-06 — полноту реестров
    * держат их конструкторы (`UiCompleteness`), затем граница модулей
    * UI-35…UI-37, затем форма действия строки UI-38, привязка перехваченной
-   * ошибки к полю UI-39, условие поля UI-40, уведомление в место UI-41 и
-   * форма действия уведомления UI-42.
-   * Набор нужен UI-20 и UI-38
+   * ошибки к полю UI-39, условие поля UI-40, уведомление в место UI-41,
+   * форма действия уведомления UI-42 и форма действия-ссылки UI-43.
+   * Набор нужен UI-20, UI-38 и UI-43
    * (правила по Def: схемы valibot); `UiIds` здесь не строится и не бросает.
    */
   static of(set: AnyUiSetDef): readonly GraphRule[] {
@@ -88,6 +89,7 @@ export class UiRules {
       new ConditionOrderRule(),
       new PlaceNotificationRule(),
       new NotificationActionRule(),
+      new LinkActionRule(this.set),
     ];
   }
 }
