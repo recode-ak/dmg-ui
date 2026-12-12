@@ -147,6 +147,7 @@ export {
   NotificationCode,
   type NotificationDataOf,
   type NotificationLoadContext,
+  type NotificationPayloadOf,
 } from './runtime/notification-code';
 export type {
   ActionOutcome,

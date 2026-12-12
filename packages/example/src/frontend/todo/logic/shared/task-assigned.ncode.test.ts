@@ -1,0 +1,61 @@
+import { describe, expect, test } from 'bun:test';
+import { ok } from 'dmg-core';
+import { ListAssignedTasksUcDef, TaskErrors } from 'dmg-core/testing/example';
+import type { NotificationPayloadOf } from 'dmg-ui';
+import { ReadStub } from 'dmg-ui/testing';
+import {
+  OWNER,
+  TASK_A,
+  type TaskAssignedNotificationDef,
+} from '../../../../platform/ui';
+import {
+  ASSIGNER,
+  exampleTask,
+} from '../../../../platform/ui/todo/shared/example-tasks';
+import { TaskAssignedNotificationCode } from './task-assigned.ncode';
+import { TaskPage } from './task-page';
+
+// Код уведомления «назначена задача»: название — из поручений получателя,
+// адрес задачи — для ссылки. Чтение подставное (`ReadStub`), payload — по
+// типу события Def, без приведения.
+
+const payload: NotificationPayloadOf<typeof TaskAssignedNotificationDef> = {
+  taskId: TASK_A,
+  ownerId: ASSIGNER,
+  assigneeId: OWNER,
+};
+
+describe('TaskAssignedNotificationCode', () => {
+  test('задача среди поручений — название и адрес задачи', async () => {
+    const stub = new ReadStub().answer(
+      ListAssignedTasksUcDef,
+      ok([
+        exampleTask(TASK_A, 'Хлеб', 'open', {
+          ownerId: ASSIGNER,
+          assigneeId: OWNER,
+        }),
+      ]),
+    );
+
+    const loaded = await new TaskAssignedNotificationCode().load({
+      payload,
+      read: stub.read,
+    });
+
+    expect(loaded).toEqual(
+      ok({ title: 'Хлеб', taskUrl: TaskPage.url(TASK_A) }),
+    );
+    expect(stub.calls).toEqual([{ uc: 'listAssignedTasks', input: {} }]);
+  });
+
+  test('задачи нет среди поручений — TASK_NOT_FOUND, доставки нет', async () => {
+    const stub = new ReadStub().answer(ListAssignedTasksUcDef, ok([]));
+
+    const loaded = await new TaskAssignedNotificationCode().load({
+      payload,
+      read: stub.read,
+    });
+
+    expect(loaded).toEqual(TaskErrors.NOT_FOUND.err({ taskId: TASK_A }));
+  });
+});

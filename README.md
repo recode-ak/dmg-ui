@@ -38,7 +38,7 @@
 ```sh
 bun add valibot @valibot/to-json-schema \
   git+ssh://git@github.com/recode-ak/dmg-core.git#v0.21.1 \
-  git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.33.1
+  git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.34.0
 ```
 
 Почему одной. `dmg-core` у `dmg-ui` — peer-зависимость, а Bun ищет peer в реестре npm и получает 404. Если `dmg-core` назван в той же команде, Bun берёт его из git и peer удовлетворён. `@valibot/to-json-schema` — peer самого `dmg-core`.
@@ -51,8 +51,8 @@ bun add valibot @valibot/to-json-schema \
 |---|---|---|
 | `dmg-ui` | манифесты, адрес, код экрана и уведомления, исполнители `ScreenRuntime` и действий уведомления `NotificationActions`, место личности; работает и в браузере | [Сторис, экран, уведомление](docs/guides/story-screen-notification.md) |
 | `dmg-ui/graph` | поставщик графа `UiGraphProvider`, виды узлов и рёбер, префикс правил, раскладка состояния (`docs()`) | [Каталог правил](docs/reference/rules.md) |
-| `dmg-ui/server` | `UiServer`, `UiSession`, уведомитель `UiNotifier`, привязки к `ApiApp` и `ModuleApi`, контекст рендера | [Пакет канала](docs/guides/channel-package.md) |
-| `dmg-ui/testing` | помощник рендера примеров `ExamplePreview`, наблюдатель `MemoryUiObserver`, получатели уведомления по манифесту `NotificationRecipients`, проверка имён файлов UI `UiFileNames` | [Структура и именование UI](docs/reference/naming-check.md#7-проверка) |
+| `dmg-ui/server` | `UiServer`, `UiSession`, уведомитель `UiNotifier`, наблюдатель в лог `LoggedUiObserver`, привязки к `ApiApp` и `ModuleApi`, контекст рендера | [Пакет канала](docs/guides/channel-package.md) |
+| `dmg-ui/testing` | помощник рендера примеров `ExamplePreview`, наблюдатель `MemoryUiObserver`, получатели уведомления по манифесту `NotificationRecipients`, подставное чтение `ReadStub`, реестр кода чужого модуля `ForeignCodes`, проверка имён файлов UI `UiFileNames` | [Структура и именование UI](docs/reference/naming-check.md#7-проверка) |
 | `dmg-ui/testing/fixtures` | девять помощников тестов ядра для пакетов каналов | [Пакет канала](docs/guides/channel-package.md) |
 | `dmg-ui/example` | учебный проект: описание, код и представления модулей, сборки реестров, приложения UI и сборки `arch:check` оболочек (`ExampleDialogArch`, `ExampleWebArch`) | [Слои фронта](docs/concepts/frontend-layers.md) |
 | `dmg-ui/dmg-core` | виды генератора `dmg-core gen` — `ui-module`, `story`, `screen`, `notification`: поставщик подключается в `providers` `.dmg/config.json`, места слоёв — в `layers` ([D-UI-123](docs/decisions.md)) | [Виды генератора](docs/guides/gen-kinds.md) |
@@ -95,7 +95,7 @@ bun run check
 
 ## Статус
 
-Версия `0.33.1` не замораживает контракт между ядром и каналами: пока его определяют мессенджеры и страничный канал. Что в страничном канале не проверено без фреймворка — [D-UI-89](docs/decisions.md). Что сломано между версиями — поиск «Что сломано» по [decisions.md](docs/decisions.md): ломающий выпуск — решение с первой строкой «Версия `X.Y.Z`.», разделами «Что сломано» и «Подъём»; прежние выпуски до `0.31.0` — перечнем в [D-UI-167](docs/decisions.md). Контракт правится релизом с записью в [decisions.md](docs/decisions.md) ([D-UI-5](docs/decisions.md)). Открытое — в [debt.md](docs/roadmap/debt.md).
+Версия `0.34.0` не замораживает контракт между ядром и каналами: пока его определяют мессенджеры и страничный канал. Что в страничном канале не проверено без фреймворка — [D-UI-89](docs/decisions.md). Что сломано между версиями — поиск «Что сломано» по [decisions.md](docs/decisions.md): ломающий выпуск — решение с первой строкой «Версия `X.Y.Z`.», разделами «Что сломано» и «Подъём»; прежние выпуски до `0.31.0` — перечнем в [D-UI-167](docs/decisions.md). Контракт правится релизом с записью в [decisions.md](docs/decisions.md) ([D-UI-5](docs/decisions.md)). Открытое — в [debt.md](docs/roadmap/debt.md).
 
 ## Лицензия
 

@@ -1,4 +1,4 @@
-import { type AnyEventDef, Def, type DefSchemas, toJsonSchema } from 'dmg-core';
+import { Def, type DefSchemas, toJsonSchema } from 'dmg-core';
 import { DataPath } from './data-path';
 import { NotificationAction } from './notification-action';
 import type {
@@ -36,7 +36,8 @@ export class NotificationDef<
   const S extends NotificationSpec = NotificationSpec,
 > extends Def<S['name']> {
   readonly dmg = 'notification';
-  readonly event: AnyEventDef;
+  /** Событие спеки: из его схемы — тип payload у кода уведомления. */
+  readonly event: S['event'];
   readonly recipients: RecipientsSpec;
   readonly reads: S['reads'];
   readonly data: S['data'];

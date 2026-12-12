@@ -1,5 +1,6 @@
 import { toJsonSchema } from 'dmg-core';
 import * as v from 'valibot';
+import { SchemaCheck } from '../schema/schema-check';
 import type {
   AnyScreenDef,
   ExitSpec,
@@ -41,7 +42,7 @@ export class ScreenExit {
     const parsed = v.safeParse(this.data, data);
     if (!parsed.success) {
       throw new Error(
-        `Выход ${this.screen.name}.${this.name}: данные не по схеме — ${v.summarize(parsed.issues)}`,
+        `Выход ${this.screen.name}.${this.name}: данные не по схеме — ${SchemaCheck.summary(this.data, parsed.issues)}`,
       );
     }
     return { exit: this.name, data: parsed.output };

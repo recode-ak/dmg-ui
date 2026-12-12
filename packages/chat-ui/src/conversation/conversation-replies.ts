@@ -260,7 +260,7 @@ export class ConversationReplies implements RefIssuer {
             option.label,
             this.target(view, serial, option),
             ScreenComposer.accent(option),
-            ScreenComposer.row(option),
+            option.row,
           ),
         ),
       ...this.more(slice, serial),

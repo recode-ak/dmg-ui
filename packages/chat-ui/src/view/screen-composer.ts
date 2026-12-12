@@ -316,11 +316,6 @@ export class ScreenComposer {
     }
   }
 
-  /** Ключ ряда варианта (D-UI-148): у любого вида, включая строку списка (`row`). */
-  static row(option: ViewOption): string | undefined {
-    return option.row;
-  }
-
   /** Акцент варианта (D-UI-66): есть только у `action` и `local`, у остальных видов (и у `disabled`) — `undefined`. */
   static accent(option: ViewOption): Accent | undefined {
     return option.kind === 'action' || option.kind === 'local'

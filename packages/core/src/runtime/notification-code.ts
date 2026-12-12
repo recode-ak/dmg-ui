@@ -4,11 +4,13 @@ import type { AnyNotificationDef } from '../manifest/notification-def.types';
 import type {
   NotificationDataOf,
   NotificationLoadContext,
+  NotificationPayloadOf,
 } from './notification-code.types';
 
 export type {
   NotificationDataOf,
   NotificationLoadContext,
+  NotificationPayloadOf,
 } from './notification-code.types';
 
 /**
@@ -23,5 +25,8 @@ export abstract class NotificationCode<D extends AnyNotificationDef> {
   ): Promise<Result<NotificationDataOf<D>, DomainError>>;
 
   /** Адреса экранов для перехода из уведомления; без метода — нет. */
-  links?(data: NotificationDataOf<D>, payload: unknown): readonly Address[];
+  links?(
+    data: NotificationDataOf<D>,
+    payload: NotificationPayloadOf<D>,
+  ): readonly Address[];
 }

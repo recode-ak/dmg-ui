@@ -1,21 +1,18 @@
 import { type DomainError, ok, type Result } from 'dmg-core';
 import { TaskErrors } from 'dmg-core/testing/example';
-import * as v from 'valibot';
 
 // Общая часть кода двух уведомлений о задаче: `taskId` из payload и
 // название задачи среди поручений получателя.
 
-const TaskPayload = v.object({ taskId: v.string() });
-
 /** Задача из `listAssignedTasks`: нужны только `uuid` и название. */
 type AssignedTask = { readonly uuid: string; readonly title: string };
 
-/** Уведомление о задаче из payload события (payload проверен сервером по схеме события). */
+/** Уведомление о задаче из payload события: тип payload — по событию Def (`NotificationPayloadOf`). */
 export class TaskNote {
   readonly taskId: string;
 
-  constructor(payload: unknown) {
-    this.taskId = v.parse(TaskPayload, payload).taskId;
+  constructor(payload: { readonly taskId: string }) {
+    this.taskId = payload.taskId;
   }
 
   /** Данные уведомления; задачи нет среди поручений — `TASK_NOT_FOUND`, доставки нет. */

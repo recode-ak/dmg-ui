@@ -63,7 +63,7 @@ export class ExampleWeb {
       dispatch,
       callers: example.callers,
       delivery: host.delivery,
-      // Журнал операций серверу примера не нужен: записи не копятся.
+      // Журнал операций серверу примера не нужен; дефект кода уведомления UiNotifier пишет в лог сам.
       observer: { record: () => {} },
       context,
     });
