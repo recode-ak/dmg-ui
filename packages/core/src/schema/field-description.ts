@@ -18,6 +18,7 @@ import type {
 } from './field-description.types';
 import { FIELD_LAYOUT_KEY, type FieldLayout } from './field-layout';
 import { FIELD_LONG_KEY } from './field-long';
+import { FIELD_SKIP_KEY } from './field-skip';
 import { FIELD_WHEN_KEY, FIELD_WHEN_OPTIONAL_KEY } from './field-when';
 
 /** Действия pipe, по которым строка считается датой ISO, и её формат. */
@@ -85,6 +86,7 @@ export class FieldDescription {
     const visibility = this.visibility();
     const layout = kind === 'choice' ? this.layout() : undefined;
     const long = kind === 'string' ? this.long() : undefined;
+    const skip = this.optional ? this.skip() : undefined;
     return {
       name: this.name,
       label: this.label(),
@@ -98,6 +100,7 @@ export class FieldDescription {
       ...(format === undefined ? {} : { format }),
       ...(layout === undefined ? {} : { layout }),
       ...(long === undefined ? {} : { long }),
+      ...(skip === undefined ? {} : { skip }),
       ...(visibility === undefined ? {} : { when: visibility.when }),
       ...(visibility?.optional === true ? { whenOptional: true as const } : {}),
       ...(this.nullable ? { nullable: true as const } : {}),
@@ -185,6 +188,14 @@ export class FieldDescription {
       if (v.getMetadata(layer)[FIELD_LONG_KEY] === true) return true;
     }
     return undefined;
+  }
+
+  /** Подпись пропуска из метаданных: внешний слой главнее; не строка — ключа нет. */
+  private skip(): string | undefined {
+    return FieldDescription.first(this.layers(), (layer) => {
+      const skip = v.getMetadata(layer)[FIELD_SKIP_KEY];
+      return typeof skip === 'string' && skip.trim() !== '' ? skip : undefined;
+    });
   }
 
   /**

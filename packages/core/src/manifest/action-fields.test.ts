@@ -16,6 +16,7 @@ import { ScreenRuntime } from '../runtime/screen-runtime';
 import { FieldDescription } from '../schema/field-description';
 import { fieldLayout } from '../schema/field-layout';
 import { fieldLong } from '../schema/field-long';
+import { fieldSkip } from '../schema/field-skip';
 import { fieldWhen } from '../schema/field-when';
 import { ActionInput } from '../screen/action-input';
 import { ScreenCode } from '../screen/screen-code';
@@ -333,6 +334,18 @@ describe('fields — показ поверх поля (show)', () => {
       kind: 'choice',
       layout: 'row',
       options: ['visit', 'call'],
+    });
+  });
+  test('skip — подпись пропуска у необязательного поля UC (R-8 п. 2)', () => {
+    const screen = screenOf({
+      fields: [{ name: 'note', show: [fieldSkip('Без заметки')] }],
+    });
+    const entry = inputOf(screen).entries.note;
+    if (entry === undefined) throw new Error('нет поля note');
+
+    expect(new FieldDescription('note', entry).describe()).toMatchObject({
+      optional: true,
+      skip: 'Без заметки',
     });
   });
 });

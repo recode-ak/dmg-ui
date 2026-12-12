@@ -233,7 +233,13 @@ export class WizardReplies {
     const blocked = gate.next(field.name);
     const nav: readonly NavButton[] = [
       ...(field.kind === 'choices' || blocked === undefined
-        ? [{ act: 'next' as const, label: WIZARD_TEXTS.next, blocked }]
+        ? [
+            {
+              act: 'next' as const,
+              label: WizardReplies.nextLabel(field, blocked),
+              blocked,
+            },
+          ]
         : []),
       { act: 'cancel', label: WIZARD_TEXTS.cancel },
     ];
@@ -309,6 +315,7 @@ export class WizardReplies {
     const form = wizard.form();
     const gate = new WizardGate(form);
     const before = new WizardRoute(form).before(field.name);
+    const blocked = gate.next(field.name);
     return [
       {
         act: 'prev',
@@ -317,8 +324,8 @@ export class WizardReplies {
       },
       {
         act: 'next',
-        label: WIZARD_TEXTS.next,
-        blocked: gate.next(field.name),
+        label: WizardReplies.nextLabel(field, blocked),
+        blocked,
       },
       { act: 'cancel', label: WIZARD_TEXTS.cancel },
       ...(gate.clearShown(field.name)
@@ -574,6 +581,23 @@ export class WizardReplies {
     return text === undefined
       ? undefined
       : this.clip(text, ISSUE_LIMIT, 'grapheme');
+  }
+
+  /**
+   * Подпись «След.»: у пустого поля, которое ворота пропускают, — подпись
+   * пропуска `fieldSkip`, если она есть (нажатие решает «без значения»,
+   * заявка R-8 п. 2); иначе — общая «След. ▶️».
+   */
+  private static nextLabel(
+    field: FormField,
+    blocked: string | undefined,
+  ): string {
+    const { skip } = field;
+    return skip !== undefined &&
+      WizardGate.blank(field) &&
+      blocked === undefined
+      ? skip
+      : WIZARD_TEXTS.next;
   }
 
   /** «**Шаг N/M:** подпись» — номер шага ядра и подпись поля. */

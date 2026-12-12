@@ -5,6 +5,7 @@ import { RuntimeKit, testRenderContext } from 'dmg-ui/testing/fixtures';
 import { MemoryMessenger, type MessengerEntry } from '../../testing';
 import {
   REQUEST_ID,
+  SKIP_WORD,
   WizardAppDef,
   wizardCalls,
   wizardLoaders,
@@ -697,6 +698,54 @@ describe.each(MESSENGERS)(
         },
       ]);
       expect(s.conversation.snapshot().draft).toBeUndefined();
+    });
+  },
+);
+
+describe.each(MESSENGERS)(
+  'Мастер — подпись пропуска необязательного поля (%s)',
+  (_name, make) => {
+    test('единственное поле: пустое — своя подпись вместо «След.», нажатие отправляет без значения', async () => {
+      const s = sceneOf(make());
+      await s.enter('extra');
+      await s.open('Отказать');
+
+      expect(s.labels()).toEqual([SKIP_WORD, cancel]);
+      await s.press(SKIP_WORD);
+
+      expect(s.calls.sent).toEqual([
+        {
+          action: 'decline',
+          id: undefined,
+          input: {},
+          expectedVersion: undefined,
+        },
+      ]);
+    });
+
+    test('шаг мастера: пустое — своя подпись, со значением — «След. ▶️»', async () => {
+      const s = sceneOf(make());
+      await s.enter('extra');
+      await s.open('Ответить');
+      await s.text('Тема');
+
+      expect(s.labels()).toContain(SKIP_WORD);
+      expect(s.labels()).not.toContain(next);
+
+      await s.text('спасибо');
+      await s.press(prev);
+
+      expect(s.labels()).toContain(next);
+      expect(s.labels()).not.toContain(SKIP_WORD);
+    });
+
+    test('шаг обязательного поля — «След.» без подписи пропуска', async () => {
+      const s = sceneOf(make());
+      await s.enter('extra');
+      await s.open('Ответить');
+
+      expect(s.labels()).toContain(off(next));
+      expect(s.labels()).not.toContain(SKIP_WORD);
     });
   },
 );

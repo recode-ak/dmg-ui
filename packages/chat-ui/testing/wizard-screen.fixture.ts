@@ -24,6 +24,7 @@ import {
   type FieldChoices,
   type FieldValues,
   fieldLong,
+  fieldSkip,
   type LocalFns,
   type ParamsOf,
   ScreenCode,
@@ -59,7 +60,7 @@ import {
 // (создание, правка с секретом и версией, форма из одного поля, переход на
 // доску), «Доска» (возврат к заявке — тому же адресу или другому) и
 // «Дополнительно» (форма с умолчанием, длинный текст, локальное действие с
-// полем), «Запись» (действия с UC: правка с версией и отказом на поле,
+// полем, подпись пропуска необязательного поля), «Запись» (действия с UC: правка с версией и отказом на поле,
 // создание, подтверждение, «Обновить» — действие без полей с исходом
 // `stayed`; данные записи — в `RecordWorld`) и «Выбор»
 // (множественный выбор нажатием: набор из семи и из двадцати пяти вариантов
@@ -92,6 +93,20 @@ export const QuickInput = v.object({
 export const ComposeInput = v.object({
   subject: v.pipe(v.string(), v.nonEmpty(), v.title('Тема')),
   body: v.optional(v.pipe(v.string(), v.title('Текст'), fieldLong())),
+});
+
+/** Подпись пропуска поля «Слово» (заявка R-8 п. 2). */
+export const SKIP_WORD = 'Без слова';
+
+/** Вход «Отказать»: единственное необязательное поле с подписью пропуска. */
+export const DeclineInput = v.object({
+  word: v.optional(v.pipe(v.string(), v.title('Слово'), fieldSkip(SKIP_WORD))),
+});
+
+/** Вход «Ответить»: тема и необязательное слово с подписью пропуска. */
+export const AnswerInput = v.object({
+  subject: v.pipe(v.string(), v.nonEmpty(), v.title('Тема')),
+  word: v.optional(v.pipe(v.string(), v.title('Слово'), fieldSkip(SKIP_WORD))),
 });
 
 /** Вход локального действия «Заметка»: одно поле. */
@@ -176,6 +191,16 @@ export const TaskExtraScreenDef = ScreenDef.define({
       label: 'Написать',
       description: 'Тема и длинный текст без предела длины.',
       input: ComposeInput,
+    },
+    decline: {
+      label: 'Отказать',
+      description: 'Единственное необязательное поле с подписью пропуска.',
+      input: DeclineInput,
+    },
+    answer: {
+      label: 'Ответить',
+      description: 'Тема и необязательное поле с подписью пропуска.',
+      input: AnswerInput,
     },
   },
   locals: {
@@ -492,6 +517,14 @@ class TaskExtraCode extends ScreenCode<Extra> {
     compose: {
       done: ({ input, expectedVersion }) =>
         this.take('compose', input, expectedVersion),
+    },
+    decline: {
+      done: ({ input, expectedVersion }) =>
+        this.take('decline', input, expectedVersion),
+    },
+    answer: {
+      done: ({ input, expectedVersion }) =>
+        this.take('answer', input, expectedVersion),
     },
   };
 

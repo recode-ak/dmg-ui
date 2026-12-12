@@ -44,7 +44,7 @@ export class WizardGate {
   }
 
   /** Значения поля нет: `undefined`, пустая строка или пустой набор. */
-  private static blank(field: FormField): boolean {
+  static blank(field: Pick<FormField, 'value'>): boolean {
     const { value } = field;
     if (value === undefined || value === '') return true;
     return Array.isArray(value) && value.length === 0;
