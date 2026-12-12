@@ -83,6 +83,33 @@ describe('ScreenExit — текст броска без значения зак�
     );
   });
 
+  test('метка F.secret в хвосте pipe — значение в бросок не попадает (DEBT-10 dmg-core)', () => {
+    const TailScreenDef = ScreenDef.define({
+      name: 'tailExit',
+      label: 'Экран с меткой в хвосте',
+      description: 'Выход несёт код с меткой после проверки.',
+      reads: [],
+      data: v.object({}),
+      exits: {
+        done: {
+          label: 'Готово',
+          description: 'Код принят.',
+          data: v.object({
+            code: v.pipe(
+              v.string(),
+              v.trim(),
+              F.secret(v.pipe(v.string(), v.regex(/^[A-Z]{4}$/))),
+            ),
+          }),
+        },
+      },
+    });
+
+    expect(() =>
+      TailScreenDef.exits.done.with({ code: 'tajna-42' }),
+    ).not.toThrow('tajna-42');
+  });
+
   test('открытое поле — текст valibot и поле', () => {
     expect(() => done.with({ code: 'ABCD', name: 7 })).toThrow(
       /данные не по схеме — name: Invalid type/,
