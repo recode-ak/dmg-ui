@@ -38,6 +38,7 @@ export type {
   ActionFieldsSpec,
   ActionInputOf,
 } from './manifest/action-fields.types';
+export { DataPath } from './manifest/data-path';
 export { type ExitTarget, ExitTargets } from './manifest/exit-targets';
 export type { NormalizedSchema } from './manifest/normalized.types';
 export { NotificationAction } from './manifest/notification-action';

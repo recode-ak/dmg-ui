@@ -1,4 +1,5 @@
 import { err, ok, type Result } from 'dmg-core';
+import { DataPath } from '../manifest/data-path';
 import type { RowSpec } from '../manifest/screen-def.types';
 import type { InputRejection } from './action-input.types';
 import { CodeDefect } from './code-defect';
@@ -52,11 +53,7 @@ export class ActionRows {
   }
 
   private items(data: unknown): readonly unknown[] {
-    let at: unknown = data;
-    for (const step of this.spec.list.split('.')) {
-      if (at === undefined) return [];
-      at = this.member(at, step);
-    }
+    const at = DataPath.strict(data, this.spec.list, () => this.misshapen());
     if (at === undefined) return [];
     if (!Array.isArray(at)) throw this.misshapen();
     return at;
