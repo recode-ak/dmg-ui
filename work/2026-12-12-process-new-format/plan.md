@@ -1,6 +1,6 @@
 # План: «Процесс `dmg-ui` в новом формате» (трек UI, часть а)
 
-Spec — [spec.md](./spec.md) (утверждена 2026-12-12, A). Форма — `node_modules/dmg-core/docs/product/extending.md` (раздел «Основа у пакета-потомка», пример 2), правила документов — DOC-09, DOC-10 (`node_modules/dmg-core/docs/reference/docs-format.md` § 8–9). Опись — [inventory.md](./inventory.md); что u7 отдаёт — `dmg-core`, `work/2026-12-12-process-new-format/u7-split.md`, колонка «Треку UI».
+Spec — [spec.md](./spec.md) (утверждена 2026-12-12, A). **План утверждён** Нурболатом по саммари 2026-12-12 (herald `q_ucbxistea3`, A). Форма — `node_modules/dmg-core/docs/product/extending.md` (раздел «Основа у пакета-потомка», пример 2), правила документов — DOC-09, DOC-10 (`node_modules/dmg-core/docs/reference/docs-format.md` § 8–9). Опись — [inventory.md](./inventory.md); что u7 отдаёт — `dmg-core`, `work/2026-12-12-process-new-format/u7-split.md`, колонка «Треку UI».
 
 ## 0. Саммари
 
