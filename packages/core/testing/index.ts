@@ -1,10 +1,17 @@
 // Вход dmg-ui/testing (D-UI-32): помощник рендера примеров, наблюдатель в
-// памяти и проверка имён файлов UI (NM-01, D-UI-112). Учебный проект живёт
+// памяти, получатели уведомления по манифесту (D-UI-166) и проверка имён
+// файлов UI (NM-01, D-UI-112). Учебный проект живёт
 // отдельно — вход dmg-ui/example; заглушки портов, сцены правил графа и
 // заглушки сервера — внутренние помощники тестов ядра; общие помощники тестов
 // каналов — вход dmg-ui/testing/fixtures.
 
 export { MemoryUiObserver } from './memory-ui-observer';
+export {
+  NotificationRecipients,
+  type NotificationRecipientsSpec,
+  type RecipientQuery,
+  type RecordedQuery,
+} from './notification-recipients';
 export {
   ExamplePreview,
   type ExamplePreviewSpec,

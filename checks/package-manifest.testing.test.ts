@@ -13,6 +13,7 @@ describe('вход dmg-ui/testing', () => {
     expect((await keys()).sort()).toEqual([
       'ExamplePreview',
       'MemoryUiObserver',
+      'NotificationRecipients',
       'UiFileNames',
     ]);
   });
