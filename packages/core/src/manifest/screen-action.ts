@@ -9,15 +9,29 @@ import type {
   RowSpec,
 } from './screen-def.types';
 
+/** Ключи спеки, несовместимые со ссылкой: у ссылки нет исполнения (D-UI-168). */
+const NOT_WITH_LINK = [
+  'uc',
+  'to',
+  'input',
+  'fields',
+  'confirm',
+  'row',
+] as const satisfies readonly (keyof ActionSpec)[];
+
 /**
  * Действие экрана: тексты, подсказка, вход, вызов command UC, переходы,
- * подтверждение и строки списка (действие строки).
+ * подтверждение и строки списка (действие строки) — или ссылка наружу
+ * (действие-ссылка, D-UI-168).
  * Узел графа под экраном; имя — ключ в `actions` спеки. `U` — Def UC
- * действия: по нему типизируются шаги кода (`ActionStep`).
+ * действия: по нему типизируются шаги кода (`ActionStep`); `L` — путь
+ * ссылки: у ссылки шага кода нет (`ActionSteps`).
+ * @see D-UI-168
  */
 export class ScreenAction<
   I extends InputSchema | undefined = InputSchema | undefined,
   U extends AnyUseCaseDef | undefined = AnyUseCaseDef | undefined,
+  L extends string | undefined = string | undefined,
 > {
   readonly name: string;
   readonly label: string;
@@ -29,10 +43,17 @@ export class ScreenAction<
   readonly confirm: ItemTexts | undefined;
   /** Строки действия строки; у прочих — `undefined`. */
   readonly row: RowSpec | undefined;
+  /** Путь адреса действия-ссылки в `data`; у прочих — `undefined`. */
+  readonly link: L;
   private readonly to: (() => readonly AnyScreenDef[]) | undefined;
 
-  /** `screen` — имя экрана для текста ошибки спеки `fields`. */
+  /**
+   * `screen` — имя экрана для текста ошибки спеки `fields` и ссылки:
+   * ссылка вместе с исполнением (`uc`, `to`, `input`, `fields`, `confirm`,
+   * `row`) — бросок.
+   */
   constructor(name: string, spec: ActionSpec, screen: string) {
+    ScreenAction.checkLink(name, spec, screen);
     this.name = name;
     this.label = spec.label;
     this.description = spec.description;
@@ -46,7 +67,20 @@ export class ScreenAction<
     this.uc = spec.uc as U;
     this.confirm = spec.confirm;
     this.row = spec.row;
+    // То же для `L` (`LinkOf`): без `link` в спеке — `undefined`.
+    this.link = spec.link as L;
     this.to = spec.to;
+  }
+
+  /** Ссылка без исполнения: лишний ключ — бросок с именами экрана и действия. */
+  private static checkLink(name: string, spec: ActionSpec, screen: string) {
+    if (spec.link === undefined) return;
+    const extra = NOT_WITH_LINK.find((key) => spec[key] !== undefined);
+    if (extra !== undefined) {
+      throw new Error(
+        `Экран ${screen}, действие ${name}: link и ${extra} вместе — ссылка ведёт наружу и не исполняется`,
+      );
+    }
   }
 
   /** Экраны, куда ведёт действие, кроме своего: переход на свой экран разрешён неявно; раскрывает thunk `to`. */
@@ -66,6 +100,7 @@ export class ScreenAction<
       to: this.targets().map((screen) => screen.name),
       confirm: this.confirm,
       ...(this.row === undefined ? {} : { row: this.row }),
+      ...(this.link === undefined ? {} : { link: this.link }),
     };
   }
 }

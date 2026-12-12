@@ -139,9 +139,14 @@ export type ActionStep<D extends AnyScreenDef, I, U, S = unknown> = {
   caught?(ctx: StepContext<D, I, S>, error: DomainError): Transition;
 };
 
-/** Шаги действий по именам `actions` манифеста экрана; `S` — тип субъекта. */
+/**
+ * Шаги действий по именам `actions` манифеста экрана; `S` — тип субъекта.
+ * У действия-ссылки шага нет — ключа тоже (D-UI-168).
+ */
 export type ActionSteps<D extends AnyScreenDef, S = unknown> = {
-  readonly [K in keyof D['actions']]: ActionStep<
+  readonly [K in keyof D['actions'] as D['actions'][K]['link'] extends string
+    ? never
+    : K]: ActionStep<
     D,
     InputOf<D['actions'][K]['input']>,
     D['actions'][K]['uc'],

@@ -25,7 +25,7 @@ export type {
 
 /**
  * Одно исполнение действия строго по порядку: закрыт → ревизия → имя (и
- * состав приложения: отрезанное действие — неизвестное) →
+ * состав приложения: отрезанное действие и действие-ссылка — неизвестное) →
  * «только чтение» → доступность → подтверждение → вход → `command` → UC →
  * `done`/`caught` → проверка перехода. Не бросает: бросок кода экрана,
  * необъявленный переход или выход — дефект и отказ `SERVER_INTERNAL`.
@@ -51,6 +51,8 @@ export class ActionRun {
     if (action === undefined || this.spec.reach.cuts(unit.def, action)) {
       return this.unavailable('unknown');
     }
+    // Ссылку открывает канал, исполнить её нельзя (D-UI-168).
+    if (action.link !== undefined) return this.unavailable('unknown');
     if (context.readOnly && action.uc !== undefined) {
       return this.unavailable('readOnly');
     }

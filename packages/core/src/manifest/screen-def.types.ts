@@ -69,11 +69,18 @@ export type RowSpec = {
 /**
  * Действие экрана. Без `uc` — действие-переход (меню, листание). `to` — thunk: взаимные
  * ссылки экранов иначе падают при импорте. Свой экран в `to` не
- * объявляется — переход на него разрешён неявно.
+ * объявляется — переход на него разрешён неявно. С `link` — действие-ссылка
+ * (D-UI-168): кнопка с адресом наружу, без исполнения.
  */
 export type ActionSpec = ItemTexts &
   HintText & {
     readonly visible?: boolean;
+    /**
+     * Действие-ссылка (D-UI-168): путь через точку к строковому полю `data`
+     * с адресом. Вместе с `uc`, `to`, `input`, `fields`, `confirm`, `row` —
+     * бросок конструктора; шага кода у ссылки нет.
+     */
+    readonly link?: string;
     readonly input?: InputSchema;
     /** Command UC действия; что он command — правило графа. */
     readonly uc?: AnyUseCaseDef;
@@ -188,11 +195,19 @@ export type UcOf<A extends ActionSpec> = A extends {
   ? U
   : undefined;
 
+/** Путь ссылки по спеке действия; действие не ссылка — `undefined` (D-UI-168). */
+export type LinkOf<A extends ActionSpec> = A extends {
+  readonly link: infer L extends string;
+}
+  ? L
+  : undefined;
+
 /** Действия экрана по ключам спеки. */
 export type ScreenActions<S extends ScreenSpec> = {
   readonly [K in keyof NonNullable<S['actions']>]: ScreenAction<
     ActionInputOf<NonNullable<S['actions']>[K]>,
-    UcOf<NonNullable<S['actions']>[K]>
+    UcOf<NonNullable<S['actions']>[K]>,
+    LinkOf<NonNullable<S['actions']>[K]>
   >;
 };
 
@@ -247,6 +262,8 @@ export type NormalizedAction = DefTexts &
     readonly confirm: ItemTexts | undefined;
     /** Строки действия строки; у прочих действий ключа нет. */
     readonly row?: RowSpec;
+    /** Путь адреса действия-ссылки (D-UI-168); у прочих действий ключа нет. */
+    readonly link?: string;
   };
 
 /** Сериализуемая форма локального действия. */

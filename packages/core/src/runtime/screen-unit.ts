@@ -1,4 +1,5 @@
 import type { DomainError, Result, TraceJson } from 'dmg-core';
+import { DataPath } from '../manifest/data-path';
 import type { ScreenAction } from '../manifest/screen-action';
 import type {
   AnyScreenDef,
@@ -46,7 +47,8 @@ export type {
 /**
  * Экран для исполнителя: Def, код и `ScreenLogic` под API без типа экрана.
  * Код сверяется с манифестом в конструкторе: нет `load` или `done` у
- * действия — бросок с именем. Бросок кода при загрузке — дефект в итоге.
+ * действия, шаг у действия-ссылки (D-UI-168) — бросок с именем. Бросок кода
+ * при загрузке — дефект в итоге.
  */
 export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
   /** Причина отключения действий с `uc` при «только чтении» (D-UI-11). */
@@ -84,8 +86,16 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
       Record<string, ErasedStep | undefined>
     >;
     const steps = new Map<string, ErasedStep>();
-    for (const name of Object.keys(def.actions)) {
+    for (const [name, action] of Object.entries(def.actions)) {
       const step = all[name];
+      if (action.link !== undefined) {
+        if (step !== undefined) {
+          throw new CodeDefect(
+            `Экран ${def.name}: код экрана задал шаг действию-ссылке ${name}`,
+          );
+        }
+        continue;
+      }
       if (step?.done === undefined) {
         throw new CodeDefect(
           `Экран ${def.name}: код экрана не задал done у действия ${name}`,
@@ -190,6 +200,7 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
    * Действия и локальные действия для вида. Порядок: «только чтение»
    * отключает действия с `uc` текстом ядра (функция доступности не
    * зовётся), затем ответ кода экрана; скрытое в вид не попадает.
+   * Действие-ссылка — только доступная и с адресом (`linkView`).
    */
   present(frame: ScreenFrame, context: RenderContext): UnitPresentation {
     const { data, state } = this.typed(frame);
@@ -197,6 +208,11 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
     const actions: ActionView[] = [];
     for (const action of Object.values<ScreenAction>(this.def.actions)) {
       const name = this.actionName(action.name);
+      if (action.link !== undefined) {
+        const link = this.linkView(action, action.link, data, ctx);
+        if (link !== undefined) actions.push(link);
+        continue;
+      }
       const answer: Availability =
         context.readOnly && action.uc !== undefined
           ? { kind: 'disabled', text: ScreenUnit.READ_ONLY_TEXT }
@@ -226,6 +242,30 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
       });
     }
     return { actions, locals };
+  }
+
+  /**
+   * Вид действия-ссылки (D-UI-168): адрес — непустая строка по пути `link`
+   * в данных (`DataPath.url`), ответ кода — «доступно»; иначе ссылки в виде
+   * нет. «Только чтение» ссылку не гасит: она ничего не меняет.
+   */
+  private linkView(
+    action: ScreenAction,
+    link: string,
+    data: DataOf<D>,
+    ctx: AvailabilityContext<D>,
+  ): ActionView | undefined {
+    const url = DataPath.url(data, link);
+    if (url === undefined) return undefined;
+    const answer = this.logic.availability(this.actionName(action.name), ctx);
+    if (answer.kind !== 'available') return undefined;
+    return {
+      name: action.name,
+      ...(action.hint === undefined ? {} : { hint: action.hint }),
+      availability: answer,
+      fields: [],
+      link: url,
+    };
   }
 
   /** Ответ кода о действии или локальном действии манифеста сейчас. */

@@ -67,6 +67,7 @@ export {
   type InputSchema,
   type InputSchemaOf,
   type ItemTexts,
+  type LinkOf,
   type LocalSpec,
   type NormalizedAction,
   type NormalizedExit,
