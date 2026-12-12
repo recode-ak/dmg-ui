@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Проверка установки dmg-ui глазами потребителя: пустой проект, установка по
 # спецификатору, импорт тринадцати входов и сверка их с `exports`, запуск и tsc;
-# шаг `dmg-core sync` и проверка, что роли и скил `dmg-ui` доставлены в проект.
+# поставщик `dmg-ui` в `providers`: `dmg-core gen` видит его четыре вида.
 # Сеть и ssh нужны, поэтому в `bun run check` скрипт не входит.
 #
 #   bun run smoke git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.3.0
@@ -124,15 +124,17 @@ if (expected !== '' && manifest.version !== expected) {
 }
 TS
 
-echo "smoke: dmg-core sync (скил и роли поставщика)"
+echo "smoke: dmg-core gen (виды поставщика)"
 mkdir -p .dmg
 cat >.dmg/config.json <<'JSON'
 { "providers": ["dmg-ui"] }
 JSON
-bunx dmg-core sync >/dev/null
-for delivered in .claude/skills/dmg-ui/SKILL.md .claude/agents/dmg-ui-author.md .claude/agents/dmg-ux.md; do
-  if [ ! -s "$delivered" ]; then
-    echo "smoke: sync не доставил $delivered" >&2
+# Без вида `gen` печатает список видов и выходит с кодом 1 — список и нужен.
+kinds="$(bunx dmg-core gen 2>&1 </dev/null || true)"
+for kind in ui-module story screen notification; do
+  if ! grep -qE "^  $kind .* — dmg-ui$" <<<"$kinds"; then
+    echo "smoke: dmg-core gen не видит вид $kind поставщика dmg-ui" >&2
+    echo "$kinds" >&2
     exit 1
   fi
 done
