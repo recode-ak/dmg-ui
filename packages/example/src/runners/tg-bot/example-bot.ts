@@ -68,6 +68,7 @@ export class ExampleBot {
     const dispatch = new ApiAppDispatch(example.api);
     const server = new UiServer({ set: ExampleUiSetDef, dispatch, context });
     const codes = exampleCodes({}, ExampleDialogUiAppDef);
+    // Дефект кода экрана и действия уведомления — в лог (D-UI-171).
     const observer = new LoggedUiObserver(logger);
     const messenger = new TelegramMessenger({ api, logger });
     this.conversations = new Conversations({
@@ -107,7 +108,8 @@ export class ExampleBot {
       dispatch,
       callers: example.callers,
       delivery: this.conversations,
-      observer,
+      // Дефект кода уведомления UiNotifier пишет в лог сам; журнал операций примеру не нужен.
+      observer: { record: () => {} },
       context,
     });
   }

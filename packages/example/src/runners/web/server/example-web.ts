@@ -1,11 +1,6 @@
 import { InProcEventBus } from 'dmg-core/app';
 import { ExampleApp, type ExampleUser } from 'dmg-core/testing/example';
-import {
-  ApiAppDispatch,
-  LoggedUiObserver,
-  UiNotifier,
-  UiServer,
-} from 'dmg-ui/server';
+import { ApiAppDispatch, UiNotifier, UiServer } from 'dmg-ui/server';
 import { PageHost } from 'dmg-ui/web-ui';
 import { ExampleUiSetDef } from '../../../platform/ui';
 import { exampleCodes } from '../../example-codes';
@@ -68,8 +63,8 @@ export class ExampleWeb {
       dispatch,
       callers: example.callers,
       delivery: host.delivery,
-      // Журнал операций серверу примера не нужен; дефект кода уведомления — в лог.
-      observer: new LoggedUiObserver(logger),
+      // Журнал операций серверу примера не нужен; дефект кода уведомления UiNotifier пишет в лог сам.
+      observer: { record: () => {} },
       context,
     });
     return new ExampleWeb(host, delayed, notifier.start());
