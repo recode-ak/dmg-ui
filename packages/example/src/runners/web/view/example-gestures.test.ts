@@ -768,6 +768,13 @@ describe('InboxModel.of — входящие', () => {
     expect(items).toHaveLength(1);
     expect(items[0]?.text).toBe('Тебе назначена задача: Хлеб');
     expect(items[0]?.links).toEqual([{ screen: ASSIGNED_ID, params: {} }]);
+    // Кнопка-ссылка уведомления — подпись из Def, адрес из данных (D-UI-168).
+    expect(items[0]?.outlinks).toEqual([
+      {
+        label: 'Открыть задачу',
+        href: expect.stringMatching(/^https:\/\/example\.org\/tasks\//),
+      },
+    ]);
   });
 
   const entry = (over: Partial<PageInboxEntry>): PageInboxEntry => ({
@@ -775,6 +782,33 @@ describe('InboxModel.of — входящие', () => {
     data: { title: 'Хлеб' },
     links: [],
     ...over,
+  });
+
+  test('кнопки-ссылки записи — LinkModel: безопасный адрес — href, небезопасный — только подпись; нет ссылок — []', () => {
+    const items = InboxModel.of(
+      [
+        entry({
+          outlinks: [
+            {
+              name: 'details',
+              label: 'Открыть задачу',
+              link: 'https://example.org/tasks/1',
+            },
+            { name: 'bad', label: 'Плохая', link: 'javascript:alert(1)' },
+          ],
+        }),
+        entry({}),
+      ],
+      exampleWebViews(),
+    );
+
+    expect(items.map((item) => item.outlinks)).toStrictEqual([
+      [
+        { label: 'Открыть задачу', href: 'https://example.org/tasks/1' },
+        { label: 'Плохая' },
+      ],
+      [],
+    ]);
   });
 
   test('неизвестный id уведомления — «Уведомление не показано»', () => {

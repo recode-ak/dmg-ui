@@ -6,7 +6,11 @@ import type { InboxItem } from '../view/inbox-model.types';
 import { CLIENT_TEXTS } from './client-texts.const';
 import { h } from './dom-element';
 
-/** Блок «Входящие»: текст записи и кнопки «Открыть» по её ссылкам. */
+/**
+ * Блок «Входящие»: текст записи, кнопки «Открыть» по её ссылкам на экраны и
+ * кнопки-ссылки уведомления — `<a>` по безопасному адресу, иначе текст
+ * (D-UI-168).
+ */
 export class InboxDom {
   constructor(
     private readonly views: Pick<AppExampleViews, 'findNotification'>,
@@ -43,6 +47,11 @@ export class InboxDom {
             void this.gestures.openLink(link);
           },
         }),
+      ),
+      ...item.outlinks.map((link) =>
+        link.href === undefined
+          ? h('span', { class: 'link', text: link.label })
+          : h('a', { class: 'link', text: link.label, link }),
       ),
     ]);
   }
