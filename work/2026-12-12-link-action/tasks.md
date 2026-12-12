@@ -24,8 +24,8 @@
 
 ### Ф1. Экран в беседе и Telegram насквозь (US-2 чат, US-3)
 - [x] Бриф [briefs/1-screen-chat.md](./briefs/1-screen-chat.md) → менеджер
-- [ ] Тесты до кода и код → исполнитель (ядро: Def, `DataPath`, вид, `ActionRun`, `ScreenUnit`, `ScreenHelp`; `chat-ui`: составитель, удаление ссылок представления, устаревшая ссылка, CH-01 экрана; пример `user-card`)
-- [ ] Гейт зелёный
+- [x] Тесты до кода и код → исполнитель (ядро: Def, `DataPath`, вид, `ActionRun`, `ScreenUnit`, `ScreenHelp`; `chat-ui`: составитель, удаление ссылок представления, устаревшая ссылка, CH-01 экрана; пример `user-card`) — коммиты `7d5aeb6`…`a655dce`, сдача в брифе § 14
+- [x] Гейт зелёный (7997) — после черновика D-UI-168 в `docs/decisions.md` (DOC-07 на `@see D-UI-168`)
 
 ### Ф2. Уведомление в беседе и Telegram насквозь (US-1, US-8)
 - [ ] Бриф `briefs/2-notice-chat.md`
