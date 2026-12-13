@@ -37,7 +37,7 @@
 
 ```sh
 bun add valibot @valibot/to-json-schema \
-  git+ssh://git@github.com/recode-ak/dmg-core.git#v0.21.7 \
+  git+ssh://git@github.com/recode-ak/dmg-core.git#v0.21.8 \
   git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.38.0
 ```
 
