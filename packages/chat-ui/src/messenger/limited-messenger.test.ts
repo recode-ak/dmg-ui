@@ -393,3 +393,46 @@ describe('LimitedMessenger', () => {
     expect(logger.records).toEqual([]);
   });
 });
+
+/** Порт, который умеет удалять сообщения собеседника: удаление отвечает `answer`. */
+class ErasingPort extends SpyPort {
+  constructor(
+    capabilities: MessengerCapabilities,
+    private readonly result: Delivery<void>,
+  ) {
+    super(capabilities);
+  }
+
+  erase(peer: string, handle: MessageHandle): Promise<Delivery<void>> {
+    this.calls.push({ op: 'erase', args: [peer, handle] });
+    return Promise.resolve(this.result);
+  }
+}
+
+// Удаление сообщения собеседника — необязательный член порта: страж
+// пробрасывает его, только если он есть у порта (иначе беседа сочла бы, что
+// мессенджер удаляет); подгонять нечего — записей нет, итог порта как есть.
+describe('LimitedMessenger — удаление сообщения собеседника', () => {
+  test('порт без erase — у стража члена erase нет', () => {
+    const port = new SpyPort(MemoryMessenger.editing().capabilities);
+    const { guard } = guarded(port);
+
+    expect('erase' in guard).toBe(false);
+    expect(guard.erase).toBeUndefined();
+  });
+
+  test('порт с erase — проброшен: тот же собеседник и handle, итог порта как есть, записей нет', async () => {
+    const refused = err({ reason: 'rejected' as const });
+    for (const result of [ok(), refused] as const) {
+      const port = new ErasingPort(
+        MemoryMessenger.editing().capabilities,
+        result,
+      );
+      const { guard, logger } = guarded(port);
+
+      expect(await guard.erase?.(PEER, 'u-9')).toEqual(result);
+      expect(port.calls).toEqual([{ op: 'erase', args: [PEER, 'u-9'] }]);
+      expect(logger.records).toEqual([]);
+    }
+  });
+});

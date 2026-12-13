@@ -984,3 +984,46 @@ describe('MemoryMessenger — темы сообщества', () => {
     expect(port.chat(GROUP)).toEqual([]);
   });
 });
+
+// Удаление сообщения собеседника (`erase`): член порта есть только у
+// двойника, собранного с `erase: true`; удаление пишет запись `erased` с
+// собеседником и handle его сообщения, `failNext` действует и на него.
+describe('MemoryMessenger — удаление сообщения собеседника', () => {
+  const erasing = () =>
+    new MemoryMessenger({
+      capabilities: MemoryMessenger.editing().capabilities,
+      erase: true,
+    });
+
+  test('без erase в сборке — члена erase нет', () => {
+    expect(MemoryMessenger.editing().erase).toBeUndefined();
+    expect(MemoryMessenger.windowed(() => T0).erase).toBeUndefined();
+  });
+
+  test('erase — ok и запись erased с собеседником и handle', async () => {
+    const port = erasing();
+
+    expect(await port.erase?.(A, 'u-7')).toEqual(ok());
+    expect(port.journal).toEqual([{ op: 'erased', peer: A, handle: 'u-7' }]);
+  });
+
+  test('failNext — недоставка erase с причиной и записью undelivered, без erased', async () => {
+    const port = erasing();
+    port.failNext('rejected');
+
+    expect(await port.erase?.(A, 'u-7')).toEqual(err({ reason: 'rejected' }));
+    expect(port.journal).toEqual([
+      { op: 'undelivered', via: 'erase', peer: A, reason: 'rejected' },
+    ]);
+  });
+
+  test('удаление — не строка беседы собеседника', async () => {
+    const port = erasing();
+    await port.show(A, HELLO);
+    await port.erase?.(A, 'u-7');
+
+    expect(port.chat(A)).toStrictEqual([
+      { handle: 'm1', message: HELLO, edits: 0, retired: false },
+    ]);
+  });
+});

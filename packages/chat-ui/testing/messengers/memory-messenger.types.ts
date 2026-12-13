@@ -12,6 +12,8 @@ export type MemoryMessengerSpec = {
   readonly capabilities: MessengerCapabilities;
   /** Часы теста, мс; нужны окну инициативы (без таймеров). Нет — часы стоят на 0. */
   readonly clock?: () => number;
+  /** Удаляет сообщения собеседника (член порта `erase`); нет — члена нет, как у мессенджера, который не удаляет. */
+  readonly erase?: boolean;
 };
 
 /** Операция порта — в записи недоставки. */
@@ -20,7 +22,8 @@ export type MemoryOperation =
   | 'update'
   | 'retire'
   | 'answer'
-  | 'notify';
+  | 'notify'
+  | 'erase';
 
 /** Сообщение беседы глазами собеседника: последнее содержимое, число правок, уход и нажатый вариант. */
 export type ChatLine = {
@@ -72,6 +75,12 @@ export type MessengerEntry =
       readonly peer: string;
       readonly press: string;
       readonly text?: string;
+    }
+  | {
+      /** Сообщение собеседника удалено (`erase`): handle — его входящего сообщения. */
+      readonly op: 'erased';
+      readonly peer: string;
+      readonly handle: MessageHandle;
     }
   | {
       readonly op: 'undelivered';

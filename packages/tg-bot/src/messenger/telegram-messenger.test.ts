@@ -694,6 +694,97 @@ describe('TelegramMessenger — уход экрана', () => {
   });
 });
 
+// Удаление сообщения собеседника (`erase`): текст поля-секрета уходит из
+// переписки — `deleteMessage` в чат собеседника по handle (`message_id`).
+// Итог — по образцу удаления служебной строки группы: отказ (нет права,
+// старше 48 ч) — недоставка и одна запись `warn` без id; «сообщения нет» —
+// `ok` без записи: удалять уже нечего. Не бросает.
+describe('TelegramMessenger — удаление сообщения собеседника', () => {
+  const deletes = (api: MemoryBotApi) =>
+    api.journal.flatMap((call) =>
+      call.method === 'deleteMessage' ? [call.params] : [],
+    );
+
+  /** В записях лога нет ни чата, ни message_id. */
+  const clean = (logger: MemoryLogger) => {
+    const values = logger.records.flatMap((record) =>
+      Object.values(record.meta ?? {}),
+    );
+    for (const value of [PEER, CHAT, '77', 77]) {
+      expect(values).not.toContain(value);
+    }
+  };
+
+  test('erase — deleteMessage с chat_id и message_id числами; ok, записей нет', async () => {
+    const { api, logger, messenger } = setup();
+
+    expect(await messenger.erase(PEER, '77')).toEqual(ok());
+    expect(deletes(api)).toEqual([{ chat_id: CHAT, message_id: 77 }]);
+    expect(logger.records).toEqual([]);
+  });
+
+  test("нет права («message can't be deleted») — rejected и одна запись warn с operation erase, без id", async () => {
+    const { api, logger, messenger } = setup();
+    api.failNext({
+      error_code: 400,
+      description: "Bad Request: message can't be deleted",
+    });
+
+    expect(await messenger.erase(PEER, '77')).toEqual(
+      err({ reason: 'rejected' }),
+    );
+    expect(logger.records).toHaveLength(1);
+    expect(logger.records[0]).toMatchObject({
+      level: 'warn',
+      meta: { operation: 'erase', method: 'deleteMessage', error_code: 400 },
+    });
+    clean(logger);
+  });
+
+  test('сообщения нет («message to delete not found») — ok без записи', async () => {
+    const { api, logger, messenger } = setup();
+    api.failNext({
+      error_code: 400,
+      description: 'Bad Request: message to delete not found',
+    });
+
+    expect(await messenger.erase(PEER, '77')).toEqual(ok());
+    expect(deletes(api)).toHaveLength(1);
+    expect(logger.records).toEqual([]);
+  });
+
+  test('бросок порта — unavailable и error с operation erase, без id', async () => {
+    const { api, logger, messenger } = setup();
+    api.throwNext(new TypeError('сеть недоступна 42'));
+
+    expect(await messenger.erase(PEER, '77')).toEqual(
+      err({ reason: 'unavailable' }),
+    );
+    expect(errors(logger)).toHaveLength(1);
+    expect(errors(logger)[0]).toMatchObject({
+      meta: { operation: 'erase', method: 'deleteMessage', name: 'TypeError' },
+    });
+    clean(logger);
+  });
+
+  test.each([
+    ['собеседник не личный чат', '@chan', '77'],
+    ['handle не целое положительное', PEER, 'm77'],
+  ])(
+    '%s — rejected без вызова API, одна запись error',
+    async (_name, peer, handle) => {
+      const { api, logger, messenger } = setup();
+
+      expect(await messenger.erase(peer, handle)).toEqual(
+        err({ reason: 'rejected' }),
+      );
+      expect(api.journal).toEqual([]);
+      expect(errors(logger)).toHaveLength(1);
+      expect(errors(logger)[0]?.meta).toMatchObject({ operation: 'erase' });
+    },
+  );
+});
+
 describe('TelegramMessenger — ответ на нажатие', () => {
   test('answer с текстом — answerCallbackQuery с id нажатия и текстом, без show_alert', async () => {
     const { api, messenger } = setup();

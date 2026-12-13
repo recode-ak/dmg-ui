@@ -78,6 +78,13 @@ export type ConversationSignal =
        * Внешние данные: до `MAX_SIGNAL_ID` символов.
        */
       readonly replyTo?: MessageHandle;
+      /**
+       * handle самого сообщения собеседника у мессенджера (как handle
+       * исходящих): по нему беседа просит удалить текст, пришедший в
+       * поле-секрет (`MessengerPort.erase`). Ключа нет — не удаляется; в
+       * снимок и лог не идёт. Внешние данные: до `MAX_SIGNAL_ID` символов.
+       */
+      readonly handle?: MessageHandle;
     })
   | (SignalHead & {
       readonly kind: 'press';

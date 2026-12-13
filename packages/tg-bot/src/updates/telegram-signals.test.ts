@@ -11,6 +11,8 @@ import { TELEGRAM_ALLOWED_UPDATES } from './telegram-updates.const';
 const ME = 7350001234;
 const OTHER = 7350009999;
 const HEAD = { id: '101', peer: String(ME), sender: String(ME) };
+/** Голова сигнала `text`: и handle сообщения — его `message_id` строкой. */
+const TEXT = { ...HEAD, handle: '5' };
 
 const user = (id = ME) => ({ id, is_bot: false, first_name: 'Нурлан' });
 const privateChat = (id = ME) => ({
@@ -81,7 +83,7 @@ describe('TelegramSignals — текст и команды', () => {
   test('личный текст → text: id — update_id, peer — chat.id, sender — from.id', () => {
     expect(signal(message({ text: 'Хлеб' }))).toEqual({
       kind: 'signal',
-      signal: { ...HEAD, kind: 'text', text: 'Хлеб' },
+      signal: { ...TEXT, kind: 'text', text: 'Хлеб' },
     });
   });
 
@@ -99,7 +101,7 @@ describe('TelegramSignals — текст и команды', () => {
   test('текст с / без сущности bot_command — обычный текст', () => {
     expect(signal(message({ text: '/start' }))).toEqual({
       kind: 'signal',
-      signal: { ...HEAD, kind: 'text', text: '/start' },
+      signal: { ...TEXT, kind: 'text', text: '/start' },
     });
   });
 
@@ -111,7 +113,40 @@ describe('TelegramSignals — текст и команды', () => {
     });
     expect(signal(update)).toEqual({
       kind: 'signal',
-      signal: { ...HEAD, kind: 'text', text },
+      signal: { ...TEXT, kind: 'text', text },
+    });
+  });
+});
+
+// handle сообщения человека — `message_id` строкой, как handle исходящих:
+// по нему беседа просит удалить текст, пришедший в поле-секрет. Команде он
+// не нужен; сообщение без `message_id` — текст без handle, не отказ.
+describe('TelegramSignals — handle сообщения', () => {
+  test('личный текст → text с handle — message_id строкой', () => {
+    const update = message({ text: 'Хлеб', message_id: 77 });
+    expect(signal(update)).toStrictEqual({
+      kind: 'signal',
+      signal: { ...HEAD, kind: 'text', text: 'Хлеб', handle: '77' },
+    });
+  });
+
+  test('команда — без handle', () => {
+    expect(signal(command('/cancel'))).toStrictEqual({
+      kind: 'signal',
+      signal: { ...HEAD, kind: 'cancel' },
+    });
+    expect(signal(command('/start'))).toStrictEqual({
+      kind: 'signal',
+      signal: { ...HEAD, kind: 'enter', entry: 'start' },
+    });
+  });
+
+  test('текст без message_id — text без handle, не отказ', () => {
+    const update = message({ text: 'Хлеб' });
+    const { message_id: _, ...rest } = update.message;
+    expect(signal({ ...update, message: rest })).toStrictEqual({
+      kind: 'signal',
+      signal: { ...HEAD, kind: 'text', text: 'Хлеб' },
     });
   });
 });
@@ -137,14 +172,14 @@ describe('TelegramSignals — цитата', () => {
     });
     expect(signal(update)).toEqual({
       kind: 'signal',
-      signal: { ...HEAD, kind: 'text', text: 'Хлеб', replyTo: '42' },
+      signal: { ...TEXT, kind: 'text', text: 'Хлеб', replyTo: '42' },
     });
   });
 
   test('без цитаты — ключа replyTo нет', () => {
     expect(signal(message({ text: 'Хлеб' }))).toStrictEqual({
       kind: 'signal',
-      signal: { ...HEAD, kind: 'text', text: 'Хлеб' },
+      signal: { ...TEXT, kind: 'text', text: 'Хлеб' },
     });
   });
 
@@ -173,7 +208,7 @@ describe('TelegramSignals — цитата', () => {
     });
     expect(signal(update)).toStrictEqual({
       kind: 'signal',
-      signal: { ...HEAD, kind: 'text', text: 'Хлеб' },
+      signal: { ...TEXT, kind: 'text', text: 'Хлеб' },
     });
   });
 
@@ -187,7 +222,7 @@ describe('TelegramSignals — цитата', () => {
     });
     expect(signal(update)).toStrictEqual({
       kind: 'signal',
-      signal: { ...HEAD, kind: 'text', text: 'Хлеб' },
+      signal: { ...TEXT, kind: 'text', text: 'Хлеб' },
     });
   });
 
@@ -200,7 +235,7 @@ describe('TelegramSignals — цитата', () => {
     });
     expect(signal(update)).toEqual({
       kind: 'signal',
-      signal: { ...HEAD, kind: 'text', text: 'Хлеб', replyTo: '43' },
+      signal: { ...TEXT, kind: 'text', text: 'Хлеб', replyTo: '43' },
     });
   });
 
@@ -216,7 +251,7 @@ describe('TelegramSignals — цитата', () => {
         signal(message({ text: 'Хлеб', reply_to_message: reply })),
       ).toStrictEqual({
         kind: 'signal',
-        signal: { ...HEAD, kind: 'text', text: 'Хлеб' },
+        signal: { ...TEXT, kind: 'text', text: 'Хлеб' },
       });
     });
   }

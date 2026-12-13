@@ -129,23 +129,28 @@ export class ConversationInput {
     return dropped || interrupted;
   }
 
+  /** Живой мастер ждёт текст в поле-секрет (`F.secret`): шаг на таком поле. */
+  awaitsSecret(): boolean {
+    const wizard = this.active();
+    return wizard !== undefined && ConversationInput.onSecret(wizard);
+  }
+
   /**
    * Свободный текст: живому мастеру; без мастера — основному действию
    * экрана, если у него есть поля. Отключённое основное — заметка с
-   * причиной, иначе «Выбери вариант.».
+   * причиной, иначе «Выбери вариант.». `true` — текст почти наверняка
+   * секрет: ушёл полю-секрету, или его ждало бы первое поле-секрет
+   * отключённого основного, или шаг секрета отложенного черновика.
    */
-  async text(text: string, trace: Trace): Promise<void> {
+  async text(text: string, trace: Trace): Promise<boolean> {
     const live = this.active();
-    if (live !== undefined) {
-      await this.answer(live, text, trace);
-      return;
-    }
+    if (live !== undefined) return this.answer(live, text, trace);
     const view = this.view();
     const on = this.parts.screens.current();
     const action = view?.actions.find((item) => item.name === view.primary);
     if (action?.availability.kind === 'disabled') {
       await this.parts.output.note(action.availability.text);
-      return;
+      return action.fields[0]?.secret === true;
     }
     if (
       view === undefined ||
@@ -155,7 +160,7 @@ export class ConversationInput {
       action.fields.length === 0
     ) {
       await this.parts.output.note(CONVERSATION_TEXTS.choose);
-      return;
+      return false;
     }
     const target = {
       kind: 'action',
@@ -165,15 +170,15 @@ export class ConversationInput {
     const parked = this.restore();
     if (this.offers(parked, on.serial, view.address, target)) {
       await this.offer(parked);
-      return;
+      return ConversationInput.onSecret(parked);
     }
     const wizard = this.create(on.serial, view.address, target, view);
     if (wizard === undefined) {
       await this.parts.output.note(CONVERSATION_TEXTS.choose);
-      return;
+      return false;
     }
     this.wizard = wizard;
-    await this.answer(wizard, text, trace);
+    return this.answer(wizard, text, trace);
   }
 
   /** Запись — шаг мастера: вариант поля, кнопка мастера или «Ещё» вариантов. */
@@ -357,12 +362,16 @@ export class ConversationInput {
     return this.wizard;
   }
 
-  /** Текст полю: не понят каналом — поле ждёт, замечание схемы — в шаге. */
+  /**
+   * Текст полю: не понят каналом — поле ждёт, замечание схемы — в шаге.
+   * `true` — поле шага было секретом (принят текст или нет).
+   */
   private async answer(
     wizard: Wizard,
     text: string,
     trace: Trace,
-  ): Promise<void> {
+  ): Promise<boolean> {
+    const secret = ConversationInput.onSecret(wizard);
     const move = wizard.answer(text);
     if (move.kind === 'refused') {
       // На итоге текст ничего не отправляет — подсказка реакцией; иначе
@@ -370,9 +379,19 @@ export class ConversationInput {
       if (wizard.cursor().kind === 'summary') {
         await this.parts.output.react(move.reason);
       } else await this.ask(wizard);
-      return;
+      return secret;
     }
     await this.walk(wizard, move, trace);
+    return secret;
+  }
+
+  /** Курсор мастера — на поле-секрете. */
+  private static onSecret(wizard: Wizard): boolean {
+    const cursor = wizard.cursor();
+    return (
+      cursor.kind === 'field' &&
+      wizard.form().field(cursor.name).secret === true
+    );
   }
 
   /** Кнопка мастера по её действию. */

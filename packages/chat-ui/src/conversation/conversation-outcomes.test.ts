@@ -634,6 +634,8 @@ const opsOf = (messenger: MemoryMessenger, from = 0): string[] =>
         return `community ${record.operation}`;
       case 'topic':
         return `topic ${record.operation}`;
+      case 'erased':
+        return `erase ${record.handle}`;
       default: {
         const unknown: never = record;
         throw new Error(`неизвестная запись ${String(unknown)}`);

@@ -11,7 +11,10 @@ import {
   UiIds,
 } from 'dmg-ui';
 import type { DeliveredNotification } from 'dmg-ui/server';
-import type { MessengerCapabilities } from '../messenger/messenger.types';
+import type {
+  MessageHandle,
+  MessengerCapabilities,
+} from '../messenger/messenger.types';
 import { HelpText } from '../view/help-text';
 import { ScreenComposer } from '../view/screen-composer';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
@@ -45,6 +48,9 @@ import { SeenIds } from './seen-ids';
 import { TypedChoice } from './typed-choice';
 import { WizardForms } from './wizard-forms';
 import { WizardReplies } from './wizard-replies';
+
+/** Сигнал текста собеседника. */
+type TextSignal = Extract<ConversationSignal, { readonly kind: 'text' }>;
 
 /**
  * Беседа одного собеседника (D-UI-43, D-UI-107): сигналы мессенджера и
@@ -210,16 +216,17 @@ export class Conversation {
    * Предел сигнала нарушен — причина; сигнал в пределах — `undefined`. Текст
    * `text`, параметр `enter` и JSON адреса `open` — до `MAX_SIGNAL_TEXT`
    * знаков (`text`); адрес без JSON-представления — тоже `text`. Цитата
-   * `text` — до `MAX_SIGNAL_ID` (`replyTo`).
+   * и handle сообщения `text` — до `MAX_SIGNAL_ID` (`replyTo`, `handle`).
    */
   static rejects(
     signal: ConversationSignal,
-  ): 'peer' | 'signalId' | 'text' | 'replyTo' | undefined {
+  ): 'peer' | 'signalId' | 'text' | 'replyTo' | 'handle' | undefined {
     if (!Conversation.fitsPeer(signal.peer)) return 'peer';
     if (signal.id.length > MAX_SIGNAL_ID) return 'signalId';
     if (Conversation.textLength(signal) > MAX_SIGNAL_TEXT) return 'text';
-    if (signal.kind === 'text' && (signal.replyTo?.length ?? 0) > MAX_SIGNAL_ID)
-      return 'replyTo';
+    if (signal.kind !== 'text') return undefined;
+    if ((signal.replyTo?.length ?? 0) > MAX_SIGNAL_ID) return 'replyTo';
+    if ((signal.handle?.length ?? 0) > MAX_SIGNAL_ID) return 'handle';
     return undefined;
   }
 
@@ -335,15 +342,7 @@ export class Conversation {
         await this.screenLinks.open(signal.address, trace);
         return;
       case 'text':
-        if (this.screens.current() === undefined)
-          await this.screens.home(trace);
-        else if (
-          signal.replyTo !== undefined &&
-          !this.output.places(signal.replyTo)
-        )
-          await this.output.note(CONVERSATION_TEXTS.foreignQuote);
-        else if (!(await this.typed(signal.text, trace)))
-          await this.input.text(signal.text, trace);
+        await this.text(signal, trace);
         return;
       case 'press':
         await this.press(signal.ref, trace);
@@ -370,6 +369,47 @@ export class Conversation {
         );
       }
     }
+  }
+
+  /**
+   * Текст собеседника: без живого экрана — home. Текст, пришедший, когда
+   * беседа ждала поле-секрет (шаг мастера или одиночный ввод основного
+   * действия; отключённое основное с первым полем-секретом; отложенный
+   * черновик на шаге секрета), после разбора — мессенджеру на удаление: и
+   * отвергнутый проверкой, правилом цитаты или ставший номером строки —
+   * секрет всё равно в чате. Ожидание секрета читается до разбора: номер
+   * строки уводит с экрана мастера.
+   */
+  private async text(signal: TextSignal, trace: Trace): Promise<void> {
+    if (this.screens.current() === undefined) {
+      await this.screens.home(trace);
+      return;
+    }
+    const awaited = this.input.awaitsSecret();
+    const secret = await this.entered(signal, trace);
+    if (awaited || secret) await this.erase(signal.handle);
+  }
+
+  /**
+   * Текст живому экрану: цитата не на сообщение его места — заметка-отказ;
+   * номер выбора — как нажатие (не секрет); иначе — сбору входа. `true` —
+   * текст почти наверняка секрет (`ConversationInput.text`).
+   */
+  private async entered(signal: TextSignal, trace: Trace): Promise<boolean> {
+    if (signal.replyTo !== undefined && !this.output.places(signal.replyTo)) {
+      await this.output.note(CONVERSATION_TEXTS.foreignQuote);
+      return false;
+    }
+    if (await this.typed(signal.text, trace)) return false;
+    return this.input.text(signal.text, trace);
+  }
+
+  /** Сообщение собеседника — на удаление; нет handle или `erase` — ничего; недоставка — в лог, ответ прежний. */
+  private async erase(handle: MessageHandle | undefined): Promise<void> {
+    const { messenger, peer } = this.spec;
+    if (handle === undefined || messenger.erase === undefined) return;
+    const delivery = await messenger.erase(peer, handle);
+    if (!delivery.ok) this.log.undelivered('erase', delivery.error.reason);
   }
 
   /**

@@ -9,7 +9,8 @@ import type {
 
 /**
  * Отключает всё управление тела: строки и их кнопки, перетаскивание, зону,
- * кнопки, формы, блоки строк (и в разделах других модулей).
+ * кнопки, формы, блоки строк (и в разделах других модулей) — у каждого вида,
+ * меню тоже; у «Пользователя» своего управления нет.
  * Ссылки остаются как есть и нажимаемыми: на сервер они не идут, поэтому их
  * не касаются ни обрыв связи, ни ожидание итога, ни загрузка другого экрана
  * (`loading`) — ссылка прежнего показа ведёт туда же (D-UI-168).
@@ -21,6 +22,13 @@ export class BodyFreeze {
         return {
           ...body,
           rows: this.rows(body.rows),
+          actions: this.actions(body.actions),
+          forms: this.forms(body.forms),
+          blocks: this.blocks(body.blocks),
+        };
+      case 'menu':
+        return {
+          ...body,
           actions: this.actions(body.actions),
           forms: this.forms(body.forms),
           blocks: this.blocks(body.blocks),
@@ -50,7 +58,6 @@ export class BodyFreeze {
           })),
         };
       case 'user':
-      case 'menu':
         return body;
     }
   }

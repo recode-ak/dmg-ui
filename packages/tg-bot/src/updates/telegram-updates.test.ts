@@ -144,6 +144,7 @@ describe('TelegramUpdates — сигнал в узел бесед', () => {
         sender: String(ME),
         kind: 'text',
         text: 'Хлеб',
+        handle: '5',
       },
     ]);
     expect(api.journal).toEqual([]);

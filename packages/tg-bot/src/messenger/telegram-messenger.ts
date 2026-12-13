@@ -178,6 +178,32 @@ export class TelegramMessenger implements MessengerPort {
   }
 
   /**
+   * Удаление сообщения собеседника в его личном чате (`deleteMessage`): текст
+   * поля-секрета не остаётся в переписке. Отказ (нет права, сообщение
+   * старше 48 ч) — недоставка и `warn` без id; «сообщения нет» — `ok` без
+   * записи: удалять уже нечего. Собеседник или handle не целое положительное
+   * — `rejected` и `error`, без вызова API. Не бросает (ERR-01).
+   */
+  async erase(peer: string, handle: MessageHandle): Promise<Delivery<void>> {
+    const chat = this.target('erase', peer);
+    if (chat === undefined) return REJECTED;
+    const messageId = telegramInteger(handle, 'positive');
+    if (messageId === undefined) {
+      this.log.badHandle('erase');
+      return REJECTED;
+    }
+    const outcome = await this.caller.call(
+      'deleteMessage',
+      () => this.api.deleteMessage({ chat_id: chat, message_id: messageId }),
+      'erase',
+    );
+    if (outcome.kind === 'refused' && outcome.failure.messageNotFound()) {
+      return ok();
+    }
+    return TelegramMessenger.settled(outcome);
+  }
+
+  /**
    * Удаление служебной строки группы о выводе участника ботом (D-UI-165):
    * после `exclude` Telegram оставляет в ленте «<бот> исключил(а) <имя>».
    * Нет права `can_delete_messages` — отказ Bot API уходит в лог `warn`

@@ -36,6 +36,8 @@ const IGNORED: SignalOutcome = { kind: 'ignored' };
  * строки. Апдейты группы — `TelegramCommunitySignals`; сообщение вне личного
  * чата — «ничего», кроме служебной строки группы о выводе участника самим
  * ботом — она к удалению (`leftNotice`, D-UI-165); отвергнутое нажатие несёт свой id — ответ обязателен.
+ * У текста — handle самого сообщения (`message_id` строкой, как у исходящих):
+ * по нему беседа просит удалить текст поля-секрета.
  */
 export class TelegramSignals {
   private readonly table: TelegramEntryTable;
@@ -147,6 +149,9 @@ export class TelegramSignals {
           kind: 'text',
           text: message.text,
           ...(reply === undefined ? {} : { replyTo: String(reply) }),
+          ...(message.message_id === undefined
+            ? {}
+            : { handle: String(message.message_id) }),
         },
       );
     }
