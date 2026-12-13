@@ -132,9 +132,17 @@ class HubScreenCode extends ScreenCode<Hub> {
     blocked: () => Availability.disabled('Нельзя'),
   };
 
-  constructor(steps: Partial<Steps> = {}) {
+  /** `version` — версия режима правки у каждого действия; без неё — создание. */
+  constructor(
+    steps: Partial<Steps> = {},
+    private readonly version?: number,
+  ) {
     super();
     this.actions = { ...RIGHT, ...steps };
+  }
+
+  override editing() {
+    return this.version === undefined ? undefined : { version: this.version };
   }
 
   override async load() {
@@ -151,13 +159,16 @@ class EmptyScreenCode<D extends AnyScreenDef> extends ScreenCode<D> {
 }
 
 /** Превью набора с хабом и кодом хаба `steps` поверх верного. */
-const previewOf = (steps: Partial<Steps> = {}) => {
+const previewOf = (steps: Partial<Steps> = {}, version?: number) => {
   const { set, module } = new UiScene({
     screens: [HubScreenDef, InfoScreenDef, OtherScreenDef],
   });
   const codes = AppCodeLoaders.ofSet(set, [
     CodeLoaders.of(module, [
-      CodeLoader.screen(HubScreenDef, async () => new HubScreenCode(steps)),
+      CodeLoader.screen(
+        HubScreenDef,
+        async () => new HubScreenCode(steps, version),
+      ),
       CodeLoader.screen(InfoScreenDef, async () => new EmptyScreenCode()),
       CodeLoader.screen(OtherScreenDef, async () => new EmptyScreenCode()),
     ]),
@@ -236,6 +247,42 @@ describe('ScreenPreview.screen — двери примера (DISC-UI-47)', () =
       'Экран hub, пример default, действие info: done: бросок Error',
     );
     expect(((error as Error).cause as Error).message).toBe('нет поля');
+  });
+
+  test('версия режима правки — в контексте шага двери, как у исполнителя', async () => {
+    const seen: unknown[] = [];
+
+    await previewOf(
+      {
+        info: {
+          done: ({ expectedVersion }) => {
+            seen.push(expectedVersion);
+            return InfoScreenDef.at({});
+          },
+        },
+      },
+      3,
+    ).screen(HubScreenDef, 'default', testRenderContext);
+
+    expect(seen).toEqual([3]);
+  });
+
+  test('версия режима правки не по схеме — бросок CodeDefect с экраном, примером и действием', async () => {
+    let error: unknown;
+    try {
+      await previewOf({}, -1).screen(
+        HubScreenDef,
+        'default',
+        testRenderContext,
+      );
+    } catch (thrown) {
+      error = thrown;
+    }
+
+    expect(error).toBeInstanceOf(CodeDefect);
+    expect((error as Error).message).toBe(
+      'Экран hub, пример default, действие info: версия режима правки не по схеме версии записи',
+    );
   });
 
   test('двери с UC, вводом, скрытая и отключённая не пробуются', async () => {

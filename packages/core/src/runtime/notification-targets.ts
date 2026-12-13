@@ -1,4 +1,5 @@
 import type { Address } from '../address/address';
+import type { NotificationAction } from '../manifest/notification-action';
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
 import { CodeDefect } from '../screen/code-defect';
 import type { NotificationOutlink } from './notification-targets.types';
@@ -21,11 +22,16 @@ export class NotificationTargets {
     });
   }
 
+  /** Действия с UC (не ссылки) в порядке Def. */
+  static ucActions(def: AnyNotificationDef): readonly NotificationAction[] {
+    return Object.values(def.actions).flatMap((action) =>
+      'link' in action ? [] : [action],
+    );
+  }
+
   /** Имена действий с UC (не ссылок) в порядке Def. */
   static actions(def: AnyNotificationDef): readonly string[] {
-    return Object.values(def.actions).flatMap((action) =>
-      'link' in action ? [] : [action.name],
-    );
+    return NotificationTargets.ucActions(def).map((action) => action.name);
   }
 
   /** Переходы кода (`links`); экран вне `links()` Def — бросок `CodeDefect`. */

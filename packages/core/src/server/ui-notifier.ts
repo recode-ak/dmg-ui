@@ -249,16 +249,10 @@ export class UiNotifier<U extends Identified> {
     event: NotifyEvent,
   ): readonly NotificationActionInput[] {
     const { def, envelope } = event;
-    return Object.values(def.actions).flatMap((action) =>
-      'link' in action
-        ? []
-        : [
-            {
-              name: action.name,
-              input: action.inputFrom(def.name, envelope.payload),
-            },
-          ],
-    );
+    return NotificationTargets.ucActions(def).map((action) => ({
+      name: action.name,
+      input: action.inputFrom(def.name, envelope.payload),
+    }));
   }
 
   /**

@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { ScreenPreview } from 'dmg-ui';
+import { type RenderContext, ScreenPreview } from 'dmg-ui';
 import {
   ExampleUiSetDef,
   exampleCodes,
   exampleDialogViews,
   TASK_A,
   TaskAssignedNotificationDef,
+  TaskListScreenDef,
 } from 'dmg-ui/example';
 import { EDITING_CAPABILITIES } from '../../testing/messengers/memory-messenger.const';
 import { PlainText } from '../message/plain-text';
@@ -23,9 +24,16 @@ const previewOf = () =>
 const sample = () =>
   previewOf().notification(TaskAssignedNotificationDef, 'sample');
 
+const EXAMPLE_CONTEXT: RenderContext = {
+  locale: 'ru-RU',
+  timeZone: 'Asia/Oral',
+  delegate: false,
+  readOnly: false,
+};
+
 const URL_A = `https://example.org/tasks/${TASK_A}`;
 
-describe('MessagePreview.notification — кнопки, как у беседы', () => {
+describe('MessagePreview — кнопки уведомления и подгонка, как у беседы', () => {
   test('действие — ряд действий, переход по payload — своей строкой, ссылка наружу — в links', async () => {
     const message = new MessagePreview(
       exampleDialogViews(),
@@ -69,6 +77,28 @@ describe('MessagePreview.notification — кнопки, как у беседы',
     ).notification(await sample());
 
     expect(message.options[0]?.label.length).toBeLessThanOrEqual(3);
+  });
+
+  test('вид подогнан под лимиты мессенджера (MessageFit), как перед портом беседы', async () => {
+    const narrow: MessengerCapabilities = {
+      ...EDITING_CAPABILITIES,
+      options: {
+        ...EDITING_CAPABILITIES.options,
+        label: { max: 3, unit: 'grapheme' },
+      },
+    };
+    const view = await previewOf().screen(
+      TaskListScreenDef,
+      'full',
+      EXAMPLE_CONTEXT,
+    );
+
+    const labels = new MessagePreview(exampleDialogViews(), narrow)
+      .screen(view)
+      .flatMap((message) => message.options.map((o) => o.label));
+
+    expect(labels.length).toBeGreaterThan(0);
+    expect(labels.every((label) => [...label].length <= 3)).toBe(true);
   });
 
   test('возможности не по схеме — бросок при сборке', () => {
