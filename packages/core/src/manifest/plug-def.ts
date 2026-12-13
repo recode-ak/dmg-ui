@@ -6,6 +6,9 @@ import type { SocketTextSpec } from './socket-def.types';
 
 export type {
   AnyPlugDef,
+  GoTargetOf,
+  GoVariantSpec,
+  LinkVariantSpec,
   NormalizedPlug,
   NormalizedPlugCatch,
   NormalizedVariant,
@@ -14,6 +17,7 @@ export type {
   PlugSpec,
   PlugVariants,
   PressVariantSpec,
+  VariantKindOf,
   VariantSpec,
 } from './plug-def.types';
 

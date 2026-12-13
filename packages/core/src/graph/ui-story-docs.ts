@@ -58,6 +58,8 @@ export class UiStoryDocs extends UiCodedDocs {
           ? `- Действие ${action} → ${screen}`
           : `- Действие ${action} на экране ${context.link(host)} → ${screen}`;
       }
+      case 'variant':
+        return `- Вариант ${context.link(entry.from)} на экране ${context.link(entry.host)} → ${screen}`;
       case 'redirect':
         return `- Исход сторис ${context.link(entry.from)} → ${screen}`;
       default:

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlugShow } from 'dmg-ui';
 import { PlugLines } from './plug-lines';
+import { VIEW_TEXTS } from './view.const';
 
 // Строки показа вклада для представления сервиса в беседе: тексты показа по
 // порядку (список — строками) и «подпись — что будет» вариантов.
@@ -34,6 +35,24 @@ describe('PlugLines', () => {
     expect(PlugLines.variants(SHOW)).toEqual([
       '✅ Выполнить все — выполнит 2 задачи',
       '📖 Открыть',
+    ]);
+  });
+
+  test('отключённый — пометка и причина вместо «что будет»', () => {
+    const show: PlugShow = {
+      ...SHOW,
+      variants: [
+        {
+          action: 'tasksSection.completeAll',
+          label: '✅ Выполнить все',
+          effect: 'выполнит 2 задачи',
+          disabled: 'Только чтение: изменения недоступны',
+        },
+      ],
+    };
+
+    expect(PlugLines.variants(show)).toEqual([
+      `${VIEW_TEXTS.disabledMark} ✅ Выполнить все — Только чтение: изменения недоступны`,
     ]);
   });
 

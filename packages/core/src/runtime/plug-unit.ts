@@ -1,17 +1,26 @@
 import type { TraceJson } from 'dmg-core';
 import type * as v from 'valibot';
+import { Address } from '../address/address';
+import type { PlugAction } from '../manifest/plug-action';
 import type { AnyPlugDef } from '../manifest/plug-def.types';
 import { PlugShow } from '../manifest/plug-show';
 import { SchemaCheck } from '../schema/schema-check';
 import type { ActionContext } from '../screen/action-context.types';
+import type { Availability } from '../screen/availability';
 import { CodeDefect } from '../screen/code-defect';
 import type { PlugCode } from '../screen/plug-code';
 import type {
   ErasedCommand,
+  ErasedGo,
+  ErasedViewFn,
   PlugCommandContext,
+  PlugGoContext,
+  PlugViewContext,
 } from '../screen/plug-code.types';
+import type { FieldChoices, FieldValues } from '../screen/screen-code.types';
 import { DeclaredReads } from './declared-reads';
 import type { UcPort } from './ports.types';
+import { READ_ONLY_TEXT } from './screen-runtime.const';
 import type { UcCalls } from './uc-calls';
 
 /** Порты загрузки вклада — те же, что у загрузки экрана сервиса. */
@@ -21,16 +30,46 @@ type PlugIo = {
   readonly trace: TraceJson;
 };
 
+/** Карта кода вклада по именам вариантов без типа вклада. */
+type ErasedMap<F> = Readonly<Record<string, F | undefined>>;
+
+/**
+ * Что решает о показе вариантов не код вклада: «только чтение» вида
+ * отключает решения, `cuts` — вариант, отрезанный составом приложения UI
+ * (`AppReach.cuts`), — скрывает.
+ */
+export type PlugShowFlags = {
+  readonly readOnly: boolean;
+  readonly cuts: (action: PlugAction) => boolean;
+};
+
+/** Показ без приложения и не «только чтение»: ничего не отключено и не отрезано. */
+export const OPEN_SHOW: PlugShowFlags = {
+  readOnly: false,
+  cuts: () => false,
+};
+
+/** Варианты значений и начальные значения полей варианта по показу. */
+export type PlugFieldValues = {
+  readonly choices: FieldChoices;
+  readonly defaults: FieldValues;
+};
+
 /**
  * Вклад для исполнителя: Def и код вклада под API без типа вклада. Код
- * сверяется с Def в конструкторе: `command` варианта, которого нет в Def, —
- * бросок с именем. Показ сверяет `given`, данные и `take` со схемами:
- * не по схеме — `CodeDefect` (его превращает в отказ загрузка экрана).
+ * сверяется с Def в конструкторе: запись карты кода варианту, которого нет
+ * в Def, `command` не решению, `go` не переходу и переход без `go` — бросок
+ * с именем. Показ сверяет `given`, данные и `take` со схемами: не по схеме —
+ * `CodeDefect` (его превращает в отказ загрузка экрана).
  */
 export class PlugUnit {
   readonly def: AnyPlugDef;
   private readonly code: PlugCode<AnyPlugDef, unknown>;
   private readonly commands: ReadonlyMap<string, ErasedCommand>;
+  private readonly goes: ReadonlyMap<string, ErasedGo>;
+  private readonly answers: ErasedMap<ErasedViewFn<Availability>>;
+  private readonly choices: ErasedMap<ErasedViewFn<FieldChoices>>;
+  private readonly defaults: ErasedMap<ErasedViewFn<FieldValues>>;
 
   /**
    * `anySubject` — код с субъектом любого типа проекта, как у `ScreenUnit`:
@@ -39,36 +78,47 @@ export class PlugUnit {
   constructor(def: AnyPlugDef, anySubject: PlugCode<AnyPlugDef, never>) {
     this.def = def;
     this.code = anySubject as PlugCode<AnyPlugDef, unknown>;
-    // `command` зовёт только этот юнит с входом, собранным по схемам
+    // Карты кода зовёт только этот юнит со входом, собранным по схемам
     // вклада и варианта; по имени-строке TS этой связи не выводит.
-    const all = this.code.commands as Readonly<
-      Record<string, ErasedCommand | undefined>
-    >;
-    const commands = new Map<string, ErasedCommand>();
-    for (const [name, command] of Object.entries(all)) {
-      if (command === undefined) continue;
-      if (!Object.hasOwn(def.variants, name)) {
+    const code = this.code as {
+      readonly commands: ErasedMap<ErasedCommand>;
+      readonly go: ErasedMap<ErasedGo>;
+      readonly availability: ErasedMap<ErasedViewFn<Availability>>;
+      readonly choices: ErasedMap<ErasedViewFn<FieldChoices>>;
+      readonly defaults: ErasedMap<ErasedViewFn<FieldValues>>;
+    };
+    this.commands = this.checked('command', code.commands, 'press');
+    this.goes = this.checked('go', code.go, 'go');
+    for (const action of Object.values<PlugAction>(def.variants)) {
+      if (action.kind === 'go' && !this.goes.has(action.variant)) {
         throw new CodeDefect(
-          `Вклад ${def.name}: код вклада задал command варианту ${name}, которого нет в Def`,
+          `Вклад ${def.name}: код вклада не задал go варианту-переходу ${action.variant}`,
         );
       }
-      commands.set(name, command);
     }
-    this.commands = commands;
+    this.checked('availability', code.availability);
+    this.checked('choices', code.choices);
+    this.checked('defaults', code.defaults);
+    this.answers = code.availability;
+    this.choices = code.choices;
+    this.defaults = code.defaults;
   }
 
   /**
    * Показ вклада по тому, что дал сервис: `given` — по схеме места, загрузка
    * кода через `reads` вклада, данные — по схеме вклада, `take` — по схеме
    * места; дела нет — `undefined`. Не по схеме — бросок `CodeDefect`.
+   * Вариант, отрезанный составом приложения (`flags.cuts`), скрыт: код
+   * вклада о нём не спрашивают.
    */
   async show(
     given: unknown,
     io: PlugIo,
     context: ActionContext,
+    flags: PlugShowFlags = OPEN_SHOW,
   ): Promise<PlugShow | undefined> {
     const { def } = this;
-    const checkedGiven = this.checked(def.socket.given, given, 'given');
+    const checkedGiven = this.checkedValue(def.socket.given, given, 'given');
     const reads = new DeclaredReads({
       owner: `Вклад ${def.name}`,
       reads: def.reads,
@@ -80,15 +130,64 @@ export class PlugUnit {
       context,
     });
     if (loaded === undefined) return undefined;
-    const data = this.checked(def.data, loaded.data, 'данные');
+    const data = this.checkedValue(def.data, loaded.data, 'данные');
     const take = def.socket.take;
-    return PlugShow.of(def, {
-      given: checkedGiven,
-      data,
-      ...(take === undefined
-        ? {}
-        : { take: this.checked(take, loaded.take, 'take') }),
-    });
+    const ctx = { data, given: checkedGiven, context };
+    return PlugShow.of(
+      def,
+      {
+        given: checkedGiven,
+        data,
+        ...(take === undefined
+          ? {}
+          : { take: this.checkedValue(take, loaded.take, 'take') }),
+      },
+      (action) =>
+        flags.cuts(action)
+          ? { kind: 'hidden' }
+          : this.availability(action, ctx, flags.readOnly),
+    );
+  }
+
+  /**
+   * Ответ о варианте по показу: «только чтение» отключает решение текстом
+   * ядра (функция не зовётся), иначе — ответ кода вклада; нет записи —
+   * доступно. Одна точка для показа, вида и исполнителя.
+   */
+  availability(
+    action: PlugAction,
+    ctx: PlugViewContext<AnyPlugDef, unknown>,
+    readOnly: boolean,
+  ): Availability {
+    if (readOnly && action.uc !== undefined) {
+      return { kind: 'disabled', text: READ_ONLY_TEXT };
+    }
+    return this.answers[action.variant]?.(ctx) ?? { kind: 'available' };
+  }
+
+  /** Варианты значений и начальные значения полей варианта по показу; нет записи — пусто. */
+  fieldValues(
+    variant: string,
+    ctx: PlugViewContext<AnyPlugDef, unknown>,
+  ): PlugFieldValues {
+    return {
+      choices: this.choices[variant]?.(ctx) ?? {},
+      defaults: this.defaults[variant]?.(ctx) ?? {},
+    };
+  }
+
+  /** Адрес варианта-перехода от кода вклада; не адрес — бросок `CodeDefect`. */
+  go(
+    variant: string,
+    ctx: PlugGoContext<AnyPlugDef, unknown, unknown>,
+  ): Address {
+    const address = this.goes.get(variant)?.(ctx);
+    if (!(address instanceof Address)) {
+      throw new CodeDefect(
+        `Вклад ${this.def.name}: go варианта ${variant} вернул не адрес`,
+      );
+    }
+    return address;
   }
 
   /** Вход UC варианта: `command` кода по показу, без неё — вход варианта. */
@@ -100,7 +199,37 @@ export class PlugUnit {
     return command === undefined ? ctx.input : command(ctx);
   }
 
-  private checked(schema: v.GenericSchema, value: unknown, what: string) {
+  /**
+   * Записи карты кода `what`: вариант — из Def и, если задан `kind`, этого
+   * вида; иначе бросок `CodeDefect` с именами вклада и варианта.
+   */
+  private checked<F>(
+    what: string,
+    map: ErasedMap<F>,
+    kind?: PlugAction['kind'],
+  ): ReadonlyMap<string, F> {
+    const found = new Map<string, F>();
+    for (const [name, fn] of Object.entries(map)) {
+      if (fn === undefined) continue;
+      const action = Object.hasOwn(this.def.variants, name)
+        ? this.def.variants[name]
+        : undefined;
+      if (action === undefined) {
+        throw new CodeDefect(
+          `Вклад ${this.def.name}: код вклада задал ${what} варианту ${name}, которого нет в Def`,
+        );
+      }
+      if (kind !== undefined && action.kind !== kind) {
+        throw new CodeDefect(
+          `Вклад ${this.def.name}: код вклада задал ${what} варианту ${name} вида ${action.kind}`,
+        );
+      }
+      found.set(name, fn);
+    }
+    return found;
+  }
+
+  private checkedValue(schema: v.GenericSchema, value: unknown, what: string) {
     const checked = new SchemaCheck(schema).run(value);
     if (!checked.ok) {
       const fields = checked.error.map((issue) => issue.field ?? '—');

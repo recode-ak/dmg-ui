@@ -9,21 +9,21 @@ import {
 import {
   ProfileSectionSocketDef,
   ProfileSummaryScreenDef,
-  UserCardScreenDef,
 } from '../../../../platform/ui';
 
 type Summary = typeof ProfileSummaryScreenDef;
 
 /**
  * Код профиля: данные — ответ `getUser` по субъекту беседы и разделы других
- * модулей (показы вкладов места «раздел профиля» по ключам набора; вклад без
- * дела — без раздела); карточка открывается по `userId` из данных. Вход в
- * экран скрыт без субъекта, поэтому загрузка без него — дефект кода, а не
- * штатный путь.
+ * модулей (показы вкладов места «раздел профиля»; вклад без дела — без
+ * раздела). Порядок разделов — порядок ключей набора (`plugs.keys`, по
+ * модулям набора): в нём же идут и кнопки вариантов, поэтому профиль его не
+ * меняет. Своих переходов в модули-потребители у профиля нет: их дают
+ * варианты вкладов. Вход в экран скрыт без субъекта, поэтому загрузка без
+ * него — дефект кода, а не штатный путь.
  */
 export class ProfileSummaryScreenCode extends ScreenCode<Summary, ExampleUser> {
   override readonly actions: Partial<ActionSteps<Summary, ExampleUser>> = {
-    card: { done: ({ data }) => UserCardScreenDef.at({ userId: data.userId }) },
     close: { done: () => ProfileSummaryScreenDef.exits.closed.with() },
   };
 

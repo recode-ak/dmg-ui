@@ -18,6 +18,11 @@ export const USER_TEXTS = {
   inactive: 'Учётная запись не активна',
 } as const;
 
+/** Тексты раздела другого модуля (показа вклада). */
+export const SECTION_TEXTS = {
+  disabledMark: '🚫',
+} as const;
+
 /** Запись входящих, которую нельзя показать: неизвестный id или данные не по схеме. */
 export const NOTE_UNSHOWN = 'Уведомление не показано';
 

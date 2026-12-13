@@ -19,6 +19,7 @@ import {
   type AnyPlugDef,
   PlugDef,
   type PlugSpec,
+  type PressVariantSpec,
   type VariantSpec,
 } from '../src/manifest/plug-def';
 import {
@@ -94,10 +95,21 @@ export type SceneParts = {
   readonly appNotifications?: readonly AnyNotificationDef[];
   /** Входы приложения UI; по умолчанию — один, на первый экран. */
   readonly entries?: Readonly<Record<string, EntrySpec>>;
+  /**
+   * Второй модуль набора (`users`, после `todo`): экраны, сторис и вклады
+   * потребителя в места модуля сцены. Его сторис входят в приложение UI по
+   * умолчанию.
+   */
+  readonly consumer?: {
+    readonly screens?: readonly AnyScreenDef[];
+    readonly stories?: readonly AnyStoryDef[];
+    readonly plugs?: readonly AnyPlugDef[];
+  };
 };
 
 /**
- * Минимальный набор `miniUi` (модуль `todo`) и приложение UI `miniConsole`
+ * Минимальный набор `miniUi` (модуль `todo`, по желанию — модуль-потребитель
+ * `users`) и приложение UI `miniConsole`
  * поверх учебного домена. Конструкторы Def заполняют всё, что правилам не
  * важно, чтобы тест правила называл только то, что нарушает правило.
  */
@@ -120,12 +132,28 @@ export class UiScene {
       sockets: parts.sockets ?? [],
       plugs: parts.plugs ?? [],
     });
+    const consumer = parts.consumer;
+    const consumerStories = consumer?.stories ?? [];
+    const modules =
+      consumer === undefined
+        ? [this.module]
+        : [
+            this.module,
+            UiModuleDef.define({
+              name: 'users',
+              label: 'Пользователи',
+              description: 'Модуль-потребитель сцены.',
+              screens: consumer.screens ?? [],
+              stories: consumerStories,
+              plugs: consumer.plugs ?? [],
+            }),
+          ];
     this.set = UiSetDef.define({
       name: 'miniUi',
       label: 'Минимальный набор',
       description: 'Набор UI одной сцены теста.',
       app: ExampleAppDef,
-      modules: [this.module],
+      modules,
     });
     const first = parts.screens[0];
     this.app = UiAppDef.define({
@@ -134,7 +162,7 @@ export class UiScene {
       description: 'Приложение UI одной сцены теста.',
       set: this.set,
       channel: 'mini-channel',
-      stories: parts.appStories ?? stories,
+      stories: parts.appStories ?? [...stories, ...consumerStories],
       notifications: parts.appNotifications ?? notifications,
       entries: parts.entries ?? (first ? { start: UiScene.entry(first) } : {}),
     });
@@ -223,13 +251,36 @@ export class UiScene {
   }
 
   /** Вариант-решение `completeTasks` с «что будет» `effect`. */
-  static press(effect: string, over: Partial<VariantSpec> = {}): VariantSpec {
+  static press(
+    effect: string,
+    over: Partial<PressVariantSpec> = {},
+  ): VariantSpec {
     return {
       label: 'Выполнить',
       description: 'Выполняет задачи.',
       effect,
       uc: CompleteTasksUcDef,
       ...over,
+    };
+  }
+
+  /** Вариант-переход на экраны `to`. */
+  static go(...to: readonly AnyScreenDef[]): VariantSpec {
+    return {
+      label: 'Открыть',
+      description: 'Переход вклада.',
+      effect: 'откроет экран',
+      to: () => to,
+    };
+  }
+
+  /** Вариант-ссылка по пути `link` в данных вклада. */
+  static link(link: string): VariantSpec {
+    return {
+      label: 'Сайт',
+      description: 'Ссылка вклада.',
+      effect: 'откроет сайт',
+      link,
     };
   }
 

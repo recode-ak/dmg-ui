@@ -8,6 +8,9 @@ import { UI_EDGE_KINDS, UI_NODE_KINDS } from '../ui-kinds';
  * сторис приложения с экраном-источником, которой в приложении нет
  * (`omits`), — не нарушение; вход туда — нарушение. Пара (экран, цель)
  * называется один раз; цель входа — только если перехода на неё нет.
+ * Переход экрана — его действие или вариант вклада его места; ветка
+ * варианта отрезана, если цель — старт сторис модуля вклада, которой в
+ * приложении нет (связь варианта, `AppReach`).
  */
 export class TransitionOutsideAppRule implements GraphRule {
   readonly id = 'UI-05';
@@ -21,22 +24,23 @@ export class TransitionOutsideAppRule implements GraphRule {
       const omitted = new Set(reader.targets(app.id, UI_EDGE_KINDS.omits));
       const outside = (to: string) =>
         reader.kindOf(to) === UI_NODE_KINDS.screen && !inside.has(to);
-      const cut = (screen: string, to: string) =>
-        reader
-          .ledTo(
-            reader.storiesOf(screen).filter((story) => stories.has(story)),
-            to,
-          )
-          .some((lead) => omitted.has(lead));
+      const cut = (screen: string, move: string, to: string) =>
+        (reader.kindOf(move) === UI_NODE_KINDS.variant
+          ? reader.variantLeads(move, to)
+          : reader.ledTo(
+              reader.storiesOf(screen).filter((story) => stories.has(story)),
+              to,
+            )
+        ).some((lead) => omitted.has(lead));
       const reported = new Set<string>();
       const named = new Set<string>();
       for (const screen of reader.inGraphOrder(inside)) {
-        for (const action of reader.actionsOf(screen.id)) {
+        for (const action of reader.movesOf(screen.id)) {
           for (const to of reader.targets(
             action.node.id,
             UI_EDGE_KINDS.leadsTo,
           )) {
-            if (!outside(to) || cut(screen.id, to)) continue;
+            if (!outside(to) || cut(screen.id, action.node.id, to)) continue;
             reported.add(to);
             if (named.has(`${screen.id} ${to}`)) continue;
             named.add(`${screen.id} ${to}`);

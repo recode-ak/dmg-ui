@@ -1,17 +1,21 @@
-import { F } from 'dmg-core';
 import {
   CompleteTasksUcDef,
+  CreateTaskUcDef,
   ListTasksUcDef,
   TaskErrors,
 } from 'dmg-core/testing/example';
 import { PlugDef } from 'dmg-ui';
 import * as v from 'valibot';
 import { ProfileSectionSocketDef } from '../../profile/check-profile/profile-section.socket';
+import { taskRow } from './example-tasks';
+import { TITLE_SCHEMA } from './task-form';
 
 /**
  * Вклад модуля задач в «Мой профиль» (место «раздел профиля»): открытые
- * задачи владельца и «Выполнить все» одним нажатием с подтверждением.
- * Заметки — после успеха и когда задачу успели выполнить раньше.
+ * задачи владельца, «Выполнить все» одним нажатием с подтверждением и
+ * «Добавить задачу» с вводом названия — доступна в пределе открытых задач
+ * (правило `withinOpenLimit` над задачами показа). Заметки — после успеха и
+ * когда задачу успели выполнить раньше.
  */
 export const TasksSectionPlugDef = PlugDef.define({
   name: 'tasksSection',
@@ -27,9 +31,11 @@ export const TasksSectionPlugDef = PlugDef.define({
       v.minValue(1),
       v.description('Сколько открытых задач'),
     ),
-    ids: v.pipe(
-      v.array(F.uuid('открытой задачи')),
-      v.description('Открытые задачи владельца'),
+    owned: v.pipe(
+      v.array(taskRow),
+      v.description(
+        'Открытые задачи владельца — их выполняет «Выполнить все», по ним предел открытых',
+      ),
     ),
   }),
   texts: { title: '📋 Мои задачи', lines: ['Открытых задач: {open}'] },
@@ -50,6 +56,14 @@ export const TasksSectionPlugDef = PlugDef.define({
           note: 'ℹ️ Часть задач уже выполнена — раздел обновлён.',
         },
       ],
+    },
+    add: {
+      label: '➕ Добавить задачу',
+      description: 'Новая задача в списке владельца.',
+      effect: 'добавит задачу в твой список',
+      uc: CreateTaskUcDef,
+      input: v.object({ title: TITLE_SCHEMA }),
+      done: '✅ Задача добавлена',
     },
   },
 });

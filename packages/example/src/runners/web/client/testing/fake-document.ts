@@ -13,6 +13,7 @@ export type FakeElement = {
   readonly children: FakeElement[];
   readonly listeners: Map<string, () => void>;
   setAttribute(name: string, value: string): void;
+  removeAttribute(name: string): void;
   append(child: FakeElement): void;
   replaceChildren(...children: FakeElement[]): void;
   addEventListener(type: string, listener: () => void): void;
@@ -28,6 +29,9 @@ const fakeElement = (tag: string): FakeElement => {
     listeners: new Map(),
     setAttribute(name, value) {
       element.attributes.set(name, value);
+    },
+    removeAttribute(name) {
+      element.attributes.delete(name);
     },
     append(child) {
       element.children.push(child);

@@ -32,9 +32,10 @@ import type { RenderContext } from './context.types';
 import { DeclaredReads } from './declared-reads';
 import { ExampleCheck } from './example-check';
 import type { ActionView, LocalView } from './outcome.types';
-import type { PlugUnit } from './plug-unit';
+import { OPEN_SHOW, type PlugShowFlags, type PlugUnit } from './plug-unit';
 import type { UcPort } from './ports.types';
 import { RefusalText } from './refusal-text';
+import { READ_ONLY_TEXT } from './screen-runtime.const';
 import type {
   ErasedStep,
   ErasedStepContext,
@@ -62,19 +63,27 @@ type LoadIo = {
   readonly trace: TraceJson;
 };
 
+/** Показ вклада варианта в кадре и его юнит. */
+type PlugFrame = {
+  readonly unit: PlugUnit;
+  readonly show: PlugShow;
+};
+
 /**
  * Экран для исполнителя: Def, код и `ScreenLogic` под API без типа экрана.
  * Код сверяется с манифестом в конструкторе: нет `load` или `done` у
  * действия, шаг у действия-ссылки (D-UI-168) — бросок с именем. Бросок кода
  * при загрузке — дефект в итоге. Действия — из связи со сборкой набора
  * (`UnitBinding`: свои и варианты вкладов мест), без неё — `def.actions`.
- * Шаг варианта вклада строит юнит: вход UC — `command` кода вклада по
- * показу в `data`, исход — свой экран с заметкой вклада; вариант доступен,
- * только когда показ его вклада есть в `data` по пути места.
+ * Шаг варианта вклада строит юнит: у решения вход UC — `command` кода
+ * вклада по показу в `data`, исход — свой экран с заметкой вклада; у
+ * перехода — адрес `go` кода вклада; у ссылки шага нет. Вариант виден, только
+ * когда показ его вклада есть в `data` по пути места; доступность, варианты
+ * и начальные значения полей — от кода вклада по показу.
  */
 export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
   /** Причина отключения действий с `uc` при «только чтении» (D-UI-11). */
-  static readonly READ_ONLY_TEXT = 'Только чтение: изменения недоступны';
+  static readonly READ_ONLY_TEXT = READ_ONLY_TEXT;
 
   readonly def: AnyScreenDef;
   /** Действия экрана в сборке: свои и варианты вкладов его мест. */
@@ -118,7 +127,8 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
     const plugRefusals = new Map<string, RefusalText>();
     for (const [name, action] of Object.entries(this.actions)) {
       if (action instanceof PlugAction) {
-        steps.set(name, this.plugStep(action));
+        // У ссылки шага нет: её открывает канал (D-UI-168).
+        if (action.link === undefined) steps.set(name, this.plugStep(action));
         plugRefusals.set(
           name,
           new RefusalText(action.catches.map((c) => c.error)),
@@ -174,13 +184,16 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
 
   /**
    * Загрузка через объявленные `reads`, данные — по схеме, состояние —
-   * `prevState` по схеме или начальное. Не бросает.
+   * `prevState` по схеме или начальное. `flags` — что решает о показах
+   * вкладов исполнитель: «только чтение» вида отключает варианты-решения,
+   * отрезанные составом приложения варианты скрыты. Не бросает.
    */
   async load(
     params: unknown,
     io: LoadIo,
     context: ActionContext,
     prevState: unknown,
+    flags: PlugShowFlags = OPEN_SHOW,
   ): Promise<UnitLoad> {
     const reads = new DeclaredReads({
       owner: `Экран ${this.def.name}`,
@@ -191,7 +204,7 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
       const loaded = await this.loader({
         params: this.typedParams(params),
         read: reads.read,
-        plugs: this.plugsPort(io, context),
+        plugs: this.plugsPort(io, context, flags),
         context,
       });
       if (!loaded.ok) {
@@ -243,7 +256,7 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
    * отключает действия с `uc` текстом ядра (функция доступности не
    * зовётся), затем ответ кода экрана; скрытое в вид не попадает.
    * Действие-ссылка — только доступная и с адресом (`linkView`); вариант
-   * вклада — только при показе его вклада в `data`.
+   * вклада — только при показе его вклада в `data` (`variantView`).
    */
   present(frame: ScreenFrame, context: RenderContext): UnitPresentation {
     const { data, state } = this.typed(frame);
@@ -251,12 +264,16 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
     const actions: ActionView[] = [];
     for (const action of Object.values<ScreenAction>(this.actions)) {
       const name = this.actionName(action.name);
+      if (action instanceof PlugAction) {
+        const view = this.variantView(action, frame, context);
+        if (view !== undefined) actions.push(view);
+        continue;
+      }
       if (action.link !== undefined) {
         const link = this.linkView(action, action.link, data, ctx);
         if (link !== undefined) actions.push(link);
         continue;
       }
-      if (this.unshown(action, data)) continue;
       const answer: Availability =
         context.readOnly && action.uc !== undefined
           ? { kind: 'disabled', text: ScreenUnit.READ_ONLY_TEXT }
@@ -313,8 +330,49 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
   }
 
   /**
+   * Вид варианта вклада по показу его вклада в кадре: показа нет или ответ
+   * «скрыто» — вида нет; ответ — от юнита вклада (`PlugUnit.availability`,
+   * с «только чтением»). Ссылка — только доступная и с адресом из данных
+   * вклада; у прочих — поля входа с вариантами и начальными значениями кода
+   * вклада, подтверждение.
+   */
+  private variantView(
+    action: PlugAction,
+    frame: ScreenFrame,
+    context: RenderContext,
+  ): ActionView | undefined {
+    const shown = this.plugFrame(action, frame.data);
+    if (shown === undefined) return undefined;
+    const ctx = this.showContext(shown.show, context);
+    const answer = shown.unit.availability(action, ctx, context.readOnly);
+    if (answer.kind === 'hidden') return undefined;
+    const head = {
+      name: action.name,
+      ...(action.hint === undefined ? {} : { hint: action.hint }),
+    };
+    if (action.link !== undefined) {
+      const link = DataPath.filled(shown.show.data, action.link);
+      if (link === undefined || answer.kind !== 'available') return undefined;
+      return { ...head, availability: answer, fields: [], link };
+    }
+    const { data, state } = this.typed(frame);
+    return {
+      ...head,
+      availability: answer,
+      fields: this.logic.fields(
+        this.actionName(action.name),
+        data,
+        state,
+        shown.unit.fieldValues(action.variant, ctx),
+      ),
+      ...(action.confirm === undefined ? {} : { confirm: action.confirm }),
+    };
+  }
+
+  /**
    * Ответ кода о действии или локальном действии манифеста сейчас; вариант
-   * вклада без показа его вклада в `data` — скрыт.
+   * вклада без показа его вклада в `data` — скрыт, с показом — ответ кода
+   * вклада (без «только чтения»: его проверил исполнитель раньше).
    */
   availability(
     name: string,
@@ -328,8 +386,15 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
       );
     }
     const known = this.actionName(name);
-    if (this.unshown(this.actions[known], frame.data)) {
-      return { kind: 'hidden' };
+    const action = this.actions[known];
+    if (action instanceof PlugAction) {
+      const shown = this.plugFrame(action, frame.data);
+      if (shown === undefined) return { kind: 'hidden' };
+      return shown.unit.availability(
+        action,
+        this.showContext(shown.show, context),
+        false,
+      );
     }
     return this.logic.availability(known, this.judged(frame, context));
   }
@@ -377,9 +442,13 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
 
   /**
    * Порт показа вкладов загрузки: место не на этом экране — дефект; вклады
-   * места — юниты сборки в её порядке.
+   * места — юниты сборки в её порядке; признаки показа — в ответы показа.
    */
-  private plugsPort(io: LoadIo, context: ActionContext): PlugsPort {
+  private plugsPort(
+    io: LoadIo,
+    context: ActionContext,
+    flags: PlugShowFlags,
+  ): PlugsPort {
     const placed = (socket: AnySocketDef): readonly PlugUnit[] => {
       if (!this.def.sockets.some((at) => at.socket === socket)) {
         throw new CodeDefect(
@@ -396,7 +465,7 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
         given: unknown,
       ): Promise<PlugShowOf<T> | undefined> => {
         const unit = placed(socket).find((plug) => plug.def.key === key);
-        const show = await unit?.show(given, io, context);
+        const show = await unit?.show(given, io, context, flags);
         // Показ собран по схемам места `T` (`given`, `take`) и текстам
         // вклада этого места: ровно `PlugShowOf<T>`, TS этой связи не видит.
         return show as PlugShowOf<T> | undefined;
@@ -404,13 +473,30 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
     };
   }
 
-  /** Шаг варианта вклада: вход — `command` кода вклада, исход — свой экран с заметкой вклада. */
+  /**
+   * Шаг варианта вклада: у перехода — адрес `go` кода вклада по показу; у
+   * решения вход — `command` кода вклада, исход — свой экран с заметкой
+   * вклада.
+   */
   private plugStep(action: PlugAction): ErasedStep {
     const unit = this.plugs.find((plug) => plug.def === action.plug);
     if (unit === undefined) {
       throw new CodeDefect(
         `Экран ${this.def.name}: нет кода вклада ${action.plug.name} для действия ${action.name}`,
       );
+    }
+    if (action.kind === 'go') {
+      return {
+        done: (ctx) => {
+          const show = this.shown(action, ctx.data);
+          return unit.go(action.variant, {
+            data: show.data,
+            given: show.given,
+            input: ctx.input,
+            context: ctx.context,
+          });
+        },
+      };
     }
     const noted = (ctx: ErasedStepContext, outcome: string): Transition => ({
       to: new Address(this.def, ctx.params),
@@ -436,11 +522,27 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
     };
   }
 
-  /** Вариант вклада, чьего показа нет в `data`; прочие действия — нет. */
-  private unshown(action: ScreenAction | undefined, data: unknown): boolean {
-    return (
-      action instanceof PlugAction && this.showOf(action, data) === undefined
-    );
+  /** Показ вклада варианта в кадре и юнит вклада; показа нет — `undefined`. */
+  private plugFrame(action: PlugAction, data: unknown): PlugFrame | undefined {
+    const show = this.showOf(action, data);
+    if (show === undefined) return undefined;
+    const unit = this.plugs.find((plug) => plug.def === action.plug);
+    if (unit === undefined) {
+      throw new CodeDefect(
+        `Экран ${this.def.name}: нет кода вклада ${action.plug.name} для действия ${action.name}`,
+      );
+    }
+    return { unit, show };
+  }
+
+  /** Вход кода вклада по показу: данные, что дал сервис, контекст кода. */
+  private showContext(show: PlugShow, context: ActionContext) {
+    const { locale, timeZone, subject } = context;
+    return {
+      data: show.data,
+      given: show.given,
+      context: { locale, timeZone, subject },
+    };
   }
 
   /** Показ вклада варианта в `data`; нет — дефект (доступность его проверила). */

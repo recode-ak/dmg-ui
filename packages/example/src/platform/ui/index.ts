@@ -32,6 +32,7 @@ export { TasksSectionPlugDef } from './todo/shared/tasks-section.plug';
 export { MainMenuScreenDef } from './todo/start-work/main-menu.screen';
 export { StartWorkStoryDef } from './todo/start-work/start-work.story';
 export { TodoUiModuleDef } from './todo/todo.ui-module';
+export { AccountSectionPlugDef } from './users/shared/account-section.plug';
 export { UsersUiModuleDef } from './users/users.ui-module';
 export { UserCardScreenDef } from './users/view-user/user-card.screen';
 export { ViewUserStoryDef } from './users/view-user/view-user.story';

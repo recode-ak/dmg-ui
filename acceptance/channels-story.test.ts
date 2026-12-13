@@ -1239,17 +1239,14 @@ describe('сценарий 7 — справка по живому экрану: 
   ])(
     '%s: лист справки на одном виде равен для приложений обоих каналов одного состава; текст беседы называет те же подписи, подсказки и причины',
     async (_, entry, route) => {
-      // Состав основного приложения беседы шире страниц; у беседы без
-      // карточки пользователя меню и список — те же, что у страниц.
-      const w = worldOf(`help-same-${entry}`, {
-        dialogApp: ExampleTrimmedUiAppDef,
-      });
+      // У основного приложения беседы и у страниц один состав сторис.
+      const w = worldOf(`help-same-${entry}`);
       const a = w.person(A);
       const tab = await w.tab(A);
       await tab.client.route(route);
       const view = mainView(tab);
       const page = new ScreenHelp(ExamplePagesUiAppDef).of(view);
-      const dialog = new ScreenHelp(ExampleTrimmedUiAppDef).of(view);
+      const dialog = new ScreenHelp(ExampleDialogUiAppDef).of(view);
 
       await a.enter(entry);
       await a.help();

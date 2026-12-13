@@ -3,10 +3,12 @@ import { CoreErrors, ErrorDef, err, ok } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
 import {
   CompleteTasksUcDef,
+  CreateTaskUcDef,
   GetUserUcDef,
   ListTasksUcDef,
   TaskErrors,
 } from 'dmg-core/testing/example';
+import type { PlugShow } from 'dmg-ui';
 import { RuntimeKit, requestTrace } from 'dmg-ui/testing/fixtures';
 import {
   OWNER,
@@ -18,7 +20,8 @@ import {
 
 // Раздел задач в «Моём профиле» (вклад модуля задач в место профиля):
 // открытые задачи владельца профиля, «Выполнить все» с заметкой после
-// успеха и когда задачу выполнили раньше.
+// успеха и когда задачу выполнили раньше, «Добавить задачу» с вводом
+// названия. Разделы других модулей тест не смотрит.
 
 const me = { uuid: OWNER, hasRole: () => false };
 const trace = requestTrace('r-section');
@@ -28,6 +31,15 @@ const COMPLETE_ALL = {
   confirmed: true,
   trace,
 } as const;
+
+/** Разделы профиля в данных вида. */
+type Sections = { readonly sections: readonly PlugShow[] };
+
+/** Раздел задач в данных вида профиля; нет — `undefined`. */
+const tasksOf = (view: { readonly data?: unknown }) =>
+  (view.data as Sections).sections.find(
+    (section) => section.plug === 'tasksSection',
+  );
 
 /** Профиль владельца с ответом `listTasks` — `listed`. */
 const profileWith = async (
@@ -72,20 +84,30 @@ describe('раздел задач в профиле', () => {
   test('показ — открытые задачи владельца профиля; «что будет» с их числом', async () => {
     const { profile } = await openProfile();
 
-    expect(profile.view().data).toMatchObject({
-      sections: [
+    expect(tasksOf(profile.view())).toEqual({
+      plug: 'tasksSection',
+      key: 'tasks',
+      texts: { title: '📋 Мои задачи', lines: ['Открытых задач: 2'] },
+      variants: [
         {
-          texts: { title: '📋 Мои задачи', lines: ['Открытых задач: 2'] },
-          variants: [
-            {
-              action: 'tasksSection.completeAll',
-              label: '✅ Выполнить все',
-              effect: 'отметит выполненными открытые задачи: 2',
-            },
-          ],
-          data: { open: 2, ids: [TASK_A, TASK_B] },
+          action: 'tasksSection.completeAll',
+          label: '✅ Выполнить все',
+          effect: 'отметит выполненными открытые задачи: 2',
+        },
+        {
+          action: 'tasksSection.add',
+          label: '➕ Добавить задачу',
+          effect: 'добавит задачу в твой список',
         },
       ],
+      given: { userId: OWNER },
+      data: {
+        open: 2,
+        owned: [
+          expect.objectContaining({ uuid: TASK_A }),
+          expect.objectContaining({ uuid: TASK_B }),
+        ],
+      },
     });
   });
 
@@ -103,6 +125,68 @@ describe('раздел задач в профиле', () => {
     expect(
       kit.ucs.calls.find((call) => call.uc === CompleteTasksUcDef.name)?.input,
     ).toEqual({ taskIds: [TASK_A, TASK_B] });
+  });
+
+  test('«Добавить задачу» — по пределу открытых: три открытые — отключена причиной правила в виде и в показе', async () => {
+    const { profile } = await profileWith(
+      ok([
+        taskState({ uuid: TASK_A, title: 'Хлеб', status: 'open' }),
+        taskState({ uuid: TASK_B, title: 'Молоко', status: 'open' }),
+        taskState({ uuid: testUuid(8), title: 'Сыр', status: 'open' }),
+      ]),
+    );
+    const LIMIT = { kind: 'disabled', text: 'Слишком много открытых задач' };
+
+    expect(
+      profile
+        .view()
+        .actions.find((action) => action.name === 'tasksSection.add')
+        ?.availability,
+    ).toMatchObject(LIMIT);
+    expect(
+      tasksOf(profile.view())?.variants.find(
+        (variant) => variant.action === 'tasksSection.add',
+      )?.disabled,
+    ).toBe(LIMIT.text);
+    expect(
+      await profile.act({
+        action: 'tasksSection.add',
+        input: { title: 'Чай' },
+        revision: 1,
+        trace,
+      }),
+    ).toMatchObject({ kind: 'unavailable' });
+  });
+
+  test('«Добавить задачу» — поле названия из входа; пустое — замечание на поле; createTask и заметка', async () => {
+    const { kit, profile } = await openProfile();
+    kit.ucs.answer(CreateTaskUcDef, ok({ taskId: testUuid(7) }));
+    const add = (title: string) =>
+      profile.act({
+        action: 'tasksSection.add',
+        input: { title },
+        revision: 1,
+        trace,
+      });
+
+    expect(
+      profile
+        .view()
+        .actions.find((action) => action.name === 'tasksSection.add')
+        ?.fields.map((field) => field.name),
+    ).toEqual(['title']);
+    expect(await add('')).toMatchObject({
+      kind: 'rejected',
+      issues: [{ field: 'title', text: 'Название не может быть пустым' }],
+    });
+    expect(await add('Сыр')).toEqual({
+      kind: 'stayed',
+      revision: 2,
+      note: '✅ Задача добавлена',
+    });
+    expect(
+      kit.ucs.calls.find((call) => call.uc === CreateTaskUcDef.name)?.input,
+    ).toEqual({ title: 'Сыр' });
   });
 
   test('задачу выполнили раньше — заметка отказа, профиль на месте', async () => {
@@ -126,7 +210,8 @@ describe('раздел задач в профиле — дела нет или �
       ok([taskState({ uuid: TASK_A, title: 'Хлеб', status: 'done' })]),
     );
 
-    expect(profile.view()).toMatchObject({ data: { sections: [] } });
+    expect(profile.view().status).toBe('ready');
+    expect(tasksOf(profile.view())).toBeUndefined();
   });
 
   test('отказ чтения — дефект: профиль не открыт', async () => {

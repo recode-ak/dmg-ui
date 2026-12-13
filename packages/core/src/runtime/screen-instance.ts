@@ -319,6 +319,10 @@ export class ScreenInstance {
       { calls, ucs, trace },
       code,
       prevState,
+      {
+        readOnly: context.readOnly,
+        cuts: (action) => spec.reach.cuts(unit.def, action),
+      },
     );
     if (res.kind === 'refused') {
       records.refused(node, trace, res.refusal);

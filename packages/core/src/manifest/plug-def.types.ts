@@ -5,6 +5,7 @@ import type { NormalizedSchema } from './normalized.types';
 import type { PlugAction } from './plug-action';
 import type { PlugDef } from './plug-def';
 import type {
+  AnyScreenDef,
   HintText,
   InputSchema,
   ItemTexts,
@@ -23,6 +24,14 @@ export type PlugCatchSpec = {
   readonly note: string;
 };
 
+/** Ключи решения: у перехода и ссылки их нет (бросок конструктора). */
+type NoPressKeys = {
+  readonly uc?: never;
+  readonly fields?: never;
+  readonly done?: never;
+  readonly catches?: never;
+};
+
 /**
  * Вариант-решение вклада: подпись и описание, «что будет» (`effect`, с
  * подстановками `{путь}` из данных вклада), command UC владельца вклада,
@@ -38,10 +47,57 @@ export type PressVariantSpec = ItemTexts &
     readonly confirm?: ItemTexts;
     readonly done?: string;
     readonly catches?: readonly PlugCatchSpec[];
+    readonly to?: never;
+    readonly link?: never;
   };
 
-/** Вариант вклада; переход и ссылка — следующие ветви объединения. */
-export type VariantSpec = PressVariantSpec;
+/**
+ * Вариант-переход вклада: экраны, куда он ведёт (`to` — thunk, как у
+ * действия экрана), «что будет», вход и подтверждение — как у перехода
+ * экрана без UC. Адрес даёт код вклада (`PlugCode.go`); цель вне `to` —
+ * дефект, как у экрана. UC, `fields` и заметок нет — бросок конструктора.
+ */
+export type GoVariantSpec = ItemTexts &
+  HintText &
+  NoPressKeys & {
+    readonly effect: string;
+    readonly to: () => readonly AnyScreenDef[];
+    readonly input?: InputSchema;
+    readonly confirm?: ItemTexts;
+    readonly link?: never;
+  };
+
+/**
+ * Вариант-ссылка вклада (D-UI-168): путь через точку к строковому полю
+ * данных вклада с адресом и «что будет». Исполнения и шага кода нет; вход,
+ * подтверждение, переход, UC и заметки — бросок конструктора.
+ */
+export type LinkVariantSpec = ItemTexts &
+  HintText &
+  NoPressKeys & {
+    readonly effect: string;
+    readonly link: string;
+    readonly to?: never;
+    readonly input?: never;
+    readonly confirm?: never;
+  };
+
+/** Вариант вклада: решение, переход или ссылка — вид по ключам спеки. */
+export type VariantSpec = PressVariantSpec | GoVariantSpec | LinkVariantSpec;
+
+/** Вид варианта по его спеке: с `to` — переход, с `link` — ссылка, иначе — решение. */
+export type VariantKindOf<V> = V extends { readonly to: unknown }
+  ? 'go'
+  : V extends { readonly link: string }
+    ? 'link'
+    : 'press';
+
+/** Экраны `to` варианта-перехода по его спеке; у прочих — `never`. */
+export type GoTargetOf<V> = V extends {
+  readonly to: () => readonly (infer T extends AnyScreenDef)[];
+}
+  ? T
+  : never;
 
 /**
  * Спека вклада потребителя в место сервиса: место и ключ в нём, чтения кода
@@ -62,7 +118,9 @@ export type PlugSpec = DefSpec & {
 export type PlugVariants<S extends PlugSpec> = {
   readonly [K in keyof S['variants']]: PlugAction<
     ActionInputOf<S['variants'][K]>,
-    UcOf<S['variants'][K]>
+    UcOf<S['variants'][K]>,
+    VariantKindOf<S['variants'][K]>,
+    GoTargetOf<S['variants'][K]>
   >;
 };
 

@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { CoreErrors, ErrorDef, err, ok } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
-import { ListTasksUcDef, TaskEvents } from 'dmg-core/testing/example';
+import {
+  GetUserUcDef,
+  ListTasksUcDef,
+  TaskEvents,
+} from 'dmg-core/testing/example';
 import {
   type ActionField,
   type ActionOutcome,
@@ -15,8 +19,10 @@ import {
   ExampleUiSetDef,
   exampleCodes,
   OWNER,
+  ProfileSummaryScreenDef,
   TASK_A,
   TASK_B,
+  taskState,
   UserCardScreenDef,
 } from 'dmg-ui/example';
 import { RuntimeKit } from 'dmg-ui/testing/fixtures';
@@ -980,6 +986,37 @@ describe('PageFormModel.of — ссылки вида (D-UI-168)', () => {
       { name: 'page', label: 'Страница пользователя', link: PAGE },
     ]);
     expect(set.forms.map((form) => form.name)).not.toContain('page');
+  });
+
+  test('варианты вклада места — формы с подписью и описанием варианта из набора', async () => {
+    const kit = new RuntimeKit();
+    kit.ucs.answer(GetUserUcDef, ok({ userId: OWNER, active: true }));
+    kit.ucs.answer(
+      ListTasksUcDef,
+      ok([taskState({ uuid: TASK_A, title: 'Хлеб', status: 'open' })]),
+    );
+    const profile = await kit.runtime.open(
+      ProfileSummaryScreenDef.at({}),
+      RuntimeKit.options({ subject: { uuid: OWNER, hasRole: () => false } }),
+    );
+
+    expect(
+      model()
+        .of(ready(profile))
+        .forms.filter((form) => form.name.startsWith('tasksSection.'))
+        .map(({ name, label, description }) => ({ name, label, description })),
+    ).toEqual([
+      {
+        name: 'tasksSection.completeAll',
+        label: '✅ Выполнить все',
+        description: 'Отмечает все открытые задачи владельца выполненными.',
+      },
+      {
+        name: 'tasksSection.add',
+        label: '➕ Добавить задачу',
+        description: 'Новая задача в списке владельца.',
+      },
+    ]);
   });
 
   test('вид без ссылок — links: []', async () => {

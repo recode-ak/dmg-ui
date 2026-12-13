@@ -436,7 +436,7 @@ describe('PageClient.route', () => {
     expect(text.page()).toContain('Назначенные мне');
   });
 
-  test('маршрут /menu — вход menu: меню в main без вызовов на сервер, в тексте подпись и три действия', async () => {
+  test('маршрут /menu — вход menu: меню в main без вызовов на сервер, в тексте подпись и действия', async () => {
     const { client, end, text } = tab(new StubEnd());
 
     await client.route('/menu');
@@ -445,7 +445,7 @@ describe('PageClient.route', () => {
     expect(end.calls()).toEqual([]);
     expect(
       client.region('main').view?.actions.map((action) => action.name),
-    ).toEqual(['tasks', 'assigned', 'close']);
+    ).toEqual(['tasks', 'assigned', 'profile', 'close']);
     expect(text.page()).toContain('Начать работу');
     expect(text.page()).toContain('Мои задачи');
     expect(text.page()).toContain('Назначенные мне');

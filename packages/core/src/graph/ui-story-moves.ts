@@ -1,14 +1,15 @@
-import { type GraphDocsContext, GraphId, type GraphNode } from 'dmg-core/graph';
+import { type GraphDocsContext, GraphId } from 'dmg-core/graph';
 import { UiGraphReader } from './ui-graph-reader';
-import { UI_EDGE_KINDS, UI_NODE_KINDS } from './ui-kinds';
+import { UI_EDGE_KINDS } from './ui-kinds';
 import type { StoryMove } from './ui-story-moves.types';
 
 /**
  * Переходы сторис списком: строка на экран-источник сторис, в ней
  * цели по `id` с подписями действий, которые к цели ведут. Переход — ребро
- * `leadsTo` действия экрана сторис; исходы и связи сторис не входят. Порядок
- * источников, целей и действий — по `id`, поэтому текст не зависит от порядка
- * вклада поставщиков.
+ * `leadsTo` действия экрана сторис или варианта вклада его места (источник —
+ * экран места); исходы и связи сторис не входят. Порядок источников, целей и
+ * действий — по `id`, поэтому текст не зависит от порядка вклада
+ * поставщиков.
  * @see ./ui-story-moves.test.ts
  */
 export class UiStoryMoves {
@@ -40,17 +41,15 @@ export class UiStoryMoves {
 
   /** Переходы по паре «источник → цель», отсортированные по `id` пары. */
   private moves(storyId: string): readonly StoryMove[] {
-    const screens = new Set(this.reader.storyScreens(storyId));
     const actions = this.reader
-      .nodes(UI_NODE_KINDS.action)
-      .filter(
-        (node): node is GraphNode & { readonly parent: string } =>
-          node.parent !== undefined && screens.has(node.parent),
+      .storyScreens(storyId)
+      .flatMap((from) =>
+        this.reader.movesOf(from).map(({ node }) => ({ from, id: node.id })),
       )
       .sort((a, b) => GraphId.compare(a.id, b.id));
     const found = new Map<string, StoryMove>();
     for (const action of actions) {
-      const from = action.parent;
+      const from = action.from;
       for (const edge of this.context.graph.outgoing(
         action.id,
         UI_EDGE_KINDS.leadsTo,

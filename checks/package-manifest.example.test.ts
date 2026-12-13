@@ -8,6 +8,7 @@ import { describe, expect, it } from 'bun:test';
 /** Описание UI: набор, модули, сторис, экраны, уведомления, данные примера. */
 const UI = [
   'ASSIGNED_ID',
+  'AccountSectionPlugDef',
   'AssignedTasksScreenDef',
   'CARD_ID',
   'CheckProfileStoryDef',
@@ -43,6 +44,7 @@ const UI = [
 
 /** Код модулей: реестры, классы кода экранов и уведомлений, сборка модулей. */
 const CODE = [
+  'AccountSectionPlugCode',
   'AssignedTasksScreenCode',
   'MainMenuScreenCode',
   'ProfileSummaryScreenCode',

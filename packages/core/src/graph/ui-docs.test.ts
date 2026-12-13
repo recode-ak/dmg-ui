@@ -114,11 +114,16 @@ describe('Раскладка видов ядра UI на учебном набо
     expect(module.search(/^## Вклад$/m)).toBeLessThan(
       module.search(/^## Вариант вклада$/m),
     );
-    expect(rows).toHaveLength(1);
+    expect(rows).toHaveLength(2);
     expect(
       rows.every((row) => row.includes('`exampleUi/todo/tasksSection/')),
     ).toBe(true);
-    expect(rows[0]).toContain('Вызывает UC: [Выполнить задачи]');
+    expect(
+      rowWith(table, '`exampleUi/todo/tasksSection/completeAll`'),
+    ).toContain('Вызывает UC: [Выполнить задачи]');
+    expect(rowWith(table, '`exampleUi/todo/tasksSection/add`')).toContain(
+      'Вызывает UC: [Создать задачу]',
+    );
     expect(rowWith(module, '`exampleUi/todo/tasksSection`')).toContain(
       'Вкладывает в место: [Раздел профиля](../profile/index.md#profileSection)',
     );

@@ -560,4 +560,67 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
     );
     expect(textOf(a.place())).not.toContain('📋 Мои задачи');
   });
+
+  test('разделы профиля: ввод «Добавить задачу» — заметка и раздел обновлён; переход «Карточка» — карточка владельца', async () => {
+    const w = world(make());
+    const { a } = w;
+    const ADD = '➕ Добавить задачу';
+    const CARD_VARIANT = '👤 Карточка';
+
+    await a.enter('start');
+    await a.say('Хлеб');
+    await w.settle();
+
+    // Профиль: раздел задач, затем раздел учётной записи (порядок ключей
+    // набора); у каждого варианта — «подпись — что будет», ссылка
+    // «Страница» — кнопкой-ссылкой или текстом, а не вариантом.
+    await a.enter('menu');
+    await a.press('Мой профиль');
+    const shown = textOf(a.place());
+    expect(shown).toContain(
+      [
+        '📋 Мои задачи',
+        'Открытых задач: 1',
+        '✅ Выполнить все — отметит выполненными открытые задачи: 1',
+        `${ADD} — добавит задачу в твой список`,
+      ].join('\n'),
+    );
+    expect(shown).toContain(
+      [
+        '👤 Учётная запись',
+        `${CARD_VARIANT} — откроет карточку учётной записи`,
+        '🔗 Страница — откроет страницу пользователя',
+      ].join('\n'),
+    );
+    expect(await a.everyLabel()).toEqual(
+      expect.arrayContaining([ADD, CARD_VARIANT]),
+    );
+    expect(await a.everyLabel()).not.toContain('🔗 Страница');
+    // Ссылка — кнопкой-ссылкой, у мессенджера без них — в тексте (D-UI-142).
+    const page = {
+      label: '🔗 Страница',
+      url: `https://example.org/users/${A}`,
+    };
+    if (editing) expect(a.place().links ?? []).toContainEqual(page);
+    else expect(JSON.stringify(a.place().text)).toContain(page.url);
+
+    // «Добавить задачу» — мастер спрашивает название; ответ — `createTask`
+    // владельца, профиль на месте с заметкой вклада, в разделе две задачи.
+    await a.press(ADD);
+    await a.say('Сыр');
+    await w.settle();
+    expect(records('createTask').at(-1)).toMatchObject({
+      result: { ok: true },
+    });
+    expect(textOf(a.place())).toStartWith('✅ Задача добавлена');
+    expect(textOf(a.place())).toContain('Открытых задач: 2');
+
+    // «Карточка» — переход на карточку владельца (сторис модуля
+    // пользователей), UC не зовётся.
+    await a.press(CARD_VARIANT);
+    expect((await a.screen()).address).toEqual({
+      screen: 'exampleUi/users/userCard',
+      params: { userId: A },
+    });
+  });
 });

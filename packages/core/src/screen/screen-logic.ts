@@ -16,6 +16,8 @@ import type { ScreenCode } from './screen-code';
 import type {
   ActionEditing,
   AvailabilityContext,
+  FieldChoices,
+  FieldValues,
   InputOf,
   RowChoice,
 } from './screen-code.types';
@@ -151,7 +153,9 @@ export class ScreenLogic<D extends AnyScreenDef, S = unknown> {
    * Поля входа действия или локального действия: описание поля — из схемы,
    * варианты и начальные значения — из кода; вид `choices` сохраняется, поле
    * с вариантами кода вида `choice` — как прежде. У действия строки варианты
-   * поля — его строки, `choices` кода не спрашивается. Поле `choices` без
+   * поля — его строки, `choices` кода не спрашивается. `values` — варианты
+   * и начальные значения не от кода экрана (у варианта вклада — от кода
+   * вклада), код экрана тогда не спрашивается. Поле `choices` без
    * вариантов — дефект кода экрана; начальное значение не по схеме поля —
    * бросок.
    */
@@ -159,6 +163,10 @@ export class ScreenLogic<D extends AnyScreenDef, S = unknown> {
     name: ActionName<D> | LocalName<D>,
     data: DataOf<D>,
     state: StateOf<D>,
+    values?: {
+      readonly choices: FieldChoices;
+      readonly defaults: FieldValues;
+    },
   ): readonly ActionField[] {
     const input = this.localInputs.has(name)
       ? this.localInputs.get(name)
@@ -167,7 +175,7 @@ export class ScreenLogic<D extends AnyScreenDef, S = unknown> {
     const rows = this.actionRows.get(name)?.of(data);
     const choices =
       rows === undefined
-        ? (this.code.choices?.(name, data, state) ?? {})
+        ? (values?.choices ?? this.code.choices?.(name, data, state) ?? {})
         : Object.fromEntries(
             input
               .fields()
@@ -177,7 +185,7 @@ export class ScreenLogic<D extends AnyScreenDef, S = unknown> {
               ]),
           );
     const defaults = input.checkFields(
-      this.code.defaults?.(name, data, state) ?? {},
+      values?.defaults ?? this.code.defaults?.(name, data, state) ?? {},
     );
     if (!defaults.ok) {
       const fields = defaults.error.issues.map((issue) => issue.field ?? '—');

@@ -225,13 +225,26 @@ export class UiGraphReader {
     return starts;
   }
 
-  /** Сторис модулей набора с их связями — вход `UiSections.ofGraph`. */
+  /** Сторис модулей набора с их связями (`leads` и связи вариантов-переходов вкладов мест экранов) — вход `UiSections.ofGraph`. */
   sectionStories(): SectionStory[] {
     const found: SectionStory[] = [];
     for (const node of this.nodes(UI_NODE_KINDS.story)) {
       const module = this.moduleOf(node.id);
       if (module === undefined) continue;
-      found.push({ id: node.id, module, leads: this.leadsOf(node.id) });
+      const variantLeads = this.storyScreens(node.id).flatMap((screen) =>
+        this.plugsOf(screen)
+          .flatMap((plug) => this.variantsOf(plug))
+          .flatMap(({ node: variant }) =>
+            this.targets(variant.id, UI_EDGE_KINDS.leadsTo).flatMap((to) =>
+              this.variantLeads(variant.id, to),
+            ),
+          ),
+      );
+      found.push({
+        id: node.id,
+        module,
+        leads: [...new Set([...this.leadsOf(node.id), ...variantLeads])],
+      });
     }
     return found;
   }
@@ -267,6 +280,43 @@ export class UiGraphReader {
       if (props) found.push({ node, props });
     }
     return found;
+  }
+
+  /**
+   * Переходы экрана: свои действия и варианты вкладов его мест (рёбра
+   * `hosts`, `plugs`) — для правил переходов экран-источник варианта —
+   * экран места, а не вклад.
+   */
+  movesOf(screenId: string): UiEntry<ActionView | VariantView>[] {
+    return [
+      ...this.actionsOf(screenId),
+      ...this.plugsOf(screenId).flatMap((plug) => this.variantsOf(plug)),
+    ];
+  }
+
+  /** `id` UI-модуля вклада варианта; не вариант или вне модуля — `undefined`. */
+  variantModule(variantId: string): string | undefined {
+    const node = this.graph.node(variantId);
+    if (node?.kind !== UI_NODE_KINDS.variant || node.parent === undefined) {
+      return undefined;
+    }
+    return this.moduleOf(node.parent);
+  }
+
+  /**
+   * Связь варианта-перехода: сторис модуля его вклада, чей старт — `to`.
+   * Её объявляет потребитель, сторис сервиса `leads` на неё не нужен (US-2).
+   */
+  variantLeads(variantId: string, to: string): string[] {
+    const module = this.variantModule(variantId);
+    if (module === undefined) return [];
+    return this.graph
+      .children(module)
+      .filter(
+        (node) =>
+          node.kind === UI_NODE_KINDS.story && this.startOf(node.id) === to,
+      )
+      .map((node) => node.id);
   }
 
   /** Имена действий экрана: хвост `id` после `id` экрана. */

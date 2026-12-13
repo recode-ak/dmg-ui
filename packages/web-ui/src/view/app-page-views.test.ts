@@ -79,7 +79,10 @@ describe('AppPageViews — полнота сборки (UI-06)', () => {
     expect(
       failure(() => AppPageViews.of(ExamplePagesUiAppDef, [todoPagesViews])),
     ).toBe(
-      'UI-06: PageViews приложения examplePages: нет реестра модуля users',
+      [
+        'UI-06: PageViews приложения examplePages: нет реестра модуля users',
+        'UI-06: PageViews приложения examplePages: нет реестра модуля profile',
+      ].join('\n'),
     );
   });
 });

@@ -1,5 +1,4 @@
-import { type AnyStoryDef, StoryDef } from 'dmg-ui';
-import { ViewUserStoryDef } from '../../users/view-user/view-user.story';
+import { StoryDef } from 'dmg-ui';
 import { ProfileSummaryScreenDef } from './profile-summary.screen';
 
 /** Сторис «Мой профиль»: человек проверяет свою учётную запись. */
@@ -12,7 +11,6 @@ export const CheckProfileStoryDef = StoryDef.define({
   goal: 'чтобы убедиться, что учётная запись активна',
   start: ProfileSummaryScreenDef,
   screens: [ProfileSummaryScreenDef],
-  leads: (): readonly AnyStoryDef[] => [ViewUserStoryDef],
   outcomes: {
     done: {
       label: 'Профиль просмотрен',

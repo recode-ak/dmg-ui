@@ -55,7 +55,7 @@ export class ScreenAction<
    * (действие варианта, `PlugAction`).
    */
   constructor(name: string, spec: ActionSpec, screen: string, owner = 'Экран') {
-    ScreenAction.checkLink(name, spec, screen);
+    ScreenAction.checkLink(name, spec, `${owner} ${screen}`);
     this.name = name;
     this.label = spec.label;
     this.description = spec.description;
@@ -76,19 +76,19 @@ export class ScreenAction<
 
   /**
    * Ссылка без исполнения: лишний ключ или путь пустой либо с пустым шагом —
-   * бросок с именами экрана и действия.
+   * бросок с хозяином (`Экран <имя>` или `Вклад <имя>`) и именем действия.
    */
-  private static checkLink(name: string, spec: ActionSpec, screen: string) {
+  private static checkLink(name: string, spec: ActionSpec, owner: string) {
     if (spec.link === undefined) return;
     const extra = NOT_WITH_LINK.find((key) => spec[key] !== undefined);
     if (extra !== undefined) {
       throw new Error(
-        `Экран ${screen}, действие ${name}: link и ${extra} вместе — ссылка ведёт наружу и не исполняется`,
+        `${owner}, действие ${name}: link и ${extra} вместе — ссылка ведёт наружу и не исполняется`,
       );
     }
     if (DataPath.malformed(spec.link)) {
       throw new Error(
-        `Экран ${screen}, действие ${name}: путь link «${spec.link}» пустой или с пустым шагом`,
+        `${owner}, действие ${name}: путь link «${spec.link}» пустой или с пустым шагом`,
       );
     }
   }

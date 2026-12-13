@@ -61,6 +61,9 @@ export { PlugAction } from './manifest/plug-action';
 export type { PlugBindings } from './manifest/plug-bindings';
 export {
   type AnyPlugDef,
+  type GoTargetOf,
+  type GoVariantSpec,
+  type LinkVariantSpec,
   type NormalizedPlug,
   type NormalizedPlugCatch,
   type NormalizedVariant,
@@ -70,6 +73,7 @@ export {
   type PlugSpec,
   type PlugVariants,
   type PressVariantSpec,
+  type VariantKindOf,
   type VariantSpec,
 } from './manifest/plug-def';
 export {
@@ -270,12 +274,18 @@ export {
 export { Availability, type ViewAvailability } from './screen/availability';
 export {
   type GivenOf,
+  type PlugAvailabilityFns,
+  type PlugChoicesFns,
   PlugCode,
   type PlugCommandContext,
   type PlugCommands,
   type PlugDataOf,
+  type PlugDefaultsFns,
+  type PlugGoContext,
+  type PlugGoes,
   type PlugLoadContext,
   type PlugLoaded,
+  type PlugViewContext,
   type TakeOf,
 } from './screen/plug-code';
 export {

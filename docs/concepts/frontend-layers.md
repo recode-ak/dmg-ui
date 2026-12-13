@@ -59,7 +59,7 @@ flowchart LR
 
 Папка сторис на 8–10 экранов — повод проверить группы её экранов по признакам сторис, а не вкладывать глубже.
 
-Образец — учебный проект [packages/example](../../packages/example/src/) формы `single` (D-UI-121): разделы `todo` и `profile`, вспомогательный модуль `users` (в него ведут оба раздела), общий экран и уведомления в `todo/shared/`, кирпич `AccountStatus` через [users/chat/public.ts](../../packages/example/src/frontend/users/chat/public.ts), DOM-помощники в `web-kit`, перекрытие Telegram в `todo/telegram/`; оболочки — `runners/dialog`, `runners/tg-bot`, `runners/web`. Раскладка, виды и точки регистрации — [naming.md](../reference/naming.md).
+Образец — учебный проект [packages/example](../../packages/example/src/) формы `single` (D-UI-121): разделы `todo` и `profile`, вспомогательный модуль `users` (в него ведут оба раздела: `todo` — связью сторис, `profile` — вариантом вклада `users` в место профиля), общий экран и уведомления в `todo/shared/`, кирпич `AccountStatus` через [users/chat/public.ts](../../packages/example/src/frontend/users/chat/public.ts), DOM-помощники в `web-kit`, перекрытие Telegram в `todo/telegram/`; оболочки — `runners/dialog`, `runners/tg-bot`, `runners/web`. Раскладка, виды и точки регистрации — [naming.md](../reference/naming.md).
 
 ## Сценарии роста
 

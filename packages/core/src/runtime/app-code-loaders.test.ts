@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { ExampleAppDef } from 'dmg-core/testing/example';
 import {
+  AccountSectionPlugCode,
+  AccountSectionPlugDef,
   ExampleUiSetDef,
   exampleCodes,
   OWNER,
@@ -265,13 +267,16 @@ describe('ModuleRegistries.required — модули области', () => {
     ]);
     expect(
       names(ModuleRegistries.required(ProfileEntryUiAppDef, true)),
-    ).toEqual(['todo', 'profile']);
+    ).toEqual(['todo', 'users', 'profile']);
     expect(
       await failure(() =>
         AppCodeLoaders.of(ProfileEntryUiAppDef, [profileCodes()]),
       ),
     ).toBe(
-      'UI-06: CodeLoaders приложения exampleProfileEntry: нет реестра модуля todo',
+      [
+        'UI-06: CodeLoaders приложения exampleProfileEntry: нет реестра модуля todo',
+        'UI-06: CodeLoaders приложения exampleProfileEntry: нет реестра модуля users',
+      ].join('\n'),
     );
   });
 });
@@ -341,6 +346,10 @@ describe('AppCodeLoaders — область и код', () => {
         loads += 1;
         return new UserCardScreenCode();
       }),
+      CodeLoader.plug(
+        AccountSectionPlugDef,
+        async () => new AccountSectionPlugCode(),
+      ),
     ]);
     const codes = AppCodeLoaders.ofSet(PairUiSetDef, [todoCodes(), users]);
 

@@ -162,6 +162,7 @@ export class Conversation {
       composer,
       input: this.input,
       ids: new UiIds(spec.app.set),
+      set: spec.app.set,
     });
     this.screenLinks = new ScreenLinks({
       ...(spec.links === undefined ? {} : { links: spec.links }),

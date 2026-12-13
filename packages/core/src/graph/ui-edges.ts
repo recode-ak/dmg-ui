@@ -121,8 +121,9 @@ export class UiEdges {
   }
 
   /**
-   * Вклад → место (`plugs`) и чтения вклада; вариант → UC (`invokes`) и
-   * перехваченные коды (`catches`) — от узла варианта под вкладом.
+   * Вклад → место (`plugs`) и чтения вклада; вариант → UC (`invokes`),
+   * перехваченные коды (`catches`) и экраны перехода (`leadsTo`) — от узла
+   * варианта под вкладом.
    */
   private plugEdges(plug: AnyPlugDef): GraphEdgeInput[] {
     const from = this.ids.plug(plug);
@@ -134,6 +135,7 @@ export class UiEdges {
         return [
           ...(action.uc ? [this.operation('invokes', node, action.uc)] : []),
           ...action.catches.map(({ error }) => this.error(node, error)),
+          ...action.targets().map((to) => this.edge('leadsTo', node, to)),
         ];
       }),
     ];

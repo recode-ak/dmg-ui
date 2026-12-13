@@ -126,10 +126,15 @@ describe('UiStoryEntries: учебный набор', () => {
     expect(exampleEntries.of(StartWorkStoryDef)).toEqual([]);
   });
 
-  test('viewUser: действия двух экранов чужих сторис, порядок по from', () => {
+  test('viewUser: действие чужой сторис, затем вариант вклада users на экране места профиля', () => {
     expect(exampleEntries.of(ViewUserStoryDef)).toEqual([
-      example.action(ProfileSummaryScreenDef, 'card', UserCardScreenDef),
       example.action(AssignedTasksScreenDef, 'openAssignee', UserCardScreenDef),
+      {
+        via: 'variant',
+        from: 'exampleUi/users/accountSection/card',
+        screen: 'exampleUi/users/userCard',
+        host: 'exampleUi/profile/profileSummary',
+      },
     ]);
   });
 

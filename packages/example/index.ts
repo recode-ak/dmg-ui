@@ -17,8 +17,10 @@ export { TasksSectionPlugCode } from './src/frontend/todo/logic/shared/tasks-sec
 export { MainMenuScreenCode } from './src/frontend/todo/logic/start-work/main-menu.scode';
 export { usersChatViews } from './src/frontend/users/chat';
 export { usersCodes } from './src/frontend/users/logic';
+export { AccountSectionPlugCode } from './src/frontend/users/logic/shared/account-section.pcode';
 export { UserCardScreenCode } from './src/frontend/users/logic/view-user/user-card.scode';
 export {
+  AccountSectionPlugDef,
   ASSIGNED_ID,
   AssignedTasksScreenDef,
   CARD_ID,

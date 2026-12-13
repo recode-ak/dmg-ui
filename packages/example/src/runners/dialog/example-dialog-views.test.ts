@@ -77,12 +77,18 @@ describe('ExamplePreview через DialogRenderer — снимки пример
     ).toMatchSnapshot();
   });
 
-  test('profileSummary withTasks — раздел модуля задач и его вариант', async () => {
-    const text = await previewOf().screen(ProfileSummaryScreenDef, 'withTasks');
+  test('profileSummary withSection — раздел условного вклада: строки показа, кнопок варианта нет', async () => {
+    const text = await previewOf().screen(
+      ProfileSummaryScreenDef,
+      'withSection',
+    );
 
-    expect(text).toContain('📋 Мои задачи');
-    expect(text).toContain('Открытых задач: 2');
-    expect(text).toContain('[✅ Выполнить все]');
+    // Вариант условного вклада — не действие набора: в тексте строкой, кнопки
+    // нет; своих переходов у профиля нет.
+    expect(text).toContain('Раздел модуля\nПервая строка сведений');
+    expect(text).toContain('Вариант раздела — что сделает вариант');
+    expect(text).not.toContain('[Вариант раздела]');
+    expect(text).not.toContain('Карточка пользователя');
     expect(text).toMatchSnapshot();
   });
 

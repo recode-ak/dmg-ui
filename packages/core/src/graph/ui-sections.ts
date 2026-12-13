@@ -1,11 +1,15 @@
 import { GraphId } from 'dmg-core/graph';
 import type { UiIds } from '../address/ui-ids';
+import { PlugAction } from '../manifest/plug-action';
+import { StoryDoors } from '../manifest/story-doors';
 import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
 import type { UiGraphReader } from './ui-graph-reader';
 import type { SectionStory } from './ui-sections.types';
 
 /**
- * Раздел и вспомогательный модуль набора по связям сторис (D-UI-119).
+ * Раздел и вспомогательный модуль набора по связям сторис (D-UI-119). Связь
+ * сторис — её `leads` и связи вариантов-переходов вкладов мест её экранов
+ * (сторис модуля вклада, на чей старт ведёт вариант; US-2).
  * Корневая сторис — без входящих связей набора; её связи не в счёт (меню).
  * Раздел — есть сторис, в которую ведут только корневые или никто; иначе
  * вспомогательный. Источники — модули не корневых сторис со связью в модуль.
@@ -32,7 +36,16 @@ export class UiSections {
         module.stories.map((story) => ({
           id: ids.story(story),
           module: ids.module(module),
-          leads: story.leads().map((lead) => ids.target(lead)),
+          leads: [
+            ...new Set([
+              ...story.leads().map((lead) => ids.target(lead)),
+              ...story.screens
+                .flatMap((screen) => Object.values(set.actionsOf(screen)))
+                .filter((action) => action instanceof PlugAction)
+                .flatMap((action) => StoryDoors.variantLeads(set, action))
+                .map((lead) => ids.story(lead)),
+            ]),
+          ],
         })),
       ),
     );

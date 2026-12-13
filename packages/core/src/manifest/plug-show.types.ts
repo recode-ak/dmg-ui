@@ -1,11 +1,17 @@
 import type * as v from 'valibot';
 import type { AnySocketDef } from './socket-def.types';
 
-/** Вариант в показе вклада: имя действия, подпись и заполненное «что будет». */
+/**
+ * Вариант в показе вклада: имя действия, подпись и заполненное «что
+ * будет»; у ссылки — адрес из данных вклада, у отключённого — причина (у
+ * доступного ключа нет). Скрытого и ссылки без адреса в показе нет.
+ */
 export type PlugShowVariant = {
   readonly action: string;
   readonly label: string;
   readonly effect: string;
+  readonly link?: string;
+  readonly disabled?: string;
 };
 
 /**

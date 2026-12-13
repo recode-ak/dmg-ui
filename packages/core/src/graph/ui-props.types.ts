@@ -81,6 +81,14 @@ export type UiStartsFromProps =
       readonly via: 'action' | 'redirect';
       readonly from: string;
       readonly screen: string;
+    }
+  | {
+      /** Вариант-переход вклада места на экране `host`. */
+      readonly via: 'variant';
+      readonly from: string;
+      readonly screen: string;
+      /** `id` экрана места варианта. */
+      readonly host: string;
     };
 
 /** `props` узла `uiSet`. */

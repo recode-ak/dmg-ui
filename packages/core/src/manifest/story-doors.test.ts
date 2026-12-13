@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { CreateTaskUcDef } from 'dmg-core/testing/example';
+import * as v from 'valibot';
 import { UiScene } from '../../testing/ui-arch';
+import { PlugShow } from './plug-show';
 import type { ScreenDef } from './screen-def';
+import type { AnyStoryDef } from './story-def.types';
 import { StoryDoors } from './story-doors';
 
 // Дверь экрана — действие без UC, которое ведёт на старт сторис приложения,
@@ -160,5 +163,57 @@ describe('StoryDoors.hint: подсказка двери', () => {
     expect(
       StoryDoors.of(undefined).hint(hub, action('toAlpha')),
     ).toBeUndefined();
+  });
+});
+
+describe('StoryDoors: вариант-переход вклада — дверь в сторис модуля вклада', () => {
+  // Место — на экране `host` сервиса; вклад и сторис `view` (старт `card`,
+  // внутри `inner`) — в модуле потребителя. Связей (`leads`) нет: дверь
+  // варианта — сторис модуля вклада (US-2).
+  const socket = UiScene.socket();
+  const host = UiScene.screen('host', {
+    data: v.object({ parts: v.array(PlugShow.schema(socket)) }),
+    sockets: [{ socket, at: 'parts' }],
+  });
+  const inner = UiScene.screen('inner');
+  const card = UiScene.screen('card', {
+    actions: { next: UiScene.jump(inner) },
+  });
+  const view = UiScene.story('view', [card, inner], { hint: HINT_ALPHA });
+  const service = UiScene.story('service', [host]);
+  const plug = UiScene.plug(socket, {
+    variants: {
+      open: UiScene.go(card),
+      deep: UiScene.go(inner),
+      done: UiScene.press('сделает'),
+    },
+  });
+  const doorsOf = (appStories: readonly AnyStoryDef[]) =>
+    StoryDoors.of(
+      new UiScene({
+        screens: [host],
+        stories: [service],
+        sockets: [socket],
+        consumer: { screens: [card, inner], stories: [view], plugs: [plug] },
+        appStories,
+      }).app,
+    );
+  const variant = (name: string) => {
+    const found = plug.variants[name];
+    if (found === undefined) throw new Error(`у вклада нет варианта ${name}`);
+    return found;
+  };
+
+  test('дверь: переход на старт сторис модуля вклада, сторис в приложении; подсказка — сторис', () => {
+    const doors = doorsOf([service, view]);
+
+    expect(doors.of(host, variant('open'))).toEqual([view]);
+    expect(doors.hint(host, variant('open'))).toBe(HINT_ALPHA);
+  });
+
+  test('не дверь: внутренний экран сторис, решение, сторис вне приложения', () => {
+    expect(doorsOf([service, view]).of(host, variant('deep'))).toEqual([]);
+    expect(doorsOf([service, view]).of(host, variant('done'))).toEqual([]);
+    expect(doorsOf([service]).of(host, variant('open'))).toEqual([]);
   });
 });

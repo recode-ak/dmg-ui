@@ -44,6 +44,7 @@ const startsFrom = v.variant('via', [
   v.strictObject({ via: v.literal('entry'), ...via, name: v.string() }),
   v.strictObject({ via: v.literal('notification'), ...via, event: v.string() }),
   v.strictObject({ via: v.literal('action'), ...via }),
+  v.strictObject({ via: v.literal('variant'), ...via, host: v.string() }),
   v.strictObject({ via: v.literal('redirect'), ...via }),
 ]);
 

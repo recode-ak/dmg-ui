@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { CreateTaskUcDef } from 'dmg-core/testing/example';
+import * as v from 'valibot';
 import { UiScene } from '../../testing/ui-arch';
 import { AppReach } from './app-reach';
+import { PlugShow } from './plug-show';
 import type { ScreenDef } from './screen-def';
 
 // Сторис `ghost` связана с `root`, но в приложение не входит: действия `hub`,
@@ -120,5 +122,49 @@ describe('AppReach.omitted: сторис из связей приложения,
 
   test('без приложения пусто', () => {
     expect(AppReach.of(undefined).omitted()).toEqual([]);
+  });
+});
+
+describe('AppReach: вариант-переход вклада — связь модуля вклада', () => {
+  // Место — на экране `host` сервиса, вклад и сторис `view` — в модуле
+  // потребителя. Связи (`leads`) у сторис сервиса нет: сторис модуля вклада,
+  // чей старт — цель варианта, считается связанной вариантом (US-2).
+  const socket = UiScene.socket();
+  const host = UiScene.screen('host', {
+    data: v.object({ parts: v.array(PlugShow.schema(socket)) }),
+    sockets: [{ socket, at: 'parts' }],
+  });
+  const card = UiScene.screen('card');
+  const view = UiScene.story('view', [card]);
+  const service = UiScene.story('service', [host]);
+  const plug = UiScene.plug(socket, { variants: { open: UiScene.go(card) } });
+  const reachOf = (appStories: readonly (typeof root)[]) =>
+    AppReach.of(
+      new UiScene({
+        screens: [host],
+        stories: [service],
+        sockets: [socket],
+        consumer: { screens: [card], stories: [view], plugs: [plug] },
+        appStories,
+      }).app,
+    );
+  const open = () => {
+    const found = plug.variants.open;
+    if (found === undefined) throw new Error('у вклада нет варианта open');
+    return found;
+  };
+
+  test('сторис модуля вклада вне приложения — вариант отрезан, сторис — в omitted', () => {
+    const reach = reachOf([service]);
+
+    expect(reach.cuts(host, open())).toBe(true);
+    expect(reach.omitted()).toEqual([view]);
+  });
+
+  test('сторис модуля вклада в приложении — не отрезан, omitted пуст', () => {
+    const reach = reachOf([service, view]);
+
+    expect(reach.cuts(host, open())).toBe(false);
+    expect(reach.omitted()).toEqual([]);
   });
 });

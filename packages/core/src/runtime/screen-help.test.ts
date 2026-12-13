@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { ExampleAppDef, TaskPolicy } from 'dmg-core/testing/example';
 import {
   ASSIGNED_ID,
+  ExampleDialogUiAppDef,
   ExampleUiSetDef,
   FollowAssignedStoryDef,
   LIST_ID,
@@ -520,6 +521,22 @@ describe('ScreenHelp.of: вариант вклада', () => {
         name: 'tasksSection.completeAll',
         label: TasksSectionPlugDef.variants.completeAll.label,
       },
+    ]);
+  });
+
+  test('вариант-переход на старт сторис модуля вклада в приложении — дверь в leads; решение — пункт', () => {
+    const profile = new UiIds(ExampleUiSetDef).screen(ProfileSummaryScreenDef);
+    const sheet = new ScreenHelp(ExampleDialogUiAppDef).of(
+      viewOf(profile, {
+        actions: [act('accountSection.card'), act('tasksSection.completeAll')],
+      }),
+    );
+
+    expect(sheet.leads.map((item) => item.name)).toEqual([
+      'accountSection.card',
+    ]);
+    expect(sheet.items.map((item) => item.name)).toEqual([
+      'tasksSection.completeAll',
     ]);
   });
 });

@@ -1,5 +1,12 @@
-import { type ExampleUser, ListTasksUcDef } from 'dmg-core/testing/example';
 import {
+  type ExampleUser,
+  ListTasksUcDef,
+  TaskAr,
+  TaskRules,
+} from 'dmg-core/testing/example';
+import {
+  Availability,
+  type PlugAvailabilityFns,
   PlugCode,
   type PlugCommands,
   type PlugLoadContext,
@@ -12,11 +19,22 @@ type Section = typeof TasksSectionPlugDef;
 /**
  * Код раздела задач в профиле: открытые задачи владельца профиля; нет
  * открытых — раздела нет (дело ушло), отказ чтения — бросок (дефект).
- * «Выполнить все» отправляет открытые задачи показа.
+ * «Выполнить все» отправляет открытые задачи показа; «Добавить задачу»
+ * доступна по правилу предела открытых (`withinOpenLimit`, как создание в
+ * списке) над задачами показа.
  */
 export class TasksSectionPlugCode extends PlugCode<Section, ExampleUser> {
   override readonly commands: Partial<PlugCommands<Section, ExampleUser>> = {
-    completeAll: ({ data }) => ({ taskIds: data.ids }),
+    completeAll: ({ data }) => ({
+      taskIds: data.owned.map((task) => task.uuid),
+    }),
+  };
+
+  override readonly availability: Partial<PlugAvailabilityFns<Section>> = {
+    add: ({ data }) =>
+      Availability.rule(TaskRules.rules.withinOpenLimit, {
+        ownerTasks: data.owned.map((task) => TaskAr.readonly(task)),
+      }),
   };
 
   override async load({
@@ -32,9 +50,11 @@ export class TasksSectionPlugCode extends PlugCode<Section, ExampleUser> {
     if (!listed.ok) {
       throw new Error(`tasksSection: отказ чтения ${listed.error.code}`);
     }
-    const ids = listed.value
-      .filter((task) => task.ownerId === given.userId && task.status === 'open')
-      .map((task) => task.uuid);
-    return ids.length === 0 ? undefined : { data: { open: ids.length, ids } };
+    const owned = listed.value.filter(
+      (task) => task.ownerId === given.userId && task.status === 'open',
+    );
+    return owned.length === 0
+      ? undefined
+      : { data: { open: owned.length, owned } };
   }
 }

@@ -2,13 +2,21 @@ import { describe, expect, test } from 'bun:test';
 import { ListTasksUcDef } from 'dmg-core/testing/example';
 import * as v from 'valibot';
 import {
+  DetailScreenDef,
+  type MovesPlugDef,
   OtherSocketDef,
   SectionSocketDef,
+  SummaryScreenDef,
   type TasksPlugDef,
 } from '../../testing/ui-plug.fixture';
 import { PlugDef } from '../manifest/plug-def';
 import type { PlugShowOf } from '../manifest/plug-show.types';
-import type { PlugCommands, PlugLoaded } from './plug-code.types';
+import type {
+  PlugAvailabilityFns,
+  PlugCommands,
+  PlugGoes,
+  PlugLoaded,
+} from './plug-code.types';
 import type { PlugsPort } from './screen-code.types';
 
 // Типы вклада (TST-10): ошибки — `@ts-expect-error`, их проверяет `tsc`
@@ -27,6 +35,26 @@ const PlainPlugDef = PlugDef.define({
   data: v.object({ open: v.number() }),
   texts: {},
   variants: {},
+});
+
+/** Вклад с переходом без аннотации `to`: адрес типизирован экраном цели. */
+const GoPlugDef = PlugDef.define({
+  name: 'goes',
+  label: 'Переход',
+  description: 'Вклад с типизированным переходом.',
+  socket: OtherSocketDef,
+  key: 'goes',
+  reads: [],
+  data: v.object({ id: v.string() }),
+  texts: {},
+  variants: {
+    open: {
+      label: 'Открыть',
+      description: 'Переход.',
+      effect: 'откроет',
+      to: () => [DetailScreenDef],
+    },
+  },
 });
 
 describe('Типы вклада', () => {
@@ -85,5 +113,34 @@ describe('Типы вклада', () => {
     };
 
     expect([commands, badInput, extra]).toHaveLength(3);
+  });
+
+  test('PlugGoes: только переходы; адрес — экрана из to', () => {
+    const goes: Partial<PlugGoes<typeof GoPlugDef>> = {
+      open: ({ data }) => DetailScreenDef.at({ id: data.id }),
+    };
+    const foreign: Partial<PlugGoes<typeof GoPlugDef>> = {
+      // @ts-expect-error — сводки нет в to варианта (TST-10)
+      open: () => SummaryScreenDef.at({}),
+    };
+    const press: Partial<PlugGoes<typeof MovesPlugDef>> = {
+      // @ts-expect-error — rename — решение, не переход (TST-10)
+      rename: () => DetailScreenDef.at({ id: 'x' }),
+    };
+
+    expect([goes, foreign, press]).toHaveLength(3);
+  });
+
+  test('PlugCommands — только решения; доступность — у любого варианта', () => {
+    const commands: Partial<PlugCommands<typeof MovesPlugDef>> = {
+      // @ts-expect-error — open — переход, command у него нет (TST-10)
+      open: () => undefined,
+    };
+    const availability: Partial<PlugAvailabilityFns<typeof MovesPlugDef>> = {
+      open: () => ({ kind: 'available' }),
+      site: () => ({ kind: 'hidden' }),
+    };
+
+    expect([commands, availability]).toHaveLength(2);
   });
 });

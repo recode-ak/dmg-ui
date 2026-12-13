@@ -8,6 +8,8 @@ import * as v from 'valibot';
 import { PlugAction } from './plug-action';
 import { PlugDef } from './plug-def';
 import type { PlugSpec } from './plug-def.types';
+import { ScreenDef } from './screen-def';
+import type { AnyScreenDef } from './screen-def.types';
 import { SocketDef } from './socket-def';
 import type { VariantKind } from './socket-def.types';
 
@@ -156,6 +158,123 @@ describe('PlugDef', () => {
   });
 });
 
+/** Экран потребителя — цель варианта-перехода. */
+const TaskScreenDef = ScreenDef.define({
+  name: 'task',
+  label: 'Задача',
+  description: 'Экран потребителя.',
+  reads: [],
+  data: v.object({}),
+});
+
+/** Вклад с переходом (с вводом и подтверждением) и ссылкой. */
+const MovesPlugDef = PlugDef.define({
+  name: 'moves',
+  label: 'Переходы',
+  description: 'Вклад с переходом и ссылкой.',
+  socket: SectionSocketDef,
+  key: 'moves',
+  reads: [],
+  data: v.object({ invite: v.string() }),
+  texts: { title: 'Переходы' },
+  variants: {
+    open: {
+      label: 'Открыть',
+      description: 'Открывает экран потребителя.',
+      effect: 'откроет задачу',
+      to: (): readonly AnyScreenDef[] => [TaskScreenDef],
+      input: v.object({ title: v.string() }),
+      confirm: { label: 'Открыть?', description: 'Уйдёшь с экрана.' },
+    },
+    site: {
+      label: 'Сайт',
+      description: 'Ссылка наружу.',
+      effect: 'откроет сайт',
+      link: 'invite',
+    },
+  },
+});
+
+describe('PlugDef — переход и ссылка', () => {
+  test('переход — вид go: цели to, вход и подтверждение, без UC и заметок', () => {
+    const open = MovesPlugDef.variants.open;
+
+    expect(open.kind).toBe('go');
+    expect(open.targets()).toEqual([TaskScreenDef]);
+    expect(open.uc).toBeUndefined();
+    expect(open.link).toBeUndefined();
+    expect(Object.keys(open.input?.entries ?? {})).toEqual(['title']);
+    expect(open.confirm?.label).toBe('Открыть?');
+    expect(open.noteOf('done')).toBeUndefined();
+  });
+
+  test('ссылка — вид link: путь в данных вклада, без входа и целей', () => {
+    const site = MovesPlugDef.variants.site;
+
+    expect(site.kind).toBe('link');
+    expect(site.link).toBe('invite');
+    expect(site.input).toBeUndefined();
+    expect(site.targets()).toEqual([]);
+  });
+
+  test('форма: у перехода — to именами, у ссылки — link', () => {
+    expect(MovesPlugDef.normalize().variants).toMatchObject([
+      { variant: 'open', kind: 'go', to: ['task'], uc: undefined },
+      { variant: 'site', kind: 'link', link: 'invite', to: [] },
+    ]);
+  });
+
+  /** Спека вклада с одним вариантом `go` из ключей `variant` (без `BARE`). */
+  const plugOf = (variant: Record<string, unknown>): PlugSpec => ({
+    ...plugWith({}),
+    variants: {
+      go: {
+        label: 'В',
+        description: 'Вариант.',
+        effect: 'что-то',
+        ...variant,
+      } as PlugSpec['variants'][string],
+    },
+  });
+  const TO = (): readonly AnyScreenDef[] => [TaskScreenDef];
+
+  test.each([
+    // ключи варианта → бросок (подстрока)
+    [
+      { to: TO, uc: CompleteTasksUcDef },
+      'Вклад broken, вариант go: to и uc вместе',
+    ],
+    [{ to: TO, done: 'Готово' }, 'Вклад broken, вариант go: to и done вместе'],
+    [
+      { to: TO, catches: [{ error: TaskErrors.ALREADY_DONE, note: 'а' }] },
+      'Вклад broken, вариант go: to и catches вместе',
+    ],
+    [
+      { link: 'invite', done: 'Готово' },
+      'Вклад broken, вариант go: link и done вместе',
+    ],
+    [
+      { link: 'invite', uc: CompleteTasksUcDef },
+      'Вклад broken, действие broken.go: link и uc вместе',
+    ],
+    [
+      { link: 'invite', to: TO },
+      'Вклад broken, действие broken.go: link и to вместе',
+    ],
+    [
+      { link: 'invite', confirm: { label: 'Да?', description: 'Точно.' } },
+      'Вклад broken, действие broken.go: link и confirm вместе',
+    ],
+    [
+      { to: TO, fields: ['taskIds'] },
+      'Вклад broken, действие broken.go: fields без uc',
+    ],
+    [{}, 'Вклад broken, вариант go: нет uc, to или link — вид не задан'],
+  ] as const)('вариант %o → бросок %s', (variant, error) => {
+    expect(() => PlugDef.define(plugOf(variant))).toThrow(error);
+  });
+});
+
 /** Место с одним текстом `t` по договору `spec` и свободными вариантами. */
 const textSocket = (spec: { required?: true; many?: true }) =>
   SocketDef.define({
@@ -282,5 +401,53 @@ describe('PlugDef — сверка шаблонов с договором мес
 
     if (error === null) expect(define).not.toThrow();
     else expect(define).toThrow(error);
+  });
+
+  /** Вариант вида `kind`: решение — `BARE`, переход и ссылка — свои ключи. */
+  const VARIANT_OF = {
+    press: BARE,
+    go: {
+      label: 'Открыть',
+      description: 'Переход.',
+      effect: 'откроет задачу',
+      to: (): readonly AnyScreenDef[] => [TaskScreenDef],
+    },
+    link: {
+      label: 'Сайт',
+      description: 'Ссылка.',
+      effect: 'откроет сайт',
+      link: 'invite',
+    },
+  } as const satisfies Record<VariantKind, PlugSpec['variants'][string]>;
+
+  const KINDS = ['press', 'go', 'link'] as const;
+
+  test.each(
+    // вид в договоре × вид варианта вклада → бросок или нет
+    KINDS.flatMap((expected) =>
+      KINDS.map((given) => [expected, given] as const),
+    ),
+  )('договор ждёт %s, вклад даёт %s', (expected, given) => {
+    const spec: PlugSpec = {
+      ...plugInto(variantSocket({ pick: { kind: expected } }), {}),
+      data: v.object({ invite: v.string() }),
+      variants: { pick: VARIANT_OF[given] },
+    };
+    const define = () => PlugDef.define(spec);
+
+    if (expected === given) expect(define).not.toThrow();
+    else
+      expect(define).toThrow(
+        `Вклад probe: вариант «pick» — вид ${given}, договор места slot ждёт ${expected}`,
+      );
+  });
+
+  test.each(KINDS)('при variants: any — вариант вида %s принят', (kind) => {
+    expect(() =>
+      PlugDef.define({
+        ...plugInto(variantSocket('any'), {}),
+        variants: { free: VARIANT_OF[kind] },
+      }),
+    ).not.toThrow();
   });
 });

@@ -152,7 +152,10 @@ describe('AppExampleViews — сборка на DOM', () => {
     expect(
       failure(() => AppExampleViews.of(ExamplePagesUiAppDef, [todoWebViews])),
     ).toBe(
-      'UI-06: ExampleViews приложения examplePages: нет реестра модуля users',
+      [
+        'UI-06: ExampleViews приложения examplePages: нет реестра модуля users',
+        'UI-06: ExampleViews приложения examplePages: нет реестра модуля profile',
+      ].join('\n'),
     );
   });
 });
@@ -210,8 +213,10 @@ describe('карточка пользователя — модель тела', 
 
     expect(body).toMatchObject({ kind: 'user', links: [] });
   });
+});
 
-  test('«Мой профиль» — то же тело `user`, ссылок нет', async () => {
+describe('«Мой профиль» — модель тела', () => {
+  test('тело profile: учётная запись, её активность, разделов нет', async () => {
     const view = await new ScreenPreview({
       set: ExampleUiSetDef,
       codes: exampleCodes(),
@@ -227,10 +232,53 @@ describe('карточка пользователя — модель тела', 
       .body(view, { actions: [], forms: [], links: [] });
 
     expect(body).toStrictEqual({
-      kind: 'user',
+      kind: 'profile',
       userId: '1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d',
       status: 'Учётная запись активна',
-      links: [],
+      sections: [],
+    });
+  });
+
+  test('раздел другого модуля — строки показа; кнопки — только его варианты из управления', async () => {
+    const view = await new ScreenPreview({
+      set: ExampleUiSetDef,
+      codes: exampleCodes(),
+    }).screen(ProfileSummaryScreenDef, 'withSection', {
+      locale: 'ru-RU',
+      timeZone: 'Asia/Oral',
+      delegate: false,
+      readOnly: false,
+    });
+    const act = {
+      name: 'sampleSection.act',
+      label: 'Вариант раздела',
+      enabled: true,
+    };
+
+    const body = exampleWebViews()
+      .screen('exampleUi/profile/profileSummary')
+      .body(view, {
+        actions: [{ name: 'close', label: 'Закрыть', enabled: true }, act],
+        forms: [],
+        links: [],
+      });
+
+    expect(body).toMatchObject({
+      kind: 'profile',
+      sections: [
+        {
+          plug: 'sampleSection',
+          lines: [
+            'Раздел модуля',
+            'Первая строка сведений',
+            'Вторая строка сведений',
+            'Вариант раздела — что сделает вариант',
+          ],
+          actions: [act],
+          forms: [],
+          links: [],
+        },
+      ],
     });
   });
 });

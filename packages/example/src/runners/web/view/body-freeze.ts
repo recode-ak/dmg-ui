@@ -6,7 +6,8 @@ import type {
 } from '../../../frontend/web-kit/region-model.types';
 
 /**
- * Отключает всё управление тела: строки, перетаскивание, зону, кнопки, формы.
+ * Отключает всё управление тела: строки, перетаскивание, зону, кнопки, формы
+ * (и в разделах других модулей).
  * Ссылки остаются как есть и нажимаемыми: на сервер они не идут, поэтому их
  * не касаются ни обрыв связи, ни ожидание итога, ни загрузка другого экрана
  * (`loading`) — ссылка прежнего показа ведёт туда же (D-UI-168).
@@ -34,6 +35,15 @@ export class BodyFreeze {
           ...body,
           rows: this.rows(body.rows),
           actions: this.actions(body.actions),
+        };
+      case 'profile':
+        return {
+          ...body,
+          sections: body.sections.map((section) => ({
+            ...section,
+            actions: this.actions(section.actions),
+            forms: this.forms(section.forms),
+          })),
         };
       case 'user':
       case 'menu':
