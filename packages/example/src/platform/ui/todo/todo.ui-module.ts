@@ -7,10 +7,14 @@ import { PlanTasksStoryDef } from './plan-tasks/plan-tasks.story';
 import { TaskAssignedNotificationDef } from './shared/task-assigned.notification';
 import { TaskCompletedNotificationDef } from './shared/task-completed.notification';
 import { TaskListScreenDef } from './shared/task-list.screen';
+import { TasksSectionPlugDef } from './shared/tasks-section.plug';
 import { MainMenuScreenDef } from './start-work/main-menu.screen';
 import { StartWorkStoryDef } from './start-work/start-work.story';
 
-/** UI-модуль задач: меню и три экрана, четыре сторис, два уведомления. */
+/**
+ * UI-модуль задач: меню и три экрана, четыре сторис, два уведомления и
+ * раздел задач в профиле (вклад в место модуля профиля).
+ */
 export const TodoUiModuleDef = UiModuleDef.define({
   name: 'todo',
   label: 'Задачи',
@@ -28,4 +32,5 @@ export const TodoUiModuleDef = UiModuleDef.define({
     StartWorkStoryDef,
   ],
   notifications: [TaskAssignedNotificationDef, TaskCompletedNotificationDef],
+  plugs: [TasksSectionPlugDef],
 });

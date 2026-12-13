@@ -19,7 +19,7 @@ export {
   type ExamplePreviewSpec,
   type ExampleRenderer,
 } from './preview';
-export { type ReadCall, ReadStub } from './read-stub';
+export { type ReadCall, ReadStub, type ShowCall } from './read-stub';
 export { UiFileNames } from './ui-file-names';
 export type {
   UiNamesLayout,

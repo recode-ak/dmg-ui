@@ -9,6 +9,7 @@ import type * as v from 'valibot';
 import type { NormalizedSchema } from './normalized.types';
 import type { NotificationDef } from './notification-def';
 import type { AnyScreenDef, ItemTexts } from './screen-def.types';
+import type { NormalizedSocketAt, SocketAtSpec } from './socket-def.types';
 
 /**
  * Поля места из выхода query UC: ключ сообщества и handle темы.
@@ -122,6 +123,13 @@ export type NotificationSpec = DefSpec & {
   readonly actions?: Readonly<
     Record<string, NotificationActionSpec | NotificationLinkSpec>
   >;
+  /**
+   * Места вкладов других модулей: показ вклада кладёт код уведомления по
+   * пути `at` в `data` (`NotificationLoadContext.plugs`). Варианты вклада в
+   * уведомлении не показываются и не исполняются: действия уведомления —
+   * свои (`actions`, D-UI-147).
+   */
+  readonly sockets?: readonly SocketAtSpec[];
   readonly examples?: Readonly<Record<string, NotificationExampleSpec>>;
 };
 
@@ -160,6 +168,8 @@ export type NormalizedNotification = DefTexts & {
   /** Свои подписи ссылок: имя экрана → подпись; ключа нет, когда своих подписей нет. */
   readonly linkLabels?: Readonly<Record<string, string>>;
   readonly actions: readonly NormalizedNotificationAction[];
+  /** Места вкладов: место — именем; без мест ключа нет. */
+  readonly sockets?: readonly NormalizedSocketAt[];
   /** Имена примеров. */
   readonly examples: readonly string[];
 };

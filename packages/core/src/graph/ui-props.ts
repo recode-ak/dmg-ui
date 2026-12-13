@@ -44,8 +44,14 @@ const startsFrom = v.variant('via', [
   v.strictObject({ via: v.literal('entry'), ...via, name: v.string() }),
   v.strictObject({ via: v.literal('notification'), ...via, event: v.string() }),
   v.strictObject({ via: v.literal('action'), ...via }),
+  v.strictObject({ via: v.literal('variant'), ...via, host: v.string() }),
   v.strictObject({ via: v.literal('redirect'), ...via }),
 ]);
+
+// Заметка ожидаемого отказа варианта вклада: код и текст с подстановками.
+const plugCatch = v.strictObject({ error: v.string(), note: v.string() });
+
+const variantKind = v.picklist(['press', 'go', 'link']);
 
 /**
  * Схемы `props` видов поставщика `dmg-ui`: данные, как `DOMAIN_KINDS`.
@@ -123,6 +129,49 @@ export const UI_PROPS = {
     }),
     v.strictObject({ link: v.string() }),
   ]),
+  /** Договор места: схемы `given`, `take`; тексты и варианты — как в нормализации. */
+  socket: v.strictObject({
+    given: nested,
+    take: v.optional(nested),
+    texts: v.array(
+      v.strictObject({
+        name: v.string(),
+        ...item,
+        required: v.optional(v.literal(true)),
+        many: v.optional(v.literal(true)),
+      }),
+    ),
+    variants: v.union([
+      v.literal('any'),
+      v.array(
+        v.strictObject({
+          name: v.string(),
+          kind: variantKind,
+          required: v.optional(v.literal(true)),
+        }),
+      ),
+    ]),
+  }),
+  /** Вклад: ключ в месте, шаблоны текстов, схема данных; варианты — узлы, чтения — рёбра. */
+  plug: v.strictObject({
+    key: v.string(),
+    texts: v.record(v.string(), v.union([v.string(), v.array(v.string())])),
+    data: nested,
+  }),
+  /**
+   * Вариант вклада: поля действия, которые у варианта бывают (подсказка, вход,
+   * подтверждение, путь ссылки), вид, «что будет» и заметки исхода.
+   */
+  variant: v.strictObject({
+    hint: v.optional(v.string()),
+    input: v.optional(nested),
+    confirm: v.optional(v.strictObject(item)),
+    link: v.optional(v.string()),
+    kind: variantKind,
+    effect: v.string(),
+    done: v.optional(v.string()),
+    catches: v.optional(v.array(plugCatch)),
+  }),
   uiApp: v.strictObject({
     set: v.string(),
     channel: v.string(),
@@ -143,4 +192,6 @@ export const UI_PROPS = {
    * необязателен: ребро без привязки приходит пустыми свойствами.
    */
   catchField: v.strictObject({ field: v.optional(v.string()) }),
+  /** Путь в `data` экрана к показу вклада места или списку показов. */
+  hosts: v.strictObject({ at: v.string() }),
 };

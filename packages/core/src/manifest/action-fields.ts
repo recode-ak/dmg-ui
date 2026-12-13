@@ -41,10 +41,12 @@ const MEANING_KEYS: readonly string[] = [
  * @see ./action-fields.test.ts
  */
 export class ActionFields {
+  /** `owner` — слово хозяина действия в тексте ошибки: экран или вклад. */
   constructor(
     private readonly screen: string,
     private readonly action: string,
     private readonly spec: ActionSpec,
+    private readonly owner = 'Экран',
   ) {}
 
   /** Схема входа действия: из `fields`, иначе `input` спеки (без обоих — `undefined`). */
@@ -181,6 +183,8 @@ export class ActionFields {
   }
 
   private error(text: string): Error {
-    return new Error(`Экран ${this.screen}, действие ${this.action}: ${text}`);
+    return new Error(
+      `${this.owner} ${this.screen}, действие ${this.action}: ${text}`,
+    );
   }
 }

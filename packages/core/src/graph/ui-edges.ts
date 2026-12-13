@@ -10,14 +10,18 @@ import type { UiIds } from '../address/ui-ids';
 import type { UiTarget } from '../address/ui-ids.types';
 import { AppReach } from '../manifest/app-reach';
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
+import type { PlugAction } from '../manifest/plug-action';
+import type { AnyPlugDef } from '../manifest/plug-def.types';
 import type { RefreshOn } from '../manifest/refresh-on';
 import type { ScreenAction } from '../manifest/screen-action';
 import type { AnyScreenDef } from '../manifest/screen-def.types';
+import type { SocketAtSpec } from '../manifest/socket-def.types';
 import type { AnyStoryDef, OutcomeSpec } from '../manifest/story-def.types';
 import type { AnyUiAppDef } from '../manifest/ui-app-def.types';
 import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
 import { UI_EDGE_KINDS } from './ui-kinds';
 import type {
+  UiHostsProps,
   UiRefreshedByProps,
   UiRefreshRecordProps,
 } from './ui-props.types';
@@ -50,6 +54,7 @@ export class UiEdges {
       for (const notification of module.notifications ?? []) {
         this.notificationEdges(notification).forEach(put);
       }
+      for (const plug of module.plugs) this.plugEdges(plug).forEach(put);
     }
     for (const app of this.apps) this.appEdges(app).forEach(put);
     return [...known.values()];
@@ -94,6 +99,7 @@ export class UiEdges {
       ...screen.reads.map((uc) => this.operation('reads', from, uc)),
       ...screen.catches.map((error) => this.catchEdge(from, screen, error)),
       ...this.refreshEdges(from, screen.refresh),
+      ...this.hostsEdges(from, screen.sockets),
     ];
     for (const action of Object.values<ScreenAction>(screen.actions)) {
       edges.push(...this.actionEdges(screen, action));
@@ -112,6 +118,27 @@ export class UiEdges {
     ];
   }
 
+  /**
+   * Вклад → место (`plugs`) и чтения вклада; вариант → UC (`invokes`),
+   * перехваченные коды (`catches`) и экраны перехода (`leadsTo`) — от узла
+   * варианта под вкладом.
+   */
+  private plugEdges(plug: AnyPlugDef): GraphEdgeInput[] {
+    const from = this.ids.plug(plug);
+    return [
+      this.edge('plugs', from, plug.socket),
+      ...plug.reads.map((uc) => this.operation('reads', from, uc)),
+      ...Object.values<PlugAction>(plug.variants).flatMap((action) => {
+        const node = this.ids.variant(plug, action.variant);
+        return [
+          ...(action.uc ? [this.operation('invokes', node, action.uc)] : []),
+          ...action.catches.map(({ error }) => this.error(node, error)),
+          ...action.targets().map((to) => this.edge('leadsTo', node, to)),
+        ];
+      }),
+    ];
+  }
+
   private notificationEdges(
     notification: AnyNotificationDef,
   ): GraphEdgeInput[] {
@@ -123,6 +150,7 @@ export class UiEdges {
         : [this.operation('recipients', from, notification.recipients.uc)]),
       this.event('notifiedBy', from, notification.event),
       ...notification.links().map((to) => this.edge('links', from, to)),
+      ...this.hostsEdges(from, notification.sockets),
       ...Object.values(notification.actions).flatMap((action) => {
         // У действия-ссылки нет ни UC, ни перехватов (D-UI-168).
         if ('link' in action) return [];
@@ -133,6 +161,17 @@ export class UiEdges {
         ];
       }),
     ];
+  }
+
+  /** Экран или уведомление → место (`hosts`), путь `at` — в свойствах. */
+  private hostsEdges(
+    from: string,
+    sockets: readonly SocketAtSpec[],
+  ): GraphEdgeInput[] {
+    return sockets.map(({ socket, at }) => {
+      const props: UiHostsProps = { at };
+      return { ...this.edge('hosts', from, socket), props };
+    });
   }
 
   /** Записи одного события экрана собираются в одно ребро со списком. */

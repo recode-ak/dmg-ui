@@ -1,5 +1,7 @@
 import { type AnyUseCaseDef, F } from 'dmg-core';
 import { Address } from '../address/address';
+import { DefText } from '../manifest/def-text';
+import { PlugAction } from '../manifest/plug-action';
 import type { ScreenAction } from '../manifest/screen-action';
 import { SchemaCheck } from '../schema/schema-check';
 import { CodeDefect } from '../screen/code-defect';
@@ -117,12 +119,7 @@ export class ActionRun {
       this.stage = 'done';
       return this.settle(action, frame, step.done(ctx, undefined));
     }
-    const answer = await this.call(
-      action.uc,
-      step,
-      ctx,
-      ActionRun.fieldsOf(action),
-    );
+    const answer = await this.call(action, action.uc, step, ctx);
     return 'refusal' in answer
       ? this.refused(answer.refusal)
       : this.settle(action, frame, answer.transition);
@@ -137,12 +134,14 @@ export class ActionRun {
    * Вызов UC действия и шаг по ответу: `done`, `caught` или отказ. Код с
    * полем остаётся на форме: уйти по переходу и показать замечание у поля
    * сразу нельзя, поэтому `step.caught` для него не зовётся (D-UI-135).
+   * Свой ли код — по `catches` действия: у варианта вклада — варианта, у
+   * своего действия — экрана (`refusalsOf`).
    */
   private async call(
+    action: ScreenAction,
     uc: AnyUseCaseDef,
     step: ErasedStep,
     ctx: ErasedStepContext,
-    inputFields: readonly string[],
   ): Promise<
     { readonly transition: Transition } | { readonly refusal: Refusal }
   > {
@@ -154,7 +153,9 @@ export class ActionRun {
     const result = uc.restoreResult(wire);
     this.stage = result.ok ? 'done' : 'caught';
     if (result.ok) return { transition: step.done(ctx, result.value) };
-    const refusal = unit.refusals.of(result.error, inputFields);
+    const refusal = unit
+      .refusalsOf(action.name)
+      .of(result.error, ActionRun.fieldsOf(action));
     if (
       refusal.field === undefined &&
       refusal.caught &&
@@ -186,7 +187,7 @@ export class ActionRun {
           `${this.where}: to перехода с заметкой — не адрес`,
         );
       }
-      return this.moved(action, frame, to, this.noteText(note));
+      return this.moved(action, frame, to, this.noteText(action, note));
     }
     return this.end(this.exited(this.where, transition));
   }
@@ -224,12 +225,16 @@ export class ActionRun {
   }
 
   /**
-   * Текст заметки перехода: объявивший — свой экран (одно место сверки
-   * источника, D-UI-175), имя — из `notes`, данные — по схеме заметки;
-   * подпись с подстановками, пустая — без заметки.
+   * Текст заметки перехода — одно место сверки источника (D-UI-175):
+   * объявивший — свой экран (имя — из `notes`, данные — по схеме заметки)
+   * или вклад этого действия-варианта (`plugNoteText`); подпись с
+   * подстановками, пустая — без заметки.
    */
-  private noteText(value: unknown): string | undefined {
+  private noteText(action: ScreenAction, value: unknown): string | undefined {
     const { where } = this;
+    if (typeof value === 'object' && value !== null && 'plug' in value) {
+      return this.plugNoteText(action, value);
+    }
     if (
       typeof value !== 'object' ||
       value === null ||
@@ -254,6 +259,34 @@ export class ActionRun {
       throw new CodeDefect(`${where}: данные заметки ${note} не по схеме`);
     }
     return spec?.text(data);
+  }
+
+  /**
+   * Текст заметки вклада: вклад и вариант — этого действия, исход — `done`
+   * или код из `catches` варианта; текст варианта с подстановками из данных
+   * показа, нет текста или пустой — без заметки.
+   */
+  private plugNoteText(
+    action: ScreenAction,
+    value: { readonly plug: unknown },
+  ): string | undefined {
+    const { where } = this;
+    if (
+      !(action instanceof PlugAction) ||
+      value.plug !== action.plug ||
+      !('variant' in value) ||
+      value.variant !== action.variant
+    ) {
+      throw new CodeDefect(`${where}: заметка не своего вклада`);
+    }
+    const outcome = 'outcome' in value ? value.outcome : undefined;
+    if (typeof outcome !== 'string') {
+      throw new CodeDefect(`${where}: исход заметки вклада не строка`);
+    }
+    const text = action.noteOf(outcome);
+    if (text === undefined) return undefined;
+    const filled = DefText.fill(text, 'data' in value ? value.data : undefined);
+    return filled.trim() === '' ? undefined : filled;
   }
 
   /** Выход своего экрана с данными по схеме выхода. */

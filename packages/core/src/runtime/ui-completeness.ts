@@ -1,27 +1,34 @@
 import type { AnyUiModuleDef } from '../manifest/ui-module-def.types';
 import type { RegistryScope } from './module-registries.types';
 
-/** Ключ записи реестра: Def экрана или уведомления. */
+/** Ключ записи реестра: Def экрана, уведомления или вклада. */
 type Keyed = { readonly name: string };
 
 /**
  * UI-06: у каждого экрана и уведомления модуля — ровно одна запись реестра
  * (код или представление канала), у каждого модуля области сборки — ровно
- * один реестр. Одна проверка для реестров модуля и сборок; нарушения — одной
- * ошибкой, по строке на каждое: нет → вне → два.
+ * один реестр. Реестр кода (`plugs`) покрывает и вклады модуля: у вклада
+ * есть код, а представлений нет. Одна проверка для реестров модуля и сборок;
+ * нарушения — одной ошибкой, по строке на каждое: нет → вне → два.
  */
 export class UiCompleteness {
   readonly id = 'UI-06';
+  /** Записи реестра есть и у вкладов модуля (реестр кода). */
+  readonly plugs: boolean;
 
   /**
    * @param registry имя реестра в отказе (`CodeLoaders` и реестры
    *   представлений каналов);
-   * @param entry слово записи в родительном падеже («загрузчика»).
+   * @param entry слово записи в родительном падеже («загрузчика»);
+   * @param options `plugs` — реестр покрывает и вклады модуля.
    */
   constructor(
     private readonly registry: string,
     private readonly entry: string,
-  ) {}
+    options: { readonly plugs?: boolean } = {},
+  ) {
+    this.plugs = options.plugs === true;
+  }
 
   /** Точное покрытие модуля: нет записи, запись вне модуля, две на Def. */
   module(module: AnyUiModuleDef, defs: readonly Keyed[]): void {
@@ -66,7 +73,11 @@ export class UiCompleteness {
     defs: readonly Keyed[],
     exact: boolean,
   ): readonly string[] {
-    const own: readonly Keyed[] = [...module.screens, ...module.notifications];
+    const own: readonly Keyed[] = [
+      ...module.screens,
+      ...module.notifications,
+      ...(this.plugs ? module.plugs : []),
+    ];
     const missing = exact ? own.filter((def) => !defs.includes(def)) : [];
     const outside = this.unique(defs).filter((def) => !own.includes(def));
     const lines = [

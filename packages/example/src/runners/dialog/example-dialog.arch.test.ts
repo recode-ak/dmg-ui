@@ -112,4 +112,24 @@ describe('граф учебного примера', () => {
 
     expect(kinds).toEqual(['recipients']);
   });
+
+  test('место «раздел профиля» и вклад задач: узлы, вариант под вкладом, hosts и plugs', () => {
+    const SOCKET = 'exampleUi/profile/profileSection';
+    const PLUG = 'exampleUi/todo/tasksSection';
+    const kinds = [SOCKET, PLUG, `${PLUG}/completeAll`].map(
+      (id) => graph().node(id)?.kind,
+    );
+    const ends = (from: string, kind: string) =>
+      graph()
+        .outgoing(from, kind)
+        .map((edge) => edge.to);
+
+    expect(kinds).toEqual(['socket', 'plug', 'variant']);
+    expect(ends('exampleUi/profile/profileSummary', 'hosts')).toEqual([SOCKET]);
+    expect(ends(PLUG, 'plugs')).toEqual([SOCKET]);
+    expect(ends(PLUG, 'reads')).toEqual(['example/todo/listTasks']);
+    expect(ends(`${PLUG}/completeAll`, 'invokes')).toEqual([
+      'example/todo/completeTasks',
+    ]);
+  });
 });

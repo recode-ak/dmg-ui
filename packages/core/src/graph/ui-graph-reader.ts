@@ -7,11 +7,14 @@ import type {
   AppView,
   NotificationActionView,
   NotificationView,
+  PlugView,
   RefreshedByView,
   ScreenView,
+  SocketView,
   StoryView,
   UcView,
   UiEntry,
+  VariantView,
 } from './ui-graph-reader.types';
 import { UI_EDGE_KINDS, UI_NODE_KINDS } from './ui-kinds';
 import { UI_PROPS } from './ui-props';
@@ -53,8 +56,63 @@ export class UiGraphReader {
     );
   }
 
-  actions(): UiEntry<ActionView>[] {
-    return this.entries(UI_NODE_KINDS.action, UI_PROPS.action);
+  /**
+   * Действия экранов и варианты вкладов в порядке графа: у обоих вход,
+   * подсказка и подтверждение — правила входа и текстов идут по ним вместе.
+   */
+  actions(): UiEntry<ActionView | VariantView>[] {
+    const found: UiEntry<ActionView | VariantView>[] = [];
+    for (const node of this.graph.nodes()) {
+      const props =
+        node.kind === UI_NODE_KINDS.action
+          ? UiGraphReader.parse(UI_PROPS.action, node)
+          : node.kind === UI_NODE_KINDS.variant
+            ? UiGraphReader.parse(UI_PROPS.variant, node)
+            : undefined;
+      if (props) found.push({ node, props });
+    }
+    return found;
+  }
+
+  /** Варианты всех вкладов в порядке графа. */
+  variants(): UiEntry<VariantView>[] {
+    return this.entries(UI_NODE_KINDS.variant, UI_PROPS.variant);
+  }
+
+  sockets(): UiEntry<SocketView>[] {
+    return this.entries(UI_NODE_KINDS.socket, UI_PROPS.socket);
+  }
+
+  plugs(): UiEntry<PlugView>[] {
+    return this.entries(UI_NODE_KINDS.plug, UI_PROPS.plug);
+  }
+
+  /** `id` места вклада (ребро `plugs`); ребра нет — `undefined`. */
+  socketOf(plugId: string): string | undefined {
+    return this.targets(plugId, UI_EDGE_KINDS.plugs)[0];
+  }
+
+  /** Экраны и уведомления, ставящие место (рёбра `hosts`). */
+  hostsOf(socketId: string): string[] {
+    return this.sources(socketId, UI_EDGE_KINDS.hosts);
+  }
+
+  /** Варианты вклада — узлы `variant` под ним с разобранными свойствами. */
+  variantsOf(plugId: string): UiEntry<VariantView>[] {
+    const found: UiEntry<VariantView>[] = [];
+    for (const node of this.graph.children(plugId)) {
+      if (node.kind !== UI_NODE_KINDS.variant) continue;
+      const props = UiGraphReader.parse(UI_PROPS.variant, node);
+      if (props) found.push({ node, props });
+    }
+    return found;
+  }
+
+  /** Вклады мест экрана: начала рёбер `plugs` к местам его рёбер `hosts`. */
+  plugsOf(screenId: string): string[] {
+    return this.targets(screenId, UI_EDGE_KINDS.hosts).flatMap((socket) =>
+      this.sources(socket, UI_EDGE_KINDS.plugs),
+    );
   }
 
   /** Узлы перечисленных видов в порядке графа. */
@@ -167,13 +225,26 @@ export class UiGraphReader {
     return starts;
   }
 
-  /** Сторис модулей набора с их связями — вход `UiSections.ofGraph`. */
+  /** Сторис модулей набора с их связями (`leads` и связи вариантов-переходов вкладов мест экранов) — вход `UiSections.ofGraph`. */
   sectionStories(): SectionStory[] {
     const found: SectionStory[] = [];
     for (const node of this.nodes(UI_NODE_KINDS.story)) {
       const module = this.moduleOf(node.id);
       if (module === undefined) continue;
-      found.push({ id: node.id, module, leads: this.leadsOf(node.id) });
+      const variantLeads = this.storyScreens(node.id).flatMap((screen) =>
+        this.plugsOf(screen)
+          .flatMap((plug) => this.variantsOf(plug))
+          .flatMap(({ node: variant }) =>
+            this.targets(variant.id, UI_EDGE_KINDS.leadsTo).flatMap((to) =>
+              this.variantLeads(variant.id, to),
+            ),
+          ),
+      );
+      found.push({
+        id: node.id,
+        module,
+        leads: [...new Set([...this.leadsOf(node.id), ...variantLeads])],
+      });
     }
     return found;
   }
@@ -200,7 +271,7 @@ export class UiGraphReader {
     return this.graph.nodes().filter((node) => ids.has(node.id));
   }
 
-  /** Действия экрана с разобранными свойствами. */
+  /** Свои действия экрана с разобранными свойствами; варианты вкладов — `variantsOf`. */
   actionsOf(screenId: string): UiEntry<ActionView>[] {
     const found: UiEntry<ActionView>[] = [];
     for (const node of this.graph.children(screenId)) {
@@ -211,6 +282,43 @@ export class UiGraphReader {
     return found;
   }
 
+  /**
+   * Переходы экрана: свои действия и варианты вкладов его мест (рёбра
+   * `hosts`, `plugs`) — для правил переходов экран-источник варианта —
+   * экран места, а не вклад.
+   */
+  movesOf(screenId: string): UiEntry<ActionView | VariantView>[] {
+    return [
+      ...this.actionsOf(screenId),
+      ...this.plugsOf(screenId).flatMap((plug) => this.variantsOf(plug)),
+    ];
+  }
+
+  /** `id` UI-модуля вклада варианта; не вариант или вне модуля — `undefined`. */
+  variantModule(variantId: string): string | undefined {
+    const node = this.graph.node(variantId);
+    if (node?.kind !== UI_NODE_KINDS.variant || node.parent === undefined) {
+      return undefined;
+    }
+    return this.moduleOf(node.parent);
+  }
+
+  /**
+   * Связь варианта-перехода: сторис модуля его вклада, чей старт — `to`.
+   * Её объявляет потребитель, сторис сервиса `leads` на неё не нужен (US-2).
+   */
+  variantLeads(variantId: string, to: string): string[] {
+    const module = this.variantModule(variantId);
+    if (module === undefined) return [];
+    return this.graph
+      .children(module)
+      .filter(
+        (node) =>
+          node.kind === UI_NODE_KINDS.story && this.startOf(node.id) === to,
+      )
+      .map((node) => node.id);
+  }
+
   /** Имена действий экрана: хвост `id` после `id` экрана. */
   actionNames(screenId: string): string[] {
     return this.actionsOf(screenId).map(({ node }) =>
@@ -218,12 +326,19 @@ export class UiGraphReader {
     );
   }
 
-  /** UC экрана: чтение загрузки и вызовы его действий, без повторов. */
+  /**
+   * UC экрана: чтение загрузки (своё и вкладов его мест) и вызовы его
+   * действий и вариантов вкладов, без повторов.
+   */
   ucsOf(screenId: string): string[] {
-    const reads = this.targets(screenId, UI_EDGE_KINDS.reads);
-    const calls = this.actionsOf(screenId).flatMap(({ node }) =>
-      this.targets(node.id, UI_EDGE_KINDS.invokes),
+    const plugs = this.plugsOf(screenId);
+    const reads = [screenId, ...plugs].flatMap((id) =>
+      this.targets(id, UI_EDGE_KINDS.reads),
     );
+    const calls = [
+      ...this.actionsOf(screenId),
+      ...plugs.flatMap((plug) => this.variantsOf(plug)),
+    ].flatMap(({ node }) => this.targets(node.id, UI_EDGE_KINDS.invokes));
     return [...new Set([...reads, ...calls])];
   }
 

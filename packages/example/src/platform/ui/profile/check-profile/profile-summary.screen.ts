@@ -1,13 +1,18 @@
 import { F } from 'dmg-core';
 import { GetUserUcDef } from 'dmg-core/testing/example';
-import { type AnyScreenDef, ScreenDef } from 'dmg-ui';
+import { PlugShow, ScreenDef } from 'dmg-ui';
 import * as v from 'valibot';
-import { OWNER } from '../../todo/shared/example-tasks';
-import { UserCardScreenDef } from '../../users/view-user/user-card.screen';
+import { ProfileSectionSocketDef } from './profile-section.socket';
+
+/** Владелец профиля в примерах Def. */
+const EXAMPLE_USER = '1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d';
 
 /**
  * Мой профиль (D-UI-119): активна ли учётная запись вызывающего. Адрес без
- * параметров — человек определяется субъектом беседы; данные — ответ `getUser`.
+ * параметров — человек определяется субъектом беседы; данные — ответ `getUser`
+ * и разделы других модулей (место «раздел профиля»). Профиль — сервис: о
+ * модулях-потребителях не знает, своих переходов в них нет — их дают
+ * варианты вкладов.
  */
 export const ProfileSummaryScreenDef = ScreenDef.define({
   name: 'profileSummary',
@@ -17,14 +22,13 @@ export const ProfileSummaryScreenDef = ScreenDef.define({
   data: v.object({
     userId: F.uuid('пользователя'),
     active: F.boolean('Учётная запись активна'),
+    sections: v.pipe(
+      v.array(PlugShow.schema(ProfileSectionSocketDef)),
+      v.description('Разделы других модулей'),
+    ),
   }),
+  sockets: [{ socket: ProfileSectionSocketDef, at: 'sections' }],
   actions: {
-    card: {
-      label: 'Карточка пользователя',
-      description: 'Открыть карточку своей учётной записи.',
-      // Переход в чужой модуль — на экран `start` его сторис.
-      to: (): readonly AnyScreenDef[] => [UserCardScreenDef],
-    },
     close: {
       label: 'Закрыть',
       description: 'Закончить просмотр профиля.',
@@ -41,7 +45,37 @@ export const ProfileSummaryScreenDef = ScreenDef.define({
       label: 'Активная учётная запись',
       description: 'Пользователь активен.',
       params: {},
-      data: { userId: OWNER, active: true },
+      data: { userId: EXAMPLE_USER, active: true, sections: [] },
+    },
+    withSection: {
+      label: 'С разделом другого модуля',
+      description: 'Активен, у условного модуля — раздел с вариантом.',
+      params: {},
+      data: {
+        userId: EXAMPLE_USER,
+        active: true,
+        sections: [
+          // Показ условного вклада — литералом по схеме места: сервис не
+          // знает своих потребителей, их имён в его Def нет.
+          {
+            plug: 'sampleSection',
+            key: 'sample',
+            texts: {
+              title: 'Раздел модуля',
+              lines: ['Первая строка сведений', 'Вторая строка сведений'],
+            },
+            variants: [
+              {
+                action: 'sampleSection.act',
+                label: 'Вариант раздела',
+                effect: 'что сделает вариант',
+              },
+            ],
+            given: { userId: EXAMPLE_USER },
+            data: {},
+          },
+        ],
+      },
     },
   },
 });

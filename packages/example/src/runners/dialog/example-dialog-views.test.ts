@@ -12,6 +12,7 @@ import {
   ExampleUiSetDef,
   exampleSubject,
   MainMenuScreenDef,
+  ProfileSummaryScreenDef,
   TaskAssignedNotificationDef,
   TaskCardScreenDef,
   TaskCompletedNotificationDef,
@@ -74,6 +75,21 @@ describe('ExamplePreview через DialogRenderer — снимки пример
     expect(
       await previewOf().screen(MainMenuScreenDef, 'start'),
     ).toMatchSnapshot();
+  });
+
+  test('profileSummary withSection — раздел условного вклада: строки показа, кнопок варианта нет', async () => {
+    const text = await previewOf().screen(
+      ProfileSummaryScreenDef,
+      'withSection',
+    );
+
+    // Вариант условного вклада — не действие набора: в тексте строкой, кнопки
+    // нет; своих переходов у профиля нет.
+    expect(text).toContain('Раздел модуля\nПервая строка сведений');
+    expect(text).toContain('Вариант раздела — что сделает вариант');
+    expect(text).not.toContain('[Вариант раздела]');
+    expect(text).not.toContain('Карточка пользователя');
+    expect(text).toMatchSnapshot();
   });
 
   test('уведомление taskAssigned sample', () => {

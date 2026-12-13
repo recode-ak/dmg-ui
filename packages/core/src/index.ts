@@ -57,6 +57,31 @@ export {
   type RecipientsSpec,
 } from './manifest/notification-def';
 export { NotificationLink } from './manifest/notification-link';
+export { PlugAction } from './manifest/plug-action';
+export type { PlugBindings, PlugHost } from './manifest/plug-bindings';
+export {
+  type AnyPlugDef,
+  type GoTargetOf,
+  type GoVariantSpec,
+  type LinkVariantSpec,
+  type NormalizedPlug,
+  type NormalizedPlugCatch,
+  type NormalizedVariant,
+  type PlugCatchSpec,
+  PlugDef,
+  type PlugNoteValue,
+  type PlugSpec,
+  type PlugVariants,
+  type PressVariantSpec,
+  type VariantKindOf,
+  type VariantSpec,
+} from './manifest/plug-def';
+export {
+  PlugShow,
+  type PlugShowOf,
+  type PlugShowTexts,
+  type PlugShowVariant,
+} from './manifest/plug-show';
 export { RefreshOn } from './manifest/refresh-on';
 export { ScreenAction } from './manifest/screen-action';
 export {
@@ -99,6 +124,20 @@ export {
 export { type ExitValue, ScreenExit } from './manifest/screen-exit';
 export { ScreenLocal } from './manifest/screen-local';
 export { type NoteValue, ScreenNote } from './manifest/screen-note';
+export {
+  type AnySocketDef,
+  type NormalizedSocket,
+  type NormalizedSocketAt,
+  type NormalizedSocketText,
+  type NormalizedSocketVariant,
+  type SocketAtSpec,
+  SocketDef,
+  type SocketSpec,
+  type SocketTextSpec,
+  type SocketVariantSpec,
+  type TakeSchemaOf,
+  type VariantKind,
+} from './manifest/socket-def';
 export {
   type AnyStoryDef,
   type NormalizedAfter,
@@ -234,6 +273,24 @@ export {
 } from './screen/action-input';
 export { Availability, type ViewAvailability } from './screen/availability';
 export {
+  type GivenOf,
+  type PlugAvailabilityFns,
+  type PlugChoicesFns,
+  PlugCode,
+  type PlugCommandContext,
+  type PlugCommands,
+  type PlugDataOf,
+  type PlugDefaultsFns,
+  type PlugGoContext,
+  type PlugGoes,
+  type PlugLoadContext,
+  type PlugLoaded,
+  type PlugNoticeLoadContext,
+  type PlugScreenLoadContext,
+  type PlugViewContext,
+  type TakeOf,
+} from './screen/plug-code';
+export {
   type ActionEditing,
   type ActionStep,
   type ActionSteps,
@@ -247,6 +304,7 @@ export {
   type LoadContext,
   type LocalFn,
   type LocalFns,
+  type PlugsPort,
   type ReadPort,
   type RowChoice,
   ScreenCode,

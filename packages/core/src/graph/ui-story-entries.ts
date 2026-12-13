@@ -1,6 +1,7 @@
 import { DomainIds, GraphId } from 'dmg-core/graph';
 import { Address } from '../address/address';
 import type { UiIds } from '../address/ui-ids';
+import type { PlugAction } from '../manifest/plug-action';
 import type { ScreenAction } from '../manifest/screen-action';
 import type { AnyScreenDef } from '../manifest/screen-def.types';
 import type { AnyStoryDef, OutcomeSpec } from '../manifest/story-def.types';
@@ -14,7 +15,8 @@ const VIA_ORDER: Readonly<Record<UiStartsFromProps['via'], number>> = {
   entry: 0,
   notification: 1,
   action: 2,
-  redirect: 3,
+  variant: 3,
+  redirect: 4,
 };
 
 /**
@@ -25,12 +27,14 @@ const VIA_ORDER: Readonly<Record<UiStartsFromProps['via'], number>> = {
 export class UiStoryEntries {
   private readonly incoming = new Map<AnyScreenDef, UiStoryIncoming[]>();
   private readonly known: ReadonlySet<AnyScreenDef>;
+  private readonly set: AnyUiSetDef;
 
   constructor(
     set: AnyUiSetDef,
     apps: readonly AnyUiAppDef[],
     private readonly ids: UiIds,
   ) {
+    this.set = set;
     const domain = new DomainIds(set.app);
     this.known = new Set(set.modules.flatMap((module) => module.screens));
     for (const app of apps) this.indexApp(app);
@@ -51,7 +55,7 @@ export class UiStoryEntries {
   }
 
   /**
-   * Входы сторис без повторов: по виду (`entry`, `notification`, `action`,
+   * Входы сторис без повторов: по виду (`entry`, `notification`, `action`, `variant`,
    * `redirect`), затем по источнику и экрану (`GraphId.compare`), затем по
    * имени входа; от порядка Def не зависит. Каждый вызов — новый массив.
    */
@@ -77,12 +81,29 @@ export class UiStoryEntries {
     }
   }
 
+  /**
+   * Переходы экрана: его действия и варианты-переходы вкладов его мест
+   * (`via: 'variant'`, экран места — `host`).
+   */
   private indexActions(owner: AnyScreenDef): void {
     for (const action of Object.values<ScreenAction>(owner.actions)) {
       const from = this.ids.action(owner, action.name);
       for (const target of action.targets()) {
         const screen = this.ids.target(target);
         this.put(target, { record: { via: 'action', from, screen }, owner });
+      }
+    }
+    const host = this.ids.screen(owner);
+    for (const plug of this.set.plugsOf(owner)) {
+      for (const action of Object.values<PlugAction>(plug.variants)) {
+        const from = this.ids.variant(plug, action.variant);
+        for (const target of action.targets()) {
+          const screen = this.ids.target(target);
+          this.put(target, {
+            record: { via: 'variant', from, screen, host },
+            owner,
+          });
+        }
       }
     }
   }
@@ -108,7 +129,12 @@ export class UiStoryEntries {
   }
 
   private static key(record: UiStartsFromProps): string {
-    const name = record.via === 'entry' ? record.name : '';
+    const name =
+      record.via === 'entry'
+        ? record.name
+        : record.via === 'variant'
+          ? record.host
+          : '';
     return `${record.via} ${record.from} ${record.screen} ${name}`;
   }
 

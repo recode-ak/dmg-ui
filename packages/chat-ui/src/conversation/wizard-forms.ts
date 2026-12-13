@@ -32,6 +32,7 @@ const FORM_FIELDS = v.object({
  */
 export class WizardForms implements WizardFormFactory {
   private readonly ids: UiIds;
+  private readonly set: AnyUiAppDef['set'];
   /** Зона места последнего связанного вида: разбор дат идёт в ней. */
   private zone: string | undefined;
 
@@ -40,6 +41,7 @@ export class WizardForms implements WizardFormFactory {
     private readonly requestIds?: () => string,
   ) {
     this.ids = new UiIds(app.set);
+    this.set = app.set;
   }
 
   /** Вид живого экрана: зона дат дальнейшего ввода — его места. */
@@ -102,12 +104,15 @@ export class WizardForms implements WizardFormFactory {
     );
   }
 
-  /** Подпись цели — «Незаконченный ввод: «<подпись>»»; цели в наборе нет — `undefined`. */
+  /**
+   * Подпись цели — «Незаконченный ввод: «<подпись>»»; цели в наборе нет —
+   * `undefined`. Действия — в наборе: свои и варианты вкладов мест.
+   */
   label(address: AddressJson, target: WizardTarget): string | undefined {
     const def = this.ids.findScreen(address.screen);
     if (def === undefined) return undefined;
     return target.kind === 'action'
-      ? def.actions[target.action]?.label
+      ? this.set.actionsOf(def)[target.action]?.label
       : def.locals[target.local]?.label;
   }
 
@@ -119,7 +124,7 @@ export class WizardForms implements WizardFormFactory {
     const def = this.ids.findScreen(address.screen);
     if (def === undefined) return undefined;
     return target.kind === 'action'
-      ? def.actions[target.action]?.input
+      ? this.set.actionsOf(def)[target.action]?.input
       : def.locals[target.local]?.input;
   }
 

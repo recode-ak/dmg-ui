@@ -3,6 +3,8 @@ import type { GraphRule } from 'dmg-core/graph';
 import { UiIds } from '../../address/ui-ids';
 import { DataPath } from '../../manifest/data-path';
 import type { AnyNotificationDef } from '../../manifest/notification-def';
+import type { PlugAction } from '../../manifest/plug-action';
+import type { AnyPlugDef } from '../../manifest/plug-def.types';
 import type { ScreenAction } from '../../manifest/screen-action';
 import type { AnyScreenDef } from '../../manifest/screen-def.types';
 import type { AnyUiSetDef } from '../../manifest/ui-set-def.types';
@@ -11,9 +13,10 @@ import type { AnyUiSetDef } from '../../manifest/ui-set-def.types';
 type SchemaNode = Readonly<Record<string, unknown>>;
 
 /**
- * UI-43: форма действия-ссылки экрана и уведомления. Правило по Def, как
- * UI-38: схемы `data` экрана в `props` графа нет — она нормализуется здесь и
- * только у экранов и уведомлений со ссылкой. Сочетания ссылки с `uc`, `to`,
+ * UI-43: форма действия-ссылки экрана и уведомления и варианта-ссылки
+ * вклада (путь — в данных вклада). Правило по Def, как UI-38: схемы `data`
+ * экрана в `props` графа нет — она нормализуется здесь и только у экранов,
+ * уведомлений и вкладов со ссылкой. Сочетания ссылки с `uc`, `to`,
  * `input` и прочим не проверяются — их бросает конструктор Def. Ветви на пути
  * (`v.nullable`/`v.nullish`, `v.variant`, `v.union`) обходятся: ветвь без
  * поля или `null` — нет адреса, нет ссылки (у UI-38 такой родитель — дефект
@@ -35,6 +38,9 @@ export class LinkActionRule implements GraphRule {
       }
       for (const notification of module.notifications ?? []) {
         found.push(...LinkActionRule.noticeLines(ids, notification));
+      }
+      for (const plug of module.plugs) {
+        found.push(...LinkActionRule.plugLines(ids, plug));
       }
     }
     return found;
@@ -80,6 +86,23 @@ export class LinkActionRule implements GraphRule {
     });
   }
 
+  /** Варианты-ссылки вклада: путь — к строке данных вклада. */
+  private static plugLines(ids: UiIds, plug: AnyPlugDef): string[] {
+    const links = Object.values<PlugAction>(plug.variants).flatMap((action) =>
+      action.link === undefined
+        ? []
+        : [{ variant: action.variant, link: action.link }],
+    );
+    if (links.length === 0) return [];
+    const data = toJsonSchema(plug.data);
+    return links.flatMap(({ variant, link }) => {
+      const shape = LinkActionRule.shapeIssue(data, link, 'вклада');
+      return shape === undefined
+        ? []
+        : [`вариант ${ids.variant(plug, variant)}: ${shape}`];
+    });
+  }
+
   /**
    * Что не так с путём ссылки в схеме `data`; поле — строка: `undefined`.
    * Ветви `anyOf`/`oneOf` на пути (`v.variant`, `v.union`) обходятся: путь
@@ -89,7 +112,7 @@ export class LinkActionRule implements GraphRule {
   private static shapeIssue(
     data: unknown,
     link: string,
-    owner: 'экрана' | 'уведомления',
+    owner: 'экрана' | 'уведомления' | 'вклада',
   ): string | undefined {
     const fields = DataPath.branches(data, link);
     if (fields.length === 0) return `пути ${link} нет в данных ${owner}`;

@@ -1,5 +1,6 @@
 import { err, ok, type Result } from 'dmg-core';
 import * as v from 'valibot';
+import type { ScreenAction } from '../manifest/screen-action';
 import type {
   AnyScreenDef,
   DataOf,
@@ -15,6 +16,8 @@ import type { ScreenCode } from './screen-code';
 import type {
   ActionEditing,
   AvailabilityContext,
+  FieldChoices,
+  FieldValues,
   InputOf,
   RowChoice,
 } from './screen-code.types';
@@ -44,14 +47,20 @@ export class ScreenLogic<D extends AnyScreenDef, S = unknown> {
   /**
    * Код сверяется с манифестом сразу: у экрана со `state` нет
    * `initialState` или у локального действия нет функции — бросок.
+   * `actions` — действия экрана в сборке (свои и варианты вкладов его мест,
+   * `UiSetDef.actionsOf`); по умолчанию — `def.actions`.
    */
-  constructor(def: D, code: ScreenCode<D, S>) {
+  constructor(
+    def: D,
+    code: ScreenCode<D, S>,
+    actions: Readonly<Record<string, ScreenAction>> = def.actions,
+  ) {
     this.def = def;
     this.code = code;
-    this.actionInputs = ScreenLogic.inputsOf(def.actions);
+    this.actionInputs = ScreenLogic.inputsOf(actions);
     this.localInputs = ScreenLogic.inputsOf(def.locals);
     const rows = new Map<string, ActionRows>();
-    for (const action of Object.values(def.actions)) {
+    for (const action of Object.values(actions)) {
       if (action.row === undefined) continue;
       const where = `Экран ${def.name}, действие ${action.name}`;
       const fields = Object.keys(action.input?.entries ?? {});
@@ -144,7 +153,9 @@ export class ScreenLogic<D extends AnyScreenDef, S = unknown> {
    * Поля входа действия или локального действия: описание поля — из схемы,
    * варианты и начальные значения — из кода; вид `choices` сохраняется, поле
    * с вариантами кода вида `choice` — как прежде. У действия строки варианты
-   * поля — его строки, `choices` кода не спрашивается. Поле `choices` без
+   * поля — его строки, `choices` кода не спрашивается. `values` — варианты
+   * и начальные значения не от кода экрана (у варианта вклада — от кода
+   * вклада), код экрана тогда не спрашивается. Поле `choices` без
    * вариантов — дефект кода экрана; начальное значение не по схеме поля —
    * бросок.
    */
@@ -152,6 +163,10 @@ export class ScreenLogic<D extends AnyScreenDef, S = unknown> {
     name: ActionName<D> | LocalName<D>,
     data: DataOf<D>,
     state: StateOf<D>,
+    values?: {
+      readonly choices: FieldChoices;
+      readonly defaults: FieldValues;
+    },
   ): readonly ActionField[] {
     const input = this.localInputs.has(name)
       ? this.localInputs.get(name)
@@ -160,7 +175,7 @@ export class ScreenLogic<D extends AnyScreenDef, S = unknown> {
     const rows = this.actionRows.get(name)?.of(data);
     const choices =
       rows === undefined
-        ? (this.code.choices?.(name, data, state) ?? {})
+        ? (values?.choices ?? this.code.choices?.(name, data, state) ?? {})
         : Object.fromEntries(
             input
               .fields()
@@ -170,7 +185,7 @@ export class ScreenLogic<D extends AnyScreenDef, S = unknown> {
               ]),
           );
     const defaults = input.checkFields(
-      this.code.defaults?.(name, data, state) ?? {},
+      values?.defaults ?? this.code.defaults?.(name, data, state) ?? {},
     );
     if (!defaults.ok) {
       const fields = defaults.error.issues.map((issue) => issue.field ?? '—');

@@ -40,16 +40,20 @@ export class ScreenHelp {
     }
     const items: HelpItem[] = [];
     const leads: HelpItem[] = [];
+    const actions = this.app.set.actionsOf(def);
     for (const action of view.actions) {
       const item = ScreenHelp.item(
         action,
-        ScreenHelp.label(def, 'actions', action.name),
+        ScreenHelp.label(def, 'actions', actions, action.name),
       );
       (this.isLead(def, action) ? leads : items).push(item);
     }
     for (const local of view.locals) {
       items.push(
-        ScreenHelp.item(local, ScreenHelp.label(def, 'locals', local.name)),
+        ScreenHelp.item(
+          local,
+          ScreenHelp.label(def, 'locals', def.locals, local.name),
+        ),
       );
     }
     return {
@@ -78,7 +82,10 @@ export class ScreenHelp {
   /** Доступная дверь в сторис приложения. */
   private isLead(def: AnyScreenDef, view: ActionView): boolean {
     if (view.availability.kind !== 'available') return false;
-    const action = def.actions[view.name];
+    const actions = this.app.set.actionsOf(def);
+    const action = Object.hasOwn(actions, view.name)
+      ? actions[view.name]
+      : undefined;
     return action !== undefined && this.doors.of(def, action).length > 0;
   }
 
@@ -94,13 +101,17 @@ export class ScreenHelp {
     };
   }
 
-  /** Подпись из Def; имени нет в Def — вид чужого экрана, бросок. */
+  /**
+   * Подпись из Def (действия — в наборе: свои и варианты вкладов); имени
+   * нет — вид чужого экрана, бросок.
+   */
   private static label(
     def: AnyScreenDef,
     part: 'actions' | 'locals',
+    items: Readonly<Record<string, { readonly label: string }>>,
     name: string,
   ): string {
-    const found = Object.hasOwn(def[part], name) ? def[part][name] : undefined;
+    const found = Object.hasOwn(items, name) ? items[name] : undefined;
     if (found === undefined) {
       throw new Error(`ScreenHelp: у экрана ${def.name} нет ${part}.${name}`);
     }

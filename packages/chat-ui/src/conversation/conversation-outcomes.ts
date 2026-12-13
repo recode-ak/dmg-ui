@@ -1,6 +1,7 @@
 import { CoreErrors, Trace } from 'dmg-core';
 import {
   type ActionOutcome,
+  type AnyUiSetDef,
   type FieldIssue,
   FORM_TEXTS,
   type InstanceView,
@@ -49,6 +50,8 @@ type OutcomeParts = {
   readonly input: ConversationInput;
   /** Def экрана живого вида — признак действия-ссылки (D-UI-168). */
   readonly ids: UiIds;
+  /** Действия экрана в наборе: свои и варианты вкладов его мест. */
+  readonly set: AnyUiSetDef;
 };
 
 /**
@@ -462,16 +465,15 @@ export class ConversationOutcomes {
     else await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
   }
 
-  /** Действие `name` в Def живого экрана — ссылка (D-UI-168). */
+  /**
+   * Действие `name` живого экрана в наборе — ссылка (D-UI-168): своя или
+   * вариант-ссылка вклада места (`UiSetDef.actionsOf`).
+   */
   private isLink(on: OnScreen, name: string): boolean {
-    const actions = this.parts.ids.findScreen(
-      on.instance.view().screen,
-    )?.actions;
-    return (
-      actions !== undefined &&
-      Object.hasOwn(actions, name) &&
-      actions[name]?.link !== undefined
-    );
+    const def = this.parts.ids.findScreen(on.instance.view().screen);
+    if (def === undefined) return false;
+    const actions = this.parts.set.actionsOf(def);
+    return Object.hasOwn(actions, name) && actions[name]?.link !== undefined;
   }
 
   /** Исход, которого беседа не знает (новый в ядре), — дефект беседы, бросок (ERR-06); в тексте — только вид. */

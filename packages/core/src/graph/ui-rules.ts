@@ -18,6 +18,7 @@ import { ModuleScreensRule } from './rules/module-screens.rule';
 import { NotificationActionRule } from './rules/notification-action.rule';
 import { OrphanReferenceRule } from './rules/orphan-reference.rule';
 import { PlaceNotificationRule } from './rules/place-notification.rule';
+import { PlugSocketRule } from './rules/plug-socket.rule';
 import { PrimaryActionRule } from './rules/primary-action.rule';
 import { ReadsOnlyQueryRule } from './rules/reads-only-query.rule';
 import { RecipientFieldsRule } from './rules/recipient-fields.rule';
@@ -27,6 +28,7 @@ import { SchemaFieldTextsRule } from './rules/schema-field-texts.rule';
 import { ScreenUsesHiddenRule } from './rules/screen-uses-hidden.rule';
 import { ScreenWithoutStoryRule } from './rules/screen-without-story.rule';
 import { SensitiveExamplesRule } from './rules/sensitive-examples.rule';
+import { SocketAtRule } from './rules/socket-at.rule';
 import { StoryCallersRule } from './rules/story-callers.rule';
 import { StoryFormRule } from './rules/story-form.rule';
 import { StoryLeadsRule } from './rules/story-leads.rule';
@@ -35,6 +37,7 @@ import { TransitionOutsideAppRule } from './rules/transition-outside-app.rule';
 import { TransitionOutsideStoryRule } from './rules/transition-outside-story.rule';
 import { UnreachableScreenRule } from './rules/unreachable-screen.rule';
 import { UnsupportedFieldKindRule } from './rules/unsupported-field-kind.rule';
+import { VariantEffectRule } from './rules/variant-effect.rule';
 import { VisibleWithoutScreenRule } from './rules/visible-without-screen.rule';
 
 /** Правила графа ядра UI. */
@@ -46,9 +49,10 @@ export class UiRules {
    * держат их конструкторы (`UiCompleteness`), затем граница модулей
    * UI-35…UI-37, затем форма действия строки UI-38, привязка перехваченной
    * ошибки к полю UI-39, условие поля UI-40, уведомление в место UI-41,
-   * форма действия уведомления UI-42, форма действия-ссылки UI-43 и
-   * подстановки Def-текста UI-44.
-   * Набор нужен UI-20, UI-38 и UI-43
+   * форма действия уведомления UI-42, форма действия-ссылки UI-43,
+   * подстановки Def-текста UI-44, затем место и вклад: место вклада UI-45,
+   * «что будет» варианта UI-46, путь места на экране UI-47.
+   * Набор нужен UI-20, UI-38, UI-43 и UI-47
    * (правила по Def: схемы valibot); `UiIds` здесь не строится и не бросает.
    */
   static of(set: AnyUiSetDef): readonly GraphRule[] {
@@ -93,6 +97,9 @@ export class UiRules {
       new NotificationActionRule(),
       new LinkActionRule(this.set),
       new DefTextSlotsRule(),
+      new PlugSocketRule(),
+      new VariantEffectRule(),
+      new SocketAtRule(this.set),
     ];
   }
 }

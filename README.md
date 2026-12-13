@@ -29,7 +29,7 @@
 
 Каналы устроены в три уровня — ядро, вид канала (беседа, страница), реализация: [Виды каналов](docs/guides/channel-package.md#виды-каналов).
 
-Шесть видов Def: набор UI (`UiSetDef`), приложение UI (`UiAppDef`), UI-модуль (`UiModuleDef`), сторис (`StoryDef`), экран (`ScreenDef`), уведомление (`NotificationDef`). Манифест статичен, код экрана лежит отдельно и грузится лениво. Экран читает query UC, действие вызывает command UC и возвращает переход; адрес экрана от канала не зависит. Подробно — [гайд по сторис, экрану и уведомлению](docs/guides/story-screen-notification.md); причины решений — [decisions.md](docs/decisions.md). Как называть и раскладывать файлы — [Структура и именование UI](docs/reference/naming.md).
+Восемь видов Def: набор UI (`UiSetDef`), приложение UI (`UiAppDef`), UI-модуль (`UiModuleDef`), сторис (`StoryDef`), экран (`ScreenDef`), уведомление (`NotificationDef`), место сервиса (`SocketDef`) и вклад в него (`PlugDef`) — [сервисный модуль](docs/guides/service-module.md). Манифест статичен, код экрана лежит отдельно и грузится лениво. Экран читает query UC, действие вызывает command UC и возвращает переход; адрес экрана от канала не зависит. Подробно — [гайд по сторис, экрану и уведомлению](docs/guides/story-screen-notification.md); причины решений — [decisions.md](docs/decisions.md). Как называть и раскладывать файлы — [Структура и именование UI](docs/reference/naming.md).
 
 ## Установка
 
@@ -38,7 +38,7 @@
 ```sh
 bun add valibot @valibot/to-json-schema \
   git+ssh://git@github.com/recode-ak/dmg-core.git#v0.21.6 \
-  git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.35.0
+  git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.36.0
 ```
 
 Почему одной. `dmg-core` у `dmg-ui` — peer-зависимость, а Bun ищет peer в реестре npm и получает 404. Если `dmg-core` назван в той же команде, Bun берёт его из git и peer удовлетворён. `@valibot/to-json-schema` — peer самого `dmg-core`.
@@ -95,7 +95,7 @@ bun run check
 
 ## Статус
 
-Версия `0.35.0` не замораживает контракт между ядром и каналами: пока его определяют мессенджеры и страничный канал. Что в страничном канале не проверено без фреймворка — [D-UI-89](docs/decisions.md). Что сломано между версиями — поиск «Что сломано» по [decisions.md](docs/decisions.md): ломающий выпуск — решение с первой строкой «Версия `X.Y.Z`.», разделами «Что сломано» и «Подъём»; прежние выпуски до `0.31.0` — перечнем в [D-UI-167](docs/decisions.md). Контракт правится релизом с записью в [decisions.md](docs/decisions.md) ([D-UI-5](docs/decisions.md)). Открытое — в [debt.md](docs/roadmap/debt.md).
+Версия `0.36.0` не замораживает контракт между ядром и каналами: пока его определяют мессенджеры и страничный канал. Что в страничном канале не проверено без фреймворка — [D-UI-89](docs/decisions.md). Что сломано между версиями — поиск «Что сломано» по [decisions.md](docs/decisions.md): ломающий выпуск — решение с первой строкой «Версия `X.Y.Z`.», разделами «Что сломано» и «Подъём»; прежние выпуски до `0.31.0` — перечнем в [D-UI-167](docs/decisions.md). Контракт правится релизом с записью в [decisions.md](docs/decisions.md) ([D-UI-5](docs/decisions.md)). Открытое — в [debt.md](docs/roadmap/debt.md).
 
 ## Лицензия
 

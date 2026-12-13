@@ -20,6 +20,8 @@ import type {
 import { ScreenExit } from './screen-exit';
 import { ScreenLocal } from './screen-local';
 import { ScreenNote } from './screen-note';
+import { SocketAt } from './socket-at';
+import type { SocketAtSpec } from './socket-def.types';
 
 export type {
   ActionSpec,
@@ -82,6 +84,8 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
   readonly catches: readonly AnyErrorDef[];
   /** Код ошибки → поле входа действия, к которому ложится отказ. */
   readonly catchFields: Readonly<Record<string, string>>;
+  /** Места вкладов других модулей; вклады собирает набор. */
+  readonly sockets: readonly SocketAtSpec[];
   readonly examples: Readonly<Record<string, ScreenExampleSpec>>;
 
   constructor(spec: S) {
@@ -114,6 +118,7 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
     const catches = ScreenDef.catchesOf(spec.catches, spec.name);
     this.catches = catches.codes;
     this.catchFields = catches.fields;
+    this.sockets = SocketAt.checked(spec.sockets, `Экран ${spec.name}`);
     this.examples = spec.examples ?? {};
   }
 
@@ -230,6 +235,7 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
       ...(Object.keys(this.catchFields).length === 0
         ? {}
         : { catchFields: this.catchFields }),
+      ...SocketAt.normalized(this.sockets),
       examples: Object.keys(this.examples),
     };
   }

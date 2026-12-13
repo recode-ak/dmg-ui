@@ -63,6 +63,11 @@ const controls = (model: RegionModel): boolean[] => {
         ...body.rows.flatMap((row) => [row.openable, row.selectable]),
         ...body.actions.map((action) => action.enabled),
       ];
+    case 'profile':
+      return body.sections.flatMap((section) => [
+        ...section.actions.map((action) => action.enabled),
+        ...section.forms.flatMap((form) => [form.enabled, form.available]),
+      ]);
     case 'user':
     case 'menu':
       return [];

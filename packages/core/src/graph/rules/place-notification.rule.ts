@@ -8,8 +8,10 @@ import { UI_EDGE_KINDS } from '../ui-kinds';
  * ссылок — ссылки-варианты ведут в личный диалог, которого у места нет, — а
  * каждый UC чтения вызывается системой: своего вызывающего у человека-места
  * нет. В `data` нет полей с `F.sensitive` и `F.secret`: данные места видит
- * вся группа, включая вступивших позже. Уведомлений людей правило не
- * касается. Не бросает: свойства не по схеме — пропуск.
+ * вся группа, включая вступивших позже. Мест вкладов (`sockets`) нет: вклад
+ * читает от имени получателя по своим `reads`, системное чтение и запрет
+ * помеченных данных на него не распространяются. Уведомлений людей правило
+ * не касается. Не бросает: свойства не по схеме — пропуск.
  */
 export class PlaceNotificationRule implements GraphRule {
   readonly id = 'UI-41';
@@ -25,8 +27,8 @@ export class PlaceNotificationRule implements GraphRule {
   }
 
   /**
-   * Строки одного уведомления: ссылки, помеченные поля `data`, затем UC
-   * чтения без `system`.
+   * Строки одного уведомления: ссылки, места вкладов, помеченные поля
+   * `data`, затем UC чтения без `system`.
    */
   private static node(
     reader: UiGraphReader,
@@ -38,6 +40,9 @@ export class PlaceNotificationRule implements GraphRule {
       ...reader
         .targets(id, UI_EDGE_KINDS.links)
         .map((screen) => `${head}: ссылка ${screen} у уведомления в место`),
+      ...reader
+        .targets(id, UI_EDGE_KINDS.hosts)
+        .map((socket) => `${head}: место ${socket} у уведомления в место`),
       ...PlaceNotificationRule.data(head, data),
       ...reader
         .targets(id, UI_EDGE_KINDS.reads)

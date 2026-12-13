@@ -17,5 +17,8 @@ export type NotificationActionView = v.InferOutput<
   typeof UI_PROPS.notificationAction
 >;
 export type AppView = v.InferOutput<typeof UI_PROPS.uiApp>;
+export type SocketView = v.InferOutput<typeof UI_PROPS.socket>;
+export type VariantView = v.InferOutput<typeof UI_PROPS.variant>;
+export type PlugView = v.InferOutput<typeof UI_PROPS.plug>;
 export type RefreshedByView = v.InferOutput<typeof UI_PROPS.refreshedBy>;
 export type UcView = v.InferOutput<typeof UC_VIEW>;

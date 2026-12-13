@@ -5,10 +5,13 @@ import type { TextItem } from './filled-texts.types';
 
 /**
  * UI-13: тексты заполнены. Узлы поставщика `dmg-ui` и элементы их `props`
- * (исходы, выходы, локальные действия, подтверждения, входы): пустая строка
- * или `TODO` в начале — нарушение. Подсказка (`hint`) сторис, экрана,
- * действия и локального действия необязательна, но если задана — так же
- * не пустая. Своя подпись ссылки уведомления на экран — тоже.
+ * (исходы, выходы, локальные действия, подтверждения, входы, тексты
+ * договора места): пустая строка или `TODO` в начале — нарушение. Подсказка
+ * (`hint`) сторис, экрана, действия и локального действия необязательна, но
+ * если задана — так же не пустая. Своя подпись ссылки уведомления на экран,
+ * `done` и заметки перехватов варианта — тоже. Шаблон текста вклада и
+ * «что будет» варианта — только `TODO`: пустой шаблон не показан, пустое
+ * «что будет» называет UI-46.
  */
 export class FilledTextsRule implements GraphRule {
   readonly id = 'UI-13';
@@ -39,7 +42,45 @@ export class FilledTextsRule implements GraphRule {
       ...found,
       ...this.unfilledHints(reader),
       ...this.unfilledLinkLabels(reader),
+      ...this.unfilledPlugTexts(reader),
     ];
+  }
+
+  /**
+   * Тексты вклада по порядку: шаблоны текстов вклада, затем у каждого
+   * варианта «что будет», `done` и заметки перехватов.
+   */
+  private unfilledPlugTexts(reader: UiGraphReader): string[] {
+    const found: string[] = [];
+    const todo = (text: string) =>
+      FilledTextsRule.UNFILLED.test(text) && text.trim() !== '';
+    for (const { node, props } of reader.plugs()) {
+      for (const [name, template] of Object.entries(props.texts)) {
+        const lines = typeof template === 'string' ? [template] : template;
+        if (lines.some(todo)) {
+          found.push(`${node.id}: не заполненный (TODO) шаблон текста ${name}`);
+        }
+      }
+    }
+    for (const { node, props } of reader.variants()) {
+      if (todo(props.effect)) {
+        found.push(`${node.id}: не заполненный (TODO) «что будет»`);
+      }
+      if (
+        props.done !== undefined &&
+        FilledTextsRule.UNFILLED.test(props.done)
+      ) {
+        found.push(`${node.id}: пустой или не заполненный (TODO) done`);
+      }
+      for (const { error, note } of props.catches ?? []) {
+        if (FilledTextsRule.UNFILLED.test(note)) {
+          found.push(
+            `${node.id}: пустой или не заполненный (TODO) заметка перехвата ${error}`,
+          );
+        }
+      }
+    }
+    return found;
   }
 
   /** Свои подписи ссылок уведомления на экран (R-32 п. 1): одна подпись без описания. */
@@ -102,10 +143,19 @@ export class FilledTextsRule implements GraphRule {
         })),
       ]);
     }
-    for (const { node, props } of reader.actions()) {
+    for (const { node, props } of [...reader.actions(), ...reader.variants()]) {
       byNode.set(
         node.id,
         props.confirm ? [{ what: 'подтверждения', texts: props.confirm }] : [],
+      );
+    }
+    for (const { node, props } of reader.sockets()) {
+      byNode.set(
+        node.id,
+        props.texts.map((t) => ({
+          what: `текста договора ${t.name}`,
+          texts: t,
+        })),
       );
     }
     for (const { node, props } of reader.apps()) {

@@ -13,6 +13,7 @@ import type { ScreenDef } from './screen-def';
 import type { ScreenExit } from './screen-exit';
 import type { ScreenLocal } from './screen-local';
 import type { ScreenNote } from './screen-note';
+import type { NormalizedSocketAt, SocketAtSpec } from './socket-def.types';
 
 /**
  * Схема параметров адреса и состояния — объект без лишних ключей:
@@ -177,6 +178,8 @@ export type ScreenSpec = DefSpec &
     readonly refresh?: readonly RefreshSpec[];
     /** Коды отказа, у которых на экране свой ответ; код с `field` — отказ на поле. */
     readonly catches?: readonly CatchSpec[];
+    /** Места вкладов других модулей на экране. */
+    readonly sockets?: readonly SocketAtSpec[];
     readonly examples?: Readonly<Record<string, ScreenExampleSpec>>;
   };
 
@@ -330,6 +333,8 @@ export type NormalizedScreen = DefTexts &
     readonly catches: readonly string[];
     /** Код ошибки → поле входа; без привязок ключа нет. */
     readonly catchFields?: Readonly<Record<string, string>>;
+    /** Места вкладов: место — именем; без мест ключа нет. */
+    readonly sockets?: readonly NormalizedSocketAt[];
     /** Имена примеров. */
     readonly examples: readonly string[];
   };

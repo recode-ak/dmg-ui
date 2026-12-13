@@ -4,8 +4,9 @@ import { UI_EDGE_KINDS } from '../ui-kinds';
 
 /**
  * UI-07: каждый экран приложения UI достижим от входов. Семена — цели `entry`
- * и ссылки его уведомлений; дальше замыкание по переходам действий и по
- * целям-адресам исходов (`redirects`) сторис приложения с достигнутым экраном.
+ * и ссылки его уведомлений; дальше замыкание по переходам действий и
+ * вариантов вкладов мест экрана и по целям-адресам исходов (`redirects`)
+ * сторис приложения с достигнутым экраном.
  */
 export class UnreachableScreenRule implements GraphRule {
   readonly id = 'UI-07';
@@ -39,7 +40,7 @@ export class UnreachableScreenRule implements GraphRule {
     for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
       if (seen.has(id)) continue;
       seen.add(id);
-      for (const action of reader.actionsOf(id)) {
+      for (const action of reader.movesOf(id)) {
         queue.push(...reader.targets(action.node.id, UI_EDGE_KINDS.leadsTo));
       }
       for (const story of reader.storiesOf(id)) {

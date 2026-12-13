@@ -2,6 +2,7 @@ import { UiAppDef } from 'dmg-ui';
 import { PAGE_CHANNEL } from 'dmg-ui/web-ui';
 import {
   AssignedTasksScreenDef,
+  CheckProfileStoryDef,
   ExampleUiSetDef,
   FinishTasksStoryDef,
   FollowAssignedStoryDef,
@@ -15,9 +16,9 @@ import {
 } from '../../platform/ui';
 
 /**
- * Приложение UI учебного примера на страницах: сторис и уведомления диалога
- * без профиля — сторис профиля отрезана, меню его действие не показывает;
- * три входа, меню — `menu`.
+ * Приложение UI учебного примера на страницах: сторис и уведомления диалога,
+ * профиль — с разделами других модулей (показы вкладов места); три входа,
+ * меню — `menu`.
  */
 export const ExamplePagesUiAppDef = UiAppDef.define({
   name: 'examplePages',
@@ -31,6 +32,7 @@ export const ExamplePagesUiAppDef = UiAppDef.define({
     FinishTasksStoryDef,
     FollowAssignedStoryDef,
     ViewUserStoryDef,
+    CheckProfileStoryDef,
   ],
   notifications: [TaskAssignedNotificationDef, TaskCompletedNotificationDef],
   entries: {

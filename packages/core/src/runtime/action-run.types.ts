@@ -49,7 +49,7 @@ export type ActionRunSpec = {
 
 /**
  * Конец действия: готовый исход или «перечитать на месте» (исход `stayed`,
- * с текстом заметки экрана — D-UI-175).
+ * с текстом заметки экрана или вклада — D-UI-175).
  */
 export type ActionEnd =
   | { readonly kind: 'outcome'; readonly outcome: ActionOutcome }

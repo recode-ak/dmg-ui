@@ -7,8 +7,8 @@ import { UiName } from './ui-name';
 
 /**
  * Тексты файлов пустого UI-модуля в форме biome примера. Маркеры
- * `// gen:*` — места, куда виды сторис, экрана и уведомления дописывают
- * импорты и элементы списков.
+ * `// gen:*` — места, куда виды сторис, экрана, уведомления, места и
+ * вклада дописывают импорты и элементы списков.
  */
 export class UiModuleSources {
   private readonly name: UiName;
@@ -50,16 +50,14 @@ export class UiModuleSources {
     return `${this.imports.of([{ name: 'UiModuleDef', from: DMG_UI }])}
 // gen:imports
 
-/** UI-модуль \`${m}\`: его экраны, сторис и уведомления. */
+/** UI-модуль \`${m}\`: его экраны, сторис, уведомления, места и вклады. */
 ${this.width.define(`export const ${this.defName()} =`, 'UiModuleDef.define', [
   `name: '${m}',`,
   "label: 'TODO: название модуля',",
   "description: 'TODO: что даёт модуль',",
-  ...['screens', 'stories', 'notifications'].flatMap((list) => [
-    `${list}: [`,
-    `  // gen:${list}`,
-    '],',
-  ]),
+  ...['screens', 'stories', 'notifications', 'sockets', 'plugs'].flatMap(
+    (list) => [`${list}: [`, `  // gen:${list}`, '],'],
+  ),
 ])}`;
   }
 

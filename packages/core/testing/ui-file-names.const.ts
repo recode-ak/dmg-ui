@@ -46,6 +46,20 @@ export const UI_FILE_KINDS: readonly UiFileKind[] = [
     },
   },
   {
+    suffix: 'socket',
+    zone: 'ui',
+    ending: 'SocketDef',
+    head: 'pascal',
+    declaration: { base: 'SocketDef', form: 'define', label: 'SocketDef' },
+  },
+  {
+    suffix: 'plug',
+    zone: 'ui',
+    ending: 'PlugDef',
+    head: 'pascal',
+    declaration: { base: 'PlugDef', form: 'define', label: 'PlugDef' },
+  },
+  {
     suffix: 'scode',
     zone: 'logic',
     pairs: ['screen'],
@@ -64,6 +78,14 @@ export const UI_FILE_KINDS: readonly UiFileKind[] = [
       form: 'extends',
       label: 'кода уведомления',
     },
+  },
+  {
+    suffix: 'pcode',
+    zone: 'logic',
+    pairs: ['plug'],
+    ending: 'PlugCode',
+    head: 'pascal',
+    declaration: { base: 'PlugCode', form: 'extends', label: 'кода вклада' },
   },
   {
     suffix: 'ui-app',

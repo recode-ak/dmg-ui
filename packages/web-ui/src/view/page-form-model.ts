@@ -42,13 +42,15 @@ type PageHead = Pick<
  * Модель формы области — стейтфул-потребитель ядра: на каждое действие или
  * локальное действие с полями держит живую `InputForm` по ключу адреса
  * области, вида и имени; пересчитывает по новым полям (`rebase`), забывает по
- * смене адреса и по исходу (`settle`). Подписи — из Def, доступность и
- * причина — из вида. Приведение ввода и замечания — ядра. Действия-ссылки
+ * смене адреса и по исходу (`settle`). Подписи — из Def действий экрана в
+ * наборе (свои и варианты вкладов мест, `UiSetDef.actionsOf`), доступность
+ * и причина — из вида. Приведение ввода и замечания — ядра. Действия-ссылки
  * вида — не формы, а `links` с подписью из Def (D-UI-168).
  * @see ./page-form-model.test.ts
  * @see D-UI-168
  */
 export class PageFormModel {
+  private readonly set: AnyUiSetDef;
   private readonly ids: UiIds;
   private readonly requestIds: (() => string) | undefined;
   private readonly stepAfter: number;
@@ -57,6 +59,7 @@ export class PageFormModel {
   private address: string | undefined;
 
   constructor(set: AnyUiSetDef, spec: PageFormSpec = {}) {
+    this.set = set;
     this.ids = new UiIds(set);
     this.requestIds = spec.requestIds;
     this.stepAfter = spec.stepAfter ?? PAGE_FORM_LIMITS.stepAfter;
@@ -75,6 +78,8 @@ export class PageFormModel {
       this.address = address;
     }
     const def = this.ids.findScreen(view.screen);
+    // Действия экрана в наборе: свои и варианты вкладов его мест.
+    const entries = def === undefined ? undefined : this.set.actionsOf(def);
     const offline = state.stale === 'offline';
     // Пока показан ожидаемый итог, действия области ждут ответа (D-UI-84);
     // локальные — нет: они без ревизии и на сервер не идут.
@@ -88,14 +93,14 @@ export class PageFormModel {
         : [
             {
               name: action.name,
-              label: def?.actions[action.name]?.label ?? action.name,
+              label: entries?.[action.name]?.label ?? action.name,
               link: action.link,
             },
           ],
     );
     const forms: PageForm[] = [
       ...actions.map((action) => {
-        const entry = def?.actions[action.name];
+        const entry = entries?.[action.name];
         return this.page(
           address,
           'action',

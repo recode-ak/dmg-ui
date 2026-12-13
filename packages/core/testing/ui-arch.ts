@@ -2,7 +2,11 @@ import type { AnyUseCaseDef } from 'dmg-core';
 import { type ArchApp, reportArchCheck } from 'dmg-core/arch';
 import type { GraphProvider } from 'dmg-core/graph';
 import { ExampleAppDef } from 'dmg-core/testing';
-import { ListTasksUcDef, TaskEvents } from 'dmg-core/testing/example';
+import {
+  CompleteTasksUcDef,
+  ListTasksUcDef,
+  TaskEvents,
+} from 'dmg-core/testing/example';
 import * as v from 'valibot';
 import { Address } from '../src/address/address';
 import { UiGraphProvider } from '../src/graph/ui-graph-provider';
@@ -12,6 +16,13 @@ import {
   type NotificationSpec,
 } from '../src/manifest/notification-def';
 import {
+  type AnyPlugDef,
+  PlugDef,
+  type PlugSpec,
+  type PressVariantSpec,
+  type VariantSpec,
+} from '../src/manifest/plug-def';
+import {
   type ActionSpec,
   type AnyScreenDef,
   ScreenDef,
@@ -19,6 +30,11 @@ import {
   type ScreenSpec,
 } from '../src/manifest/screen-def';
 import type { ScreenExit } from '../src/manifest/screen-exit';
+import {
+  type AnySocketDef,
+  SocketDef,
+  type SocketSpec,
+} from '../src/manifest/socket-def';
 import {
   type AnyStoryDef,
   type OutcomeSpec,
@@ -69,16 +85,31 @@ export type SceneParts = {
   readonly screens: readonly AnyScreenDef[];
   readonly stories?: readonly AnyStoryDef[];
   readonly notifications?: readonly AnyNotificationDef[];
+  /** Места модуля сцены. */
+  readonly sockets?: readonly AnySocketDef[];
+  /** Вклады модуля сцены. */
+  readonly plugs?: readonly AnyPlugDef[];
   /** Сторис приложения UI; по умолчанию — все сторис набора. */
   readonly appStories?: readonly AnyStoryDef[];
   /** Уведомления приложения UI; по умолчанию — все уведомления набора. */
   readonly appNotifications?: readonly AnyNotificationDef[];
   /** Входы приложения UI; по умолчанию — один, на первый экран. */
   readonly entries?: Readonly<Record<string, EntrySpec>>;
+  /**
+   * Второй модуль набора (`users`, после `todo`): экраны, сторис и вклады
+   * потребителя в места модуля сцены. Его сторис входят в приложение UI по
+   * умолчанию.
+   */
+  readonly consumer?: {
+    readonly screens?: readonly AnyScreenDef[];
+    readonly stories?: readonly AnyStoryDef[];
+    readonly plugs?: readonly AnyPlugDef[];
+  };
 };
 
 /**
- * Минимальный набор `miniUi` (модуль `todo`) и приложение UI `miniConsole`
+ * Минимальный набор `miniUi` (модуль `todo`, по желанию — модуль-потребитель
+ * `users`) и приложение UI `miniConsole`
  * поверх учебного домена. Конструкторы Def заполняют всё, что правилам не
  * важно, чтобы тест правила называл только то, что нарушает правило.
  */
@@ -98,13 +129,31 @@ export class UiScene {
       screens: parts.screens,
       stories,
       notifications,
+      sockets: parts.sockets ?? [],
+      plugs: parts.plugs ?? [],
     });
+    const consumer = parts.consumer;
+    const consumerStories = consumer?.stories ?? [];
+    const modules =
+      consumer === undefined
+        ? [this.module]
+        : [
+            this.module,
+            UiModuleDef.define({
+              name: 'users',
+              label: 'Пользователи',
+              description: 'Модуль-потребитель сцены.',
+              screens: consumer.screens ?? [],
+              stories: consumerStories,
+              plugs: consumer.plugs ?? [],
+            }),
+          ];
     this.set = UiSetDef.define({
       name: 'miniUi',
       label: 'Минимальный набор',
       description: 'Набор UI одной сцены теста.',
       app: ExampleAppDef,
-      modules: [this.module],
+      modules,
     });
     const first = parts.screens[0];
     this.app = UiAppDef.define({
@@ -113,7 +162,7 @@ export class UiScene {
       description: 'Приложение UI одной сцены теста.',
       set: this.set,
       channel: 'mini-channel',
-      stories: parts.appStories ?? stories,
+      stories: parts.appStories ?? [...stories, ...consumerStories],
       notifications: parts.appNotifications ?? notifications,
       entries: parts.entries ?? (first ? { start: UiScene.entry(first) } : {}),
     });
@@ -167,6 +216,72 @@ export class UiScene {
       ...over,
       name,
     });
+  }
+
+  /** Место `part`: даёт владельца, без текстов, варианты свободные. */
+  static socket(over: Partial<SocketSpec> = {}): AnySocketDef {
+    return SocketDef.define({
+      name: 'part',
+      label: 'Раздел',
+      description: 'Место сцены для вклада.',
+      given: v.object({ owner: v.string() }),
+      texts: {},
+      variants: 'any',
+      ...over,
+    });
+  }
+
+  /**
+   * Вклад `probe` в место `socket`: читает `listTasks`, данные — число
+   * `open`; без текстов и вариантов.
+   */
+  static plug(socket: AnySocketDef, over: Partial<PlugSpec> = {}): AnyPlugDef {
+    return PlugDef.define({
+      name: 'probe',
+      label: 'Проба',
+      description: 'Вклад сцены.',
+      socket,
+      key: 'probe',
+      reads: [ListTasksUcDef],
+      data: v.object({ open: v.pipe(v.number(), v.description('Сколько')) }),
+      texts: {},
+      variants: {},
+      ...over,
+    });
+  }
+
+  /** Вариант-решение `completeTasks` с «что будет» `effect`. */
+  static press(
+    effect: string,
+    over: Partial<PressVariantSpec> = {},
+  ): VariantSpec {
+    return {
+      label: 'Выполнить',
+      description: 'Выполняет задачи.',
+      effect,
+      uc: CompleteTasksUcDef,
+      ...over,
+    };
+  }
+
+  /** Вариант-переход на экраны `to`. */
+  static go(...to: readonly AnyScreenDef[]): VariantSpec {
+    return {
+      label: 'Открыть',
+      description: 'Переход вклада.',
+      effect: 'откроет экран',
+      to: () => to,
+    };
+  }
+
+  /** Вариант-ссылка по пути `link` в данных вклада. */
+  static link(link: string): VariantSpec {
+    return {
+      label: 'Сайт',
+      description: 'Ссылка вклада.',
+      effect: 'откроет сайт',
+      link,
+    };
   }
 
   /** Действие-переход на экраны `to`. */
@@ -281,11 +396,13 @@ export class UiScene {
   }
 }
 
-/** Модуль многомодульной сцены: экраны, сторис и уведомления; тексты модуля заполняет сцена. */
+/** Модуль многомодульной сцены: экраны, сторис, уведомления, места и вклады; тексты модуля заполняет сцена. */
 export type SceneModuleParts = {
   readonly screens: readonly AnyScreenDef[];
   readonly stories?: readonly AnyStoryDef[];
   readonly notifications?: readonly AnyNotificationDef[];
+  readonly sockets?: readonly AnySocketDef[];
+  readonly plugs?: readonly AnyPlugDef[];
 };
 
 /** Части многомодульной сцены: модули по именам и состав приложения UI. */
@@ -316,6 +433,8 @@ export class UiSetScene {
         screens: module.screens,
         stories: module.stories ?? [],
         notifications: module.notifications ?? [],
+        sockets: module.sockets ?? [],
+        plugs: module.plugs ?? [],
       }),
     );
     this.set = UiSetDef.define({

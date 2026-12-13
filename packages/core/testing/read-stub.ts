@@ -5,7 +5,7 @@ import type {
   Result,
   UseCaseErrorOf,
 } from 'dmg-core';
-import type { ReadPort } from 'dmg-ui';
+import type { AnySocketDef, PlugShowOf, PlugsPort, ReadPort } from 'dmg-ui';
 
 /** Ответ стаба: выход или отказ UC. */
 type Answer = Result<unknown, unknown>;
@@ -13,17 +13,28 @@ type Answer = Result<unknown, unknown>;
 /** Записанный вызов чтения: имя UC и вход. */
 export type ReadCall = { readonly uc: string; readonly input: unknown };
 
+/** Записанный запрос показа вклада: имя места, ключ и что дал код. */
+export type ShowCall = {
+  readonly socket: string;
+  readonly key: string;
+  readonly given: unknown;
+};
+
 /**
  * Подставное чтение для тестов кода уведомления и `load` экрана
  * (D-UI-172): ответ по UC задаёт тест (`answer`, тип — выход и ошибки UC),
  * вызовы — в `calls`. Порт `read` подходит любому Def: UC без ответа —
- * бросок с именем UC.
+ * бросок с именем UC. Порт `plugs` — показы вкладов мест, заданные тестом
+ * (`answerShow`), запросы — в `shown`; без заданных — вкладов нет.
  * @see packages/core/testing/read-stub.test.ts
  */
 export class ReadStub {
   readonly calls: ReadCall[] = [];
+  readonly shown: ShowCall[] = [];
   /** Ключ — сам Def UC: ответ положен с типом именно этого UC. */
   private readonly answers = new Map<AnyUseCaseDef, Answer>();
+  /** Показы по месту и ключу в порядке задания; `undefined` — дела нет. */
+  private readonly shows = new Map<object, Map<string, unknown>>();
 
   answer<U extends AnyUseCaseDef>(
     uc: U,
@@ -33,7 +44,41 @@ export class ReadStub {
     return this;
   }
 
-  /** Порт для `load({ payload, read })` и `load({ params, read })`. */
+  /**
+   * Показ вклада `key` в месте `socket` для порта `plugs`, тип — показ этого
+   * места; `undefined` — ключ есть, дела нет. Порядок ключей — порядок
+   * задания, как порядок модулей набора.
+   */
+  answerShow<T extends AnySocketDef>(
+    socket: T,
+    key: string,
+    show: PlugShowOf<T> | undefined,
+  ): this {
+    const keys = this.shows.get(socket) ?? new Map<string, unknown>();
+    keys.set(key, show);
+    this.shows.set(socket, keys);
+    return this;
+  }
+
+  /**
+   * Порт вкладов для `load` кода экрана и уведомления: ключи и показы из
+   * `answerShow`; ключа нет — показа нет. Сборку показа по коду вклада
+   * проверяют исполнитель экрана и уведомитель.
+   */
+  readonly plugs: PlugsPort = {
+    keys: (socket) => [...(this.shows.get(socket)?.keys() ?? [])],
+    show: async <T extends AnySocketDef>(
+      socket: T,
+      key: string,
+      given: unknown,
+    ) => {
+      this.shown.push({ socket: socket.name, key, given });
+      // Показ положен `answerShow` с типом показа именно этого места.
+      return this.shows.get(socket)?.get(key) as PlugShowOf<T> | undefined;
+    },
+  };
+
+  /** Порт `read` для `load` кода уведомления и экрана. */
   readonly read: ReadPort<{ readonly reads: readonly AnyUseCaseDef[] }> =
     async <U extends AnyUseCaseDef>(uc: U, input: InputOf<U>) => {
       this.calls.push({ uc: uc.name, input });

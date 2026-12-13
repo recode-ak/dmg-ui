@@ -1,12 +1,12 @@
 # Структура и именование UI
 
-**Назначение:** как раскладывать и называть файлы фронта: описание (набор UI, UI-модуль, сторис, экран, уведомление), реализации модуля (код экранов и уведомлений, представления канала), общее фронта, оболочку канала и пакеты в `monorepo`. Общие правила кода и имён — те же, что в `dmg-core` (`node_modules/dmg-core/docs/reference/naming.md`, «Принцип» и §4, правило CODE-01): файл — kebab-case главного экспорта, файл вида — `<имя>.<вид>.ts` (папка только группирует), имя приложения — только где рядом несколько вещей одного вида, код процесса, единственный в каталоге, — по роли; тест рядом, `<файл>.types.ts`, PascalCase, `undefined`, `private`. Здесь — только то, что добавляет UI. Почему фронт разложен так — [Слои фронта](../concepts/frontend-layers.md). Образец — учебный проект [packages/example](../../packages/example/src/): описание [platform/ui](../../packages/example/src/platform/ui/), реализации модулей [frontend](../../packages/example/src/frontend/), оболочки [runners](../../packages/example/src/runners/). Пакеты канала, место тестов, генератор — [naming-package.md](./naming-package.md); проверка имён и места (`NM-01`, `UiFileNames`) — [naming-check.md](./naming-check.md).
+**Назначение:** как раскладывать и называть файлы фронта: описание (набор UI, UI-модуль, сторис, экран, уведомление, место, вклад), реализации модуля (код экранов, уведомлений и вкладов, представления канала), общее фронта, оболочку канала и пакеты в `monorepo`. Общие правила кода и имён — те же, что в `dmg-core` (`node_modules/dmg-core/docs/reference/naming.md`, «Принцип» и §4, правило CODE-01): файл — kebab-case главного экспорта, файл вида — `<имя>.<вид>.ts` (папка только группирует), имя приложения — только где рядом несколько вещей одного вида, код процесса, единственный в каталоге, — по роли; тест рядом, `<файл>.types.ts`, PascalCase, `undefined`, `private`. Здесь — только то, что добавляет UI. Почему фронт разложен так — [Слои фронта](../concepts/frontend-layers.md). Образец — учебный проект [packages/example](../../packages/example/src/): описание [platform/ui](../../packages/example/src/platform/ui/), реализации модулей [frontend](../../packages/example/src/frontend/), оболочки [runners](../../packages/example/src/runners/). Пакеты канала, место тестов, генератор — [naming-package.md](./naming-package.md); проверка имён и места (`NM-01`, `UiFileNames`) — [naming-check.md](./naming-check.md).
 
 ---
 
 ## 1. Виды и суффиксы
 
-Файл — `<имя>.<вид>.ts`: `<имя>` — kebab-case (`task-list`), `name` манифеста — camelCase от него (`taskList`), класс — PascalCase имени и вида (`TaskListScreenDef`). Один суффикс — один вид. Приставка `ui-` — только там, где голое слово занято манифестом домена: `.module` (`ModuleDef`) и `.app` (`AppDef`) принадлежат `dmg-core`, поэтому UI-модуль — `.ui-module`, приложение UI — `.ui-app`. Свободные слова — без приставки: `.set`, `.story`, `.screen`, `.notification`.
+Файл — `<имя>.<вид>.ts`: `<имя>` — kebab-case (`task-list`), `name` манифеста — camelCase от него (`taskList`), класс — PascalCase имени и вида (`TaskListScreenDef`). Один суффикс — один вид. Приставка `ui-` — только там, где голое слово занято манифестом домена: `.module` (`ModuleDef`) и `.app` (`AppDef`) принадлежат `dmg-core`, поэтому UI-модуль — `.ui-module`, приложение UI — `.ui-app`. Свободные слова — без приставки: `.set`, `.story`, `.screen`, `.notification`, `.socket`, `.plug`.
 
 Обозначения: `UI` — `platform/ui`, `FE` — `frontend`, `R` — `runners`; `<m>` — папка UI-модуля, `<story>` — папка сторис, `<папка>` — папка сторис или `shared`, `<канал>` — каталог канала проекта (`chat`, `telegram`, `web`). Дерево — §2.
 
@@ -19,6 +19,9 @@
 | Код экрана | `.scode.ts` | класс от `ScreenCode` | `<Имя>ScreenCode` | `profile-summary.scode.ts` → `ProfileSummaryScreenCode` | `FE/<m>/logic/<папка>/` — тот же путь, что у манифеста в `UI/<m>/` | `<имя>.screen.ts` в описании, `<имя>.scode.test.ts` рядом | `CodeLoader.screen(def, …)` в `CodeLoaders.of(<M>UiModuleDef, [...])` файла `<m>-codes.ts` |
 | Уведомление | `.notification.ts` | `NotificationDef` | `<Имя>NotificationDef` | `task-assigned.notification.ts` → `TaskAssignedNotificationDef` | папка сторис или `UI/<m>/shared/` | `FE/<m>/logic/<папка>/<имя>.ncode.ts` + тест; `<имя>.view.ts` в каналах модуля | `UiModuleDef.notifications`; `UiAppDef.notifications` |
 | Код уведомления | `.ncode.ts` | класс от `NotificationCode` | `<Имя>NotificationCode` | `task-assigned.ncode.ts` → `TaskAssignedNotificationCode` | `FE/<m>/logic/<папка>/` — тот же путь, что у манифеста | `<имя>.notification.ts` в описании, `<имя>.ncode.test.ts` рядом — только при ветвлении или вычислении в `load` или `links` ([Тесты UI](./testing.md#2-пирамида-ui)); `NM-01` его не требует | `CodeLoader.notification(def, …)` в `CodeLoaders.of` файла `<m>-codes.ts` |
+| Место | `.socket.ts` | `SocketDef` | `<Имя>SocketDef` | `profile-section.socket.ts` → `ProfileSectionSocketDef` | папка сторис хозяина места или `UI/<m>/shared/` | — (кода и представлений нет) | `UiModuleDef.sockets` сервиса; `sockets` экрана или уведомления (`{ socket, at }`) |
+| Вклад | `.plug.ts` | `PlugDef` | `<Имя>PlugDef` | `tasks-section.plug.ts` → `TasksSectionPlugDef` | папка сторис или `UI/<m>/shared/` модуля-потребителя | `FE/<m>/logic/<папка>/<имя>.pcode.ts` + тест; представлений нет — тексты раскладывает представление сервиса | `UiModuleDef.plugs` потребителя; место — поле `socket` |
+| Код вклада | `.pcode.ts` | класс от `PlugCode` | `<Имя>PlugCode` | `tasks-section.pcode.ts` → `TasksSectionPlugCode` | `FE/<m>/logic/<папка>/` — тот же путь, что у вклада | `<имя>.plug.ts` в описании, `<имя>.pcode.test.ts` рядом | `CodeLoader.plug(def, …)` в `CodeLoaders.of` файла `<m>-codes.ts` |
 | Представление экрана или уведомления | `.view.ts` | `ScreenPresenter.for` / `PagePresenter.for` / `NotificationPresenter.for` / `PageNotePresenter.for` (`ScreenPresenter.of` — полная форма); проект может иметь свою обёртку, как `ExampleScreenView.for` в `FE/web-kit` | `<Имя>View` | `profile-summary.view.ts` → `ProfileSummaryView` | `FE/<m>/<канал>/<папка>/` — тот же путь, что у манифеста | манифест в описании | `ChatViews.of` / `PageViews.of` в `<m>-<канал>.views.ts`; перекрытие канала на базе — `<m><База>Views.over([...])` |
 | Реестр представлений модуля | `.views.ts` | `ChatViews.of` / `PageViews.of` / `.over`; реестр на своей технологии (DOM, фреймворк) — класс проекта на `UiCompleteness`, образец `ExampleViews` в `FE/web-kit` | `<m><Канал>Views` | `profile-chat.views.ts` → `profileChatViews` | корень `FE/<m>/<канал>/` | `.view.ts` канала модуля; `index.ts` | вход `index.ts` канала модуля → сборка оболочки (`AppChatViews`, `AppPageViews`) |
 | Реестр кода модуля | файл без вида `<m>-codes.ts` | функция, возвращает `CodeLoaders.of(<M>UiModuleDef, …)` | `<m>Codes` | `profile-codes.ts` → `profileCodes` | корень `FE/<m>/logic/` | `<m>-codes.types.ts` (подмены `<M>CodeOverrides`), `index.ts` | вход `index.ts` кода модуля → сборка оболочки (`AppCodeLoaders`) |
@@ -33,7 +36,7 @@
 
 `Def` и классы — PascalCase (`<Имя><Вид>Def`, `<Имя>View`, `<Имя>Graph`, `<Имя>Arch`); реестры, коллекции и привязки (`.views`, `.routes`, `.placements`, `.wire`, `<m>-codes.ts`) — значения или функции, а не `Def`, поэтому camelCase от `<имя>` и слово вида. Один файл — один экспорт вида: у файла и у экспорта одно `<имя>` (`task-assigned.view.ts` → `TaskAssignedView`).
 
-`.scode` и `.ncode` — сокращения `ScreenCode` и `NotificationCode`; класс берёт полное слово (`TaskListScreenCode`, не `TaskListScode`).
+`.scode`, `.ncode` и `.pcode` — сокращения `ScreenCode`, `NotificationCode` и `PlugCode`; класс берёт полное слово (`TaskListScreenCode`, не `TaskListScode`).
 
 Манифест, его код и представления — пара по имени и пути в трёх деревьях: `UI/todo/shared/task-list.screen.ts` ↔ `FE/todo/logic/shared/task-list.scode.ts` ↔ `FE/todo/<канал>/shared/task-list.view.ts`. Экран и уведомление различает `Def`-аргумент представления, а не суффикс: у обоих — `.view.ts`.
 
@@ -54,7 +57,9 @@ src/
           <story>.story.ts
           <экран>.screen.ts        экран одной сторис
           <имя>.notification.ts
-        shared/                    экраны ≥2 сторис модуля, уведомления, помощники модуля
+          <место>.socket.ts        место сервиса для вкладов других модулей
+          <вклад>.plug.ts          вклад в место другого модуля
+        shared/                    экраны ≥2 сторис модуля, уведомления, места, вклады, помощники модуля
   frontend/
     app/                           необязательно: общее фронта над доменом (fe-app)
     <канал>-kit/                   общее канала без хозяина: кирпичи, тема (<канал>-kit)
@@ -66,6 +71,7 @@ src/
         <story>/, shared/          то же дерево, что в описании
           <экран>.scode.ts         пара <экран>.screen.ts по тому же пути
           <имя>.ncode.ts
+          <вклад>.pcode.ts         пара <вклад>.plug.ts по тому же пути
           <помощник>.ts            помощник кода без вида (task-lines.ts)
       <канал>/                     представления модуля в канале (fe-<канал>)
         index.ts                   вход для оболочки: реестр представлений

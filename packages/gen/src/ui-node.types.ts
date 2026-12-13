@@ -1,18 +1,26 @@
 import type { FrontLayout } from './front-layout';
+import type { ImportEntry } from './import-lines';
 
-/** Вид узла модуля, у которого код и представления — экран или уведомление */
-export type UiNodeKind = 'screen' | 'notification';
+/** Вид узла модуля: экран, уведомление, место или вклад */
+export type UiNodeKind = 'screen' | 'notification' | 'socket' | 'plug';
+
+/** Узел с представлениями каналов: ключ фабрики представления в `ChannelTech` */
+export type UiViewKind = 'screen' | 'notification';
 
 /** Чем один вид узла отличается от другого: имена, маркеры, тело описания, заметки */
 export type UiNodeSpec = {
-  /** Вид: суффикс файла описания, фабрика `CodeLoader` и ключ фабрики представления канала */
+  /** Вид: суффикс файла описания и фабрика `CodeLoader` */
   readonly kind: UiNodeKind;
   /** Что это в тексте комментария: `Экран` */
   readonly subject: string;
   /** Часть имён `<Имя><Часть>Def`, `<Имя><Часть>Code`: `Screen` */
   readonly part: string;
-  /** Суффикс файла кода: `scode` */
-  readonly codeSuffix: string;
+  /** Суффикс файла кода: `scode`; нет — кода у узла нет (место) */
+  readonly codeSuffix?: string;
+  /** Ключ фабрики представления канала; нет — представлений у узла нет (место, вклад) */
+  readonly view?: UiViewKind;
+  /** Импорты описания сверх `<Часть>Def` и `valibot`: место у вклада */
+  readonly imports?: readonly ImportEntry[];
   /** Список манифеста модуля и его маркер: `screens` → `// gen:screens` */
   readonly list: string;
   /** Тело `define` без отступа; name — имя в camelCase */
@@ -21,8 +29,8 @@ export type UiNodeSpec = {
   readonly sharedNote?: (def: string) => string;
   /** Заметка для узла в папке сторис, кроме экрана `start`; нет — не нужна */
   readonly storyNote?: (def: string) => string;
-  /** Заметка о файле описания (путь от корня); нет — не нужна */
-  readonly fileNote?: (path: string) => string;
+  /** Заметка о файле описания (путь от корня, имя описания); нет — не нужна */
+  readonly fileNote?: (path: string, def: string) => string;
 };
 
 /** Разобранные аргументы вида: три имени и раскладка модуля */

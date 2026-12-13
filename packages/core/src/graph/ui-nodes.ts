@@ -5,11 +5,14 @@ import type {
   AnyNotificationDef,
   RecipientsSpec,
 } from '../manifest/notification-def.types';
+import type { PlugAction } from '../manifest/plug-action';
+import type { AnyPlugDef } from '../manifest/plug-def.types';
 import type { ScreenAction } from '../manifest/screen-action';
 import type { AnyScreenDef } from '../manifest/screen-def.types';
 import type { ScreenExit } from '../manifest/screen-exit';
 import type { ScreenLocal } from '../manifest/screen-local';
 import type { ScreenNote } from '../manifest/screen-note';
+import type { AnySocketDef } from '../manifest/socket-def.types';
 import type { AnyStoryDef, OutcomeSpec } from '../manifest/story-def.types';
 import { StoryTree } from '../manifest/story-tree';
 import type { AnyUiAppDef } from '../manifest/ui-app-def.types';
@@ -26,10 +29,13 @@ import type {
   UiNotificationActionProps,
   UiNotificationProps,
   UiOutcomeAfterProps,
+  UiPlugProps,
   UiRecipientsProps,
   UiScreenProps,
   UiSetProps,
+  UiSocketProps,
   UiStoryProps,
+  UiVariantProps,
 } from './ui-props.types';
 import { UiSections } from './ui-sections';
 import { UiStoryEntries } from './ui-story-entries';
@@ -64,6 +70,10 @@ export class UiNodes {
           this.notificationNode(notification),
           ...this.notificationActionNodes(notification),
         );
+      }
+      for (const socket of module.sockets) nodes.push(this.socketNode(socket));
+      for (const plug of module.plugs) {
+        nodes.push(this.plugNode(plug), ...this.variantNodes(plug));
       }
     }
     for (const app of this.apps) nodes.push(this.appNode(app));
@@ -153,23 +163,78 @@ export class UiNodes {
     };
   }
 
+  /** Свои действия экрана (`def.actions`); варианты вкладов — узлы под вкладом. */
   private actionNodes(screen: AnyScreenDef): GraphNodeInput[] {
-    return Object.values<ScreenAction>(screen.actions).map((action) => {
-      const props: UiActionProps = {
-        ...(action.hint === undefined ? {} : { hint: action.hint }),
-        ...(action.input === undefined
-          ? {}
-          : { input: toJsonSchema(action.input) }),
-        ...(action.confirm === undefined ? {} : { confirm: action.confirm }),
-        ...(action.row === undefined ? {} : { row: action.row }),
-        ...(action.link === undefined ? {} : { link: action.link }),
+    return Object.values<ScreenAction>(screen.actions).map((action) => ({
+      kind: UI_NODE_KINDS.action,
+      id: this.ids.action(screen, action.name),
+      label: action.label,
+      description: action.description,
+      visible: action.visible,
+      props: UiNodes.actionProps(action),
+    }));
+  }
+
+  /** Место: договор; без `take` ключа нет. */
+  private socketNode(socket: AnySocketDef): GraphNodeInput {
+    const { given, take, texts, variants } = socket.normalize();
+    const props: UiSocketProps = {
+      given,
+      ...(take === undefined ? {} : { take }),
+      texts,
+      variants,
+    };
+    return {
+      kind: UI_NODE_KINDS.socket,
+      id: this.ids.socket(socket),
+      label: socket.label,
+      description: socket.description,
+      visible: socket.visible,
+      props,
+    };
+  }
+
+  /** Вклад: свойства — из его нормализованной формы (`PlugDef.normalize`). */
+  private plugNode(plug: AnyPlugDef): GraphNodeInput {
+    const { label, description, visible, key, texts, data } = plug.normalize();
+    const props: UiPlugProps = { key, texts, data };
+    return {
+      kind: UI_NODE_KINDS.plug,
+      id: this.ids.plug(plug),
+      label,
+      description,
+      visible,
+      props,
+    };
+  }
+
+  /**
+   * Варианты вклада — узлы `variant` под вкладом: действие варианта живёт в
+   * наборе (`UiSetDef.actionsOf`), а не в Def экрана места, и на каждом
+   * экране места оно одно. Свойства — из нормализованной формы варианта
+   * (`PlugAction.normalize`); UC — ребро `invokes`, коды перехватов — рёбра
+   * `catches`, заметки к ним — в свойствах.
+   */
+  private variantNodes(plug: AnyPlugDef): GraphNodeInput[] {
+    return Object.values<PlugAction>(plug.variants).map((action) => {
+      const form = action.normalize();
+      const { hint, input, confirm, link, kind, effect, done, catches } = form;
+      const props: UiVariantProps = {
+        ...(hint === undefined ? {} : { hint }),
+        ...(input === undefined ? {} : { input }),
+        ...(confirm === undefined ? {} : { confirm }),
+        ...(link === undefined ? {} : { link }),
+        kind,
+        effect,
+        ...(done === undefined ? {} : { done }),
+        ...(catches === undefined ? {} : { catches }),
       };
       return {
-        kind: UI_NODE_KINDS.action,
-        id: this.ids.action(screen, action.name),
-        label: action.label,
-        description: action.description,
-        visible: action.visible,
+        kind: UI_NODE_KINDS.variant,
+        id: this.ids.variant(plug, form.variant),
+        label: form.label,
+        description: form.description,
+        visible: form.visible,
         props,
       };
     });
@@ -250,6 +315,19 @@ export class UiNodes {
     const after = outcome.after ?? 'back';
     if (after === 'back' || after === 'home') return after;
     return { screen: this.ids.target(after.screen), params: after.params };
+  }
+
+  /** Свойства действия: ключ только у заданного поля. */
+  private static actionProps(action: ScreenAction): UiActionProps {
+    return {
+      ...(action.hint === undefined ? {} : { hint: action.hint }),
+      ...(action.input === undefined
+        ? {}
+        : { input: toJsonSchema(action.input) }),
+      ...(action.confirm === undefined ? {} : { confirm: action.confirm }),
+      ...(action.row === undefined ? {} : { row: action.row }),
+      ...(action.link === undefined ? {} : { link: action.link }),
+    };
   }
 
   private static localProps(local: ScreenLocal): UiLocalProps {

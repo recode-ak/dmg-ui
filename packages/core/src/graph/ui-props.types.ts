@@ -1,5 +1,11 @@
 import type { NormalizedRule } from 'dmg-core';
 import type { NormalizedSchema } from '../manifest/normalized.types';
+import type { NormalizedPlugCatch } from '../manifest/plug-def.types';
+import type {
+  NormalizedSocketText,
+  NormalizedSocketVariant,
+  VariantKind,
+} from '../manifest/socket-def.types';
 
 /** Тексты элемента `props`: исход, выход, локальное действие, вход, подтверждение. */
 export type UiItemProps = {
@@ -75,6 +81,14 @@ export type UiStartsFromProps =
       readonly via: 'action' | 'redirect';
       readonly from: string;
       readonly screen: string;
+    }
+  | {
+      /** Вариант-переход вклада места на экране `host`. */
+      readonly via: 'variant';
+      readonly from: string;
+      readonly screen: string;
+      /** `id` экрана места варианта. */
+      readonly host: string;
     };
 
 /** `props` узла `uiSet`. */
@@ -134,6 +148,46 @@ export type UiActionProps = {
    * @see D-UI-168
    */
   readonly link?: string;
+};
+
+/**
+ * `props` узла `variant` под вкладом: поля действия, которые у варианта
+ * бывают, вид, «что будет» и тексты заметок исхода с подстановками
+ * `{путь}` из `data` вклада; ключ только у заданного поля.
+ */
+export type UiVariantProps = {
+  readonly hint?: string;
+  readonly input?: NormalizedSchema;
+  readonly confirm?: UiItemProps;
+  readonly link?: string;
+  readonly kind: VariantKind;
+  readonly effect: string;
+  readonly done?: string;
+  readonly catches?: readonly NormalizedPlugCatch[];
+};
+
+/** `props` узла `socket`: договор места; без `take` ключа нет. */
+export type UiSocketProps = {
+  readonly given: NormalizedSchema;
+  readonly take?: NormalizedSchema;
+  readonly texts: readonly NormalizedSocketText[];
+  readonly variants: 'any' | readonly NormalizedSocketVariant[];
+};
+
+/**
+ * `props` узла `plug`: ключ в месте, шаблоны текстов (строка или список
+ * строк с `{путь}`) и схема данных. Место — ребро `plugs`, чтения — рёбра
+ * `reads`, варианты — узлы `variant` под вкладом.
+ */
+export type UiPlugProps = {
+  readonly key: string;
+  readonly texts: Readonly<Record<string, string | readonly string[]>>;
+  readonly data: NormalizedSchema;
+};
+
+/** `props` ребра `hosts`: путь в `data` экрана к показу вклада или списку показов. */
+export type UiHostsProps = {
+  readonly at: string;
 };
 
 /**

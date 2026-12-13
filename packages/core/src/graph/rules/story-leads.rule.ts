@@ -4,8 +4,8 @@ import { UI_EDGE_KINDS } from '../ui-kinds';
 
 /**
  * UI-24: связь сторис подтверждена переходом — хотя бы одно действие экрана
- * сторис-источника ведёт (`leadsTo`) на стартовый экран сторис-цели. Цель вне
- * графа пропускается: её называет UI-22.
+ * сторис-источника или вариант вклада его места ведёт (`leadsTo`) на
+ * стартовый экран сторис-цели. Цель вне графа пропускается: её называет UI-22.
  */
 export class StoryLeadsRule implements GraphRule {
   readonly id = 'UI-24';
@@ -17,7 +17,7 @@ export class StoryLeadsRule implements GraphRule {
       const reached = new Set(
         reader
           .storyScreens(node.id)
-          .flatMap((screen) => reader.actionsOf(screen))
+          .flatMap((screen) => reader.movesOf(screen))
           .flatMap((action) =>
             reader.targets(action.node.id, UI_EDGE_KINDS.leadsTo),
           ),

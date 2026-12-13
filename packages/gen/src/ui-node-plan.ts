@@ -15,9 +15,10 @@ import type { UiNodeSpec } from './ui-node.types';
 import { UiNodeSources } from './ui-node-sources';
 
 /**
- * Общий построитель плана узла модуля — экрана или уведомления: манифест в
- * описании, код в `logic`, представление в каждом канале с шаблоном, по
- * одному пути `<папка>/<имя>` в трёх деревьях. Различия видов — в `UiNodeSpec`.
+ * Общий построитель плана узла модуля — экрана, уведомления, места или
+ * вклада: манифест в описании, код в `logic` (кроме места), представление в
+ * каждом канале с шаблоном (у экрана и уведомления), по одному пути
+ * `<папка>/<имя>` в трёх деревьях. Различия видов — в `UiNodeSpec`.
  */
 export class UiNodePlan {
   private readonly width = new LineWidth();
@@ -37,20 +38,42 @@ export class UiNodePlan {
     const m = front.module;
     const sources = new UiNodeSources(spec, node, m);
     const channels = front.channels();
-    const templated = channels.filter(
-      (channel): channel is TemplatedChannel => channel.tech !== undefined,
-    );
+    const view = spec.view;
+    const templated =
+      view === undefined
+        ? []
+        : channels.filter(
+            (channel): channel is TemplatedChannel =>
+              channel.tech !== undefined,
+          );
     const defPath = join(front.moduleDir(), folder, `${node}.${spec.kind}.ts`);
+    const coded = spec.codeSuffix !== undefined;
     const files: PlannedFile[] = [
       { path: defPath, content: sources.def() },
-      {
-        path: join(front.logicDir, folder, `${node}.${spec.codeSuffix}.ts`),
-        content: sources.code(front.uiImport(join(front.logicDir, folder))),
-      },
-      ...templated.map(({ dir, tech }) => ({
-        path: join(dir, folder, `${node}.view.ts`),
-        content: sources.view(tech, front.uiImport(join(dir, folder))),
-      })),
+      ...(coded
+        ? [
+            {
+              path: join(
+                front.logicDir,
+                folder,
+                `${node}.${spec.codeSuffix}.ts`,
+              ),
+              content: sources.code(
+                front.uiImport(join(front.logicDir, folder)),
+              ),
+            },
+          ]
+        : []),
+      ...(view === undefined
+        ? []
+        : templated.map(({ dir, tech }) => ({
+            path: join(dir, folder, `${node}.view.ts`),
+            content: sources.view(
+              tech[view],
+              tech.entry,
+              front.uiImport(join(dir, folder)),
+            ),
+          }))),
     ];
     return {
       files,
@@ -61,12 +84,18 @@ export class UiNodePlan {
           spec.list,
         ),
         ...(start ? [] : this.storyEdits(sources, folder)),
-        ...this.codeEdits(sources, folder),
+        ...(coded ? this.codeEdits(sources, folder) : []),
         ...templated.flatMap((channel) =>
           this.viewEdits(sources, folder, channel),
         ),
       ]).linked(),
-      notes: this.notes(sources, folder, channels, defPath, start),
+      notes: this.notes(
+        sources,
+        folder,
+        view === undefined ? undefined : channels,
+        defPath,
+        start,
+      ),
     };
   }
 
@@ -147,11 +176,15 @@ export class UiNodePlan {
     ];
   }
 
-  /** Заметки по порядку: shared, каналы без шаблона, переход из сторис, файл описания */
+  /**
+   * Заметки по порядку: shared, каналы без шаблона (у узла без представлений
+   * — `channels` нет, заметок о каналах тоже), переход из сторис, файл
+   * описания
+   */
   private notes(
     sources: UiNodeSources,
     folder: string,
-    channels: FrontChannel[],
+    channels: FrontChannel[] | undefined,
     defPath: string,
     start: boolean,
   ): string[] {
@@ -160,9 +193,9 @@ export class UiNodePlan {
     const shared = folder === SHARED_FOLDER;
     const own = [
       shared ? spec.sharedNote?.(def) : undefined,
-      ...this.channelNotes(channels),
+      ...(channels === undefined ? [] : this.channelNotes(channels)),
       shared || start ? undefined : spec.storyNote?.(def),
-      spec.fileNote?.(this.front.fromRoot(defPath)),
+      spec.fileNote?.(this.front.fromRoot(defPath), def),
     ];
     return own.filter((note) => note !== undefined);
   }

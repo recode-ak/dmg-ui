@@ -138,6 +138,30 @@ export type UserBody = Pick<ScreenControls, 'links'> & {
   readonly status: string;
 };
 
+/**
+ * Раздел другого модуля в теле экрана (показ вклада): строки — тексты показа
+ * и «подпись — что будет» вариантов; кнопки и формы — варианты вклада из
+ * управления экрана; ссылки — варианты-ссылки с адресом из показа.
+ */
+export type SectionModel = {
+  readonly plug: string;
+  readonly lines: readonly string[];
+  readonly actions: readonly ActionModel[];
+  readonly forms: readonly FormModel[];
+  readonly links: readonly LinkModel[];
+};
+
+/**
+ * Тело «Мой профиль»: учётная запись, текст её активности и разделы других
+ * модулей; своих кнопок, форм и ссылок у профиля на странице нет.
+ */
+export type ProfileBody = {
+  readonly kind: 'profile';
+  readonly userId: string;
+  readonly status: string;
+  readonly sections: readonly SectionModel[];
+};
+
 /** Тело «Начать работу»: кнопки переходов меню. */
 export type MenuBody = ScreenControls & {
   readonly kind: 'menu';
@@ -149,6 +173,7 @@ export type ScreenBody =
   | CardBody
   | AssignedBody
   | UserBody
+  | ProfileBody
   | MenuBody;
 
 /** Раздел справки: заголовок и строки. */

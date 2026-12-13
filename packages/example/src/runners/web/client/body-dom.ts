@@ -5,6 +5,7 @@ import type {
   CardBody,
   FormModel,
   RegionModel,
+  SectionModel,
   TaskRowModel,
 } from '../../../frontend/web-kit/region-model.types';
 import type { BodyDomSpec } from './body-dom.types';
@@ -67,12 +68,31 @@ export class BodyDom {
           h('p', { class: 'status', text: body.status }),
           ...BodyDom.links(body.links),
         ];
+      case 'profile':
+        return [
+          h('p', { class: 'title', text: body.userId }),
+          h('p', { class: 'status', text: body.status }),
+          ...body.sections.map((section) => this.section(section, model)),
+        ];
       case 'menu':
         return [
           this.actions(body.actions, model, (name) => this.run(name, model)),
           ...BodyDom.links(body.links),
         ];
     }
+  }
+
+  /**
+   * Раздел другого модуля: строки показа, кнопки и ссылки вариантов, формы
+   * вариантов с вводом.
+   */
+  private section(section: SectionModel, model: RegionModel): HTMLElement {
+    return h('section', { class: 'plug', data: { plug: section.plug } }, [
+      ...section.lines.map((line) => h('p', { class: 'line', text: line })),
+      this.actions(section.actions, model, (name) => this.run(name, model)),
+      ...BodyDom.links(section.links),
+      ...section.forms.map((form) => this.form(form, model)),
+    ]);
   }
 
   /**

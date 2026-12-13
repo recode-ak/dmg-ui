@@ -1,7 +1,9 @@
 import type { DomainError } from 'dmg-core';
+import type { ScreenAction } from '../manifest/screen-action';
 import type { ActionContext } from '../screen/action-context.types';
 import type { Transition } from '../screen/transition.types';
 import type { ActionView, LocalView, Refusal } from './outcome.types';
+import type { PlugUnit } from './plug-unit';
 import type { ScreenUnit } from './screen-unit';
 
 /**
@@ -38,6 +40,15 @@ export type UnitLoad =
 export type UnitPresentation = {
   readonly actions: readonly ActionView[];
   readonly locals: readonly LocalView[];
+};
+
+/**
+ * Связь юнита экрана со сборкой набора: действия экрана в наборе (свои и
+ * варианты вкладов его мест, `UiSetDef.actionsOf`) и юниты этих вкладов.
+ */
+export type UnitBinding = {
+  readonly actions: Readonly<Record<string, ScreenAction>>;
+  readonly plugs: readonly PlugUnit[];
 };
 
 /** Любой юнит экрана — публичные члены `ScreenUnit` без типа экрана. */

@@ -1,5 +1,5 @@
 import type { ExampleUser } from 'dmg-core/testing/example';
-import type { NotificationCode, ScreenCode } from 'dmg-ui';
+import type { NotificationCode, PlugCode, ScreenCode } from 'dmg-ui';
 import type {
   AssignedTasksScreenDef,
   MainMenuScreenDef,
@@ -7,11 +7,13 @@ import type {
   TaskCardScreenDef,
   TaskCompletedNotificationDef,
   TaskListScreenDef,
+  TasksSectionPlugDef,
 } from '../../../platform/ui';
 
 /**
- * Подмена кода экранов и уведомлений модуля `todo` (тесты); без поля — код
- * примера. Субъект кода — пользователь учебного приложения (`ExampleUser`).
+ * Подмена кода экранов, уведомлений и раздела профиля модуля `todo`
+ * (тесты); без поля — код примера. Субъект кода — пользователь учебного
+ * приложения (`ExampleUser`).
  */
 export type TodoCodeOverrides = {
   readonly list?: ScreenCode<typeof TaskListScreenDef, ExampleUser>;
@@ -22,4 +24,5 @@ export type TodoCodeOverrides = {
   readonly completedNote?: NotificationCode<
     typeof TaskCompletedNotificationDef
   >;
+  readonly section?: PlugCode<typeof TasksSectionPlugDef, ExampleUser>;
 };

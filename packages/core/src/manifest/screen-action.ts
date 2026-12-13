@@ -49,12 +49,13 @@ export class ScreenAction<
   private readonly to: (() => readonly AnyScreenDef[]) | undefined;
 
   /**
-   * `screen` — имя экрана для текста ошибки спеки `fields` и ссылки:
+   * `screen` — имя хозяина для текста ошибки спеки `fields` и ссылки:
    * ссылка вместе с исполнением (`uc`, `to`, `input`, `fields`, `confirm`,
-   * `row`) — бросок.
+   * `row`) — бросок. `owner` — слово хозяина в тексте: экран или вклад
+   * (действие варианта, `PlugAction`).
    */
-  constructor(name: string, spec: ActionSpec, screen: string) {
-    ScreenAction.checkLink(name, spec, screen);
+  constructor(name: string, spec: ActionSpec, screen: string, owner = 'Экран') {
+    ScreenAction.checkLink(name, spec, `${owner} ${screen}`);
     this.name = name;
     this.label = spec.label;
     this.description = spec.description;
@@ -63,7 +64,7 @@ export class ScreenAction<
     // `I` — `ActionInputOf` спеки: схема из `fields`, `input` или `undefined`
     // без обоих — ровно то, что строит `ActionFields`; TS не связывает ключи
     // спеки с параметром типа.
-    this.input = new ActionFields(screen, name, spec).input() as I;
+    this.input = new ActionFields(screen, name, spec, owner).input() as I;
     // То же для `U` (`UcOf`): без `uc` в спеке — `undefined`.
     this.uc = spec.uc as U;
     this.confirm = spec.confirm;
@@ -75,19 +76,19 @@ export class ScreenAction<
 
   /**
    * Ссылка без исполнения: лишний ключ или путь пустой либо с пустым шагом —
-   * бросок с именами экрана и действия.
+   * бросок с хозяином (`Экран <имя>` или `Вклад <имя>`) и именем действия.
    */
-  private static checkLink(name: string, spec: ActionSpec, screen: string) {
+  private static checkLink(name: string, spec: ActionSpec, owner: string) {
     if (spec.link === undefined) return;
     const extra = NOT_WITH_LINK.find((key) => spec[key] !== undefined);
     if (extra !== undefined) {
       throw new Error(
-        `Экран ${screen}, действие ${name}: link и ${extra} вместе — ссылка ведёт наружу и не исполняется`,
+        `${owner}, действие ${name}: link и ${extra} вместе — ссылка ведёт наружу и не исполняется`,
       );
     }
     if (DataPath.malformed(spec.link)) {
       throw new Error(
-        `Экран ${screen}, действие ${name}: путь link «${spec.link}» пустой или с пустым шагом`,
+        `${owner}, действие ${name}: путь link «${spec.link}» пустой или с пустым шагом`,
       );
     }
   }

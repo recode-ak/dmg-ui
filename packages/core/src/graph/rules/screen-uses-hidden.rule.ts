@@ -3,8 +3,8 @@ import { UiGraphReader } from '../ui-graph-reader';
 import { UI_EDGE_KINDS, UI_NODE_KINDS } from '../ui-kinds';
 
 /**
- * UI-12: экран, его действие, уведомление человеку и его действие вызывают
- * только UC для человека (`visible`). Уведомление в место (D-UI-143) читает
+ * UI-12: экран, его действие, вклад и его вариант, уведомление человеку и
+ * его действие вызывают только UC для человека (`visible`). Уведомление в место (D-UI-143) читает
  * данные от системы — как узел канала, а не от человека, — и этим правилом
  * не проверяется; действие у него — нарушение UI-42.
  */
@@ -22,7 +22,12 @@ export class ScreenUsesHiddenRule implements GraphRule {
     }): string | undefined =>
       node.kind === UI_NODE_KINDS.notification ? node.id : node.parent;
     const callers = [
-      ...reader.nodes(UI_NODE_KINDS.screen, UI_NODE_KINDS.action),
+      ...reader.nodes(
+        UI_NODE_KINDS.screen,
+        UI_NODE_KINDS.action,
+        UI_NODE_KINDS.plug,
+        UI_NODE_KINDS.variant,
+      ),
       ...reader
         .nodes(UI_NODE_KINDS.notification, UI_NODE_KINDS.notificationAction)
         .filter((node) => {
