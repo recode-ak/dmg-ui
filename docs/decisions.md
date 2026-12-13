@@ -791,6 +791,38 @@ UI-26 смотрит и `data` экрана: схема теперь в граф
 
 *Уточнено D-UI-181:* превью примера исполняет `done` двери без UC и ввода и сверяет переход правилом исполнителя (`ActionTransition`).
 
+### D-UI-184. Выпуск `0.39.0`: платформа проверяет вместо тестов продукта.
+
+Версия `0.39.0`. Трек 20 карты заявок платформы: R-36 п. 1 (а), DISC-UI-47, DISC-UI-46, DEBT-UI-29, DISC-UI-63, D-DEBT-45 open-school (сужен keeper), DISC-UI-33 (снят — проверка текста, не кода, D-133 `dmg-core`). Решения выпуска — D-UI-172 (пункт «Контекст `load`»), D-UI-181, D-UI-182, D-UI-183; здесь — сводка для продукта.
+
+*Что сломано* (по каждому публичному имени; подробности — в решении):
+- `ScreenPreview.screen`, `ExamplePreview.screen` и рендеры каналов поверх них бросают `CodeDefect` на неверной двери примера: экран вне `to`, выход не из `exits`, чужая заметка, бросок `done`, версия правки не по схеме (D-UI-181). У open-school — ни одного ложного срабатывания на 344 снимках экранов.
+- `ScreenPreview.notification`, `ExamplePreview.notification` возвращают промис (D-UI-183). У open-school `await` нужен в `runners/bot/src/ui/open-school-bot.preview.test.ts:684` и `:715`, `runners/bot/tests/helpers/telegram-snapshot-renderer.test.ts:122` и `:124`. Без `await` компилируется: снимок станет `Promise {}`.
+- `NotificationPreview` получил обязательные `actions`, `links`, `outlinks` (D-UI-183): литерал без них не компилируется.
+- `DialogRenderer` (D-UI-183): варианты — ряд на строку, уведомление — с кнопками; снимки `ExamplePreview` у всех продуктов сдвигаются. Возможности проверяются схемой; со своими возможностями — страницы «Ещё» и `MessageFit`, как у беседы.
+- Свойства графа (D-UI-182): у узла экрана обязательное `data`; `confirm` действия и варианта — скалярами `confirm` и `confirmDescription` вместо объекта. Сдвигаются страницы экранов `docs gen` (у open-school — все 55) и `.dmg/graph.json`; описание вида `screen` — «…состояние, данные, выходы…».
+- Правила: UI-26 смотрит и `data` экрана (у open-school — 0 нарушений); UI-20 сверяет `payload` примера уведомления, если он задан.
+- Учебный проект (`dmg-ui/example`): снимки `DialogRenderer` (ряды, кнопки уведомления); у превью Telegram ссылки вариантов `prvw0N` вместо `1..n`; пример `taskAssigned/sample` с `payload`.
+
+*Добавлено без поломки:* `ReadStub.notificationContext`, `ReadStub.screenContext` (`dmg-ui/testing`); `NotificationExampleSpec.payload?`, тип `NotificationOutlink` из корня (`dmg-ui`); `MessagePreview` (`dmg-ui/chat-ui`).
+
+*Опора `dmg-core`* — `v0.21.8` (диапазон peer прежний, `>=0.21.0 <0.22.0`): `WorldTimeExpr` у `TestWorld.time` и отписка `awaiting` (D-137 ядра) — для `dmg-ui` видимого нет.
+
+*Сверено компиляцией:* open-school (`1e86b2701`, `dmg-ui` `v0.38.0`, `dmg-core` `v0.21.7`) с деревом выпуска (`bun pm pack`) и `dmg-core` `v0.21.8`. `tsc --noEmit` — 0 ошибок. Тесты `frontend`, `platform`, `runners` — 4264 pass, 125 fail: 120 снимков уведомлений (`Promise {}`, места выше), 1 `toBe` двух промисов (места выше), 4 `DataDirAudit` (нет `data/fixtures` в `git archive`, к `dmg-ui` не относится). Ревьюер на `cbbe5d0`: после `await` в 4 местах — 1106 pass в `runners/bot`, снимки не сдвинулись; `arch:check` — 0 нарушений.
+
+**Подъём.** Обязательные шаги — по порядку и не смешивая:
+1. **Установка** — тег `dmg-ui` `v0.39.0` и `dmg-core` `v0.21.8` в одной команде.
+2. **`await` в четырёх местах выше.** До него снимки уведомлений красные с `Promise {}` (у open-school — 120) — это не сдвиг снимков: `-u` здесь не нужен и вреден (запишет `Promise {}`). После `await` они зеленеют сами; у open-school снимки уведомлений не сдвигаются — свой рендер пишет только текст.
+3. **Сдвиг снимков** — отдельно, после шага 2: снимки `ExamplePreview` через `DialogRenderer` (ряды — по строке, у уведомлений появились кнопки) и страницы экранов `docs gen` (раздел `data`, `confirm` в строке действия). Просмотреть diff: появились ряды, кнопки, данные, подтверждения — и только тогда `-u`.
+
+По желанию снимаются тесты, которые теперь держит платформа:
+- **контекст `load`** — `.load({ …, read: stub.read, plugs: stub.plugs })` → `.load(stub.notificationContext({ … }))`, механически (у open-school 68 мест в 32 файлах, D-UI-172);
+- **таблицы дверей** — дверь без UC и ввода, доступную хоть в одном примере, держит снимок. Кроме 10 дверей open-school, недоступных ни в одном примере: `stageCard/prev`, `moduleCard/prev`, `projectCard/prev`, `programProject/prev`, `programLesson/toProgram`, `reviewHub/next`, `profileMentoring/study`, `profileMentoring/authoring`, `profileAuthoring/study`, `profileAuthoring/mentoring`; их — примером или тестом веток;
+- **ручные тесты меток данных и `confirm`** — держит снимок `docs gen`; у вложенных полей — сводка «внутри: …», без пути;
+- **своя раскладка кнопок в превью** (`telegram-snapshot-renderer.ts`) — `MessagePreview`.
+
+Коротко для владельца продукта: экраны и уведомления работают как были. Снимки примеров теперь сами ловят неверный переход с экрана и показывают кнопки уведомления так, как их увидит человек; часть тестов продукта можно удалить.
+
 ### D-UI-181. Двери экрана пробует превью примеров.
 
 Версия `0.39.0`. Трек 20 карты заявок платформы: DISC-UI-47 (форма — platform-architect, тактику принял координатор). Уточняет D-UI-18 (шаги) и D-UI-27 (превью).
