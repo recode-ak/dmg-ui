@@ -1,6 +1,6 @@
 # Итог: «Платформа проверяет вместо тестов продукта» (трек 20 карты заявок платформы, dmg-ui)
 
-Трек 20 карты заявок платформы (`dmg-core`, `work/maps/platform-requests.md`): R-36 п. 1 (а), DISC-UI-47, DISC-UI-46, DEBT-UI-29, DISC-UI-63, D-DEBT-45 open-school (сужен keeper), DISC-UI-33. Выпуск `0.39.0`, опора `dmg-core` `v0.21.8`. Решения — D-UI-172 (пункт «Контекст `load`»), D-UI-181…184.
+Трек 20 карты заявок платформы (`dmg-core`, `work/maps/platform-requests.md`), выпущен `v0.39.0` (тег на `343b832`, коммит релиза `2433d08`): R-36 п. 1 (а), DISC-UI-47, DISC-UI-46, DEBT-UI-29, DISC-UI-63, D-DEBT-45 open-school (сужен keeper), DISC-UI-33. Выпуск `0.39.0`, опора `dmg-core` `v0.21.8`. Решения — D-UI-172 (пункт «Контекст `load`»), D-UI-181…184.
 
 ## Что сделано
 
