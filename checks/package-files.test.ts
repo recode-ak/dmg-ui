@@ -38,6 +38,7 @@ describe('Состав поставки — files в package.json (R-18)', () =>
     const top = [...new Set(files.map((path) => path.split('/')[0]))].sort();
 
     expect(top).toEqual([
+      'CHANGELOG.md',
       'LICENSE',
       'README.md',
       'docs',

@@ -53,9 +53,9 @@ bun add -d typescript @types/bun >/dev/null
 echo "smoke: состав node_modules/dmg-ui"
 # `.bun-tag` — метка Bun у установки из git, не файл пакета.
 TOP="$(cd node_modules/dmg-ui && find . -mindepth 1 -maxdepth 1 ! -name .bun-tag | sed 's|^\./||' | LC_ALL=C sort | paste -sd ' ')"
-if [ "$TOP" != "LICENSE README.md docs llms.txt package.json packages" ]; then
+if [ "$TOP" != "CHANGELOG.md LICENSE README.md docs llms.txt package.json packages" ]; then
   echo "smoke: верхний уровень node_modules/dmg-ui — $TOP" >&2
-  echo "smoke: ждали только поставку: LICENSE README.md docs llms.txt package.json packages" >&2
+  echo "smoke: ждали только поставку: CHANGELOG.md LICENSE README.md docs llms.txt package.json packages" >&2
   exit 1
 fi
 EXTRA="$(cd node_modules/dmg-ui && find packages -type f \( -name '*.test.ts' -o -path '*/__snapshots__/*' \) |
