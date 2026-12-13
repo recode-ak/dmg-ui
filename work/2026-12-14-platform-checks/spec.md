@@ -122,4 +122,4 @@ const loaded = await new TaskAssignedNotificationCode().load(
 
 ## 7. Вердикты
 
-_по ходу работы_
+Вердикты ревью по фазам — строки «Ф<n> ревью» в [tasks.md](./tasks.md): все «замечание», учтены; итог — [summary.md](./summary.md).
