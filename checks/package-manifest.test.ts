@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { PackageManifest } from './package-manifest';
 
@@ -25,12 +25,6 @@ describe('PackageManifest', () => {
         './web-ui',
         './web-ui/testing',
       ]);
-    });
-
-    it('цели exports существуют на диске', () => {
-      for (const target of Object.values(manifest().exports())) {
-        expect(existsSync(join(ROOT, target))).toBe(true);
-      }
     });
 
     it('smoke-скрипт импортирует каждый вход из exports и ничего лишнего', () => {

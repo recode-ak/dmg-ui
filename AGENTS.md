@@ -19,7 +19,7 @@
 
 ## Гейт и выпуск
 
-- `bun run check` — гейт любой правки (biome, `tsc`, `bun test`, `dmg-core docs --check`); правка страничного канала — ещё `bun run browser`.
+- `bun run check` — гейт любой правки (biome, `tsc`, `bun test`, `dmg-core docs --check` — одновременно, итог по каждому шагу; D-UI-178); правка страничного канала — ещё `bun run browser`.
 - Код ядра (`packages/core`, с тестами) — без слов канала: сканер нейтральности (`checks/channel-word-scanner.ts`) не пускает `url`, `href`, `https`, `page`, `button`, «кнопк…», «сообщени…», «страниц…» в имена, тексты и тесты ядра.
 - Что куда писать при правке — [docs/writing-docs.md](docs/writing-docs.md).
 - Выпуск — [RELEASING.md](RELEASING.md): версия, «Что сломано» в решении выпуска (без CHANGELOG и перечня в README), коммит `chore(release): vX.Y.Z — …`, тег, `bun run smoke` по тегу, шаг после тега.

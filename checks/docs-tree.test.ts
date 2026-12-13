@@ -42,21 +42,27 @@ const markdownFiles = (dir = ROOT): string[] =>
 
 describe('дерево документов репо', () => {
   // Выпавшая строка «Серия» молча выключает проверку ссылок на ID (DOC-07):
-  // по живой записи каждой серии `docs show` должен её находить.
+  // по живой записи каждой серии `docs show` должен её находить. Все ID — одним
+  // запуском: ненайденный печатается в stderr строкой со своим ID.
   it('реестры объявляют свои серии: по ID записи docs show находит запись', () => {
     const lost: string[] = [];
+    const ids: string[] = [];
     for (const [series, path] of Object.entries(REGISTRIES)) {
       const id = liveId(series, path);
-      if (!id) {
-        lost.push(`${series}: в ${path} нет ни одной записи`);
-        continue;
-      }
-      const shown = run('docs', 'show', '--titles', id);
-      if (shown.exitCode !== 0) {
-        lost.push(`${id}: ${shown.stderr.toString().trim()}`);
-      }
+      if (id) ids.push(id);
+      else lost.push(`${series}: в ${path} нет ни одной записи`);
     }
-    expect(lost).toEqual([]);
+    const shown = run('docs', 'show', '--titles', ...ids);
+    lost.push(
+      ...shown.stderr
+        .toString()
+        .split('\n')
+        .filter((line) => line.trim() !== ''),
+    );
+    expect({ lost, exitCode: shown.exitCode }).toEqual({
+      lost: [],
+      exitCode: 0,
+    });
   });
 
   // Документ вне дерева от llms.txt остался бы без проверки ссылок, подписей и бюджета.

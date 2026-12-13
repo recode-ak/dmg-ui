@@ -41,7 +41,7 @@
     "valibot": "^1.5.0"
   },
   "scripts": {
-    "test": "bun test",
+    "test": "bun test --parallel=2 --no-isolate",
     "lint": "biome check .",
     "format": "biome check . --write",
     "tslint": "tsc --noEmit && tsc --noEmit -p packages/example/src/runners/web/tsconfig.json",
@@ -52,7 +52,7 @@
     "smoke:release": "bash scripts/release-smoke.sh",
     "browser": "bun browser/run.ts",
     "docs:check": "dmg-core docs --check",
-    "check": "bun run lint && bun run tslint && bun test && bun run docs:check"
+    "check": "bun run --parallel --no-exit-on-error lint tslint test docs:check"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.13",
