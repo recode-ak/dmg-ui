@@ -3,3 +3,6 @@
  * канала, а не манифеста: «режим от экрана» — кандидат в обсуждение пакета.
  */
 export const PAGE_FORM_LIMITS = { stepAfter: 6 } as const;
+
+/** Метка отмеченной строки (`chosen`) перед подписью кнопки строки — как в беседе. */
+export const PAGE_ROW_MARKS = { chosen: '✅' } as const;

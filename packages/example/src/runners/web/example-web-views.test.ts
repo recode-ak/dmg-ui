@@ -209,7 +209,7 @@ describe('карточка пользователя — модель тела', 
 
     const body = exampleWebViews()
       .screen(ID.user)
-      .body(view, { actions: [], forms: [], links: [] });
+      .body(view, { actions: [], forms: [], links: [], blocks: [] });
 
     expect(body).toMatchObject({ kind: 'user', links: [] });
   });
@@ -229,7 +229,7 @@ describe('«Мой профиль» — модель тела', () => {
 
     const body = exampleWebViews()
       .screen('exampleUi/profile/profileSummary')
-      .body(view, { actions: [], forms: [], links: [] });
+      .body(view, { actions: [], forms: [], links: [], blocks: [] });
 
     expect(body).toStrictEqual({
       kind: 'profile',
@@ -261,6 +261,7 @@ describe('«Мой профиль» — модель тела', () => {
         actions: [{ name: 'close', label: 'Закрыть', enabled: true }, act],
         forms: [],
         links: [],
+        blocks: [],
       });
 
     expect(body).toMatchObject({
@@ -301,7 +302,7 @@ describe('«Назначенные мне» — модель тела', () => {
 
     const body = exampleWebViews()
       .screen(ID.assigned)
-      .body(view, { actions: [], forms: [], links });
+      .body(view, { actions: [], forms: [], links, blocks: [] });
 
     expect(body).toMatchObject({ kind: 'assigned', links });
   });
@@ -464,12 +465,43 @@ describe('экран «Мои задачи» — модель', () => {
       'next',
       'prev',
     ]);
-    expect([...names(body.forms)].sort()).toEqual([
-      'complete',
-      'create',
-      'jumpTo',
-      'plan',
-    ]);
+    expect([...names(body.forms)].sort()).toEqual(['create', 'jumpTo', 'plan']);
+  });
+
+  test('пара «Открыть» и «✅ Выполнить»: у строки кнопка «✅ Выполнить» своей строки из блока, открытие — жест строки; отдельного блока и формы выбора нет', async () => {
+    const { a, frame } = await listed();
+
+    const body = bodyOf(frame.next(a.client.region('main')), 'list');
+
+    for (const title of ['Хлеб', 'Молоко']) {
+      const row = rowOf(body.rows, title);
+      expect(row.buttons).toStrictEqual([
+        {
+          action: 'complete',
+          label: '✅ Выполнить',
+          key: row.uuid,
+          input: { taskId: row.uuid },
+          enabled: true,
+        },
+      ]);
+      expect(row.openable).toBe(true);
+    }
+    expect(body.blocks).toEqual([]);
+    expect(names(body.forms)).not.toContain('complete');
+  });
+
+  test('пустой список: кнопок строк нет, блока нет — «✅ Выполнить» отключено видом, но строк нет', async () => {
+    const w = exampleWorld(tmp().path);
+    const a = await openTab(w, TOKEN_ANNA, 'a');
+    await a.client.route('/');
+
+    const body = bodyOf(
+      new RegionFrame().next(a.client.region('main')),
+      'list',
+    );
+
+    expect(body.blocks).toEqual([]);
+    expect(names(body.forms)).not.toContain('complete');
   });
 
   test('форма «Создать»: поле «title» с начальным значением «Новая задача»', async () => {

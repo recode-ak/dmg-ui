@@ -5,6 +5,7 @@ import type { PageViewState } from 'dmg-ui/web-ui';
 import type {
   FormModel,
   RegionModel,
+  RowBlockModel,
 } from '../../../frontend/web-kit/region-model.types';
 import { HELP_TEXTS } from '../../../frontend/web-kit/view-texts.const';
 import {
@@ -40,16 +41,27 @@ const EXPECTING = 'Ждём ответа…';
 const REFRESHING = 'Обновляется…';
 const LOADING = 'Загрузка…';
 
-/** Все признаки «управление включено» тела: строки, перетаскивание, зона, действия, формы. */
+/** Признаки «включено» кнопок блоков строк. */
+const blocksOf = (blocks: readonly RowBlockModel[]): boolean[] =>
+  blocks.flatMap((block) =>
+    block.rows.flatMap((row) => row.map((button) => button.enabled)),
+  );
+
+/** Все признаки «управление включено» тела: строки и их кнопки, перетаскивание, зона, действия, формы, блоки строк. */
 const controls = (model: RegionModel): boolean[] => {
   const body = model.body;
   if (body === undefined) return [];
   switch (body.kind) {
     case 'list':
       return [
-        ...body.rows.flatMap((row) => [row.openable, row.selectable]),
+        ...body.rows.flatMap((row) => [
+          row.openable,
+          row.selectable,
+          ...row.buttons.map((button) => button.enabled),
+        ]),
         ...body.actions.map((action) => action.enabled),
         ...body.forms.flatMap((form) => [form.enabled, form.available]),
+        ...blocksOf(body.blocks),
       ];
     case 'card':
       return [
@@ -57,10 +69,15 @@ const controls = (model: RegionModel): boolean[] => {
         body.dropEnabled,
         ...body.actions.map((action) => action.enabled),
         ...body.forms.flatMap((form) => [form.enabled, form.available]),
+        ...blocksOf(body.blocks),
       ];
     case 'assigned':
       return [
-        ...body.rows.flatMap((row) => [row.openable, row.selectable]),
+        ...body.rows.flatMap((row) => [
+          row.openable,
+          row.selectable,
+          ...row.buttons.map((button) => button.enabled),
+        ]),
         ...body.actions.map((action) => action.enabled),
       ];
     case 'profile':

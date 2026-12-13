@@ -55,6 +55,10 @@ describe('rowGroups — группы действий строки по спис
         list: 'tasks',
         actions: ['open'],
         rows: [[{ action: 'open', ...BREAD }], [{ action: 'open', ...MILK }]],
+        allRows: [
+          [{ action: 'open', ...BREAD }],
+          [{ action: 'open', ...MILK }],
+        ],
       },
     ]);
   });
@@ -69,6 +73,22 @@ describe('rowGroups — группы действий строки по спис
       action('save'),
       action('done', done),
     ]);
+    const paired = [
+      [
+        { action: 'open', ...BREAD },
+        { action: 'done', value: 1, label: '✅ Выполнить', chosen: false },
+      ],
+      [
+        { action: 'open', ...MILK },
+        {
+          action: 'done',
+          value: 2,
+          label: '✅ Выполнить',
+          chosen: true,
+          line: 'Молоко',
+        },
+      ],
+    ];
 
     expect(
       rowGroups(view, {
@@ -80,22 +100,8 @@ describe('rowGroups — группы действий строки по спис
       {
         list: 'tasks',
         actions: ['open', 'done'],
-        rows: [
-          [
-            { action: 'open', ...BREAD },
-            { action: 'done', value: 1, label: '✅ Выполнить', chosen: false },
-          ],
-          [
-            { action: 'open', ...MILK },
-            {
-              action: 'done',
-              value: 2,
-              label: '✅ Выполнить',
-              chosen: true,
-              line: 'Молоко',
-            },
-          ],
-        ],
+        rows: paired,
+        allRows: paired,
       },
     ]);
   });
@@ -129,11 +135,12 @@ describe('rowGroups — группы действий строки по спис
         list: 'tasks',
         actions: ['done'],
         rows: [[{ action: 'done', ...BREAD }]],
+        allRows: [[{ action: 'done', ...BREAD }]],
       },
     ]);
   });
 
-  test('отключённое действие — в группе, но не в строках', () => {
+  test('отключённое действие — в группе и в allRows, но не в строках', () => {
     const view = viewOf([
       action('open', [BREAD], DISABLED),
       action('done', [BREAD]),
@@ -146,15 +153,26 @@ describe('rowGroups — группы действий строки по спис
         list: 'tasks',
         actions: ['open', 'done'],
         rows: [[{ action: 'done', ...BREAD }]],
+        allRows: [
+          [
+            { action: 'open', ...BREAD },
+            { action: 'done', ...BREAD },
+          ],
+        ],
       },
     ]);
   });
 
-  test('все действия списка отключены — строк нет', () => {
+  test('все действия списка отключены — строк нет, в allRows строки есть', () => {
     const view = viewOf([action('open', [BREAD], DISABLED)]);
 
     expect(rowGroups(view, { open: { row: TASKS } })).toEqual([
-      { list: 'tasks', actions: ['open'], rows: [] },
+      {
+        list: 'tasks',
+        actions: ['open'],
+        rows: [],
+        allRows: [[{ action: 'open', ...BREAD }]],
+      },
     ]);
   });
 
@@ -163,7 +181,9 @@ describe('rowGroups — группы действий строки по спис
 
     expect(
       rowGroups(view, { open: { row: TASKS }, done: { row: TASKS } }),
-    ).toEqual([{ list: 'tasks', actions: ['open', 'done'], rows: [] }]);
+    ).toEqual([
+      { list: 'tasks', actions: ['open', 'done'], rows: [], allRows: [] },
+    ]);
   });
 
   test('у действий одного списка разное число строк — CodeDefect с экраном и списком, без значений', () => {

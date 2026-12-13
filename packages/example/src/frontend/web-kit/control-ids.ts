@@ -2,7 +2,7 @@ import type { PageRegionName } from 'dmg-ui/web-ui';
 
 /**
  * Идентификаторы разметки для «причины», «подсказки», блока справки и
- * ключ фокуса поля.
+ * ключи фокуса поля и кнопки строки.
  * Источник — имена Def и область, строк людей нет; уникальны между областями
  * (в «Назначенные мне» и в списке одно и то же `completeSelected`).
  */
@@ -10,6 +10,17 @@ export const ControlIds = {
   /** Причина отключённого действия или формы: `reason-<область>-<имя>`. */
   reason: (region: PageRegionName, name: string): string =>
     `reason-${region}-${name}`,
+
+  /** Причина отключённой кнопки строки: `reason-<область>-<действие>-<номер строки>`. */
+  rowReason: (region: PageRegionName, action: string, index: number): string =>
+    `reason-${region}-${action}-${index}`,
+
+  /**
+   * Ключ фокуса кнопки строки (`data-focus-key`): `row:<действие>:<ключ
+   * строки>` — как `open:<uuid>`; уникален в области и не переходит к другой
+   * строке при сдвиге строк.
+   */
+  rowFocus: (action: string, key: string): string => `row:${action}:${key}`,
 
   /** Подсказка поля: `help-<область>-<форма>-<поле>`. */
   help: (region: PageRegionName, form: string, field: string): string =>

@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { type ActionField, type InstanceView, ScreenPreview } from 'dmg-ui';
+import {
+  type ActionField,
+  type InstanceView,
+  type RowChoice,
+  ScreenPreview,
+} from 'dmg-ui';
 import {
   ExampleUiSetDef,
   exampleCodes,
@@ -180,6 +185,107 @@ describe('PageRenderer — действие-ссылка (D-UI-168)', () => {
         '  [К моим задачам]',
         '  [Закрыть]',
       ].join('\n\n'),
+    );
+  });
+});
+
+describe('PageRenderer — блок строк (действия строки)', () => {
+  const ROW = { kind: 'available' } as const;
+  const OFF = { kind: 'disabled', text: 'Задач нет' } as const;
+  const TASK_FIELD: ActionField = {
+    name: 'taskId',
+    label: 'Идентификатор задачи',
+    kind: 'choice',
+    optional: false,
+  };
+  const BREAD = { value: 'b1', label: 'Хлеб' };
+  const MILK = { value: 'm2', label: 'Молоко' };
+  const DONE: readonly RowChoice[] = [
+    { value: 'b1', label: '✅ Выполнить' },
+    { value: 'm2', label: '✅ Выполнить' },
+  ];
+
+  /** Вид списка: `open` и `complete` над `tasks` вокруг `jumpTo`. */
+  const listed = (
+    open: InstanceView['actions'][number]['availability'] = ROW,
+    complete: InstanceView['actions'][number]['availability'] = ROW,
+    rows: {
+      open?: readonly RowChoice[];
+      complete?: readonly RowChoice[];
+    } = {},
+  ): InstanceView => {
+    const base = viewOf([PART]);
+    return {
+      ...base,
+      actions: [
+        {
+          name: 'open',
+          availability: open,
+          fields: [TASK_FIELD],
+          rows: rows.open ?? [BREAD, MILK],
+        },
+        ...base.actions,
+        {
+          name: 'complete',
+          availability: complete,
+          fields: [TASK_FIELD],
+          rows: rows.complete ?? DONE,
+        },
+      ],
+    };
+  };
+
+  /** Текст вида без действий строки: заголовок, тело и форма `jumpTo`. */
+  const plain = renderer.screen(viewOf([PART]));
+  const JUMP = '  Часть: ____';
+
+  test('пара на одном списке — блок на месте первого действия: строка с кнопками [подпись] [подпись]; форм выбора нет', () => {
+    expect(renderer.screen(listed())).toBe(
+      plain.replace(
+        JUMP,
+        `  [Хлеб] [✅ Выполнить]\n  [Молоко] [✅ Выполнить]\n\n${JUMP}`,
+      ),
+    );
+  });
+
+  test('одиночное действие строки — тот же блок с одной кнопкой у строки', () => {
+    const view = listed();
+    const single = {
+      ...view,
+      actions: view.actions.filter((action) => action.name !== 'complete'),
+    };
+
+    expect(renderer.screen(single)).toBe(
+      plain.replace(JUMP, `  [Хлеб]\n  [Молоко]\n\n${JUMP}`),
+    );
+  });
+
+  test('отключённое действие не показано: блок — по доступным, на месте первого доступного', () => {
+    expect(renderer.screen(listed(OFF))).toBe(
+      `${plain}\n\n  [✅ Выполнить]\n  [✅ Выполнить]`,
+    );
+    expect(renderer.screen(listed(ROW, OFF))).toBe(
+      plain.replace(JUMP, `  [Хлеб]\n  [Молоко]\n\n${JUMP}`),
+    );
+  });
+
+  test('все действия строки отключены или строк нет — блока нет', () => {
+    expect(renderer.screen(listed(OFF, OFF))).toBe(plain);
+    expect(renderer.screen(listed(ROW, ROW, { open: [], complete: [] }))).toBe(
+      plain,
+    );
+  });
+
+  test('отмеченная строка — «✅ » перед подписью', () => {
+    const view = listed(ROW, ROW, {
+      open: [
+        { ...BREAD, chosen: true },
+        { ...MILK, chosen: false },
+      ],
+    });
+
+    expect(renderer.screen(view)).toContain(
+      '  [✅ Хлеб] [✅ Выполнить]\n  [Молоко] [✅ Выполнить]',
     );
   });
 });

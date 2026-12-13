@@ -14,6 +14,33 @@ export type ActionModel = {
   readonly reason?: string;
 };
 
+/**
+ * Кнопка строки: действие строки с готовым входом ключа своей строки.
+ * Отключённое видом — с причиной; приглушённое без причины — `enabled: false`.
+ */
+export type RowButtonModel = {
+  readonly action: string;
+  readonly label: string;
+  /**
+   * Ключ строки строкой — значение единственного поля входа: по нему ключ
+   * фокуса кнопки, чтобы при сдвиге строк фокус оставался у своей строки.
+   */
+  readonly key: string;
+  /** Вход действия `{ <поле входа>: ключ строки }` — уходит жестом как есть. */
+  readonly input: Readonly<Record<string, unknown>>;
+  readonly enabled: boolean;
+  readonly reason?: string;
+};
+
+/**
+ * Блок строк списка: строки по месту в списке, у строки — кнопки её действий
+ * в порядке Def. Действия-жесты примера (`open`) в кнопки не идут.
+ */
+export type RowBlockModel = {
+  readonly list: string;
+  readonly rows: readonly (readonly RowButtonModel[])[];
+};
+
 /** Границы числового поля: `step` — 1 у целого, иначе `'any'`. */
 export type FieldBounds = {
   readonly min?: number;
@@ -79,7 +106,11 @@ export type FormModel = {
   readonly stepper?: StepperModel;
 };
 
-/** Строка задачи: что с ней можно сделать — решает модель, не DOM. */
+/**
+ * Строка задачи: что с ней можно сделать — решает модель, не DOM. `buttons`
+ * — кнопки действий строки из блока строк списка (у «Мои задачи» —
+ * «✅ Выполнить»); открытие — жест строки, не кнопка блока.
+ */
 export type TaskRowModel = {
   readonly uuid: string;
   readonly title: string;
@@ -87,17 +118,20 @@ export type TaskRowModel = {
   readonly selected: boolean;
   readonly selectable: boolean;
   readonly openable: boolean;
+  readonly buttons: readonly RowButtonModel[];
 };
 
 /**
- * Действия, формы и ссылки экрана — из модели формы пакета, без жестов
- * примера. Ссылки — действия-ссылки вида: на сервер не идут, поэтому ни
- * обрыв, ни ожидание итога их не гасят (D-UI-168).
+ * Действия, формы, ссылки и блоки строк экрана — из модели формы пакета, без
+ * жестов примера. Ссылки — действия-ссылки вида: на сервер не идут, поэтому
+ * ни обрыв, ни ожидание итога их не гасят (D-UI-168). Действия строки —
+ * блоками строк, их формы выбора в `forms` не идут.
  */
 export type ScreenControls = {
   readonly actions: readonly ActionModel[];
   readonly forms: readonly FormModel[];
   readonly links: readonly LinkModel[];
+  readonly blocks: readonly RowBlockModel[];
 };
 
 /** Тело «Мои задачи». */

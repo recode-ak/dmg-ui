@@ -5,6 +5,7 @@ import type {
   LocalOutcome,
 } from 'dmg-ui';
 import type { PageRegionName } from 'dmg-ui/web-ui';
+import type { RowButtonModel } from '../../../frontend/web-kit/region-model.types';
 import { GESTURE_FAULT } from '../../../frontend/web-kit/view-texts.const';
 import { completed } from './expected';
 import type { ClosableRegion, GesturePort } from './gestures.types';
@@ -13,9 +14,9 @@ export type { GesturePort } from './gestures.types';
 
 /**
  * Жесты и действия человека поверх порта клиента: открыть задачу, выполнить
- * с итогом до ответа, отметить, форма, подтверждение, ссылки. Наружу не
- * бросает: сбой порта — `undefined` и фиксированная строка в `report`, без
- * данных и адресов.
+ * с итогом до ответа, отметить, кнопка строки, форма, подтверждение, ссылки.
+ * Наружу не бросает: сбой порта — `undefined` и фиксированная строка в
+ * `report`, без данных и адресов.
  */
 export class Gestures {
   constructor(
@@ -73,6 +74,21 @@ export class Gestures {
         requestId,
         ...(expectedVersion === undefined ? {} : { expectedVersion }),
       }),
+    );
+  }
+
+  /**
+   * Кнопка строки: готовый вход ключа строки уходит жестом как есть, по
+   * ревизии показанного вида. Подтверждение и устаревшую ревизию решает
+   * ядро, исход — по общей таблице.
+   */
+  rowAction(
+    region: PageRegionName,
+    button: Pick<RowButtonModel, 'action' | 'input'>,
+    revision: number,
+  ): Promise<ActionOutcome | undefined> {
+    return this.run(() =>
+      this.client.submitInput(region, button.action, button.input, revision),
     );
   }
 

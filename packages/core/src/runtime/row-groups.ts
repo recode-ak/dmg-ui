@@ -11,11 +11,11 @@ type RowSource = { readonly row?: RowSpec };
  * Группы действий строки вида по списку — одна точка для всех каналов:
  * действия с равным `row.list` встают у строки вместе, в порядке вида
  * (порядок Def), строки — по месту в списке (данные одни). Скрытого в виде
- * нет — и в группе нет; отключённое — в группе, но не в строках. Список
- * действия берётся из Def (`actions` — `UiSetDef.actionsOf`), строки — из
- * `ActionView.rows`. Группы — в порядке первого действия списка в виде;
- * действий строки нет — пусто. Разное число строк у действий одного списка
- * — дефект, бросок `CodeDefect` без значений. Функция, а не класс:
+ * нет — и в группе нет; отключённое — в группе и в `allRows`, но не в
+ * `rows`. Список действия берётся из Def (`actions` — `UiSetDef.actionsOf`),
+ * строки — из `ActionView.rows`. Группы — в порядке первого действия списка
+ * в виде; действий строки нет — пусто. Разное число строк у действий одного
+ * списка — дефект, бросок `CodeDefect` без значений. Функция, а не класс:
  * преобразование без состояния (biome `noStaticOnlyClass`).
  * @see row-groups.test.ts
  */
@@ -51,14 +51,21 @@ function group(
   const available = members.filter(
     (action) => action.availability.kind === 'available',
   );
-  const [first] = available;
-  const rows =
-    first === undefined
-      ? []
-      : (first.rows ?? []).map((_, index) =>
-          available.map((action) => cell(action.name, action.rows?.[index])),
-        );
-  return { list, actions: members.map((action) => action.name), rows };
+  return {
+    list,
+    actions: members.map((action) => action.name),
+    rows: cells(available),
+    allRows: cells(members),
+  };
+}
+
+/** Строки по месту в списке с ячейками действий `members`; действий нет — строк нет. */
+function cells(members: readonly ActionView[]): RowCell[][] {
+  const [first] = members;
+  if (first === undefined) return [];
+  return (first.rows ?? []).map((_, index) =>
+    members.map((action) => cell(action.name, action.rows?.[index])),
+  );
 }
 
 function cell(action: string, row: RowChoice | undefined): RowCell {

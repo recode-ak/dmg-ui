@@ -94,6 +94,8 @@ export type {
   PageFormSet,
   PageFormSpec,
   PageLink,
+  PageRowBlock,
+  PageRowButton,
 } from './view/page-form.types';
 export { PageFormModel } from './view/page-form-model';
 export type {

@@ -52,6 +52,7 @@ const CONTROLS: ScreenControls = {
   ],
   forms: [FORM],
   links: [],
+  blocks: [],
 };
 
 describe('PlugSections', () => {

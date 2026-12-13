@@ -5,6 +5,8 @@ import type {
   CardBody,
   FormModel,
   RegionModel,
+  RowBlockModel,
+  RowButtonModel,
   SectionModel,
   TaskRowModel,
 } from '../../../frontend/web-kit/region-model.types';
@@ -15,7 +17,8 @@ import { FormDom } from './form-dom';
 
 /**
  * Построение тела области из модели: строки, карточка, зона «Выполнено»,
- * кнопки, ссылки и формы. Всё решает модель; здесь только элементы и обработчики.
+ * кнопки, ссылки, формы и блоки строк (у строки — кнопки её действий).
+ * Всё решает модель; здесь только элементы и обработчики.
  * Формы подписаны на форму ядра (`FormDom`): тело пересоздаётся — подписки
  * снимает `dispose`. Текст людей — через `h`: `textContent` и `value`.
  */
@@ -43,6 +46,7 @@ export class BodyDom {
           this.actions(body.actions, model, (name) => this.run(name, model)),
           ...BodyDom.links(body.links),
           ...body.forms.map((form) => this.form(form, model)),
+          ...this.blocks(body.blocks, model),
         ];
       case 'card':
         return [
@@ -52,6 +56,7 @@ export class BodyDom {
           ),
           ...BodyDom.links(body.links),
           ...body.forms.map((form) => this.form(form, model)),
+          ...this.blocks(body.blocks, model),
         ];
       case 'assigned':
         return [
@@ -78,8 +83,49 @@ export class BodyDom {
         return [
           this.actions(body.actions, model, (name) => this.run(name, model)),
           ...BodyDom.links(body.links),
+          ...this.blocks(body.blocks, model),
         ];
     }
+  }
+
+  /** Блоки строк: строка списка — `li` с кнопками её действий по порядку. */
+  private blocks(
+    blocks: readonly RowBlockModel[],
+    model: RegionModel,
+  ): HTMLElement[] {
+    return blocks.map((block) =>
+      h(
+        'ul',
+        { class: 'row-block', data: { list: block.list } },
+        block.rows.map((row, index) =>
+          h(
+            'li',
+            { class: 'row' },
+            row.map((button) => this.rowButton(button, index, model)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /**
+   * Кнопка строки: ключ фокуса — по ключу строки, номер строки `index` —
+   * только для id причины; нажатие — жест с входом кнопки по ревизии вида.
+   */
+  private rowButton(
+    button: RowButtonModel,
+    index: number,
+    model: RegionModel,
+  ): HTMLElement {
+    return this.button(
+      button,
+      model,
+      ControlIds.rowFocus(button.action, button.key),
+      ControlIds.rowReason(this.spec.name, button.action, index),
+      (revision) => {
+        void this.spec.gestures.rowAction(this.spec.name, button, revision);
+      },
+    );
   }
 
   /**
@@ -118,13 +164,17 @@ export class BodyDom {
     return h(
       'ul',
       { class: 'rows' },
-      rows.map((row) => this.row(row, model, withOpen)),
+      rows.map((row, index) => this.row(row, index, model, withOpen)),
     );
   }
 
-  /** `withOpen` — у строки есть кнопка «Открыть» и перетаскивание; галочка — всегда. */
+  /**
+   * `withOpen` — у строки есть кнопка «Открыть» и перетаскивание; галочка —
+   * всегда; кнопки строки (`buttons`) — после них.
+   */
   private row(
     row: TaskRowModel,
+    index: number,
     model: RegionModel,
     withOpen: boolean,
   ): HTMLElement {
@@ -145,7 +195,12 @@ export class BodyDom {
     toggle.addEventListener('change', () => {
       void gestures.toggleTask(row.uuid, name);
     });
-    if (!withOpen) return h('li', { class: 'row' }, [toggle, title, status]);
+    const buttons = row.buttons.map((button) =>
+      this.rowButton(button, index, model),
+    );
+    if (!withOpen) {
+      return h('li', { class: 'row' }, [toggle, title, status, ...buttons]);
+    }
     const revision = model.revision;
     const open = h('button', {
       type: 'button',
@@ -161,6 +216,7 @@ export class BodyDom {
       title,
       status,
       open,
+      ...buttons,
     ]);
     if (row.openable) drag.source(item, 'row', row.uuid);
     return item;
@@ -216,26 +272,49 @@ export class BodyDom {
     model: RegionModel,
     run: (name: string) => void,
   ): HTMLElement {
-    const data = { 'focus-key': `action:${action.name}` };
-    if (action.reason === undefined) {
+    return this.button(
+      action,
+      model,
+      `action:${action.name}`,
+      ControlIds.reason(this.spec.name, action.name),
+      () => run(action.name),
+    );
+  }
+
+  /**
+   * Кнопка с причиной: отключённая видом (`reason`) — фокусируемая, без
+   * `click`, причина — подсказкой и скрытым текстом с идентификатором `id`;
+   * без причины — нативно отключённая, пока выключена или нет ревизии вида.
+   */
+  private button(
+    control: Pick<ActionModel, 'label' | 'enabled' | 'reason'>,
+    model: RegionModel,
+    focus: string,
+    id: string,
+    press: (revision: number) => void,
+  ): HTMLElement {
+    const data = { 'focus-key': focus };
+    if (control.reason === undefined) {
+      const revision = model.revision;
       return h('button', {
         type: 'button',
-        text: action.label,
-        disabled: !action.enabled || model.revision === undefined,
+        text: control.label,
+        disabled: !control.enabled || revision === undefined,
         data,
-        click: () => run(action.name),
+        click: () => {
+          if (revision !== undefined) press(revision);
+        },
       });
     }
-    const id = ControlIds.reason(this.spec.name, action.name);
     return h('span', { class: 'action' }, [
       h('button', {
         type: 'button',
-        text: action.label,
-        title: action.reason,
+        text: control.label,
+        title: control.reason,
         aria: { disabled: 'true', describedby: id },
         data,
       }),
-      h('span', { class: 'reason', id, text: action.reason }),
+      h('span', { class: 'reason', id, text: control.reason }),
     ]);
   }
 

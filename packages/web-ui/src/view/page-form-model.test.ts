@@ -314,7 +314,7 @@ describe('PageFormModel.of — формы вида экземпляра', () => 
       }),
     ],
   ])('статус %s — пустой набор', (_status, make) => {
-    expect(model().of(make())).toEqual({ forms: [], links: [] });
+    expect(model().of(make())).toEqual({ forms: [], links: [], rows: [] });
   });
 
   test('refused — пустой набор', async () => {
@@ -333,7 +333,7 @@ describe('PageFormModel.of — формы вида экземпляра', () => 
     const state = ready(await kit.openList());
 
     expect(state.status).toBe('refused');
-    expect(model().of(state)).toEqual({ forms: [], links: [] });
+    expect(model().of(state)).toEqual({ forms: [], links: [], rows: [] });
   });
 });
 
@@ -1066,5 +1066,206 @@ describe('PageFormModel.of — ссылки вида (D-UI-168)', () => {
         { name: 'page', label: 'Страница пользователя', link: PAGE },
       ]);
     }
+  });
+});
+
+describe('PageFormModel.of — блоки строк (действия строки)', () => {
+  const OFF = { kind: 'disabled', text: 'Задач нет' } as const;
+
+  /** Кнопка строки задачи примера: вход — `taskId` строки. */
+  const button = (action: string, label: string, taskId: string) => ({
+    action,
+    label,
+    input: { taskId },
+    available: true,
+  });
+
+  /** Состояние без действия `name` в виде: скрыто. */
+  const without = (state: PageViewState, name: string): PageViewState => ({
+    ...state,
+    view: {
+      ...viewOf(state),
+      actions: viewOf(state).actions.filter((action) => action.name !== name),
+    },
+  });
+
+  test('пара на одном списке — блок строк: у строки кнопки действий в порядке Def, подпись строки, вход { поле: ключ }', async () => {
+    const { state } = await listed();
+
+    expect(model().of(state).rows).toStrictEqual([
+      {
+        list: 'tasks',
+        rows: [
+          [
+            button('open', 'Хлеб', TASK_A),
+            button('complete', '✅ Выполнить', TASK_A),
+          ],
+          [
+            button('open', 'Молоко', TASK_B),
+            button('complete', '✅ Выполнить', TASK_B),
+          ],
+        ],
+      },
+    ]);
+  });
+
+  test('одиночное действие строки — тот же блок с одной кнопкой у строки', async () => {
+    const { state } = await listed();
+
+    expect(model().of(without(state, 'complete')).rows).toStrictEqual([
+      {
+        list: 'tasks',
+        rows: [
+          [button('open', 'Хлеб', TASK_A)],
+          [button('open', 'Молоко', TASK_B)],
+        ],
+      },
+    ]);
+  });
+
+  test('формы действий строки остаются с признаком row; у прочих форм признака нет', async () => {
+    const { state } = await listed();
+    const set = model().of(state);
+
+    expect(
+      set.forms.filter((page) => page.row === true).map((page) => page.name),
+    ).toEqual(['open', 'complete']);
+    expect(pageOf(set, 'create')).not.toHaveProperty('row');
+    expect(pageOf(set, 'toggle')).not.toHaveProperty('row');
+    expect(liveOf(pageOf(set, 'complete')).field('taskId').name).toBe('taskId');
+  });
+
+  test('отключённое действие — у каждой строки его кнопка отключена с причиной вида; доступное — без причины', async () => {
+    const { state } = await listed();
+
+    const [block] = model().of(withAvailability(state, 'complete', OFF)).rows;
+
+    expect(block?.rows.map((row) => row.map((b) => b.action))).toEqual([
+      ['open', 'complete'],
+      ['open', 'complete'],
+    ]);
+    for (const [open, complete] of block?.rows ?? []) {
+      expect(open?.available).toBe(true);
+      expect(open).not.toHaveProperty('reason');
+      expect(complete).toMatchObject({ available: false, reason: 'Задач нет' });
+    }
+  });
+
+  test('все действия строки отключены — строки есть, все кнопки отключены', async () => {
+    const { state } = await listed();
+    const off = withAvailability(
+      withAvailability(state, 'open', OFF),
+      'complete',
+      OFF,
+    );
+
+    const [block] = model().of(off).rows;
+
+    expect(block?.rows).toHaveLength(2);
+    expect(
+      block?.rows.flat().map(({ available, reason }) => [available, reason]),
+    ).toEqual([
+      [false, 'Задач нет'],
+      [false, 'Задач нет'],
+      [false, 'Задач нет'],
+      [false, 'Задач нет'],
+    ]);
+  });
+
+  test.each<[string, Partial<PageViewState>, boolean]>([
+    ['нет связи — кнопки погашены', { stale: 'offline' }, false],
+    ['показан ожидаемый итог — кнопки погашены', { expected: true }, false],
+    ['устаревшая ревизия — не гасит', { stale: 'revision' }, true],
+  ])(
+    '%s; своей причины канал не придумывает',
+    async (_name, marks, available) => {
+      const { state } = await listed();
+
+      const buttons = model()
+        .of({ ...state, ...marks })
+        .rows.flatMap((block) => block.rows.flat());
+
+      expect(buttons).toHaveLength(4);
+      for (const each of buttons) {
+        expect(each.available).toBe(available);
+        expect(each).not.toHaveProperty('reason');
+      }
+    },
+  );
+
+  test('пауза у отключённого по виду — причина вида остаётся', async () => {
+    const { state } = await listed();
+
+    const [block] = model().of({
+      ...withAvailability(state, 'complete', OFF),
+      stale: 'offline',
+    }).rows;
+
+    expect(block?.rows[0]?.[1]).toMatchObject({
+      available: false,
+      reason: 'Задач нет',
+    });
+  });
+
+  test('подтверждение — свойство действия: у каждой кнопки действия тексты из вида, у прочих нет', async () => {
+    const { state } = await listed();
+    const confirm = {
+      label: 'Выполнить задачу?',
+      description: 'Без возврата.',
+    };
+
+    const [block] = model().of(
+      patchAction(state, 'complete', { confirm }),
+    ).rows;
+
+    for (const [open, complete] of block?.rows ?? []) {
+      expect(complete?.confirm).toEqual(confirm);
+      expect(open).not.toHaveProperty('confirm');
+    }
+  });
+
+  test('отмеченная строка (chosen) — «✅ » перед подписью; не отмеченная и без отметки — подпись как есть', async () => {
+    const { state } = await listed();
+    const rows = viewOf(state).actions.find((a) => a.name === 'open')?.rows;
+    const [bread, milk] = rows ?? [];
+    if (bread === undefined || milk === undefined) throw new Error('строк нет');
+    const marked = patchAction(state, 'open', {
+      rows: [
+        { ...bread, chosen: true },
+        { ...milk, chosen: false },
+      ],
+      many: true,
+    });
+
+    const [block] = model().of(marked).rows;
+
+    expect(block?.rows.map((row) => row.map((b) => b.label))).toEqual([
+      ['✅ Хлеб', '✅ Выполнить'],
+      ['Молоко', '✅ Выполнить'],
+    ]);
+    expect(block?.rows[0]?.[0]?.input).toEqual({ taskId: TASK_A });
+  });
+
+  test('строк нет — блока нет; форм действий строки это не убирает', async () => {
+    const { state } = await listed();
+    const empty = patchAction(
+      patchAction(state, 'open', { rows: [] }),
+      'complete',
+      {
+        rows: [],
+      },
+    );
+
+    const set = model().of(empty);
+
+    expect(set.rows).toStrictEqual([]);
+    expect(pageOf(set, 'complete').row).toBe(true);
+  });
+
+  test('экран без действий строки — rows: []', async () => {
+    const kit = new RuntimeKit();
+    const card = await kit.openCard();
+
+    expect(model().of(ready(card)).rows).toStrictEqual([]);
   });
 });

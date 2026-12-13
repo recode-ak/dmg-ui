@@ -128,3 +128,24 @@ describe('ControlIds — варианты, подпись группы и шаг
     for (const id of blocked) expect(id).toMatch(VALID_ID);
   });
 });
+
+describe('ControlIds — кнопка строки', () => {
+  test('ключ фокуса: row:<действие>:<ключ строки>; причина: reason-<область>-<действие>-<номер>', () => {
+    expect(ControlIds.rowFocus('complete', 'u2')).toBe('row:complete:u2');
+    expect(ControlIds.rowReason('main', 'complete', 1)).toBe(
+      'reason-main-complete-1',
+    );
+  });
+
+  test('разные строки и области — разные причины; причина допустима для разметки', () => {
+    const ids = REGIONS.flatMap((region) =>
+      [0, 1].map((index) => ControlIds.rowReason(region, 'complete', index)),
+    );
+
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) expect(id).toMatch(VALID_ID);
+    expect(ControlIds.rowReason('main', 'complete', 0)).not.toBe(
+      ControlIds.reason('main', 'complete'),
+    );
+  });
+});

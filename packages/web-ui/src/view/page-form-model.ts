@@ -10,9 +10,9 @@ import {
   type Refusal,
   RefusalText,
   UiIds,
-  type ViewAvailability,
 } from 'dmg-ui';
 import { FormStepper } from './form-stepper';
+import { PageAvailability } from './page-availability';
 import { PAGE_FORM_LIMITS } from './page-form.const';
 import type {
   PageForm,
@@ -20,9 +20,10 @@ import type {
   PageFormSpec,
   PageLink,
 } from './page-form.types';
+import { PageRowBlocks } from './page-row-blocks';
 import type { PageViewState } from './page-view-state.types';
 
-const NONE: PageFormSet = { forms: [], links: [] };
+const NONE: PageFormSet = { forms: [], links: [], rows: [] };
 
 /** Живая форма области, её шаги и снимок вида, по которому она построена. */
 type Live = {
@@ -35,7 +36,13 @@ type Live = {
 /** Голова формы: что берётся из Def и вида до создания живой формы. */
 type PageHead = Pick<
   PageForm,
-  'label' | 'description' | 'primary' | 'available' | 'reason' | 'confirm'
+  | 'label'
+  | 'description'
+  | 'primary'
+  | 'available'
+  | 'reason'
+  | 'confirm'
+  | 'row'
 >;
 
 /**
@@ -45,7 +52,9 @@ type PageHead = Pick<
  * смене адреса и по исходу (`settle`). Подписи — из Def действий экрана в
  * наборе (свои и варианты вкладов мест, `UiSetDef.actionsOf`), доступность
  * и причина — из вида. Приведение ввода и замечания — ядра. Действия-ссылки
- * вида — не формы, а `links` с подписью из Def (D-UI-168).
+ * вида — не формы, а `links` с подписью из Def (D-UI-168). Действия строки —
+ * ещё и блоки строк `rows` (`PageRowBlocks`): у строки кнопки всех действий
+ * её списка; их формы остаются с признаком `row`.
  * @see ./page-form-model.test.ts
  * @see D-UI-168
  */
@@ -111,10 +120,11 @@ export class PageFormModel {
             label: entry?.label ?? action.name,
             description: entry?.description ?? '',
             primary: view.primary === action.name,
-            ...this.availability(action.availability, offline || expecting),
+            ...PageAvailability.of(action.availability, offline || expecting),
             ...(action.confirm === undefined
               ? {}
               : { confirm: action.confirm }),
+            ...(entry?.row === undefined ? {} : { row: true }),
           },
           entry?.input,
           action.editing,
@@ -132,14 +142,15 @@ export class PageFormModel {
             label: entry?.label ?? local.name,
             description: entry?.description ?? '',
             primary: false,
-            ...this.availability(local.availability, offline),
+            ...PageAvailability.of(local.availability, offline),
           },
           entry?.input,
           undefined,
         );
       }),
     ];
-    return { forms, links };
+    const rows = PageRowBlocks.of(view, entries ?? {}, offline || expecting);
+    return { forms, links, rows };
   }
 
   /**
@@ -284,19 +295,5 @@ export class PageFormModel {
       this.forms.delete(key);
       return;
     }
-  }
-
-  /**
-   * Доступность формы (D-UI-79, D-UI-98): вид решает, `offline` и ожидание
-   * итога только гасят `available`. Причина — текст отключённого из вида;
-   * у доступного её нет, своей причины канал не придумывает.
-   */
-  private availability(
-    view: ViewAvailability,
-    paused: boolean,
-  ): Pick<PageForm, 'available' | 'reason'> {
-    if (view.kind === 'disabled')
-      return { available: false, reason: view.text };
-    return { available: !paused };
   }
 }
