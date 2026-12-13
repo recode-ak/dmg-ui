@@ -64,15 +64,18 @@ describe('ExamplePreview через PageRenderer — снимки примеро
     ).toMatchSnapshot();
   });
 
-  test('уведомление taskAssigned sample', () => {
+  test('уведомление taskAssigned sample', async () => {
     expect(
-      pagePreviewOf().notification(TaskAssignedNotificationDef, 'sample'),
+      await pagePreviewOf().notification(TaskAssignedNotificationDef, 'sample'),
     ).toMatchSnapshot();
   });
 
-  test('уведомление taskCompleted sample', () => {
+  test('уведомление taskCompleted sample', async () => {
     expect(
-      pagePreviewOf().notification(TaskCompletedNotificationDef, 'sample'),
+      await pagePreviewOf().notification(
+        TaskCompletedNotificationDef,
+        'sample',
+      ),
     ).toMatchSnapshot();
   });
 

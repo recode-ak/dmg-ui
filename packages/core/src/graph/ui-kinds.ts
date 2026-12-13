@@ -78,7 +78,8 @@ export const UI_KINDS: GraphKinds = {
     {
       kind: UI_NODE_KINDS.screen,
       label: 'Экран',
-      description: 'Экран: параметры адреса, состояние, выходы и примеры.',
+      description:
+        'Экран: параметры адреса, состояние, данные, выходы и примеры.',
       props: UI_PROPS.screen,
       partOfParent: true,
     },

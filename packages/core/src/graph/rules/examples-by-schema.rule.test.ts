@@ -61,6 +61,29 @@ describe('UI-20: примеры проходят схемы экрана и ув
     );
   });
 
+  test('нарушение: payload примера уведомления не по схеме события; без payload — не сверяется', () => {
+    const n = UiScene.notification('n', {
+      examples: {
+        bad: {
+          label: 'Пример',
+          description: 'Пример.',
+          data: {},
+          payload: { taskId: 1 },
+        },
+        bare: { label: 'Без payload', description: 'Пример.', data: {} },
+      },
+    });
+
+    const lines = new UiScene({ screens: [], notifications: [n] })
+      .report()
+      .rule('UI-20');
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toStartWith(
+      'UI-20: miniUi/todo/n: пример bad не по схеме payload: ',
+    );
+  });
+
   test('без нарушения: params, data и state примера по схемам', () => {
     expect(run(GOOD[0], GOOD[1], GOOD[2]).rule('UI-20')).toEqual([]);
   });

@@ -235,6 +235,7 @@ describe('ScreenPreview.screen — двери примера (DISC-UI-47)', () =
     expect((error as Error).message).toBe(
       'Экран hub, пример default, действие info: done: бросок Error',
     );
+    expect(((error as Error).cause as Error).message).toBe('нет поля');
   });
 
   test('двери с UC, вводом, скрытая и отключённая не пробуются', async () => {

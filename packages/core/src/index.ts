@@ -194,6 +194,7 @@ export {
   type NotificationLoadContext,
   type NotificationPayloadOf,
 } from './runtime/notification-code';
+export type { NotificationOutlink } from './runtime/notification-targets.types';
 export type {
   ActionOutcome,
   ActionView,

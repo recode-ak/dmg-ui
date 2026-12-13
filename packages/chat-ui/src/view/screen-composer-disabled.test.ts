@@ -335,7 +335,7 @@ describe('ScreenComposer — отключённое', () => {
     expect(ScreenComposer.accent(ARCHIVE)).toBeUndefined();
   });
 
-  test('DialogRenderer: отключённые — в строке вариантов в скобках, с пометкой, после доступных', () => {
+  test('DialogRenderer: отключённые — в скобках, с пометкой, после доступных; вариант без ряда — своей строкой', () => {
     const renderer = new DialogRenderer(
       AppChatViews.ofSet(ComposerSetDef, [
         ChatViews.of(DeskUiModuleDef, [shortForm]),
@@ -343,7 +343,7 @@ describe('ScreenComposer — отключённое', () => {
     );
 
     expect(renderer.screen(mixed())).toBe(
-      `Панель: ${TITLE}\n\n[Сохранить] [Дальше] [Отметить] [${marked('В архив')}] [${marked('Выполнить выбранные')}] [${marked('Свернуть')}]`,
+      `Панель: ${TITLE}\n\n[Сохранить]\n[Дальше]\n[Отметить]\n[${marked('В архив')}]\n[${marked('Выполнить выбранные')}]\n[${marked('Свернуть')}]`,
     );
   });
 });

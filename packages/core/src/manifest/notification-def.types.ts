@@ -66,6 +66,12 @@ export type NotificationExampleSpec = {
   readonly label: string;
   readonly description: string;
   readonly data: unknown;
+  /**
+   * Payload события по схеме `payload` события Def — по желанию: с ним
+   * превью примера несёт переходы из `links` кода, без него —
+   * только действия и ссылки наружу (D-UI-183). Сверяет UI-20.
+   */
+  readonly payload?: unknown;
 };
 
 /**

@@ -46,7 +46,17 @@ export class ExamplePreview {
     );
   }
 
-  notification(def: AnyNotificationDef, example: string): string {
-    return this.renderer.notification(this.preview.notification(def, example));
+  /**
+   * Уведомление по примеру с целями нажатия (D-UI-183) — асинхронно, как `screen`:
+   * переходы считает код уведомления. В тесте — `await`: снимок промиса
+   * (`expect(promise).toMatchSnapshot()`) компилируется и пишет `Promise {}`.
+   */
+  async notification(
+    def: AnyNotificationDef,
+    example: string,
+  ): Promise<string> {
+    return this.renderer.notification(
+      await this.preview.notification(def, example),
+    );
   }
 }

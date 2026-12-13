@@ -1,21 +1,28 @@
+import { F } from 'dmg-core';
 import { Address } from '../address/address';
 import { AddressCodec } from '../address/address-codec';
 import { UiIds } from '../address/ui-ids';
 import { AppReach } from '../manifest/app-reach';
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
 import type { AnyScreenDef } from '../manifest/screen-def.types';
+import { SchemaCheck } from '../schema/schema-check';
 import { CodeDefect } from '../screen/code-defect';
 import { ActionTransition } from './action-transition';
 import type { AppCodeLoaders } from './app-code-loaders';
 import type { RenderContext } from './context.types';
 import { ExampleCheck } from './example-check';
 import { InstanceViews } from './instance-views';
+import { NotificationTargets } from './notification-targets';
 import type { InstanceView } from './outcome.types';
 import type {
   NotificationPreview,
   ScreenPreviewSpec,
 } from './screen-preview.types';
-import type { AnyScreenUnit, ScreenFrame } from './screen-unit.types';
+import type {
+  AnyScreenUnit,
+  ErasedStepContext,
+  ScreenFrame,
+} from './screen-unit.types';
 
 export type {
   NotificationPreview,
@@ -75,8 +82,11 @@ export class ScreenPreview {
    * строки и ссылки, доступное в примере, исполняет `done` кода на кадре
    * примера; итог сверяет `ActionTransition` — правило исполнителя. Экран
    * вне `to`, необъявленный выход или заметка, бросок кода — `CodeDefect`
-   * с экраном, примером и действием. Двери с UC и вводом держат тесты веток
-   * кода: без ответа UC и ввода их `done` не исполнить.
+   * с экраном, примером и действием (бросок кода — в `cause`, текст без
+   * него). Двери с UC и вводом держат тесты веток кода: без ответа UC и
+   * ввода их `done` не исполнить. Пропуск строки — запас: у действия строки
+   * всегда есть вход (UI-38). Версия режима правки — по схеме, как у
+   * исполнителя.
    */
   private doors(
     unit: AnyScreenUnit,
@@ -100,18 +110,29 @@ export class ScreenPreview {
         continue;
       }
       const where = `Экран ${unit.def.name}, пример ${example}, действие ${action.name}`;
-      const version = unit.editing(action.name, frame)?.version;
-      const ctx = {
+      const version = new SchemaCheck(F.expectedVersion('записи')).run(
+        unit.editing(action.name, frame)?.version,
+      );
+      if (!version.ok) {
+        throw new CodeDefect(
+          `${where}: версия режима правки не по схеме версии записи`,
+        );
+      }
+      const ctx: ErasedStepContext = {
         ...frame,
         input: undefined,
         context: place,
-        ...(version === undefined ? {} : { expectedVersion: version }),
+        ...(version.value === undefined
+          ? {}
+          : { expectedVersion: version.value }),
       };
       let transition: ReturnType<ReturnType<AnyScreenUnit['step']>['done']>;
       try {
         transition = unit.step(action.name).done(ctx, undefined);
       } catch (error) {
-        throw new CodeDefect(`${where}: ${CodeDefect.textOf(error, 'done')}`);
+        throw new CodeDefect(`${where}: ${CodeDefect.textOf(error, 'done')}`, {
+          cause: error,
+        });
       }
       new ActionTransition(unit, this.codec, where).settle(
         action,
@@ -121,12 +142,35 @@ export class ScreenPreview {
     }
   }
 
-  /** Данные уведомления по примеру; ссылок нет — у примера нет payload. */
-  notification(def: AnyNotificationDef, example: string): NotificationPreview {
+  /**
+   * Уведомление по примеру с целями нажатия (D-UI-183): действия и ссылки наружу —
+   * по Def и данным; переходы — `links` кода по `payload` примера (по схеме
+   * payload события), без `payload` код не зовётся. Переход вне `links()`
+   * Def — бросок `CodeDefect`, как у уведомителя; `load` не зовётся.
+   */
+  async notification(
+    def: AnyNotificationDef,
+    example: string,
+  ): Promise<NotificationPreview> {
     const notification = this.ids.notification(def);
     const check = new ExampleCheck(`Уведомление ${def.name}`);
     const found = check.find(def.examples, example);
     const data = check.value(def.data, found.data, `пример ${example}: data`);
-    return { notification, data };
+    const actions = NotificationTargets.actions(def);
+    const outlinks = NotificationTargets.outlinks(def, data);
+    if (found.payload === undefined) {
+      return { notification, data, actions, links: [], outlinks };
+    }
+    const payload = check.value(
+      def.event.payload,
+      found.payload,
+      `пример ${example}: payload`,
+    );
+    const code = await this.codes.notification(def);
+    const links = NotificationTargets.links(
+      def,
+      code.links?.(data, payload) ?? [],
+    ).map((link) => this.codec.encode(link));
+    return { notification, data, actions, links, outlinks };
   }
 }

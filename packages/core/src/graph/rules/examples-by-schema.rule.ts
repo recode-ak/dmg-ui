@@ -7,7 +7,8 @@ import { UI_NODE_KINDS } from '../ui-kinds';
 import type { ExampleSample } from './examples-by-schema.types';
 
 /**
- * UI-20: примеры проходят схемы своего экрана или уведомления. Правило по
+ * UI-20: примеры проходят схемы своего экрана или уведомления (у
+ * уведомления — и `payload` события, если пример его задаёт). Правило по
  * Def, а не по графу (как и UI-38): схемы valibot в `props` не попадают (там
  * JSON Schema). `UiIds` строится внутри `check`, когда граф уже собран.
  */
@@ -63,6 +64,16 @@ export class ExamplesBySchemaRule implements GraphRule {
             name,
             parts: [
               { schema: 'data', def: notification.data, value: example.data },
+              // Payload — по желанию: без него сверять нечего.
+              ...(example.payload === undefined
+                ? []
+                : [
+                    {
+                      schema: 'payload',
+                      def: notification.event.payload,
+                      value: example.payload,
+                    },
+                  ]),
             ],
           })),
         );

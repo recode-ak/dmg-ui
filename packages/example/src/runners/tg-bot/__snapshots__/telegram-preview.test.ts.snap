@@ -10,61 +10,61 @@ exports[`снимки запросов Telegram taskList empty 1`] = `
     "inline_keyboard": [
       [
         {
-          "callback_data": "1",
+          "callback_data": "prvw01",
           "text": "Создать задачу",
         },
       ],
       [
         {
-          "callback_data": "2",
+          "callback_data": "prvw02",
           "text": "Запланировать",
         },
       ],
       [
         {
-          "callback_data": "3",
+          "callback_data": "prvw03",
           "text": "К части",
         },
       ],
       [
         {
-          "callback_data": "4",
+          "callback_data": "prvw04",
           "text": "Закрыть",
         },
       ],
       [
         {
-          "callback_data": "5",
+          "callback_data": "prvw05",
           "text": "🚫 Открыть задачу",
         },
       ],
       [
         {
-          "callback_data": "6",
+          "callback_data": "prvw06",
           "text": "🚫 ✅ Выполнить",
         },
       ],
       [
         {
-          "callback_data": "7",
+          "callback_data": "prvw07",
           "text": "🚫 Выполнить выбранные",
         },
       ],
       [
         {
-          "callback_data": "8",
+          "callback_data": "prvw08",
           "text": "🚫 Дальше",
         },
       ],
       [
         {
-          "callback_data": "9",
+          "callback_data": "prvw09",
           "text": "🚫 Предыдущая страница",
         },
       ],
       [
         {
-          "callback_data": "10",
+          "callback_data": "prvw0a",
           "text": "🚫 Отметить задачу",
         },
       ],
@@ -87,70 +87,70 @@ exports[`снимки запросов Telegram taskList full 1`] = `
     "inline_keyboard": [
       [
         {
-          "callback_data": "1",
+          "callback_data": "prvw01",
           "text": "Хлеб",
         },
         {
-          "callback_data": "2",
+          "callback_data": "prvw02",
           "text": "✅ Выполнить",
         },
       ],
       [
         {
-          "callback_data": "3",
+          "callback_data": "prvw03",
           "text": "Молоко",
         },
         {
-          "callback_data": "4",
+          "callback_data": "prvw04",
           "text": "✅ Выполнить",
         },
       ],
       [
         {
-          "callback_data": "5",
+          "callback_data": "prvw05",
           "text": "Создать задачу",
         },
       ],
       [
         {
-          "callback_data": "6",
+          "callback_data": "prvw06",
           "text": "Запланировать",
         },
       ],
       [
         {
-          "callback_data": "7",
+          "callback_data": "prvw07",
           "style": "success",
           "text": "Выполнить выбранные",
         },
       ],
       [
         {
-          "callback_data": "8",
+          "callback_data": "prvw08",
           "text": "К части",
         },
       ],
       [
         {
-          "callback_data": "9",
+          "callback_data": "prvw09",
           "text": "Дальше",
         },
       ],
       [
         {
-          "callback_data": "10",
+          "callback_data": "prvw0a",
           "text": "Закрыть",
         },
       ],
       [
         {
-          "callback_data": "11",
+          "callback_data": "prvw0b",
           "text": "Отметить задачу",
         },
       ],
       [
         {
-          "callback_data": "12",
+          "callback_data": "prvw0c",
           "text": "🚫 Предыдущая страница",
         },
       ],
@@ -174,31 +174,31 @@ exports[`снимки запросов Telegram taskCard done 1`] = `
     "inline_keyboard": [
       [
         {
-          "callback_data": "1",
+          "callback_data": "prvw01",
           "text": "К списку",
         },
       ],
       [
         {
-          "callback_data": "2",
+          "callback_data": "prvw02",
           "text": "Назначить",
         },
       ],
       [
         {
-          "callback_data": "3",
+          "callback_data": "prvw03",
           "text": "🚫 Выполнить",
         },
       ],
       [
         {
-          "callback_data": "4",
+          "callback_data": "prvw04",
           "text": "🚫 Править",
         },
       ],
       [
         {
-          "callback_data": "5",
+          "callback_data": "prvw05",
           "text": "🚫 Напомнить",
         },
       ],
@@ -230,32 +230,32 @@ exports[`снимки запросов Telegram taskCard open — с датой 
     "inline_keyboard": [
       [
         {
-          "callback_data": "1",
+          "callback_data": "prvw01",
           "text": "К списку",
         },
       ],
       [
         {
-          "callback_data": "2",
+          "callback_data": "prvw02",
           "style": "success",
           "text": "Выполнить",
         },
       ],
       [
         {
-          "callback_data": "3",
+          "callback_data": "prvw03",
           "text": "Назначить",
         },
       ],
       [
         {
-          "callback_data": "4",
+          "callback_data": "prvw04",
           "text": "Править",
         },
       ],
       [
         {
-          "callback_data": "5",
+          "callback_data": "prvw05",
           "text": "Напомнить",
         },
       ],
@@ -279,25 +279,25 @@ exports[`снимки запросов Telegram assignedTasks two — общее
     "inline_keyboard": [
       [
         {
-          "callback_data": "1",
+          "callback_data": "prvw01",
           "text": "Карточка исполнителя",
         },
       ],
       [
         {
-          "callback_data": "2",
+          "callback_data": "prvw02",
           "text": "Закрыть",
         },
       ],
       [
         {
-          "callback_data": "3",
+          "callback_data": "prvw03",
           "text": "Отметить задачу",
         },
       ],
       [
         {
-          "callback_data": "4",
+          "callback_data": "prvw04",
           "text": "🚫 Выполнить выбранные",
         },
       ],

@@ -1,5 +1,7 @@
+import type { AddressJson } from '../address/address-codec.types';
 import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
 import type { AppCodeLoaders } from './app-code-loaders';
+import type { NotificationOutlink } from './notification-targets.types';
 
 /** Превью набора UI: набор и сборка кода того же набора; портов нет. */
 export type ScreenPreviewSpec = {
@@ -7,8 +9,16 @@ export type ScreenPreviewSpec = {
   readonly codes: AppCodeLoaders;
 };
 
-/** Уведомление по примеру: `id` узла и данные примера по схеме. */
+/**
+ * Уведомление по примеру (D-UI-183): `id` узла, данные примера по схеме и
+ * цели нажатия, как их доставил бы уведомитель — действия с UC (имена в порядке
+ * Def), переходы из `links` кода по `payload` примера (без `payload` —
+ * пусто) и ссылки наружу по данным.
+ */
 export type NotificationPreview = {
   readonly notification: string;
   readonly data: unknown;
+  readonly actions: readonly string[];
+  readonly links: readonly AddressJson[];
+  readonly outlinks: readonly NotificationOutlink[];
 };

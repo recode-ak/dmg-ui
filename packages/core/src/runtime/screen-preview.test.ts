@@ -3,6 +3,7 @@ import { F, ok } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
 import { type ExampleUser, ListTasksUcDef } from 'dmg-core/testing/example';
 import {
+  ASSIGNED_ID,
   ExampleUiSetDef,
   exampleCodes,
   LIST_ID,
@@ -19,11 +20,13 @@ import { ExampleStubUiAppDef } from '../../testing/ui-app.fixture';
 import { UiScene } from '../../testing/ui-arch';
 import { testRenderContext } from '../../testing/ui-runtime.fixture';
 import { ScreenDef } from '../manifest/screen-def';
+import type { AnyScreenDef } from '../manifest/screen-def.types';
 import { CodeDefect } from '../screen/code-defect';
 import { ScreenCode } from '../screen/screen-code';
 import type { LoadContext } from '../screen/screen-code.types';
 import { AppCodeLoaders } from './app-code-loaders';
 import { CodeLoader, CodeLoaders } from './code-loaders';
+import { NotificationCode } from './notification-code';
 import type { ActionView } from './outcome.types';
 import { ScreenPreview } from './screen-preview';
 
@@ -108,6 +111,101 @@ const draftPreview = () => {
   ]);
   return new ScreenPreview({ set, codes });
 };
+
+/** Экран-цель перехода из уведомления и чужой экран вне `links()`. */
+const TargetScreenDef = ScreenDef.define({
+  name: 'target',
+  label: 'Цель',
+  description: 'Экран, куда ведёт уведомление.',
+  reads: [],
+  data: v.object({}),
+});
+const OtherScreenDef = ScreenDef.define({
+  name: 'other',
+  label: 'Другой',
+  description: 'Экран не из links() уведомления.',
+  reads: [],
+  data: v.object({}),
+});
+
+const NOTICE_PAYLOAD = {
+  taskId: testUuid(1),
+  ownerId: testUuid(2),
+  assigneeId: testUuid(3),
+};
+
+/** Уведомление с переходом: примеры с payload, без него и с payload не по схеме. */
+const NoticeDef = UiScene.notification('notice', {
+  data: v.object({ title: v.string() }),
+  links: () => [TargetScreenDef],
+  examples: {
+    full: {
+      label: 'С переходом',
+      description: 'Payload задан.',
+      data: { title: 'Хлеб' },
+      payload: NOTICE_PAYLOAD,
+    },
+    bare: {
+      label: 'Без payload',
+      description: 'Переходов нет.',
+      data: { title: 'Хлеб' },
+    },
+    badPayload: {
+      label: 'Payload не по схеме',
+      description: 'Поле assigneeId — не uuid.',
+      data: { title: 'Хлеб' },
+      payload: { ...NOTICE_PAYLOAD, assigneeId: 'секрет-payload' },
+    },
+  },
+});
+
+/** Код уведомления: переход на цель; `stray` — ещё и на экран вне `links()`. */
+class NoticeCode extends NotificationCode<typeof NoticeDef> {
+  static linked: unknown[] = [];
+
+  constructor(private readonly stray = false) {
+    super();
+  }
+
+  override async load() {
+    return ok({ title: 'из load' });
+  }
+
+  override links(_data: unknown, payload: unknown) {
+    NoticeCode.linked.push(payload);
+    return this.stray
+      ? [TargetScreenDef.at({}), OtherScreenDef.at({})]
+      : [TargetScreenDef.at({})];
+  }
+}
+
+/** Превью набора с уведомлением `notice` и экранами переходов. */
+const noticePreview = (options: { readonly stray?: boolean } = {}) => {
+  NoticeCode.linked = [];
+  const { set, module } = new UiScene({
+    screens: [TargetScreenDef, OtherScreenDef],
+    notifications: [NoticeDef],
+  });
+  const empty = <D extends AnyScreenDef>(def: D) =>
+    CodeLoader.screen(def, async () => new EmptyCode<D>());
+  const codes = AppCodeLoaders.ofSet(set, [
+    CodeLoaders.of(module, [
+      empty(TargetScreenDef),
+      empty(OtherScreenDef),
+      CodeLoader.notification(
+        NoticeDef,
+        async () => new NoticeCode(options.stray),
+      ),
+    ]),
+  ]);
+  return new ScreenPreview({ set, codes });
+};
+
+class EmptyCode<D extends AnyScreenDef> extends ScreenCode<D> {
+  override async load() {
+    return ok({});
+  }
+}
 
 describe('ScreenPreview.screen — вид по примеру', () => {
   test('пример full — вид ready: адрес, ревизия 0, данные и состояние примера', async () => {
@@ -290,14 +388,57 @@ describe('ScreenPreview.screen — ошибка в примере — бросо
   });
 });
 
-describe('ScreenPreview.notification — данные по примеру', () => {
-  test('уведомление — id узла и данные примера', () => {
-    expect(
-      preview().notification(TaskAssignedNotificationDef, 'sample'),
-    ).toEqual({
+describe('ScreenPreview.notification — данные и цели по примеру', () => {
+  test('уведомление — id узла, данные, действия, переходы по payload примера и ссылки наружу', async () => {
+    const { outlinks, ...shown } = await preview().notification(
+      TaskAssignedNotificationDef,
+      'sample',
+    );
+
+    expect(shown).toEqual({
       notification: 'exampleUi/todo/taskAssigned',
       data: TaskAssignedNotificationDef.examples.sample?.data,
+      actions: ['complete'],
+      links: [{ screen: ASSIGNED_ID, params: {} }],
     });
+    // Адрес — из данных примера, как его отдаёт уведомитель.
+    expect(outlinks.map(({ name }) => name)).toEqual(['details']);
+    expect(outlinks[0]?.link).toContain(TASK_A);
+  });
+
+  test('пример без payload — переходов нет, код links не зовётся; действия и ссылки — по Def и данным', async () => {
+    const shown = await noticePreview().notification(NoticeDef, 'bare');
+
+    expect(shown).toEqual({
+      notification: 'miniUi/todo/notice',
+      data: { title: 'Хлеб' },
+      actions: [],
+      links: [],
+      outlinks: [],
+    });
+    expect(NoticeCode.linked).toEqual([]);
+  });
+
+  test('payload примера не по схеме события — бросок CodeDefect с путём поля, без значения', async () => {
+    const error = await thrown(() =>
+      noticePreview().notification(NoticeDef, 'badPayload'),
+    );
+
+    expect(error).toBeInstanceOf(CodeDefect);
+    expect(String(error)).toContain('пример badPayload: payload не по схеме');
+    expect(String(error)).toContain('assigneeId');
+    expect(String(error)).not.toContain('секрет-payload');
+  });
+
+  test('переход кода на экран вне links() — бросок CodeDefect', async () => {
+    const error = await thrown(() =>
+      noticePreview({ stray: true }).notification(NoticeDef, 'full'),
+    );
+
+    expect(error).toBeInstanceOf(CodeDefect);
+    expect(String(error)).toContain(
+      'Уведомление notice: ссылка на экран other вне links()',
+    );
   });
 
   test('нет примера уведомления — бросок CodeDefect с именем примера', async () => {

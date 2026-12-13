@@ -48,6 +48,14 @@ describe('UI-26: у поля с F.sensitive нет examples', () => {
     ]);
   });
 
+  test('нарушение: поле data экрана (D-UI-182: data в графе)', () => {
+    const data = v.object({ pin: exposed() });
+
+    expect(run({ data }).rule('UI-26')).toEqual([
+      'UI-26: miniUi/todo/a: у поля pin схемы data с F.sensitive есть examples',
+    ]);
+  });
+
   test('нарушение: поле input локального действия', () => {
     const input = v.object({ pin: exposed() });
 

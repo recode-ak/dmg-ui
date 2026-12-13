@@ -28,6 +28,7 @@ import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { ScreenPresenter } from '../view/screen-presenter';
 import { Conversation } from './conversation';
+import { MessagePreview } from './message-preview';
 
 // Несколько действий строки одного списка в беседе: у строки — кнопки всех
 // действий списка одним рядом, нажатие — своё действие с ключом своей
@@ -321,6 +322,7 @@ const sceneOf = (options: {
   };
   return {
     world,
+    kit,
     messenger,
     conversation,
     enter: () =>
@@ -493,5 +495,65 @@ describe('Conversation — «Ещё» не рвёт пару (D-UI-47)', () => {
       [DROP, 'Ещё'],
       ['Обновить', 'Ещё'],
     ]);
+  });
+});
+
+/** Сообщение без ссылок вариантов: ссылки беседы и превью из разных таблиц. */
+const unref = (message: Message) => ({
+  ...message,
+  options: message.options.map(({ ref: _ref, ...rest }) => rest),
+});
+
+describe('MessagePreview — сообщения, как у беседы (D-UI-183)', () => {
+  test('вид доски — то же сообщение, что беседа отдала мессенджеру: текст, ряды пары, страница с «Ещё»', async () => {
+    const messenger = windowed();
+    const s = sceneOf({ messenger });
+    await s.enter();
+    const instance = await s.kit.runtime.open(
+      BoardScreenDef.at({}),
+      RuntimeKit.options(),
+    );
+
+    const shown = new MessagePreview(viewsOf(), messenger.capabilities).screen(
+      instance.view(),
+    );
+
+    expect(shown.map(unref)).toEqual([unref(lastMessage(messenger))]);
+    expect(shown[0]?.options.map((o) => o.label)).toContain('Ещё');
+  });
+
+  test('«Назад» — при back: true, как у беседы с непустым путём', async () => {
+    const messenger = editing();
+    const s = sceneOf({ messenger });
+    await s.enter();
+    await s.pressNth('Молоко');
+    const instance = await s.kit.runtime.open(
+      ItemScreenDef.at({ itemId: 'm2' }),
+      RuntimeKit.options(),
+    );
+    const preview = new MessagePreview(viewsOf(), messenger.capabilities);
+
+    const back = preview.screen(instance.view(), { back: true });
+    const plain = preview.screen(instance.view());
+
+    expect(back.map(unref)).toEqual([unref(lastMessage(messenger))]);
+    expect(back[0]?.options.map((o) => o.label)).toContain('Назад');
+    expect(plain[0]?.options.map((o) => o.label)).not.toContain('Назад');
+  });
+
+  test('ссылки вариантов — непустые и различимые', async () => {
+    const s = sceneOf({ messenger: editing() });
+    const instance = await s.kit.runtime.open(
+      BoardScreenDef.at({}),
+      RuntimeKit.options(),
+    );
+
+    const refs = new MessagePreview(viewsOf(), s.messenger.capabilities)
+      .screen(instance.view())
+      .flatMap((message) => message.options.map((o) => o.ref));
+
+    expect(refs.length).toBeGreaterThan(1);
+    expect(refs.every((ref) => ref !== '')).toBe(true);
+    expect(new Set(refs).size).toBe(refs.length);
   });
 });
