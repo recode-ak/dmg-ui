@@ -3,14 +3,26 @@ import { CoreErrors, ok } from 'dmg-core';
 import {
   ListAssignedTasksUcDef,
   ListTasksUcDef,
+  TaskErrors,
 } from 'dmg-core/testing/example';
+import {
+  TASK_A,
+  TaskAssignedNotificationCode,
+  TaskCardScreenCode,
+  type TaskCardScreenDef,
+} from 'dmg-ui/example';
 import * as v from 'valibot';
 import { SocketDef } from '../src/manifest/socket-def';
+import type { LoadContext } from '../src/screen/screen-code.types';
 import { ReadStub } from './read-stub';
 
 // Подставное чтение для кода уведомления и `load` экрана (D-UI-172): ответ
-// по Def UC задаёт тест, вызовы записываются. Образец на коде уведомления —
+// по Def UC задаёт тест, вызовы записываются; полный контекст `load` стаб
+// собирает сам (R-36). Образец на коде уведомления —
 // `task-assigned.ncode.test.ts` учебного проекта.
+
+const payload = { taskId: TASK_A, ownerId: 'u-2', assigneeId: 'u-1' };
+const place = { locale: 'ru-RU', timeZone: 'Asia/Oral' };
 
 describe('ReadStub', () => {
   test('чтение отдаёт заданный ответ этого UC; вызов записан с входом', async () => {
@@ -93,5 +105,71 @@ describe('ReadStub', () => {
       { socket: 'part', key: 'gone', given: { refs: 'r1' } },
       { socket: 'part', key: 'other', given: { refs: 'r1' } },
     ]);
+  });
+
+  test('контекст уведомления: payload, read и plugs стаба — тест не собирает литерал', async () => {
+    const stub = new ReadStub().answer(ListAssignedTasksUcDef, ok([]));
+    const ctx = stub.notificationContext({ payload });
+
+    expect(ctx.payload).toBe(payload);
+    expect(ctx.read).toBe(stub.read);
+    expect(ctx.plugs).toBe(stub.plugs);
+    expect(
+      await new TaskAssignedNotificationCode().load(
+        stub.notificationContext({ payload }),
+      ),
+    ).toEqual(TaskErrors.NOT_FOUND.err({ taskId: TASK_A }));
+    expect(stub.calls).toEqual([{ uc: 'listAssignedTasks', input: {} }]);
+  });
+
+  test('контекст уведомления: Def — из ожидаемого типа, payload по событию (TST-10)', () => {
+    const code = new TaskAssignedNotificationCode();
+    const stub = new ReadStub();
+    // Вызовы не исполняются: проверка — только тип.
+    const partial = () =>
+      code.load(
+        stub.notificationContext({
+          // @ts-expect-error — без ownerId и assigneeId payload не по событию Def
+          payload: { taskId: TASK_A },
+        }),
+      );
+    const extra = () =>
+      code.load(
+        // @ts-expect-error — поля taskid в payload события нет
+        stub.notificationContext({ payload: { ...payload, taskid: 1 } }),
+      );
+
+    expect([partial, extra]).toHaveLength(2);
+  });
+
+  test('контекст экрана: params, context, read и plugs стаба', async () => {
+    const stub = new ReadStub().answer(ListTasksUcDef, ok([]));
+    const ctx: LoadContext<typeof TaskCardScreenDef> = stub.screenContext({
+      params: { taskId: TASK_A },
+      context: place,
+    });
+
+    expect(ctx).toEqual({
+      params: { taskId: TASK_A },
+      context: place,
+      read: stub.read,
+      plugs: stub.plugs,
+    });
+    expect(
+      await new TaskCardScreenCode().load(
+        stub.screenContext({ params: { taskId: TASK_A }, context: place }),
+      ),
+    ).toEqual(TaskErrors.NOT_FOUND.err({ taskId: TASK_A }));
+  });
+
+  test('контекст экрана: params — по схеме Def (TST-10)', () => {
+    const stub = new ReadStub();
+    const typed: LoadContext<typeof TaskCardScreenDef> = stub.screenContext({
+      // @ts-expect-error — параметра id у карточки нет
+      params: { id: TASK_A },
+      context: place,
+    });
+
+    expect(typed).toBeDefined();
   });
 });
