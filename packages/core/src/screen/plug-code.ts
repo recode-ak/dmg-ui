@@ -24,6 +24,8 @@ export type {
   PlugGoes,
   PlugLoadContext,
   PlugLoaded,
+  PlugNoticeLoadContext,
+  PlugScreenLoadContext,
   PlugViewContext,
   TakeOf,
 } from './plug-code.types';
@@ -63,6 +65,8 @@ export abstract class PlugCode<P extends AnyPlugDef, S = unknown> {
    * Данные показа; дела нет (ожидаемый отказ чтения «нет такого» или пустой
    * итог) — `undefined`. Прочий отказ чтения — бросок: это дефект, загрузка
    * экрана сервиса откажет целиком, а не покажет его без вклада молча.
+   * Хозяин места (`ctx.host`) сужает вход: на экране есть контекст
+   * личности, в уведомлении — нет.
    */
   abstract load(ctx: PlugLoadContext<P, S>): Promise<PlugLoaded<P> | undefined>;
 }

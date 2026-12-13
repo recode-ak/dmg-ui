@@ -13,6 +13,8 @@ import type {
 } from './notification-def.types';
 import { NotificationLink } from './notification-link';
 import type { AnyScreenDef } from './screen-def.types';
+import { SocketAt } from './socket-at';
+import type { SocketAtSpec } from './socket-def.types';
 
 export type {
   AnyNotificationDef,
@@ -57,6 +59,8 @@ export class NotificationDef<
   readonly actions: Readonly<
     Record<string, NotificationAction | NotificationLink>
   >;
+  /** Места вкладов других модулей; без `sockets` в спеке — пусто. */
+  readonly sockets: readonly SocketAtSpec[];
 
   constructor(spec: S) {
     super(spec);
@@ -73,6 +77,7 @@ export class NotificationDef<
         NotificationDef.action(spec.name, name, action),
       ]),
     );
+    this.sockets = SocketAt.checked(spec.sockets, `Уведомление ${spec.name}`);
   }
 
   static define<const S extends NotificationSpec>(spec: S): NotificationDef<S> {
@@ -124,6 +129,7 @@ export class NotificationDef<
       links: this.links().map((s) => s.name),
       ...this.normalizedLinkLabels(),
       actions: Object.values(this.actions).map((action) => action.normalize()),
+      ...SocketAt.normalized(this.sockets),
       examples: Object.keys(this.examples),
     };
   }

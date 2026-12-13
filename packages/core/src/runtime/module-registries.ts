@@ -69,8 +69,8 @@ export class ModuleRegistries<R extends ModuleRegistry> {
   /**
    * Модули области в порядке набора. Набора — все. Приложения — хозяева его
    * сторис и их экранов, его уведомлений и экранов его входов; с `plugs`
-   * (реестр кода) — ещё хозяева вкладов мест этих экранов. Отрезанные сторис
-   * и цели ссылок уведомлений не входят.
+   * (реестр кода) — ещё хозяева вкладов мест этих экранов и уведомлений.
+   * Отрезанные сторис и цели ссылок уведомлений не входят.
    */
   static required(
     scope: RegistryScope,
@@ -85,7 +85,11 @@ export class ModuleRegistries<R extends ModuleRegistry> {
       ...scope.stories,
       ...screens,
       ...scope.notifications,
-      ...(plugs ? screens.flatMap((screen) => scope.set.plugsOf(screen)) : []),
+      ...(plugs
+        ? [...screens, ...scope.notifications].flatMap((host) =>
+            scope.set.plugsOf(host),
+          )
+        : []),
     ]);
     return scope.set.modules.filter((module) =>
       [

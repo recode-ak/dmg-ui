@@ -86,4 +86,26 @@ describe('UI-47: путь места на экране ведёт к показ�
         .rule('UI-47'),
     ).toEqual([]);
   });
+
+  test('место на уведомлении: путь — в данных уведомления; не туда — нарушение с уведомлением', () => {
+    const report = (data: v.GenericSchema) =>
+      new UiScene({
+        screens: [],
+        notifications: [
+          UiScene.notification('caseOpened', {
+            data,
+            sockets: [{ socket, at: 'part' }],
+          }),
+        ],
+        sockets: [socket],
+        entries: {},
+      })
+        .report()
+        .rule('UI-47');
+
+    expect(report(v.object({ part: v.optional(show) }))).toEqual([]);
+    expect(report(v.object({ part: v.string() }))).toEqual([
+      'UI-47: уведомление miniUi/todo/caseOpened, место miniUi/todo/part: путь part ведёт не к показу места или списку показов',
+    ]);
+  });
 });

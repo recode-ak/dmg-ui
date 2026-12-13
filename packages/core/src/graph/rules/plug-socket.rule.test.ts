@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
 import { ArchReport, UiScene, UiSetScene } from '../../../testing/ui-arch';
+import type { AnyNotificationDef } from '../../manifest/notification-def';
 import type { PlugSpec } from '../../manifest/plug-def';
 import { PlugShow } from '../../manifest/plug-show';
 import type { AnyScreenDef } from '../../manifest/screen-def';
@@ -10,10 +11,10 @@ import type {
   SocketTextSpec,
 } from '../../manifest/socket-def';
 
-// UI-45: у вклада место из набора, стоящее хотя бы на одном экране набора;
-// иначе вклад «в никуда»: набор его не бросает, экрана, который его покажет,
-// нет. Ниже — перебор сочетаний договора места: допустимые сочетания дают
-// граф без нарушений UI-44…UI-47. Недопустимые бросают до графа: сверку с
+// UI-45: у вклада место из набора, стоящее хотя бы на одном экране или
+// уведомлении набора; иначе вклад «в никуда»: набор его не бросает, хозяина,
+// который его покажет, нет. Ниже — перебор сочетаний договора места:
+// допустимые сочетания дают граф без нарушений UI-44…UI-47. Недопустимые бросают до графа: сверку с
 // договором — конструктор вклада (`plug-def.test.ts`, «сверка шаблонов с
 // договором места»), ключ места — набор (`ui-set-def.test.ts`).
 
@@ -51,8 +52,27 @@ describe('UI-45: место вклада в наборе и на экране', 
       .rule('UI-45');
 
     expect(lines).toEqual([
-      `UI-45: вклад ${PLUG}: место miniUi/todo/part не стоит ни на одном экране набора`,
+      `UI-45: вклад ${PLUG}: место miniUi/todo/part не стоит ни на одном экране или уведомлении набора`,
     ]);
+  });
+
+  test('место только на уведомлении набора — нарушений нет', () => {
+    const socket = UiScene.socket();
+    const lines = new UiScene({
+      screens: [UiScene.screen('plain')],
+      notifications: [
+        UiScene.notification('caseOpened', {
+          data: v.object({ part: v.optional(PlugShow.schema(socket)) }),
+          sockets: [{ socket, at: 'part' }],
+        }),
+      ],
+      sockets: [socket],
+      plugs: [UiScene.plug(socket)],
+    })
+      .report()
+      .rule('UI-45');
+
+    expect(lines).toEqual([]);
   });
 
   test('место вне набора — нарушение, даже если экран набора его ставит', () => {
@@ -89,10 +109,12 @@ const plugLines = (parts: {
   readonly socket: AnySocketDef;
   readonly plug: Partial<PlugSpec>;
   readonly screen?: AnyScreenDef;
+  readonly notification?: AnyNotificationDef;
 }): string[] => {
   const report = new UiScene({
     screens:
       parts.screen === undefined ? [UiScene.screen('plain')] : [parts.screen],
+    notifications: parts.notification === undefined ? [] : [parts.notification],
     sockets: [parts.socket],
     plugs: [UiScene.plug(parts.socket, parts.plug)],
   }).report();
@@ -193,7 +215,14 @@ describe('перебор сочетаний договора: варианты a
   }
 });
 
-describe('перебор сочетаний договора: take × место на экране', () => {
+/** Уведомление `notice`, ставящее место `socket` по пути `part` к одному показу. */
+const notice = (socket: AnySocketDef): AnyNotificationDef =>
+  UiScene.notification('notice', {
+    data: v.object({ part: v.optional(PlugShow.schema(socket)) }),
+    sockets: [{ socket, at: 'part' }],
+  });
+
+describe('перебор сочетаний договора: take × место на экране, на уведомлении, без места', () => {
   for (const take of [undefined, v.object({ count: v.number() })]) {
     const label = take === undefined ? 'без take' : 'с take';
 
@@ -203,11 +232,19 @@ describe('перебор сочетаний договора: take × место
       expect(plugLines({ socket, plug: {}, screen: host(socket) })).toEqual([]);
     });
 
-    test(`${label}, место без экрана — UI-45`, () => {
+    test(`${label}, место на уведомлении — граф без нарушений`, () => {
+      const socket = contract(undefined, 'any', take);
+
+      expect(
+        plugLines({ socket, plug: {}, notification: notice(socket) }),
+      ).toEqual([]);
+    });
+
+    test(`${label}, место ни на экране, ни на уведомлении — UI-45`, () => {
       expect(
         plugLines({ socket: contract(undefined, 'any', take), plug: {} }),
       ).toEqual([
-        `UI-45: вклад ${PLUG}: место miniUi/todo/part не стоит ни на одном экране набора`,
+        `UI-45: вклад ${PLUG}: место miniUi/todo/part не стоит ни на одном экране или уведомлении набора`,
       ]);
     });
   }

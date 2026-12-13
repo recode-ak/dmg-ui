@@ -138,6 +138,26 @@ describe('Вклад в место экрана — показ и видимос
     expect(completeCall(kit)).toBeUndefined();
   });
 
+  test('загрузка вклада — хозяина screen, с контекстом личности вида', async () => {
+    const loads: PlugLoadContext<Tasks>[] = [];
+    const kit = new RuntimeKit(
+      plugSceneCodes({
+        tasks: new TasksWith(async (ctx) => {
+          loads.push(ctx);
+          return undefined;
+        }),
+      }),
+    );
+
+    await openSummary(kit);
+
+    expect(loads.map((ctx) => ctx.host)).toEqual(['screen']);
+    const [load] = loads;
+    // На экране контекст обязателен: тип сужается по хозяину.
+    if (load?.host === 'screen') expect(load.context.locale).toBeString();
+    else throw new Error('ждали загрузку на экране');
+  });
+
   test('ключа нет у места — показа нет', async () => {
     const kit = new RuntimeKit(
       plugSceneCodes({

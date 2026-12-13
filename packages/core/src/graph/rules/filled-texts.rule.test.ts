@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { CreateTaskUcDef } from 'dmg-core/testing/example';
+import { CreateTaskUcDef, TaskErrors } from 'dmg-core/testing/example';
+import * as v from 'valibot';
 import { UiScene } from '../../../testing/ui-arch';
+import type { PlugSpec } from '../../manifest/plug-def';
+import { PlugShow } from '../../manifest/plug-show';
+import type { SocketSpec } from '../../manifest/socket-def';
 
 const TEXTS = { label: 'Подпись', description: 'Описание.' };
 const DONE = { done: TEXTS };
@@ -214,5 +218,100 @@ describe('UI-13: своя подпись ссылки уведомления н�
     expect(lines(label)).toEqual([
       'UI-13: miniUi/todo/n: пустой или не заполненный (TODO) label у ссылки на экран miniUi/todo/a',
     ]);
+  });
+});
+
+describe('UI-13: тексты места и вклада', () => {
+  const TaskErrorCode = TaskErrors.ALREADY_DONE;
+
+  /** Строки UI-13 сцены: место с договором `texts`, вклад с частями `plug`. */
+  const lines = (
+    texts: SocketSpec['texts'],
+    plug: Partial<PlugSpec> = {},
+  ): string[] => {
+    const socket = UiScene.socket({ texts });
+    return new UiScene({
+      screens: [
+        UiScene.screen('host', {
+          data: v.object({ parts: v.array(PlugShow.schema(socket)) }),
+          sockets: [{ socket, at: 'parts' }],
+        }),
+      ],
+      sockets: [socket],
+      plugs: [UiScene.plug(socket, plug)],
+    })
+      .report()
+      .rule('UI-13');
+  };
+
+  test('заполненные тексты договора, шаблоны, «что будет», done и заметки — нарушений нет', () => {
+    expect(
+      lines(
+        { title: { label: 'Заголовок', description: 'Строка.' } },
+        {
+          texts: { title: 'Задачи: {open}' },
+          variants: {
+            act: UiScene.press('выполнит {open}', {
+              confirm: TEXTS,
+              done: 'Выполнено',
+              catches: [{ error: TaskErrorCode, note: 'Уже выполнены' }],
+            }),
+          },
+        },
+      ),
+    ).toEqual([]);
+  });
+
+  test('текст договора места: пустая подпись, TODO в описании', () => {
+    expect(
+      lines({ title: { label: '', description: 'TODO: описать' } }),
+    ).toEqual([
+      'UI-13: miniUi/todo/part: пустой или не заполненный (TODO) label у текста договора title',
+      'UI-13: miniUi/todo/part: пустой или не заполненный (TODO) description у текста договора title',
+    ]);
+  });
+
+  test('шаблон текста вклада с TODO — одиночный и строка списка; пустой шаблон — не нарушение', () => {
+    expect(
+      lines(
+        {
+          title: { label: 'Заголовок', description: 'Строка.' },
+          lines: { label: 'Строки', description: 'Список.', many: true },
+          extra: { label: 'Ещё', description: 'Строка.' },
+        },
+        {
+          texts: { title: 'TODO', lines: ['Есть', 'TODO: строка'], extra: '' },
+        },
+      ),
+    ).toEqual([
+      'UI-13: miniUi/todo/probe: не заполненный (TODO) шаблон текста title',
+      'UI-13: miniUi/todo/probe: не заполненный (TODO) шаблон текста lines',
+    ]);
+  });
+
+  test('вариант: «что будет» с TODO, пустой done, TODO в заметке перехвата и в подтверждении', () => {
+    expect(
+      lines(
+        {},
+        {
+          variants: {
+            act: UiScene.press('TODO: что будет', {
+              confirm: { label: 'TODO', description: 'Описание.' },
+              done: ' ',
+              catches: [{ error: TaskErrorCode, note: 'TODO' }],
+            }),
+          },
+        },
+      ),
+    ).toEqual([
+      'UI-13: miniUi/todo/probe/act: пустой или не заполненный (TODO) label у подтверждения',
+      'UI-13: miniUi/todo/probe/act: не заполненный (TODO) «что будет»',
+      'UI-13: miniUi/todo/probe/act: пустой или не заполненный (TODO) done',
+      `UI-13: miniUi/todo/probe/act: пустой или не заполненный (TODO) заметка перехвата ${TaskErrorCode.code}`,
+    ]);
+  });
+
+  test('пустое «что будет» — не UI-13: его называет UI-46', () => {
+    expect(lines({}, { variants: { act: UiScene.press('') } })).toEqual([]);
   });
 });

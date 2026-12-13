@@ -3,7 +3,6 @@ import { Address } from '../address/address';
 import { DataPath } from '../manifest/data-path';
 import { PlugAction } from '../manifest/plug-action';
 import type { PlugShow } from '../manifest/plug-show';
-import type { PlugShowOf } from '../manifest/plug-show.types';
 import type { ScreenAction } from '../manifest/screen-action';
 import type {
   AnyScreenDef,
@@ -12,7 +11,6 @@ import type {
   StateOf,
 } from '../manifest/screen-def.types';
 import type { ScreenLocal } from '../manifest/screen-local';
-import type { AnySocketDef } from '../manifest/socket-def.types';
 import { SchemaCheck } from '../schema/schema-check';
 import type { ActionContext } from '../screen/action-context.types';
 import type { InputRejection } from '../screen/action-input.types';
@@ -33,6 +31,7 @@ import { DeclaredReads } from './declared-reads';
 import { ExampleCheck } from './example-check';
 import type { ActionView, LocalView } from './outcome.types';
 import { OPEN_SHOW, type PlugShowFlags, type PlugUnit } from './plug-unit';
+import { PlugsPorts } from './plugs-port';
 import type { UcPort } from './ports.types';
 import { RefusalText } from './refusal-text';
 import { READ_ONLY_TEXT } from './screen-runtime.const';
@@ -441,36 +440,23 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
   }
 
   /**
-   * Порт показа вкладов загрузки: место не на этом экране — дефект; вклады
-   * места — юниты сборки в её порядке; признаки показа — в ответы показа.
+   * Порт показа вкладов загрузки: место не на этом экране — дефект; признаки
+   * показа — в ответы показа.
    */
   private plugsPort(
     io: LoadIo,
     context: ActionContext,
     flags: PlugShowFlags,
   ): PlugsPort {
-    const placed = (socket: AnySocketDef): readonly PlugUnit[] => {
-      if (!this.def.sockets.some((at) => at.socket === socket)) {
-        throw new CodeDefect(
-          `Экран ${this.def.name}: место ${socket.name} не стоит на экране`,
-        );
-      }
-      return this.plugs.filter((plug) => plug.def.socket === socket);
-    };
-    return {
-      keys: (socket) => placed(socket).map((plug) => plug.def.key),
-      show: async <T extends AnySocketDef>(
-        socket: T,
-        key: string,
-        given: unknown,
-      ): Promise<PlugShowOf<T> | undefined> => {
-        const unit = placed(socket).find((plug) => plug.def.key === key);
-        const show = await unit?.show(given, io, context, flags);
-        // Показ собран по схемам места `T` (`given`, `take`) и текстам
-        // вклада этого места: ровно `PlugShowOf<T>`, TS этой связи не видит.
-        return show as PlugShowOf<T> | undefined;
+    return PlugsPorts.of(
+      {
+        owner: `Экран ${this.def.name}`,
+        where: 'на экране',
+        sockets: this.def.sockets,
       },
-    };
+      this.plugs,
+      (unit, given) => unit.show(given, io, context, flags),
+    );
   }
 
   /**

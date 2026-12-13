@@ -1,5 +1,4 @@
 import { DMG_UI } from './dmg-ui.const';
-import type { ChannelTech } from './front-layout.types';
 import { ImportLines } from './import-lines';
 import { LineWidth } from './line-width';
 import { UiName } from './ui-name';
@@ -7,8 +6,8 @@ import { VALIBOT } from './ui-node.const';
 import type { UiNodeSpec } from './ui-node.types';
 
 /**
- * Тексты файлов экрана или уведомления в форме biome: описание, код с
- * заглушкой `load`, представление канала, строки правок реестров.
+ * Тексты файлов узла модуля в форме biome: описание, код с заглушкой
+ * `load`, представление канала, строки правок реестров.
  */
 export class UiNodeSources {
   private readonly name: UiName;
@@ -62,8 +61,10 @@ export class UiNodeSources {
   def(): string {
     const part = this.spec.part;
     const def = this.defName();
+    // Свои импорты вида — относительные: встают после пакетов, как у biome.
+    const own = this.spec.imports ?? [];
     return `${this.imports.of([{ name: `${part}Def`, from: DMG_UI }])}
-import * as v from '${VALIBOT}';
+import * as v from '${VALIBOT}';${own.length === 0 ? '' : `\n${this.imports.of(own)}`}
 
 /** ${this.spec.subject} \`${this.name.camel()}\` модуля \`${this.module}\`. */
 ${this.width.define(`export const ${def} =`, `${part}Def.define`, this.spec.body(this.name.camel()))}`;
@@ -91,20 +92,19 @@ ${this.width.extend(
 )}`;
   }
 
-  /** Представление узла в канале с шаблоном */
-  view(tech: ChannelTech, uiImport: string): string {
+  /** Представление узла в канале с шаблоном: фабрика `presenter` из входа `entry` */
+  view(presenter: string, entry: string, uiImport: string): string {
     const def = this.defName();
     return `${this.imports.of([
-      { name: tech[this.spec.kind], from: tech.entry },
+      { name: presenter, from: entry },
       { name: def, from: uiImport },
     ])}
 
 /** Представление \`${this.name.camel()}\` в канале: подпись — название из описания. */
-${this.width.invoke(
-  `export const ${this.viewName()} =`,
-  `${tech[this.spec.kind]}.for`,
-  [def, `() => ${def}.label`],
-)}`;
+${this.width.invoke(`export const ${this.viewName()} =`, `${presenter}.for`, [
+  def,
+  `() => ${def}.label`,
+])}`;
   }
 
   /** Загрузчик кода для `// gen:codes` с отступом маркера; не помещается — по форме biome */

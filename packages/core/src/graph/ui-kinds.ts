@@ -230,7 +230,7 @@ export const UI_KINDS: GraphKinds = {
       kind: UI_EDGE_KINDS.hosts,
       label: 'Ставит место',
       description:
-        'Экран ставит место вклада; путь `at` к показу в данных экрана — в свойствах.',
+        'Экран или уведомление ставит место вклада; путь `at` к показу в его данных — в свойствах.',
       props: UI_PROPS.hosts,
       impact: 'depends',
     },

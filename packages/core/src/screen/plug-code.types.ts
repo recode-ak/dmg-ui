@@ -23,12 +23,33 @@ export type TakeOf<P extends AnyPlugDef> =
     ? v.InferOutput<P['socket']['take']>
     : undefined;
 
-/** Вход загрузки вклада: что дал сервис, чтение по `reads` вклада и контекст. */
-export type PlugLoadContext<P extends AnyPlugDef, S = unknown> = {
+/** Вход загрузки вклада на экране сервиса: контекст личности вида обязателен. */
+export type PlugScreenLoadContext<P extends AnyPlugDef, S = unknown> = {
+  readonly host: 'screen';
   readonly given: GivenOf<P>;
   readonly read: ReadPort<P>;
   readonly context: ActionContext<S>;
 };
+
+/**
+ * Вход загрузки вклада в уведомлении сервиса: контекста личности нет —
+ * место человека знает канал, а данные уведомления читаются на сервере от
+ * имени получателя.
+ */
+export type PlugNoticeLoadContext<P extends AnyPlugDef> = {
+  readonly host: 'notification';
+  readonly given: GivenOf<P>;
+  readonly read: ReadPort<P>;
+  readonly context?: undefined;
+};
+
+/**
+ * Вход загрузки вклада: что дал сервис и чтение по `reads` вклада; хозяин
+ * места (`host`) сужает тип — контекст личности есть только на экране.
+ */
+export type PlugLoadContext<P extends AnyPlugDef, S = unknown> =
+  | PlugScreenLoadContext<P, S>
+  | PlugNoticeLoadContext<P>;
 
 /**
  * Итог загрузки вклада: данные по схеме вклада и `take` по схеме места

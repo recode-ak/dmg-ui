@@ -12,6 +12,7 @@ export const SCREEN_NODE: UiNodeSpec = {
   subject: 'Экран',
   part: 'Screen',
   codeSuffix: 'scode',
+  view: 'screen',
   list: 'screens',
   body: (name) => [
     `name: '${name}',`,
@@ -38,6 +39,7 @@ export const NOTIFICATION_NODE: UiNodeSpec = {
   subject: 'Уведомление',
   part: 'Notification',
   codeSuffix: 'ncode',
+  view: 'notification',
   list: 'notifications',
   body: (name) => [
     `name: '${name}',`,
@@ -51,3 +53,53 @@ export const NOTIFICATION_NODE: UiNodeSpec = {
   fileNote: (path) =>
     `Заполни event (событие домена) в ${path} — без него файл не соберётся.`,
 };
+
+/**
+ * Место сервиса: только описание — кода и представлений у места нет; договор
+ * пуст (тексты и варианты автор называет сам), ставит его экран или
+ * уведомление сервиса.
+ */
+export const SOCKET_NODE: UiNodeSpec = {
+  kind: 'socket',
+  subject: 'Место',
+  part: 'Socket',
+  list: 'sockets',
+  body: (name) => [
+    `name: '${name}',`,
+    "label: 'TODO: название места',",
+    "description: 'TODO: что другой модуль добавляет в место',",
+    'given: v.object({}),',
+    'texts: {},',
+    "variants: 'any',",
+  ],
+  fileNote: (_path, def) =>
+    `Поставь ${def} на экран или уведомление модуля: sockets: [{ socket: ${def}, at: '<путь>' }], показ в data — PlugShow.schema(${def}).`,
+};
+
+/**
+ * Вклад в место `socket` (имя описания места и спецификатор его файла от
+ * папки вклада): описание и код, представлений нет — тексты вклада
+ * раскладывает представление сервиса.
+ */
+export const plugNode = (socket: string, from: string): UiNodeSpec => ({
+  kind: 'plug',
+  subject: 'Вклад',
+  part: 'Plug',
+  codeSuffix: 'pcode',
+  list: 'plugs',
+  imports: [{ name: socket, from }],
+  body: (name) => [
+    `name: '${name}',`,
+    "label: 'TODO: название вклада',",
+    "description: 'TODO: что вклад показывает в месте',",
+    `socket: ${socket},`,
+    '// TODO: key — ключ вклада в месте, по договору сервиса.',
+    `key: '${name}',`,
+    'reads: [],',
+    'data: v.object({}),',
+    'texts: {},',
+    'variants: {},',
+  ],
+  fileNote: (path) =>
+    `Заполни key, texts и variants по договору ${socket} в ${path} — без обязательных текстов и вариантов места вклад не соберётся.`,
+});

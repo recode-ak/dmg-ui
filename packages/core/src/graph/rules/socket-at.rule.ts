@@ -1,23 +1,21 @@
 import { toJsonSchema } from 'dmg-core';
 import type { GraphRule } from 'dmg-core/graph';
+import type * as v from 'valibot';
 import { UiIds } from '../../address/ui-ids';
 import { DataPath } from '../../manifest/data-path';
 import { PlugShow } from '../../manifest/plug-show';
-import type {
-  AnyScreenDef,
-  ScreenSocketSpec,
-} from '../../manifest/screen-def.types';
+import type { SocketAtSpec } from '../../manifest/socket-def.types';
 import type { AnyUiSetDef } from '../../manifest/ui-set-def.types';
 
 /** Узел JSON Schema: произвольный объект, каждый шаг сужается проверкой. */
 type SchemaNode = Readonly<Record<string, unknown>>;
 
 /**
- * UI-47: путь `at` места на экране ведёт в `data` экрана к показу вклада
- * или списку показов: объект (элемент массива) с полями схемы показа места
- * (`PlugShow.schema`). Правило по Def, как UI-38 и UI-43: схемы `data`
- * экрана в `props` графа нет — она нормализуется здесь и только у экранов с
- * местом. Ветви на пути и у конца (`v.nullable`, `v.variant`) обходятся:
+ * UI-47: путь `at` места на экране или уведомлении ведёт в его `data` к
+ * показу вклада или списку показов: объект (элемент массива) с полями схемы
+ * показа места (`PlugShow.schema`). Правило по Def, как UI-38 и UI-43: схемы
+ * `data` в `props` графа нет — она нормализуется здесь и только у хозяев
+ * места. Ветви на пути и у конца (`v.nullable`, `v.variant`) обходятся:
  * годна каждая найденная ветвь, кроме `null`. Типы полей показа не
  * сверяются: их держит тип `PlugShowOf` в коде экрана.
  * @see ../../../../../docs/reference/rules.md
@@ -29,31 +27,53 @@ export class SocketAtRule implements GraphRule {
 
   check(): readonly string[] {
     const ids = new UiIds(this.set);
-    return this.set.modules.flatMap((module) =>
-      module.screens.flatMap((screen) => SocketAtRule.screenLines(ids, screen)),
-    );
+    return this.set.modules.flatMap((module) => [
+      ...module.screens.flatMap((screen) =>
+        SocketAtRule.hostLines(
+          ids,
+          `экран ${ids.screen(screen)}`,
+          screen,
+          'экрана',
+        ),
+      ),
+      ...module.notifications.flatMap((notification) =>
+        SocketAtRule.hostLines(
+          ids,
+          `уведомление ${ids.notification(notification)}`,
+          notification,
+          'уведомления',
+        ),
+      ),
+    ]);
   }
 
-  private static screenLines(ids: UiIds, screen: AnyScreenDef): string[] {
-    if (screen.sockets.length === 0) return [];
-    const data = toJsonSchema(screen.data);
-    return screen.sockets.flatMap((spec) => {
-      const issue = SocketAtRule.issue(data, spec);
+  private static hostLines(
+    ids: UiIds,
+    head: string,
+    host: {
+      readonly data: v.GenericSchema;
+      readonly sockets: readonly SocketAtSpec[];
+    },
+    of: string,
+  ): string[] {
+    if (host.sockets.length === 0) return [];
+    const data = toJsonSchema(host.data);
+    return host.sockets.flatMap((spec) => {
+      const issue = SocketAtRule.issue(data, spec, of);
       return issue === undefined
         ? []
-        : [
-            `экран ${ids.screen(screen)}, место ${ids.target(spec.socket)}: ${issue}`,
-          ];
+        : [`${head}, место ${ids.target(spec.socket)}: ${issue}`];
     });
   }
 
   /** Что не так с путём `at`; ведёт к показу или списку показов — `undefined`. */
   private static issue(
     data: unknown,
-    { socket, at }: ScreenSocketSpec,
+    { socket, at }: SocketAtSpec,
+    of: string,
   ): string | undefined {
     const fields = DataPath.branches(data, at);
-    if (fields.length === 0) return `пути ${at} нет в данных экрана`;
+    if (fields.length === 0) return `пути ${at} нет в данных ${of}`;
     const expected = Object.keys(
       SocketAtRule.node(toJsonSchema(PlugShow.schema(socket)).properties) ?? {},
     );

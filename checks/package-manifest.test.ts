@@ -116,7 +116,7 @@ describe('PackageManifest', () => {
       ]);
     });
 
-    it('состав входа dmg-ui/dmg-core — поставщик видов gen с видами ui-module, story, screen и notification', async () => {
+    it('состав входа dmg-ui/dmg-core — поставщик видов gen с видами ui-module, story, screen, notification, socket и plug', async () => {
       const entry = await import('dmg-ui/dmg-core');
 
       expect(Object.keys(entry)).toEqual(['gen']);
@@ -125,6 +125,8 @@ describe('PackageManifest', () => {
         'story',
         'screen',
         'notification',
+        'socket',
+        'plug',
       ]);
     });
 

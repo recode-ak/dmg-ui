@@ -3,6 +3,7 @@ import { AppDef, ModuleDef, type SerializedResult, UseCaseDef } from 'dmg-core';
 import { ModuleApi } from 'dmg-core/app';
 import { AwaitingBus, MemoryLogger } from 'dmg-core/testing';
 import {
+  CompleteTasksUcDef,
   ExampleAppDef,
   ListTasksUcDef,
   RemoveUserUcDef,
@@ -25,6 +26,7 @@ import {
   StubCallerSource,
   StubTransport,
 } from '../../testing/ui-server.fixture';
+import { PlugDef } from '../manifest/plug-def';
 import { type AnyUiSetDef, UiSetDef } from '../manifest/ui-set-def';
 import { ModuleApiDispatch } from './module-api-dispatch';
 import { UcRoutes } from './uc-routes';
@@ -378,5 +380,48 @@ describe('UcRoutes — вклады в места экранов', () => {
       expect(withPlugs.route('todo', uc).ok).toBe(true);
       expect(bare.route('todo', uc).ok).toBe(false);
     }
+  });
+});
+
+describe('UcRoutes — вклады в места уведомлений', () => {
+  test('уведомителю — reads вкладов мест уведомления, но не UC их вариантов', () => {
+    const socket = UiScene.socket();
+    const notice = UiScene.notification('caseOpened', {
+      reads: [],
+      sockets: [{ socket, at: 'part' }],
+    });
+    const plug = PlugDef.define({
+      name: 'tasksPart',
+      label: 'Задачи',
+      description: 'Вклад с чтением и решением.',
+      socket,
+      key: 'tasks',
+      reads: [ListTasksUcDef],
+      data: v.object({}),
+      texts: {},
+      variants: {
+        completeAll: {
+          label: 'Выполнить все',
+          description: 'Решение вклада.',
+          effect: 'выполнит задачи',
+          uc: CompleteTasksUcDef,
+        },
+      },
+    });
+    const routes = (consumer: boolean) =>
+      UcRoutes.forNotifications({
+        set: new UiScene({
+          screens: [],
+          notifications: [notice],
+          sockets: [socket],
+          ...(consumer ? { consumer: { plugs: [plug] } } : {}),
+        }).set,
+        logger: new MemoryLogger(),
+        source: 'test',
+      });
+
+    expect(routes(true).route('todo', 'listTasks').ok).toBe(true);
+    expect(routes(true).route('todo', 'completeTasks').ok).toBe(false);
+    expect(routes(false).route('todo', 'listTasks').ok).toBe(false);
   });
 });

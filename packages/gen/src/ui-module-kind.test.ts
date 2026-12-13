@@ -288,7 +288,7 @@ describe('UiModuleKind — тексты файлов', () => {
     return (path: string) => textOf(root, plan, path);
   };
 
-  it('описание модуля: импорт UiModuleDef, определение и маркеры списков', () => {
+  it('описание модуля: импорт UiModuleDef, определение и маркеры списков, мест и вкладов тоже', () => {
     const text = texts()('platform/ui/src/courses/courses.ui-module.ts');
 
     expect(text).toContain("import { UiModuleDef } from 'dmg-ui';");
@@ -302,6 +302,8 @@ describe('UiModuleKind — тексты файлов', () => {
       '// gen:screens',
       '// gen:stories',
       '// gen:notifications',
+      '// gen:sockets',
+      '// gen:plugs',
     ]) {
       expect(text).toContain(marker);
     }

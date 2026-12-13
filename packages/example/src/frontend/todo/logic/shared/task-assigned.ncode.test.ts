@@ -40,6 +40,7 @@ describe('TaskAssignedNotificationCode', () => {
     const loaded = await new TaskAssignedNotificationCode().load({
       payload,
       read: stub.read,
+      plugs: stub.plugs,
     });
 
     expect(loaded).toEqual(
@@ -54,6 +55,7 @@ describe('TaskAssignedNotificationCode', () => {
     const loaded = await new TaskAssignedNotificationCode().load({
       payload,
       read: stub.read,
+      plugs: stub.plugs,
     });
 
     expect(loaded).toEqual(TaskErrors.NOT_FOUND.err({ taskId: TASK_A }));

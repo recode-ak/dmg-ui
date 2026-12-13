@@ -92,7 +92,7 @@ export class UiGraphReader {
     return this.targets(plugId, UI_EDGE_KINDS.plugs)[0];
   }
 
-  /** Экраны, ставящие место (рёбра `hosts`). */
+  /** Экраны и уведомления, ставящие место (рёбра `hosts`). */
   hostsOf(socketId: string): string[] {
     return this.sources(socketId, UI_EDGE_KINDS.hosts);
   }

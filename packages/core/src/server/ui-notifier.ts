@@ -14,6 +14,8 @@ import { DefText } from '../manifest/def-text';
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
 import { DeclaredReads } from '../runtime/declared-reads';
 import type { NotificationCode } from '../runtime/notification-code';
+import { PlugsPorts } from '../runtime/plugs-port';
+import type { UcPort } from '../runtime/ports.types';
 import { UcCalls } from '../runtime/uc-calls';
 import { SchemaCheck } from '../schema/schema-check';
 import { CodeDefect } from '../screen/code-defect';
@@ -40,8 +42,9 @@ type LoadedNotification = {
 
 /**
  * Уведомления одного приложения UI: подписка на события его уведомлений,
- * на каждого получателя — данные от его имени со следом события, ссылки
- * только из `links()`, доставка каналу. Получатель-место (D-UI-143) читает
+ * на каждого получателя — данные от его имени со следом события (и показы
+ * вкладов мест уведомления — без вариантов), ссылки только из `links()`,
+ * доставка каналу. Получатель-место (D-UI-143) читает
  * данные от `SystemCaller` приложения, а не от человека, и уходит в порт
  * `places` без ссылок. В записях наблюдателя значений нет; в лог payload не
  * идёт, но `logger.error` несёт `message` чужого броска (как подписка
@@ -329,20 +332,28 @@ export class UiNotifier<U extends Identified> {
     resolve: () => Promise<Result<Caller<U>, DomainError>>,
   ): Promise<Result<LoadedNotification, DomainError>> {
     const code = await this.spec.codes.notification(def);
+    const ucs: UcPort = {
+      call: (call) => this.calls.call(call, { trace: () => trace, resolve }),
+    };
+    const io = { calls: this.ucCalls, ucs, trace: json };
     const { read } = new DeclaredReads({
       owner: `Уведомление ${def.name}`,
-      calls: this.ucCalls,
       reads: def.reads,
-      ucs: {
-        call: (call) =>
-          this.calls.call(call, {
-            trace: () => trace,
-            resolve,
-          }),
-      },
-      trace: json,
+      ...io,
     });
-    const result = await code.load({ payload: envelope.payload, read });
+    const units = await Promise.all(
+      this.spec.app.set.plugsOf(def).map((plug) => this.spec.codes.plug(plug)),
+    );
+    const plugs = PlugsPorts.of(
+      {
+        owner: `Уведомление ${def.name}`,
+        where: 'на уведомлении',
+        sockets: def.sockets,
+      },
+      units,
+      (unit, given) => unit.notice(given, io),
+    );
+    const result = await code.load({ payload: envelope.payload, read, plugs });
     if (!result.ok) return result;
     const data = new SchemaCheck(def.data).run(result.value);
     if (!data.ok) {

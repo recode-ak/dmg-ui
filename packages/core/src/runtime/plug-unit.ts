@@ -30,6 +30,18 @@ type PlugIo = {
   readonly trace: TraceJson;
 };
 
+/** Сверенное загрузкой вклада: `given`, данные и `take` (у места с `take`). */
+type LoadedParts = {
+  readonly given: unknown;
+  readonly data: unknown;
+  readonly take?: unknown;
+};
+
+/** Хозяин места в загрузке вклада: экран с контекстом или уведомление без него. */
+type PlugHostPart =
+  | { readonly host: 'screen'; readonly context: ActionContext }
+  | { readonly host: 'notification' };
+
 /** Карта кода вклада по именам вариантов без типа вклада. */
 type ErasedMap<F> = Readonly<Record<string, F | undefined>>;
 
@@ -117,6 +129,34 @@ export class PlugUnit {
     context: ActionContext,
     flags: PlugShowFlags = OPEN_SHOW,
   ): Promise<PlugShow | undefined> {
+    const loaded = await this.loaded(given, io, { host: 'screen', context });
+    if (loaded === undefined) return undefined;
+    const ctx = { data: loaded.data, given: loaded.given, context };
+    return PlugShow.of(this.def, loaded, (action) =>
+      flags.cuts(action)
+        ? { kind: 'hidden' }
+        : this.availability(action, ctx, flags.readOnly),
+    );
+  }
+
+  /**
+   * Показ вклада в уведомлении: загрузка и сверки — как у `show`, но без
+   * вариантов (действия уведомления — свои, D-UI-147) и без контекста
+   * личности: место человека знает канал, а не уведомитель.
+   */
+  async notice(given: unknown, io: PlugIo): Promise<PlugShow | undefined> {
+    const loaded = await this.loaded(given, io, { host: 'notification' });
+    return loaded === undefined
+      ? undefined
+      : PlugShow.of(this.def, loaded, () => ({ kind: 'hidden' }));
+  }
+
+  /** Загрузка кода вклада и сверка `given`, данных и `take` со схемами. */
+  private async loaded(
+    given: unknown,
+    io: PlugIo,
+    host: PlugHostPart,
+  ): Promise<LoadedParts | undefined> {
     const { def } = this;
     const checkedGiven = this.checkedValue(def.socket.given, given, 'given');
     const reads = new DeclaredReads({
@@ -125,28 +165,20 @@ export class PlugUnit {
       ...io,
     });
     const loaded = await this.code.load({
+      ...host,
       given: checkedGiven,
       read: reads.read,
-      context,
     });
     if (loaded === undefined) return undefined;
     const data = this.checkedValue(def.data, loaded.data, 'данные');
     const take = def.socket.take;
-    const ctx = { data, given: checkedGiven, context };
-    return PlugShow.of(
-      def,
-      {
-        given: checkedGiven,
-        data,
-        ...(take === undefined
-          ? {}
-          : { take: this.checkedValue(take, loaded.take, 'take') }),
-      },
-      (action) =>
-        flags.cuts(action)
-          ? { kind: 'hidden' }
-          : this.availability(action, ctx, flags.readOnly),
-    );
+    return {
+      given: checkedGiven,
+      data,
+      ...(take === undefined
+        ? {}
+        : { take: this.checkedValue(take, loaded.take, 'take') }),
+    };
   }
 
   /**

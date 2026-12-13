@@ -31,10 +31,8 @@ class TypedCode extends NotificationCode<Note> {
 
 describe('NotificationCode — тип payload из события Def', () => {
   test('load видит поля payload события', async () => {
-    const loaded = await new TypedCode().load({
-      payload,
-      read: new ReadStub().read,
-    });
+    const { read, plugs } = new ReadStub();
+    const loaded = await new TypedCode().load({ payload, read, plugs });
 
     expect(loaded).toEqual(ok({ title: 't-1' }));
   });

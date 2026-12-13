@@ -5,7 +5,9 @@
  */
 import type { GenProvider } from 'dmg-core/gen';
 import { NotificationKind } from './notification-kind';
+import { PlugKind } from './plug-kind';
 import { ScreenKind } from './screen-kind';
+import { SocketKind } from './socket-kind';
 import { StoryKind } from './story-kind';
 import { UiModuleKind } from './ui-module-kind';
 
@@ -15,5 +17,7 @@ export const gen: GenProvider = {
     new StoryKind(),
     new ScreenKind(),
     new NotificationKind(),
+    new SocketKind(),
+    new PlugKind(),
   ],
 };

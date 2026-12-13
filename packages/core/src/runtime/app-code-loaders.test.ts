@@ -24,6 +24,7 @@ import {
   ExampleMenuStubUiAppDef,
   ExampleStubUiAppDef,
 } from '../../testing/ui-app.fixture';
+import { UiScene } from '../../testing/ui-arch';
 import {
   ConsumerUiModuleDef,
   PlugUiSetDef,
@@ -34,6 +35,7 @@ import {
   TasksPlugCode,
   TasksPlugDef,
 } from '../../testing/ui-plug.fixture';
+import { PlugDef } from '../manifest/plug-def';
 import { ScreenDef } from '../manifest/screen-def';
 import { UiAppDef } from '../manifest/ui-app-def';
 import { UiModuleDef } from '../manifest/ui-module-def';
@@ -278,6 +280,37 @@ describe('ModuleRegistries.required — модули области', () => {
         'UI-06: CodeLoaders приложения exampleProfileEntry: нет реестра модуля users',
       ].join('\n'),
     );
+  });
+
+  test('реестр кода — ещё модули вкладов мест уведомлений приложения', () => {
+    const socket = UiScene.socket();
+    const notice = UiScene.notification('caseOpened', {
+      sockets: [{ socket, at: 'part' }],
+    });
+    const plug = PlugDef.define({
+      name: 'tasksPart',
+      label: 'Задачи',
+      description: 'Вклад в место уведомления.',
+      socket,
+      key: 'tasks',
+      reads: [],
+      data: v.object({}),
+      texts: {},
+      variants: {},
+    });
+    const scene = new UiScene({
+      screens: [],
+      notifications: [notice],
+      sockets: [socket],
+      consumer: { plugs: [plug] },
+      entries: {},
+    });
+
+    expect(names(ModuleRegistries.required(scene.app))).toEqual(['todo']);
+    expect(names(ModuleRegistries.required(scene.app, true))).toEqual([
+      'todo',
+      'users',
+    ]);
   });
 });
 

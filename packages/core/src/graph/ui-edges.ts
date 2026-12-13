@@ -15,6 +15,7 @@ import type { AnyPlugDef } from '../manifest/plug-def.types';
 import type { RefreshOn } from '../manifest/refresh-on';
 import type { ScreenAction } from '../manifest/screen-action';
 import type { AnyScreenDef } from '../manifest/screen-def.types';
+import type { SocketAtSpec } from '../manifest/socket-def.types';
 import type { AnyStoryDef, OutcomeSpec } from '../manifest/story-def.types';
 import type { AnyUiAppDef } from '../manifest/ui-app-def.types';
 import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
@@ -98,10 +99,7 @@ export class UiEdges {
       ...screen.reads.map((uc) => this.operation('reads', from, uc)),
       ...screen.catches.map((error) => this.catchEdge(from, screen, error)),
       ...this.refreshEdges(from, screen.refresh),
-      ...screen.sockets.map(({ socket, at }) => {
-        const props: UiHostsProps = { at };
-        return { ...this.edge('hosts', from, socket), props };
-      }),
+      ...this.hostsEdges(from, screen.sockets),
     ];
     for (const action of Object.values<ScreenAction>(screen.actions)) {
       edges.push(...this.actionEdges(screen, action));
@@ -152,6 +150,7 @@ export class UiEdges {
         : [this.operation('recipients', from, notification.recipients.uc)]),
       this.event('notifiedBy', from, notification.event),
       ...notification.links().map((to) => this.edge('links', from, to)),
+      ...this.hostsEdges(from, notification.sockets),
       ...Object.values(notification.actions).flatMap((action) => {
         // У действия-ссылки нет ни UC, ни перехватов (D-UI-168).
         if ('link' in action) return [];
@@ -162,6 +161,17 @@ export class UiEdges {
         ];
       }),
     ];
+  }
+
+  /** Экран или уведомление → место (`hosts`), путь `at` — в свойствах. */
+  private hostsEdges(
+    from: string,
+    sockets: readonly SocketAtSpec[],
+  ): GraphEdgeInput[] {
+    return sockets.map(({ socket, at }) => {
+      const props: UiHostsProps = { at };
+      return { ...this.edge('hosts', from, socket), props };
+    });
   }
 
   /** Записи одного события экрана собираются в одно ребро со списком. */

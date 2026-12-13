@@ -8,7 +8,7 @@ import { UiFileNames } from 'dmg-ui/testing';
 
 // Применённый план: временный проект собирается шагами `gen … --write`
 // через `dmg-core gen` (ядро применяет планы видов), как у потребителя:
-// сначала модуль, затем сторис, экраны и уведомление. Проверяются итоговые
+// сначала модуль, затем сторис, экраны, уведомление, место и вклад. Проверяются итоговые
 // файлы — без дублей и подсказок, имена по `naming.md`, форма biome.
 
 const REPO = resolve(import.meta.dir, '../../..');
@@ -32,6 +32,8 @@ const CODES = 'frontend/courses/logic/src/courses-codes.ts';
 const STORY = 'platform/ui/src/courses/browse/browse.story.ts';
 const CHAT_VIEWS = 'frontend/courses/chat/src/courses-chat.views.ts';
 const WEB_VIEWS = 'frontend/courses/web/src/courses-web.views.ts';
+const PEOPLE_MODULE = 'platform/ui/src/people/people.ui-module.ts';
+const PEOPLE_CODES = 'frontend/people/logic/src/people-codes.ts';
 
 const COURSES_STEPS = [
   ['ui-module', 'courses'],
@@ -39,6 +41,15 @@ const COURSES_STEPS = [
   ['screen', 'courses', 'browse', 'course-card'],
   ['screen', 'courses', 'shared', 'course-badge'],
   ['notification', 'courses', 'shared', 'course-opened'],
+  ['socket', 'courses', 'shared', 'course-section'],
+  ['ui-module', 'people'],
+  [
+    'plug',
+    'people',
+    'shared',
+    'people-section',
+    'courses/shared/course-section',
+  ],
 ];
 
 // Длинные имена — перенос строк в шаблонах всех видов.
@@ -150,7 +161,7 @@ const namesFrom = (text: string, source: string): string[] => {
     .sort();
 };
 
-describe('ui-module, story, screen, notification — применённый план', () => {
+describe('ui-module, story, screen, notification, socket, plug — применённый план', () => {
   it('подсказок нет; реестры и списки без дублей, слияние импортов в один', async () => {
     const { root, hints } = await build(COURSES_STEPS);
 
@@ -190,6 +201,16 @@ describe('ui-module, story, screen, notification — применённый пл
     expect(listed(module, 'notifications')).toEqual([
       'CourseOpenedNotificationDef',
     ]);
+    expect(listed(module, 'sockets')).toEqual(['CourseSectionSocketDef']);
+    expect(importsFrom(module, './shared/course-section.socket')).toHaveLength(
+      1,
+    );
+    const people = read(root, PEOPLE_MODULE);
+    expect(listed(people, 'plugs')).toEqual(['PeopleSectionPlugDef']);
+    expect(importsFrom(people, './shared/people-section.plug')).toHaveLength(1);
+    expect(read(root, PEOPLE_CODES).match(/CodeLoader\.plug\(/g)).toHaveLength(
+      1,
+    );
     for (const spec of [
       './browse/course-list.screen',
       './browse/course-card.screen',
@@ -222,7 +243,10 @@ describe('ui-module, story, screen, notification — применённый пл
         "export { CourseCardScreenDef } from './courses/browse/course-card.screen';",
         "export { CourseListScreenDef } from './courses/browse/course-list.screen';",
         "export { CourseOpenedNotificationDef } from './courses/shared/course-opened.notification';",
+        "export { CourseSectionSocketDef } from './courses/shared/course-section.socket';",
         "export { CoursesUiModuleDef } from './courses/courses.ui-module';",
+        "export { PeopleSectionPlugDef } from './people/shared/people-section.plug';",
+        "export { PeopleUiModuleDef } from './people/people.ui-module';",
       ].sort(),
     );
   }, 30_000);

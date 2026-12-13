@@ -79,3 +79,19 @@ export type NormalizedSocket = DefTexts & {
   readonly texts: readonly NormalizedSocketText[];
   readonly variants: 'any' | readonly NormalizedSocketVariant[];
 };
+
+/**
+ * Место вклада на экране или уведомлении: место сервиса и путь через точку
+ * в `data` к показу вклада (`PlugShow`) или к списку показов. Вкладов
+ * хозяин места не знает — их собирает набор (`UiSetDef.plugsOf`).
+ */
+export type SocketAtSpec = {
+  readonly socket: AnySocketDef;
+  readonly at: string;
+};
+
+/** Сериализуемая форма места на экране или уведомлении: место — именем. */
+export type NormalizedSocketAt = {
+  readonly socket: string;
+  readonly at: string;
+};

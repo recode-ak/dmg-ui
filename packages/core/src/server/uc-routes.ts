@@ -67,13 +67,20 @@ export class UcRoutes {
     return new UcRoutes(spec, [...screens, ...notices, ...channel]);
   }
 
-  /** Для уведомителя: только `reads` уведомлений набора — command по событию сюда не идёт. */
+  /**
+   * Для уведомителя: только чтения — `reads` уведомлений набора и вкладов
+   * их мест (их зовёт загрузка уведомления); command по событию сюда не
+   * идёт, варианты вкладов в уведомлении не исполняются.
+   */
   static forNotifications(spec: UcRoutesSpec): UcRoutes {
     const ids = new UiIds(spec.set);
     const notifications = spec.set.modules.flatMap((module) =>
       (module.notifications ?? []).map((def) => ({
         id: ids.notification(def),
-        uses: def.reads,
+        uses: [
+          ...def.reads,
+          ...spec.set.plugsOf(def).flatMap((plug) => plug.reads),
+        ],
       })),
     );
     return new UcRoutes(spec, notifications);

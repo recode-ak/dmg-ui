@@ -11,6 +11,7 @@ import type {
   NotificationSpec,
   RecipientsSpec,
 } from '../../manifest/notification-def';
+import { PlugShow } from '../../manifest/plug-show';
 import type { AnyScreenDef } from '../../manifest/screen-def';
 
 // UI-41 (D-UI-143): у уведомления в место (`recipients.from: 'place'`) пуст
@@ -242,5 +243,44 @@ describe('UI-41: уведомления людей правило не каса�
 
     expect(report.rule('UI-41')).toEqual([]);
     expect(others(report)).toEqual([]);
+  });
+});
+
+describe('UI-41: у уведомления в место нет мест вкладов', () => {
+  const socket = UiScene.socket();
+
+  /** Строки UI-41 у уведомления с получателями `recipients` и местом вклада. */
+  const socketLines = (recipients: RecipientsSpec) =>
+    new UiScene({
+      screens: [],
+      notifications: [
+        UiScene.notification('n', {
+          recipients,
+          ...reads(GetTaskAssigneeUcDef),
+          data: v.object({ part: v.optional(PlugShow.schema(socket)) }),
+          sockets: [{ socket, at: 'part' }],
+        }),
+      ],
+      sockets: [socket],
+      entries: {},
+    })
+      .report()
+      .rule('UI-41');
+
+  test('нарушение: место на уведомлении в место — строка с местом', () => {
+    expect(socketLines(PLACE)).toEqual([
+      `${HEAD}место miniUi/todo/part у уведомления в место`,
+    ]);
+  });
+
+  test('уведомление человеку с местом — UI-41 молчит', () => {
+    expect(
+      socketLines({
+        from: 'query',
+        uc: GetTaskUcDef,
+        input: { taskId: 'taskId' },
+        fields: ['ownerId'],
+      }),
+    ).toEqual([]);
   });
 });

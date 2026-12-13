@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { CompleteTasksUcDef, ExampleAppDef } from 'dmg-core/testing/example';
 import * as v from 'valibot';
+import { UiScene } from '../../testing/ui-arch';
 import { type AnyPlugDef, PlugDef } from './plug-def';
 import { PlugShow } from './plug-show';
 import { ScreenDef } from './screen-def';
@@ -134,6 +135,44 @@ describe('UiSetDef — сборка вкладов по местам', () => {
 
     expect(set.actionsOf(PlainScreenDef)).toBe(PlainScreenDef.actions);
     expect(set.plugsOf(PlainScreenDef)).toEqual([]);
+  });
+
+  test('уведомление с местом — вклады места по уведомлению; его действия не меняются', () => {
+    const NoticeDef = UiScene.notification('caseOpened', {
+      data: v.object({
+        section: v.optional(PlugShow.schema(SectionSocketDef)),
+      }),
+      sockets: [{ socket: SectionSocketDef, at: 'section' }],
+    });
+    const PlainNoticeDef = UiScene.notification('plainNote');
+    const set = setOf(
+      UiModuleDef.define({
+        name: 'service',
+        label: 'Сервис',
+        description: 'Уведомления с местом и без.',
+        screens: [],
+        stories: [],
+        notifications: [NoticeDef, PlainNoticeDef],
+        sockets: [SectionSocketDef],
+      }),
+      consumer(TasksPlugDef, NotesPlugDef),
+    );
+
+    expect(set.plugsOf(NoticeDef)).toEqual([TasksPlugDef, NotesPlugDef]);
+    expect(set.plugsOf(PlainNoticeDef)).toEqual([]);
+    expect(Object.keys(NoticeDef.actions)).toEqual([]);
+  });
+
+  test('хозяин места вне набора — вкладов нет, хотя место в наборе есть', () => {
+    const set = setOf(service, consumer(TasksPlugDef));
+    const StrayDef = UiScene.notification('strayNote', {
+      data: v.object({
+        section: v.optional(PlugShow.schema(SectionSocketDef)),
+      }),
+      sockets: [{ socket: SectionSocketDef, at: 'section' }],
+    });
+
+    expect(set.plugsOf(StrayDef)).toEqual([]);
   });
 
   test('два набора с одним экраном сервиса — у каждого свои вклады, Def не мутирован', () => {

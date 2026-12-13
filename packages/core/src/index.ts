@@ -58,7 +58,7 @@ export {
 } from './manifest/notification-def';
 export { NotificationLink } from './manifest/notification-link';
 export { PlugAction } from './manifest/plug-action';
-export type { PlugBindings } from './manifest/plug-bindings';
+export type { PlugBindings, PlugHost } from './manifest/plug-bindings';
 export {
   type AnyPlugDef,
   type GoTargetOf,
@@ -104,7 +104,6 @@ export {
   type NormalizedNote,
   type NormalizedRefresh,
   type NormalizedScreen,
-  type NormalizedScreenSocket,
   type NoteSpec,
   type ParamsOf,
   type ParamsSchemaOf,
@@ -116,7 +115,6 @@ export {
   type ScreenExits,
   type ScreenLocals,
   type ScreenNotes,
-  type ScreenSocketSpec,
   type ScreenSpec,
   type StateOf,
   type StateSchemaOf,
@@ -129,8 +127,10 @@ export { type NoteValue, ScreenNote } from './manifest/screen-note';
 export {
   type AnySocketDef,
   type NormalizedSocket,
+  type NormalizedSocketAt,
   type NormalizedSocketText,
   type NormalizedSocketVariant,
+  type SocketAtSpec,
   SocketDef,
   type SocketSpec,
   type SocketTextSpec,
@@ -285,6 +285,8 @@ export {
   type PlugGoes,
   type PlugLoadContext,
   type PlugLoaded,
+  type PlugNoticeLoadContext,
+  type PlugScreenLoadContext,
   type PlugViewContext,
   type TakeOf,
 } from './screen/plug-code';

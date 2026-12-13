@@ -156,6 +156,25 @@ describe('UiFileNames (NM-01) — зелёные раскладки', () => {
     expect(run(files)).toEqual([]);
   });
 
+  it('место и вклад: «.socket» и «.plug» в описании, «.pcode» — пара «.plug» по пути в коде модуля', () => {
+    const files = plus(
+      file(
+        `${SHOP}/shared/cart-part.socket.ts`,
+        define('SocketDef', 'CartPartSocketDef'),
+      ),
+      file(
+        `${SHOP}/shared/bonus-part.plug.ts`,
+        define('PlugDef', 'BonusPartPlugDef'),
+      ),
+      file(
+        `${L}/shared/bonus-part.pcode.ts`,
+        code('PlugCode', 'BonusPartPlugCode'),
+      ),
+    );
+
+    expect(run(files)).toEqual([]);
+  });
+
   it('#3: уведомление в shared/ одной сторис и в папке чужой сторис — место уведомления не проверяется', () => {
     const files = plus(
       buyStory('../shared/bought.notification'),
@@ -273,6 +292,27 @@ describe('UiFileNames (NM-01) — суффикс ↔ вид', () => {
     );
 
     has(found, path, 'NM-01 суффикс', 'NotificationCode', '.code', '.ncode');
+  });
+
+  it('S2: код вклада в «.code» — нужен «.pcode»', () => {
+    const path = `${LS}/bonus.code.ts`;
+    const found = run(plus(file(path, code('PlugCode', 'BonusPlugCode'))));
+
+    has(found, path, 'NM-01 суффикс', 'PlugCode', '.code', '.pcode');
+  });
+
+  it('S3: суффиксы «.socket» и «.plug» без объявления SocketDef и PlugDef — нарушение', () => {
+    const socket = `${SHOP}/shared/cart-part.socket.ts`;
+    const plug = `${SHOP}/shared/bonus-part.plug.ts`;
+    const found = run(
+      plus(
+        file(socket, 'export const rows = [];\n'),
+        file(plug, 'export const rows = [];\n'),
+      ),
+    );
+
+    has(found, socket, 'NM-01 суффикс', 'требует объявления CartPartSocketDef');
+    has(found, plug, 'NM-01 суффикс', 'требует объявления BonusPartPlugDef');
   });
 
   it('S3: суффикс «.screen» без объявления ScreenDef — нарушение', () => {
@@ -554,6 +594,14 @@ describe('UiFileNames (NM-01) — место в коде модуля (logic)', 
 
     expect(kinds(found, path)).toEqual(['NM-01 место']);
     has(found, path, 'NM-01 место', `${SHOP}/browse/cart.screen.ts`);
+  });
+
+  it('«.pcode» без «.plug» по тому же пути в описании — нарушение места', () => {
+    const path = `${L}/browse/bonus.pcode.ts`;
+    const found = run(plus(file(path, code('PlugCode', 'BonusPlugCode'))));
+
+    expect(kinds(found, path)).toEqual(['NM-01 место']);
+    has(found, path, 'NM-01 место', `${SHOP}/browse/bonus.plug.ts`);
   });
 
   it('#16: «.scode» в корне logic — нарушение места', () => {

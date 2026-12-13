@@ -11,8 +11,10 @@ import type {
 export type {
   AnySocketDef,
   NormalizedSocket,
+  NormalizedSocketAt,
   NormalizedSocketText,
   NormalizedSocketVariant,
+  SocketAtSpec,
   SocketSpec,
   SocketTextSpec,
   SocketVariantSpec,
@@ -22,8 +24,8 @@ export type {
 
 /**
  * Место сервиса: договор вклада другого модуля, которого сервис не знает.
- * Сервис объявляет место в своём модуле и ставит на экран (`ScreenSpec.sockets`);
- * потребитель объявляет вклад (`PlugDef`) в своём; собирает их набор
+ * Сервис объявляет место в своём модуле и ставит на экран или уведомление
+ * (`ScreenSpec.sockets`, `NotificationSpec.sockets`); потребитель объявляет вклад (`PlugDef`) в своём; собирает их набор
  * (`UiSetDef`). Договор — что сервис даёт вкладу (`given`), что берёт от
  * него (`take`), какие тексты и варианты ждёт. Понятий конкретного сервиса
  * в ядре нет. Тексты договора — `textSpecs`: имя `texts` у Def занято.

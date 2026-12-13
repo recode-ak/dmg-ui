@@ -1,8 +1,11 @@
 import type { AnyPlugDef } from './plug-def.types';
 import type { ScreenAction } from './screen-action';
 import type { AnyScreenDef } from './screen-def.types';
-import type { AnySocketDef } from './socket-def.types';
+import type { AnySocketDef, SocketAtSpec } from './socket-def.types';
 import type { AnyUiModuleDef } from './ui-module-def.types';
+
+/** Хозяин мест — экран или уведомление. */
+export type PlugHost = { readonly sockets: readonly SocketAtSpec[] };
 
 /** Сборка одного экрана с местами: действия с вариантами и вклады мест. */
 type ScreenBinding = {
@@ -12,9 +15,10 @@ type ScreenBinding = {
 
 /**
  * Сборка вкладов набора по местам: вклады модулей набора — к местам на
- * экранах модулей набора. Def не меняются: набор держит «экран → действия
- * экрана и варианты вкладов его мест» и «место → вклады по ключам». Вклад,
- * чьё место не стоит на экранах набора, — не ошибка сборки (его ловит граф).
+ * экранах и уведомлениях модулей набора. Def не меняются: набор держит
+ * «экран → действия экрана и варианты вкладов его мест» и «место → вклады по
+ * ключам»; у уведомления действий-вариантов нет (D-UI-147). Вклад, чьё место
+ * никто не ставит, — не ошибка сборки (его ловит граф).
  * Два вклада одного места с одним ключом и имя действия варианта, уже
  * занятое на экране, — бросок с именами.
  * @see ui-set-def.test.ts
@@ -22,6 +26,7 @@ type ScreenBinding = {
 export class PlugBindings {
   private readonly bySocket = new Map<object, Map<string, AnyPlugDef>>();
   private readonly screens = new Map<object, ScreenBinding>();
+  private readonly notifications = new Map<object, readonly AnyPlugDef[]>();
 
   constructor(set: string, modules: readonly AnyUiModuleDef[]) {
     for (const plug of modules.flatMap((module) => module.plugs)) {
@@ -36,14 +41,16 @@ export class PlugBindings {
       this.bySocket.set(plug.socket, keys);
     }
     for (const screen of modules.flatMap((module) => module.screens)) {
-      const plugs = screen.sockets.flatMap(({ socket }) => [
-        ...(this.bySocket.get(socket)?.values() ?? []),
-      ]);
+      const plugs = this.hostPlugs(screen);
       if (plugs.length === 0) continue;
       this.screens.set(screen, {
         actions: PlugBindings.actions(set, screen, plugs),
         plugs,
       });
+    }
+    for (const note of modules.flatMap((module) => module.notifications)) {
+      const plugs = this.hostPlugs(note);
+      if (plugs.length > 0) this.notifications.set(note, plugs);
     }
   }
 
@@ -52,9 +59,12 @@ export class PlugBindings {
     return this.screens.get(screen)?.actions ?? screen.actions;
   }
 
-  /** Вклады мест экрана в порядке мест, затем модулей набора. */
-  plugsOf(screen: AnyScreenDef): readonly AnyPlugDef[] {
-    return this.screens.get(screen)?.plugs ?? [];
+  /**
+   * Вклады мест экрана или уведомления набора в порядке мест, затем модулей
+   * набора; хозяин вне набора или без вкладов — пусто.
+   */
+  plugsOf(host: PlugHost): readonly AnyPlugDef[] {
+    return this.screens.get(host)?.plugs ?? this.notifications.get(host) ?? [];
   }
 
   /** Вклад места по ключу; нет — `undefined`. */
@@ -65,6 +75,13 @@ export class PlugBindings {
   /** Ключи вкладов места в порядке модулей набора. */
   keys(socket: AnySocketDef): readonly string[] {
     return [...(this.bySocket.get(socket)?.keys() ?? [])];
+  }
+
+  /** Вклады мест хозяина в порядке мест, затем модулей набора. */
+  private hostPlugs(host: PlugHost): readonly AnyPlugDef[] {
+    return host.sockets.flatMap(({ socket }) => [
+      ...(this.bySocket.get(socket)?.values() ?? []),
+    ]);
   }
 
   private static actions(

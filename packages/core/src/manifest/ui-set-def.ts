@@ -1,5 +1,5 @@
 import { type AnyAppDef, Def } from 'dmg-core';
-import { PlugBindings } from './plug-bindings';
+import { PlugBindings, type PlugHost } from './plug-bindings';
 import type { AnyPlugDef } from './plug-def.types';
 import type { ScreenAction } from './screen-action';
 import type { AnyScreenDef } from './screen-def.types';
@@ -40,9 +40,9 @@ export class UiSetDef<N extends string = string> extends Def<N> {
     return this.bindings.actionsOf(screen);
   }
 
-  /** Вклады мест экрана в этом наборе; без мест или вкладов — пусто. */
-  plugsOf(screen: AnyScreenDef): readonly AnyPlugDef[] {
-    return this.bindings.plugsOf(screen);
+  /** Вклады мест экрана или уведомления в этом наборе; без мест или вкладов — пусто. */
+  plugsOf(host: PlugHost): readonly AnyPlugDef[] {
+    return this.bindings.plugsOf(host);
   }
 
   static define<const N extends string>(spec: UiSetSpec<N>): UiSetDef<N> {

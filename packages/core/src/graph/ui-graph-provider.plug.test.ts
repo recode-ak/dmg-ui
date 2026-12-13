@@ -2,11 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import { toJsonSchema } from 'dmg-core';
 import { AppGraph, GraphQuery } from 'dmg-core/graph';
 import { ExampleAppDef } from 'dmg-core/testing/example';
+import * as v from 'valibot';
+import { UiScene } from '../../testing/ui-arch';
 import {
   PlugUiSetDef,
   SectionSocketDef,
   TasksPlugDef,
 } from '../../testing/ui-plug.fixture';
+import { PlugShow } from '../manifest/plug-show';
 import { UiGraphProvider } from './ui-graph-provider';
 
 // Место и вклад в графе: узлы `socket` и `plug` под своими модулями,
@@ -134,6 +137,33 @@ describe('UiGraphProvider: рёбра места и вклада', () => {
         .filter((edge) => edge.kind === 'hosts')
         .map((edge) => edge.from),
     ).toEqual([SUMMARY]);
+  });
+});
+
+describe('UiGraphProvider: место на уведомлении', () => {
+  test('уведомление места → место: hosts, путь at — в свойствах ребра', () => {
+    const socket = UiScene.socket();
+    const scene = new UiScene({
+      screens: [],
+      notifications: [
+        UiScene.notification('caseOpened', {
+          data: v.object({ part: v.optional(PlugShow.schema(socket)) }),
+          sockets: [{ socket, at: 'part' }],
+        }),
+      ],
+      sockets: [socket],
+      entries: {},
+    });
+    const noticeGraph = new AppGraph({
+      def: ExampleAppDef,
+      providers: [
+        new UiGraphProvider({ set: scene.set, apps: [], channels: [] }),
+      ],
+    }).build();
+    const [edge] = noticeGraph.outgoing('miniUi/todo/caseOpened', 'hosts');
+
+    expect(edge?.to).toBe('miniUi/todo/part');
+    expect(edge?.props).toEqual({ at: 'part' });
   });
 });
 
