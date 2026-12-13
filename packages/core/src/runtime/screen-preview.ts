@@ -4,6 +4,8 @@ import { UiIds } from '../address/ui-ids';
 import { AppReach } from '../manifest/app-reach';
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
 import type { AnyScreenDef } from '../manifest/screen-def.types';
+import { CodeDefect } from '../screen/code-defect';
+import { ActionTransition } from './action-transition';
 import type { AppCodeLoaders } from './app-code-loaders';
 import type { RenderContext } from './context.types';
 import { ExampleCheck } from './example-check';
@@ -13,6 +15,7 @@ import type {
   NotificationPreview,
   ScreenPreviewSpec,
 } from './screen-preview.types';
+import type { AnyScreenUnit, ScreenFrame } from './screen-unit.types';
 
 export type {
   NotificationPreview,
@@ -23,7 +26,8 @@ export type {
  * Вид экрана и данные уведомления по именованному примеру Def — для
  * каталога, снимков и тестов представлений. Порты, наблюдатель и `load`
  * кода не зовутся; ошибка в примере — бросок `CodeDefect`. Приложения UI у
- * превью нет: действия составом приложения не отрезаются.
+ * превью нет: действия составом приложения не отрезаются. Двери экрана
+ * пробуются на каждом примере (DISC-UI-47): неверная — бросок `CodeDefect`.
  */
 export class ScreenPreview {
   private readonly codes: AppCodeLoaders;
@@ -44,7 +48,8 @@ export class ScreenPreview {
 
   /**
    * Вид экрана по примеру: `ready`, ревизия 0, действия — кодом экрана в
-   * контексте рендера; состояние без примера — `initialState` кода.
+   * контексте рендера; состояние без примера — `initialState` кода. Перед
+   * видом — проба дверей примера (`doors`).
    */
   async screen(
     def: AnyScreenDef,
@@ -53,6 +58,7 @@ export class ScreenPreview {
   ): Promise<InstanceView> {
     const unit = await this.codes.screen(def);
     const frame = unit.exampleFrame(example);
+    this.doors(unit, frame, example, context);
     const address = this.codec.encode(new Address(def, frame.params));
     const views = new InstanceViews(
       unit,
@@ -62,6 +68,57 @@ export class ScreenPreview {
       AppReach.of(undefined),
     );
     return views.view(0, views.ready(frame));
+  }
+
+  /**
+   * Проба дверей примера (DISC-UI-47): своё действие экрана без UC, ввода,
+   * строки и ссылки, доступное в примере, исполняет `done` кода на кадре
+   * примера; итог сверяет `ActionTransition` — правило исполнителя. Экран
+   * вне `to`, необъявленный выход или заметка, бросок кода — `CodeDefect`
+   * с экраном, примером и действием. Двери с UC и вводом держат тесты веток
+   * кода: без ответа UC и ввода их `done` не исполнить.
+   */
+  private doors(
+    unit: AnyScreenUnit,
+    frame: ScreenFrame,
+    example: string,
+    context: RenderContext,
+  ): void {
+    const place = {
+      locale: context.locale,
+      timeZone: context.timeZone,
+      subject: context.subject,
+    };
+    for (const action of Object.values(unit.def.actions)) {
+      if (
+        action.uc !== undefined ||
+        action.input !== undefined ||
+        action.row !== undefined ||
+        action.link !== undefined ||
+        unit.availability(action.name, frame, place).kind !== 'available'
+      ) {
+        continue;
+      }
+      const where = `Экран ${unit.def.name}, пример ${example}, действие ${action.name}`;
+      const version = unit.editing(action.name, frame)?.version;
+      const ctx = {
+        ...frame,
+        input: undefined,
+        context: place,
+        ...(version === undefined ? {} : { expectedVersion: version }),
+      };
+      let transition: ReturnType<ReturnType<AnyScreenUnit['step']>['done']>;
+      try {
+        transition = unit.step(action.name).done(ctx, undefined);
+      } catch (error) {
+        throw new CodeDefect(`${where}: ${CodeDefect.textOf(error, 'done')}`);
+      }
+      new ActionTransition(unit, this.codec, where).settle(
+        action,
+        frame,
+        transition,
+      );
+    }
   }
 
   /** Данные уведомления по примеру; ссылок нет — у примера нет payload. */

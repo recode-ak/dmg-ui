@@ -25,8 +25,9 @@ const DEFAULT_CONTEXT: RenderContext = {
 /**
  * Помощник рендера примеров: вид примера из Def (`ScreenPreview`
  * ядра) через представление канала — порт `ExampleRenderer`. От канала и
- * сервера не зависит; снимки делает тест (`toMatchSnapshot`). Нет примера
- * или пример не по схеме — бросок, как у `ScreenPreview`.
+ * сервера не зависит; снимки делает тест (`toMatchSnapshot`). Нет примера,
+ * пример не по схеме или неверная дверь экрана (D-UI-181) — бросок, как у
+ * `ScreenPreview`.
  */
 export class ExamplePreview {
   private readonly preview: ScreenPreview;
