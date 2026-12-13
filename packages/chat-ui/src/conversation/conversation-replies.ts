@@ -1,6 +1,7 @@
 import {
   type AddressJson,
   type AnyScreenDef,
+  DefText,
   FieldInput,
   type FormField,
   type InstanceView,
@@ -207,10 +208,11 @@ export class ConversationReplies implements RefIssuer {
   }
 
   /**
-   * Текст выхода из Def экрана: подпись и описание; у выхода с `note: false` —
-   * `undefined`, вид цели идёт без заметки (D-UI-162).
+   * Текст выхода из Def экрана: подпись и описание с подстановками `{путь}`
+   * из `data` исхода (D-UI-175); у выхода с `note: false` — `undefined`, вид
+   * цели идёт без заметки (D-UI-162).
    */
-  exit(view: InstanceView, exit: string): string | undefined {
+  exit(view: InstanceView, exit: string, data: unknown): string | undefined {
     const def = this.def(view.screen);
     const found = Object.entries(def.exits).find(
       ([name]) => name === exit,
@@ -221,7 +223,10 @@ export class ConversationReplies implements RefIssuer {
       );
     }
     if (found.note === false) return undefined;
-    return ConversationReplies.join([found.label, found.description]);
+    return ConversationReplies.join([
+      DefText.fill(found.label, data),
+      DefText.fill(found.description, data),
+    ]);
   }
 
   /** Подтверждение действия: «Да» исполняет с собранным входом или живым мастером, «Нет» — обратно. */

@@ -39,7 +39,8 @@ export const TaskAssignedNotificationDef = NotificationDef.define({
       uc: CompleteTaskUcDef,
       input: { taskId: 'taskId' },
       catches: [TaskErrors.ALREADY_DONE],
-      reply: 'Задача выполнена.',
+      // Подстановка из данных уведомления получателя (D-UI-175).
+      reply: 'Задача «{title}» выполнена.',
     },
     details: {
       label: 'Открыть задачу',

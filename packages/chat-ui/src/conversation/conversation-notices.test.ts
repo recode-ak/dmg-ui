@@ -47,10 +47,18 @@ const LIST = 'exampleUi/todo/taskList';
 const ASSIGNED = 'exampleUi/todo/assignedTasks';
 const MORE = VIEW_TEXTS.more;
 const TASK_ASSIGNED = 'exampleUi/todo/taskAssigned';
-/** Действие `complete` Def `taskAssigned`: вход — `taskId` из payload события. */
-const COMPLETE = { name: 'complete', input: { taskId: TASK_A } } as const;
+/** Готовый `reply` действия по данным уведомления «Сыр» (D-UI-175). */
+const COMPLETE_REPLY = 'Задача «Сыр» выполнена.';
+/**
+ * Действие `complete` Def `taskAssigned`: вход — `taskId` из payload события,
+ * `reply` с подстановкой — заполнен при доставке.
+ */
+const COMPLETE = {
+  name: 'complete',
+  input: { taskId: TASK_A },
+  reply: COMPLETE_REPLY,
+} as const;
 const COMPLETE_LABEL = 'Выполнить';
-const COMPLETE_REPLY = 'Задача выполнена.';
 
 /** Подставной мессенджер, который помнит сообщения, пришедшие на `notify` (в том числе недошедшие). */
 class RecordingMessenger extends MemoryMessenger {
@@ -449,6 +457,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
       notification: TASK_ASSIGNED,
       action: 'complete',
       input: { taskId: TASK_A },
+      reply: COMPLETE_REPLY,
       label: COMPLETE_LABEL,
       message: { handle: notice.handle, refs: [action.ref, link.ref] },
     });
@@ -673,13 +682,14 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
       saved.refs.find((entry) => entry.ref === actionRef(first)),
     ).toMatchObject({
       kind: 'notice',
+      reply: COMPLETE_REPLY,
       message: { handle: sent?.handle, refs },
     });
     const second = sceneOf(make, { snapshot: saved });
     expect(second.conversation.snapshot().refs).toEqual(saved.refs);
   });
 
-  test('запись notice без сообщения (снимок до D-UI-150) — нажатие работает, без правки', async () => {
+  test('запись notice без сообщения и reply (снимок до D-UI-150) — нажатие работает, без правки; ответ — reply Def с пустыми подстановками', async () => {
     const first = sceneOf(make);
     await first.enter('start');
     const base = first.conversation.snapshot();
@@ -705,7 +715,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     const fresh = second.messenger.journal.slice(mark);
     expect(completions(second)).toHaveLength(1);
     expect(editsOf(fresh)).toEqual([]);
-    expect(reactions(fresh)).toEqual([COMPLETE_REPLY]);
+    expect(reactions(fresh)).toEqual(['Задача «» выполнена.']);
   });
 
   test('запись вытеснена из таблицы — «Эта кнопка устарела.», UC не вызван', async () => {

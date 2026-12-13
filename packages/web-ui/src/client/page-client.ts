@@ -4,6 +4,7 @@ import {
   type Address,
   AddressCodec,
   type AddressJson,
+  DefText,
   ExitTargets,
   FORM_TEXTS,
   type InstanceView,
@@ -527,7 +528,9 @@ export class PageClient {
         this.regions.mark(region, {});
         return;
       case 'exited':
-        await this.step(() => this.exited(region, act.instance, outcome.exit));
+        await this.step(() =>
+          this.exited(region, act.instance, outcome.exit, outcome.data),
+        );
         return;
       case 'confirm':
         this.regions.mark(region, {
@@ -603,17 +606,26 @@ export class PageClient {
   /**
    * Выход сторис: цель решает ядро (`ExitTargets`), клиент исполняет —
    * назад по истории, вход `start` или адрес в корне; слой закрывается.
+   * Заметка — подпись выхода с подстановками из `data` исхода (D-UI-175).
    * @see D-UI-97
    */
   private async exited(
     region: PageRegionName,
     instance: ScreenInstance,
     exit: string,
+    data: unknown,
   ): Promise<void> {
     const screen = instance.view().screen;
     const spec = this.ids.findScreen(screen)?.exits[exit];
-    // Выход-навигация (`note: false`) — без подписи (D-UI-162).
-    const note = spec?.note === false ? undefined : (spec?.label ?? exit);
+    // Выход-навигация (`note: false`) — без подписи (D-UI-162); подпись,
+    // пустая после подстановки (D-UI-175), — тоже без заметки.
+    const filled =
+      spec?.note === false
+        ? undefined
+        : spec === undefined
+          ? exit
+          : DefText.fill(spec.label, data);
+    const note = filled?.trim() === '' ? undefined : filled;
     const target = this.targets.find(screen, exit);
     if (region !== PAGE_ROOT_REGION) {
       const address =

@@ -10,6 +10,7 @@ import {
 import { EventSubscriber } from 'dmg-core/app';
 import { AddressCodec } from '../address/address-codec';
 import { UiIds } from '../address/ui-ids';
+import { DefText } from '../manifest/def-text';
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
 import { DeclaredReads } from '../runtime/declared-reads';
 import type { NotificationCode } from '../runtime/notification-code';
@@ -238,7 +239,7 @@ export class UiNotifier<U extends Identified> {
       recipient,
       data: loaded.value.data,
       links: links.map((link) => this.codec.encode(link)),
-      actions,
+      actions: UiNotifier.replied(def, actions, loaded.value.data),
       ...(outlinks.length === 0 ? {} : { outlinks }),
       cause: { event: envelope.name, eventId: envelope.eventId },
       trace: json,
@@ -260,6 +261,26 @@ export class UiNotifier<U extends Identified> {
             },
           ],
     );
+  }
+
+  /**
+   * Ответы действий по данным получателя (D-UI-175): `reply` Def с
+   * подстановкой заполняется, без подстановки ключа нет.
+   */
+  private static replied(
+    def: AnyNotificationDef,
+    actions: readonly NotificationActionInput[],
+    data: unknown,
+  ): readonly NotificationActionInput[] {
+    return actions.map((entry) => {
+      const action = Object.hasOwn(def.actions, entry.name)
+        ? def.actions[entry.name]
+        : undefined;
+      if (action === undefined || 'link' in action) return entry;
+      return DefText.slots(action.reply).length === 0
+        ? entry
+        : { ...entry, reply: DefText.fill(action.reply, data) };
+    });
   }
 
   /**

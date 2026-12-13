@@ -257,7 +257,7 @@ export class ConversationOutcomes {
       case 'exited': {
         this.drop(wizard);
         const view = instance.view();
-        const lead = replies.exit(view, outcome.exit);
+        const lead = replies.exit(view, outcome.exit, outcome.data);
         await screens.exited(view.screen, outcome.exit, trace, lead);
         return;
       }

@@ -29,7 +29,11 @@ import { NotificationActions } from './notification-actions';
 // вызывает command UC через порт сессии личности. Вызывающий — только из
 // порта сессии, причина — `requestId` следа нажатия; отказ и сбой — итог, а
 // не бросок. Мир — учебный набор: `taskAssigned/complete` (UC `completeTask`,
-// перехват `TASK_ALREADY_DONE`, ответ «Задача выполнена.»).
+// перехват `TASK_ALREADY_DONE`, ответ «Задача «{title}» выполнена.» —
+// готовый текст едет в записи нажатия).
+
+/** Готовый `reply` записи: заполнен при доставке (D-UI-175). */
+const REPLY = 'Задача «Хлеб» выполнена.';
 
 const RECIPIENT = testUuid(7);
 const STRANGER = testUuid(8);
@@ -43,6 +47,7 @@ const press = (input: unknown = { taskId: TASK_A }) => ({
   notification: NOTIFICATION,
   action: 'complete',
   input,
+  reply: REPLY,
 });
 
 const failed = (error: DomainError): SerializedResult => ({
@@ -97,7 +102,7 @@ describe('NotificationActions — исход нажатия', () => {
 
     const result = await actions.run(press(), TRACE);
 
-    expect(result).toEqual({ kind: 'done', reply: 'Задача выполнена.' });
+    expect(result).toEqual({ kind: 'done', reply: REPLY });
     expect(transport.sent).toHaveLength(1);
     const [sent] = transport.sent;
     expect(sent?.module).toBe('todo');
@@ -254,5 +259,59 @@ describe('NotificationActions — действие-ссылка (D-UI-168)', () 
 
     expect(result).toEqual({ kind: 'unknown' });
     expect(ucs.calls).toEqual([]);
+  });
+});
+
+describe('NotificationActions — reply с подстановками (D-UI-175)', () => {
+  /** Исполнитель набора с действием `accept`: `reply` — `reply` теста. */
+  const replying = (reply: string) => {
+    const remind = UiScene.notification('remind', {
+      actions: {
+        accept: {
+          label: 'Принять',
+          description: 'Принимает задачу.',
+          uc: CompleteTaskUcDef,
+          input: { taskId: 'taskId' },
+          reply,
+        },
+      },
+    });
+    const scene = new UiScene({ screens: [], notifications: [remind] });
+    const ucs = new StubUcPort().answer(CompleteTaskUcDef, {
+      ok: true,
+      value: null,
+    });
+    return new NotificationActions({
+      set: scene.set,
+      ucs,
+      observer: new MemoryUiObserver(),
+    });
+  };
+  const accept = (reply?: string) => ({
+    notification: 'miniUi/todo/remind',
+    action: 'accept',
+    input: { taskId: TASK_A },
+    ...(reply === undefined ? {} : { reply }),
+  });
+
+  test('готовый текст записи — ответ успеха', async () => {
+    const result = await replying('Принято: {who}.').run(
+      accept('Принято: Айгерим.'),
+      TRACE,
+    );
+
+    expect(result).toEqual({ kind: 'done', reply: 'Принято: Айгерим.' });
+  });
+
+  test('запись без готового текста (до 0.35.0) — reply Def с пустыми подстановками', async () => {
+    const result = await replying('Принято: {who}.').run(accept(), TRACE);
+
+    expect(result).toEqual({ kind: 'done', reply: 'Принято: .' });
+  });
+
+  test('reply Def без подстановки — текст Def, текст записи не читается', async () => {
+    const result = await replying('Готово.').run(accept('Старое.'), TRACE);
+
+    expect(result).toEqual({ kind: 'done', reply: 'Готово.' });
   });
 });

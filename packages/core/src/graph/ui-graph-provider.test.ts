@@ -201,7 +201,7 @@ describe('UiGraphProvider: действие уведомления', () => {
     });
     expect(props(NOTICE_ACTION)).toEqual({
       input: { taskId: 'taskId' },
-      reply: 'Задача выполнена.',
+      reply: 'Задача «{title}» выполнена.',
     });
     expect(pairs('invokes')).toContain(
       `${NOTICE_ACTION} -> example/todo/completeTask`,

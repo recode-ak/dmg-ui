@@ -4,6 +4,7 @@ import { AuxiliaryModuleRule } from './rules/auxiliary-module.rule';
 import { CatchFieldRule } from './rules/catch-field.rule';
 import { CatchesOfUcRule } from './rules/catches-of-uc.rule';
 import { ConditionOrderRule } from './rules/condition-order.rule';
+import { DefTextSlotsRule } from './rules/def-text-slots.rule';
 import { EventNodeCommandRule } from './rules/event-node-command.rule';
 import { ExamplesBySchemaRule } from './rules/examples-by-schema.rule';
 import { ExitTargetsRule } from './rules/exit-targets.rule';
@@ -45,7 +46,8 @@ export class UiRules {
    * держат их конструкторы (`UiCompleteness`), затем граница модулей
    * UI-35…UI-37, затем форма действия строки UI-38, привязка перехваченной
    * ошибки к полю UI-39, условие поля UI-40, уведомление в место UI-41,
-   * форма действия уведомления UI-42 и форма действия-ссылки UI-43.
+   * форма действия уведомления UI-42, форма действия-ссылки UI-43 и
+   * подстановки Def-текста UI-44.
    * Набор нужен UI-20, UI-38 и UI-43
    * (правила по Def: схемы valibot); `UiIds` здесь не строится и не бросает.
    */
@@ -90,6 +92,7 @@ export class UiRules {
       new PlaceNotificationRule(),
       new NotificationActionRule(),
       new LinkActionRule(this.set),
+      new DefTextSlotsRule(),
     ];
   }
 }

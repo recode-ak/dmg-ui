@@ -61,10 +61,12 @@ export class ConversationNotices {
     );
     if (this.seen.has(key)) return 'repeat';
     const text = views.notification(n.notification).text(n.data);
-    const actions = n.actions.map(({ name, input }) => ({
+    // Готовый `reply` (D-UI-175) едет в запись: нажатие покажет его.
+    const actions = n.actions.map(({ name, input, reply }) => ({
       notification: n.notification,
       action: name,
       input,
+      ...(reply === undefined ? {} : { reply }),
     }));
     const outlinks = (n.outlinks ?? []).map((outlink) => ({
       notification: n.notification,
@@ -108,7 +110,8 @@ export class ConversationNotices {
 
   /**
    * Нажатие действия уведомления: UC от имени человека сессии, ответ на
-   * нажатие — `reply` манифеста или текст отказа; действия уже нет в
+   * нажатие — `reply` манифеста (с подстановками — готовый текст записи,
+   * D-UI-175) или текст отказа; действия уже нет в
    * наборе — «кнопка устарела». Успех и ожидаемый отказ (`catches`)
    * закрывают сообщение уведомления (D-UI-150); прочий отказ — нет: повтор
    * возможен.

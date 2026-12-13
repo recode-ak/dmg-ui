@@ -33,7 +33,7 @@ describe('NotificationDef', () => {
           uc: 'completeTask',
           input: { taskId: 'taskId' },
           catches: [TaskErrors.ALREADY_DONE.code],
-          reply: 'Задача выполнена.',
+          reply: 'Задача «{title}» выполнена.',
         },
         {
           name: 'details',

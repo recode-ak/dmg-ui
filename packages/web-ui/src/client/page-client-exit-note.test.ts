@@ -22,7 +22,8 @@ import type { ClientEnd } from '../wire/page-wire.types';
 import { PageClient } from './page-client';
 
 // Заметка выхода (D-UI-162): выход с `note: false` уходит к цели без
-// подписи выхода в области; обычный выход подпись ставит, как прежде.
+// подписи выхода в области; обычный выход подпись ставит, как прежде;
+// подстановки `{путь}` подписи — из `data` исхода (D-UI-175).
 
 /** Конец провода без вызовов UC: экран сцены их не делает. */
 class SilentEnd implements ClientEnd {
@@ -63,10 +64,27 @@ const DeskScreenDef = ScreenDef.define({
   actions: {
     finish: { label: 'Завершить', description: 'Работа окончена.' },
     leave: { label: 'В меню', description: 'Во вход приложения.' },
+    hand: { label: 'Сдать', description: 'Выход с данными.' },
+    drop: { label: 'Бросить', description: 'Выход с пустой подстановкой.' },
   },
   exits: {
     done: { label: 'Работа завершена', description: 'Стол закрыт.' },
     menu: { label: 'В меню', description: 'Открываю меню.', note: false },
+    handed: {
+      label: 'Стол сдан: {who}',
+      description: 'Передано дел: {count}.',
+      data: v.object({
+        who: v.pipe(v.string(), v.description('Кому')),
+        count: v.pipe(v.number(), v.description('Сколько')),
+      }),
+    },
+    dropped: {
+      label: '{who}',
+      description: 'Подпись — одна подстановка.',
+      data: v.object({
+        who: v.pipe(v.nullable(v.string()), v.description('Кому')),
+      }),
+    },
   },
 });
 
@@ -84,6 +102,10 @@ class DeskCode extends ScreenCode<typeof DeskScreenDef> {
   override readonly actions: Partial<ActionSteps<typeof DeskScreenDef>> = {
     finish: { done: () => DeskScreenDef.exits.done.with() },
     leave: { done: () => DeskScreenDef.exits.menu.with() },
+    hand: {
+      done: () => DeskScreenDef.exits.handed.with({ who: 'Айгерим', count: 2 }),
+    },
+    drop: { done: () => DeskScreenDef.exits.dropped.with({ who: null }) },
   };
 
   override async load(): Promise<Result<Record<string, never>, DomainError>> {
@@ -192,6 +214,16 @@ describe('PageClient — заметка выхода', () => {
         expect(client.region('main').view?.screen).toBe(LOBBY_ID);
       });
 
+      test('выход с данными — подпись с подстановками, лобби', async () => {
+        const client = await atDesk(scene());
+
+        await client.submit('main', 'hand', {});
+        await flush();
+
+        expect(client.region('main').note).toBe('Стол сдан: Айгерим');
+        expect(client.region('main').view?.screen).toBe(LOBBY_ID);
+      });
+
       test('выход с note: false — лобби без подписи выхода', async () => {
         const client = await atDesk(scene());
 
@@ -214,6 +246,25 @@ describe('PageClient — заметка выхода', () => {
 
       expect(client.region('side').view).toBeUndefined();
       expect(client.region('side').note).toBe('Работа завершена');
+    });
+
+    test('выход с данными — подпись с подстановками из data исхода', async () => {
+      const client = await atDesk({ region: 'side' });
+
+      await client.submit('side', 'hand', {});
+      await flush();
+
+      expect(client.region('side').note).toBe('Стол сдан: Айгерим');
+    });
+
+    test('подпись пуста после подстановки — слой закрыт без заметки', async () => {
+      const client = await atDesk({ region: 'side' });
+
+      await client.submit('side', 'drop', {});
+      await flush();
+
+      expect(client.region('side').view).toBeUndefined();
+      expect(client.region('side').note).toBeUndefined();
     });
 
     test('выход с note: false — слой закрыт без подписи', async () => {

@@ -107,18 +107,30 @@ const DeskScreenDef = ScreenDef.define({
   },
 });
 
-/** Пост: единственный выход — навигация без заметки (D-UI-162). */
+/**
+ * Пост: выход-навигация без заметки (D-UI-162) и выход с данными —
+ * подстановки `{путь}` в подписи и описании (D-UI-175).
+ */
 const PostScreenDef = ScreenDef.define({
   name: 'post',
   label: 'Пост',
-  description: 'Выход-навигация во вход.',
+  description: 'Выход-навигация во вход и выход с данными.',
   reads: [],
   data: v.object({}),
   actions: {
     leave: { label: 'Уйти', description: 'Выход-навигация.' },
+    hand: { label: 'Сдать', description: 'Выход с данными.' },
   },
   exits: {
     left: { label: 'Ухожу', description: 'Открываю лобби.', note: false },
+    handed: {
+      label: 'Пост сдан: {who}',
+      description: 'Задач передано: {count}.',
+      data: v.object({
+        who: v.pipe(v.string(), v.description('Кому')),
+        count: v.pipe(v.number(), v.description('Сколько')),
+      }),
+    },
   },
 });
 
@@ -237,6 +249,9 @@ class LobbyCode extends ScreenCode<typeof LobbyScreenDef> {
 class PostCode extends ScreenCode<typeof PostScreenDef> {
   override readonly actions: Partial<ActionSteps<typeof PostScreenDef>> = {
     leave: { done: () => PostScreenDef.exits.left.with() },
+    hand: {
+      done: () => PostScreenDef.exits.handed.with({ who: 'Айгерим', count: 2 }),
+    },
   };
 
   override async load(): Promise<Result<Record<string, never>, DomainError>> {
@@ -770,6 +785,19 @@ describe.each(MESSENGERS)(
         'Работа завершена\n\nРабота за столом окончена.\n\nЛобби',
       );
       expect(s.conversation.screen()?.address.screen).toBe(LOBBY);
+    });
+
+    test('exited с данными — подстановки выхода из data исхода (D-UI-175)', async () => {
+      const s = sceneOf({ messenger: make() });
+      await s.enter('post');
+      const from = s.messenger.journal.length;
+
+      await s.press('Сдать');
+
+      placed(s, from);
+      expect(lastText(s.messenger)).toBe(
+        'Пост сдан: Айгерим\n\nЗадач передано: 2.\n\nЛобби',
+      );
     });
 
     test('exited с note: false — вид входа без текста выхода (D-UI-162)', async () => {

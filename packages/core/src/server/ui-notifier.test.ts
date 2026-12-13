@@ -173,7 +173,13 @@ describe('UiNotifier — получатели из payload', () => {
         // Адрес задачи — поле данных примера (D-UI-168); его же несёт outlinks.
         data: expect.objectContaining({ title: 'Хлеб' }),
         links: [{ screen: ASSIGNED_ID, params: {} }],
-        actions: [{ name: 'complete', input: { taskId: TASK_A } }],
+        actions: [
+          {
+            name: 'complete',
+            input: { taskId: TASK_A },
+            reply: 'Задача «Хлеб» выполнена.',
+          },
+        ],
         outlinks: [{ name: 'details', link }],
         cause: { event: TaskEvents.assigned.name, eventId: 'e-1' },
         trace: eventTrace,

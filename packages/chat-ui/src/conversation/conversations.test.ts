@@ -1695,7 +1695,13 @@ describe('Conversations — действия уведомления', () => {
   ): Promise<string> => {
     await node.conversations.deliver(
       assigned(A, 'e-1', {
-        actions: [{ name: 'complete', input: { taskId: w.bread } }],
+        actions: [
+          {
+            name: 'complete',
+            input: { taskId: w.bread },
+            reply: 'Задача «Хлеб» выполнена.',
+          },
+        ],
       }),
     );
     const [notice] = notices(node.messenger);
@@ -1726,7 +1732,7 @@ describe('Conversations — действия уведомления', () => {
     expect(records('completeTask')).toEqual([
       { op: 'completeTask', result: { ok: true } },
     ]);
-    expect(replies(node.messenger)).toEqual(['Задача выполнена.']);
+    expect(replies(node.messenger)).toEqual(['Задача «Хлеб» выполнена.']);
   });
 
   test('ссылка действия из беседы другой личности — «Эта кнопка устарела.», UC не вызван', async () => {

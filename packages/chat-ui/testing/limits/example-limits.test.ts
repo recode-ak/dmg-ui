@@ -614,6 +614,22 @@ describe('CH-01: действия уведомления', () => {
     );
     expect(lines.join('\n')).not.toContain(REMIND_REPLY);
   });
+
+  test('reply с подстановкой меряется с данными примера (D-UI-175)', async () => {
+    const reply = 'Готово: {title}';
+    const filled = 'Готово: Хлеб';
+    const capabilities = (max: number) =>
+      tight({ pressAnswer: { max, unit: 'utf16' } });
+
+    const over = await remindLines({ reply }, capabilities(filled.length - 1));
+    const exact = await remindLines({ reply }, capabilities(filled.length));
+
+    expect(over).toHaveLength(1);
+    expect(over[0]).toEndWith(
+      `pressAnswer (${filled.length} из ${filled.length - 1} utf16)`,
+    );
+    expect(exact).toEqual([]);
+  });
 });
 
 describe('CH-01: представление не собрало показ', () => {
