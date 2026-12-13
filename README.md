@@ -43,7 +43,7 @@ bun add valibot @valibot/to-json-schema \
 
 Почему одной. `dmg-core` у `dmg-ui` — peer-зависимость, а Bun ищет peer в реестре npm и получает 404. Если `dmg-core` назван в той же команде, Bun берёт его из git и peer удовлетворён. `@valibot/to-json-schema` — peer самого `dmg-core`.
 
-Версия пакета — тег. Обновление — правка тега в `package.json` проекта и `bun install`. Диапазоны peer-зависимостей: `dmg-core >=0.21.0 <0.22.0`, `valibot ^1.5.0`. Ставится только поставка — `packages/`, `docs/`, `llms.txt`: тег стоит на коммите выпуска с деревом `bun pm pack` ([D-UI-170](docs/decisions.md)).
+Версия пакета — тег. Обновление — правка тега в `package.json` проекта и `bun install`. Диапазоны peer-зависимостей: `dmg-core >=0.22.0 <0.23.0`, `valibot ^1.5.0`. Ставится только поставка — `packages/`, `docs/`, `llms.txt`, `CHANGELOG.md`: тег стоит на коммите выпуска с деревом `bun pm pack` ([D-UI-170](docs/decisions.md)).
 
 ## Входы
 
@@ -95,7 +95,7 @@ bun run check
 
 ## Статус
 
-Версия `0.40.0` не замораживает контракт между ядром и каналами: пока его определяют мессенджеры и страничный канал. Что в страничном канале не проверено без фреймворка — [D-UI-89](docs/decisions.md). Что сломано между версиями — поиск «Что сломано» по [decisions.md](docs/decisions.md): ломающий выпуск — решение с первой строкой «Версия `X.Y.Z`.», разделами «Что сломано» и «Подъём»; прежние выпуски до `0.31.0` — перечнем в [D-UI-167](docs/decisions.md). Контракт правится релизом с записью в [decisions.md](docs/decisions.md) ([D-UI-5](docs/decisions.md)). Открытое — в [debt.md](docs/roadmap/debt.md).
+Версия `0.40.0` не замораживает контракт между ядром и каналами: пока его определяют мессенджеры и страничный канал. Что в страничном канале не проверено без фреймворка — [D-UI-89](docs/decisions.md). Что дал выпуск и какой из них ломает — [CHANGELOG.md](CHANGELOG.md); шаги слома — решение по ID из строки «Ломает» в [decisions.md](docs/decisions.md), разделы «Что сломано» и «Подъём»; выпуски до `0.31.0` — перечнем в [D-UI-167](docs/decisions.md). Контракт правится релизом с записью в [decisions.md](docs/decisions.md) ([D-UI-5](docs/decisions.md)). Открытое — в [debt.md](docs/roadmap/debt.md).
 
 ## Лицензия
 

@@ -34,9 +34,9 @@ const packed = (): readonly string[] => {
 describe('Состав поставки — files в package.json (R-18)', () => {
   const files = packed();
 
-  it('верхний уровень архива — только поставляемое', () => {
-    const top = [...new Set(files.map((path) => path.split('/')[0]))].sort();
+  const top = [...new Set(files.map((path) => path.split('/')[0]))].sort();
 
+  it('верхний уровень архива — только поставляемое', () => {
     expect(top).toEqual([
       'CHANGELOG.md',
       'LICENSE',
@@ -46,6 +46,16 @@ describe('Состав поставки — files в package.json (R-18)', () =>
       'package.json',
       'packages',
     ]);
+  });
+
+  it('smoke сверяет установленное с тем же верхним уровнем', async () => {
+    // Список состава в скрипте — литерал: новый файл поставки без него
+    // роняет `smoke:release` уже на коммите релиза.
+    const smoke = await Bun.file(
+      resolve(ROOT, 'scripts/consumer-smoke.sh'),
+    ).text();
+
+    expect(smoke).toContain(`if [ "$TOP" != "${top.join(' ')}" ]; then`);
   });
 
   it('тесты и снимки — только учебного проекта и сценарии каналов (D-UI-170)', () => {
