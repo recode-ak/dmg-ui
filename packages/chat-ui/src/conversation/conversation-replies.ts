@@ -262,6 +262,7 @@ export class ConversationReplies implements RefIssuer {
       this.layout.of(options.length, links, false),
       options.length,
       page,
+      options.map((option) => option.row),
     );
     return [
       ...options
@@ -362,19 +363,62 @@ export class ConversationReplies implements RefIssuer {
     ];
   }
 
-  /** Варианты страницы `page` раскладки; номер страницы берётся по кругу. */
-  static slice(layout: Layout, items: number, page: number): PageSlice {
+  /**
+   * Варианты страницы `page` раскладки; номер страницы берётся по кругу.
+   * `rows` — ключи рядов вариантов: граница страницы не рвёт пару действий
+   * строки (`ScreenComposer.isPairRow`) — сдвигается к началу пары; пара
+   * шире страницы начинается со своей страницы и режется по ней. Прочие
+   * ключи и их отсутствие границ не двигают.
+   */
+  static slice(
+    layout: Layout,
+    items: number,
+    page: number,
+    rows: readonly (string | undefined)[] = [],
+  ): PageSlice {
     if (layout.kind === 'all' || layout.count <= 1) {
       return { start: 0, end: items, next: undefined };
     }
-    const { size, count } = layout;
+    const starts = ConversationReplies.starts(layout.size, items, rows);
+    const count = starts.length;
     const at = ((page % count) + count) % count;
-    const start = at * size;
+    const start = starts[at] ?? 0;
     return {
       start,
-      end: Math.min(start + size, items),
-      next: (at + 1) % count,
+      end: starts[at + 1] ?? items,
+      next: count > 1 ? (at + 1) % count : undefined,
     };
+  }
+
+  /** Начала страниц по `size`; граница посреди пары — к началу пары. */
+  private static starts(
+    size: number,
+    items: number,
+    rows: readonly (string | undefined)[],
+  ): readonly number[] {
+    const starts = [0];
+    let start = 0;
+    while (start + size < items) {
+      let end = start + size;
+      const key = rows[end];
+      if (ConversationReplies.splits(rows, end)) {
+        let back = end;
+        while (back > start && rows[back - 1] === key) back -= 1;
+        if (back > start) end = back;
+      }
+      starts.push(end);
+      start = end;
+    }
+    return starts;
+  }
+
+  /** Граница перед вариантом `at` проходит внутри пары действий строки. */
+  private static splits(
+    rows: readonly (string | undefined)[],
+    at: number,
+  ): boolean {
+    const key = rows[at];
+    return ScreenComposer.isPairRow(key) && rows[at - 1] === key;
   }
 
   /**

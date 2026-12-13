@@ -1,13 +1,15 @@
 import type {
   ActionModel,
   FormModel,
+  RowBlockModel,
+  RowButtonModel,
   ScreenBody,
   TaskRowModel,
 } from '../../../frontend/web-kit/region-model.types';
 
 /**
- * Отключает всё управление тела: строки, перетаскивание, зону, кнопки, формы
- * (и в разделах других модулей).
+ * Отключает всё управление тела: строки и их кнопки, перетаскивание, зону,
+ * кнопки, формы, блоки строк (и в разделах других модулей).
  * Ссылки остаются как есть и нажимаемыми: на сервер они не идут, поэтому их
  * не касаются ни обрыв связи, ни ожидание итога, ни загрузка другого экрана
  * (`loading`) — ссылка прежнего показа ведёт туда же (D-UI-168).
@@ -21,6 +23,7 @@ export class BodyFreeze {
           rows: this.rows(body.rows),
           actions: this.actions(body.actions),
           forms: this.forms(body.forms),
+          blocks: this.blocks(body.blocks),
         };
       case 'card':
         return {
@@ -29,6 +32,7 @@ export class BodyFreeze {
           dropEnabled: false,
           actions: this.actions(body.actions),
           forms: this.forms(body.forms),
+          blocks: this.blocks(body.blocks),
         };
       case 'assigned':
         return {
@@ -52,7 +56,23 @@ export class BodyFreeze {
   }
 
   private rows(rows: readonly TaskRowModel[]): TaskRowModel[] {
-    return rows.map((row) => ({ ...row, selectable: false, openable: false }));
+    return rows.map((row) => ({
+      ...row,
+      selectable: false,
+      openable: false,
+      buttons: this.buttons(row.buttons),
+    }));
+  }
+
+  private blocks(blocks: readonly RowBlockModel[]): RowBlockModel[] {
+    return blocks.map((block) => ({
+      ...block,
+      rows: block.rows.map((row) => this.buttons(row)),
+    }));
+  }
+
+  private buttons(buttons: readonly RowButtonModel[]): RowButtonModel[] {
+    return buttons.map((button) => ({ ...button, enabled: false }));
   }
 
   private actions(actions: readonly ActionModel[]): ActionModel[] {

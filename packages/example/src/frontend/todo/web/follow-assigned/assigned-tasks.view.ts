@@ -26,6 +26,7 @@ export const AssignedTasksView = ExampleScreenView.for(
         selected: view.state?.selected?.includes(task.uuid) ?? false,
         selectable: task.status === 'open',
         openable: false,
+        buttons: [],
       })),
       ...(tasks.length === 0 ? { empty: EMPTY_TEXTS.assigned } : {}),
       actions: controls.actions.filter((action) =>

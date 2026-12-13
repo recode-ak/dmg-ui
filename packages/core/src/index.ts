@@ -213,6 +213,8 @@ export type {
   UcPort,
 } from './runtime/ports.types';
 export { RefusalText } from './runtime/refusal-text';
+export { rowGroups } from './runtime/row-groups';
+export type { RowCell, RowGroup } from './runtime/row-groups.types';
 export {
   type HelpItem,
   type HelpSheet,

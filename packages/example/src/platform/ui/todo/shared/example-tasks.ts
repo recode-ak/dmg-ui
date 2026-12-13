@@ -1,7 +1,7 @@
 import type { ReadonlyAr } from 'dmg-core';
 import { ListTasksUcDef, TaskAr } from 'dmg-core/testing/example';
 import type { AddressJson } from 'dmg-ui';
-import type * as v from 'valibot';
+import * as v from 'valibot';
 
 // Константы примеров и строка задачи — общие для манифестов, кода и тестов
 // учебного примера.
@@ -27,6 +27,33 @@ export const taskRow = ListTasksUcDef.output.item;
 
 /** Строка задачи — тип по схеме `taskRow`. */
 export type TaskRow = v.InferOutput<typeof taskRow>;
+
+/**
+ * Подпись «Выполнить» у строки списка задач: имя задачи несёт «Открыть
+ * задачу» той же строки — в паре кнопки делят ряд, имя даётся один раз.
+ */
+export const COMPLETE_LABEL = '✅ Выполнить';
+
+/**
+ * Строка списка задач: строка задачи и подпись её выполнения — у каждого
+ * действия строки своё поле подписи.
+ */
+export const taskListRow = v.object({
+  ...taskRow.entries,
+  completeLabel: v.pipe(
+    v.string(),
+    v.description('Подпись выполнения задачи в строке списка'),
+  ),
+});
+
+/** Строка списка задач — тип по схеме `taskListRow`. */
+export type TaskListRow = v.InferOutput<typeof taskListRow>;
+
+/** Строка списка задач из строки задачи. */
+export const listRow = (row: TaskRow): TaskListRow => ({
+  ...row,
+  completeLabel: COMPLETE_LABEL,
+});
 
 /** Время создания и изменения задач примеров. */
 const EXAMPLE_AT = Date.UTC(2026, 0, 1);

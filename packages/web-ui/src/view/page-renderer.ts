@@ -6,6 +6,8 @@ import {
   UiIds,
 } from 'dmg-ui';
 import type { AppPageViews } from './app-page-views';
+import type { PageRowBlock } from './page-form.types';
+import { PageRowBlocks } from './page-row-blocks';
 
 /** Тексты страницы: подписи рендера вида (на них опираются снимки) и состояний области. */
 export const PAGE_TEXTS = {
@@ -30,7 +32,10 @@ export const PAGE_TEXTS = {
 /**
  * Рендер вида и уведомления в текст страницы без клиента, провода и сервера:
  * заголовок, тело представления, формы действий с подписями полей и кнопкой,
- * действие-ссылка — строкой «подпись: адрес» (D-UI-168). Подписи — из Def
+ * действие-ссылка — строкой «подпись: адрес» (D-UI-168), действия строки —
+ * блоком строк вместо формы выбора: строка списка с кнопками доступных
+ * действий «`[подпись] [подпись]`» на месте первого доступного действия
+ * списка (`PageRowBlocks`). Подписи — из Def
  * экрана (`UiIds.findScreen`), действий — в наборе: свои и варианты вкладов
  * мест (`UiSetDef.actionsOf`). Реализует порт
  * `ExampleRenderer` помощника рендера примеров.
@@ -62,12 +67,27 @@ export class PageRenderer {
     // Действия экрана в наборе: свои и варианты вкладов его мест.
     const entries =
       def === undefined ? undefined : this.views.set.actionsOf(def);
+    const blocks = new Map(
+      PageRowBlocks.of(view, entries ?? {}, false).map((block) => [
+        block.list,
+        block,
+      ]),
+    );
+    // Список, блок которого уже стоит: прочие действия списка формы не дают.
+    const placed = new Set<string>();
     return [
       this.views.screen(view.screen).text(view),
       ...view.actions
         .filter((action) => action.availability.kind === 'available')
         .map((action) => {
-          const label = entries?.[action.name]?.label ?? action.name;
+          const entry = entries?.[action.name];
+          const list = entry?.row?.list;
+          if (list !== undefined) {
+            if (placed.has(list)) return undefined;
+            placed.add(list);
+            return PageRenderer.rows(blocks.get(list));
+          }
+          const label = entry?.label ?? action.name;
           // Действие-ссылка — строка «подпись: адрес», не кнопка (D-UI-168).
           return action.link === undefined
             ? this.form(label, action.fields)
@@ -79,6 +99,19 @@ export class PageRenderer {
           this.form(def?.locals[local.name]?.label ?? local.name, local.fields),
         ),
     ];
+  }
+
+  /** Блок строк: строка — кнопки доступных действий; блока нет — `undefined`. */
+  private static rows(block: PageRowBlock | undefined): string | undefined {
+    return block?.rows
+      .map((row) =>
+        row
+          .filter((button) => button.available)
+          .map((button) => `[${button.label}]`)
+          .join(' '),
+      )
+      .map((line) => `  ${line}`)
+      .join('\n');
   }
 
   /** Форма: поля с подписями и кнопка действия. */

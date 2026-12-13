@@ -82,6 +82,10 @@ class LongReasonListCode extends ScreenCode<List, ExampleUser> {
 
   override readonly actions: Partial<ActionSteps<List, ExampleUser>> = {
     open: { done: ({ input }) => TaskCardScreenDef.at(input) },
+    complete: {
+      command: ({ input }) => ({ taskId: input.taskId }),
+      done: ({ params }) => TaskListScreenDef.at(params),
+    },
     create: {
       done: (_, output) =>
         TaskListScreenDef.exits.created.with({ taskId: output.taskId }),

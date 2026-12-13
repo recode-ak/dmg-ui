@@ -711,17 +711,69 @@ describe('RegionControls — состав и круг JSON', () => {
     }
   });
 
-  test('жесты строк (open) и локальные действия в кнопки и формы не идут', async () => {
+  test('жесты строк (open), действия строки и локальные действия в кнопки и формы не идут', async () => {
     const model = controls.of(setOf(await listed()));
     const names = [...model.actions, ...model.forms].map((item) => item.name);
 
     expect(names).not.toContain('open');
+    expect(names).not.toContain('complete');
     expect(names).not.toContain('toggle');
     expect(model.forms.map((form) => form.name).sort()).toEqual([
       'create',
       'jumpTo',
       'plan',
     ]);
+  });
+});
+
+describe('RegionControls — блоки строк (действия строки)', () => {
+  test('действие строки — кнопкой у каждой строки блока; жест строки (open) — не кнопка', async () => {
+    const state = await listed();
+    const tasks = (viewOf(state).data as { tasks: { uuid: string }[] }).tasks;
+
+    const { blocks } = controls.of(setOf(state));
+
+    expect(blocks).toStrictEqual([
+      {
+        list: 'tasks',
+        rows: tasks.map(({ uuid }) => [
+          {
+            action: 'complete',
+            label: '✅ Выполнить',
+            key: uuid,
+            input: { taskId: uuid },
+            enabled: true,
+          },
+        ]),
+      },
+    ]);
+  });
+
+  test('без жестов — у строки кнопки всех действий строки списка', async () => {
+    const { blocks } = new RegionControls([]).of(setOf(await listed()));
+
+    expect(
+      blocks[0]?.rows.map((row) => row.map((each) => each.action)),
+    ).toEqual([
+      ['open', 'complete'],
+      ['open', 'complete'],
+    ]);
+  });
+
+  test('отключённое действие строки — кнопка каждой строки с причиной вида', async () => {
+    const off = { kind: 'disabled', text: 'Задач нет' } as const;
+
+    const { blocks } = controls.of(
+      setOf(patched(await listed(), 'complete', { availability: off })),
+    );
+
+    for (const [complete] of blocks[0]?.rows ?? []) {
+      expect(complete).toMatchObject({ enabled: false, reason: 'Задач нет' });
+    }
+  });
+
+  test('экран без действий строки — blocks: []', async () => {
+    expect(controls.of(setOf(await carded())).blocks).toStrictEqual([]);
   });
 });
 
@@ -735,6 +787,7 @@ describe('RegionControls — ссылки экрана (D-UI-168)', () => {
   test('ссылки набора — LinkModel в порядке набора: безопасный адрес — href, небезопасный — только подпись', () => {
     const model = controls.of({
       forms: [],
+      rows: [],
       links: [
         link('page', 'https://example.org/users/1'),
         link('bad', 'javascript:alert(1)'),

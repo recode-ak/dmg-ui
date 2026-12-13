@@ -25,6 +25,12 @@ export type PageForm = {
   readonly reason?: string;
   /** Подтверждение — свойство действия. */
   readonly confirm?: ItemTexts;
+  /**
+   * Действие строки (`RowSpec`): его кнопки — в блоке строк
+   * (`PageFormSet.rows`), форма выбора — для своей раскладки проекта; у
+   * прочих ключа нет.
+   */
+  readonly row?: true;
   readonly form?: InputForm;
   /** Шаговый режим: есть, только если полей больше порога `stepAfter`. */
   readonly stepper?: FormStepper;
@@ -44,10 +50,44 @@ export type PageLink = {
 };
 
 /**
+ * Кнопка строки: действие строки над ключом своей строки. Нажатие — жест
+ * `PageClient.submitInput` с `input` и ревизией показанного вида:
+ * подтверждение и устаревшую ревизию решает ядро, исход — по общей таблице.
+ */
+export type PageRowButton = {
+  /** Имя действия строки. */
+  readonly action: string;
+  /** Подпись строки из вида; у отмеченной (`chosen`) — «✅ » перед ней. */
+  readonly label: string;
+  /** Вход действия: единственное поле входа — значение ключа строки. */
+  readonly input: Readonly<Record<string, unknown>>;
+  /** Как у формы: вид решает, `offline` и ожидание итога только гасят. */
+  readonly available: boolean;
+  /** Текст отключения из вида; у доступного действия ключа нет. */
+  readonly reason?: string;
+  /** Подтверждение — свойство действия. */
+  readonly confirm?: ItemTexts;
+};
+
+/**
+ * Блок строк списка (`RowSpec.list`): строки по месту в списке, у строки —
+ * кнопки всех действий строки этого списка в порядке вида (порядок Def),
+ * отключённые — с причиной. Пара у строки — по `rowGroups` ядра.
+ */
+export type PageRowBlock = {
+  /** Путь списка в данных экрана — как в `RowSpec.list`. */
+  readonly list: string;
+  readonly rows: readonly (readonly PageRowButton[])[];
+};
+
+/**
  * Формы области: действия в порядке вида, затем локальные действия; ссылки —
- * действия-ссылки вида в его порядке.
+ * действия-ссылки вида в его порядке; блоки строк — по спискам действий
+ * строки в порядке первого действия списка в виде, список без строк блока не
+ * даёт.
  */
 export type PageFormSet = {
   readonly forms: readonly PageForm[];
   readonly links: readonly PageLink[];
+  readonly rows: readonly PageRowBlock[];
 };

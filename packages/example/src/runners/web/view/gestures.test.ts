@@ -847,3 +847,63 @@ describe('InboxModel.of — входящие', () => {
     ]);
   });
 });
+
+describe('Gestures.rowAction — кнопка строки', () => {
+  test('«✅ Выполнить» второй строки: вход кнопки уходит как есть — выполнена задача своей строки, первая открыта', async () => {
+    const { w } = gatedWorld();
+    const a = await annaWith(w, ['Хлеб', 'Молоко']);
+    const [first, second] = tasksOf(a.client.region('main'));
+    if (first === undefined || second === undefined)
+      throw new Error('строк нет');
+    const { reports, report } = reporting();
+    const g = new Gestures(a.client, report);
+
+    const outcome = await g.rowAction(
+      'main',
+      { action: 'complete', input: { taskId: second.uuid } },
+      revisionOf(a.client.region('main')),
+    );
+    await settle(w, a);
+
+    expect(outcome).toMatchObject({ kind: 'stayed' });
+    const statuses = Object.fromEntries(
+      tasksOf(a.client.region('main')).map((t) => [t.uuid, t.status]),
+    );
+    expect(statuses).toEqual({ [first.uuid]: 'open', [second.uuid]: 'done' });
+    expect(reports).toEqual([]);
+  });
+
+  test('устаревшая ревизия: stale и заметка, задача не выполнена', async () => {
+    const { w } = gatedWorld();
+    const a = await annaWith(w, ['Хлеб']);
+    const [row] = tasksOf(a.client.region('main'));
+    if (row === undefined) throw new Error('строк нет');
+    const g = new Gestures(a.client, () => {});
+
+    const outcome = await g.rowAction(
+      'main',
+      { action: 'complete', input: { taskId: row.uuid } },
+      revisionOf(a.client.region('main')) - 1,
+    );
+
+    expect(outcome).toMatchObject({ kind: 'stale' });
+    expect(a.client.region('main').note).toBeTruthy();
+    expect(tasksOf(a.client.region('main'))[0]?.status).toBe('open');
+  });
+
+  test('сбой порта — undefined и фиксированная строка', async () => {
+    const { reports, report } = reporting();
+    const port = {
+      submitInput: () => Promise.reject(new Error('секрет')),
+    } as unknown as GesturePort;
+
+    const outcome = await new Gestures(port, report).rowAction(
+      'main',
+      { action: 'complete', input: { taskId: 'x' } },
+      1,
+    );
+
+    expect(outcome).toBeUndefined();
+    expect(reports).toEqual(['Действие не выполнено']);
+  });
+});

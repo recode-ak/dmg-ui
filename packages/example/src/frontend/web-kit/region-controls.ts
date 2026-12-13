@@ -22,13 +22,16 @@ import type {
   ScreenControls,
   StepperModel,
 } from './region-model.types';
+import { RowBlocks } from './row-blocks';
 import { FIELD_HOTKEY, FIELD_TEXTS, PERSON_FIELD } from './view-texts.const';
 
 /**
- * Действия, формы и ссылки экрана из модели формы пакета: действие без полей —
- * кнопка, с полями — форма, действие-ссылка — `LinkModel` (`href` только по
- * безопасному адресу, D-UI-168). Локальные действия и жесты строк (`open`) в
- * кнопки и формы не идут. Доступность — как её говорят ворота «Отправить» (`FormSubmitGate`),
+ * Действия, формы, ссылки и блоки строк экрана из модели формы пакета:
+ * действие без полей — кнопка, с полями — форма, действие-ссылка —
+ * `LinkModel` (`href` только по безопасному адресу, D-UI-168), действие
+ * строки — кнопки блока строк (`RowBlocks`), его форма выбора не идёт.
+ * Локальные действия и жесты строк (`open`) в кнопки и формы не идут.
+ * Доступность — как её говорят ворота «Отправить» (`FormSubmitGate`),
  * вид поля — ключ реестра виджетов, значения и замечания — привязки ядра.
  * Модель строится заново по живому состоянию форм на каждый вызов.
  */
@@ -44,7 +47,11 @@ export class RegionControls {
     const actions: ActionModel[] = [];
     const forms: FormModel[] = [];
     for (const page of set.forms) {
-      if (page.kind !== 'action' || this.gestureActions.includes(page.name)) {
+      if (
+        page.kind !== 'action' ||
+        page.row === true ||
+        this.gestureActions.includes(page.name)
+      ) {
         continue;
       }
       const form = page.form === undefined ? undefined : this.form(page);
@@ -61,7 +68,8 @@ export class RegionControls {
       }
     }
     const links = set.links.map((link) => LinkModels.of(link.label, link.link));
-    return { actions, forms, links };
+    const blocks = RowBlocks.of(set.rows, this.gestureActions);
+    return { actions, forms, links, blocks };
   }
 
   /** Модель одной формы страницы по её живой форме ядра; формы нет — дефект кода. */
