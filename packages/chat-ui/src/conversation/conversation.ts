@@ -376,9 +376,11 @@ export class Conversation {
    * беседа ждала поле-секрет (шаг мастера или одиночный ввод основного
    * действия; отключённое основное с первым полем-секретом; отложенный
    * черновик на шаге секрета), после разбора — мессенджеру на удаление: и
-   * отвергнутый проверкой, правилом цитаты или ставший номером строки —
-   * секрет всё равно в чате. Ожидание секрета читается до разбора: номер
-   * строки уводит с экрана мастера.
+   * отвергнутый проверкой или правилом цитаты — секрет всё равно в чате.
+   * Ожидание секрета читается до разбора (`ConversationInput.awaitsSecret`):
+   * отказ цитаты выходит раньше сбора входа, а номер строки уводит с экрана
+   * мастера. Номер, нажавший строку без живого мастера, — не секрет; промах
+   * номера («нет варианта») при ожидании секрета — секрет.
    */
   private async text(signal: TextSignal, trace: Trace): Promise<void> {
     if (this.screens.current() === undefined) {
@@ -386,22 +388,31 @@ export class Conversation {
       return;
     }
     const awaited = this.input.awaitsSecret();
-    const secret = await this.entered(signal, trace);
-    if (awaited || secret) await this.erase(signal.handle);
+    const went = await this.entered(signal, trace);
+    const secret =
+      went === 'secret' ||
+      awaited === 'step' ||
+      (awaited === 'entry' && went !== 'row');
+    if (secret) await this.erase(signal.handle);
   }
 
   /**
-   * Текст живому экрану: цитата не на сообщение его места — заметка-отказ;
-   * номер выбора — как нажатие (не секрет); иначе — сбору входа. `true` —
-   * текст почти наверняка секрет (`ConversationInput.text`).
+   * Текст живому экрану: цитата не на сообщение его места — заметка-отказ
+   * (`quote`); номер выбора — как нажатие (`row`), номер вне списка —
+   * заметка (`miss`); иначе — сбору входа: `secret` — текст ушёл
+   * полю-секрету мастера, `input` — иному.
    */
-  private async entered(signal: TextSignal, trace: Trace): Promise<boolean> {
+  private async entered(
+    signal: TextSignal,
+    trace: Trace,
+  ): Promise<'quote' | 'row' | 'miss' | 'secret' | 'input'> {
     if (signal.replyTo !== undefined && !this.output.places(signal.replyTo)) {
       await this.output.note(CONVERSATION_TEXTS.foreignQuote);
-      return false;
+      return 'quote';
     }
-    if (await this.typed(signal.text, trace)) return false;
-    return this.input.text(signal.text, trace);
+    const typed = await this.typed(signal.text, trace);
+    if (typed !== undefined) return typed;
+    return (await this.input.text(signal.text, trace)) ? 'secret' : 'input';
   }
 
   /** Сообщение собеседника — на удаление; нет handle или `erase` — ничего; недоставка — в лог, ответ прежний. */
@@ -438,23 +449,27 @@ export class Conversation {
    * Номер строки текстом (D-UI-159): строка — как нажатие её кнопки
    * (подтверждение и ревизия — те же), номер вне списка — заметка. При живом
    * мастере того же экрана (D-UI-161) номер видимой строки — тоже нажатие, а
-   * прочий текст, и число вне списка тоже, — мастеру. `false` — текст не
-   * номер выбора: его берёт сбор входа.
+   * прочий текст, и число вне списка тоже, — мастеру. `row` — строка нажата,
+   * `miss` — заметка о номере вне списка, `undefined` — текст не номер
+   * выбора: его берёт сбор входа.
    */
-  private async typed(text: string, trace: Trace): Promise<boolean> {
+  private async typed(
+    text: string,
+    trace: Trace,
+  ): Promise<'row' | 'miss' | undefined> {
     const on = this.screens.current();
-    if (on === undefined) return false;
+    if (on === undefined) return undefined;
     const view = on.instance.view();
     const hit = new TypedChoice(view, this.spec.views.screen(view.screen)).of(
       text,
     );
-    if (hit === undefined) return false;
+    if (hit === undefined) return undefined;
     if (hit.kind === 'missing' && this.input.active() !== undefined) {
-      return false;
+      return undefined;
     }
     if (hit.kind === 'missing') {
       await this.output.note(CONVERSATION_TEXTS.noNumber(hit.number));
-      return true;
+      return 'miss';
     }
     await this.outcomes.act(
       on,
@@ -466,7 +481,7 @@ export class Conversation {
       },
       trace,
     );
-    return true;
+    return 'row';
   }
 
   /** Нажатие по записи таблицы ссылок. */

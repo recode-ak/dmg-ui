@@ -31,7 +31,7 @@ import { Conversation } from './conversation';
 import { CONVERSATION_TEXTS, MAX_SIGNAL_ID } from './conversation.const';
 import type { ConversationSignal } from './conversation.types';
 
-// Секрет не остаётся в переписке (DEBT-UI-65): текст, пришедший, когда
+// Секрет не остаётся в переписке (D-UI-180): текст, пришедший, когда
 // беседа ждала поле `F.secret` (шаг мастера или одиночный ввод основного
 // действия), после разбора уходит мессенджеру на удаление — `erase(peer,
 // handle)` с handle сообщения из сигнала; и когда значение не прошло
@@ -61,7 +61,42 @@ const HallScreenDef = ScreenDef.define({
       description: 'Переход к замку.',
       to: (): readonly AnyScreenDef[] => [LockScreenDef],
     },
+    toSafe: {
+      label: 'К сейфу',
+      description: 'Переход к сейфу.',
+      to: (): readonly AnyScreenDef[] => [SafeScreenDef],
+    },
   },
+});
+
+/**
+ * Сейф: основное — секрет первым полем, затем несекретный комментарий;
+ * строки номерами — действие строки с переходом в прихожую.
+ */
+const SafeScreenDef = ScreenDef.define({
+  name: 'safe',
+  label: 'Сейф',
+  description: 'Основное действие: секрет, затем комментарий.',
+  reads: [],
+  data: v.object({ items: v.array(RowShape) }),
+  actions: {
+    pick: {
+      label: 'Выбрать',
+      description: 'Строка — переход в прихожую.',
+      input: v.object({ itemId: v.pipe(v.string(), v.description('Строка')) }),
+      row: { list: 'items', key: 'id', label: 'title' },
+      to: (): readonly AnyScreenDef[] => [HallScreenDef],
+    },
+    open: {
+      label: 'Открыть сейф',
+      description: 'Код, затем комментарий.',
+      input: v.object({
+        code: v.pipe(F.secret(v.string()), v.title('Код')),
+        comment: v.pipe(v.string(), v.title('Комментарий')),
+      }),
+    },
+  },
+  primary: 'open',
 });
 
 /**
@@ -116,10 +151,24 @@ type World = { readonly inputs: unknown[]; locked: boolean };
 class HallCode extends ScreenCode<typeof HallScreenDef> {
   override readonly actions: Partial<ActionSteps<typeof HallScreenDef>> = {
     toLock: { done: () => LockScreenDef.at({}) },
+    toSafe: { done: () => SafeScreenDef.at({}) },
   };
 
   override async load(): Promise<Result<Record<string, never>, DomainError>> {
     return ok({});
+  }
+}
+
+class SafeCode extends ScreenCode<typeof SafeScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof SafeScreenDef>> = {
+    pick: { done: () => HallScreenDef.at({}) },
+    open: { done: () => SafeScreenDef.at({}) },
+  };
+
+  override async load(): Promise<
+    Result<v.InferOutput<(typeof SafeScreenDef)['data']>, DomainError>
+  > {
+    return ok({ items: [{ id: 's1', title: 'Полка' }] });
   }
 }
 
@@ -162,7 +211,7 @@ const LockUiModuleDef = UiModuleDef.define({
   name: 'lock',
   label: 'Замок',
   description: 'Экран с секретными полями.',
-  screens: [LockScreenDef, HallScreenDef],
+  screens: [LockScreenDef, HallScreenDef, SafeScreenDef],
   stories: [],
 });
 
@@ -202,6 +251,10 @@ const views = AppChatViews.ofSet(LockSetDef, [
       render: (_view, kit) => kit.message('Замок'),
     }),
     ScreenPresenter.for(HallScreenDef, () => 'Прихожая'),
+    ScreenPresenter.of(SafeScreenDef, {
+      choices: { pick: 'numbers' },
+      render: (_view, kit) => kit.message('Сейф'),
+    }),
   ]),
 ]);
 
@@ -243,6 +296,7 @@ const sceneOf = (
       CodeLoaders.of(LockUiModuleDef, [
         CodeLoader.screen(LockScreenDef, async () => new LockCode(world)),
         CodeLoader.screen(HallScreenDef, async () => new HallCode()),
+        CodeLoader.screen(SafeScreenDef, async () => new SafeCode()),
       ]),
     ]),
   );
@@ -340,7 +394,7 @@ const noticeHandle = async (memory: MemoryMessenger): Promise<string> => {
   return sent.value;
 };
 
-describe('Conversation — секрет удаляется из переписки (DEBT-UI-65)', () => {
+describe('Conversation — секрет удаляется из переписки (D-UI-180)', () => {
   test('шаг мастера на поле-секрете: значение принято, erase(peer, handle) — один раз, после ответа беседы', async () => {
     const s = sceneOf();
     await atSecretStep(s);
@@ -530,6 +584,94 @@ describe('Conversation — секрет: номер строки, отключё
     expect(s.seen().at(-1)).toContain('Незаконченный ввод: «Открыть»');
     expect(s.inputs).toEqual([]);
     expect(s.erased()).toEqual([{ op: 'erased', peer: PEER, handle: HANDLE }]);
+  });
+});
+
+// Чужая цитата отвергает текст раньше сбора входа: ожидание секрета
+// читается до разбора по всем путям — не только у живого мастера.
+// Без живого мастера число — номер строки: нажатие строки — не секрет, а
+// промах («Нет варианта с номером N.») при основном с первым полем-секретом
+// — почти наверняка секрет (PIN).
+describe('Conversation — число без мастера и отложенный черновик основного', () => {
+  test('промах номера при основном с первым полем-секретом: заметка «нет варианта», erase вызван', async () => {
+    const s = sceneOf();
+    await s.enter();
+
+    await s.say('97', { handle: HANDLE });
+
+    expect(s.seen().at(-1)).toBe('Нет варианта с номером 97.');
+    expect(s.inputs).toEqual([]);
+    expect(s.erased()).toEqual([{ op: 'erased', peer: PEER, handle: HANDLE }]);
+  });
+
+  test('черновик основного отложен на несекретном шаге при первом поле-секрете: вопрос о продолжении, erase не вызван', async () => {
+    const s = sceneOf();
+    await s.enter('hall');
+    await s.press('К сейфу');
+    await s.press('Открыть сейф');
+    await s.say('code-5521');
+    await s.say('1');
+    await s.press('К сейфу');
+
+    await s.say('комментарий', { handle: HANDLE });
+
+    expect(s.live()).toBe(false);
+    expect(s.cursor()).toEqual({ kind: 'field', name: 'comment' });
+    expect(s.seen().at(-1)).toContain('Незаконченный ввод: «Открыть сейф»');
+    expect(s.erased()).toEqual([]);
+  });
+});
+
+describe('Conversation — секрет с чужой цитатой без живого мастера', () => {
+  test('одиночный ввод основного с полем-секретом, цитата на уведомление: отказ, erase вызван', async () => {
+    const s = sceneOf();
+    await s.enter();
+    const notice = await noticeHandle(s.memory);
+
+    await s.say(SECRET, { handle: HANDLE, replyTo: notice });
+
+    expect(s.seen().at(-1)).toBe(CONVERSATION_TEXTS.foreignQuote);
+    expect(s.inputs).toEqual([]);
+    expect(s.erased()).toEqual([{ op: 'erased', peer: PEER, handle: HANDLE }]);
+  });
+
+  test('основное с первым полем-секретом отключено, цитата на уведомление: отказ, erase вызван', async () => {
+    const s = sceneOf();
+    s.world.locked = true;
+    await s.enter();
+    const notice = await noticeHandle(s.memory);
+
+    await s.say(SECRET, { handle: HANDLE, replyTo: notice });
+
+    expect(s.seen().at(-1)).toBe(CONVERSATION_TEXTS.foreignQuote);
+    expect(s.erased()).toEqual([{ op: 'erased', peer: PEER, handle: HANDLE }]);
+  });
+
+  test('черновик отложен на шаге секрета, цитата на уведомление: отказ, erase вызван', async () => {
+    const s = sceneOf();
+    await s.enter('hall');
+    await s.press('К замку');
+    await s.press('Открыть');
+    await s.back();
+    await s.press('К замку');
+    const notice = await noticeHandle(s.memory);
+
+    await s.say(SECRET, { handle: HANDLE, replyTo: notice });
+
+    expect(s.seen().at(-1)).toBe(CONVERSATION_TEXTS.foreignQuote);
+    expect(s.live()).toBe(false);
+    expect(s.erased()).toEqual([{ op: 'erased', peer: PEER, handle: HANDLE }]);
+  });
+
+  test('основное без поля-секрета первым (прихожая без полей), цитата на уведомление: erase не вызван', async () => {
+    const s = sceneOf();
+    await s.enter('hall');
+    const notice = await noticeHandle(s.memory);
+
+    await s.say(SECRET, { handle: HANDLE, replyTo: notice });
+
+    expect(s.seen().at(-1)).toBe(CONVERSATION_TEXTS.foreignQuote);
+    expect(s.erased()).toEqual([]);
   });
 });
 
