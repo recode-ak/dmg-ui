@@ -1,6 +1,6 @@
 # Работы
 
-Экземпляры процессов пакета `dmg-ui`. Устройство каталога — раскладка нового формата (`u7-school`, `roadmap/dev-system.md` § 9; в пакет перенесена треком [2026-12-12-process-new-format](./archive/2026-12-12-process-new-format/summary.md)).
+Экземпляры процессов пакета `dmg-ui`. Устройство каталога — раскладка основы (`node_modules/dmg-core/docs/product/processes/development.md`; в пакет перенесена треком [2026-12-12-process-new-format](./archive/2026-12-12-process-new-format/summary.md)).
 
 **Разрешение:** да — Нурболат 2026-12-12: очередь ведёт координатор по [карте заявок продуктов](../../dmg-core/work/maps/platform-requests.md), подряд, не больше двух треков одновременно.
 
