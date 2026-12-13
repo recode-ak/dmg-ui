@@ -92,15 +92,15 @@ describe('ExamplePreview через DialogRenderer — снимки пример
     expect(text).toMatchSnapshot();
   });
 
-  test('уведомление taskAssigned sample', () => {
+  test('уведомление taskAssigned sample', async () => {
     expect(
-      previewOf().notification(TaskAssignedNotificationDef, 'sample'),
+      await previewOf().notification(TaskAssignedNotificationDef, 'sample'),
     ).toMatchSnapshot();
   });
 
-  test('уведомление taskCompleted sample', () => {
+  test('уведомление taskCompleted sample', async () => {
     expect(
-      previewOf().notification(TaskCompletedNotificationDef, 'sample'),
+      await previewOf().notification(TaskCompletedNotificationDef, 'sample'),
     ).toMatchSnapshot();
   });
 
@@ -212,7 +212,7 @@ describe('карточка пользователя — кнопка-ссылк�
 
     expect(text).toContain(USER_LINK.label);
     expect(text).toContain(USER_LINK.url);
-    expect(text).toContain('[К моим задачам] [Закрыть]');
+    expect(text).toContain('[К моим задачам]\n[Закрыть]');
   });
 
   test('другие экраны примера ссылок не получили: меню без ключа links', async () => {

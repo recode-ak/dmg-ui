@@ -143,6 +143,7 @@ export class UiNodes {
       ...(screen.state === undefined
         ? {}
         : { state: toJsonSchema(screen.state) }),
+      data: toJsonSchema(screen.data),
       ...(screen.primary === undefined ? {} : { primary: screen.primary }),
       locals: Object.values<ScreenLocal>(screen.locals).map((local) =>
         UiNodes.localProps(local),
@@ -222,7 +223,7 @@ export class UiNodes {
       const props: UiVariantProps = {
         ...(hint === undefined ? {} : { hint }),
         ...(input === undefined ? {} : { input }),
-        ...(confirm === undefined ? {} : { confirm }),
+        ...UiNodes.confirmProps(confirm),
         ...(link === undefined ? {} : { link }),
         kind,
         effect,
@@ -324,11 +325,22 @@ export class UiNodes {
       ...(action.input === undefined
         ? {}
         : { input: toJsonSchema(action.input) }),
-      ...(action.confirm === undefined ? {} : { confirm: action.confirm }),
+      ...UiNodes.confirmProps(action.confirm),
       ...(action.row === undefined ? {} : { row: action.row }),
       ...(action.link === undefined ? {} : { link: action.link }),
       ...(action.back === undefined ? {} : { back: action.back }),
     };
+  }
+
+  /** Подтверждение скалярами: подпись и описание; без подтверждения ключей нет. */
+  private static confirmProps(
+    confirm:
+      | { readonly label: string; readonly description: string }
+      | undefined,
+  ): { readonly confirm?: string; readonly confirmDescription?: string } {
+    return confirm === undefined
+      ? {}
+      : { confirm: confirm.label, confirmDescription: confirm.description };
   }
 
   private static localProps(local: ScreenLocal): UiLocalProps {

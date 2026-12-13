@@ -7,7 +7,7 @@ import {
 import { NotificationDef } from 'dmg-ui';
 import * as v from 'valibot';
 import { AssignedTasksScreenDef } from '../follow-assigned/assigned-tasks.screen';
-import { TASK_A } from './example-tasks';
+import { ASSIGNER, OWNER, TASK_A } from './example-tasks';
 
 /**
  * Исполнитель узнаёт о назначении: получатель — из payload события. Адрес
@@ -53,6 +53,9 @@ export const TaskAssignedNotificationDef = NotificationDef.define({
       label: 'Назначение',
       description: 'Назначена задача «Хлеб».',
       data: { title: 'Хлеб', taskUrl: `https://example.org/tasks/${TASK_A}` },
+      // Payload события — по желанию: с ним превью несёт кнопку перехода
+      // из `links` кода (D-UI-183).
+      payload: { taskId: TASK_A, ownerId: ASSIGNER, assigneeId: OWNER },
     },
   },
 });

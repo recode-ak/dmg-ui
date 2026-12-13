@@ -1,12 +1,9 @@
 import { MemoryLogger } from 'dmg-core/testing';
-import { type AnyScreenDef, ScreenPreview, UiIds } from 'dmg-ui';
+import { type AnyScreenDef, ScreenPreview } from 'dmg-ui';
 import {
-  AppChatViews,
-  DialogRenderer,
+  type AppChatViews,
   type Message,
-  ScreenComposer,
-  ScreenPresenter,
-  type ViewMessage,
+  MessagePreview,
 } from 'dmg-ui/chat-ui';
 import {
   type EditMessageTextParams,
@@ -20,22 +17,21 @@ import { EXAMPLE_CHAT, EXAMPLE_CONTEXT } from './telegram-preview.const';
 
 /**
  * Показ экранов учебного примера в Telegram без живого диалога (D-UI-67):
- * вид примера из Def проходит сборщик показа `DialogRenderer` на возможностях
- * Telegram, последнее сообщение представления уходит через
- * `TelegramMessenger` на `MemoryBotApi` с акцентом и ключом ряда варианта
- * (пара действий строки — одним рядом). Результат — запрос, который получил
- * бы Bot API: JSON для снимков.
+ * вид примера из Def — сообщения `MessagePreview` на возможностях Telegram
+ * (как их собирает беседа: ряды, акценты, ссылки вариантов), последнее — с
+ * вариантами — уходит через `TelegramMessenger` на `MemoryBotApi`.
+ * Результат — запрос, который получил бы Bot API: JSON для снимков.
  */
 export class TelegramPreview {
   private readonly preview: ScreenPreview;
-  private readonly ids: UiIds;
+  private readonly messages: MessagePreview;
 
-  constructor(private readonly views: AppChatViews) {
+  constructor(views: AppChatViews) {
     this.preview = new ScreenPreview({
       set: views.set,
       codes: exampleCodes(),
     });
-    this.ids = new UiIds(views.set);
+    this.messages = new MessagePreview(views, TELEGRAM_CAPABILITIES);
   }
 
   /** Запрос `sendMessage` экрана по примеру. */
@@ -80,57 +76,13 @@ export class TelegramPreview {
     return { api, messenger, message };
   }
 
-  /**
-   * Вывод представления экрана как сообщение порта: представление
-   * перехватывается на пути сборщика показа, варианты получают ссылки по порядку.
-   */
+  /** Последнее сообщение вида — с вариантами экрана (у примеров сообщение одно). */
   private async message(def: AnyScreenDef, example: string): Promise<Message> {
     const view = await this.preview.screen(def, example, EXAMPLE_CONTEXT);
-    const base = this.views.screen(this.ids.screen(def));
-    let caught: ViewMessage | undefined;
-    const spy = ScreenPresenter.of(def, {
-      render: (screenView, kit) => {
-        const output = base.render(screenView, kit);
-        caught = 'kind' in output ? output : output.at(-1);
-        return output;
-      },
-    });
-    new DialogRenderer(this.spied(def, spy), TELEGRAM_CAPABILITIES).screen(
-      view,
-    );
-    if (caught === undefined) {
+    const message = this.messages.screen(view).at(-1);
+    if (message === undefined) {
       throw new Error(`TelegramPreview: ${def.name} без вывода`);
     }
-    return {
-      kind: 'text',
-      text: caught.text,
-      options: caught.options.map((option, i) => ({
-        ref: String(i + 1),
-        label: option.label,
-        ...(ScreenComposer.accent(option) === undefined
-          ? {}
-          : { accent: ScreenComposer.accent(option) }),
-        ...(option.row === undefined ? {} : { row: option.row }),
-      })),
-    };
-  }
-
-  /**
-   * Сборка той же области, где реестр модуля экрана перекрыт шпионом: у
-   * сборки перекрытия нет, перекрытый реестр модуля входит вместо базового.
-   */
-  private spied(
-    def: AnyScreenDef,
-    spy: ScreenPresenter<AnyScreenDef>,
-  ): AppChatViews {
-    const base = this.views.registry(def);
-    const layered = base.over([spy]);
-    const modules = this.views
-      .registries()
-      .map((registry) => (registry === base ? layered : registry));
-    const { app } = this.views;
-    return app === undefined
-      ? AppChatViews.ofSet(this.views.set, modules)
-      : AppChatViews.of(app, modules);
+    return message;
   }
 }

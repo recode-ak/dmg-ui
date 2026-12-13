@@ -15,6 +15,7 @@ import type { AnyUiAppDef } from '../manifest/ui-app-def.types';
 import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
 import type { AppCodeLoaders } from '../runtime/app-code-loaders';
 import type { ViewContext } from '../runtime/context.types';
+import type { NotificationOutlink } from '../runtime/notification-targets.types';
 import type { UiObserver } from '../runtime/ui-observer.types';
 import type { Place } from '../screen/action-context.types';
 import type { UcDispatch } from './ucs-dispatch.types';
@@ -62,16 +63,7 @@ export type NotificationActionInput = {
   readonly reply?: string;
 };
 
-/**
- * Действие-ссылка доставленного уведомления: имя в `actions` Def и адрес по
- * данным получателя; подпись канал берёт из Def. Адрес не проверен — его
- * проверяет край канала.
- * @see D-UI-168
- */
-export type NotificationOutlink = {
-  readonly name: string;
-  readonly link: string;
-};
+export type { NotificationOutlink } from '../runtime/notification-targets.types';
 
 /** Уведомление одному получателю; `cause.eventId` — для отсева повторов каналом. */
 export type DeliveredNotification = {

@@ -126,6 +126,8 @@ export type UiScreenProps = {
   readonly hint?: string;
   readonly params: NormalizedSchema;
   readonly state?: NormalizedSchema;
+  /** Схема данных экрана: метки полей — в снимке (D-UI-182). */
+  readonly data: NormalizedSchema;
   readonly primary?: string;
   readonly locals: readonly UiLocalProps[];
   readonly exits: readonly UiExitProps[];
@@ -139,7 +141,12 @@ export type UiActionProps = {
   /** Подсказка; без неё ключа нет. */
   readonly hint?: string;
   readonly input?: NormalizedSchema;
-  readonly confirm?: UiItemProps;
+  /**
+   * Подтверждение скалярами (подпись — вопрос, описание): строка таблицы
+   * снимка пишет только скаляры; без подтверждения ключей нет.
+   */
+  readonly confirm?: string;
+  readonly confirmDescription?: string;
   /** Строки действия строки (`RowSpec`); у прочих действий ключа нет. */
   readonly row?: UiRowProps;
   /**
@@ -160,7 +167,12 @@ export type UiActionProps = {
 export type UiVariantProps = {
   readonly hint?: string;
   readonly input?: NormalizedSchema;
-  readonly confirm?: UiItemProps;
+  /**
+   * Подтверждение скалярами (подпись — вопрос, описание): строка таблицы
+   * снимка пишет только скаляры; без подтверждения ключей нет.
+   */
+  readonly confirm?: string;
+  readonly confirmDescription?: string;
   readonly link?: string;
   readonly kind: VariantKind;
   readonly effect: string;

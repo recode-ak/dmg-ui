@@ -44,6 +44,7 @@ export type { ConversationStore } from './conversation/conversation-store.types'
 export { Conversations } from './conversation/conversations';
 export { MemoryConversationStore } from './conversation/memory-conversation-store';
 export { MemoryLinkStore } from './conversation/memory-link-store';
+export { MessagePreview } from './conversation/message-preview';
 export { WizardPreview } from './conversation/wizard-preview';
 
 export { DIALOG_CHANNEL, DialogRenderer } from './dialog';

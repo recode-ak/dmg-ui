@@ -25,8 +25,9 @@ const DEFAULT_CONTEXT: RenderContext = {
 /**
  * Помощник рендера примеров: вид примера из Def (`ScreenPreview`
  * ядра) через представление канала — порт `ExampleRenderer`. От канала и
- * сервера не зависит; снимки делает тест (`toMatchSnapshot`). Нет примера
- * или пример не по схеме — бросок, как у `ScreenPreview`.
+ * сервера не зависит; снимки делает тест (`toMatchSnapshot`). Нет примера,
+ * пример не по схеме или неверная дверь экрана (D-UI-181) — бросок, как у
+ * `ScreenPreview`.
  */
 export class ExamplePreview {
   private readonly preview: ScreenPreview;
@@ -45,7 +46,17 @@ export class ExamplePreview {
     );
   }
 
-  notification(def: AnyNotificationDef, example: string): string {
-    return this.renderer.notification(this.preview.notification(def, example));
+  /**
+   * Уведомление по примеру с целями нажатия (D-UI-183) — асинхронно, как `screen`:
+   * переходы считает код уведомления. В тесте — `await`: снимок промиса
+   * (`expect(promise).toMatchSnapshot()`) компилируется и пишет `Promise {}`.
+   */
+  async notification(
+    def: AnyNotificationDef,
+    example: string,
+  ): Promise<string> {
+    return this.renderer.notification(
+      await this.preview.notification(def, example),
+    );
   }
 }

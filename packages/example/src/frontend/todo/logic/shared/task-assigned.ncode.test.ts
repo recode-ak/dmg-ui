@@ -16,8 +16,9 @@ import { TaskAssignedNotificationCode } from './task-assigned.ncode';
 import { TaskPage } from './task-page';
 
 // Код уведомления «назначена задача»: название — из поручений получателя,
-// адрес задачи — для ссылки. Чтение подставное (`ReadStub`), payload — по
-// типу события Def, без приведения.
+// адрес задачи — для ссылки. Чтение подставное (`ReadStub`), контекст `load`
+// собирает стаб (`notificationContext`), payload — по типу события Def, без
+// приведения.
 
 const payload: NotificationPayloadOf<typeof TaskAssignedNotificationDef> = {
   taskId: TASK_A,
@@ -37,11 +38,9 @@ describe('TaskAssignedNotificationCode', () => {
       ]),
     );
 
-    const loaded = await new TaskAssignedNotificationCode().load({
-      payload,
-      read: stub.read,
-      plugs: stub.plugs,
-    });
+    const loaded = await new TaskAssignedNotificationCode().load(
+      stub.notificationContext({ payload }),
+    );
 
     expect(loaded).toEqual(
       ok({ title: 'Хлеб', taskUrl: TaskPage.url(TASK_A) }),
@@ -52,11 +51,9 @@ describe('TaskAssignedNotificationCode', () => {
   test('задачи нет среди поручений — TASK_NOT_FOUND, доставки нет', async () => {
     const stub = new ReadStub().answer(ListAssignedTasksUcDef, ok([]));
 
-    const loaded = await new TaskAssignedNotificationCode().load({
-      payload,
-      read: stub.read,
-      plugs: stub.plugs,
-    });
+    const loaded = await new TaskAssignedNotificationCode().load(
+      stub.notificationContext({ payload }),
+    );
 
     expect(loaded).toEqual(TaskErrors.NOT_FOUND.err({ taskId: TASK_A }));
   });

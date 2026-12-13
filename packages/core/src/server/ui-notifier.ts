@@ -14,6 +14,7 @@ import { DefText } from '../manifest/def-text';
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
 import { DeclaredReads } from '../runtime/declared-reads';
 import type { NotificationCode } from '../runtime/notification-code';
+import { NotificationTargets } from '../runtime/notification-targets';
 import { PlugsPorts } from '../runtime/plugs-port';
 import type { UcPort } from '../runtime/ports.types';
 import { UcCalls } from '../runtime/uc-calls';
@@ -226,17 +227,11 @@ export class UiNotifier<U extends Identified> {
       this.spec.callers.resolve(recipient, event.trace),
     );
     if (!loaded.ok) return loaded;
-    const links =
-      loaded.value.code.links?.(loaded.value.data, envelope.payload) ?? [];
-    const allowed = def.links();
-    for (const link of links) {
-      if (!allowed.includes(link.screen)) {
-        throw new CodeDefect(
-          `Уведомление ${def.name}: ссылка на экран ${link.screen.name} вне links()`,
-        );
-      }
-    }
-    const outlinks = UiNotifier.outlinks(def, loaded.value.data);
+    const links = NotificationTargets.links(
+      def,
+      loaded.value.code.links?.(loaded.value.data, envelope.payload) ?? [],
+    );
+    const outlinks = NotificationTargets.outlinks(def, loaded.value.data);
     return ok({
       notification: node,
       recipient,
@@ -254,16 +249,10 @@ export class UiNotifier<U extends Identified> {
     event: NotifyEvent,
   ): readonly NotificationActionInput[] {
     const { def, envelope } = event;
-    return Object.values(def.actions).flatMap((action) =>
-      'link' in action
-        ? []
-        : [
-            {
-              name: action.name,
-              input: action.inputFrom(def.name, envelope.payload),
-            },
-          ],
-    );
+    return NotificationTargets.ucActions(def).map((action) => ({
+      name: action.name,
+      input: action.inputFrom(def.name, envelope.payload),
+    }));
   }
 
   /**
@@ -283,21 +272,6 @@ export class UiNotifier<U extends Identified> {
       return DefText.slots(action.reply).length === 0
         ? entry
         : { ...entry, reply: DefText.fill(action.reply, data) };
-    });
-  }
-
-  /**
-   * Адреса действий-ссылок по данным получателя в порядке Def; пустые
-   * опускаются (D-UI-168).
-   */
-  private static outlinks(
-    def: AnyNotificationDef,
-    data: unknown,
-  ): readonly NotificationOutlink[] {
-    return Object.values(def.actions).flatMap((action) => {
-      if (!('link' in action)) return [];
-      const link = action.filled(data);
-      return link === undefined ? [] : [{ name: action.name, link }];
     });
   }
 

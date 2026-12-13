@@ -5,7 +5,19 @@ import type {
   Result,
   UseCaseErrorOf,
 } from 'dmg-core';
-import type { AnySocketDef, PlugShowOf, PlugsPort, ReadPort } from 'dmg-ui';
+import type {
+  ActionContext,
+  AnyNotificationDef,
+  AnyScreenDef,
+  AnySocketDef,
+  LoadContext,
+  NotificationLoadContext,
+  NotificationPayloadOf,
+  ParamsOf,
+  PlugShowOf,
+  PlugsPort,
+  ReadPort,
+} from 'dmg-ui';
 
 /** Ответ стаба: выход или отказ UC. */
 type Answer = Result<unknown, unknown>;
@@ -26,6 +38,8 @@ export type ShowCall = {
  * вызовы — в `calls`. Порт `read` подходит любому Def: UC без ответа —
  * бросок с именем UC. Порт `plugs` — показы вкладов мест, заданные тестом
  * (`answerShow`), запросы — в `shown`; без заданных — вкладов нет.
+ * Полный контекст `load` собирает сам (R-36): `notificationContext`,
+ * `screenContext` — новый порт контекста добавляется здесь, а не в тестах.
  * @see packages/core/testing/read-stub.test.ts
  */
 export class ReadStub {
@@ -89,4 +103,34 @@ export class ReadStub {
       // Ответ положен `answer` с типом этого Def: в карте тип стёрт.
       return answer as Result<OutputOf<U>, UseCaseErrorOf<U>>;
     };
+
+  /**
+   * Контекст `load` кода уведомления: `payload` теста, `read` и `plugs`
+   * стаба. Def — из ожидаемого типа (`code.load(stub.notificationContext(…))`);
+   * вне вызова — явно: `notificationContext<typeof Def>(…)`. Поле, а не
+   * метод: разбор стаба (`const { notificationContext } = stub`) не теряет его.
+   */
+  readonly notificationContext = <D extends AnyNotificationDef>(spec: {
+    readonly payload: NotificationPayloadOf<D>;
+  }): NotificationLoadContext<D> => ({
+    payload: spec.payload,
+    read: this.read,
+    plugs: this.plugs,
+  });
+
+  /**
+   * Контекст `load` кода экрана: `params` и `context` теста, `read` и
+   * `plugs` стаба. Def и субъект — из ожидаемого типа
+   * (`code.load(stub.screenContext(…))`); вне вызова — оба явно:
+   * `screenContext<typeof Def, Subject>(…)` (без субъекта — `unknown`).
+   */
+  readonly screenContext = <D extends AnyScreenDef, S = unknown>(spec: {
+    readonly params: ParamsOf<D>;
+    readonly context: ActionContext<S>;
+  }): LoadContext<D, S> => ({
+    params: spec.params,
+    context: spec.context,
+    read: this.read,
+    plugs: this.plugs,
+  });
 }

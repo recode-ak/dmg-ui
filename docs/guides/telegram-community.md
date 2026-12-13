@@ -54,7 +54,7 @@ const telegram = new TelegramUpdates({ conversations, messenger, logger, entryPo
 
 **Перекрытие представления.** Акцент и момент ставит представление экрана: образец — перекрытие модуля `todoTelegramViews` (`frontend/todo/telegram/todo-telegram.views.ts`) через `ChatViews.over`, сборка Telegram — `exampleTelegramViews` (`dmg-ui/example`) ([messenger-package.md](./messenger-package.md)). Другие мессенджеры показывают подпись и запасной текст.
 
-**Ограничения `ExampleTelegramPreview`** (DEBT-UI-29): превью показывает экран через `TelegramMessenger` на `MemoryBotApi`, но перехватывает `ViewMessage` на пути сборщика показа и берёт только последнее сообщение. В нём нет шапки заместителя, раскладки «Ещё», стража `MessageFit` и ссылок беседы, у вариантов ссылки `1..n`. Запрос живого бота от превью может отличаться — сверять по трассе ([раздел 10](./telegram-checks.md#10-тестирование-и-пример)).
+**Превью `ExampleTelegramPreview`** (D-UI-183): сообщение вида собирает `MessagePreview` (`dmg-ui/chat-ui`) — как беседа: шапка заместителя, ряды, первая страница с «Ещё», `MessageFit`; оно уходит через `TelegramMessenger` на `MemoryBotApi`. Ссылки вариантов — из таблицы превью (`prvw0…`), не беседы; «Назад» — только с `back: true`. Сверка с живым запросом — по трассе ([раздел 10](./telegram-checks.md#10-тестирование-и-пример)).
 
 ## 8. Что ещё из Bot API 10.4
 

@@ -52,13 +52,15 @@ export class ChatExamples {
         ),
       ),
     );
-    const data = notifications.flatMap((def) =>
-      ChatExamples.validNotificationExamples(def).map(
-        (name): ChatNotificationExample => ({
-          id: ids.notification(def),
-          name,
-          data: preview.notification(def, name).data,
-        }),
+    const data = await Promise.all(
+      notifications.flatMap((def) =>
+        ChatExamples.validNotificationExamples(def).map(
+          async (name): Promise<ChatNotificationExample> => ({
+            id: ids.notification(def),
+            name,
+            data: (await preview.notification(def, name)).data,
+          }),
+        ),
       ),
     );
     return new ChatExamples(spec.set, views, data);
@@ -88,10 +90,15 @@ export class ChatExamples {
       .map(([name]) => name);
   }
 
-  /** Имена примеров уведомления по схеме `data`. */
+  /** Имена примеров уведомления по схемам `data` и `payload` события (если задан) — как их проверяет превью. */
   private static validNotificationExamples(def: AnyNotificationDef): string[] {
     return Object.entries(def.examples)
-      .filter(([, example]) => v.is(def.data, example.data))
+      .filter(
+        ([, example]) =>
+          v.is(def.data, example.data) &&
+          (example.payload === undefined ||
+            v.is(def.event.payload, example.payload)),
+      )
       .map(([name]) => name);
   }
 }

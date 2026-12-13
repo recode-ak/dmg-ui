@@ -8,7 +8,7 @@ export const UI_PROVIDER = 'dmg-ui';
  * Версия поставщика; равна `version` пакета (тест сверяет): импорт
  * `package.json` из `src` запрещён проверкой направлений.
  */
-export const UI_VERSION = '0.38.0';
+export const UI_VERSION = '0.39.0';
 
 /** Префикс правил графа ядра UI: у каждого пакета канала свой. */
 export const UI_RULE_PREFIX = 'UI';
@@ -78,7 +78,8 @@ export const UI_KINDS: GraphKinds = {
     {
       kind: UI_NODE_KINDS.screen,
       label: 'Экран',
-      description: 'Экран: параметры адреса, состояние, выходы и примеры.',
+      description:
+        'Экран: параметры адреса, состояние, данные, выходы и примеры.',
       props: UI_PROPS.screen,
       partOfParent: true,
     },

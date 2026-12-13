@@ -146,7 +146,17 @@ export class FilledTextsRule implements GraphRule {
     for (const { node, props } of [...reader.actions(), ...reader.variants()]) {
       byNode.set(
         node.id,
-        props.confirm ? [{ what: 'подтверждения', texts: props.confirm }] : [],
+        props.confirm === undefined
+          ? []
+          : [
+              {
+                what: 'подтверждения',
+                texts: {
+                  label: props.confirm,
+                  description: props.confirmDescription ?? '',
+                },
+              },
+            ],
       );
     }
     for (const { node, props } of reader.sockets()) {
