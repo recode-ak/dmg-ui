@@ -28,6 +28,7 @@ export type {
   LoadContext,
   LocalFn,
   LocalFns,
+  PlugsPort,
   ReadPort,
   RowChoice,
   StepContext,
@@ -60,7 +61,10 @@ export abstract class ScreenCode<D extends AnyScreenDef, S = unknown> {
    */
   readonly availability: Partial<AvailabilityFns<D, S>> = {};
 
-  /** Данные экрана через объявленные `reads`; отказ UC — `err`. */
+  /**
+   * Данные экрана через объявленные `reads` и показы вкладов его мест
+   * (`plugs`); отказ UC — `err`.
+   */
   load?(ctx: LoadContext<D, S>): Promise<Result<DataOf<D>, DomainError>>;
 
   /**

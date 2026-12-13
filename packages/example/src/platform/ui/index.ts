@@ -4,6 +4,7 @@
 export { exampleSubject } from './example-subject';
 export { ExampleUiSetDef } from './example-ui.set';
 export { CheckProfileStoryDef } from './profile/check-profile/check-profile.story';
+export { ProfileSectionSocketDef } from './profile/check-profile/profile-section.socket';
 export { ProfileSummaryScreenDef } from './profile/check-profile/profile-summary.screen';
 export { ProfileUiModuleDef } from './profile/profile.ui-module';
 export { FinishTasksStoryDef } from './todo/finish-tasks/finish-tasks.story';
@@ -27,6 +28,7 @@ export { TaskAssignedNotificationDef } from './todo/shared/task-assigned.notific
 export { TaskCompletedNotificationDef } from './todo/shared/task-completed.notification';
 export { TaskListScreenDef } from './todo/shared/task-list.screen';
 export { taskState } from './todo/shared/task-state';
+export { TasksSectionPlugDef } from './todo/shared/tasks-section.plug';
 export { MainMenuScreenDef } from './todo/start-work/main-menu.screen';
 export { StartWorkStoryDef } from './todo/start-work/start-work.story';
 export { TodoUiModuleDef } from './todo/todo.ui-module';

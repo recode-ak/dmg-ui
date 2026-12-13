@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { ErrorDef, err, ok } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
-import { GetUserUcDef, UserErrors } from 'dmg-core/testing/example';
+import {
+  GetUserUcDef,
+  ListTasksUcDef,
+  UserErrors,
+} from 'dmg-core/testing/example';
 import { RuntimeKit, requestTrace } from 'dmg-ui/testing/fixtures';
 import { OWNER, ProfileSummaryScreenDef } from '../../../../platform/ui';
 
@@ -17,7 +21,7 @@ const open = (kit: RuntimeKit) =>
   );
 
 describe('экран profileSummary', () => {
-  test('загрузка зовёт getUser с uuid субъекта', async () => {
+  test('загрузка зовёт getUser с uuid субъекта, затем разделы других модулей', async () => {
     const kit = new RuntimeKit();
     kit.ucs.answer(GetUserUcDef, ok({ userId: OWNER, active: true }));
 
@@ -30,11 +34,39 @@ describe('экран profileSummary', () => {
         input: { userId: OWNER },
         requestId: 'r-open',
       },
+      { module: 'todo', uc: 'listTasks', input: {}, requestId: 'r-open' },
     ]);
     expect(instance.view()).toMatchObject({
       status: 'ready',
-      data: { userId: OWNER, active: true },
+      data: {
+        userId: OWNER,
+        active: true,
+        sections: [
+          {
+            plug: 'tasksSection',
+            key: 'tasks',
+            texts: { title: '📋 Мои задачи', lines: ['Открытых задач: 1'] },
+            given: { userId: OWNER },
+          },
+        ],
+      },
     });
+  });
+
+  test('раздел задач — вариант «Выполнить все» действием профиля; без открытых задач раздела нет', async () => {
+    const kit = new RuntimeKit();
+    kit.ucs.answer(GetUserUcDef, ok({ userId: OWNER, active: true }));
+    const names = async () =>
+      (await open(kit)).view().actions.map((action) => action.name);
+
+    expect(await names()).toEqual([
+      'card',
+      'close',
+      'tasksSection.completeAll',
+    ]);
+
+    kit.ucs.answer(ListTasksUcDef, ok([]));
+    expect(await names()).toEqual(['card', 'close']);
   });
 
   test('отказ getUser отдаётся как отказ загрузки', async () => {

@@ -35,6 +35,7 @@ const CHAT_UI = [
   'MessengerCapabilitiesSchema',
   'NotificationPresenter',
   'PlainText',
+  'PlugLines',
   'ScreenComposer',
   'ScreenPresenter',
   'TextBuilder',

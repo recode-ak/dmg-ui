@@ -266,10 +266,18 @@ const world = (messenger: MemoryMessenger) => {
     await conversations.settled();
   };
 
+  /** Вызов UC от имени `uuid` мимо беседы — сессия сервера UI. */
+  const direct = (uuid: string) =>
+    server.session({
+      subjectId: uuid,
+      resolve: (trace) => example.callers.resolve(uuid, trace),
+    });
+
   return {
     a: person(WHO_A),
     b: person(WHO_B),
     settle,
+    direct,
     turns: () => turns,
   };
 };
@@ -480,5 +488,76 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
     // «Ещё» листается только у мессенджера с тремя вариантами.
     if (editing) expect(w.turns()).toBe(0);
     else expect(w.turns()).toBeGreaterThan(0);
+  });
+  test('раздел профиля от модуля задач: показ, «Выполнить все», заметка; гонка — заметка отказа', async () => {
+    const w = world(make());
+    const { a } = w;
+    const SECTION = '✅ Выполнить все';
+
+    // A создаёт две задачи: свободный текст — основное действие списка.
+    await a.enter('start');
+    await a.say('Хлеб');
+    await a.say('Молоко');
+    await w.settle();
+
+    // «Мой профиль» из меню: раздел модуля задач абзацем — заголовок,
+    // сведения и «подпись — что будет»; вариант — кнопка с подписью варианта.
+    await a.enter('menu');
+    await a.press('Мой профиль');
+    expect(textOf(a.place())).toContain(
+      [
+        '📋 Мои задачи',
+        'Открытых задач: 2',
+        `${SECTION} — отметит выполненными открытые задачи: 2`,
+      ].join('\n'),
+    );
+    expect(await a.everyLabel()).toContain(SECTION);
+
+    // «Выполнить все» — подтверждение, «Да» — `completeTasks` владельца
+    // раздела; профиль на месте с заметкой вклада, раздела больше нет.
+    await a.press(SECTION);
+    expect(labelsOf(a.place())).toEqual(expect.arrayContaining(['Да', 'Нет']));
+    await a.press('Да');
+    await w.settle();
+    expect(records('completeTasks')).toMatchObject([
+      { result: { ok: true }, events: [{}, {}] },
+    ]);
+    expect(textOf(a.place())).toStartWith('✅ Выполнено задач: 2');
+    expect(textOf(a.place())).not.toContain('📋 Мои задачи');
+    expect(await a.everyLabel()).not.toContain(SECTION);
+
+    // Гонка: новая задача в разделе; пока A подтверждает, задачу выполнили
+    // мимо беседы — «Да» даёт заметку отказа вклада, а не отказ экрана.
+    await a.enter('start');
+    await a.say('Сыр');
+    await w.settle();
+    await a.enter('menu');
+    await a.press('Мой профиль');
+    await a.press(SECTION);
+    const session = w.direct(A);
+    const listed = await session.call({
+      module: 'todo',
+      uc: 'listTasks',
+      input: {},
+      requestId: 'r-race-list',
+    });
+    const open = v.parse(
+      v.array(v.object({ uuid: v.string(), status: v.string() })),
+      listed.ok ? listed.value : [],
+    );
+    await session.call({
+      module: 'todo',
+      uc: 'completeTasks',
+      input: {
+        taskIds: open.filter((t) => t.status === 'open').map((t) => t.uuid),
+      },
+      requestId: 'r-race-complete',
+    });
+    await a.press('Да');
+    await w.settle();
+    expect(textOf(a.place())).toStartWith(
+      'ℹ️ Часть задач уже выполнена — раздел обновлён.',
+    );
+    expect(textOf(a.place())).not.toContain('📋 Мои задачи');
   });
 });

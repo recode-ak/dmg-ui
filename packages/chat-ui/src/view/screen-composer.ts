@@ -359,14 +359,21 @@ export class ScreenComposer {
     return `(${marks.join(', ')})`;
   }
 
-  /** Подписи действий и локальных действий — из Def экрана (`UiIds.findScreen`). */
+  /**
+   * Подписи действий и локальных действий — из Def экрана
+   * (`UiIds.findScreen`); действия — в наборе: свои и варианты вкладов мест
+   * с подписью варианта (`UiSetDef.actionsOf`).
+   */
   private labelsOf(screen: string): ScreenLabels {
     const cached = this.labels.get(screen);
     if (cached !== undefined) return cached;
     const def = this.def(screen);
     const labels: ScreenLabels = {
       actions: new Map(
-        Object.entries(def.actions).map(([name, spec]) => [name, spec.label]),
+        Object.entries(this.views.set.actionsOf(def)).map(([name, spec]) => [
+          name,
+          spec.label,
+        ]),
       ),
       locals: new Map(
         Object.entries(def.locals).map(([name, spec]) => [name, spec.label]),

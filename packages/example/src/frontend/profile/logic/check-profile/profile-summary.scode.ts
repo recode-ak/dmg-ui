@@ -1,4 +1,4 @@
-import type { DomainError, Result } from 'dmg-core';
+import { type DomainError, ok, type Result } from 'dmg-core';
 import { type ExampleUser, GetUserUcDef } from 'dmg-core/testing/example';
 import {
   type ActionSteps,
@@ -7,6 +7,7 @@ import {
   ScreenCode,
 } from 'dmg-ui';
 import {
+  ProfileSectionSocketDef,
   ProfileSummaryScreenDef,
   UserCardScreenDef,
 } from '../../../../platform/ui';
@@ -14,9 +15,11 @@ import {
 type Summary = typeof ProfileSummaryScreenDef;
 
 /**
- * Код профиля: данные — ответ `getUser` по субъекту беседы; карточка
- * открывается по `userId` из данных. Вход в экран скрыт без субъекта, поэтому
- * загрузка без него — дефект кода, а не штатный путь.
+ * Код профиля: данные — ответ `getUser` по субъекту беседы и разделы других
+ * модулей (показы вкладов места «раздел профиля» по ключам набора; вклад без
+ * дела — без раздела); карточка открывается по `userId` из данных. Вход в
+ * экран скрыт без субъекта, поэтому загрузка без него — дефект кода, а не
+ * штатный путь.
  */
 export class ProfileSummaryScreenCode extends ScreenCode<Summary, ExampleUser> {
   override readonly actions: Partial<ActionSteps<Summary, ExampleUser>> = {
@@ -26,6 +29,7 @@ export class ProfileSummaryScreenCode extends ScreenCode<Summary, ExampleUser> {
 
   override async load({
     read,
+    plugs,
     context,
   }: LoadContext<Summary, ExampleUser>): Promise<
     Result<DataOf<Summary>, DomainError>
@@ -33,6 +37,17 @@ export class ProfileSummaryScreenCode extends ScreenCode<Summary, ExampleUser> {
     if (context.subject === undefined) {
       throw new Error('profileSummary без субъекта');
     }
-    return read(GetUserUcDef, { userId: context.subject.uuid });
+    const user = await read(GetUserUcDef, { userId: context.subject.uuid });
+    if (!user.ok) return user;
+    const given = { userId: user.value.userId };
+    const shows = await Promise.all(
+      plugs
+        .keys(ProfileSectionSocketDef)
+        .map((key) => plugs.show(ProfileSectionSocketDef, key, given)),
+    );
+    return ok({
+      ...user.value,
+      sections: shows.filter((show) => show !== undefined),
+    });
   }
 }

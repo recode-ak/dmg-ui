@@ -3,6 +3,7 @@ import { AppDef, ModuleDef, type SerializedResult, UseCaseDef } from 'dmg-core';
 import { ModuleApi } from 'dmg-core/app';
 import { AwaitingBus, MemoryLogger } from 'dmg-core/testing';
 import {
+  ExampleAppDef,
   ListTasksUcDef,
   RemoveUserUcDef,
   TodoModuleDef,
@@ -17,10 +18,14 @@ import {
 import * as v from 'valibot';
 import { UiScene } from '../../testing/ui-arch';
 import {
+  PlugUiSetDef,
+  ServiceUiModuleDef,
+} from '../../testing/ui-plug.fixture';
+import {
   StubCallerSource,
   StubTransport,
 } from '../../testing/ui-server.fixture';
-import { UiSetDef } from '../manifest/ui-set-def';
+import { type AnyUiSetDef, UiSetDef } from '../manifest/ui-set-def';
 import { ModuleApiDispatch } from './module-api-dispatch';
 import { UcRoutes } from './uc-routes';
 import { UiServer } from './ui-server';
@@ -348,5 +353,30 @@ describe('UcRoutes — действие-ссылка уведомления (D-U
     await session.call(call('users', 'removeUser'));
 
     expect(transport.names()).toEqual(['removeUser']);
+  });
+});
+
+describe('UcRoutes — вклады в места экранов', () => {
+  test('у экрана с местом — UC вариантов и reads вкладов; без вклада в наборе — нет', () => {
+    const routes = (set: AnyUiSetDef) =>
+      UcRoutes.forSession(
+        { set, logger: new MemoryLogger(), source: 'test' },
+        [],
+      );
+    const withPlugs = routes(PlugUiSetDef);
+    const bare = routes(
+      UiSetDef.define({
+        name: 'bareUi',
+        label: 'Без вклада',
+        description: 'Сервис без потребителя.',
+        app: ExampleAppDef,
+        modules: [ServiceUiModuleDef],
+      }),
+    );
+
+    for (const uc of ['listTasks', 'completeTasks', 'createTask']) {
+      expect(withPlugs.route('todo', uc).ok).toBe(true);
+      expect(bare.route('todo', uc).ok).toBe(false);
+    }
   });
 });

@@ -6,8 +6,10 @@ import {
   FollowAssignedStoryDef,
   LIST_ID,
   MainMenuScreenDef,
+  ProfileSummaryScreenDef,
   StartWorkStoryDef,
   TaskListScreenDef,
+  TasksSectionPlugDef,
 } from 'dmg-ui/example';
 import * as v from 'valibot';
 import { ExampleMenuStubUiAppDef } from '../../testing/ui-app.fixture';
@@ -503,5 +505,21 @@ describe('ScreenHelp.of: действие-ссылка (D-UI-168)', () => {
       { name: 'stay', label: 'Остаться' },
     ]);
     expect(sheet.leads).toEqual([]);
+  });
+});
+
+describe('ScreenHelp.of: вариант вклада', () => {
+  test('действие варианта вклада в виде — пункт с подписью варианта', () => {
+    const profile = new UiIds(ExampleUiSetDef).screen(ProfileSummaryScreenDef);
+
+    expect(
+      help.of(viewOf(profile, { actions: [act('tasksSection.completeAll')] }))
+        .items,
+    ).toEqual([
+      {
+        name: 'tasksSection.completeAll',
+        label: TasksSectionPlugDef.variants.completeAll.label,
+      },
+    ]);
   });
 });

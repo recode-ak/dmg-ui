@@ -1,5 +1,9 @@
 import type { DomainError, Result, TraceJson } from 'dmg-core';
+import { Address } from '../address/address';
 import { DataPath } from '../manifest/data-path';
+import { PlugAction } from '../manifest/plug-action';
+import type { PlugShow } from '../manifest/plug-show';
+import type { PlugShowOf } from '../manifest/plug-show.types';
 import type { ScreenAction } from '../manifest/screen-action';
 import type {
   AnyScreenDef,
@@ -8,6 +12,7 @@ import type {
   StateOf,
 } from '../manifest/screen-def.types';
 import type { ScreenLocal } from '../manifest/screen-local';
+import type { AnySocketDef } from '../manifest/socket-def.types';
 import { SchemaCheck } from '../schema/schema-check';
 import type { ActionContext } from '../screen/action-context.types';
 import type { InputRejection } from '../screen/action-input.types';
@@ -18,18 +23,23 @@ import type {
   ActionEditing,
   AvailabilityContext,
   LoadContext,
+  PlugsPort,
 } from '../screen/screen-code.types';
 import { ScreenLogic } from '../screen/screen-logic';
 import type { ActionName, LocalName } from '../screen/screen-logic.types';
+import type { Transition } from '../screen/transition.types';
 import type { RenderContext } from './context.types';
 import { DeclaredReads } from './declared-reads';
 import { ExampleCheck } from './example-check';
 import type { ActionView, LocalView } from './outcome.types';
+import type { PlugUnit } from './plug-unit';
 import type { UcPort } from './ports.types';
 import { RefusalText } from './refusal-text';
 import type {
   ErasedStep,
+  ErasedStepContext,
   ScreenFrame,
+  UnitBinding,
   UnitLoad,
   UnitPresentation,
 } from './screen-unit.types';
@@ -40,23 +50,40 @@ export type {
   ErasedStep,
   ErasedStepContext,
   ScreenFrame,
+  UnitBinding,
   UnitLoad,
   UnitPresentation,
 } from './screen-unit.types';
+
+/** Порты загрузки: сборка вызова, порт UC, след. */
+type LoadIo = {
+  readonly calls: UcCalls;
+  readonly ucs: UcPort;
+  readonly trace: TraceJson;
+};
 
 /**
  * Экран для исполнителя: Def, код и `ScreenLogic` под API без типа экрана.
  * Код сверяется с манифестом в конструкторе: нет `load` или `done` у
  * действия, шаг у действия-ссылки (D-UI-168) — бросок с именем. Бросок кода
- * при загрузке — дефект в итоге.
+ * при загрузке — дефект в итоге. Действия — из связи со сборкой набора
+ * (`UnitBinding`: свои и варианты вкладов мест), без неё — `def.actions`.
+ * Шаг варианта вклада строит юнит: вход UC — `command` кода вклада по
+ * показу в `data`, исход — свой экран с заметкой вклада; вариант доступен,
+ * только когда показ его вклада есть в `data` по пути места.
  */
 export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
   /** Причина отключения действий с `uc` при «только чтении» (D-UI-11). */
   static readonly READ_ONLY_TEXT = 'Только чтение: изменения недоступны';
 
   readonly def: AnyScreenDef;
+  /** Действия экрана в сборке: свои и варианты вкладов его мест. */
+  readonly actions: Readonly<Record<string, ScreenAction>>;
+  /** Отказы своих действий и загрузки — по `catches` экрана. */
   readonly refusals: RefusalText;
   private readonly logic: ScreenLogic<D>;
+  private readonly plugs: readonly PlugUnit[];
+  private readonly plugRefusals: ReadonlyMap<string, RefusalText>;
   private readonly steps: ReadonlyMap<string, ErasedStep>;
   private readonly loader: (
     ctx: LoadContext<D>,
@@ -69,11 +96,13 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
    * субъекта согласует корень сборки проекта. Поэтому код приводится к
    * непрозрачному субъекту здесь, в одном месте.
    */
-  constructor(def: D, anySubject: ScreenCode<D, never>) {
+  constructor(def: D, anySubject: ScreenCode<D, never>, binding?: UnitBinding) {
     const code = anySubject as ScreenCode<D, unknown>;
     this.def = def;
+    this.actions = binding?.actions ?? def.actions;
+    this.plugs = binding?.plugs ?? [];
     this.refusals = new RefusalText(def.catches, def.catchFields);
-    this.logic = new ScreenLogic(def, code);
+    this.logic = new ScreenLogic(def, code, this.actions);
     const load = code.load;
     if (load === undefined) {
       throw new CodeDefect(`Экран ${def.name}: код экрана не задал load`);
@@ -86,7 +115,16 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
       Record<string, ErasedStep | undefined>
     >;
     const steps = new Map<string, ErasedStep>();
-    for (const [name, action] of Object.entries(def.actions)) {
+    const plugRefusals = new Map<string, RefusalText>();
+    for (const [name, action] of Object.entries(this.actions)) {
+      if (action instanceof PlugAction) {
+        steps.set(name, this.plugStep(action));
+        plugRefusals.set(
+          name,
+          new RefusalText(action.catches.map((c) => c.error)),
+        );
+        continue;
+      }
       const step = all[name];
       if (action.link !== undefined) {
         if (step !== undefined) {
@@ -104,13 +142,20 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
       steps.set(name, step);
     }
     this.steps = steps;
+    this.plugRefusals = plugRefusals;
   }
 
-  /** Действие манифеста по имени; не из манифеста — `undefined`. */
+  /** Действие экрана в сборке по имени; нет такого — `undefined`. */
   action(name: string): ScreenAction | undefined {
-    return Object.hasOwn(this.def.actions, name)
-      ? this.def.actions[name]
-      : undefined;
+    return Object.hasOwn(this.actions, name) ? this.actions[name] : undefined;
+  }
+
+  /**
+   * Отказы действия: у варианта вклада — по `catches` варианта, у своего
+   * действия — по `catches` экрана (`refusals`).
+   */
+  refusalsOf(name: string): RefusalText {
+    return this.plugRefusals.get(name) ?? this.refusals;
   }
 
   /** Есть ли локальное действие с таким именем. */
@@ -133,11 +178,7 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
    */
   async load(
     params: unknown,
-    io: {
-      readonly calls: UcCalls;
-      readonly ucs: UcPort;
-      readonly trace: TraceJson;
-    },
+    io: LoadIo,
     context: ActionContext,
     prevState: unknown,
   ): Promise<UnitLoad> {
@@ -150,6 +191,7 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
       const loaded = await this.loader({
         params: this.typedParams(params),
         read: reads.read,
+        plugs: this.plugsPort(io, context),
         context,
       });
       if (!loaded.ok) {
@@ -200,19 +242,21 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
    * Действия и локальные действия для вида. Порядок: «только чтение»
    * отключает действия с `uc` текстом ядра (функция доступности не
    * зовётся), затем ответ кода экрана; скрытое в вид не попадает.
-   * Действие-ссылка — только доступная и с адресом (`linkView`).
+   * Действие-ссылка — только доступная и с адресом (`linkView`); вариант
+   * вклада — только при показе его вклада в `data`.
    */
   present(frame: ScreenFrame, context: RenderContext): UnitPresentation {
     const { data, state } = this.typed(frame);
     const ctx = this.judged(frame, context);
     const actions: ActionView[] = [];
-    for (const action of Object.values<ScreenAction>(this.def.actions)) {
+    for (const action of Object.values<ScreenAction>(this.actions)) {
       const name = this.actionName(action.name);
       if (action.link !== undefined) {
         const link = this.linkView(action, action.link, data, ctx);
         if (link !== undefined) actions.push(link);
         continue;
       }
+      if (this.unshown(action, data)) continue;
       const answer: Availability =
         context.readOnly && action.uc !== undefined
           ? { kind: 'disabled', text: ScreenUnit.READ_ONLY_TEXT }
@@ -268,15 +312,25 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
     };
   }
 
-  /** Ответ кода о действии или локальном действии манифеста сейчас. */
+  /**
+   * Ответ кода о действии или локальном действии манифеста сейчас; вариант
+   * вклада без показа его вклада в `data` — скрыт.
+   */
   availability(
     name: string,
     frame: ScreenFrame,
     context: ActionContext,
   ): Availability {
-    const known = this.hasLocal(name)
-      ? this.localName(name)
-      : this.actionName(name);
+    if (this.hasLocal(name)) {
+      return this.logic.availability(
+        this.localName(name),
+        this.judged(frame, context),
+      );
+    }
+    const known = this.actionName(name);
+    if (this.unshown(this.actions[known], frame.data)) {
+      return { kind: 'hidden' };
+    }
     return this.logic.availability(known, this.judged(frame, context));
   }
 
@@ -307,7 +361,7 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
   ): Pick<ActionView, 'rows' | 'many'> {
     const rows = this.logic.rows(name, data);
     if (rows === undefined) return {};
-    const many = this.def.actions[name]?.row?.many === true;
+    const many = this.actions[name]?.row?.many === true;
     return many ? { rows, many } : { rows };
   }
 
@@ -319,6 +373,109 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
   ): Result<unknown, InputRejection> {
     const { data, state } = this.typed(frame);
     return this.logic.applyLocal(this.localName(name), raw, state, data);
+  }
+
+  /**
+   * Порт показа вкладов загрузки: место не на этом экране — дефект; вклады
+   * места — юниты сборки в её порядке.
+   */
+  private plugsPort(io: LoadIo, context: ActionContext): PlugsPort {
+    const placed = (socket: AnySocketDef): readonly PlugUnit[] => {
+      if (!this.def.sockets.some((at) => at.socket === socket)) {
+        throw new CodeDefect(
+          `Экран ${this.def.name}: место ${socket.name} не стоит на экране`,
+        );
+      }
+      return this.plugs.filter((plug) => plug.def.socket === socket);
+    };
+    return {
+      keys: (socket) => placed(socket).map((plug) => plug.def.key),
+      show: async <T extends AnySocketDef>(
+        socket: T,
+        key: string,
+        given: unknown,
+      ): Promise<PlugShowOf<T> | undefined> => {
+        const unit = placed(socket).find((plug) => plug.def.key === key);
+        const show = await unit?.show(given, io, context);
+        // Показ собран по схемам места `T` (`given`, `take`) и текстам
+        // вклада этого места: ровно `PlugShowOf<T>`, TS этой связи не видит.
+        return show as PlugShowOf<T> | undefined;
+      },
+    };
+  }
+
+  /** Шаг варианта вклада: вход — `command` кода вклада, исход — свой экран с заметкой вклада. */
+  private plugStep(action: PlugAction): ErasedStep {
+    const unit = this.plugs.find((plug) => plug.def === action.plug);
+    if (unit === undefined) {
+      throw new CodeDefect(
+        `Экран ${this.def.name}: нет кода вклада ${action.plug.name} для действия ${action.name}`,
+      );
+    }
+    const noted = (ctx: ErasedStepContext, outcome: string): Transition => ({
+      to: new Address(this.def, ctx.params),
+      note: {
+        plug: action.plug,
+        variant: action.variant,
+        outcome,
+        data: this.shown(action, ctx.data).data,
+      },
+    });
+    return {
+      command: (ctx) => {
+        const show = this.shown(action, ctx.data);
+        return unit.command(action.variant, {
+          data: show.data,
+          given: show.given,
+          input: ctx.input,
+          context: ctx.context,
+        });
+      },
+      done: (ctx) => noted(ctx, 'done'),
+      caught: (ctx, error) => noted(ctx, error.code),
+    };
+  }
+
+  /** Вариант вклада, чьего показа нет в `data`; прочие действия — нет. */
+  private unshown(action: ScreenAction | undefined, data: unknown): boolean {
+    return (
+      action instanceof PlugAction && this.showOf(action, data) === undefined
+    );
+  }
+
+  /** Показ вклада варианта в `data`; нет — дефект (доступность его проверила). */
+  private shown(action: PlugAction, data: unknown): PlugShow {
+    const show = this.showOf(action, data);
+    if (show === undefined) {
+      throw new CodeDefect(
+        `Экран ${this.def.name}: нет показа вклада ${action.plug.name} для действия ${action.name}`,
+      );
+    }
+    return show;
+  }
+
+  /**
+   * Показ вклада варианта в `data` по путям мест его места: значение пути —
+   * показ или список показов, свой — по имени вклада.
+   */
+  private showOf(action: PlugAction, data: unknown): PlugShow | undefined {
+    for (const { socket, at } of this.def.sockets) {
+      if (socket !== action.plug.socket) continue;
+      const value = DataPath.value(data, at);
+      for (const item of Array.isArray(value) ? value : [value]) {
+        if (
+          typeof item === 'object' &&
+          item !== null &&
+          'plug' in item &&
+          item.plug === action.plug.name
+        ) {
+          // Показ кладёт в `data` код экрана из порта показа, данные экрана
+          // сверены его схемой (`PlugShow.schema` места).
+          return item as PlugShow;
+        }
+      }
+    }
+    return undefined;
   }
 
   /** Вход функции доступности: кадр, субъект и контекст кода (место и субъект). */

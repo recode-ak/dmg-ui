@@ -1,6 +1,8 @@
 import { Def } from 'dmg-core';
 import type { AnyNotificationDef } from './notification-def.types';
+import type { AnyPlugDef } from './plug-def.types';
 import type { AnyScreenDef } from './screen-def.types';
+import type { AnySocketDef } from './socket-def.types';
 import type { AnyStoryDef } from './story-def.types';
 import type { NormalizedUiModule, UiModuleSpec } from './ui-module-def.types';
 
@@ -10,18 +12,25 @@ export type {
   UiModuleSpec,
 } from './ui-module-def.types';
 
-/** Манифест UI-модуля: экраны, сторис и уведомления одной области. */
+/**
+ * Манифест UI-модуля: экраны, сторис и уведомления одной области, места
+ * сервиса на своих экранах и вклады в места других модулей.
+ */
 export class UiModuleDef<N extends string = string> extends Def<N> {
   readonly dmg = 'uiModule';
   readonly screens: readonly AnyScreenDef[];
   readonly stories: readonly AnyStoryDef[];
   readonly notifications: readonly AnyNotificationDef[];
+  readonly sockets: readonly AnySocketDef[];
+  readonly plugs: readonly AnyPlugDef[];
 
   constructor(spec: UiModuleSpec<N>) {
     super(spec);
     this.screens = spec.screens;
     this.stories = spec.stories;
     this.notifications = spec.notifications ?? [];
+    this.sockets = spec.sockets ?? [];
+    this.plugs = spec.plugs ?? [];
   }
 
   static define<const N extends string>(spec: UiModuleSpec<N>): UiModuleDef<N> {
@@ -36,6 +45,12 @@ export class UiModuleDef<N extends string = string> extends Def<N> {
       screens: this.screens.map((s) => s.name),
       stories: this.stories.map((s) => s.name),
       notifications: this.notifications.map((n) => n.name),
+      ...(this.sockets.length === 0
+        ? {}
+        : { sockets: this.sockets.map((s) => s.name) }),
+      ...(this.plugs.length === 0
+        ? {}
+        : { plugs: this.plugs.map((p) => p.name) }),
     };
   }
 }

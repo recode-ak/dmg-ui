@@ -6,13 +6,15 @@ import {
   TaskCardScreenDef,
   TaskCompletedNotificationDef,
   TaskListScreenDef,
+  TasksSectionPlugDef,
   TodoUiModuleDef,
 } from '../../../platform/ui';
 import type { TodoCodeOverrides } from './todo-codes.types';
 
 /**
- * Реестр кода модуля `todo` примера: код грузится лениво (`import()`), кэш —
- * свежий на каждый вызов; `over` подменяет код отдельных узлов.
+ * Реестр кода модуля `todo` примера: код экранов, уведомлений и раздела
+ * профиля грузится лениво (`import()`), кэш — свежий на каждый вызов; `over`
+ * подменяет код отдельных узлов.
  */
 export const todoCodes = (over: TodoCodeOverrides = {}): CodeLoaders =>
   CodeLoaders.of(TodoUiModuleDef, [
@@ -59,5 +61,13 @@ export const todoCodes = (over: TodoCodeOverrides = {}): CodeLoaders =>
         new (
           await import('./shared/task-completed.ncode')
         ).TaskCompletedNotificationCode(),
+    ),
+    CodeLoader.plug(
+      TasksSectionPlugDef,
+      async () =>
+        over.section ??
+        new (
+          await import('./shared/tasks-section.pcode')
+        ).TasksSectionPlugCode(),
     ),
   ]);

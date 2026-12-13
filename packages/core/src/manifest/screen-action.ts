@@ -49,11 +49,12 @@ export class ScreenAction<
   private readonly to: (() => readonly AnyScreenDef[]) | undefined;
 
   /**
-   * `screen` — имя экрана для текста ошибки спеки `fields` и ссылки:
+   * `screen` — имя хозяина для текста ошибки спеки `fields` и ссылки:
    * ссылка вместе с исполнением (`uc`, `to`, `input`, `fields`, `confirm`,
-   * `row`) — бросок.
+   * `row`) — бросок. `owner` — слово хозяина в тексте: экран или вклад
+   * (действие варианта, `PlugAction`).
    */
-  constructor(name: string, spec: ActionSpec, screen: string) {
+  constructor(name: string, spec: ActionSpec, screen: string, owner = 'Экран') {
     ScreenAction.checkLink(name, spec, screen);
     this.name = name;
     this.label = spec.label;
@@ -63,7 +64,7 @@ export class ScreenAction<
     // `I` — `ActionInputOf` спеки: схема из `fields`, `input` или `undefined`
     // без обоих — ровно то, что строит `ActionFields`; TS не связывает ключи
     // спеки с параметром типа.
-    this.input = new ActionFields(screen, name, spec).input() as I;
+    this.input = new ActionFields(screen, name, spec, owner).input() as I;
     // То же для `U` (`UcOf`): без `uc` в спеке — `undefined`.
     this.uc = spec.uc as U;
     this.confirm = spec.confirm;

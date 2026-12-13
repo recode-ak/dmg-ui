@@ -12,6 +12,7 @@ import {
   ExampleUiSetDef,
   exampleSubject,
   MainMenuScreenDef,
+  ProfileSummaryScreenDef,
   TaskAssignedNotificationDef,
   TaskCardScreenDef,
   TaskCompletedNotificationDef,
@@ -74,6 +75,15 @@ describe('ExamplePreview через DialogRenderer — снимки пример
     expect(
       await previewOf().screen(MainMenuScreenDef, 'start'),
     ).toMatchSnapshot();
+  });
+
+  test('profileSummary withTasks — раздел модуля задач и его вариант', async () => {
+    const text = await previewOf().screen(ProfileSummaryScreenDef, 'withTasks');
+
+    expect(text).toContain('📋 Мои задачи');
+    expect(text).toContain('Открытых задач: 2');
+    expect(text).toContain('[✅ Выполнить все]');
+    expect(text).toMatchSnapshot();
   });
 
   test('уведомление taskAssigned sample', () => {

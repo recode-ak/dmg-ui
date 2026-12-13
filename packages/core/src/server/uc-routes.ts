@@ -27,8 +27,10 @@ export class UcRoutes {
   }
 
   /**
-   * Для сессии: `reads ∪ actions[].uc` экранов, UC действий уведомлений
-   * (их вызывает человек нажатием, D-UI-147) и `uses` узлов канала.
+   * Для сессии: у экранов — `reads`, UC действий в наборе (свои и варианты
+   * вкладов мест, `UiSetDef.actionsOf`) и `reads` вкладов мест (их зовёт
+   * загрузка экрана); UC действий уведомлений (их вызывает человек
+   * нажатием, D-UI-147) и `uses` узлов канала.
    */
   static forSession(
     spec: UcRoutesSpec,
@@ -40,9 +42,10 @@ export class UcRoutes {
         id: ids.screen(screen),
         uses: [
           ...screen.reads,
-          ...Object.values<ScreenAction>(screen.actions).flatMap(
+          ...Object.values<ScreenAction>(spec.set.actionsOf(screen)).flatMap(
             (action) => action.uc ?? [],
           ),
+          ...spec.set.plugsOf(screen).flatMap((plug) => plug.reads),
         ],
       })),
     );

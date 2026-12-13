@@ -13,6 +13,7 @@ import type { ScreenDef } from './screen-def';
 import type { ScreenExit } from './screen-exit';
 import type { ScreenLocal } from './screen-local';
 import type { ScreenNote } from './screen-note';
+import type { AnySocketDef } from './socket-def.types';
 
 /**
  * Схема параметров адреса и состояния — объект без лишних ключей:
@@ -159,6 +160,16 @@ export type CatchFieldSpec = {
 /** Элемент `catches` экрана: код или код с полем. */
 export type CatchSpec = AnyErrorDef | CatchFieldSpec;
 
+/**
+ * Место вклада на экране: место сервиса и путь через точку в `data` к
+ * показу вклада (`PlugShow`) или к списку показов. Вкладов экран не знает —
+ * их собирает набор (`UiSetDef.actionsOf`).
+ */
+export type ScreenSocketSpec = {
+  readonly socket: AnySocketDef;
+  readonly at: string;
+};
+
 /** Спека экрана. Без `params` — пустой объект, без `state` — состояния нет. */
 export type ScreenSpec = DefSpec &
   HintText & {
@@ -177,6 +188,8 @@ export type ScreenSpec = DefSpec &
     readonly refresh?: readonly RefreshSpec[];
     /** Коды отказа, у которых на экране свой ответ; код с `field` — отказ на поле. */
     readonly catches?: readonly CatchSpec[];
+    /** Места вкладов других модулей на экране. */
+    readonly sockets?: readonly ScreenSocketSpec[];
     readonly examples?: Readonly<Record<string, ScreenExampleSpec>>;
   };
 
@@ -330,6 +343,14 @@ export type NormalizedScreen = DefTexts &
     readonly catches: readonly string[];
     /** Код ошибки → поле входа; без привязок ключа нет. */
     readonly catchFields?: Readonly<Record<string, string>>;
+    /** Места вкладов: место — именем; без мест ключа нет. */
+    readonly sockets?: readonly NormalizedScreenSocket[];
     /** Имена примеров. */
     readonly examples: readonly string[];
   };
+
+/** Сериализуемая форма места на экране: место — именем. */
+export type NormalizedScreenSocket = {
+  readonly socket: string;
+  readonly at: string;
+};

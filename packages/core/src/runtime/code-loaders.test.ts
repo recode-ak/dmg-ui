@@ -12,6 +12,8 @@ import {
   TaskCompletedNotificationDef,
   TaskListScreenCode,
   TaskListScreenDef,
+  TasksSectionPlugCode,
+  TasksSectionPlugDef,
   TodoUiModuleDef,
   UserCardScreenCode,
   UserCardScreenDef,
@@ -44,6 +46,7 @@ const todoRest = [
     TaskCompletedNotificationDef,
     async () => new TaskCompletedNotificationCode(),
   ),
+  CodeLoader.plug(TasksSectionPlugDef, async () => new TasksSectionPlugCode()),
 ];
 const listLoader = CodeLoader.screen(
   TaskListScreenDef,
@@ -104,11 +107,11 @@ describe('CodeLoaders — полнота реестра модуля', () => {
     expect(unit.def).toBe(TaskListScreenDef);
   });
 
-  test('экран и уведомление модуля без загрузчика — отказ UI-06 с именами реестра, модуля и Def', async () => {
+  test('экран, уведомление и вклад модуля без загрузчика — отказ UI-06 с именами реестра, модуля и Def', async () => {
     expect(
       await failure(() => CodeLoaders.of(TodoUiModuleDef, [listLoader])),
     ).toBe(
-      'UI-06: CodeLoaders модуля todo: нет загрузчика для taskCard, assignedTasks, mainMenu, taskAssigned, taskCompleted',
+      'UI-06: CodeLoaders модуля todo: нет загрузчика для taskCard, assignedTasks, mainMenu, taskAssigned, taskCompleted, tasksSection',
     );
   });
 
@@ -143,7 +146,7 @@ describe('CodeLoaders — полнота реестра модуля', () => {
       ),
     ).toBe(
       [
-        'UI-06: CodeLoaders модуля todo: нет загрузчика для taskCard, assignedTasks, mainMenu, taskAssigned, taskCompleted',
+        'UI-06: CodeLoaders модуля todo: нет загрузчика для taskCard, assignedTasks, mainMenu, taskAssigned, taskCompleted, tasksSection',
         'UI-06: CodeLoaders модуля todo: userCard вне модуля',
         'UI-06: CodeLoaders модуля todo: два для taskList',
       ].join('\n'),

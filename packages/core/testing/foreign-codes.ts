@@ -1,10 +1,24 @@
-import { type AnyUiModuleDef, CodeLoader, CodeLoaders } from 'dmg-ui';
+import {
+  type AnyPlugDef,
+  type AnyUiModuleDef,
+  CodeLoader,
+  CodeLoaders,
+  PlugCode,
+} from 'dmg-ui';
+
+/** Код вклада чужого модуля: дела нет — показа нет. */
+class AbsentPlugCode extends PlugCode<AnyPlugDef, never> {
+  override async load(): Promise<undefined> {
+    return undefined;
+  }
+}
 
 /**
  * Реестр кода модуля, чей код тестовому набору не нужен (D-UI-172): набор из
  * нескольких модулей требует реестр каждого (UI-06), а тест кода экранов
  * открывает только свои. Адрес перехода в чужой модуль строится; загрузка
- * чужого экрана или уведомления — бросок с именем модуля.
+ * чужого экрана или уведомления — бросок с именем модуля; вклад чужого
+ * модуля в место своего экрана — без дела (показа нет), экран открывается.
  * @see packages/core/testing/foreign-codes.test.ts
  */
 export class ForeignCodes {
@@ -20,6 +34,9 @@ export class ForeignCodes {
       ...module.screens.map((screen) => CodeLoader.screen(screen, absent)),
       ...module.notifications.map((notification) =>
         CodeLoader.notification(notification, absent),
+      ),
+      ...module.plugs.map((plug) =>
+        CodeLoader.plug(plug, async () => new AbsentPlugCode()),
       ),
     ]);
   }

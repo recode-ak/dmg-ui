@@ -7,12 +7,14 @@ import type {
   UseCaseErrorOf,
 } from 'dmg-core';
 import type * as v from 'valibot';
+import type { PlugShowOf } from '../manifest/plug-show.types';
 import type {
   AnyScreenDef,
   DataOf,
   ParamsOf,
   StateOf,
 } from '../manifest/screen-def.types';
+import type { AnySocketDef } from '../manifest/socket-def.types';
 import type { ActionContext } from './action-context.types';
 import type { Availability } from './availability';
 import type { ActionName, LocalName } from './screen-logic.types';
@@ -74,10 +76,29 @@ export type ReadPort<D extends { readonly reads: readonly AnyUseCaseDef[] }> = <
   input: UcInputOf<U>,
 ) => Promise<Result<OutputOf<U>, UseCaseErrorOf<U>>>;
 
-/** Вход загрузки экрана: параметры адреса, чтение и контекст с субъектом `S`. */
+/**
+ * Порт показа вкладов мест экрана: только места, стоящие на экране, иначе —
+ * дефект. `keys` — ключи вкладов места в наборе; `show` — показ вклада по
+ * ключу (его загрузка по `given`) или `undefined`: вклада с ключом нет или
+ * дела нет. Показ кладётся в `data` по пути `at` места.
+ */
+export type PlugsPort = {
+  keys(socket: AnySocketDef): readonly string[];
+  show<T extends AnySocketDef>(
+    socket: T,
+    key: string,
+    given: v.InferInput<T['given']>,
+  ): Promise<PlugShowOf<T> | undefined>;
+};
+
+/**
+ * Вход загрузки экрана: параметры адреса, чтение, показ вкладов его мест и
+ * контекст с субъектом `S`.
+ */
 export type LoadContext<D extends AnyScreenDef, S = unknown> = {
   readonly params: ParamsOf<D>;
   readonly read: ReadPort<D>;
+  readonly plugs: PlugsPort;
   readonly context: ActionContext<S>;
 };
 

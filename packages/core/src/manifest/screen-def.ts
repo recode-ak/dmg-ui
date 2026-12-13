@@ -2,18 +2,21 @@ import { type AnyErrorDef, Def, type DefSchemas, toJsonSchema } from 'dmg-core';
 import * as v from 'valibot';
 import { Address } from '../address/address';
 import { SchemaCheck } from '../schema/schema-check';
+import { DataPath } from './data-path';
 import { RefreshOn } from './refresh-on';
 import { ScreenAction } from './screen-action';
 import type {
   CatchSpec,
   NormalizedNote,
   NormalizedScreen,
+  NormalizedScreenSocket,
   ParamsSchemaOf,
   ScreenActions,
   ScreenExampleSpec,
   ScreenExits,
   ScreenLocals,
   ScreenNotes,
+  ScreenSocketSpec,
   ScreenSpec,
   StateSchemaOf,
 } from './screen-def.types';
@@ -41,6 +44,7 @@ export type {
   NormalizedNote,
   NormalizedRefresh,
   NormalizedScreen,
+  NormalizedScreenSocket,
   NoteSpec,
   ParamsOf,
   ParamsSchemaOf,
@@ -51,6 +55,7 @@ export type {
   ScreenExits,
   ScreenLocals,
   ScreenNotes,
+  ScreenSocketSpec,
   ScreenSpec,
   StateOf,
   StateSchemaOf,
@@ -82,6 +87,8 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
   readonly catches: readonly AnyErrorDef[];
   /** Код ошибки → поле входа действия, к которому ложится отказ. */
   readonly catchFields: Readonly<Record<string, string>>;
+  /** Места вкладов других модулей; вклады собирает набор. */
+  readonly sockets: readonly ScreenSocketSpec[];
   readonly examples: Readonly<Record<string, ScreenExampleSpec>>;
 
   constructor(spec: S) {
@@ -114,6 +121,7 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
     const catches = ScreenDef.catchesOf(spec.catches, spec.name);
     this.catches = catches.codes;
     this.catchFields = catches.fields;
+    this.sockets = ScreenDef.socketsOf(spec.sockets, spec.name);
     this.examples = spec.examples ?? {};
   }
 
@@ -147,6 +155,29 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
       if ('error' in spec) fields[error.code] = spec.field;
     }
     return { codes, fields };
+  }
+
+  /**
+   * Места экрана; путь пустой или с пустым шагом, одно место дважды —
+   * бросок с именами.
+   */
+  private static socketsOf(
+    specs: readonly ScreenSocketSpec[] | undefined,
+    screen: string,
+  ): readonly ScreenSocketSpec[] {
+    const seen = new Set<string>();
+    for (const { socket, at } of specs ?? []) {
+      if (seen.has(socket.name)) {
+        throw new Error(`Экран ${screen}: место ${socket.name} дважды`);
+      }
+      seen.add(socket.name);
+      if (DataPath.malformed(at)) {
+        throw new Error(
+          `Экран ${screen}, место ${socket.name}: путь «${at}» пустой или с пустым шагом`,
+        );
+      }
+    }
+    return specs ?? [];
   }
 
   /**
@@ -230,6 +261,16 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
       ...(Object.keys(this.catchFields).length === 0
         ? {}
         : { catchFields: this.catchFields }),
+      ...(this.sockets.length === 0
+        ? {}
+        : {
+            sockets: this.sockets.map(
+              ({ socket, at }): NormalizedScreenSocket => ({
+                socket: socket.name,
+                at,
+              }),
+            ),
+          }),
       examples: Object.keys(this.examples),
     };
   }

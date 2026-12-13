@@ -13,6 +13,7 @@ export { TaskAssignedNotificationCode } from './src/frontend/todo/logic/shared/t
 export { TaskCompletedNotificationCode } from './src/frontend/todo/logic/shared/task-completed.ncode';
 export { TaskLines } from './src/frontend/todo/logic/shared/task-lines';
 export { TaskListScreenCode } from './src/frontend/todo/logic/shared/task-list.scode';
+export { TasksSectionPlugCode } from './src/frontend/todo/logic/shared/tasks-section.pcode';
 export { MainMenuScreenCode } from './src/frontend/todo/logic/start-work/main-menu.scode';
 export { usersChatViews } from './src/frontend/users/chat';
 export { usersCodes } from './src/frontend/users/logic';
@@ -31,6 +32,7 @@ export {
   MainMenuScreenDef,
   OWNER,
   PlanTasksStoryDef,
+  ProfileSectionSocketDef,
   ProfileSummaryScreenDef,
   ProfileUiModuleDef,
   StartWorkStoryDef,
@@ -42,6 +44,7 @@ export {
   TaskCompletedNotificationDef,
   TaskListScreenDef,
   type TaskRow,
+  TasksSectionPlugDef,
   TodoUiModuleDef,
   taskRow,
   taskState,

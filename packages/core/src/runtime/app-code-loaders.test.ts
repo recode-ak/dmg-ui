@@ -4,6 +4,8 @@ import {
   ExampleUiSetDef,
   exampleCodes,
   OWNER,
+  ProfileSummaryScreenDef,
+  profileCodes,
   TaskAssignedNotificationCode,
   TaskAssignedNotificationDef,
   TaskListScreenDef,
@@ -20,6 +22,16 @@ import {
   ExampleMenuStubUiAppDef,
   ExampleStubUiAppDef,
 } from '../../testing/ui-app.fixture';
+import {
+  ConsumerUiModuleDef,
+  PlugUiSetDef,
+  plugSceneCodes,
+  ServiceUiModuleDef,
+  SummaryScreenCode,
+  SummaryScreenDef,
+  TasksPlugCode,
+  TasksPlugDef,
+} from '../../testing/ui-plug.fixture';
 import { ScreenDef } from '../manifest/screen-def';
 import { UiAppDef } from '../manifest/ui-app-def';
 import { UiModuleDef } from '../manifest/ui-module-def';
@@ -100,6 +112,23 @@ const UserWithNoticeUiAppDef = UiAppDef.define({
       label: 'Пользователь',
       description: 'Карточка своей учётной записи.',
       address: UserCardScreenDef.at({ userId: OWNER }),
+    },
+  },
+});
+
+/** Приложение примера: только вход на профиль — экран с местом раздела. */
+const ProfileEntryUiAppDef = UiAppDef.define({
+  name: 'exampleProfileEntry',
+  label: 'Только профиль',
+  description: 'Приложение без сторис со входом на профиль.',
+  set: ExampleUiSetDef,
+  channel: 'dmg-ui-stub',
+  stories: [],
+  entries: {
+    profile: {
+      label: 'Профиль',
+      description: 'Сводка своей учётной записи.',
+      address: ProfileSummaryScreenDef.at({}),
     },
   },
 });
@@ -228,6 +257,69 @@ describe('ModuleRegistries.required — модули области', () => {
       'todo',
       'users',
     ]);
+  });
+
+  test('реестр кода — ещё модули вкладов мест экранов приложения; представления — нет', async () => {
+    expect(names(ModuleRegistries.required(ProfileEntryUiAppDef))).toEqual([
+      'profile',
+    ]);
+    expect(
+      names(ModuleRegistries.required(ProfileEntryUiAppDef, true)),
+    ).toEqual(['todo', 'profile']);
+    expect(
+      await failure(() =>
+        AppCodeLoaders.of(ProfileEntryUiAppDef, [profileCodes()]),
+      ),
+    ).toBe(
+      'UI-06: CodeLoaders приложения exampleProfileEntry: нет реестра модуля todo',
+    );
+  });
+});
+
+describe('AppCodeLoaders — юнит экрана с местом', () => {
+  test('связан со сборкой: действия — свои и варианты вкладов; кэш — на сборку', async () => {
+    const codes = plugSceneCodes();
+    const unit = await codes.screen(SummaryScreenDef);
+
+    expect(Object.keys(unit.actions)).toEqual([
+      'close',
+      'tasks.completeAll',
+      'tasks.create',
+    ]);
+    expect(await codes.screen(SummaryScreenDef)).toBe(unit);
+    expect(await plugSceneCodes().screen(SummaryScreenDef)).not.toBe(unit);
+  });
+
+  test('экран без вкладов в наборе — юнит реестра модуля с действиями Def', async () => {
+    const codes = exampleCodes();
+    const unit = await codes.screen(TaskListScreenDef);
+
+    expect(unit.actions).toBe(TaskListScreenDef.actions);
+  });
+
+  test('сбой загрузки кода вклада не кэшируется', async () => {
+    let calls = 0;
+    const codes = AppCodeLoaders.ofSet(PlugUiSetDef, [
+      CodeLoaders.of(ServiceUiModuleDef, [
+        CodeLoader.screen(
+          SummaryScreenDef,
+          async () => new SummaryScreenCode(),
+        ),
+      ]),
+      CodeLoaders.of(ConsumerUiModuleDef, [
+        CodeLoader.plug(TasksPlugDef, async () => {
+          calls += 1;
+          if (calls === 1) throw new Error('сбой загрузки');
+          return new TasksPlugCode();
+        }),
+      ]),
+    ]);
+
+    await expect(codes.screen(SummaryScreenDef)).rejects.toThrow(
+      'сбой загрузки',
+    );
+    expect((await codes.screen(SummaryScreenDef)).def).toBe(SummaryScreenDef);
+    expect(calls).toBe(2);
   });
 });
 
