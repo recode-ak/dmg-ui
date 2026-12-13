@@ -209,14 +209,17 @@ export class Conversation {
   /**
    * Предел сигнала нарушен — причина; сигнал в пределах — `undefined`. Текст
    * `text`, параметр `enter` и JSON адреса `open` — до `MAX_SIGNAL_TEXT`
-   * знаков (`text`); адрес без JSON-представления — тоже `text`.
+   * знаков (`text`); адрес без JSON-представления — тоже `text`. Цитата
+   * `text` — до `MAX_SIGNAL_ID` (`replyTo`).
    */
   static rejects(
     signal: ConversationSignal,
-  ): 'peer' | 'signalId' | 'text' | undefined {
+  ): 'peer' | 'signalId' | 'text' | 'replyTo' | undefined {
     if (!Conversation.fitsPeer(signal.peer)) return 'peer';
     if (signal.id.length > MAX_SIGNAL_ID) return 'signalId';
     if (Conversation.textLength(signal) > MAX_SIGNAL_TEXT) return 'text';
+    if (signal.kind === 'text' && (signal.replyTo?.length ?? 0) > MAX_SIGNAL_ID)
+      return 'replyTo';
     return undefined;
   }
 
@@ -334,6 +337,11 @@ export class Conversation {
       case 'text':
         if (this.screens.current() === undefined)
           await this.screens.home(trace);
+        else if (
+          signal.replyTo !== undefined &&
+          !this.output.places(signal.replyTo)
+        )
+          await this.output.note(CONVERSATION_TEXTS.foreignQuote);
         else if (!(await this.typed(signal.text, trace)))
           await this.input.text(signal.text, trace);
         return;

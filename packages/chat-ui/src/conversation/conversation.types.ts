@@ -68,7 +68,17 @@ export type ConversationSignal =
    * не найдена.» и вход home. JSON адреса — до `MAX_SIGNAL_TEXT` знаков.
    */
   | (SignalHead & { readonly kind: 'open'; readonly address: AddressJson })
-  | (SignalHead & { readonly kind: 'text'; readonly text: string })
+  | (SignalHead & {
+      readonly kind: 'text';
+      readonly text: string;
+      /**
+       * Цитата: handle процитированного сообщения у мессенджера. При живом
+       * экране цитата не на сообщение его места (уведомление, прежний экран)
+       * — заметка-отказ, текст не ввод; ключа нет — текст как прежде.
+       * Внешние данные: до `MAX_SIGNAL_ID` символов.
+       */
+      readonly replyTo?: MessageHandle;
+    })
   | (SignalHead & {
       readonly kind: 'press';
       readonly ref: string;

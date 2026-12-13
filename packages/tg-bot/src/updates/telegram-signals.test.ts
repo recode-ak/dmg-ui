@@ -116,6 +116,112 @@ describe('TelegramSignals — текст и команды', () => {
   });
 });
 
+// Цитата (`reply_to_message`): номер процитированного сообщения — `replyTo`
+// строкой, как handle исходящих у `TelegramMessenger`; цитата не по схеме —
+// как без неё: текст не теряется. Команда с цитатой — та же команда.
+
+/** Процитированное сообщение бота с полями `fields`. */
+const quoted = (fields: Record<string, unknown>) => ({
+  date: 1_699_999_000,
+  chat: privateChat(),
+  from: { id: 7350007777, is_bot: true, first_name: 'Бот' },
+  text: 'Новая заявка',
+  ...fields,
+});
+
+describe('TelegramSignals — цитата', () => {
+  test('текст с reply_to_message → text с replyTo — message_id строкой', () => {
+    const update = message({
+      text: 'Хлеб',
+      reply_to_message: quoted({ message_id: 42 }),
+    });
+    expect(signal(update)).toEqual({
+      kind: 'signal',
+      signal: { ...HEAD, kind: 'text', text: 'Хлеб', replyTo: '42' },
+    });
+  });
+
+  test('без цитаты — ключа replyTo нет', () => {
+    expect(signal(message({ text: 'Хлеб' }))).toStrictEqual({
+      kind: 'signal',
+      signal: { ...HEAD, kind: 'text', text: 'Хлеб' },
+    });
+  });
+
+  test('команда с цитатой — команда: цитата не мешает', () => {
+    const update = {
+      ...command('/cancel'),
+      message: {
+        ...command('/cancel').message,
+        reply_to_message: quoted({ message_id: 42 }),
+      },
+    };
+    expect(signal(update)).toEqual({
+      kind: 'signal',
+      signal: { ...HEAD, kind: 'cancel' },
+    });
+  });
+
+  // Темы в личке (Bot API 9.3): клиент ставит в сообщение темы
+  // `reply_to_message` на её корень — это не цитата человека.
+  test('цитата на корень темы (message_thread_id при is_topic_message) — ключа replyTo нет', () => {
+    const update = message({
+      text: 'Хлеб',
+      message_thread_id: 42,
+      is_topic_message: true,
+      reply_to_message: quoted({ message_id: 42 }),
+    });
+    expect(signal(update)).toStrictEqual({
+      kind: 'signal',
+      signal: { ...HEAD, kind: 'text', text: 'Хлеб' },
+    });
+  });
+
+  test('цитата на служебное сообщение создания темы (forum_topic_created) — ключа replyTo нет', () => {
+    const update = message({
+      text: 'Хлеб',
+      reply_to_message: quoted({
+        message_id: 42,
+        forum_topic_created: { name: 'Тема', icon_color: 7322096 },
+      }),
+    });
+    expect(signal(update)).toStrictEqual({
+      kind: 'signal',
+      signal: { ...HEAD, kind: 'text', text: 'Хлеб' },
+    });
+  });
+
+  test('цитата на сообщение внутри темы — replyTo как обычно', () => {
+    const update = message({
+      text: 'Хлеб',
+      message_thread_id: 42,
+      is_topic_message: true,
+      reply_to_message: quoted({ message_id: 43 }),
+    });
+    expect(signal(update)).toEqual({
+      kind: 'signal',
+      signal: { ...HEAD, kind: 'text', text: 'Хлеб', replyTo: '43' },
+    });
+  });
+
+  const malformed = [
+    ['без message_id', quoted({})],
+    ['message_id строкой', quoted({ message_id: '42' })],
+    ['message_id дробный', quoted({ message_id: 4.2 })],
+    ['цитата не объект', 'ответ'],
+  ] as const;
+  for (const [name, reply] of malformed) {
+    test(`цитата ${name} — text без replyTo, не отказ`, () => {
+      expect(
+        signal(message({ text: 'Хлеб', reply_to_message: reply })),
+      ).toStrictEqual({
+        kind: 'signal',
+        signal: { ...HEAD, kind: 'text', text: 'Хлеб' },
+      });
+    });
+  }
+});
+
 // Точки входа: `/команда` ищется в таблице точек входа — вход берут
 // из точки, не по имени входа. Имя команды приводится к нижнему регистру,
 // `cancel`, `back`, `help` и `link` — раньше таблицы. `/start <параметр>`:

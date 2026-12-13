@@ -138,6 +138,11 @@ export class ConversationOutput {
     );
   }
 
+  /** Сообщение `handle` — в живом месте: вид экрана или его шаг (вопрос поля, подтверждение). */
+  places(handle: MessageHandle): boolean {
+    return this.handles.includes(handle);
+  }
+
   /** Положение сбито извне (уведомление). */
   knock(): void {
     this.latest = false;

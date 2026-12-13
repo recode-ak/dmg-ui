@@ -11,6 +11,7 @@ import {
 } from '../../testing/wizard-screen.fixture';
 import { DialogTraces } from '../dialog/dialog-traces';
 import { PlainText } from '../message/plain-text';
+import { TextBuilder } from '../message/text-builder';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { Conversation } from './conversation';
 import { CONVERSATION_TEXTS } from './conversation.const';
@@ -112,10 +113,15 @@ const sceneOf = (
       conversation.receive({ ...head(), kind: 'enter', entry }),
     text: (text: string) =>
       conversation.receive({ ...head(), kind: 'text', text }),
+    /** Текст цитатой на сообщение `replyTo` (handle мессенджера). */
+    quote: (text: string, replyTo: string) =>
+      conversation.receive({ ...head(), kind: 'text', text, replyTo }),
     back: () => conversation.receive({ ...head(), kind: 'back' }),
     press: (label: string) => pressRef(refOf(label)),
     pressRef,
     refOf,
+    /** handle последнего показанного сообщения с кнопками. */
+    handle: () => latest().handle,
     body: () => PlainText.of(latest().message.text),
     labels: () => latest().message.options.map((o) => o.label),
     /** Тексты реакции беседы после записи `from`: ответы на нажатие и новые сообщения. */
@@ -465,4 +471,126 @@ describe('Conversation — кнопки отложенного мастера н
       expect(parked?.cursor).toEqual({ kind: 'field', name: 'priority' });
     },
   );
+});
+
+/** handle сообщения уведомления у мессенджера: вне живого места беседы. */
+const noticeHandle = async (messenger: MemoryMessenger): Promise<string> => {
+  const sent = await messenger.notify(PEER, {
+    kind: 'text',
+    text: TextBuilder.of('Новая заявка'),
+    options: [],
+  });
+  if (!sent.ok) throw new Error('уведомление не доставлено');
+  return sent.value;
+};
+
+const TITLE = { kind: 'field', name: 'title' } as const;
+const PRIORITY = { kind: 'field', name: 'priority' } as const;
+
+describe('Conversation — цитата при ожидании ввода (DISC-UI-50)', () => {
+  test('цитата на уведомление — отказ, мастер на том же шаге; следующий текст без цитаты — ответ мастеру', async () => {
+    const s = sceneOf();
+    await viewOfRequest(s);
+    await s.press('Создать');
+    const draft = s.draft();
+    const notice = await noticeHandle(s.messenger);
+    const from = s.messenger.journal.length;
+
+    await s.quote('Помыть полы', notice);
+
+    expect(s.reactions(from)).toEqual([CONVERSATION_TEXTS.foreignQuote]);
+    expect(s.draft()).toEqual(draft);
+    expect(draft?.cursor).toEqual(TITLE);
+    expect(s.calls.sent).toEqual([]);
+
+    await s.text('Помыть полы');
+
+    expect(s.draft()?.cursor).toEqual(PRIORITY);
+  });
+
+  test('цитата на вопрос шага мастера — ввод как прежде', async () => {
+    const s = sceneOf();
+    await viewOfRequest(s);
+    await s.press('Создать');
+
+    await s.quote('Помыть полы', s.handle());
+
+    expect(s.draft()?.cursor).toEqual(PRIORITY);
+  });
+
+  test('мессенджер без правки (windowed): цитата на вопрос шага — ввод как прежде', async () => {
+    const s = sceneOf({ messenger: MemoryMessenger.windowed(() => 0) });
+    await s.enter('start');
+    const view = s.handle();
+    await s.press('Создать');
+    const asked = s.handle();
+
+    await s.quote('Помыть полы', asked);
+
+    expect(asked).not.toBe(view);
+    expect(s.draft()?.cursor).toEqual(PRIORITY);
+  });
+
+  test('цитата на сообщение прежнего экрана — отказ, мастер на том же шаге', async () => {
+    const s = sceneOf({ messenger: MemoryMessenger.windowed(() => 0) });
+    await s.enter('board');
+    const board = s.handle();
+    await s.press('Открыть заявку');
+    await s.press('Создать');
+    const draft = s.draft();
+    const from = s.messenger.journal.length;
+
+    await s.quote('Помыть полы', board);
+
+    expect(board).not.toBe(s.handle());
+    expect(s.reactions(from)).toEqual([CONVERSATION_TEXTS.foreignQuote]);
+    expect(s.draft()).toEqual(draft);
+  });
+
+  test('подъём беседы из снимка: цитата на вопрос шага принимается', async () => {
+    const messenger = MemoryMessenger.editing();
+    const first = sceneOf({ messenger });
+    await viewOfRequest(first);
+    await first.press('Создать');
+    const asked = first.handle();
+    const saved = v.parse(
+      ConversationSnapshotSchema,
+      JSON.parse(JSON.stringify(first.conversation.snapshot())),
+    );
+    first.conversation.close();
+
+    const second = sceneOf({ messenger, snapshot: saved });
+    await second.quote('Помыть полы', asked);
+
+    expect(second.draft()?.cursor).toEqual(PRIORITY);
+  });
+
+  test('нет живого экрана — цитата не мешает: вход home, отказа нет', async () => {
+    const s = sceneOf();
+    const notice = await noticeHandle(s.messenger);
+    const from = s.messenger.journal.length;
+
+    await s.quote('Помыть полы', notice);
+
+    expect(s.live()).toBeDefined();
+    expect(s.reactions(from)).not.toContain(CONVERSATION_TEXTS.foreignQuote);
+  });
+});
+
+describe('Conversation — команда перебивает ожидание ввода (DISC-UI-48)', () => {
+  test('/start посреди мастера — следующий текст не доходит до UC: мастер не живой', async () => {
+    const s = sceneOf();
+    await viewOfRequest(s);
+    await s.press('Создать');
+    await s.text('Помыть полы');
+
+    await s.enter('start');
+    const from = s.messenger.journal.length;
+    await s.text('Срочный');
+
+    expect(s.draft()?.screen).not.toBe(s.live());
+    expect(s.draft()?.cursor).toEqual(PRIORITY);
+    expect(s.reactions(from)).toEqual([CONVERSATION_TEXTS.choose]);
+    expect(s.calls.sent).toEqual([]);
+  });
 });

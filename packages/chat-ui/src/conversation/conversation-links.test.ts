@@ -24,7 +24,11 @@ import * as v from 'valibot';
 import { MemoryMessenger } from '../../testing';
 import { PlainText } from '../message/plain-text';
 import { Conversation } from './conversation';
-import { CONVERSATION_TEXTS, MAX_SIGNAL_TEXT } from './conversation.const';
+import {
+  CONVERSATION_TEXTS,
+  MAX_SIGNAL_ID,
+  MAX_SIGNAL_TEXT,
+} from './conversation.const';
 import type {
   ConversationSignal,
   ConversationSnapshot,
@@ -932,6 +936,18 @@ describe('Ссылки — пределы сигнала (Conversation.rejects)'
 
     expect(Conversation.rejects(at(MAX_SIGNAL_TEXT))).toBeUndefined();
     expect(Conversation.rejects(at(MAX_SIGNAL_TEXT + 1))).toBe('text');
+  });
+
+  test('replyTo text: ровно MAX_SIGNAL_ID — принят, длиннее — «replyTo»', () => {
+    const at = (length: number): ConversationSignal => ({
+      ...head,
+      kind: 'text',
+      text: 'Хлеб',
+      replyTo: 'm'.repeat(length),
+    });
+
+    expect(Conversation.rejects(at(MAX_SIGNAL_ID))).toBeUndefined();
+    expect(Conversation.rejects(at(MAX_SIGNAL_ID + 1))).toBe('replyTo');
   });
 
   test('enter без param и с кодом — в пределах', () => {

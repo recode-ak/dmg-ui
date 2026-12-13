@@ -26,7 +26,7 @@ export class ConversationLog {
   /** Сигнал отвергнут по пределу: собеседник, длина id, текста, параметра входа или JSON адреса. */
   rejected(
     kind: ConversationSignal['kind'],
-    reason: 'peer' | 'signalId' | 'text',
+    reason: 'peer' | 'signalId' | 'text' | 'replyTo',
   ): void {
     this.warn(CONVERSATION_TEXTS.signalRejected, { kind, reason });
   }

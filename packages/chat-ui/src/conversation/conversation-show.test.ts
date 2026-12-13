@@ -41,6 +41,7 @@ import { DIALOG_CHANNEL } from '../dialog/dialog-channel.const';
 import { DialogTraces } from '../dialog/dialog-traces';
 import type { Message } from '../message/message.types';
 import { PlainText } from '../message/plain-text';
+import { TextBuilder } from '../message/text-builder';
 import type {
   Delivery,
   MessageHandle,
@@ -51,7 +52,7 @@ import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { ScreenPresenter } from '../view/screen-presenter';
 import { Conversation } from './conversation';
-import { MAX_FRAGMENT_TEXT } from './conversation.const';
+import { CONVERSATION_TEXTS, MAX_FRAGMENT_TEXT } from './conversation.const';
 import type { ConversationSnapshot } from './conversation.types';
 import { ConversationSnapshotSchema } from './conversation-snapshot';
 import { Conversations } from './conversations';
@@ -630,6 +631,10 @@ const sceneOf = <M extends MemoryMessenger>(options: {
     },
     text: async (text: string) => {
       await conversation.receive({ ...head(), kind: 'text', text });
+    },
+    /** Текст цитатой на сообщение `replyTo` (handle мессенджера). */
+    quote: async (text: string, replyTo: string) => {
+      await conversation.receive({ ...head(), kind: 'text', text, replyTo });
     },
     cancel: async () => {
       await conversation.receive({ ...head(), kind: 'cancel' });
@@ -1460,5 +1465,39 @@ describe('Conversations — место в снимке и размер пока�
       'huge-2',
     ]);
     expect(opsOf(messenger, from)).toEqual(['show m2']);
+  });
+});
+
+describe('Conversation — основное действие с полем и ожидание ввода', () => {
+  test('цитата на уведомление — отказ, основное действие не вызвано (DISC-UI-50)', async () => {
+    const s = sceneOf({ messenger: editingMessenger() });
+    await s.enter('form');
+    const notice = await s.messenger.notify(PEER, {
+      kind: 'text',
+      text: TextBuilder.of('Новая заявка'),
+      options: [],
+    });
+    if (!notice.ok) throw new Error('уведомление не доставлено');
+
+    await s.quote('Хлеб', notice.value);
+
+    expect(s.world.calls).toEqual([]);
+    expect(textOf(lastLine(s.messenger).message)).toBe(
+      CONVERSATION_TEXTS.foreignQuote,
+    );
+    expect(s.conversation.snapshot().draft).toBeUndefined();
+  });
+
+  test('/start на экране с основным действием — следующий текст до него не доходит (DISC-UI-48)', async () => {
+    const s = sceneOf({ messenger: editingMessenger() });
+    await s.enter('form');
+
+    await s.enter('start');
+    await s.text('Хлеб');
+
+    expect(s.world.calls).toEqual([]);
+    expect(textOf(lastLine(s.messenger).message)).toBe(
+      CONVERSATION_TEXTS.choose,
+    );
   });
 });

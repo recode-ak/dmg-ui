@@ -25,11 +25,13 @@ import { DIALOG_CHANNEL } from '../dialog/dialog-channel.const';
 import { DialogTraces } from '../dialog/dialog-traces';
 import type { Message } from '../message/message.types';
 import { PlainText } from '../message/plain-text';
+import { TextBuilder } from '../message/text-builder';
 import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { ScreenPresenter } from '../view/screen-presenter';
 import { ViewRows } from '../view/view-rows';
 import { Conversation } from './conversation';
+import { CONVERSATION_TEXTS } from './conversation.const';
 import type { ConversationSnapshot } from './conversation.types';
 
 // Действие строки в беседе (D-UI-129): кнопка на строку, нажатие без вопроса,
@@ -358,6 +360,9 @@ const sceneOf = (options: {
     press: (label: string) => pressRef(refOf(messenger, label)),
     text: (text: string) =>
       conversation.receive({ ...head(), kind: 'text', text }),
+    /** Текст цитатой на сообщение `replyTo` (handle мессенджера). */
+    quote: (text: string, replyTo: string) =>
+      conversation.receive({ ...head(), kind: 'text', text, replyTo }),
     /** Перечитывание по событию и ожидание проактивного показа (TST-04). */
     refresh: async () => {
       signals += 1;
@@ -540,6 +545,25 @@ describe('Conversation — номер строки текстом (D-UI-159)', (
     expect(textOf(board)).toBe('Доска: 2\n\n1. Хлеб\n2. Молоко');
     expect(labelsOf(board)).toEqual(expect.arrayContaining(['1', '2']));
     expect(lastText(s.messenger)).toBe('Карточка: m2');
+  });
+
+  test('номер цитатой на уведомление — отказ, строка не нажата (DISC-UI-50)', async () => {
+    const s = sceneOf({
+      messenger: editing(),
+      views: numberedViews({ open: 'numbers' }),
+    });
+    await s.enter();
+    const notice = await s.messenger.notify(PEER, {
+      kind: 'text',
+      text: TextBuilder.of('Новая заявка'),
+      options: [],
+    });
+    if (!notice.ok) throw new Error('уведомление не доставлено');
+
+    await s.quote('2', notice.value);
+
+    expect(lastText(s.messenger)).toBe(CONVERSATION_TEXTS.foreignQuote);
+    expect(s.conversation.screen()?.address.screen).toBe(BOARD);
   });
 
   test('номер вне списка — заметка, экран тот же', async () => {
