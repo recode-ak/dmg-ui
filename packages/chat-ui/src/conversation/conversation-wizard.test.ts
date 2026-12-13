@@ -487,7 +487,7 @@ const noticeHandle = async (messenger: MemoryMessenger): Promise<string> => {
 const TITLE = { kind: 'field', name: 'title' } as const;
 const PRIORITY = { kind: 'field', name: 'priority' } as const;
 
-describe('Conversation — цитата при ожидании ввода (DISC-UI-50)', () => {
+describe('Conversation — цитата при ожидании ввода (D-UI-180)', () => {
   test('цитата на уведомление — отказ, мастер на том же шаге; следующий текст без цитаты — ответ мастеру', async () => {
     const s = sceneOf();
     await viewOfRequest(s);
@@ -577,7 +577,7 @@ describe('Conversation — цитата при ожидании ввода (DISC
   });
 });
 
-describe('Conversation — команда перебивает ожидание ввода (DISC-UI-48)', () => {
+describe('Conversation — команда перебивает ожидание ввода (D-UI-180)', () => {
   test('/start посреди мастера — следующий текст не доходит до UC: мастер не живой', async () => {
     const s = sceneOf();
     await viewOfRequest(s);

@@ -547,7 +547,7 @@ describe('Conversation — номер строки текстом (D-UI-159)', (
     expect(lastText(s.messenger)).toBe('Карточка: m2');
   });
 
-  test('номер цитатой на уведомление — отказ, строка не нажата (DISC-UI-50)', async () => {
+  test('номер цитатой на уведомление — отказ, строка не нажата (D-UI-180)', async () => {
     const s = sceneOf({
       messenger: editing(),
       views: numberedViews({ open: 'numbers' }),

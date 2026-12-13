@@ -1471,7 +1471,7 @@ describe('Conversations — место в снимке и размер пока�
 });
 
 describe('Conversation — основное действие с полем и ожидание ввода', () => {
-  test('цитата на уведомление — отказ, основное действие не вызвано (DISC-UI-50)', async () => {
+  test('цитата на уведомление — отказ, основное действие не вызвано (D-UI-180)', async () => {
     const s = sceneOf({ messenger: editingMessenger() });
     await s.enter('form');
     const notice = await s.messenger.notify(PEER, {
@@ -1490,7 +1490,7 @@ describe('Conversation — основное действие с полем и о
     expect(s.conversation.snapshot().draft).toBeUndefined();
   });
 
-  test('/start на экране с основным действием — следующий текст до него не доходит (DISC-UI-48)', async () => {
+  test('/start на экране с основным действием — следующий текст до него не доходит (D-UI-180)', async () => {
     const s = sceneOf({ messenger: editingMessenger() });
     await s.enter('form');
 
