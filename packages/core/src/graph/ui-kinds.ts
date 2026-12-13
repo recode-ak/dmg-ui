@@ -8,7 +8,7 @@ export const UI_PROVIDER = 'dmg-ui';
  * Версия поставщика; равна `version` пакета (тест сверяет): импорт
  * `package.json` из `src` запрещён проверкой направлений.
  */
-export const UI_VERSION = '0.35.0';
+export const UI_VERSION = '0.36.0';
 
 /** Префикс правил графа ядра UI: у каждого пакета канала свой. */
 export const UI_RULE_PREFIX = 'UI';
@@ -172,7 +172,8 @@ export const UI_KINDS: GraphKinds = {
     {
       kind: UI_EDGE_KINDS.leadsTo,
       label: 'Ведёт на экран',
-      description: 'Действие переводит пользователя на другой экран.',
+      description:
+        'Действие экрана или вариант вклада переводит пользователя на другой экран.',
     },
     {
       kind: UI_EDGE_KINDS.refreshedBy,

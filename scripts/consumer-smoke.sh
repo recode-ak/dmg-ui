@@ -2,7 +2,7 @@
 # Проверка установки dmg-ui глазами потребителя: пустой проект, установка по
 # спецификатору, состав `node_modules/dmg-ui` (поставка деревом выпуска,
 # D-UI-170), импорт тринадцати входов и сверка их с `exports`, запуск и tsc;
-# поставщик `dmg-ui` в `providers`: `dmg-core gen` видит его четыре вида.
+# поставщик `dmg-ui` в `providers`: `dmg-core gen` видит его шесть видов.
 # Сеть и ssh нужны, поэтому в `bun run check` скрипт не входит.
 #
 #   bun run smoke git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.3.0
@@ -151,7 +151,7 @@ cat >.dmg/config.json <<'JSON'
 JSON
 # Без вида `gen` печатает список видов и выходит с кодом 1 — список и нужен.
 kinds="$(bunx dmg-core gen 2>&1 </dev/null || true)"
-for kind in ui-module story screen notification; do
+for kind in ui-module story screen notification socket plug; do
   if ! grep -qE "^  $kind .* — dmg-ui$" <<<"$kinds"; then
     echo "smoke: dmg-core gen не видит вид $kind поставщика dmg-ui" >&2
     echo "$kinds" >&2
