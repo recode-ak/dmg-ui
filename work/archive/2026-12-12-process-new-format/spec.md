@@ -1,6 +1,6 @@
 # Spec: «Процесс `dmg-ui` в новом формате» (трек UI, часть а)
 
-Вид — рефакторинг (`node_modules/dmg-core/docs/product/processes/refactoring.md`): моделирование — только рамка, модели нет (доменных модулей нет, код пакета не меняется). Шляпа product в пакете — **keeper** (`node_modules/dmg-core/docs/product/platform/people/keeper.md`): продукт платформы — фреймворк, пользователи — специалисты продуктов. Форма — решение трека К: D-129 и «Основа и дополнение» (`node_modules/dmg-core/docs/product/extending.md`, раздел «Основа у пакета-потомка», пример 2). Карта — `u7-school`, `work/maps/legacy-process.md`; опись старого — [inventory.md](./inventory.md); что u7 отдаёт треку UI — `dmg-core`, `work/2026-12-12-process-new-format/u7-split.md`, колонка «Треку UI».
+Вид — рефакторинг (`node_modules/dmg-core/docs/product/processes/refactoring.md`): моделирование — только рамка, модели нет (доменных модулей нет, код пакета не меняется). Шляпа product в пакете — **keeper** (`node_modules/dmg-core/docs/product/platform/people/keeper.md`): продукт платформы — фреймворк, пользователи — специалисты продуктов. Форма — решение трека К: D-129 и «Основа и дополнение» (`node_modules/dmg-core/docs/product/extending.md`, раздел «Основа у пакета-потомка», пример 2). Карта — `u7-school`, `work/maps/legacy-process.md`; опись старого — `inventory.md` (история git до архива); что u7 отдаёт треку UI — `dmg-core`, `work/2026-12-12-process-new-format/u7-split.md`, колонка «Треку UI».
 
 ## 0. Саммари
 

@@ -1,6 +1,6 @@
 # Итог: «Процесс `dmg-ui` в новом формате + D-DEBT-29»
 
-Трек UI карты уборки старого процесса (`u7-school`, `work/maps/legacy-process.md`). Отметки и журналы — [tasks.md](./tasks.md), рамка — [spec.md](./spec.md), план — [plan.md](./plan.md).
+Трек UI карты уборки старого процесса (`u7-school`, `work/maps/legacy-process.md`). Рамка — [spec.md](./spec.md); отметки, журналы, план и опись (`tasks.md`, `plan.md`, `inventory.md`) — в истории git до архива.
 
 ## Что сделано
 
@@ -34,5 +34,5 @@
 ## Хвосты
 
 - Ответ u7 по (б): версия `0.29.0` и условие снятия D-DEBT-29 (снимок e2e — у u7), судьба `gen ui-module` — R-6.
-- Координатору после выпуска — список «что куда легло» (журнал Ф1 в [tasks.md](./tasks.md)) и вводные «Закрытия»: снять пометки «до навыка слоя UI от `dmg-ui`» в листах u7, `docs/architecture/ui-module.md:9` u7 → `layer-code.md`, «Основа» оглавления контура u7 → `node_modules/dmg-ui/docs/product/index.md`. Пути кодом и имена ролей у u7 `docs --check` не видит — искать поиском (D-UI-163).
+- Координатору после выпуска — список «что куда легло» (журнал Ф1 в `tasks.md`, история git до архива) и вводные «Закрытия»: снять пометки «до навыка слоя UI от `dmg-ui`» в листах u7, `docs/architecture/ui-module.md:9` u7 → `layer-code.md`, «Основа» оглавления контура u7 → `node_modules/dmg-ui/docs/product/index.md`. Пути кодом и имена ролей у u7 `docs --check` не видит — искать поиском (D-UI-163).
 - Свежий читатель отметил, вне рамки трека: `visible` одной строкой в `layer-review.md` § 2; «строка «Представление»» в `docs/reference/testing.md` § 4 без расшифровки.
