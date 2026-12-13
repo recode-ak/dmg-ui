@@ -89,7 +89,8 @@ describe('UiGraphProvider: узлы места и вклада', () => {
 
   test('свойства варианта: подтверждение и вход, вид, «что будет», done, перехваты с заметками — как в форме варианта', () => {
     expect(graph.node(COMPLETE_ALL)?.props).toEqual({
-      confirm: { label: 'Выполнить все?', description: 'Вернуть нельзя.' },
+      confirm: 'Выполнить все?',
+      confirmDescription: 'Вернуть нельзя.',
       kind: 'press',
       effect: 'Выполнит задач: {open}',
       done: 'Выполнено задач: {open}',

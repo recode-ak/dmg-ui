@@ -341,6 +341,7 @@ describe('UiGraphProvider: свойства узлов', () => {
       hint: TaskListScreenDef.hint,
       params: toJsonSchema(TaskListScreenDef.params),
       state: toJsonSchema(TaskListScreenDef.state),
+      data: toJsonSchema(TaskListScreenDef.data),
       primary: 'create',
       locals: [
         {
@@ -386,6 +387,7 @@ describe('UiGraphProvider: свойства узлов', () => {
       'hint',
       'params',
       'state',
+      'data',
       'primary',
       'locals',
       'exits',
@@ -399,6 +401,7 @@ describe('UiGraphProvider: свойства узлов', () => {
 
     expect(card).toEqual({
       params: toJsonSchema(TaskCardScreenDef.params),
+      data: toJsonSchema(TaskCardScreenDef.data),
       locals: [],
       exits: [],
       examples: ['open', 'done'],
@@ -412,10 +415,8 @@ describe('UiGraphProvider: свойства узлов', () => {
       input: toJsonSchema(TaskListScreenDef.actions.create.input!),
     });
     expect(props(`${SCREEN}/completeSelected`)).toEqual({
-      confirm: {
-        label: 'Выполнить выбранные задачи?',
-        description: 'Выполненную задачу нельзя вернуть в работу.',
-      },
+      confirm: 'Выполнить выбранные задачи?',
+      confirmDescription: 'Выполненную задачу нельзя вернуть в работу.',
     });
     expect(props(`${SCREEN}/next`)).toEqual({});
   });

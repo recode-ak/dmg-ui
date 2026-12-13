@@ -189,6 +189,23 @@ describe('Экран общим рендером, без раздела', () => 
     expect(list).toContain('- `examples`: empty, full');
   });
 
+  test('данные экрана — раздел data с меткой поля (D-UI-182)', () => {
+    const card = text(files, 'exampleUi/todo/taskCard.md');
+    const section = card.slice(card.indexOf('### `data`'));
+
+    expect(card).toContain('### `data`');
+    expect(section).toContain('| Метка |');
+    expect(rowWith(section, '`title`')).toContain('чувствительное');
+  });
+
+  test('подтверждение действия — в строке таблицы (D-UI-182)', () => {
+    expect(
+      rowWith(list, '`exampleUi/todo/taskList/completeSelected`'),
+    ).toContain(
+      'confirm: Выполнить выбранные задачи?; confirmDescription: Выполненную задачу нельзя вернуть в работу.',
+    );
+  });
+
   test('действие — строка таблицы с полным id кодом, отдельного файла нет', () => {
     expect(list).toContain('`exampleUi/todo/taskList/create`');
     expect(files.has('exampleUi/todo/taskList/create.md')).toBe(false);

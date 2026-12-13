@@ -73,6 +73,8 @@ export const UI_PROPS = {
     hint: v.optional(v.string()),
     params: nested,
     state: v.optional(nested),
+    /** Схема данных экрана: метки полей видны в снимке (D-UI-182). */
+    data: nested,
     primary: v.optional(v.string()),
     locals: v.array(local),
     exits: v.array(exit),
@@ -83,7 +85,9 @@ export const UI_PROPS = {
   action: v.strictObject({
     hint: v.optional(v.string()),
     input: v.optional(nested),
-    confirm: v.optional(v.strictObject(item)),
+    /** Подтверждение скалярами: строка таблицы снимка пишет только скаляры. */
+    confirm: v.optional(v.string()),
+    confirmDescription: v.optional(v.string()),
     row: v.optional(
       v.strictObject({
         list: v.string(),
@@ -167,7 +171,9 @@ export const UI_PROPS = {
   variant: v.strictObject({
     hint: v.optional(v.string()),
     input: v.optional(nested),
-    confirm: v.optional(v.strictObject(item)),
+    /** Подтверждение скалярами: строка таблицы снимка пишет только скаляры. */
+    confirm: v.optional(v.string()),
+    confirmDescription: v.optional(v.string()),
     link: v.optional(v.string()),
     kind: variantKind,
     effect: v.string(),
