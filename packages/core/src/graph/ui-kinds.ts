@@ -25,6 +25,9 @@ export const UI_NODE_KINDS = {
   action: 'action',
   notification: 'notification',
   notificationAction: 'notificationAction',
+  socket: 'socket',
+  plug: 'plug',
+  variant: 'variant',
   app: 'uiApp',
 } as const;
 
@@ -44,6 +47,8 @@ export const UI_EDGE_KINDS = {
   requires: 'requires',
   omits: 'omits',
   redirects: 'redirects',
+  hosts: 'hosts',
+  plugs: 'plugs',
 } as const;
 
 /** Виды узлов и рёбер ядра UI и схемы их свойств; данные, как `DOMAIN_KINDS`. */
@@ -100,6 +105,30 @@ export const UI_KINDS: GraphKinds = {
       partOfParent: true,
     },
     {
+      kind: UI_NODE_KINDS.socket,
+      label: 'Место',
+      description:
+        'Место сервиса для вклада другого модуля: договор — что даёт вкладу (`given`), что берёт (`take`), какие тексты и варианты ждёт.',
+      props: UI_PROPS.socket,
+      partOfParent: true,
+    },
+    {
+      kind: UI_NODE_KINDS.plug,
+      label: 'Вклад',
+      description:
+        'Вклад потребителя в место сервиса: ключ в месте, тексты с подстановками из `data`; варианты — узлы под вкладом.',
+      props: UI_PROPS.plug,
+      partOfParent: true,
+    },
+    {
+      kind: UI_NODE_KINDS.variant,
+      label: 'Вариант вклада',
+      description:
+        'Вариант вклада: исполняется как действие экрана места; вид, «что будет» и заметки исхода с подстановками из `data` вклада.',
+      props: UI_PROPS.variant,
+      partOfParent: true,
+    },
+    {
       kind: UI_NODE_KINDS.app,
       label: 'Приложение UI',
       description: 'Набор UI в одном канале: сторис, уведомления и входы.',
@@ -122,7 +151,8 @@ export const UI_KINDS: GraphKinds = {
     {
       kind: UI_EDGE_KINDS.reads,
       label: 'Читает UC',
-      description: 'Экран или уведомление читает данные query UC.',
+      description:
+        'Экран, уведомление или вклад (загрузка своих данных) читает данные query UC.',
       impact: 'calls',
     },
     {
@@ -136,7 +166,7 @@ export const UI_KINDS: GraphKinds = {
       kind: UI_EDGE_KINDS.invokes,
       label: 'Вызывает UC',
       description:
-        'Действие экрана, действие уведомления (или сигнал канала) вызывает command UC.',
+        'Действие экрана, вариант вклада, действие уведомления (или сигнал канала) вызывает command UC.',
       impact: 'calls',
     },
     {
@@ -167,7 +197,7 @@ export const UI_KINDS: GraphKinds = {
       kind: UI_EDGE_KINDS.catches,
       label: 'Перехватывает ошибку',
       description:
-        'У экрана или действия уведомления свой ответ на код отказа; привязка к полю — в свойствах.',
+        'У экрана, варианта вклада или действия уведомления свой ответ на код отказа; привязка к полю — в свойствах.',
       props: UI_PROPS.catchField,
       impact: 'depends',
     },
@@ -195,6 +225,21 @@ export const UI_KINDS: GraphKinds = {
       label: 'Направляет исход',
       description:
         'Исход сторис ведёт на экран по адресу; цели «назад» и «в начало» ребра не дают.',
+    },
+    {
+      kind: UI_EDGE_KINDS.hosts,
+      label: 'Ставит место',
+      description:
+        'Экран ставит место вклада; путь `at` к показу в данных экрана — в свойствах.',
+      props: UI_PROPS.hosts,
+      impact: 'depends',
+    },
+    {
+      kind: UI_EDGE_KINDS.plugs,
+      label: 'Вкладывает в место',
+      description:
+        'Вклад потребителя вкладывает в место сервиса: тексты и варианты — по договору места.',
+      impact: 'depends',
     },
   ],
 };

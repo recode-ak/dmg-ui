@@ -35,3 +35,36 @@ describe('UI-01: вызывающие сторис допущены к UC её �
     expect(lines(['user'], 'call').rule('UI-01')).toEqual([]);
   });
 });
+
+describe('UI-01: UC вкладов мест экрана — тоже UC экрана', () => {
+  const lines = (callers: ['user'] | ['system']) => {
+    const socket = UiScene.socket();
+    const screen = UiScene.screen('a', {
+      reads: [],
+      sockets: [{ socket, at: 'parts' }],
+    });
+    const story = UiScene.story('s', [screen], { callers });
+    return new UiScene({
+      screens: [screen],
+      stories: [story],
+      sockets: [socket],
+      plugs: [
+        UiScene.plug(socket, {
+          reads: [GetTaskUcDef],
+          variants: { go: UiScene.press('создаст', { uc: CreateTaskUcDef }) },
+        }),
+      ],
+    })
+      .report()
+      .rule('UI-01');
+  };
+
+  test('нарушение: user не допущен к чтению вклада, system — к UC варианта', () => {
+    expect(lines(['user'])).toEqual([
+      'UI-01: сторис miniUi/todo/s: вызывающий «user» не допущен к UC example/todo/getTask экрана miniUi/todo/a',
+    ]);
+    expect(lines(['system'])).toEqual([
+      'UI-01: сторис miniUi/todo/s: вызывающий «system» не допущен к UC example/todo/createTask экрана miniUi/todo/a',
+    ]);
+  });
+});

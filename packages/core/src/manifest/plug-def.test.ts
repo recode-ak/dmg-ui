@@ -131,6 +131,7 @@ describe('PlugDef', () => {
         {
           name: 'tasksSection.completeAll',
           variant: 'completeAll',
+          kind: 'press',
           uc: 'completeTasks',
           effect: COMPLETE_ALL.effect,
           done: COMPLETE_ALL.done,
@@ -148,6 +149,10 @@ describe('PlugDef', () => {
     expect(variant).not.toHaveProperty('done');
     expect(variant).not.toHaveProperty('catches');
     expect(def.variants.go?.catches).toEqual([]);
+  });
+
+  test('вид варианта — у действия: решение — press', () => {
+    expect(TasksPlugDef.variants.completeAll.kind).toBe('press');
   });
 });
 

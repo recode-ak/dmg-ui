@@ -66,12 +66,16 @@ const pairs = (kind: string) =>
 /** id Def набора по шаблону `<набор>/<модуль>/<имя>` — из Def, не из `UiIds`. */
 const SET_IDS = new Map<object, string>(
   ExampleUiSetDef.modules.flatMap((module) =>
-    [...module.screens, ...module.stories, ...(module.notifications ?? [])].map(
-      (def): [object, string] => [
-        def,
-        `${ExampleUiSetDef.name}/${module.name}/${def.name}`,
-      ],
-    ),
+    [
+      ...module.screens,
+      ...module.stories,
+      ...(module.notifications ?? []),
+      ...module.sockets,
+      ...module.plugs,
+    ].map((def): [object, string] => [
+      def,
+      `${ExampleUiSetDef.name}/${module.name}/${def.name}`,
+    ]),
   ),
 );
 const idOf = (def: object): string => {
@@ -101,6 +105,13 @@ const expectedNodes = (): string[] => [
         (action) => `notificationAction ${idOf(notification)}/${action}`,
       ),
     ]),
+    ...module.sockets.map((socket) => `socket ${idOf(socket)}`),
+    ...module.plugs.flatMap((plug) => [
+      `plug ${idOf(plug)}`,
+      ...Object.keys(plug.variants).map(
+        (variant) => `variant ${idOf(plug)}/${variant}`,
+      ),
+    ]),
   ]),
 ];
 
@@ -112,7 +123,7 @@ const edgeProps = (kind: string, from: string, to: string) =>
 describe('UiGraphProvider: узлы', () => {
   // Порядок узлов — канонический порядок `Graph` dmg-core (`GraphId.compare`),
   // здесь сверяется только состав.
-  test('узлы поставщика — набор, его модули, экраны с действиями, сторис, уведомления и приложение UI; вид — по Def', () => {
+  test('узлы поставщика — набор, его модули, экраны с действиями, сторис, уведомления, места, вклады с вариантами и приложение UI; вид — по Def', () => {
     const nodes = own.map((node) => `${node.kind} ${node.id}`);
 
     expect(nodes.toSorted()).toEqual(expectedNodes().toSorted());
@@ -163,15 +174,19 @@ describe('UiGraphProvider: узлы', () => {
       'action',
       'notification',
       'notificationAction',
+      'plug',
       'screen',
+      'socket',
       'story',
       'uiApp',
       'uiModule',
       'uiSet',
+      'variant',
     ]);
     expect(info?.edgeKinds.map((k) => k.kind)).toEqual([
       'catches',
       'entry',
+      'hosts',
       'includes',
       'invokes',
       'leads',
@@ -179,6 +194,7 @@ describe('UiGraphProvider: узлы', () => {
       'links',
       'notifiedBy',
       'omits',
+      'plugs',
       'reads',
       'recipients',
       'redirects',

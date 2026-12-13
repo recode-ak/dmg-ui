@@ -1,5 +1,7 @@
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
+import type { AnyPlugDef } from '../manifest/plug-def.types';
 import type { AnyScreenDef } from '../manifest/screen-def.types';
+import type { AnySocketDef } from '../manifest/socket-def.types';
 import type { AnyStoryDef } from '../manifest/story-def.types';
 import type { AnyUiAppDef } from '../manifest/ui-app-def.types';
 import type { AnyUiModuleDef } from '../manifest/ui-module-def.types';
@@ -10,8 +12,8 @@ import type { UiTarget } from './ui-ids.types';
 const ORPHAN_ROOT = 'dmg-ui/orphan';
 
 /**
- * Идентификаторы узлов набора UI: `id` экрана, сторис и уведомления —
- * `<набор>/<модуль>/<имя>`. Одно вычисление `id` для адресов и графа (граф
+ * Идентификаторы узлов набора UI: `id` экрана, сторис, уведомления, места и
+ * вклада — `<набор>/<модуль>/<имя>`. Одно вычисление `id` для адресов и графа (граф
  * расширяет его, а не пишет второе). Чистый: графа платформы не знает.
  * Поиск уведомления по `id` — D-UI-55.
  */
@@ -23,8 +25,8 @@ export class UiIds {
   private readonly notifications = new Map<string, AnyNotificationDef>();
 
   /**
-   * Повтор `id` в модуле (экран, сторис, уведомление с одним именем) или один
-   * Def в двух модулях — ошибка программиста, бросок.
+   * Повтор `id` в модуле (экран, сторис, уведомление, место, вклад с одним
+   * именем) или один Def в двух модулях — ошибка программиста, бросок.
    */
   constructor(set: AnyUiSetDef) {
     this.setName = set.name;
@@ -40,6 +42,12 @@ export class UiIds {
       for (const notification of module.notifications ?? []) {
         const id = this.claim(set, module, 'уведомление', notification);
         this.notifications.set(id, notification);
+      }
+      for (const socket of module.sockets) {
+        this.claim(set, module, 'место', socket);
+      }
+      for (const plug of module.plugs) {
+        this.claim(set, module, 'вклад', plug);
       }
     }
   }
@@ -67,6 +75,21 @@ export class UiIds {
   /** `id` уведомления; уведомление вне набора — ошибка программиста, бросок. */
   notification(def: AnyNotificationDef): string {
     return this.known(def, 'уведомление');
+  }
+
+  /** `id` места; место вне набора — ошибка программиста, бросок. */
+  socket(def: AnySocketDef): string {
+    return this.known(def, 'место');
+  }
+
+  /** `id` вклада; вклад вне набора — ошибка программиста, бросок. */
+  plug(def: AnyPlugDef): string {
+    return this.known(def, 'вклад');
+  }
+
+  /** `id` варианта вклада — под своим вкладом, а не под экраном места. */
+  variant(plug: AnyPlugDef, name: string): string {
+    return `${this.plug(plug)}/${name}`;
   }
 
   /** `id` действия — под своим экраном. */
@@ -108,7 +131,7 @@ export class UiIds {
     set: AnyUiSetDef,
     module: AnyUiModuleDef,
     what: string,
-    def: UiTarget,
+    def: UiTarget | AnyPlugDef,
   ): string {
     const id = `${set.name}/${module.name}/${def.name}`;
     if (this.claimed.has(id)) {

@@ -152,3 +152,42 @@ describe('UI-26: у поля с F.sensitive нет examples', () => {
     expect(report.rule('UI-26')).toEqual([]);
   });
 });
+
+describe('UI-26: данные вклада, given и take места, вход варианта', () => {
+  const lines = (example: boolean) => {
+    const field = example ? exposed : secret;
+    const socket = UiScene.socket({
+      given: v.object({ pin: field() }),
+      take: v.object({ pin: field() }),
+    });
+    return new UiScene({
+      screens: [],
+      sockets: [socket],
+      plugs: [
+        UiScene.plug(socket, {
+          data: v.object({ pin: field() }),
+          variants: {
+            go: UiScene.press('выполнит', {
+              input: v.object({ pin: field() }),
+            }),
+          },
+        }),
+      ],
+    })
+      .report()
+      .rule('UI-26');
+  };
+
+  test('нарушение: пример у поля с F.sensitive в data вклада, given и take места, input варианта', () => {
+    expect(lines(true)).toEqual([
+      'UI-26: miniUi/todo/part: у поля pin схемы given с F.sensitive есть examples',
+      'UI-26: miniUi/todo/part: у поля pin схемы take с F.sensitive есть examples',
+      'UI-26: miniUi/todo/probe: у поля pin схемы data с F.sensitive есть examples',
+      'UI-26: miniUi/todo/probe/go: у поля pin схемы input с F.sensitive есть examples',
+    ]);
+  });
+
+  test('без нарушения: чувствительные поля без примеров', () => {
+    expect(lines(false)).toEqual([]);
+  });
+});

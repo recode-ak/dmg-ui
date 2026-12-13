@@ -93,3 +93,48 @@ describe('UI-12: действие уведомления вызывает тол
     expect(line).toContain('visible: false');
   });
 });
+
+describe('UI-12: вклад и его варианты вызывают только UC для человека', () => {
+  test('нарушение: вклад читает UC с visible: false', () => {
+    const socket = UiScene.socket();
+    const report = new UiScene({
+      screens: [],
+      sockets: [socket],
+      plugs: [UiScene.plug(socket, { reads: [GetTaskUcDef] })],
+    }).report();
+
+    expect(report.rule('UI-12')).toEqual([
+      'UI-12: miniUi/todo/probe вызывает UC example/todo/getTask, не предназначенный человеку (visible: false)',
+    ]);
+  });
+
+  test('без нарушения: вклад читает UC для человека', () => {
+    const socket = UiScene.socket();
+    const report = new UiScene({
+      screens: [],
+      sockets: [socket],
+      plugs: [UiScene.plug(socket, { reads: [ListTasksUcDef] })],
+    }).report();
+
+    expect(report.rule('UI-12')).toEqual([]);
+  });
+});
+
+describe('UI-12: вариант вклада вызывает только UC для человека', () => {
+  test('нарушение: UC варианта с visible: false', () => {
+    const socket = UiScene.socket();
+    const report = new UiScene({
+      screens: [],
+      sockets: [socket],
+      plugs: [
+        UiScene.plug(socket, {
+          variants: { go: UiScene.press('удалит', { uc: RemoveUserUcDef }) },
+        }),
+      ],
+    }).report();
+
+    expect(report.rule('UI-12')).toEqual([
+      'UI-12: miniUi/todo/probe/go вызывает UC example/users/removeUser, не предназначенный человеку (visible: false)',
+    ]);
+  });
+});

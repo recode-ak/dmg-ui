@@ -95,7 +95,47 @@ describe('Раскладка видов ядра UI на учебном набо
     expect(stories).toBeGreaterThan(0);
     expect(stories).toBeLessThan(screens);
     expect(screens).toBeLessThan(notifications);
+  });
+
+  test('действия экранов — строки файлов экранов; в файле модуля — только варианты его вкладов, своей таблицей после вклада', () => {
+    const module = text(files, 'exampleUi/todo/index.md');
+    const table = module.slice(module.search(/^## Вариант вклада$/m));
+    const rows = table
+      .slice(
+        0,
+        table.indexOf('\n## ', 1) === -1
+          ? undefined
+          : table.indexOf('\n## ', 1),
+      )
+      .split('\n')
+      .filter((line) => line.startsWith('| <a id='));
+
     expect(module).not.toContain('## Действие экрана');
+    expect(module.search(/^## Вклад$/m)).toBeLessThan(
+      module.search(/^## Вариант вклада$/m),
+    );
+    expect(rows).toHaveLength(1);
+    expect(
+      rows.every((row) => row.includes('`exampleUi/todo/tasksSection/')),
+    ).toBe(true);
+    expect(rows[0]).toContain('Вызывает UC: [Выполнить задачи]');
+    expect(rowWith(module, '`exampleUi/todo/tasksSection`')).toContain(
+      'Вкладывает в место: [Раздел профиля](../profile/index.md#profileSection)',
+    );
+  });
+
+  test('место — строка файла модуля сервиса: кто ставит и кто вкладывает', () => {
+    const row = rowWith(
+      text(files, 'exampleUi/profile/index.md'),
+      '`exampleUi/profile/profileSection`',
+    );
+
+    expect(row).toContain(
+      'Ставит место: [Мой профиль](profileSummary.md) (at: sections)',
+    );
+    expect(row).toContain(
+      'Вкладывает в место: [Мои задачи](../todo/index.md#tasksSection)',
+    );
   });
 });
 

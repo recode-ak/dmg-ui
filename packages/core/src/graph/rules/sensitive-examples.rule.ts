@@ -4,8 +4,9 @@ import { UiGraphReader } from '../ui-graph-reader';
 
 /**
  * UI-26: у поля с `F.sensitive` нет `examples` в схемах `params`, `state`,
- * `input` действий и локальных действий, данных выходов и данных уведомлений:
- * пример виден в графе и уходит в представление. `hint` у чувствительного
+ * `input` действий, вариантов вклада и локальных действий, данных выходов,
+ * уведомлений и вкладов, `given` и `take` мест: пример виден в графе и
+ * уходит в представление. `hint` у чувствительного
  * поля допустим.
  */
 export class SensitiveExamplesRule implements GraphRule {
@@ -26,6 +27,8 @@ export class SensitiveExamplesRule implements GraphRule {
     const notifications = new Map(
       reader.notifications().map((n) => [n.node.id, n]),
     );
+    const plugs = new Map(reader.plugs().map((p) => [p.node.id, p]));
+    const sockets = new Map(reader.sockets().map((s) => [s.node.id, s]));
     for (const node of graph.nodes()) {
       const screen = screens.get(node.id);
       if (screen) {
@@ -45,8 +48,15 @@ export class SensitiveExamplesRule implements GraphRule {
       }
       const input = actions.get(node.id)?.props.input;
       if (input) add(node.id, 'input', input);
-      const data = notifications.get(node.id)?.props.data;
+      const data =
+        notifications.get(node.id)?.props.data ??
+        plugs.get(node.id)?.props.data;
       if (data) add(node.id, 'data', data);
+      const socket = sockets.get(node.id)?.props;
+      if (socket) {
+        add(node.id, 'given', socket.given);
+        if (socket.take) add(node.id, 'take', socket.take);
+      }
     }
     return found;
   }

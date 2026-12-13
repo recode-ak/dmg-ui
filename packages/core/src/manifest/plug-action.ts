@@ -7,6 +7,7 @@ import type {
 } from './plug-def.types';
 import { ScreenAction } from './screen-action';
 import type { ActionSpec, InputSchema } from './screen-def.types';
+import type { VariantKind } from './socket-def.types';
 
 /** Исход варианта-решения после успеха — ключ текста `done`. */
 const DONE = 'done';
@@ -24,6 +25,8 @@ export class PlugAction<
 > extends ScreenAction<I, U, undefined> {
   readonly plug: AnyPlugDef;
   readonly variant: string;
+  /** Вид варианта — по нему сверяется именованный вариант договора места. */
+  readonly kind: VariantKind;
   /** «Что будет» после нажатия — с подстановками `{путь}` из данных вклада. */
   readonly effect: string;
   /** Текст заметки после успеха; нет — заметки нет. */
@@ -41,6 +44,7 @@ export class PlugAction<
     );
     this.plug = plug;
     this.variant = variant;
+    this.kind = PlugAction.kindOf(spec);
     this.effect = spec.effect;
     this.done = spec.done;
     this.catches = PlugAction.checked(spec.catches ?? [], plug.name, variant);
@@ -59,6 +63,7 @@ export class PlugAction<
     return {
       ...super.normalize(),
       variant: this.variant,
+      kind: this.kind,
       effect: this.effect,
       ...(this.done === undefined ? {} : { done: this.done }),
       ...(this.catches.length === 0
@@ -70,6 +75,11 @@ export class PlugAction<
             })),
           }),
     };
+  }
+
+  /** Вид варианта по его спеке; в объединении пока одно решение. */
+  private static kindOf(_spec: VariantSpec): VariantKind {
+    return 'press';
   }
 
   /** Спека действия экрана из варианта: без полей варианта. */

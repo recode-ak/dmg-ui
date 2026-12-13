@@ -10,6 +10,8 @@ import type { UiIds } from '../address/ui-ids';
 import type { UiTarget } from '../address/ui-ids.types';
 import { AppReach } from '../manifest/app-reach';
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
+import type { PlugAction } from '../manifest/plug-action';
+import type { AnyPlugDef } from '../manifest/plug-def.types';
 import type { RefreshOn } from '../manifest/refresh-on';
 import type { ScreenAction } from '../manifest/screen-action';
 import type { AnyScreenDef } from '../manifest/screen-def.types';
@@ -18,6 +20,7 @@ import type { AnyUiAppDef } from '../manifest/ui-app-def.types';
 import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
 import { UI_EDGE_KINDS } from './ui-kinds';
 import type {
+  UiHostsProps,
   UiRefreshedByProps,
   UiRefreshRecordProps,
 } from './ui-props.types';
@@ -50,6 +53,7 @@ export class UiEdges {
       for (const notification of module.notifications ?? []) {
         this.notificationEdges(notification).forEach(put);
       }
+      for (const plug of module.plugs) this.plugEdges(plug).forEach(put);
     }
     for (const app of this.apps) this.appEdges(app).forEach(put);
     return [...known.values()];
@@ -94,6 +98,10 @@ export class UiEdges {
       ...screen.reads.map((uc) => this.operation('reads', from, uc)),
       ...screen.catches.map((error) => this.catchEdge(from, screen, error)),
       ...this.refreshEdges(from, screen.refresh),
+      ...screen.sockets.map(({ socket, at }) => {
+        const props: UiHostsProps = { at };
+        return { ...this.edge('hosts', from, socket), props };
+      }),
     ];
     for (const action of Object.values<ScreenAction>(screen.actions)) {
       edges.push(...this.actionEdges(screen, action));
@@ -109,6 +117,25 @@ export class UiEdges {
     return [
       ...(action.uc ? [this.operation('invokes', from, action.uc)] : []),
       ...action.targets().map((to) => this.edge('leadsTo', from, to)),
+    ];
+  }
+
+  /**
+   * Вклад → место (`plugs`) и чтения вклада; вариант → UC (`invokes`) и
+   * перехваченные коды (`catches`) — от узла варианта под вкладом.
+   */
+  private plugEdges(plug: AnyPlugDef): GraphEdgeInput[] {
+    const from = this.ids.plug(plug);
+    return [
+      this.edge('plugs', from, plug.socket),
+      ...plug.reads.map((uc) => this.operation('reads', from, uc)),
+      ...Object.values<PlugAction>(plug.variants).flatMap((action) => {
+        const node = this.ids.variant(plug, action.variant);
+        return [
+          ...(action.uc ? [this.operation('invokes', node, action.uc)] : []),
+          ...action.catches.map(({ error }) => this.error(node, error)),
+        ];
+      }),
     ];
   }
 

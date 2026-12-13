@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { CoreErrors } from 'dmg-core';
+import { type AnyErrorDef, CoreErrors } from 'dmg-core';
 import { DomainIds } from 'dmg-core/graph';
 import {
   CompleteTaskUcDef,
@@ -79,5 +79,56 @@ describe('UI-15: перехват действия уведомления — о
     expect(rest).toEqual([]);
     expect(line).toContain('miniUi/todo/n/complete');
     expect(line).toContain('example/todo/task/TASK_TOO_MANY_OPEN');
+  });
+});
+
+describe('UI-15: перехват варианта вклада — у UC варианта', () => {
+  const lines = (errors: readonly AnyErrorDef[]) => {
+    const socket = UiScene.socket();
+    return new UiScene({
+      screens: [],
+      sockets: [socket],
+      plugs: [
+        UiScene.plug(socket, {
+          variants: {
+            go: UiScene.press('выполнит', {
+              catches: errors.map((error) => ({ error, note: 'Уже.' })),
+            }),
+          },
+        }),
+      ],
+    })
+      .report()
+      .rule('UI-15');
+  };
+
+  test('без нарушения: код объявлен у UC варианта', () => {
+    expect(lines([TaskErrors.ALREADY_DONE])).toEqual([]);
+  });
+
+  test('нарушение: код не объявлен у UC варианта', () => {
+    const error = new DomainIds(ExampleAppDef).error(TaskErrors.TOO_MANY_OPEN);
+
+    expect(lines([TaskErrors.TOO_MANY_OPEN])).toEqual([
+      `UI-15: вариант miniUi/todo/probe/go перехватывает ${error}, которой нет у его UC`,
+    ]);
+  });
+
+  test('без нарушения: экран места перехватывает код UC варианта вклада', () => {
+    const socket = UiScene.socket();
+    const screen = UiScene.screen('a', {
+      reads: [],
+      catches: [TaskErrors.ALREADY_DONE],
+      sockets: [{ socket, at: 'parts' }],
+    });
+    const report = new UiScene({
+      screens: [screen],
+      sockets: [socket],
+      plugs: [
+        UiScene.plug(socket, { variants: { go: UiScene.press('выполнит') } }),
+      ],
+    }).report();
+
+    expect(report.rule('UI-15')).toEqual([]);
   });
 });

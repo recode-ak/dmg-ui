@@ -5,7 +5,8 @@ import { UI_EDGE_KINDS } from '../ui-kinds';
 
 /**
  * UI-15: ошибка из `catches` экрана объявлена (`failsWith`) хотя бы у одного
- * его UC; ошибка из `catches` действия уведомления — у UC этого действия.
+ * его UC (с UC вкладов его мест); ошибка из `catches` действия уведомления
+ * и варианта вклада — у UC этого действия или варианта.
  */
 export class CatchesOfUcRule implements GraphRule {
   readonly id = 'UI-15';
@@ -37,6 +38,16 @@ export class CatchesOfUcRule implements GraphRule {
         found.push(
           `действие уведомления ${node.id} перехватывает ${error}, которой нет у его UC`,
         );
+      }
+    }
+    for (const { node } of reader.plugs()) {
+      for (const { node: variant } of reader.variantsOf(node.id)) {
+        const ucs = reader.targets(variant.id, UI_EDGE_KINDS.invokes);
+        for (const error of unknown(variant.id, ucs)) {
+          found.push(
+            `вариант ${variant.id} перехватывает ${error}, которой нет у его UC`,
+          );
+        }
       }
     }
     return found;

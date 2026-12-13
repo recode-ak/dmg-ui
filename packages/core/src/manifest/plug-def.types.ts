@@ -11,7 +11,7 @@ import type {
   NormalizedAction,
   UcOf,
 } from './screen-def.types';
-import type { AnySocketDef } from './socket-def.types';
+import type { AnySocketDef, VariantKind } from './socket-def.types';
 
 /**
  * Ожидаемый отказ варианта-решения: код ошибки UC и текст заметки (с
@@ -103,6 +103,7 @@ export type NormalizedPlugCatch = {
 /** Сериализуемая форма варианта: действие и поля варианта. */
 export type NormalizedVariant = NormalizedAction & {
   readonly variant: string;
+  readonly kind: VariantKind;
   readonly effect: string;
   /** Текст заметки после успеха; нет — ключа нет. */
   readonly done?: string;

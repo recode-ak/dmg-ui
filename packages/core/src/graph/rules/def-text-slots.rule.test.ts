@@ -1,15 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import { F } from 'dmg-core';
-import { CompleteTaskUcDef } from 'dmg-core/testing/example';
+import { CompleteTaskUcDef, TaskErrors } from 'dmg-core/testing/example';
 import * as v from 'valibot';
 import { UiScene } from '../../../testing/ui-arch';
 import type { NotificationSpec } from '../../manifest/notification-def';
+import type { PlugSpec } from '../../manifest/plug-def';
 import type { ExitSpec, NoteSpec } from '../../manifest/screen-def.types';
 
 // UI-44: подстановка `{путь}` в Def-тексте (D-UI-175) ведёт к строке или
 // числу данных: у выхода — его `data`, у `reply` действия уведомления —
-// `data` уведомления. Выход без `data` с подстановкой и поле с
-// `F.sensitive` — нарушение.
+// `data` уведомления, у текстов вклада и «что будет», `done` и заметок
+// отказа его вариантов — `data` вклада. Выход без `data` с подстановкой и
+// поле с `F.sensitive` — нарушение.
 
 const text = (label: string) => v.pipe(v.string(), v.description(label));
 const count = () => v.pipe(v.number(), v.description('Сколько'));
@@ -271,5 +273,94 @@ describe('UI-44: подстановки reply — из data уведомлени
     }).report();
 
     expect(report.rule('UI-44')).toEqual([]);
+  });
+});
+
+/** Строки UI-44 у вклада `probe` с текстами и вариантами `over`. */
+const plugLines = (over: Partial<PlugSpec>) => {
+  const socket = UiScene.socket({
+    texts: {
+      title: { label: 'Заголовок', description: 'Строка.' },
+      lines: { label: 'Строки', description: 'Сведения.', many: true },
+    },
+  });
+  return new UiScene({
+    screens: [],
+    sockets: [socket],
+    plugs: [UiScene.plug(socket, over)],
+  })
+    .report()
+    .rule('UI-44');
+};
+
+const PLUG = 'UI-44: miniUi/todo/probe';
+const VARIANT = 'UI-44: вариант miniUi/todo/probe/go';
+
+describe('UI-44: подстановки вклада — из data вклада', () => {
+  const data = v.object({
+    open: count(),
+    who: text('Кто'),
+    pin: F.sensitive(text('Код')),
+    group: v.pipe(v.object({ title: text('Класс') }), v.description('Группа')),
+  });
+
+  test('тексты, «что будет», done и заметки отказа к строке и числу — нарушений нет', () => {
+    expect(
+      plugLines({
+        data,
+        texts: { title: 'Дела: {open}', lines: ['{who}', 'всего {open}'] },
+        variants: {
+          go: UiScene.press('выполнит {open}', {
+            done: 'Готово: {who}',
+            catches: [{ error: TaskErrors.ALREADY_DONE, note: 'Уже {open}' }],
+          }),
+        },
+      }),
+    ).toEqual([]);
+  });
+
+  test('нарушение: пути нет, не скаляр, F.sensitive — в тексте и строке списка', () => {
+    expect(
+      plugLines({
+        data,
+        texts: { title: '{whom}', lines: ['{group}', '{pin}'] },
+      }),
+    ).toEqual([
+      `${PLUG}: текст title: пути {whom} нет в data вклада`,
+      `${PLUG}: текст lines: подстановка {group} ведёт не к строке или числу`,
+      `${PLUG}: текст lines: подстановка {pin} — поле с F.sensitive`,
+    ]);
+  });
+
+  test('нарушение: в «что будет», done и заметке отказа варианта', () => {
+    expect(
+      plugLines({
+        data,
+        variants: {
+          go: UiScene.press('выполнит {whom}', {
+            done: 'Готово: {pin}',
+            catches: [{ error: TaskErrors.ALREADY_DONE, note: '{group}' }],
+          }),
+        },
+      }),
+    ).toEqual([
+      `${VARIANT}: «что будет»: пути {whom} нет в data вклада`,
+      `${VARIANT}: done: подстановка {pin} — поле с F.sensitive`,
+      `${VARIANT}: заметка TASK_ALREADY_DONE: подстановка {group} ведёт не к строке или числу`,
+    ]);
+  });
+
+  test('подпись и описание варианта подстановок не несут — не проверяются', () => {
+    expect(
+      plugLines({
+        data,
+        variants: {
+          go: UiScene.press('выполнит', {
+            label: '{whom}',
+            description: '{x}',
+          }),
+        },
+      }),
+    ).toEqual([]);
   });
 });

@@ -4,6 +4,7 @@ import { ExampleAppDef } from 'dmg-core/testing/example';
 import { ExampleUiSetDef, FinishTasksStoryDef } from 'dmg-ui/example';
 import { ExampleStubUiAppDef } from '../../testing/ui-app.fixture';
 import { ExampleUiState, UiGraphSketch } from '../../testing/ui-docs.fixture';
+import { PlugUiSetDef } from '../../testing/ui-plug.fixture';
 import { UiIds } from '../address/ui-ids';
 import { UiGraphProvider } from './ui-graph-provider';
 import { UiGraphReader } from './ui-graph-reader';
@@ -73,5 +74,54 @@ describe('UiGraphReader.story и notification: свойства по схеме'
 
     expect(broken.story(UiGraphSketch.id('bad'))).toBeUndefined();
     expect(broken.notification(UiGraphSketch.id('worse'))).toBeUndefined();
+  });
+});
+
+describe('UiGraphReader: места и вклады', () => {
+  const reader = new UiGraphReader(
+    new AppGraph({
+      def: ExampleAppDef,
+      providers: [
+        new UiGraphProvider({ set: PlugUiSetDef, apps: [], channels: [] }),
+      ],
+    }).build(),
+  );
+  const SOCKET = 'plugUi/service/section';
+  const PLUG = 'plugUi/consumer/tasks';
+  const SUMMARY = 'plugUi/service/summary';
+
+  test('sockets() и plugs(): узлы со свойствами по схеме', () => {
+    expect(reader.sockets().map(({ node }) => node.id)).toEqual([SOCKET]);
+    expect(reader.sockets()[0]?.props.variants).toBe('any');
+    expect(reader.plugs().map(({ node }) => node.id)).toEqual([PLUG]);
+    expect(reader.plugs()[0]?.props.key).toBe('tasks');
+  });
+
+  test('socketOf: место вклада; hostsOf: экраны места', () => {
+    expect(reader.socketOf(PLUG)).toBe(SOCKET);
+    expect(reader.hostsOf(SOCKET)).toEqual([SUMMARY]);
+  });
+
+  test('variantsOf: варианты вклада — узлы variant под ним; actions() — действия экранов и варианты', () => {
+    expect(reader.actions().map(({ node }) => node.id)).toEqual([
+      `${PLUG}/completeAll`,
+      `${PLUG}/create`,
+      `${SUMMARY}/close`,
+    ]);
+    expect(
+      reader.variantsOf(PLUG).map(({ node, props }) => [node.id, props.kind]),
+    ).toEqual([
+      [`${PLUG}/completeAll`, 'press'],
+      [`${PLUG}/create`, 'press'],
+    ]);
+  });
+
+  test('plugsOf экрана: вклады его мест; ucsOf — ещё чтения вкладов и UC вариантов', () => {
+    expect(reader.plugsOf(SUMMARY)).toEqual([PLUG]);
+    expect(reader.ucsOf(SUMMARY)).toEqual([
+      'example/todo/listTasks',
+      'example/todo/completeTasks',
+      'example/todo/createTask',
+    ]);
   });
 });

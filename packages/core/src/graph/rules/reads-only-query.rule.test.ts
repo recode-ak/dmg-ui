@@ -37,3 +37,18 @@ describe('UI-08: загрузка и уведомление читают тол�
     expect(scene.report().rule('UI-08')).toEqual([]);
   });
 });
+
+describe('UI-08: вклад читает только query UC', () => {
+  test('нарушение: чтение вклада — command UC', () => {
+    const socket = UiScene.socket();
+    const report = new UiScene({
+      screens: [],
+      sockets: [socket],
+      plugs: [UiScene.plug(socket, { reads: [CreateTaskUcDef] })],
+    }).report();
+
+    expect(report.rule('UI-08')).toEqual([
+      'UI-08: вклад miniUi/todo/probe читает command UC example/todo/createTask',
+    ]);
+  });
+});

@@ -45,3 +45,30 @@ describe('UI-09: действие уведомления вызывает тол
     expect(line).toContain('example/todo/listTasks');
   });
 });
+
+describe('UI-09: вариант вклада вызывает только command UC', () => {
+  const variantLines = (uc: typeof CreateTaskUcDef | typeof ListTasksUcDef) => {
+    const socket = UiScene.socket();
+    return new UiScene({
+      screens: [],
+      sockets: [socket],
+      plugs: [
+        UiScene.plug(socket, {
+          variants: { go: UiScene.press('сделает', { uc }) },
+        }),
+      ],
+    })
+      .report()
+      .rule('UI-09');
+  };
+
+  test('нарушение: вариант вызывает query UC — чтение в reads вклада', () => {
+    expect(variantLines(ListTasksUcDef)).toEqual([
+      'UI-09: вариант miniUi/todo/probe/go вызывает query UC example/todo/listTasks: чтение — в reads вклада',
+    ]);
+  });
+
+  test('без нарушения: вариант вызывает command UC', () => {
+    expect(variantLines(CreateTaskUcDef)).toEqual([]);
+  });
+});

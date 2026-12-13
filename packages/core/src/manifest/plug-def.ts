@@ -1,13 +1,8 @@
 import { Def, type DefSchemas, toJsonSchema } from 'dmg-core';
 import type * as v from 'valibot';
 import { PlugAction } from './plug-action';
-import type {
-  NormalizedPlug,
-  PlugSpec,
-  PlugVariants,
-  VariantSpec,
-} from './plug-def.types';
-import type { SocketTextSpec, VariantKind } from './socket-def.types';
+import type { NormalizedPlug, PlugSpec, PlugVariants } from './plug-def.types';
+import type { SocketTextSpec } from './socket-def.types';
 
 export type {
   AnyPlugDef,
@@ -52,11 +47,11 @@ export class PlugDef<const S extends PlugSpec = PlugSpec> extends Def<
     this.data = spec.data;
     this.templates = spec.texts;
     PlugDef.checkTexts(spec);
-    PlugDef.checkVariants(spec);
     const variants: Record<string, PlugAction> = {};
     for (const [name, variant] of Object.entries(spec.variants)) {
       variants[name] = new PlugAction(this, name, variant);
     }
+    PlugDef.checkVariants(spec, variants);
     // Ключи и типы действий задаёт поле класса: сборка через
     // `Object.entries` в mapped type не выражается без утверждения.
     this.variants = variants as PlugVariants<S>;
@@ -104,19 +99,21 @@ export class PlugDef<const S extends PlugSpec = PlugSpec> extends Def<
    * имя из договора, вид тот, обязательный — дан; иначе бросок с именами
    * вклада, варианта и места.
    */
-  private static checkVariants(spec: PlugSpec): void {
+  private static checkVariants(
+    spec: PlugSpec,
+    variants: Readonly<Record<string, PlugAction>>,
+  ): void {
     const contract = spec.socket.variants;
     if (contract === 'any') return;
     const where = `Вклад ${spec.name}`;
     const socket = spec.socket.name;
-    for (const [name, variant] of Object.entries(spec.variants)) {
+    for (const [name, { kind }] of Object.entries(variants)) {
       const expected = contract[name];
       if (expected === undefined) {
         throw new Error(
           `${where}: вариант «${name}» вне договора места ${socket}`,
         );
       }
-      const kind = PlugDef.kindOf(variant);
       if (kind !== expected.kind) {
         throw new Error(
           `${where}: вариант «${name}» — вид ${kind}, договор места ${socket} ждёт ${expected.kind}`,
@@ -130,11 +127,6 @@ export class PlugDef<const S extends PlugSpec = PlugSpec> extends Def<
         );
       }
     }
-  }
-
-  /** Вид варианта по его спеке; в объединении пока одно решение. */
-  private static kindOf(_variant: VariantSpec): VariantKind {
-    return 'press';
   }
 
   static define<const S extends PlugSpec>(spec: S): PlugDef<S> {

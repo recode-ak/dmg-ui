@@ -9,6 +9,12 @@ import {
 } from 'dmg-ui/example';
 import * as v from 'valibot';
 import { ExampleStubUiAppDef } from '../../testing/ui-app.fixture';
+import {
+  OtherSocketDef,
+  PlugUiSetDef,
+  SectionSocketDef,
+  TasksPlugDef,
+} from '../../testing/ui-plug.fixture';
 import { NotificationDef } from '../manifest/notification-def';
 import { ScreenDef } from '../manifest/screen-def';
 import { StoryDef } from '../manifest/story-def';
@@ -179,5 +185,58 @@ describe('UiIds', () => {
     });
 
     expect(ids.target(stray)).toBe('dmg-ui/orphan/screen/stray');
+  });
+
+  test('id места и вклада — набор/модуль/имя, варианта — id вклада и имя варианта', () => {
+    const plugIds = new UiIds(PlugUiSetDef);
+
+    expect(plugIds.socket(SectionSocketDef)).toBe('plugUi/service/section');
+    expect(plugIds.plug(TasksPlugDef)).toBe('plugUi/consumer/tasks');
+    expect(plugIds.variant(TasksPlugDef, 'completeAll')).toBe(
+      'plugUi/consumer/tasks/completeAll',
+    );
+    expect(plugIds.target(SectionSocketDef)).toBe('plugUi/service/section');
+  });
+
+  test('место вне набора — target внешний id без броска, socket — бросок', () => {
+    const plugIds = new UiIds(PlugUiSetDef);
+
+    expect(plugIds.target(OtherSocketDef)).toBe('dmg-ui/orphan/socket/other');
+    expect(() => plugIds.socket(OtherSocketDef)).toThrow(
+      'UiIds: место other вне набора',
+    );
+  });
+
+  test('место и вклад с именем экрана в одном модуле — бросок с id', () => {
+    const clash = (part: 'sockets' | 'plugs') =>
+      UiSetDef.define({
+        name: 'clash',
+        label: 'Повтор',
+        description: 'Набор, где место или вклад повторяет имя экрана.',
+        app: ExampleAppDef,
+        modules: [
+          UiModuleDef.define({
+            name: 'todo',
+            label: 'Задачи',
+            description: 'Модуль с экраном и местом или вкладом одного имени.',
+            screens: [
+              ScreenDef.define({
+                name: part === 'sockets' ? 'section' : 'tasks',
+                label: 'Двойник',
+                description: 'Экран с именем места или вклада.',
+                reads: [],
+                data: v.object({}),
+              }),
+            ],
+            stories: [],
+            ...(part === 'sockets'
+              ? { sockets: [SectionSocketDef] }
+              : { plugs: [TasksPlugDef] }),
+          }),
+        ],
+      });
+
+    expect(() => new UiIds(clash('sockets'))).toThrow('clash/todo/section');
+    expect(() => new UiIds(clash('plugs'))).toThrow('clash/todo/tasks');
   });
 });

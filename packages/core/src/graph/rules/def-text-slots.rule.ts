@@ -3,18 +3,21 @@ import { DataPath } from '../../manifest/data-path';
 import { DefText } from '../../manifest/def-text';
 import { JsonSchemaView } from '../json-schema-view';
 import { UiGraphReader } from '../ui-graph-reader';
+import type { PlugView } from '../ui-graph-reader.types';
 
 /** Узел JSON Schema: произвольный объект, каждый шаг сужается проверкой. */
 type SchemaNode = Readonly<Record<string, unknown>>;
 
 /** Чей текст: владелец `data` подстановок — в родительном падеже. */
-type Owner = 'выхода' | 'заметки' | 'уведомления';
+type Owner = 'выхода' | 'заметки' | 'уведомления' | 'вклада';
 
 /**
  * UI-44: подстановка `{путь}` в Def-тексте (D-UI-175) ведёт к строке или
  * числу данных — у подписи и описания выхода в его `data` (свойства экрана),
  * у подписи заметки экрана в её `data` (свойства экрана), у `reply`
- * действия уведомления в `data` уведомления (свойства узла). Путь
+ * действия уведомления в `data` уведомления (свойства узла), у текстов
+ * вклада (строка и строки списка) и у «что будет», `done` и заметок отказа
+ * его вариантов — в `data` вклада (свойства узла вклада). Путь
  * обходит ветви `anyOf`/`oneOf` (`DataPath.branches`): поле есть хоть в
  * одной ветви и во всех найденных — строка или число (`null` допустим).
  * Выход или заметка без `data` с подстановкой и поле с `F.sensitive` (или внутри
@@ -64,7 +67,40 @@ export class DefTextSlotsRule implements GraphRule {
         ),
       );
     }
+    for (const { node, props } of reader.plugs()) {
+      found.push(...DefTextSlotsRule.plugLines(reader, node.id, props));
+    }
     return found;
+  }
+
+  /** Нарушения текстов вклада и текстов его вариантов по `data` вклада. */
+  private static plugLines(
+    reader: UiGraphReader,
+    id: string,
+    plug: PlugView,
+  ): string[] {
+    const own = Object.entries(plug.texts).map(([name, template]) => ({
+      head: `${id}: текст ${name}`,
+      text: typeof template === 'string' ? template : template.join('\n'),
+    }));
+    const variants = reader
+      .variantsOf(id)
+      .flatMap(({ node, props: variant }) => {
+        const head = `вариант ${node.id}`;
+        return [
+          { head: `${head}: «что будет»`, text: variant.effect },
+          ...(variant.done === undefined
+            ? []
+            : [{ head: `${head}: done`, text: variant.done }]),
+          ...(variant.catches ?? []).map(({ error, note }) => ({
+            head: `${head}: заметка ${error}`,
+            text: note,
+          })),
+        ];
+      });
+    return [...own, ...variants].flatMap(({ head, text }) =>
+      DefTextSlotsRule.lines(head, DefText.slots(text), plug.data, 'вклада'),
+    );
   }
 
   /** Нарушения подстановок `slots` одного текста по схеме `data` владельца. */
