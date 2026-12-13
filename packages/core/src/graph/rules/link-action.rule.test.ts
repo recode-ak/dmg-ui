@@ -137,6 +137,75 @@ describe('UI-43: форма действия-ссылки экрана', () => {
     );
   });
 
+  const enrolled = v.object({
+    kind: v.literal('enrolled'),
+    invite: described(v.string()),
+  });
+  const waiting = v.object({ kind: v.literal('waiting') });
+
+  test.each([
+    [
+      'поле в одной ветви v.variant (в другой поля нет — нет и ссылки)',
+      { state: v.variant('kind', [enrolled, waiting]) },
+      'state.invite',
+    ],
+    [
+      'поле в ветви v.union объектов',
+      { state: v.union([enrolled, waiting]) },
+      'state.invite',
+    ],
+    [
+      'ветвь v.variant внутри nullable-родителя',
+      { state: v.nullable(v.variant('kind', [enrolled, waiting])) },
+      'state.invite',
+    ],
+    [
+      'вложенный объект в ветви варианта',
+      {
+        state: v.variant('kind', [
+          v.object({
+            kind: v.literal('in'),
+            group: v.object({ invite: described(v.string()) }),
+          }),
+          waiting,
+        ]),
+      },
+      'state.group.invite',
+    ],
+  ] as const)('без нарушений: %s', (_, data, link) => {
+    expect(screenLines(data, link)).toEqual([]);
+  });
+
+  test('нарушение: поля нет ни в одной ветви варианта', () => {
+    expect(
+      screenLines(
+        { state: v.variant('kind', [enrolled, waiting]) },
+        'state.missing',
+      ),
+    ).toEqual([
+      `UI-43: действие ${ACTION}: пути state.missing нет в данных экрана`,
+    ]);
+  });
+
+  test('нарушение: в одной ветви поле строка, в другой — нет', () => {
+    expect(
+      screenLines(
+        {
+          state: v.variant('kind', [
+            enrolled,
+            v.object({
+              kind: v.literal('other'),
+              invite: described(v.number()),
+            }),
+          ]),
+        },
+        'state.invite',
+      ),
+    ).toEqual([
+      `UI-43: действие ${ACTION}: путь state.invite ведёт не к строке`,
+    ]);
+  });
+
   test('экран без ссылок — без нарушений', () => {
     expect(
       new UiScene({
@@ -170,6 +239,20 @@ describe('UI-43: форма действия-ссылки уведомления
       noticeLines(
         { group: v.nullish(v.object({ invite: described(v.string()) })) },
         'group.invite',
+      ),
+    ).toEqual([]);
+  });
+
+  test('без нарушений: путь через ветвь v.variant данных уведомления', () => {
+    expect(
+      noticeLines(
+        {
+          state: v.variant('kind', [
+            v.object({ kind: v.literal('a'), invite: described(v.string()) }),
+            v.object({ kind: v.literal('b') }),
+          ]),
+        },
+        'state.invite',
       ),
     ).toEqual([]);
   });

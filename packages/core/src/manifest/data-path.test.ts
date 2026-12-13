@@ -172,3 +172,51 @@ describe('DataPath.schema — родитель nullable/nullish (опция null
     ).toMatchObject({ anyOf: [{ type: 'object' }, { type: 'null' }] });
   });
 });
+
+describe('DataPath.branches — узлы по пути через ветви anyOf/oneOf', () => {
+  const described = <S extends v.GenericSchema>(schema: S) =>
+    v.pipe(schema, v.description('Поле'));
+  const A = v.object({ kind: v.literal('a'), u: described(v.string()) });
+  const B = v.object({ kind: v.literal('b'), u: described(v.number()) });
+  const C = v.object({ kind: v.literal('c') });
+  const SCHEMA = toJsonSchema(
+    v.object({
+      plain: v.object({ u: described(v.string()) }),
+      variant: v.variant('kind', [A, C]),
+      mixed: v.variant('kind', [A, B, C]),
+      nullable: v.nullable(v.variant('kind', [A, C])),
+      union: v.optional(v.union([A, C])),
+      leaf: described(v.nullable(v.string())),
+    }),
+  );
+  const STRING = { type: 'string', description: 'Поле' };
+
+  test.each([
+    ['без ветвей — один узел', 'plain.u', [STRING]],
+    ['v.variant — узел ветви с полем', 'variant.u', [STRING]],
+    ['v.variant в nullable — null-ветвь пропущена', 'nullable.u', [STRING]],
+    ['v.union объектов', 'union.u', [STRING]],
+    [
+      'поле в двух ветвях — оба узла по порядку',
+      'mixed.u',
+      [STRING, { type: 'number', description: 'Поле' }],
+    ],
+    ['поля нет ни в одной ветви — пусто', 'variant.missing', []],
+    ['ключ прототипа — не поле', 'variant.__proto__', []],
+  ] as const)('%s', (_, path, nodes) => {
+    expect(DataPath.branches(SCHEMA, path)).toEqual(nodes);
+  });
+
+  test('конечный узел не разворачивается — anyOf как есть', () => {
+    expect(DataPath.branches(SCHEMA, 'leaf')).toEqual([
+      {
+        anyOf: [{ type: 'string' }, { type: 'null' }],
+        description: 'Поле',
+      },
+    ]);
+  });
+
+  test('схема не объект — пусто', () => {
+    expect(DataPath.branches(null, 'a')).toEqual([]);
+  });
+});
