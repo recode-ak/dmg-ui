@@ -8,7 +8,7 @@ import type { TextItem } from './filled-texts.types';
  * (исходы, выходы, локальные действия, подтверждения, входы): пустая строка
  * или `TODO` в начале — нарушение. Подсказка (`hint`) сторис, экрана,
  * действия и локального действия необязательна, но если задана — так же
- * не пустая.
+ * не пустая. Своя подпись ссылки уведомления на экран — тоже.
  */
 export class FilledTextsRule implements GraphRule {
   readonly id = 'UI-13';
@@ -35,7 +35,26 @@ export class FilledTextsRule implements GraphRule {
         }
       }
     }
-    return [...found, ...this.unfilledHints(reader)];
+    return [
+      ...found,
+      ...this.unfilledHints(reader),
+      ...this.unfilledLinkLabels(reader),
+    ];
+  }
+
+  /** Свои подписи ссылок уведомления на экран (R-32 п. 1): одна подпись без описания. */
+  private unfilledLinkLabels(reader: UiGraphReader): string[] {
+    return reader
+      .notifications()
+      .flatMap(({ node, props }) =>
+        Object.entries(props.linkLabels ?? {}).flatMap(([screen, label]) =>
+          FilledTextsRule.UNFILLED.test(label)
+            ? [
+                `${node.id}: пустой или не заполненный (TODO) label у ссылки на экран ${screen}`,
+              ]
+            : [],
+        ),
+      );
   }
 
   /** Нарушения по подсказкам: ключа нет — всё в порядке, текст пустой — нарушение. */

@@ -102,3 +102,49 @@ describe('NotificationDef', () => {
     });
   });
 });
+
+describe('NotificationDef — подпись ссылки на экран (R-32 п. 1)', () => {
+  const stats = UiScene.screen('stats');
+  const form = UiScene.screen('form');
+  const def = UiScene.notification('remind', {
+    links: () => [stats, { screen: form, label: '▶️ Продолжить анкету' }],
+  });
+
+  test('links() — экраны по порядку, со своей подписью и без', () => {
+    expect(def.links()).toEqual([stats, form]);
+  });
+
+  test('linkLabel: своя подпись, иначе label экрана; экрана нет в links (и одноимённого) — undefined', () => {
+    expect(def.linkLabel(form)).toBe('▶️ Продолжить анкету');
+    expect(def.linkLabel(stats)).toBe('Экран stats');
+    expect(def.linkLabel(UiScene.screen('form'))).toBeUndefined();
+  });
+
+  test('normalize: имена в links, свои подписи — в linkLabels', () => {
+    const normalized = def.normalize();
+    expect(normalized.links).toEqual(['stats', 'form']);
+    expect(normalized.linkLabels).toEqual({ form: '▶️ Продолжить анкету' });
+  });
+
+  test('экран в links дважды — по первому вхождению: подпись, labelledLinks и linkLabels согласны', () => {
+    const first = UiScene.notification('first', {
+      links: () => [stats, { screen: stats, label: 'Своя' }],
+    });
+    expect(first.linkLabel(stats)).toBe('Экран stats');
+    expect(first.labelledLinks()).toEqual([]);
+    expect('linkLabels' in first.normalize()).toBe(false);
+
+    const own = UiScene.notification('own', {
+      links: () => [{ screen: stats, label: 'Своя' }, stats],
+    });
+    expect(own.linkLabel(stats)).toBe('Своя');
+    expect(own.labelledLinks()).toEqual([{ screen: stats, label: 'Своя' }]);
+    expect(own.normalize().linkLabels).toEqual({ stats: 'Своя' });
+  });
+
+  test('без своих подписей ключа linkLabels нет — форма прежняя', () => {
+    const plain = UiScene.notification('plain', { links: () => [stats] });
+    expect('linkLabels' in plain.normalize()).toBe(false);
+    expect(plain.linkLabel(stats)).toBe('Экран stats');
+  });
+});

@@ -178,3 +178,31 @@ describe('UI-13: тексты узлов и элементов заполнен�
     expect(report.rule('UI-13')).toEqual([]);
   });
 });
+
+describe('UI-13: своя подпись ссылки уведомления на экран (R-32 п. 1)', () => {
+  const lines = (label: string) => {
+    const a = UiScene.screen('a');
+    return new UiScene({
+      screens: [a],
+      stories: [UiScene.story('s', [a])],
+      notifications: [
+        UiScene.notification('n', { links: () => [{ screen: a, label }] }),
+      ],
+    })
+      .report()
+      .rule('UI-13');
+  };
+
+  test('заполненная подпись — без нарушений', () => {
+    expect(lines('▶️ Открыть')).toEqual([]);
+  });
+
+  test.each([
+    ['пустая', ''],
+    ['TODO', 'TODO подпись'],
+  ])('нарушение: %s подпись — строка с экраном ссылки', (_, label) => {
+    expect(lines(label)).toEqual([
+      'UI-13: miniUi/todo/n: пустой или не заполненный (TODO) label у ссылки на экран miniUi/todo/a',
+    ]);
+  });
+});

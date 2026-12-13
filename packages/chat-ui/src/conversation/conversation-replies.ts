@@ -96,13 +96,15 @@ export class ConversationReplies implements RefIssuer {
   /**
    * Уведомление: текст, затем варианты-действия `notice` одним рядом (подпись
    * — `label` действия из Def, D-UI-147), затем по варианту-ссылке `open` на
-   * каждый адрес; подпись ссылки — экрана-цели (вне набора — «Открыть»).
+   * каждый адрес; подпись ссылки — своя из `links` уведомления, иначе
+   * экрана-цели (вне набора — «Открыть»).
    * Кнопки-ссылки `outlinks` — в `links` сообщения в порядке доставки,
    * подпись — `label` действия-ссылки из Def (D-UI-168); записей таблицы у
    * них нет. Действия или ссылки нет в Def уведомления — ошибка доставки,
    * бросок.
    */
   notice(
+    notification: string,
     text: string,
     links: readonly AddressJson[],
     actions: readonly NotificationPress[],
@@ -123,9 +125,13 @@ export class ConversationReplies implements RefIssuer {
       ...this.option(label, { kind: 'notice', ...action, label }),
       row: NOTICE_ACTIONS_ROW,
     }));
+    const def = this.ids.findNotification(notification);
     const options = links.map((address) => {
+      const screen = this.ids.findScreen(address.screen);
       const label =
-        this.ids.findScreen(address.screen)?.label ?? VIEW_TEXTS.open;
+        screen === undefined
+          ? VIEW_TEXTS.open
+          : (def?.linkLabel(screen) ?? screen.label);
       return this.option(label, { kind: 'open', address, label });
     });
     return this.message(

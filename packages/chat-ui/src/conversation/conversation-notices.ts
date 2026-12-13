@@ -71,7 +71,7 @@ export class ConversationNotices {
       ...outlink,
     }));
     const message = this.shown(
-      replies.notice(text, n.links, actions, outlinks),
+      replies.notice(n.notification, text, n.links, actions, outlinks),
     );
     const links = message.options.map((option) => option.ref);
     let delivery: Awaited<ReturnType<typeof messenger.notify>>;

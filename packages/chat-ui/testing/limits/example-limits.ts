@@ -132,11 +132,12 @@ export class ExampleLimits {
       .map((problem) => `CH-01: ${area}: ${problem}`);
   }
 
-  /** Ссылки уведомления из Def с подписью экрана-цели — как её ставит беседа. */
+  /** Ссылки уведомления из Def со своей подписью или подписью экрана-цели — как их ставит беседа. */
   private static links(ids: UiIds, def: AnyNotificationDef): NoticeLink[] {
-    return def
-      .links()
-      .map((screen) => ({ screen: ids.screen(screen), label: screen.label }));
+    return def.links().map((screen) => ({
+      screen: ids.screen(screen),
+      label: def.linkLabel(screen) ?? screen.label,
+    }));
   }
 
   /** Действия с UC уведомления из Def: подпись кнопки и ответ на нажатие. */

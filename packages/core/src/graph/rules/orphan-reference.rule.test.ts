@@ -21,6 +21,22 @@ describe('UI-22: ссылки только на Def набора UI и доме�
     ]);
   });
 
+  test('нарушение: ссылка уведомления со своей подписью на экран вне набора — строка UI-22, без броска графа', () => {
+    const ghost = UiScene.screen('ghost');
+    const report = new UiScene({
+      screens: [UiScene.screen('a')],
+      notifications: [
+        UiScene.notification('n', {
+          links: () => [{ screen: ghost, label: '▶️ Туда' }],
+        }),
+      ],
+    }).report();
+
+    expect(report.rule('UI-22')).toEqual([
+      'UI-22: miniUi/todo/n ссылается на screen «ghost» вне набора UI и домена',
+    ]);
+  });
+
   test('нарушение: экран перехватывает ошибку вне домена', () => {
     const report = run({ catches: [OutErrors.GONE] });
 

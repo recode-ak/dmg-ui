@@ -51,6 +51,7 @@ export {
   NotificationDef,
   type NotificationExampleSpec,
   type NotificationLinkSpec,
+  type NotificationScreenLinkSpec,
   type NotificationSpec,
   type RecipientsSpec,
 } from './manifest/notification-def';

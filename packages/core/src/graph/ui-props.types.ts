@@ -168,6 +168,8 @@ export type UiNotificationProps = {
   /** JSON Schema данных уведомления: по ней UI-41 видит метки полей (D-UI-143). */
   readonly data: NormalizedSchema;
   readonly examples: readonly string[];
+  /** Свои подписи ссылок: `id` экрана → подпись; ключа нет без своих подписей. */
+  readonly linkLabels?: Readonly<Record<string, string>>;
 };
 
 /**

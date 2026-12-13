@@ -173,10 +173,16 @@ export class UiNodes {
   }
 
   private notificationNode(notification: AnyNotificationDef): GraphNodeInput {
+    // Свои подписи ссылок — `id` экрана → подпись; без своих ключа нет. Экран
+    // вне набора — `id` конца-сироты, как у ребра `links` (его называет UI-22).
+    const own = notification
+      .labelledLinks()
+      .map(({ screen, label }) => [this.ids.target(screen), label] as const);
     const props: UiNotificationProps = {
       recipients: UiNodes.recipientsOf(notification.recipients),
       data: toJsonSchema(notification.data),
       examples: Object.keys(notification.examples),
+      ...(own.length === 0 ? {} : { linkLabels: Object.fromEntries(own) }),
     };
     return {
       kind: UI_NODE_KINDS.notification,

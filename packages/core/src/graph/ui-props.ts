@@ -110,6 +110,8 @@ export const UI_PROPS = {
     ]),
     data: nested,
     examples: v.array(v.string()),
+    /** Свои подписи ссылок: `id` экрана → подпись (R-32 п. 1); ключа нет без своих. */
+    linkLabels: v.optional(v.record(v.string(), v.string())),
   }),
   /** Действие уведомления с UC (`input`, `reply`) или ссылка (`link`, D-UI-168). */
   notificationAction: v.union([

@@ -311,6 +311,29 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     ]);
   });
 
+  test('своя подпись ссылки из links уведомления (R-32 п. 1) — на варианте и в записи open', async () => {
+    const s = sceneOf(make);
+    await s.enter('start');
+
+    await s.notify(
+      assigned('e-1', {
+        notification: 'exampleUi/todo/taskCompleted',
+        cause: { event: TaskEvents.completed.name, eventId: 'e-1' },
+      }),
+    );
+
+    const [notice] = notices(s.messenger);
+    expect(notice?.message.options.map((o) => o.label)).toEqual([
+      '📋 Остальные мои задачи',
+    ]);
+    expect(s.conversation.snapshot().refs).toContainEqual(
+      expect.objectContaining({
+        kind: 'open',
+        label: '📋 Остальные мои задачи',
+      }),
+    );
+  });
+
   test('уведомление не трогает беседу: экран, черновик, путь и номер прежние; меняются таблица ссылок, отсев и положение', async () => {
     const s = sceneOf(make);
     await s.busy();

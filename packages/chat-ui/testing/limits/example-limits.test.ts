@@ -45,8 +45,8 @@ import { ChatExamples, ExampleLimits, MemoryMessenger } from '../index';
 // сборки. Экран — как показ с «Назад» (худший случай): последнее сообщение —
 // по `textWithOptions`, остальные — по `text`, подписи вариантов — по
 // `options.label`; число вариантов не нарушение. Уведомление: без ссылок —
-// `text`, со ссылками — `textWithOptions`, подпись ссылки — `label`
-// экрана-цели из Def, число ссылок — по `options.max` (беседа ссылки не
+// `text`, со ссылками — `textWithOptions`, подпись ссылки — своя из `links`,
+// иначе `label` экрана-цели из Def, число ссылок — по `options.max` (беседа ссылки не
 // раскладывает).
 
 const EDITING = MemoryMessenger.editing().capabilities;
@@ -299,7 +299,11 @@ const CallNotificationDef = NotificationDef.define({
   recipients: { from: 'payload', fields: ['assigneeId'] },
   reads: [ListTasksUcDef],
   data: v.object({ title: v.string() }),
-  links: () => [BoardScreenDef, ShelfScreenDef],
+  // Полка — со своей подписью ссылки (R-32 п. 1): CH-01 меряет её, а не «Полка».
+  links: () => [
+    BoardScreenDef,
+    { screen: ShelfScreenDef, label: '📚 Открыть полку с книгами' },
+  ],
   examples: {
     sample: {
       label: 'Вызов',
@@ -390,7 +394,7 @@ const NOTE_EXAMPLES = await ChatExamples.collect({
   ]),
 });
 
-/** Сборка приложения `noteChat`: подписи ссылок уведомления — `label` экранов-целей из Def. */
+/** Сборка приложения `noteChat`: подписи ссылок уведомления — свои из `links` или `label` экранов-целей. */
 const noteViews = AppChatViews.of(NoteAppDef, [
   ChatViews.of(NoteUiModuleDef, [
     ScreenPresenter.for(BoardScreenDef, () => 'Доска'),
@@ -430,11 +434,12 @@ describe('CH-01: уведомление', () => {
     );
   });
 
-  test('подпись экрана-цели ссылки длиннее лимита подписи — нарушение со ссылкой на экран, длина — label экрана из Def', () => {
+  test('подпись ссылки длиннее лимита подписи — нарушение со ссылкой на экран, длина — своя подпись из links, иначе label экрана', () => {
     const lines = noteLines(tight({ options: labelLimit(10) }));
 
     expect(lines).toEqual([
       'CH-01: приложение noteChat: уведомление noteUi/desk/call, пример sample: ссылка на noteUi/desk/board: подпись длиннее лимита (22 из 10 grapheme)',
+      'CH-01: приложение noteChat: уведомление noteUi/desk/call, пример sample: ссылка на noteUi/desk/shelf: подпись длиннее лимита (25 из 10 grapheme)',
     ]);
   });
 

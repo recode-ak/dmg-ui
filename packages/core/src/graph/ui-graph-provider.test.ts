@@ -448,7 +448,7 @@ describe('UiGraphProvider: свойства узлов', () => {
     expect(props('exampleUi/users')).toEqual({ section: false });
   });
 
-  test('набор — доменное приложение, уведомление — получатели', () => {
+  test('набор — доменное приложение, уведомление — получатели и свои подписи ссылок', () => {
     expect(props('exampleUi')).toEqual({ app: 'example' });
     expect(props('exampleUi/todo/taskAssigned')).toEqual({
       recipients: { from: 'payload', fields: ['assigneeId'] },
@@ -463,6 +463,7 @@ describe('UiGraphProvider: свойства узлов', () => {
       },
       data: toJsonSchema(TaskCompletedNotificationDef.data),
       examples: ['sample'],
+      linkLabels: { 'exampleUi/todo/assignedTasks': '📋 Остальные мои задачи' },
     });
   });
 });
