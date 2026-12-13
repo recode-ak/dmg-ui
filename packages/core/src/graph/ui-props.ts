@@ -96,6 +96,8 @@ export const UI_PROPS = {
     ),
     /** Путь к полю адреса в `data` экрана у действия-ссылки (D-UI-168). */
     link: v.optional(v.string()),
+    /** Действие вместо возврата по пути (UI-48); у прочих ключа нет. */
+    back: v.optional(v.literal(true)),
   }),
   notification: v.strictObject({
     recipients: v.variant('from', [

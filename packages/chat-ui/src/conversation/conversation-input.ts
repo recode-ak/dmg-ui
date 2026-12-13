@@ -34,6 +34,11 @@ type InputParts = {
     trace: Trace,
     confirmed?: boolean,
   ) => Promise<void>;
+  /**
+   * Действие вместо «Назад» живого экрана доступно — беседа исполнила его,
+   * как нажатие кнопки: `true`; иначе `false`.
+   */
+  readonly insteadOfBack: (trace: Trace) => Promise<boolean>;
 };
 
 /**
@@ -262,10 +267,14 @@ export class ConversationInput {
     await this.parts.output.step(this.parts.replies.cancelConfirm(wizard));
   }
 
-  /** «Назад»: при живом мастере — шаг назад; на первом шаге — уход с экрана. */
+  /**
+   * «Назад»: при живом мастере — шаг назад; на первом шаге и без мастера —
+   * действие вместо «Назад», если оно доступно, иначе уход с экрана.
+   */
   async back(trace: Trace): Promise<void> {
     const wizard = this.active();
     if (wizard === undefined) {
+      if (await this.parts.insteadOfBack(trace)) return;
       await this.parts.screens.back(trace);
       return;
     }
@@ -274,6 +283,7 @@ export class ConversationInput {
       await this.ask(wizard);
       return;
     }
+    if (await this.parts.insteadOfBack(trace)) return;
     if (this.parts.screens.canBack()) {
       await this.parts.screens.back(trace);
       return;

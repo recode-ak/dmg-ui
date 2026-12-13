@@ -32,8 +32,10 @@ import { TelegramMessenger, TelegramUpdates } from 'dmg-ui/tg-bot';
 import { type BotChatLine, MemoryBotApi, TestUpdates } from '.';
 
 // «Назад» и структурный переход на Telegram: вариант «Назад» и команда
-// `/back` ведут по пути экранов. Правила пути
-// беседы закреплены в `conversation-path.test.ts`, разбор `/back` — в
+// `/back` ведут по пути экранов; у карточки задачи вместо «Назад» —
+// действие «К списку» (`back: true`), `/back` исполняет его. Правила пути
+// беседы закреплены в `conversation-path.test.ts`, действие вместо «Назад» —
+// в `conversation-back-action.test.ts`, разбор `/back` — в
 // `telegram-signals.test.ts`; здесь — связка «апдейт → сигнал → экран» на
 // учебном приложении и подставном порту Bot API.
 
@@ -47,6 +49,8 @@ const ENTRY_POINTS = [
 ];
 /** Автокнопка канала: подпись «Назад» задаёт канал, а не Def экрана. */
 const BACK = 'Назад';
+/** Действие карточки задачи вместо «Назад». */
+const TO_LIST = 'К списку';
 const CLOSED = 'Эта кнопка устарела.';
 const tmp = useTempDir('dmg-ui-telegram-back-');
 
@@ -186,17 +190,18 @@ const onCard = async (w: World) => {
 };
 
 describe('Telegram — «Назад» и /back', () => {
-  test('карточка задачи: клавиатура заканчивается «Назад»; нажатие правит то же сообщение, список перечитан, ответ на нажатие один', async () => {
+  test('карточка задачи: «Назад» нет, есть «К списку»; нажатие правит то же сообщение, список перечитан, ответ на нажатие один', async () => {
     const w = world();
     await onCard(w);
     const card = w.a.place();
     await w.create('Молоко');
-    const { data, line } = w.a.find(BACK);
+    const { data, line } = w.a.find(TO_LIST);
     const journal = w.api.journal.length;
 
     const press = await w.a.pressData(data, line.message_id);
 
-    expect(labelsOf(card).at(-1)).toBe(BACK);
+    expect(labelsOf(card)).not.toContain(BACK);
+    expect(labelsOf(card)).toContain(TO_LIST);
     const after = w.api.journal.slice(journal);
     const edits = after.filter((call) => call.method === 'editMessageText');
     expect(edits).toHaveLength(1);
@@ -211,9 +216,34 @@ describe('Telegram — «Назад» и /back', () => {
     expect(w.a.place().text).toContain('Молоко');
   });
 
+  test('список из меню: клавиатура заканчивается «Назад»; нажатие правит то же сообщение — меню, ответ на нажатие один', async () => {
+    const w = world();
+    await w.a.say('/menu');
+    await w.a.press('Мои задачи');
+    const list = w.a.place();
+    const { data, line } = w.a.find(BACK);
+    const journal = w.api.journal.length;
+
+    const press = await w.a.pressData(data, line.message_id);
+
+    expect(labelsOf(list).at(-1)).toBe(BACK);
+    const after = w.api.journal.slice(journal);
+    const edits = after.filter((call) => call.method === 'editMessageText');
+    expect(edits).toHaveLength(1);
+    expect(edits[0]?.params.message_id).toBe(list.message_id);
+    expect(after.filter((call) => call.method === 'sendMessage')).toEqual([]);
+    expect(
+      after.filter((call) => call.method === 'answerCallbackQuery'),
+    ).toEqual([
+      { method: 'answerCallbackQuery', params: { callback_query_id: press } },
+    ]);
+    expect(labelsOf(w.a.place())).toContain('Мои задачи');
+  });
+
   test('старое «Назад» прежнего показа — «Эта кнопка устарела.»', async () => {
     const w = world();
-    await onCard(w);
+    await w.a.say('/menu');
+    await w.a.press('Мои задачи');
     const { data, line } = w.a.find(BACK);
     await w.a.pressData(data, line.message_id);
 
@@ -225,10 +255,10 @@ describe('Telegram — «Назад» и /back', () => {
     });
   });
 
-  test('/back с путём: тот же экран, что у «Назад», но новым сообщением — у прежнего снимается клавиатура; ответа на нажатие нет', async () => {
+  test('/back в карточке — действие «К списку»: тот же экран, что у нажатия, но новым сообщением — у прежнего снимается клавиатура; ответа на нажатие нет', async () => {
     const viaButton = world('button');
     await onCard(viaButton);
-    await viaButton.a.press(BACK);
+    await viaButton.a.press(TO_LIST);
     const viaCommand = world('command');
     await onCard(viaCommand);
     const card = viaCommand.a.place();

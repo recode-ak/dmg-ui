@@ -327,6 +327,7 @@ export class UiNodes {
       ...(action.confirm === undefined ? {} : { confirm: action.confirm }),
       ...(action.row === undefined ? {} : { row: action.row }),
       ...(action.link === undefined ? {} : { link: action.link }),
+      ...(action.back === undefined ? {} : { back: action.back }),
     };
   }
 

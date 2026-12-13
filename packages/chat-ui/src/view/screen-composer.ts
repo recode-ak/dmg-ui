@@ -48,8 +48,8 @@ type ScreenLabels = {
  * Сборщик показа (D-UI-50): вид → сообщения представления без беседы,
  * ссылок на её записи и сервера. Варианты по умолчанию — доступные действия, затем
  * локальные (подписи из Def), затем отключённые — вариант `disabled` с
- * пометкой в подписи (D-UI-105), «Назад» последним при непустом пути; вид в
- * отказе — текст отказа, «Повторить», «Назад», «В начало»; шапка — первым
+ * пометкой в подписи (D-UI-105), «Назад» последним при непустом пути, если
+ * нет доступного действия вместо «Назад» (`backAction`); вид в отказе — текст отказа, «Повторить», «Назад», «В начало»; шапка — первым
  * абзацем первого сообщения. Несколько действий строки одного списка — пара
  * у строки с ключом ряда строки (`pairRow`). Действия-ссылки вида — не варианты, а
  * кнопки-ссылки последнего сообщения с подписью из Def (D-UI-168). Вывод не
@@ -96,6 +96,21 @@ export class ScreenComposer {
     const history = presenter.history(view);
     const composed = { messages: this.headed(view, shown) };
     return history === undefined ? composed : { ...composed, history };
+  }
+
+  /**
+   * Доступное действие вместо «Назад» вида (`back: true` в Def экрана) —
+   * имя; нет признака, действие скрыто, отключено или вид в отказе (действий
+   * нет) — `undefined`.
+   */
+  backAction(view: InstanceView): string | undefined {
+    const def = this.def(view.screen);
+    return view.actions.find(
+      (action) =>
+        action.availability.kind === 'available' &&
+        Object.hasOwn(def.actions, action.name) &&
+        def.actions[action.name]?.back === true,
+    )?.name;
   }
 
   /** Текст отказа: у кода из `catches` — текст представления, если он есть. */
@@ -251,7 +266,7 @@ export class ScreenComposer {
    * Варианты по умолчанию: доступные действия (действие строки — вариантом
    * на каждую строку, на своём месте), доступные локальные, затем
    * отключённые (действия, затем локальные) с пометкой в подписи, «Назад»
-   * при `back`. Несколько доступных действий строки одного списка — пара
+   * при `back`, если нет доступного действия вместо «Назад» (`backAction`). Несколько доступных действий строки одного списка — пара
    * (`rowGroups`): у строки варианты всех их подряд, в порядке Def, с ключом
    * ряда строки (`pairRow`), на месте первого из них. Причина в вариант не
    * идёт; действие-ссылка — не вариант (`withLinks`).
@@ -315,7 +330,9 @@ export class ScreenComposer {
       ...view.locals
         .filter(disabled)
         .map((local) => marked(local.name, localLabel(local.name))),
-      ...(back ? [{ kind: 'back', label: VIEW_TEXTS.back } as const] : []),
+      ...(back && this.backAction(view) === undefined
+        ? [{ kind: 'back', label: VIEW_TEXTS.back } as const]
+        : []),
     ];
   }
 

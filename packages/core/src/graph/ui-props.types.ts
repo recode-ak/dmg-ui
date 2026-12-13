@@ -148,6 +148,8 @@ export type UiActionProps = {
    * @see D-UI-168
    */
   readonly link?: string;
+  /** Действие вместо возврата по пути (UI-48); у прочих действий ключа нет. */
+  readonly back?: true;
 };
 
 /**

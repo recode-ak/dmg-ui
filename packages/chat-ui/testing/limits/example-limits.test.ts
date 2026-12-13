@@ -26,6 +26,7 @@ import {
   type MessengerCapabilities,
   NotificationPresenter,
   ScreenPresenter,
+  type ViewOption,
 } from 'dmg-ui/chat-ui';
 import {
   ExampleUiSetDef,
@@ -98,6 +99,10 @@ const limits = new ExampleLimits(EXAMPLES);
 /** Сборка приложения `exampleWindowed`: его модуль — только `todo`, реестр `users` вне приложения. */
 const windowed = (todo: ChatViews = todoChatViews) =>
   AppChatViews.of(ExampleWindowedUiAppDef, [todo]);
+
+/** Вариант действия карточки «К списку» — вместо «Назад», автокнопки при нём нет. */
+const toList = (option: ViewOption) =>
+  option.kind === 'action' && option.name === 'back';
 
 /** Строки CH-01 об экране или уведомлении `place` (`экран <id>`, `уведомление <id>`). */
 const about = (lines: readonly string[], place: string) =>
@@ -184,17 +189,14 @@ describe('CH-01: варианты экрана', () => {
       todoChatViews.over([
         ScreenPresenter.of(TaskCardScreenDef, {
           render: (_view, kit) =>
-            kit.message('Карточка', [
-              ...kit.options
-                .filter((option) => option.kind !== 'back')
-                .slice(0, 1),
-              ...kit.options
-                .filter((option) => option.kind === 'back')
-                .map((option) => ({
-                  ...option,
-                  label: 'Назад к списку задач',
-                })),
-            ]),
+            kit.message(
+              'Карточка',
+              kit.options.map((option) =>
+                toList(option)
+                  ? { ...option, label: 'Назад к списку задач' }
+                  : option,
+              ),
+            ),
         }),
       ]),
     );
@@ -207,7 +209,7 @@ describe('CH-01: варианты экрана', () => {
     expect(lines).toHaveLength(2);
     for (const line of lines) {
       expect(line).toMatch(
-        /^CH-01: приложение exampleWindowed: экран exampleUi\/todo\/taskCard, пример (open|done): .*вариант 2: подпись длиннее лимита \(\d+ из 10 grapheme\)$/,
+        /^CH-01: приложение exampleWindowed: экран exampleUi\/todo\/taskCard, пример (open|done): .*вариант 1: подпись длиннее лимита \(\d+ из 10 grapheme\)$/,
       );
     }
   });

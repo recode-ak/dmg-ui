@@ -310,6 +310,31 @@ describe('UiGraphProvider: действие-ссылка экрана (D-UI-168)
   });
 });
 
+describe('UiGraphProvider: действие вместо возврата по пути', () => {
+  const card = UiScene.screen('card', {
+    actions: {
+      toList: {
+        label: 'К списку',
+        description: 'Возвращает к списку.',
+        back: true,
+      },
+      done: { label: 'Готово', description: 'Закончить просмотр.' },
+    },
+  });
+  const built = new AppGraph(new UiScene({ screens: [card] }).arch()).build();
+
+  test('помеченное действие — props { back: true }; прочее — без ключа back', () => {
+    const reader = new UiGraphReader(built);
+
+    expect(
+      reader.actions().map(({ node, props }) => [node.id, props]),
+    ).toStrictEqual([
+      ['miniUi/todo/card/done', {}],
+      ['miniUi/todo/card/toList', { back: true }],
+    ]);
+  });
+});
+
 describe('UiGraphProvider: свойства узлов', () => {
   test('экран taskList: схемы, основное действие, локальные, выходы, заметки, примеры', () => {
     expect(props(SCREEN)).toEqual({

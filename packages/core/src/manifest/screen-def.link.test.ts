@@ -81,6 +81,7 @@ describe('ScreenDef — ссылка с исполнением или битым
     ['fields', { fields: 'all' }],
     ['confirm', { confirm: { label: 'Точно?', description: 'Проверка.' } }],
     ['row', { row: { list: 'items', key: 'id', label: 'title' } }],
+    ['back', { back: true }],
   ])('link и %s — бросок с именами экрана и действия', (key, extra) => {
     const run = () => screenWith(extra);
 

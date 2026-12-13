@@ -51,7 +51,8 @@ import { WizardReplies } from './wizard-replies';
  * проактивные показы идут по одному через очередь, повтор id отсеивается,
  * нажатие разбирается по записи таблицы ссылок, вход действия с полями
  * собирает черновик, исходы ядра — по таблице политик (гайд
- * `channel-package.md`), «Назад» — по пути переходов беседы, справка —
+ * `channel-package.md`), «Назад» — по пути переходов беседы или действием
+ * вместо «Назад» живого экрана, справка —
  * заметкой по виду живого экрана; ссылка на экран, вход по коду и по адресу
  * проекта — `ScreenLinks` (D-UI-127).
  *
@@ -74,6 +75,7 @@ export class Conversation {
   private readonly outcomes: ConversationOutcomes;
   private readonly help: ScreenHelp;
   private readonly screenLinks: ScreenLinks;
+  private readonly composer: ScreenComposer;
   private closed = false;
 
   /** Возможности не годятся (`options.max < 3`, `options.ref < 16`) или нет входа home — бросок. */
@@ -104,6 +106,7 @@ export class Conversation {
       spec.views,
       spec.messenger.capabilities,
     );
+    this.composer = composer;
     this.output = new ConversationOutput(
       {
         messenger: spec.messenger,
@@ -151,6 +154,7 @@ export class Conversation {
         forms: this.forms,
         run: (wizard, trace, confirmed) =>
           this.outcomes.run(wizard, trace, confirmed),
+        insteadOfBack: (trace) => this.insteadOfBack(trace),
       },
       snapshot?.draft,
       snapshot?.interrupted ?? false,
@@ -517,6 +521,7 @@ export class Conversation {
         // «Назад» чужого экрана не снимает путь живого.
         const on = await this.screens.onScreen(entry.screen);
         if (on === undefined) return;
+        if (await this.insteadOfBack(trace)) return;
         await this.screens.back(trace);
         return;
       }
@@ -530,6 +535,25 @@ export class Conversation {
         );
       }
     }
+  }
+
+  /**
+   * Действие вместо «Назад» живого экрана доступно — исполнено, как нажатие
+   * его кнопки (вопрос `confirm`, если объявлен): `true`. Нет живого экрана
+   * или доступного действия — `false`, «Назад» идёт прежним путём.
+   */
+  private async insteadOfBack(trace: Trace): Promise<boolean> {
+    const on = this.screens.current();
+    if (on === undefined) return false;
+    const view = on.instance.view();
+    const action = this.composer.backAction(view);
+    if (action === undefined) return false;
+    await this.outcomes.act(
+      on,
+      { action, revision: view.revision, input: undefined, confirmed: false },
+      trace,
+    );
+    return true;
   }
 
   /** Поля входа действия вида; действия нет — полей нет. */
