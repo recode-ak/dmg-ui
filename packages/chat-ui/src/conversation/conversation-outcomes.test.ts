@@ -134,6 +134,31 @@ const PostScreenDef = ScreenDef.define({
   },
 });
 
+/** Журнал: заметки экрана (D-UI-175) — на месте и с переходом. */
+const LogScreenDef = ScreenDef.define({
+  name: 'log',
+  label: 'Журнал',
+  description: 'Действия с заметкой экрана.',
+  reads: [],
+  data: v.object({ count: v.pipe(v.number(), v.description('Число')) }),
+  actions: {
+    mark: { label: 'Отметить', description: 'На месте с заметкой.' },
+    pass: {
+      label: 'Передать',
+      description: 'Переход в лобби с заметкой.',
+      to: (): readonly AnyScreenDef[] => [LobbyScreenDef],
+    },
+  },
+  notes: {
+    marked: {
+      label: 'Отмечено: {who}.',
+      description: 'Отметка сделана.',
+      data: v.object({ who: v.pipe(v.string(), v.description('Кто')) }),
+    },
+    passed: { label: 'Журнал передан.', description: 'Журнал в лобби.' },
+  },
+});
+
 /** Хранилище: подтверждение и действие с UC; у одного кода отказа — свой текст. */
 const VaultScreenDef = ScreenDef.define({
   name: 'vault',
@@ -256,6 +281,33 @@ class PostCode extends ScreenCode<typeof PostScreenDef> {
 
   override async load(): Promise<Result<Record<string, never>, DomainError>> {
     return ok({});
+  }
+}
+
+class LogCode extends ScreenCode<typeof LogScreenDef> {
+  constructor(private readonly world: World) {
+    super();
+  }
+
+  override readonly actions: Partial<ActionSteps<typeof LogScreenDef>> = {
+    mark: {
+      done: () => ({
+        to: LogScreenDef.at({}),
+        note: LogScreenDef.notes.marked.with({ who: 'Айгерим' }),
+      }),
+    },
+    pass: {
+      done: () => ({
+        to: LobbyScreenDef.at({}),
+        note: LogScreenDef.notes.passed.with(),
+      }),
+    },
+  };
+
+  override async load(): Promise<
+    Result<DataOf<typeof LogScreenDef>, DomainError>
+  > {
+    return ok({ count: this.world.count });
   }
 }
 
@@ -427,6 +479,7 @@ const OutUiModuleDef = UiModuleDef.define({
     LobbyScreenDef,
     DeskScreenDef,
     PostScreenDef,
+    LogScreenDef,
     VaultScreenDef,
     FormScreenDef,
     SwitchScreenDef,
@@ -461,6 +514,7 @@ const OutAppDef = UiAppDef.define({
     start: entry('Лобби', LobbyScreenDef.at({})),
     desk: entry('Стол', DeskScreenDef.at({})),
     post: entry('Пост', PostScreenDef.at({})),
+    log: entry('Журнал', LogScreenDef.at({})),
     vault: entry('Хранилище', VaultScreenDef.at({})),
     form: entry('Форма', FormScreenDef.at({})),
     switch: entry('Пульт', SwitchScreenDef.at({})),
@@ -474,6 +528,7 @@ const views = AppChatViews.ofSet(OutSetDef, [
     ScreenPresenter.for(LobbyScreenDef, () => 'Лобби'),
     ScreenPresenter.for(DeskScreenDef, ({ data }) => `Стол: ${data?.count}`),
     ScreenPresenter.for(PostScreenDef, () => 'Пост'),
+    ScreenPresenter.for(LogScreenDef, ({ data }) => `Журнал: ${data?.count}`),
     ScreenPresenter.for(VaultScreenDef, () => 'Хранилище', {
       [TaskErrors.ALREADY_DONE.code]: 'Уже сделано.',
     }),
@@ -630,6 +685,7 @@ const sceneOf = (options: {
       CodeLoader.screen(LobbyScreenDef, async () => new LobbyCode()),
       CodeLoader.screen(DeskScreenDef, async () => new DeskCode(world)),
       CodeLoader.screen(PostScreenDef, async () => new PostCode()),
+      CodeLoader.screen(LogScreenDef, async () => new LogCode(world)),
       CodeLoader.screen(VaultScreenDef, async () => new VaultCode(world)),
       CodeLoader.screen(FormScreenDef, async () => new FormCode(world)),
       CodeLoader.screen(SwitchScreenDef, async () => new SwitchCode(world)),
@@ -771,6 +827,91 @@ describe.each(MESSENGERS)(
       expect(lastText(s.messenger)).toBe('Стол: 3');
       expect(s.conversation.screen()?.revision).toBe(revision + 1);
       expect(s.world.calls).toEqual(['stay']);
+    });
+
+    test('stayed с заметкой экрана — текст ядра перед видом в живом месте (D-UI-175)', async () => {
+      const s = sceneOf({ messenger: make() });
+      await s.enter('log');
+      const from = s.messenger.journal.length;
+
+      await s.press('Отметить');
+
+      placed(s, from);
+      expect(lastText(s.messenger)).toBe('Отмечено: Айгерим.\n\nЖурнал: 2');
+    });
+
+    test('перечитывание с прежним видом после заметки — показа нет, заметка цела, ссылки на новой ревизии (D-UI-175)', async () => {
+      const s = sceneOf({ messenger: make() });
+      await s.enter('log');
+      await s.press('Отметить');
+      const revision = s.conversation.screen()?.revision ?? 0;
+      const from = s.messenger.journal.length;
+
+      // Два перечитывания подряд: ссылки идут по цепочке ревизий.
+      await s.refresh();
+      await s.refresh();
+
+      expect(opsOf(s.messenger, from)).toEqual([]);
+      expect(lastText(s.messenger)).toBe('Отмечено: Айгерим.\n\nЖурнал: 2');
+      expect(s.conversation.screen()?.revision).toBe(revision + 2);
+      // Прежняя ссылка исполняет, а не отвечает «Экран обновился.».
+      await s.press('Отметить');
+      expect(lastText(s.messenger)).toBe('Отмечено: Айгерим.\n\nЖурнал: 2');
+      expect(JSON.stringify(s.messenger.journal)).not.toContain(
+        'Экран обновился',
+      );
+    });
+
+    test('показ не доставлен — следующее перечитывание с тем же видом показывает (D-UI-175)', async () => {
+      const s = sceneOf({ messenger: make() });
+      await s.enter('log');
+      s.world.count = 3;
+      s.messenger.failNext('unavailable');
+      await s.refresh();
+      expect(lastText(s.messenger)).toBe('Журнал: 2');
+
+      await s.refresh();
+
+      expect(lastText(s.messenger)).toBe('Журнал: 3');
+    });
+
+    test('перечитывание с прежним видом при вопросе подтверждения — вопрос на месте, «Да» исполняет (D-UI-175)', async () => {
+      const s = sceneOf({ messenger: make() });
+      await s.enter('vault');
+      await s.press('Удалить');
+      const from = s.messenger.journal.length;
+
+      await s.refresh();
+
+      expect(opsOf(s.messenger, from)).toEqual([]);
+      expect(lastText(s.messenger)).toBe('Удалить всё?\n\nВернуть нельзя.');
+      await s.press('Да');
+      expect(s.world.calls).toEqual(['drop']);
+    });
+
+    test('перечитывание с изменившимся видом после заметки — вид показан заново (D-UI-175)', async () => {
+      const s = sceneOf({ messenger: make() });
+      await s.enter('log');
+      await s.press('Отметить');
+      s.world.count = 3;
+      const from = s.messenger.journal.length;
+
+      await s.refresh();
+
+      expect(opsOf(s.messenger, from)).toHaveLength(1);
+      expect(lastText(s.messenger)).toBe('Журнал: 3');
+    });
+
+    test('moved с заметкой экрана — текст ядра перед видом цели (D-UI-175)', async () => {
+      const s = sceneOf({ messenger: make() });
+      await s.enter('log');
+      const from = s.messenger.journal.length;
+
+      await s.press('Передать');
+
+      placed(s, from);
+      expect(lastText(s.messenger)).toBe('Журнал передан.\n\nЛобби');
+      expect(s.conversation.screen()?.address.screen).toBe(LOBBY);
     });
 
     test('exited — вход home, текст выхода перед видом входа одним сообщением в живое место', async () => {

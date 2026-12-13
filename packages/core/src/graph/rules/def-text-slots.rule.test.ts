@@ -4,7 +4,7 @@ import { CompleteTaskUcDef } from 'dmg-core/testing/example';
 import * as v from 'valibot';
 import { UiScene } from '../../../testing/ui-arch';
 import type { NotificationSpec } from '../../manifest/notification-def';
-import type { ExitSpec } from '../../manifest/screen-def.types';
+import type { ExitSpec, NoteSpec } from '../../manifest/screen-def.types';
 
 // UI-44: подстановка `{путь}` в Def-тексте (D-UI-175) ведёт к строке или
 // числу данных: у выхода — его `data`, у `reply` действия уведомления —
@@ -42,7 +42,14 @@ const replyLines = (reply: string, data: NotificationSpec['data']) =>
     .report()
     .rule('UI-44');
 
+/** Строки UI-44 у экрана `a` с заметкой `saved`. */
+const noteLines = (note: NoteSpec) =>
+  new UiScene({ screens: [UiScene.screen('a', { notes: { saved: note } })] })
+    .report()
+    .rule('UI-44');
+
 const EXIT = 'UI-44: miniUi/todo/a: выход done';
+const NOTE = 'UI-44: miniUi/todo/a: заметка saved';
 const ACTION = 'UI-44: действие уведомления miniUi/todo/n/accept';
 
 describe('UI-44: подстановки выхода — из его data', () => {
@@ -133,6 +140,38 @@ describe('UI-44: подстановки выхода — из его data', () =
       `${EXIT}: подстановка {phone} — поле с F.sensitive`,
       `${EXIT}: подстановка {person.name} — поле с F.sensitive`,
     ]);
+  });
+});
+
+describe('UI-44: подстановки заметки экрана — из её data', () => {
+  test('путь к строке и числу — нарушений нет; описание не проверяется', () => {
+    expect(
+      noteLines({
+        label: 'Задача «{title}», всего {count}.',
+        description: 'Текст {не проверяется}.',
+        data: v.object({ title: text('Название'), count: count() }),
+      }),
+    ).toEqual([]);
+  });
+
+  test('нет поля, нет data, F.sensitive — нарушения', () => {
+    expect(
+      noteLines({
+        label: '{who}',
+        description: 'Кто.',
+        data: v.object({ title: text('Название') }),
+      }),
+    ).toEqual([`${NOTE}: пути {who} нет в data заметки`]);
+    expect(noteLines({ label: '{who}', description: 'Кто.' })).toEqual([
+      `${NOTE}: подстановка {who} — у заметки нет data`,
+    ]);
+    expect(
+      noteLines({
+        label: '{pin}',
+        description: 'Код.',
+        data: v.object({ pin: F.sensitive(text('Код')) }),
+      }),
+    ).toEqual([`${NOTE}: подстановка {pin} — поле с F.sensitive`]);
   });
 });
 

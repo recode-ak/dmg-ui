@@ -23,7 +23,9 @@ import { PageClient } from './page-client';
 
 // Заметка выхода (D-UI-162): выход с `note: false` уходит к цели без
 // подписи выхода в области; обычный выход подпись ставит, как прежде;
-// подстановки `{путь}` подписи — из `data` исхода (D-UI-175).
+// подстановки `{путь}` подписи — из `data` исхода (D-UI-175). Заметка
+// экрана (D-UI-175): готовый текст исхода `stayed`/`moved` — заметкой
+// области, где остался экран или открылась цель.
 
 /** Конец провода без вызовов UC: экран сцены их не делает. */
 class SilentEnd implements ClientEnd {
@@ -66,6 +68,20 @@ const DeskScreenDef = ScreenDef.define({
     leave: { label: 'В меню', description: 'Во вход приложения.' },
     hand: { label: 'Сдать', description: 'Выход с данными.' },
     drop: { label: 'Бросить', description: 'Выход с пустой подстановкой.' },
+    mark: { label: 'Отметить', description: 'На месте с заметкой.' },
+    away: {
+      label: 'В лобби',
+      description: 'Переход в лобби с заметкой.',
+      to: (): readonly AnyScreenDef[] => [LobbyScreenDef],
+    },
+  },
+  notes: {
+    marked: {
+      label: 'Отмечено: {who}.',
+      description: 'Отметка сделана.',
+      data: v.object({ who: v.pipe(v.string(), v.description('Кто')) }),
+    },
+    away: { label: 'Стол оставлен.', description: 'Переход в лобби.' },
   },
   exits: {
     done: { label: 'Работа завершена', description: 'Стол закрыт.' },
@@ -106,6 +122,18 @@ class DeskCode extends ScreenCode<typeof DeskScreenDef> {
       done: () => DeskScreenDef.exits.handed.with({ who: 'Айгерим', count: 2 }),
     },
     drop: { done: () => DeskScreenDef.exits.dropped.with({ who: null }) },
+    mark: {
+      done: () => ({
+        to: DeskScreenDef.at({}),
+        note: DeskScreenDef.notes.marked.with({ who: 'Айгерим' }),
+      }),
+    },
+    away: {
+      done: () => ({
+        to: LobbyScreenDef.at({}),
+        note: DeskScreenDef.notes.away.with(),
+      }),
+    },
   };
 
   override async load(): Promise<Result<Record<string, never>, DomainError>> {
@@ -276,5 +304,46 @@ describe('PageClient — заметка выхода', () => {
       expect(client.region('side').view).toBeUndefined();
       expect(client.region('side').note).toBeUndefined();
     });
+  });
+});
+
+describe('PageClient — заметка экрана (D-UI-175)', () => {
+  for (const region of ['main', 'side'] as const) {
+    test(`${region}: stayed с заметкой — текст ядра заметкой области, экран на месте`, async () => {
+      const client = await atDesk({ region });
+
+      const outcome = await client.submit(region, 'mark', {});
+      await flush();
+
+      expect(outcome).toMatchObject({
+        kind: 'stayed',
+        note: 'Отмечено: Айгерим.',
+      });
+      expect(client.region(region).note).toBe('Отмечено: Айгерим.');
+      expect(client.region(region).view?.screen).toBe(DESK_ID);
+    });
+  }
+
+  test('moved с заметкой — текст ядра заметкой области цели', async () => {
+    const client = await atDesk({ region: 'main' });
+
+    await client.submit('main', 'away', {});
+    await flush();
+
+    // Лобби без размещения: переход из `main` открывает его в `side`.
+    expect(client.region('side').view?.screen).toBe(LOBBY_ID);
+    expect(client.region('side').note).toBe('Стол оставлен.');
+    expect(client.region('main').note).toBeUndefined();
+  });
+
+  test('moved с заметкой из side — лобби в main, заметка там же', async () => {
+    const client = await atDesk({ region: 'side' });
+
+    await client.submit('side', 'away', {});
+    await flush();
+
+    expect(client.region('main').view?.screen).toBe(LOBBY_ID);
+    expect(client.region('main').note).toBe('Стол оставлен.');
+    expect(client.region('side').note).toBeUndefined();
   });
 });

@@ -22,13 +22,19 @@ import type { ConversationReplies } from './conversation-replies';
 import type { RefTable } from './ref-table';
 import { ScreenFingerprint } from './screen-fingerprint';
 
-/** Живой экран беседы: номер, экземпляр ядра, отпечаток показанного и страница вариантов. */
+/**
+ * Живой экран беседы: номер, экземпляр ядра, отпечаток показанного, страница
+ * вариантов; в памяти — показ целиком (с отключёнными вариантами, которых в
+ * отпечатке нет) и ревизия его ссылок: по ним перечитывание узнаёт прежний
+ * вид (D-UI-175). После подъёма из снимка показа в памяти нет.
+ */
 type LiveScreen = {
   readonly serial: Serial;
   readonly instance: ScreenInstance;
   readonly unlisten: () => void;
   shown: string;
   page: number;
+  seen?: { readonly composed: string; readonly revision: number };
 };
 
 /** Показанное живого экрана: отпечаток и страница вариантов. */
@@ -54,6 +60,8 @@ type ScreensParts = {
   readonly refreshed: (instance: ScreenInstance) => void;
   /** Вид экрана снимка совпал с показанным: ревизия `to` вместо прежней — для черновика беседы. */
   readonly rebased: (serial: Serial, from: number, to: number) => void;
+  /** Есть черновик над экраном: перечитывание показывает вид, мастер сверяет сам. */
+  readonly drafts: (serial: Serial) => boolean;
 };
 
 /**
@@ -226,13 +234,18 @@ export class ConversationScreens {
   /**
    * Адрес из внешних данных (исход `moved`, ссылка): уход по пути, когда
    * экземпляр открыт, — до показа, чтобы «Назад» был в первом показе; бросок
-   * порта путь не трогает. Не декодирован — заметка и вход home.
+   * порта путь не трогает. Не декодирован — заметка и вход home. `lead` —
+   * заметка экрана перед видом (D-UI-175).
    */
-  async openJson(json: AddressJson, trace: Trace): Promise<void> {
+  async openJson(
+    json: AddressJson,
+    trace: Trace,
+    lead?: string,
+  ): Promise<void> {
     const address = this.codec.decode(json);
     if (!address.ok) {
       await this.parts.output.note(CONVERSATION_TEXTS.notRestored);
-      await this.home(trace);
+      await this.home(trace, lead);
       return;
     }
     const instance = await this.start(address.value, trace);
@@ -240,7 +253,7 @@ export class ConversationScreens {
     if (live !== undefined) {
       this.parts.path.leave(live.instance.snapshot(), json.screen);
     }
-    await this.present(instance);
+    await this.present(instance, lead);
   }
 
   /** Вход приложения: путь сброшен. */
@@ -303,7 +316,21 @@ export class ConversationScreens {
       live.page,
     );
     live.shown = await ScreenFingerprint.of(composed.messages);
-    await this.parts.output.view(live.serial, messages, composed.history, send);
+    // Показ целиком — только доставленный: недоставку исправит следующее
+    // перечитывание и с прежним видом.
+    live.seen = undefined;
+    const delivered = await this.parts.output.view(
+      live.serial,
+      messages,
+      composed.history,
+      send,
+    );
+    if (delivered) {
+      live.seen = {
+        composed: JSON.stringify(composed),
+        revision: view.revision,
+      };
+    }
   }
 
   /** Страница вариантов живого экрана `serial` («Ещё»); чужой экран — «Эта кнопка устарела.». */
@@ -317,9 +344,31 @@ export class ConversationScreens {
     await this.show();
   }
 
-  /** Перечитанный экземпляр ещё живой — его вид по инициативе. */
+  /**
+   * Перечитанный экземпляр ещё живой — его вид по инициативе. Вид не
+   * изменился (показ равен доставленному, с отключёнными вариантами) — не
+   * показывается: текст перед видом (заметка экрана, отказ) и вопрос
+   * подтверждения остаются, ссылки переходят на новую ревизию, как при
+   * `wake` (D-UI-175). С черновиком над экраном — показ,
+   * как прежде: свежие значения формы сверяет мастер (D-UI-136).
+   */
   async refreshed(instance: ScreenInstance): Promise<void> {
-    if (this.live?.instance !== instance) return;
+    const live = this.live;
+    if (live?.instance !== instance) return;
+    const view = instance.view();
+    const seen = live.seen;
+    if (
+      seen !== undefined &&
+      !this.parts.drafts(live.serial) &&
+      JSON.stringify(this.compose(view)) === seen.composed
+    ) {
+      // Черновика над экраном нет (`drafts`): переводить нужно только ссылки.
+      if (seen.revision !== view.revision) {
+        this.parts.refs.rebase(live.serial, seen.revision, view.revision);
+        live.seen = { ...seen, revision: view.revision };
+      }
+      return;
+    }
     await this.show(undefined, { initiative: true });
   }
 

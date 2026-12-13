@@ -50,6 +50,16 @@ describe('UI-13: тексты узлов и элементов заполнен�
     );
   });
 
+  test('нарушение: пустое описание заметки экрана (D-UI-175)', () => {
+    const [line] = run({
+      notes: { saved: { ...TEXTS, description: 'TODO' } },
+    }).rule('UI-13');
+
+    expect(line).toStartWith('UI-13: miniUi/todo/a: ');
+    expect(line).toContain('description');
+    expect(line).toContain('заметки saved');
+  });
+
   test('нарушение: пустая подпись выхода экрана', () => {
     const [line] = run({ exits: { done: { ...TEXTS, label: '' } } }).rule(
       'UI-13',

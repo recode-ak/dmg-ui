@@ -522,10 +522,16 @@ export class PageClient {
       case 'moved':
         // Шаг — весь переход вместе с очисткой окна: уход из окна на тот же
         // адрес меняет адреса только очисткой, после открытия цели.
-        await this.step(() => this.moved(region, act, outcome.address));
+        await this.step(() =>
+          this.moved(region, act, outcome.address, outcome.note),
+        );
         return;
       case 'stayed':
-        this.regions.mark(region, {});
+        // Заметка экрана (D-UI-175) — готовый текст ядра заметкой области.
+        this.regions.mark(
+          region,
+          outcome.note === undefined ? {} : { note: outcome.note },
+        );
         return;
       case 'exited':
         await this.step(() =>
@@ -587,14 +593,22 @@ export class PageClient {
     }
   }
 
-  /** Переход по исходу: цель открыта, временная область после шага закрыта, если в ней всё ещё он. */
+  /**
+   * Переход по исходу: цель открыта (с заметкой экрана у области цели —
+   * D-UI-175), временная область после шага закрыта, если в ней всё ещё он.
+   */
   private async moved(
     region: PageRegionName,
     act: Act,
     address: AddressJson,
+    note: string | undefined,
   ): Promise<void> {
     const target = this.regions.target(region, address.screen);
-    await this.openJson(target, address);
+    await this.openJson(
+      target,
+      address,
+      note === undefined ? undefined : { note },
+    );
     if (target === region) return;
     if (!PAGE_TRANSIENT_REGIONS.includes(region)) {
       this.regions.mark(region, {});
@@ -691,13 +705,14 @@ export class PageClient {
   private async openJson(
     region: PageRegionName,
     json: AddressJson,
+    marks?: RegionMarks,
   ): Promise<void> {
     const address = this.codec.decode(json);
     if (!address.ok) {
       this.clear(region, { note: PAGE_NOTES.notFound });
       return;
     }
-    await this.open(region, address.value);
+    await this.open(region, address.value, marks);
   }
 
   /**

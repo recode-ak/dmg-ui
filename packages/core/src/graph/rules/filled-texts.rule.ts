@@ -92,6 +92,10 @@ export class FilledTextsRule implements GraphRule {
     for (const { node, props } of reader.screens()) {
       byNode.set(node.id, [
         ...props.exits.map((e) => ({ what: `выхода ${e.name}`, texts: e })),
+        ...(props.notes ?? []).map((n) => ({
+          what: `заметки ${n.name}`,
+          texts: n,
+        })),
         ...props.locals.map((l) => ({
           what: `локального действия ${l.name}`,
           texts: l,

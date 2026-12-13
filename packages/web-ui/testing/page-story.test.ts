@@ -239,11 +239,16 @@ test('сторис на страничном канале: задачи A, по�
   expect(a.client.region('main').confirm).toMatchObject({
     action: 'completeSelected',
   });
-  expect(await a.client.confirm('main')).toMatchObject({ kind: 'stayed' });
+  expect(await a.client.confirm('main')).toMatchObject({
+    kind: 'stayed',
+    note: 'Выполнено задач: 2.',
+  });
   await settle(w);
   expect(records('completeTasks')).toMatchObject([
     { result: { ok: true }, events: [{}, {}] },
   ]);
+  // Заметка экрана — заметкой области; перечитывание её не снимает (D-UI-175).
+  expect(a.client.region('main').note).toBe('Выполнено задач: 2.');
 
   // 5. open «Сыр» — карточка в side; список остаётся в main: два экрана сразу.
   expect(

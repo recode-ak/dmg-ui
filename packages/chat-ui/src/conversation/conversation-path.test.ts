@@ -754,6 +754,8 @@ describe('Conversation — вариант «Назад» и сигнал back', 
     await s.enter('start');
     await s.press('Профиль');
     const from = s.messenger.journal.length;
+    // Вид меняется (отказ загрузки): прежний вид перечитывание не показывает (D-UI-175).
+    s.world.broken = true;
 
     await s.refresh();
 

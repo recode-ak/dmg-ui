@@ -150,7 +150,11 @@ export class ScreenInstance {
       if (end.kind === 'stay') {
         await this.reload(request.trace);
         this.notify(request.trace, 'acted');
-        outcome = { kind: 'stayed', revision: this.revision };
+        outcome = {
+          kind: 'stayed',
+          revision: this.revision,
+          ...(end.note === undefined ? {} : { note: end.note }),
+        };
       } else {
         outcome = end.outcome;
       }

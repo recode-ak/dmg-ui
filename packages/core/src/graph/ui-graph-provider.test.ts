@@ -295,7 +295,7 @@ describe('UiGraphProvider: действие-ссылка экрана (D-UI-168)
 });
 
 describe('UiGraphProvider: свойства узлов', () => {
-  test('экран taskList: схемы, основное действие, локальные, выходы, примеры', () => {
+  test('экран taskList: схемы, основное действие, локальные, выходы, заметки, примеры', () => {
     expect(props(SCREEN)).toEqual({
       hint: TaskListScreenDef.hint,
       params: toJsonSchema(TaskListScreenDef.params),
@@ -322,6 +322,20 @@ describe('UiGraphProvider: свойства узлов', () => {
           description: 'Пользователь закрыл список.',
         },
       ],
+      notes: [
+        {
+          name: 'completed',
+          label: 'Выполнено задач: {count}.',
+          description: 'Выбранные задачи выполнены, список остаётся на месте.',
+          data: toJsonSchema(TaskListScreenDef.notes.completed.data!),
+        },
+        {
+          name: 'alreadyDone',
+          label: 'Часть выбранных задач уже выполнена — список обновлён.',
+          description:
+            'Выбранную задачу выполнили раньше: список перечитан, выбор можно повторить.',
+        },
+      ],
       examples: ['empty', 'full'],
     });
   });
@@ -334,6 +348,7 @@ describe('UiGraphProvider: свойства узлов', () => {
       'primary',
       'locals',
       'exits',
+      'notes',
       'examples',
     ]);
   });

@@ -38,6 +38,12 @@ export type UiExitProps = UiItemProps & {
   readonly data?: NormalizedSchema;
 };
 
+/** Заметка экрана в `props` (D-UI-175): тексты и схема данных подстановок. */
+export type UiNoteProps = UiItemProps & {
+  readonly name: string;
+  readonly data?: NormalizedSchema;
+};
+
 export type UiEntryProps = UiItemProps & {
   readonly name: string;
   /** `id` экрана входа. */
@@ -109,6 +115,8 @@ export type UiScreenProps = {
   readonly primary?: string;
   readonly locals: readonly UiLocalProps[];
   readonly exits: readonly UiExitProps[];
+  /** Заметки экрана (D-UI-175); без заметок ключа нет. */
+  readonly notes?: readonly UiNoteProps[];
   readonly examples: readonly string[];
 };
 

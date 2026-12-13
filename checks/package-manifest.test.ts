@@ -93,6 +93,7 @@ describe('PackageManifest', () => {
         'ScreenHelp',
         'ScreenLocal',
         'ScreenLogic',
+        'ScreenNote',
         'ScreenPreview',
         'ScreenRuntime',
         'StoryDef',

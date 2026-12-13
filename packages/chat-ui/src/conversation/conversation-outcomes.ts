@@ -246,13 +246,14 @@ export class ConversationOutcomes {
     const { screens, replies, output } = this.parts;
     const { instance } = on;
     switch (outcome.kind) {
+      // Заметка экрана (D-UI-175) — готовый текст ядра перед видом.
       case 'moved':
         this.drop(wizard);
-        await screens.openJson(outcome.address, trace);
+        await screens.openJson(outcome.address, trace, outcome.note);
         return;
       case 'stayed':
         this.drop(wizard);
-        await screens.show();
+        await screens.show(outcome.note);
         return;
       case 'exited': {
         this.drop(wizard);

@@ -70,6 +70,8 @@ export const UI_PROPS = {
     primary: v.optional(v.string()),
     locals: v.array(local),
     exits: v.array(exit),
+    /** Заметки экрана (D-UI-175): форма — как у выхода; без заметок ключа нет. */
+    notes: v.optional(v.array(exit)),
     examples: v.array(v.string()),
   }),
   action: v.strictObject({

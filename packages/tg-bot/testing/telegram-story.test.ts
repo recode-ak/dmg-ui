@@ -330,6 +330,9 @@ describe('сторис на Telegram', () => {
     expect(labelsOf(a.place())).toEqual(expect.arrayContaining(['Да', 'Нет']));
     await a.press('Да');
     await w.settle();
+    // Заметка экрана перед видом списка (D-UI-175): перечитывание по своему
+    // событию её не затирает.
+    expect(a.place().text).toStartWith('Выполнено задач: 2.');
     expect(labelsOf(a.place())).not.toContain('Выполнить выбранные');
     expect(labelsOf(a.place())).toContain('🚫 Выполнить выбранные');
 

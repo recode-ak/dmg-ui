@@ -12,6 +12,7 @@ import type { ScreenAction } from './screen-action';
 import type { ScreenDef } from './screen-def';
 import type { ScreenExit } from './screen-exit';
 import type { ScreenLocal } from './screen-local';
+import type { ScreenNote } from './screen-note';
 
 /**
  * Схема параметров адреса и состояния — объект без лишних ключей:
@@ -118,6 +119,16 @@ export type ExitSpec = ItemTexts & {
 };
 
 /**
+ * Заметка экрана (D-UI-175): объявляет экран, как выход; действие уходит с
+ * ней переходом `{ to, note }` из `done` или `caught`. Канал показывает
+ * подпись с подстановками `{путь}` из `data` перед видом; описание — когда
+ * заметка звучит (граф, документы).
+ */
+export type NoteSpec = ItemTexts & {
+  readonly data?: v.GenericSchema;
+};
+
+/**
  * Событие перечитывания: `params` — параметр экземпляра → поле
  * payload, `subject` — поле payload с `uuid` субъекта, `any` — явное
  * «всем». Ключи — строки, их сверяют правила формы манифеста в графе.
@@ -161,6 +172,8 @@ export type ScreenSpec = DefSpec &
     /** Имя основного действия; что оно есть в `actions` — правило графа. */
     readonly primary?: string;
     readonly exits?: Readonly<Record<string, ExitSpec>>;
+    /** Заметки действий экрана (D-UI-175). */
+    readonly notes?: Readonly<Record<string, NoteSpec>>;
     readonly refresh?: readonly RefreshSpec[];
     /** Коды отказа, у которых на экране свой ответ; код с `field` — отказ на поле. */
     readonly catches?: readonly CatchSpec[];
@@ -223,6 +236,11 @@ export type ScreenExits<S extends ScreenSpec> = {
   readonly [K in keyof NonNullable<S['exits']>]: ScreenExit;
 };
 
+/** Заметки экрана по ключам спеки. */
+export type ScreenNotes<S extends ScreenSpec> = {
+  readonly [K in keyof NonNullable<S['notes']>]: ScreenNote;
+};
+
 /**
  * Любой Def экрана — структурно, по публичным членам. Без `at`: метод с
  * типом входа ломает вариантность (как `command` у `AnyUseCaseDef`).
@@ -279,6 +297,11 @@ export type NormalizedExit = DefTexts & {
   readonly note?: false;
 };
 
+/** Сериализуемая форма заметки экрана (D-UI-175). */
+export type NormalizedNote = DefTexts & {
+  readonly data: NormalizedSchema | undefined;
+};
+
 /** Сериализуемая форма записи перечитывания; событие — именем. */
 export type NormalizedRefresh = {
   readonly event: string;
@@ -300,6 +323,8 @@ export type NormalizedScreen = DefTexts &
     readonly locals: readonly NormalizedLocal[];
     readonly primary: string | undefined;
     readonly exits: readonly NormalizedExit[];
+    /** Заметки экрана (D-UI-175); без заметок ключа нет. */
+    readonly notes?: readonly NormalizedNote[];
     readonly refresh: readonly NormalizedRefresh[];
     /** Коды ошибок. */
     readonly catches: readonly string[];

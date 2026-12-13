@@ -66,6 +66,16 @@ describe('UI-26: у поля с F.sensitive нет examples', () => {
     ]);
   });
 
+  test('нарушение: поле data заметки (D-UI-175)', () => {
+    const data = v.object({ pin: exposed() });
+
+    expect(run({ notes: { saved: { ...TEXTS, data } } }).rule('UI-26')).toEqual(
+      [
+        'UI-26: miniUi/todo/a: у поля pin схемы note.saved.data с F.sensitive есть examples',
+      ],
+    );
+  });
+
   test('нарушение: вложенное поле в v.object — путь через точку', () => {
     const filter = v.pipe(
       v.strictObject({ pin: exposed() }),

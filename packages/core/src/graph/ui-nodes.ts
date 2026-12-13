@@ -9,6 +9,7 @@ import type { ScreenAction } from '../manifest/screen-action';
 import type { AnyScreenDef } from '../manifest/screen-def.types';
 import type { ScreenExit } from '../manifest/screen-exit';
 import type { ScreenLocal } from '../manifest/screen-local';
+import type { ScreenNote } from '../manifest/screen-note';
 import type { AnyStoryDef, OutcomeSpec } from '../manifest/story-def.types';
 import { StoryTree } from '../manifest/story-tree';
 import type { AnyUiAppDef } from '../manifest/ui-app-def.types';
@@ -21,6 +22,7 @@ import type {
   UiExitProps,
   UiLocalProps,
   UiModuleProps,
+  UiNoteProps,
   UiNotificationActionProps,
   UiNotificationProps,
   UiOutcomeAfterProps,
@@ -138,6 +140,7 @@ export class UiNodes {
       exits: Object.values<ScreenExit>(screen.exits).map((exit) =>
         UiNodes.exitProps(exit),
       ),
+      ...UiNodes.notesOf(screen),
       examples: Object.keys(screen.examples),
     };
     return {
@@ -258,6 +261,22 @@ export class UiNodes {
       ...(local.input === undefined
         ? {}
         : { input: toJsonSchema(local.input) }),
+    };
+  }
+
+  /** Заметки экрана в `props`; без заметок ключа нет (D-UI-175). */
+  private static notesOf(screen: AnyScreenDef): {
+    readonly notes?: readonly UiNoteProps[];
+  } {
+    const notes = Object.values<ScreenNote>(screen.notes);
+    if (notes.length === 0) return {};
+    return {
+      notes: notes.map((note) => ({
+        name: note.name,
+        label: note.label,
+        description: note.description,
+        ...(note.data === undefined ? {} : { data: toJsonSchema(note.data) }),
+      })),
     };
   }
 

@@ -7,13 +7,17 @@ import { UiGraphReader } from '../ui-graph-reader';
 /** Узел JSON Schema: произвольный объект, каждый шаг сужается проверкой. */
 type SchemaNode = Readonly<Record<string, unknown>>;
 
+/** Чей текст: владелец `data` подстановок — в родительном падеже. */
+type Owner = 'выхода' | 'заметки' | 'уведомления';
+
 /**
  * UI-44: подстановка `{путь}` в Def-тексте (D-UI-175) ведёт к строке или
  * числу данных — у подписи и описания выхода в его `data` (свойства экрана),
- * у `reply` действия уведомления в `data` уведомления (свойства узла). Путь
+ * у подписи заметки экрана в её `data` (свойства экрана), у `reply`
+ * действия уведомления в `data` уведомления (свойства узла). Путь
  * обходит ветви `anyOf`/`oneOf` (`DataPath.branches`): поле есть хоть в
  * одной ветви и во всех найденных — строка или число (`null` допустим).
- * Выход без `data` с подстановкой и поле с `F.sensitive` (или внутри
+ * Выход или заметка без `data` с подстановкой и поле с `F.sensitive` (или внутри
  * помеченного объекта) — нарушение: текст уходит в канал и его журнал.
  * @see D-UI-175
  * @see ../../../../../docs/reference/rules.md
@@ -33,6 +37,17 @@ export class DefTextSlotsRule implements GraphRule {
             slots,
             exit.data,
             'выхода',
+          ),
+        );
+      }
+      // Заметка показывает только подпись; описание — для графа и документов.
+      for (const note of props.notes ?? []) {
+        found.push(
+          ...DefTextSlotsRule.lines(
+            `${node.id}: заметка ${note.name}`,
+            DefText.slots(note.label),
+            note.data,
+            'заметки',
           ),
         );
       }
@@ -57,7 +72,7 @@ export class DefTextSlotsRule implements GraphRule {
     head: string,
     slots: readonly string[],
     data: SchemaNode | undefined,
-    owner: 'выхода' | 'уведомления',
+    owner: Owner,
   ): string[] {
     if (slots.length === 0) return [];
     if (data === undefined) {
@@ -79,7 +94,7 @@ export class DefTextSlotsRule implements GraphRule {
     data: SchemaNode,
     path: string,
     marked: readonly string[],
-    owner: 'выхода' | 'уведомления',
+    owner: Owner,
   ): string | undefined {
     if (marked.some((at) => path === at || path.startsWith(`${at}.`))) {
       return `подстановка {${path}} — поле с F.sensitive`;

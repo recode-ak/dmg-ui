@@ -521,13 +521,15 @@ describe('Conversation — вход и нажатие по записи', () => 
     const s = sceneOf();
     await s.conversation.receive(s.signals.enter('start'));
     const save = refOf(s.messenger, 'Сохранить');
+    // Вид меняется: прежний вид перечитывание не показывает (D-UI-175).
+    s.kit.ucs.answer(ListTasksUcDef, ok(rows(3)));
     s.kit.refresh.emit(refreshSignal('e-1'));
     await s.conversation.settled();
 
     await s.conversation.receive(s.signals.press(save));
 
     const last = lastShown(s.messenger);
-    expect(text(last)).toBe('Экран обновился.\n\nГлавная: задач 2, отметок 0');
+    expect(text(last)).toBe('Экран обновился.\n\nГлавная: задач 3, отметок 0');
     expect(labels(last)).toEqual(['Сохранить', 'Дальше', 'Отметить']);
     expect(last.message.options.map((o) => o.ref)).not.toContain(save);
     expect(completed(s.kit)).toBe(0);
@@ -537,6 +539,8 @@ describe('Conversation — вход и нажатие по записи', () => 
     const s = sceneOf();
     await s.conversation.receive(s.signals.enter('start'));
     const tick = refOf(s.messenger, 'Отметить');
+    // Вид меняется: прежний вид перечитывание не показывает (D-UI-175).
+    s.kit.ucs.answer(ListTasksUcDef, ok(rows(3)));
     s.kit.refresh.emit(refreshSignal('e-1'));
     await s.conversation.settled();
 
@@ -547,9 +551,9 @@ describe('Conversation — вход и нажатие по записи', () => 
       s.signals.press(refOf(s.messenger, 'Отметить')),
     );
 
-    expect(stale).toBe('Экран обновился.\n\nГлавная: задач 2, отметок 0');
+    expect(stale).toBe('Экран обновился.\n\nГлавная: задач 3, отметок 0');
     expect(state).toEqual({ ticks: 0 });
-    expect(text(lastShown(s.messenger))).toBe('Главная: задач 2, отметок 1');
+    expect(text(lastShown(s.messenger))).toBe('Главная: задач 3, отметок 1');
   });
 });
 
@@ -637,6 +641,7 @@ describe('Conversation — отказы порта мессенджера', () =
   test('дефект проактивного показа — error без данных, процесс не падает, беседа идёт дальше', async () => {
     const s = sceneOf({ messenger: new FaultyMessenger({ initiative: true }) });
     await s.conversation.receive(s.signals.enter('start'));
+    s.kit.ucs.answer(ListTasksUcDef, ok(rows(3)));
 
     s.kit.refresh.emit(refreshSignal('e-1'));
     await s.conversation.settled();
@@ -657,7 +662,7 @@ describe('Conversation — отказы порта мессенджера', () =
     expect(JSON.stringify(s.logger.records)).not.toContain('mark-q7');
     expect(sent(s.messenger).map(text)).toEqual([
       'Главная: задач 2, отметок 0',
-      'Главная: задач 2, отметок 0',
+      'Главная: задач 3, отметок 0',
     ]);
   });
 });

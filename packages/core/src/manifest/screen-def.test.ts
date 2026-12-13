@@ -130,6 +130,21 @@ describe('ScreenDef — форма', () => {
           data: undefined,
         },
       ],
+      notes: [
+        {
+          name: 'completed',
+          label: 'Выполнено задач: {count}.',
+          description: 'Выбранные задачи выполнены, список остаётся на месте.',
+          data: json(list.notes.completed.data!),
+        },
+        {
+          name: 'alreadyDone',
+          label: 'Часть выбранных задач уже выполнена — список обновлён.',
+          description:
+            'Выбранную задачу выполнили раньше: список перечитан, выбор можно повторить.',
+          data: undefined,
+        },
+      ],
       refresh: [
         {
           event: 'todo.task.created',
@@ -144,7 +159,7 @@ describe('ScreenDef — форма', () => {
           any: false,
         },
       ],
-      catches: ['TASK_TOO_MANY_OPEN'],
+      catches: ['TASK_TOO_MANY_OPEN', 'TASK_ALREADY_DONE'],
       catchFields: { TASK_TOO_MANY_OPEN: 'title' },
       examples: ['empty', 'full'],
     });
@@ -206,7 +221,7 @@ describe('ScreenDef — форма', () => {
     expect(TaskCardScreenDef.normalize().actions[0]?.to).toEqual(['taskList']);
   });
 
-  test('schemas() перечисляет параметры, данные, состояние, входы и данные выходов', () => {
+  test('schemas() перечисляет параметры, данные, состояние, входы, данные выходов и заметок', () => {
     expect(list.schemas().map(([name]) => name)).toEqual([
       'params',
       'data',
@@ -217,6 +232,7 @@ describe('ScreenDef — форма', () => {
       'action.jumpTo.input',
       'local.toggle.input',
       'exit.created.data',
+      'note.completed.data',
     ]);
   });
 });

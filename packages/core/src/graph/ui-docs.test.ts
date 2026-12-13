@@ -161,7 +161,7 @@ describe('Экран общим рендером, без раздела', () => 
 
   test('ребро catches с полем и «Включает» от сторис — в файле экрана', () => {
     expect(list).toContain(
-      '- → Перехватывает ошибку: [Слишком много открытых задач](../../example/todo/errors.md#task/TASK_TOO_MANY_OPEN) (field: title)',
+      '- → Перехватывает ошибку: [Задача уже выполнена](../../example/todo/errors.md#task/TASK_ALREADY_DONE), [Слишком много открытых задач](../../example/todo/errors.md#task/TASK_TOO_MANY_OPEN) (field: title)',
     );
     expect(list).toContain('- ← Включает: [Выполнение задач](finishTasks.md)');
   });

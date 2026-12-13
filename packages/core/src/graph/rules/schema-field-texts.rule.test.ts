@@ -57,6 +57,16 @@ describe('UI-14: у поля схемы UI есть description', () => {
     ]);
   });
 
+  test('нарушение: поле данных заметки (D-UI-175)', () => {
+    const data = v.object({ title: v.string() });
+
+    const report = run({ notes: { saved: { ...TEXTS, data } } });
+
+    expect(report.rule('UI-14')).toEqual([
+      'UI-14: miniUi/todo/a: поле title схемы note.saved.data без description',
+    ]);
+  });
+
   test('нарушение: вложенное поле, путь через точку', () => {
     const filter = v.strictObject({ name: v.string() });
     const params = v.strictObject({ filter: described(filter, 'Фильтр') });

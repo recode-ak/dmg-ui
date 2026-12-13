@@ -521,6 +521,8 @@ describe('Мастер — локальное действие после пер
     await s.enter('extra');
     await s.open('Заметка');
     const serial = s.conversation.snapshot().screen?.serial;
+    // Вид не меняется, но черновик над экраном есть: перечитывание идёт
+    // прежним показом, ревизию мастер сверяет сам (`drafts`, D-UI-175).
     s.kit.refresh.emit(refreshSignal('e-1'));
     await s.conversation.settled();
     const from = s.messenger.journal.length;

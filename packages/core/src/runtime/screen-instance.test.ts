@@ -318,7 +318,11 @@ describe('ScreenInstance.act — подтверждение', () => {
       trace,
     });
 
-    expect(outcome).toEqual({ kind: 'stayed', revision: 2 });
+    expect(outcome).toEqual({
+      kind: 'stayed',
+      revision: 2,
+      note: 'Выполнено задач: 1.',
+    });
     expect(kit.ucs.names()).toContain('completeTasks');
   });
 
