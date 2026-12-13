@@ -73,7 +73,20 @@ export class TaskListScreenCode extends ScreenCode<List, ExampleUser> {
       command: ({ data, state }) => ({
         taskIds: new TaskSelection(data.tasks, state.selected).openIds(),
       }),
-      done: ({ params }) => TaskListScreenDef.at(params),
+      // Заметка экрана (D-UI-175): сколько выполнено — после успеха;
+      // задачу успели выполнить раньше — список на месте с объяснением.
+      // `caught` зовётся только для кода из `catches` без поля: у списка
+      // это один `ALREADY_DONE` (`TOO_MANY_OPEN` привязан к полю).
+      done: ({ params, data, state }) => ({
+        to: TaskListScreenDef.at(params),
+        note: TaskListScreenDef.notes.completed.with({
+          count: new TaskSelection(data.tasks, state.selected).openIds().length,
+        }),
+      }),
+      caught: ({ params }) => ({
+        to: TaskListScreenDef.at(params),
+        note: TaskListScreenDef.notes.alreadyDone.with(),
+      }),
     },
     jumpTo: {
       done: ({ input }) => TaskListScreenDef.at({ page: input.part - 1 }),

@@ -29,7 +29,7 @@ export class SensitiveExamplesRule implements GraphRule {
     for (const node of graph.nodes()) {
       const screen = screens.get(node.id);
       if (screen) {
-        const { params, state, locals, exits } = screen.props;
+        const { params, state, locals, exits, notes } = screen.props;
         add(node.id, 'params', params);
         if (state) add(node.id, 'state', state);
         for (const local of locals) {
@@ -38,6 +38,9 @@ export class SensitiveExamplesRule implements GraphRule {
         }
         for (const exit of exits) {
           if (exit.data) add(node.id, `exit.${exit.name}.data`, exit.data);
+        }
+        for (const note of notes ?? []) {
+          if (note.data) add(node.id, `note.${note.name}.data`, note.data);
         }
       }
       const input = actions.get(node.id)?.props.input;

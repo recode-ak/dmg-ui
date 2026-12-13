@@ -1,5 +1,6 @@
 import type { TraceJson } from 'dmg-core';
 import { UiIds } from '../address/ui-ids';
+import { DefText } from '../manifest/def-text';
 import type { NotificationAction } from '../manifest/notification-action';
 import { CodeDefect } from '../screen/code-defect';
 import type {
@@ -36,7 +37,8 @@ export class NotificationActions {
 
   /**
    * Исход нажатия: `unknown` — уведомления или действия уже нет в наборе
-   * или это действие-ссылка (UC не вызван); `refused` — отказ UC или сбой; `done` — ответ манифеста.
+   * или это действие-ссылка (UC не вызван); `refused` — отказ UC или сбой;
+   * `done` — ответ манифеста, с подстановками — из записи (D-UI-175).
    */
   async run(
     press: NotificationPress,
@@ -53,7 +55,7 @@ export class NotificationActions {
     }
     const node = this.ids.notificationAction(def, action.name);
     try {
-      return await this.call(action, node, press.input, trace);
+      return await this.call(action, node, press, trace);
     } catch (error) {
       this.spec.observer.record({
         kind: 'defect',
@@ -68,14 +70,16 @@ export class NotificationActions {
   private async call(
     action: NotificationAction,
     node: string,
-    input: unknown,
+    press: NotificationPress,
     trace: TraceJson,
   ): Promise<NotificationActionResult> {
     const wire = await this.spec.ucs.call(
-      this.calls.of(action.uc, input, trace),
+      this.calls.of(action.uc, press.input, trace),
     );
     const result = action.uc.restoreResult(wire);
-    if (result.ok) return { kind: 'done', reply: action.reply };
+    if (result.ok) {
+      return { kind: 'done', reply: NotificationActions.reply(action, press) };
+    }
     const refusal = new RefusalText(action.catches).of(result.error);
     this.spec.observer.record({
       kind: 'refused',
@@ -85,5 +89,18 @@ export class NotificationActions {
       caught: refusal.caught,
     });
     return { kind: 'refused', refusal };
+  }
+
+  /**
+   * Ответ на успех (D-UI-175): `reply` Def без подстановки — как есть; с
+   * подстановкой — готовый текст записи, заполненный при доставке, а у
+   * записи без него (до `0.35.0`) — Def с пустыми подстановками.
+   */
+  private static reply(
+    action: NotificationAction,
+    press: NotificationPress,
+  ): string {
+    if (DefText.slots(action.reply).length === 0) return action.reply;
+    return press.reply ?? DefText.fill(action.reply, undefined);
   }
 }

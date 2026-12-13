@@ -26,7 +26,10 @@ export const TaskCompletedNotificationDef = NotificationDef.define({
   data: v.object({
     title: v.pipe(v.string(), v.description('Название задачи')),
   }),
-  links: () => [AssignedTasksScreenDef],
+  // Своя подпись ссылки: что там сделать, а не заголовок экрана (R-32 п. 1).
+  links: () => [
+    { screen: AssignedTasksScreenDef, label: '📋 Остальные мои задачи' },
+  ],
   examples: {
     sample: {
       label: 'Выполнение',

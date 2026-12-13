@@ -6,17 +6,20 @@ import { RefreshOn } from './refresh-on';
 import { ScreenAction } from './screen-action';
 import type {
   CatchSpec,
+  NormalizedNote,
   NormalizedScreen,
   ParamsSchemaOf,
   ScreenActions,
   ScreenExampleSpec,
   ScreenExits,
   ScreenLocals,
+  ScreenNotes,
   ScreenSpec,
   StateSchemaOf,
 } from './screen-def.types';
 import { ScreenExit } from './screen-exit';
 import { ScreenLocal } from './screen-local';
+import { ScreenNote } from './screen-note';
 
 export type {
   ActionSpec,
@@ -35,8 +38,10 @@ export type {
   NormalizedAction,
   NormalizedExit,
   NormalizedLocal,
+  NormalizedNote,
   NormalizedRefresh,
   NormalizedScreen,
+  NoteSpec,
   ParamsOf,
   ParamsSchemaOf,
   RefreshSpec,
@@ -45,6 +50,7 @@ export type {
   ScreenExampleSpec,
   ScreenExits,
   ScreenLocals,
+  ScreenNotes,
   ScreenSpec,
   StateOf,
   StateSchemaOf,
@@ -53,8 +59,8 @@ export type {
 } from './screen-def.types';
 
 /**
- * Манифест экрана: параметры адреса, загрузка, состояние, действия, выходы
- * и перечитывание. Статичен и читается без кода экрана; код —
+ * Манифест экрана: параметры адреса, загрузка, состояние, действия, выходы,
+ * заметки и перечитывание. Статичен и читается без кода экрана; код —
  * наследник `ScreenCode`. Генерик по спеке, как `UseCaseDef`.
  */
 export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
@@ -70,6 +76,8 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
   readonly locals: ScreenLocals<S>;
   readonly primary: string | undefined;
   readonly exits: ScreenExits<S>;
+  /** Заметки действий экрана (D-UI-175). */
+  readonly notes: ScreenNotes<S>;
   readonly refresh: readonly RefreshOn[];
   readonly catches: readonly AnyErrorDef[];
   /** Код ошибки → поле входа действия, к которому ложится отказ. */
@@ -98,6 +106,10 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
       spec.exits,
       (name, e) => new ScreenExit(this, name, e),
     ) as ScreenExits<S>;
+    this.notes = ScreenDef.group(
+      spec.notes,
+      (name, n) => new ScreenNote(this, name, n),
+    ) as ScreenNotes<S>;
     this.refresh = (spec.refresh ?? []).map((r) => new RefreshOn(r));
     const catches = ScreenDef.catchesOf(spec.catches, spec.name);
     this.catches = catches.codes;
@@ -153,6 +165,14 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
     return out;
   }
 
+  /** Заметки в нормализованной форме; без заметок ключа нет (D-UI-175). */
+  private static notesOf(notes: Readonly<Record<string, ScreenNote>>): {
+    readonly notes?: readonly NormalizedNote[];
+  } {
+    const list = Object.values(notes);
+    return list.length === 0 ? {} : { notes: list.map((n) => n.normalize()) };
+  }
+
   /**
    * Адрес экземпляра экрана. Параметры не по схеме — ошибка программиста,
    * бросок; отказ на внешние данные даёт `AddressCodec.decode`.
@@ -182,6 +202,9 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
     for (const e of Object.values<ScreenExit>(this.exits)) {
       if (e.data !== undefined) out.push([`exit.${e.name}.data`, e.data]);
     }
+    for (const n of Object.values<ScreenNote>(this.notes)) {
+      if (n.data !== undefined) out.push([`note.${n.name}.data`, n.data]);
+    }
     return out;
   }
 
@@ -201,6 +224,7 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
       locals: Object.values<ScreenLocal>(this.locals).map((l) => l.normalize()),
       primary: this.primary,
       exits: Object.values<ScreenExit>(this.exits).map((e) => e.normalize()),
+      ...ScreenDef.notesOf(this.notes),
       refresh: this.refresh.map((r) => r.normalize()),
       catches: this.catches.map((e) => e.code),
       ...(Object.keys(this.catchFields).length === 0

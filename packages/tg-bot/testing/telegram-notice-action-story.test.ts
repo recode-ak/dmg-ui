@@ -99,7 +99,14 @@ const world = async () => {
     recipient: A,
     data: { title: 'Хлеб' },
     links: [{ screen: 'exampleUi/todo/assignedTasks', params: {} }],
-    actions: [{ name: 'complete', input: { taskId } }],
+    // Готовый `reply` — как его заполняет `UiNotifier` по данным (D-UI-175).
+    actions: [
+      {
+        name: 'complete',
+        input: { taskId },
+        reply: 'Задача «Хлеб» выполнена.',
+      },
+    ],
     cause: { event: TaskEvents.assigned.name, eventId: 'e-1' },
     trace: Trace.fromEvent({
       eventId: 'e-1',
@@ -144,7 +151,7 @@ describe('Telegram — действие уведомления', () => {
         params: {
           chat_id: CHAT_A,
           message_id: line.message_id,
-          text: 'Задача выполнена.',
+          text: 'Задача «Хлеб» выполнена.',
           reply_markup: { inline_keyboard: [] },
           link_preview_options: { is_disabled: true },
         },
@@ -153,7 +160,7 @@ describe('Telegram — действие уведомления', () => {
         method: 'answerCallbackQuery',
         params: {
           callback_query_id: press.callback_query.id,
-          text: 'Задача выполнена.',
+          text: 'Задача «Хлеб» выполнена.',
         },
       },
     ]);

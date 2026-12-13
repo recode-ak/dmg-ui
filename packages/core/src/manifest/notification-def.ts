@@ -7,6 +7,7 @@ import type {
   NotificationActionSpec,
   NotificationExampleSpec,
   NotificationLinkSpec,
+  NotificationScreenLinkSpec,
   NotificationSpec,
   RecipientsSpec,
 } from './notification-def.types';
@@ -21,6 +22,7 @@ export type {
   NotificationActionSpec,
   NotificationExampleSpec,
   NotificationLinkSpec,
+  NotificationScreenLinkSpec,
   NotificationSpec,
   RecipientsSpec,
 } from './notification-def.types';
@@ -42,7 +44,12 @@ export class NotificationDef<
   readonly reads: S['reads'];
   readonly data: S['data'];
   readonly examples: Readonly<Record<string, NotificationExampleSpec>>;
+  /** Экраны ссылок уведомления по порядку спеки — со своей подписью и без. */
   readonly links: () => readonly AnyScreenDef[];
+  private readonly linkSpecs: () => readonly (
+    | AnyScreenDef
+    | NotificationScreenLinkSpec
+  )[];
   /**
    * Действия уведомления по имени: с UC или ссылки (D-UI-168, различаются
    * полем `link`); без `actions` в спеке — пусто.
@@ -58,7 +65,8 @@ export class NotificationDef<
     this.reads = spec.reads;
     this.data = spec.data;
     this.examples = spec.examples ?? {};
-    this.links = spec.links ?? (() => []);
+    this.linkSpecs = spec.links ?? (() => []);
+    this.links = () => this.linkSpecs().map(NotificationDef.screenOf);
     this.actions = Object.fromEntries(
       Object.entries(spec.actions ?? {}).map(([name, action]) => [
         name,
@@ -69,6 +77,35 @@ export class NotificationDef<
 
   static define<const S extends NotificationSpec>(spec: S): NotificationDef<S> {
     return new NotificationDef<S>(spec);
+  }
+
+  /**
+   * Подпись ссылки на экран `screen`: своя подпись из `links`, иначе `label`
+   * экрана; экрана нет в `links` — `undefined`. Экран в `links` дважды —
+   * подпись первого.
+   */
+  linkLabel(screen: AnyScreenDef): string | undefined {
+    // У экрана и у ссылки со своей подписью поле одно — `label`.
+    return this.linkSpecs().find(
+      (link) => NotificationDef.screenOf(link) === screen,
+    )?.label;
+  }
+
+  /**
+   * Ссылки со своей подписью по порядку `links`, экран — по первому
+   * вхождению (как у `linkLabel`): экран, указанный раньше без подписи, сюда
+   * не входит. Одно определение «своей подписи» для нормализации и графа.
+   */
+  labelledLinks(): readonly NotificationScreenLinkSpec[] {
+    const first = new Map<
+      AnyScreenDef,
+      AnyScreenDef | NotificationScreenLinkSpec
+    >();
+    for (const link of this.linkSpecs()) {
+      const screen = NotificationDef.screenOf(link);
+      if (!first.has(screen)) first.set(screen, link);
+    }
+    return [...first.values()].flatMap((link) => ('dmg' in link ? [] : [link]));
   }
 
   override schemas(): DefSchemas {
@@ -85,9 +122,31 @@ export class NotificationDef<
       reads: this.reads.map((uc) => uc.name),
       data: toJsonSchema(this.data),
       links: this.links().map((s) => s.name),
+      ...this.normalizedLinkLabels(),
       actions: Object.values(this.actions).map((action) => action.normalize()),
       examples: Object.keys(this.examples),
     };
+  }
+
+  /** Свои подписи в нормализованной форме — имя экрана → подпись; нет своих — ключа нет. */
+  private normalizedLinkLabels(): {
+    readonly linkLabels?: Readonly<Record<string, string>>;
+  } {
+    const own = this.labelledLinks();
+    return own.length === 0
+      ? {}
+      : {
+          linkLabels: Object.fromEntries(
+            own.map(({ screen, label }) => [screen.name, label]),
+          ),
+        };
+  }
+
+  /** Экран элемента `links`: экран как есть или экран ссылки со своей подписью. */
+  private static screenOf(
+    link: AnyScreenDef | NotificationScreenLinkSpec,
+  ): AnyScreenDef {
+    return 'dmg' in link ? link : link.screen;
   }
 
   /**

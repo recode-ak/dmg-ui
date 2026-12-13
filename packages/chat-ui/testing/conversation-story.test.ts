@@ -367,7 +367,9 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
       selected: [expect.any(String), expect.any(String)],
     });
 
-    // 7. «Выполнить выбранные» — подтверждение, «Да» — `completeTasks`.
+    // 7. «Выполнить выбранные» — подтверждение, «Да» — `completeTasks`;
+    // список на месте с заметкой экрана: перечитывание по своему событию
+    // вид не меняет и заметку не затирает (D-UI-175).
     await a.press('Выполнить выбранные');
     expect(labelsOf(a.place())).toEqual(expect.arrayContaining(['Да', 'Нет']));
     await a.press('Да');
@@ -375,6 +377,7 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
     expect(records('completeTasks')).toMatchObject([
       { result: { ok: true }, events: [{}, {}] },
     ]);
+    expect(textOf(a.place())).toStartWith('Выполнено задач: 2.');
     const afterAll = await a.everyLabel();
     expect(afterAll).not.toContain('Выполнить выбранные');
     expect(afterAll).toContain('🚫 Выполнить выбранные');
@@ -429,7 +432,7 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
     ]);
     expect(b.notices().map(labelsOf)).toEqual([
       ['Выполнить', 'Назначенные мне'],
-      ['Назначенные мне'],
+      ['📋 Остальные мои задачи'],
     ]);
 
     // Лог операций: B читает от своего имени по событию с цепочкой запроса A;

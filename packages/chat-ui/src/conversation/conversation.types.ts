@@ -170,9 +170,12 @@ export type RefEntry =
   /**
    * Кнопка действия уведомления: нажатие исполняет `action` уведомления
    * `notification` с входом `input` — без живого экрана, как `open`. Вход —
-   * данные собеседника: только в снимке, не в логе. `message` — дошедшее
-   * сообщение уведомления (D-UI-150): его правят на месте после нажатия;
-   * ключа нет у записи до доставки и в снимках до `0.18.0`.
+   * данные собеседника: только в снимке, не в логе. `reply` — готовый ответ
+   * на успех с подстановками из данных уведомления (D-UI-175), тоже данные
+   * собеседника; ключа нет без подстановки и в снимках до `0.35.0`.
+   * `message` — дошедшее сообщение уведомления (D-UI-150): его правят на
+   * месте после нажатия; ключа нет у записи до доставки и в снимках до
+   * `0.18.0`.
    */
   | {
       readonly ref: string;
@@ -180,6 +183,7 @@ export type RefEntry =
       readonly notification: string;
       readonly action: string;
       readonly input: unknown;
+      readonly reply?: string;
       readonly label: string;
       readonly message?: NoticeMessage;
     }
@@ -311,6 +315,7 @@ export type RefTarget =
       readonly notification: string;
       readonly action: string;
       readonly input: unknown;
+      readonly reply?: string;
       readonly label: string;
     }
   | {

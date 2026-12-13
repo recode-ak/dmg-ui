@@ -10,11 +10,16 @@ export type NotificationActionsSpec = {
   readonly observer: UiObserver;
 };
 
-/** Нажатие действия: `id` узла уведомления, имя действия и вход из записи канала. */
+/**
+ * Нажатие действия: `id` узла уведомления, имя действия, вход и готовый
+ * `reply` из записи канала (`DeliveredNotification.actions[i].reply`).
+ */
 export type NotificationPress = {
   readonly notification: string;
   readonly action: string;
   readonly input: unknown;
+  /** Готовый ответ на успех (D-UI-175); у записи до `0.35.0` и без подстановки ключа нет. */
+  readonly reply?: string;
 };
 
 /** Итог нажатия: ответ на успех, отказ или «действия уже нет в наборе». */

@@ -95,6 +95,16 @@ export type NotificationLinkSpec = ItemTexts & {
   readonly reply?: never;
 };
 
+/**
+ * Ссылка уведомления на экран со своей подписью: подпись говорит, что там
+ * сделать («▶️ Продолжить анкету»), а не куда ведёт; без неё — `label`
+ * экрана. Подпись — на пару «уведомление, экран».
+ */
+export type NotificationScreenLinkSpec = {
+  readonly screen: AnyScreenDef;
+  readonly label: string;
+};
+
 /** Спека уведомления: событие, получатели, чтение от имени получателя. */
 export type NotificationSpec = DefSpec & {
   readonly event: AnyEventDef;
@@ -102,8 +112,12 @@ export type NotificationSpec = DefSpec & {
   /** Query UC от имени получателя. */
   readonly reads: readonly AnyUseCaseDef[];
   readonly data: v.GenericSchema;
-  /** Экраны, на которые ведёт уведомление; thunk — как `to` действия: взаимные ссылки иначе падают при импорте. */
-  readonly links?: () => readonly AnyScreenDef[];
+  /**
+   * Экраны, на которые ведёт уведомление: экран или экран со своей подписью
+   * ссылки; thunk — как `to` действия: взаимные ссылки иначе падают при
+   * импорте.
+   */
+  readonly links?: () => readonly (AnyScreenDef | NotificationScreenLinkSpec)[];
   /** Действия уведомления: имя → действие с UC или действие-ссылка (D-UI-168). */
   readonly actions?: Readonly<
     Record<string, NotificationActionSpec | NotificationLinkSpec>
@@ -143,6 +157,8 @@ export type NormalizedNotification = DefTexts & {
   readonly reads: readonly string[];
   readonly data: NormalizedSchema;
   readonly links: readonly string[];
+  /** Свои подписи ссылок: имя экрана → подпись; ключа нет, когда своих подписей нет. */
+  readonly linkLabels?: Readonly<Record<string, string>>;
   readonly actions: readonly NormalizedNotificationAction[];
   /** Имена примеров. */
   readonly examples: readonly string[];

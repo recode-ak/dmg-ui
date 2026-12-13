@@ -4,6 +4,7 @@ import {
   type Address,
   AddressCodec,
   type AddressJson,
+  DefText,
   ExitTargets,
   FORM_TEXTS,
   type InstanceView,
@@ -521,13 +522,21 @@ export class PageClient {
       case 'moved':
         // Шаг — весь переход вместе с очисткой окна: уход из окна на тот же
         // адрес меняет адреса только очисткой, после открытия цели.
-        await this.step(() => this.moved(region, act, outcome.address));
+        await this.step(() =>
+          this.moved(region, act, outcome.address, outcome.note),
+        );
         return;
       case 'stayed':
-        this.regions.mark(region, {});
+        // Заметка экрана (D-UI-175) — готовый текст ядра заметкой области.
+        this.regions.mark(
+          region,
+          outcome.note === undefined ? {} : { note: outcome.note },
+        );
         return;
       case 'exited':
-        await this.step(() => this.exited(region, act.instance, outcome.exit));
+        await this.step(() =>
+          this.exited(region, act.instance, outcome.exit, outcome.data),
+        );
         return;
       case 'confirm':
         this.regions.mark(region, {
@@ -584,14 +593,22 @@ export class PageClient {
     }
   }
 
-  /** Переход по исходу: цель открыта, временная область после шага закрыта, если в ней всё ещё он. */
+  /**
+   * Переход по исходу: цель открыта (с заметкой экрана у области цели —
+   * D-UI-175), временная область после шага закрыта, если в ней всё ещё он.
+   */
   private async moved(
     region: PageRegionName,
     act: Act,
     address: AddressJson,
+    note: string | undefined,
   ): Promise<void> {
     const target = this.regions.target(region, address.screen);
-    await this.openJson(target, address);
+    await this.openJson(
+      target,
+      address,
+      note === undefined ? undefined : { note },
+    );
     if (target === region) return;
     if (!PAGE_TRANSIENT_REGIONS.includes(region)) {
       this.regions.mark(region, {});
@@ -603,17 +620,26 @@ export class PageClient {
   /**
    * Выход сторис: цель решает ядро (`ExitTargets`), клиент исполняет —
    * назад по истории, вход `start` или адрес в корне; слой закрывается.
+   * Заметка — подпись выхода с подстановками из `data` исхода (D-UI-175).
    * @see D-UI-97
    */
   private async exited(
     region: PageRegionName,
     instance: ScreenInstance,
     exit: string,
+    data: unknown,
   ): Promise<void> {
     const screen = instance.view().screen;
     const spec = this.ids.findScreen(screen)?.exits[exit];
-    // Выход-навигация (`note: false`) — без подписи (D-UI-162).
-    const note = spec?.note === false ? undefined : (spec?.label ?? exit);
+    // Выход-навигация (`note: false`) — без подписи (D-UI-162); подпись,
+    // пустая после подстановки (D-UI-175), — тоже без заметки.
+    const filled =
+      spec?.note === false
+        ? undefined
+        : spec === undefined
+          ? exit
+          : DefText.fill(spec.label, data);
+    const note = filled?.trim() === '' ? undefined : filled;
     const target = this.targets.find(screen, exit);
     if (region !== PAGE_ROOT_REGION) {
       const address =
@@ -679,13 +705,14 @@ export class PageClient {
   private async openJson(
     region: PageRegionName,
     json: AddressJson,
+    marks?: RegionMarks,
   ): Promise<void> {
     const address = this.codec.decode(json);
     if (!address.ok) {
       this.clear(region, { note: PAGE_NOTES.notFound });
       return;
     }
-    await this.open(region, address.value);
+    await this.open(region, address.value, marks);
   }
 
   /**

@@ -138,6 +138,7 @@ export class Conversation {
         refs: this.refs,
         refreshed: (instance) => this.refreshed(instance),
         rebased: (serial, from, to) => this.input.rebase(serial, from, to),
+        drafts: (serial) => this.input.drafts(serial),
       },
       snapshot?.serial ?? 0,
       snapshot?.screen,

@@ -32,10 +32,23 @@ export type Refusal = {
 /** Почему действие недоступно. */
 export type UnavailableReason = 'unknown' | 'disabled' | 'readOnly' | 'closed';
 
-/** Исход действия экрана; что показать и куда перейти, решает канал. */
+/**
+ * Исход действия экрана; что показать и куда перейти, решает канал. `note`
+ * у `moved` и `stayed` — готовый текст заметки экрана (D-UI-175): ядро
+ * заполнило подстановки, канал показывает его перед видом; без заметки
+ * ключа нет.
+ */
 export type ActionOutcome =
-  | { readonly kind: 'moved'; readonly address: AddressJson }
-  | { readonly kind: 'stayed'; readonly revision: number }
+  | {
+      readonly kind: 'moved';
+      readonly address: AddressJson;
+      readonly note?: string;
+    }
+  | {
+      readonly kind: 'stayed';
+      readonly revision: number;
+      readonly note?: string;
+    }
   | { readonly kind: 'exited'; readonly exit: string; readonly data?: unknown }
   | { readonly kind: 'rejected'; readonly issues: readonly FieldIssue[] }
   | { readonly kind: 'refused'; readonly refusal: Refusal }

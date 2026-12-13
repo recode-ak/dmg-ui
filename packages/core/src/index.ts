@@ -39,6 +39,7 @@ export type {
   ActionInputOf,
 } from './manifest/action-fields.types';
 export { DataPath } from './manifest/data-path';
+export { DefText } from './manifest/def-text';
 export { type ExitTarget, ExitTargets } from './manifest/exit-targets';
 export type { NormalizedSchema } from './manifest/normalized.types';
 export { NotificationAction } from './manifest/notification-action';
@@ -51,6 +52,7 @@ export {
   NotificationDef,
   type NotificationExampleSpec,
   type NotificationLinkSpec,
+  type NotificationScreenLinkSpec,
   type NotificationSpec,
   type RecipientsSpec,
 } from './manifest/notification-def';
@@ -74,8 +76,10 @@ export {
   type NormalizedAction,
   type NormalizedExit,
   type NormalizedLocal,
+  type NormalizedNote,
   type NormalizedRefresh,
   type NormalizedScreen,
+  type NoteSpec,
   type ParamsOf,
   type ParamsSchemaOf,
   type RefreshSpec,
@@ -85,6 +89,7 @@ export {
   type ScreenExampleSpec,
   type ScreenExits,
   type ScreenLocals,
+  type ScreenNotes,
   type ScreenSpec,
   type StateOf,
   type StateSchemaOf,
@@ -93,6 +98,7 @@ export {
 } from './manifest/screen-def';
 export { type ExitValue, ScreenExit } from './manifest/screen-exit';
 export { ScreenLocal } from './manifest/screen-local';
+export { type NoteValue, ScreenNote } from './manifest/screen-note';
 export {
   type AnyStoryDef,
   type NormalizedAfter,
@@ -253,4 +259,7 @@ export {
   type LocalName,
   ScreenLogic,
 } from './screen/screen-logic';
-export type { Transition } from './screen/transition.types';
+export type {
+  NotedTransition,
+  Transition,
+} from './screen/transition.types';

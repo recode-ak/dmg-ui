@@ -93,7 +93,8 @@ export const ACCESS_CODE_SCHEMA = v.optional(
 
 ```ts
 // из: packages/example/src/platform/ui/todo/shared/task-list.screen.ts
-  catches: [{ error: TaskErrors.TOO_MANY_OPEN, field: 'title' }],
+  catches: [
+    { error: TaskErrors.TOO_MANY_OPEN, field: 'title' },
 ```
 
 **Метка — по вопросу «читает ли значение кто-то обратно»** (`F.sensitive` — читает тот, кому значение положено читать; `F.secret` — никто), таблица меток одна — `node_modules/dmg-core/docs/reference/oplog.md` § 2. В форме `F.sensitive` — обычное поле: значение подставляется, есть в итоге мастера, в `draft.form` и в снимке беседы; если это недопустимо — `F.secret`, но тогда человек своего значения уже не увидит.

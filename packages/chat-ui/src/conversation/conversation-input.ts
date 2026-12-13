@@ -71,6 +71,15 @@ export class ConversationInput {
     return wizard;
   }
 
+  /**
+   * Есть черновик над экраном `serial` — живой или снимка: ревизию и свежие
+   * значения сверяет мастер (D-UI-136), перечитывание вид показывает.
+   */
+  drafts(serial: Serial): boolean {
+    if (this.pending !== undefined) return this.pending.screen === serial;
+    return this.wizard?.screen() === serial;
+  }
+
   /** Живой мастер черновика `draft`: номер не совпал или мастер отложен — `undefined`. */
   live(draft: Serial): Wizard | undefined {
     const wizard = this.active();

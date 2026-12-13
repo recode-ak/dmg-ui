@@ -1,4 +1,4 @@
-import { type AnyNotificationDef, UiIds } from 'dmg-ui';
+import { type AnyNotificationDef, DefText, UiIds } from 'dmg-ui';
 import {
   type AppChatViews,
   type MessengerCapabilities,
@@ -111,7 +111,7 @@ export class ExampleLimits {
       if (def === undefined) return [];
       const presenter = views.notification(id);
       const links = ExampleLimits.links(ids, def);
-      const actions = ExampleLimits.actions(def);
+      const actions = ExampleLimits.actions(def, data);
       const outlinks = ExampleLimits.outlinks(def, data);
       return ExampleLimits.lines(
         `${area}: уведомление ${id}, пример ${name}`,
@@ -132,19 +132,32 @@ export class ExampleLimits {
       .map((problem) => `CH-01: ${area}: ${problem}`);
   }
 
-  /** Ссылки уведомления из Def с подписью экрана-цели — как её ставит беседа. */
+  /** Ссылки уведомления из Def со своей подписью или подписью экрана-цели — как их ставит беседа. */
   private static links(ids: UiIds, def: AnyNotificationDef): NoticeLink[] {
-    return def
-      .links()
-      .map((screen) => ({ screen: ids.screen(screen), label: screen.label }));
+    return def.links().map((screen) => ({
+      screen: ids.screen(screen),
+      label: def.linkLabel(screen) ?? screen.label,
+    }));
   }
 
-  /** Действия с UC уведомления из Def: подпись кнопки и ответ на нажатие. */
-  private static actions(def: AnyNotificationDef): NoticeButton[] {
+  /**
+   * Действия с UC уведомления из Def: подпись кнопки и ответ на нажатие с
+   * подстановками из данных примера (D-UI-175), как его заполняет уведомитель.
+   */
+  private static actions(
+    def: AnyNotificationDef,
+    data: unknown,
+  ): NoticeButton[] {
     return Object.values(def.actions).flatMap((action) =>
       'link' in action
         ? []
-        : [{ name: action.name, label: action.label, reply: action.reply }],
+        : [
+            {
+              name: action.name,
+              label: action.label,
+              reply: DefText.fill(action.reply, data),
+            },
+          ],
     );
   }
 

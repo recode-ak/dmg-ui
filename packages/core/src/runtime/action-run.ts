@@ -28,7 +28,8 @@ export type {
  * состав приложения: отрезанное действие и действие-ссылка — неизвестное) →
  * «только чтение» → доступность → подтверждение → вход → `command` → UC →
  * `done`/`caught` → проверка перехода. Не бросает: бросок кода экрана,
- * необъявленный переход или выход — дефект и отказ `SERVER_INTERNAL`.
+ * необъявленный переход, выход или заметка — дефект и отказ
+ * `SERVER_INTERNAL`.
  */
 export class ActionRun {
   private readonly spec: ActionRunSpec;
@@ -170,25 +171,89 @@ export class ActionRun {
     frame: ScreenFrame,
     transition: Transition,
   ): ActionEnd {
-    const { unit, codec } = this.spec;
-    const { where } = this;
     this.stage = 'переход';
     if (transition instanceof Address) {
-      const target = transition.screen;
-      if (target === unit.def) {
-        // Параметры обеих сторон — выход одной схемы `params`: порядок
-        // ключей один, сравнение через JSON корректно.
-        const same =
-          JSON.stringify(transition.params) === JSON.stringify(frame.params);
-        if (same) return { kind: 'stay' };
-      } else if (!action.targets().includes(target)) {
+      return this.moved(action, frame, transition, undefined);
+    }
+    if (
+      typeof transition === 'object' &&
+      transition !== null &&
+      'to' in transition
+    ) {
+      const { to, note } = transition as { to: unknown; note: unknown };
+      if (!(to instanceof Address)) {
         throw new CodeDefect(
-          `${where}: переход на экран ${target.name} вне to`,
+          `${this.where}: to перехода с заметкой — не адрес`,
         );
       }
-      return this.end({ kind: 'moved', address: codec.encode(transition) });
+      return this.moved(action, frame, to, this.noteText(note));
     }
-    return this.end(this.exited(where, transition));
+    return this.end(this.exited(this.where, transition));
+  }
+
+  /**
+   * Переход по адресу: свой экран с равными параметрами — «перечитать на
+   * месте», иначе `moved`; экран вне `to` — бросок. `note` — готовый текст
+   * заметки экрана (D-UI-175).
+   */
+  private moved(
+    action: ScreenAction,
+    frame: ScreenFrame,
+    address: Address,
+    note: string | undefined,
+  ): ActionEnd {
+    const { unit, codec } = this.spec;
+    const told = note === undefined ? {} : { note };
+    const target = address.screen;
+    if (target === unit.def) {
+      // Параметры обеих сторон — выход одной схемы `params`: порядок
+      // ключей один, сравнение через JSON корректно.
+      const same =
+        JSON.stringify(address.params) === JSON.stringify(frame.params);
+      if (same) return { kind: 'stay', ...told };
+    } else if (!action.targets().includes(target)) {
+      throw new CodeDefect(
+        `${this.where}: переход на экран ${target.name} вне to`,
+      );
+    }
+    return this.end({
+      kind: 'moved',
+      address: codec.encode(address),
+      ...told,
+    });
+  }
+
+  /**
+   * Текст заметки перехода: объявивший — свой экран (одно место сверки
+   * источника, D-UI-175), имя — из `notes`, данные — по схеме заметки;
+   * подпись с подстановками, пустая — без заметки.
+   */
+  private noteText(value: unknown): string | undefined {
+    const { where } = this;
+    if (
+      typeof value !== 'object' ||
+      value === null ||
+      !('screen' in value) ||
+      !('note' in value)
+    ) {
+      throw new CodeDefect(`${where}: заметка перехода — не значение заметки`);
+    }
+    const { screen, note } = value;
+    const notes = this.spec.unit.def.notes;
+    if (screen !== this.spec.unit.def) {
+      throw new CodeDefect(`${where}: заметка не своего экрана`);
+    }
+    if (typeof note !== 'string' || !Object.hasOwn(notes, note)) {
+      throw new CodeDefect(
+        `${where}: заметка ${String(note)} не из notes экрана`,
+      );
+    }
+    const spec = notes[note];
+    const data = 'data' in value ? value.data : undefined;
+    if (spec?.data !== undefined && !new SchemaCheck(spec.data).run(data).ok) {
+      throw new CodeDefect(`${where}: данные заметки ${note} не по схеме`);
+    }
+    return spec?.text(data);
   }
 
   /** Выход своего экрана с данными по схеме выхода. */

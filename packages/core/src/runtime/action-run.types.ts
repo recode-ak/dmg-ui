@@ -47,7 +47,10 @@ export type ActionRunSpec = {
   readonly records: InstanceRecords;
 };
 
-/** Конец действия: готовый исход или «перечитать на месте» (исход `stayed`). */
+/**
+ * Конец действия: готовый исход или «перечитать на месте» (исход `stayed`,
+ * с текстом заметки экрана — D-UI-175).
+ */
 export type ActionEnd =
   | { readonly kind: 'outcome'; readonly outcome: ActionOutcome }
-  | { readonly kind: 'stay' };
+  | { readonly kind: 'stay'; readonly note?: string };

@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { ok } from 'dmg-core';
+import { ErrorDef, err, ok } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
-import { CreateTaskUcDef, ListTasksUcDef } from 'dmg-core/testing/example';
+import {
+  CompleteTasksUcDef,
+  CreateTaskUcDef,
+  ListTasksUcDef,
+  TaskErrors,
+} from 'dmg-core/testing/example';
 import type { InstanceView } from 'dmg-ui';
 import { RuntimeKit, requestTrace } from 'dmg-ui/testing/fixtures';
 import {
@@ -145,6 +150,41 @@ describe('экран taskList: completeSelected — Policy над выбранн
     const { list } = await listOf([open(TASK_A)], { subject: undefined });
 
     expect(answerOf(list.view(), 'completeSelected').kind).toBe('disabled');
+  });
+});
+
+describe('экран taskList: completeSelected — заметка экрана (D-UI-175)', () => {
+  const confirmed = {
+    action: 'completeSelected',
+    revision: 1,
+    confirmed: true,
+    trace: requestTrace('r-complete'),
+  } as const;
+
+  test('успех — список на месте с числом выполненных открытых задач', async () => {
+    const { kit, list } = await listOf([open(TASK_A), open(TASK_B)]);
+    kit.ucs.answer(CompleteTasksUcDef, ok({}));
+    await select(list, TASK_A);
+    await select(list, TASK_B);
+
+    expect(await list.act(confirmed)).toMatchObject({
+      kind: 'stayed',
+      note: 'Выполнено задач: 2.',
+    });
+  });
+
+  test('ALREADY_DONE из catches — список на месте с заметкой о выполненной раньше', async () => {
+    const { kit, list } = await listOf([open(TASK_A)]);
+    kit.ucs.answer(
+      CompleteTasksUcDef,
+      err(ErrorDef.serialize(TaskErrors.ALREADY_DONE.make())),
+    );
+    await select(list, TASK_A);
+
+    expect(await list.act(confirmed)).toMatchObject({
+      kind: 'stayed',
+      note: TaskListScreenDef.notes.alreadyDone.label,
+    });
   });
 });
 

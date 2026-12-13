@@ -1,7 +1,8 @@
 // Путь через точку по данным экрана (`data`): одно правило обхода для
 // действия-ссылки (адрес по `ActionSpec.link`, D-UI-168) и действия строки
 // (список по `RowSpec.list`). Шаг — ключ объекта или номер элемента массива.
-// Тот же путь по JSON Schema данных (`schema`) — для правил графа UI-38, UI-43.
+// Тот же путь по JSON Schema данных (`schema`, `branches`) — для правил графа
+// UI-38, UI-43.
 
 /** Узел JSON Schema: произвольный объект, каждый шаг сужается проверкой. */
 type SchemaNode = Readonly<Record<string, unknown>>;
@@ -76,10 +77,10 @@ export const DataPath = {
    * прототипа вроде `__proto__` — не поля). Необязательный родитель допустим
    * (обязательность лежит в `required`, а не в узле); `items` и `$ref` не
    * обходятся. `anyOf` родителя обходится только с `nullable: true` и только
-   * из одной объектной ветки и `null` (`v.nullable`, `v.nullish`) — для
-   * ссылки (UI-43: `null`-родитель даёт «нет адреса»); у строк (UI-38) такой
-   * родитель — дефект, обход без опции. Конечный узел не разворачивается.
-   * Пути нет — `undefined`.
+   * из одной объектной ветки и `null` (`v.nullable`, `v.nullish`); опция
+   * оставлена ради совместимости входа `dmg-ui` — UI-43 идёт через
+   * `branches`. У строк (UI-38) такой родитель — дефект, обход без опции.
+   * Конечный узел не разворачивается. Пути нет — `undefined`.
    */
   schema(
     schema: unknown,
@@ -98,7 +99,46 @@ export const DataPath = {
     }
     return at;
   },
+
+  /**
+   * Узлы JSON Schema по пути через ветви: родитель шага с `anyOf` или
+   * `oneOf` (`v.variant`, `v.union`, `v.nullable` объекта) разворачивается
+   * во все ветви, в том числе вложенные; шаг берётся из каждой объектной
+   * ветви, где поле есть (ветви без поля и `null` пропускаются). Ответ — узлы
+   * всех ветвей по порядку; пути нет ни в одной — пусто. Для ссылки (UI-43):
+   * ветвь без поля — данные без адреса, ссылки нет. Конечный узел не
+   * разворачивается, `items`, `allOf` и `$ref` не обходятся.
+   */
+  branches(schema: unknown, path: string): readonly SchemaNode[] {
+    let at = defined([node(schema)]);
+    for (const step of path.split('.')) {
+      at = at.flatMap(unfolded).flatMap((parent) => {
+        const fields = node(parent.properties);
+        return fields !== undefined && Object.hasOwn(fields, step)
+          ? defined([node(fields[step])])
+          : [];
+      });
+    }
+    return at;
+  },
 } as const;
+
+/** Узлы без пропусков. */
+function defined(nodes: readonly (SchemaNode | undefined)[]): SchemaNode[] {
+  return nodes.filter((at): at is SchemaNode => at !== undefined);
+}
+
+/** Ветви узла `anyOf`/`oneOf`, развёрнутые до листьев; узел без ветвей — сам. */
+function unfolded(at: SchemaNode): SchemaNode[] {
+  const branches = Array.isArray(at.anyOf)
+    ? at.anyOf
+    : Array.isArray(at.oneOf)
+      ? at.oneOf
+      : undefined;
+  return branches === undefined
+    ? [at]
+    : defined(branches.map(node)).flatMap(unfolded);
+}
 
 /**
  * Объектная ветка `anyOf` из ровно двух веток — объекта и `null`

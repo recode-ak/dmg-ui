@@ -154,6 +154,8 @@ export const RefEntrySchema: v.GenericSchema<unknown, RefEntry> = v.variant(
       notification: Name,
       action: Name,
       input: v.unknown(),
+      // Готовый ответ на успех (D-UI-175); в снимках до 0.35.0 ключа нет.
+      reply: v.optional(v.pipe(v.string(), v.maxLength(MAX_FRAGMENT_TEXT))),
       label: Label,
       // Сообщение уведомления (D-UI-150); в снимках до 0.18.0 ключа нет.
       message: v.optional(

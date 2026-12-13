@@ -26,8 +26,9 @@ import {
 /**
  * Список задач вызывающего по страницам: задача — кнопкой строки (действие
  * строки `open`), выбор задач (состояние и локальное действие), выполнение
- * выбранных с подтверждением, создание — основное действие, выходы сторис,
- * перечитывание по своим событиям.
+ * выбранных с подтверждением и заметкой (успех и `caught` — D-UI-175),
+ * создание — основное действие, выходы сторис, перечитывание по своим
+ * событиям.
  */
 export const TaskListScreenDef = ScreenDef.define({
   name: 'taskList',
@@ -150,11 +151,33 @@ export const TaskListScreenDef = ScreenDef.define({
       description: 'Пользователь закрыл список.',
     },
   },
+  notes: {
+    completed: {
+      label: 'Выполнено задач: {count}.',
+      description: 'Выбранные задачи выполнены, список остаётся на месте.',
+      data: v.object({
+        count: v.pipe(
+          v.number(),
+          v.integer(),
+          v.minValue(1),
+          v.description('Сколько задач выполнено'),
+        ),
+      }),
+    },
+    alreadyDone: {
+      label: 'Часть выбранных задач уже выполнена — список обновлён.',
+      description:
+        'Выбранную задачу выполнили раньше: список перечитан, выбор можно повторить.',
+    },
+  },
   refresh: [
     { event: TaskEvents.created, subject: 'ownerId' },
     { event: TaskEvents.completed, subject: 'ownerId' },
   ],
-  catches: [{ error: TaskErrors.TOO_MANY_OPEN, field: 'title' }],
+  catches: [
+    { error: TaskErrors.TOO_MANY_OPEN, field: 'title' },
+    TaskErrors.ALREADY_DONE,
+  ],
   examples: {
     empty: {
       label: 'Пустой список',

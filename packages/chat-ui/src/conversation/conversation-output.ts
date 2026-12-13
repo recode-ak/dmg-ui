@@ -81,20 +81,24 @@ export class ConversationOutput {
     return reply;
   }
 
-  /** Вид живого экрана `screen` в место; `key` — ключ следа в истории как его дало представление. */
+  /**
+   * Вид живого экрана `screen` в место; `key` — ключ следа в истории как его
+   * дало представление. Ответ — доставлен ли показ.
+   */
   async view(
     screen: Serial,
     messages: readonly Message[],
     key: string | undefined,
     send?: SendOptions,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const history = key === undefined ? undefined : await Sha256.hex(key);
     const kept =
       this.history === undefined ||
       (this.owner === screen && this.history === history);
-    if (!(await this.place(messages, kept, send))) return;
+    if (!(await this.place(messages, kept, send))) return false;
     this.history = history;
     this.owner = history === undefined ? undefined : screen;
+    return true;
   }
 
   /** Шаг живого экрана (вопрос поля, подтверждение) в место; ключа истории нет. */
