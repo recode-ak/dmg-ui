@@ -41,24 +41,30 @@ exports[`снимки запросов Telegram taskList empty 1`] = `
       [
         {
           "callback_data": "6",
-          "text": "🚫 Выполнить выбранные",
+          "text": "🚫 ✅ Выполнить",
         },
       ],
       [
         {
           "callback_data": "7",
-          "text": "🚫 Дальше",
+          "text": "🚫 Выполнить выбранные",
         },
       ],
       [
         {
           "callback_data": "8",
-          "text": "🚫 Предыдущая страница",
+          "text": "🚫 Дальше",
         },
       ],
       [
         {
           "callback_data": "9",
+          "text": "🚫 Предыдущая страница",
+        },
+      ],
+      [
+        {
+          "callback_data": "10",
           "text": "🚫 Отметить задачу",
         },
       ],
@@ -84,59 +90,67 @@ exports[`снимки запросов Telegram taskList full 1`] = `
           "callback_data": "1",
           "text": "Хлеб",
         },
-      ],
-      [
         {
           "callback_data": "2",
-          "text": "Молоко",
+          "text": "✅ Выполнить",
         },
       ],
       [
         {
           "callback_data": "3",
-          "text": "Создать задачу",
+          "text": "Молоко",
         },
-      ],
-      [
         {
           "callback_data": "4",
-          "text": "Запланировать",
+          "text": "✅ Выполнить",
         },
       ],
       [
         {
           "callback_data": "5",
+          "text": "Создать задачу",
+        },
+      ],
+      [
+        {
+          "callback_data": "6",
+          "text": "Запланировать",
+        },
+      ],
+      [
+        {
+          "callback_data": "7",
           "style": "success",
           "text": "Выполнить выбранные",
         },
       ],
       [
         {
-          "callback_data": "6",
+          "callback_data": "8",
           "text": "К части",
         },
       ],
       [
         {
-          "callback_data": "7",
+          "callback_data": "9",
           "text": "Дальше",
         },
       ],
       [
         {
-          "callback_data": "8",
+          "callback_data": "10",
           "text": "Закрыть",
         },
       ],
       [
         {
-          "callback_data": "9",
+          "callback_data": "11",
           "text": "Отметить задачу",
         },
       ],
       [
         {
-          "callback_data": "10",
+          "callback_data": "12",
           "text": "🚫 Предыдущая страница",
         },
       ],

@@ -6,7 +6,7 @@ import type { ActionSpec, RowSpec } from '../../manifest/screen-def';
 import { RowActionRule } from './row-action.rule';
 
 // UI-38 (D-UI-129): по ветке — одно нарушение с узлом действия и тем, что
-// нарушено (путь, ключ, подпись, другое действие); тексты — в rules.md.
+// нарушено (путь, ключ, подпись, вход, основное); тексты — в rules.md.
 
 const RULE = new RowActionRule(ExampleUiSetDef).id;
 const ACTION = 'miniUi/todo/a/open';
@@ -239,16 +239,136 @@ describe('правило строки: форма действия строки'
     expect(found).toHaveLength(1);
     expect(found[0]).toContain(ACTION);
   });
+});
 
-  test('нарушение: два действия строки на одном списке', () => {
-    const found = violations(
-      { tasks: v.array(TASK) },
-      { open: rowAction(ROW), drop: rowAction(ROW) },
-    );
+describe('правило строки: несколько действий строки на одном списке', () => {
+  const DROP = 'miniUi/todo/a/drop';
+  const tasks = { tasks: v.array(TASK) };
 
+  test('без нарушений: одно, два и три действия строки на одном списке', () => {
+    expect(violations(tasks, { open: rowAction(ROW) })).toEqual([]);
+    expect(
+      violations(tasks, { open: rowAction(ROW), drop: rowAction(ROW) }),
+    ).toEqual([]);
+    expect(
+      violations(tasks, {
+        open: rowAction(ROW),
+        drop: rowAction(ROW),
+        keep: rowAction(ROW),
+      }),
+    ).toEqual([]);
+  });
+
+  test('без нарушений: пары на двух разных списках экрана', () => {
+    const data = { tasks: v.array(TASK), notes: v.array(TASK) };
+    const NOTES = { ...ROW, list: 'notes' };
+
+    expect(
+      violations(data, {
+        open: rowAction(ROW),
+        drop: rowAction(ROW),
+        peek: rowAction(NOTES),
+        hide: rowAction(NOTES),
+      }),
+    ).toEqual([]);
+  });
+
+  test('без нарушений: два действия строки на вложенном пути', () => {
+    const data = {
+      course: v.optional(v.object({ moduleRows: v.array(TASK) })),
+    };
+    const nested = { list: 'course.moduleRows', key: 'uuid', label: 'title' };
+
+    expect(
+      violations(data, { open: rowAction(nested), drop: rowAction(nested) }),
+    ).toEqual([]);
+  });
+
+  test('без нарушений: у действий одного списка разные поля ключа и подписи', () => {
+    const task = v.object({
+      uuid: described(v.string()),
+      code: described(v.number()),
+      title: described(v.string()),
+      dropLabel: described(v.string()),
+    });
+
+    expect(
+      violations(
+        { tasks: v.array(task) },
+        {
+          open: rowAction(ROW),
+          drop: rowAction({ list: 'tasks', key: 'code', label: 'dropLabel' }),
+        },
+      ),
+    ).toEqual([]);
+  });
+
+  /** Нарушения пары: `open` по форме, второе действие `drop` — `second`. */
+  const pairWith = (
+    second: ActionSpec,
+    data: Record<string, v.GenericSchema> = tasks,
+  ) => violations(data, { open: rowAction(ROW), drop: second });
+
+  /** Одно нарушение — у второго действия пары, с узлом и словом `word`. */
+  const onlyDrop = (found: readonly string[], word: string) => {
     expect(found).toHaveLength(1);
-    expect(found[0]).toContain('open');
-    expect(found[0]).toContain('drop');
-    expect(found[0]).toContain('tasks');
+    expect(found[0]).toContain(DROP);
+    expect(found[0]).not.toContain(ACTION);
+    expect(found[0]).toContain(word);
+  };
+
+  test('нарушение у второго действия пары: нет поля ключа', () => {
+    onlyDrop(pairWith(rowAction({ ...ROW, key: 'missing' })), 'missing');
+  });
+
+  test('нарушение у второго действия пары: подпись не строка', () => {
+    const task = v.object({
+      uuid: described(v.string()),
+      title: described(v.string()),
+      count: described(v.number()),
+    });
+
+    onlyDrop(
+      pairWith(rowAction({ ...ROW, label: 'count' }), {
+        tasks: v.array(task),
+      }),
+      'count',
+    );
+  });
+
+  test('нарушение у второго действия пары: line и chosen не той формы', () => {
+    onlyDrop(pairWith(rowAction({ ...ROW, line: 'missing' })), 'line');
+    onlyDrop(pairWith(rowAction({ ...ROW, chosen: 'title' })), 'chosen');
+  });
+
+  test('нарушение у второго действия пары: у входа два поля', () => {
+    onlyDrop(
+      pairWith(
+        rowAction(
+          ROW,
+          v.object({
+            taskId: described(v.string()),
+            note: described(v.string()),
+          }),
+        ),
+      ),
+      'полей 2',
+    );
+  });
+
+  test('нарушение у второго действия пары: основное действие экрана', () => {
+    const found = new UiScene({
+      screens: [
+        UiScene.screen('a', {
+          data: v.object(tasks),
+          actions: { open: rowAction(ROW), drop: rowAction(ROW) },
+          primary: 'drop',
+        }),
+      ],
+    })
+      .report()
+      .rule(RULE);
+
+    onlyDrop(found, 'основным');
   });
 });

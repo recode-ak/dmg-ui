@@ -464,7 +464,12 @@ describe('экран «Мои задачи» — модель', () => {
       'next',
       'prev',
     ]);
-    expect([...names(body.forms)].sort()).toEqual(['create', 'jumpTo', 'plan']);
+    expect([...names(body.forms)].sort()).toEqual([
+      'complete',
+      'create',
+      'jumpTo',
+      'plan',
+    ]);
   });
 
   test('форма «Создать»: поле «title» с начальным значением «Новая задача»', async () => {

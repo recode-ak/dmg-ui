@@ -1,4 +1,4 @@
-import type { ActionView, RowChoice } from 'dmg-ui';
+import type { ActionView, RowCell, RowChoice } from 'dmg-ui';
 import { CHOICE_MARKS, CHOICE_ROW } from './view.const';
 import type { ChoiceShow, ViewOption } from './view.types';
 
@@ -11,7 +11,10 @@ type RowOption = Extract<ViewOption, { kind: 'row' }>;
  * ней. Номерами — номер на кнопке с меткой отмеченной («3•», «3✓»), ряды
  * номеров поровну не шире `CHOICE_ROW`, а блок списка «`N. строка`» — для
  * текста (у отмеченной «(•)»/«[x]», у прочих «( )»/«[ ]», когда отметка
- * задана). Номер строки — её место в списке, с единицы.
+ * задана). Номер строки — её место в списке, с единицы. В паре действий
+ * строки (`paired`) номер у двух действий неразличим — номер идёт с подписью
+ * действия; блок списка один, текст строк — по первому действию пары
+ * (`lines(first)`), отметка — по действию, показанному номерами.
  * @see screen-composer-choices.test.ts
  */
 export class ChoiceList {
@@ -50,12 +53,34 @@ export class ChoiceList {
     });
   }
 
-  /** Блок списка строками «`N. [метка] строка`»; строк нет — пусто. */
-  lines(): string {
+  /**
+   * Вариант ячейки `cell` строки `index` в паре действий строки: ряд — `row`;
+   * номерами — «`<подпись действия> <номер>`» (`label` — из Def), без
+   * номеров — подпись строки, как у `options`.
+   */
+  paired(cell: RowCell, index: number, row: string, label: string): RowOption {
+    return {
+      kind: 'row',
+      name: this.action.name,
+      value: cell.value,
+      label: this.numbered()
+        ? `${label} ${this.number(cell, index)}`
+        : this.labeled(cell),
+      row,
+    };
+  }
+
+  /**
+   * Блок списка строками «`N. [метка] строка`»; строк нет — пусто. Метка —
+   * по этому действию, текст строки (`line`, иначе подпись) — по `first`:
+   * у пары действий строки — по первому действию пары.
+   */
+  lines(first: ChoiceList = this): string {
     return this.rows
       .map((row, index) => {
         const mark = this.lineMark(row);
-        const text = row.line ?? row.label;
+        const source = first.rows[index] ?? row;
+        const text = source.line ?? source.label;
         return `${index + 1}. ${mark === undefined ? '' : `${mark} `}${text}`;
       })
       .join('\n');

@@ -1,6 +1,7 @@
 import { F } from 'dmg-core';
 import {
   CompleteTasksUcDef,
+  CompleteTaskUcDef,
   CreateTaskUcDef,
   ListTasksUcDef,
   TaskErrors,
@@ -9,7 +10,14 @@ import {
 import { type AnyScreenDef, fieldShow, ScreenDef } from 'dmg-ui';
 import * as v from 'valibot';
 import { TaskCardScreenDef } from '../finish-tasks/task-card.screen';
-import { exampleTask, TASK_A, TASK_B, taskRow } from './example-tasks';
+import {
+  exampleTask,
+  listRow,
+  TASK_A,
+  TASK_B,
+  taskListRow,
+  taskRow,
+} from './example-tasks';
 import {
   DUE_ON_SCHEMA,
   EFFORT_SCHEMA,
@@ -24,8 +32,8 @@ import {
 // обоих экранов (TS7022, цикл вывода).
 
 /**
- * Список задач вызывающего по страницам: задача — кнопкой строки (действие
- * строки `open`), выбор задач (состояние и локальное действие), выполнение
+ * Список задач вызывающего по страницам: у задачи — пара действий строки
+ * «открыть» и «выполнить» над одним списком (`open`, `complete`), выбор задач (состояние и локальное действие), выполнение
  * выбранных с подтверждением и заметкой (успех и `caught` — D-UI-175),
  * создание — основное действие, выходы сторис, перечитывание по своим
  * событиям.
@@ -45,7 +53,7 @@ export const TaskListScreenDef = ScreenDef.define({
   }),
   reads: [ListTasksUcDef],
   data: v.object({
-    tasks: v.pipe(v.array(taskRow), v.description('Задачи страницы')),
+    tasks: v.pipe(v.array(taskListRow), v.description('Задачи страницы')),
     owned: v.pipe(
       v.array(taskRow),
       v.description(
@@ -68,6 +76,13 @@ export const TaskListScreenDef = ScreenDef.define({
       input: v.object({ taskId: F.uuid('задачи') }),
       row: { list: 'tasks', key: 'uuid', label: 'title' },
       to: (): readonly AnyScreenDef[] => [TaskCardScreenDef],
+    },
+    complete: {
+      label: '✅ Выполнить',
+      description: 'Отмечает задачу строки выполненной, не открывая её.',
+      input: v.object({ taskId: F.uuid('задачи') }),
+      row: { list: 'tasks', key: 'uuid', label: 'completeLabel' },
+      uc: CompleteTaskUcDef,
     },
     create: {
       label: 'Создать задачу',
@@ -192,8 +207,8 @@ export const TaskListScreenDef = ScreenDef.define({
       params: { page: 0 },
       data: {
         tasks: [
-          exampleTask(TASK_A, 'Хлеб', 'open'),
-          exampleTask(TASK_B, 'Молоко', 'done'),
+          listRow(exampleTask(TASK_A, 'Хлеб', 'open')),
+          listRow(exampleTask(TASK_B, 'Молоко', 'done')),
         ],
         owned: [
           exampleTask(TASK_A, 'Хлеб', 'open'),

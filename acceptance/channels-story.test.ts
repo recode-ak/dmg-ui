@@ -6,6 +6,7 @@ import { AppGraph } from 'dmg-core/graph';
 import { useTempDir } from 'dmg-core/testing';
 import { ExampleAppDef } from 'dmg-core/testing/example';
 import { FORM_TEXTS, type HelpSheet, ScreenHelp } from 'dmg-ui';
+import { ScreenComposer } from 'dmg-ui/chat-ui';
 import {
   ASSIGNED_ID,
   ExampleDialogUiAppDef,
@@ -2064,9 +2065,18 @@ function getUserResults(world: AcceptanceWorld): boolean[] {
 }
 
 describe('подписи вариантов на живых экранах беседы — одноимённых нет', () => {
-  /** Подписи без пометки «🚫» повторов не дают: «🚫 Назад» и «Назад» — одно слово для человека. */
-  const expectDistinct = (labels: readonly string[]) => {
-    const names = labels.map(bare);
+  /**
+   * Подписи без пометки «🚫» повторов не дают: «🚫 Назад» и «Назад» — одно
+   * слово для человека. Кнопка пары действий строки различима своим рядом —
+   * рядом со строкой («✅ Выполнить» у каждой задачи), её подпись — с ключом
+   * ряда пары.
+   */
+  const expectDistinct = (a: DialogPerson) => {
+    const names = a
+      .options()
+      .map(({ label, row }) =>
+        ScreenComposer.isPairRow(row) ? `${row} ${bare(label)}` : bare(label),
+      );
     expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
   };
 
@@ -2075,19 +2085,19 @@ describe('подписи вариантов на живых экранах бе�
     const a = w.person(A);
     await a.enter('menu');
 
-    expectDistinct(a.labels());
+    expectDistinct(a);
   });
 
   test('список при пустом пути (вход start), пустой и со страницами', async () => {
     const w = worldOf('labels-list-root');
     const a = w.person(A);
     await a.enter('start');
-    expectDistinct(a.labels());
+    expectDistinct(a);
     for (const title of [TITLE, SECOND, 'Сыр']) await w.createTask(A, title);
     await a.enter('start');
-    expectDistinct(a.labels());
+    expectDistinct(a);
     await a.press('Дальше');
-    expectDistinct(a.labels());
+    expectDistinct(a);
   });
 
   test('список при непустом пути (меню → «Мои задачи»): листание и «Назад» различимы', async () => {
@@ -2096,13 +2106,13 @@ describe('подписи вариантов на живых экранах бе�
     await a.enter('menu');
     await a.press('Мои задачи');
     expect(a.labels()).toContain(BACK);
-    expectDistinct(a.labels());
+    expectDistinct(a);
 
     for (const title of [TITLE, SECOND, 'Сыр']) await a.say(title);
     await a.settle();
-    expectDistinct(a.labels());
+    expectDistinct(a);
     await a.press('Дальше');
-    expectDistinct(a.labels());
+    expectDistinct(a);
   });
 
   test('карточка задачи, «Назначенные мне» и карточка исполнителя', async () => {
@@ -2112,14 +2122,14 @@ describe('подписи вариантов на живых экранах бе�
     await a.press('Мои задачи');
     await a.say(TITLE);
     await a.press(TITLE);
-    expectDistinct(a.labels());
+    expectDistinct(a);
 
     await w.assignToA(SECOND);
     await a.enter('menu');
     await a.press('Назначенные мне');
-    expectDistinct(a.labels());
+    expectDistinct(a);
     await a.press(CARD);
-    expectDistinct(a.labels());
+    expectDistinct(a);
   });
 });
 

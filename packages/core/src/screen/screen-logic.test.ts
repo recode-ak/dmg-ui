@@ -31,7 +31,7 @@ const BREAD = taskState({ uuid: TASK_A, title: 'Хлеб', status: 'open' });
 const MILK = taskState({ uuid: TASK_B, title: 'Молоко', status: 'done' });
 
 const data: DataOf<typeof TaskListScreenDef> = {
-  tasks: [BREAD, MILK],
+  tasks: [BREAD, MILK].map((row) => ({ ...row, completeLabel: 'Выполнить' })),
   owned: [BREAD, MILK],
   hasMore: false,
   hasPrev: false,

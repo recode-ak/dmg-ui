@@ -10,9 +10,10 @@ import type { AnyUiSetDef } from '../../manifest/ui-set-def.types';
 type SchemaNode = Readonly<Record<string, unknown>>;
 
 /**
- * UI-38: форма действия строки. Правило по Def, как UI-20: схемы данных
- * экрана в `props` графа нет — она нормализуется здесь и только у экранов с
- * действием строки.
+ * UI-38: форма действия строки — каждого в отдельности: на одном списке их
+ * может быть несколько (каналы ставят их парой у строки). Правило по Def,
+ * как UI-20: схемы данных экрана в `props` графа нет — она нормализуется
+ * здесь и только у экранов с действием строки.
  * @see ../../../../../docs/reference/rules.md
  */
 export class RowActionRule implements GraphRule {
@@ -41,7 +42,6 @@ export class RowActionRule implements GraphRule {
 
   private screenLines(ids: UiIds, screen: AnyScreenDef): string[] {
     const found: string[] = [];
-    const byList = new Map<string, string[]>();
     const rowActions = Object.values<ScreenAction>(screen.actions).flatMap(
       (action) =>
         action.row === undefined ? [] : [{ action, row: action.row }],
@@ -61,13 +61,6 @@ export class RowActionRule implements GraphRule {
           `${head}: у входа действия строки полей ${fields}, нужно одно`,
         );
       }
-      byList.set(row.list, [...(byList.get(row.list) ?? []), action.name]);
-    }
-    for (const [list, names] of byList) {
-      if (names.length < 2) continue;
-      found.push(
-        `экран ${ids.screen(screen)}: на списке ${list} несколько действий строки (${names.join(', ')}), допустимо одно`,
-      );
     }
     return found;
   }

@@ -25,21 +25,19 @@ import type { ScreenPresenterSpec, ViewMessage } from './view.types';
 // списка сборщик дописывает сам, если представление не поставило его
 // `kit.choices`.
 
+const City = v.object({
+  zone: v.pipe(v.string(), v.description('Зона')),
+  city: v.pipe(v.string(), v.description('Город')),
+  line: v.pipe(v.string(), v.description('Строка списка')),
+  current: v.pipe(v.boolean(), v.description('Зона человека')),
+});
+
 const ZoneScreenDef = ScreenDef.define({
   name: 'zone',
   label: 'Часовой пояс',
   description: 'Выбор зоны из списка городов.',
   reads: [],
-  data: v.object({
-    cities: v.array(
-      v.object({
-        zone: v.pipe(v.string(), v.description('Зона')),
-        city: v.pipe(v.string(), v.description('Город')),
-        line: v.pipe(v.string(), v.description('Строка списка')),
-        current: v.pipe(v.boolean(), v.description('Зона человека')),
-      }),
-    ),
-  }),
+  data: v.object({ cities: v.array(City), towns: v.array(City) }),
   actions: {
     pick: {
       label: 'Выбрать',
@@ -58,7 +56,7 @@ const ZoneScreenDef = ScreenDef.define({
       description: 'Множественный выбор.',
       input: v.object({ zone: v.pipe(v.string(), v.description('Зона')) }),
       row: {
-        list: 'cities',
+        list: 'towns',
         key: 'zone',
         label: 'city',
         chosen: 'current',
@@ -134,7 +132,7 @@ const viewOf = (
   address: { screen: ZONE, params: {} },
   revision: 1,
   status: 'ready',
-  data: { cities: [] },
+  data: { cities: [], towns: [] },
   context: testRenderContext,
   actions: [
     rowAction('pick', rows),

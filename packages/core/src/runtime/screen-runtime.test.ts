@@ -295,7 +295,10 @@ describe('ScreenRuntime.open — дефекты кода экрана', () => {
       override async load() {
         return ok({
           tasks: [
-            taskState({ uuid: 'не uuid', title: 'Хлеб', status: 'open' }),
+            {
+              ...taskState({ uuid: 'не uuid', title: 'Хлеб', status: 'open' }),
+              completeLabel: 'Выполнить',
+            },
           ],
           owned: [],
           hasMore: false,

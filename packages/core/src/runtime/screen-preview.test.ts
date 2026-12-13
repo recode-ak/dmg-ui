@@ -182,6 +182,7 @@ describe('ScreenPreview.screen — вид по примеру', () => {
 
     expect(view.actions.map((action: ActionView) => action.name)).toEqual([
       'open',
+      'complete',
       'create',
       'plan',
       'jumpTo',
@@ -234,6 +235,7 @@ describe('ScreenPreview.screen — вид по примеру', () => {
 
     expect(kinds).toEqual({
       open: 'available',
+      complete: 'disabled',
       create: 'disabled',
       plan: 'disabled',
       completeSelected: 'disabled',

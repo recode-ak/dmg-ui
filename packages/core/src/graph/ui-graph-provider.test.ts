@@ -839,6 +839,7 @@ describe('UiGraphProvider: действия в графе', () => {
 
     expect(actions.map((node) => node.id)).toEqual([
       `${SCREEN}/close`,
+      `${SCREEN}/complete`,
       `${SCREEN}/completeSelected`,
       `${SCREEN}/create`,
       `${SCREEN}/jumpTo`,

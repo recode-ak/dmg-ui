@@ -113,6 +113,7 @@ describe('PackageManifest', () => {
         'fieldShow',
         'fieldSkip',
         'fieldWhen',
+        'rowGroups',
       ]);
     });
 

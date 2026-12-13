@@ -198,6 +198,7 @@ describe('PageFormModel.of — формы вида экземпляра', () => 
 
     expect(forms.map((form) => [form.kind, form.name])).toEqual([
       ['action', 'open'],
+      ['action', 'complete'],
       ['action', 'create'],
       ['action', 'plan'],
       ['action', 'completeSelected'],

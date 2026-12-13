@@ -3,6 +3,7 @@ import { ErrorDef, err, ok } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
 import {
   CompleteTasksUcDef,
+  CompleteTaskUcDef,
   CreateTaskUcDef,
   ListTasksUcDef,
   TaskErrors,
@@ -185,6 +186,63 @@ describe('экран taskList: completeSelected — заметка экрана 
       kind: 'stayed',
       note: TaskListScreenDef.notes.alreadyDone.label,
     });
+  });
+});
+
+describe('экран taskList: complete — выполнить задачу строки рядом с open', () => {
+  test('строки complete — те же задачи, что у open, подпись — «✅ Выполнить»', async () => {
+    const { list } = await listOf([open(TASK_A), done(TASK_B)]);
+    const rowsOf = (name: string) =>
+      list.view().actions.find((action) => action.name === name)?.rows;
+
+    expect(rowsOf('complete')).toEqual([
+      { value: TASK_A, label: '✅ Выполнить' },
+      { value: TASK_B, label: '✅ Выполнить' },
+    ]);
+    expect(rowsOf('open')?.map((row) => row.value)).toEqual([TASK_A, TASK_B]);
+  });
+
+  test('нажатие — completeTask с ключом строки, список остаётся на месте', async () => {
+    const { kit, list } = await listOf([open(TASK_A), open(TASK_B)]);
+    kit.ucs.answer(CompleteTaskUcDef, ok({}));
+
+    const outcome = await list.act({
+      action: 'complete',
+      revision: 1,
+      input: { taskId: TASK_B },
+      trace: requestTrace('r-complete-row'),
+    });
+
+    expect(outcome).toMatchObject({ kind: 'stayed' });
+    expect(
+      kit.ucs.calls.find((call) => call.uc === 'completeTask')?.input,
+    ).toStrictEqual({ taskId: TASK_B });
+  });
+
+  test('выполненная задача — ALREADY_DONE из catches: отказ экрана, а не дефект', async () => {
+    const { kit, list } = await listOf([open(TASK_A), done(TASK_B)]);
+    kit.ucs.answer(
+      CompleteTaskUcDef,
+      err(ErrorDef.serialize(TaskErrors.ALREADY_DONE.make())),
+    );
+
+    const outcome = await list.act({
+      action: 'complete',
+      revision: 1,
+      input: { taskId: TASK_B },
+      trace: requestTrace('r-complete-done'),
+    });
+
+    expect(outcome).toMatchObject({
+      kind: 'refused',
+      refusal: { code: TaskErrors.ALREADY_DONE.code, caught: true },
+    });
+  });
+
+  test('без задач на странице — отключено, как open', async () => {
+    const { list } = await listOf([]);
+
+    expect(answerOf(list.view(), 'complete').kind).toBe('disabled');
   });
 });
 

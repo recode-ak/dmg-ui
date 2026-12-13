@@ -19,6 +19,7 @@ import {
 } from 'dmg-ui';
 import { TaskCardScreenDef, TaskListScreenDef } from '../../../../platform/ui';
 import {
+  listRow,
   TASK_PAGE_SIZE,
   TaskRows,
   TaskSelection,
@@ -69,6 +70,12 @@ export class TaskListScreenCode extends ScreenCode<List, ExampleUser> {
         TaskListScreenDef.exits.created.with({ taskId: output.taskId }),
     },
     open: { done: ({ input }) => TaskCardScreenDef.at(input) },
+    // Выполнить задачу строки — список остаётся на месте; уже выполненная
+    // задача — `ALREADY_DONE` из `catches`, ответ отказа.
+    complete: {
+      command: ({ input }) => ({ taskId: input.taskId }),
+      done: ({ params }) => TaskListScreenDef.at(params),
+    },
     completeSelected: {
       command: ({ data, state }) => ({
         taskIds: new TaskSelection(data.tasks, state.selected).openIds(),
@@ -120,6 +127,8 @@ export class TaskListScreenCode extends ScreenCode<List, ExampleUser> {
             }),
         ),
       open: ({ data }) => Availability.when(data.tasks.length > 0, 'Задач нет'),
+      complete: ({ data }) =>
+        Availability.when(data.tasks.length > 0, 'Задач нет'),
       toggle: ({ data }) =>
         Availability.when(data.tasks.length > 0, 'Задач нет'),
       next: ({ data }) => Availability.when(data.hasMore, 'Дальше задач нет'),
@@ -136,7 +145,7 @@ export class TaskListScreenCode extends ScreenCode<List, ExampleUser> {
     const rows = new TaskRows(listed.value).all;
     const from = params.page * TASK_PAGE_SIZE;
     return ok({
-      tasks: rows.slice(from, from + TASK_PAGE_SIZE),
+      tasks: rows.slice(from, from + TASK_PAGE_SIZE).map(listRow),
       owned: [...rows],
       hasMore: rows.length > from + TASK_PAGE_SIZE,
       hasPrev: params.page > 0,

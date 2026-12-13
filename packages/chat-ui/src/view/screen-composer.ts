@@ -4,6 +4,8 @@ import {
   type InstanceView,
   type LocalView,
   type Refusal,
+  type RowGroup,
+  rowGroups,
   UiIds,
 } from 'dmg-ui';
 import { LinkText } from '../message/link-text';
@@ -26,6 +28,9 @@ import type {
 } from './view.types';
 import { ViewKit } from './view-kit';
 
+/** Начало ключа ряда пары действий строки (`ScreenComposer.pairRow`). */
+const PAIR_ROW_MARK = 'pair:';
+
 /** Показ вида: сообщения без заметки перед видом и ключ истории. */
 export type ComposedScreen = {
   readonly messages: readonly ComposedMessage[];
@@ -45,11 +50,13 @@ type ScreenLabels = {
  * локальные (подписи из Def), затем отключённые — вариант `disabled` с
  * пометкой в подписи (D-UI-105), «Назад» последним при непустом пути; вид в
  * отказе — текст отказа, «Повторить», «Назад», «В начало»; шапка — первым
- * абзацем первого сообщения. Действия-ссылки вида — не варианты, а
+ * абзацем первого сообщения. Несколько действий строки одного списка — пара
+ * у строки с ключом ряда строки (`pairRow`). Действия-ссылки вида — не варианты, а
  * кнопки-ссылки последнего сообщения с подписью из Def (D-UI-168). Вывод не
  * по правилам — дефект представления.
  * @see screen-composer.test.ts
  * @see screen-composer-links.test.ts
+ * @see screen-composer-pairs.test.ts
  */
 export class ScreenComposer {
   private readonly ids: UiIds;
@@ -69,14 +76,18 @@ export class ScreenComposer {
     }
     const presenter = this.views.screen(view.screen);
     const lists = ScreenComposer.lists(view, presenter);
-    const options = this.options(view, back, lists);
+    const groups = rowGroups(
+      view,
+      this.views.set.actionsOf(this.def(view.screen)),
+    );
+    const options = this.options(view, back, lists, groups);
     const kit = new ViewKit(this.capabilities, options, lists);
     const output = presenter.render(view, kit);
     const rendered = ScreenComposer.own('kind' in output ? [output] : output);
     this.check(view.screen, rendered, options);
     const messages = this.withLinks(
       view,
-      ScreenComposer.withChoices(rendered, lists, kit),
+      ScreenComposer.withChoices(rendered, lists, kit, groups),
     );
     const shown =
       this.capabilities.links === undefined
@@ -186,25 +197,49 @@ export class ScreenComposer {
   /**
    * Блоки списков номерами (D-UI-159), которых представление не поставило
    * само (`kit.choices`), — абзацем в конец текста последнего сообщения;
-   * только если строки действия в его вариантах остались.
+   * только если строки действия в его вариантах остались. У списка с
+   * несколькими действиями строки блок один — по первому действию номерами:
+   * отметка — его, текст строк — первого действия группы (`ChoiceList.lines`);
+   * поставило представление блок любого из них — сборщик не дописывает.
    */
   private static withChoices(
     messages: readonly ViewMessage[],
     lists: ReadonlyMap<string, ChoiceList>,
     kit: ViewKit,
+    groups: readonly RowGroup[],
   ): readonly ViewMessage[] {
     const last = messages.at(-1);
     if (last === undefined) return messages;
-    const blocks = [...lists]
-      .filter(
-        ([name, list]) =>
-          list.numbered() &&
-          !kit.hasPlaced(name) &&
-          last.options.some(
-            (option) => option.kind === 'row' && option.name === name,
-          ),
-      )
-      .map(([, list]) => list.lines());
+    const listOf = new Map(
+      groups.flatMap((group) =>
+        group.actions.map((name) => [name, group.list] as const),
+      ),
+    );
+    const listKey = (name: string) => listOf.get(name) ?? name;
+    const firstOf = new Map(
+      groups.flatMap((group) => {
+        const first = lists.get(group.actions[0] ?? '');
+        return first === undefined ? [] : [[group.list, first] as const];
+      }),
+    );
+    const shown = new Set(
+      [...lists.keys()].filter((name) => kit.hasPlaced(name)).map(listKey),
+    );
+    const blocks: string[] = [];
+    for (const [name, list] of lists) {
+      const key = listKey(name);
+      if (
+        !list.numbered() ||
+        shown.has(key) ||
+        !last.options.some(
+          (option) => option.kind === 'row' && option.name === name,
+        )
+      ) {
+        continue;
+      }
+      shown.add(key);
+      blocks.push(list.lines(firstOf.get(key)));
+    }
     if (blocks.length === 0) return messages;
     const text = TextTail.paragraph(last.text, [
       { text: blocks.join('\n\n'), styles: [] },
@@ -216,13 +251,16 @@ export class ScreenComposer {
    * Варианты по умолчанию: доступные действия (действие строки — вариантом
    * на каждую строку, на своём месте), доступные локальные, затем
    * отключённые (действия, затем локальные) с пометкой в подписи, «Назад»
-   * при `back`. Причина в вариант не идёт; действие-ссылка — не вариант
-   * (`withLinks`).
+   * при `back`. Несколько доступных действий строки одного списка — пара
+   * (`rowGroups`): у строки варианты всех их подряд, в порядке Def, с ключом
+   * ряда строки (`pairRow`), на месте первого из них. Причина в вариант не
+   * идёт; действие-ссылка — не вариант (`withLinks`).
    */
   private options(
     view: InstanceView,
     back: boolean,
     lists: ReadonlyMap<string, ChoiceList>,
+    groups: readonly RowGroup[],
   ): readonly ViewOption[] {
     const labels = this.labelsOf(view.screen);
     const actionLabel = (name: string) => labels.actions.get(name) ?? name;
@@ -232,11 +270,26 @@ export class ScreenComposer {
     const disabled = (item: ActionView | LocalView) =>
       item.availability.kind === 'disabled';
     const actions = view.actions.filter((action) => action.link === undefined);
+    const pairs = ScreenComposer.pairs(groups);
     const marked = (name: string, label: string): ViewOption => ({
       kind: 'disabled',
       name,
       label: `${VIEW_TEXTS.disabledMark} ${label}`,
     });
+    const rowOptions = (action: ActionView): readonly ViewOption[] => {
+      const group = pairs.get(action.name);
+      if (group === undefined) return lists.get(action.name)?.options() ?? [];
+      if (group.rows[0]?.[0]?.action !== action.name) return [];
+      return group.rows.flatMap((cells, index) => {
+        const row = ScreenComposer.pairRow(group.list, index + 1);
+        return cells.flatMap(
+          (cell) =>
+            lists
+              .get(cell.action)
+              ?.paired(cell, index, row, actionLabel(cell.action)) ?? [],
+        );
+      });
+    };
     return [
       ...actions.filter(available).flatMap((action): readonly ViewOption[] =>
         action.rows === undefined
@@ -247,7 +300,7 @@ export class ScreenComposer {
                 label: actionLabel(action.name),
               },
             ]
-          : (lists.get(action.name)?.options() ?? []),
+          : rowOptions(action),
       ),
       ...view.locals.filter(available).map(
         (local): ViewOption => ({
@@ -264,6 +317,37 @@ export class ScreenComposer {
         .map((local) => marked(local.name, localLabel(local.name))),
       ...(back ? [{ kind: 'back', label: VIEW_TEXTS.back } as const] : []),
     ];
+  }
+
+  /**
+   * Пары: группы, где строки несут ячейки двух и больше доступных действий,
+   * по имени каждого из них; одиночное действие строки в карту не входит.
+   */
+  private static pairs(
+    groups: readonly RowGroup[],
+  ): ReadonlyMap<string, RowGroup> {
+    return new Map(
+      groups.flatMap((group) => {
+        const cells = group.rows[0] ?? [];
+        return cells.length < 2
+          ? []
+          : cells.map((cell) => [cell.action, group] as const);
+      }),
+    );
+  }
+
+  /**
+   * Ключ ряда строки `number` (с единицы) пары действий списка `list`:
+   * непрозрачный, отличимый от ключей номеров (`<действие>#<ряд>`) и
+   * представления; ряд представления (`ViewRows.join`) его переписывает.
+   */
+  static pairRow(list: string, number: number): string {
+    return `${PAIR_ROW_MARK}${list}#${number}`;
+  }
+
+  /** Ключ ряда — ключ пары действий строки (`pairRow`). */
+  static isPairRow(row: string | undefined): boolean {
+    return row?.startsWith(PAIR_ROW_MARK) === true;
   }
 
   /** Проверка вывода: число сообщений, варианты только у последнего и только из вариантов по умолчанию. */

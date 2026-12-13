@@ -507,6 +507,34 @@ describe('сторис на Telegram — недоступное — кнопка
   });
 });
 
+describe('сторис на Telegram — пара действий строки', () => {
+  const COMPLETE = TaskListScreenDef.actions.complete.label;
+
+  test('у задачи «открыть» и «✅ Выполнить» одним рядом; «✅ Выполнить» второй строки выполняет её задачу', async () => {
+    const w = world();
+    await w.a.say('/start');
+    await w.a.say('Хлеб');
+    await w.a.say('Молоко');
+    await w.settle();
+    const line = w.a.place();
+    const rows = line.keyboard.map((row) => row.map((button) => button.text));
+    const button = line.keyboard[1]?.[1];
+    if (button === undefined || !('callback_data' in button)) {
+      throw new Error('нет кнопки пары во второй строке');
+    }
+
+    await w.a.pressData(button.callback_data, line.message_id);
+    await w.settle();
+
+    expect(rows.slice(0, 2)).toEqual([
+      ['Хлеб', COMPLETE],
+      ['Молоко', COMPLETE],
+    ]);
+    expect(w.a.place().text).toContain('[ ] Молоко — выполнена');
+    expect(w.a.place().text).not.toContain('Хлеб — выполнена');
+  });
+});
+
 describe('сторис на Telegram — перезапуск', () => {
   test('после перезапуска нажатие на прежнем экране исполнено, сообщение поправлено на месте, ссылки новые', async () => {
     const w = world();

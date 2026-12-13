@@ -673,6 +673,7 @@ describe('ScreenInstance — доступность в виде', () => {
 
     expect(names).toEqual([
       'open',
+      'complete',
       'plan',
       'completeSelected',
       'jumpTo',

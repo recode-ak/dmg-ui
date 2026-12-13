@@ -47,6 +47,15 @@ export class DialogPerson {
     return this.live()?.message.options.map((o) => o.label) ?? [];
   }
 
+  /** Подписи и ключи рядов вариантов живого места. */
+  options(): { readonly label: string; readonly row?: string }[] {
+    return (
+      this.live()?.message.options.map(({ label, row }) =>
+        row === undefined ? { label } : { label, row },
+      ) ?? []
+    );
+  }
+
   enter(entry: string): Promise<void> {
     return this.conversations.receive({ ...this.head(), kind: 'enter', entry });
   }

@@ -718,6 +718,7 @@ describe('RegionControls — состав и круг JSON', () => {
     expect(names).not.toContain('open');
     expect(names).not.toContain('toggle');
     expect(model.forms.map((form) => form.name).sort()).toEqual([
+      'complete',
       'create',
       'jumpTo',
       'plan',

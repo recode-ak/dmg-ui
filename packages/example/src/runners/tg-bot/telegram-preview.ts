@@ -22,8 +22,9 @@ import { EXAMPLE_CHAT, EXAMPLE_CONTEXT } from './telegram-preview.const';
  * Показ экранов учебного примера в Telegram без живого диалога (D-UI-67):
  * вид примера из Def проходит сборщик показа `DialogRenderer` на возможностях
  * Telegram, последнее сообщение представления уходит через
- * `TelegramMessenger` на `MemoryBotApi`. Результат — запрос, который получил бы
- * Bot API: JSON для снимков.
+ * `TelegramMessenger` на `MemoryBotApi` с акцентом и ключом ряда варианта
+ * (пара действий строки — одним рядом). Результат — запрос, который получил
+ * бы Bot API: JSON для снимков.
  */
 export class TelegramPreview {
   private readonly preview: ScreenPreview;
@@ -109,6 +110,7 @@ export class TelegramPreview {
         ...(ScreenComposer.accent(option) === undefined
           ? {}
           : { accent: ScreenComposer.accent(option) }),
+        ...(option.row === undefined ? {} : { row: option.row }),
       })),
     };
   }
