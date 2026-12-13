@@ -11,7 +11,10 @@ import {
   UiIds,
 } from 'dmg-ui';
 import type { DeliveredNotification } from 'dmg-ui/server';
-import type { MessengerCapabilities } from '../messenger/messenger.types';
+import type {
+  MessageHandle,
+  MessengerCapabilities,
+} from '../messenger/messenger.types';
 import { HelpText } from '../view/help-text';
 import { ScreenComposer } from '../view/screen-composer';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
@@ -46,12 +49,16 @@ import { TypedChoice } from './typed-choice';
 import { WizardForms } from './wizard-forms';
 import { WizardReplies } from './wizard-replies';
 
+/** Сигнал текста собеседника. */
+type TextSignal = Extract<ConversationSignal, { readonly kind: 'text' }>;
+
 /**
  * Беседа одного собеседника (D-UI-43, D-UI-107): сигналы мессенджера и
  * проактивные показы идут по одному через очередь, повтор id отсеивается,
  * нажатие разбирается по записи таблицы ссылок, вход действия с полями
  * собирает черновик, исходы ядра — по таблице политик (гайд
- * `channel-package.md`), «Назад» — по пути переходов беседы, справка —
+ * `channel-package.md`), «Назад» — по пути переходов беседы или действием
+ * вместо «Назад» живого экрана, справка —
  * заметкой по виду живого экрана; ссылка на экран, вход по коду и по адресу
  * проекта — `ScreenLinks` (D-UI-127).
  *
@@ -74,6 +81,7 @@ export class Conversation {
   private readonly outcomes: ConversationOutcomes;
   private readonly help: ScreenHelp;
   private readonly screenLinks: ScreenLinks;
+  private readonly composer: ScreenComposer;
   private closed = false;
 
   /** Возможности не годятся (`options.max < 3`, `options.ref < 16`) или нет входа home — бросок. */
@@ -104,6 +112,7 @@ export class Conversation {
       spec.views,
       spec.messenger.capabilities,
     );
+    this.composer = composer;
     this.output = new ConversationOutput(
       {
         messenger: spec.messenger,
@@ -151,6 +160,7 @@ export class Conversation {
         forms: this.forms,
         run: (wizard, trace, confirmed) =>
           this.outcomes.run(wizard, trace, confirmed),
+        insteadOfBack: (trace) => this.insteadOfBack(trace),
       },
       snapshot?.draft,
       snapshot?.interrupted ?? false,
@@ -205,14 +215,18 @@ export class Conversation {
   /**
    * Предел сигнала нарушен — причина; сигнал в пределах — `undefined`. Текст
    * `text`, параметр `enter` и JSON адреса `open` — до `MAX_SIGNAL_TEXT`
-   * знаков (`text`); адрес без JSON-представления — тоже `text`.
+   * знаков (`text`); адрес без JSON-представления — тоже `text`. Цитата
+   * и handle сообщения `text` — до `MAX_SIGNAL_ID` (`replyTo`, `handle`).
    */
   static rejects(
     signal: ConversationSignal,
-  ): 'peer' | 'signalId' | 'text' | undefined {
+  ): 'peer' | 'signalId' | 'text' | 'replyTo' | 'handle' | undefined {
     if (!Conversation.fitsPeer(signal.peer)) return 'peer';
     if (signal.id.length > MAX_SIGNAL_ID) return 'signalId';
     if (Conversation.textLength(signal) > MAX_SIGNAL_TEXT) return 'text';
+    if (signal.kind !== 'text') return undefined;
+    if ((signal.replyTo?.length ?? 0) > MAX_SIGNAL_ID) return 'replyTo';
+    if ((signal.handle?.length ?? 0) > MAX_SIGNAL_ID) return 'handle';
     return undefined;
   }
 
@@ -328,10 +342,7 @@ export class Conversation {
         await this.screenLinks.open(signal.address, trace);
         return;
       case 'text':
-        if (this.screens.current() === undefined)
-          await this.screens.home(trace);
-        else if (!(await this.typed(signal.text, trace)))
-          await this.input.text(signal.text, trace);
+        await this.text(signal, trace);
         return;
       case 'press':
         await this.press(signal.ref, trace);
@@ -361,6 +372,58 @@ export class Conversation {
   }
 
   /**
+   * Текст собеседника: без живого экрана — home. Текст, пришедший, когда
+   * беседа ждала поле-секрет (шаг мастера или одиночный ввод основного
+   * действия; отключённое основное с первым полем-секретом; отложенный
+   * черновик на шаге секрета), после разбора — мессенджеру на удаление: и
+   * отвергнутый проверкой или правилом цитаты — секрет всё равно в чате.
+   * Ожидание секрета читается до разбора (`ConversationInput.awaitsSecret`):
+   * отказ цитаты выходит раньше сбора входа, а номер строки уводит с экрана
+   * мастера. Номер, нажавший строку без живого мастера, — не секрет; промах
+   * номера («нет варианта») при ожидании секрета — секрет.
+   */
+  private async text(signal: TextSignal, trace: Trace): Promise<void> {
+    if (this.screens.current() === undefined) {
+      await this.screens.home(trace);
+      return;
+    }
+    const awaited = this.input.awaitsSecret();
+    const went = await this.entered(signal, trace);
+    const secret =
+      went === 'secret' ||
+      awaited === 'step' ||
+      (awaited === 'entry' && went !== 'row');
+    if (secret) await this.erase(signal.handle);
+  }
+
+  /**
+   * Текст живому экрану: цитата не на сообщение его места — заметка-отказ
+   * (`quote`); номер выбора — как нажатие (`row`), номер вне списка —
+   * заметка (`miss`); иначе — сбору входа: `secret` — текст ушёл
+   * полю-секрету мастера, `input` — иному.
+   */
+  private async entered(
+    signal: TextSignal,
+    trace: Trace,
+  ): Promise<'quote' | 'row' | 'miss' | 'secret' | 'input'> {
+    if (signal.replyTo !== undefined && !this.output.places(signal.replyTo)) {
+      await this.output.note(CONVERSATION_TEXTS.foreignQuote);
+      return 'quote';
+    }
+    const typed = await this.typed(signal.text, trace);
+    if (typed !== undefined) return typed;
+    return (await this.input.text(signal.text, trace)) ? 'secret' : 'input';
+  }
+
+  /** Сообщение собеседника — на удаление; нет handle или `erase` — ничего; недоставка — в лог, ответ прежний. */
+  private async erase(handle: MessageHandle | undefined): Promise<void> {
+    const { messenger, peer } = this.spec;
+    if (handle === undefined || messenger.erase === undefined) return;
+    const delivery = await messenger.erase(peer, handle);
+    if (!delivery.ok) this.log.undelivered('erase', delivery.error.reason);
+  }
+
+  /**
    * Текст справки: по виду живого экрана, без него (до входа, после выхода)
    * — общая. Экземпляр, ссылки, путь и черновик не трогаются, UC не зовётся.
    */
@@ -386,23 +449,27 @@ export class Conversation {
    * Номер строки текстом (D-UI-159): строка — как нажатие её кнопки
    * (подтверждение и ревизия — те же), номер вне списка — заметка. При живом
    * мастере того же экрана (D-UI-161) номер видимой строки — тоже нажатие, а
-   * прочий текст, и число вне списка тоже, — мастеру. `false` — текст не
-   * номер выбора: его берёт сбор входа.
+   * прочий текст, и число вне списка тоже, — мастеру. `row` — строка нажата,
+   * `miss` — заметка о номере вне списка, `undefined` — текст не номер
+   * выбора: его берёт сбор входа.
    */
-  private async typed(text: string, trace: Trace): Promise<boolean> {
+  private async typed(
+    text: string,
+    trace: Trace,
+  ): Promise<'row' | 'miss' | undefined> {
     const on = this.screens.current();
-    if (on === undefined) return false;
+    if (on === undefined) return undefined;
     const view = on.instance.view();
     const hit = new TypedChoice(view, this.spec.views.screen(view.screen)).of(
       text,
     );
-    if (hit === undefined) return false;
+    if (hit === undefined) return undefined;
     if (hit.kind === 'missing' && this.input.active() !== undefined) {
-      return false;
+      return undefined;
     }
     if (hit.kind === 'missing') {
       await this.output.note(CONVERSATION_TEXTS.noNumber(hit.number));
-      return true;
+      return 'miss';
     }
     await this.outcomes.act(
       on,
@@ -414,7 +481,7 @@ export class Conversation {
       },
       trace,
     );
-    return true;
+    return 'row';
   }
 
   /** Нажатие по записи таблицы ссылок. */
@@ -517,6 +584,7 @@ export class Conversation {
         // «Назад» чужого экрана не снимает путь живого.
         const on = await this.screens.onScreen(entry.screen);
         if (on === undefined) return;
+        if (await this.insteadOfBack(trace)) return;
         await this.screens.back(trace);
         return;
       }
@@ -530,6 +598,25 @@ export class Conversation {
         );
       }
     }
+  }
+
+  /**
+   * Действие вместо «Назад» живого экрана доступно — исполнено, как нажатие
+   * его кнопки (вопрос `confirm`, если объявлен): `true`. Нет живого экрана
+   * или доступного действия — `false`, «Назад» идёт прежним путём.
+   */
+  private async insteadOfBack(trace: Trace): Promise<boolean> {
+    const on = this.screens.current();
+    if (on === undefined) return false;
+    const view = on.instance.view();
+    const action = this.composer.backAction(view);
+    if (action === undefined) return false;
+    await this.outcomes.act(
+      on,
+      { action, revision: view.revision, input: undefined, confirmed: false },
+      trace,
+    );
+    return true;
   }
 
   /** Поля входа действия вида; действия нет — полей нет. */

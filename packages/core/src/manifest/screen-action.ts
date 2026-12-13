@@ -18,6 +18,7 @@ const NOT_WITH_LINK = [
   'fields',
   'confirm',
   'row',
+  'back',
 ] as const satisfies readonly (keyof ActionSpec)[];
 
 /**
@@ -46,12 +47,14 @@ export class ScreenAction<
   readonly row: RowSpec | undefined;
   /** Путь адреса действия-ссылки в `data`; у прочих — `undefined`. */
   readonly link: L;
+  /** Действие вместо возврата по пути (UI-48); у прочих — `undefined`. */
+  readonly back: true | undefined;
   private readonly to: (() => readonly AnyScreenDef[]) | undefined;
 
   /**
    * `screen` — имя хозяина для текста ошибки спеки `fields` и ссылки:
    * ссылка вместе с исполнением (`uc`, `to`, `input`, `fields`, `confirm`,
-   * `row`) — бросок. `owner` — слово хозяина в тексте: экран или вклад
+   * `row`) или признаком `back` — бросок. `owner` — слово хозяина в тексте: экран или вклад
    * (действие варианта, `PlugAction`).
    */
   constructor(name: string, spec: ActionSpec, screen: string, owner = 'Экран') {
@@ -71,6 +74,7 @@ export class ScreenAction<
     this.row = spec.row;
     // То же для `L` (`LinkOf`): без `link` в спеке — `undefined`.
     this.link = spec.link as L;
+    this.back = spec.back;
     this.to = spec.to;
   }
 
@@ -111,6 +115,7 @@ export class ScreenAction<
       confirm: this.confirm,
       ...(this.row === undefined ? {} : { row: this.row }),
       ...(this.link === undefined ? {} : { link: this.link }),
+      ...(this.back === undefined ? {} : { back: this.back }),
     };
   }
 }

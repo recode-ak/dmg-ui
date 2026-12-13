@@ -433,12 +433,12 @@ describe('RunnerBot — что показывает пример: отключё
     ]);
   });
 
-  test('«Назад» в карточке: последняя кнопка, нажатие возвращает список', async () => {
+  test('«К списку» вместо «Назад» в карточке: автокнопки нет, нажатие возвращает список', async () => {
     const s = await session();
     await openCard(s);
-    expect(s.labels().at(-1)).toBe(BACK);
+    expect(s.labels()).not.toContain(BACK);
 
-    await s.press(BACK);
+    await s.press('К списку');
 
     expect(s.place(A).text).toStartWith('Мои задачи');
   });

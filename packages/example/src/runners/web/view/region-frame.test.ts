@@ -85,8 +85,13 @@ const controls = (model: RegionModel): boolean[] => {
         ...section.actions.map((action) => action.enabled),
         ...section.forms.flatMap((form) => [form.enabled, form.available]),
       ]);
-    case 'user':
     case 'menu':
+      return [
+        ...body.actions.map((action) => action.enabled),
+        ...body.forms.flatMap((form) => [form.enabled, form.available]),
+        ...blocksOf(body.blocks),
+      ];
+    case 'user':
       return [];
   }
 };

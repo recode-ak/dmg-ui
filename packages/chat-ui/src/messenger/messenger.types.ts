@@ -192,17 +192,26 @@ export type MessengerPort = {
   answer(peer: string, press: string, text?: string): Promise<Delivery<void>>;
   /** Уведомление: всегда по инициативе; способ (обычное сообщение, шаблон) — мессенджера. */
   notify(peer: string, message: Message): Promise<Delivery<MessageHandle>>;
+  /**
+   * Удалить сообщение собеседника в его диалоге: `handle` — handle входящего
+   * сообщения из сигнала `text` того же собеседника. Беседа зовёт его, когда
+   * текст пришёл в поле-секрет (`F.secret`): значение не остаётся в
+   * переписке. Члена нет — мессенджер не удаляет; недоставка (нет права,
+   * сообщение слишком старое) — значение, ответ собеседнику она не меняет.
+   */
+  erase?(peer: string, handle: MessageHandle): Promise<Delivery<void>>;
   /** Операции сообщества; нет — мессенджер их не исполняет. */
   readonly community?: CommunityPort;
 };
 
-/** Операция порта — для записи лога стража. */
+/** Операция порта — для записи лога стража и недоставки беседы. */
 export type MessengerOperation =
   | 'show'
   | 'update'
   | 'retire'
   | 'answer'
-  | 'notify';
+  | 'notify'
+  | 'erase';
 
 /** Имя лимита возможностей. */
 export type LimitName =

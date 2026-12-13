@@ -37,8 +37,8 @@
 
 ```sh
 bun add valibot @valibot/to-json-schema \
-  git+ssh://git@github.com/recode-ak/dmg-core.git#v0.21.6 \
-  git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.37.0
+  git+ssh://git@github.com/recode-ak/dmg-core.git#v0.21.7 \
+  git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.38.0
 ```
 
 Почему одной. `dmg-core` у `dmg-ui` — peer-зависимость, а Bun ищет peer в реестре npm и получает 404. Если `dmg-core` назван в той же команде, Bun берёт его из git и peer удовлетворён. `@valibot/to-json-schema` — peer самого `dmg-core`.
@@ -87,7 +87,7 @@ bun install
 bun run check
 ```
 
-`check` запускает biome, `tsc --noEmit`, `bun test` и `dmg-core docs --check` (файлы `*.browser.test.ts` обычный `bun test` пропускает). Браузерные тесты — отдельно, `bun run browser`: запуск, Chrome и когда они нужны — [Web-канал, раздел 15](docs/guides/web-channel-checks.md#15-как-тестировать). Отдельно `bun run smoke <спецификатор>` ставит пакет во временный проект у потребителя (например, `git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.16.0`), сверяет их с `exports` установленного пакета, импортирует тринадцать входов и прогоняет `tsc`; нужны сеть и ssh, поэтому в `check` он не входит.
+`check` запускает одновременно biome, `tsc --noEmit`, `bun test` (в два процесса) и `dmg-core docs --check`; каждый шаг идёт до конца, итог по каждому шагу ([D-UI-178](docs/decisions.md)). Файлы `*.browser.test.ts` обычный `bun test` пропускает. Браузерные тесты — отдельно, `bun run browser`: запуск, Chrome и когда они нужны — [Web-канал, раздел 15](docs/guides/web-channel-checks.md#15-как-тестировать). Отдельно `bun run smoke <спецификатор>` ставит пакет во временный проект у потребителя (например, `git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.16.0`), сверяет их с `exports` установленного пакета, импортирует тринадцать входов и прогоняет `tsc`; нужны сеть и ssh, поэтому в `check` он не входит.
 
 Запускаемый пример на живом Telegram — [`packages/example/src/runners/tg-bot`](packages/example/src/runners/tg-bot/README.md) ([D-UI-68](docs/decisions.md)): `bun run example:tg` (опрос `getUpdates`, нужен токен тестового бота в `.env`), `bun run example:tg:probe <chat_id>` (проба Bot API); чек-лист ручной проверки — в README примера. `grammy` — зависимость разработки только для него.
 
@@ -95,7 +95,7 @@ bun run check
 
 ## Статус
 
-Версия `0.37.0` не замораживает контракт между ядром и каналами: пока его определяют мессенджеры и страничный канал. Что в страничном канале не проверено без фреймворка — [D-UI-89](docs/decisions.md). Что сломано между версиями — поиск «Что сломано» по [decisions.md](docs/decisions.md): ломающий выпуск — решение с первой строкой «Версия `X.Y.Z`.», разделами «Что сломано» и «Подъём»; прежние выпуски до `0.31.0` — перечнем в [D-UI-167](docs/decisions.md). Контракт правится релизом с записью в [decisions.md](docs/decisions.md) ([D-UI-5](docs/decisions.md)). Открытое — в [debt.md](docs/roadmap/debt.md).
+Версия `0.38.0` не замораживает контракт между ядром и каналами: пока его определяют мессенджеры и страничный канал. Что в страничном канале не проверено без фреймворка — [D-UI-89](docs/decisions.md). Что сломано между версиями — поиск «Что сломано» по [decisions.md](docs/decisions.md): ломающий выпуск — решение с первой строкой «Версия `X.Y.Z`.», разделами «Что сломано» и «Подъём»; прежние выпуски до `0.31.0` — перечнем в [D-UI-167](docs/decisions.md). Контракт правится релизом с записью в [decisions.md](docs/decisions.md) ([D-UI-5](docs/decisions.md)). Открытое — в [debt.md](docs/roadmap/debt.md).
 
 ## Лицензия
 

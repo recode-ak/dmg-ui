@@ -6,7 +6,7 @@
 
 ## Состав `check`
 
-`bun run check` — biome, `tsc`, `bun test`, `docs:check`. Документы проверяют:
+`bun run check` — biome, `tsc`, `bun test`, `docs:check` одновременно, без остановки на первом красном; тесты — в два процесса ([D-UI-178](./decisions.md)). Документы проверяют:
 
 | Проверка | Что ловит |
 |---|---|

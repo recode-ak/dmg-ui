@@ -1,5 +1,10 @@
 import type { Trace } from 'dmg-core';
-import type { AddressJson, FormRejection, InstanceView } from 'dmg-ui';
+import type {
+  ActionView,
+  AddressJson,
+  FormRejection,
+  InstanceView,
+} from 'dmg-ui';
 import { Wizard } from '../wizard/wizard';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import type {
@@ -34,6 +39,11 @@ type InputParts = {
     trace: Trace,
     confirmed?: boolean,
   ) => Promise<void>;
+  /**
+   * Действие вместо «Назад» живого экрана доступно — беседа исполнила его,
+   * как нажатие кнопки: `true`; иначе `false`.
+   */
+  readonly insteadOfBack: (trace: Trace) => Promise<boolean>;
 };
 
 /**
@@ -125,50 +135,68 @@ export class ConversationInput {
   }
 
   /**
-   * Свободный текст: живому мастеру; без мастера — основному действию
-   * экрана, если у него есть поля. Отключённое основное — заметка с
-   * причиной, иначе «Выбери вариант.».
+   * Ждёт ли беседа сейчас текст в поле-секрет (`F.secret`) — до разбора
+   * текста, без новых мастеров и номеров: `step` — живой мастер на шаге
+   * секрета; `entry` — без живого мастера текст взяло бы основное действие
+   * (доступное или отключённое) с первым полем-секретом или вернул бы к
+   * себе черновик, отложенный на шаге секрета; `undefined` — не ждёт.
    */
-  async text(text: string, trace: Trace): Promise<void> {
+  awaitsSecret(): 'step' | 'entry' | undefined {
     const live = this.active();
     if (live !== undefined) {
-      await this.answer(live, text, trace);
-      return;
+      return ConversationInput.onSecret(live) ? 'step' : undefined;
     }
-    const view = this.view();
-    const on = this.parts.screens.current();
-    const action = view?.actions.find((item) => item.name === view.primary);
+    const primary = this.primary();
+    if (primary === undefined) return undefined;
+    const { view, on, action, target } = primary;
+    const { kind } = action.availability;
+    if (kind !== 'available' && kind !== 'disabled') return undefined;
+    if (kind === 'available') {
+      const parked = this.restore();
+      if (this.offers(parked, on.serial, view.address, target)) {
+        return ConversationInput.onSecret(parked) ? 'entry' : undefined;
+      }
+    }
+    return action.fields[0]?.secret === true ? 'entry' : undefined;
+  }
+
+  /**
+   * Свободный текст: живому мастеру; без мастера — основному действию
+   * экрана, если у него есть поля. Отключённое основное — заметка с
+   * причиной, иначе «Выбери вариант.». `true` — текст ушёл полю-секрету
+   * мастера (живого или нового).
+   */
+  async text(text: string, trace: Trace): Promise<boolean> {
+    const live = this.active();
+    if (live !== undefined) return this.answer(live, text, trace);
+    const primary = this.primary();
+    const action = primary?.action;
     if (action?.availability.kind === 'disabled') {
       await this.parts.output.note(action.availability.text);
-      return;
+      return false;
     }
     if (
-      view === undefined ||
-      on === undefined ||
+      primary === undefined ||
       action === undefined ||
       action.availability.kind !== 'available' ||
       action.fields.length === 0
     ) {
       await this.parts.output.note(CONVERSATION_TEXTS.choose);
-      return;
+      return false;
     }
-    const target = {
-      kind: 'action',
-      action: action.name,
-      revision: view.revision,
-    } as const;
+    const { view, on, target } = primary;
     const parked = this.restore();
     if (this.offers(parked, on.serial, view.address, target)) {
       await this.offer(parked);
-      return;
+      return false;
     }
     const wizard = this.create(on.serial, view.address, target, view);
     if (wizard === undefined) {
       await this.parts.output.note(CONVERSATION_TEXTS.choose);
-      return;
+      return false;
     }
     this.wizard = wizard;
-    await this.answer(wizard, text, trace);
+    return this.answer(wizard, text, trace);
   }
 
   /** Запись — шаг мастера: вариант поля, кнопка мастера или «Ещё» вариантов. */
@@ -262,10 +290,14 @@ export class ConversationInput {
     await this.parts.output.step(this.parts.replies.cancelConfirm(wizard));
   }
 
-  /** «Назад»: при живом мастере — шаг назад; на первом шаге — уход с экрана. */
+  /**
+   * «Назад»: при живом мастере — шаг назад; на первом шаге и без мастера —
+   * действие вместо «Назад», если оно доступно, иначе уход с экрана.
+   */
   async back(trace: Trace): Promise<void> {
     const wizard = this.active();
     if (wizard === undefined) {
+      if (await this.parts.insteadOfBack(trace)) return;
       await this.parts.screens.back(trace);
       return;
     }
@@ -274,6 +306,7 @@ export class ConversationInput {
       await this.ask(wizard);
       return;
     }
+    if (await this.parts.insteadOfBack(trace)) return;
     if (this.parts.screens.canBack()) {
       await this.parts.screens.back(trace);
       return;
@@ -347,12 +380,16 @@ export class ConversationInput {
     return this.wizard;
   }
 
-  /** Текст полю: не понят каналом — поле ждёт, замечание схемы — в шаге. */
+  /**
+   * Текст полю: не понят каналом — поле ждёт, замечание схемы — в шаге.
+   * `true` — поле шага было секретом (принят текст или нет).
+   */
   private async answer(
     wizard: Wizard,
     text: string,
     trace: Trace,
-  ): Promise<void> {
+  ): Promise<boolean> {
+    const secret = ConversationInput.onSecret(wizard);
     const move = wizard.answer(text);
     if (move.kind === 'refused') {
       // На итоге текст ничего не отправляет — подсказка реакцией; иначе
@@ -360,9 +397,19 @@ export class ConversationInput {
       if (wizard.cursor().kind === 'summary') {
         await this.parts.output.react(move.reason);
       } else await this.ask(wizard);
-      return;
+      return secret;
     }
     await this.walk(wizard, move, trace);
+    return secret;
+  }
+
+  /** Курсор мастера — на поле-секрете. */
+  private static onSecret(wizard: Wizard): boolean {
+    const cursor = wizard.cursor();
+    return (
+      cursor.kind === 'field' &&
+      wizard.form().field(cursor.name).secret === true
+    );
   }
 
   /** Кнопка мастера по её действию. */
@@ -518,6 +565,29 @@ export class ConversationInput {
     const label =
       this.parts.forms.label(wizard.address(), wizard.target()) ?? '';
     await this.parts.output.step(this.parts.replies.unfinished(wizard, label));
+  }
+
+  /** Основное действие живого экрана и цель его ввода; нет экрана или основного — `undefined`. */
+  private primary():
+    | {
+        readonly view: InstanceView;
+        readonly on: { readonly serial: Serial };
+        readonly action: ActionView;
+        readonly target: WizardTarget;
+      }
+    | undefined {
+    const view = this.view();
+    const on = this.parts.screens.current();
+    const action = view?.actions.find((item) => item.name === view.primary);
+    if (view === undefined || on === undefined || action === undefined) {
+      return undefined;
+    }
+    const target = {
+      kind: 'action',
+      action: action.name,
+      revision: view.revision,
+    } as const;
+    return { view, on, action, target };
   }
 
   /** Вид живого экрана. */

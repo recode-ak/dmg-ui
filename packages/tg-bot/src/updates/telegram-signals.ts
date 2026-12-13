@@ -36,6 +36,8 @@ const IGNORED: SignalOutcome = { kind: 'ignored' };
  * строки. Апдейты группы — `TelegramCommunitySignals`; сообщение вне личного
  * чата — «ничего», кроме служебной строки группы о выводе участника самим
  * ботом — она к удалению (`leftNotice`, D-UI-165); отвергнутое нажатие несёт свой id — ответ обязателен.
+ * У текста — handle самого сообщения (`message_id` строкой, как у исходящих):
+ * по нему беседа просит удалить текст поля-секрета.
  */
 export class TelegramSignals {
   private readonly table: TelegramEntryTable;
@@ -140,11 +142,16 @@ export class TelegramSignals {
     }
     const head = TelegramSignals.head(id, chat.id);
     if (message.text !== undefined) {
+      const reply = TelegramSignals.quoted(message);
       return TelegramSignals.signal(
         this.command(head, message) ?? {
           ...head,
           kind: 'text',
           text: message.text,
+          ...(reply === undefined ? {} : { replyTo: String(reply) }),
+          ...(message.message_id === undefined
+            ? {}
+            : { handle: String(message.message_id) }),
         },
       );
     }
@@ -152,6 +159,23 @@ export class TelegramSignals {
     return attachment === undefined
       ? IGNORED
       : TelegramSignals.signal({ ...head, kind: 'attachment', attachment });
+  }
+
+  /**
+   * Номер процитированного сообщения. Корень темы — не цитата: в теме лички
+   * (Bot API 9.3) клиент ставит `reply_to_message` на её корень
+   * (`message_thread_id` при `is_topic_message`) или на служебное сообщение
+   * создания темы (`forum_topic_created`) — тогда `undefined`.
+   */
+  private static quoted(message: TelegramMessage): number | undefined {
+    const reply = message.reply_to_message;
+    if (reply === undefined || reply.forum_topic_created !== undefined) {
+      return undefined;
+    }
+    const root =
+      message.is_topic_message === true &&
+      reply.message_id === message.message_thread_id;
+    return root ? undefined : reply.message_id;
   }
 
   /**

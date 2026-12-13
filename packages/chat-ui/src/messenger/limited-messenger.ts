@@ -21,10 +21,13 @@ import type {
  * разрез — обрезка `warn`, лишние варианты `error` — и отдаёт итог порта как
  * есть. В записи — мессенджер, операция и разрез; ни текста, ни подписей, ни
  * собеседника, ни ссылок (ERR-07). Ссылка варианта сверх лимита — бросок
- * (отклонённый промис), порт не вызывается.
+ * (отклонённый промис), порт не вызывается. Удаление сообщения собеседника
+ * (`erase`) — только если оно есть у порта: подгонять нечего, итог как есть.
  */
 export class LimitedMessenger implements MessengerPort {
   readonly capabilities: MessengerCapabilities;
+  /** Есть, только если есть у порта: иначе беседа сочла бы, что мессенджер удаляет. */
+  declare readonly erase?: MessengerPort['erase'];
   private readonly port: MessengerPort;
   private readonly logger: LimitedMessengerSpec['logger'];
   private readonly fit: MessageFit;
@@ -36,6 +39,9 @@ export class LimitedMessenger implements MessengerPort {
     this.port = spec.port;
     this.logger = spec.logger;
     this.fit = new MessageFit(this.capabilities);
+    if (spec.port.erase !== undefined) {
+      this.erase = spec.port.erase.bind(spec.port);
+    }
   }
 
   async show(

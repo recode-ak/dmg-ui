@@ -86,8 +86,8 @@ export class TelegramLog {
     this.warn(LOG_TEXTS.badUrl, { operation, reason: 'url' });
   }
 
-  /** Handle не `message_id`: у `update` — откат новым сообщением (`warn`), у `retire` — отказ (`error`). */
-  badHandle(operation: 'update' | 'retire'): void {
+  /** Handle не `message_id`: у `update` — откат новым сообщением (`warn`), у `retire` и `erase` — отказ (`error`). */
+  badHandle(operation: 'update' | 'retire' | 'erase'): void {
     const meta = { operation, reason: 'handle' };
     if (operation === 'update') this.warn(LOG_TEXTS.badHandle, meta);
     else this.error(LOG_TEXTS.badHandle, meta);

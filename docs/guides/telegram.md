@@ -14,13 +14,13 @@
 
 ## 2. Сборка
 
-Порт `BotApi` — тринадцать методов ([bot-api.types.ts](../../packages/tg-bot/src/bot-api/bot-api.types.ts)): `sendMessage` (с `message_thread_id`, D-UI-140), `editMessageText`, `editMessageReplyMarkup`, `answerCallbackQuery`, `setMyCommands`, `banChatMember`, `unbanChatMember`, `approveChatJoinRequest`, `declineChatJoinRequest` (D-UI-141), `createForumTopic`, `editForumTopic`, `deleteForumTopic`, `deleteMessage` (служебная строка после исключения, D-UI-165). Параметры — JSON Bot API как есть (`snake_case`); результат — `BotApiResult`: `{ ok: true, result }` или отказ `{ ok: false, error_code, description }`. Отказ — значение, не бросок; бросок порта пакет считает сбоем транспорта. Адаптер порта проекта — несколько строк: отказ библиотеки перевести в значение.
+Порт `BotApi` — тринадцать методов ([bot-api.types.ts](../../packages/tg-bot/src/bot-api/bot-api.types.ts)): `sendMessage` (с `message_thread_id`, D-UI-140), `editMessageText`, `editMessageReplyMarkup`, `answerCallbackQuery`, `setMyCommands`, `banChatMember`, `unbanChatMember`, `approveChatJoinRequest`, `declineChatJoinRequest` (D-UI-141), `createForumTopic`, `editForumTopic`, `deleteForumTopic`, `deleteMessage` (служебная строка после исключения, D-UI-165; сообщение человека с полем-секретом — `erase`). Параметры — JSON Bot API как есть (`snake_case`); результат — `BotApiResult`: `{ ok: true, result }` или отказ `{ ok: false, error_code, description }`. Отказ — значение, не бросок; бросок порта пакет считает сбоем транспорта. Адаптер порта проекта — несколько строк: отказ библиотеки перевести в значение.
 
 Узлы сборки, все из `dmg-ui/tg-bot`:
 
 | Класс | Роль |
 |---|---|
-| `TelegramMessenger` | исполняет `MessengerPort` поверх `BotApi`; спека `{ api, logger, now? }`; `messenger.community` — порт сообщества на том же `api` |
+| `TelegramMessenger` | исполняет `MessengerPort` поверх `BotApi`; спека `{ api, logger, now? }`; `messenger.community` — порт сообщества на том же `api`; `erase` — `deleteMessage` сообщения человека в личке: отказ (нет права, старше 48 ч) — недоставка и `warn` без id, «сообщения нет» — `ok` без записи |
 | `TelegramUpdates` | `receive(update: unknown)`: апдейт Bot API → сигнал беседы или сообщества; не бросает |
 | `TelegramMenu` | `publish()` — один `setMyCommands` по точкам `menu` и описанным `reserved` |
 | `TelegramLinks` | `url(username)` → URL ссылки на экран `https://t.me/<username>?start=<код>` для `ConversationsSpec.links.url`; `username` не по `^[A-Za-z0-9_]{5,32}$` — бросок сборки |
@@ -39,6 +39,8 @@
 - **`bot` — id бота.** Берётся из `getMe`; безопасное целое больше 0, иначе бросок при сборке. По нему отсеивается эхо бота ([раздел 6](./telegram-community.md#6-сообщество)); `my_chat_member` не про этот id — не сигнал и `error` без id.
 - **Один токен — один исполнитель.** `getUpdates` и вебхук не уживаются, подтверждённый `offset` одного исполнителя съедает апдейты другого; библиотечный `Bot.start` снимает вебхук. Тестовый бот — отдельный, не боевой. Второй экземпляр на том же токене получает 409; пример завершается с понятным сообщением (D-UI-68).
 - **Часы сервера.** Срок бана при исключении считается от `now` (по умолчанию `Date.now`) — [раздел 6](./telegram-community.md#6-сообщество).
+- **Цитата.** `reply_to_message.message_id` личного текста → `replyTo` сигнала `text` строкой, как handle исходящих сообщений; цитата не по схеме — текст без `replyTo`, не отказ; команда с цитатой — та же команда; корень темы лички (Bot API 9.3: `reply_to_message.message_id === message_thread_id` при `is_topic_message` или цитата с `forum_topic_created`) — не цитата, ключа нет (на живом API не сверено, защита по признаку). Что беседа делает с чужой цитатой — [channel-package.md](./channel-package.md#4-политики-по-исходам).
+- **handle сообщения.** `message_id` личного текста → `handle` сигнала `text` строкой, как handle исходящих: по нему беседа удаляет текст поля-секрета (`erase`); у команды handle нет, сообщение без `message_id` — текст без `handle`.
 - **Регистрация человека** — до `receive`, порт `people` проекта: данные Telegram (имя) в пакет не идут (D-UI-62).
 
 Токен читает только точка входа проекта (ARC-09), в лог и трассу он не попадает (ERR-07).

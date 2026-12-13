@@ -36,9 +36,8 @@ import {
 // реальном наборе примера. Ряды, правка на месте, тост предела и содержание
 // шагов закрыты `telegram-wizard-story` и снимками `chat-ui` — здесь только
 // то, что решает набор: условный шаг, ряд шкалы из его Def, тост неизменной
-// правки, журнал без введённого. Секрет в Telegram не вводится (DEBT-UI-65):
-// сообщение человека с секретом остаётся в переписке — история доходит до шага
-// секрета и оставляет его нетронутым.
+// правки, журнал без введённого. Код доступа (секрет), введённый текстом,
+// беседа просит удалить: `deleteMessage` того же чата и сообщения.
 
 const A = testUuid(1);
 const B = testUuid(2);
@@ -49,6 +48,7 @@ const TITLE = 'Хлеб';
 /** Введённое человеком: в журнале логгера его быть не должно. */
 const TYPED_TITLE = 'Купить редкий хлеб';
 const TYPED_REASON = 'Горит срок у проекта';
+const TYPED_CODE = 'code-7788';
 const PLAN = 'Запланировать';
 const EDIT = 'Править';
 const HIGH = 'Высокий';
@@ -146,7 +146,12 @@ const world = () => {
       if (!assigned.ok) throw new Error('assignTask не исполнен');
       await bus.delivered();
     },
-    say: (text: string) => telegram.receive(updates.text(CHAT_A, text)),
+    /** Текст владельца A; итог — `message_id` его сообщения. */
+    say: async (text: string): Promise<number> => {
+      const update = updates.text(CHAT_A, text);
+      await telegram.receive(update);
+      return update.message.message_id;
+    },
     /** Нажатие кнопки живого места по подписи. */
     press: async (label: string) => {
       const line = place();
@@ -308,7 +313,7 @@ describe('Telegram — устаревшая карточка: конфликт �
   });
 });
 
-describe('Telegram — «Править»: версия, неизменная форма, секрет не вводится', () => {
+describe('Telegram — «Править»: версия, неизменная форма, секрет', () => {
   test('первый шаг показывает значение из данных задачи; шагов четыре, без шага причины', async () => {
     const w = await atEdit();
 
@@ -335,6 +340,28 @@ describe('Telegram — «Править»: версия, неизменная ф
     expect(calls.map((call) => call.method)).toEqual(['answerCallbackQuery']);
     expect(calls[0]?.params).toMatchObject({ text: FORM_TEXTS.unchanged });
     expect(calls[0]?.params).not.toHaveProperty('show_alert');
+  });
+
+  test('код доступа текстом: сообщение человека удалено deleteMessage того же чата и message_id, шаг ушёл к итогу, журнал без кода', async () => {
+    const w = await atEdit();
+    for (let step = 0; step < 3; step += 1) await w.press(NEXT);
+    await w.settle();
+    const from = w.api.journal.length;
+
+    const sent = await w.say(TYPED_CODE);
+    await w.settle();
+
+    const deletes = w
+      .since(from)
+      .filter((call) => call.method === 'deleteMessage');
+    expect(deletes).toEqual([
+      {
+        method: 'deleteMessage',
+        params: { chat_id: CHAT_A, message_id: sent },
+      },
+    ]);
+    expect(rows(w.place()).flat()).toContain(SEND);
+    expect(JSON.stringify(w.logger.records)).not.toContain(TYPED_CODE);
   });
 
   test('правка названия открывает «✅ Отправить»; отправка возвращает карточку правкой места, журнал без введённого', async () => {

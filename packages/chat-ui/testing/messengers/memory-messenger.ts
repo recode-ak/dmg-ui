@@ -36,7 +36,8 @@ type StoredTopic = { handle: TopicHandle; title: string; messages: Message[] };
  * журналом, поведение выводится из возможностей. Окно инициативы — по часам
  * теста, без таймеров; ответ собеседнику сам открывает окно. Порт сообщества —
  * если возможности объявляют операции или темы; темы хранятся по сообществу,
- * handle — `t<N>` и не выдаётся заново.
+ * handle — `t<N>` и не выдаётся заново. Удаление сообщения собеседника
+ * (`erase`) — только у сборки с `erase: true`: запись `erased`.
  *
  * @see memory-messenger.test.ts
  */
@@ -44,6 +45,7 @@ export class MemoryMessenger implements MessengerPort {
   readonly journal: MessengerEntry[] = [];
   readonly capabilities: MessengerCapabilities;
   readonly community?: CommunityPort;
+  declare readonly erase?: MessengerPort['erase'];
   private readonly clock: () => number;
   private readonly fit: MessageFit;
   /** Предел названия темы; `undefined` — тем нет. */
@@ -64,6 +66,9 @@ export class MemoryMessenger implements MessengerPort {
     this.capabilities = spec.capabilities;
     this.clock = spec.clock ?? (() => 0);
     this.fit = new MessageFit(spec.capabilities);
+    if (spec.erase === true) {
+      this.erase = (peer, handle) => this.eraseMessage(peer, handle);
+    }
     const topic = spec.capabilities.community.topic;
     this.titleLimit =
       topic === undefined ? undefined : new TextLength(topic.title.unit);
@@ -206,6 +211,17 @@ export class MemoryMessenger implements MessengerPort {
     const refused = this.refused(peer, message, true);
     if (refused !== undefined) return this.undelivered('notify', peer, refused);
     return ok(this.sent('notify', peer, message));
+  }
+
+  /** Удаление сообщения собеседника: заданный сбой — недоставка; иначе запись `erased`. */
+  private async eraseMessage(
+    peer: string,
+    handle: MessageHandle,
+  ): Promise<Delivery<void>> {
+    const failure = this.takeFailure();
+    if (failure !== undefined) return this.undelivered('erase', peer, failure);
+    this.journal.push({ op: 'erased', peer, handle });
+    return ok();
   }
 
   /** Темы сообщества: по порядку создания, с названием и сообщениями; копия хранилища. */

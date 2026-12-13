@@ -1,6 +1,7 @@
 import type { GraphRule } from 'dmg-core/graph';
 import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
 import { AuxiliaryModuleRule } from './rules/auxiliary-module.rule';
+import { BackActionRule } from './rules/back-action.rule';
 import { CatchFieldRule } from './rules/catch-field.rule';
 import { CatchesOfUcRule } from './rules/catches-of-uc.rule';
 import { ConditionOrderRule } from './rules/condition-order.rule';
@@ -51,7 +52,8 @@ export class UiRules {
    * ошибки к полю UI-39, условие поля UI-40, уведомление в место UI-41,
    * форма действия уведомления UI-42, форма действия-ссылки UI-43,
    * подстановки Def-текста UI-44, затем место и вклад: место вклада UI-45,
-   * «что будет» варианта UI-46, путь места на экране UI-47.
+   * «что будет» варианта UI-46, путь места на экране UI-47, затем действие
+   * вместо возврата по пути UI-48.
    * Набор нужен UI-20, UI-38, UI-43 и UI-47
    * (правила по Def: схемы valibot); `UiIds` здесь не строится и не бросает.
    */
@@ -100,6 +102,7 @@ export class UiRules {
       new PlugSocketRule(),
       new VariantEffectRule(),
       new SocketAtRule(this.set),
+      new BackActionRule(),
     ];
   }
 }

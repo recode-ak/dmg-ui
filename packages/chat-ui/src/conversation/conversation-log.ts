@@ -23,10 +23,10 @@ export class ConversationLog {
     private readonly messenger: string,
   ) {}
 
-  /** Сигнал отвергнут по пределу: собеседник, длина id, текста, параметра входа или JSON адреса. */
+  /** Сигнал отвергнут по пределу: собеседник, длина id, текста, параметра входа, JSON адреса, цитаты или handle. */
   rejected(
     kind: ConversationSignal['kind'],
-    reason: 'peer' | 'signalId' | 'text',
+    reason: 'peer' | 'signalId' | 'text' | 'replyTo' | 'handle',
   ): void {
     this.warn(CONVERSATION_TEXTS.signalRejected, { kind, reason });
   }

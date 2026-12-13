@@ -24,12 +24,38 @@ const EntitySchema = v.looseObject({
 });
 
 /**
- * Сообщение: чат, отправитель, текст с сущностями, вложения; у служебного
- * сообщения группы о выводе — `left_chat_member` и номер `message_id`.
+ * Цитата: номер процитированного сообщения и признак служебного сообщения
+ * создания темы (`forum_topic_created`); не по схеме — как без цитаты, текст
+ * не теряется.
+ */
+const ReplySchema = v.fallback(
+  v.optional(
+    v.looseObject({
+      message_id: IdSchema,
+      forum_topic_created: v.fallback(v.optional(v.looseObject({})), undefined),
+    }),
+  ),
+  undefined,
+);
+
+/** Номер темы сообщения; не по схеме — как без темы. */
+const ThreadSchema = v.fallback(v.optional(IdSchema), undefined);
+
+/** Признак сообщения темы; не по схеме — как без признака. */
+const TopicFlagSchema = v.fallback(v.optional(v.boolean()), undefined);
+
+/**
+ * Сообщение: чат, отправитель, текст с сущностями, цитатой
+ * (`reply_to_message`) и темой (`message_thread_id`, `is_topic_message`),
+ * вложения; у служебного сообщения группы о выводе — `left_chat_member` и
+ * номер `message_id`.
  */
 export const TelegramMessageSchema = v.looseObject({
   message_id: v.optional(IdSchema),
   chat: ChatSchema,
+  reply_to_message: ReplySchema,
+  message_thread_id: ThreadSchema,
+  is_topic_message: TopicFlagSchema,
   left_chat_member: v.optional(UserSchema),
   from: v.optional(UserSchema),
   text: v.optional(v.string()),

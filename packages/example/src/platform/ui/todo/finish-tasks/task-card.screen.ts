@@ -33,6 +33,7 @@ export const TaskCardScreenDef = ScreenDef.define({
     back: {
       label: 'К списку',
       description: 'Возврат к списку задач.',
+      back: true,
       to: (): readonly AnyScreenDef[] => [TaskListScreenDef],
     },
     complete: {
