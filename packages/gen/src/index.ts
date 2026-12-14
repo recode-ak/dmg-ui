@@ -1,9 +1,11 @@
 /**
  * Вход `dmg-ui/dmg-core` — виды `dmg-core gen` поставщика `dmg-ui` (D-113
  * `dmg-core`): ядро находит экспорт `gen` у пакетов из `providers` конфига
- * проекта и запускает вид по имени.
+ * проекта и запускает вид по имени. Экспорт `launch` — листы-заготовки слоя
+ * UI для `dmg-core launch`: ядро ставит и сверяет их вместе со своими.
  */
-import type { GenProvider } from 'dmg-core/gen';
+import type { GenProvider, LaunchProvider } from 'dmg-core/gen';
+import { LAUNCH_SHEETS } from './launch.const';
 import { NotificationKind } from './notification-kind';
 import { PlugKind } from './plug-kind';
 import { ScreenKind } from './screen-kind';
@@ -21,3 +23,5 @@ export const gen: GenProvider = {
     new PlugKind(),
   ],
 };
+
+export const launch: LaunchProvider = { sheets: LAUNCH_SHEETS };
