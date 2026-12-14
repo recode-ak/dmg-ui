@@ -1,22 +1,31 @@
-import { describe, expect, it } from 'bun:test';
+import { beforeAll, describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { DmgCoreCli, PackageSource } from 'dmg-core/cli';
 import { useTempDir } from 'dmg-core/testing';
 import { DMG_UI } from './dmg-ui.const';
 import { LAUNCH_SHEETS } from './launch.const';
 
-// Сквозной проход листов запуска слоя UI через `dmg-core launch` у
+// Сквозной проход листов запуска слоя UI через `dmg-core init` и `launch` у
 // проекта-потребителя: ядро находит экспорт `launch` входа `dmg-ui/dmg-core`.
-// Команда запуска входом `dmg-core/cli` не отдана — зовётся процессом, как её
-// зовёт продукт. Тексты строк отчёта — контракт ядра (`launch-check.md`).
+// Тексты строк отчёта — контракт ядра (`launch-check.md`). `node_modules`
+// проекта собирается до первого вызова CLI — у каждого теста свой каталог.
 
 const REPO = resolve(import.meta.dir, '../../..');
 const CORE = join(REPO, 'node_modules/dmg-core');
-const SHEET = 'docs/product/path-principles.md';
+const CHANNELS = 'docs/product/path-principles.md';
+const VOICE = 'docs/product/about/voice.md';
+const SUPPLEMENT = 'docs/product/people/voice.md';
 const CONTOUR = 'docs/product/index.md';
 
 const tmp = useTempDir('dmg-ui-launch-');
+
+let cli: DmgCoreCli;
+
+beforeAll(async () => {
+  cli = new DmgCoreCli(await PackageSource.load(CORE));
+});
 
 const put = async (root: string, path: string, text: string) => {
   await mkdir(dirname(join(root, path)), { recursive: true });
@@ -26,143 +35,207 @@ const put = async (root: string, path: string, text: string) => {
 const read = (root: string, path: string) =>
   readFileSync(join(root, path), 'utf8');
 
-/** `dmg-core <argv>` в каталоге проекта: код выхода и строки stdout */
-const core = async (root: string, argv: readonly string[]) => {
-  const run = Bun.spawn(['bun', join(CORE, 'src/cli/main.ts'), ...argv], {
-    cwd: root,
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-  const [out, err, code] = await Promise.all([
-    new Response(run.stdout).text(),
-    new Response(run.stderr).text(),
-    run.exited,
-  ]);
-  return { code, lines: out.split('\n'), err };
+const sheet = (name: string) => {
+  const found = LAUNCH_SHEETS.find((item) => item.name === name);
+  if (found === undefined) throw new Error(`нет листа ${name}`);
+  return found;
 };
 
-/** Новый проект `init --profile single` со слоем UI в `providers` */
-const project = async (): Promise<string> => {
+/** Номера строк пометок «Заполнить» файла — как их называет отчёт */
+const marks = (text: string): string =>
+  text
+    .split('\n')
+    .flatMap((line, index) =>
+      line.startsWith('> **Заполнить:**') ? [index + 1] : [],
+    )
+    .join(', ');
+
+/** Пустой каталог с установленными пакетами: ядро и слой в `node_modules` */
+const empty = async (): Promise<string> => {
   const root = tmp().path;
   await mkdir(join(root, 'node_modules'), { recursive: true });
   await symlink(REPO, join(root, 'node_modules', DMG_UI));
   await symlink(CORE, join(root, 'node_modules/dmg-core'));
-  const init = await core(root, [
-    'init',
+  return root;
+};
+
+/** Новый проект сразу со слоем: `init --profile single --provider dmg-ui` */
+const project = async (): Promise<string> => {
+  const root = await empty();
+  const init = await cli.init(root, [
     '--profile',
     'single',
     '--name',
     'sklad',
+    '--provider',
+    DMG_UI,
   ]);
-  expect(init.err).toBe('');
-  const config = JSON.parse(read(root, '.dmg/config.json'));
-  await put(
-    root,
-    '.dmg/config.json',
-    JSON.stringify({ ...config, providers: [DMG_UI] }),
-  );
+  expect(init.ok).toBe(true);
   return root;
 };
 
-describe('dmg-core launch — лист каналов через вход dmg-ui/dmg-core', () => {
-  const [sheet] = LAUNCH_SHEETS;
-  /** Номер строки пометки «Заполнить» в заготовке — как его называет отчёт */
-  const marker =
-    (sheet?.content ?? '')
-      .split('\n')
-      .findIndex((text) => text.startsWith('> **Заполнить:**')) + 1;
-  /** Отчёт готовности есть: первая строка — итог */
-  const report = (lines: readonly string[]) =>
-    expect(lines[0]).toStartWith('launch --check: не готов — не хватает ');
-  /** Строка оглавления контура о листе — как её печатает ядро */
-  const line = (sheet?.links?.[0]?.line ?? '').replace(
-    '{{sheet:path-principles}}',
-    './path-principles.md',
-  );
+/** Отчёт `launch --check`: итог первой строкой */
+const check = async (root: string): Promise<readonly string[]> => {
+  const result = await cli.launch(root, ['--check']);
+  const lines = result.out ?? [];
+  expect(lines[0]).toStartWith('launch --check: ');
+  return lines;
+};
 
-  it('план называет лист слоя, пункт channels и строку «Впиши» в оглавление контура', async () => {
+describe('dmg-core init --provider dmg-ui — каркас сразу со слоем', () => {
+  it('листы слоя на месте, «Основа» ведёт на слой, строки названы без ручной правки', async () => {
     const root = await project();
 
-    const plan = await core(root, ['launch']);
-
-    expect(plan.code).toBe(0);
-    expect(plan.lines).toContain(`  path-principles — ${SHEET}`);
-    expect(plan.lines).toContain(`  ${CONTOUR}: ${line}`);
-    expect(plan.lines.find((text) => text.startsWith('Пункты: '))).toEndWith(
-      ', channels',
-    );
-  });
-
-  it('--write channels ставит заготовку с именем проекта; проверка называет шаг «Каналы» и чем грозит', async () => {
-    const root = await project();
-
-    const written = await core(root, ['launch', '--write', 'channels']);
-
-    expect(written.code).toBe(0);
-    expect(read(root, SHEET)).toStartWith(
-      '# Принципы пути — дополнение sklad\n',
-    );
-    expect(read(root, SHEET)).toContain(
+    expect(read(root, CHANNELS)).toContain(
       '**Основа:** [принципы пути](../../node_modules/dmg-ui/docs/product/path-principles.md)',
     );
-    const check = await core(root, ['launch', '--check']);
-    expect(check.code).toBe(1);
-    report(check.lines);
-    expect(check.lines).toContain(
-      `  шаг «Каналы» — ${SHEET} — вне дерева документов: впиши в ${CONTOUR} строку: ${line}; ${sheet?.risk}`,
+    expect(read(root, SUPPLEMENT)).toContain(
+      '**Основа:** [voice](../../../node_modules/dmg-ui/docs/product/people/voice.md)',
     );
+    expect(read(root, CONTOUR)).toContain('](./path-principles.md) — ');
+    expect(read(root, 'docs/product/people/index.md')).toContain(
+      '- [voice](./voice.md) — ',
+    );
+    expect(read(root, SUPPLEMENT)).toEndWith(
+      [
+        '## Знания проекта',
+        '',
+        '- [Голос продукта](../about/voice.md) — всегда: голос продукта',
+        '- [Ценности](../about/values.md) — всегда: с чем текст не должен спорить',
+        '',
+      ].join('\n'),
+    );
+    const plan = await cli.launch(root);
+    expect(plan.ok).toBe(true);
+    expect(plan.messages.join('\n')).not.toContain('Впиши');
   });
 
-  it('строка вписана — проверка просит заполнить; пометка снята — шаг «Каналы» из «не хватает» уходит', async () => {
+  it('проверка готовности называет шаги «Каналы» и «Голос» с тем, чем грозит, и не называет дополнение voice', async () => {
     const root = await project();
-    await core(root, ['launch', '--write', 'channels']);
-    await put(root, CONTOUR, `${read(root, CONTOUR)}${line}\n`);
 
-    const marked = await core(root, ['launch', '--check']);
+    const lines = await check(root);
 
-    expect(marked.lines).toContain(
-      `  шаг «Каналы» — ${SHEET} — заполни по пометкам «Заполнить» (строки: ${marker}); ${sheet?.risk}`,
+    expect(lines).toContain(
+      `  шаг «Каналы» — ${CHANNELS} — заполни по пометкам «Заполнить» (строки: ${marks(read(root, CHANNELS))}); ${sheet('path-principles').risk}`,
     );
+    expect(lines).toContain(
+      `  шаг «Голос» — ${VOICE} — заполни по пометкам «Заполнить» (строки: ${marks(read(root, VOICE))}); ${sheet('voice').risk}`,
+    );
+    expect(lines.filter((line) => line.includes(SUPPLEMENT))).toEqual([]);
+  });
 
+  it('пометки сняты — шаги слоя из «не хватает» уходят', async () => {
+    const root = await project();
     await put(
       root,
-      SHEET,
-      read(root, SHEET).replace(
+      CHANNELS,
+      read(root, CHANNELS).replace(
         /^> \*\*Заполнить:\*\*.*$/m,
         '- Канал один — страница: заявки на склад, для кладовщиков и мастеров цеха.',
       ),
     );
-    const filled = await core(root, ['launch', '--check']);
-    report(filled.lines);
-    expect(filled.lines.filter((text) => text.includes('«Каналы»'))).toEqual(
-      [],
-    );
-    const docs = await core(root, ['docs', '--check']);
-    const said = [...docs.lines, ...docs.err.split('\n')];
-    expect(said.some((text) => text.startsWith('docs --check: '))).toBe(true);
-    expect(said.filter((text) => text.includes(SHEET))).toEqual([]);
-  });
-
-  it('пометка «Позже» на листе каналов не принимается — шаг обязателен', async () => {
-    const root = await project();
-    await core(root, ['launch', '--write', 'channels']);
-    await put(root, CONTOUR, `${read(root, CONTOUR)}${line}\n`);
     await put(
       root,
-      SHEET,
-      read(root, SHEET).replace(
-        /^> \*\*Заполнить:\*\*.*$/m,
-        '> **Позже:** каналы не выбраны — после первой работы',
+      VOICE,
+      read(root, VOICE).replace(
+        /^> \*\*Заполнить:\*\*.*$/gm,
+        '- Лица нет: говорит служба снабжения, безлично.',
       ),
     );
 
-    const check = await core(root, ['launch', '--check']);
+    const lines = await check(root);
 
+    expect(lines.filter((line) => /шаг «(Каналы|Голос)»/.test(line))).toEqual(
+      [],
+    );
+  });
+
+  it('«Позже»: у листа голоса принимается, у листа каналов — нет', async () => {
+    const root = await project();
+    const later = '> **Позже:** ещё не решили — после первой работы';
+    for (const path of [CHANNELS, VOICE])
+      await put(
+        root,
+        path,
+        read(root, path).replace(/^> \*\*Заполнить:\*\*.*$/gm, later),
+      );
+
+    const lines = await check(root);
+
+    const from = lines.indexOf('Позже:');
+    expect(from).toBeGreaterThan(0);
     expect(
-      check.lines.filter(
-        (text) => text.includes('«Каналы»') && text.includes('не принимается'),
-      ),
+      lines.slice(from).filter((line) => line.includes(`«Голос» — ${VOICE}`)),
+    ).toHaveLength(3);
+    expect(
+      lines
+        .slice(0, from)
+        .filter(
+          (line) =>
+            line.includes(`«Каналы» — ${CHANNELS}`) &&
+            line.includes('не принимается'),
+        ),
     ).toHaveLength(1);
+  });
+});
+
+describe('dmg-core launch — слой добавлен в providers после каркаса', () => {
+  /** Проект `init` без слоя, затем `providers: ["dmg-ui"]` в настройке */
+  const late = async (): Promise<string> => {
+    const root = await empty();
+    const init = await cli.init(root, [
+      '--profile',
+      'single',
+      '--name',
+      'sklad',
+    ]);
+    expect(init.ok).toBe(true);
+    const config = JSON.parse(read(root, '.dmg/config.json'));
+    await put(
+      root,
+      '.dmg/config.json',
+      JSON.stringify({ ...config, providers: [DMG_UI] }),
+    );
+    return root;
+  };
+
+  it('план называет листы слоя, пункты channels и voice и строки «Впиши» в оглавления', async () => {
+    const root = await late();
+
+    const plan = await cli.launch(root);
+
+    expect(plan.ok).toBe(true);
+    expect(plan.messages).toContain(`  path-principles — ${CHANNELS}`);
+    expect(plan.messages).toContain(`  voice-supplement — ${SUPPLEMENT}`);
+    expect(plan.messages).toContain(`  voice — ${VOICE}`);
+    expect(
+      plan.messages.filter(
+        (line) =>
+          line.startsWith(`  ${CONTOUR}: `) ||
+          line.startsWith('  docs/product/people/index.md: '),
+      ),
+    ).toHaveLength(2);
+    expect(plan.messages.find((line) => line.startsWith('Пункты: '))).toEndWith(
+      ', channels, voice',
+    );
+  });
+
+  it('--write channels ставит только лист каналов; проверка называет строку для оглавления контура', async () => {
+    const root = await late();
+
+    const written = await cli.launch(root, ['--write', 'channels']);
+
+    expect(written.ok).toBe(true);
+    expect(read(root, CHANNELS)).toStartWith(
+      '# Принципы пути — дополнение sklad\n',
+    );
+    expect(await Bun.file(join(root, VOICE)).exists()).toBe(false);
+    const line = (sheet('path-principles').links?.[0]?.line ?? '').replace(
+      '{{sheet:path-principles}}',
+      './path-principles.md',
+    );
+    expect(await check(root)).toContain(
+      `  шаг «Каналы» — ${CHANNELS} — вне дерева документов: впиши в ${CONTOUR} строку: ${line}; ${sheet('path-principles').risk}`,
+    );
   });
 });

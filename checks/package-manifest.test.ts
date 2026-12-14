@@ -117,7 +117,11 @@ describe('PackageManifest', () => {
       expect(Object.keys(entry)).toEqual(['gen', 'launch']);
       expect(
         entry.launch.sheets.map((sheet) => [sheet.name, sheet.item]),
-      ).toEqual([['path-principles', 'channels']]);
+      ).toEqual([
+        ['path-principles', 'channels'],
+        ['voice-supplement', 'voice'],
+        ['voice', 'voice'],
+      ]);
       expect(entry.gen.kinds.map((kind) => kind.name)).toEqual([
         'ui-module',
         'story',
