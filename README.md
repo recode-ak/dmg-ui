@@ -45,6 +45,8 @@ bun add valibot @valibot/to-json-schema \
 
 Почему одной. `dmg-core` у `dmg-ui` — peer-зависимость, а Bun ищет peer в реестре npm и получает 404. Если `dmg-core` назван в той же команде, Bun берёт его из git и peer удовлетворён. `@valibot/to-json-schema` — peer самого `dmg-core`.
 
+Новый проект ставится сразу со слоем: после `bun add` — `bunx dmg-core init --profile <профиль> --provider dmg-ui`. Каркас контура тогда ведёт на слой UI и несёт его листы-заготовки — каналы и голос продукта; дальше — [запуск продукта](docs/product/processes/launch.md).
+
 Версия пакета — тег. Обновление — правка тега в `package.json` проекта и `bun install`. Диапазоны peer-зависимостей: `dmg-core >=0.22.0 <0.23.0`, `valibot ^1.5.0`. Ставится только поставка — `packages/`, `docs/`, `llms.txt`, `CHANGELOG.md`: тег стоит на коммите выпуска с деревом `bun pm pack` ([D-UI-170](docs/decisions.md)).
 
 ## Входы
@@ -57,7 +59,7 @@ bun add valibot @valibot/to-json-schema \
 | `dmg-ui/testing` | помощник рендера примеров `ExamplePreview`, наблюдатель `MemoryUiObserver`, получатели уведомления по манифесту `NotificationRecipients`, подставное чтение `ReadStub`, реестр кода чужого модуля `ForeignCodes`, проверка имён файлов UI `UiFileNames` | [Структура и именование UI](docs/reference/naming-check.md#7-проверка) |
 | `dmg-ui/testing/fixtures` | девять помощников тестов ядра для пакетов каналов | [Пакет канала](docs/guides/channel-package.md) |
 | `dmg-ui/example` | учебный проект: описание, код и представления модулей, сборки реестров, приложения UI и сборки `arch:check` оболочек (`ExampleDialogArch`, `ExampleWebArch`) | [Слои фронта](docs/concepts/frontend-layers.md) |
-| `dmg-ui/dmg-core` | виды генератора `dmg-core gen` — `ui-module`, `story`, `screen`, `notification`: поставщик подключается в `providers` `.dmg/config.json`, места слоёв — в `layers` ([D-UI-123](docs/decisions.md)); листы-заготовки слоя для `dmg-core launch` — каналы продукта ([D-UI-188](docs/decisions.md)) | [Виды генератора](docs/guides/gen-kinds.md), [запуск продукта](docs/product/processes/launch.md) |
+| `dmg-ui/dmg-core` | виды генератора `dmg-core gen` — `ui-module`, `story`, `screen`, `notification`: поставщик подключается в `providers` `.dmg/config.json`, места слоёв — в `layers` ([D-UI-123](docs/decisions.md)); листы-заготовки слоя для `dmg-core launch` — каналы и голос продукта ([D-UI-188](docs/decisions.md)) | [Виды генератора](docs/guides/gen-kinds.md), [запуск продукта](docs/product/processes/launch.md) |
 | `dmg-ui/chat-ui` | общая часть мессенджеров: беседы, представления, сообщество, граф и правила `CH-NN`, порт мессенджера, показ «вид → `Message`» без беседы `MessagePreview` | [Пакет мессенджера](docs/guides/messenger-package.md) |
 | `dmg-ui/chat-ui/testing` | подставной мессенджер `MemoryMessenger`, примеры набора `ChatExamples` и проверка лимитов `ExampleLimits` (CH-01) | [Пакет мессенджера](docs/guides/messenger-package.md#9-как-тестировать) |
 | `dmg-ui/tg-bot` | мессенджер Telegram поверх порта Bot API, приём апдейтов, меню, правила `TG-NN` | [Telegram](docs/guides/telegram.md) |
