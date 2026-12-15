@@ -139,6 +139,7 @@ describe('dmg-core init --provider dmg-ui — каркас сразу со сл�
 
     const lines = await check(root, 'project');
 
+    expect(lines[0]).toStartWith('launch --check project: не готов');
     expect(lines.filter((line) => /«(Каналы|Голос)»/.test(line))).toEqual([]);
   });
 
