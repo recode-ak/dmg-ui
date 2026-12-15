@@ -32,7 +32,6 @@ const principles = (owner: string) =>
  * каркасом, строки «Знаний проекта» приходят от листа голоса (`links` листа
  * `voice`) и листа ценностей ядра (`mentions`). `voice` — лист голоса продукта
  * по форме `docs/product/product-voice.md` (шаг «Голос», можно позже).
- * Порядок списка — порядок строк в общем файле: дополнение раньше листа голоса.
  */
 export const LAUNCH_SHEETS: readonly LaunchSheet[] = [
   {

@@ -18,7 +18,7 @@ const SUPPLEMENT = readFileSync(
 const row = (step: string): readonly string[] | undefined =>
   SUPPLEMENT.split('\n')
     .map((line) => line.split('|').map((cell) => cell.trim()))
-    .find((cells) => cells[2] === step);
+    .find((cells) => cells.length === 8 && cells[2] === step);
 
 /** Шаги, которые добавляет слой: их листы заполняет человек */
 const STEPS: readonly string[] = Object.values(LAUNCH_STEPS);

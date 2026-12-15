@@ -124,6 +124,18 @@ describe('dmg-core init --provider dmg-ui — каркас сразу со сл�
     expect(lines.filter((line) => line.includes(SUPPLEMENT))).toEqual([]);
   });
 
+  it('документы нового проекта со слоем проходят проверку: ссылки заготовок на листы пакета живы', async () => {
+    const root = await project();
+    // состояние собирает `docs gen` проекта; без него единственная ссылка в никуда — на него
+    await put(root, 'docs/state/index.md', '# Состояние\n');
+
+    const lines = await check(root);
+
+    expect(
+      lines.filter((line) => line.includes('документы не проходят')),
+    ).toEqual([]);
+  });
+
   it('пометки сняты — шаги слоя из «не хватает» уходят', async () => {
     const root = await project();
     await put(
