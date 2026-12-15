@@ -54,6 +54,17 @@ describe('листы запуска слоя UI — шаг листа проти
       expect(CORE_STEPS).toContain(row(step)?.[1] ?? '');
   });
 
+  it('у вопросов шага слоя — пример чужого продукта с оговоркой', () => {
+    for (const step of STEPS) {
+      const section =
+        SUPPLEMENT.split(`\n### ${step}\n`)[1]?.split('\n### ')[0] ?? '';
+      const example = section
+        .split('\n')
+        .find((line) => line.startsWith('**Пример (чужой продукт):**'));
+      expect(example).toEndWith('Пример чужого продукта, ваши слова — свои.');
+    }
+  });
+
   it('обязательность листа равна колонке «Можно позже» его шага', () => {
     for (const sheet of asked) {
       expect(row(sheet.step)?.at(-2)).toBe(sheet.required ? 'нет' : 'да');
