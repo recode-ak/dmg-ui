@@ -3,16 +3,29 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { LAUNCH_SHEETS, LAUNCH_STEPS } from './launch.const';
 
-// Имя шага живёт в двух местах — в данных листа и в дополнении листа запуска
+// Имя шага живёт в двух местах — в данных листа и в дополнении описания продукта
 // пакета: тест сводит их. Сквозной проход — `launch.const.cli.test.ts`.
 
 const SUPPLEMENT = readFileSync(
   join(
     resolve(import.meta.dir, '../../..'),
-    'docs/product/processes/launch.md',
+    'docs/product/processes/describe.md',
   ),
   'utf8',
 );
+
+/** Шаги таблицы «Шаги» основы — описания продукта ядра */
+const CORE_STEPS: readonly string[] = readFileSync(
+  join(
+    resolve(import.meta.dir, '../../..'),
+    'node_modules/dmg-core/docs/product/processes/describe.md',
+  ),
+  'utf8',
+)
+  .split('\n')
+  .map((line) => line.split('|').map((cell) => cell.trim()))
+  .filter((cells) => cells.length === 8 && /^\d+$/.test(cells[1] ?? ''))
+  .map((cells) => cells[2] ?? '');
 
 /** Ячейки строки шага `step` таблицы «После шага» дополнения */
 const row = (step: string): readonly string[] | undefined =>
@@ -26,13 +39,19 @@ const STEPS: readonly string[] = Object.values(LAUNCH_STEPS);
 /** Листы шагов слоя; остальные ставит шаг ядра «Каркас» */
 const asked = LAUNCH_SHEETS.filter((sheet) => STEPS.includes(sheet.step));
 
-describe('листы запуска слоя UI — шаг листа против дополнения листа запуска', () => {
+describe('листы запуска слоя UI — шаг листа против дополнения описания продукта', () => {
   it('шаг слоя — строка таблицы «После шага» и раздел вопросов дополнения, и у каждого есть лист', () => {
     for (const step of STEPS) {
       expect(row(step)).toBeDefined();
       expect(SUPPLEMENT).toContain(`\n### ${step}\n`);
     }
     expect(asked.map((sheet) => sheet.step).sort()).toEqual([...STEPS].sort());
+  });
+
+  it('шаг слоя встаёт после шага основы описания продукта', () => {
+    expect(CORE_STEPS).toContain('Персоны');
+    for (const step of STEPS)
+      expect(CORE_STEPS).toContain(row(step)?.[1] ?? '');
   });
 
   it('обязательность листа равна колонке «Можно позже» его шага', () => {
