@@ -21,6 +21,10 @@ import { VIEW_TEXTS } from '../view/view.const';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { HELP_SECTION_TEXTS } from './conversation.const';
 import { HelpSections } from './help-sections';
+import {
+  HELP_SECTION_KEYS,
+  HELP_SECTION_REVISIONS,
+} from './help-sections.const';
 import type {
   ConversationStart,
   HelpSection,
@@ -537,5 +541,30 @@ describe('HelpTexts: tsc ловит расхождение с пакетом', (
     };
 
     expect([good, noSection, noLine, foreign, extra, noSlot]).toHaveLength(6);
+  });
+
+  test('тексты пакета без ревизий: разворот раздела пакета требует ревизию литералом продукта', () => {
+    const revised: HelpTexts = {
+      ...PRODUCT_HELP_TEXTS,
+      buttons: { ...T.buttons, revision: 1, last: 'Жми нижние кнопки.' },
+    };
+    const spread: HelpTexts = {
+      ...PRODUCT_HELP_TEXTS,
+      // @ts-expect-error разворот раздела пакета не приносит ревизию
+      buttons: { ...T.buttons, last: 'Жми нижние кнопки.' },
+    };
+    // @ts-expect-error тексты пакета целиком — без ревизий разделов
+    const whole: HelpTexts = T;
+    const section = {
+      ...PRODUCT_HELP_TEXTS.buttons,
+      // @ts-expect-error раздел литералом с satisfies: лишняя строка
+      gone: 'Строка, снятая пакетом.',
+    } as const satisfies HelpTexts['buttons'];
+
+    expect([revised, spread, whole, section]).toHaveLength(4);
+    for (const key of HELP_SECTION_KEYS) {
+      expect(Object.hasOwn(T[key], 'revision')).toBe(false);
+      expect(HELP_SECTION_REVISIONS[key]).toBe(1);
+    }
   });
 });

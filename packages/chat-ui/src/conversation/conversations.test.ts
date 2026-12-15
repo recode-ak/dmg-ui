@@ -34,6 +34,7 @@ import { MemoryUiObserver } from 'dmg-ui/testing';
 import { oplogRecords, T0 } from 'dmg-ui/testing/fixtures';
 import * as v from 'valibot';
 import { MemoryMessenger, type MessengerEntry } from '../../testing';
+import { PRODUCT_HELP_TEXTS } from '../../testing/help-texts.fixture';
 import { PlainText } from '../message/plain-text';
 import type { OptionLimits } from '../messenger/messenger.types';
 import {
@@ -50,6 +51,7 @@ import type {
 import { ConversationSnapshotSchema } from './conversation-snapshot';
 import type { ConversationStore } from './conversation-store.types';
 import { Conversations } from './conversations';
+import type { HelpTexts } from './help-sections.types';
 import { MemoryConversationStore } from './memory-conversation-store';
 
 // Узел бесед одного приложения мессенджера: личность отправителя, снимок в
@@ -1163,6 +1165,33 @@ describe('Conversations — хранилище и сборка', () => {
     expect(() => w.node({ messenger: withOptions({ max: 2 }) })).toThrow();
     expect(() => w.node({ messenger: withOptions({ ref: 15 }) })).toThrow();
     expect(() => w.node()).not.toThrow();
+  });
+
+  test('сборка: в шаблоне справки продукта слот не своей строки — бросок с ключом строки и слотом', () => {
+    const w = world();
+    const P = PRODUCT_HELP_TEXTS;
+    const help = (texts: HelpTexts) => ({ texts: { help: texts } });
+
+    expect(() =>
+      w.node(
+        help({ ...P, buttons: { ...P.buttons, back: '«{bakc}» — {back}' } }),
+      ),
+    ).toThrow(/Conversations.*справк.*buttons\.back.*\{bakc\}/);
+    expect(() =>
+      w.node(help({ ...P, buttons: { ...P.buttons, last: 'Жми {back}.' } })),
+    ).toThrow(/Conversations.*справк.*buttons\.last.*\{back\}/);
+    expect(() =>
+      w.node(
+        help({
+          ...P,
+          commands: { ...P.commands, help: '{command} {entry} — справка.' },
+        }),
+      ),
+    ).toThrow(/Conversations.*справк.*commands\.help.*\{entry\}/);
+    expect(() => w.node(help({ ...P, heading: 'Умею {more}:' }))).toThrow(
+      /Conversations.*справк.*heading.*\{more\}/,
+    );
+    expect(() => w.node(help(P))).not.toThrow();
   });
 
   test('сборка: загрузчики кода другого приложения — бросок конструктора с именами приложений', () => {

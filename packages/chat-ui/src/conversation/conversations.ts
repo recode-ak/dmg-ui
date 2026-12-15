@@ -24,6 +24,7 @@ import type {
 import { LegacySnapshot } from './conversation-legacy';
 import { ConversationLog } from './conversation-log';
 import { ConversationSnapshotSchema } from './conversation-snapshot';
+import { HelpSections } from './help-sections';
 import { PeerQueues } from './peer-queues';
 import { RefEpochs } from './ref-epochs';
 
@@ -73,7 +74,8 @@ export class Conversations<U extends Identified>
 
   /**
    * Нет входа home, возможности не годятся, сборка представлений или кода не
-   * этого приложения — бросок при сборке.
+   * этого приложения, в тексте справки продукта слот не своей строки — бросок
+   * при сборке.
    */
   constructor(spec: ConversationsSpec<U>) {
     const { app, views, codes } = spec;
@@ -93,6 +95,13 @@ export class Conversations<U extends Identified>
     });
     this.home = spec.home ?? CONVERSATION_HOME;
     Conversation.assertFits(app, this.home, this.messenger.capabilities);
+    const help = spec.texts?.help;
+    const foreign = help === undefined ? [] : HelpSections.foreignSlots(help);
+    if (foreign.length > 0) {
+      throw new Error(
+        `Conversations: в текстах справки слоты не своей строки — ${foreign.join('; ')}`,
+      );
+    }
     this.spec = spec;
     this.ids = new UiIds(app.set);
     this.log = new ConversationLog(

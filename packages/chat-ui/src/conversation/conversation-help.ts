@@ -12,7 +12,7 @@ import type { ConversationScreens } from './conversation-screens';
 import type {
   HelpSection,
   HelpSectionKey,
-  HelpTexts,
+  UnrevisedHelpTexts,
 } from './help-sections.types';
 import type { RefTable } from './ref-table';
 
@@ -29,7 +29,7 @@ type HelpParts = {
   readonly input: ConversationInput;
   /** Разделы справки о беседе: строятся при первой справке. */
   readonly sections: () => readonly HelpSection[];
-  readonly texts: HelpTexts;
+  readonly texts: UnrevisedHelpTexts;
 };
 
 /**

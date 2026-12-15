@@ -3,17 +3,17 @@ import type { Message } from '../message/message.types';
 import type { MessengerCapabilities } from '../messenger/messenger.types';
 import type { AppChatViews } from '../view/app-chat-views';
 
+import type {
+  HELP_SECTION_KEYS,
+  HELP_SECTION_REVISIONS,
+} from './help-sections.const';
+
 // Разделы справки о беседе: что знает беседа о себе — кнопки, ввод, «Ещё»,
 // сообщения по инициативе и команды мессенджера; тексты справки — полный
-// набор с ревизией раздела.
+// набор, у продукта — с ревизией раздела.
 
-/** Ключ раздела справки о беседе; порядок разделов — порядок этого списка. */
-export type HelpSectionKey =
-  | 'buttons'
-  | 'input'
-  | 'more'
-  | 'notices'
-  | 'commands';
+/** Ключ раздела справки о беседе; порядок разделов — `HELP_SECTION_KEYS`. */
+export type HelpSectionKey = (typeof HELP_SECTION_KEYS)[number];
 
 /**
  * Шаблон строки со слотом `{K}`: строка без него — ошибка типа. Слоты
@@ -21,25 +21,16 @@ export type HelpSectionKey =
  */
 type Slot<K extends string> = `${string}{${K}}${string}`;
 
-/**
- * Тексты раздела: ревизия смысла, подпись и строки по ключам. Пакет меняет
- * смысл раздела — растёт литерал `revision`, и тексты продукта с прежней
- * ревизией не собираются (`tsc`).
- */
-type SectionTexts<Lines> = {
-  readonly revision: 1;
-  readonly label: string;
-} & Lines;
+/** Тексты раздела: подпись и строки по ключам. */
+type SectionTexts<Lines> = { readonly label: string } & Lines;
 
 /**
- * Тексты справки беседы — полный набор: заголовок разделов, подписи «К
+ * Тексты справки беседы без ревизий — как их держит пакет
+ * (`HELP_SECTION_TEXTS`) и читает беседа: заголовок разделов, подписи «К
  * справке» и «Вернуться», все разделы со всеми строками, и те, что
- * показываются по условию. Пакет — `HELP_SECTION_TEXTS`; продукт задаёт свой
- * голос `ConversationsSpec.texts.help`. Новый раздел или строка пакета —
- * новый обязательный ключ, снятая — лишний ключ литерала: оба — ошибка `tsc`
- * у продукта.
+ * показываются по условию.
  */
-export type HelpTexts = {
+export type UnrevisedHelpTexts = {
   /** Заголовок над кнопками разделов в оглавлении справки. */
   readonly heading: string;
   /** Подпись кнопки «К справке» в разделе. */
@@ -78,6 +69,22 @@ export type HelpTexts = {
   }>;
 };
 
+/**
+ * Тексты справки беседы продукта — полный набор `UnrevisedHelpTexts`, и в
+ * каждом разделе — ревизия смысла литералом (`HELP_SECTION_REVISIONS`).
+ * Продукт задаёт свой голос `ConversationsSpec.texts.help`. Новый раздел или
+ * строка пакета — новый обязательный ключ, снятая — лишний ключ литерала,
+ * смена смысла — новая ревизия: всё — ошибка `tsc` у продукта. Раздел пакета
+ * разворотом ревизии не приносит: её пишет продукт.
+ */
+export type HelpTexts = {
+  readonly [K in keyof UnrevisedHelpTexts]: K extends HelpSectionKey
+    ? UnrevisedHelpTexts[K] & {
+        readonly revision: (typeof HELP_SECTION_REVISIONS)[K];
+      }
+    : UnrevisedHelpTexts[K];
+};
+
 /** Строка раздела: по ключу продукт задаёт свой текст. */
 export type HelpSectionLine = {
   readonly key: string;
@@ -111,7 +118,7 @@ export type HelpSectionsSpec = {
   /** Команда входа; нет — строки `start` нет. */
   readonly start?: ConversationStart;
   /** Тексты справки; нет — `HELP_SECTION_TEXTS`. */
-  readonly texts?: HelpTexts;
+  readonly texts?: UnrevisedHelpTexts;
 };
 
 /** Сообщение справки о беседе: оглавление или раздел, разделы и тексты. */
@@ -125,7 +132,7 @@ export type HelpPage = {
   readonly live: boolean;
   /** Посреди ввода: «Ввод и отмена» — первым среди разделов. */
   readonly wizard: boolean;
-  readonly texts: HelpTexts;
+  readonly texts: UnrevisedHelpTexts;
 };
 
 /** Превью справки о беседе без беседы (`MessagePreview.help`): что было бы у беседы. */

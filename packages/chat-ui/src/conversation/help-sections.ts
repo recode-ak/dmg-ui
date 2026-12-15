@@ -2,11 +2,12 @@ import { type AnyScreenDef, DefText } from 'dmg-ui';
 import { VIEW_TEXTS } from '../view/view.const';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { HELP_SECTION_TEXTS } from './conversation.const';
+import { HELP_SECTION_KEYS } from './help-sections.const';
 import type {
   HelpSection,
   HelpSectionLine,
   HelpSectionsSpec,
-  HelpTexts,
+  UnrevisedHelpTexts,
 } from './help-sections.types';
 
 /**
@@ -23,7 +24,7 @@ import type {
  */
 export class HelpSections {
   private readonly screens: readonly AnyScreenDef[];
-  private readonly texts: HelpTexts;
+  private readonly texts: UnrevisedHelpTexts;
 
   private constructor(private readonly spec: HelpSectionsSpec) {
     this.screens = [
@@ -35,6 +36,25 @@ export class HelpSections {
   /** Разделы по порядку: кнопки, ввод, «Ещё» и номера, сообщения, команды. */
   static of(spec: HelpSectionsSpec): readonly HelpSection[] {
     return new HelpSections(spec).sections();
+  }
+
+  /**
+   * Слоты шаблонов текстов, которых нет в той же строке пакета
+   * (`HELP_SECTION_TEXTS`): опечатка слота или слот чужой строки — беседа
+   * заполнила бы его пустым или оставила буквально. Каждая находка —
+   * «ключ строки: {слот}, …»; пусто — тексты годятся.
+   */
+  static foreignSlots(texts: UnrevisedHelpTexts): readonly string[] {
+    const own = templates(texts);
+    return [...templates(HELP_SECTION_TEXTS)].flatMap(([key, reference]) => {
+      const known = new Set(DefText.slots(reference));
+      const foreign = DefText.slots(own.get(key) ?? '').filter(
+        (slot) => !known.has(slot),
+      );
+      return foreign.length === 0
+        ? []
+        : [`${key}: ${foreign.map((slot) => `{${slot}}`).join(', ')}`];
+    });
   }
 
   private sections(): readonly HelpSection[] {
@@ -182,6 +202,21 @@ export class HelpSections {
       (action) => presenter.choice(action) === 'numbers',
     );
   }
+}
+
+/** Строки текстов справки по ключу: `heading`, `index`, `resume` и `раздел.строка`. */
+function templates(texts: UnrevisedHelpTexts): ReadonlyMap<string, string> {
+  const lines = new Map<string, string>([
+    ['heading', texts.heading],
+    ['index', texts.index],
+    ['resume', texts.resume],
+  ]);
+  for (const section of HELP_SECTION_KEYS) {
+    for (const [line, text] of Object.entries(texts[section])) {
+      if (typeof text === 'string') lines.set(`${section}.${line}`, text);
+    }
+  }
+  return lines;
 }
 
 /** Шаблон строки справки со слотами `{имя}` (D-UI-175). */

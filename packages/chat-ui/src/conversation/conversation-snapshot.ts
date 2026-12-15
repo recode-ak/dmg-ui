@@ -25,6 +25,7 @@ import {
   REF_PATTERN,
 } from './conversation.const';
 import type { ConversationSnapshot, RefEntry } from './conversation.types';
+import { HELP_SECTION_KEYS } from './help-sections.const';
 
 // Схема снимка беседы (D-UI-45). Строгая в пределах: массивы и строки
 // ограничены (`MAX_*` в `conversation.const.ts`), ссылка — `[a-z0-9]` до 16
@@ -183,15 +184,7 @@ export const RefEntrySchema: v.GenericSchema<unknown, RefEntry> = v.variant(
     v.object({
       ref: Ref,
       kind: v.literal('help'),
-      to: v.picklist([
-        'buttons',
-        'input',
-        'more',
-        'notices',
-        'commands',
-        'index',
-        'resume',
-      ]),
+      to: v.picklist([...HELP_SECTION_KEYS, 'index', 'resume']),
       label: Label,
       message: v.optional(NoticeMessageSchema),
     }),
