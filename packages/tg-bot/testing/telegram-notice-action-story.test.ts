@@ -35,9 +35,9 @@ import { MemoryBotApi, TestUpdates } from '.';
 // Действие уведомления на Telegram: кнопка «Выполнить» под сообщением
 // уведомления — `callback_data` ссылки беседы, нажатие — прежний сигнал
 // `press`, ответ — `answerCallbackQuery` с текстом `reply`, правка сообщения —
-// текстом заметки действия, выбранной кодом уведомления. Правила записи и
-// исполнения закреплены в `chat-ui` и ядре; здесь — только проводка
-// «апдейт → UC → ответ на нажатие» на подставном порту Bot API.
+// `reply` и заметка действия, выбранная кодом уведомления, двумя строками.
+// Правила записи и исполнения закреплены в `chat-ui` и ядре; здесь — только
+// проводка «апдейт → UC → ответ на нажатие» на подставном порту Bot API.
 
 const A = testUuid(1);
 const CHAT_A = 7350001234;
@@ -119,7 +119,7 @@ const world = async () => {
 };
 
 describe('Telegram — действие уведомления', () => {
-  test('кнопка действия — callback_data ссылки беседы в ряду над ссылкой; нажатие исполняет UC, правит уведомление текстом заметки, выбранной кодом, без кнопок (D-UI-150) и отвечает текстом reply', async () => {
+  test('кнопка действия — callback_data ссылки беседы в ряду над ссылкой; нажатие исполняет UC, правит уведомление текстом reply и заметки, выбранной кодом, двумя строками без кнопок (D-UI-150) и отвечает текстом reply', async () => {
     const w = await world();
     await w.conversations.deliver(w.notice);
     const [sent] = w.api.journal.flatMap((call) =>
@@ -153,7 +153,7 @@ describe('Telegram — действие уведомления', () => {
         params: {
           chat_id: CHAT_A,
           message_id: line.message_id,
-          text: TaskAssignedNotificationDef.notes.completed.label,
+          text: `Задача «Хлеб» выполнена.\n${TaskAssignedNotificationDef.notes.completed.label}`,
           reply_markup: { inline_keyboard: [] },
           link_preview_options: { is_disabled: true },
         },

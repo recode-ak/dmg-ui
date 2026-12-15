@@ -126,12 +126,18 @@ export class ConversationOutput {
 
   /** Реакция на нажатие: у мессенджера с ответом на нажатие — текст ответа, иначе заметка. */
   async react(text: string): Promise<void> {
+    if (!this.toast(text)) await this.note(text);
+  }
+
+  /**
+   * Только всплывающий ответ на нажатие: у мессенджера с ответом на нажатие
+   * — текст ответа и `true`; иначе ничего и `false` (текст несёт сообщение).
+   */
+  toast(text: string): boolean {
     const { pressAnswer } = this.parts.messenger.capabilities;
-    if (this.press !== undefined && pressAnswer !== undefined) {
-      this.reply = text;
-      return;
-    }
-    await this.note(text);
+    if (this.press === undefined || pressAnswer === undefined) return false;
+    this.reply = text;
+    return true;
   }
 
   /** Нажатие по закрытому экрану: ответ «кнопка устарела» (текст может заменить приложение). */

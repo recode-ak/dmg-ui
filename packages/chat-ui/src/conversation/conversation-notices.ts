@@ -114,18 +114,26 @@ export class ConversationNotices {
    * D-UI-175) или текст отказа; действия уже нет в
    * наборе — «кнопка устарела». Успех и ожидаемый отказ (`catches`)
    * закрывают сообщение уведомления (D-UI-150); прочий отказ — нет: повтор
-   * возможен. Заметка действия, выбранная кодом уведомления, — текст правки
-   * сообщения; у мессенджера без правки — ответ на нажатие (подгонку под
-   * лимит делает страж, `MessageFit`).
+   * возможен. Заметка действия, выбранная кодом уведомления, говорит, что
+   * ещё изменилось: сообщение правится текстом `reply` и заметки двумя
+   * строками, ответ на нажатие — `reply`. Правки не было (мессенджер без
+   * неё, запись без сообщения, отказ `update`) — `reply` и заметка новым
+   * сообщением (подгонку под лимит делает страж, `MessageFit`), всплывающий
+   * ответ — `reply`.
    */
   async act(entry: NoticeEntry, trace: Trace): Promise<void> {
-    const { actions, output, messenger } = this.parts;
+    const { actions, output } = this.parts;
     const result = await actions.run(entry, trace.toJSON());
     switch (result.kind) {
       case 'done': {
-        const shown = result.note ?? result.reply;
-        await this.settle(entry, shown);
-        await output.react(messenger.capabilities.edit ? result.reply : shown);
+        const { reply, note } = result;
+        const shown = note === undefined ? reply : `${reply}\n${note}`;
+        if ((await this.settle(entry, shown)) || note === undefined) {
+          await output.react(reply);
+          return;
+        }
+        await output.note(shown);
+        output.toast(reply);
         return;
       }
       case 'refused':
@@ -150,11 +158,12 @@ export class ConversationNotices {
    * — текст ответа без вариантов и ссылок, ссылки сообщения сняты из таблицы.
    * Сообщение неизвестно (снимок до `0.18.0`) или правки нет — не трогается;
    * правка не дошла — warn, кнопки живы. Мессенджер прислал новое сообщение
-   * вместо правки — положение места сбито.
+   * вместо правки — положение места сбито. Ответ — прошла ли правка.
    */
-  private async settle(entry: NoticeEntry, text: string): Promise<void> {
+  private async settle(entry: NoticeEntry, text: string): Promise<boolean> {
     const { messenger, peer, refs, replies, log, output } = this.parts;
-    if (entry.message === undefined || !messenger.capabilities.edit) return;
+    if (entry.message === undefined || !messenger.capabilities.edit)
+      return false;
     const updated = await messenger.update(
       peer,
       entry.message.handle,
@@ -162,10 +171,11 @@ export class ConversationNotices {
     );
     if (!updated.ok) {
       log.undelivered('update', updated.error.reason);
-      return;
+      return false;
     }
     refs.drop(entry.message.refs);
     if (!updated.value.edited) output.knock();
+    return true;
   }
 
   /** Для снимка: ключи отсева, старые первыми. */
