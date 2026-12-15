@@ -3,7 +3,7 @@ import { ScreenPresenter } from 'dmg-ui/chat-ui';
 import { TaskListScreenDef } from '../../../../platform/ui';
 import { TaskLines } from '../../logic/shared/task-lines';
 
-/** Подпись кнопки справки беседы в списке — подпись продукта (R-42). */
+/** Подпись кнопки справки беседы в списке — подпись продукта (D-UI-196). */
 const TASK_LIST_HELP = '❓ Справка';
 
 /**

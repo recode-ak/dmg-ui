@@ -269,7 +269,7 @@ describe('ScreenComposer', () => {
     expect(() => early.compose(ready(), false)).toThrow(PANEL);
   });
 
-  test('кнопку справки представление ставит само: её нет среди вариантов по умолчанию, вывод проходит с подписью и рядом представления (R-42)', () => {
+  test('кнопку справки представление ставит само: её нет среди вариантов по умолчанию, вывод проходит с подписью и рядом представления (D-UI-196)', () => {
     const help = { kind: 'help', label: '❓ Помощь', row: 'tail' } as const;
     const composer = rendering((_, kit) =>
       kit.message('Панель', [...kit.options, help]),

@@ -59,7 +59,7 @@ import { Conversations } from './conversations';
 import { MemoryConversationStore } from './memory-conversation-store';
 
 /**
- * Кнопка справки общего списка учебного примера (R-42): её ставит
+ * Кнопка справки общего списка учебного примера (D-UI-196): её ставит
  * представление сверх `kit.options` — у перекрытий в сверках её нет.
  */
 const EXAMPLE_LIST_HELP = '❓ Справка';

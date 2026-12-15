@@ -866,7 +866,7 @@ const HELP_BUTTON = '❓ Помощь';
 
 /**
  * Представления с кнопкой справки экрана первой — `ViewOption` вида `help`
- * (R-42); первой — чтобы у мессенджера с тремя кнопками она была на первой
+ * (D-UI-196); первой — чтобы у мессенджера с тремя кнопками она была на первой
  * странице.
  */
 const helpButtonViews = (row?: string) => {
@@ -976,14 +976,18 @@ describe.each(MESSENGERS)(
       expect(s.world.calls).toEqual(['fill:Отчёт']);
     });
 
-    test('после снимка и новой беседы кнопка вида открывает справку', async () => {
+    test('снимок с записью справки без сообщения — по схеме; после новой беседы кнопка вида открывает справку', async () => {
       const first = sceneOf({ messenger: make(), views: helpButtonViews() });
       await first.enter('start');
       const ref = first.refOf(HELP_BUTTON);
+      const snapshot = first.conversation.snapshot();
+      expect(v.safeParse(ConversationSnapshotSchema, snapshot).success).toBe(
+        true,
+      );
       const restored = sceneOf({
         messenger: first.messenger,
         views: helpButtonViews(),
-        snapshot: first.conversation.snapshot(),
+        snapshot,
       });
 
       await restored.pressRef(ref);
