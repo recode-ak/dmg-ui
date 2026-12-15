@@ -1129,7 +1129,7 @@ describe('MessagePreview.help — как сообщение беседы', () =>
     };
 
     expect(() => preview.help({ app: HelpAppDef, texts })).toThrow(
-      /в текстах справки слоты не своей строки — buttons\.back: \{bakc\}/,
+      /^MessagePreview: в текстах справки слоты не своей строки — buttons\.back: \{bakc\}/,
     );
     expect(() => preview.help({ app: HelpAppDef, texts: P })).not.toThrow();
   });
