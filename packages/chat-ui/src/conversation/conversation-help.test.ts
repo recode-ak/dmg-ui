@@ -554,7 +554,7 @@ describe.each(MESSENGERS)('Conversation — справка (%s)', (_, make) => {
     untouched(s);
   });
 
-  test('черновик ввода жив: вопрос поля начат, справка — заметка, следующий текст отвечает на поле', async () => {
+  test('черновик ввода жив: вопрос поля начат, справка — отдельным сообщением, следующий текст отвечает на поле', async () => {
     const s = sceneOf({ messenger: make() });
     await s.enter('desk');
     await s.press(DeskScreenDef.actions.fill.label);
@@ -669,7 +669,7 @@ describe.each(MESSENGERS)('Conversation — справка (%s)', (_, make) => {
     expect(text.startsWith(`Справка: ${LongScreenDef.label}`)).toBe(true);
   });
 
-  test('недоставка заметки: беседа жива, warn без текста справки, следующая справка доходит', async () => {
+  test('справка не дошла: беседа жива, warn без текста справки, следующая справка доходит', async () => {
     const s = sceneOf({ messenger: make() });
     await s.enter('start');
     const from = s.messenger.chat(PEER).length;
@@ -690,7 +690,7 @@ describe.each(MESSENGERS)('Conversation — справка (%s)', (_, make) => {
     expect(s.lines()).toContain(`Справка: ${HubScreenDef.label}`);
   });
 
-  test('справка дважды подряд — две заметки; повтор сигнала с тем же id отсеян', async () => {
+  test('справка дважды подряд — два сообщения справки; повтор сигнала с тем же id отсеян', async () => {
     const s = sceneOf({ messenger: make() });
     await s.enter('start');
     const from = s.messenger.chat(PEER).length;
