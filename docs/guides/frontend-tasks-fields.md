@@ -94,7 +94,7 @@ jumpTo: {
 
 Проверено: [channels-story.test.ts](../../acceptance/channels-story.test.ts) — «сценарий 7», «справка показывает подсказку сторис followAssigned»; [telegram-help-story.test.ts](../../packages/tg-bot/testing/telegram-help-story.test.ts) — «справка — ровно один sendMessage», «раздел «Команды» — правка того же сообщения», «длинная справка»; [conversation-help.test.ts](../../packages/chat-ui/src/conversation/conversation-help.test.ts) — «справка кнопками», «тексты продукта», «правка раздела не дошла», «слот не своей строки — бросок, как у сборки бесед»; [help-sections.test.ts](../../packages/chat-ui/src/conversation/help-sections.test.ts) — «тексты пакета без ревизий»; [conversations.test.ts](../../packages/chat-ui/src/conversation/conversations.test.ts) — «слот не своей строки»; [example-web-help.browser.test.ts](../../browser/example-web-help.browser.test.ts) — «справка области на странице в Chrome»
 
-Решения: D-UI-107.
+Решения: D-UI-107, D-UI-191.
 
 ### 9. Смена человека
 
