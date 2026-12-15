@@ -41,6 +41,13 @@ describe('листы запуска слоя UI — шаг листа проти
     }
   });
 
+  it('лист шага слоя — часть описания продукта, лист каркаса — без части: часть шага ядра', () => {
+    for (const sheet of LAUNCH_SHEETS)
+      expect(sheet.part).toBe(
+        STEPS.includes(sheet.step) ? 'product' : undefined,
+      );
+  });
+
   it('лист шага слоя несёт пометку «Заполнить» с именем своего шага, лист каркаса — без пометок', () => {
     for (const sheet of LAUNCH_SHEETS) {
       const marks = sheet.content
@@ -49,7 +56,7 @@ describe('листы запуска слоя UI — шаг листа проти
       if (STEPS.includes(sheet.step)) {
         expect(marks.length).toBeGreaterThan(0);
         for (const mark of marks)
-          expect(mark).toEndWith(` — шаг «${sheet.step}» листа запуска`);
+          expect(mark).toEndWith(` — шаг «${sheet.step}» описания продукта`);
       } else expect(marks).toEqual([]);
     }
   });

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { DmgCoreCli, PackageSource } from 'dmg-core/cli';
+import type { LaunchPart } from 'dmg-core/gen';
 import { useTempDir } from 'dmg-core/testing';
 import { DMG_UI } from './dmg-ui.const';
 import { LAUNCH_SHEETS } from './launch.const';
@@ -74,11 +75,20 @@ const project = async (): Promise<string> => {
   return root;
 };
 
-/** Отчёт `launch --check`: итог первой строкой */
-const check = async (root: string): Promise<readonly string[]> => {
-  const result = await cli.launch(root, ['--check']);
+/**
+ * Отчёт `launch --check [part]`: итог первой строкой. Шаги слоя — части
+ * `product` (D-144 ядра): по умолчанию проверяется описание продукта.
+ */
+const check = async (
+  root: string,
+  part: LaunchPart | 'both' = 'product',
+): Promise<readonly string[]> => {
+  const args = part === 'both' ? ['--check'] : ['--check', part];
+  const result = await cli.launch(root, args);
   const lines = result.out ?? [];
-  expect(lines[0]).toStartWith('launch --check: ');
+  expect(lines[0]).toStartWith(
+    `${args.join(' ').replace('--', 'launch --')}: `,
+  );
   return lines;
 };
 
@@ -110,7 +120,7 @@ describe('dmg-core init --provider dmg-ui — каркас сразу со сл�
     expect(plan.messages.join('\n')).not.toContain('Впиши');
   });
 
-  it('проверка готовности называет шаги «Каналы» и «Голос» с тем, чем грозит, и не называет дополнение voice', async () => {
+  it('описание продукта называет шаги «Каналы» и «Голос» с тем, чем грозит, и не называет дополнение voice', async () => {
     const root = await project();
 
     const lines = await check(root);
@@ -124,12 +134,20 @@ describe('dmg-core init --provider dmg-ui — каркас сразу со сл�
     expect(lines.filter((line) => line.includes(SUPPLEMENT))).toEqual([]);
   });
 
+  it('запуск проекта шагов слоя не называет: «Каналы» и «Голос» — только в части продукта', async () => {
+    const root = await project();
+
+    const lines = await check(root, 'project');
+
+    expect(lines.filter((line) => /«(Каналы|Голос)»/.test(line))).toEqual([]);
+  });
+
   it('документы нового проекта со слоем проходят проверку: ссылки заготовок на листы пакета живы', async () => {
     const root = await project();
     // состояние собирает `docs gen` проекта; без него единственная ссылка в никуда — на него
     await put(root, 'docs/state/index.md', '# Состояние\n');
 
-    const lines = await check(root);
+    const lines = await check(root, 'both');
 
     expect(
       lines.filter((line) => line.includes('документы не проходят')),
