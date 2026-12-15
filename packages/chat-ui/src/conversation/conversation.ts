@@ -147,6 +147,7 @@ export class Conversation {
         replies: this.replies,
         output: this.output,
         refs: this.refs,
+        log: this.log,
         refreshed: (instance) => this.refreshed(instance),
         rebased: (serial, from, to) => this.input.rebase(serial, from, to),
         drafts: (serial) => this.input.drafts(serial),

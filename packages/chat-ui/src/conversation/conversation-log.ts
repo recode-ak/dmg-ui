@@ -69,6 +69,11 @@ export class ConversationLog {
     });
   }
 
+  /** Адрес цели исхода по данным выхода не собран — беседа ушла назад; ни данных, ни экрана. */
+  exitUnresolved(): void {
+    this.warn(CONVERSATION_TEXTS.exitUnresolved, { operation: 'exit' });
+  }
+
   undelivered(operation: MessengerOperation, reason: UndeliveredReason): void {
     this.warn(CONVERSATION_TEXTS.undelivered, { operation, reason });
   }
