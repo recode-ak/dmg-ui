@@ -19,6 +19,9 @@ import type { MessengerCapabilities } from './messenger.types';
 /** Целое не меньше 1. */
 const Count = v.pipe(v.number(), v.integer(), v.minValue(1));
 
+/** Слово команды беседы: непустая строка. */
+const Word = v.pipe(v.string(), v.minLength(1));
+
 const TextLimit = v.pipe(
   v.object({ max: Count, unit: v.picklist(LENGTH_UNITS) }),
   v.check(
@@ -62,6 +65,15 @@ export const MessengerCapabilitiesSchema: v.GenericSchema<
       // же 2048 всегда укладывается в знаки. Иначе после перезапуска ссылка
       // не восстановится и отпечаток показанного разойдётся.
       url: v.pipe(Count, v.maxValue(MAX_LINK_URL)),
+    }),
+  ),
+  commands: v.optional(
+    v.object({
+      help: Word,
+      cancel: Word,
+      back: Word,
+      link: Word,
+      entry: Word,
     }),
   ),
 });

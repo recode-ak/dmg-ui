@@ -349,6 +349,24 @@ describe('LimitedMessenger', () => {
     ).toThrow();
   });
 
+  test('слова команд не по схеме — бросок в конструкторе, как у узла бесед', () => {
+    const good = MemoryMessenger.editing().capabilities;
+    const broken = new SpyPort({
+      ...good,
+      commands: {
+        help: '',
+        cancel: '/cancel',
+        back: '/back',
+        link: '/link',
+        entry: '/',
+      },
+    });
+
+    expect(
+      () => new LimitedMessenger({ port: broken, logger: new MemoryLogger() }),
+    ).toThrow();
+  });
+
   test('answer: текст обрезан по pressAnswer', async () => {
     const port = MemoryMessenger.editing();
     const { guard, logger } = guarded(port);

@@ -33,6 +33,7 @@ import { T0 } from 'dmg-ui/testing/fixtures';
 import * as v from 'valibot';
 import { MemoryBotApi } from '../../testing';
 import type { BotApi } from '../bot-api/bot-api.types';
+import { RESERVED_COMMANDS } from '../entries/telegram-entries.const';
 import { TELEGRAM_CAPABILITIES, TELEGRAM_TEXTS } from './telegram.const';
 import { TelegramMessenger } from './telegram-messenger';
 
@@ -889,6 +890,15 @@ describe('TelegramMessenger — возможности', () => {
 
     expect(parsed.success).toBe(true);
     expect(parsed.output).toEqual(TELEGRAM_CAPABILITIES);
+  });
+
+  test('слова команд — зарезервированные команды беседы с «/», вход — «/» и имя входа', () => {
+    const { commands } = TELEGRAM_CAPABILITIES;
+
+    expect(commands).toBeDefined();
+    for (const name of RESERVED_COMMANDS)
+      expect(commands?.[name]).toBe(`/${name}`);
+    expect(commands?.entry).toBe('/');
   });
 
   test('возможности мессенджера — TELEGRAM_CAPABILITIES', () => {

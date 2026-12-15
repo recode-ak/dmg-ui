@@ -307,6 +307,53 @@ describe('MessengerCapabilitiesSchema', () => {
     });
   });
 
+  describe('commands — слова команд беседы', () => {
+    const COMMANDS = {
+      help: '/help',
+      cancel: '/cancel',
+      back: '/back',
+      link: '/link',
+      entry: '/',
+    } as const;
+    const withCommands = (commands: unknown) => ({ ...CAPABILITIES, commands });
+
+    test('без commands — по схеме: мессенджер команд не знает', () => {
+      expect(valid(CAPABILITIES)).toBe(true);
+      expect(
+        v.parse(MessengerCapabilitiesSchema, CAPABILITIES),
+      ).not.toHaveProperty('commands');
+    });
+
+    test('commands со всеми словами — по схеме, схема не срезает поле', () => {
+      const parsed = v.safeParse(
+        MessengerCapabilitiesSchema,
+        withCommands(COMMANDS),
+      );
+
+      expect(parsed.success).toBe(true);
+      expect(parsed.output).toEqual(withCommands(COMMANDS));
+    });
+
+    test.each(['help', 'cancel', 'back', 'link', 'entry'] as const)(
+      'commands без %s или с пустым словом — не по схеме',
+      (key) => {
+        const { [key]: _, ...rest } = COMMANDS;
+
+        expect(valid(withCommands(rest))).toBe(false);
+        expect(valid(withCommands({ ...COMMANDS, [key]: '' }))).toBe(false);
+        expect(valid(withCommands({ ...COMMANDS, [key]: 1 }))).toBe(false);
+      },
+    );
+
+    test.each([
+      ['строка', '/help'],
+      ['функция', () => '/help'],
+      ['массив', ['/help']],
+    ])('сам commands — %s — не по схеме', (_, commands) => {
+      expect(valid(withCommands(commands))).toBe(false);
+    });
+  });
+
   test('пропущенное обязательное поле — не по схеме', () => {
     const { edit, ...rest } = CAPABILITIES;
 

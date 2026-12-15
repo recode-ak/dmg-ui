@@ -96,6 +96,7 @@ export type {
   LimitName,
   MessageHandle,
   MessengerCapabilities,
+  MessengerCommands,
   MessengerPort,
   OptionLimits,
   SendOptions,

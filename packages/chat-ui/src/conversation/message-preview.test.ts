@@ -109,4 +109,13 @@ describe('MessagePreview — кнопки уведомления и подгон
 
     expect(() => new MessagePreview(exampleDialogViews(), broken)).toThrow();
   });
+
+  test('слова команд не по схеме — бросок при сборке', () => {
+    const broken = {
+      ...EDITING_CAPABILITIES,
+      commands: { help: '/help', cancel: '', back: '/back', link: '/link' },
+    } as unknown as MessengerCapabilities;
+
+    expect(() => new MessagePreview(exampleDialogViews(), broken)).toThrow();
+  });
 });

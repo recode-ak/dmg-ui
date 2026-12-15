@@ -129,6 +129,25 @@ export type MessengerCapabilities = {
    * мессенджер кнопок-ссылок не умеет: показ ставит ссылку текстом.
    */
   readonly links?: { readonly url: number };
+  /**
+   * Слова команд беседы — как человек их набирает; поля нет — мессенджер
+   * команд не знает, справка о беседе их не называет.
+   */
+  readonly commands?: MessengerCommands;
+};
+
+/** Слова команд беседы у мессенджера: данные, не функции. */
+export type MessengerCommands = {
+  /** Справка (сигнал `help`). */
+  readonly help: string;
+  /** Отмена ввода (сигнал `cancel`). */
+  readonly cancel: string;
+  /** «Назад» (сигнал `back`). */
+  readonly back: string;
+  /** Ссылка на экран (сигнал `link`). */
+  readonly link: string;
+  /** Начало команды входа: вход набирается им и именем входа (например, `/`). */
+  readonly entry: string;
 };
 
 /**
