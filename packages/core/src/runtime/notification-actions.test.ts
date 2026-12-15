@@ -4,16 +4,19 @@ import {
   type DomainError,
   ErrorDef,
   ErrorText,
+  ok,
   type SerializedResult,
 } from 'dmg-core';
 import { ModuleApi } from 'dmg-core/app';
 import { AwaitingBus, MemoryLogger, testUuid } from 'dmg-core/testing';
 import {
   CompleteTaskUcDef,
+  CreateTaskUcDef,
   TaskErrors,
   TodoModuleDef,
 } from 'dmg-core/testing/example';
-import { ExampleUiSetDef, TASK_A } from 'dmg-ui/example';
+import { ExampleUiSetDef, exampleCodes, TASK_A } from 'dmg-ui/example';
+import * as v from 'valibot';
 import { MemoryUiObserver } from '../../testing/memory-ui-observer';
 import { UiScene } from '../../testing/ui-arch';
 import { StubUcPort } from '../../testing/ui-runtime.fixture';
@@ -21,9 +24,15 @@ import {
   StubRecipientCallers,
   StubTransport,
 } from '../../testing/ui-server.fixture';
+import { NotificationDef } from '../manifest/notification-def';
+import type { AnyNotificationDef } from '../manifest/notification-def.types';
 import { ModuleApiDispatch } from '../server/module-api-dispatch';
 import { UiServer } from '../server/ui-server';
+import { AppCodeLoaders } from './app-code-loaders';
+import { CodeLoader, CodeLoaders } from './code-loaders';
 import { NotificationActions } from './notification-actions';
+import { NotificationCode } from './notification-code';
+import type { NotificationDone } from './notification-code.types';
 
 // Исполнитель действий уведомления: по записи «уведомление, действие, вход»
 // вызывает command UC через порт сессии личности. Вызывающий — только из
@@ -55,12 +64,26 @@ const failed = (error: DomainError): SerializedResult => ({
   error: ErrorDef.serialize(error),
 });
 
+/** Сборка кода сцены: у каждого уведомления — код без `done`. */
+const sceneCodes = (scene: UiScene) =>
+  AppCodeLoaders.ofSet(scene.set, [
+    CodeLoaders.of(
+      scene.module,
+      scene.module.notifications.map((def: AnyNotificationDef) =>
+        CodeLoader.notification(def, async () => ({
+          load: async () => ok({}),
+        })),
+      ),
+    ),
+  ]);
+
 /** Исполнитель на заглушке порта UC: ответы — по `ucs.answer` теста. */
 const stubbed = () => {
   const ucs = new StubUcPort();
   const observer = new MemoryUiObserver();
   const actions = new NotificationActions({
     set: ExampleUiSetDef,
+    codes: exampleCodes(),
     ucs,
     observer,
   });
@@ -90,6 +113,7 @@ const sessioned = () => {
   const observer = new MemoryUiObserver();
   const actions = new NotificationActions({
     set: ExampleUiSetDef,
+    codes: exampleCodes(),
     ucs: session,
     observer,
   });
@@ -207,6 +231,7 @@ describe('NotificationActions — устаревшее действие и сб�
     const observer = new MemoryUiObserver();
     const actions = new NotificationActions({
       set: ExampleUiSetDef,
+      codes: exampleCodes(),
       ucs: {
         call: async () => {
           throw new Error('секрет порта');
@@ -248,6 +273,7 @@ describe('NotificationActions — действие-ссылка (D-UI-168)', () 
     const ucs = new StubUcPort();
     const actions = new NotificationActions({
       set: scene.set,
+      codes: sceneCodes(scene),
       ucs,
       observer: new MemoryUiObserver(),
     });
@@ -283,6 +309,7 @@ describe('NotificationActions — reply с подстановками (D-UI-175)
     });
     return new NotificationActions({
       set: scene.set,
+      codes: sceneCodes(scene),
       ucs,
       observer: new MemoryUiObserver(),
     });
@@ -313,5 +340,253 @@ describe('NotificationActions — reply с подстановками (D-UI-175)
     const result = await replying('Готово.').run(accept('Старое.'), TRACE);
 
     expect(result).toEqual({ kind: 'done', reply: 'Готово.' });
+  });
+});
+
+describe('NotificationActions — заметка действия', () => {
+  const QueueNotificationDef = NotificationDef.define({
+    ...UiScene.notificationSpec('queue'),
+    actions: {
+      accept: {
+        label: 'Принять',
+        description: 'Принимает задачу.',
+        uc: CreateTaskUcDef,
+        input: { title: 'title' },
+        catches: [TaskErrors.TOO_MANY_OPEN],
+        reply: 'Принято.',
+      },
+    },
+    notes: {
+      moved: {
+        label: 'Принято. Следующая — «{next}».',
+        description: 'Очередь сдвинулась.',
+        data: v.object({
+          next: v.pipe(v.string(), v.description('Следующая')),
+        }),
+      },
+      blank: {
+        label: '{next}',
+        description: 'Пусто после подстановки.',
+        data: v.object({ next: v.optional(v.string()) }),
+      },
+    },
+  });
+  type Queue = typeof QueueNotificationDef;
+  const OtherNotificationDef = NotificationDef.define({
+    ...UiScene.notificationSpec('other'),
+    notes: { moved: { label: 'Чужая.', description: 'Чужая заметка.' } },
+  });
+  const NODE = 'miniUi/todo/queue/accept';
+
+  /** Код без `done`: ответ — `reply`. */
+  class PlainCode extends NotificationCode<Queue> {
+    override async load() {
+      return ok({});
+    }
+  }
+
+  /** Код с `done`: выбор — `pick` теста; полученное — в `seen`. */
+  class PickingCode extends NotificationCode<Queue> {
+    readonly seen: NotificationDone<Queue>[] = [];
+
+    constructor(
+      private readonly pick: (done: NotificationDone<Queue>) => unknown,
+    ) {
+      super();
+    }
+
+    override async load() {
+      return ok({});
+    }
+
+    override done(done: NotificationDone<Queue>) {
+      this.seen.push(done);
+      // Значение — от теста: дефектные значения код мог бы собрать и сам.
+      return this.pick(done) as ReturnType<
+        NonNullable<NotificationCode<Queue>['done']>
+      >;
+    }
+  }
+
+  /** Исполнитель сцены с кодом уведомления `load`; UC отвечает `answer`. */
+  const queued = (
+    load: () => Promise<NotificationCode<Queue>>,
+    answer: SerializedResult = { ok: true, value: { taskId: 't-9' } },
+  ) => {
+    const scene = new UiScene({
+      screens: [],
+      notifications: [QueueNotificationDef, OtherNotificationDef],
+    });
+    const codes = AppCodeLoaders.ofSet(scene.set, [
+      CodeLoaders.of(scene.module, [
+        CodeLoader.notification(QueueNotificationDef, load),
+        CodeLoader.notification(OtherNotificationDef, async () => ({
+          load: async () => ok({}),
+        })),
+      ]),
+    ]);
+    const ucs = new StubUcPort().answer(CreateTaskUcDef, answer);
+    const observer = new MemoryUiObserver();
+    const actions = new NotificationActions({
+      set: scene.set,
+      codes,
+      ucs,
+      observer,
+    });
+    return { actions, observer, ucs };
+  };
+  const accept = {
+    notification: 'miniUi/todo/queue',
+    action: 'accept',
+    input: { title: 'Хлеб' },
+  };
+
+  test('код выбрал заметку по выходу UC — done с reply и текстом заметки; код получил действие, вход и выход', async () => {
+    const code = new PickingCode((done) =>
+      done.action === 'accept'
+        ? QueueNotificationDef.notes.moved.with({ next: done.output.taskId })
+        : undefined,
+    );
+    const { actions, observer } = queued(async () => code);
+
+    const result = await actions.run(accept, TRACE);
+
+    expect(result).toEqual({
+      kind: 'done',
+      reply: 'Принято.',
+      note: 'Принято. Следующая — «t-9».',
+    });
+    expect(code.seen).toEqual([
+      { action: 'accept', input: { title: 'Хлеб' }, output: { taskId: 't-9' } },
+    ]);
+    expect(observer.records).toEqual([]);
+  });
+
+  test('код без done — done с reply, ключа note нет', async () => {
+    const { actions } = queued(async () => new PlainCode());
+
+    expect(await actions.run(accept, TRACE)).toEqual({
+      kind: 'done',
+      reply: 'Принято.',
+    });
+  });
+
+  test('done вернул undefined или заметку, пустую после подстановок, — done с reply, без дефекта', async () => {
+    for (const pick of [
+      () => undefined,
+      () => QueueNotificationDef.notes.blank.with({}),
+    ]) {
+      const { actions, observer } = queued(async () => new PickingCode(pick));
+
+      expect(await actions.run(accept, TRACE)).toEqual({
+        kind: 'done',
+        reply: 'Принято.',
+      });
+      expect(observer.records).toEqual([]);
+    }
+  });
+
+  test.each([
+    [
+      'бросок done',
+      () => {
+        throw new Error('секрет кода');
+      },
+      'код уведомления: бросок Error',
+    ],
+    [
+      'заметка чужого уведомления',
+      () => OtherNotificationDef.notes.moved.with(),
+      'Уведомление queue, действие accept: заметка не своего уведомления',
+    ],
+    [
+      'не значение заметки',
+      () => 'секрет кода',
+      'Уведомление queue, действие accept: заметка — не значение заметки',
+    ],
+    [
+      'имя не из notes',
+      () => ({ notification: QueueNotificationDef, note: 'vanished' }),
+      'Уведомление queue, действие accept: заметка vanished не из notes уведомления',
+    ],
+    [
+      'имя из прототипа',
+      () => ({ notification: QueueNotificationDef, note: 'constructor' }),
+      'Уведомление queue, действие accept: заметка constructor не из notes уведомления',
+    ],
+    [
+      'данные не по схеме',
+      () => ({
+        notification: QueueNotificationDef,
+        note: 'moved',
+        data: { next: 7 },
+      }),
+      'Уведомление queue, действие accept: данные заметки moved не по схеме',
+    ],
+  ])(
+    '%s — дефект в наблюдатель, человеку reply: успех UC не становится отказом',
+    async (_, pick, text) => {
+      const { actions, observer } = queued(async () => new PickingCode(pick));
+
+      const result = await actions.run(accept, TRACE);
+
+      expect(result).toEqual({ kind: 'done', reply: 'Принято.' });
+      expect(observer.records).toEqual([
+        { kind: 'defect', node: NODE, trace: TRACE, text },
+      ]);
+      expect(JSON.stringify(observer.records)).not.toContain('секрет');
+    },
+  );
+
+  test('бросок загрузчика кода — дефект в наблюдатель, человеку reply', async () => {
+    const { actions, observer } = queued(async () => {
+      throw new Error('секрет загрузчика');
+    });
+
+    const result = await actions.run(accept, TRACE);
+
+    expect(result).toEqual({ kind: 'done', reply: 'Принято.' });
+    expect(observer.records).toEqual([
+      {
+        kind: 'defect',
+        node: NODE,
+        trace: TRACE,
+        text: 'код уведомления: бросок Error',
+      },
+    ]);
+  });
+
+  test('ожидаемый отказ (catches) — refused, done не вызван, заметки нет', async () => {
+    const code = new PickingCode(() =>
+      QueueNotificationDef.notes.moved.with({ next: 'x' }),
+    );
+    const { actions } = queued(
+      async () => code,
+      failed(TaskErrors.TOO_MANY_OPEN.make({ limit: 3 })),
+    );
+
+    const result = await actions.run(accept, TRACE);
+
+    expect(result).toMatchObject({
+      kind: 'refused',
+      refusal: { code: 'TASK_TOO_MANY_OPEN', caught: true },
+    });
+    expect(code.seen).toEqual([]);
+  });
+
+  test('загрузчики кода другого набора — бросок при сборке', () => {
+    const scene = new UiScene({ screens: [] });
+
+    expect(
+      () =>
+        new NotificationActions({
+          set: scene.set,
+          codes: exampleCodes(),
+          ucs: new StubUcPort(),
+          observer: new MemoryUiObserver(),
+        }),
+    ).toThrow(
+      'NotificationActions: загрузчики кода набора exampleUi, а исполнитель — miniUi',
+    );
   });
 });

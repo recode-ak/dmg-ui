@@ -48,15 +48,22 @@ export {
   type NormalizedNotification,
   type NormalizedNotificationAction,
   type NormalizedRecipients,
+  type NotificationActionOf,
   type NotificationActionSpec,
   NotificationDef,
+  type NotificationDefActions,
   type NotificationExampleSpec,
   type NotificationLinkSpec,
+  type NotificationNotes,
   type NotificationScreenLinkSpec,
   type NotificationSpec,
   type RecipientsSpec,
 } from './manifest/notification-def';
 export { NotificationLink } from './manifest/notification-link';
+export {
+  NotificationNote,
+  type NotificationNoteValue,
+} from './manifest/notification-note';
 export { PlugAction } from './manifest/plug-action';
 export type { PlugBindings, PlugHost } from './manifest/plug-bindings';
 export {
@@ -191,6 +198,7 @@ export {
 export {
   NotificationCode,
   type NotificationDataOf,
+  type NotificationDone,
   type NotificationLoadContext,
   type NotificationPayloadOf,
 } from './runtime/notification-code';

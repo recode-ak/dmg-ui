@@ -165,7 +165,7 @@ export type NotificationActionOf<A> = A extends { readonly link: string }
     : never;
 
 /** Действия уведомления по ключам спеки. */
-export type NotificationActions<S extends NotificationSpec> = {
+export type NotificationDefActions<S extends NotificationSpec> = {
   readonly [K in keyof NonNullable<S['actions']>]: NotificationActionOf<
     NonNullable<S['actions']>[K]
   >;

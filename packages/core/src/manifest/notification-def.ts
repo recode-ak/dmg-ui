@@ -6,7 +6,7 @@ import type {
   NormalizedNotification,
   NormalizedRecipients,
   NotificationActionSpec,
-  NotificationActions,
+  NotificationDefActions,
   NotificationExampleSpec,
   NotificationLinkSpec,
   NotificationNotes,
@@ -27,7 +27,7 @@ export type {
   NormalizedRecipients,
   NotificationActionOf,
   NotificationActionSpec,
-  NotificationActions,
+  NotificationDefActions,
   NotificationExampleSpec,
   NotificationLinkSpec,
   NotificationNotes,
@@ -63,7 +63,7 @@ export class NotificationDef<
    * Действия уведомления по имени: с UC или ссылки (D-UI-168, различаются
    * полем `link`); без `actions` в спеке — пусто.
    */
-  readonly actions: NotificationActions<S>;
+  readonly actions: NotificationDefActions<S>;
   /** Места вкладов других модулей; без `sockets` в спеке — пусто. */
   readonly sockets: readonly SocketAtSpec[];
   /** Заметки действий по имени; без `notes` в спеке — пусто. */
@@ -85,7 +85,7 @@ export class NotificationDef<
         name,
         NotificationDef.action(spec.name, name, action),
       ]),
-    ) as NotificationActions<S>;
+    ) as NotificationDefActions<S>;
     this.sockets = SocketAt.checked(spec.sockets, `Уведомление ${spec.name}`);
     this.notes = Object.fromEntries(
       Object.entries(spec.notes ?? {}).map(([name, note]) => [
