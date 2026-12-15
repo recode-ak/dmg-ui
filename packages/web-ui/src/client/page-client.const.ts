@@ -31,6 +31,7 @@ export const PAGE_NOTES = {
 export const PAGE_DEFECTS = {
   unknown: 'уведомления нет в наборе',
   badData: 'данные уведомления не по схеме',
+  exitUnresolved: 'цель исхода по данным выхода не собрана — назад',
 } as const;
 
 /** Тексты сбоев вкладки для `faults`: фиксированные, без данных экрана. */
