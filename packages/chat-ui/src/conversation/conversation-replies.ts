@@ -367,6 +367,8 @@ export class ConversationReplies implements RefIssuer {
         return { kind: 'home', label: option.label };
       case 'back':
         return { kind: 'back', screen, label: option.label };
+      case 'help':
+        return { kind: 'help', to: 'index', label: option.label };
       default: {
         const unknownKind: never = option;
         throw new Error(

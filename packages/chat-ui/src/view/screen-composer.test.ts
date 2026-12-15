@@ -269,6 +269,18 @@ describe('ScreenComposer', () => {
     expect(() => early.compose(ready(), false)).toThrow(PANEL);
   });
 
+  test('кнопку справки представление ставит само: её нет среди вариантов по умолчанию, вывод проходит с подписью и рядом представления (R-42)', () => {
+    const help = { kind: 'help', label: '❓ Помощь', row: 'tail' } as const;
+    const composer = rendering((_, kit) =>
+      kit.message('Панель', [...kit.options, help]),
+    );
+
+    const options = composer.compose(ready(), false).messages[0]?.options;
+
+    expect(DEFAULTS.some((option) => option.kind === 'help')).toBe(false);
+    expect(options).toEqual([...DEFAULTS, help]);
+  });
+
   test.each<[string, boolean, ScreenRender<Panel>]>([
     [
       'вариант недоступного действия',
@@ -322,6 +334,15 @@ describe('ScreenComposer', () => {
       ({ data }, kit) =>
         kit.message(`Панель: ${data?.title}`, [
           { kind: 'action', name: 'save', label: '' },
+        ]),
+    ],
+    [
+      'повтор справки',
+      false,
+      ({ data }, kit) =>
+        kit.message(`Панель: ${data?.title}`, [
+          { kind: 'help', label: 'Помощь' },
+          { kind: 'help', label: 'Справка' },
         ]),
     ],
     ['пустой список', false, () => []],

@@ -58,6 +58,12 @@ import { ConversationSnapshotSchema } from './conversation-snapshot';
 import { Conversations } from './conversations';
 import { MemoryConversationStore } from './memory-conversation-store';
 
+/**
+ * Кнопка справки общего списка учебного примера (R-42): её ставит
+ * представление сверх `kit.options` — у перекрытий в сверках её нет.
+ */
+const EXAMPLE_LIST_HELP = '❓ Справка';
+
 // Показ беседы в живое место: на месте (`update`) или новым (`show`) по
 // положению, уход прежнего места (`retire` с последним сообщением и ссылкой
 // нажатого), экран из нескольких сообщений, проактивный показ, место в
@@ -1175,7 +1181,9 @@ describe('Conversation — перекрытие представлений по�
     expect(textOf(ownLine.message)).toBe('Список мессенджера: 0');
     expect(textOf(commonLine.message)).toStartWith('Мои задачи');
     expect(ownLine.message.options.map((o) => o.label)).toEqual(
-      commonLine.message.options.map((o) => o.label),
+      commonLine.message.options
+        .map((o) => o.label)
+        .filter((label) => label !== EXAMPLE_LIST_HELP),
     );
   });
 });
@@ -1245,7 +1253,9 @@ describe('Conversation — акцент варианта', () => {
     const commonOptions = lineAt(common.messenger, 0).message.options;
     const ownOptions = lineAt(own.messenger, 0).message.options;
     expect(ownOptions.map((o) => o.label)).toEqual(
-      commonOptions.map((o) => o.label),
+      commonOptions
+        .map((o) => o.label)
+        .filter((label) => label !== EXAMPLE_LIST_HELP),
     );
     expect(ownOptions.length).toBeGreaterThan(1);
     expect(ownOptions.find((o) => o.label === 'Создать задачу')?.accent).toBe(
@@ -1390,7 +1400,9 @@ describe('Conversation — ряд варианта (D-UI-148)', () => {
     const commonOptions = lineAt(common.messenger, 0).message.options;
     const ownOptions = lineAt(own.messenger, 0).message.options;
     expect(ownOptions.map((o) => o.label)).toEqual(
-      commonOptions.map((o) => o.label),
+      commonOptions
+        .map((o) => o.label)
+        .filter((label) => label !== EXAMPLE_LIST_HELP),
     );
     expect(ownOptions.length).toBeGreaterThan(1);
     expect(ownOptions.find((o) => o.label === 'Создать задачу')?.row).toBe(
