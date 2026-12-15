@@ -126,22 +126,10 @@ describe('ExitTargets: цель по данным выхода', () => {
     ).toEqual({ kind: 'at', address: UserCardScreenDef.at({ userId: OWNER }) });
   });
 
-  test('нет поля — назад с пометкой «не собран»', () => {
+  // Сборку (нет поля, нет данных, не по схеме) держит exit-address.test.ts;
+  // здесь — только отображение «не собран → назад с пометкой».
+  test('не собран — назад с пометкой «не собран»', () => {
     expect(targets.of(a, 'done', { user: {} })).toEqual({
-      kind: 'back',
-      unresolved: true,
-    });
-  });
-
-  test('нет данных выхода — назад с пометкой «не собран»', () => {
-    expect(targets.of(a, 'done', undefined)).toEqual({
-      kind: 'back',
-      unresolved: true,
-    });
-  });
-
-  test('параметры не по схеме экрана — назад с пометкой «не собран»', () => {
-    expect(targets.of(a, 'done', { user: { id: 15 } })).toEqual({
       kind: 'back',
       unresolved: true,
     });
