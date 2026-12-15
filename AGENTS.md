@@ -8,7 +8,7 @@
 
 ## Маршрут
 
-- **Своё платформы** — `node_modules/dmg-core/docs/product/platform/about.md`: ценности, «для кого», специалисты платформы, подмена шляп основы. Команда платформы одна на все пакеты `dmg-*`; пакет работает по основе ядра с дополнением слоя UI — [docs/product/index.md](docs/product/index.md): специалисты ux, ui, tester и принципы пути.
+- **Своё платформы** — `node_modules/dmg-core/docs/product/platform/about.md`: ценности, «для кого», специалисты платформы, подмена шляп основы. Команда платформы одна на все пакеты `dmg-*`; пакет работает по основе ядра с дополнением слоя UI — [docs/product/index.md](docs/product/index.md): специалисты слоя, принципы пути, голос продукта.
 - **Навык слоя UI** — [docs/guides/index.md](docs/guides/index.md), раздел «Навык слоя»: код и тесты, план и ревью среза, доступ.
 - **Знание пакета** — вход [llms.txt](llms.txt): гайды, справочник, решения.
 - **Работы** — `work/index.md`; **очереди** — [docs/roadmap/](docs/roadmap/index.md).
