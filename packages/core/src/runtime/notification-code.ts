@@ -1,14 +1,17 @@
 import type { DomainError, Result } from 'dmg-core';
 import type { Address } from '../address/address';
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
+import type { NotificationNoteValue } from '../manifest/notification-note.types';
 import type {
   NotificationDataOf,
+  NotificationDone,
   NotificationLoadContext,
   NotificationPayloadOf,
 } from './notification-code.types';
 
 export type {
   NotificationDataOf,
+  NotificationDone,
   NotificationLoadContext,
   NotificationPayloadOf,
 } from './notification-code.types';
@@ -30,4 +33,13 @@ export abstract class NotificationCode<D extends AnyNotificationDef> {
     data: NotificationDataOf<D>,
     payload: NotificationPayloadOf<D>,
   ): readonly Address[];
+
+  /**
+   * Заметка действия уведомления по выходу его UC: значение заметки из
+   * `notes` этого уведомления (`Def.notes.<имя>.with(data)`) — канал правит
+   * показанное уведомление её текстом; `undefined` или метода нет — ответ
+   * `reply` действия. Исполняет канал после успеха UC от имени нажавшего;
+   * бросок и чужая заметка — дефект, человек видит `reply`.
+   */
+  done?(done: NotificationDone<D>): NotificationNoteValue | undefined;
 }

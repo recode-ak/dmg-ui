@@ -1,12 +1,5 @@
-import { toJsonSchema } from 'dmg-core';
-import * as v from 'valibot';
-import { SchemaCheck } from '../schema/schema-check';
-import { DefText } from './def-text';
-import type {
-  AnyScreenDef,
-  NormalizedNote,
-  NoteSpec,
-} from './screen-def.types';
+import { DeclaredNote } from './declared-note';
+import type { AnyScreenDef, NoteSpec } from './screen-def.types';
 import type { NoteValue } from './screen-note.types';
 
 export type { NoteValue } from './screen-note.types';
@@ -17,19 +10,12 @@ export type { NoteValue } from './screen-note.types';
  * `caught`. Показывается подпись с подстановками `{путь}` из данных
  * заметки; описание — когда она звучит (граф, документы).
  */
-export class ScreenNote {
+export class ScreenNote extends DeclaredNote {
   readonly screen: AnyScreenDef;
-  readonly name: string;
-  readonly label: string;
-  readonly description: string;
-  readonly data: v.GenericSchema | undefined;
 
   constructor(screen: AnyScreenDef, name: string, spec: NoteSpec) {
+    super(name, spec);
     this.screen = screen;
-    this.name = name;
-    this.label = spec.label;
-    this.description = spec.description;
-    this.data = spec.data;
   }
 
   /**
@@ -37,29 +23,10 @@ export class ScreenNote {
    * программиста, бросок. У заметки без схемы данных нет.
    */
   with(data?: unknown): NoteValue {
-    const head = { screen: this.screen, note: this.name };
-    if (this.data === undefined) return head;
-    const parsed = v.safeParse(this.data, data);
-    if (!parsed.success) {
-      throw new Error(
-        `Заметка ${this.screen.name}.${this.name}: данные не по схеме — ${SchemaCheck.summary(this.data, parsed.issues)}`,
-      );
-    }
-    return { ...head, data: parsed.output };
-  }
-
-  /** Текст для канала: подпись с подстановками; пустой после них — `undefined`. */
-  text(data: unknown): string | undefined {
-    const filled = DefText.fill(this.label, data);
-    return filled.trim() === '' ? undefined : filled;
-  }
-
-  normalize(): NormalizedNote {
     return {
-      name: this.name,
-      label: this.label,
-      description: this.description,
-      data: this.data === undefined ? undefined : toJsonSchema(this.data),
+      screen: this.screen,
+      note: this.name,
+      ...this.dataOf(this.screen.name, data),
     };
   }
 }

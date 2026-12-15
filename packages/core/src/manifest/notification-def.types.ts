@@ -7,8 +7,16 @@ import type {
 } from 'dmg-core';
 import type * as v from 'valibot';
 import type { NormalizedSchema } from './normalized.types';
+import type { NotificationAction } from './notification-action';
 import type { NotificationDef } from './notification-def';
-import type { AnyScreenDef, ItemTexts } from './screen-def.types';
+import type { NotificationLink } from './notification-link';
+import type { NotificationNote } from './notification-note';
+import type {
+  AnyScreenDef,
+  ItemTexts,
+  NormalizedNote,
+  NoteSpec,
+} from './screen-def.types';
 import type { NormalizedSocketAt, SocketAtSpec } from './socket-def.types';
 
 /**
@@ -136,7 +144,36 @@ export type NotificationSpec = DefSpec & {
    * свои (`actions`, D-UI-147).
    */
   readonly sockets?: readonly SocketAtSpec[];
+  /**
+   * Заметки действий уведомления: что ещё изменилось после действия. Код
+   * уведомления выбирает заметку по выходу UC (`done`), канал правит
+   * показанное уведомление её подписью; форма — как у заметки экрана
+   * (D-UI-175).
+   */
+  readonly notes?: Readonly<Record<string, NoteSpec>>;
   readonly examples?: Readonly<Record<string, NotificationExampleSpec>>;
+};
+
+/**
+ * Действие по его спеке: ссылка — `NotificationLink`, действие с UC —
+ * `NotificationAction` своего UC (по нему `done` кода сужает выход).
+ */
+export type NotificationActionOf<A> = A extends { readonly link: string }
+  ? NotificationLink
+  : A extends { readonly uc: infer U extends AnyUseCaseDef }
+    ? NotificationAction<U>
+    : never;
+
+/** Действия уведомления по ключам спеки. */
+export type NotificationActions<S extends NotificationSpec> = {
+  readonly [K in keyof NonNullable<S['actions']>]: NotificationActionOf<
+    NonNullable<S['actions']>[K]
+  >;
+};
+
+/** Заметки уведомления по ключам спеки. */
+export type NotificationNotes<S extends NotificationSpec> = {
+  readonly [K in keyof NonNullable<S['notes']>]: NotificationNote;
 };
 
 /** Любой Def уведомления — структурный тип публичных членов. */
@@ -176,6 +213,8 @@ export type NormalizedNotification = DefTexts & {
   readonly actions: readonly NormalizedNotificationAction[];
   /** Места вкладов: место — именем; без мест ключа нет. */
   readonly sockets?: readonly NormalizedSocketAt[];
+  /** Заметки действий; без заметок ключа нет. */
+  readonly notes?: readonly NormalizedNote[];
   /** Имена примеров. */
   readonly examples: readonly string[];
 };

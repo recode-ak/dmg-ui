@@ -1,18 +1,22 @@
 import { Def, type DefSchemas, toJsonSchema } from 'dmg-core';
+import type * as v from 'valibot';
 import { DataPath } from './data-path';
 import { NotificationAction } from './notification-action';
 import type {
   NormalizedNotification,
   NormalizedRecipients,
   NotificationActionSpec,
+  NotificationActions,
   NotificationExampleSpec,
   NotificationLinkSpec,
+  NotificationNotes,
   NotificationScreenLinkSpec,
   NotificationSpec,
   RecipientsSpec,
 } from './notification-def.types';
 import { NotificationLink } from './notification-link';
-import type { AnyScreenDef } from './screen-def.types';
+import { NotificationNote } from './notification-note';
+import type { AnyScreenDef, NormalizedNote } from './screen-def.types';
 import { SocketAt } from './socket-at';
 import type { SocketAtSpec } from './socket-def.types';
 
@@ -21,9 +25,12 @@ export type {
   NormalizedNotification,
   NormalizedNotificationAction,
   NormalizedRecipients,
+  NotificationActionOf,
   NotificationActionSpec,
+  NotificationActions,
   NotificationExampleSpec,
   NotificationLinkSpec,
+  NotificationNotes,
   NotificationScreenLinkSpec,
   NotificationSpec,
   RecipientsSpec,
@@ -56,11 +63,11 @@ export class NotificationDef<
    * Действия уведомления по имени: с UC или ссылки (D-UI-168, различаются
    * полем `link`); без `actions` в спеке — пусто.
    */
-  readonly actions: Readonly<
-    Record<string, NotificationAction | NotificationLink>
-  >;
+  readonly actions: NotificationActions<S>;
   /** Места вкладов других модулей; без `sockets` в спеке — пусто. */
   readonly sockets: readonly SocketAtSpec[];
+  /** Заметки действий по имени; без `notes` в спеке — пусто. */
+  readonly notes: NotificationNotes<S>;
 
   constructor(spec: S) {
     super(spec);
@@ -71,13 +78,21 @@ export class NotificationDef<
     this.examples = spec.examples ?? {};
     this.linkSpecs = spec.links ?? (() => []);
     this.links = () => this.linkSpecs().map(NotificationDef.screenOf);
+    // Ключи и типы групп задаёт поле класса: сборка через
+    // `Object.fromEntries` в mapped type не выражается без утверждения.
     this.actions = Object.fromEntries(
       Object.entries(spec.actions ?? {}).map(([name, action]) => [
         name,
         NotificationDef.action(spec.name, name, action),
       ]),
-    );
+    ) as NotificationActions<S>;
     this.sockets = SocketAt.checked(spec.sockets, `Уведомление ${spec.name}`);
+    this.notes = Object.fromEntries(
+      Object.entries(spec.notes ?? {}).map(([name, note]) => [
+        name,
+        new NotificationNote(this, name, note),
+      ]),
+    ) as NotificationNotes<S>;
   }
 
   static define<const S extends NotificationSpec>(spec: S): NotificationDef<S> {
@@ -114,7 +129,11 @@ export class NotificationDef<
   }
 
   override schemas(): DefSchemas {
-    return [['data', this.data]];
+    const out: (readonly [string, v.GenericSchema])[] = [['data', this.data]];
+    for (const n of Object.values<NotificationNote>(this.notes)) {
+      if (n.data !== undefined) out.push([`note.${n.name}.data`, n.data]);
+    }
+    return out;
   }
 
   normalize(): NormalizedNotification {
@@ -128,10 +147,19 @@ export class NotificationDef<
       data: toJsonSchema(this.data),
       links: this.links().map((s) => s.name),
       ...this.normalizedLinkLabels(),
-      actions: Object.values(this.actions).map((action) => action.normalize()),
+      actions: Object.values<NotificationAction | NotificationLink>(
+        this.actions,
+      ).map((action) => action.normalize()),
       ...SocketAt.normalized(this.sockets),
+      ...this.normalizedNotes(),
       examples: Object.keys(this.examples),
     };
+  }
+
+  /** Заметки в нормализованной форме; без заметок ключа нет. */
+  private normalizedNotes(): { readonly notes?: readonly NormalizedNote[] } {
+    const list = Object.values<NotificationNote>(this.notes);
+    return list.length === 0 ? {} : { notes: list.map((n) => n.normalize()) };
   }
 
   /** Свои подписи в нормализованной форме — имя экрана → подпись; нет своих — ключа нет. */

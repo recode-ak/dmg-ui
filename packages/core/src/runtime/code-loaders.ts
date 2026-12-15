@@ -56,7 +56,16 @@ export class CodeLoader {
     def: D,
     load: () => Promise<NotificationCode<D>>,
   ): CodeLoader {
-    return new CodeLoader({ kind: 'notification', def, make: load });
+    return new CodeLoader({
+      kind: 'notification',
+      def,
+      // Код уведомления `D` исполняют без типа уведомления: `done` получает
+      // выход UC действия того же Def — его собирает исполнитель действий.
+      // Параметр `done` строится по ключам `actions` (`keyof`), и TS не
+      // сводит `D` к общему типу даже для метода — расширение через `unknown`.
+      make: async () =>
+        (await load()) as unknown as NotificationCode<AnyNotificationDef>,
+    });
   }
 }
 

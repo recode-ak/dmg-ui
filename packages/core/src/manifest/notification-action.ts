@@ -11,16 +11,16 @@ import type {
  * события, перехваченные отказы и ответ на успех. Узел графа под
  * уведомлением; имя — ключ в `actions` спеки (D-UI-147).
  */
-export class NotificationAction {
+export class NotificationAction<U extends AnyUseCaseDef = AnyUseCaseDef> {
   readonly name: string;
   readonly label: string;
   readonly description: string;
-  readonly uc: AnyUseCaseDef;
+  readonly uc: U;
   readonly input: Readonly<Record<string, string>>;
   readonly catches: readonly AnyErrorDef[];
   readonly reply: string;
 
-  constructor(name: string, spec: NotificationActionSpec) {
+  constructor(name: string, spec: NotificationActionSpec & { readonly uc: U }) {
     this.name = name;
     this.label = spec.label;
     this.description = spec.description;
