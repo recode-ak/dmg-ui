@@ -54,14 +54,15 @@ describe('листы запуска слоя UI — шаг листа проти
       expect(CORE_STEPS).toContain(row(step)?.[1] ?? '');
   });
 
-  it('у вопросов шага слоя — пример чужого продукта с оговоркой', () => {
+  it('у вопросов шага слоя — пример ответа в форме основы: цитата «Пример (чужой продукт)»', () => {
     for (const step of STEPS) {
       const section =
         SUPPLEMENT.split(`\n### ${step}\n`)[1]?.split('\n### ')[0] ?? '';
-      const example = section
+      const examples = section
         .split('\n')
-        .find((line) => line.startsWith('**Пример (чужой продукт):**'));
-      expect(example).toEndWith('Пример чужого продукта, ваши слова — свои.');
+        .filter((line) => line.startsWith('> Пример (чужой продукт): «'));
+      expect(examples).toHaveLength(1);
+      expect(examples[0]).toEndWith('»');
     }
   });
 
