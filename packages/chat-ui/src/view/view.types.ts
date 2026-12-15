@@ -68,7 +68,14 @@ export type ViewOption =
     }
   | { readonly kind: 'back'; readonly label: string; readonly row?: string }
   | { readonly kind: 'retry'; readonly label: string; readonly row?: string }
-  | { readonly kind: 'home'; readonly label: string; readonly row?: string };
+  | { readonly kind: 'home'; readonly label: string; readonly row?: string }
+  /**
+   * Кнопка справки беседы (D-UI-196): нажатие — как `/help` (D-UI-107): справка
+   * живого экрана (без него — общая) новым сообщением с разделами и
+   * «Вернуться». Кнопка канала, как «Назад» и «В начало»: ставит
+   * представление, Def и ядро её не знают (D-UI-50, D-UI-31); подпись — продукта.
+   */
+  | { readonly kind: 'help'; readonly label: string; readonly row?: string };
 
 /** Сообщение представления: текст и варианты-намерения; вид — как у `Message`. */
 export type ViewMessage = {

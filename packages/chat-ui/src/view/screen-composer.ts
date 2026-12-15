@@ -367,7 +367,11 @@ export class ScreenComposer {
     return row?.startsWith(PAIR_ROW_MARK) === true;
   }
 
-  /** Проверка вывода: число сообщений, варианты только у последнего и только из вариантов по умолчанию. */
+  /**
+   * Проверка вывода: число сообщений, варианты только у последнего и только
+   * из вариантов по умолчанию — кроме кнопки справки: её представление
+   * ставит само (D-UI-196): справка доступна на любом экране.
+   */
   private check(
     screen: string,
     messages: readonly ViewMessage[],
@@ -385,7 +389,7 @@ export class ScreenComposer {
     if (messages.slice(0, -1).some((message) => message.options.length > 0)) {
       defect('варианты не у последнего сообщения');
     }
-    const allowed = new Set(defaults.map(ScreenComposer.key));
+    const allowed = new Set([...defaults.map(ScreenComposer.key), 'help']);
     const used = new Set<string>();
     for (const option of messages.at(-1)?.options ?? []) {
       const key = ScreenComposer.key(option);
@@ -396,7 +400,7 @@ export class ScreenComposer {
     }
   }
 
-  /** Имя цели варианта — для сверки и отпечатка; у «Назад», «Повторить», «В начало» имени нет. */
+  /** Имя цели варианта — для сверки и отпечатка; у «Назад», «Повторить», «В начало» и справки имени нет. */
   static target(option: ViewOption): string | undefined {
     switch (option.kind) {
       case 'action':
@@ -407,6 +411,7 @@ export class ScreenComposer {
       case 'back':
       case 'retry':
       case 'home':
+      case 'help':
         return undefined;
       default: {
         const unknownKind: never = option;
