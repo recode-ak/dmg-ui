@@ -110,10 +110,18 @@ export class ConversationOutput {
 
   /** Заметка — новое сообщение вне места; доставлена — положение сбито. */
   async note(text: string): Promise<void> {
+    await this.aside(this.parts.replies.note(text));
+  }
+
+  /**
+   * Сообщение вне места (справка, заметка): новое; доставлено — положение
+   * сбито, ответ — его handle; не доставлено — `undefined`, место прежнее.
+   */
+  async aside(message: Message): Promise<MessageHandle | undefined> {
     this.knocked();
-    if ((await this.show(this.parts.replies.note(text))) !== undefined) {
-      this.latest = false;
-    }
+    const handle = await this.show(message);
+    if (handle !== undefined) this.latest = false;
+    return handle;
   }
 
   /** Реакция на нажатие: у мессенджера с ответом на нажатие — текст ответа, иначе заметка. */

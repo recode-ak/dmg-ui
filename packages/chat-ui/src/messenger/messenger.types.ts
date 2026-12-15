@@ -136,7 +136,11 @@ export type MessengerCapabilities = {
   readonly commands?: MessengerCommands;
 };
 
-/** Слова команд беседы у мессенджера: данные, не функции. */
+/**
+ * Слова команд беседы у мессенджера: данные, не функции. Команды входа
+ * здесь нет: точки входа — таблица проекта, их команду спеке бесед даёт
+ * оболочка мессенджера (`ConversationsSpec.start`).
+ */
 export type MessengerCommands = {
   /** Справка (сигнал `help`). */
   readonly help: string;
@@ -146,8 +150,6 @@ export type MessengerCommands = {
   readonly back: string;
   /** Ссылка на экран (сигнал `link`). */
   readonly link: string;
-  /** Начало команды входа: вход набирается им и именем входа (например, `/`). */
-  readonly entry: string;
 };
 
 /**

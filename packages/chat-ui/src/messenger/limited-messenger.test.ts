@@ -358,7 +358,6 @@ describe('LimitedMessenger', () => {
         cancel: '/cancel',
         back: '/back',
         link: '/link',
-        entry: '/',
       },
     });
 

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { START_COMMAND } from './telegram-entries.const';
 import { TelegramEntryTable } from './telegram-entry-table';
 
 // Таблица точек входа Telegram: по имени команды и по параметру
@@ -126,5 +127,28 @@ describe('TelegramEntryTable — повтор и чужие способы', () 
       expect(table.command(key)).toBeUndefined();
       expect(table.link(key)).toBeUndefined();
     }
+  });
+});
+
+describe('TelegramEntryTable — команда входа для справки беседы', () => {
+  test('точка command или menu с ключом START_COMMAND — слово команды и её вход', () => {
+    const table = new TelegramEntryTable([
+      point('assigned', 'link', START_COMMAND),
+      point('home', 'menu', START_COMMAND),
+    ]);
+
+    expect(table.start()).toEqual({
+      command: `/${START_COMMAND}`,
+      entry: 'home',
+    });
+  });
+
+  test('точки START_COMMAND нет (и у ссылки с тем же ключом) — команды входа нет', () => {
+    const table = new TelegramEntryTable([
+      point('start', 'command', 'tasks'),
+      point('start', 'link', START_COMMAND),
+    ]);
+
+    expect(table.start()).toBeUndefined();
   });
 });

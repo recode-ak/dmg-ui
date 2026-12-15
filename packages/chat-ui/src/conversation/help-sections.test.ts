@@ -1,8 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import type { AnyNotificationDef, AnyScreenDef, EntrySpec } from 'dmg-ui';
+import {
+  type AnyNotificationDef,
+  type AnyScreenDef,
+  DefText,
+  type EntrySpec,
+} from 'dmg-ui';
 import { UiScene } from 'dmg-ui/testing/fixtures';
 import * as v from 'valibot';
 import { MemoryMessenger } from '../../testing';
+import { PRODUCT_HELP_TEXTS } from '../../testing/help-texts.fixture';
 import type {
   MessengerCapabilities,
   MessengerCommands,
@@ -15,13 +21,19 @@ import { VIEW_TEXTS } from '../view/view.const';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { HELP_SECTION_TEXTS } from './conversation.const';
 import { HelpSections } from './help-sections';
-import type { HelpSection, HelpSectionsSpec } from './help-sections.types';
+import type {
+  ConversationStart,
+  HelpSection,
+  HelpSectionsSpec,
+  HelpTexts,
+} from './help-sections.types';
 
 // Разделы справки о беседе: раздел и строка есть, только если это есть у
-// приложения (ввод, уведомления, вход «в начало»), представлений (выбор
-// номерами), мессенджера (правка, слова команд) и спеки бесед (ссылки).
-// Порядок разделов — buttons, input, more, notices, commands; подписи кнопок
-// в тексте — из констант пакета.
+// приложения (ввод, уведомления), представлений (выбор номерами),
+// мессенджера (правка, слова команд) и спеки бесед (ссылки, команда входа).
+// Порядок разделов — buttons, input, more, notices, commands; строки —
+// шаблоны текстов справки, слоты — подписи кнопок из констант пакета и
+// слова команд; тексты продукта заменяют тексты пакета целиком.
 
 const EDITING = MemoryMessenger.editing().capabilities;
 const WINDOWED = MemoryMessenger.windowed(() => 0).capabilities;
@@ -31,8 +43,16 @@ const COMMANDS: MessengerCommands = {
   cancel: '/cancel',
   back: '/back',
   link: '/link',
-  entry: '/',
 };
+
+/** Команда входа «в начало» оболочки мессенджера. */
+const START: ConversationStart = { command: '/start', entry: 'start' };
+
+const T = HELP_SECTION_TEXTS;
+
+/** Шаблон, заполненный слотами, — как его заполняет беседа. */
+const fill = (template: string, slots: Readonly<Record<string, string>>) =>
+  DefText.fill(template, slots);
 
 const Items = v.array(v.object({ id: v.string(), title: v.string() }));
 
@@ -87,8 +107,9 @@ type World = {
   readonly numbers?: Readonly<Record<string, readonly string[]>>;
   readonly entries?: Readonly<Record<string, EntrySpec>>;
   readonly capabilities?: MessengerCapabilities;
-  readonly home?: string;
+  readonly start?: ConversationStart;
   readonly links?: boolean;
+  readonly texts?: HelpTexts;
 };
 
 /** Разделы по сцене: одна сторис со всеми экранами, представления — текстом. */
@@ -120,7 +141,8 @@ const sectionsOf = (world: World): readonly HelpSection[] => {
     views,
     capabilities: world.capabilities ?? EDITING,
     links: world.links ?? false,
-    ...(world.home === undefined ? {} : { home: world.home }),
+    ...(world.start === undefined ? {} : { start: world.start }),
+    ...(world.texts === undefined ? {} : { texts: world.texts }),
   };
   return HelpSections.of(spec);
 };
@@ -149,31 +171,46 @@ describe('HelpSections: голое приложение', () => {
     expect(sections).toEqual([
       {
         key: 'buttons',
-        label: HELP_SECTION_TEXTS.buttons.label,
+        label: T.buttons.label,
         lines: [
-          { key: 'last', text: HELP_SECTION_TEXTS.buttons.last },
+          { key: 'last', text: T.buttons.last },
           {
             key: 'back',
-            text: HELP_SECTION_TEXTS.buttons.back(VIEW_TEXTS.back),
+            text: fill(T.buttons.back, { back: VIEW_TEXTS.back }),
           },
-          { key: 'stale', text: HELP_SECTION_TEXTS.buttons.stale },
+          {
+            key: 'stale',
+            text: fill(T.buttons.stale, {
+              home: VIEW_TEXTS.home,
+              retry: VIEW_TEXTS.retry,
+            }),
+          },
         ],
       },
       {
         key: 'more',
-        label: HELP_SECTION_TEXTS.more.label,
+        label: T.more.label,
         lines: [
-          { key: 'more', text: HELP_SECTION_TEXTS.more.more(VIEW_TEXTS.more) },
+          { key: 'more', text: fill(T.more.more, { more: VIEW_TEXTS.more }) },
         ],
       },
     ]);
   });
 
-  test('подписи «Назад» и «Ещё» в тексте — из VIEW_TEXTS', () => {
+  test('подписи «Назад», «В начало», «Повторить» и «Ещё» в тексте — из VIEW_TEXTS, слотов не осталось', () => {
     const sections = sectionsOf({ screens: [plain()] });
 
     expect(text(sections, 'buttons', 'back')).toContain(`«${VIEW_TEXTS.back}»`);
+    expect(text(sections, 'buttons', 'stale')).toContain(
+      `«${VIEW_TEXTS.home}»`,
+    );
+    expect(text(sections, 'buttons', 'stale')).toContain(
+      `«${VIEW_TEXTS.retry}»`,
+    );
     expect(text(sections, 'more', 'more')).toContain(`«${VIEW_TEXTS.more}»`);
+    for (const s of sections) {
+      for (const line of s.lines) expect(DefText.slots(line.text)).toEqual([]);
+    }
   });
 });
 
@@ -182,7 +219,7 @@ describe('HelpSections: ввод', () => {
     const sections = sectionsOf({ screens: [plain(), withField()] });
     const input = section(sections, 'input');
 
-    expect(input.label).toBe(HELP_SECTION_TEXTS.input.label);
+    expect(input.label).toBe(T.input.label);
     expect(lineKeys(sections, 'input')).toEqual([
       'answer',
       'steps',
@@ -195,7 +232,7 @@ describe('HelpSections: ввод', () => {
     const sections = sectionsOf({ screens: [withField()] });
 
     expect(text(sections, 'input', 'steps')).toBe(
-      HELP_SECTION_TEXTS.input.steps(WIZARD_TEXTS.next, WIZARD_TEXTS.prev),
+      fill(T.input.steps, { next: WIZARD_TEXTS.next, prev: WIZARD_TEXTS.prev }),
     );
     expect(text(sections, 'input', 'steps')).toContain(
       `«${WIZARD_TEXTS.next}»`,
@@ -212,9 +249,7 @@ describe('HelpSections: ввод', () => {
     expect(text(sections, 'input', 'resume')).toContain(
       `«${WIZARD_TEXTS.restart}»`,
     );
-    expect(text(sections, 'input', 'answer')).toBe(
-      HELP_SECTION_TEXTS.input.answer,
-    );
+    expect(text(sections, 'input', 'answer')).toBe(T.input.answer);
   });
 
   test('поле локального действия — тоже ввод', () => {
@@ -236,8 +271,8 @@ describe('HelpSections: номера', () => {
     });
 
     expect(section(sections, 'more').lines).toEqual([
-      { key: 'more', text: HELP_SECTION_TEXTS.more.more(VIEW_TEXTS.more) },
-      { key: 'numbers', text: HELP_SECTION_TEXTS.more.numbers },
+      { key: 'more', text: fill(T.more.more, { more: VIEW_TEXTS.more }) },
+      { key: 'numbers', text: T.more.numbers },
     ]);
   });
 
@@ -260,10 +295,10 @@ describe('HelpSections: сообщения от меня', () => {
 
     expect(section(sections, 'notices')).toEqual({
       key: 'notices',
-      label: HELP_SECTION_TEXTS.notices.label,
+      label: T.notices.label,
       lines: [
-        { key: 'first', text: HELP_SECTION_TEXTS.notices.first },
-        { key: 'press', text: HELP_SECTION_TEXTS.notices.press },
+        { key: 'first', text: T.notices.first },
+        { key: 'press', text: T.notices.press },
       ],
     });
   });
@@ -286,58 +321,95 @@ describe('HelpSections: сообщения от меня', () => {
 describe('HelpSections: команды', () => {
   const withCommands = { ...EDITING, commands: COMMANDS };
 
-  test('у мессенджера нет commands — раздела нет', () => {
-    expect(keys(sectionsOf({ screens: [plain()] }))).not.toContain('commands');
-  });
-
-  test('вход start и ссылки — все строки по порядку, слова — из возможностей', () => {
+  test('у мессенджера нет commands — раздела нет, и с командой входа', () => {
     const hub = plain();
     const sections = sectionsOf({
       screens: [hub],
-      entries: { start: { ...UiScene.entry(hub), label: 'Главное' } },
+      entries: { start: UiScene.entry(hub) },
+      start: START,
+    });
+
+    expect(keys(sections)).not.toContain('commands');
+  });
+
+  test('команда входа и ссылки — все строки по порядку, слова — из возможностей и спеки', () => {
+    const hub = plain();
+    const label = 'Главное';
+    const sections = sectionsOf({
+      screens: [hub],
+      entries: { [START.entry]: { ...UiScene.entry(hub), label } },
       capabilities: withCommands,
+      start: START,
       links: true,
     });
 
     expect(section(sections, 'commands')).toEqual({
       key: 'commands',
-      label: HELP_SECTION_TEXTS.commands.label,
+      label: T.commands.label,
       lines: [
-        { key: 'help', text: HELP_SECTION_TEXTS.commands.help('/help') },
-        { key: 'cancel', text: HELP_SECTION_TEXTS.commands.cancel('/cancel') },
-        { key: 'back', text: HELP_SECTION_TEXTS.commands.back('/back') },
+        {
+          key: 'help',
+          text: fill(T.commands.help, { command: COMMANDS.help }),
+        },
+        {
+          key: 'cancel',
+          text: fill(T.commands.cancel, { command: COMMANDS.cancel }),
+        },
+        {
+          key: 'back',
+          text: fill(T.commands.back, { command: COMMANDS.back }),
+        },
         {
           key: 'start',
-          text: HELP_SECTION_TEXTS.commands.start('/start', 'Главное'),
+          text: fill(T.commands.start, {
+            command: START.command,
+            entry: label,
+          }),
         },
-        { key: 'link', text: HELP_SECTION_TEXTS.commands.link('/link') },
+        {
+          key: 'link',
+          text: fill(T.commands.link, { command: COMMANDS.link }),
+        },
       ],
     });
   });
 
-  test('входа «в начало» нет — строки start нет', () => {
+  test('команды входа в спеке нет — строки start нет, и при входе start у приложения', () => {
     const hub = plain();
     const sections = sectionsOf({
       screens: [hub],
-      entries: { menu: UiScene.entry(hub) },
+      entries: { [START.entry]: UiScene.entry(hub) },
       capabilities: withCommands,
     });
 
     expect(lineKeys(sections, 'commands')).toEqual(['help', 'cancel', 'back']);
   });
 
-  test('вход «в начало» — home спеки: команда — начало входа и его имя', () => {
+  test('команда ведёт на другой вход — подпись того входа', () => {
     const hub = plain();
+    const menu = { ...UiScene.entry(hub), label: 'Меню' };
     const sections = sectionsOf({
       screens: [hub],
-      entries: { menu: { ...UiScene.entry(hub), label: 'Меню' } },
+      entries: { [START.entry]: UiScene.entry(hub), menu },
       capabilities: withCommands,
-      home: 'menu',
+      start: { command: START.command, entry: 'menu' },
     });
 
     expect(text(sections, 'commands', 'start')).toBe(
-      HELP_SECTION_TEXTS.commands.start('/menu', 'Меню'),
+      fill(T.commands.start, { command: START.command, entry: menu.label }),
     );
+  });
+
+  test('вход команды не у приложения — строки start нет', () => {
+    const hub = plain();
+    const sections = sectionsOf({
+      screens: [hub],
+      entries: { menu: UiScene.entry(hub) },
+      capabilities: withCommands,
+      start: START,
+    });
+
+    expect(lineKeys(sections, 'commands')).not.toContain('start');
   });
 
   test('ссылки не выдаются — строки link нет', () => {
@@ -353,11 +425,14 @@ describe('HelpSections: команды', () => {
 
 describe('HelpSections: порядок', () => {
   test('всё есть — разделы buttons, input, more, notices, commands', () => {
+    const hub = plain();
     const sections = sectionsOf({
-      screens: [plain(), withField(), withRows()],
+      screens: [hub, withField(), withRows()],
       notifications: [UiScene.notification('assigned')],
       numbers: { zone: ['pick'] },
+      entries: { [START.entry]: UiScene.entry(hub) },
       capabilities: { ...EDITING, commands: COMMANDS },
+      start: START,
       links: true,
     });
 
@@ -378,5 +453,89 @@ describe('HelpSections: порядок', () => {
       'start',
       'link',
     ]);
+  });
+});
+
+describe('HelpSections: тексты продукта', () => {
+  /** Всё есть: каждый раздел и каждая строка, и условные. */
+  const full = (texts?: HelpTexts) => {
+    const hub = plain();
+    return sectionsOf({
+      screens: [hub, withField(), withRows()],
+      notifications: [UiScene.notification('assigned')],
+      numbers: { zone: ['pick'] },
+      entries: { [START.entry]: { ...UiScene.entry(hub), label: 'Главное' } },
+      capabilities: { ...EDITING, commands: COMMANDS },
+      start: START,
+      links: true,
+      ...(texts === undefined ? {} : { texts }),
+    });
+  };
+
+  test('подписи и строки — из текстов продукта; ключи и порядок — прежние', () => {
+    const own = full(PRODUCT_HELP_TEXTS);
+    const pkg = full();
+    const P = PRODUCT_HELP_TEXTS;
+
+    expect(own.map((s) => s.label)).toEqual([
+      P.buttons.label,
+      P.input.label,
+      P.more.label,
+      P.notices.label,
+      P.commands.label,
+    ]);
+    expect(own.map((s) => s.lines.map((l) => l.key))).toEqual(
+      pkg.map((s) => s.lines.map((l) => l.key)),
+    );
+    expect(text(own, 'input', 'steps')).toBe(
+      fill(P.input.steps, { next: WIZARD_TEXTS.next, prev: WIZARD_TEXTS.prev }),
+    );
+    expect(text(own, 'commands', 'start')).toBe(
+      fill(P.commands.start, { command: START.command, entry: 'Главное' }),
+    );
+  });
+
+  test('ни одна строка и подпись пакета не попала в разделы продукта', () => {
+    const own = full(PRODUCT_HELP_TEXTS);
+    const pkg = full();
+    const ownTexts = new Set(
+      own.flatMap((s) => [s.label, ...s.lines.map((l) => l.text)]),
+    );
+
+    for (const s of pkg) {
+      expect(ownTexts.has(s.label)).toBe(false);
+      for (const line of s.lines) expect(ownTexts.has(line.text)).toBe(false);
+    }
+  });
+});
+
+describe('HelpTexts: tsc ловит расхождение с пакетом', () => {
+  test('полный набор продукта собирается; каждое расхождение — ошибка типа', () => {
+    const { buttons, input, commands } = PRODUCT_HELP_TEXTS;
+    const { stale: _stale, ...noStale } = buttons;
+    const { input: _input, ...noInput } = PRODUCT_HELP_TEXTS;
+
+    const good: HelpTexts = PRODUCT_HELP_TEXTS;
+    // @ts-expect-error нет раздела
+    const noSection: HelpTexts = noInput;
+    // @ts-expect-error нет строки
+    const noLine: HelpTexts = { ...PRODUCT_HELP_TEXTS, buttons: noStale };
+    const foreign: HelpTexts = {
+      ...PRODUCT_HELP_TEXTS,
+      // @ts-expect-error чужая ревизия раздела
+      input: { ...input, revision: 2 },
+    };
+    const extra: HelpTexts = {
+      ...PRODUCT_HELP_TEXTS,
+      // @ts-expect-error лишняя строка: её нет в разделе пакета
+      buttons: { ...buttons, gone: 'Строка, снятая пакетом.' },
+    };
+    const noSlot: HelpTexts = {
+      ...PRODUCT_HELP_TEXTS,
+      // @ts-expect-error шаблон без слота {entry}
+      commands: { ...commands, start: 'С начала: {command}' },
+    };
+
+    expect([good, noSection, noLine, foreign, extra, noSlot]).toHaveLength(6);
   });
 });

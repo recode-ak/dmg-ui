@@ -313,7 +313,6 @@ describe('MessengerCapabilitiesSchema', () => {
       cancel: '/cancel',
       back: '/back',
       link: '/link',
-      entry: '/',
     } as const;
     const withCommands = (commands: unknown) => ({ ...CAPABILITIES, commands });
 
@@ -334,7 +333,7 @@ describe('MessengerCapabilitiesSchema', () => {
       expect(parsed.output).toEqual(withCommands(COMMANDS));
     });
 
-    test.each(['help', 'cancel', 'back', 'link', 'entry'] as const)(
+    test.each(['help', 'cancel', 'back', 'link'] as const)(
       'commands без %s или с пустым словом — не по схеме',
       (key) => {
         const { [key]: _, ...rest } = COMMANDS;

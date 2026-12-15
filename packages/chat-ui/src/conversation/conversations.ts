@@ -319,6 +319,7 @@ export class Conversations<U extends Identified>
         shown: () => this.shown(peer, conversation),
         ...(this.spec.texts === undefined ? {} : { texts: this.spec.texts }),
         ...(this.spec.links === undefined ? {} : { links: this.spec.links }),
+        ...(this.spec.start === undefined ? {} : { start: this.spec.start }),
       },
       snapshot,
     );

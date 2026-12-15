@@ -45,15 +45,15 @@ export class RefTable {
   }
 
   /**
-   * Сообщение уведомления дошло (D-UI-150): записи действий среди `refs`
-   * узнают его handle и все ссылки сообщения; порядок прежний, прочие записи
-   * и неизвестные ссылки — как есть.
+   * Сообщение уведомления или справки дошло (D-UI-150): записи действий
+   * уведомления и кнопок справки среди `refs` узнают его handle и все ссылки
+   * сообщения; порядок прежний, прочие записи и неизвестные ссылки — как есть.
    */
   delivered(refs: readonly string[], handle: MessageHandle): void {
     const message = { handle, refs: [...refs] };
     for (const ref of refs) {
       const entry = this.entries.get(ref);
-      if (entry?.kind === 'notice')
+      if (entry?.kind === 'notice' || entry?.kind === 'help')
         this.entries.set(ref, { ...entry, message });
     }
   }
@@ -104,6 +104,7 @@ export class RefTable {
       case 'disabled':
       case 'back':
       case 'home':
+      case 'help':
         return entry;
       default: {
         const unknownKind: never = entry;

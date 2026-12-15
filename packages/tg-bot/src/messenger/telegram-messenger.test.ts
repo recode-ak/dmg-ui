@@ -892,13 +892,14 @@ describe('TelegramMessenger — возможности', () => {
     expect(parsed.output).toEqual(TELEGRAM_CAPABILITIES);
   });
 
-  test('слова команд — зарезервированные команды беседы с «/», вход — «/» и имя входа', () => {
+  test('слова команд — ровно зарезервированные команды беседы с «/»: команду входа даёт таблица точек входа', () => {
     const { commands } = TELEGRAM_CAPABILITIES;
 
-    expect(commands).toBeDefined();
+    expect(Object.keys(commands ?? {}).sort()).toEqual(
+      [...RESERVED_COMMANDS].sort(),
+    );
     for (const name of RESERVED_COMMANDS)
       expect(commands?.[name]).toBe(`/${name}`);
-    expect(commands?.entry).toBe('/');
   });
 
   test('возможности мессенджера — TELEGRAM_CAPABILITIES', () => {

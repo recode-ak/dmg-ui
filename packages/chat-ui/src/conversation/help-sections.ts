@@ -1,31 +1,35 @@
-import type { AnyScreenDef } from 'dmg-ui';
+import { type AnyScreenDef, DefText } from 'dmg-ui';
 import { VIEW_TEXTS } from '../view/view.const';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
-import { CONVERSATION_HOME, HELP_SECTION_TEXTS } from './conversation.const';
+import { HELP_SECTION_TEXTS } from './conversation.const';
 import type {
   HelpSection,
   HelpSectionLine,
   HelpSectionsSpec,
+  HelpTexts,
 } from './help-sections.types';
 
 /**
  * Разделы справки о беседе: как с ней говорить — кнопки, ввод, «Ещё» и
  * номера, сообщения по инициативе, команды. Раздел и строка есть, только
  * если это есть у приложения (ввод мастером — поле действия или локального
- * действия, кроме выбора строки; уведомления; вход «в начало»), у
- * представлений (выбор номерами), у мессенджера (правка сообщений, слова
- * команд) и у спеки бесед (ссылки). Тексты — `HELP_SECTION_TEXTS`, подписи
- * кнопок — `VIEW_TEXTS` и `WIZARD_TEXTS`. Показа нет: разделы — данные.
+ * действия, кроме выбора строки; уведомления), у представлений (выбор
+ * номерами), у мессенджера (правка сообщений, слова команд) и у спеки бесед
+ * (ссылки, команда входа). Тексты — продукта (`texts`) или
+ * `HELP_SECTION_TEXTS`; слоты шаблонов — подписи кнопок `VIEW_TEXTS` и
+ * `WIZARD_TEXTS`, слова команд и подпись входа. Показа нет: разделы — данные.
  *
  * @see help-sections.test.ts
  */
 export class HelpSections {
   private readonly screens: readonly AnyScreenDef[];
+  private readonly texts: HelpTexts;
 
   private constructor(private readonly spec: HelpSectionsSpec) {
     this.screens = [
       ...new Set(spec.app.stories.flatMap((story) => story.screens)),
     ];
+    this.texts = spec.texts ?? HELP_SECTION_TEXTS;
   }
 
   /** Разделы по порядку: кнопки, ввод, «Ещё» и номера, сообщения, команды. */
@@ -44,21 +48,27 @@ export class HelpSections {
   }
 
   private buttons(): HelpSection {
-    const texts = HELP_SECTION_TEXTS.buttons;
+    const texts = this.texts.buttons;
     return {
       key: 'buttons',
       label: texts.label,
       lines: [
         { key: 'last', text: texts.last },
-        { key: 'back', text: texts.back(VIEW_TEXTS.back) },
-        { key: 'stale', text: texts.stale },
+        { key: 'back', text: fill(texts.back, { back: VIEW_TEXTS.back }) },
+        {
+          key: 'stale',
+          text: fill(texts.stale, {
+            home: VIEW_TEXTS.home,
+            retry: VIEW_TEXTS.retry,
+          }),
+        },
       ],
     };
   }
 
   private input(): HelpSection | undefined {
     if (!this.screens.some((screen) => this.asks(screen))) return undefined;
-    const texts = HELP_SECTION_TEXTS.input;
+    const texts = this.texts.input;
     return {
       key: 'input',
       label: texts.label,
@@ -66,25 +76,34 @@ export class HelpSections {
         { key: 'answer', text: texts.answer },
         {
           key: 'steps',
-          text: texts.steps(WIZARD_TEXTS.next, WIZARD_TEXTS.prev),
+          text: fill(texts.steps, {
+            next: WIZARD_TEXTS.next,
+            prev: WIZARD_TEXTS.prev,
+          }),
         },
-        { key: 'cancel', text: texts.cancel(WIZARD_TEXTS.cancel) },
+        {
+          key: 'cancel',
+          text: fill(texts.cancel, { cancel: WIZARD_TEXTS.cancel }),
+        },
         {
           key: 'resume',
-          text: texts.resume(WIZARD_TEXTS.resume, WIZARD_TEXTS.restart),
+          text: fill(texts.resume, {
+            resume: WIZARD_TEXTS.resume,
+            restart: WIZARD_TEXTS.restart,
+          }),
         },
       ],
     };
   }
 
   private more(): HelpSection {
-    const texts = HELP_SECTION_TEXTS.more;
+    const texts = this.texts.more;
     const numbers = this.screens.some((screen) => this.numbered(screen));
     return {
       key: 'more',
       label: texts.label,
       lines: [
-        { key: 'more', text: texts.more(VIEW_TEXTS.more) },
+        { key: 'more', text: fill(texts.more, { more: VIEW_TEXTS.more }) },
         ...(numbers ? [{ key: 'numbers', text: texts.numbers }] : []),
       ],
     };
@@ -92,7 +111,7 @@ export class HelpSections {
 
   private notices(): HelpSection | undefined {
     if (this.spec.app.notifications.length === 0) return undefined;
-    const texts = HELP_SECTION_TEXTS.notices;
+    const texts = this.texts.notices;
     return {
       key: 'notices',
       label: texts.label,
@@ -108,27 +127,40 @@ export class HelpSections {
   private commands(): HelpSection | undefined {
     const { commands } = this.spec.capabilities;
     if (commands === undefined) return undefined;
-    const texts = HELP_SECTION_TEXTS.commands;
+    const texts = this.texts.commands;
     const lines: HelpSectionLine[] = [
-      { key: 'help', text: texts.help(commands.help) },
-      { key: 'cancel', text: texts.cancel(commands.cancel) },
-      { key: 'back', text: texts.back(commands.back) },
+      { key: 'help', text: fill(texts.help, { command: commands.help }) },
+      { key: 'cancel', text: fill(texts.cancel, { command: commands.cancel }) },
+      { key: 'back', text: fill(texts.back, { command: commands.back }) },
     ];
-    const home = this.spec.home ?? CONVERSATION_HOME;
-    const { entries } = this.spec.app;
-    if (Object.hasOwn(entries, home)) {
-      const entry = entries[home];
-      if (entry !== undefined) {
-        lines.push({
-          key: 'start',
-          text: texts.start(`${commands.entry}${home}`, entry.label),
-        });
-      }
+    const entry = this.startEntry();
+    if (entry !== undefined) {
+      lines.push({
+        key: 'start',
+        text: fill(texts.start, { command: entry.command, entry: entry.label }),
+      });
     }
     if (this.spec.links) {
-      lines.push({ key: 'link', text: texts.link(commands.link) });
+      lines.push({
+        key: 'link',
+        text: fill(texts.link, { command: commands.link }),
+      });
     }
     return { key: 'commands', label: texts.label, lines };
+  }
+
+  /** Команда входа спеки и подпись её входа; команды нет или входа нет у приложения — `undefined`. */
+  private startEntry():
+    | { readonly command: string; readonly label: string }
+    | undefined {
+    const { start, app } = this.spec;
+    if (start === undefined || !Object.hasOwn(app.entries, start.entry)) {
+      return undefined;
+    }
+    const entry = app.entries[start.entry];
+    return entry === undefined
+      ? undefined
+      : { command: start.command, label: entry.label };
   }
 
   /**
@@ -150,4 +182,12 @@ export class HelpSections {
       (action) => presenter.choice(action) === 'numbers',
     );
   }
+}
+
+/** Шаблон строки справки со слотами `{имя}` (D-UI-175). */
+function fill(
+  template: string,
+  slots: Readonly<Record<string, string>>,
+): string {
+  return DefText.fill(template, slots);
 }

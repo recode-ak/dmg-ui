@@ -64,6 +64,12 @@ const Address = v.object({
   params: v.unknown(),
 });
 
+/** Дошедшее сообщение уведомления или справки: handle и ссылки его вариантов. */
+const NoticeMessageSchema = v.object({
+  handle: v.string(),
+  refs: v.pipe(v.array(Ref), v.maxLength(MAX_REFS)),
+});
+
 /**
  * Ссылка таблицы беседы версии 2 (D-UI-136): виды прежней версии без
  * `skip`. Экспортируется читателю версии 1 — ссылки старого снимка читаются
@@ -158,12 +164,7 @@ export const RefEntrySchema: v.GenericSchema<unknown, RefEntry> = v.variant(
       reply: v.optional(v.pipe(v.string(), v.maxLength(MAX_FRAGMENT_TEXT))),
       label: Label,
       // Сообщение уведомления (D-UI-150); в снимках до 0.18.0 ключа нет.
-      message: v.optional(
-        v.object({
-          handle: v.string(),
-          refs: v.pipe(v.array(Ref), v.maxLength(MAX_REFS)),
-        }),
-      ),
+      message: v.optional(NoticeMessageSchema),
     }),
     v.object({
       ref: Ref,
@@ -179,6 +180,21 @@ export const RefEntrySchema: v.GenericSchema<unknown, RefEntry> = v.variant(
       label: Label,
     }),
     v.object({ ref: Ref, kind: v.literal('home'), label: Label }),
+    v.object({
+      ref: Ref,
+      kind: v.literal('help'),
+      to: v.picklist([
+        'buttons',
+        'input',
+        'more',
+        'notices',
+        'commands',
+        'index',
+        'resume',
+      ]),
+      label: Label,
+      message: v.optional(NoticeMessageSchema),
+    }),
   ],
 );
 

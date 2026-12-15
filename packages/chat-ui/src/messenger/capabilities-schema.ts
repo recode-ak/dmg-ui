@@ -73,7 +73,6 @@ export const MessengerCapabilitiesSchema: v.GenericSchema<
       cancel: Word,
       back: Word,
       link: Word,
-      entry: Word,
     }),
   ),
 });

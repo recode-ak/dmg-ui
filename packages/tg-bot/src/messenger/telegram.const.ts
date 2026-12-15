@@ -9,7 +9,8 @@ import type { ButtonStyle } from '../bot-api/bot-api.types';
  * UTF-16; `invite` не объявлена (CH-03 запретит такую реакцию). Кнопки-ссылки —
  * предел длины адреса 2048: документацией Bot API не подтверждён, допущение
  * как число кнопок в ряду (D-UI-142). Слова команд — зарезервированные
- * команды беседы (`RESERVED_COMMANDS`) с `/`; вход — `/` и имя команды.
+ * команды беседы (`RESERVED_COMMANDS`) с `/`; команду входа даёт таблица
+ * точек входа (`TelegramEntryTable.start`).
  */
 export const TELEGRAM_CAPABILITIES: MessengerCapabilities = {
   name: 'telegram',
@@ -32,7 +33,6 @@ export const TELEGRAM_CAPABILITIES: MessengerCapabilities = {
     cancel: '/cancel',
     back: '/back',
     link: '/link',
-    entry: '/',
   },
 };
 

@@ -24,11 +24,13 @@ import type { ViewOption } from '../view/view.types';
 import { CONVERSATION_TEXTS, NOTICE_ACTIONS_ROW } from './conversation.const';
 import type {
   ChoiceValue,
+  HelpTarget,
   Layout,
   RefIssuer,
   RefTarget,
   Serial,
 } from './conversation.types';
+import type { HelpPage, HelpSection } from './help-sections.types';
 import type { OptionLayout } from './option-layout';
 import type { RefTable } from './ref-table';
 
@@ -200,6 +202,47 @@ export class ConversationReplies implements RefIssuer {
       field.hint,
       facts.join('\n'),
     ]);
+  }
+
+  /**
+   * Сообщение справки о беседе: оглавление — текст справки экрана и
+   * заголовок, кнопки разделов; раздел — подпись и строки, «К справке» и
+   * прочие разделы. Последняя кнопка — «Вернуться» (без живого экрана — «В
+   * начало»); посреди ввода «Ввод и отмена» — первым. Кнопок больше предела
+   * мессенджера — разделы режутся с конца, служебные остаются.
+   */
+  help(page: HelpPage): Message {
+    const { texts } = page;
+    const sections = page.wizard
+      ? ConversationReplies.inputFirst(page.sections)
+      : page.sections;
+    const open = sections.find((section) => section.key === page.open);
+    const others = sections.filter((section) => section.key !== page.open);
+    const room = this.layout.room(open === undefined ? 1 : 2);
+    const button = (label: string, to: HelpTarget) =>
+      this.option(label, { kind: 'help', to, label });
+    const index = open === undefined ? [] : [button(texts.index, 'index')];
+    const listed = others
+      .slice(0, room)
+      .map((section) => button(section.label, section.key));
+    const last = page.live
+      ? button(texts.resume, 'resume')
+      : this.option(VIEW_TEXTS.home, { kind: 'home', label: VIEW_TEXTS.home });
+    const text =
+      open === undefined
+        ? ConversationReplies.join([page.body, texts.heading])
+        : [open.label, ...open.lines.map((line) => line.text)].join('\n');
+    return this.text(text, [...index, ...listed, last]);
+  }
+
+  /** Разделы, «Ввод и отмена» — первым; прочие — в прежнем порядке. */
+  private static inputFirst(
+    sections: readonly HelpSection[],
+  ): readonly HelpSection[] {
+    return [
+      ...sections.filter((section) => section.key === 'input'),
+      ...sections.filter((section) => section.key !== 'input'),
+    ];
   }
 
   /** Заметка без вариантов. */

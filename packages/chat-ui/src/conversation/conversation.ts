@@ -6,7 +6,6 @@ import {
   type AnyUiAppDef,
   type InstanceJson,
   type LocalView,
-  ScreenHelp,
   type ScreenInstance,
   UiIds,
 } from 'dmg-ui';
@@ -15,11 +14,11 @@ import type {
   MessageHandle,
   MessengerCapabilities,
 } from '../messenger/messenger.types';
-import { HelpText } from '../view/help-text';
 import { ScreenComposer } from '../view/screen-composer';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import {
   CONVERSATION_TEXTS,
+  HELP_SECTION_TEXTS,
   MAX_PEER_LENGTH,
   MAX_REF_LENGTH,
   MAX_SIGNAL_ID,
@@ -32,6 +31,7 @@ import type {
   ConversationSpec,
   RefEntry,
 } from './conversation.types';
+import { ConversationHelp } from './conversation-help';
 import { ConversationInput } from './conversation-input';
 import { ConversationLog } from './conversation-log';
 import { ConversationNotices } from './conversation-notices';
@@ -41,6 +41,8 @@ import { ConversationPath } from './conversation-path';
 import { ConversationQueue } from './conversation-queue';
 import { ConversationReplies } from './conversation-replies';
 import { ConversationScreens } from './conversation-screens';
+import { HelpSections } from './help-sections';
+import type { HelpSection } from './help-sections.types';
 import { OptionLayout } from './option-layout';
 import { RefTable } from './ref-table';
 import { ScreenLinks } from './screen-links';
@@ -59,7 +61,8 @@ type TextSignal = Extract<ConversationSignal, { readonly kind: 'text' }>;
  * собирает черновик, исходы ядра — по таблице политик (гайд
  * `channel-package.md`), «Назад» — по пути переходов беседы или действием
  * вместо «Назад» живого экрана, справка —
- * заметкой по виду живого экрана; ссылка на экран, вход по коду и по адресу
+ * сообщением по виду живого экрана с разделами справки о беседе
+ * (`ConversationHelp`); ссылка на экран, вход по коду и по адресу
  * проекта — `ScreenLinks` (D-UI-127).
  *
  * @see conversation.test.ts
@@ -79,7 +82,7 @@ export class Conversation {
   private readonly screens: ConversationScreens;
   private readonly input: ConversationInput;
   private readonly outcomes: ConversationOutcomes;
-  private readonly help: ScreenHelp;
+  private readonly help: ConversationHelp;
   private readonly screenLinks: ScreenLinks;
   private readonly composer: ScreenComposer;
   private closed = false;
@@ -88,7 +91,6 @@ export class Conversation {
   constructor(spec: ConversationSpec, snapshot?: ConversationSnapshot) {
     Conversation.assertFits(spec.app, spec.home, spec.messenger.capabilities);
     this.spec = spec;
-    this.help = new ScreenHelp(spec.app);
     this.refs = new RefTable(spec.epochs(), snapshot?.refs);
     this.seen = new SeenIds(snapshot?.seen);
     this.path = new ConversationPath(snapshot?.path);
@@ -173,6 +175,30 @@ export class Conversation {
       input: this.input,
       ids: new UiIds(spec.app.set),
       set: spec.app.set,
+    });
+    let sections: readonly HelpSection[] | undefined;
+    this.help = new ConversationHelp({
+      app: spec.app,
+      messenger: spec.messenger,
+      peer: spec.peer,
+      refs: this.refs,
+      replies: this.replies,
+      output: this.output,
+      log: this.log,
+      screens: this.screens,
+      input: this.input,
+      sections: () => {
+        sections ??= HelpSections.of({
+          app: spec.app,
+          views: spec.views,
+          capabilities: spec.messenger.capabilities,
+          links: spec.links !== undefined,
+          ...(spec.start === undefined ? {} : { start: spec.start }),
+          ...(spec.texts?.help === undefined ? {} : { texts: spec.texts.help }),
+        });
+        return sections;
+      },
+      texts: spec.texts?.help ?? HELP_SECTION_TEXTS,
     });
     this.screenLinks = new ScreenLinks({
       ...(spec.links === undefined ? {} : { links: spec.links }),
@@ -357,7 +383,7 @@ export class Conversation {
         await this.input.back(trace);
         return;
       case 'help':
-        await this.output.note(this.helpText());
+        await this.help.show();
         return;
       case 'link':
         await this.screenLinks.issue();
@@ -421,17 +447,6 @@ export class Conversation {
     if (handle === undefined || messenger.erase === undefined) return;
     const delivery = await messenger.erase(peer, handle);
     if (!delivery.ok) this.log.undelivered('erase', delivery.error.reason);
-  }
-
-  /**
-   * Текст справки: по виду живого экрана, без него (до входа, после выхода)
-   * — общая. Экземпляр, ссылки, путь и черновик не трогаются, UC не зовётся.
-   */
-  private helpText(): string {
-    const live = this.screens.current();
-    return live === undefined
-      ? HelpText.general(this.help.general())
-      : HelpText.of(this.help.of(live.instance.view()));
   }
 
   private async enter(name: string, trace: Trace): Promise<void> {
@@ -590,6 +605,9 @@ export class Conversation {
       }
       case 'home':
         await this.screens.home(trace);
+        return;
+      case 'help':
+        await this.help.press(entry, trace);
         return;
       default: {
         const unknownKind: never = entry;
