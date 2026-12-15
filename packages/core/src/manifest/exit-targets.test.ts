@@ -21,11 +21,17 @@ import { UiAppDef } from './ui-app-def';
 const a = UiScene.exiting('a');
 const to = UserCardScreenDef.at({ userId: OWNER });
 const targetOf = (stories: readonly ReturnType<typeof UiScene.story>[]) =>
-  ExitTargets.of(new UiScene({ screens: [a], stories }).app).of(a, 'done');
+  ExitTargets.of(new UiScene({ screens: [a], stories }).app).of(
+    a,
+    'done',
+    undefined,
+  );
 
 describe('ExitTargets', () => {
   test('нет приложения — назад', () => {
-    expect(ExitTargets.of(undefined).of(a, 'done')).toEqual({ kind: 'back' });
+    expect(ExitTargets.of(undefined).of(a, 'done', undefined)).toEqual({
+      kind: 'back',
+    });
   });
 
   test('в приложении нет сторис с этим выходом — назад', () => {
@@ -62,7 +68,9 @@ describe('ExitTargets', () => {
     });
     const scene = new UiScene({ screens: [a], stories: [story] });
 
-    expect(ExitTargets.of(scene.app).of(a, 'other')).toEqual({ kind: 'back' });
+    expect(ExitTargets.of(scene.app).of(a, 'other', undefined)).toEqual({
+      kind: 'back',
+    });
   });
 
   test('сторис вне приложения не считается: цель — назад', () => {
@@ -76,7 +84,9 @@ describe('ExitTargets', () => {
       appStories: [inside],
     });
 
-    expect(ExitTargets.of(scene.app).of(a, 'done')).toEqual({ kind: 'back' });
+    expect(ExitTargets.of(scene.app).of(a, 'done', undefined)).toEqual({
+      kind: 'back',
+    });
   });
 
   test('выход привязан к исходам двух сторис с одной целью — эта цель', () => {
@@ -90,6 +100,50 @@ describe('ExitTargets', () => {
     expect(targetOf([story('s1'), story('s2')])).toEqual({
       kind: 'at',
       address: to,
+    });
+  });
+});
+
+describe('ExitTargets: цель по данным выхода', () => {
+  const card = UserCardScreenDef.atExit({ userId: 'user.id' });
+  const story = UiScene.story('s', [a], {
+    outcomes: { done: UiScene.outcome(a, card) },
+  });
+  const targets = ExitTargets.of(
+    new UiScene({ screens: [a], stories: [story] }).app,
+  );
+
+  test('параметры из данных выхода — адрес экрана цели', () => {
+    expect(targets.of(a, 'done', { user: { id: OWNER } })).toEqual({
+      kind: 'at',
+      address: UserCardScreenDef.at({ userId: OWNER }),
+    });
+  });
+
+  test('find по id экрана — тот же адрес из данных', () => {
+    expect(
+      targets.find('miniUi/todo/a', 'done', { user: { id: OWNER } }),
+    ).toEqual({ kind: 'at', address: UserCardScreenDef.at({ userId: OWNER }) });
+  });
+
+  test('нет поля — назад с пометкой «не собран»', () => {
+    expect(targets.of(a, 'done', { user: {} })).toEqual({
+      kind: 'back',
+      unresolved: true,
+    });
+  });
+
+  test('нет данных выхода — назад с пометкой «не собран»', () => {
+    expect(targets.of(a, 'done', undefined)).toEqual({
+      kind: 'back',
+      unresolved: true,
+    });
+  });
+
+  test('параметры не по схеме экрана — назад с пометкой «не собран»', () => {
+    expect(targets.of(a, 'done', { user: { id: 15 } })).toEqual({
+      kind: 'back',
+      unresolved: true,
     });
   });
 });
@@ -119,11 +173,13 @@ describe('ExitTargets: учебный набор', () => {
   const targets = ExitTargets.of(app);
 
   test('закрытие меню — во вход приложения', () => {
-    expect(targets.of(MainMenuScreenDef, 'closed')).toEqual({ kind: 'home' });
+    expect(targets.of(MainMenuScreenDef, 'closed', undefined)).toEqual({
+      kind: 'home',
+    });
   });
 
   test('создание задачи в обеих сторис — адрес списка, заданный в сторис', () => {
-    const target = targets.of(TaskListScreenDef, 'created');
+    const target = targets.of(TaskListScreenDef, 'created', undefined);
 
     expect(target.kind).toBe('at');
     expect(target).toHaveProperty(
@@ -133,24 +189,34 @@ describe('ExitTargets: учебный набор', () => {
   });
 
   test('find: экран по id из внешних данных — цель его выхода', () => {
-    expect(targets.find('exampleUi/todo/mainMenu', 'closed')).toEqual({
+    expect(
+      targets.find('exampleUi/todo/mainMenu', 'closed', undefined),
+    ).toEqual({
       kind: 'home',
     });
   });
 
   test('find: экрана нет в наборе — назад, без броска', () => {
-    expect(targets.find('exampleUi/todo/ghost', 'closed')).toEqual({
+    expect(targets.find('exampleUi/todo/ghost', 'closed', undefined)).toEqual({
       kind: 'back',
     });
     expect(
-      ExitTargets.of(undefined).find('exampleUi/todo/mainMenu', 'closed'),
+      ExitTargets.of(undefined).find(
+        'exampleUi/todo/mainMenu',
+        'closed',
+        undefined,
+      ),
     ).toEqual({
       kind: 'back',
     });
   });
 
   test('закрытие списка и карточки пользователя — назад', () => {
-    expect(targets.of(TaskListScreenDef, 'closed')).toEqual({ kind: 'back' });
-    expect(targets.of(UserCardScreenDef, 'closed')).toEqual({ kind: 'back' });
+    expect(targets.of(TaskListScreenDef, 'closed', undefined)).toEqual({
+      kind: 'back',
+    });
+    expect(targets.of(UserCardScreenDef, 'closed', undefined)).toEqual({
+      kind: 'back',
+    });
   });
 });

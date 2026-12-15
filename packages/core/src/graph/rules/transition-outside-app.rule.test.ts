@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ArchReport, UiScene } from '../../../testing/ui-arch';
 import type { Address } from '../../address/address';
+import type { ExitAddress } from '../../address/exit-address';
 import { UiAppDef } from '../../manifest/ui-app-def';
 
 const b = UiScene.screen('b');
@@ -144,13 +145,26 @@ describe('UI-05: цель исхода сторис — экран из стор
   const done = UiScene.exiting('done');
   const target = UiScene.screen('target');
   const other = UiScene.story('other', [target]);
-  const outcome = (after: Address) =>
+  const outcome = (after: Address | ExitAddress) =>
     UiScene.story('s', [done], {
       outcomes: { finished: UiScene.outcome(done, after) },
     });
 
   test('нарушение: цель-адрес вне сторис приложения', () => {
     const story = outcome(target.at({}));
+    const scene = new UiScene({
+      screens: [done, target],
+      stories: [story, other],
+      appStories: [story],
+    });
+
+    expect(scene.report().rule('UI-05')).toEqual([
+      'UI-05: приложение miniConsole: сторис miniUi/todo/s направляет исход finished на miniUi/todo/target, которого нет в его сторис',
+    ]);
+  });
+
+  test('нарушение: цель по данным выхода вне сторис приложения — как у адреса', () => {
+    const story = outcome(target.atExit({}));
     const scene = new UiScene({
       screens: [done, target],
       stories: [story, other],

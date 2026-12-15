@@ -132,6 +132,14 @@ describe('StoryDef: цель исхода', () => {
     ]);
   });
 
+  test('цель по данным выхода — экран по имени и пути параметров', () => {
+    const to = UserCardScreenDef.atExit({ userId: 'user.id' });
+
+    expect(outcomesOf(to)).toMatchObject([
+      { after: { screen: 'userCard', from: { userId: 'user.id' } } },
+    ]);
+  });
+
   test('имена выходов исхода прежние: экран.выход, цель их не меняет', () => {
     expect(outcomesOf('home')).toMatchObject([{ exits: ['a.done'] }]);
     expect(outcomesOf(UserCardScreenDef.at({ userId: OWNER }))).toMatchObject([

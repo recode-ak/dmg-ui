@@ -106,6 +106,20 @@ describe('UI-22: ссылки только на Def набора UI и доме�
     );
   });
 
+  test('нарушение: исход по данным выхода направляет на экран вне набора', () => {
+    const done = UiScene.exiting('done');
+    const ghost = UiScene.screen('ghost');
+    const story = UiScene.story('s', [done], {
+      outcomes: { finished: UiScene.outcome(done, ghost.atExit({})) },
+    });
+
+    const report = new UiScene({ screens: [done], stories: [story] }).report();
+
+    expect(report.rule('UI-22')).toContain(
+      'UI-22: сторис miniUi/todo/s направляет исход finished на экран «ghost», которого нет в наборе',
+    );
+  });
+
   test('без нарушения: исход направляет на экран набора', () => {
     const done = UiScene.exiting('done');
     const target = UiScene.screen('target');

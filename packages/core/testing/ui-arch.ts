@@ -37,6 +37,7 @@ import {
 } from '../src/manifest/socket-def';
 import {
   type AnyStoryDef,
+  type OutcomeAfter,
   type OutcomeSpec,
   StoryDef,
   type StorySpec,
@@ -325,10 +326,7 @@ export class UiScene {
   }
 
   /** Исход сторис по выходу `done` экрана; `after` — цель исхода, без неё — умолчание. */
-  static outcome(
-    screen: AnyScreenDef,
-    after?: 'back' | 'home' | Address,
-  ): OutcomeSpec {
+  static outcome(screen: AnyScreenDef, after?: OutcomeAfter): OutcomeSpec {
     return {
       label: 'Работа окончена',
       description: 'Исход по выходу экрана.',

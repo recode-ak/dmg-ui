@@ -55,6 +55,23 @@ describe('UI-36: цель исхода и ссылка уведомления в
     ]);
   });
 
+  test('R36-1a цель по данным выхода — экран чужого модуля не start — строка, как у адреса', () => {
+    const plan = UiScene.story('plan', [work, notes], {
+      start: work,
+      outcomes: { done: UiScene.outcome(work, edit.atExit({})) },
+    });
+    const report = new UiSetScene({
+      modules: {
+        tasks: { screens: [work, notes], stories: [plan] },
+        people: { screens: [card, edit], stories: [view] },
+      },
+    }).report();
+
+    expect(report.rule('UI-36')).toEqual([
+      'UI-36: сторис miniUi/tasks/plan направляет исход done на miniUi/people/edit модуля miniUi/people: в чужой модуль — только start его сторис',
+    ]);
+  });
+
   test('R36-2 цель-адрес — start сторис чужого модуля — без строки', () => {
     expect(sceneOf(card, []).report().rule('UI-36')).toEqual([]);
   });

@@ -19,11 +19,18 @@ export type UiOutcomeExitProps = {
   readonly exit: string;
 };
 
-/** Цель исхода в `props`: `back`, `home` или адрес — `id` экрана и параметры. */
+/**
+ * Цель исхода в `props`: `back`, `home`, адрес — `id` экрана и параметры, или
+ * адрес по данным выхода — `id` экрана и пути параметров в `data` выхода.
+ */
 export type UiOutcomeAfterProps =
   | 'back'
   | 'home'
-  | { readonly screen: string; readonly params: unknown };
+  | { readonly screen: string; readonly params: unknown }
+  | {
+      readonly screen: string;
+      readonly from: Readonly<Record<string, string>>;
+    };
 
 export type UiOutcomeProps = UiItemProps & {
   readonly name: string;

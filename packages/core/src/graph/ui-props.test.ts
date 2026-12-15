@@ -75,3 +75,37 @@ describe('UI_PROPS.story: startsFrom', () => {
     expect(parse([{ ...action, via: 'leads' }]).success).toBe(false);
   });
 });
+
+describe('UI_PROPS.story: цель исхода', () => {
+  const outcome = {
+    name: 'done',
+    label: 'Готово',
+    description: 'Исход.',
+    exits: [{ screen: 'miniUi/todo/a', exit: 'done' }],
+  };
+  const parseAfter = (after: unknown) =>
+    v.safeParse(UI_PROPS.story, {
+      ...story,
+      outcomes: [{ ...outcome, after }],
+    });
+
+  test('принимает back, home, адрес и адрес по данным выхода', () => {
+    expect(parseAfter('back').success).toBe(true);
+    expect(parseAfter('home').success).toBe(true);
+    expect(
+      parseAfter({ screen: 'miniUi/todo/b', params: { id: 'x' } }).success,
+    ).toBe(true);
+    expect(
+      parseAfter({ screen: 'miniUi/todo/b', from: { id: 'task.id' } }).success,
+    ).toBe(true);
+  });
+
+  test('отвергает путь не строкой и адрес с params и from сразу', () => {
+    expect(
+      parseAfter({ screen: 'miniUi/todo/b', from: { id: 1 } }).success,
+    ).toBe(false);
+    expect(
+      parseAfter({ screen: 'miniUi/todo/b', params: {}, from: {} }).success,
+    ).toBe(false);
+  });
+});

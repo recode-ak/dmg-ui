@@ -46,6 +46,30 @@ describe('UI-25: выход экрана ведёт к одной цели во 
     ).toHaveLength(1);
   });
 
+  test('нарушение: адрес и адрес по данным выхода на один экран — разные цели', () => {
+    expect(
+      scene(new Address(paged, { n: 0 }), paged.atExit({ n: 'n' }))
+        .report()
+        .rule('UI-25'),
+    ).toHaveLength(1);
+  });
+
+  test('нарушение: адреса по данным выхода с разными путями — разные цели', () => {
+    expect(
+      scene(paged.atExit({ n: 'n' }), paged.atExit({ n: 'list.n' }))
+        .report()
+        .rule('UI-25'),
+    ).toHaveLength(1);
+  });
+
+  test('без нарушения: адреса по данным выхода равны по экрану и путям', () => {
+    expect(
+      scene(paged.atExit({ n: 'n' }), paged.atExit({ n: 'n' }))
+        .report()
+        .rule('UI-25'),
+    ).toEqual([]);
+  });
+
   test('без нарушения: обе сторис — home', () => {
     expect(scene('home', 'home').report().rule('UI-25')).toEqual([]);
   });

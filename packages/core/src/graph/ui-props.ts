@@ -14,6 +14,10 @@ const outcome = v.strictObject({
     v.literal('back'),
     v.literal('home'),
     v.strictObject({ screen: v.string(), params: v.unknown() }),
+    v.strictObject({
+      screen: v.string(),
+      from: v.record(v.string(), v.string()),
+    }),
   ]),
 });
 

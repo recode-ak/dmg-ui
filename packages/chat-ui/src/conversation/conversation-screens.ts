@@ -182,10 +182,11 @@ export class ConversationScreens {
   async exited(
     screen: string,
     exit: string,
+    data: unknown,
     trace: Trace,
     lead: string | undefined,
   ): Promise<void> {
-    const target = this.targets.find(screen, exit);
+    const target = this.targets.find(screen, exit, data);
     switch (target.kind) {
       case 'back': {
         const step = this.parts.path.top();

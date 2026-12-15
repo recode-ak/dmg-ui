@@ -262,7 +262,13 @@ export class ConversationOutcomes {
         this.drop(wizard);
         const view = instance.view();
         const lead = replies.exit(view, outcome.exit, outcome.data);
-        await screens.exited(view.screen, outcome.exit, trace, lead);
+        await screens.exited(
+          view.screen,
+          outcome.exit,
+          outcome.data,
+          trace,
+          lead,
+        );
         return;
       }
       case 'confirm':

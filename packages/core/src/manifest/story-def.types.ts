@@ -7,15 +7,18 @@ import type {
   NormalizedRule,
 } from 'dmg-core';
 import type { Address } from '../address/address';
+import type { ExitAddress } from '../address/exit-address';
 import type { AnyScreenDef, HintText } from './screen-def.types';
 import type { ScreenExit } from './screen-exit';
 import type { StoryDef } from './story-def';
 
 /**
  * Куда ведёт исход: `back` — туда, откуда человек пришёл, с перечитыванием;
- * `home` — вход «в начало» приложения UI; адрес — экран по адресу.
+ * `home` — вход «в начало» приложения UI; адрес — экран по адресу; адрес по
+ * данным выхода (`ScreenDef.atExit`) — экран статичен, параметры из `data`
+ * выхода.
  */
-export type OutcomeAfter = 'back' | 'home' | Address;
+export type OutcomeAfter = 'back' | 'home' | Address | ExitAddress;
 
 /** Исход сторис: какие выходы экранов к нему ведут и куда после него. */
 export type OutcomeSpec = {
@@ -56,11 +59,18 @@ export type AnyStoryDef = {
   readonly [K in keyof StoryDef]: StoryDef[K];
 };
 
-/** Сериализуемая цель исхода: адрес — экран именем и параметры. */
+/**
+ * Сериализуемая цель исхода: адрес — экран именем и параметры; адрес по
+ * данным выхода — экран именем и пути параметров в `data` выхода.
+ */
 export type NormalizedAfter =
   | 'back'
   | 'home'
-  | { readonly screen: string; readonly params: unknown };
+  | { readonly screen: string; readonly params: unknown }
+  | {
+      readonly screen: string;
+      readonly from: Readonly<Record<string, string>>;
+    };
 
 /** Сериализуемая форма исхода; выходы — `<экран>.<выход>`, цель — всегда. */
 export type NormalizedOutcome = DefTexts & {

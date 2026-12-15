@@ -1,6 +1,7 @@
 import { type AnyErrorDef, Def, type DefSchemas, toJsonSchema } from 'dmg-core';
 import * as v from 'valibot';
 import { Address } from '../address/address';
+import { ExitAddress, type ExitParamsFrom } from '../address/exit-address';
 import { SchemaCheck } from '../schema/schema-check';
 import { DeclaredNote } from './declared-note';
 import { RefreshOn } from './refresh-on';
@@ -182,6 +183,15 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
       );
     }
     return new Address(this, parsed.output);
+  }
+
+  /**
+   * Цель исхода по данным выхода: этот экран, параметры — из `data` выхода
+   * по путям `from` (ключ — параметр). Адрес собирается, когда выход
+   * случился; не собран — канал уходит назад. Пути и ключи сверяет UI-49.
+   */
+  atExit(from: ExitParamsFrom<ParamsSchemaOf<S>>): ExitAddress<this> {
+    return new ExitAddress(this, from);
   }
 
   override schemas(): DefSchemas {

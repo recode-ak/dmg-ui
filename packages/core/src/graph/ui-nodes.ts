@@ -1,5 +1,6 @@
 import { toJsonSchema } from 'dmg-core';
 import type { GraphNodeInput } from 'dmg-core/graph';
+import { ExitAddress } from '../address/exit-address';
 import type { UiIds } from '../address/ui-ids';
 import type { DeclaredNote } from '../manifest/declared-note';
 import type {
@@ -312,11 +313,17 @@ export class UiNodes {
     };
   }
 
-  /** Цель исхода: адрес — `id` экрана (вне набора — внешний конец) и параметры. */
+  /**
+   * Цель исхода: адрес — `id` экрана (вне набора — внешний конец) и
+   * параметры; адрес по данным выхода — `id` экрана и пути параметров.
+   */
   private afterOf(outcome: OutcomeSpec): UiOutcomeAfterProps {
     const after = outcome.after ?? 'back';
     if (after === 'back' || after === 'home') return after;
-    return { screen: this.ids.target(after.screen), params: after.params };
+    const screen = this.ids.target(after.screen);
+    return after instanceof ExitAddress
+      ? { screen, from: after.from }
+      : { screen, params: after.params };
   }
 
   /** Свойства действия: ключ только у заданного поля. */

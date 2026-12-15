@@ -18,6 +18,7 @@ import {
   UserCardScreenDef,
   ViewUserStoryDef,
 } from 'dmg-ui/example';
+import * as v from 'valibot';
 import { ExampleStubUiAppDef } from '../../testing/ui-app.fixture';
 import { UiScene } from '../../testing/ui-arch';
 import { Address } from '../address/address';
@@ -168,6 +169,27 @@ describe('UiStoryEntries: мини-сцены', () => {
     expect(entries.of(s)).toEqual([viaRedirect(ids, t, a)]);
     expect(entries.of(t)).toEqual([]);
     expect(entries.of(u)).toEqual([]);
+  });
+
+  test('redirect: исход по данным выхода в экран S — запись у S, как у адреса', () => {
+    const a = UiScene.screen('a', {
+      params: v.strictObject({ id: v.string() }),
+    });
+    const b = UiScene.exiting('b');
+    const s = UiScene.story('s', [a]);
+    const t = UiScene.story('t', [b], {
+      outcomes: { done: UiScene.outcome(b, a.atExit({ id: 'id' })) },
+    });
+    const scene = new UiScene({
+      screens: [a, b],
+      stories: [s, t],
+      entries: {},
+    });
+    const ids = new UiIds(scene.set);
+    const entries = new UiStoryEntries(scene.set, [scene.app], ids);
+
+    expect(entries.of(s)).toEqual([viaRedirect(ids, t, a)]);
+    expect(entries.of(t)).toEqual([]);
   });
 
   test('исход в свой экран — не вход', () => {

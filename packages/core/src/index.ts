@@ -6,6 +6,7 @@ export {
   type AddressJson,
   type AddressRejection,
 } from './address/address-codec';
+export { ExitAddress, type ExitParamsFrom } from './address/exit-address';
 export { ExternalUrl } from './address/external-url';
 export { UiIds } from './address/ui-ids';
 export type { BoundChoice, FieldBinding } from './form/field-binding.types';

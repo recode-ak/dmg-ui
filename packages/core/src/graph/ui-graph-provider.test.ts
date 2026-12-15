@@ -266,6 +266,44 @@ describe('UiGraphProvider: действие-ссылка уведомления 
   });
 });
 
+describe('UiGraphProvider: цель исхода по данным выхода', () => {
+  const card = UiScene.screen('card', {
+    params: v.strictObject({ id: v.string() }),
+  });
+  const form = UiScene.exiting('form', {
+    exits: {
+      done: {
+        label: 'Готово',
+        description: 'Дело создано.',
+        data: v.object({ id: v.string() }),
+      },
+    },
+  });
+  const story = UiScene.story('make', [form], {
+    outcomes: { done: UiScene.outcome(form, card.atExit({ id: 'id' })) },
+  });
+  const view = UiScene.story('view', [card]);
+  const built = new AppGraph(
+    new UiScene({ screens: [form, card], stories: [story, view] }).arch(),
+  ).build();
+
+  test('свойство after — id экрана и пути параметров', () => {
+    const props = built.node('miniUi/todo/make')?.props as
+      | { outcomes: { after: unknown }[] }
+      | undefined;
+
+    expect(props?.outcomes.map((o) => o.after)).toEqual([
+      { screen: 'miniUi/todo/card', from: { id: 'id' } },
+    ]);
+  });
+
+  test('ребро redirects — сторис → экран цели, как у адреса', () => {
+    expect(
+      built.outgoing('miniUi/todo/make', 'redirects').map((e) => e.to),
+    ).toEqual(['miniUi/todo/card']);
+  });
+});
+
 describe('UiGraphProvider: действие-ссылка экрана (D-UI-168)', () => {
   const card = UiScene.screen('card', {
     data: v.object({

@@ -8,6 +8,7 @@ import { ConditionOrderRule } from './rules/condition-order.rule';
 import { DefTextSlotsRule } from './rules/def-text-slots.rule';
 import { EventNodeCommandRule } from './rules/event-node-command.rule';
 import { ExamplesBySchemaRule } from './rules/examples-by-schema.rule';
+import { ExitAddressRule } from './rules/exit-address.rule';
 import { ExitTargetsRule } from './rules/exit-targets.rule';
 import { ExitWithoutOutcomeRule } from './rules/exit-without-outcome.rule';
 import { FilledTextsRule } from './rules/filled-texts.rule';
@@ -53,7 +54,7 @@ export class UiRules {
    * форма действия уведомления UI-42, форма действия-ссылки UI-43,
    * подстановки Def-текста UI-44, затем место и вклад: место вклада UI-45,
    * «что будет» варианта UI-46, путь места на экране UI-47, затем действие
-   * вместо возврата по пути UI-48.
+   * вместо возврата по пути UI-48, цель исхода по данным выхода UI-49.
    * Набор нужен UI-20, UI-38, UI-43 и UI-47
    * (правила по Def: схемы valibot); `UiIds` здесь не строится и не бросает.
    */
@@ -103,6 +104,7 @@ export class UiRules {
       new VariantEffectRule(),
       new SocketAtRule(this.set),
       new BackActionRule(),
+      new ExitAddressRule(),
     ];
   }
 }

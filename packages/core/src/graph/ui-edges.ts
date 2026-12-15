@@ -5,7 +5,6 @@ import type {
   AnyUseCaseDef,
 } from 'dmg-core';
 import { DomainIds, type GraphEdgeInput } from 'dmg-core/graph';
-import { Address } from '../address/address';
 import type { UiIds } from '../address/ui-ids';
 import type { UiTarget } from '../address/ui-ids.types';
 import { AppReach } from '../manifest/app-reach';
@@ -19,6 +18,7 @@ import type { SocketAtSpec } from '../manifest/socket-def.types';
 import type { AnyStoryDef, OutcomeSpec } from '../manifest/story-def.types';
 import type { AnyUiAppDef } from '../manifest/ui-app-def.types';
 import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
+import { OutcomeTarget } from './outcome-target';
 import { UI_EDGE_KINDS } from './ui-kinds';
 import type {
   UiHostsProps,
@@ -70,11 +70,12 @@ export class UiEdges {
       ...story.screens.map((screen) => this.edge('includes', from, screen)),
       ...story.leads().map((lead) => this.edge('leads', from, lead)),
       ...story.rules.map((rule) => this.rule(from, rule)),
-      ...Object.values<OutcomeSpec>(story.outcomes).flatMap((outcome) =>
-        outcome.after instanceof Address
-          ? [this.edge('redirects', from, outcome.after.screen)]
-          : [],
-      ),
+      ...Object.values<OutcomeSpec>(story.outcomes).flatMap((outcome) => {
+        const screen = OutcomeTarget.screenOf(outcome.after);
+        return screen === undefined
+          ? []
+          : [this.edge('redirects', from, screen)];
+      }),
     ];
   }
 

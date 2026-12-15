@@ -640,7 +640,7 @@ export class PageClient {
           ? exit
           : DefText.fill(spec.label, data);
     const note = filled?.trim() === '' ? undefined : filled;
-    const target = this.targets.find(screen, exit);
+    const target = this.targets.find(screen, exit, data);
     if (region !== PAGE_ROOT_REGION) {
       const address =
         target.kind === 'back'
