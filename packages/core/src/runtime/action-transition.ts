@@ -1,5 +1,6 @@
 import { Address } from '../address/address';
 import type { AddressCodec } from '../address/address-codec';
+import { DeclaredNote } from '../manifest/declared-note';
 import { DefText } from '../manifest/def-text';
 import { PlugAction } from '../manifest/plug-action';
 import type { ScreenAction } from '../manifest/screen-action';
@@ -91,30 +92,17 @@ export class ActionTransition {
     if (typeof value === 'object' && value !== null && 'plug' in value) {
       return this.plugNoteText(action, value);
     }
-    if (
-      typeof value !== 'object' ||
-      value === null ||
-      !('screen' in value) ||
-      !('note' in value)
-    ) {
-      throw new CodeDefect(`${where}: заметка перехода — не значение заметки`);
-    }
-    const { screen, note } = value;
-    const notes = this.unit.def.notes;
-    if (screen !== this.unit.def) {
-      throw new CodeDefect(`${where}: заметка не своего экрана`);
-    }
-    if (typeof note !== 'string' || !Object.hasOwn(notes, note)) {
-      throw new CodeDefect(
-        `${where}: заметка ${String(note)} не из notes экрана`,
-      );
-    }
-    const spec = notes[note];
-    const data = 'data' in value ? value.data : undefined;
-    if (spec?.data !== undefined && !new SchemaCheck(spec.data).run(data).ok) {
-      throw new CodeDefect(`${where}: данные заметки ${note} не по схеме`);
-    }
-    return spec?.text(data);
+    return DeclaredNote.textOf(
+      value,
+      {
+        key: 'screen',
+        def: this.unit.def,
+        notes: this.unit.def.notes,
+        of: 'экрана',
+        what: 'заметка перехода',
+      },
+      where,
+    );
   }
 
   /**

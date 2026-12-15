@@ -25,6 +25,7 @@ import {
   REF_PATTERN,
 } from './conversation.const';
 import type { ConversationSnapshot, RefEntry } from './conversation.types';
+import { HELP_SECTION_KEYS } from './help-sections.const';
 
 // Схема снимка беседы (D-UI-45). Строгая в пределах: массивы и строки
 // ограничены (`MAX_*` в `conversation.const.ts`), ссылка — `[a-z0-9]` до 16
@@ -62,6 +63,12 @@ const ChoiceValue = v.union([
 const Address = v.object({
   screen: Name,
   params: v.unknown(),
+});
+
+/** Дошедшее сообщение уведомления или справки: handle и ссылки его вариантов. */
+const NoticeMessageSchema = v.object({
+  handle: v.string(),
+  refs: v.pipe(v.array(Ref), v.maxLength(MAX_REFS)),
 });
 
 /**
@@ -158,12 +165,7 @@ export const RefEntrySchema: v.GenericSchema<unknown, RefEntry> = v.variant(
       reply: v.optional(v.pipe(v.string(), v.maxLength(MAX_FRAGMENT_TEXT))),
       label: Label,
       // Сообщение уведомления (D-UI-150); в снимках до 0.18.0 ключа нет.
-      message: v.optional(
-        v.object({
-          handle: v.string(),
-          refs: v.pipe(v.array(Ref), v.maxLength(MAX_REFS)),
-        }),
-      ),
+      message: v.optional(NoticeMessageSchema),
     }),
     v.object({
       ref: Ref,
@@ -179,6 +181,13 @@ export const RefEntrySchema: v.GenericSchema<unknown, RefEntry> = v.variant(
       label: Label,
     }),
     v.object({ ref: Ref, kind: v.literal('home'), label: Label }),
+    v.object({
+      ref: Ref,
+      kind: v.literal('help'),
+      to: v.picklist([...HELP_SECTION_KEYS, 'index', 'resume']),
+      label: Label,
+      message: v.optional(NoticeMessageSchema),
+    }),
   ],
 );
 

@@ -14,6 +14,10 @@ const outcome = v.strictObject({
     v.literal('back'),
     v.literal('home'),
     v.strictObject({ screen: v.string(), params: v.unknown() }),
+    v.strictObject({
+      screen: v.string(),
+      from: v.record(v.string(), v.string()),
+    }),
   ]),
 });
 
@@ -126,6 +130,8 @@ export const UI_PROPS = {
     examples: v.array(v.string()),
     /** Свои подписи ссылок: `id` экрана → подпись (R-32 п. 1); ключа нет без своих. */
     linkLabels: v.optional(v.record(v.string(), v.string())),
+    /** Заметки действий уведомления: форма — как у заметки экрана; без заметок ключа нет. */
+    notes: v.optional(v.array(exit)),
   }),
   /** Действие уведомления с UC (`input`, `reply`) или ссылка (`link`, D-UI-168). */
   notificationAction: v.union([

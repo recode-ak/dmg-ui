@@ -170,6 +170,7 @@ export class RuntimeKit {
     });
     this.actions = new NotificationActions({
       set,
+      codes,
       ucs: this.ucs,
       observer: this.observer,
     });

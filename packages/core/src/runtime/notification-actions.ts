@@ -1,7 +1,9 @@
 import type { TraceJson } from 'dmg-core';
 import { UiIds } from '../address/ui-ids';
+import { DeclaredNote } from '../manifest/declared-note';
 import { DefText } from '../manifest/def-text';
 import type { NotificationAction } from '../manifest/notification-action';
+import type { AnyNotificationDef } from '../manifest/notification-def.types';
 import { CodeDefect } from '../screen/code-defect';
 import type {
   NotificationActionResult,
@@ -21,15 +23,23 @@ export type {
  * Исполнитель действий уведомления (D-UI-147): по записи «уведомление,
  * действие, вход» вызывает command UC через порт сессии личности. Вызывающий
  * — только тот, кого даёт порт; вход записи на него не влияет. Причина —
- * `requestId` следа нажатия. Не бросает: сбой порта — дефект и отказ
- * `SERVER_INTERNAL` (ERR-01). В записях наблюдателя входа нет (ERR-07).
+ * `requestId` следа нажатия. После успеха код уведомления может выбрать
+ * заметку действия (`done`). Не бросает: сбой порта — дефект и отказ
+ * `SERVER_INTERNAL` (ERR-01); дефект заметки — запись и успех без неё. В
+ * записях наблюдателя входа нет (ERR-07).
  */
 export class NotificationActions {
   private readonly spec: NotificationActionsSpec;
   private readonly ids: UiIds;
   private readonly calls: UcCalls;
 
+  /** Код другого набора — ошибка сборки, бросок. */
   constructor(spec: NotificationActionsSpec) {
+    if (spec.codes.set !== spec.set) {
+      throw new Error(
+        `NotificationActions: загрузчики кода набора ${spec.codes.set.name}, а исполнитель — ${spec.set.name}`,
+      );
+    }
     this.spec = spec;
     this.ids = new UiIds(spec.set);
     this.calls = new UcCalls(spec.set);
@@ -55,7 +65,7 @@ export class NotificationActions {
     }
     const node = this.ids.notificationAction(def, action.name);
     try {
-      return await this.call(action, node, press, trace);
+      return await this.call(def, action, node, press, trace);
     } catch (error) {
       this.spec.observer.record({
         kind: 'defect',
@@ -68,6 +78,7 @@ export class NotificationActions {
   }
 
   private async call(
+    def: AnyNotificationDef,
     action: NotificationAction,
     node: string,
     press: NotificationPress,
@@ -78,7 +89,12 @@ export class NotificationActions {
     );
     const result = action.uc.restoreResult(wire);
     if (result.ok) {
-      return { kind: 'done', reply: NotificationActions.reply(action, press) };
+      const reply = NotificationActions.reply(action, press);
+      const note = await this.note(def, action, press, result.value, {
+        node,
+        trace,
+      });
+      return { kind: 'done', reply, ...(note === undefined ? {} : { note }) };
     }
     const refusal = new RefusalText(action.catches).of(result.error);
     this.spec.observer.record({
@@ -89,6 +105,50 @@ export class NotificationActions {
       caught: refusal.caught,
     });
     return { kind: 'refused', refusal };
+  }
+
+  /**
+   * Текст заметки действия по выбору кода уведомления (`done`); нет метода,
+   * не выбрал или текст пуст после подстановок — `undefined`. Бросок
+   * загрузчика или `done` и не своё значение — запись `defect` и
+   * `undefined`: UC уже исполнен, его успех не становится отказом.
+   */
+  private async note(
+    def: AnyNotificationDef,
+    action: NotificationAction,
+    press: NotificationPress,
+    output: unknown,
+    at: { readonly node: string; readonly trace: TraceJson },
+  ): Promise<string | undefined> {
+    try {
+      const code = await this.spec.codes.notification(def);
+      // Вход записи сверен со схемой UC при доставке (`inputFrom`).
+      const value = code.done?.({
+        action: action.name,
+        input: press.input,
+        output,
+      });
+      if (value === undefined) return undefined;
+      return DeclaredNote.textOf(
+        value,
+        {
+          key: 'notification',
+          def,
+          notes: def.notes,
+          of: 'уведомления',
+          what: 'заметка',
+        },
+        `Уведомление ${def.name}, действие ${action.name}`,
+      );
+    } catch (error) {
+      this.spec.observer.record({
+        kind: 'defect',
+        node: at.node,
+        trace: at.trace,
+        text: CodeDefect.textOf(error, 'код уведомления'),
+      });
+      return undefined;
+    }
   }
 
   /**

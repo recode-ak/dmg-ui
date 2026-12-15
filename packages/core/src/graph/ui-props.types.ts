@@ -19,11 +19,18 @@ export type UiOutcomeExitProps = {
   readonly exit: string;
 };
 
-/** Цель исхода в `props`: `back`, `home` или адрес — `id` экрана и параметры. */
+/**
+ * Цель исхода в `props`: `back`, `home`, адрес — `id` экрана и параметры, или
+ * адрес по данным выхода — `id` экрана и пути параметров в `data` выхода.
+ */
 export type UiOutcomeAfterProps =
   | 'back'
   | 'home'
-  | { readonly screen: string; readonly params: unknown };
+  | { readonly screen: string; readonly params: unknown }
+  | {
+      readonly screen: string;
+      readonly from: Readonly<Record<string, string>>;
+    };
 
 export type UiOutcomeProps = UiItemProps & {
   readonly name: string;
@@ -246,6 +253,8 @@ export type UiNotificationProps = {
   readonly examples: readonly string[];
   /** Свои подписи ссылок: `id` экрана → подпись; ключа нет без своих подписей. */
   readonly linkLabels?: Readonly<Record<string, string>>;
+  /** Заметки действий уведомления — форма заметки экрана; без заметок ключа нет. */
+  readonly notes?: readonly UiNoteProps[];
 };
 
 /**

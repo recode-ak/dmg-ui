@@ -12,7 +12,9 @@ import { ASSIGNER, OWNER, TASK_A } from './example-tasks';
 /**
  * Исполнитель узнаёт о назначении: получатель — из payload события. Адрес
  * задачи кладёт код уведомления; кнопку-ссылку объявляет действие `details`
- * (D-UI-168).
+ * (D-UI-168). После «Выполнить» код выбирает заметку `completed`: `reply`
+ * говорит, что сделано, заметка — что ещё изменилось; сообщение уведомления
+ * правится ими двумя строками.
  */
 export const TaskAssignedNotificationDef = NotificationDef.define({
   name: 'taskAssigned',
@@ -46,6 +48,17 @@ export const TaskAssignedNotificationDef = NotificationDef.define({
       label: 'Открыть задачу',
       description: 'Ссылка на задачу в учебном приложении.',
       link: 'taskUrl',
+    },
+  },
+  notes: {
+    completed: {
+      label: '🔗 В карточке задачи она тоже отмечена: {taskUrl}',
+      description:
+        'Исполнитель выполнил задачу из уведомления: карточка задачи тоже отмечена, ссылка на неё вместо снятой кнопки.',
+      // Данные — из входа UC действия: код уведомления строит адрес по `taskId`.
+      data: v.object({
+        taskUrl: v.pipe(v.string(), v.description('Адрес задачи')),
+      }),
     },
   },
   examples: {

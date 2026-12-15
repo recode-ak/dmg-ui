@@ -1,4 +1,6 @@
+import type { InputOf, OutputOf } from 'dmg-core';
 import type * as v from 'valibot';
+import type { NotificationAction } from '../manifest/notification-action';
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
 import type { PlugsPort, ReadPort } from '../screen/screen-code.types';
 
@@ -27,3 +29,22 @@ export type NotificationLoadContext<D extends AnyNotificationDef> = {
   readonly read: ReadPort<D>;
   readonly plugs: PlugsPort;
 };
+
+/**
+ * Исполненное действие уведомления для `done` кода: имя действия, вход UC из
+ * записи нажатия и выход UC. Объединение по действиям с UC: выход сужается
+ * проверкой `action`; у ссылки исполнения нет — её здесь нет.
+ */
+export type NotificationDone<D extends AnyNotificationDef> = {
+  readonly [K in keyof D['actions'] & string]: DoneOf<K, D['actions'][K]>;
+}[keyof D['actions'] & string];
+
+/** Исполненное действие `K` по его классу; ссылка — `never`. */
+type DoneOf<K extends string, A> =
+  A extends NotificationAction<infer U>
+    ? {
+        readonly action: K;
+        readonly input: InputOf<U>;
+        readonly output: OutputOf<U>;
+      }
+    : never;

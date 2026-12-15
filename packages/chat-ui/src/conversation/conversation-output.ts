@@ -110,20 +110,34 @@ export class ConversationOutput {
 
   /** Заметка — новое сообщение вне места; доставлена — положение сбито. */
   async note(text: string): Promise<void> {
+    await this.aside(this.parts.replies.note(text));
+  }
+
+  /**
+   * Сообщение вне места (справка, заметка): новое; доставлено — положение
+   * сбито, ответ — его handle; не доставлено — `undefined`, место прежнее.
+   */
+  async aside(message: Message): Promise<MessageHandle | undefined> {
     this.knocked();
-    if ((await this.show(this.parts.replies.note(text))) !== undefined) {
-      this.latest = false;
-    }
+    const handle = await this.show(message);
+    if (handle !== undefined) this.latest = false;
+    return handle;
   }
 
   /** Реакция на нажатие: у мессенджера с ответом на нажатие — текст ответа, иначе заметка. */
   async react(text: string): Promise<void> {
+    if (!this.toast(text)) await this.note(text);
+  }
+
+  /**
+   * Только всплывающий ответ на нажатие: у мессенджера с ответом на нажатие
+   * — текст ответа и `true`; иначе ничего и `false` (текст несёт сообщение).
+   */
+  toast(text: string): boolean {
     const { pressAnswer } = this.parts.messenger.capabilities;
-    if (this.press !== undefined && pressAnswer !== undefined) {
-      this.reply = text;
-      return;
-    }
-    await this.note(text);
+    if (this.press === undefined || pressAnswer === undefined) return false;
+    this.reply = text;
+    return true;
   }
 
   /** Нажатие по закрытому экрану: ответ «кнопка устарела» (текст может заменить приложение). */

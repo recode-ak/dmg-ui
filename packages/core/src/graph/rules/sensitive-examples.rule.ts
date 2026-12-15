@@ -4,10 +4,10 @@ import { UiGraphReader } from '../ui-graph-reader';
 
 /**
  * UI-26: у поля с `F.sensitive` нет `examples` в схемах `params`, `state`,
- * `data` экрана (D-UI-182), `input` действий, вариантов вклада и локальных действий, данных выходов,
- * уведомлений и вкладов, `given` и `take` мест: пример виден в графе и
- * уходит в представление. `hint` у чувствительного
- * поля допустим.
+ * `data` экрана (D-UI-182), `input` действий, вариантов вклада и локальных
+ * действий, данных выходов, заметок экрана и уведомления, уведомлений и
+ * вкладов, `given` и `take` мест: пример виден в графе и уходит в
+ * представление. `hint` у чувствительного поля допустим.
  */
 export class SensitiveExamplesRule implements GraphRule {
   readonly id = 'UI-26';
@@ -53,6 +53,9 @@ export class SensitiveExamplesRule implements GraphRule {
         notifications.get(node.id)?.props.data ??
         plugs.get(node.id)?.props.data;
       if (data) add(node.id, 'data', data);
+      for (const note of notifications.get(node.id)?.props.notes ?? []) {
+        if (note.data) add(node.id, `note.${note.name}.data`, note.data);
+      }
       const socket = sockets.get(node.id)?.props;
       if (socket) {
         add(node.id, 'given', socket.given);

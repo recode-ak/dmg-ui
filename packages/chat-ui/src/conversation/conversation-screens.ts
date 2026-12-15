@@ -16,6 +16,7 @@ import type {
   LiveScreenJson,
   Serial,
 } from './conversation.types';
+import type { ConversationLog } from './conversation-log';
 import type { ConversationOutput } from './conversation-output';
 import type { ConversationPath } from './conversation-path';
 import type { ConversationReplies } from './conversation-replies';
@@ -56,6 +57,8 @@ type ScreensParts = {
   /** Живое место: показ вида, заметки, реакции на нажатие. */
   readonly output: ConversationOutput;
   readonly refs: RefTable;
+  /** Лог беседы: цель исхода по данным выхода не собрана. */
+  readonly log: ConversationLog;
   /** Экземпляр перечитан по событию: беседа ставит показ в свою очередь. */
   readonly refreshed: (instance: ScreenInstance) => void;
   /** Вид экрана снимка совпал с показанным: ревизия `to` вместо прежней — для черновика беседы. */
@@ -174,20 +177,24 @@ export class ConversationScreens {
 
   /**
    * Выход сторис с экрана `screen` (id), не принятый приёмником: цель решает
-   * ядро (`ExitTargets`, D-UI-96), беседа исполняет; `lead` — текст выхода
-   * перед видом одним показом; экрана нет в наборе — `back`. `back` — верх
-   * пути с перечитыванием, путь пуст — вход home; `home` — вход home, путь сброшен; адрес — экран
-   * заново, без записи в путь, экран из пути обрезает путь до себя.
+   * ядро (`ExitTargets`, D-UI-96) по выходу и его данным `data`, беседа
+   * исполняет; `lead` — текст выхода перед видом одним показом; экрана нет в
+   * наборе — `back`. `back` — верх пути с перечитыванием, путь пуст — вход
+   * home; адрес по данным выхода не собран — `back` и запись в лог без
+   * данных; `home` — вход home, путь сброшен; адрес (и собранный по данным) —
+   * экран заново, без записи в путь, экран из пути обрезает путь до себя.
    */
   async exited(
     screen: string,
     exit: string,
+    data: unknown,
     trace: Trace,
     lead: string | undefined,
   ): Promise<void> {
-    const target = this.targets.find(screen, exit);
+    const target = this.targets.find(screen, exit, data);
     switch (target.kind) {
       case 'back': {
+        if (target.unresolved === true) this.parts.log.exitUnresolved();
         const step = this.parts.path.top();
         if (step === undefined) await this.home(trace, lead);
         else await this.stepBack(step, trace, lead);

@@ -23,7 +23,10 @@ export type {
 export { CommunityNotices } from './community/community-notices';
 export type { CommunityNoticesSpec } from './community/community-notices.types';
 export { CommunityTopics } from './community/community-topics';
-export { LINK_CODE } from './conversation/conversation.const';
+export {
+  HELP_SECTION_TEXTS,
+  LINK_CODE,
+} from './conversation/conversation.const';
 export type {
   Attachment,
   AttachmentKind,
@@ -42,6 +45,11 @@ export type {
 export { ConversationSnapshotSchema } from './conversation/conversation-snapshot';
 export type { ConversationStore } from './conversation/conversation-store.types';
 export { Conversations } from './conversation/conversations';
+export type {
+  ConversationStart,
+  HelpSectionKey,
+  HelpTexts,
+} from './conversation/help-sections.types';
 export { MemoryConversationStore } from './conversation/memory-conversation-store';
 export { MemoryLinkStore } from './conversation/memory-link-store';
 export { MessagePreview } from './conversation/message-preview';
@@ -96,6 +104,7 @@ export type {
   LimitName,
   MessageHandle,
   MessengerCapabilities,
+  MessengerCommands,
   MessengerPort,
   OptionLimits,
   SendOptions,

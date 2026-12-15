@@ -18,6 +18,7 @@ import {
   AppCodeLoaders,
   CodeLoader,
   CodeLoaders,
+  DefText,
   ScreenCode,
   ScreenDef,
   StoryDef,
@@ -30,6 +31,7 @@ import {
   ChatViews,
   Conversations,
   DIALOG_CHANNEL,
+  HELP_SECTION_TEXTS,
   MemoryConversationStore,
   ScreenPresenter,
 } from 'dmg-ui/chat-ui';
@@ -49,7 +51,12 @@ import {
 } from 'dmg-ui/server';
 import { MemoryUiObserver } from 'dmg-ui/testing';
 import { T0 } from 'dmg-ui/testing/fixtures';
-import { TelegramMessenger, TelegramUpdates } from 'dmg-ui/tg-bot';
+import {
+  TELEGRAM_CAPABILITIES,
+  TelegramEntryTable,
+  TelegramMessenger,
+  TelegramUpdates,
+} from 'dmg-ui/tg-bot';
 import * as v from 'valibot';
 import {
   type BotApiCall,
@@ -59,8 +66,10 @@ import {
 } from '.';
 
 // `/help` на Telegram: сигнал `help` беседы приходит командой личного чата;
-// справка — одно новое сообщение без кнопок (`sendMessage`), ни правок, ни
-// ухода прежнего сообщения; ядро не вызывается.
+// справка — одно новое сообщение с кнопками разделов (`sendMessage`), ни
+// правок, ни ухода прежнего сообщения; ядро не вызывается. Раздел — правка
+// того же сообщения (`editMessageText`); команда входа — из таблицы точек
+// входа (`TelegramEntryTable.start`).
 // Мир — учебное приложение: апдейты идут через `TelegramUpdates` на
 // подставном порту Bot API. Длинная справка — на своём наборе с огромной
 // подсказкой экрана. Содержание справки (скрытое, отключённое, подсказки
@@ -233,6 +242,7 @@ const world = (kit: Kit = EXAMPLE) => {
       epoch += 1;
       return `e${String(epoch).padStart(4, '0')}`;
     },
+    start: new TelegramEntryTable(ENTRY_POINTS).start(),
   });
   const telegram = new TelegramUpdates({
     conversations,
@@ -299,7 +309,7 @@ const world = (kit: Kit = EXAMPLE) => {
 };
 
 describe('Telegram — /help на живом экране', () => {
-  test('справка — ровно один sendMessage без кнопок; правок нет; сообщение меню не тронуто; UC не вызван', async () => {
+  test('справка — ровно один sendMessage с кнопками разделов и «Вернуться»; правок нет; сообщение меню не тронуто; UC не вызван', async () => {
     const w = world();
     await w.a.say('/menu');
     await w.settle();
@@ -313,15 +323,50 @@ describe('Telegram — /help на живом экране', () => {
     const after = w.api.journal.slice(from);
     expect(sends(after)).toHaveLength(1);
     expect(edits(after)).toEqual([]);
-    expect(sends(after)[0]?.reply_markup).toBeUndefined();
-    const lines = linesOf(w.a.last());
+    const help = w.a.last();
+    const labels = help.keyboard.flat().map((button) => button.text);
+    expect(labels).toContain(HELP_SECTION_TEXTS.commands.label);
+    expect(labels.at(-1)).toBe(HELP_SECTION_TEXTS.resume);
+    const lines = linesOf(help);
     expect(lines).toContain(`Справка: ${MainMenuScreenDef.label}`);
     expect(lines).toContain(MainMenuScreenDef.hint!);
+    expect(lines.at(-1)).toBe(HELP_SECTION_TEXTS.heading);
     expect(
       lines.some((line) => line.includes(FollowAssignedStoryDef.hint!)),
     ).toBe(true);
     expect(w.api.chat(CHAT_A)[0]).toEqual(menu);
     expect(w.calls).toHaveLength(calls);
+  });
+
+  test('раздел «Команды» — правка того же сообщения: слова команд Telegram и /start с подписью его входа', async () => {
+    const w = world();
+    await w.a.say('/menu');
+    await w.settle();
+    await w.a.say('/help');
+    await w.settle();
+    const help = w.a.last();
+    const from = w.api.journal.length;
+
+    await w.a.press(HELP_SECTION_TEXTS.commands.label);
+    await w.settle();
+
+    const after = w.api.journal.slice(from);
+    expect(sends(after)).toEqual([]);
+    expect(edits(after)).toHaveLength(1);
+    const line = w.api
+      .chat(CHAT_A)
+      .find((one) => one.message_id === help.message_id);
+    const lines = linesOf(line!);
+    const T = HELP_SECTION_TEXTS.commands;
+    const words = TELEGRAM_CAPABILITIES.commands!;
+    expect(lines[0]).toBe(T.label);
+    expect(lines).toContain(DefText.fill(T.help, { command: words.help }));
+    expect(lines).toContain(
+      DefText.fill(T.start, {
+        command: '/start',
+        entry: ExampleDialogUiAppDef.entries.start!.label,
+      }),
+    );
   });
 });
 

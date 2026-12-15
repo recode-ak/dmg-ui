@@ -22,6 +22,11 @@ import type {
 import type { AppChatViews } from '../view/app-chat-views';
 import type { WizardAct, WizardJson } from '../wizard/wizard.types';
 import type { ConversationStore } from './conversation-store.types';
+import type {
+  ConversationStart,
+  HelpSectionKey,
+  HelpTexts,
+} from './help-sections.types';
 
 // Данные беседы — простые объекты JSON, классы работают над ними: сигналы
 // мессенджера, записи таблицы ссылок, снимок беседы; спеки беседы и узла
@@ -237,7 +242,26 @@ export type RefEntry =
       readonly screen: Serial;
       readonly label: string;
     }
-  | { readonly ref: string; readonly kind: 'home'; readonly label: string };
+  | { readonly ref: string; readonly kind: 'home'; readonly label: string }
+  /**
+   * Кнопка справки о беседе: раздел, оглавление («К справке») или «Вернуться»
+   * к делу. `message` — дошедшее сообщение справки (как у `notice`,
+   * D-UI-150): раздел и оглавление правят его на месте; ключа нет до
+   * доставки.
+   */
+  | {
+      readonly ref: string;
+      readonly kind: 'help';
+      readonly to: HelpTarget;
+      readonly label: string;
+      readonly message?: NoticeMessage;
+    };
+
+/** Куда ведёт кнопка справки: раздел, оглавление или «Вернуться». */
+export type HelpTarget = HelpSectionKey | 'index' | 'resume';
+
+/** Запись кнопки справки о беседе. */
+export type HelpEntry = Extract<RefEntry, { readonly kind: 'help' }>;
 
 /** Запись шага черновика: вариант поля, кнопка мастера, «Ещё» вариантов поля. */
 export type StepEntry =
@@ -350,7 +374,12 @@ export type RefTarget =
       readonly label: string;
     }
   | { readonly kind: 'back'; readonly screen: Serial; readonly label: string }
-  | { readonly kind: 'home'; readonly label: string };
+  | { readonly kind: 'home'; readonly label: string }
+  | {
+      readonly kind: 'help';
+      readonly to: HelpTarget;
+      readonly label: string;
+    };
 
 /** Живое место беседы в снимке: сообщения последнего показа, положение, след и последнее сообщение. */
 export type PlaceJson = {
@@ -450,13 +479,15 @@ export type ConversationContexts = {
 };
 
 /**
- * Замена текстов, которые беседа отвечает на устаревшую кнопку: `closed` —
- * кнопка ушедшего экрана, `unknownRef` — ссылки нет в таблице беседы. Только
- * текст собеседнику: записи лога остаются прежними.
+ * Замена текстов беседы собеседнику: `closed` — кнопка ушедшего экрана,
+ * `unknownRef` — ссылки нет в таблице беседы; `help` — тексты справки о
+ * беседе своим голосом, полным набором (`HelpTexts`). Только текст
+ * собеседнику: записи лога остаются прежними.
  */
 export type ConversationTextOverrides = {
   readonly closed?: string;
   readonly unknownRef?: string;
+  readonly help?: HelpTexts;
 };
 
 /**
@@ -513,6 +544,8 @@ export type ConversationSpec = {
   readonly texts?: ConversationTextOverrides;
   /** Ссылки на экран; нет — `/link` отвечает «Ссылки здесь не выдаются.», `enter.param` не читается. */
   readonly links?: ConversationLinks;
+  /** Команда входа для справки о беседе; нет — справка её не называет. */
+  readonly start?: ConversationStart;
 };
 
 /** Узел бесед одного приложения мессенджера. */
@@ -545,4 +578,11 @@ export type ConversationsSpec<U extends Identified> = {
   readonly texts?: ConversationTextOverrides;
   /** Ссылки на экран (D-UI-127): `/link` и вход по коду; нет — ссылки не выдаются, `enter.param` не читается. */
   readonly links?: ConversationLinks;
+  /**
+   * Команда входа «в начало» мессенджера — для справки о беседе: слово
+   * команды и вход, на который она ведёт. Передаёт проект (строит её таблица
+   * точек входа пакета мессенджера из точек проекта); нет — справка команду
+   * входа не называет.
+   */
+  readonly start?: ConversationStart;
 };

@@ -8,7 +8,9 @@ import type { ButtonStyle } from '../bot-api/bot-api.types';
  * операции `exclude`, `approve` и `decline` и темы с лимитом названия 128
  * UTF-16; `invite` не объявлена (CH-03 запретит такую реакцию). Кнопки-ссылки —
  * предел длины адреса 2048: документацией Bot API не подтверждён, допущение
- * как число кнопок в ряду (D-UI-142).
+ * как число кнопок в ряду (D-UI-142). Слова команд — зарезервированные
+ * команды беседы (`RESERVED_COMMANDS`) с `/`; команду входа даёт таблица
+ * точек входа (`TelegramEntryTable.start`).
  */
 export const TELEGRAM_CAPABILITIES: MessengerCapabilities = {
   name: 'telegram',
@@ -26,6 +28,12 @@ export const TELEGRAM_CAPABILITIES: MessengerCapabilities = {
     topic: { title: { max: 128, unit: 'utf16' } },
   },
   links: { url: 2048 },
+  commands: {
+    help: '/help',
+    cancel: '/cancel',
+    back: '/back',
+    link: '/link',
+  },
 };
 
 /** Тексты Telegram: заглушка пустого текста (Bot API требует 1–4096) и подпись строки выбора. */

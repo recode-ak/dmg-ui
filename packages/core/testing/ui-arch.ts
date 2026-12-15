@@ -37,6 +37,7 @@ import {
 } from '../src/manifest/socket-def';
 import {
   type AnyStoryDef,
+  type OutcomeAfter,
   type OutcomeSpec,
   StoryDef,
   type StorySpec,
@@ -207,15 +208,26 @@ export class UiScene {
     over: Partial<NotificationSpec> = {},
   ): AnyNotificationDef {
     return NotificationDef.define({
+      ...UiScene.notificationSpec(name),
+      ...over,
+      name,
+    });
+  }
+
+  /**
+   * Спека уведомления `notification` без действий и заметок: основа для
+   * `NotificationDef.define` теста, которому нужны типы своих ключей.
+   */
+  static notificationSpec(name: string) {
+    return {
+      name,
       label: `Уведомление ${name}`,
       description: `Описание уведомления ${name}.`,
       event: TaskEvents.assigned,
       recipients: { from: 'payload', fields: ['assigneeId'] },
       reads: [ListTasksUcDef],
       data: v.object({}),
-      ...over,
-      name,
-    });
+    } satisfies NotificationSpec;
   }
 
   /** Место `part`: даёт владельца, без текстов, варианты свободные. */
@@ -314,10 +326,7 @@ export class UiScene {
   }
 
   /** Исход сторис по выходу `done` экрана; `after` — цель исхода, без неё — умолчание. */
-  static outcome(
-    screen: AnyScreenDef,
-    after?: 'back' | 'home' | Address,
-  ): OutcomeSpec {
+  static outcome(screen: AnyScreenDef, after?: OutcomeAfter): OutcomeSpec {
     return {
       label: 'Работа окончена',
       description: 'Исход по выходу экрана.',

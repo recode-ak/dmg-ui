@@ -4,8 +4,8 @@ import { UiGraphReader } from '../ui-graph-reader';
 
 /**
  * UI-14: у каждого поля схем `params`, `state`, `input` действий и локальных
- * действий, данных выходов и заметок есть `description`. Данные загрузки не проверяются:
- * они выводятся из UC.
+ * действий, данных выходов и заметок (экрана и уведомления) есть
+ * `description`. Данные загрузки не проверяются: они выводятся из UC.
  */
 export class SchemaFieldTextsRule implements GraphRule {
   readonly id = 'UI-14';
@@ -20,6 +20,9 @@ export class SchemaFieldTextsRule implements GraphRule {
     };
     const screens = new Map(reader.screens().map((s) => [s.node.id, s]));
     const actions = new Map(reader.actions().map((a) => [a.node.id, a]));
+    const notifications = new Map(
+      reader.notifications().map((n) => [n.node.id, n]),
+    );
     for (const node of graph.nodes()) {
       const screen = screens.get(node.id);
       if (screen) {
@@ -39,6 +42,9 @@ export class SchemaFieldTextsRule implements GraphRule {
       }
       const input = actions.get(node.id)?.props.input;
       if (input) add(node.id, 'input', input);
+      for (const note of notifications.get(node.id)?.props.notes ?? []) {
+        if (note.data) add(node.id, `note.${note.name}.data`, note.data);
+      }
     }
     return found;
   }

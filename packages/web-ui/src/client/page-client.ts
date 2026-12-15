@@ -29,6 +29,7 @@ import type { ViewSource } from '../view/view-source.types';
 import type { ServerMessage } from '../wire/page-messages.types';
 import type { ClientEnd } from '../wire/page-wire.types';
 import {
+  PAGE_DEFECTS,
   PAGE_FAULTS,
   PAGE_HOME,
   PAGE_LINKED_REGIONS,
@@ -618,8 +619,10 @@ export class PageClient {
   }
 
   /**
-   * Выход сторис: цель решает ядро (`ExitTargets`), клиент исполняет —
-   * назад по истории, вход `start` или адрес в корне; слой закрывается.
+   * Выход сторис: цель решает ядро (`ExitTargets`) по выходу и его `data`,
+   * клиент исполняет — назад по истории, вход `start` или адрес в корне; слой
+   * закрывается. Адрес по данным выхода не собран — `back` и запись `defect`
+   * наблюдателя без данных.
    * Заметка — подпись выхода с подстановками из `data` исхода (D-UI-175).
    * @see D-UI-97
    */
@@ -640,7 +643,15 @@ export class PageClient {
           ? exit
           : DefText.fill(spec.label, data);
     const note = filled?.trim() === '' ? undefined : filled;
-    const target = this.targets.find(screen, exit);
+    const target = this.targets.find(screen, exit, data);
+    if (target.kind === 'back' && target.unresolved === true) {
+      this.spec.observer.record({
+        kind: 'defect',
+        node: screen,
+        trace: this.traces.next(),
+        text: PAGE_DEFECTS.exitUnresolved,
+      });
+    }
     if (region !== PAGE_ROOT_REGION) {
       const address =
         target.kind === 'back'

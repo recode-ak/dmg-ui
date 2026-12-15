@@ -1,5 +1,4 @@
 import { DomainIds, GraphId } from 'dmg-core/graph';
-import { Address } from '../address/address';
 import type { UiIds } from '../address/ui-ids';
 import type { PlugAction } from '../manifest/plug-action';
 import type { ScreenAction } from '../manifest/screen-action';
@@ -7,6 +6,7 @@ import type { AnyScreenDef } from '../manifest/screen-def.types';
 import type { AnyStoryDef, OutcomeSpec } from '../manifest/story-def.types';
 import type { AnyUiAppDef } from '../manifest/ui-app-def.types';
 import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
+import { OutcomeTarget } from './outcome-target';
 import type { UiStartsFromProps } from './ui-props.types';
 import type { UiStoryIncoming } from './ui-story-entries.types';
 
@@ -112,9 +112,8 @@ export class UiStoryEntries {
   private indexOutcomes(source: AnyStoryDef): void {
     const from = this.ids.story(source);
     for (const outcome of Object.values<OutcomeSpec>(source.outcomes)) {
-      if (!(outcome.after instanceof Address)) continue;
-      const target = outcome.after.screen;
-      if (source.screens.includes(target)) continue;
+      const target = OutcomeTarget.screenOf(outcome.after);
+      if (target === undefined || source.screens.includes(target)) continue;
       const screen = this.ids.target(target);
       this.put(target, { record: { via: 'redirect', from, screen } });
     }

@@ -1,6 +1,8 @@
 import { toJsonSchema } from 'dmg-core';
 import type { GraphNodeInput } from 'dmg-core/graph';
+import { ExitAddress } from '../address/exit-address';
 import type { UiIds } from '../address/ui-ids';
+import type { DeclaredNote } from '../manifest/declared-note';
 import type {
   AnyNotificationDef,
   RecipientsSpec,
@@ -11,7 +13,6 @@ import type { ScreenAction } from '../manifest/screen-action';
 import type { AnyScreenDef } from '../manifest/screen-def.types';
 import type { ScreenExit } from '../manifest/screen-exit';
 import type { ScreenLocal } from '../manifest/screen-local';
-import type { ScreenNote } from '../manifest/screen-note';
 import type { AnySocketDef } from '../manifest/socket-def.types';
 import type { AnyStoryDef, OutcomeSpec } from '../manifest/story-def.types';
 import { StoryTree } from '../manifest/story-tree';
@@ -151,7 +152,7 @@ export class UiNodes {
       exits: Object.values<ScreenExit>(screen.exits).map((exit) =>
         UiNodes.exitProps(exit),
       ),
-      ...UiNodes.notesOf(screen),
+      ...UiNodes.notesOf(screen.notes),
       examples: Object.keys(screen.examples),
     };
     return {
@@ -252,6 +253,7 @@ export class UiNodes {
       data: toJsonSchema(notification.data),
       examples: Object.keys(notification.examples),
       ...(own.length === 0 ? {} : { linkLabels: Object.fromEntries(own) }),
+      ...UiNodes.notesOf(notification.notes),
     };
     return {
       kind: UI_NODE_KINDS.notification,
@@ -311,11 +313,17 @@ export class UiNodes {
     };
   }
 
-  /** Цель исхода: адрес — `id` экрана (вне набора — внешний конец) и параметры. */
+  /**
+   * Цель исхода: адрес — `id` экрана (вне набора — внешний конец) и
+   * параметры; адрес по данным выхода — `id` экрана и пути параметров.
+   */
   private afterOf(outcome: OutcomeSpec): UiOutcomeAfterProps {
     const after = outcome.after ?? 'back';
     if (after === 'back' || after === 'home') return after;
-    return { screen: this.ids.target(after.screen), params: after.params };
+    const screen = this.ids.target(after.screen);
+    return after instanceof ExitAddress
+      ? { screen, from: after.from }
+      : { screen, params: after.params };
   }
 
   /** Свойства действия: ключ только у заданного поля. */
@@ -355,11 +363,11 @@ export class UiNodes {
     };
   }
 
-  /** Заметки экрана в `props`; без заметок ключа нет (D-UI-175). */
-  private static notesOf(screen: AnyScreenDef): {
+  /** Заметки экрана или уведомления в `props`; без заметок ключа нет (D-UI-175). */
+  private static notesOf(group: Readonly<Record<string, DeclaredNote>>): {
     readonly notes?: readonly UiNoteProps[];
   } {
-    const notes = Object.values<ScreenNote>(screen.notes);
+    const notes = Object.values(group);
     if (notes.length === 0) return {};
     return {
       notes: notes.map((note) => ({

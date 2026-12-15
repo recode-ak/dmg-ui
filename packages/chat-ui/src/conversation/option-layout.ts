@@ -13,6 +13,11 @@ export class OptionLayout {
   /** `max` — лимит вариантов мессенджера (`capabilities.options.max`). */
   constructor(private readonly max: number) {}
 
+  /** Сколько вариантов помещается рядом со служебными кнопками (`service`); не меньше нуля. */
+  room(service: number): number {
+    return Math.max(this.max - service, 0);
+  }
+
   /** `items` — варианты, `service` — служебные кнопки, `numbered` — разрешён ли выбор номером. */
   of(items: number, service: number, numbered: boolean): Layout {
     if (items + service <= this.max) return { kind: 'all' };

@@ -4,6 +4,7 @@ import {
   type DeclaredCaller,
   Def,
 } from 'dmg-core';
+import { ExitAddress } from '../address/exit-address';
 import type { AnyScreenDef } from './screen-def.types';
 import type {
   AnyStoryDef,
@@ -85,6 +86,9 @@ export class StoryDef<N extends string = string> extends Def<N> {
   private static afterOf(outcome: OutcomeSpec): NormalizedAfter {
     const after = outcome.after ?? 'back';
     if (after === 'back' || after === 'home') return after;
+    if (after instanceof ExitAddress) {
+      return { screen: after.screen.name, from: after.from };
+    }
     return { screen: after.screen.name, params: after.params };
   }
 }

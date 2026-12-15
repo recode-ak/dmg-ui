@@ -13,6 +13,7 @@ import {
   UiServer,
 } from 'dmg-ui/server';
 import {
+  TelegramEntryTable,
   TelegramLinks,
   TelegramMenu,
   TelegramMessenger,
@@ -88,6 +89,8 @@ export class RunnerBot {
         store: new MemoryLinkStore(),
         url: TelegramLinks.url(spec.username),
       },
+      // Команда входа для справки о беседе — из таблицы точек входа.
+      start: new TelegramEntryTable(ENTRY_POINTS).start(),
     });
     this.telegram = new TelegramUpdates({
       conversations: this.conversations,
