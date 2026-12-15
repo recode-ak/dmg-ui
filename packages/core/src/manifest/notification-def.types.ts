@@ -146,9 +146,9 @@ export type NotificationSpec = DefSpec & {
   readonly sockets?: readonly SocketAtSpec[];
   /**
    * Заметки действий уведомления: что ещё изменилось после действия. Код
-   * уведомления выбирает заметку по выходу UC (`done`), канал правит
-   * показанное уведомление её подписью; форма — как у заметки экрана
-   * (D-UI-175).
+   * уведомления выбирает заметку по входу и выходу UC (`done`), канал
+   * показывает её после ответа `reply`; форма — как у заметки экрана
+   * (D-UI-175, D-UI-192).
    */
   readonly notes?: Readonly<Record<string, NoteSpec>>;
   readonly examples?: Readonly<Record<string, NotificationExampleSpec>>;

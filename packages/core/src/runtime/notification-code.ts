@@ -35,10 +35,10 @@ export abstract class NotificationCode<D extends AnyNotificationDef> {
   ): readonly Address[];
 
   /**
-   * Заметка действия уведомления по выходу его UC: значение заметки из
-   * `notes` этого уведомления (`Def.notes.<имя>.with(data)`) — канал правит
-   * показанное уведомление её текстом; `undefined` или метода нет — ответ
-   * `reply` действия. Исполняет канал после успеха UC от имени нажавшего;
+   * Заметка действия уведомления по входу и выходу его UC: значение заметки
+   * из `notes` этого уведомления (`Def.notes.<имя>.with(data)`) — канал
+   * показывает её текст после ответа `reply`; `undefined` или метода нет —
+   * только `reply` действия. Исполняет канал после успеха UC от имени нажавшего;
    * бросок и чужая заметка — дефект, человек видит `reply`.
    */
   done?(done: NotificationDone<D>): NotificationNoteValue | undefined;
