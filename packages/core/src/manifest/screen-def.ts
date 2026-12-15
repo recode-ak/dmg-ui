@@ -2,11 +2,11 @@ import { type AnyErrorDef, Def, type DefSchemas, toJsonSchema } from 'dmg-core';
 import * as v from 'valibot';
 import { Address } from '../address/address';
 import { SchemaCheck } from '../schema/schema-check';
+import { DeclaredNote } from './declared-note';
 import { RefreshOn } from './refresh-on';
 import { ScreenAction } from './screen-action';
 import type {
   CatchSpec,
-  NormalizedNote,
   NormalizedScreen,
   ParamsSchemaOf,
   ScreenActions,
@@ -170,14 +170,6 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
     return out;
   }
 
-  /** Заметки в нормализованной форме; без заметок ключа нет (D-UI-175). */
-  private static notesOf(notes: Readonly<Record<string, ScreenNote>>): {
-    readonly notes?: readonly NormalizedNote[];
-  } {
-    const list = Object.values(notes);
-    return list.length === 0 ? {} : { notes: list.map((n) => n.normalize()) };
-  }
-
   /**
    * Адрес экземпляра экрана. Параметры не по схеме — ошибка программиста,
    * бросок; отказ на внешние данные даёт `AddressCodec.decode`.
@@ -229,7 +221,7 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
       locals: Object.values<ScreenLocal>(this.locals).map((l) => l.normalize()),
       primary: this.primary,
       exits: Object.values<ScreenExit>(this.exits).map((e) => e.normalize()),
-      ...ScreenDef.notesOf(this.notes),
+      ...DeclaredNote.normalized(this.notes),
       refresh: this.refresh.map((r) => r.normalize()),
       catches: this.catches.map((e) => e.code),
       ...(Object.keys(this.catchFields).length === 0

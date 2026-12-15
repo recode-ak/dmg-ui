@@ -1,6 +1,7 @@
 import { Def, type DefSchemas, toJsonSchema } from 'dmg-core';
 import type * as v from 'valibot';
 import { DataPath } from './data-path';
+import { DeclaredNote } from './declared-note';
 import { NotificationAction } from './notification-action';
 import type {
   NormalizedNotification,
@@ -16,7 +17,7 @@ import type {
 } from './notification-def.types';
 import { NotificationLink } from './notification-link';
 import { NotificationNote } from './notification-note';
-import type { AnyScreenDef, NormalizedNote } from './screen-def.types';
+import type { AnyScreenDef } from './screen-def.types';
 import { SocketAt } from './socket-at';
 import type { SocketAtSpec } from './socket-def.types';
 
@@ -151,15 +152,9 @@ export class NotificationDef<
         this.actions,
       ).map((action) => action.normalize()),
       ...SocketAt.normalized(this.sockets),
-      ...this.normalizedNotes(),
+      ...DeclaredNote.normalized(this.notes),
       examples: Object.keys(this.examples),
     };
-  }
-
-  /** Заметки в нормализованной форме; без заметок ключа нет. */
-  private normalizedNotes(): { readonly notes?: readonly NormalizedNote[] } {
-    const list = Object.values<NotificationNote>(this.notes);
-    return list.length === 0 ? {} : { notes: list.map((n) => n.normalize()) };
   }
 
   /** Свои подписи в нормализованной форме — имя экрана → подпись; нет своих — ключа нет. */

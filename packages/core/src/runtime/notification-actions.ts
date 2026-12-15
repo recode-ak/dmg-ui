@@ -1,9 +1,9 @@
 import type { TraceJson } from 'dmg-core';
 import { UiIds } from '../address/ui-ids';
+import { DeclaredNote } from '../manifest/declared-note';
 import { DefText } from '../manifest/def-text';
 import type { NotificationAction } from '../manifest/notification-action';
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
-import { SchemaCheck } from '../schema/schema-check';
 import { CodeDefect } from '../screen/code-defect';
 import type {
   NotificationActionResult,
@@ -129,7 +129,17 @@ export class NotificationActions {
         output,
       });
       if (value === undefined) return undefined;
-      return NotificationActions.noteText(def, action, value);
+      return DeclaredNote.textOf(
+        value,
+        {
+          key: 'notification',
+          def,
+          notes: def.notes,
+          of: 'уведомления',
+          what: 'заметка',
+        },
+        `Уведомление ${def.name}, действие ${action.name}`,
+      );
     } catch (error) {
       this.spec.observer.record({
         kind: 'defect',
@@ -139,42 +149,6 @@ export class NotificationActions {
       });
       return undefined;
     }
-  }
-
-  /**
-   * Текст значения заметки — одно место сверки источника: объявившее —
-   * это уведомление, имя — из `notes`, данные — по схеме заметки; подпись с
-   * подстановками, пустая — без заметки. Не так — `CodeDefect` из имён.
-   */
-  private static noteText(
-    def: AnyNotificationDef,
-    action: NotificationAction,
-    value: unknown,
-  ): string | undefined {
-    const where = `Уведомление ${def.name}, действие ${action.name}`;
-    if (
-      typeof value !== 'object' ||
-      value === null ||
-      !('notification' in value) ||
-      !('note' in value)
-    ) {
-      throw new CodeDefect(`${where}: заметка — не значение заметки`);
-    }
-    const { notification, note } = value;
-    if (notification !== def) {
-      throw new CodeDefect(`${where}: заметка не своего уведомления`);
-    }
-    if (typeof note !== 'string' || !Object.hasOwn(def.notes, note)) {
-      throw new CodeDefect(
-        `${where}: заметка ${String(note)} не из notes уведомления`,
-      );
-    }
-    const spec = def.notes[note];
-    const data = 'data' in value ? value.data : undefined;
-    if (spec?.data !== undefined && !new SchemaCheck(spec.data).run(data).ok) {
-      throw new CodeDefect(`${where}: данные заметки ${note} не по схеме`);
-    }
-    return spec?.text(data);
   }
 
   /**
