@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { AwaitingBus, MemoryLogger, useTempDir } from 'dmg-core/testing';
+import { HELP_SECTION_TEXTS } from 'dmg-ui/chat-ui';
 import { MemoryBotApi, TestUpdates } from 'dmg-ui/tg-bot/testing';
 import {
   TaskAssignedNotificationDef,
@@ -13,6 +14,9 @@ import {
   EXAMPLE_USER_A,
   EXAMPLE_USER_B,
 } from './runner-bot.const';
+
+/** Подпись кнопки справки беседы в списке задач примера (D-UI-196). */
+const TASK_LIST_HELP = '❓ Справка';
 
 // Сборка примера на подставном порту: без токена, без сети, без grammy
 // (`grammy` в `runner-bot.ts` запрещает `ExampleZoneScanner`). Проверяется
@@ -131,6 +135,7 @@ describe('RunnerBot — вход допущенного человека', () =>
       '🚫 Дальше',
       `🚫 ${TaskListScreenDef.actions.prev.label}`,
       '🚫 Отметить задачу',
+      TASK_LIST_HELP,
     ]);
     expect(w.sendMessages(B)).toEqual([]);
   });
@@ -431,6 +436,33 @@ describe('RunnerBot — что показывает пример: отключё
       'menu',
       'assigned',
     ]);
+  });
+
+  test('кнопка «❓ Справка» списка — как /help: одно новое сообщение «Справка: Мои задачи» с разделами и «Вернуться», правок нет; «Вернуться» — список заново (D-UI-196)', async () => {
+    const s = await session();
+    await s.say('/start');
+    const journal = s.api.journal.length;
+
+    await s.press(TASK_LIST_HELP);
+
+    const after = s.api.journal.slice(journal);
+    expect(after.map((call) => call.method)).toEqual([
+      'sendMessage',
+      'answerCallbackQuery',
+    ]);
+    const pressed = s.sendMessages(A).at(-1);
+    expect(pressed?.text).toStartWith(`Справка: ${TaskListScreenDef.label}`);
+    await s.say('/help');
+    const signalled = s.sendMessages(A).at(-1);
+    expect(pressed?.text).toBe(signalled?.text);
+    const texts = (message: typeof pressed) =>
+      message?.reply_markup?.inline_keyboard.flat().map((b) => b.text);
+    expect(texts(pressed)).toEqual(texts(signalled));
+    expect(texts(pressed)).toContain(HELP_SECTION_TEXTS.resume);
+
+    await s.press(HELP_SECTION_TEXTS.resume);
+
+    expect(shownText(s).split('\n')[0]).toBe(TaskListScreenDef.label);
   });
 
   test('«К списку» вместо «Назад» в карточке: автокнопки нет, нажатие возвращает список', async () => {

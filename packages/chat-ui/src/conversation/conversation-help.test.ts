@@ -37,6 +37,7 @@ import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { ScreenPresenter } from '../view/screen-presenter';
 import { VIEW_TEXTS } from '../view/view.const';
+import type { ViewOption } from '../view/view.types';
 import { Conversation } from './conversation';
 import { HELP_SECTION_TEXTS, MAX_REFS } from './conversation.const';
 import type {
@@ -331,6 +332,8 @@ const sceneOf = (options: {
   readonly exits?: boolean;
   readonly snapshot?: ConversationSnapshot;
   readonly texts?: ConversationTextOverrides;
+  /** Свои представления вместо `views`. */
+  readonly views?: AppChatViews;
 }) => {
   const world: World = { mode: options.mode ?? 'open', calls: [] };
   const logger = new MemoryLogger();
@@ -359,7 +362,7 @@ const sceneOf = (options: {
         requests += 1;
         return `r-${requests}`;
       }),
-      views,
+      views: options.views ?? views,
       messenger:
         options.limited === true
           ? new LimitedMessenger({ port: messenger, logger })
@@ -857,6 +860,154 @@ describe.each(MESSENGERS)('Conversation — справка кнопками (%s)
     expect(all).not.toContain('{');
   });
 });
+
+/** Подпись кнопки справки экрана — подпись продукта, не пакета. */
+const HELP_BUTTON = '❓ Помощь';
+
+/**
+ * Представления с кнопкой справки экрана первой — `ViewOption` вида `help`
+ * (D-UI-196); первой — чтобы у мессенджера с тремя кнопками она была на первой
+ * странице.
+ */
+const helpButtonViews = (row?: string) => {
+  const help: ViewOption =
+    row === undefined
+      ? { kind: 'help', label: HELP_BUTTON }
+      : { kind: 'help', label: HELP_BUTTON, row };
+  const withHelp =
+    <D extends AnyScreenDef>(def: D, text: string) =>
+    () =>
+      ScreenPresenter.of(def, {
+        render: (_view, kit) =>
+          kit.message(
+            text,
+            row === undefined
+              ? [help, ...kit.options]
+              : [help, ...kit.options.map((o) => ({ ...o, row }))],
+          ),
+      });
+  return AppChatViews.ofSet(HelpSetDef, [
+    ChatViews.of(HelpUiModuleDef, [
+      withHelp(HubScreenDef, 'Узел')(),
+      withHelp(DeskScreenDef, 'Стол')(),
+      withHelp(DocsScreenDef, 'Документы')(),
+      withHelp(LongScreenDef, 'Длинный')(),
+    ]),
+  ]);
+};
+
+describe.each(MESSENGERS)(
+  'Conversation — кнопка справки экрана (%s)',
+  (_, make) => {
+    test('нажатие — то же сообщение, что /help: новым сообщением, справка экрана и кнопки разделов; экран и путь прежние', async () => {
+      const pressed = sceneOf({ messenger: make(), views: helpButtonViews() });
+      const signalled = sceneOf({
+        messenger: make(),
+        views: helpButtonViews(),
+      });
+      await pressed.enter('start');
+      await signalled.enter('start');
+      const screen = pressed.conversation.screen();
+      const before = pressed.messenger.chat(PEER).length;
+
+      await pressed.press(HELP_BUTTON);
+      await signalled.help();
+
+      expect(pressed.messenger.chat(PEER)).toHaveLength(before + 1);
+      expect(bare(pressed.messenger.chat(PEER).at(-1)!.message)).toEqual(
+        bare(signalled.messenger.chat(PEER).at(-1)!.message),
+      );
+      expect(pressed.lines()[0]).toBe(`Справка: ${HubScreenDef.label}`);
+      expect(labels(pressed)).toEqual(index(pressed));
+      expect(pressed.conversation.screen()).toEqual(screen);
+      untouched(pressed);
+    });
+
+    test('кнопка справки в виде — запись ссылки справки на оглавление', async () => {
+      const s = sceneOf({ messenger: make(), views: helpButtonViews() });
+      await s.enter('start');
+      const ref = s.refOf(HELP_BUTTON);
+
+      const found = s.conversation.snapshot().refs.find((e) => e.ref === ref);
+
+      expect(found).toEqual({
+        ref,
+        kind: 'help',
+        to: 'index',
+        label: HELP_BUTTON,
+      });
+    });
+
+    test('«Вернуться» после кнопки справки — вид экрана заново последним сообщением', async () => {
+      const s = sceneOf({ messenger: make(), views: helpButtonViews() });
+      await s.enter('start');
+      const screen = s.conversation.screen();
+      await s.press(HELP_BUTTON);
+
+      await s.press(T.resume);
+
+      expect(PlainText.of(s.messenger.chat(PEER).at(-1)!.message.text)).toBe(
+        'Узел',
+      );
+      expect(s.conversation.screen()).toEqual(screen);
+    });
+
+    test('кнопка прежнего экрана — справка нынешнего живого экрана, «кнопка устарела» нет', async () => {
+      const s = sceneOf({ messenger: make(), views: helpButtonViews() });
+      await s.enter('start');
+      const old = s.refOf(HELP_BUTTON);
+      await s.press(HubScreenDef.actions.docs.label);
+
+      await s.pressRef(old);
+
+      expect(s.lines()[0]).toBe(`Справка: ${DocsScreenDef.label}`);
+    });
+
+    test('кнопка экрана посреди ввода — «Ввод и отмена» первым; черновик прежний, следующий текст отвечает на поле', async () => {
+      const s = sceneOf({ messenger: make(), views: helpButtonViews() });
+      await s.enter('desk');
+      const ref = s.refOf(HELP_BUTTON);
+      await s.press(DeskScreenDef.actions.fill.label);
+
+      await s.pressRef(ref);
+
+      expect(labels(s)).toEqual(index(s, { wizard: true }));
+      await s.say('Отчёт');
+      expect(s.world.calls).toEqual(['fill:Отчёт']);
+    });
+
+    test('снимок с записью справки без сообщения — по схеме; после новой беседы кнопка вида открывает справку', async () => {
+      const first = sceneOf({ messenger: make(), views: helpButtonViews() });
+      await first.enter('start');
+      const ref = first.refOf(HELP_BUTTON);
+      const snapshot = first.conversation.snapshot();
+      expect(v.safeParse(ConversationSnapshotSchema, snapshot).success).toBe(
+        true,
+      );
+      const restored = sceneOf({
+        messenger: first.messenger,
+        views: helpButtonViews(),
+        snapshot,
+      });
+
+      await restored.pressRef(ref);
+
+      expect(restored.lines()[0]).toBe(`Справка: ${HubScreenDef.label}`);
+    });
+
+    test('ключ ряда кнопки справки доходит до мессенджера', async () => {
+      const s = sceneOf({ messenger: make(), views: helpButtonViews('tail') });
+      await s.enter('start');
+
+      const help = s.messenger
+        .chat(PEER)
+        .at(-1)!
+        .message.options.find((o) => o.label === HELP_BUTTON);
+
+      expect(help?.row).toBe('tail');
+    });
+  },
+);
 
 describe('Conversation — раздел справки правкой того же сообщения', () => {
   test('мессенджер с правкой: раздел правит сообщение справки на месте; ссылки прежнего сообщения сняты', async () => {

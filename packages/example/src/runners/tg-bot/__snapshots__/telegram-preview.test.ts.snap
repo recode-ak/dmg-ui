@@ -68,6 +68,12 @@ exports[`снимки запросов Telegram taskList empty 1`] = `
           "text": "🚫 Отметить задачу",
         },
       ],
+      [
+        {
+          "callback_data": "prvw0b",
+          "text": "❓ Справка",
+        },
+      ],
     ],
   },
   "text": 
@@ -152,6 +158,12 @@ exports[`снимки запросов Telegram taskList full 1`] = `
         {
           "callback_data": "prvw0c",
           "text": "🚫 Предыдущая страница",
+        },
+      ],
+      [
+        {
+          "callback_data": "prvw0d",
+          "text": "❓ Справка",
         },
       ],
     ],
