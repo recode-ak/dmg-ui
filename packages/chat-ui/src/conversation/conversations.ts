@@ -96,12 +96,7 @@ export class Conversations<U extends Identified>
     this.home = spec.home ?? CONVERSATION_HOME;
     Conversation.assertFits(app, this.home, this.messenger.capabilities);
     const help = spec.texts?.help;
-    const foreign = help === undefined ? [] : HelpSections.foreignSlots(help);
-    if (foreign.length > 0) {
-      throw new Error(
-        `Conversations: в текстах справки слоты не своей строки — ${foreign.join('; ')}`,
-      );
-    }
+    if (help !== undefined) HelpSections.assertSlots('Conversations', help);
     this.spec = spec;
     this.ids = new UiIds(app.set);
     this.log = new ConversationLog(

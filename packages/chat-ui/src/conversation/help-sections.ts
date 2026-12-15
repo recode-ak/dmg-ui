@@ -39,22 +39,30 @@ export class HelpSections {
   }
 
   /**
-   * Слоты шаблонов текстов, которых нет в той же строке пакета
-   * (`HELP_SECTION_TEXTS`): опечатка слота или слот чужой строки — беседа
-   * заполнила бы его пустым или оставила буквально. Каждая находка —
-   * «ключ строки: {слот}, …»; пусто — тексты годятся.
+   * Тексты справки продукта — только со слотами своей строки (слоты той же
+   * строки пакета `HELP_SECTION_TEXTS`). Опечатка слота или слот чужой
+   * строки — беседа заполнила бы его пустым или оставила буквально: бросок
+   * с ключами строк и слотами; `owner` — кто собирается (`Conversations`,
+   * `MessagePreview`).
    */
-  static foreignSlots(texts: UnrevisedHelpTexts): readonly string[] {
+  static assertSlots(owner: string, texts: UnrevisedHelpTexts): void {
     const own = templates(texts);
-    return [...templates(HELP_SECTION_TEXTS)].flatMap(([key, reference]) => {
-      const known = new Set(DefText.slots(reference));
-      const foreign = DefText.slots(own.get(key) ?? '').filter(
-        (slot) => !known.has(slot),
+    const foreign = [...templates(HELP_SECTION_TEXTS)].flatMap(
+      ([key, reference]) => {
+        const known = new Set(DefText.slots(reference));
+        const extra = DefText.slots(own.get(key) ?? '').filter(
+          (slot) => !known.has(slot),
+        );
+        return extra.length === 0
+          ? []
+          : [`${key}: ${extra.map((slot) => `{${slot}}`).join(', ')}`];
+      },
+    );
+    if (foreign.length > 0) {
+      throw new Error(
+        `${owner}: в текстах справки слоты не своей строки — ${foreign.join('; ')}`,
       );
-      return foreign.length === 0
-        ? []
-        : [`${key}: ${foreign.map((slot) => `{${slot}}`).join(', ')}`];
-    });
+    }
   }
 
   private sections(): readonly HelpSection[] {

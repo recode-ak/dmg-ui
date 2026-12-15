@@ -97,10 +97,14 @@ export class MessagePreview {
   /**
    * Справка о беседе: оглавление (справка экрана `view`, без него — общая) и
    * каждый раздел — как их показывает беседа (`ConversationHelp`) этому
-   * мессенджеру; приложение — то, чьи разделы.
+   * мессенджеру; приложение — то, чьи разделы. В текстах продукта слот не
+   * своей строки — бросок, как у сборки бесед.
    */
   help(preview: HelpPreview): HelpPreviewMessages {
     const { app, view } = preview;
+    if (preview.texts !== undefined) {
+      HelpSections.assertSlots('MessagePreview', preview.texts);
+    }
     const texts = preview.texts ?? HELP_SECTION_TEXTS;
     const sections = HelpSections.of({
       app,

@@ -1116,4 +1116,21 @@ describe('MessagePreview.help — как сообщение беседы', () =>
       PRODUCT_HELP_TEXTS.buttons.label,
     );
   });
+
+  test('в текстах продукта слот не своей строки — бросок, как у сборки бесед', () => {
+    const preview = new MessagePreview(
+      views,
+      MemoryMessenger.editing().capabilities,
+    );
+    const P = PRODUCT_HELP_TEXTS;
+    const texts: HelpTexts = {
+      ...P,
+      buttons: { ...P.buttons, back: '«{bakc}» — {back}' },
+    };
+
+    expect(() => preview.help({ app: HelpAppDef, texts })).toThrow(
+      /в текстах справки слоты не своей строки — buttons\.back: \{bakc\}/,
+    );
+    expect(() => preview.help({ app: HelpAppDef, texts: P })).not.toThrow();
+  });
 });
