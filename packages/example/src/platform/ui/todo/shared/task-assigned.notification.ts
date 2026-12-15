@@ -12,7 +12,8 @@ import { ASSIGNER, OWNER, TASK_A } from './example-tasks';
 /**
  * Исполнитель узнаёт о назначении: получатель — из payload события. Адрес
  * задачи кладёт код уведомления; кнопку-ссылку объявляет действие `details`
- * (D-UI-168).
+ * (D-UI-168). После «Выполнить» код выбирает заметку `completed`: она
+ * говорит, что ещё изменилось, и заменяет текст уведомления.
  */
 export const TaskAssignedNotificationDef = NotificationDef.define({
   name: 'taskAssigned',
@@ -46,6 +47,13 @@ export const TaskAssignedNotificationDef = NotificationDef.define({
       label: 'Открыть задачу',
       description: 'Ссылка на задачу в учебном приложении.',
       link: 'taskUrl',
+    },
+  },
+  notes: {
+    completed: {
+      label: '✅ Задача выполнена — в «Назначенных мне» она уже отмечена.',
+      description:
+        'Исполнитель выполнил задачу из уведомления: что ещё изменилось.',
     },
   },
   examples: {

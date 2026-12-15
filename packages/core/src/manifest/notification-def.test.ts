@@ -12,7 +12,7 @@ import {
 import { UiScene } from '../../testing/ui-arch';
 
 describe('NotificationDef', () => {
-  test('форма: событие, получатели, чтения, данные, ссылки, действия и примеры', () => {
+  test('форма: событие, получатели, чтения, данные, ссылки, действия, заметки и примеры', () => {
     expect(TaskAssignedNotificationDef.normalize()).toEqual({
       dmg: 'notification',
       name: 'taskAssigned',
@@ -43,6 +43,7 @@ describe('NotificationDef', () => {
           link: expect.any(String),
         },
       ],
+      notes: [TaskAssignedNotificationDef.notes.completed.normalize()],
       examples: ['sample'],
     });
   });

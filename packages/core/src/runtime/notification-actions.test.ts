@@ -15,7 +15,12 @@ import {
   TaskErrors,
   TodoModuleDef,
 } from 'dmg-core/testing/example';
-import { ExampleUiSetDef, exampleCodes, TASK_A } from 'dmg-ui/example';
+import {
+  ExampleUiSetDef,
+  exampleCodes,
+  TASK_A,
+  TaskAssignedNotificationDef,
+} from 'dmg-ui/example';
 import * as v from 'valibot';
 import { MemoryUiObserver } from '../../testing/memory-ui-observer';
 import { UiScene } from '../../testing/ui-arch';
@@ -121,12 +126,16 @@ const sessioned = () => {
 };
 
 describe('NotificationActions — исход нажатия', () => {
-  test('успех: UC вызван с requestId следа нажатия, входом записи и вызывающим из порта сессии — итог done с reply', async () => {
+  test('успех: UC вызван с requestId следа нажатия, входом записи и вызывающим из порта сессии — итог done с reply и заметкой кода', async () => {
     const { transport, callers, actions } = sessioned();
 
     const result = await actions.run(press(), TRACE);
 
-    expect(result).toEqual({ kind: 'done', reply: REPLY });
+    expect(result).toEqual({
+      kind: 'done',
+      reply: REPLY,
+      note: TaskAssignedNotificationDef.notes.completed.label,
+    });
     expect(transport.sent).toHaveLength(1);
     const [sent] = transport.sent;
     expect(sent?.module).toBe('todo');

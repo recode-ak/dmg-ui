@@ -6,7 +6,7 @@ import { ReadStub } from 'dmg-ui/testing';
 import {
   OWNER,
   TASK_A,
-  type TaskAssignedNotificationDef,
+  TaskAssignedNotificationDef,
 } from '../../../../platform/ui';
 import {
   ASSIGNER,
@@ -56,5 +56,17 @@ describe('TaskAssignedNotificationCode', () => {
     );
 
     expect(loaded).toEqual(TaskErrors.NOT_FOUND.err({ taskId: TASK_A }));
+  });
+});
+
+describe('TaskAssignedNotificationCode — заметка действия', () => {
+  test('«Выполнить» исполнено — заметка completed: что ещё изменилось', () => {
+    expect(
+      new TaskAssignedNotificationCode().done({
+        action: 'complete',
+        input: { taskId: TASK_A },
+        output: {},
+      }),
+    ).toEqual(TaskAssignedNotificationDef.notes.completed.with());
   });
 });

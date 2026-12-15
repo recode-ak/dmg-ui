@@ -7,10 +7,13 @@ import {
   TaskErrors,
   TaskEvents,
 } from 'dmg-core/testing/example';
+import { type AppCodeLoaders, NotificationCode } from 'dmg-ui';
 import {
   ExampleDialogUiAppDef,
+  exampleCodes,
   exampleDialogViews,
   TASK_A,
+  TaskAssignedNotificationDef,
 } from 'dmg-ui/example';
 import type { DeliveredNotification } from 'dmg-ui/server';
 import { RuntimeKit, T0, testRenderContext } from 'dmg-ui/testing/fixtures';
@@ -59,6 +62,20 @@ const COMPLETE = {
   reply: COMPLETE_REPLY,
 } as const;
 const COMPLETE_LABEL = 'Выполнить';
+/**
+ * Заметка `completed` Def `taskAssigned`: код уведомления выбирает её после
+ * выполнения — сообщение правится её текстом; без правки ответ — она же.
+ */
+const COMPLETE_NOTE = TaskAssignedNotificationDef.notes.completed.label;
+
+/** Код уведомления «назначена задача» без `done`: заметки нет, ответ — `reply`. */
+class PlainAssignedCode extends NotificationCode<
+  typeof TaskAssignedNotificationDef
+> {
+  override async load() {
+    return ok({ title: 'Сыр' });
+  }
+}
 
 /** Подставной мессенджер, который помнит сообщения, пришедшие на `notify` (в том числе недошедшие). */
 class RecordingMessenger extends MemoryMessenger {
@@ -110,11 +127,15 @@ const assigned = (
 /** Беседа на заглушках; `clock` — часы окна инициативы подставного мессенджера. */
 const sceneOf = (
   make: (clock: () => number) => RecordingMessenger,
-  options: { readonly snapshot?: ConversationSnapshot } = {},
+  options: {
+    readonly snapshot?: ConversationSnapshot;
+    /** Сборка кода вместо учебной: подмена кода уведомления. */
+    readonly codes?: AppCodeLoaders;
+  } = {},
 ) => {
   const clock = { now: T0 };
   const messenger = make(() => clock.now);
-  const kit = new RuntimeKit();
+  const kit = new RuntimeKit(options.codes);
   kit.ucs.answer(ListAssignedTasksUcDef, ok([]));
   const logger = new MemoryLogger();
   let requests = 0;
@@ -275,6 +296,8 @@ const notifiedOf = (conversation: Conversation): readonly string[] =>
 
 describe.each(MESSENGERS)('уведомление беседы (%s)', (name, make) => {
   const editing = name === 'editing';
+  /** Ответ на успех: с правкой — `reply` (сообщение несёт заметку), без — заметка. */
+  const answered = editing ? COMPLETE_REPLY : COMPLETE_NOTE;
 
   test('уведомление идёт порту notify: текст — представления, вариант — на экран-цель с подписью экрана', async () => {
     const s = sceneOf(make);
@@ -490,7 +513,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     expect(
       call !== undefined && 'requestId' in call ? call.requestId : '',
     ).toMatch(/^r-\d+$/);
-    expect(reactions(fresh)).toEqual([COMPLETE_REPLY]);
+    expect(reactions(fresh)).toEqual([answered]);
     // Кроме правки самого уведомления (D-UI-150) — один ответ.
     expect(fresh.filter((entry) => entry.op !== 'edited')).toHaveLength(1);
     expect(
@@ -517,9 +540,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     await s.pressRef(actionRef(s));
 
     expect(completions(s)).toHaveLength(1);
-    expect(reactions(s.messenger.journal.slice(mark))).toEqual([
-      COMPLETE_REPLY,
-    ]);
+    expect(reactions(s.messenger.journal.slice(mark))).toEqual([answered]);
     expect(s.conversation.snapshot().screen).toBeUndefined();
   });
 
@@ -542,7 +563,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     ]);
   });
 
-  test('нажатие действия: у мессенджера с правкой сообщение уведомления правится на месте — текст reply, ни вариантов, ни ссылок; без правки — не трогается', async () => {
+  test('нажатие действия, код выбрал заметку: у мессенджера с правкой сообщение уведомления правится на месте текстом заметки, ни вариантов, ни ссылок, ответ на нажатие — reply; без правки сообщение не трогается, ответ — текст заметки', async () => {
     const s = sceneOf(make);
     s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
     await s.enter('start');
@@ -554,7 +575,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
 
     const fresh = s.messenger.journal.slice(mark);
     const edits = editsOf(fresh);
-    expect(reactions(fresh)).toEqual([COMPLETE_REPLY]);
+    expect(reactions(fresh)).toEqual([answered]);
     if (!editing) {
       expect(edits).toEqual([]);
       return;
@@ -562,9 +583,27 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     expect(edits).toHaveLength(1);
     const [edit] = edits;
     expect(edit?.handle).toBe(sent?.handle);
-    expect(edit === undefined ? '' : textOf(edit.message)).toBe(COMPLETE_REPLY);
+    expect(edit === undefined ? '' : textOf(edit.message)).toBe(COMPLETE_NOTE);
     expect(edit?.message.options).toEqual([]);
     expect(edit?.message.links ?? []).toEqual([]);
+  });
+
+  test('код уведомления без done — сообщение правится текстом reply, ответ на нажатие — reply', async () => {
+    const s = sceneOf(make, {
+      codes: exampleCodes({ assignedNote: new PlainAssignedCode() }),
+    });
+    s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+    await s.enter('start');
+    await s.notify(assigned('e-1', { actions: [COMPLETE] }));
+    const mark = s.messenger.journal.length;
+
+    await s.pressRef(actionRef(s));
+
+    const fresh = s.messenger.journal.slice(mark);
+    expect(reactions(fresh)).toEqual([COMPLETE_REPLY]);
+    expect(editsOf(fresh).map((edit) => textOf(edit.message))).toEqual(
+      editing ? [COMPLETE_REPLY] : [],
+    );
   });
 
   test('после правки кнопки уведомления сняты: повторное действие и ссылка — «Эта кнопка устарела.», UC второй раз не вызван', async () => {
@@ -715,7 +754,10 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     const fresh = second.messenger.journal.slice(mark);
     expect(completions(second)).toHaveLength(1);
     expect(editsOf(fresh)).toEqual([]);
-    expect(reactions(fresh)).toEqual(['Задача «» выполнена.']);
+    // Без правки ответ — заметка, её текст не зависит от записи.
+    expect(reactions(fresh)).toEqual([
+      editing ? 'Задача «» выполнена.' : COMPLETE_NOTE,
+    ]);
   });
 
   test('запись вытеснена из таблицы — «Эта кнопка устарела.», UC не вызван', async () => {
@@ -793,7 +835,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     const fresh = second.messenger.journal
       .slice(mark)
       .filter((entry) => !(entry.op === 'sent' && entry.via === 'update'));
-    expect(reactions(fresh)).toEqual([COMPLETE_REPLY]);
+    expect(reactions(fresh)).toEqual([answered]);
   });
 
   test('после уведомления показ экрана — новым сообщением, а не правкой', async () => {
@@ -1137,7 +1179,7 @@ describe('уведомление беседы — кнопка-ссылка (D-U
     expect(notifiedOf(s.conversation)).toEqual([]);
   });
 
-  test('нажатие действия рядом со ссылкой — правка на месте текстом reply без кнопок и ссылок', async () => {
+  test('нажатие действия рядом со ссылкой — правка на месте текстом заметки без кнопок и ссылок', async () => {
     const s = sceneOf(MESSENGERS[0][1]);
     s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
     await s.enter('start');
@@ -1150,7 +1192,7 @@ describe('уведомление беседы — кнопка-ссылка (D-U
 
     const [edit, ...rest] = editsOf(s.messenger.journal.slice(mark));
     expect(rest).toEqual([]);
-    expect(edit === undefined ? '' : textOf(edit.message)).toBe(COMPLETE_REPLY);
+    expect(edit === undefined ? '' : textOf(edit.message)).toBe(COMPLETE_NOTE);
     expect(edit?.message.options).toEqual([]);
     expect(edit?.message).not.toHaveProperty('links');
   });

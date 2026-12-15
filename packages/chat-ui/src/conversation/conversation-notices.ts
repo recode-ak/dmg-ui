@@ -114,16 +114,20 @@ export class ConversationNotices {
    * D-UI-175) или текст отказа; действия уже нет в
    * наборе — «кнопка устарела». Успех и ожидаемый отказ (`catches`)
    * закрывают сообщение уведомления (D-UI-150); прочий отказ — нет: повтор
-   * возможен.
+   * возможен. Заметка действия, выбранная кодом уведомления, — текст правки
+   * сообщения; у мессенджера без правки — ответ на нажатие (подгонку под
+   * лимит делает страж, `MessageFit`).
    */
   async act(entry: NoticeEntry, trace: Trace): Promise<void> {
-    const { actions, output } = this.parts;
+    const { actions, output, messenger } = this.parts;
     const result = await actions.run(entry, trace.toJSON());
     switch (result.kind) {
-      case 'done':
-        await this.settle(entry, result.reply);
-        await output.react(result.reply);
+      case 'done': {
+        const shown = result.note ?? result.reply;
+        await this.settle(entry, shown);
+        await output.react(messenger.capabilities.edit ? result.reply : shown);
         return;
+      }
       case 'refused':
         if (result.refusal.caught)
           await this.settle(entry, result.refusal.text);

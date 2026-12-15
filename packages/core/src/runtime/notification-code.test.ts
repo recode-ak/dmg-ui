@@ -71,7 +71,7 @@ const PairNotificationDef = NotificationDef.define({
       input: { taskId: 'taskId' },
       reply: 'Выполнено.',
     },
-    open: { label: 'Открыть', description: 'Ссылка.', link: 'url' },
+    open: { label: 'Открыть', description: 'Адрес.', link: 'site' },
   },
   notes: {
     created: {

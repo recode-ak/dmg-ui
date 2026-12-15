@@ -505,12 +505,20 @@ describe('UiGraphProvider: свойства узлов', () => {
     expect(props('exampleUi/users')).toEqual({ section: false });
   });
 
-  test('набор — доменное приложение, уведомление — получатели и свои подписи ссылок', () => {
+  test('набор — доменное приложение, уведомление — получатели, свои подписи ссылок и заметки', () => {
     expect(props('exampleUi')).toEqual({ app: 'example' });
+    const { completed } = TaskAssignedNotificationDef.notes;
     expect(props('exampleUi/todo/taskAssigned')).toEqual({
       recipients: { from: 'payload', fields: ['assigneeId'] },
       data: toJsonSchema(TaskAssignedNotificationDef.data),
       examples: ['sample'],
+      notes: [
+        {
+          name: 'completed',
+          label: completed.label,
+          description: completed.description,
+        },
+      ],
     });
     expect(props(COMPLETED)).toEqual({
       recipients: {
