@@ -64,9 +64,11 @@ const COMPLETE = {
 const COMPLETE_LABEL = 'Выполнить';
 /**
  * Заметка `completed` Def `taskAssigned`: код уведомления выбирает её после
- * выполнения — что ещё изменилось.
+ * выполнения — что ещё изменилось; адрес задачи — из входа UC.
  */
-const COMPLETE_NOTE = TaskAssignedNotificationDef.notes.completed.label;
+const COMPLETE_NOTE = TaskAssignedNotificationDef.notes.completed.text({
+  taskUrl: `https://example.org/tasks/${TASK_A}`,
+});
 /**
  * Сделанное и что ещё изменилось — двумя строками: текст правки сообщения
  * уведомления, а без правки — ответ новым сообщением.

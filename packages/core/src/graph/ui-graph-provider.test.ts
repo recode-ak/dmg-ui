@@ -517,6 +517,7 @@ describe('UiGraphProvider: свойства узлов', () => {
           name: 'completed',
           label: completed.label,
           description: completed.description,
+          data: toJsonSchema(completed.data!),
         },
       ],
     });

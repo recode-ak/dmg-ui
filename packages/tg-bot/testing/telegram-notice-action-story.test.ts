@@ -153,7 +153,7 @@ describe('Telegram — действие уведомления', () => {
         params: {
           chat_id: CHAT_A,
           message_id: line.message_id,
-          text: `Задача «Хлеб» выполнена.\n${TaskAssignedNotificationDef.notes.completed.label}`,
+          text: `Задача «Хлеб» выполнена.\n${TaskAssignedNotificationDef.notes.completed.text({ taskUrl: `https://example.org/tasks/${w.taskId}` })}`,
           reply_markup: { inline_keyboard: [] },
           link_preview_options: { is_disabled: true },
         },

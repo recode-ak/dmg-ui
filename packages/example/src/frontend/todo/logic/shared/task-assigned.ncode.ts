@@ -20,7 +20,7 @@ type Note = typeof TaskAssignedNotificationDef;
  * Код уведомления: название задачи — из поручений получателя
  * (`listAssignedTasks` от его имени), адрес задачи — для ссылки `details`
  * (D-UI-168); ссылка — экран «Назначенные мне»; после «Выполнить» —
- * заметка `completed`.
+ * заметка `completed` с адресом задачи из входа UC.
  */
 export class TaskAssignedNotificationCode extends NotificationCode<Note> {
   override async load({ payload, read }: NotificationLoadContext<Note>) {
@@ -38,8 +38,12 @@ export class TaskAssignedNotificationCode extends NotificationCode<Note> {
 
   override done(done: NotificationDone<Note>): NotificationNoteValue {
     switch (done.action) {
+      // `action` сужает `done`: вход и выход — `completeTask`. Выход пуст,
+      // данные заметки — из входа.
       case 'complete':
-        return TaskAssignedNotificationDef.notes.completed.with();
+        return TaskAssignedNotificationDef.notes.completed.with({
+          taskUrl: TaskPage.url(done.input.taskId),
+        });
     }
   }
 }

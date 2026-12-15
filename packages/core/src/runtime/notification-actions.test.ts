@@ -134,7 +134,9 @@ describe('NotificationActions — исход нажатия', () => {
     expect(result).toEqual({
       kind: 'done',
       reply: REPLY,
-      note: TaskAssignedNotificationDef.notes.completed.label,
+      note: TaskAssignedNotificationDef.notes.completed.text({
+        taskUrl: `https://example.org/tasks/${TASK_A}`,
+      }),
     });
     expect(transport.sent).toHaveLength(1);
     const [sent] = transport.sent;
