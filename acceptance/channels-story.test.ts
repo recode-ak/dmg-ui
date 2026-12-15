@@ -6,7 +6,7 @@ import { AppGraph } from 'dmg-core/graph';
 import { useTempDir } from 'dmg-core/testing';
 import { ExampleAppDef } from 'dmg-core/testing/example';
 import { FORM_TEXTS, type HelpSheet, ScreenHelp } from 'dmg-ui';
-import { ScreenComposer } from 'dmg-ui/chat-ui';
+import { HELP_SECTION_TEXTS, ScreenComposer } from 'dmg-ui/chat-ui';
 import {
   ASSIGNED_ID,
   ExampleDialogUiAppDef,
@@ -1362,7 +1362,7 @@ describe('сценарий 7 — справка по живому экрану: 
     expect(f.text()).toContain(`• ${CARD} — ${ViewUserStoryDef.hint}`);
   });
 
-  test('/help не вызывает UC и не меняет экран: вызовы и записи действий прежние, подписи и текст живого места те же, кнопки живы', async () => {
+  test('/help не вызывает UC и не меняет экран: вызовы и записи действий прежние; справка — с кнопками разделов, «Вернуться» — те же подписи и текст экрана, кнопки живы', async () => {
     const w = worldOf('help-untouched');
     await w.ownTask();
     const a = w.person(A);
@@ -1379,6 +1379,9 @@ describe('сценарий 7 — справка по живому экрану: 
     expect(w.observer.records.filter((r) => r.kind === 'acted')).toHaveLength(
       acted,
     );
+    expect(a.labels().at(-1)).toBe(HELP_SECTION_TEXTS.resume);
+    await a.press(HELP_SECTION_TEXTS.resume);
+    expect(w.calls).toEqual(calls);
     expect(a.labels()).toEqual(labels);
     expect(a.liveText()).toBe(live);
     await a.press(TOGGLE);

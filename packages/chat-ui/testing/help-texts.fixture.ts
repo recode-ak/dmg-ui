@@ -1,4 +1,4 @@
-import type { HelpTexts } from '../src/conversation/help-sections.types';
+import type { HelpTexts } from 'dmg-ui/chat-ui';
 
 // Тексты справки беседы «своим голосом» продукта: полный набор `HelpTexts`,
 // ни одна строка не совпадает со строкой пакета (`HELP_SECTION_TEXTS`).
