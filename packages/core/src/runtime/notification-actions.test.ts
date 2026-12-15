@@ -131,12 +131,17 @@ describe('NotificationActions — исход нажатия', () => {
 
     const result = await actions.run(press(), TRACE);
 
+    // Заметка — та, что код выбрал по входу и выходу UC, с подстановками.
+    const code = await exampleCodes().notification(TaskAssignedNotificationDef);
+    const chosen = code.done?.({
+      action: 'complete',
+      input: { taskId: TASK_A },
+      output: {},
+    });
     expect(result).toEqual({
       kind: 'done',
       reply: REPLY,
-      note: TaskAssignedNotificationDef.notes.completed.text({
-        taskUrl: `https://example.org/tasks/${TASK_A}`,
-      }),
+      note: TaskAssignedNotificationDef.notes.completed.text(chosen?.data),
     });
     expect(transport.sent).toHaveLength(1);
     const [sent] = transport.sent;
