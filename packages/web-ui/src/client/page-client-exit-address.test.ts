@@ -283,7 +283,9 @@ describe('PageClient — цель исхода по данным выхода', 
           text: PAGE_DEFECTS.exitUnresolved,
         },
       ]);
-      expect(JSON.stringify(defects(observer))).not.toContain('15');
+      // След несёт случайный id — данные выхода ищутся вне него.
+      const shown = defects(observer).map(({ trace: _, ...rest }) => rest);
+      expect(JSON.stringify(shown)).not.toContain('15');
     },
   );
 });
