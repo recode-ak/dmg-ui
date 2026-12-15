@@ -23,10 +23,11 @@
 | `TelegramMessenger` | исполняет `MessengerPort` поверх `BotApi`; спека `{ api, logger, now? }`; `messenger.community` — порт сообщества на том же `api`; `erase` — `deleteMessage` сообщения человека в личке: отказ (нет права, старше 48 ч) — недоставка и `warn` без id, «сообщения нет» — `ok` без записи |
 | `TelegramUpdates` | `receive(update: unknown)`: апдейт Bot API → сигнал беседы или сообщества; не бросает |
 | `TelegramMenu` | `publish()` — один `setMyCommands` по точкам `menu` и описанным `reserved` |
+| `TelegramEntryTable` | `new TelegramEntryTable(entryPoints).start()` → `ConversationsSpec.start`: команда входа, которую называет справка о беседе |
 | `TelegramLinks` | `url(username)` → URL ссылки на экран `https://t.me/<username>?start=<код>` для `ConversationsSpec.links.url`; `username` не по `^[A-Za-z0-9_]{5,32}$` — бросок сборки |
 | `TelegramGraphProvider` | поставщик графа Telegram: правила `TG-01…06` |
 
-Порядок: один массив точек входа (раздел 5) идёт и в `ChatAppSpec.entryPoints`, и в `TelegramUpdatesSpec.entryPoints`; `Conversations` получает `messenger`, `people`, `peers` (общая часть — [messenger-package.md](./messenger-package.md)) и для ссылок на экран — `links: { store, url: TelegramLinks.url(me.username) }` ([channel-package.md](./channel-package.md#4-политики-по-исходам), D-UI-127); `TelegramUpdates` — `conversations`, `messenger`, `logger`, `entryPoints`, `bot` и, если есть сообщество, `communities`; при старте — `UiNotifier.start()` и `menu.publish()`.
+Порядок: один массив точек входа (раздел 5) идёт и в `ChatAppSpec.entryPoints`, и в `TelegramUpdatesSpec.entryPoints`; `Conversations` получает `messenger`, `people`, `peers` (общая часть — [messenger-package.md](./messenger-package.md)) и для ссылок на экран — `links: { store, url: TelegramLinks.url(me.username) }` ([channel-package.md](./channel-package.md#4-политики-по-исходам), D-UI-127), для справки — `start: new TelegramEntryTable(entryPoints).start()` (D-UI-191); `TelegramUpdates` — `conversations`, `messenger`, `logger`, `entryPoints`, `bot` и, если есть сообщество, `communities`; при старте — `UiNotifier.start()` и `menu.publish()`.
 
 **Образец — [packages/example/src/runners/tg-bot](../../packages/example/src/runners/tg-bot/README.md)**: `RunnerBot` ([runner-bot.ts](../../packages/example/src/runners/tg-bot/runner-bot.ts)) собирает всё на порте `BotApi`, не зная сети и библиотеки; `GrammyBotApi` и `GrammyPolling` — адаптер порта и опрос на `grammy`, их проект пишет под свою библиотеку (D-UI-68).
 
