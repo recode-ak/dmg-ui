@@ -14,7 +14,8 @@ type Owner = 'выхода' | 'заметки' | 'уведомления' | 'в�
 /**
  * UI-44: подстановка `{путь}` в Def-тексте (D-UI-175) ведёт к строке или
  * числу данных — у подписи и описания выхода в его `data` (свойства экрана),
- * у подписи заметки экрана в её `data` (свойства экрана), у `reply`
+ * у подписи заметки экрана и заметки действия уведомления в её `data`
+ * (свойства узла экрана или уведомления), у `reply`
  * действия уведомления в `data` уведомления (свойства узла), у текстов
  * вклада (строка и строки списка) и у «что будет», `done` и заметок отказа
  * его вариантов — в `data` вклада (свойства узла вклада). Путь
@@ -44,6 +45,18 @@ export class DefTextSlotsRule implements GraphRule {
         );
       }
       // Заметка показывает только подпись; описание — для графа и документов.
+      for (const note of props.notes ?? []) {
+        found.push(
+          ...DefTextSlotsRule.lines(
+            `${node.id}: заметка ${note.name}`,
+            DefText.slots(note.label),
+            note.data,
+            'заметки',
+          ),
+        );
+      }
+    }
+    for (const { node, props } of reader.notifications()) {
       for (const note of props.notes ?? []) {
         found.push(
           ...DefTextSlotsRule.lines(

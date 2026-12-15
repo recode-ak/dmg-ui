@@ -84,6 +84,19 @@ describe('UI-26: у поля с F.sensitive нет examples', () => {
     );
   });
 
+  test('нарушение: поле data заметки действия уведомления', () => {
+    const data = v.object({ pin: exposed() });
+    const n = UiScene.notification('n', {
+      notes: { moved: { ...TEXTS, data } },
+    });
+
+    expect(
+      new UiScene({ screens: [], notifications: [n] }).report().rule('UI-26'),
+    ).toEqual([
+      'UI-26: miniUi/todo/n: у поля pin схемы note.moved.data с F.sensitive есть examples',
+    ]);
+  });
+
   test('нарушение: вложенное поле в v.object — путь через точку', () => {
     const filter = v.pipe(
       v.strictObject({ pin: exposed() }),

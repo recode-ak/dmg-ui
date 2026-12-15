@@ -246,6 +246,8 @@ export type UiNotificationProps = {
   readonly examples: readonly string[];
   /** Свои подписи ссылок: `id` экрана → подпись; ключа нет без своих подписей. */
   readonly linkLabels?: Readonly<Record<string, string>>;
+  /** Заметки действий уведомления — форма заметки экрана; без заметок ключа нет. */
+  readonly notes?: readonly UiNoteProps[];
 };
 
 /**

@@ -64,6 +64,18 @@ describe('UI-13: тексты узлов и элементов заполнен�
     expect(line).toContain('заметки saved');
   });
 
+  test('нарушение: пустая подпись заметки действия уведомления', () => {
+    const n = UiScene.notification('n', {
+      notes: { moved: { ...TEXTS, label: '' } },
+    });
+
+    expect(
+      new UiScene({ screens: [], notifications: [n] }).report().rule('UI-13'),
+    ).toEqual([
+      'UI-13: miniUi/todo/n: пустой или не заполненный (TODO) label у заметки moved',
+    ]);
+  });
+
   test('нарушение: пустая подпись выхода экрана', () => {
     const [line] = run({ exits: { done: { ...TEXTS, label: '' } } }).rule(
       'UI-13',

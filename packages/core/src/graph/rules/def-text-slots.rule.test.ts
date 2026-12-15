@@ -177,6 +177,48 @@ describe('UI-44: подстановки заметки экрана — из е�
   });
 });
 
+describe('UI-44: подстановки заметки действия уведомления — из её data', () => {
+  /** Строки UI-44 у уведомления `n` с заметкой `moved`. */
+  const lines = (note: NoteSpec) =>
+    new UiScene({
+      screens: [],
+      notifications: [UiScene.notification('n', { notes: { moved: note } })],
+    })
+      .report()
+      .rule('UI-44');
+  const HEAD = 'UI-44: miniUi/todo/n: заметка moved';
+
+  test('путь к строке и числу — нарушений нет; описание не проверяется', () => {
+    expect(
+      lines({
+        label: 'Дальше «{next}», в очереди {count}.',
+        description: 'Текст {не проверяется}.',
+        data: v.object({ next: text('Следующая'), count: count() }),
+      }),
+    ).toEqual([]);
+  });
+
+  test('нет поля, нет data, F.sensitive — нарушения', () => {
+    expect(
+      lines({
+        label: '{who}',
+        description: 'Кто.',
+        data: v.object({ next: text('Следующая') }),
+      }),
+    ).toEqual([`${HEAD}: пути {who} нет в data заметки`]);
+    expect(lines({ label: '{who}', description: 'Кто.' })).toEqual([
+      `${HEAD}: подстановка {who} — у заметки нет data`,
+    ]);
+    expect(
+      lines({
+        label: '{pin}',
+        description: 'Код.',
+        data: v.object({ pin: F.sensitive(text('Код')) }),
+      }),
+    ).toEqual([`${HEAD}: подстановка {pin} — поле с F.sensitive`]);
+  });
+});
+
 describe('UI-44: что считается строкой или числом', () => {
   test('integer, picklist, literal — нарушений нет', () => {
     const data = v.object({

@@ -857,6 +857,46 @@ describe('UiGraphProvider: получатели из query UC', () => {
   });
 });
 
+describe('UiGraphProvider: заметки действия уведомления', () => {
+  test('props.notes узла уведомления — как у экрана; без заметок ключа нет', () => {
+    const data = v.object({ next: v.pipe(v.string(), v.description('Кто')) });
+    const noted = UiScene.notification('noted', {
+      notes: {
+        moved: { label: 'Дальше — {next}.', description: 'Сдвиг.', data },
+        last: { label: 'Очередь пуста.', description: 'Пусто.' },
+      },
+    });
+    const plain = UiScene.notification('plain');
+    const scene = new UiScene({
+      screens: [],
+      notifications: [noted, plain],
+    });
+    const built = new AppGraph({
+      def: ExampleAppDef,
+      providers: [
+        new UiGraphProvider({
+          set: scene.set,
+          apps: [scene.app],
+          channels: [],
+        }),
+      ],
+    }).build();
+
+    expect(built.node('miniUi/todo/noted')?.props).toMatchObject({
+      notes: [
+        {
+          name: 'moved',
+          label: 'Дальше — {next}.',
+          description: 'Сдвиг.',
+          data: toJsonSchema(data),
+        },
+        { name: 'last', label: 'Очередь пуста.', description: 'Пусто.' },
+      ],
+    });
+    expect(built.node('miniUi/todo/plain')?.props).not.toHaveProperty('notes');
+  });
+});
+
 describe('UiGraphProvider: действия в графе', () => {
   test('узлы action лежат под своим экраном', () => {
     const actions = graph

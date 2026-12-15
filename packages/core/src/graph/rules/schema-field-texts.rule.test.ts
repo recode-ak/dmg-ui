@@ -67,6 +67,19 @@ describe('UI-14: у поля схемы UI есть description', () => {
     ]);
   });
 
+  test('нарушение: поле данных заметки действия уведомления', () => {
+    const data = v.object({ next: v.string() });
+    const n = UiScene.notification('n', {
+      notes: { moved: { ...TEXTS, data } },
+    });
+
+    const report = new UiScene({ screens: [], notifications: [n] }).report();
+
+    expect(report.rule('UI-14')).toEqual([
+      'UI-14: miniUi/todo/n: поле next схемы note.moved.data без description',
+    ]);
+  });
+
   test('нарушение: вложенное поле, путь через точку', () => {
     const filter = v.strictObject({ name: v.string() });
     const params = v.strictObject({ filter: described(filter, 'Фильтр') });
