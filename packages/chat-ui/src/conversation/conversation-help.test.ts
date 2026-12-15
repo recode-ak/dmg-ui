@@ -927,6 +927,40 @@ describe('Conversation — раздел справки правкой того �
     expect(labels(s)).toEqual(opened(s, T.buttons.label));
   });
 
+  test('правка раздела не дошла: раздел — новым сообщением, warn; кнопки прежнего сообщения живы', async () => {
+    const s = sceneOf({ messenger: MemoryMessenger.editing() });
+    await s.enter('start');
+    await s.help();
+    const before = s.messenger.chat(PEER).length;
+    const kept = s.refOf(T.input.label);
+    const from = s.messenger.journal.length;
+    s.messenger.failNext('unavailable');
+
+    await s.press(T.buttons.label);
+
+    expect(s.since(from)).toEqual([
+      expect.objectContaining({ op: 'undelivered', via: 'update' }),
+      expect.objectContaining({ op: 'sent', via: 'show' }),
+      expect.objectContaining({ op: 'answered' }),
+    ]);
+    expect(s.messenger.chat(PEER)).toHaveLength(before + 1);
+    const buttons = sectionsOf(s.messenger.capabilities)[0]!;
+    expect(PlainText.of(s.messenger.chat(PEER).at(-1)!.message.text)).toBe(
+      sectionText(buttons),
+    );
+    expect(labels(s)).toEqual(opened(s, T.buttons.label));
+    expect(s.logger.records.some((r) => r.level === 'warn')).toBe(true);
+
+    await s.pressRef(kept);
+
+    const input = sectionsOf(s.messenger.capabilities).find(
+      (section) => section.key === 'input',
+    )!;
+    expect(PlainText.of(s.messenger.chat(PEER).at(-2)!.message.text)).toBe(
+      sectionText(input),
+    );
+  });
+
   test('правка пришла новым сообщением (edited: false): раздел — новым, ссылки прежнего сняты', async () => {
     const s = sceneOf({ messenger: new ResendingMessenger() });
     await s.enter('start');

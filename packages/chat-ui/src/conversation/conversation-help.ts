@@ -105,11 +105,10 @@ export class ConversationHelp {
    * Сообщение справки вместо прежнего: мессенджер правит — правка на месте,
    * ссылки прежнего сняты; прислал новое (`edited: false`) — положение
    * сбито. Правки нет или сообщение неизвестно — новым сообщением. Правка
-   * не дошла — warn, ссылки нового сняты, прежние кнопки живы.
+   * не дошла — warn и тоже новым сообщением, прежние кнопки живы.
    */
   private async replace(entry: HelpEntry, message: Message): Promise<void> {
     const { messenger, peer, refs, log, output } = this.parts;
-    const fresh = message.options.map((option) => option.ref);
     if (entry.message === undefined || !messenger.capabilities.edit) {
       await this.aside(message);
       return;
@@ -117,9 +116,10 @@ export class ConversationHelp {
     const updated = await messenger.update(peer, entry.message.handle, message);
     if (!updated.ok) {
       log.undelivered('update', updated.error.reason);
-      refs.drop(fresh);
+      await this.aside(message);
       return;
     }
+    const fresh = message.options.map((option) => option.ref);
     refs.drop(entry.message.refs);
     refs.delivered(fresh, updated.value.handle);
     if (!updated.value.edited) output.knock();
