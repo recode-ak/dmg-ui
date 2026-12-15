@@ -26,8 +26,8 @@ Spec — [spec.md](./spec.md) (`644bc5b`). Шляпы проектировани
 | Слой | Новое |
 |---|---|
 | `chat-ui` | разделы справки: ключи `buttons`, `input`, `more`, `notices`, `commands`; строки по условию; подписи из констант (Ф1). Сообщение справки с вариантами, вид ссылки `help` в таблице и снимке, «Вернуться», правка на месте, тексты продукта `help`, `MessagePreview` справки (Ф2). Показ заметки действия уведомления (Ф3). Цель выхода по данным (Ф4). |
-| `chat-ui` — возможности мессенджера | `MessengerCapabilities.commands?` — слова команд беседы (`help`, `cancel`, `back`, `link`, вход `start`); поле необязательное, схема `MessengerCapabilitiesSchema` (Ф1) |
-| `tg-bot` | `TELEGRAM_CAPABILITIES.commands` — по `RESERVED_COMMANDS` и входу `start` (Ф1) |
+| `chat-ui` — возможности мессенджера | `MessengerCapabilities.commands?` — слова команд беседы (`help`, `cancel`, `back`, `link`); поле необязательное, схема `MessengerCapabilitiesSchema` (Ф1). *Сделано иначе (ревью Ф1): команда и вход «начать» — `ConversationsSpec.start` из таблицы точек входа проекта (Ф2).* |
+| `tg-bot` | `TELEGRAM_CAPABILITIES.commands` — по `RESERVED_COMMANDS` (Ф1); `TelegramEntryTable.start()` — команда входа для спеки бесед (Ф2) |
 | `core` (пакета `dmg-ui`) | заметки уведомления в Def, выбор кодом (Ф3); цель исхода по данным выхода, нормализация, правила UI-05/UI-25/UI-36 (Ф4) |
 | `web-ui` | не затронут: справки и уведомлений с действиями у страницы нет; Ф4 — проверить исход по данным на странице (`PageClient.exited`) |
 
