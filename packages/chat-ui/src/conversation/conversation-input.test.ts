@@ -812,12 +812,13 @@ describe('Conversation — отказ проверки первого текст
   });
 
   test('после отказа верный текст — мастер заново: срок принят, шаг причины', async () => {
-    const { conversation, say } = await onTerm();
+    const { messenger, conversation, say } = await onTerm();
     await say('через месяц');
 
     await say('5дн');
 
     expect(cursorOf(conversation)).toBe('why');
+    expect(shownText(messenger)).toContain('Причина');
   });
 
   test('отказ после принятого поля — шаг мастера с замечанием, введённое цело', async () => {

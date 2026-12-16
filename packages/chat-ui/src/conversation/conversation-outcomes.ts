@@ -196,9 +196,7 @@ export class ConversationOutcomes {
         await screens.show(outcome.refusal.text);
         return;
       case 'unavailable':
-        // Мастер локального действия, которого больше нет, — вместе с ним.
-        if (outcome.reason === 'unknown') this.drop(wizard);
-        await this.unavailable(outcome.reason, wizard !== undefined);
+        await this.unavailable(outcome.reason, false);
         return;
       default:
         ConversationOutcomes.unknown(outcome);
@@ -331,10 +329,7 @@ export class ConversationOutcomes {
         return;
       case 'unavailable':
         this.drop(wizard);
-        await this.unavailable(
-          outcome.reason,
-          target.confirmed || wizard !== undefined,
-        );
+        await this.unavailable(outcome.reason, target.confirmed);
         return;
       default:
         ConversationOutcomes.unknown(outcome);
@@ -470,9 +465,10 @@ export class ConversationOutcomes {
    * Действие недоступно. `unknown` — у живого экрана действия нет: ушло
    * выпуском, а кнопка осталась в чате (R-43) — ожидаемое событие, не дефект:
    * «кнопка устарела», как у ссылки Def (D-UI-168). `step` — живое место
-   * занято шагом (подтверждение, вопрос мастера), а не видом: вид снова с
-   * той же заметкой, иначе шаг исчезнувшего действия остался бы перед
-   * человеком.
+   * занято подтверждением («Да» исчезнувшего действия), а не видом: вид
+   * снова с той же заметкой, иначе шаг исчезнувшего действия остался бы
+   * перед человеком. Мастера исчезнувшей цели здесь не бывает: черновик без
+   * цели в живом виде подъём отбрасывает.
    */
   private async unavailable(
     reason: UnavailableReason,

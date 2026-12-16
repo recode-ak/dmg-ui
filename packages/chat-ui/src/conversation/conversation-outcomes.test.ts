@@ -1199,6 +1199,33 @@ describe.each(MESSENGERS)(
       expect(lastText(s.messenger)).toBe('Лаборатория: 0, уровень «мин»');
     });
 
+    test('локального действия у живого экрана нет (ушло выпуском) — реакция «Эта кнопка устарела.», экран не тронут (R-43)', async () => {
+      const messenger = make();
+      const first = sceneOf({ messenger });
+      await first.enter('lab');
+      const snapshot = first.conversation.snapshot();
+      const screen = snapshot.screen;
+      if (screen === undefined) throw new Error('в снимке нет экрана');
+      const gone: RefEntry = {
+        ref: 'gone1',
+        kind: 'local',
+        screen: screen.serial,
+        revision: first.conversation.screen()?.revision ?? 0,
+        local: 'nowhere',
+        label: 'nowhere',
+      };
+      first.conversation.close();
+      const second = sceneOf({
+        messenger,
+        snapshot: { ...snapshot, refs: [...snapshot.refs, gone] },
+      });
+      const from = messenger.journal.length;
+
+      const press = await second.pressRef('gone1');
+
+      reacted(second, from, press, 'Эта кнопка устарела.');
+    });
+
     test('локальное refused — вид с текстом отказа в живом месте, экземпляр прежний', async () => {
       const s = sceneOf({ messenger: make() });
       await s.enter('lab');
