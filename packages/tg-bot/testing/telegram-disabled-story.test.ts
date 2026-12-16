@@ -363,30 +363,36 @@ describe('Telegram — отключённое действие', () => {
     expect(text.startsWith('😀')).toBe(true);
   });
 
-  test.each<[string, (w: World, data: string) => [typeof w.a, string]]>([
-    [
-      'callback_data отключённой кнопки от другого человека',
-      (w, data) => [w.b, data],
-    ],
-    ['произвольная строка вместо callback_data', (w) => [w.a, 'zzzzz9']],
-  ])(
-    'подделка: %s — «Эта кнопка устарела.», UC не вызван',
-    async (_, forge) => {
-      const w = await limited();
-      const { data, line } = w.a.find(CREATE_OFF);
-      const [who, forged] = forge(w, data);
-      const calls = w.calls.length;
+  test('подделка: произвольная строка вместо callback_data — «Эта кнопка устарела.», UC не вызван', async () => {
+    const w = await limited();
+    const { line } = w.a.find(CREATE_OFF);
+    const calls = w.calls.length;
 
-      const press = await who.pressData(forged, line.message_id);
+    const press = await w.a.pressData('zzzzz9', line.message_id);
 
-      expect(w.answers().at(-1)).toEqual({
-        callback_query_id: press,
-        text: CLOSED,
-      });
-      expect(w.calls).toHaveLength(calls);
-      expect(await w.tasks()).toBe(3);
-    },
-  );
+    expect(w.answers().at(-1)).toEqual({
+      callback_query_id: press,
+      text: CLOSED,
+    });
+    expect(w.calls).toHaveLength(calls);
+    expect(await w.tasks()).toBe(3);
+  });
+
+  test('подделка: callback_data отключённой кнопки от другого человека без живого экрана — его вход «в начало» с заметкой «Эта кнопка устарела.», действие не исполнено (DEBT-UI-78)', async () => {
+    const w = await limited();
+    const { data, line } = w.a.find(CREATE_OFF);
+    const calls = w.calls.length;
+
+    const press = await w.b.pressData(data, line.message_id);
+
+    expect(w.answers().at(-1)).toEqual({ callback_query_id: press });
+    expect(w.api.chat(CHAT_B).at(-1)?.text.startsWith(`${CLOSED}\n\n`)).toBe(
+      true,
+    );
+    // Вход «в начало» читает список; действие не исполнено.
+    expect(w.calls.slice(calls)).toEqual(['listTasks']);
+    expect(await w.tasks()).toBe(3);
+  });
 
   test('действие стало доступным — нажатие прежней ссылки: ядро не вызвано, вид заново с «Экран обновился.», новая кнопка обычная', async () => {
     const w = await limited();

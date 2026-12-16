@@ -6,8 +6,28 @@ import {
   PlugCode,
 } from 'dmg-ui';
 
-/** Код вклада чужого модуля: дела нет — показа нет. */
+/**
+ * Код вклада чужого модуля: дела нет — показа нет. Варианту-переходу — `go`
+ * заглушкой: юнит вклада требует его у каждого перехода (R-46), а зовут его
+ * только по показу — показа нет.
+ */
 class AbsentPlugCode extends PlugCode<AnyPlugDef, never> {
+  override readonly go: PlugCode<AnyPlugDef, never>['go'];
+
+  constructor(plug: AnyPlugDef) {
+    super();
+    const absent = (): never => {
+      throw new Error(
+        `ForeignCodes: переход вклада ${plug.name} в этом наборе не нужен`,
+      );
+    };
+    this.go = Object.fromEntries(
+      Object.entries(plug.variants)
+        .filter(([, variant]) => variant.kind === 'go')
+        .map(([name]) => [name, absent]),
+    );
+  }
+
   override async load(): Promise<undefined> {
     return undefined;
   }
@@ -18,7 +38,8 @@ class AbsentPlugCode extends PlugCode<AnyPlugDef, never> {
  * нескольких модулей требует реестр каждого (UI-06), а тест кода экранов
  * открывает только свои. Адрес перехода в чужой модуль строится; загрузка
  * чужого экрана или уведомления — бросок с именем модуля; вклад чужого
- * модуля в место своего экрана — без дела (показа нет), экран открывается.
+ * модуля в место своего экрана — без дела (показа нет), экран открывается;
+ * его вариантам-переходам — `go` заглушкой.
  * @see packages/core/testing/foreign-codes.test.ts
  */
 export class ForeignCodes {
@@ -36,7 +57,7 @@ export class ForeignCodes {
         CodeLoader.notification(notification, absent),
       ),
       ...module.plugs.map((plug) =>
-        CodeLoader.plug(plug, async () => new AbsentPlugCode()),
+        CodeLoader.plug(plug, async () => new AbsentPlugCode(plug)),
       ),
     ]);
   }

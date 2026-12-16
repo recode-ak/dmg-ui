@@ -147,9 +147,12 @@ export class ConversationOutput {
 
   /** Нажатие по неизвестной ссылке: ответ «кнопка устарела» (текст может заменить приложение). */
   async unknownRef(): Promise<void> {
-    await this.react(
-      this.parts.texts?.unknownRef ?? CONVERSATION_TEXTS.unknownRef,
-    );
+    await this.react(this.unknownRefText());
+  }
+
+  /** Текст «кнопка устарела» — приложения или пакета: и для заметки перед видом. */
+  unknownRefText(): string {
+    return this.parts.texts?.unknownRef ?? CONVERSATION_TEXTS.unknownRef;
   }
 
   /** Сообщение `handle` — в живом месте: вид экрана или его шаг (вопрос поля, подтверждение). */

@@ -112,7 +112,8 @@ export class ConversationNotices {
    * Нажатие действия уведомления: UC от имени человека сессии, ответ на
    * нажатие — `reply` манифеста (с подстановками — готовый текст записи,
    * D-UI-175) или текст отказа; действия уже нет в
-   * наборе — «кнопка устарела». Успех и ожидаемый отказ (`catches`)
+   * наборе — `unknown`: ответ «кнопка устарела» даёт беседа (с живым экраном
+   * или без него — D-UI-199). Успех и ожидаемый отказ (`catches`)
    * закрывают сообщение уведомления (D-UI-150); прочий отказ — нет: повтор
    * возможен. Заметка действия, выбранная кодом уведомления, говорит, что
    * ещё изменилось: сообщение правится текстом `reply` и заметки двумя
@@ -121,7 +122,7 @@ export class ConversationNotices {
    * сообщением (подгонку под лимит делает страж, `MessageFit`), всплывающий
    * ответ — `reply`.
    */
-  async act(entry: NoticeEntry, trace: Trace): Promise<void> {
+  async act(entry: NoticeEntry, trace: Trace): Promise<'unknown' | undefined> {
     const { actions, output } = this.parts;
     const result = await actions.run(entry, trace.toJSON());
     switch (result.kind) {
@@ -142,8 +143,7 @@ export class ConversationNotices {
         await output.react(result.refusal.text);
         return;
       case 'unknown':
-        await output.unknownRef();
-        return;
+        return 'unknown';
       default: {
         const unknownKind: never = result;
         throw new Error(

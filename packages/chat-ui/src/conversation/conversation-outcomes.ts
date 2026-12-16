@@ -149,7 +149,10 @@ export class ConversationOutcomes {
       this.isLink(on, target.action)
     ) {
       this.drop(wizard);
-      await this.parts.output.unknownRef();
+      // «Да» подтверждения: место занято вопросом — вид снова (D-UI-199).
+      if (target.confirmed) {
+        await this.parts.screens.show(this.parts.output.unknownRefText());
+      } else await this.parts.output.unknownRef();
       return;
     }
     const outcome = await on.instance.act({
@@ -196,7 +199,7 @@ export class ConversationOutcomes {
         await screens.show(outcome.refusal.text);
         return;
       case 'unavailable':
-        await this.unavailable(outcome.reason);
+        await this.unavailable(outcome.reason, false);
         return;
       default:
         ConversationOutcomes.unknown(outcome);
@@ -329,7 +332,7 @@ export class ConversationOutcomes {
         return;
       case 'unavailable':
         this.drop(wizard);
-        await this.unavailable(outcome.reason);
+        await this.unavailable(outcome.reason, target.confirmed);
         return;
       default:
         ConversationOutcomes.unknown(outcome);
@@ -461,11 +464,24 @@ export class ConversationOutcomes {
     if (wizard !== undefined) this.parts.input.drop();
   }
 
-  private async unavailable(reason: UnavailableReason): Promise<void> {
+  /**
+   * Действие недоступно. `unknown` — у живого экрана действия нет: ушло
+   * выпуском, а кнопка осталась в чате (R-43) — ожидаемое событие, не дефект:
+   * «кнопка устарела», как у ссылки Def (D-UI-168). `step` — живое место
+   * занято подтверждением («Да» исчезнувшего действия), а не видом: вид
+   * снова с той же заметкой, иначе шаг исчезнувшего действия остался бы
+   * перед человеком. Мастера исчезнувшей цели здесь не бывает: черновик без
+   * цели в живом виде подъём отбрасывает.
+   */
+  private async unavailable(
+    reason: UnavailableReason,
+    step: boolean,
+  ): Promise<void> {
+    const { output, screens } = this.parts;
     if (reason === 'unknown') {
-      throw new Error(
-        'Conversation: ссылка на действие, которого нет у экрана',
-      );
+      if (step) await screens.show(output.unknownRefText());
+      else await output.unknownRef();
+      return;
     }
     if (reason === 'closed') await this.parts.output.closed();
     else await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
