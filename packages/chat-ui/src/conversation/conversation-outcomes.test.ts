@@ -1120,7 +1120,7 @@ describe.each(MESSENGERS)(
       expect(s.world.calls).toEqual([]);
     });
 
-    test('unavailable: unknown — дефект беседы, бросок; ответ на нажатие без текста всё равно уходит', async () => {
+    test('unavailable: unknown — действия у живого экрана нет (ушло выпуском): реакция «Эта кнопка устарела.», экран не тронут (R-43)', async () => {
       const messenger = make();
       const first = sceneOf({ messenger });
       await first.enter('desk');
@@ -1134,14 +1134,42 @@ describe.each(MESSENGERS)(
       first.conversation.close();
       const second = sceneOf({ messenger, snapshot: saved });
       const from = messenger.journal.length;
-      const answers = messenger.answers.length;
 
-      await expect(second.pressRef('unknown1')).rejects.toThrow();
+      const press = await second.pressRef('unknown1');
 
-      expect(opsOf(messenger, from)).toEqual(editing ? ['answer'] : []);
-      expect(messenger.answers.slice(answers)).toStrictEqual([
-        { press: expect.any(String) },
-      ]);
+      reacted(second, from, press, 'Эта кнопка устарела.');
+      expect(second.world.calls).toEqual([]);
+    });
+
+    test('unavailable: unknown после «Да» подтверждения — вид снова в живом месте с заметкой «Эта кнопка устарела.» (R-43)', async () => {
+      const messenger = make();
+      const first = sceneOf({ messenger });
+      await first.enter('desk');
+      const desk = lastText(messenger);
+      const snapshot = first.conversation.snapshot();
+      const screen = snapshot.screen;
+      if (screen === undefined) throw new Error('в снимке нет экрана');
+      const yes: RefEntry = {
+        ref: 'yes1',
+        kind: 'confirm',
+        screen: screen.serial,
+        revision: first.conversation.screen()?.revision ?? 0,
+        action: 'nowhere',
+        yes: true,
+        label: 'Да',
+      };
+      first.conversation.close();
+      const second = sceneOf({
+        messenger,
+        snapshot: { ...snapshot, refs: [...snapshot.refs, yes] },
+      });
+      const from = messenger.journal.length;
+
+      await second.pressRef('yes1');
+
+      placed(second, from);
+      expect(lastText(messenger)).toBe(`Эта кнопка устарела.\n\n${desk}`);
+      expect(second.world.calls).toEqual([]);
     });
 
     test('локальное changed — вид в живое место, один показ без дубля проактивного', async () => {
@@ -1248,6 +1276,19 @@ describe.each(MESSENGERS)(
         editing ? ['edit m1', 'answer'] : ['show m3'],
       );
       expect(s.world.calls).toEqual(['stay']);
+    });
+
+    test('неизвестная ссылка без живого экрана — вход «в начало» с заметкой «Эта кнопка устарела.»; ответ на нажатие один (DEBT-UI-78)', async () => {
+      const s = sceneOf({ messenger: make() });
+      expect(s.conversation.screen()).toBeUndefined();
+
+      const press = await s.pressRef('zzzzz9');
+
+      expect(lastText(s.messenger)).toBe('Эта кнопка устарела.\n\nЛобби');
+      expect(s.conversation.screen()?.address.screen).toBe(LOBBY);
+      expect(s.messenger.answers.filter((a) => a.press === press)).toHaveLength(
+        1,
+      );
     });
   },
 );

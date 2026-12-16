@@ -259,7 +259,7 @@ describe('RunnerBot — меню и уведомления', () => {
 });
 
 describe('RunnerBot — перезапуск на новом хранилище бесед', () => {
-  test('нажатие по старой ссылке получает ровно один ответ, узел не падает, новый /start даёт экран', async () => {
+  test('нажатие по старой ссылке получает ровно один ответ и вход «в начало» с заметкой «Эта кнопка устарела.» (DEBT-UI-78), узел не падает, новый /start даёт экран', async () => {
     const w = await world();
     const first = await w.launch();
     await first.bot.receive(w.updates.text(A, '/start'));
@@ -277,10 +277,14 @@ describe('RunnerBot — перезапуск на новом хранилище 
         .filter((a) => a.callback_query_id === press.callback_query.id),
     ).toHaveLength(1);
     expect(w.logger.records.filter((r) => r.level === 'error')).toEqual([]);
+    expect(w.sendMessages(A)).toHaveLength(2);
+    expect(w.sendMessages(A)[1]?.text.split('\n')[0]).toBe(
+      'Эта кнопка устарела.',
+    );
 
     await second.bot.receive(w.updates.text(A, '/start'));
-    expect(w.sendMessages(A)).toHaveLength(2);
-    expect(w.sendMessages(A)[1]?.text.split('\n')[0]).toBe('Мои задачи');
+    expect(w.sendMessages(A)).toHaveLength(3);
+    expect(w.sendMessages(A)[2]?.text.split('\n')[0]).toBe('Мои задачи');
   });
 });
 

@@ -504,7 +504,12 @@ export class Conversation {
   private async press(ref: string, trace: Trace): Promise<void> {
     const entry = this.refs.entry(ref);
     if (entry === undefined) {
-      await this.output.unknownRef();
+      // Живого экрана нет (хранилище бесед потеряно, выход к внешнему
+      // приёмнику) — одной реакции мало: вход «в начало» с той же заметкой
+      // («Без тупиков», DEBT-UI-78). С живым экраном — реакция, экран цел.
+      if (this.screens.current() === undefined) {
+        await this.screens.home(trace, this.output.unknownRefText());
+      } else await this.output.unknownRef();
       return;
     }
     // Шаг мастера — его дело; отключённый вариант мастер не трогает, любой

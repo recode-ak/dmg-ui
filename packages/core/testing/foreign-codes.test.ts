@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  AccountSectionPlugDef,
   ExampleUiSetDef,
   OWNER,
   TaskAssignedNotificationDef,
   TaskCardScreenDef,
   TasksSectionPlugDef,
   TodoUiModuleDef,
+  UsersUiModuleDef,
 } from 'dmg-ui/example';
 import { UcCalls } from '../src/runtime/uc-calls';
 import { ForeignCodes } from './foreign-codes';
@@ -48,5 +50,13 @@ describe('ForeignCodes', () => {
         { locale: 'ru-RU', timeZone: 'Asia/Oral' },
       ),
     ).toBeUndefined();
+  });
+
+  test('вклад чужого модуля с вариантом-переходом — юнит собран: заглушка go у каждого перехода (R-46)', async () => {
+    const unit = await ForeignCodes.of(UsersUiModuleDef).plug(
+      AccountSectionPlugDef,
+    );
+
+    expect(unit.def).toBe(AccountSectionPlugDef);
   });
 });

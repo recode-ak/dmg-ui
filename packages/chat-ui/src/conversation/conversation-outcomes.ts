@@ -196,7 +196,9 @@ export class ConversationOutcomes {
         await screens.show(outcome.refusal.text);
         return;
       case 'unavailable':
-        await this.unavailable(outcome.reason);
+        // Мастер локального действия, которого больше нет, — вместе с ним.
+        if (outcome.reason === 'unknown') this.drop(wizard);
+        await this.unavailable(outcome.reason, wizard !== undefined);
         return;
       default:
         ConversationOutcomes.unknown(outcome);
@@ -329,7 +331,10 @@ export class ConversationOutcomes {
         return;
       case 'unavailable':
         this.drop(wizard);
-        await this.unavailable(outcome.reason);
+        await this.unavailable(
+          outcome.reason,
+          target.confirmed || wizard !== undefined,
+        );
         return;
       default:
         ConversationOutcomes.unknown(outcome);
@@ -461,11 +466,23 @@ export class ConversationOutcomes {
     if (wizard !== undefined) this.parts.input.drop();
   }
 
-  private async unavailable(reason: UnavailableReason): Promise<void> {
+  /**
+   * Действие недоступно. `unknown` — у живого экрана действия нет: ушло
+   * выпуском, а кнопка осталась в чате (R-43) — ожидаемое событие, не дефект:
+   * «кнопка устарела», как у ссылки Def (D-UI-168). `step` — живое место
+   * занято шагом (подтверждение, вопрос мастера), а не видом: вид снова с
+   * той же заметкой, иначе шаг исчезнувшего действия остался бы перед
+   * человеком.
+   */
+  private async unavailable(
+    reason: UnavailableReason,
+    step: boolean,
+  ): Promise<void> {
+    const { output, screens } = this.parts;
     if (reason === 'unknown') {
-      throw new Error(
-        'Conversation: ссылка на действие, которого нет у экрана',
-      );
+      if (step) await screens.show(output.unknownRefText());
+      else await output.unknownRef();
+      return;
     }
     if (reason === 'closed') await this.parts.output.closed();
     else await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
