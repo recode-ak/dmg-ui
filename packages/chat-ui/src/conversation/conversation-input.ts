@@ -196,7 +196,30 @@ export class ConversationInput {
       return false;
     }
     this.wizard = wizard;
-    return this.answer(wizard, text, trace);
+    return this.first(wizard, text, trace);
+  }
+
+  /**
+   * Первый текст нового мастера основного действия. Проверка поля отказала —
+   * принятого ввода нет, и мастер не нужен: вид экрана с замечанием заметкой,
+   * его действия и «Назад» на месте, отмены нечего подтверждать (R-45,
+   * «Без тупиков»). Следующий текст начнёт мастер заново. Иначе — как ответ
+   * живому мастеру.
+   */
+  private async first(
+    wizard: Wizard,
+    text: string,
+    trace: Trace,
+  ): Promise<boolean> {
+    const secret = ConversationInput.onSecret(wizard);
+    const move = wizard.answer(text);
+    if (move.kind === 'refused' && wizard.cursor().kind === 'field') {
+      this.wizard = undefined;
+      await this.parts.screens.show(move.reason);
+      return secret;
+    }
+    await this.walk(wizard, move, trace);
+    return secret;
   }
 
   /** Запись — шаг мастера: вариант поля, кнопка мастера или «Ещё» вариантов. */

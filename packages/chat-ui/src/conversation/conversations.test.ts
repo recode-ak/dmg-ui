@@ -443,6 +443,34 @@ describe('Conversations — сохранить, перезапуск, восст
     expect(answered(second.messenger)).toEqual(['p-done']);
   });
 
+  test('после перезапуска действия у экрана нет (ушло выпуском) — «Эта кнопка устарела.», без записи error в логе узла, UC не вызван (R-43)', async () => {
+    const w = await breadWorld();
+    const first = w.node({ app: w.app });
+    await first.conversations.receive(w.signals.enter('card'));
+    const done = refOf(first.messenger, 'Выполнить');
+    await first.conversations.close();
+    const saved = await snapshotOf(w.store);
+    w.store.put(WHO_A.peer, {
+      ...saved,
+      refs: saved.refs.map((entry) =>
+        entry.ref === done && entry.kind === 'action'
+          ? { ...entry, action: 'approve' }
+          : entry,
+      ),
+    });
+
+    const second = w.node({ app: w.app });
+    await second.conversations.receive(w.signals.press(done, 'p-done'));
+
+    expect(records('completeTask')).toEqual([]);
+    expect(
+      second.messenger.journal.filter((entry) => entry.op === 'answered'),
+    ).toMatchObject([{ press: 'p-done', text: 'Эта кнопка устарела.' }]);
+    expect(second.logger.records.filter((r) => r.level === 'error')).toEqual(
+      [],
+    );
+  });
+
   test('ссылки после перезапуска не совпадают ни с одной выданной до него', async () => {
     const w = world();
     await w.create('Хлеб');

@@ -377,4 +377,35 @@ describe('Conversation — запись ссылки беседы на дейс�
       { op: 'answered', peer: PEER, press, text: 'Эта кнопка устарела.' },
     ]);
   });
+
+  test('«Да» подтверждения действия, ставшего ссылкой, — вид снова с заметкой «Эта кнопка устарела.»: вопрос не остаётся (D-UI-199)', async () => {
+    const messenger = messengerOf(4);
+    const before = sceneOf(messenger);
+    await before.enter();
+    const view = PlainText.of(before.last().message.text);
+    const base = before.snapshot();
+    const screen = base.screen;
+    if (screen === undefined) throw new Error('в снимке нет экрана');
+    const shownAction = base.refs.find(
+      (entry): entry is Extract<RefEntry, { kind: 'action' }> =>
+        entry.kind === 'action',
+    );
+    if (shownAction === undefined) throw new Error('записи действия нет');
+    const yes: RefEntry = {
+      ref: 'yes01',
+      kind: 'confirm',
+      screen: screen.serial,
+      revision: shownAction.revision,
+      action: 'join',
+      yes: true,
+      label: 'Да',
+    };
+    const s = sceneOf(messenger, { ...base, refs: [...base.refs, yes] });
+
+    await s.pressRef('yes01');
+
+    expect(PlainText.of(s.last().message.text)).toBe(
+      `Эта кнопка устарела.\n\n${view}`,
+    );
+  });
 });

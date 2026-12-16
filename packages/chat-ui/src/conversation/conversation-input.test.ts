@@ -105,6 +105,63 @@ const MenuScreenDef = ScreenDef.define({
   },
 });
 
+/**
+ * Срок: основное действие с двумя текстовыми полями (длинное значение схема
+ * отвергает замечанием) и действие без полей — экран, на котором человек
+ * вводит свой срок сообщением (R-45).
+ */
+const TermScreenDef = ScreenDef.define({
+  name: 'term',
+  label: 'Срок',
+  description: 'Свой срок сообщением или готовый вариант.',
+  reads: [],
+  primary: 'write',
+  data: v.object({}),
+  actions: {
+    write: {
+      label: 'Свой срок',
+      description: 'Срок и причина сообщением.',
+      input: v.object({
+        term: v.pipe(
+          v.string(),
+          v.maxLength(5, 'Срок — не длиннее 5 знаков'),
+          v.description('Срок'),
+        ),
+        why: v.pipe(
+          v.string(),
+          v.maxLength(3, 'Причина — не длиннее 3 знаков'),
+          v.description('Причина'),
+        ),
+      }),
+    },
+    week: { label: 'Через неделю', description: 'Срок — неделя.' },
+  },
+});
+
+/** Напоминание: основное действие с одним полем — случай R-45 как он есть. */
+const RemindScreenDef = ScreenDef.define({
+  name: 'remind',
+  label: 'Напоминание',
+  description: 'Свой срок напоминания одним сообщением.',
+  reads: [],
+  primary: 'write',
+  data: v.object({}),
+  actions: {
+    write: {
+      label: 'Свой срок',
+      description: 'Срок сообщением.',
+      input: v.object({
+        term: v.pipe(
+          v.string(),
+          v.maxLength(5, 'Срок — не длиннее 5 знаков'),
+          v.description('Срок'),
+        ),
+      }),
+    },
+    off: { label: 'Не напоминать', description: 'Напоминаний нет.' },
+  },
+});
+
 /** Что дошло до кода экранов: собранные входы формы и нажатые пункты меню. */
 type Calls = {
   readonly inputs: unknown[];
@@ -161,11 +218,61 @@ class MenuCode extends ScreenCode<typeof MenuScreenDef> {
   }
 }
 
+class TermCode extends ScreenCode<typeof TermScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof TermScreenDef>> = {
+    write: {
+      done: ({ input }) => {
+        this.calls.inputs.push(input);
+        return TermScreenDef.at({});
+      },
+    },
+    week: {
+      done: () => {
+        this.calls.pressed.push('week');
+        return TermScreenDef.at({});
+      },
+    },
+  };
+
+  constructor(private readonly calls: Calls) {
+    super();
+  }
+
+  override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    return ok({});
+  }
+}
+
+class RemindCode extends ScreenCode<typeof RemindScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof RemindScreenDef>> = {
+    write: {
+      done: ({ input }) => {
+        this.calls.inputs.push(input);
+        return RemindScreenDef.at({});
+      },
+    },
+    off: {
+      done: () => {
+        this.calls.pressed.push('off');
+        return RemindScreenDef.at({});
+      },
+    },
+  };
+
+  constructor(private readonly calls: Calls) {
+    super();
+  }
+
+  override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    return ok({});
+  }
+}
+
 const InputUiModuleDef = UiModuleDef.define({
   name: 'input',
   label: 'Сбор входа',
   description: 'Форма и меню.',
-  screens: [FormScreenDef, MenuScreenDef],
+  screens: [FormScreenDef, MenuScreenDef, TermScreenDef, RemindScreenDef],
   stories: [],
 });
 
@@ -195,6 +302,16 @@ const InputAppDef = UiAppDef.define({
       description: 'Пять действий.',
       address: MenuScreenDef.at({}),
     },
+    term: {
+      label: 'Срок',
+      description: 'Свой срок сообщением.',
+      address: TermScreenDef.at({}),
+    },
+    remind: {
+      label: 'Напоминание',
+      description: 'Свой срок напоминания.',
+      address: RemindScreenDef.at({}),
+    },
   },
 });
 
@@ -202,6 +319,8 @@ const views = AppChatViews.ofSet(InputSetDef, [
   ChatViews.of(InputUiModuleDef, [
     ScreenPresenter.for(FormScreenDef, () => 'Форма'),
     ScreenPresenter.for(MenuScreenDef, () => 'Меню'),
+    ScreenPresenter.for(TermScreenDef, () => 'Срок'),
+    ScreenPresenter.for(RemindScreenDef, () => 'Напоминание'),
   ]),
 ]);
 
@@ -231,6 +350,8 @@ const worldOf = () => {
         CodeLoaders.of(InputUiModuleDef, [
           CodeLoader.screen(FormScreenDef, async () => new FormCode(calls)),
           CodeLoader.screen(MenuScreenDef, async () => new MenuCode(calls)),
+          CodeLoader.screen(TermScreenDef, async () => new TermCode(calls)),
+          CodeLoader.screen(RemindScreenDef, async () => new RemindCode(calls)),
         ]),
       ]),
     );
@@ -707,5 +828,81 @@ describe('Conversation — черновик входа', () => {
     }
     expect(JSON.stringify(w.logger.records)).not.toContain('mark-z9');
     expect(w.calls.inputs).toEqual([]);
+  });
+});
+
+describe('Conversation — отказ проверки первого текста основному действию (R-45)', () => {
+  /** Беседа на экране «Срок»: текст уходит основному действию `write`. */
+  const onTerm = async () => {
+    const w = worldOf();
+    const messenger = MemoryMessenger.editing();
+    const { conversation, signals } = w.conversationOf({ messenger });
+    await conversation.receive(signals.enter('term'));
+    const say = (value: string) => conversation.receive(signals.text(value));
+    return { w, messenger, conversation, signals, say };
+  };
+
+  test('отвергнут первый текст — вид экрана с замечанием: действия экрана на месте, «Отмены» нет, мастера нет', async () => {
+    const { w, messenger, conversation, say } = await onTerm();
+    const view = labels(lastShown(messenger));
+
+    await say('через месяц');
+
+    expect(shownText(messenger)).toBe('Срок — не длиннее 5 знаков\n\nСрок');
+    expect(labels(lastShown(messenger))).toEqual(view);
+    expect(labels(lastShown(messenger))).toContain('Через неделю');
+    expect(labels(lastShown(messenger))).not.toContain(cancel);
+    expect(cursorOf(conversation)).toBeUndefined();
+    expect(w.calls.inputs).toEqual([]);
+  });
+
+  test('после отказа — действие экрана нажимается сразу; /cancel без подтверждения', async () => {
+    const { w, messenger, conversation, signals, say } = await onTerm();
+    await say('через месяц');
+
+    await conversation.receive(signals.cancel());
+    expect(shownText(messenger)).toBe('Срок');
+    await conversation.receive(signals.press(refOf(messenger, 'Через неделю')));
+
+    expect(w.calls.pressed).toEqual(['week']);
+  });
+
+  test('после отказа верный текст — мастер заново: срок принят, шаг причины', async () => {
+    const { messenger, conversation, say } = await onTerm();
+    await say('через месяц');
+
+    await say('5дн');
+
+    expect(cursorOf(conversation)).toBe('why');
+    expect(shownText(messenger)).toContain('Причина');
+  });
+
+  test('отказ после принятого поля — шаг мастера с замечанием, введённое цело', async () => {
+    const { w, messenger, conversation, say } = await onTerm();
+    await say('5дн');
+
+    await say('долгая');
+
+    expect(cursorOf(conversation)).toBe('why');
+    expect(shownText(messenger)).toContain('Причина — не длиннее 3 знаков');
+    expect(labels(lastShown(messenger))).toContain(cancel);
+    expect(w.calls.inputs).toEqual([]);
+  });
+
+  test('одно поле: отвергнут текст — вид экрана с замечанием, «Не напоминать» на месте; верный текст исполняет действие сразу', async () => {
+    const w = worldOf();
+    const messenger = MemoryMessenger.editing();
+    const { conversation, signals } = w.conversationOf({ messenger });
+    await conversation.receive(signals.enter('remind'));
+
+    await conversation.receive(signals.text('через месяц'));
+    const refused = shownText(messenger);
+    const options = labels(lastShown(messenger));
+    await conversation.receive(signals.text('5дн'));
+
+    expect(refused).toBe('Срок — не длиннее 5 знаков\n\nНапоминание');
+    expect(options).toContain('Не напоминать');
+    expect(options).not.toContain(cancel);
+    expect(w.calls.inputs).toEqual([{ term: '5дн' }]);
   });
 });
