@@ -138,6 +138,30 @@ const TermScreenDef = ScreenDef.define({
   },
 });
 
+/** Напоминание: основное действие с одним полем — случай R-45 как он есть. */
+const RemindScreenDef = ScreenDef.define({
+  name: 'remind',
+  label: 'Напоминание',
+  description: 'Свой срок напоминания одним сообщением.',
+  reads: [],
+  primary: 'write',
+  data: v.object({}),
+  actions: {
+    write: {
+      label: 'Свой срок',
+      description: 'Срок сообщением.',
+      input: v.object({
+        term: v.pipe(
+          v.string(),
+          v.maxLength(5, 'Срок — не длиннее 5 знаков'),
+          v.description('Срок'),
+        ),
+      }),
+    },
+    off: { label: 'Не напоминать', description: 'Напоминаний нет.' },
+  },
+});
+
 /** Что дошло до кода экранов: собранные входы формы и нажатые пункты меню. */
 type Calls = {
   readonly inputs: unknown[];
@@ -219,11 +243,36 @@ class TermCode extends ScreenCode<typeof TermScreenDef> {
   }
 }
 
+class RemindCode extends ScreenCode<typeof RemindScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof RemindScreenDef>> = {
+    write: {
+      done: ({ input }) => {
+        this.calls.inputs.push(input);
+        return RemindScreenDef.at({});
+      },
+    },
+    off: {
+      done: () => {
+        this.calls.pressed.push('off');
+        return RemindScreenDef.at({});
+      },
+    },
+  };
+
+  constructor(private readonly calls: Calls) {
+    super();
+  }
+
+  override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    return ok({});
+  }
+}
+
 const InputUiModuleDef = UiModuleDef.define({
   name: 'input',
   label: 'Сбор входа',
   description: 'Форма и меню.',
-  screens: [FormScreenDef, MenuScreenDef, TermScreenDef],
+  screens: [FormScreenDef, MenuScreenDef, TermScreenDef, RemindScreenDef],
   stories: [],
 });
 
@@ -258,6 +307,11 @@ const InputAppDef = UiAppDef.define({
       description: 'Свой срок сообщением.',
       address: TermScreenDef.at({}),
     },
+    remind: {
+      label: 'Напоминание',
+      description: 'Свой срок напоминания.',
+      address: RemindScreenDef.at({}),
+    },
   },
 });
 
@@ -266,6 +320,7 @@ const views = AppChatViews.ofSet(InputSetDef, [
     ScreenPresenter.for(FormScreenDef, () => 'Форма'),
     ScreenPresenter.for(MenuScreenDef, () => 'Меню'),
     ScreenPresenter.for(TermScreenDef, () => 'Срок'),
+    ScreenPresenter.for(RemindScreenDef, () => 'Напоминание'),
   ]),
 ]);
 
@@ -296,6 +351,7 @@ const worldOf = () => {
           CodeLoader.screen(FormScreenDef, async () => new FormCode(calls)),
           CodeLoader.screen(MenuScreenDef, async () => new MenuCode(calls)),
           CodeLoader.screen(TermScreenDef, async () => new TermCode(calls)),
+          CodeLoader.screen(RemindScreenDef, async () => new RemindCode(calls)),
         ]),
       ]),
     );
@@ -831,5 +887,22 @@ describe('Conversation — отказ проверки первого текст
     expect(shownText(messenger)).toContain('Причина — не длиннее 3 знаков');
     expect(labels(lastShown(messenger))).toContain(cancel);
     expect(w.calls.inputs).toEqual([]);
+  });
+
+  test('одно поле: отвергнут текст — вид экрана с замечанием, «Не напоминать» на месте; верный текст исполняет действие сразу', async () => {
+    const w = worldOf();
+    const messenger = MemoryMessenger.editing();
+    const { conversation, signals } = w.conversationOf({ messenger });
+    await conversation.receive(signals.enter('remind'));
+
+    await conversation.receive(signals.text('через месяц'));
+    const refused = shownText(messenger);
+    const options = labels(lastShown(messenger));
+    await conversation.receive(signals.text('5дн'));
+
+    expect(refused).toBe('Срок — не длиннее 5 знаков\n\nНапоминание');
+    expect(options).toContain('Не напоминать');
+    expect(options).not.toContain(cancel);
+    expect(w.calls.inputs).toEqual([{ term: '5дн' }]);
   });
 });

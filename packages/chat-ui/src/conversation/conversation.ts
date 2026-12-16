@@ -500,16 +500,23 @@ export class Conversation {
     return 'row';
   }
 
+  /**
+   * Устаревшая кнопка — ссылки нет или действия уведомления больше нет в
+   * наборе: с живым экраном — реакция «кнопка устарела», экран цел; без него
+   * (хранилище бесед потеряно, кнопка уведомления до первого экрана) одной
+   * реакции мало — вход «в начало» с той же заметкой («Без тупиков», D-UI-199).
+   */
+  private async stale(trace: Trace): Promise<void> {
+    if (this.screens.current() === undefined) {
+      await this.screens.home(trace, this.output.unknownRefText());
+    } else await this.output.unknownRef();
+  }
+
   /** Нажатие по записи таблицы ссылок. */
   private async press(ref: string, trace: Trace): Promise<void> {
     const entry = this.refs.entry(ref);
     if (entry === undefined) {
-      // Живого экрана нет (хранилище бесед потеряно, выход к внешнему
-      // приёмнику) — одной реакции мало: вход «в начало» с той же заметкой
-      // («Без тупиков», DEBT-UI-78). С живым экраном — реакция, экран цел.
-      if (this.screens.current() === undefined) {
-        await this.screens.home(trace, this.output.unknownRefText());
-      } else await this.output.unknownRef();
+      await this.stale(trace);
       return;
     }
     // Шаг мастера — его дело; отключённый вариант мастер не трогает, любой
@@ -599,7 +606,9 @@ export class Conversation {
         await this.screens.openJson(entry.address, trace);
         return;
       case 'notice':
-        await this.notices.act(entry, trace);
+        if ((await this.notices.act(entry, trace)) === 'unknown') {
+          await this.stale(trace);
+        }
         return;
       case 'back': {
         // «Назад» чужого экрана не снимает путь живого.

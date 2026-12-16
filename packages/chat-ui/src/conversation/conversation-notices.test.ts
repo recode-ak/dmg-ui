@@ -819,6 +819,36 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     expect(completions(second)).toEqual([]);
   });
 
+  test('действия нет в наборе и живого экрана нет — вход «в начало» с заметкой «Эта кнопка устарела.», UC не вызван (D-UI-199)', async () => {
+    const first = sceneOf(make);
+    const base = first.conversation.snapshot();
+    expect(base.screen).toBeUndefined();
+    first.conversation.close();
+    const stale: RefEntry = {
+      ref: 'zz002',
+      kind: 'notice',
+      notification: TASK_ASSIGNED,
+      action: 'vanished',
+      input: { taskId: TASK_A },
+      label: 'Кнопка',
+    };
+    const saved: ConversationSnapshot = JSON.parse(
+      JSON.stringify({ ...base, refs: [...base.refs, stale] }),
+    );
+    const second = sceneOf(make, { snapshot: saved });
+    second.reopen();
+    const mark = second.messenger.journal.length;
+
+    await second.pressRef('zz002');
+
+    const [shown] = reactions(second.messenger.journal.slice(mark));
+    expect(shown?.startsWith(`${CONVERSATION_TEXTS.unknownRef}\n\n`)).toBe(
+      true,
+    );
+    expect(second.conversation.snapshot().screen).toBeDefined();
+    expect(completions(second)).toEqual([]);
+  });
+
   test('запись notice переживает снимок и новую беседу — нажатие старого сообщения работает после перезапуска', async () => {
     const first = sceneOf(make);
     await first.enter('start');

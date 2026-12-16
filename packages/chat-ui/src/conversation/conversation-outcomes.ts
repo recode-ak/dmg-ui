@@ -149,7 +149,10 @@ export class ConversationOutcomes {
       this.isLink(on, target.action)
     ) {
       this.drop(wizard);
-      await this.parts.output.unknownRef();
+      // «Да» подтверждения: место занято вопросом — вид снова (D-UI-199).
+      if (target.confirmed) {
+        await this.parts.screens.show(this.parts.output.unknownRefText());
+      } else await this.parts.output.unknownRef();
       return;
     }
     const outcome = await on.instance.act({
