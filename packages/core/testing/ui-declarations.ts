@@ -23,11 +23,11 @@ export class UiDeclarations {
   private static readonly EXPORTED =
     /\bexport\s+(?:abstract\s+)?(?:const|let|class|function)\s+(\w+)/g;
 
-  /** `from '<./…|../…>'` импорта или реэкспорта — по нему выводится место экрана. */
   /** `import <связки> from '<./…|../…>'`: группа 1 — связки, 3 — спецификатор. */
   private static readonly RELATIVE_IMPORT =
     /\bimport\s+([^'";]+?)\s+from\s+(['"])(\.\.?\/[^'"]*)\2/g;
 
+  /** `from '<./…|../…>'` импорта или реэкспорта — по нему выводится место экрана. */
   private static readonly RELATIVE_FROM = /\bfrom\s+(['"])(\.\.?\/[^'"]*)\1/g;
 
   private readonly text: string;
@@ -82,13 +82,19 @@ export class UiDeclarations {
   }
 
   /**
-   * Имена в литерале `screens: [ … ]`; поля нет или это не литерал массива
-   * (переменная, вызов) — `undefined`.
+   * Имена в литерале `screens: [ … ]` объявления `StoryDef.define`; поля нет,
+   * это не литерал массива (переменная, вызов) или в нём разворот `...` —
+   * `undefined`: список не выводится из текста.
    */
   listedScreens(): Set<string> | undefined {
-    const at = /\bscreens\s*:\s*\[/.exec(this.text);
-    if (at === null) return undefined;
-    const start = at.index + at[0].length;
+    const story = /\bStoryDef\.define\s*\(/.exec(this.text);
+    if (story === null) return undefined;
+    // Первое поле `screens` в Def сторис: литерал массива — или списка нет.
+    const at = /\bscreens\s*:\s*(\[?)/g;
+    at.lastIndex = story.index;
+    const field = at.exec(this.text);
+    if (field === null || field[1] !== '[') return undefined;
+    const start = at.lastIndex;
     let depth = 1;
     let end = start;
     for (; end < this.text.length && depth > 0; end++) {
@@ -96,8 +102,9 @@ export class UiDeclarations {
       if (ch === '[') depth++;
       else if (ch === ']') depth--;
     }
-    if (depth !== 0) return undefined;
-    return new Set(this.text.slice(start, end - 1).match(/[A-Za-z_$][\w$]*/g));
+    const listed = this.text.slice(start, end - 1);
+    if (depth !== 0 || listed.includes('...')) return undefined;
+    return new Set(listed.match(/[A-Za-z_$][\w$]*/g));
   }
 
   /** Относительные спецификаторы `from './…'` и `from '../…'` — в порядке текста; псевдонимы путей и пакеты — нет. */

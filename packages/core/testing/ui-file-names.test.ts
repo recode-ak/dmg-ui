@@ -555,6 +555,13 @@ describe('UiFileNames (NM-01) — место в описании', () => {
     expect(kinds(found, path)).toEqual(['NM-01 место']);
   });
 
+  it('#8e: экран в screens через разворот — список не выводится, любой импорт в счёт (R-55)', () => {
+    const path = `${SHOP}/buy/pay.screen.ts`;
+    const found = run(plus(browseListing('\n    ...[Pay],')));
+
+    expect(kinds(found, path)).toEqual(['NM-01 место']);
+  });
+
   it('#9: экран и уведомление в корне модуля — нарушение места', () => {
     const screen = `${SHOP}/extra.screen.ts`;
     const notification = `${SHOP}/sent.notification.ts`;
