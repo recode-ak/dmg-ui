@@ -302,7 +302,7 @@ describe('DevPersonas — доступ', () => {
     expect(clock.clock()).toBe(NOW);
   });
 
-  test('личный апдейт с id персоны не от dev-аккаунта — узлу не идёт: ignored, info с ключом без id; в группе — как есть', async () => {
+  test('апдейт с id персоны не от dev-аккаунта — в личке и в группе узлу не идёт: ignored, info с ключом без id', async () => {
     const { personas, logger, updates } = setup();
     const boris = PERSONS.boris.telegram;
     const own = updates.press(boris, 'e0001:do', 1);
@@ -310,12 +310,13 @@ describe('DevPersonas — доступ', () => {
 
     const text = await personas.receive(updates.text(boris, 'Хлеб'));
     const press = await personas.receive(own);
+    const inGroup = await personas.receive(group);
 
     expect(text).toEqual({ kind: 'ignored' });
     expect(press).toEqual({ kind: 'ignored' });
-    expect(updateOf(await personas.receive(group))).toBe(group);
+    expect(inGroup).toEqual({ kind: 'ignored' });
     expect(logger.records).toEqual(
-      Array(2).fill({
+      Array(3).fill({
         level: 'info',
         source: 'DevPersonas',
         message: 'апдейт с id персоны не от dev-аккаунта отклонён',

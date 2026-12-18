@@ -58,9 +58,9 @@ export class DevPersonas {
   }
 
   /**
-   * Апдейт Telegram → ответ команды, апдейт узлу или отказ: личный апдейт с
-   * id персоны не от dev-аккаунта узлу не идёт — персону играет только
-   * dev-аккаунт. Не бросает.
+   * Апдейт Telegram → ответ команды, апдейт узлу или отказ: апдейт с id
+   * персоны не от dev-аккаунта (в личке и в группе) узлу не идёт — персону
+   * играет только dev-аккаунт. Не бросает.
    */
   async receive(update: unknown): Promise<DevInbound> {
     const raw = (
@@ -69,8 +69,8 @@ export class DevPersonas {
     const { message, callback_query: press } = raw;
     const from = message?.from ?? press?.from;
     const chat = message?.chat ?? press?.message?.chat;
-    if (!this.private(chat)) return { kind: 'update', update };
     if (from?.id === this.spec.dev) {
+      if (!this.private(chat)) return { kind: 'update', update };
       if (message !== undefined) return this.message(update, message);
       const key = this.addressees.get(Number(press?.message?.message_id));
       return { kind: 'update', update: this.substituted(raw, key) };
@@ -85,7 +85,7 @@ export class DevPersonas {
     return { kind: 'ignored' };
   }
 
-  /** Личный чат с ботом; группа — не апдейт dev-аккаунта и не персоны. */
+  /** Личный чат с ботом; в группе dev-аккаунт — сам собой. */
   private private(chat: DevUpdateChat | undefined): boolean {
     return chat?.type === 'private';
   }
