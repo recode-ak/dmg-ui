@@ -16,7 +16,7 @@
 - **Отклонения** (spec и план приведены к ним в сдачах фаз):
   - Ф1 стартовала до вердиктов проверки плана (журнал);
   - уведомление фикстуры — в отдельном наборе `noteUi`, мастер CH-01 — на своей сцене `long.rename` (Ф2б);
-  - клавиатура Telegram режет по `TELEGRAM_LIMITS.row`, а не по возможностям; равенство держит тест (Ф3).
+  - клавиатура Telegram режет по `TELEGRAM_LIMITS.row`, а не по возможностям; равенство держит тест; `row: 1` вместо `row: 2` в критерии (Ф3; план приведён).
 - **Убыль тестов:** нет. Переписаны ожидания:
   - сбор `ChatExamples` — свои примеры отбираются по `plug === undefined` (Ф2б);
   - список правил до UI-51;
@@ -29,10 +29,11 @@
   Подробно — `mutations.md`. Это работа пакета: заявка «к сведению» не нужна.
 - **Ревью:** проверка spec и плана — одной комнатой. Фазы Ф1, Ф2а, Ф2б, Ф3 — каждая отдельной комнатой (Opus). Вердикты:
   - Ф1, Ф2а — «замечание»;
-  - Ф2б — «принять после правок».
+  - Ф2б, Ф3 — «принять после правок»;
+  - Ф4 и закрытие (reviewer, platform-architect, documentalist) — «замечание».
   
   Правки внесены (`reviews/`).
-- **Совместимость:** слом — D-UI-207 «Что сломано». По типам — стаб UC. Тихо: сверка стаба в рантайме, UI-51, сбор `ChatExamples`. Сверка с open-school компиляцией на дереве ветки: `tsc` 63 → 105 (+42, все — стаб), `bun test frontend` — 337 падений в 24 файлах; `arch:check` и `docs gen --check` чисты. Перечень — `lift-school.md`, «Подъём» — в решении.
+- **Совместимость:** слом — D-UI-207 «Что сломано». По типам — стаб UC. Тихо: сверка стаба в рантайме, UI-51, сбор `ChatExamples`. Сверка с open-school компиляцией на дереве ветки: `tsc` 63 → 105 (+42, все — стаб), `bun test frontend` — 337 падений в 24 файлах; `arch:check` и `docs gen --check` чисты. Перечень по файлам — ниже, «Перечень подъёма школы» (из `lift-school.md`, который при архиве удаляется); «Подъём» — в решении.
 - **Разбор очередей:**
   - DISC-UI-58 снят;
   - DISC-UI-85 заведён (сверка `ReadStub` схемой);
@@ -44,3 +45,79 @@
 - **Хвосты:**
   - у школы три настоящих расхождения стаба и UC (`getStudentProgress.progress.standing`, `getStudentIdle.lapse.mentorAt`, `getModulePlace` `MODULE_NOT_FOUND`) — подъём школы, а не пакет;
   - push, тег и выпуск — координатор.
+
+## Перечень подъёма школы
+
+Проба: копия `open-school` `e66cc31e1`, ядро 0.26.0, дерево ветки трека.
+
+### Настоящие расхождения (сейчас скрыты)
+
+- `getStudentProgress` без `progress.standing` — 122 срабатывания. Ещё бывают пропущены `progress.projects` и `progress.card`.
+- `getStudentIdle` без `lapse.mentorAt` — 47 срабатываний.
+- `getModulePlace` отвечает кодом `MODULE_NOT_FOUND`, а его нет в `errors` UC и среди ошибок ядра. Клиент восстановил бы такой ответ как `SERVER_INTERNAL`.
+
+### Неполный выход в помощниках миров
+
+Неполный выход отдают:
+- `getStream`;
+- `listStreams`;
+- `listCourses`;
+- `getCourse`;
+- `listOwnStudents` (`student` пустой);
+- `getUsersByIds` (без `createdAt`).
+
+Чинить в помощниках (`*-world.test-kit.ts`), а не в каждом тесте.
+
+### `tsc`: +42 ошибки (файл — число)
+
+Это стабы, типизированные голым `SerializedResult` или отвечающие неполным выходом.
+
+```
+1 frontend/home/logic/src/home-world.test-kit.ts
+3 frontend/learning/logic/src/learning-world.test-kit.ts
+3 frontend/learning/logic/src/take-pause/pause-term.scode.test.ts
+3 frontend/mentoring/logic/src/mentoring-world.test-kit.ts
+3 frontend/mentoring/logic/src/set-student-outcome/outcome-due-task.pcode.test.ts
+2 frontend/peer-review/logic/src/peer-review-campaigns.test-kit.ts
+1 frontend/peer-review/logic/src/read-scope-reviews/scope-reviews.scode.test.ts
+2 frontend/peer-review/logic/src/shared/review-input.scode.test.ts
+2 frontend/peer-review/logic/src/write-fate-reviews/subject-reviews-task.pcode.test.ts
+3 frontend/peer-review/logic/src/write-mentee-review/mentor-review-task.pcode.test.ts
+4 frontend/profile/logic/src/profile-world.test-kit.ts
+1 frontend/school/logic/src/explore-school/school-hub.scode.test.ts
+3 frontend/school/logic/src/explore-school/school-reviews.scode.test.ts
+8 frontend/streams/logic/src/keep-student/keep-term.scode.test.ts
+2 frontend/streams/logic/src/streams-students-world.test-kit.ts
+1 frontend/streams/logic/src/streams-world.test-kit.ts
+```
+
+### `bun test frontend`: 337 падений в 24 файлах (на `main` — 0)
+
+Причина каждого падения видна в выводе теста строкой `StubUcPort: ответ <uc> не по схеме выхода: <поле>: …`.
+
+```
+frontend/home/logic/src/open-menu/home-menu.scode.test.ts
+frontend/learning/logic/src/resume-study/study-stalled-task.pcode.test.ts
+frontend/learning/logic/src/shared/program-lesson.scode.test.ts
+frontend/learning/logic/src/shared/program-project.scode.test.ts
+frontend/learning/logic/src/shared/program-step.scode.test.ts
+frontend/learning/logic/src/shared/step-done.scode.test.ts
+frontend/learning/logic/src/shared/stream-program.scode.test.ts
+frontend/learning/logic/src/shared/study-hub.scode.test.ts
+frontend/learning/logic/src/shared/study-progress.scode.test.ts
+frontend/learning/logic/src/shared/study-step.scode.test.ts
+frontend/learning/logic/src/take-pause/pause-term.scode.test.ts
+frontend/mentoring/logic/src/set-student-outcome/outcome-due-task.pcode.test.ts
+frontend/profile/logic/src/shared/profile-authoring.scode.test.ts
+frontend/profile/logic/src/shared/profile-mentoring.scode.test.ts
+frontend/profile/logic/src/shared/profile-reviews.scode.test.ts
+frontend/profile/logic/src/view-profile/profile.scode.test.ts
+frontend/profile/logic/src/view-profile/profile-windows.test.ts
+frontend/questionnaire/logic/src/fill-questionnaire/questionnaire-task.pcode.test.ts
+frontend/school/logic/src/explore-school/school-hub.scode.test.ts
+frontend/school/logic/src/explore-school/school-reviews.scode.test.ts
+frontend/streams/logic/src/choose-next/stream-next.scode.test.ts
+frontend/streams/logic/src/keep-student/keep-term.scode.test.ts
+frontend/streams/logic/src/keep-student/student-idle-task.pcode.test.ts
+frontend/streams/logic/src/view-stream-students/student-card.scode.test.ts
+```

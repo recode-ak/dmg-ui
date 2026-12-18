@@ -55,7 +55,7 @@ Spec — [spec.md](./spec.md). Шляпы проектирования в пак
 | `core` — исполнитель | превью вклада: показ из примера вклада (без `load`) на пути `at` хозяина — экран с вариантами, уведомление без вариантов (Ф2) |
 | `core/testing` | `StubUcPort.answer`/`hold` — тип ответа по UC, сверка схемой выхода (Ф1); `ExamplePreview.screen`/`notification` — вклад с примером (Ф2) |
 | `chat-ui` | `MessengerCapabilities.options.row?` и схема; `DialogRenderer` — ряды по `row`, `back` (Ф3); CH-01 — примеры вклада на хозяевах (Ф2) |
-| `tg-bot` | `TELEGRAM_CAPABILITIES.options.row` = `TELEGRAM_LIMITS.row`; клавиатура берёт его (Ф3) |
+| `tg-bot` | `TELEGRAM_CAPABILITIES.options.row` = `TELEGRAM_LIMITS.row`; клавиатура режет по `TELEGRAM_LIMITS.row`, равенство держит тест (Ф3, отступление сдачи) |
 | `web-ui` | не затронут: превью страницы получает тот же вид; `row` у страницы нет |
 
 Контракт для продуктов — новое необязательно (`examples?`, `row?`, параметры превью). «Что сломано» выпуска (проверка плана, находка 5):
@@ -114,10 +114,10 @@ Spec — [spec.md](./spec.md). Шляпы проектирования в пак
 - **Режим:** новое поведение, TDD, по одному.
 - **Критерии:**
   - UI-51: уведомление с `links` и примером без `payload` — нарушение; без `links` или с `payload` — нет;
-  - `DialogRenderer` на возможностях с `row: 2` режет ряд из трёх;
+  - `DialogRenderer` на возможностях с `row: 1` режет пару действий строки и ряд действий уведомления (сделано так вместо `row: 2` и ряда из трёх — сдача Ф3);
   - `back: true` даёт «Назад»;
   - по умолчанию печать прежняя;
-  - `TELEGRAM_CAPABILITIES.options.row === TELEGRAM_LIMITS.row`, клавиатура режет по возможностям;
+  - `TELEGRAM_CAPABILITIES.options.row === TELEGRAM_LIMITS.row`; клавиатура режет по `TELEGRAM_LIMITS.row` — тот же источник (сдача Ф3);
   - пример учебного проекта с `links` без `payload` есть — `taskCompleted.sample` (проверка плана, находка 11): ему `payload`, снимок `example-dialog-views…snap` меняется — кнопкой перехода, это ожидаемо и в сдаче; случаи UI-51 — уведомление без примеров, `row` не по схеме возможностей, `back` у уведомления (не влияет).
 - **Мутации:** да.
 - **Зависимости:** вопросы 3, 4 spec.
