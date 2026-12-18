@@ -46,8 +46,11 @@ export type UiLocalProps = UiItemProps & {
   readonly input?: NormalizedSchema;
 };
 
-export type UiExitProps = UiItemProps & {
+export type UiExitProps = {
   readonly name: string;
+  readonly label: string;
+  /** Вторая строка выхода; нет — выход из одной строки (R-61). */
+  readonly description?: string;
   readonly data?: NormalizedSchema;
 };
 

@@ -86,6 +86,18 @@ describe('UI-13: тексты узлов и элементов заполнен�
     expect(line).toContain('done');
   });
 
+  test('выход без описания — нарушений нет; пустое заданное описание — нарушение (R-61)', () => {
+    const exits = {
+      quit: { label: 'Вышел' },
+      done: { ...TEXTS, description: '' },
+    };
+
+    const lines = run({ exits }).rule('UI-13');
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('description у выхода done');
+  });
+
   test('нарушение: пустое описание локального действия', () => {
     const [line] = run({
       locals: { pick: { ...TEXTS, description: '' } },

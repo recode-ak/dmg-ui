@@ -34,7 +34,7 @@ export class DefTextSlotsRule implements GraphRule {
     const found: string[] = [];
     for (const { node, props } of reader.screens()) {
       for (const exit of props.exits) {
-        const slots = DefText.slots(`${exit.label}\n${exit.description}`);
+        const slots = DefText.slots(`${exit.label}\n${exit.description ?? ''}`);
         found.push(
           ...DefTextSlotsRule.lines(
             `${node.id}: выход ${exit.name}`,

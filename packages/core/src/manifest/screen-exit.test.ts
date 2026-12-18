@@ -37,9 +37,10 @@ describe('ScreenExit — заметка выхода', () => {
     exits: {
       done: { label: 'Готово', description: 'Работа окончена.' },
       menu: { label: 'В меню', description: 'Открываю меню.', note: false },
+      quit: { label: 'Вышел' },
     },
   });
-  const { done, menu } = MenuScreenDef.exits;
+  const { done, menu, quit } = MenuScreenDef.exits;
 
   test('по умолчанию заметка есть; note: false — канал её не показывает', () => {
     expect({ done: done.note, menu: menu.note }).toEqual({
@@ -51,6 +52,12 @@ describe('ScreenExit — заметка выхода', () => {
   test('в нормализованной форме ключ note — только у выхода без заметки', () => {
     expect(done.normalize()).not.toHaveProperty('note');
     expect(menu.normalize()).toMatchObject({ name: 'menu', note: false });
+  });
+
+  test('выход без описания — второй строки нет: ни в выходе, ни в нормализованной форме (R-61)', () => {
+    expect(quit.description).toBeUndefined();
+    expect(quit.normalize()).not.toHaveProperty('description');
+    expect(done.normalize()).toMatchObject({ description: 'Работа окончена.' });
   });
 });
 

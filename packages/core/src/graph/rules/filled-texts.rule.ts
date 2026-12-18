@@ -5,7 +5,7 @@ import type { TextItem } from './filled-texts.types';
 
 /**
  * UI-13: тексты заполнены. Узлы поставщика `dmg-ui` и элементы их `props`
- * (исходы, выходы, заметки экрана и уведомления, локальные действия,
+ * (исходы, выходы — описание, только если задано (R-61), заметки экрана и уведомления, локальные действия,
  * подтверждения, входы, тексты договора места): пустая строка или `TODO` в начале — нарушение. Подсказка
  * (`hint`) сторис, экрана, действия и локального действия необязательна, но
  * если задана — так же не пустая. Своя подпись ссылки уведомления на экран,
@@ -30,7 +30,9 @@ export class FilledTextsRule implements GraphRule {
       ];
       for (const { what, texts } of own) {
         for (const field of ['label', 'description'] as const) {
-          if (FilledTextsRule.UNFILLED.test(texts[field])) {
+          // Описание выхода необязательно (R-61): нет — нечего проверять.
+          const text = texts[field];
+          if (text !== undefined && FilledTextsRule.UNFILLED.test(text)) {
             found.push(
               `${node.id}: пустой или не заполненный (TODO) ${field} у ${what}`,
             );

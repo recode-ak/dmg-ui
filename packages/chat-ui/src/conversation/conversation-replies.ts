@@ -268,7 +268,9 @@ export class ConversationReplies implements RefIssuer {
     if (found.note === false) return undefined;
     return ConversationReplies.join([
       DefText.fill(found.label, data),
-      DefText.fill(found.description, data),
+      found.description === undefined
+        ? undefined
+        : DefText.fill(found.description, data),
     ]);
   }
 

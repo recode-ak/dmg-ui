@@ -116,8 +116,14 @@ export type LocalSpec = ItemTexts &
     readonly input?: InputSchema;
   };
 
-/** Выход экрана; выходы объявляет экран, а не действие: любое действие вправе вернуть любой выход. */
-export type ExitSpec = ItemTexts & {
+/**
+ * Выход экрана; выходы объявляет экран, а не действие: любое действие вправе
+ * вернуть любой выход. `description` — вторая строка текста выхода; нет
+ * ключа — выход из одной строки (R-61).
+ */
+export type ExitSpec = {
+  readonly label: string;
+  readonly description?: string;
   readonly data?: v.GenericSchema;
   /**
    * Заметка выхода: `false` — канал не показывает текст выхода перед видом
@@ -305,7 +311,11 @@ export type NormalizedLocal = DefTexts &
   };
 
 /** Сериализуемая форма выхода. */
-export type NormalizedExit = DefTexts & {
+export type NormalizedExit = {
+  readonly name: string;
+  readonly label: string;
+  /** Нет ключа — выход из одной строки (R-61). */
+  readonly description?: string;
   readonly data: NormalizedSchema | undefined;
   /** Только у выхода без заметки (D-UI-162); иначе ключа нет. */
   readonly note?: false;

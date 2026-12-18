@@ -34,6 +34,14 @@ const exit = v.strictObject({
   data: v.optional(nested),
 });
 
+/** Выход экрана: описание — вторая строка, может не быть (R-61). */
+const screenExit = v.strictObject({
+  name: v.string(),
+  label: v.string(),
+  description: v.optional(v.string()),
+  data: v.optional(nested),
+});
+
 const entry = v.strictObject({
   name: v.string(),
   ...item,
@@ -81,7 +89,7 @@ export const UI_PROPS = {
     data: nested,
     primary: v.optional(v.string()),
     locals: v.array(local),
-    exits: v.array(exit),
+    exits: v.array(screenExit),
     /** Заметки экрана (D-UI-175): форма — как у выхода; без заметок ключа нет. */
     notes: v.optional(v.array(exit)),
     examples: v.array(v.string()),

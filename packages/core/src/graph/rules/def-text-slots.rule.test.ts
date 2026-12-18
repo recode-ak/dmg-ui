@@ -93,6 +93,15 @@ describe('UI-44: подстановки выхода — из его data', () =
     ).toEqual([]);
   });
 
+  test('выход без описания — подстановки подписи проверяются (R-61)', () => {
+    expect(exitLines({ label: 'Сдал {who}' })).toEqual([
+      `${EXIT}: подстановка {who} — у выхода нет data`,
+    ]);
+    expect(
+      exitLines({ label: 'Сдал {who}', data: v.object({ who: text('Кто') }) }),
+    ).toEqual([]);
+  });
+
   test('нарушение: выход без data с подстановкой', () => {
     expect(
       exitLines({ label: 'Сдано: {who}', description: 'Описание {count}.' }),
