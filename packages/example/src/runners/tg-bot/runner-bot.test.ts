@@ -8,6 +8,7 @@ import {
   UserCardScreenDef,
 } from '../../platform/ui';
 import { ExampleDialogUiAppDef } from '../dialog/example-dialog.ui-app';
+import { RunnerApp } from './runner-app';
 import { RunnerBot } from './runner-bot';
 import {
   ENTRY_POINTS,
@@ -53,15 +54,14 @@ const world = async () => {
   /** Новый узел на том же порту и каталоге данных: «перезапуск» — хранилище бесед новое. */
   const launch = async () => {
     const bus = new AwaitingBus();
-    const bot = new RunnerBot({
-      api,
-      bot: BOT,
-      username: BOT_USERNAME,
-      users: [A, B],
-      logger,
+    const app = new RunnerApp({
       bus,
+      logger,
       dataDir: tmp().path,
+      users: [EXAMPLE_USER_A, EXAMPLE_USER_B],
+      telegramIds: [A, B],
     });
+    const bot = new RunnerBot({ app, api, bot: BOT, username: BOT_USERNAME });
     launched.push(bot);
     await bot.start();
     return {

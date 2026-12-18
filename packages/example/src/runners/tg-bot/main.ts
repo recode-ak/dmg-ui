@@ -3,8 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConsoleLogger, InProcEventBus } from 'dmg-core/app';
 import { GrammyPolling } from './grammy-polling';
+import { RunnerApp } from './runner-app';
 import { RunnerBot } from './runner-bot';
-import { ENTRY_POINTS, EXAMPLE_USER_B } from './runner-bot.const';
+import {
+  ENTRY_POINTS,
+  EXAMPLE_USER_A,
+  EXAMPLE_USER_B,
+} from './runner-bot.const';
 import { RunnerEnv } from './runner-env';
 import { TracingBotApi } from './tracing-bot-api';
 
@@ -31,14 +36,18 @@ const me = await polling.identify().catch(() => {
   console.error('Не удалось получить данные бота: проверьте токен и сеть.');
   process.exit(1);
 });
+const app = new RunnerApp({
+  bus: new InProcEventBus(logger),
+  logger,
+  dataDir: dataDir ?? (await mkdtemp(join(tmpdir(), 'example-tg-'))),
+  users: [EXAMPLE_USER_A, EXAMPLE_USER_B],
+  telegramIds: users,
+});
 const example = new RunnerBot({
+  app,
   api,
   bot: me.id,
   username: me.username,
-  users,
-  logger,
-  bus: new InProcEventBus(logger),
-  dataDir: dataDir ?? (await mkdtemp(join(tmpdir(), 'example-tg-'))),
 });
 
 let stopping = false;
