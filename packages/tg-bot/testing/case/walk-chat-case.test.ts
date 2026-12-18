@@ -1,0 +1,257 @@
+import { describe, expect, test } from 'bun:test';
+import { STUB_PERSONS, stubWorld } from '../world/telegram-world.fixture';
+import type { ChatCase, ChatStep } from './chat-case.types';
+
+// Прогон кейса в мире на узле-заглушке: шаги исполняются по порядку,
+// ожидания сверяются только по сообщениям, пришедшим или исправленным после
+// шага, и ответу на нажатие; первая неудача — исключение с номером шага,
+// подписью и тем, что пришло; отказ схемы и чужой человек — до первого шага.
+
+const BORIS = STUB_PERSONS.boris.telegram;
+
+/** Кейс «к» версии 1 из шагов. */
+const kase = (...steps: ChatStep[]): ChatCase => ({
+  title: 'к',
+  version: 1,
+  steps,
+});
+
+/** Одна строка ответа заглушки на прочий текст. */
+const reply = (text: string) => `«ответ: ${text}» [Ещё] [Молча] [Сайт ↗]`;
+
+describe('walk — шаги и итог', () => {
+  test('шаги исполняются по порядку, ожидания сходятся; итог — стенограмма мира с заголовком кейса', async () => {
+    const { world } = await stubWorld();
+
+    const walked = await world.walk({
+      title: 'Заглушка',
+      version: 2,
+      steps: [
+        {
+          who: 'anna',
+          say: 'один',
+          expect: 'ответ: один',
+          expectBtn: ['Ещё', 'Сайт'],
+        },
+        { who: 'anna', press: 'Ещё', toast: 'нажато' },
+        {
+          who: 'anna',
+          say: `для ${BORIS}: привет`,
+          to: 'boris',
+          expect: 'привет',
+        },
+      ],
+    });
+
+    expect(world.person('boris').last().text).toBe('привет');
+    expect(walked.transcript).toBe(
+      `# Заглушка, версия 2\n\n${world.transcript()}`,
+    );
+    expect(world.transcript()).toContain(
+      '### 3. Анна пишет «для 1002: привет»',
+    );
+    await world.cleanup();
+  });
+
+  test('ожидание не находит старое сообщение с тем же текстом: пришедшее до шага не в счёт', async () => {
+    const { world } = await stubWorld();
+
+    await expect(
+      world.walk(
+        kase(
+          { who: 'anna', say: 'хлеб' },
+          { who: 'anna', say: 'другое', expect: 'ответ: хлеб' },
+        ),
+      ),
+    ).rejects.toThrow(
+      'ChatCase «к», шаг 2 (Анна пишет «другое»): нет «ответ: хлеб». Пришло в чат Анна: «другое» [Другое] [Глухо]',
+    );
+    await world.cleanup();
+  });
+
+  test('исправленное на месте после шага — в счёт: правка старого сообщения', async () => {
+    const { world } = await stubWorld();
+
+    await world.walk(
+      kase(
+        { who: 'anna', say: 'один' },
+        {
+          who: 'anna',
+          say: 'правь 1: исправлено',
+          expect: 'исправлено',
+          absentBtn: 'Ещё',
+        },
+      ),
+    );
+
+    expect(world.person('anna').lines()[0]?.text).toBe('исправлено');
+    await world.cleanup();
+  });
+
+  test('первая неудача — исключение с номером шага, подписью и тем, что пришло; следующие шаги не исполнены', async () => {
+    const { world } = await stubWorld();
+
+    await expect(
+      world.walk(
+        kase(
+          { who: 'anna', say: 'один', expect: 'нет такого' },
+          { who: 'anna', say: 'два' },
+        ),
+      ),
+    ).rejects.toThrow(
+      `ChatCase «к», шаг 1 (Анна пишет «один»): нет «нет такого». Пришло в чат Анна: ${reply('один')}`,
+    );
+    expect(world.person('anna').lines()).toHaveLength(1);
+    await world.cleanup();
+  });
+});
+
+describe('walk — виды ожиданий', () => {
+  const failures: readonly [string, ChatStep, string][] = [
+    [
+      'expect',
+      { who: 'anna', say: 'два', expect: ['ответ', 'три'] },
+      'нет «три»',
+    ],
+    ['absent', { who: 'anna', say: 'два', absent: 'два' }, 'есть «два»'],
+    [
+      'expectBtn',
+      { who: 'anna', say: 'два', expectBtn: 'Нет' },
+      'нет кнопки «Нет»',
+    ],
+    [
+      'absentBtn — и кнопка-ссылка',
+      { who: 'anna', say: 'два', absentBtn: 'Сайт' },
+      'есть кнопка «Сайт»',
+    ],
+    ['until', { who: 'anna', say: 'два', until: 'три' }, 'не дождались «три»'],
+    [
+      'toast',
+      { who: 'anna', press: 'Ещё', toast: 'мимо' },
+      'ответ на нажатие без «мимо»',
+    ],
+  ];
+
+  for (const [kind, step, failure] of failures) {
+    test(`${kind}: не сошлось — «${failure}» в тексте неудачи`, async () => {
+      const { world } = await stubWorld();
+
+      await expect(
+        world.walk(kase({ who: 'anna', say: 'один' }, step)),
+      ).rejects.toThrow(
+        new RegExp(
+          `^ChatCase «к», шаг 2 \\(.+\\): ${failure}\\. Пришло в чат Анна: `,
+        ),
+      );
+      await world.cleanup();
+    });
+  }
+
+  test('toast: на нажатие ответа нет — неудача «ответа на нажатие нет»', async () => {
+    const { world } = await stubWorld();
+
+    await expect(
+      world.walk(
+        kase(
+          { who: 'anna', say: 'другое' },
+          { who: 'anna', press: 'Глухо', toast: 'x' },
+        ),
+      ),
+    ).rejects.toThrow(
+      'ChatCase «к», шаг 2 (Анна жмёт «Глухо»): ответа на нажатие нет. Пришло в чат Анна: ничего',
+    );
+    await world.cleanup();
+  });
+
+  test('to: сверяется чат адресата, а не того, кто действует', async () => {
+    const { world } = await stubWorld();
+
+    await world.walk(
+      kase({
+        who: 'anna',
+        say: `для ${BORIS}: привет`,
+        to: 'boris',
+        expect: 'привет',
+      }),
+    );
+    await expect(
+      world.walk(
+        kase({ who: 'anna', say: 'один', to: 'boris', expect: 'ответ' }),
+      ),
+    ).rejects.toThrow(
+      'ChatCase «к», шаг 1 (Анна пишет «один»): нет «ответ». Пришло в чат Борис: ничего',
+    );
+    await world.cleanup();
+  });
+});
+
+describe('walk — отказ до прогона', () => {
+  test('кейс не по схеме — отказ схемы, ни одного шага', async () => {
+    const { world } = await stubWorld();
+    const bad = kase({ who: 'anna', say: 'один' }, {
+      who: 'anna',
+      say: () => 'два',
+    } as unknown as ChatStep);
+
+    await expect(world.walk(bad)).rejects.toThrow(
+      'ChatCase: шаг 2, say: ждём строку',
+    );
+    expect(world.telegram.journal).toEqual([]);
+    await world.cleanup();
+  });
+
+  test('who или to вне persons — отказ с номером шага, ни одного шага', async () => {
+    const { world } = await stubWorld();
+
+    await expect(
+      world.walk(
+        kase({ who: 'anna', say: 'один' }, { who: 'vera', say: 'два' }),
+      ),
+    ).rejects.toThrow('ChatCase «к»: шаг 2: человека «vera» нет в persons');
+    await expect(
+      world.walk(kase({ who: 'anna', say: 'один', to: 'gleb' })),
+    ).rejects.toThrow('ChatCase «к»: шаг 1: человека «gleb» нет в persons');
+    expect(world.telegram.journal).toEqual([]);
+    await world.cleanup();
+  });
+});
+
+describe('walk — путь, ручной шаг, часы', () => {
+  test('path: вход и нажатия живого места по очереди — один шаг стенограммы, ожидания и ответ — после всего пути; manual — действие исполнено, пометка в подписи', async () => {
+    const { world } = await stubWorld();
+
+    await world.walk(
+      kase(
+        {
+          who: 'anna',
+          path: ['один', 'Ещё'],
+          manual: 'с телефона',
+          expect: 'ответ: один',
+          toast: 'нажато',
+        },
+        { who: 'anna', say: 'два', manual: 'второй аккаунт' },
+      ),
+    );
+
+    expect(world.transcript()).toBe(
+      [
+        '### 1. Анна идёт: «один» → «Ещё» (вручную: с телефона)\n- Анна ← сообщение 1:\n  «ответ: один»\n  [Ещё] [Молча]\n  [Сайт ↗]\n- Анна, ответ на нажатие: «нажато: 1001:1»',
+        '### 2. Анна пишет «два» (вручную: второй аккаунт)\n- Анна ← сообщение 2:\n  «ответ: два»\n  [Ещё] [Молча]\n  [Сайт ↗]',
+      ].join('\n\n'),
+    );
+    await world.cleanup();
+  });
+
+  test('шаг часов: onClock зван, ожидание по to находит сообщение, отправленное после сдвига', async () => {
+    const { world, journal } = await stubWorld();
+    const before = world.core.now();
+
+    await world.walk(
+      kase({ clock: '+1h', to: 'anna', expect: 'часы: задание прошло' }),
+    );
+
+    expect(journal).toContain(`часы: ${before}`);
+    expect(world.core.now()).toBe(world.core.time('T+1h'));
+    await world.cleanup();
+  });
+});

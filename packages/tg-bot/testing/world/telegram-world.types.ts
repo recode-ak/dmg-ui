@@ -54,14 +54,22 @@ export type TelegramWorldSpec<
   readonly cleanup?: () => void | Promise<void>;
   /**
    * Колбэк сдвига часов продукта — тот же, что у dev-часов: шаг часов мира
-   * зовёт его после `setNow` с прежним моментом.
+   * (`world.clock`, шаг `clock` кейса) зовёт его после `setNow` с прежним
+   * моментом, затем ждёт оседания.
    */
   readonly onClock?: (app: A, before: Timestamp) => void | Promise<void>;
 };
 
-/** Что человеку мира нужно от мира: порт, построитель апдейтов и приём с оседанием. */
+/** Что человеку мира нужно от мира: порт, построитель апдейтов и шаг с оседанием. */
 export type TelegramPersonHost = {
   readonly telegram: MemoryBotApi;
   readonly updates: TestUpdates;
-  receive(update: unknown): Promise<void>;
+  /** Запись шага с подписью, апдейт узлу, оседание. */
+  act(label: string, update: unknown): Promise<void>;
+};
+
+/** Шаг мира для стенограммы: подпись и начало его вызовов в журнале порта. */
+export type TelegramWorldStep = {
+  readonly label: string;
+  readonly from: number;
 };

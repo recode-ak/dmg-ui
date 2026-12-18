@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { TelegramWorld } from './telegram-world';
-import { StubApp, StubNode } from './telegram-world.fixture';
+import {
+  STUB_PERSONS,
+  StubApp,
+  StubNode,
+  stubWorld,
+} from './telegram-world.fixture';
 import type {
   TelegramPersonData,
   TelegramWorldNode,
-  TelegramWorldPorts,
 } from './telegram-world.types';
 
 // Механика мира на узле-заглушке: оседание шага, нажатия по подписи, ответ
@@ -12,43 +16,10 @@ import type {
 // Путь настоящего узла продукта — сквозной тест учебного проекта
 // (`packages/example/src/runners/tg-bot/runner-bot.test.ts`).
 
-const ANNA = 1001;
-const BORIS = 1002;
-const persons = {
-  anna: { telegram: ANNA, name: 'Анна' },
-  boris: { telegram: BORIS, name: 'Борис' },
-};
-
-/**
- * Мир над заглушкой: журнал фикстуры общий для сборки, узлов и уборки;
- * `restartFails` — второй узел не собирается (`bot`) или не запускается (`start`).
- */
-const make = async (
-  extra: { readonly restartFails?: 'bot' | 'start' } = {},
-) => {
-  const journal: string[] = [];
-  const built: { app: StubApp; ports: TelegramWorldPorts; node: StubNode }[] =
-    [];
-  const world = await TelegramWorld.create({
-    app: (ports) => new StubApp(ports, journal),
-    persons,
-    start: (app) => app.start(),
-    bot: (app, ports) => {
-      const restarting = built.length > 0;
-      if (restarting && extra.restartFails === 'bot') {
-        throw new Error('узел не собрался');
-      }
-      const node = new StubNode(app, ports);
-      if (restarting && extra.restartFails === 'start') node.failStart();
-      built.push({ app, ports, node });
-      return node;
-    },
-    cleanup: () => {
-      journal.push('уборка');
-    },
-  });
-  return { world, journal, built };
-};
+const persons = STUB_PERSONS;
+const ANNA = persons.anna.telegram;
+const BORIS = persons.boris.telegram;
+const make = stubWorld;
 
 describe('TelegramWorld — сборка и шаг', () => {
   test('create отдаёт узлу telegram, observer и ids мира и зовёт start один раз', async () => {
@@ -260,6 +231,36 @@ describe('TelegramWorld — перезапуск', () => {
 
     expect(journal).toEqual(['start', 'close', 'close', 'стоп', 'уборка']);
   });
+});
+
+describe('TelegramWorld — часы', () => {
+  test('clock(+2d): часы мира — на двое суток вперёд, onClock зван раз с прежним моментом, его событие доставлено узлом к возврату шага', async () => {
+    const { world, journal } = await make();
+    const before = world.core.now();
+
+    await world.clock('+2d');
+
+    expect(world.core.now()).toBe(world.core.time('T+2d'));
+    expect(journal).toEqual(['start', `часы: ${before}`, 'задание доставлено']);
+    await world.cleanup();
+  });
+
+  for (const shift of ['-1d', '+0d', '2d', '+2w']) {
+    test(`clock(${shift}): отказ — часы не сдвинуты, onClock не зван`, async () => {
+      const { world, journal } = await make();
+
+      await expect(
+        // @ts-expect-error — сдвиг мимо формы `+<n><m|h|d>`
+        world.clock(shift),
+      ).rejects.toThrow(
+        `TelegramWorld: сдвиг часов — только вперёд: +<n><m|h|d>, пришло «${shift}»`,
+      );
+
+      expect(world.core.now()).toBe(world.core.time('T'));
+      expect(journal).toEqual(['start']);
+      await world.cleanup();
+    });
+  }
 });
 
 describe('TelegramWorld — уборка', () => {

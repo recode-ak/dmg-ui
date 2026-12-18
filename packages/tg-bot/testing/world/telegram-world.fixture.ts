@@ -1,10 +1,28 @@
-import { EventDef } from 'dmg-core';
+import { EventDef, type Timestamp } from 'dmg-core';
 import type { WorldPorts } from 'dmg-core/testing';
 import * as v from 'valibot';
+import { TelegramWorld } from './telegram-world';
 import type {
   TelegramWorldNode,
   TelegramWorldPorts,
 } from './telegram-world.types';
+
+/** Люди мира-заглушки: id Telegram — их личные чаты. */
+export const STUB_PERSONS = {
+  anna: { telegram: 1001, name: 'Анна' },
+  boris: { telegram: 1002, name: 'Борис' },
+} as const;
+
+/** Алфавит base64url — знаки случайного кода ссылки заглушки. */
+const BASE64URL =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/** Случайный код ссылки на экран: 22 знака base64url, как `LINK_CODE`. */
+const randomCode = (): string =>
+  Array.from(
+    crypto.getRandomValues(new Uint8Array(22)),
+    (byte) => BASE64URL[byte % 64],
+  ).join('');
 
 /** Событие прогона задания, кончившегося в остановке сборки-заглушки. */
 export const StubJobEvents = EventDef.define('stub.job', {
@@ -17,6 +35,16 @@ export const StubJobEvents = EventDef.define('stub.job', {
 
 /** Микрозадач, которые обработчик события ждёт до записи: дольше уборки без оседания. */
 const HANDLER_HOPS = 20;
+
+/** Событие кончившегося прогона задания — его публикуют остановка и часы заглушки. */
+const jobFinished = (runId: string) => ({
+  ...StubJobEvents.finished.make({}),
+  eventId: `job-${runId}`,
+  occurredAt: 0,
+  aggregateId: 'job',
+  cause: { kind: 'job' as const, job: 'stub', runId },
+  correlationId: `job-${runId}`,
+});
 
 /**
  * Сборка-заглушка: шина мира и общий журнал фикстуры. Запуск возвращает
@@ -40,15 +68,14 @@ export class StubApp {
   start(): () => void {
     return () => {
       this.journal.push('стоп');
-      this.ports.bus.publish({
-        ...StubJobEvents.finished.make({}),
-        eventId: 'job-run-1',
-        occurredAt: 0,
-        aggregateId: 'job',
-        cause: { kind: 'job', job: 'stub', runId: 'run-1' },
-        correlationId: 'job-run-1',
-      });
+      this.ports.bus.publish(jobFinished('run-1'));
     };
+  }
+
+  /** Колбэк часов заглушки: запись с прежним моментом и событие прогона задания. */
+  clocked(before: Timestamp): void {
+    this.journal.push(`часы: ${before}`);
+    this.ports.bus.publish(jobFinished('clock'));
   }
 }
 
@@ -72,11 +99,15 @@ type StubUpdate = {
 /**
  * Узел-заглушка над подставным Telegram: отвечает в своей очереди, которую
  * ждёт только `settled` (к возврату `receive` ответа нет). Текст `для <id>:
- * <t>` уходит в чат `<id>` без кнопок, прочий — «ответ: <t>» с кнопками
- * «Ещё», «Молча» и ссылкой «Сайт» (текст «другое» — кнопки «Другое» и
- * «Глухо»); нажатие «Ещё» — ответ `нажато: <чат>:<сообщение>`, «Глухо» —
- * без ответа, прочее — ответ без текста; заявка — «заявка принята». После
- * `close` `settled` бросает; `start` подписывает обработчик события задания.
+ * <t>` уходит в чат `<id>` без кнопок, `правь <n>: <t>` правит сообщение
+ * `<n>` своего чата (без кнопок), `кнопки <n>` снимает его кнопки, `удали <n>`
+ * удаляет; `uuid` и `ссылка` — ответ со случайным uuid или кодом ссылки на
+ * экран, прочий — «ответ: <t>» с кнопками «Ещё», «Молча» и ссылкой «Сайт»
+ * (текст «другое» — кнопки «Другое» и «Глухо»); нажатие «Ещё» — ответ
+ * `нажато: <чат>:<сообщение>`, «Глухо» — без ответа, прочее — ответ без
+ * текста; заявка — «заявка принята». После
+ * `close` `settled` бросает; `start` подписывает обработчик события задания
+ * (прогон от часов — ещё «часы: задание прошло» Анне).
  */
 export class StubNode implements TelegramWorldNode {
   private queue: Promise<void> = Promise.resolve();
@@ -107,9 +138,15 @@ export class StubNode implements TelegramWorldNode {
     this.app.journal.push('start');
     this.unsubscribe = this.app.ports.bus.subscribe(
       StubJobEvents.finished,
-      async () => {
+      async (event) => {
         for (let hop = 0; hop < HANDLER_HOPS; hop++) await Promise.resolve();
         this.app.journal.push('задание доставлено');
+        if (event.cause.kind === 'job' && event.cause.runId === 'clock') {
+          await this.ports.telegram.sendMessage({
+            chat_id: STUB_PERSONS.anna.telegram,
+            text: 'часы: задание прошло',
+          });
+        }
       },
     );
   }
@@ -139,11 +176,38 @@ export class StubNode implements TelegramWorldNode {
     const { telegram } = this.ports;
     if (update.message !== undefined) {
       const { chat, text } = update.message;
-      const to = /^для (\d+): (.*)$/.exec(text);
+      const to = /^для (-?\d+): (.*)$/.exec(text);
       if (to !== null) {
         await telegram.sendMessage({
           chat_id: Number(to[1]),
           text: to[2] ?? '',
+        });
+        return;
+      }
+      const edit = /^правь (\d+): ([\s\S]*)$/.exec(text);
+      if (edit !== null) {
+        await telegram.editMessageText({
+          chat_id: chat.id,
+          message_id: Number(edit[1]),
+          text: edit[2] ?? '',
+        });
+        return;
+      }
+      const bare = /^(кнопки|удали) (\d+)$/.exec(text);
+      if (bare !== null) {
+        const target = { chat_id: chat.id, message_id: Number(bare[2]) };
+        await (bare[1] === 'кнопки'
+          ? telegram.editMessageReplyMarkup(target)
+          : telegram.deleteMessage(target));
+        return;
+      }
+      if (text === 'uuid' || text === 'ссылка') {
+        await telegram.sendMessage({
+          chat_id: chat.id,
+          text:
+            text === 'uuid'
+              ? `uuid: ${crypto.randomUUID()}`
+              : `ссылка: https://t.me/stub_bot?start=${randomCode()}`,
         });
         return;
       }
@@ -198,3 +262,36 @@ export class StubNode implements TelegramWorldNode {
     }
   }
 }
+
+/**
+ * Мир над заглушкой: журнал фикстуры общий для сборки, узлов, часов и уборки;
+ * `restartFails` — второй узел не собирается (`bot`) или не запускается
+ * (`start`); колбэк часов — `StubApp.clocked`.
+ */
+export const stubWorld = async (
+  extra: { readonly restartFails?: 'bot' | 'start' } = {},
+) => {
+  const journal: string[] = [];
+  const built: { app: StubApp; ports: TelegramWorldPorts; node: StubNode }[] =
+    [];
+  const world = await TelegramWorld.create({
+    app: (ports) => new StubApp(ports, journal),
+    persons: STUB_PERSONS,
+    start: (app) => app.start(),
+    bot: (app, ports) => {
+      const restarting = built.length > 0;
+      if (restarting && extra.restartFails === 'bot') {
+        throw new Error('узел не собрался');
+      }
+      const node = new StubNode(app, ports);
+      if (restarting && extra.restartFails === 'start') node.failStart();
+      built.push({ app, ports, node });
+      return node;
+    },
+    onClock: (app, before) => app.clocked(before),
+    cleanup: () => {
+      journal.push('уборка');
+    },
+  });
+  return { world, journal, built };
+};

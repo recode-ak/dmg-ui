@@ -2,6 +2,14 @@ import type { Identified } from 'dmg-core';
 import { TestWorld } from 'dmg-core/testing';
 import { MemoryUiObserver } from 'dmg-ui/testing';
 import { MemoryBotApi } from '../bot-api/memory-bot-api';
+import type {
+  ChatCase,
+  ChatClockShift,
+  ChatWalk,
+} from '../case/chat-case.types';
+import { ChatTranscript } from '../case/chat-transcript';
+import { ClockShift } from '../case/clock-shift';
+import { walkChatCase } from '../case/walk-chat-case';
 import { TestUpdates } from '../updates/test-updates';
 import { TelegramPerson } from './telegram-person';
 import type {
@@ -10,6 +18,7 @@ import type {
   TelegramWorldNode,
   TelegramWorldPorts,
   TelegramWorldSpec,
+  TelegramWorldStep,
 } from './telegram-world.types';
 
 /**
@@ -28,6 +37,12 @@ export class TelegramWorld<
   readonly observer: MemoryUiObserver;
   readonly updates = new TestUpdates();
   private readonly people = new Map<string, TelegramPerson<P>>();
+  /** Шаги мира по порядку: подпись и начало журнала порта. */
+  private readonly steps: TelegramWorldStep[] = [];
+  /** Идёт составной шаг (путь кейса): внутренние шаги не пишутся. */
+  private grouped = false;
+  /** id нажатия → id нажавшего: кому стенограмма относит ответ на нажатие. */
+  private readonly pressers = new Map<string, number>();
   /** Нет — перезапуск не дал нового узла. */
   private node: TelegramWorldNode | undefined;
   private unwait: () => void;
@@ -92,7 +107,32 @@ export class TelegramWorld<
 
   /** Апдейт, которого нет у человека (заявка, повтор `update_id`), — узлу, затем оседание. */
   async receive(update: unknown): Promise<void> {
+    await this.act(`Апдейт извне: ${TelegramWorld.kindOf(update)}`, update);
+  }
+
+  /** Шаг человека или мира: запись шага, апдейт узлу, оседание. */
+  async act(label: string, update: unknown): Promise<void> {
+    this.mark(label);
+    const press = TelegramWorld.pressOf(update);
+    if (press !== undefined) this.pressers.set(press.id, press.from);
     await this.live().receive(update);
+    await this.settled();
+  }
+
+  /**
+   * Шаг часов (D-UI-210): часы мира вперёд на `shift`, колбэк продукта
+   * `onClock` с прежним моментом, оседание. Сдвиг мимо формы — исключение,
+   * часы и колбэк не тронуты.
+   */
+  async clock(shift: ChatClockShift): Promise<void> {
+    const ms = ClockShift.ms(shift);
+    if (ms === undefined) {
+      throw new Error(`TelegramWorld: ${ClockShift.FORM}, пришло «${shift}»`);
+    }
+    this.mark(`Часы ${shift}`);
+    const before = this.core.now();
+    this.core.setNow(before + ms);
+    await this.spec.onClock?.(this.core.app, before);
     await this.settled();
   }
 
@@ -102,12 +142,57 @@ export class TelegramWorld<
   }
 
   /**
+   * Стенограмма мира (D-UI-210): шаги по порядку и всё, что пришло в чаты
+   * после каждого; uuid и коды ссылок — метками, одинаково от прогона к прогону.
+   */
+  transcript(): string {
+    const persons = this.spec.persons ?? {};
+    return ChatTranscript.of({
+      journal: this.telegram.journal,
+      steps: this.steps,
+      people: Object.keys(persons).map((key) => {
+        const { uuid, data } = this.core.person(key);
+        return { telegram: data.telegram, name: data.name, uuid };
+      }),
+      pressers: this.pressers,
+    });
+  }
+
+  /**
+   * Прогон кейса (D-UI-210): отказ схемы и чужой человек — до первого шага;
+   * шаги по порядку с ожиданиями по сообщениям после шага; первая неудача —
+   * исключение с номером шага; итог — стенограмма с заголовком кейса.
+   */
+  walk(chatCase: ChatCase): Promise<ChatWalk> {
+    const persons = this.spec.persons ?? {};
+    return walkChatCase(
+      {
+        telegram: this.telegram,
+        has: (key) => Object.hasOwn(persons, key),
+        person: (key) => this.person(key),
+        clock: (shift) => this.clock(shift),
+        group: (label, run) => this.group(label, run),
+        annotate: (suffix) => {
+          const last = this.steps.pop();
+          if (last !== undefined) {
+            this.steps.push({ ...last, label: `${last.label}${suffix}` });
+          }
+        },
+        label: () => this.steps.at(-1)?.label ?? '',
+        transcript: () => this.transcript(),
+      },
+      chatCase,
+    );
+  }
+
+  /**
    * Новый узел над той же сборкой и тем же Telegram; старый закрыт и не
    * ожидается. Сбой `bot` или `start` нового — та же ошибка, узла в мире нет
    * (шаг — исключение), уборка не закрывает закрытое повторно.
    */
   async restart(): Promise<void> {
     await this.settled();
+    this.mark('Перезапуск узла');
     const old = this.live();
     this.unwait();
     this.unwait = () => {};
@@ -152,6 +237,51 @@ export class TelegramWorld<
     });
     await step(() => this.spec.cleanup?.());
     if (errors.length > 0) throw errors[0];
+  }
+
+  /** Составной шаг: одна запись `label` на все действия `run`. */
+  private async group(label: string, run: () => Promise<void>): Promise<void> {
+    this.mark(label);
+    this.grouped = true;
+    try {
+      await run();
+    } finally {
+      this.grouped = false;
+    }
+  }
+
+  /** Новый шаг, если не идёт составной. */
+  private mark(label: string): void {
+    if (this.grouped) return;
+    this.steps.push({ label, from: this.telegram.journal.length });
+  }
+
+  /** Вид сырого апдейта — первый ключ, кроме `update_id`. */
+  private static kindOf(update: unknown): string {
+    if (typeof update !== 'object' || update === null) return typeof update;
+    try {
+      return Object.keys(update).find((key) => key !== 'update_id') ?? 'пусто';
+    } catch {
+      return 'нечитаемый';
+    }
+  }
+
+  /** id нажатия и нажавшего из апдейта; не нажатие или не читается — `undefined`. */
+  private static pressOf(
+    update: unknown,
+  ): { readonly id: string; readonly from: number } | undefined {
+    try {
+      const query = (update as { callback_query?: unknown }).callback_query as
+        | { id?: unknown; from?: { id?: unknown } }
+        | undefined;
+      const id = query?.id;
+      const from = query?.from?.id;
+      return typeof id === 'string' && typeof from === 'number'
+        ? { id, from }
+        : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /** Узел мира; перезапуск не дал нового — исключение. */

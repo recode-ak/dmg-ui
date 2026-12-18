@@ -36,7 +36,10 @@ export class TelegramPerson<P extends TelegramPersonData> {
 
   /** Текст или команда в личный чат с ботом. */
   async say(text: string): Promise<void> {
-    await this.world.receive(this.world.updates.text(this.data.telegram, text));
+    await this.world.act(
+      `${this.data.name} пишет «${text}»`,
+      this.world.updates.text(this.data.telegram, text),
+    );
   }
 
   /** Нажатие кнопки `label` живого места; нет такой нажимаемой — исключение с подписями места. */
@@ -49,7 +52,11 @@ export class TelegramPerson<P extends TelegramPersonData> {
         `TelegramWorld: у «${this.key}» нет кнопки «${label}» в живом месте; есть: ${labels}`,
       );
     }
-    await this.pressOn(line.message_id, data);
+    await this.pressOn(
+      `${this.data.name} жмёт «${label}»`,
+      line.message_id,
+      data,
+    );
   }
 
   /**
@@ -67,7 +74,11 @@ export class TelegramPerson<P extends TelegramPersonData> {
         `TelegramWorld: у «${this.key}» нет сообщения с «${text}» и кнопкой «${label}»`,
       );
     }
-    await this.pressOn(line.message_id, data);
+    await this.pressOn(
+      `${this.data.name} жмёт «${label}» в сообщении с «${text}»`,
+      line.message_id,
+      data,
+    );
   }
 
   /** Сообщения чата глазами человека. */
@@ -122,13 +133,17 @@ export class TelegramPerson<P extends TelegramPersonData> {
     );
   }
 
-  private async pressOn(messageId: number, data: string): Promise<void> {
+  private async pressOn(
+    label: string,
+    messageId: number,
+    data: string,
+  ): Promise<void> {
     const update = this.world.updates.press(
       this.data.telegram,
       data,
       messageId,
     );
     this.lastPress = update.callback_query.id;
-    await this.world.receive(update);
+    await this.world.act(label, update);
   }
 }

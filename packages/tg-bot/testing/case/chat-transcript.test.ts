@@ -1,0 +1,120 @@
+import { describe, expect, test } from 'bun:test';
+import { STUB_PERSONS, stubWorld } from '../world/telegram-world.fixture';
+
+// Стенограмма мира на узле-заглушке: шаги по порядку и после каждого — всё,
+// что пришло каждому участнику; детерминизм — метки uuid и кодов ссылок.
+
+const ANNA = STUB_PERSONS.anna.telegram;
+const BORIS = STUB_PERSONS.boris.telegram;
+const STRANGER = 7777;
+const GROUP = -100123;
+
+/** Кнопки ответа заглушки на прочий текст: ряд «Ещё», «Молча» и ссылка «Сайт». */
+const KEYS = '  [Ещё] [Молча]\n  [Сайт ↗]';
+
+describe('стенограмма мира', () => {
+  test('шаги по порядку — кто что сделал; после каждого — текст, кнопки рядами, кнопка-ссылка без адреса, ответ на нажатие, сообщения другому человеку и чату вне людей', async () => {
+    const { world } = await stubWorld();
+    const anna = world.person('anna');
+    await anna.say('один');
+    await anna.press('Ещё');
+    await anna.say(`для ${BORIS}: привет`);
+    await anna.say('другое');
+    await anna.pressIn('один', 'Молча');
+    await world.receive(world.updates.joinRequest(GROUP, BORIS));
+    await world.receive(world.updates.press(STRANGER, 'more', 1));
+    await anna.say(`для ${GROUP}: группе`);
+
+    expect(world.transcript()).toBe(
+      [
+        `### 1. Анна пишет «один»\n- Анна ← сообщение 1:\n  «ответ: один»\n${KEYS}`,
+        `### 2. Анна жмёт «Ещё»\n- Анна, ответ на нажатие: «нажато: ${ANNA}:1»`,
+        `### 3. Анна пишет «для ${BORIS}: привет»\n- Борис ← сообщение 1:\n  «привет»`,
+        '### 4. Анна пишет «другое»\n- Анна ← сообщение 2:\n  «другое»\n  [Другое] [Глухо]',
+        '### 5. Анна жмёт «Молча» в сообщении с «один»\n- Анна, ответ на нажатие без текста',
+        '### 6. Апдейт извне: chat_join_request\n- Борис ← сообщение 2:\n  «заявка принята»',
+        `### 7. Апдейт извне: callback_query\n- чат ${STRANGER}, ответ на нажатие: «нажато: ${STRANGER}:1»`,
+        `### 8. Анна пишет «для ${GROUP}: группе»\n- чат ${GROUP} ← сообщение 1:\n  «группе»`,
+      ].join('\n\n'),
+    );
+    await world.cleanup();
+  });
+
+  test('правка на месте: новый текст и «без кнопок», снятые кнопки, удаление — под шагом, который их вызвал', async () => {
+    const { world } = await stubWorld();
+    const anna = world.person('anna');
+    await anna.say('один');
+    await anna.say('правь 1: исправлено\nвторой строкой');
+    await anna.say('два');
+    await anna.say('кнопки 2');
+    await anna.say('удали 2');
+
+    expect(world.transcript()).toBe(
+      [
+        `### 1. Анна пишет «один»\n- Анна ← сообщение 1:\n  «ответ: один»\n${KEYS}`,
+        '### 2. Анна пишет «правь 1: исправлено ⏎ второй строкой»\n- Анна, правка сообщения 1:\n  «исправлено\n  второй строкой»\n  без кнопок',
+        `### 3. Анна пишет «два»\n- Анна ← сообщение 2:\n  «ответ: два»\n${KEYS}`,
+        '### 4. Анна пишет «кнопки 2»\n- Анна, кнопки сообщения 2 сняты',
+        '### 5. Анна пишет «удали 2»\n- Анна, удалено сообщение 2',
+      ].join('\n\n'),
+    );
+    await world.cleanup();
+  });
+
+  /** uuid человека, два случайных uuid и повтор первого, код ссылки и его повтор, не код после start=. */
+  const unstable = async (
+    world: Awaited<ReturnType<typeof stubWorld>>['world'],
+  ) => {
+    const anna = world.person('anna');
+    const boris = world.person('boris');
+    await anna.say(boris.uuid);
+    await anna.say('uuid');
+    await anna.say('uuid');
+    const first = /^uuid: (.+)$/.exec(anna.lines()[1]?.text ?? '')?.[1] ?? '';
+    await anna.say(first.toUpperCase());
+    await anna.say('ссылка');
+    const code = /start=(.+)$/.exec(anna.last().text)?.[1] ?? '';
+    await boris.say(`/start ${code}`);
+    await anna.say('https://t.me/stub_bot?start=hello');
+    return world.transcript();
+  };
+
+  test('детерминизм: uuid человека — его именем, прочие uuid и коды ссылок на экран — по порядку появления; два мира с одним путём — одна стенограмма', async () => {
+    const one = await stubWorld();
+    const two = await stubWorld();
+
+    const first = await unstable(one.world);
+    const second = await unstable(two.world);
+
+    expect(first).toBe(
+      [
+        `### 1. Анна пишет «‹uuid Борис›»\n- Анна ← сообщение 1:\n  «ответ: ‹uuid Борис›»\n${KEYS}`,
+        '### 2. Анна пишет «uuid»\n- Анна ← сообщение 2:\n  «uuid: ‹uuid 1›»',
+        '### 3. Анна пишет «uuid»\n- Анна ← сообщение 3:\n  «uuid: ‹uuid 2›»',
+        `### 4. Анна пишет «‹uuid 1›»\n- Анна ← сообщение 4:\n  «ответ: ‹uuid 1›»\n${KEYS}`,
+        '### 5. Анна пишет «ссылка»\n- Анна ← сообщение 5:\n  «ссылка: https://t.me/stub_bot?start=‹код 1›»',
+        `### 6. Борис пишет «/start ‹код 1›»\n- Борис ← сообщение 1:\n  «ответ: /start ‹код 1›»\n${KEYS}`,
+        `### 7. Анна пишет «https://t.me/stub_bot?start=hello»\n- Анна ← сообщение 6:\n  «ответ: https://t.me/stub_bot?start=hello»\n${KEYS}`,
+      ].join('\n\n'),
+    );
+    expect(second).toBe(first);
+    await one.world.cleanup();
+    await two.world.cleanup();
+  });
+
+  test('вызовы до первого шага — «До шагов»; часы и перезапуск — свои шаги, пришедшее после них — под ними, «ничего не пришло» — когда пусто', async () => {
+    const { world } = await stubWorld();
+    await world.telegram.sendMessage({ chat_id: ANNA, text: 'до шагов' });
+    await world.clock('+1h');
+    await world.restart();
+
+    expect(world.transcript()).toBe(
+      [
+        '### 0. До шагов\n- Анна ← сообщение 1:\n  «до шагов»',
+        '### 1. Часы +1h\n- Анна ← сообщение 2:\n  «часы: задание прошло»',
+        '### 2. Перезапуск узла\n- ничего не пришло',
+      ].join('\n\n'),
+    );
+    await world.cleanup();
+  });
+});
