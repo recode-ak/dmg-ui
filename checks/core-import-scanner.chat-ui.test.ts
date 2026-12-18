@@ -271,3 +271,36 @@ describe('CoreImportScanner — покрытие уведомлений паке
     });
   }
 });
+
+describe('CoreImportScanner — dev-режим пакета tg-bot (packages/tg-bot/dev/)', () => {
+  const DEV = 'packages/tg-bot/dev/dev-personas.ts';
+
+  it('valibot, dmg-core, dmg-core/app, dmg-ui/tg-bot, соседи, разбор сдвига и люди мира разрешены', () => {
+    const text = [
+      "import * as v from 'valibot';",
+      "import type { Timestamp } from 'dmg-core';",
+      "import type { Clock, Logger } from 'dmg-core/app';",
+      "import type { BotApi } from 'dmg-ui/tg-bot';",
+      "import { DevBotApi } from './dev-bot-api';",
+      "import { ClockShift } from '../testing/case/clock-shift';",
+      "import { checkTelegramPersons } from '../testing/world/check-telegram-persons';",
+      "import type { TelegramPersonData } from '../testing/world/telegram-world.types';",
+    ].join('\n');
+
+    expect(scan(text, DEV)).toEqual([]);
+  });
+
+  for (const text of [
+    "import fs from 'node:fs';",
+    "import { MemoryBotApi } from 'dmg-ui/tg-bot/testing';",
+    "import { MemoryLogger } from 'dmg-core/testing';",
+    "import { a } from 'dmg-ui/testing';",
+    "import { a } from 'grammy';",
+    "import { a } from '../src/index';",
+    "import { TelegramWorld } from '../testing/world/telegram-world';",
+  ]) {
+    it(`${text} в tg-bot/dev — нарушение`, () => {
+      expect(scan(text, DEV)).toHaveLength(1);
+    });
+  }
+});

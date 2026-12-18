@@ -1,0 +1,313 @@
+import { describe, expect, test } from 'bun:test';
+import { MemoryLogger } from 'dmg-core/testing';
+import { MemoryBotApi, TestUpdates } from 'dmg-ui/tg-bot/testing';
+import { DevClock } from './dev-clock';
+import { DevPersonas } from './dev-personas';
+import type { DevInbound, DevPersonasSpec } from './dev-personas.types';
+
+// Подмена личности dev-режима (D-UI-213) на подставном порту: приём апдейтов
+// dev-аккаунта, перенаправление исходящих персонам в dev-чат с пометкой
+// адресата, нажатие — от адресата сообщения, допуск команд и след в логе.
+
+const DEV = 7350009999;
+const STRANGER = 7350006666;
+const GROUP = -1001234567890;
+const PERSONS = {
+  anna: { telegram: 7350001234, name: 'Анна' },
+  boris: { telegram: 7350005678, name: 'Борис' },
+};
+
+/** 18.12.2026 10:00 по зоне часов. */
+const NOW = Date.UTC(2026, 11, 18, 5, 0);
+
+const setup = (persons: DevPersonasSpec['persons'] = PERSONS) => {
+  const logger = new MemoryLogger();
+  const clock = new DevClock({
+    zone: 'Asia/Oral',
+    logger,
+    now: () => NOW,
+    onShift: () => {},
+  });
+  const personas = new DevPersonas({ dev: DEV, persons, logger, clock });
+  const telegram = new MemoryBotApi();
+  return {
+    personas,
+    logger,
+    clock,
+    telegram,
+    api: personas.wrap(telegram),
+    updates: new TestUpdates(),
+  };
+};
+
+/** Ответ команды; иначе — бросок. */
+const replyOf = (inbound: DevInbound) => {
+  if (inbound.kind !== 'reply') throw new Error('ждали ответ команды');
+  return inbound.reply;
+};
+
+/** Апдейт узлу; иначе — бросок. */
+const updateOf = (inbound: DevInbound) => {
+  if (inbound.kind !== 'update') throw new Error('ждали апдейт узлу');
+  return inbound.update;
+};
+
+describe('DevPersonas — /persona', () => {
+  test('/persona anna — ответ в dev-чат; следующий текст — от Анны, без ника, исходный апдейт цел', async () => {
+    const { personas, updates } = setup();
+    const reply = replyOf(
+      await personas.receive(updates.text(DEV, '/persona anna')),
+    );
+    const raw = updates.text(DEV, 'Хлеб');
+    const sent = {
+      ...raw,
+      message: {
+        ...raw.message,
+        from: { ...raw.message.from, username: 'dev_nick' },
+      },
+    };
+
+    const update = updateOf(await personas.receive(sent)) as typeof raw;
+
+    expect(reply).toEqual({ chat_id: DEV, text: 'Дальше ты — Анна (anna).' });
+    expect(update.message.from).toEqual({
+      id: 7350001234,
+      is_bot: false,
+      first_name: 'Тест',
+    });
+    expect(update.message.chat.id).toBe(7350001234);
+    expect(update.message.text).toBe('Хлеб');
+    expect(sent.message.from.id).toBe(DEV);
+  });
+
+  test('ключ вне персон и без ключа — список персон в ответ, персона прежняя', async () => {
+    const { personas, updates } = setup();
+    await personas.receive(updates.text(DEV, '/persona anna'));
+    const list = ['Персоны: /persona <ключ>', 'anna — Анна', 'boris — Борис'];
+
+    const unknown = replyOf(
+      await personas.receive(updates.text(DEV, '/persona vera')),
+    );
+    const bare = replyOf(await personas.receive(updates.text(DEV, '/persona')));
+    const next = updateOf(await personas.receive(updates.text(DEV, 'Хлеб')));
+
+    expect(unknown.text).toBe(['Персоны «vera» нет.', ...list].join('\n'));
+    expect(bare.text).toBe(list.join('\n'));
+    expect(next).toMatchObject({ message: { from: { id: 7350001234 } } });
+  });
+
+  test('мусорный апдейт — как есть, без броска', async () => {
+    const { personas } = setup();
+
+    for (const update of [
+      null,
+      'x',
+      42,
+      { message: null },
+      { callback_query: 'x' },
+    ]) {
+      expect(updateOf(await personas.receive(update))).toBe(update);
+    }
+  });
+
+  test('до /persona текст dev-аккаунта — как есть: dev-аккаунт сам собой', async () => {
+    const { personas, updates } = setup();
+    const update = updates.text(DEV, '/start');
+
+    expect(updateOf(await personas.receive(update))).toBe(update);
+  });
+});
+
+describe('DevPersonas — исходящие персонам', () => {
+  test('sendMessage персоне — в dev-чат, первая строка — пометка адресата; сущность у имени с эмодзи — на тех же знаках', async () => {
+    const vera = { telegram: 7350004321, name: 'Вера 🌿' };
+    const { telegram, api } = setup({ vera });
+
+    await api.sendMessage({
+      chat_id: vera.telegram,
+      text: 'Задача «Хлеб» создана.',
+      entities: [{ type: 'bold', offset: 8, length: 4 }],
+    });
+
+    const [line] = telegram.chat(DEV);
+    const entity = line?.entities[0];
+    expect(line?.text).toBe('→ Вера 🌿\nЗадача «Хлеб» создана.');
+    expect(
+      line?.text.slice(
+        entity?.offset,
+        (entity?.offset ?? 0) + (entity?.length ?? 0),
+      ),
+    ).toBe('Хлеб');
+    expect(telegram.chat(vera.telegram)).toEqual([]);
+  });
+
+  test('правка текста — с пометкой и сдвигом; кнопки и удаление — в dev-чат; dev-аккаунту, чужому и ответ на нажатие — как есть', async () => {
+    const { telegram, api } = setup();
+    const anna = PERSONS.anna.telegram;
+    await api.sendMessage({ chat_id: anna, text: 'Хлеб' });
+
+    await api.editMessageText({
+      chat_id: anna,
+      message_id: 1,
+      text: 'Молоко',
+      entities: [{ type: 'bold', offset: 0, length: 6 }],
+    });
+    await api.editMessageReplyMarkup({ chat_id: anna, message_id: 1 });
+    await api.deleteMessage({ chat_id: anna, message_id: 1 });
+    const direct = [
+      { chat_id: DEV, text: 'себе' },
+      { chat_id: STRANGER, text: 'чужому' },
+    ];
+    for (const params of direct) await api.sendMessage(params);
+    await api.answerCallbackQuery({ callback_query_id: 'cq1' });
+
+    expect(telegram.journal.slice(1, 4).map((call) => call.params)).toEqual([
+      {
+        chat_id: DEV,
+        message_id: 1,
+        text: '→ Анна\nМолоко',
+        entities: [{ type: 'bold', offset: 7, length: 6 }],
+      },
+      { chat_id: DEV, message_id: 1 },
+      { chat_id: DEV, message_id: 1 },
+    ]);
+    expect(telegram.journal.slice(4).map((call) => call.params)).toEqual([
+      ...direct,
+      { callback_query_id: 'cq1' },
+    ]);
+  });
+});
+
+describe('DevPersonas — нажатие в dev-чате', () => {
+  test('нажатие на сообщении Бориса при персоне Анна — от Бориса', async () => {
+    const { personas, api, updates } = setup();
+    await personas.receive(updates.text(DEV, '/persona anna'));
+    await api.sendMessage({
+      chat_id: PERSONS.boris.telegram,
+      text: 'Поручение',
+    });
+
+    const update = updateOf(
+      await personas.receive(updates.press(DEV, 'e0001:do', 1)),
+    );
+
+    expect(update).toMatchObject({
+      callback_query: {
+        from: { id: PERSONS.boris.telegram },
+        message: { message_id: 1, chat: { id: PERSONS.boris.telegram } },
+      },
+    });
+  });
+
+  test('нажатие на сообщении вне карты адресатов — как есть, не от текущей персоны', async () => {
+    const { personas, api, updates } = setup();
+    await api.sendMessage({ chat_id: DEV, text: 'себе' });
+    await personas.receive(updates.text(DEV, '/persona anna'));
+    const press = updates.press(DEV, 'e0001:do', 1);
+
+    expect(updateOf(await personas.receive(press))).toBe(press);
+  });
+});
+
+describe('DevPersonas — неверное объявление', () => {
+  const create = (dev: number, persons: DevPersonasSpec['persons']) => () =>
+    new DevPersonas({ dev, persons, logger: new MemoryLogger() });
+
+  test.each([0, -5, 1.5, Number.NaN])('dev %p — отказ', (dev) => {
+    expect(create(dev, PERSONS)).toThrow(
+      'DevPersonas: dev — id Telegram, целое больше 0',
+    );
+  });
+
+  test('персон нет — отказ', () => {
+    expect(create(DEV, {})).toThrow('DevPersonas: персон нет — некого играть');
+  });
+
+  test('telegram персоны — dev-аккаунт: отказ', () => {
+    expect(create(DEV, { anna: { telegram: DEV, name: 'Анна' } })).toThrow(
+      'DevPersonas: у «anna» telegram dev-аккаунта',
+    );
+  });
+
+  test('персона мимо формы людей мира — отказ проверки людей мира', () => {
+    expect(create(DEV, { anna: { telegram: 1, name: ' ' } })).toThrow(
+      'DevPersonas: у «anna» пустое name',
+    );
+  });
+});
+
+describe('DevPersonas — доступ', () => {
+  test('/persona и /clock от чужого аккаунта — обычный текст беседе: апдейт как есть, персона и часы прежние', async () => {
+    const { personas, clock, updates } = setup();
+    const commands = [
+      updates.text(STRANGER, '/persona anna'),
+      updates.text(STRANGER, '/clock +1d'),
+    ];
+
+    for (const update of commands) {
+      expect(updateOf(await personas.receive(update))).toBe(update);
+    }
+    const next = updates.text(DEV, 'Хлеб');
+    expect(updateOf(await personas.receive(next))).toBe(next);
+    expect(clock.clock()).toBe(NOW);
+  });
+
+  test('апдейты dev-аккаунта в группе — как есть: команда не принята, текст и нажатие не подменены', async () => {
+    const { personas, clock, updates } = setup();
+    const group = [
+      updates.groupText(GROUP, DEV, '/persona anna'),
+      updates.groupText(GROUP, DEV, '/clock +1d'),
+    ];
+    for (const update of group) {
+      expect(updateOf(await personas.receive(update))).toBe(update);
+    }
+    await personas.receive(updates.text(DEV, '/persona anna'));
+    const text = updates.groupText(GROUP, DEV, 'Хлеб');
+    const raw = updates.press(DEV, 'e0001:do', 1);
+    const press = {
+      ...raw,
+      callback_query: {
+        ...raw.callback_query,
+        message: {
+          ...raw.callback_query.message,
+          chat: { id: GROUP, type: 'supergroup' },
+        },
+      },
+    };
+
+    expect(updateOf(await personas.receive(text))).toBe(text);
+    expect(updateOf(await personas.receive(press))).toBe(press);
+    expect(clock.clock()).toBe(NOW);
+  });
+
+  test('след: info с ключом персоны и сдвигом часов; id Telegram нет ни в одной записи', async () => {
+    const { personas, logger, updates } = setup();
+
+    await personas.receive(updates.text(DEV, '/persona anna'));
+    const reply = replyOf(
+      await personas.receive(updates.text(DEV, '/clock +1d')),
+    );
+
+    expect(reply.text).toStartWith('Часы: сдвиг +1 д,');
+    expect(logger.records).toEqual([
+      {
+        level: 'info',
+        source: 'DevPersonas',
+        message: 'персона',
+        meta: { key: 'anna' },
+      },
+      {
+        level: 'info',
+        source: 'DevClock',
+        message: 'сдвиг часов',
+        meta: { byMs: 86_400_000, offsetMs: 86_400_000 },
+      },
+    ]);
+    const ids = [DEV, PERSONS.anna.telegram, PERSONS.boris.telegram].map(
+      String,
+    );
+    expect(
+      ids.filter((id) => JSON.stringify(logger.records).includes(id)),
+    ).toEqual([]);
+  });
+});

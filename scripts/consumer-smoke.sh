@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Проверка установки dmg-ui глазами потребителя: пустой проект, установка по
 # спецификатору, состав `node_modules/dmg-ui` (поставка деревом выпуска,
-# D-UI-170), импорт тринадцати входов и сверка их с `exports`, запуск и tsc;
+# D-UI-170), импорт четырнадцати входов и сверка их с `exports`, запуск и tsc;
 # поставщик `dmg-ui` в `providers`: `dmg-core gen` видит его шесть видов.
 # Сеть и ssh нужны, поэтому в `bun run check` скрипт не входит.
 #
@@ -94,6 +94,7 @@ import * as chatUiTesting from 'dmg-ui/chat-ui/testing';
 import * as dmgCore from 'dmg-ui/dmg-core';
 import * as example from 'dmg-ui/example';
 import * as tgBot from 'dmg-ui/tg-bot';
+import * as tgBotDev from 'dmg-ui/tg-bot/dev';
 import * as tgBotTesting from 'dmg-ui/tg-bot/testing';
 import * as webUi from 'dmg-ui/web-ui';
 import * as webUiTesting from 'dmg-ui/web-ui/testing';
@@ -109,6 +110,7 @@ const entries: Record<string, object> = {
   'dmg-ui/dmg-core': dmgCore,
   'dmg-ui/example': example,
   'dmg-ui/tg-bot': tgBot,
+  'dmg-ui/tg-bot/dev': tgBotDev,
   'dmg-ui/tg-bot/testing': tgBotTesting,
   'dmg-ui/web-ui': webUi,
   'dmg-ui/web-ui/testing': webUiTesting,

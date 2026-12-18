@@ -34,6 +34,7 @@ const LAYOUT: UiNamesLayout = {
     'packages/chat-ui/testing',
     'packages/gen/src',
     'packages/tg-bot/src',
+    'packages/tg-bot/dev',
     'packages/tg-bot/testing',
     'packages/web-ui/src',
     'packages/web-ui/testing',

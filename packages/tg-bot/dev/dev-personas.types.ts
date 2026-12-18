@@ -1,0 +1,37 @@
+import type { Logger } from 'dmg-core/app';
+import type { SendMessageParams } from 'dmg-ui/tg-bot';
+import type { TelegramPersonData } from '../testing/world/telegram-world.types';
+import type { DevClock } from './dev-clock';
+
+/**
+ * Dev-режим живого бота (D-UI-213): dev-аккаунт, персоны — люди мира тестов,
+ * лог следа и часы, чья команда `/clock` принимается тем же допуском.
+ */
+export type DevPersonasSpec = {
+  /** id Telegram dev-аккаунта — он же id его личного чата с ботом. */
+  readonly dev: number;
+  readonly persons: Readonly<Record<string, TelegramPersonData>>;
+  readonly logger: Logger;
+  /** Часы с командой `/clock`: её принимает тот же допуск, что `/persona`. */
+  readonly clock?: DevClock;
+};
+
+/** Итог приёма: ответ команды в dev-чат или апдейт узлу бота. */
+export type DevInbound =
+  | { readonly kind: 'reply'; readonly reply: SendMessageParams }
+  | { readonly kind: 'update'; readonly update: unknown };
+
+/** Человек сырого апдейта Telegram — часть, которую подменяет dev-режим. */
+export type DevUpdateUser = { id?: unknown; username?: unknown };
+
+/** Чат сырого апдейта Telegram. */
+export type DevUpdateChat = { id?: unknown; type?: unknown };
+
+/** Части сырого апдейта, которые читает и подменяет dev-режим. */
+export type DevUpdate = {
+  message?: { from?: DevUpdateUser; chat?: DevUpdateChat; text?: unknown };
+  callback_query?: {
+    from?: DevUpdateUser;
+    message?: { message_id?: unknown; chat?: DevUpdateChat };
+  };
+};

@@ -9,7 +9,8 @@ import { describe, expect, it } from 'bun:test';
 // мессенджер, примеры набора и проверка лимитов примеров (CH-01) — в
 // `dmg-ui/chat-ui/testing`; девять помощников ядра — в
 // `dmg-ui/testing/fixtures`; мессенджер Telegram — в `dmg-ui/tg-bot`,
-// подставной порт Bot API и построитель апдейтов — в `dmg-ui/tg-bot/testing`.
+// подставной порт Bot API и построитель апдейтов — в `dmg-ui/tg-bot/testing`,
+// dev-режим живого бота (персоны и часы) — в `dmg-ui/tg-bot/dev`.
 // Привязки учебного проекта к каналам — вход `dmg-ui/example`.
 
 const CHAT_UI = [
@@ -106,6 +107,15 @@ describe('вход dmg-ui/tg-bot', () => {
       'TelegramMenu',
       'TelegramMessenger',
       'TelegramUpdates',
+    ]);
+  });
+});
+
+describe('вход dmg-ui/tg-bot/dev', () => {
+  it('состав — подмена личности персонами и часы dev-режима', async () => {
+    expect(Object.keys(await import('dmg-ui/tg-bot/dev')).sort()).toEqual([
+      'DevClock',
+      'DevPersonas',
     ]);
   });
 });

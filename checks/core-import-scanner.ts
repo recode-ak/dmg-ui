@@ -44,6 +44,8 @@ const TG_BOT = 'packages/tg-bot/src';
 const TG_BOT_TESTING = 'packages/tg-bot/testing';
 /** Покрытие уведомлений мира бота: файлы прогона — `node:fs`, `node:path` (D-UI-212). */
 const TG_BOT_COVERAGE = `${TG_BOT_TESTING}/coverage/`;
+/** Dev-режим живого бота (D-UI-213): вход `dmg-ui/tg-bot/dev`, вне прод-входа. */
+const TG_BOT_DEV = 'packages/tg-bot/dev';
 /** Пакет видов генератора: код входа `dmg-ui/dmg-core`, работает с текстом и файлами. */
 const GEN = 'packages/gen/src';
 /** Пакеты каналов: каждый файл лежит в каталоге с зоной (`src/` или `testing/`). */
@@ -53,6 +55,8 @@ const CHANNEL_PACKAGES = [
   'packages/web-ui',
 ];
 const CHANNEL_DIRS = ['src', 'testing'];
+/** Каталоги сверх `CHANNEL_DIRS` у одного пакета: свои зоны. */
+const EXTRA_CHANNEL_DIRS = [TG_BOT_DEV];
 /** Корень репо: из него читается манифест по умолчанию. */
 const ROOT = resolve(import.meta.dir, '..');
 /** Приёмочные тесты монорепо: поверх нескольких пакетов, импорт по именам входов. */
@@ -74,7 +78,8 @@ export class CoreImportScanner {
    * клиент, `view/` видит только себя, граф — не `view/` и не клиент),
    * `chat-ui/src` (публичные входы ядра; относительные — внутри пакета,
    * ARC-08; граф `graph/` — без реализаций канала), `tg-bot/src` (как
-   * `chat-ui/src`, плюс `dmg-ui/chat-ui`, без внешних библиотек); тестовые
+   * `chat-ui/src`, плюс `dmg-ui/chat-ui`, без внешних библиотек), `tg-bot/dev`
+   * (без среды и тестовых входов, из `testing/` — разбор сдвига и люди мира); тестовые
    * каталоги `testing/` пакетов — плюс тестовые входы, учебный проект
    * `dmg-ui/example` и вход своего канала; пакеты каналов друг друга не знают
    * (`PackageDirections`). Учебный проект `packages/example/src`: описание и
@@ -379,7 +384,7 @@ export class CoreImportScanner {
         include: [`${RUNNERS}/tg-bot/`],
         exclude: ['.test.ts', ...ARCH_FILES],
         // Бот и проба: среда и `grammy` (место адаптера держит
-        // `ExampleZoneScanner`), платформа приложения и тестовые входы.
+        // `ExampleZoneScanner`), платформа приложения, dev-режим и тестовые входы.
         forbidden: [],
         allowed: [
           'node:*',
@@ -387,6 +392,7 @@ export class CoreImportScanner {
           ...tgTestingAllowed,
           'dmg-core/app',
           'dmg-ui/tg-bot/testing',
+          'dmg-ui/tg-bot/dev',
         ],
       },
       {
@@ -573,6 +579,20 @@ export class CoreImportScanner {
         allowedPaths: [TG_BOT_TESTING],
       },
       {
+        include: [`${TG_BOT_DEV}/`],
+        exclude: ['.test.ts'],
+        // Dev-режим едет в живой бот: без среды и тестовых входов; из
+        // тестового каталога — только разбор сдвига и люди мира (D-UI-213).
+        forbidden,
+        allowed: ['valibot', 'dmg-core', 'dmg-core/app', 'dmg-ui/tg-bot'],
+        allowedPaths: [
+          TG_BOT_DEV,
+          `${TG_BOT_TESTING}/case/clock-shift`,
+          `${TG_BOT_TESTING}/world/check-telegram-persons`,
+          `${TG_BOT_TESTING}/world/telegram-world.types`,
+        ],
+      },
+      {
         include: [`${GEN}/`],
         exclude: ['.test.ts'],
         // Рантайм UI и входы каналов в процесс `gen` не попадают.
@@ -610,9 +630,9 @@ export class CoreImportScanner {
         file.path.startsWith(`${dir}/`),
       );
       if (!pkg) return [];
-      const known = CHANNEL_DIRS.some((dir) =>
-        file.path.startsWith(`${pkg}/${dir}/`),
-      );
+      const known =
+        CHANNEL_DIRS.some((dir) => file.path.startsWith(`${pkg}/${dir}/`)) ||
+        EXTRA_CHANNEL_DIRS.some((dir) => file.path.startsWith(`${dir}/`));
       return known
         ? []
         : [

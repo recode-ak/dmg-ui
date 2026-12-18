@@ -12,6 +12,7 @@ import { ClockShift } from '../case/clock-shift';
 import { walkChatCase } from '../case/walk-chat-case';
 import { writeNotifiedNodes } from '../coverage/write-notified-nodes';
 import { TestUpdates } from '../updates/test-updates';
+import { checkTelegramPersons } from './check-telegram-persons';
 import { TelegramPerson } from './telegram-person';
 import type {
   TelegramPersonData,
@@ -72,7 +73,7 @@ export class TelegramWorld<
     P extends TelegramPersonData = TelegramPersonData,
     U extends Identified = Identified,
   >(spec: TelegramWorldSpec<A, P, U>): Promise<TelegramWorld<A, P, U>> {
-    TelegramWorld.check(spec.persons ?? {});
+    checkTelegramPersons('TelegramWorld', spec.persons ?? {});
     const ports: TelegramWorldPorts = {
       telegram: new MemoryBotApi(),
       observer: new MemoryUiObserver(),
@@ -329,24 +330,6 @@ export class TelegramWorld<
   /** Ожидающий мира ядра — этот узел, а не тот, что будет после перезапуска. */
   private wait(node: TelegramWorldNode): () => void {
     return this.core.awaiting(() => node.settled());
-  }
-
-  /** `telegram` — целое больше 0 и у каждого свой, `name` не пуст. */
-  private static check(persons: Readonly<Record<string, TelegramPersonData>>) {
-    const owners = new Map<number, string>();
-    for (const [key, { telegram, name }] of Object.entries(persons)) {
-      if (!Number.isSafeInteger(telegram) || telegram <= 0) {
-        throw new Error(`TelegramWorld: у «${key}» telegram — целое больше 0`);
-      }
-      if (typeof name !== 'string' || name.trim() === '') {
-        throw new Error(`TelegramWorld: у «${key}» пустое name`);
-      }
-      const owner = owners.get(telegram);
-      if (owner !== undefined) {
-        throw new Error(`TelegramWorld: «${owner}» и «${key}» — один telegram`);
-      }
-      owners.set(telegram, key);
-    }
   }
 
   /** `r-<n>` и `e` + 4 знака base36 (эпоха — 5 знаков `[0-9a-z]`). */

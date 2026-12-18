@@ -21,6 +21,7 @@ packages/<канал>/
     <имя>.ui-app.ts                 приложение UI для тестов канала (`routed-pages`)
     <помощник>.ts                   помощник тестов канала (сцена графа, часы)
     <тема>-story.test.ts            сквозной сценарий канала на подставном порте
+  dev/                              только tg-bot: вход dmg-ui/tg-bot/dev — dev-режим живого бота, вне прод-входа (D-UI-213)
 packages/example/                    учебный проект (вход dmg-ui/example), дерево — [§2](./naming.md#2-дерево-проекта)
 acceptance/                          приёмка на двух каналах
 browser/                             `*.browser.test.ts`, `bun run browser`, вне `bun test`

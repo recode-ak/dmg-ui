@@ -4,7 +4,8 @@ import { CoreImportScanner } from './core-import-scanner';
 import { SourceFile, SourceTree } from './source-tree';
 
 // Страж раскладки: каждый `.ts`-файл пакетов каналов лежит в каталоге с зоной
-// сканера импортов (`src/` или `testing/`), иначе он остался бы непроверенным.
+// сканера импортов (`src/`, `testing/`, у `tg-bot` ещё `dev/`), иначе он
+// остался бы непроверенным.
 
 const ROOT = resolve(import.meta.dir, '..');
 
@@ -20,6 +21,7 @@ describe('CoreImportScanner.scanLayout — файлы пакетов канал�
           'packages/chat-ui/testing/limits/a.ts',
           'packages/tg-bot/src/index.ts',
           'packages/tg-bot/testing/index.ts',
+          'packages/tg-bot/dev/index.ts',
           'packages/web-ui/src/index.ts',
           'packages/web-ui/src/client/page-client.ts',
           'packages/web-ui/testing/index.ts',
@@ -44,6 +46,14 @@ describe('CoreImportScanner.scanLayout — файлы пакетов канал�
     expect(
       CoreImportScanner.scanLayout(files('packages/web-ui/scripts/x.ts')),
     ).toHaveLength(1);
+  });
+
+  it('каталог dev/ — только у tg-bot: у chat-ui и web-ui — нарушение', () => {
+    expect(
+      CoreImportScanner.scanLayout(
+        files('packages/chat-ui/dev/a.ts', 'packages/web-ui/dev/a.ts'),
+      ),
+    ).toHaveLength(2);
   });
 
   it('каталог с похожим именем (src-old) — нарушение', () => {

@@ -143,7 +143,7 @@ describe('CoreImportScanner — раннеры dialog и tg-bot учебного
     });
   }
 
-  it('раннер tg-bot: среда, бот, платформа приложения и тестовые входы — чисто', () => {
+  it('раннер tg-bot: среда, бот, платформа приложения, dev-режим и тестовые входы — чисто', () => {
     const text = [
       "import { readFile } from 'node:fs/promises';",
       "import { Bot } from 'grammy';",
@@ -152,6 +152,7 @@ describe('CoreImportScanner — раннеры dialog и tg-bot учебного
       "import { UiServer } from 'dmg-ui/server';",
       "import { TgChannel } from 'dmg-ui/tg-bot';",
       "import { MemoryBotApi } from 'dmg-ui/tg-bot/testing';",
+      "import { DevPersonas } from 'dmg-ui/tg-bot/dev';",
       "import { ExampleLimits } from 'dmg-ui/chat-ui/testing';",
     ];
 
