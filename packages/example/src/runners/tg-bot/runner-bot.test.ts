@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import type { Timestamp } from 'dmg-core';
 import { JobSchedulePlanner } from 'dmg-core/app';
-import type { TempDir } from 'dmg-core/testing';
+import { type TempDir, testUuid } from 'dmg-core/testing';
 import { ExampleAppDef, TaskPolicy } from 'dmg-core/testing/example';
 import { HELP_SECTION_TEXTS } from 'dmg-ui/chat-ui';
 import {
@@ -310,6 +310,29 @@ describe('RunnerBot — меню и уведомления', () => {
       [{ text: 'Назначенные мне', callback_data: expect.any(String) }],
     ]);
     expect(world.observer.kinds()).toContain('notified');
+  });
+
+  test('поручение пользователю без Telegram: уведомление не дошло — у наблюдателя мира undelivered, notified нет (D-UI-211)', async () => {
+    const vera = testUuid('vera');
+    const offline = await runnerWorld([vera]);
+    const anna = offline.world.person('anna');
+
+    await anna.say('/start');
+    await anna.say('Хлеб');
+    await anna.press('Хлеб');
+    await anna.press('Назначить');
+    await anna.say(vera);
+    await offline.world.cleanup();
+
+    const kinds = offline.world.observer.kinds();
+    expect(kinds).not.toContain('notified');
+    expect(offline.world.observer.records).toContainEqual(
+      expect.objectContaining({
+        kind: 'undelivered',
+        recipient: vera,
+        repeat: false,
+      }),
+    );
   });
 
   // Выполнять задачу учебный домен даёт только владельцу (политика задачи

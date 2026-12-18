@@ -86,9 +86,19 @@ export type DeliveredNotification = {
   readonly trace: TraceJson;
 };
 
-/** Доставка уведомления каналом; сбой — бросок, сервер его логирует. */
+/**
+ * Исход доставки уведомления каналом (D-UI-211): дошло до получателя; повтор
+ * по событию, уже доставленному; не дошло (получателя нет в канале, отказ).
+ */
+export type DeliveryOutcome = 'delivered' | 'repeat' | 'undelivered';
+
+/**
+ * Доставка уведомления каналом (D-UI-211): исход — запись наблюдателя;
+ * `void` — как `delivered` (порт до исхода). Сбой — бросок, сервер его логирует.
+ */
 export type NotificationDelivery = {
-  deliver(notification: DeliveredNotification): Promise<void>;
+  // biome-ignore lint/suspicious/noConfusingVoidType: порт без исхода (`Promise<void>`) остаётся совместимым.
+  deliver(notification: DeliveredNotification): Promise<DeliveryOutcome | void>;
 };
 
 /** Адресат-место уведомления (D-UI-143): ключ сообщества и handle темы. */

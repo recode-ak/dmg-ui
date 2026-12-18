@@ -43,7 +43,11 @@ import { AppCodeLoaders } from '../runtime/app-code-loaders';
 import { CodeLoader, CodeLoaders } from '../runtime/code-loaders';
 import { NotificationCode } from '../runtime/notification-code';
 import { ModuleApiDispatch } from './module-api-dispatch';
-import type { PersonPlaces } from './server.types';
+import type {
+  DeliveryOutcome,
+  NotificationDelivery,
+  PersonPlaces,
+} from './server.types';
 import { UiNotifier } from './ui-notifier';
 
 // Уведомления приложения UI: получатели, чтение от
@@ -129,12 +133,28 @@ type Setup = {
   readonly codes?: AppCodeLoaders;
   readonly callers?: StubRecipientCallers;
   readonly delivery?: StubDelivery;
+  /** Исход канала поверх `delivery` (D-UI-211); нет — порт без исхода. */
+  readonly outcome?: DeliveryOutcome;
   /** Ответы транспорта сверх `listAssignedTasks`. */
   readonly answers?: Readonly<Record<string, SerializedResult>>;
   readonly transport?: StubTransport;
   /** Событие вместо `assigned`. */
   readonly envelope?: ReturnType<typeof envelopeOf>;
 };
+
+/** Порт доставки с исходом канала поверх записывающей заглушки. */
+const withOutcome = (
+  delivery: StubDelivery,
+  outcome: DeliveryOutcome | undefined,
+): NotificationDelivery =>
+  outcome === undefined
+    ? delivery
+    : {
+        deliver: async (notification) => {
+          await delivery.deliver(notification);
+          return outcome;
+        },
+      };
 
 /** Уведомитель на заглушках; событие `assigned` уже опубликовано и доставлено. */
 const notify = async (over: Setup = {}) => {
@@ -157,7 +177,7 @@ const notify = async (over: Setup = {}) => {
     ]),
     people: over.people ?? STUB_PEOPLE,
     callers: over.callers ?? new StubRecipientCallers(),
-    delivery,
+    delivery: withOutcome(delivery, over.outcome),
     observer,
     context: { bus, logger },
   }).start();
@@ -355,6 +375,57 @@ describe('UiNotifier — дефекты, сбои и записи', () => {
         recipient: ASSIGNEE,
         eventId: 'e-1',
         trace: eventTrace,
+      }),
+    );
+  });
+
+  test('канал: не дошло — записи notified нет, запись undelivered: получатель, eventId, след, repeat: false, без данных', async () => {
+    const { observer } = await notify({ outcome: 'undelivered' });
+
+    const json = JSON.stringify(observer.records);
+    expect(json).not.toContain('Хлеб');
+    expect(observer.kinds()).not.toContain('notified');
+    expect(observer.records).toContainEqual({
+      kind: 'undelivered',
+      node: N_ID,
+      trace: eventTrace,
+      recipient: ASSIGNEE,
+      eventId: 'e-1',
+      repeat: false,
+    });
+  });
+
+  test('канал: повтор по событию — запись undelivered с repeat: true, не notified', async () => {
+    const { observer } = await notify({ outcome: 'repeat' });
+
+    expect(observer.kinds()).not.toContain('notified');
+    expect(observer.records).toContainEqual(
+      expect.objectContaining({ kind: 'undelivered', repeat: true }),
+    );
+  });
+
+  test('канал: дошло — запись notified, undelivered нет', async () => {
+    const { observer } = await notify({ outcome: 'delivered' });
+
+    expect(observer.kinds()).toContain('notified');
+    expect(observer.kinds()).not.toContain('undelivered');
+  });
+
+  test('бросок доставки — запись undelivered с repeat: false, notified нет', async () => {
+    class FailingDelivery extends StubDelivery {
+      override async deliver(): Promise<void> {
+        throw new Error('канал недоступен');
+      }
+    }
+
+    const { observer } = await notify({ delivery: new FailingDelivery() });
+
+    expect(observer.kinds()).not.toContain('notified');
+    expect(observer.records).toContainEqual(
+      expect.objectContaining({
+        kind: 'undelivered',
+        recipient: ASSIGNEE,
+        repeat: false,
       }),
     );
   });

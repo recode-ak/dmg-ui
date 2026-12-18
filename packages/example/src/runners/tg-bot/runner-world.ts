@@ -19,10 +19,11 @@ export const RUNNER_BOT = { id: 7350007777, username: 'example_bot' };
  * Мир учебного бота (D-UI-209, D-UI-210) над новым временным каталогом:
  * сборка `RunnerApp` на портах мира ядра, узел `RunnerBot` на подставном
  * Telegram с наблюдателем и счётчиками мира, колбэк часов — наступившие
- * задания учебного домена, уборка — каталог. Общий для сквозного теста и
- * скрипта предпрогона.
+ * задания учебного домена, уборка — каталог. `offline` — uuid пользователей
+ * домена без Telegram (бот их не слышит, уведомление им не доходит). Общий
+ * для сквозного теста и скрипта предпрогона.
  */
-export const runnerWorld = async () => {
+export const runnerWorld = async (offline: readonly string[] = []) => {
   const dir = TempDir.create('runner-bot-');
   const keys = Object.keys(RUNNER_PERSONS) as (keyof typeof RUNNER_PERSONS)[];
   const world = await TelegramWorld.create({
@@ -31,7 +32,7 @@ export const runnerWorld = async () => {
       new RunnerApp({
         ...ports,
         dataDir: dir.path,
-        users: keys.map((key) => testUuid(key)),
+        users: [...keys.map((key) => testUuid(key)), ...offline],
         telegramIds: keys.map((key) => RUNNER_PERSONS[key].telegram),
       }),
     bot: (app, { telegram, observer, ids }) =>

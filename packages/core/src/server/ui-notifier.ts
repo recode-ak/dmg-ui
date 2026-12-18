@@ -24,6 +24,7 @@ import { CodeDefect } from '../screen/code-defect';
 import { RecipientList } from './recipient-list';
 import type {
   DeliveredNotification,
+  DeliveryOutcome,
   NotificationActionInput,
   NotificationOutlink,
   PlaceRecipient,
@@ -371,24 +372,40 @@ export class UiNotifier<U extends Identified> {
     return ok({ code, data: data.value });
   }
 
-  /** Доставка каналу; сбой — `logger.error` с `message` броска канала. */
+  /**
+   * Доставка каналу (D-UI-211): `delivered` или `void` — запись `notified`;
+   * повтор, недоставка и бросок — `undelivered`; бросок — ещё `logger.error`
+   * с `message` броска канала.
+   */
   private async deliver(
     event: NotifyEvent,
     notification: DeliveredNotification,
   ): Promise<void> {
+    const { recipient } = notification;
+    const base = {
+      node: event.node,
+      trace: event.json,
+      recipient,
+      eventId: event.envelope.eventId,
+    };
+    let outcome: DeliveryOutcome;
     try {
-      await this.spec.delivery.deliver(notification);
+      const result = await this.spec.delivery.deliver(notification);
+      // Порт без исхода (`void`) — как `delivered`.
+      outcome = typeof result === 'string' ? result : 'delivered';
     } catch (error) {
       const cause = error instanceof Error ? error.message : String(error);
       this.logError(event, 'доставка уведомления не удалась', cause);
+      outcome = 'undelivered';
+    }
+    if (outcome === 'delivered') {
+      this.spec.observer.record({ kind: 'notified', ...base });
       return;
     }
     this.spec.observer.record({
-      kind: 'notified',
-      node: event.node,
-      trace: event.json,
-      recipient: notification.recipient,
-      eventId: event.envelope.eventId,
+      kind: 'undelivered',
+      ...base,
+      repeat: outcome === 'repeat',
     });
   }
 

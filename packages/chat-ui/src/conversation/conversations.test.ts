@@ -1266,7 +1266,7 @@ describe('Conversations — уведомления', () => {
 
     await expect(
       second.conversations.deliver(assigned(A, 'e-1')),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe('delivered');
 
     const [notice, ...rest] = notices(second.messenger);
     expect(rest).toEqual([]);
@@ -1293,16 +1293,20 @@ describe('Conversations — уведомления', () => {
     expect(second.logger.records).toEqual([]);
   });
 
-  test('повтор по событию — один раз у каждого получателя: отсев в беседе каждого свой', async () => {
+  test('повтор по событию — один раз у каждого получателя, отсев в беседе каждого свой; исход — delivered, затем repeat', async () => {
     const w = world();
     const node = w.node();
     await node.conversations.receive(w.signals.enter('start', WHO_A));
     await node.conversations.receive(w.signals.enter('start', WHO_B));
 
+    const outcomes: unknown[] = [];
     for (const recipient of [A, B, A, B]) {
-      await node.conversations.deliver(assigned(recipient, 'e-1'));
+      outcomes.push(
+        await node.conversations.deliver(assigned(recipient, 'e-1')),
+      );
     }
 
+    expect(outcomes).toEqual(['delivered', 'delivered', 'repeat', 'repeat']);
     expect(notices(node.messenger, WHO_A.peer)).toHaveLength(1);
     expect(notices(node.messenger, WHO_B.peer)).toHaveLength(1);
   });
@@ -1317,9 +1321,9 @@ describe('Conversations — уведомления', () => {
       },
     });
 
-    await expect(
-      node.conversations.deliver(assigned(A, 'e-1')),
-    ).resolves.toBeUndefined();
+    await expect(node.conversations.deliver(assigned(A, 'e-1'))).resolves.toBe(
+      'undelivered',
+    );
 
     expect(asked).toEqual([A]);
     expect(node.messenger.journal).toEqual([]);
@@ -1349,9 +1353,9 @@ describe('Conversations — уведомления', () => {
       },
     });
 
-    await expect(
-      node.conversations.deliver(assigned(A, 'e-1')),
-    ).resolves.toBeUndefined();
+    await expect(node.conversations.deliver(assigned(A, 'e-1'))).resolves.toBe(
+      'undelivered',
+    );
 
     expect(asked).toEqual([A]);
     expect(node.messenger.journal).toEqual([]);
@@ -1379,9 +1383,9 @@ describe('Conversations — уведомления', () => {
     };
     const node = w.node({ store: broken });
 
-    await expect(
-      node.conversations.deliver(assigned(A, 'e-1')),
-    ).resolves.toBeUndefined();
+    await expect(node.conversations.deliver(assigned(A, 'e-1'))).resolves.toBe(
+      'undelivered',
+    );
 
     expect(node.messenger.journal).toEqual([]);
     expect(JSON.stringify(await w.store.load(WHO_A.peer))).toBe(before);
@@ -1408,7 +1412,7 @@ describe('Conversations — уведомления', () => {
     for (const id of ['exampleUi/todo/missing', 'exampleUi/todo/taskList']) {
       await expect(
         node.conversations.deliver(assigned(A, 'e-1', { notification: id })),
-      ).resolves.toBeUndefined();
+      ).resolves.toBe('undelivered');
     }
 
     expect(asked).toEqual([]);
@@ -1474,7 +1478,7 @@ describe('Conversations — уведомления', () => {
       node.conversations.deliver(
         assigned(A, 'e-1', { data: { title: 4242917 } }),
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe('undelivered');
     await node.conversations.close();
 
     expect(node.logger.records).toEqual([
@@ -1575,7 +1579,7 @@ describe('Conversations — уведомления: отказы и выгруз
 
     await expect(
       node.conversations.deliver(assigned(A, 'ev-mark-z3')),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe('undelivered');
 
     expect(node.messenger.journal).toEqual([]);
     expect(node.logger.records).toMatchObject([
@@ -1603,7 +1607,7 @@ describe('Conversations — уведомления: отказы и выгруз
 
     await expect(
       node.conversations.deliver(assigned(A, 'ev-mark-z3')),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe('undelivered');
 
     expect(spy.saves).toEqual([]);
     expect(node.logger.records).toMatchObject([
@@ -1626,9 +1630,9 @@ describe('Conversations — уведомления: отказы и выгруз
     await node.conversations.receive(w.signals.enter('start', WHO_B));
     const before = node.messenger.journal.length;
 
-    await expect(
-      node.conversations.deliver(assigned(A, 'e-1')),
-    ).resolves.toBeUndefined();
+    await expect(node.conversations.deliver(assigned(A, 'e-1'))).resolves.toBe(
+      'undelivered',
+    );
 
     expect(node.messenger.journal).toHaveLength(before);
     expect(node.logger.records).toMatchObject([
@@ -1653,14 +1657,16 @@ describe('Conversations — уведомления: отказы и выгруз
     expect(node.logger.records).toEqual([]);
   });
 
-  test('недошедшее уведомление снимок не пишет', async () => {
+  test('порт отказал — исход undelivered, снимок не пишется', async () => {
     const w = world();
     const spy = spied(w.store);
     const messenger = MemoryMessenger.editing();
     const node = w.node({ messenger, store: spy.store });
     messenger.failNext('unavailable');
 
-    await node.conversations.deliver(assigned(A, 'e-1'));
+    await expect(node.conversations.deliver(assigned(A, 'e-1'))).resolves.toBe(
+      'undelivered',
+    );
 
     expect(notices(messenger)).toEqual([]);
     expect(spy.saves).toEqual([]);
@@ -1712,7 +1718,7 @@ describe('Conversations — уведомления: отказы и выгруз
 
       await expect(
         node.conversations.deliver(assigned(A, 'ev-mark-z3')),
-      ).resolves.toBeUndefined();
+      ).resolves.toBe('undelivered');
 
       expect(spy.loads).toEqual([]);
       expect(node.messenger.journal).toEqual([]);

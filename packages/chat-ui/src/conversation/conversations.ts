@@ -2,6 +2,7 @@ import { type Identified, Trace } from 'dmg-core';
 import { NotificationActions, ScreenRuntime, UiIds } from 'dmg-ui';
 import {
   type DeliveredNotification,
+  type DeliveryOutcome,
   type NotificationDelivery,
   RenderContexts,
 } from 'dmg-ui/server';
@@ -138,26 +139,32 @@ export class Conversations<U extends Identified>
 
   /**
    * Уведомление получателю: беседа собеседника из `peers`, дошедшее
-   * пишется в снимок. Внешний вход: не бросает (ERR-01), лог без данных (ERR-07).
+   * пишется в снимок. Исход (D-UI-211): `delivered`, `repeat` — повтор по
+   * событию; нет уведомления в наборе, собеседника, чужая беседа, хранилище,
+   * отказ и дефект — `undelivered`. Внешний вход: не бросает (ERR-01), лог
+   * без данных (ERR-07).
    */
-  async deliver(notification: DeliveredNotification): Promise<void> {
+  async deliver(notification: DeliveredNotification): Promise<DeliveryOutcome> {
     try {
       if (this.ids.findNotification(notification.notification) === undefined) {
         this.log.noNotification();
-        return;
+        return 'undelivered';
       }
       const peer = await this.spec.peers(notification.recipient);
       if (peer === undefined || !Conversation.fitsPeer(peer)) {
         this.log.noPeer();
-        return;
+        return 'undelivered';
       }
       try {
-        await this.lines.run(peer, () => this.notify(peer, notification));
+        return await this.lines.run(peer, () =>
+          this.notify(peer, notification),
+        );
       } finally {
         await this.unload(peer);
       }
     } catch (error) {
       this.log.defect({ operation: 'notify' }, error);
+      return 'undelivered';
     }
   }
 
@@ -205,17 +212,17 @@ export class Conversations<U extends Identified>
   private async notify(
     peer: string,
     notification: DeliveredNotification,
-  ): Promise<void> {
+  ): Promise<DeliveryOutcome> {
     const hosted = await this.host(peer, notification.recipient);
     if (hosted === 'foreign') {
       // Чужая беседа по `peers`: снимок прежний.
       this.log.noticeForeign();
-      return;
+      return 'undelivered';
     }
-    if (hosted === 'unread') return;
-    if (await hosted.conversation.notify(notification)) {
-      await this.save(peer, hosted.conversation);
-    }
+    if (hosted === 'unread') return 'undelivered';
+    const outcome = await hosted.conversation.notify(notification);
+    if (outcome === 'delivered') await this.save(peer, hosted.conversation);
+    return outcome;
   }
 
   /** Беседа сигнала; сигнал не исполняется — отказ записан и отвечен, `undefined`. */

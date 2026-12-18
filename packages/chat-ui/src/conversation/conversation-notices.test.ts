@@ -312,7 +312,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
 
     const delivered = await s.notify(assigned('e-1'));
 
-    expect(delivered).toBe(true);
+    expect(delivered).toBe('delivered');
     const [notice, ...rest] = notices(s.messenger);
     expect(rest).toEqual([]);
     if (notice === undefined) throw new Error('уведомление не дошло');
@@ -909,7 +909,11 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     const refs = s.conversation.snapshot().refs.length;
     const other = await s.notify(assigned('e-2'));
 
-    expect([first, repeat, other]).toEqual([true, false, true]);
+    expect([first, repeat, other]).toEqual([
+      'delivered',
+      'repeat',
+      'delivered',
+    ]);
     expect(afterRepeat).toBe(1);
     expect(notices(s.messenger)).toHaveLength(2);
     expect(s.conversation.snapshot().refs).toHaveLength(refs + 1);
@@ -919,14 +923,14 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     const s = sceneOf(make);
     await s.enter('start');
     for (let i = 0; i < MAX_NOTIFIED; i += 1) {
-      expect(await s.notify(assigned(`e-${i}`))).toBe(true);
+      expect(await s.notify(assigned(`e-${i}`))).toBe('delivered');
     }
     expect(notifiedOf(s.conversation)).toHaveLength(MAX_NOTIFIED);
 
-    expect(await s.notify(assigned(`e-${MAX_NOTIFIED}`))).toBe(true);
+    expect(await s.notify(assigned(`e-${MAX_NOTIFIED}`))).toBe('delivered');
     expect(notifiedOf(s.conversation)).toHaveLength(MAX_NOTIFIED);
-    expect(await s.notify(assigned(`e-${MAX_NOTIFIED}`))).toBe(false);
-    expect(await s.notify(assigned('e-0'))).toBe(true);
+    expect(await s.notify(assigned(`e-${MAX_NOTIFIED}`))).toBe('repeat');
+    expect(await s.notify(assigned('e-0'))).toBe('delivered');
 
     expect(notices(s.messenger)).toHaveLength(MAX_NOTIFIED + 2);
   });
@@ -949,7 +953,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     expect(saved.notified).toHaveLength(1);
     expect(saved.notified?.[0]).toMatch(/^[0-9a-f]{64}$/);
     expect(JSON.stringify(saved)).not.toContain('ev-mark-k5');
-    expect([repeat, fresh]).toEqual([false, true]);
+    expect([repeat, fresh]).toEqual(['repeat', 'delivered']);
     expect(notices(second.messenger)).toHaveLength(1);
   });
 
@@ -961,7 +965,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
 
     const delivered = await s.notify(assigned('e-1'));
 
-    expect(delivered).toBe(false);
+    expect(delivered).toBe('undelivered');
     expect(s.logger.records).toEqual([
       {
         level: 'warn',
@@ -985,7 +989,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     s.reopen();
     const again = await s.notify(assigned('e-1'));
 
-    expect(again).toBe(true);
+    expect(again).toBe('delivered');
     expect(notices(s.messenger)).toHaveLength(1);
   });
 
@@ -1059,7 +1063,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     const delivered = await s.notify(assigned('e-1', { links }));
 
     const [notice] = notices(s.messenger);
-    expect(delivered).toBe(true);
+    expect(delivered).toBe('delivered');
     expect(notice?.message.options).toHaveLength(Math.min(links.length, max));
     const cuts = s.logger.records.filter(
       (record) => record.meta?.operation === 'notify',
@@ -1254,7 +1258,7 @@ describe('уведомление беседы — кнопка-ссылка (D-U
       }),
     );
 
-    expect(delivered).toBe(false);
+    expect(delivered).toBe('undelivered');
     expect(notices(s.messenger)).toEqual([]);
     expect(s.logger.records).toMatchObject([
       { level: 'warn', meta: { operation: 'notify', reason: 'rejected' } },
