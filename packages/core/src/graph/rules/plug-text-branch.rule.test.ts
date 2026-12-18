@@ -36,6 +36,11 @@ const DATA = v.object({
   ),
   told: v.pipe(v.boolean(), v.description('Сказано ли')),
   count: v.pipe(v.number(), v.description('Сколько')),
+  whole: v.pipe(v.number(), v.integer(), v.description('Целое')),
+  maybe: v.pipe(
+    v.nullable(v.picklist(['on', 'off'])),
+    v.description('Может не быть'),
+  ),
   ending: v.pipe(
     v.union([v.literal('done'), v.literal('dropped')]),
     v.description('Исход'),
@@ -57,6 +62,8 @@ describe('UI-50: ветка текста вклада сходится со сх
           { by: 'count', cases: { '1': 'Один' }, else: 'Много' },
           { by: 'ending', cases: { done: 'Закончил' }, else: 'Ушёл' },
           { by: 'keepAt', cases: { x: 'икс' } },
+          { by: 'whole', cases: { '2': 'два' } },
+          { by: 'maybe', cases: { on: 'вкл', off: 'выкл' } },
         ],
       }),
     ).toEqual([]);

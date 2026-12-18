@@ -43,6 +43,7 @@ import { AppCodeLoaders } from '../runtime/app-code-loaders';
 import { CodeLoader, CodeLoaders } from '../runtime/code-loaders';
 import { NotificationCode } from '../runtime/notification-code';
 import { ModuleApiDispatch } from './module-api-dispatch';
+import type { PersonPlaces } from './server.types';
 import { UiNotifier } from './ui-notifier';
 
 // Уведомления приложения UI: получатели, чтение от
@@ -123,6 +124,8 @@ const actionApp = (input: Readonly<Record<string, string>>) => {
 
 type Setup = {
   readonly app?: AnyUiAppDef;
+  /** Порт мест людей вместо `STUB_PEOPLE`. */
+  readonly people?: PersonPlaces;
   readonly codes?: AppCodeLoaders;
   readonly callers?: StubRecipientCallers;
   readonly delivery?: StubDelivery;
@@ -152,7 +155,7 @@ const notify = async (over: Setup = {}) => {
     dispatch: new ModuleApiDispatch([
       new ModuleApi(TodoModuleDef, transport, logger),
     ]),
-    people: STUB_PEOPLE,
+    people: over.people ?? STUB_PEOPLE,
     callers: over.callers ?? new StubRecipientCallers(),
     delivery,
     observer,
@@ -430,6 +433,29 @@ describe('UiNotifier — отказы и дефекты в логе', () => {
     expect(observer.records).toContainEqual(
       expect.objectContaining({ kind: 'refused', code: 'ACCESS_DENIED' }),
     );
+  });
+
+  test('сбой порта места получателя — refused SERVER_INTERNAL и error, не defect; доставки нет (R-69)', async () => {
+    const people: PersonPlaces = {
+      place: async () => {
+        throw new Error('база мест недоступна');
+      },
+    };
+    const { logger, observer, delivery } = await notify({ people });
+
+    expect(delivery.delivered).toEqual([]);
+    expect(observer.kinds()).toEqual(['refused']);
+    expect(logger.records.map(({ level, meta }) => ({ level, meta }))).toEqual([
+      {
+        level: 'error',
+        meta: {
+          notification: N_ID,
+          event: TaskEvents.assigned.name,
+          eventId: 'e-1',
+          error: 'порт места: бросок Error',
+        },
+      },
+    ]);
   });
 
   test('сбой бэкенда UC получателей — refused SERVER_INTERNAL и error, не defect', async () => {

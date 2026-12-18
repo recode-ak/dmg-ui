@@ -37,6 +37,10 @@ describe('UiDeclarations.listedScreens', () => {
     expect(listed(story('[A, // B\n  C]'))).toEqual(['A', 'C']);
   });
 
+  test('вложенные скобки внутри литерала — список до парной скобки', () => {
+    expect(listed(story('[list[0], B]'))).toEqual(['list', 'B']);
+  });
+
   test('переменная, разворот, нет Def сторис — списка нет', () => {
     expect(listed(story('SCREENS'))).toBeUndefined();
     expect(listed(story('[A, ...MORE]'))).toBeUndefined();

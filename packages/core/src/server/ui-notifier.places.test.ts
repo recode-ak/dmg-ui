@@ -234,12 +234,11 @@ describe('UiNotifier — место получателя в контексте �
     seen.length = 0;
     const { people } = await notify({ withPerson: true });
 
-    const person = seen.find((s) => s.code === 'person');
-    const recipient = people.asked[0] ?? '';
-    expect(recipient).not.toBe('');
-    expect(person?.place).toEqual({
+    // Место спрошено ровно у получателя из payload (`assigneeId`).
+    expect(people.asked).toEqual([ASSIGNEE]);
+    expect(seen.find((s) => s.code === 'person')?.place).toEqual({
       locale: 'ru-RU',
-      timeZone: `Zone/${recipient.slice(-4)}`,
+      timeZone: `Zone/${ASSIGNEE.slice(-4)}`,
     });
     expect(seen.find((s) => s.code === 'place')?.place).toBeUndefined();
   });
