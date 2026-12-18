@@ -72,6 +72,9 @@ export class StubNode implements TelegramWorldNode {
   private queue: Promise<void> = Promise.resolve();
   private closed = false;
   private failNext = false;
+  private failStarting = false;
+  /** Сколько раз мир звал `settled` этого узла. */
+  settledCalls = 0;
   private unsubscribe: (() => void) | undefined;
 
   constructor(
@@ -84,7 +87,13 @@ export class StubNode implements TelegramWorldNode {
     this.failNext = true;
   }
 
+  /** `start` бросит «узел не запустился». */
+  failStart(): void {
+    this.failStarting = true;
+  }
+
   start(): void {
+    if (this.failStarting) throw new Error('узел не запустился');
     this.app.journal.push('start');
     this.unsubscribe = this.app.ports.bus.subscribe(
       StubJobEvents.finished,
@@ -100,6 +109,7 @@ export class StubNode implements TelegramWorldNode {
   }
 
   async settled(): Promise<void> {
+    this.settledCalls += 1;
     if (this.closed) throw new Error('узел закрыт');
     if (this.failNext) {
       this.failNext = false;

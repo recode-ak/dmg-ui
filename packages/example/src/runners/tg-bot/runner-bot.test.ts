@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { TempDir, testUuid } from 'dmg-core/testing';
 import { HELP_SECTION_TEXTS } from 'dmg-ui/chat-ui';
 import { TelegramWorld } from 'dmg-ui/tg-bot/testing';
@@ -39,9 +40,10 @@ const LINK_URL = new RegExp(
 );
 
 let world: TelegramWorld<RunnerApp, (typeof persons)['anna']>;
+let dir: TempDir;
 
 beforeEach(async () => {
-  const dir = TempDir.create('runner-bot-');
+  dir = TempDir.create('runner-bot-');
   const keys = Object.keys(persons) as (keyof typeof persons)[];
   world = await TelegramWorld.create({
     // Учебное приложение берёт людей при сборке: uuid — тот же `testUuid(key)`, что у мира.
@@ -127,6 +129,30 @@ describe('RunnerBot — вход допущенного человека', () =>
     expect(link?.entry).toBe('start');
     expect(anna.lines()).toHaveLength(1);
     expect(anna.last().text.split('\n')[0]).toBe('Мои задачи');
+  });
+});
+
+describe('RunnerBot — порты мира', () => {
+  test('беседы узла пишут наблюдателю мира: /start даёт запись opened', async () => {
+    await world.person('anna').say('/start');
+
+    expect(world.observer.kinds()).toContain('opened');
+  });
+
+  test('часы мира — часы учебного приложения: задача создана в момент мира, а не по системным часам', async () => {
+    const anna = world.person('anna');
+    world.core.setNow(world.core.time('T+3d'));
+
+    await anna.say('/start');
+    await anna.say('Хлеб');
+
+    const tasks = JSON.parse(readFileSync(dir.file('tasks.json'), 'utf8')) as {
+      readonly title: string;
+      readonly createdAt: number;
+    }[];
+    expect(tasks.map((task) => [task.title, task.createdAt])).toEqual([
+      ['Хлеб', world.core.time('T+3d')],
+    ]);
   });
 });
 

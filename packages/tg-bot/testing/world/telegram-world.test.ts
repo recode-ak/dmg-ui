@@ -100,6 +100,9 @@ describe('TelegramWorld — нажатия и ответ на нажатие', (
     const anna = world.person('anna');
     await anna.say('один');
     expect(anna.labels()).toEqual(['Ещё', 'Молча', 'Сайт']);
+    await expect(anna.press('Нет')).rejects.toThrow(
+      'TelegramWorld: у «anna» нет кнопки «Нет» в живом месте; есть: Ещё, Молча, Сайт',
+    );
     await expect(anna.press('Сайт')).rejects.toThrow('нет кнопки «Сайт»');
 
     await anna.say('другое');
@@ -140,6 +143,19 @@ describe('TelegramWorld — нажатия и ответ на нажатие', (
     await world.cleanup();
   });
 
+  test('last в пустом чате и place без нажимаемой кнопки — исключение с ключом человека', async () => {
+    const { world } = await make();
+    const boris = world.person('boris');
+
+    expect(() => boris.last()).toThrow('TelegramWorld: чат «boris» пуст');
+    await world.person('anna').say(`для ${BORIS}: привет`);
+    expect(boris.last().text).toBe('привет');
+    expect(() => boris.place()).toThrow(
+      'TelegramWorld: у «boris» нет живого места',
+    );
+    await world.cleanup();
+  });
+
   test('answer без нажатия — исключение', async () => {
     const { world } = await make();
 
@@ -156,12 +172,14 @@ describe('TelegramWorld — перезапуск', () => {
     await world.person('anna').say('до');
 
     await world.restart();
+    const old = built[0]?.node.settledCalls;
     await world.person('anna').say('после');
 
     expect(built).toHaveLength(2);
     expect(built[1]?.app).toBe(built[0]?.app);
     expect(built[1]?.ports.telegram).toBe(world.telegram);
     expect(journal).toEqual(['start', 'close', 'start']);
+    expect(built[0]?.node.settledCalls).toBe(old);
     expect(
       world
         .person('anna')
@@ -229,6 +247,27 @@ describe('TelegramWorld — уборка', () => {
 
     expect(journal).toEqual(['стоп', 'уборка']);
   });
+});
+
+test('start узла бросил: create отказывает той же ошибкой, узел закрыт, запуск остановлен, уборка продукта сделана', async () => {
+  const journal: string[] = [];
+
+  await expect(
+    TelegramWorld.create({
+      app: (ports) => new StubApp(ports, journal),
+      start: (app) => app.start(),
+      bot: (app, ports) => {
+        const node = new StubNode(app, ports);
+        node.failStart();
+        return node;
+      },
+      cleanup: () => {
+        journal.push('уборка');
+      },
+    }),
+  ).rejects.toThrow('узел не запустился');
+
+  expect(journal).toEqual(['close', 'стоп', 'уборка']);
 });
 
 describe('TelegramWorld — неверное объявление людей', () => {
