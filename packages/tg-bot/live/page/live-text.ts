@@ -32,10 +32,9 @@ export class LiveText {
    */
   static addressed(text: string, mark: string): LiveAddressed {
     const [prefix = '', suffix = ''] = mark.replace(/\n$/, '').split('{name}');
-    const cut = text.indexOf('\n');
-    if (cut < 0) return { to: undefined, body: text };
-    const first = text.slice(0, cut);
+    const [first = '', ...rest] = text.split('\n');
     if (
+      rest.length === 0 ||
       first.length < prefix.length + suffix.length + 1 ||
       !first.startsWith(prefix) ||
       !first.endsWith(suffix)
@@ -44,7 +43,7 @@ export class LiveText {
     }
     return {
       to: first.slice(prefix.length, first.length - suffix.length),
-      body: text.slice(cut + 1),
+      body: rest.join('\n'),
     };
   }
 

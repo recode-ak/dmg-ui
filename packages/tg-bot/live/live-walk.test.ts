@@ -109,6 +109,10 @@ describe('LiveScript — сборка без сборщика', () => {
       'const a = 1;\nexport { a };',
       'a.ts: импорт или экспорт вне формы панели',
     ],
+    [
+      "import { b } from 'x/b';\nexport const a = b;",
+      'a.ts: импорт вне панели «x/b»',
+    ],
   ])('%p — отказ', (text, error) => {
     expect(() =>
       LiveScript.join([
@@ -129,5 +133,14 @@ describe('LiveScript — сборка без сборщика', () => {
 
     expect(body).not.toMatch(/\bimport\b|\bexport\b/);
     expect(body).toContain('class A');
+  });
+
+  test('исходники — по порядку, каждый со своей строкой имени, через пустую строку', () => {
+    const body = LiveScript.join([
+      { name: 'b.ts', text: 'export const b = 1;' },
+      { name: 'a.ts', text: 'export const a = 2;' },
+    ]);
+
+    expect(body).toBe('// b.ts\nconst b = 1;\n\n// a.ts\nconst a = 2;');
   });
 });

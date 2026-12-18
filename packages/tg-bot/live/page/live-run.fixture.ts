@@ -83,16 +83,18 @@ export class LiveFakeChat implements LiveChat {
     this.add(text, [], true);
     const [command, key] = text.split(' ');
     if (command === LIVE_TEXTS.persona && !this.silent) {
-      const name = key === undefined ? undefined : this.persons[key];
       this.add(
-        name === undefined || key === undefined
+        key === undefined
           ? [
               LIVE_TEXTS.list,
               ...Object.entries(this.persons).map(
                 ([k, n]) => `${k}${LIVE_TEXTS.line}${n}`,
               ),
             ].join('\n')
-          : LiveText.fill(LIVE_TEXTS.switched, { name, key }),
+          : LiveText.fill(LIVE_TEXTS.switched, {
+              name: this.persons[key] ?? key,
+              key,
+            }),
       );
       return;
     }
@@ -126,11 +128,10 @@ export class LiveFakeChat implements LiveChat {
   /** Правка сообщения на месте: текст и/или кнопки. */
   edit(id: string, change: { text?: string; rows?: Rows }): void {
     const index = this.list.findIndex((m) => m.id === id);
-    const old = this.list[index];
-    if (old === undefined) throw new Error(`нет сообщения ${id}`);
-    const mark = old.text.includes('\n')
-      ? `${old.text.slice(0, old.text.indexOf('\n') + 1)}`
-      : '';
+    const old = this.list[index] as LiveMessage;
+    const { to } = LiveText.addressed(old.text, LIVE_TEXTS.mark);
+    const mark =
+      to === undefined ? '' : LiveText.fill(LIVE_TEXTS.mark, { name: to });
     this.list[index] = {
       ...old,
       text: change.text === undefined ? old.text : `${mark}${change.text}`,

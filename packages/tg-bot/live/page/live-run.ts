@@ -47,7 +47,7 @@ type Saved = {
   readonly notes: readonly LiveNote[];
 };
 
-/** Не сошлось у действия: текст неудачи. */
+/** Не сошлось у шага: к тексту — что пришло в чат; иной бросок (чат, разметка) — текстом как есть. */
 class StepFailure extends Error {}
 
 const list = (value: ChatText | undefined): readonly string[] =>
@@ -94,7 +94,6 @@ export class LiveRun {
   private persona: string | undefined;
   private pending: Pending | undefined;
   private busy = false;
-  private finished = false;
 
   constructor(
     config: LiveConfig,
@@ -108,7 +107,6 @@ export class LiveRun {
     this.texts = config.texts;
     this.key = `dmg-ui/live:${config.case.title}#${config.case.version}`;
     this.load();
-    this.finished = this.at >= this.total;
   }
 
   get total(): number {
@@ -181,40 +179,17 @@ export class LiveRun {
       this.persons = undefined;
       this.persona = undefined;
       let error: string | undefined;
-      let found: Map<string, string> | undefined;
       let screen = '';
       try {
         const reply = await this.reply(
           this.texts.persona,
           (m) => m.body.split('\n')[0] === this.texts.list,
         );
-        if (reply === undefined) {
-          throw new StepFailure(
-            `бот не ответил на ${this.texts.persona} за 4 с`,
-          );
-        }
-        screen = reply.body;
-        found = new Map(
-          reply.body
-            .split('\n')
-            .slice(1)
-            .map((line) => line.split(this.texts.line))
-            .filter(
-              (parts): parts is [string, string, ...string[]] =>
-                parts.length >= 2,
-            )
-            .map(([key, ...name]) => [key, name.join(this.texts.line)]),
-        );
-        const keys = new Set(
-          this.chatCase.steps
-            .flatMap((s) => [s.who, s.to])
-            .filter((k) => k !== undefined),
-        );
-        const missing = [...keys].filter((k) => !found?.has(k));
-        if (missing.length > 0) {
-          throw new StepFailure(`персон нет в dev-боте: ${missing.join(', ')}`);
-        }
-        this.persons = found;
+        screen = reply?.body ?? '';
+        error =
+          reply === undefined
+            ? `бот не ответил на ${this.texts.persona} за 4 с`
+            : this.meet(reply.body);
       } catch (failure) {
         error = LiveRun.message(failure);
       }
@@ -232,6 +207,30 @@ export class LiveRun {
     });
   }
 
+  /** Персоны из ответа `/persona`: каждый ключ кейса есть — словарь принят, нет — текст неудачи. */
+  private meet(reply: string): string | undefined {
+    const found = new Map(
+      reply
+        .split('\n')
+        .slice(1)
+        .map((line) => line.split(this.texts.line))
+        .filter(
+          (parts): parts is [string, string, ...string[]] => parts.length >= 2,
+        )
+        .map(([key, ...name]) => [key, name.join(this.texts.line)]),
+    );
+    const keys = new Set(
+      this.chatCase.steps
+        .flatMap((s) => [s.who, s.to])
+        .filter((k) => k !== undefined),
+    );
+    const missing = [...keys].filter((k) => !found.has(k));
+    if (missing.length > 0)
+      return `персон нет в dev-боте: ${missing.join(', ')}`;
+    this.persons = found;
+    return undefined;
+  }
+
   /**
    * «Дальше»: текущий шаг — действие и сверка; повтор после неудачи с
    * выполненным действием — только сверка; `manual` — сначала ждёт человека
@@ -244,7 +243,7 @@ export class LiveRun {
       const step = this.chatCase.steps[this.at] as ChatStep;
       const target = this.name(step.to ?? step.who);
       let pending = this.pending?.n === n ? this.pending : undefined;
-      let failure: string | undefined;
+      let failure: { text: string; broken: boolean } | undefined;
       let toast = '';
       try {
         if (pending === undefined || !pending.acted) {
@@ -273,21 +272,24 @@ export class LiveRun {
         let failures: string[] = [];
         await this.until(() => {
           const shown = this.ports.chat.toast();
-          if (toast === '' && shown !== '') toast = shown;
+          if (toast === '') toast = shown;
           const outcome = this.check(step, before, target, toast);
           failures = outcome.failures;
           return outcome.settled;
         });
         if (failures.length > 0) throw new StepFailure(failures.join('; '));
       } catch (error) {
-        failure = LiveRun.message(error);
+        failure = {
+          text: LiveRun.message(error),
+          broken: !(error instanceof StepFailure),
+        };
       }
       const after = this.safely(() =>
         this.changed(pending?.before ?? new Map(), target),
-      );
+      ) ?? { texts: [], keyboards: [] };
       const shown =
-        after?.texts.at(-1) ??
-        after?.keyboards.at(-1) ??
+        after.texts.at(-1) ??
+        after.keyboards.at(-1) ??
         this.safely(() => this.last(target));
       const record: LiveStepRecord = {
         n,
@@ -298,9 +300,9 @@ export class LiveRun {
           ? {}
           : {
               error:
-                target === undefined
-                  ? failure
-                  : `${failure}. Пришло в чат ${target}: ${LiveRun.arrived(after)}`,
+                target === undefined || failure.broken
+                  ? failure.text
+                  : `${failure.text}. Пришло в чат ${target}: ${LiveRun.arrived(after)}`,
             }),
         screen: shown?.body ?? '',
         buttons: shown === undefined ? [] : labels(shown),
@@ -443,10 +445,8 @@ export class LiveRun {
     const who = step.who as string;
     if (step.say !== undefined) {
       await this.ports.chat.send(step.say);
-      mark();
     } else if (step.press !== undefined) {
       await this.press(who, step.press);
-      mark();
     } else if (step.pressIn !== undefined) {
       const [text, label] = step.pressIn;
       const name = this.name(who);
@@ -462,7 +462,6 @@ export class LiveRun {
           `нет сообщения с «${text}» и кнопкой «${label}» у ${name}`,
         );
       }
-      mark();
     } else if (step.path !== undefined) {
       const [entry, ...presses] = step.path;
       await this.ports.chat.send(entry);
@@ -478,11 +477,7 @@ export class LiveRun {
       this.incoming().findLast((m) => m.to === name && pressable(m));
     const pressed = await this.until(() => {
       const found = place();
-      return (
-        found !== undefined &&
-        pressable(found, label) &&
-        this.ports.chat.press(found.id, label)
-      );
+      return found !== undefined && this.ports.chat.press(found.id, label);
     });
     if (!pressed) {
       const found = this.safely(place);
@@ -602,9 +597,9 @@ export class LiveRun {
     }
   }
 
+  /** Кейс пройден — `finish`: шаг доводит `at` до конца один раз за прогон. */
   private finish(): void {
-    if (this.finished || this.at < this.total) return;
-    this.finished = true;
+    if (this.at < this.total) return;
     this.emit('finish', this.report());
   }
 
@@ -622,12 +617,14 @@ export class LiveRun {
   private load(): void {
     try {
       const saved = JSON.parse(
-        this.ports.store.read(this.key) ?? 'null',
+        String(this.ports.store.read(this.key)),
       ) as Saved | null;
-      if (saved === null || typeof saved.at !== 'number') return;
+      if (typeof saved?.at !== 'number') return;
+      const steps = [...saved.steps];
+      const notes = [...saved.notes];
+      for (const record of steps) this.records.set(record.n, record);
+      this.notes = notes;
       this.at = Math.min(Math.max(0, saved.at), this.total);
-      for (const record of saved.steps) this.records.set(record.n, record);
-      this.notes = [...saved.notes];
     } catch {
       // Испорченная запись — прогон с нуля.
     }
@@ -646,10 +643,10 @@ export class LiveRun {
     }
   }
 
-  private static arrived(
-    after: { texts: Incoming[]; keyboards: Incoming[] } | undefined,
-  ): string {
-    if (after === undefined) return 'ничего';
+  private static arrived(after: {
+    texts: Incoming[];
+    keyboards: Incoming[];
+  }): string {
     const all = [...new Set([...after.texts, ...after.keyboards])];
     return all.length === 0
       ? 'ничего'
