@@ -107,16 +107,18 @@ describe('ReadStub', () => {
     ]);
   });
 
-  test('контекст уведомления: payload, read и plugs стаба — тест не собирает литерал', async () => {
+  test('контекст уведомления: payload и место теста, read и plugs стаба — тест не собирает литерал', async () => {
     const stub = new ReadStub().answer(ListAssignedTasksUcDef, ok([]));
-    const ctx = stub.notificationContext({ payload });
+    const place = { locale: 'ru-RU', timeZone: 'Asia/Oral' };
+    const ctx = stub.notificationContext({ payload, place });
 
     expect(ctx.payload).toBe(payload);
+    expect(ctx.place).toBe(place);
     expect(ctx.read).toBe(stub.read);
     expect(ctx.plugs).toBe(stub.plugs);
     expect(
       await new TaskAssignedNotificationCode().load(
-        stub.notificationContext({ payload }),
+        stub.notificationContext({ payload, place }),
       ),
     ).toEqual(TaskErrors.NOT_FOUND.err({ taskId: TASK_A }));
     expect(stub.calls).toEqual([{ uc: 'listAssignedTasks', input: {} }]);

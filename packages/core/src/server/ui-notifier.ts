@@ -13,12 +13,16 @@ import { UiIds } from '../address/ui-ids';
 import { DefText } from '../manifest/def-text';
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
 import { DeclaredReads } from '../runtime/declared-reads';
-import type { NotificationCode } from '../runtime/notification-code';
+import type {
+  NotificationCode,
+  NotificationLoadContext,
+} from '../runtime/notification-code';
 import { NotificationTargets } from '../runtime/notification-targets';
 import { PlugsPorts } from '../runtime/plugs-port';
 import type { UcPort } from '../runtime/ports.types';
 import { UcCalls } from '../runtime/uc-calls';
 import { SchemaCheck } from '../schema/schema-check';
+import type { Place } from '../screen/action-context.types';
 import { CodeDefect } from '../screen/code-defect';
 import { RecipientList } from './recipient-list';
 import type {
@@ -223,8 +227,11 @@ export class UiNotifier<U extends Identified> {
     const { def, node, envelope, json } = event;
     // Внутренний путь: причина вызова — `eventId` события, след — его
     // настоящий след, а не собранный по причине.
-    const loaded = await this.loaded(event, () =>
-      this.spec.callers.resolve(recipient, event.trace),
+    const place = await this.spec.people.place(recipient, event.trace);
+    const loaded = await this.loaded(
+      event,
+      () => this.spec.callers.resolve(recipient, event.trace),
+      place,
     );
     if (!loaded.ok) return loaded;
     const links = NotificationTargets.links(
@@ -299,11 +306,12 @@ export class UiNotifier<U extends Identified> {
   /**
    * Код уведомления и его данные по схеме: общий путь человека и места.
    * Внутренний путь чтения: след — настоящий след события, а не собранный
-   * по причине.
+   * по причине. `place` — место человека-получателя; у места его нет (R-69).
    */
   private async loaded(
     { def, envelope, trace, json }: NotifyEvent,
     resolve: () => Promise<Result<Caller<U>, DomainError>>,
+    place?: Place,
   ): Promise<Result<LoadedNotification, DomainError>> {
     const code = await this.spec.codes.notification(def);
     const ucs: UcPort = {
@@ -325,9 +333,17 @@ export class UiNotifier<U extends Identified> {
         sockets: def.sockets,
       },
       units,
-      (unit, given) => unit.notice(given, io),
+      (unit, given) => unit.notice(given, io, place),
     );
-    const result = await code.load({ payload: envelope.payload, read, plugs });
+    const at = place === undefined ? {} : { place };
+    // Код стёрт до `AnyNotificationDef`: место есть ровно у уведомления
+    // человеку, как требует `NotificationPlaceOf` его Def.
+    const result = await code.load({
+      payload: envelope.payload,
+      read,
+      plugs,
+      ...at,
+    } as NotificationLoadContext<AnyNotificationDef>);
     if (!result.ok) return result;
     const data = new SchemaCheck(def.data).run(result.value);
     if (!data.ok) {

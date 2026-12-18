@@ -32,6 +32,7 @@ import { UiScene } from '../../testing/ui-arch';
 import { TASKS } from '../../testing/ui-runtime.fixture';
 import {
   envelopeOf,
+  STUB_PEOPLE,
   StubDelivery,
   StubRecipientCallers,
   StubTransport,
@@ -151,6 +152,7 @@ const notify = async (over: Setup = {}) => {
     dispatch: new ModuleApiDispatch([
       new ModuleApi(TodoModuleDef, transport, logger),
     ]),
+    people: STUB_PEOPLE,
     callers: over.callers ?? new StubRecipientCallers(),
     delivery,
     observer,
@@ -364,6 +366,7 @@ describe('UiNotifier — сборка и запуск', () => {
       dispatch: new ModuleApiDispatch([
         new ModuleApi(TodoModuleDef, new StubTransport(), logger),
       ]),
+      people: STUB_PEOPLE,
       callers: new StubRecipientCallers(),
       delivery: new StubDelivery(),
       observer: new MemoryUiObserver(),

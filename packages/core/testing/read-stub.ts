@@ -13,6 +13,7 @@ import type {
   LoadContext,
   NotificationLoadContext,
   NotificationPayloadOf,
+  NotificationPlaceOf,
   ParamsOf,
   PlugShowOf,
   PlugsPort,
@@ -105,18 +106,24 @@ export class ReadStub {
     };
 
   /**
-   * Контекст `load` кода уведомления: `payload` теста, `read` и `plugs`
-   * стаба. Def — из ожидаемого типа (`code.load(stub.notificationContext(…))`);
+   * Контекст `load` кода уведомления: `payload` и место получателя теста
+   * (`place`; у уведомления в место — нет, R-69), `read` и `plugs` стаба. Def — из ожидаемого типа (`code.load(stub.notificationContext(…))`);
    * вне вызова — явно: `notificationContext<typeof Def>(…)`. Поле, а не
    * метод: разбор стаба (`const { notificationContext } = stub`) не теряет его.
    */
-  readonly notificationContext = <D extends AnyNotificationDef>(spec: {
-    readonly payload: NotificationPayloadOf<D>;
-  }): NotificationLoadContext<D> => ({
-    payload: spec.payload,
-    read: this.read,
-    plugs: this.plugs,
-  });
+  readonly notificationContext = <D extends AnyNotificationDef>(
+    spec: {
+      readonly payload: NotificationPayloadOf<D>;
+    } & NotificationPlaceOf<D>,
+  ): NotificationLoadContext<D> =>
+    ({
+      payload: spec.payload,
+      read: this.read,
+      plugs: this.plugs,
+      ...(spec.place === undefined ? {} : { place: spec.place }),
+      // Место есть ровно тогда, когда его требует `NotificationPlaceOf<D>`:
+      // условный тип по `D` сборкой объекта не выводится.
+    }) as NotificationLoadContext<D>;
 
   /**
    * Контекст `load` кода экрана: `params` и `context` теста, `read` и

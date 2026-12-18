@@ -14,6 +14,7 @@ import { MemoryUiObserver } from '../../testing/memory-ui-observer';
 import { UiScene } from '../../testing/ui-arch';
 import {
   envelopeOf,
+  STUB_PEOPLE,
   StubDelivery,
   StubRecipientCallers,
   StubTransport,
@@ -146,7 +147,8 @@ class TasksCaseCode extends PlugCode<TasksCase> {
     ctx: PlugLoadContext<TasksCase>,
   ): Promise<PlugLoaded<TasksCase> | undefined> {
     const { read, host, context } = ctx;
-    this.contexts.push({ host, context });
+    const place = ctx.host === 'notification' ? ctx.place : undefined;
+    this.contexts.push({ host, context, place });
     const listed = await read(ListTasksUcDef, {});
     if (!listed.ok || this.none) return undefined;
     return {
@@ -189,6 +191,7 @@ const deliver = async (
     dispatch: new ModuleApiDispatch([
       new ModuleApi(TodoModuleDef, transport, logger),
     ]),
+    people: STUB_PEOPLE,
     callers: new StubRecipientCallers(),
     delivery,
     observer,
@@ -227,12 +230,16 @@ describe('UiNotifier — место вклада на уведомлении', (
     ]);
   });
 
-  test('варианты вклада в показе нет, доступность не спрашивают; загрузка — хозяина notification, без контекста личности', async () => {
+  test('варианты вклада в показе нет, доступность не спрашивают; загрузка — хозяина notification, без субъекта, с местом получателя (R-69)', async () => {
     const { delivery, plug } = await deliver();
 
     expect(delivery.delivered).toHaveLength(1);
     expect(plug.contexts).toEqual([
-      { host: 'notification', context: undefined },
+      {
+        host: 'notification',
+        context: undefined,
+        place: { locale: 'ru-RU', timeZone: 'UTC' },
+      },
     ]);
   });
 

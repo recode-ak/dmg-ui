@@ -177,6 +177,7 @@ const world = () => {
       app: ExampleDialogUiAppDef,
       codes,
       dispatch,
+      people: places,
       callers: example.callers,
       delivery: current.conversations,
       observer,

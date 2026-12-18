@@ -202,6 +202,7 @@ export {
   type NotificationDone,
   type NotificationLoadContext,
   type NotificationPayloadOf,
+  type NotificationPlaceOf,
 } from './runtime/notification-code';
 export type { NotificationOutlink } from './runtime/notification-targets.types';
 export type {
