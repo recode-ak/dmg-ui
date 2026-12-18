@@ -145,7 +145,7 @@ const NOTE_TELEGRAM =
   'Канал «telegram»: представление не создано — шаблоны есть для chat и web; канал на базе держит только перекрытия.';
 const NOTE_NO_CHANNELS = 'Каналов в layers нет: представления не созданы.';
 const NOTE_STORY =
-  "Подключи BrowseStoryDef к stories приложения UI (*.ui-app.ts) или к leads другой сторис; callers: ['user'] — поправь, если сторис для guest или system.";
+  "Добавь BrowseStoryDef в stories приложения UI (*.ui-app.ts) — сторис вне приложения отрезана: ни вход, ни leads другой сторис её не откроют. Переход из другой сторис — её leads; callers: ['user'] — поправь, если сторис для guest или system.";
 
 describe('StoryKind — план «courses browse course-list»', () => {
   it('файлы: сторис, а с ней описание, код и представления экрана start', () => {
