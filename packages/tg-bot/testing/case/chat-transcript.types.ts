@@ -4,6 +4,8 @@ import type { TelegramWorldStep } from '../world/telegram-world.types';
 /** Что стенограмма берёт у мира: журнал порта, шаги, люди и кто нажимал. */
 export type ChatTranscriptSpec = {
   readonly journal: readonly BotApiCall[];
+  /** Начало стенограммы в журнале: раньше — только счёт отправок. */
+  readonly since: number;
   readonly steps: readonly TelegramWorldStep[];
   /** Люди мира: id чата, имя, uuid. */
   readonly people: readonly {

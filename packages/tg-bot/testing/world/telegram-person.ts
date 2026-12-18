@@ -36,27 +36,24 @@ export class TelegramPerson<P extends TelegramPersonData> {
 
   /** Текст или команда в личный чат с ботом. */
   async say(text: string): Promise<void> {
-    await this.world.act(
-      `${this.data.name} пишет «${text}»`,
+    await this.world.act(`${this.data.name} пишет «${text}»`, () =>
       this.world.updates.text(this.data.telegram, text),
     );
   }
 
   /** Нажатие кнопки `label` живого места; нет такой нажимаемой — исключение с подписями места. */
   async press(label: string): Promise<void> {
-    const line = this.place();
-    const data = dataOf(line, label);
-    if (data === undefined) {
-      const labels = this.labels().join(', ');
-      throw new Error(
-        `TelegramWorld: у «${this.key}» нет кнопки «${label}» в живом месте; есть: ${labels}`,
-      );
-    }
-    await this.pressOn(
-      `${this.data.name} жмёт «${label}»`,
-      line.message_id,
-      data,
-    );
+    await this.world.act(`${this.data.name} жмёт «${label}»`, () => {
+      const line = this.place();
+      const data = dataOf(line, label);
+      if (data === undefined) {
+        const labels = this.labels().join(', ');
+        throw new Error(
+          `TelegramWorld: у «${this.key}» нет кнопки «${label}» в живом месте; есть: ${labels}`,
+        );
+      }
+      return this.pressUpdate(line.message_id, data);
+    });
   }
 
   /**
@@ -64,20 +61,22 @@ export class TelegramPerson<P extends TelegramPersonData> {
    * и где она нажимаема; нет такого — исключение.
    */
   async pressIn(text: string, label: string): Promise<void> {
-    const line = this.lines().findLast(
-      (candidate) =>
-        candidate.text.includes(text) && dataOf(candidate, label) !== undefined,
-    );
-    const data = line === undefined ? undefined : dataOf(line, label);
-    if (line === undefined || data === undefined) {
-      throw new Error(
-        `TelegramWorld: у «${this.key}» нет сообщения с «${text}» и кнопкой «${label}»`,
-      );
-    }
-    await this.pressOn(
+    await this.world.act(
       `${this.data.name} жмёт «${label}» в сообщении с «${text}»`,
-      line.message_id,
-      data,
+      () => {
+        const line = this.lines().findLast(
+          (candidate) =>
+            candidate.text.includes(text) &&
+            dataOf(candidate, label) !== undefined,
+        );
+        const data = line === undefined ? undefined : dataOf(line, label);
+        if (line === undefined || data === undefined) {
+          throw new Error(
+            `TelegramWorld: у «${this.key}» нет сообщения с «${text}» и кнопкой «${label}»`,
+          );
+        }
+        return this.pressUpdate(line.message_id, data);
+      },
     );
   }
 
@@ -133,17 +132,14 @@ export class TelegramPerson<P extends TelegramPersonData> {
     );
   }
 
-  private async pressOn(
-    label: string,
-    messageId: number,
-    data: string,
-  ): Promise<void> {
+  /** Апдейт нажатия; его id — последнее нажатие человека. */
+  private pressUpdate(messageId: number, data: string): unknown {
     const update = this.world.updates.press(
       this.data.telegram,
       data,
       messageId,
     );
     this.lastPress = update.callback_query.id;
-    await this.world.act(label, update);
+    return update;
   }
 }

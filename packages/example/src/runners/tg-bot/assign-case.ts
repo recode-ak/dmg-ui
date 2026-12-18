@@ -52,6 +52,6 @@ export const assignCase: ChatCase = {
       expect: TaskCompletedNotificationDef.label,
     },
     { clock: '+2d' },
-    { who: 'anna', say: '/start', absentBtn: 'Хлеб' },
+    { who: 'anna', say: '/start', expectBtn: 'Создать задачу', absent: 'Хлеб' },
   ],
 };

@@ -24,6 +24,17 @@ const randomCode = (): string =>
     (byte) => BASE64URL[byte % 64],
   ).join('');
 
+/** Кнопки ответа на прочий текст: «Ещё», «Молча», ссылка «Сайт». */
+const KEYS = {
+  inline_keyboard: [
+    [
+      { text: 'Ещё', callback_data: 'more' },
+      { text: 'Молча', callback_data: 'silent' },
+    ],
+    [{ text: 'Сайт', url: 'https://example.org' }],
+  ],
+};
+
 /** Событие прогона задания, кончившегося в остановке сборки-заглушки. */
 export const StubJobEvents = EventDef.define('stub.job', {
   finished: {
@@ -98,17 +109,9 @@ type StubUpdate = {
 
 /**
  * Узел-заглушка над подставным Telegram: отвечает в своей очереди, которую
- * ждёт только `settled` (к возврату `receive` ответа нет). Текст `для <id>:
- * <t>` уходит в чат `<id>` без кнопок, `правь <n>: <t>` правит сообщение
- * `<n>` своего чата (без кнопок), `кнопки <n>` снимает его кнопки, `удали <n>`
- * удаляет; `uuid` и `ссылка` — ответ со случайным uuid или кодом ссылки на
- * экран, прочий — «ответ: <t>» с кнопками «Ещё», «Молча» и ссылкой «Сайт»
- * (`дважды <t>` — два таких ответа на `<t>`, текст «другое» — кнопки
- * «Другое» и «Глухо»); нажатие «Ещё» — ответ
- * `нажато: <чат>:<сообщение>`, «Глухо» — без ответа, прочее — ответ без
- * текста; заявка — «заявка принята». После
- * `close` `settled` бросает; `start` подписывает обработчик события задания
- * (прогон от часов — ещё «часы: задание прошло» Анне).
+ * ждёт только `settled` (к возврату `receive` ответа нет); после `close`
+ * `settled` бросает; `start` подписывает обработчик события задания (прогон
+ * от часов — ещё «часы: задание прошло» Анне). Ответы — у `handle`.
  */
 export class StubNode implements TelegramWorldNode {
   private queue: Promise<void> = Promise.resolve();
@@ -172,6 +175,13 @@ export class StubNode implements TelegramWorldNode {
     this.app.journal.push('close');
   }
 
+  // Текст `для <id>: <t>` — в чат `<id>` без кнопок; `правь <n>: <t>` правит
+  // сообщение `<n>` своего чата без кнопок, `правь с кнопками <n>: <t>` — с
+  // кнопками ответа; `кнопки <n>` снимает кнопки, `удали <n>` удаляет; `uuid`,
+  // `ссылка` — случайный uuid или код ссылки на экран; `дважды <t>` — два
+  // ответа на `<t>`; «другое» — кнопки «Другое» и «Глухо»; прочий — «ответ:
+  // <t>» с кнопками ответа. Нажатие «Ещё» — ответ `нажато: <чат>:<сообщение>`,
+  // «Глухо» — без ответа, прочее — ответ без текста; заявка — «заявка принята».
   private async handle(update: StubUpdate): Promise<void> {
     await Promise.resolve();
     const { telegram } = this.ports;
@@ -185,12 +195,13 @@ export class StubNode implements TelegramWorldNode {
         });
         return;
       }
-      const edit = /^правь (\d+): ([\s\S]*)$/.exec(text);
+      const edit = /^правь( с кнопками)? (\d+): ([\s\S]*)$/.exec(text);
       if (edit !== null) {
         await telegram.editMessageText({
           chat_id: chat.id,
-          message_id: Number(edit[1]),
-          text: edit[2] ?? '',
+          message_id: Number(edit[2]),
+          text: edit[3] ?? '',
+          ...(edit[1] === undefined ? {} : { reply_markup: KEYS }),
         });
         return;
       }
@@ -232,15 +243,7 @@ export class StubNode implements TelegramWorldNode {
         await telegram.sendMessage({
           chat_id: chat.id,
           text: `ответ: ${reply}`,
-          reply_markup: {
-            inline_keyboard: [
-              [
-                { text: 'Ещё', callback_data: 'more' },
-                { text: 'Молча', callback_data: 'silent' },
-              ],
-              [{ text: 'Сайт', url: 'https://example.org' }],
-            ],
-          },
+          reply_markup: KEYS,
         });
       }
       return;

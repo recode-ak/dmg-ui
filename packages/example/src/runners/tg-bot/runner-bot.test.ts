@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import type { Timestamp } from 'dmg-core';
+import { JobSchedulePlanner } from 'dmg-core/app';
 import type { TempDir } from 'dmg-core/testing';
-import { TaskPolicy } from 'dmg-core/testing/example';
+import { ExampleAppDef, TaskPolicy } from 'dmg-core/testing/example';
 import { HELP_SECTION_TEXTS } from 'dmg-ui/chat-ui';
 import {
   TaskAssignedNotificationDef,
@@ -54,6 +56,18 @@ const answers = () =>
   world.telegram.journal.flatMap((call) =>
     call.method === 'answerCallbackQuery' ? [call.params] : [],
   );
+
+/**
+ * Срок архива выполненных после момента — по расписанию ядра; сторож
+ * предпосылки тестов часов: смена расписания — красный здесь, а не «Хлеб».
+ */
+const archiveRunAfter = (moment: Timestamp) => {
+  const job = ExampleAppDef.modules
+    .flatMap((module) => module.jobs)
+    .find((candidate) => candidate.name === 'archiveDoneTasks');
+  if (job === undefined) throw new Error('нет задания archiveDoneTasks');
+  return new JobSchedulePlanner().nextRunAfter(job.schedule, moment);
+};
 
 /** `callback_data` кнопки живого места человека и id сообщения. */
 const buttonOf = (key: keyof typeof persons, label: string) => {
@@ -136,6 +150,22 @@ describe('RunnerBot — кейс и стенограмма', () => {
     );
   });
 
+  test('прежний экран не в счёт: /start снимает кнопки старого списка, «Задача создана» в нём не находится', async () => {
+    await expect(
+      world.walk({
+        title: 'Проба',
+        version: 1,
+        steps: [
+          { who: 'anna', say: '/start' },
+          { who: 'anna', say: 'Хлеб', expect: 'Задача создана' },
+          { who: 'anna', say: '/start', expect: 'Задача создана' },
+        ],
+      }),
+    ).rejects.toThrow(
+      'ChatCase «Проба», шаг 3 (Анна пишет «/start»): нет «Задача создана»',
+    );
+  });
+
   test('два прогона учебного кейса — одна стенограмма: код ссылки /link и uuid — метками', async () => {
     const other = await runnerWorld();
 
@@ -151,6 +181,7 @@ describe('RunnerBot — кейс и стенограмма', () => {
   // Мир начинает с полуночи UTC (`TEST_NOW` ядра), архив выполненных —
   // ежедневно в 03:00 UTC (`archiveDoneTasks` учебного домена).
   test('часы +1h: срок заданий не пришёл — выполненная задача остаётся в списке', async () => {
+    expect(archiveRunAfter(world.core.now())).toBe(world.core.time('T+3h'));
     const anna = world.person('anna');
     await anna.say('/start');
     await anna.say('Хлеб');
@@ -163,6 +194,7 @@ describe('RunnerBot — кейс и стенограмма', () => {
   });
 
   test('часы +3h: ровно срок задания — прогнано, выполненная задача ушла из списка', async () => {
+    expect(archiveRunAfter(world.core.now())).toBe(world.core.time('T+3h'));
     const anna = world.person('anna');
     await anna.say('/start');
     await anna.say('Хлеб');

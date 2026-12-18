@@ -13,15 +13,10 @@ const START = /[?&]start=([A-Za-z0-9_-]+)/g;
 type Keyboard = readonly (readonly InlineKeyboardButton[])[];
 
 /**
- * Стенограмма мира (D-UI-210): шаги по порядку — кто что сделал — и после
- * каждого всё, что пришло в чаты по журналу порта: новое сообщение, правка
- * на месте, снятые кнопки, удаление, ответ на нажатие. Кнопки — рядами,
- * кнопка-ссылка — подписью с `↗` без адреса. Меню команд, операции группы и
- * темы — в журнале порта, не здесь. Одинакова от прогона к прогону: uuid
- * человека мира — `‹uuid <имя>›`, прочие uuid и коды ссылок на экран
- * (`LINK_CODE` после `start=`) — `‹uuid <n>›`, `‹код <n>›` по порядку появления.
- * Номер нового сообщения — по счёту отправок в чат, как у подставного порта:
- * заданный порту отказ отправки счёт сдвигает.
+ * Стенограмма мира (D-UI-210): шаги по порядку и после каждого всё, что
+ * пришло в чаты по журналу порта; кнопки рядами, кнопка-ссылка — с `↗`.
+ * uuid и коды ссылок на экран — метками, одинаково от прогона к прогону;
+ * номер сообщения — по счёту отправок в чат или тему, как у порта.
  */
 export class ChatTranscript {
   private readonly sent = new Map<string, number>();
@@ -34,10 +29,12 @@ export class ChatTranscript {
   }
 
   private render(): string {
-    const { journal, steps } = this.spec;
+    const { journal, steps, since } = this.spec;
     const sections: string[] = [];
+    // Раньше начала — только счёт отправок: номер сообщения — как у порта.
+    this.calls(0, since);
     const firstFrom = steps[0]?.from ?? journal.length;
-    const before = this.calls(0, firstFrom);
+    const before = this.calls(since, firstFrom);
     if (before.length > 0)
       sections.push(['### 0. До шагов', ...before].join('\n'));
     steps.forEach((step: TelegramWorldStep, index) => {

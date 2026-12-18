@@ -25,5 +25,8 @@ export type ChatWalkHost = {
   annotate(suffix: string): void;
   /** Подпись последнего шага. */
   label(): string;
-  transcript(): string;
+  /** Сколько шагов записал мир. */
+  steps(): number;
+  /** Стенограмма с шага `from` (с нуля), номера — с единицы. */
+  transcript(from: number): string;
 };

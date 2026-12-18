@@ -62,6 +62,20 @@ describe('TelegramWorld — сборка и шаг', () => {
     await world.cleanup();
   });
 
+  test('receive(апдейт, подпись): шаг стенограммы — с подписью вызвавшего', async () => {
+    const { world } = await make();
+
+    await world.receive(
+      world.updates.joinRequest(-100123, BORIS),
+      'Борис подаёт заявку',
+    );
+
+    expect(world.transcript()).toBe(
+      '### 1. Борис подаёт заявку\n- Борис ← сообщение 1:\n  «заявка принята»',
+    );
+    await world.cleanup();
+  });
+
   test('person: один объект на ключ, uuid — из мира ядра', async () => {
     const { world } = await make();
 
@@ -404,5 +418,13 @@ describe('TelegramWorld — неверное объявление людей', (
 
     expect(node.close).toBeUndefined();
     await expect(created).rejects.toThrow('telegram — целое больше 0');
+  });
+
+  test('типы: сырой апдейт — только receive, act мира закрыт', async () => {
+    const { world } = await make();
+
+    // @ts-expect-error — act мира закрыт: сырой апдейт — receive(update, label?)
+    expect(typeof world.act).toBe('function');
+    await world.cleanup();
   });
 });

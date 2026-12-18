@@ -124,6 +124,30 @@ describe('стенограмма мира', () => {
     await world.cleanup();
   });
 
+  test('сообщения в теме — «, тема n», номер — по счёту темы, как у порта; чат без темы — свой счёт', async () => {
+    const { world } = await stubWorld();
+    await world.telegram.createForumTopic({ chat_id: GROUP, name: 'Тема' });
+    await world.telegram.sendMessage({
+      chat_id: GROUP,
+      message_thread_id: 2,
+      text: 'а',
+    });
+    await world.telegram.sendMessage({
+      chat_id: GROUP,
+      message_thread_id: 2,
+      text: 'б',
+    });
+    await world.telegram.sendMessage({ chat_id: GROUP, text: 'в' });
+
+    expect(world.transcript()).toBe(
+      `### 0. До шагов\n- чат ${GROUP}, тема 2 ← сообщение 1:\n  «а»\n- чат ${GROUP}, тема 2 ← сообщение 2:\n  «б»\n- чат ${GROUP} ← сообщение 1:\n  «в»`,
+    );
+    expect(
+      world.telegram.topics(GROUP)[0]?.messages.map((m) => m.message_id),
+    ).toEqual([1, 2]);
+    await world.cleanup();
+  });
+
   test('сообщение одной строкой: текст в кавычках, ряды кнопок подряд через пробел', () => {
     expect(
       ChatTranscript.inline({

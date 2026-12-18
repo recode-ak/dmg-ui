@@ -100,19 +100,38 @@ export class TelegramWorld<
     const known = this.people.get(key);
     if (known !== undefined) return known;
     const { uuid, data } = this.core.person(key);
-    const person = new TelegramPerson(this, key, uuid, data);
+    const person = new TelegramPerson(
+      {
+        telegram: this.telegram,
+        updates: this.updates,
+        act: (label, update) => this.act(label, update),
+      },
+      key,
+      uuid,
+      data,
+    );
     this.people.set(key, person);
     return person;
   }
 
-  /** Апдейт, которого нет у человека (заявка, повтор `update_id`), — узлу, затем оседание. */
-  async receive(update: unknown): Promise<void> {
-    await this.act(`Апдейт извне: ${TelegramWorld.kindOf(update)}`, update);
+  /**
+   * Апдейт, которого нет у человека (заявка, повтор `update_id`), — узлу,
+   * затем оседание; шаг стенограммы — `label`, без неё «Апдейт извне: <вид>».
+   */
+  async receive(update: unknown, label?: string): Promise<void> {
+    await this.act(
+      label ?? `Апдейт извне: ${TelegramWorld.kindOf(update)}`,
+      () => update,
+    );
   }
 
-  /** Шаг человека или мира: запись шага, апдейт узлу, оседание. */
-  async act(label: string, update: unknown): Promise<void> {
+  /**
+   * Шаг человека или мира: запись шага, апдейт узлу, оседание. Шаг пишется
+   * до сборки апдейта: не собрался (нет кнопки) — упавший шаг в стенограмме.
+   */
+  private async act(label: string, make: () => unknown): Promise<void> {
     this.mark(label);
+    const update = make();
     const press = TelegramWorld.pressOf(update);
     if (press !== undefined) this.pressers.set(press.id, press.from);
     await this.live().receive(update);
@@ -146,10 +165,19 @@ export class TelegramWorld<
    * после каждого; uuid и коды ссылок — метками, одинаково от прогона к прогону.
    */
   transcript(): string {
+    return this.render(0);
+  }
+
+  /** Стенограмма с шага `from` (с нуля): номера — с единицы, счёт сообщений — с начала журнала. */
+  private render(from: number): string {
     const persons = this.spec.persons ?? {};
     return ChatTranscript.of({
       journal: this.telegram.journal,
-      steps: this.steps,
+      since:
+        from === 0
+          ? 0
+          : (this.steps[from]?.from ?? this.telegram.journal.length),
+      steps: this.steps.slice(from),
       people: Object.keys(persons).map((key) => {
         const { uuid, data } = this.core.person(key);
         return { telegram: data.telegram, name: data.name, uuid };
@@ -160,8 +188,8 @@ export class TelegramWorld<
 
   /**
    * Прогон кейса (D-UI-210): отказ схемы и чужой человек — до первого шага;
-   * шаги по порядку с ожиданиями по сообщениям после шага; первая неудача —
-   * исключение с номером шага; итог — стенограмма с заголовком кейса.
+   * шаги по порядку с ожиданиями по изменённому после шага; первая неудача —
+   * исключение с номером шага; итог — стенограмма прогона с шага 1.
    */
   walk(chatCase: ChatCase): Promise<ChatWalk> {
     const persons = this.spec.persons ?? {};
@@ -179,7 +207,8 @@ export class TelegramWorld<
           }
         },
         label: () => this.steps.at(-1)?.label ?? '',
-        transcript: () => this.transcript(),
+        steps: () => this.steps.length,
+        transcript: (from) => this.render(from),
       },
       chatCase,
     );

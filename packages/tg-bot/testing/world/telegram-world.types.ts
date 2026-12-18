@@ -64,8 +64,8 @@ export type TelegramWorldSpec<
 export type TelegramPersonHost = {
   readonly telegram: MemoryBotApi;
   readonly updates: TestUpdates;
-  /** Запись шага с подписью, апдейт узлу, оседание. */
-  act(label: string, update: unknown): Promise<void>;
+  /** Запись шага с подписью, сборка апдейта (бросок — шаг уже записан), апдейт узлу, оседание. */
+  act(label: string, update: () => unknown): Promise<void>;
 };
 
 /** Шаг мира для стенограммы: подпись и начало его вызовов в журнале порта. */

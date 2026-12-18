@@ -8,17 +8,19 @@ import type { ChatWalkHost, ChatWalkPerson } from './walk-chat-case.types';
 const list = (value: ChatText | undefined): readonly string[] =>
   value === undefined ? [] : typeof value === 'string' ? [value] : value;
 
+/** Текст и клавиатура сообщения до шага — по ним видно, что шаг изменил. */
+type Seen = { readonly text: string; readonly keyboard: string };
+
 /** В сообщении есть кнопка с подписью `label` (и кнопка-ссылка). */
 const hasButton = (line: BotChatLine, label: string): boolean =>
   line.keyboard.some((row) => row.some((button) => button.text === label));
 
 /**
  * Прогон кейса в мире (D-UI-210): разбор схемой и сверка людей до первого
- * шага; шаг — действие (`path` — вход и нажатия одним шагом, `manual` —
- * пометка в подписи), затем ожидания по сообщениям чата `to ?? who`,
- * пришедшим или исправленным после шага, и ответу на нажатие действующего.
- * Первая неудача — исключение с номером шага, подписью и тем, что пришло;
- * итог — стенограмма мира с заголовком кейса.
+ * шага; шаг — действие, затем ожидания по чату `to ?? who` (текстовые — по
+ * новому тексту, кнопочные — по новой клавиатуре) и ответу действующему.
+ * Первая неудача (и действия) — исключение с номером шага, подписью и тем,
+ * что пришло; итог — стенограмма прогона с заголовком кейса.
  */
 export const walkChatCase = async (
   host: ChatWalkHost,
@@ -34,36 +36,52 @@ export const walkChatCase = async (
       }
     }
   });
+  const from = host.steps();
   for (const [index, step] of chatCase.steps.entries()) {
     // Шаг часов без `to` чат не сверяет: ожиданий у него нет (схема).
     const key = step.to ?? step.who;
     const target = key === undefined ? undefined : host.person(key);
-    const before = new Map(
-      (target?.lines() ?? []).map((line) => [line.message_id, line.edits]),
+    const before = new Map<number, Seen>(
+      (target?.lines() ?? []).map((line) => [line.message_id, seen(line)]),
     );
-    await perform(host, step);
-    const arrived = (target?.lines() ?? []).filter(
-      (line) => before.get(line.message_id) !== line.edits,
-    );
-    const failures = [
-      ...check(step, arrived),
-      ...toast(
-        step,
-        step.who === undefined ? undefined : host.person(step.who),
-      ),
-    ];
+    let failures: string[];
+    try {
+      await perform(host, step);
+      failures = [];
+    } catch (error) {
+      failures = [error instanceof Error ? error.message : String(error)];
+    }
+    const lines = target?.lines() ?? [];
+    const changed = (part: keyof Seen) =>
+      lines.filter(
+        (line) => before.get(line.message_id)?.[part] !== seen(line)[part],
+      );
+    const texts = changed('text');
+    const keyboards = changed('keyboard');
+    if (failures.length === 0) {
+      failures = [
+        ...check(step, texts, keyboards),
+        ...toast(
+          step,
+          step.who === undefined ? undefined : host.person(step.who),
+        ),
+      ];
+    }
     if (failures.length > 0) {
-      const seen =
+      const arrived = lines.filter(
+        (line) => texts.includes(line) || keyboards.includes(line),
+      );
+      const shown =
         arrived.length > 0
           ? arrived.map((line) => ChatTranscript.inline(line)).join(' | ')
           : 'ничего';
       throw new Error(
-        `ChatCase «${chatCase.title}», шаг ${index + 1} (${host.label()}): ${failures.join('; ')}. Пришло в чат ${target?.data.name}: ${seen}`,
+        `ChatCase «${chatCase.title}», шаг ${index + 1} (${host.label()}): ${failures.join('; ')}. Пришло в чат ${target?.data.name}: ${shown}`,
       );
     }
   }
   return {
-    transcript: `# ${chatCase.title}, версия ${chatCase.version}\n\n${host.transcript()}`,
+    transcript: `# ${chatCase.title}, версия ${chatCase.version}\n\n${host.transcript(from)}`,
   };
 };
 
@@ -91,12 +109,25 @@ const perform = async (host: ChatWalkHost, step: ChatStep): Promise<void> => {
   if (step.manual !== undefined) host.annotate(` (вручную: ${step.manual})`);
 };
 
-/** Ожидания по чату: что не сошлось. */
-const check = (step: ChatStep, arrived: readonly BotChatLine[]): string[] => {
+/** Что видно у сообщения: текст и клавиатура строкой. */
+const seen = (line: BotChatLine): Seen => ({
+  text: line.text,
+  keyboard: JSON.stringify(line.keyboard),
+});
+
+/**
+ * Ожидания по чату: текстовые — по новым сообщениям и с изменённым текстом,
+ * кнопочные — по новым и с изменённой клавиатурой. Что не сошлось.
+ */
+const check = (
+  step: ChatStep,
+  changedTexts: readonly BotChatLine[],
+  changedKeyboards: readonly BotChatLine[],
+): string[] => {
   const texts = (fragment: string) =>
-    arrived.some((line) => line.text.includes(fragment));
+    changedTexts.some((line) => line.text.includes(fragment));
   const buttons = (label: string) =>
-    arrived.some((line) => hasButton(line, label));
+    changedKeyboards.some((line) => hasButton(line, label));
   return [
     ...list(step.expect).flatMap((f) => (texts(f) ? [] : [`нет «${f}»`])),
     ...list(step.until).flatMap((f) =>
