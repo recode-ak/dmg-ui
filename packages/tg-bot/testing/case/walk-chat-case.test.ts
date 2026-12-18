@@ -99,7 +99,7 @@ describe('walk — шаги и итог', () => {
     await world.cleanup();
   });
 
-  test('снятие кнопок прежнего места — не новый текст: текстовое ожидание его старый текст не находит', async () => {
+  test('снятие кнопок прежнего места — не новый текст: текстовое ожидание его старый текст не находит; в «Пришло» — с пометкой «(только кнопки)» (заметка 12 ревью Ф2а)', async () => {
     const { world } = await stubWorld();
 
     await expect(
@@ -110,7 +110,7 @@ describe('walk — шаги и итог', () => {
         ),
       ),
     ).rejects.toThrow(
-      'ChatCase «к», шаг 2 (Анна пишет «кнопки 1»): нет «ответ: хлеб». Пришло в чат Анна: «ответ: хлеб»',
+      'ChatCase «к», шаг 2 (Анна пишет «кнопки 1»): нет «ответ: хлеб». Пришло в чат Анна: «ответ: хлеб» (только кнопки)',
     );
     await world.cleanup();
   });
@@ -184,6 +184,26 @@ describe('walk — неудача действия', () => {
     expect(world.transcript()).toEndWith(
       '### 2. Анна жмёт «Нет такой»\n- ничего не пришло',
     );
+    await world.cleanup();
+  });
+
+  test('неудача действия несёт исходную ошибку в cause (заметка 13 ревью Ф2а)', async () => {
+    const { world } = await stubWorld();
+
+    const failure = await world
+      .walk(kase({ who: 'anna', press: 'Нет такой' }))
+      .then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+
+    expect(failure).toBeInstanceOf(Error);
+    const cause = (failure as Error).cause;
+    expect(cause).toBeInstanceOf(Error);
+    expect((cause as Error).message).toBe(
+      'TelegramWorld: у «anna» нет живого места',
+    );
+    expect((failure as Error).message).toContain((cause as Error).message);
     await world.cleanup();
   });
 

@@ -168,11 +168,12 @@ export class TelegramWorld<
     return this.render(0);
   }
 
-  /** Стенограмма с шага `from` (с нуля): номера — с единицы, счёт сообщений — с начала журнала. */
+  /** Стенограмма с шага `from` (с нуля): номера шагов — с единицы, сообщений — из ответа порта. */
   private render(from: number): string {
     const persons = this.spec.persons ?? {};
     return ChatTranscript.of({
       journal: this.telegram.journal,
+      outcome: (call) => this.telegram.outcome(call),
       since:
         from === 0
           ? 0

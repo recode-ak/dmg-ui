@@ -493,6 +493,53 @@ describe('MemoryBotApi — заданные сбои', () => {
   });
 });
 
+describe('MemoryBotApi — исход вызова журнала', () => {
+  test('outcome: ответ порта — тот же, что получил вызов; отказ — его код и описание; бросок — thrown; журнал прежний', async () => {
+    const api = new MemoryBotApi();
+    const sent = await api.sendMessage({ chat_id: CHAT, text: 'один' });
+    api.failNext({ error_code: 403, description: 'Forbidden' });
+    await api.sendMessage({ chat_id: CHAT, text: 'два' });
+    api.throwNext();
+    await api.sendMessage({ chat_id: CHAT, text: 'три' }).catch(() => {});
+
+    const [first, second, third] = api.journal;
+    if (first === undefined || second === undefined || third === undefined) {
+      throw new Error('в журнале нет трёх вызовов');
+    }
+    expect(api.outcome(first)).toEqual(sent);
+    expect(api.outcome(second)).toEqual({
+      ok: false,
+      error_code: 403,
+      description: 'Forbidden',
+    });
+    expect(api.outcome(third)).toBe('thrown');
+    expect(api.journal.map((call) => call.params)).toEqual([
+      { chat_id: CHAT, text: 'один' },
+      { chat_id: CHAT, text: 'два' },
+      { chat_id: CHAT, text: 'три' },
+    ]);
+  });
+
+  test('outcome: вызов, придержанный holdOn, — исхода нет до release; вызов не из журнала — исхода нет', async () => {
+    const api = new MemoryBotApi();
+    const release = api.holdOn('sendMessage');
+    const pending = api.sendMessage({ chat_id: CHAT, text: 'один' });
+    const [held] = api.journal;
+    if (held === undefined) throw new Error('вызова нет в журнале');
+
+    expect(api.outcome(held)).toBeUndefined();
+    release();
+    await pending;
+    expect(api.outcome(held)).toMatchObject({ ok: true });
+    expect(
+      api.outcome({
+        method: 'sendMessage',
+        params: { chat_id: CHAT, text: 'один' },
+      }),
+    ).toBeUndefined();
+  });
+});
+
 describe('MemoryBotApi — чат глазами собеседника', () => {
   test('строка на каждое отправленное сообщение по порядку: текст, сущности, клавиатура, число правок', async () => {
     const api = new MemoryBotApi();

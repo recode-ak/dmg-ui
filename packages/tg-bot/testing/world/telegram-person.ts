@@ -1,4 +1,7 @@
-import type { BotChatLine } from '../bot-api/memory-bot-api.types';
+import type {
+  BotApiCallOutcome,
+  BotChatLine,
+} from '../bot-api/memory-bot-api.types';
 import type {
   TelegramPersonData,
   TelegramPersonHost,
@@ -13,6 +16,10 @@ const dataOf = (line: BotChatLine, label: string): string | undefined => {
   }
   return undefined;
 };
+
+/** Порт принял вызов: отказанный, брошенный или ждущий человек не видел. */
+const accepted = (outcome: BotApiCallOutcome | undefined): boolean =>
+  typeof outcome === 'object' && outcome.ok;
 
 /** В сообщении есть нажимаемая кнопка (кнопка-ссылка не нажимается). */
 const live = (line: BotChatLine): boolean =>
@@ -112,17 +119,19 @@ export class TelegramPerson<P extends TelegramPersonData> {
 
   /**
    * Текст ответа бота на последнее нажатие этого человека; ответ без текста —
-   * `undefined`. Нажатий не было или ответа на нажатие нет — исключение.
+   * `undefined`. Нажатий не было или ответа, принятого портом, нет — исключение.
    */
   answer(): string | undefined {
     const pressed = this.lastPress;
     if (pressed === undefined) {
       throw new Error(`TelegramWorld: «${this.key}» ещё ничего не нажимал`);
     }
-    for (const call of this.world.telegram.journal.toReversed()) {
+    const { telegram } = this.world;
+    for (const call of telegram.journal.toReversed()) {
       if (
         call.method === 'answerCallbackQuery' &&
-        call.params.callback_query_id === pressed
+        call.params.callback_query_id === pressed &&
+        accepted(telegram.outcome(call))
       ) {
         return call.params.text;
       }

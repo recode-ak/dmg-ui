@@ -1,6 +1,9 @@
 import { LINK_CODE } from 'dmg-ui/chat-ui';
 import type { InlineKeyboardButton } from 'dmg-ui/tg-bot';
-import type { BotApiCall } from '../bot-api/memory-bot-api.types';
+import type {
+  BotApiCall,
+  BotApiCallOutcome,
+} from '../bot-api/memory-bot-api.types';
 import type { TelegramWorldStep } from '../world/telegram-world.types';
 import type { ChatTranscriptSpec } from './chat-transcript.types';
 
@@ -16,11 +19,9 @@ type Keyboard = readonly (readonly InlineKeyboardButton[])[];
  * Стенограмма мира (D-UI-210): шаги по порядку и после каждого всё, что
  * пришло в чаты по журналу порта; кнопки рядами, кнопка-ссылка — с `↗`.
  * uuid и коды ссылок на экран — метками, одинаково от прогона к прогону;
- * номер сообщения — по счёту отправок в чат или тему, как у порта.
+ * номер сообщения — из ответа порта; вызов без успеха — «не дошло» (D-UI-211).
  */
 export class ChatTranscript {
-  private readonly sent = new Map<string, number>();
-
   private constructor(private readonly spec: ChatTranscriptSpec) {}
 
   /** Стенограмма по журналу и шагам мира; ни шагов, ни сообщений — пустая строка. */
@@ -31,8 +32,6 @@ export class ChatTranscript {
   private render(): string {
     const { journal, steps, since } = this.spec;
     const sections: string[] = [];
-    // Раньше начала — только счёт отправок: номер сообщения — как у порта.
-    this.calls(0, since);
     const firstFrom = steps[0]?.from ?? journal.length;
     const before = this.calls(since, firstFrom);
     if (before.length > 0)
@@ -59,15 +58,18 @@ export class ChatTranscript {
   }
 
   private call(call: BotApiCall): string[] {
+    const outcome = this.spec.outcome(call);
+    const failure = ChatTranscript.failure(outcome);
+    const lost = (who: string, what: string) => [
+      `- ${who}, не дошло (${what}): ${failure}`,
+    ];
     switch (call.method) {
       case 'sendMessage': {
         const { chat_id, message_thread_id } = call.params;
         const where = `${this.who(chat_id)}${message_thread_id === undefined ? '' : `, тема ${message_thread_id}`}`;
-        const key = `${chat_id}:${message_thread_id ?? ''}`;
-        const id = (this.sent.get(key) ?? 0) + 1;
-        this.sent.set(key, id);
+        if (failure !== undefined) return lost(where, 'сообщение');
         return [
-          `- ${where} ← сообщение ${id}:`,
+          `- ${where} ← сообщение ${ChatTranscript.messageId(outcome)}:`,
           ...ChatTranscript.text(call.params.text),
           ...ChatTranscript.rows(
             call.params.reply_markup?.inline_keyboard ?? [],
@@ -75,9 +77,12 @@ export class ChatTranscript {
         ];
       }
       case 'editMessageText': {
+        const { chat_id, message_id } = call.params;
+        if (failure !== undefined)
+          return lost(this.who(chat_id), `правка сообщения ${message_id}`);
         const keyboard = call.params.reply_markup?.inline_keyboard ?? [];
         return [
-          `- ${this.who(call.params.chat_id)}, правка сообщения ${call.params.message_id}:`,
+          `- ${this.who(chat_id)}, правка сообщения ${message_id}:`,
           ...ChatTranscript.text(call.params.text),
           ...(keyboard.length > 0
             ? ChatTranscript.rows(keyboard)
@@ -85,20 +90,26 @@ export class ChatTranscript {
         ];
       }
       case 'editMessageReplyMarkup': {
+        const { chat_id, message_id } = call.params;
+        if (failure !== undefined)
+          return lost(this.who(chat_id), `кнопки сообщения ${message_id}`);
         const keyboard = call.params.reply_markup?.inline_keyboard ?? [];
-        const head = `- ${this.who(call.params.chat_id)}, кнопки сообщения ${call.params.message_id}`;
+        const head = `- ${this.who(chat_id)}, кнопки сообщения ${message_id}`;
         return keyboard.length > 0
           ? [`${head}:`, ...ChatTranscript.rows(keyboard)]
           : [`${head} сняты`];
       }
-      case 'deleteMessage':
-        return [
-          `- ${this.who(call.params.chat_id)}, удалено сообщение ${call.params.message_id}`,
-        ];
+      case 'deleteMessage': {
+        const { chat_id, message_id } = call.params;
+        if (failure !== undefined)
+          return lost(this.who(chat_id), `удаление сообщения ${message_id}`);
+        return [`- ${this.who(chat_id)}, удалено сообщение ${message_id}`];
+      }
       case 'answerCallbackQuery': {
         const { callback_query_id, text } = call.params;
         const presser = this.spec.pressers.get(callback_query_id);
         const who = presser === undefined ? 'кто-то' : this.who(presser);
+        if (failure !== undefined) return lost(who, 'ответ на нажатие');
         if (text === undefined || text === '') {
           return [`- ${who}, ответ на нажатие без текста`];
         }
@@ -107,6 +118,24 @@ export class ChatTranscript {
       default:
         return [];
     }
+  }
+
+  /** Почему вызов не дошёл; дошёл — `undefined`. */
+  private static failure(
+    outcome: BotApiCallOutcome | undefined,
+  ): string | undefined {
+    if (outcome === undefined) return 'ответа порта нет';
+    if (outcome === 'thrown') return 'сбой порта';
+    if (outcome.ok) return undefined;
+    return `отказ порта ${outcome.error_code} «${outcome.description}»`;
+  }
+
+  /** `message_id` из ответа порта на отправку; нет — `?`. */
+  private static messageId(outcome: BotApiCallOutcome | undefined): string {
+    const result =
+      typeof outcome === 'object' && outcome.ok ? outcome.result : undefined;
+    const id = (result as { message_id?: unknown } | undefined)?.message_id;
+    return typeof id === 'number' ? String(id) : '?';
   }
 
   /** Имя человека мира по id его чата, иначе `чат <id>`. */

@@ -190,6 +190,23 @@ describe('TelegramWorld — нажатия и ответ на нажатие', (
     await world.cleanup();
   });
 
+  test('answer: порт отказал ответу на нажатие — исключение «ответа нет», а не текст отказанного ответа', async () => {
+    const { world } = await make();
+    const anna = world.person('anna');
+    await anna.say('один');
+    world.telegram.failOn('answerCallbackQuery', {
+      error_code: 400,
+      description: 'Bad Request: query is too old',
+    });
+
+    await anna.press('Ещё');
+
+    expect(() => anna.answer()).toThrow(
+      'TelegramWorld: на последнее нажатие «anna» ответа нет',
+    );
+    await world.cleanup();
+  });
+
   test('answer без нажатия — исключение', async () => {
     const { world } = await make();
 

@@ -1,10 +1,15 @@
-import type { BotApiCall } from '../bot-api/memory-bot-api.types';
+import type {
+  BotApiCall,
+  BotApiCallOutcome,
+} from '../bot-api/memory-bot-api.types';
 import type { TelegramWorldStep } from '../world/telegram-world.types';
 
-/** Что стенограмма берёт у мира: журнал порта, шаги, люди и кто нажимал. */
+/** Что стенограмма берёт у мира: журнал порта и исход вызова, шаги, люди и кто нажимал. */
 export type ChatTranscriptSpec = {
   readonly journal: readonly BotApiCall[];
-  /** Начало стенограммы в журнале: раньше — только счёт отправок. */
+  /** Исход вызова журнала (`MemoryBotApi.outcome`). */
+  readonly outcome: (call: BotApiCall) => BotApiCallOutcome | undefined;
+  /** Начало стенограммы в журнале. */
   readonly since: number;
   readonly steps: readonly TelegramWorldStep[];
   /** Люди мира: id чата, имя, uuid. */

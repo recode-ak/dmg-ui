@@ -19,6 +19,7 @@ import type {
 import { GENERAL_TOPIC, MEMORY_BOT_API_TEXTS } from './memory-bot-api.const';
 import type {
   BotApiCall,
+  BotApiCallOutcome,
   BotApiFailNext,
   BotChatLine,
   PlannedFailure,
@@ -43,6 +44,8 @@ import type {
  */
 export class MemoryBotApi implements BotApi {
   readonly journal: BotApiCall[] = [];
+  /** Исход вызова журнала — рядом с журналом: записи журнала прежние. */
+  private readonly outcomes = new WeakMap<BotApiCall, BotApiCallOutcome>();
   private readonly chats = new Map<number, StoredMessage[]>();
   private readonly topicsByChat = new Map<number, StoredTopic[]>();
   private planned: PlannedFailure | undefined;
@@ -91,6 +94,14 @@ export class MemoryBotApi implements BotApi {
     return new Promise<void>((resolve) => {
       this.watchers.push({ predicate, resolve });
     });
+  }
+
+  /**
+   * Исход вызова журнала: ответ порта (и отказ) или `thrown` — бросок; вызова
+   * нет в журнале или он ещё ждёт `release` — `undefined`.
+   */
+  outcome(call: BotApiCall): BotApiCallOutcome | undefined {
+    return this.outcomes.get(call);
   }
 
   /** Сообщения чата по порядку отправки. */
@@ -257,7 +268,10 @@ export class MemoryBotApi implements BotApi {
     );
   }
 
-  /** Запись в журнал, ожидание `release`, затем заданный сбой или обычный ответ. */
+  /**
+   * Запись в журнал, ожидание `release`, затем заданный сбой или обычный
+   * ответ; исход — в `outcome`.
+   */
   private async handle(
     call: BotApiCall,
     answer: () => BotApiResult<unknown>,
@@ -270,16 +284,14 @@ export class MemoryBotApi implements BotApi {
       this.held.delete(call.method);
       await gate;
     }
-    if (planned === undefined) return answer();
-    switch (planned.kind) {
-      case 'fail':
-        return { ok: false, ...planned.failure };
-      case 'throw':
-        throw planned.error;
-      default:
-        planned satisfies never;
-        return answer();
+    if (planned?.kind === 'throw') {
+      this.outcomes.set(call, 'thrown');
+      throw planned.error;
     }
+    const result: BotApiResult<unknown> =
+      planned === undefined ? answer() : { ok: false, ...planned.failure };
+    this.outcomes.set(call, result);
+    return result;
   }
 
   /** После записи в журнал: будит ожидающих `reached`, чьё условие выполнено. */

@@ -7,6 +7,7 @@
 export { MemoryBotApi } from './bot-api/memory-bot-api';
 export type {
   BotApiCall,
+  BotApiCallOutcome,
   BotApiFailNext,
   BotChatLine,
 } from './bot-api/memory-bot-api.types';

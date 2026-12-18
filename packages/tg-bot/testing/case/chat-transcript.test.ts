@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { MEMORY_BOT_API_TEXTS } from '../bot-api/memory-bot-api.const';
 import { STUB_PERSONS, stubWorld } from '../world/telegram-world.fixture';
 import { ChatTranscript } from './chat-transcript';
 
@@ -121,6 +122,63 @@ describe('стенограмма мира', () => {
     expect(world.transcript()).toBe(
       '### 0. До шагов\n- Анна ← сообщение 1:\n  «один»\n- Анна, кнопки сообщения 1:\n  [Новая]\n- кто-то, ответ на нажатие: «принято»',
     );
+    await world.cleanup();
+  });
+
+  test('вызов, отказанный портом, — «не дошло» с кодом и описанием, а не пришедшее; номер следующего сообщения — из ответа порта; правка тем же — «не дошло» (находка 4 ревью Ф2а)', async () => {
+    const { world } = await stubWorld();
+    const anna = world.person('anna');
+    world.telegram.failNext({
+      error_code: 403,
+      description: 'Forbidden: bot was blocked by the user',
+    });
+    await anna.say('один');
+    await anna.say('два');
+    await anna.say('правь с кнопками 1: ответ: два');
+
+    expect(world.transcript()).toBe(
+      [
+        '### 1. Анна пишет «один»\n- Анна, не дошло (сообщение): отказ порта 403 «Forbidden: bot was blocked by the user»',
+        `### 2. Анна пишет «два»\n- Анна ← сообщение 1:\n  «ответ: два»\n${KEYS}`,
+        `### 3. Анна пишет «правь с кнопками 1: ответ: два»\n- Анна, не дошло (правка сообщения 1): отказ порта 400 «${MEMORY_BOT_API_TEXTS.notModified}»`,
+      ].join('\n\n'),
+    );
+    await world.cleanup();
+  });
+
+  test('бросок порта — «сбой порта»; вызов без ответа порта — «ответа порта нет»; у кнопок, удаления и ответа на нажатие — своё «что»', async () => {
+    const { world } = await stubWorld();
+    const { telegram } = world;
+    const target = { chat_id: ANNA, message_id: 1 };
+    telegram.throwNext();
+    await telegram.sendMessage({ chat_id: ANNA, text: 'один' }).catch(() => {});
+    telegram.failOn('editMessageReplyMarkup', {
+      error_code: 400,
+      description: 'нет',
+    });
+    await telegram.editMessageReplyMarkup(target);
+    telegram.failOn('deleteMessage', { error_code: 400, description: 'нет' });
+    await telegram.deleteMessage(target);
+    telegram.failOn('answerCallbackQuery', {
+      error_code: 400,
+      description: 'поздно',
+    });
+    await telegram.answerCallbackQuery({ callback_query_id: 'q', text: 'да' });
+    const release = telegram.holdOn('sendMessage');
+    const held = telegram.sendMessage({ chat_id: ANNA, text: 'два' });
+
+    expect(world.transcript()).toBe(
+      [
+        '### 0. До шагов',
+        '- Анна, не дошло (сообщение): сбой порта',
+        '- Анна, не дошло (кнопки сообщения 1): отказ порта 400 «нет»',
+        '- Анна, не дошло (удаление сообщения 1): отказ порта 400 «нет»',
+        '- кто-то, не дошло (ответ на нажатие): отказ порта 400 «поздно»',
+        '- Анна, не дошло (сообщение): ответа порта нет',
+      ].join('\n'),
+    );
+    release();
+    await held;
     await world.cleanup();
   });
 

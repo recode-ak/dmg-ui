@@ -45,11 +45,13 @@ export const walkChatCase = async (
       (target?.lines() ?? []).map((line) => [line.message_id, seen(line)]),
     );
     let failures: string[];
+    let cause: unknown;
     try {
       await perform(host, step);
       failures = [];
     } catch (error) {
       failures = [error instanceof Error ? error.message : String(error)];
+      cause = error;
     }
     const lines = target?.lines() ?? [];
     const changed = (part: keyof Seen) =>
@@ -73,10 +75,17 @@ export const walkChatCase = async (
       );
       const shown =
         arrived.length > 0
-          ? arrived.map((line) => ChatTranscript.inline(line)).join(' | ')
+          ? arrived
+              .map(
+                (line) =>
+                  // Сменилась только клавиатура: текст прежний — пометка.
+                  `${ChatTranscript.inline(line)}${texts.includes(line) ? '' : ' (только кнопки)'}`,
+              )
+              .join(' | ')
           : 'ничего';
       throw new Error(
         `ChatCase «${chatCase.title}», шаг ${index + 1} (${host.label()}): ${failures.join('; ')}. Пришло в чат ${target?.data.name}: ${shown}`,
+        cause === undefined ? undefined : { cause },
       );
     }
   }
