@@ -7,7 +7,8 @@ import type {
 import { LiveText } from './live-text';
 
 /** Элемент разметки web Telegram `/k/`, без которого панель не работает: имя и селектор. */
-type KPart = { readonly name: string; readonly selector: string };
+/** Часть разметки `/k/`: имя для человека и селектор для агента. */
+export type KPart = { readonly name: string; readonly selector: string };
 
 /** Открытый чат `/k/`: скрытые чаты (прежний, ветка) стоят в разметке рядом, бывает — раньше. */
 const OPEN = '.chat.active';
@@ -62,11 +63,11 @@ export class KChat implements LiveChat {
     private readonly time: LiveTime,
   ) {}
 
-  /** Каких элементов разметки нет: `имя (селектор)`. */
-  static missing(doc: Document): string[] {
-    return Object.values(K)
-      .filter((part) => doc.querySelector(part.selector) === null)
-      .map(KChat.describe);
+  /** Каких элементов разметки нет. */
+  static missing(doc: Document): KPart[] {
+    return Object.values(K).filter(
+      (part) => doc.querySelector(part.selector) === null,
+    );
   }
 
   messages(): readonly LiveMessage[] {
@@ -161,7 +162,8 @@ export class KChat implements LiveChat {
     );
   }
 
-  private static describe(part: KPart): string {
+  /** Часть для агента: `имя (селектор)`. */
+  static describe(part: KPart): string {
     return `${part.name} (${part.selector})`;
   }
 }

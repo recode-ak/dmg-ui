@@ -171,7 +171,9 @@ describe('панель живого прогона на заглушке /k/', (
         await page.evaluate(
           "document.querySelector('.dmg-live-status').textContent",
         ),
-      ).toContain('не найдено: поле ввода');
+      ).toBe(
+        'Разметка web Telegram сменилась — панель не находит: поле ввода открытого чата. Прогон невозможен, пока пакет не обновят: скажи агенту.',
+      );
     },
     SECONDS,
   );
@@ -184,7 +186,7 @@ describe('панель живого прогона на заглушке /k/', (
         version: 1,
         steps: [
           { who: 'anna', say: '/start' },
-          { who: 'anna', say: 'Хлеб', expect: 'Создана' },
+          { who: 'anna', say: 'Хлеб', manual: 'с телефона', expect: 'Создана' },
         ],
       };
       const page = await open();
@@ -195,8 +197,23 @@ describe('панель живого прогона на заглушке /k/', (
       await ready(page);
       await click(page, 'next');
       await until(page, 1, 'done');
+      const unstarted = await disabled(page, 'accept');
+      await click(page, 'next');
+      await until(page, 2, 'waiting');
+      const waiting = await disabled(page, 'accept');
       await click(page, 'accept');
       await until(page, 2, 'accepted');
+      expect([unstarted, waiting]).toEqual([true, false]);
+      expect(
+        await page.evaluate(
+          "[...document.querySelectorAll('#dmg-live [data-step]')].map((li) => li.title)",
+        ),
+      ).toEqual(['✓ пройден', '✓ пройден', '≈ засчитан вручную']);
+      expect(
+        await page.evaluate(
+          "document.querySelector('.dmg-live-status').textContent",
+        ),
+      ).toBe('Кейс пройден. Скажи агенту «готово» — он заберёт итог.');
 
       await page.goto(origin);
       await embed(page, chatCase);
@@ -212,7 +229,7 @@ describe('панель живого прогона на заглушке /k/', (
       expect(await page.evaluate('dmgLive.report().notes')).toEqual([
         {
           step: 1,
-          label: 'anna: пишет «/start»',
+          label: 'Анна пишет «/start»',
           who: 'anna',
           screen: 'Меню',
           buttons: ['Хлеб'],
@@ -226,7 +243,7 @@ describe('панель живого прогона на заглушке /k/', (
         await page.evaluate(
           "document.querySelector('.dmg-live-notes').textContent",
         ),
-      ).toBe('шаг 1 (anna): меню длинное');
+      ).toBe('1. Анна пишет «/start»: меню длинное');
       await embed(page, { ...chatCase, version: 2 });
       expect(await page.evaluate('dmgLive.report().notes')).toEqual([]);
     },
@@ -706,18 +723,32 @@ describe('панель живого прогона: горячие клавиш�
   );
 
   test(
-    'автоповтор зажатого Ctrl+Shift+Enter не засчитывает шаги подряд',
+    'автоповтор зажатого Ctrl+Shift+Enter не засчитывает шаги подряд; неначатый шаг сочетание не засчитывает',
     async () => {
       const page = await open('/?keys=5');
-      await embed(page, keysCase('Клавиши 5'));
+      const step = { who: 'anna', say: '/start', manual: 'с телефона' };
+      await embed(page, {
+        title: 'Клавиши 5',
+        version: 1,
+        steps: [step, step],
+      });
       await ready(page);
       await focusChat(page);
+      const enter = "{ key: 'Enter', code: 'Enter', ctrlKey: true }";
+      const accept =
+        "{ key: 'Enter', code: 'Enter', ctrlKey: true, shiftKey: true }";
 
-      await key(
-        page,
-        "{ key: 'Enter', code: 'Enter', ctrlKey: true, shiftKey: true }",
+      await key(page, accept);
+      expect(await page.text('.dmg-live-status')).toBe(
+        'Сочетание недоступно: шаг ещё не начат — сначала «Дальше».',
       );
+      await key(page, enter);
+      await until(page, 1, 'waiting');
+      await key(page, accept);
       await until(page, 1, 'accepted');
+      // Шаг 2 начат: «Засчитать» ему доступно — зажатое его не засчитывает.
+      await key(page, enter);
+      await until(page, 2, 'waiting');
       for (let i = 0; i < 2; i++) {
         expect(
           await key(

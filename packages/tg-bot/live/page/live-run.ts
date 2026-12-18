@@ -150,9 +150,22 @@ export class LiveRun {
     return this.at < this.total ? this.at + 1 : undefined;
   }
 
-  /** «Дальше» и «Засчитать» доступны: шаг 0 прошёл, шаг не идёт, прогон не снят, кейс не пройден. */
+  /** «Дальше» доступно: шаг 0 прошёл, шаг не идёт, прогон не снят, кейс не пройден. */
   canNext(): boolean {
     return this.ready && !this.busy && !this.stopped && this.at < this.total;
+  }
+
+  /**
+   * «Засчитать» доступно: как «Дальше», и шаг начат — действие сделано, шаг
+   * ждёт человека (`manual`) или сверка уже не сошлась. Неначатый шаг не
+   * засчитывается: его действие пропало бы, а отметка не отменяется.
+   */
+  canAccept(): boolean {
+    const n = this.at + 1;
+    return (
+      this.canNext() &&
+      (this.pending?.n === n || this.records.get(n)?.status === 'failed')
+    );
   }
 
   /** Что видно на месте шага `n`. */
@@ -170,12 +183,18 @@ export class LiveRun {
     return this.records.get(n);
   }
 
-  /** Подпись шага `n` (0 — «бот отвечает»). */
+  /**
+   * Подпись шага `n` (0 — «бот отвечает») в форме стенограммы мира: «Анна
+   * пишет «/start»», «Часы +1d». До шага 0 имён нет — ключ персоны, у
+   * пройденного шага — подпись из его записи.
+   */
   label(n: number): string {
     if (n === 0) return `бот отвечает: ${this.texts.persona}`;
+    const recorded = this.records.get(n)?.label;
+    if (this.persons === undefined && recorded !== undefined) return recorded;
     const step = this.chatCase.steps[n - 1];
     if (step === undefined) return `шаг ${n}`;
-    if (step.clock !== undefined) return `часы ${step.clock}`;
+    if (step.clock !== undefined) return `Часы ${step.clock}`;
     const name = this.name(step.who);
     const action =
       step.say !== undefined
@@ -187,7 +206,7 @@ export class LiveRun {
             : `идёт: ${(step.path ?? []).map((p) => `«${p}»`).join(' → ')}`;
     const manual =
       step.manual === undefined ? '' : ` (вручную: ${step.manual})`;
-    return `${name}: ${action}${manual}`;
+    return `${name} ${action}${manual}`;
   }
 
   /** Инструкция человеку у шага `manual`. */
@@ -383,7 +402,7 @@ export class LiveRun {
 
   /** «Засчитать»: текущий шаг верен на экране, хоть сверка и спорит. */
   accept(): LiveStepRecord | undefined {
-    if (!this.canNext()) return undefined;
+    if (!this.canAccept()) return undefined;
     const n = this.at + 1;
     const old = this.records.get(n);
     const step = this.chatCase.steps[this.at] as ChatStep;
@@ -740,7 +759,7 @@ export class LiveRun {
       : all
           .map(
             (m) =>
-              `${inline(m)}${after.texts.includes(m) ? '' : ' (только кнопки)'}`,
+              `${inline(m)}${after.texts.includes(m) ? '' : m.rows.length === 0 ? ' (кнопки сняты)' : ' (только кнопки)'}`,
           )
           .join(' | ');
   }

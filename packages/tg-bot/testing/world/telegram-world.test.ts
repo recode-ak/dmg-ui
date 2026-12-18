@@ -106,14 +106,14 @@ describe('TelegramWorld — нажатия и ответ на нажатие', (
     await anna.say('один');
     expect(anna.labels()).toEqual(['Ещё', 'Молча', 'Сайт']);
     await expect(anna.press('Нет')).rejects.toThrow(
-      'TelegramWorld: у «anna» нет кнопки «Нет» в живом месте; есть: Ещё, Молча, Сайт',
+      'TelegramWorld: Анна (anna): нет кнопки «Нет» в живом месте; есть: Ещё, Молча, Сайт',
     );
     await expect(anna.press('Сайт')).rejects.toThrow('нет кнопки «Сайт»');
 
     await anna.say('другое');
 
     await expect(anna.press('Ещё')).rejects.toThrow(
-      'TelegramWorld: у «anna» нет кнопки «Ещё» в живом месте; есть: Другое, Глухо',
+      'TelegramWorld: Анна (anna): нет кнопки «Ещё» в живом месте; есть: Другое, Глухо',
     );
     await world.cleanup();
   });
@@ -128,7 +128,7 @@ describe('TelegramWorld — нажатия и ответ на нажатие', (
 
     expect(anna.answer()).toBe(`нажато: ${ANNA}:1`);
     await expect(anna.pressIn('три', 'Ещё')).rejects.toThrow(
-      'TelegramWorld: у «anna» нет сообщения с «три» и кнопкой «Ещё»',
+      'TelegramWorld: Анна (anna): нет сообщения с «три» и кнопкой «Ещё»',
     );
     await world.cleanup();
   });
@@ -166,11 +166,13 @@ describe('TelegramWorld — нажатия и ответ на нажатие', (
     const { world } = await make();
     const boris = world.person('boris');
 
-    expect(() => boris.last()).toThrow('TelegramWorld: чат «boris» пуст');
+    expect(() => boris.last()).toThrow(
+      'TelegramWorld: Борис (boris): чат пуст',
+    );
     await world.person('anna').say(`для ${BORIS}: привет`);
     expect(boris.last().text).toBe('привет');
     expect(() => boris.place()).toThrow(
-      'TelegramWorld: у «boris» нет живого места',
+      'TelegramWorld: Борис (boris): нет живого места',
     );
     await world.cleanup();
   });
@@ -185,7 +187,7 @@ describe('TelegramWorld — нажатия и ответ на нажатие', (
     await anna.press('Глухо');
 
     expect(() => anna.answer()).toThrow(
-      'TelegramWorld: на последнее нажатие «anna» ответа нет',
+      'TelegramWorld: Анна (anna): на последнее нажатие ответа нет',
     );
     await world.cleanup();
   });
@@ -202,7 +204,7 @@ describe('TelegramWorld — нажатия и ответ на нажатие', (
     await anna.press('Ещё');
 
     expect(() => anna.answer()).toThrow(
-      'TelegramWorld: на последнее нажатие «anna» ответа нет',
+      'TelegramWorld: Анна (anna): на последнее нажатие ответа нет',
     );
     await world.cleanup();
   });
@@ -211,7 +213,7 @@ describe('TelegramWorld — нажатия и ответ на нажатие', (
     const { world } = await make();
 
     expect(() => world.person('anna').answer()).toThrow(
-      'TelegramWorld: «anna» ещё ничего не нажимал',
+      'TelegramWorld: Анна (anna): ещё ничего не нажимал',
     );
     await world.cleanup();
   });
@@ -410,6 +412,17 @@ describe('TelegramWorld — неверное объявление людей', (
 
     await expect(created).rejects.toThrow(
       'TelegramWorld: «anna» и «boris» — один telegram',
+    );
+  });
+
+  test('два человека с одним name — отказ с обоими ключами: стенограмма и панель различают людей по имени', async () => {
+    const { created } = declare({
+      anna: { telegram: ANNA, name: 'Анна' },
+      anya: { telegram: BORIS, name: 'Анна' },
+    });
+
+    await expect(created).rejects.toThrow(
+      'TelegramWorld: «anna» и «anya» — одно name «Анна»',
     );
   });
 

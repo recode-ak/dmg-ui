@@ -1,5 +1,5 @@
 import { LiveFrame, type LiveFrameBox } from './live-frame';
-import { KChat } from './live-k-chat';
+import { KChat, type KPart } from './live-k-chat';
 import { type LiveKeyCommand, type LiveKeyPress, LiveKeys } from './live-keys';
 import { LiveRun } from './live-run';
 import type {
@@ -15,14 +15,16 @@ import type {
 const PREFIX = 'dmg-ui/tg-bot/live';
 const ROOT_ID = 'dmg-live';
 
-/** Знак шага в списке панели. */
-const MARKS: Readonly<Record<LiveStepState, string>> = {
-  done: '✓',
-  failed: '✗',
-  accepted: '≈',
-  current: '▶',
-  waiting: '…',
-  pending: '·',
+/** Знак шага в списке панели и его слово — подсказка у строки шага. */
+const MARKS: Readonly<
+  Record<LiveStepState, { readonly sign: string; readonly word: string }>
+> = {
+  done: { sign: '✓', word: '✓ пройден' },
+  failed: { sign: '✗', word: '✗ не сошёлся' },
+  accepted: { sign: '≈', word: '≈ засчитан вручную' },
+  current: { sign: '▶', word: '▶ следующий' },
+  waiting: { sign: '…', word: '… ждёт тебя' },
+  pending: { sign: '·', word: '· впереди' },
 };
 
 /** Что панель оставляет во вкладке: итог и хуки — выход наружу, снятие — для повторного встраивания. */
@@ -74,7 +76,7 @@ export class LivePanel {
     private readonly doc: Document,
     private readonly run: LiveRun,
     private readonly parts: Parts,
-    private readonly broken: readonly string[],
+    private readonly broken: readonly KPart[],
     private readonly store: LiveStore,
   ) {}
 
@@ -111,7 +113,7 @@ export class LivePanel {
     };
     panel.render();
     return broken.length > 0
-      ? `${PREFIX}: разметка web Telegram сменилась — не найдено: ${broken.join(', ')}`
+      ? `${PREFIX}: разметка web Telegram сменилась — не найдено: ${broken.map(KChat.describe).join(', ')}`
       : `${PREFIX}: «${title}», версия ${version} — шагов ${run.total}, пройдено ${run.report().done}; начни с «Бот отвечает?»`;
   }
 
@@ -221,6 +223,7 @@ export class LivePanel {
       ready: run.ready,
       running: run.running,
       canNext: run.canNext(),
+      canAccept: run.canAccept(),
       acted: run.acted(),
       done: run.current() === undefined,
     });
@@ -355,7 +358,7 @@ export class LivePanel {
     const broken = this.broken.length > 0;
     parts.ping.disabled = broken || run.running;
     parts.next.disabled = broken || !run.canNext();
-    parts.accept.disabled = broken || !run.canNext();
+    parts.accept.disabled = broken || !run.canAccept();
     parts.repeat.disabled = broken || !run.canNext() || !run.acted();
     parts.status.textContent = this.status();
     parts.steps.replaceChildren(
@@ -381,7 +384,7 @@ export class LivePanel {
     parts.notes.replaceChildren(
       ...run.report().notes.map((note) => {
         const item = this.doc.createElement('li');
-        item.textContent = `шаг ${note.step}${note.who === undefined ? '' : ` (${note.who})`}: ${note.comment}`;
+        item.textContent = `${note.step}. ${note.label}: ${note.comment}`;
         return item;
       }),
     );
@@ -394,7 +397,8 @@ export class LivePanel {
     const item = this.doc.createElement('li');
     item.dataset.step = String(n);
     item.dataset.state = state;
-    item.textContent = `${MARKS[state]} ${n}. ${run.label(n)}`;
+    item.textContent = `${MARKS[state].sign} ${n}. ${run.label(n)}`;
+    item.title = MARKS[state].word;
     const record = run.record(n);
     const detail =
       record?.error ??
@@ -412,7 +416,7 @@ export class LivePanel {
   private status(): string {
     const { run } = this;
     if (this.broken.length > 0) {
-      return `Разметка web Telegram сменилась — не найдено: ${this.broken.join(', ')}. Нужен выпуск пакета.`;
+      return `Разметка web Telegram сменилась — панель не находит: ${this.broken.map((part) => part.name).join(', ')}. Прогон невозможен, пока пакет не обновят: скажи агенту.`;
     }
     const n = run.current();
     if (run.running)
@@ -421,7 +425,8 @@ export class LivePanel {
         : `Выполняю шаг ${n}…`;
     if (!run.ready)
       return 'Начни с «Бот отвечает?»: без ответа бота «Дальше» не включится.';
-    if (n === undefined) return 'Кейс пройден.';
+    if (n === undefined)
+      return 'Кейс пройден. Скажи агенту «готово» — он заберёт итог.';
     if (run.state(n) === 'waiting') {
       return `Сделай вручную: ${run.manual(n) ?? ''} — на своём устройстве или в другой вкладке, не здесь; затем «Дальше».`;
     }

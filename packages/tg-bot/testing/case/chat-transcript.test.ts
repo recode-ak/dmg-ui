@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { MEMORY_BOT_API_TEXTS } from '../bot-api/memory-bot-api.const';
+import type { BotApiCall } from '../bot-api/memory-bot-api.types';
 import { STUB_PERSONS, stubWorld } from '../world/telegram-world.fixture';
 import { ChatTranscript } from './chat-transcript';
 
@@ -173,8 +174,8 @@ describe('стенограмма мира', () => {
         '- Анна, не дошло (сообщение): сбой порта',
         '- Анна, не дошло (кнопки сообщения 1): отказ порта 400 «нет»',
         '- Анна, не дошло (удаление сообщения 1): отказ порта 400 «нет»',
-        '- кто-то, не дошло (ответ на нажатие): отказ порта 400 «поздно»',
         '- Анна, не дошло (сообщение): ответа порта нет',
+        '- кто-то, не дошло (ответ на нажатие): отказ порта 400 «поздно»',
       ].join('\n'),
     );
     release();
@@ -235,5 +236,81 @@ describe('стенограмма мира', () => {
       ].join('\n\n'),
     );
     await world.cleanup();
+  });
+});
+
+describe('стенограмма: порядок строк шага', () => {
+  /** Отправка в чат `chat` с номером `id`: исход порта — успех. */
+  const sent = (chat: number, text: string): BotApiCall => ({
+    method: 'sendMessage',
+    params: { chat_id: chat, text },
+  });
+  const press: BotApiCall = {
+    method: 'answerCallbackQuery',
+    params: { callback_query_id: 'q1', text: 'принято' },
+  };
+
+  /** Стенограмма одного шага над журналом `journal`. */
+  const render = (journal: readonly BotApiCall[]) => {
+    const ids = new Map<string, number>();
+    const outcomes = new Map(
+      journal.map((call) => {
+        const chat =
+          'chat_id' in call.params ? String(call.params.chat_id) : '';
+        const id = (ids.get(chat) ?? 0) + 1;
+        ids.set(chat, id);
+        return [call, { ok: true, result: { message_id: id } }] as const;
+      }),
+    );
+    return ChatTranscript.of({
+      journal,
+      outcome: (call) => outcomes.get(call),
+      since: 0,
+      steps: [{ label: 'Анна жмёт «Позвать»', from: 0 }],
+      people: [
+        { telegram: ANNA, name: 'Анна', uuid: crypto.randomUUID() },
+        { telegram: BORIS, name: 'Борис', uuid: crypto.randomUUID() },
+      ],
+      pressers: new Map([['q1', ANNA]]),
+    });
+  };
+
+  test('перестановка между чатами — та же стенограмма: люди по persons, затем чаты вне людей по id', () => {
+    const calls = [
+      sent(GROUP, 'группе'),
+      sent(BORIS, 'Анна зовёт'),
+      press,
+      sent(STRANGER, 'чужому'),
+      sent(ANNA, 'позвала'),
+    ];
+    const expected = [
+      '### 1. Анна жмёт «Позвать»',
+      '- Анна, ответ на нажатие: «принято»',
+      '- Анна ← сообщение 1:\n  «позвала»',
+      '- Борис ← сообщение 1:\n  «Анна зовёт»',
+      `- чат ${GROUP} ← сообщение 1:\n  «группе»`,
+      `- чат ${STRANGER} ← сообщение 1:\n  «чужому»`,
+    ].join('\n');
+
+    expect(render(calls)).toBe(expected);
+    expect(
+      render([
+        calls[3],
+        calls[2],
+        calls[1],
+        calls[4],
+        calls[0],
+      ] as BotApiCall[]),
+    ).toBe(expected);
+  });
+
+  test('перестановка в одном чате — другая стенограмма: в чате порядок журнала', () => {
+    const first = render([sent(BORIS, 'раз'), sent(BORIS, 'два')]);
+    const swapped = render([sent(BORIS, 'два'), sent(BORIS, 'раз')]);
+
+    expect(first).toBe(
+      '### 1. Анна жмёт «Позвать»\n- Борис ← сообщение 1:\n  «раз»\n- Борис ← сообщение 2:\n  «два»',
+    );
+    expect(swapped).not.toBe(first);
   });
 });

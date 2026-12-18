@@ -14,7 +14,7 @@ describe('KChat — части открытого чата', () => {
   });
 
   test('без открытого чата самопроверка называет каждую часть', () => {
-    expect(KChat.missing(only('.bubbles-inner'))).toEqual([
+    expect(KChat.missing(only('.bubbles-inner')).map(KChat.describe)).toEqual([
       'лента открытого чата (.chat.active .bubbles-inner)',
       'поле ввода открытого чата (.chat.active .input-message-input[contenteditable="true"])',
       'кнопка отправки открытого чата (.chat.active .btn-send)',

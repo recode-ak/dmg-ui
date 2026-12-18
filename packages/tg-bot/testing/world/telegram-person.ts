@@ -42,6 +42,11 @@ export class TelegramPerson<P extends TelegramPersonData> {
     readonly data: P,
   ) {}
 
+  /** Человек в текстах неудач: имя, ключ — в скобках, как в ответе `/persona`. */
+  private get who(): string {
+    return `${this.data.name} (${this.key})`;
+  }
+
   /** Текст или команда в личный чат с ботом. */
   async say(text: string): Promise<void> {
     await this.world.act(`${this.data.name} пишет «${text}»`, () =>
@@ -57,7 +62,7 @@ export class TelegramPerson<P extends TelegramPersonData> {
       if (data === undefined) {
         const labels = this.labels().join(', ');
         throw new Error(
-          `TelegramWorld: у «${this.key}» нет кнопки «${label}» в живом месте; есть: ${labels}`,
+          `TelegramWorld: ${this.who}: нет кнопки «${label}» в живом месте; есть: ${labels}`,
         );
       }
       return this.pressUpdate(line.message_id, data);
@@ -80,7 +85,7 @@ export class TelegramPerson<P extends TelegramPersonData> {
         const data = line === undefined ? undefined : dataOf(line, label);
         if (line === undefined || data === undefined) {
           throw new Error(
-            `TelegramWorld: у «${this.key}» нет сообщения с «${text}» и кнопкой «${label}»`,
+            `TelegramWorld: ${this.who}: нет сообщения с «${text}» и кнопкой «${label}»`,
           );
         }
         return this.pressUpdate(line.message_id, data);
@@ -97,7 +102,7 @@ export class TelegramPerson<P extends TelegramPersonData> {
   last(): BotChatLine {
     const line = this.lines().at(-1);
     if (line === undefined) {
-      throw new Error(`TelegramWorld: чат «${this.key}» пуст`);
+      throw new Error(`TelegramWorld: ${this.who}: чат пуст`);
     }
     return line;
   }
@@ -106,7 +111,7 @@ export class TelegramPerson<P extends TelegramPersonData> {
   place(): BotChatLine {
     const line = this.lines().findLast(live);
     if (line === undefined) {
-      throw new Error(`TelegramWorld: у «${this.key}» нет живого места`);
+      throw new Error(`TelegramWorld: ${this.who}: нет живого места`);
     }
     return line;
   }
@@ -125,7 +130,7 @@ export class TelegramPerson<P extends TelegramPersonData> {
   answer(): string | undefined {
     const pressed = this.lastPress;
     if (pressed === undefined) {
-      throw new Error(`TelegramWorld: «${this.key}» ещё ничего не нажимал`);
+      throw new Error(`TelegramWorld: ${this.who}: ещё ничего не нажимал`);
     }
     const { telegram } = this.world;
     for (const call of telegram.journal.toReversed()) {
@@ -138,7 +143,7 @@ export class TelegramPerson<P extends TelegramPersonData> {
       }
     }
     throw new Error(
-      `TelegramWorld: на последнее нажатие «${this.key}» ответа нет`,
+      `TelegramWorld: ${this.who}: на последнее нажатие ответа нет`,
     );
   }
 

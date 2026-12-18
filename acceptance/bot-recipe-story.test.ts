@@ -31,10 +31,10 @@ describe('рецепт бота продукта — кейс в мире', () =
       const { transcript } = await world.walk(callCase);
       expect(transcript).toContain(`
 ### 2. Анна жмёт «Борис»
+- Анна, ответ на нажатие: «Зову: Борис»
 - Борис ← сообщение 1:
   «Анна зовёт»
   [Иду]
-- Анна, ответ на нажатие: «Зову: Борис»
 `);
       expect(transcript).toContain('Напоминание: позови кого-нибудь');
       expect(transcript).toContain('- Борис, ответ на нажатие: «Анна узнает»');

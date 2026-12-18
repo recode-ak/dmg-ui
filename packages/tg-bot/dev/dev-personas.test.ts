@@ -252,6 +252,15 @@ describe('DevPersonas — неверное объявление', () => {
       'DevPersonas: у «anna» в name перевод строки',
     );
   });
+
+  test('две персоны с одним name — отказ: пометку адресата панель сверяет по имени', () => {
+    expect(
+      create(DEV, {
+        anna: { telegram: 1, name: 'Анна' },
+        anya: { telegram: 2, name: 'Анна' },
+      }),
+    ).toThrow('DevPersonas: «anna» и «anya» — одно name «Анна»');
+  });
 });
 
 describe('DevPersonas — доступ', () => {

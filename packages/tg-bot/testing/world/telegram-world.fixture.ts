@@ -83,8 +83,12 @@ export class StubApp {
     };
   }
 
+  /** Колбэк часов заглушки бросает: сбой сдвига продукта. */
+  clockFails = false;
+
   /** Колбэк часов заглушки: запись с прежним моментом и событие прогона задания. */
   clocked(before: Timestamp): void {
+    if (this.clockFails) throw new Error('колбэк сдвига упал');
     this.journal.push(`часы: ${before}`);
     this.ports.bus.publish(jobFinished('clock'));
   }
@@ -207,12 +211,14 @@ export class StubNode implements TelegramWorldNode {
         });
         return;
       }
-      const bare = /^(кнопки|удали) (\d+)$/.exec(text);
+      const bare = /^(кнопки|новые кнопки|удали) (\d+)$/.exec(text);
       if (bare !== null) {
         const target = { chat_id: chat.id, message_id: Number(bare[2]) };
         await (bare[1] === 'кнопки'
           ? telegram.editMessageReplyMarkup(target)
-          : telegram.deleteMessage(target));
+          : bare[1] === 'новые кнопки'
+            ? telegram.editMessageReplyMarkup({ ...target, reply_markup: KEYS })
+            : telegram.deleteMessage(target));
         return;
       }
       if (text === 'uuid' || text === 'ссылка') {

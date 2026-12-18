@@ -81,13 +81,17 @@ export const walkChatCase = async (
           ? arrived
               .map(
                 (line) =>
-                  // Сменилась только клавиатура: текст прежний — пометка.
-                  `${ChatTranscript.inline(line)}${texts.includes(line) ? '' : ' (только кнопки)'}`,
+                  `${ChatTranscript.inline(line)}${texts.includes(line) ? '' : keysMark(line.keyboard.length)}`,
               )
               .join(' | ')
           : 'ничего';
+      // Шаг часов без `to` чат не сверяет: «пришло» не к кому — только сбой.
+      const tail =
+        target === undefined
+          ? ''
+          : `. Пришло в чат ${target.data.name}: ${shown}`;
       throw new Error(
-        `ChatCase «${chatCase.title}», шаг ${index + 1} (${host.label()}): ${failures.join('; ')}. Пришло в чат ${target?.data.name}: ${shown}`,
+        `ChatCase «${chatCase.title}», шаг ${index + 1} (${host.label()}): ${failures.join('; ')}${tail}`,
         cause === undefined ? undefined : { cause },
       );
     }
@@ -96,6 +100,10 @@ export const walkChatCase = async (
     transcript: `# ${chatCase.title}, версия ${chatCase.version}\n\n${host.transcript(from)}`,
   };
 };
+
+/** Пометка сообщения, у которого сменилась только клавиатура: новые кнопки или снятые. */
+const keysMark = (rows: number): string =>
+  rows === 0 ? ' (кнопки сняты)' : ' (только кнопки)';
 
 /** Действие шага; `manual` — пометка в подписи шага. */
 const perform = async (host: ChatWalkHost, step: ChatStep): Promise<void> => {

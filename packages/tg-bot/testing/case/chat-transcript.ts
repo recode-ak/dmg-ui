@@ -50,11 +50,39 @@ export class ChatTranscript {
     return this.masked(sections.join('\n\n'));
   }
 
-  /** Строки вызовов журнала `[from, until)`, видимых в чатах. */
+  /**
+   * Строки вызовов журнала `[from, until)`, видимых в чатах: по людям в
+   * порядке `persons`, затем чаты вне людей по id; в одном чате — порядок
+   * журнала. Очерёдность между чатами в шаге зависит от планировщика, а не
+   * от продукта (D-UI-210).
+   */
   private calls(from: number, until: number): string[] {
     return this.spec.journal
       .slice(from, until)
-      .flatMap((call) => this.call(call));
+      .map((call, index) => ({ call, index, chat: this.chatOf(call) }))
+      .sort((a, b) => this.byChat(a.chat, b.chat) || a.index - b.index)
+      .flatMap(({ call }) => this.call(call));
+  }
+
+  /** Чат, в котором вызов виден: адресат, у ответа на нажатие — нажавший. */
+  private chatOf(call: BotApiCall): string | undefined {
+    if (call.method === 'answerCallbackQuery') {
+      const presser = this.spec.pressers.get(call.params.callback_query_id);
+      return presser === undefined ? undefined : String(presser);
+    }
+    return 'chat_id' in call.params ? String(call.params.chat_id) : undefined;
+  }
+
+  /** Порядок чатов: люди по `persons`, прочие по id, неизвестный — последним. */
+  private byChat(a: string | undefined, b: string | undefined): number {
+    const rank = (chat: string | undefined) => {
+      if (chat === undefined) return Number.MAX_SAFE_INTEGER;
+      const index = this.spec.people.findIndex(
+        ({ telegram }) => String(telegram) === chat,
+      );
+      return index === -1 ? this.spec.people.length : index;
+    };
+    return rank(a) - rank(b) || (a ?? '').localeCompare(b ?? '');
   }
 
   private call(call: BotApiCall): string[] {

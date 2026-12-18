@@ -20,6 +20,8 @@ export type LiveKeyState = {
   readonly ready: boolean;
   readonly running: boolean;
   readonly canNext: boolean;
+  /** Шаг начат: действие сделано, шаг ждёт человека или сверка не сошлась. */
+  readonly canAccept: boolean;
   readonly acted: boolean;
   readonly done: boolean;
 };
@@ -103,7 +105,11 @@ export class LiveKeys {
     if (!press.shift && !press.alt && !state.ready) return run('ping');
     const why = LiveKeys.unavailable(state);
     if (why !== undefined) return blocked(why);
-    if (press.shift) return run('accept');
+    if (press.shift) {
+      return state.canAccept
+        ? run('accept')
+        : blocked('шаг ещё не начат — сначала «Дальше»');
+    }
     if (press.alt) {
       return state.acted
         ? run('repeat')

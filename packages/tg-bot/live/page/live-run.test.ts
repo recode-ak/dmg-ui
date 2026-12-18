@@ -55,7 +55,7 @@ describe('LiveRun — проверка «бот отвечает»', () => {
     expect(chat.sent).toEqual(['/persona']);
     expect(record).toMatchObject({ n: 0, status: 'done' });
     expect(run.canNext()).toBe(true);
-    expect(run.label(1)).toBe('Анна: пишет «/start»');
+    expect(run.label(1)).toBe('Анна пишет «/start»');
   });
 
   test('бот молчит 4 с — шаг 0 не прошёл, «Дальше» выключена', async () => {
@@ -147,6 +147,23 @@ describe('LiveRun — шаг человека', () => {
     expect(failed?.status).toBe('failed');
     expect(failed?.error).toStartWith('нет «Хлеб». Пришло в чат Анна: «Меню»');
     expect(done?.status).toBe('done');
+  });
+
+  test('кнопки сообщения сняты — в неудаче «(кнопки сняты)»', async () => {
+    const { run, chat } = await ready([
+      { who: 'anna', say: '/start' },
+      { who: 'anna', press: 'Хлеб', expect: 'Хлеб' },
+    ]);
+    let card = '';
+    chat.onSend = () => {
+      card = chat.to('anna', 'Хлеб', [['Хлеб']]);
+    };
+    await run.next();
+    chat.onPress = () => chat.edit(card, { rows: [] });
+
+    expect((await run.next())?.error).toBe(
+      'нет «Хлеб». Пришло в чат Анна: «Хлеб» (кнопки сняты)',
+    );
   });
 
   test('сменилась только клавиатура — кнопочным ожиданиям, не текстовым; в неудаче — «(только кнопки)»', async () => {
@@ -282,7 +299,7 @@ describe('LiveRun — шаг человека', () => {
 
     expect(second?.status).toBe('done');
     expect(run.label(1)).toBe(
-      'Анна: пишет «/start» (вручную: со второго телефона)',
+      'Анна пишет «/start» (вручную: со второго телефона)',
     );
   });
 
@@ -366,7 +383,7 @@ describe('LiveRun — часы', () => {
 
     expect(chat.sent).toEqual(['/clock +2d']);
     expect(record?.status).toBe('done');
-    expect(run.label(1)).toBe('часы +2d');
+    expect(run.label(1)).toBe('Часы +2d');
   });
 
   test.each([
@@ -416,7 +433,7 @@ describe('LiveRun — «Засчитать», замечания, хранени
 
     const expected: LiveNote = {
       step: 1,
-      label: 'Анна: пишет «/start»',
+      label: 'Анна пишет «/start»',
       who: 'anna',
       screen: 'Меню',
       buttons: ['/start'],
@@ -505,9 +522,9 @@ describe('LiveRun — подписи и тексты неудач', () => {
 
     expect([0, 1, 2, 3, 4].map((n) => run.label(n))).toEqual([
       'бот отвечает: /persona',
-      'anna: жмёт «Хлеб»',
-      'boris: жмёт «Выполнить» в сообщении с «Хлеб»',
-      'anna: идёт: «/start» → «Хлеб»',
+      'anna жмёт «Хлеб»',
+      'boris жмёт «Выполнить» в сообщении с «Хлеб»',
+      'anna идёт: «/start» → «Хлеб»',
       'шаг 4',
     ]);
   });
@@ -961,8 +978,21 @@ describe('LiveRun — записи и хуки', () => {
     expect(run.current()).toBe(1);
   });
 
-  test('«Засчитать» без попытки — экран и кнопки последнего сообщения персоны; запись, хранилище, хуки step и finish', async () => {
+  test('«Засчитать» на неначатом шаге — нет: действие не пропадает, отметки нет', async () => {
     const { run, chat, store } = await ready([{ who: 'anna', say: '/start' }]);
+    const stored = store.read(KEY);
+
+    expect(run.canAccept()).toBe(false);
+    expect(run.accept()).toBeUndefined();
+    expect([run.current(), run.state(1)]).toEqual([1, 'current']);
+    expect(chat.sent).not.toContain('/start');
+    expect(store.read(KEY)).toBe(stored);
+  });
+
+  test('«Засчитать» шага, ждущего человека, — экран и кнопки последнего сообщения персоны; запись, хранилище, хуки step и finish', async () => {
+    const { run, chat, store } = await ready([
+      { who: 'anna', say: '/start', manual: 'с телефона' },
+    ]);
     chat.to('anna', 'Меню', [['Хлеб']]);
     chat.to('boris', 'Задача', [['Выполнить']]);
     const steps: LiveStepRecord[] = [];
@@ -971,12 +1001,14 @@ describe('LiveRun — записи и хуки', () => {
     run.on.finish = () => {
       finished += 1;
     };
+    await run.next();
+    const can = run.canAccept();
 
     const record = run.accept();
 
     const expected: LiveStepRecord = {
       n: 1,
-      label: 'Анна: пишет «/start»',
+      label: 'Анна пишет «/start» (вручную: с телефона)',
       who: 'anna',
       status: 'accepted',
       screen: 'Меню',
@@ -986,14 +1018,17 @@ describe('LiveRun — записи и хуки', () => {
     expect(run.record(1)).toEqual(expected);
     expect(steps).toEqual([expected]);
     expect(finished).toBe(1);
+    expect(can).toBe(true);
     expect(JSON.parse(store.read(KEY) ?? '{}').at).toBe(1);
   });
 
-  test('«Засчитать» часов — без персоны в записи', async () => {
+  test('«Засчитать» часов после неудачи — без персоны в записи', async () => {
     const { run } = await ready([{ clock: '+2d' }]);
+    await run.next();
 
     const record = run.accept();
 
+    expect(record?.status).toBe('accepted');
     expect(record !== undefined && 'who' in record).toBe(false);
   });
 
@@ -1336,6 +1371,38 @@ describe('LiveRun — отметка действия во вкладке', () =
     expect(acted).toBe(false);
     expect(record?.status).toBe('done');
     expect(first.chat.pressed.map((p) => p.label)).toEqual(['Назначить']);
+  });
+
+  test('действие не удалось, вкладка перезагружена — «Засчитать» доступно: попытка была', async () => {
+    const steps: ChatStep[] = [{ who: 'anna', press: 'Назначить' }];
+    const first = await ready(steps);
+    first.chat.to('anna', 'Хлеб', [['Хлеб']]);
+    const failed = await first.run.next();
+
+    const { run } = reload(first, first.store.read(KEY), steps);
+    await run.ping();
+
+    expect(failed?.status).toBe('failed');
+    expect(run.acted()).toBe(false);
+    expect(run.canAccept()).toBe(true);
+  });
+
+  test('после перезагрузки до шага 0 — пройденный шаг подписан именем из записи, впереди — ключом', async () => {
+    const steps: ChatStep[] = [
+      { who: 'anna', say: '/start' },
+      { who: 'boris', say: '/start' },
+    ];
+    const first = await ready(steps);
+    await first.run.next();
+
+    const { run } = reload(first, first.store.read(KEY), steps);
+
+    expect([run.label(1), run.label(2)]).toEqual([
+      'Анна пишет «/start»',
+      'boris пишет «/start»',
+    ]);
+    await run.ping();
+    expect(run.label(2)).toBe('Борис пишет «/start»');
   });
 
   test('шаг из записи вкладки после шага 0 — не «ждёт человека», а не прошёл', async () => {

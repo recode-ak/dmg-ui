@@ -19,6 +19,7 @@ const state = (over: Partial<LiveKeyState> = {}): LiveKeyState => ({
   ready: true,
   running: false,
   canNext: true,
+  canAccept: true,
   acted: false,
   done: false,
   ...over,
@@ -99,6 +100,15 @@ describe('LiveKeys — «Засчитать», повтор, свернуть', 
         state({ ready: false, canNext: false }),
       ),
     ).toEqual({ kind: 'blocked', why: 'сначала «Бот отвечает?»' });
+  });
+
+  test('Ctrl+Shift+Enter на неначатом шаге — недоступно: засчитать нечего', () => {
+    expect(
+      LiveKeys.action(press({ shift: true }), state({ canAccept: false })),
+    ).toEqual({
+      kind: 'blocked',
+      why: 'шаг ещё не начат — сначала «Дальше»',
+    });
   });
 
   test('Ctrl+Alt+Enter — повтор только сделанного действия', () => {
