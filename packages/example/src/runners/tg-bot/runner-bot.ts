@@ -1,4 +1,5 @@
 import type { ExampleUser } from 'dmg-core/testing/example';
+import type { UiObserver } from 'dmg-ui';
 import { Conversations } from 'dmg-ui/chat-ui';
 import {
   ApiAppDispatch,
@@ -48,8 +49,19 @@ export class RunnerBot {
     const dispatch = new ApiAppDispatch(example.api);
     const server = new UiServer({ set: ExampleUiSetDef, dispatch, context });
     const codes = exampleCodes({}, ExampleDialogUiAppDef);
-    // Дефект кода экрана и действия уведомления — в лог (D-UI-171).
-    const observer = new LoggedUiObserver(logger);
+    // Дефект кода экрана и действия уведомления — в лог (D-UI-171) и
+    // наблюдателю узла, если он подан.
+    const logged = new LoggedUiObserver(logger);
+    const watcher = spec.observer;
+    const observer: UiObserver =
+      watcher === undefined
+        ? logged
+        : {
+            record: (entry) => {
+              logged.record(entry);
+              watcher.record(entry);
+            },
+          };
     const messenger = new TelegramMessenger({ api, logger });
     this.conversations = new Conversations({
       app: ExampleDialogUiAppDef,
@@ -70,6 +82,7 @@ export class RunnerBot {
       },
       // Команда входа для справки о беседе — из таблицы точек входа.
       start: new TelegramEntryTable(ENTRY_POINTS).start(),
+      ...spec.ids,
     });
     this.telegram = new TelegramUpdates({
       conversations: this.conversations,
@@ -91,8 +104,8 @@ export class RunnerBot {
       people: PLACES,
       callers: example.callers,
       delivery: this.conversations,
-      // Дефект кода уведомления UiNotifier пишет в лог сам; журнал операций примеру не нужен.
-      observer: { record: () => {} },
+      // Дефект кода уведомления UiNotifier пишет в лог сам; записи — наблюдателю узла, если он подан.
+      observer: watcher ?? { record: () => {} },
       context,
     });
   }

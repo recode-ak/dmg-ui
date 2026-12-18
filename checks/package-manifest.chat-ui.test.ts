@@ -111,9 +111,11 @@ describe('вход dmg-ui/tg-bot', () => {
 });
 
 describe('вход dmg-ui/tg-bot/testing', () => {
-  it('состав — подставной порт Bot API и построитель апдейтов', async () => {
+  it('состав — подставной порт Bot API, построитель апдейтов, мир бота и его человек', async () => {
     expect(Object.keys(await import('dmg-ui/tg-bot/testing')).sort()).toEqual([
       'MemoryBotApi',
+      'TelegramPerson',
+      'TelegramWorld',
       'TestUpdates',
     ]);
   });

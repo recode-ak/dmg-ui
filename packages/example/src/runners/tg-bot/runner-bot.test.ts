@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, test } from 'bun:test';
-import { AwaitingBus, MemoryLogger, useTempDir } from 'dmg-core/testing';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { TempDir, testUuid } from 'dmg-core/testing';
 import { HELP_SECTION_TEXTS } from 'dmg-ui/chat-ui';
-import { MemoryBotApi, TestUpdates } from 'dmg-ui/tg-bot/testing';
+import { TelegramWorld } from 'dmg-ui/tg-bot/testing';
 import {
   TaskAssignedNotificationDef,
   TaskListScreenDef,
@@ -10,23 +10,24 @@ import {
 import { ExampleDialogUiAppDef } from '../dialog/example-dialog.ui-app';
 import { RunnerApp } from './runner-app';
 import { RunnerBot } from './runner-bot';
-import {
-  ENTRY_POINTS,
-  EXAMPLE_USER_A,
-  EXAMPLE_USER_B,
-} from './runner-bot.const';
+import { ENTRY_POINTS } from './runner-bot.const';
 
 /** Подпись кнопки справки беседы в списке задач примера (D-UI-196). */
 const TASK_LIST_HELP = '❓ Справка';
 
-// Сборка примера на подставном порту: без токена, без сети, без grammy
-// (`grammy` в `runner-bot.ts` запрещает `ExampleZoneScanner`). Проверяется
-// код `RunnerBot` — личность, меню, уведомления, перезапуск, границы приёма;
-// тексты экранов, лимиты и сущности остаются на уровне пакета (TST-08).
+// Сквозной тест примера на мире Telegram пакета (D-UI-209): сборка
+// `RunnerApp`, узел `RunnerBot` на подставном порту — без токена, без сети,
+// без grammy (`grammy` в `runner-bot.ts` запрещает `ExampleZoneScanner`).
+// Шаг человека ждёт оседания сам. Проверяется код сборки и узла — личность,
+// меню, уведомления, перезапуск, границы приёма; тексты экранов, лимиты и
+// сущности остаются на уровне пакета (TST-08).
 
-/** id Telegram: допущенные A и B, чужой, id самого бота; группа — отрицательный. */
-const A = 7350001234;
-const B = 7350005678;
+/** Люди примера: id Telegram — их личные чаты. */
+const persons = {
+  anna: { telegram: 7350001234, name: 'Анна' },
+  boris: { telegram: 7350005678, name: 'Борис' },
+};
+/** Чужой аккаунт вне списка; группа — отрицательный id. */
 const STRANGER = 7350006666;
 /** Совпадает с id бота в апдейтах `TestUpdates` (`my_chat_member`). */
 const BOT = 7350007777;
@@ -37,94 +38,71 @@ const LINK_URL = new RegExp(
   `https://t\\.me/${BOT_USERNAME}\\?start=([A-Za-z0-9_-]{22})`,
 );
 
-const tmp = useTempDir('runner-bot-');
+let world: TelegramWorld<RunnerApp, (typeof persons)['anna']>;
 
-const launched: RunnerBot[] = [];
-
-afterEach(async () => {
-  for (const bot of launched.splice(0)) await bot.close();
+beforeEach(async () => {
+  const dir = TempDir.create('runner-bot-');
+  const keys = Object.keys(persons) as (keyof typeof persons)[];
+  world = await TelegramWorld.create({
+    // Учебное приложение берёт людей при сборке: uuid — тот же `testUuid(key)`, что у мира.
+    app: (ports) =>
+      new RunnerApp({
+        ...ports,
+        dataDir: dir.path,
+        users: keys.map((key) => testUuid(key)),
+        telegramIds: keys.map((key) => persons[key].telegram),
+      }),
+    bot: (app, { telegram, observer, ids }) =>
+      new RunnerBot({
+        app,
+        api: telegram,
+        bot: BOT,
+        username: BOT_USERNAME,
+        observer,
+        ids,
+      }),
+    persons,
+    cleanup: () => dir.dispose(),
+  });
 });
 
-/** Узел примера на подставном порту; `start()` вызван, как при запуске. */
-const world = async () => {
-  const api = new MemoryBotApi();
-  const logger = new MemoryLogger();
-  const updates = new TestUpdates();
+afterEach(() => world.cleanup());
 
-  /** Новый узел на том же порту и каталоге данных: «перезапуск» — хранилище бесед новое. */
-  const launch = async () => {
-    const bus = new AwaitingBus();
-    const app = new RunnerApp({
-      bus,
-      logger,
-      dataDir: tmp().path,
-      users: [EXAMPLE_USER_A, EXAMPLE_USER_B],
-      telegramIds: [A, B],
-    });
-    const bot = new RunnerBot({ app, api, bot: BOT, username: BOT_USERNAME });
-    launched.push(bot);
-    await bot.start();
-    return {
-      bot,
-      settle: async () => {
-        await bus.delivered();
-        await bot.settled();
-      },
-    };
-  };
+/** Сообщения `sendMessage` в чат `chat` по журналу порта. */
+const sendMessages = (chat: number) =>
+  world.telegram.journal.flatMap((call) =>
+    call.method === 'sendMessage' && call.params.chat_id === chat
+      ? [call.params]
+      : [],
+  );
 
-  /** Последнее сообщение чата с нажимаемой кнопкой. */
-  const place = (chat: number) => {
-    const line = api
-      .chat(chat)
-      .findLast((candidate) =>
-        candidate.keyboard.flat().some((button) => 'callback_data' in button),
-      );
-    if (line === undefined) throw new Error('живого места нет');
-    return line;
-  };
+/** Ответы на нажатия по журналу порта. */
+const answers = () =>
+  world.telegram.journal.flatMap((call) =>
+    call.method === 'answerCallbackQuery' ? [call.params] : [],
+  );
 
-  /** Кнопка живого места по подписи: её данные и сообщение. */
-  const find = (chat: number, label: string) => {
-    const line = place(chat);
-    const button = line.keyboard
-      .flat()
-      .find((candidate) => candidate.text === label);
-    if (button === undefined || !('callback_data' in button)) {
-      throw new Error(`нет кнопки «${label}»`);
-    }
-    return { data: button.callback_data, messageId: line.message_id };
-  };
-
-  const sendMessages = (chat: number) =>
-    api.journal.flatMap((call) =>
-      call.method === 'sendMessage' && call.params.chat_id === chat
-        ? [call.params]
-        : [],
-    );
-
-  const answers = () =>
-    api.journal.flatMap((call) =>
-      call.method === 'answerCallbackQuery' ? [call.params] : [],
-    );
-
-  return { api, logger, updates, launch, place, find, sendMessages, answers };
+/** `callback_data` кнопки живого места человека и id сообщения. */
+const buttonOf = (key: keyof typeof persons, label: string) => {
+  const line = world.person(key).place();
+  const button = line.keyboard
+    .flat()
+    .find((candidate) => candidate.text === label);
+  if (button === undefined || !('callback_data' in button)) {
+    throw new Error(`нет кнопки «${label}»`);
+  }
+  return { data: button.callback_data, messageId: line.message_id };
 };
 
 describe('RunnerBot — вход допущенного человека', () => {
-  test('/start от A: сообщение в чат A со списком «Мои задачи» и кнопками', async () => {
-    const w = await world();
-    const { bot } = await w.launch();
+  test('/start от Анны: сообщение в её чат со списком «Мои задачи» и кнопками', async () => {
+    const anna = world.person('anna');
 
-    await bot.receive(w.updates.text(A, '/start'));
+    await anna.say('/start');
 
-    const sent = w.sendMessages(A);
-    expect(sent).toHaveLength(1);
-    expect(sent[0]?.text.split('\n')[0]).toBe('Мои задачи');
-    const labels = sent[0]?.reply_markup?.inline_keyboard
-      .flat()
-      .map((button) => button.text);
-    expect(labels).toEqual([
+    expect(anna.lines()).toHaveLength(1);
+    expect(anna.last().text.split('\n')[0]).toBe('Мои задачи');
+    expect(anna.labels()).toEqual([
       'Создать задачу',
       'Запланировать',
       'К части',
@@ -137,59 +115,54 @@ describe('RunnerBot — вход допущенного человека', () =>
       '🚫 Отметить задачу',
       TASK_LIST_HELP,
     ]);
-    expect(w.sendMessages(B)).toEqual([]);
+    expect(world.person('boris').lines()).toEqual([]);
   });
 
   test('ссылка t.me/<бот>?start=<ключ>: тот же вход, что и /start', async () => {
-    const w = await world();
-    const { bot } = await w.launch();
+    const anna = world.person('anna');
     const link = ENTRY_POINTS.find((point) => point.via === 'link');
 
-    await bot.receive(w.updates.text(A, `/start ${link?.key}`));
+    await anna.say(`/start ${link?.key}`);
 
     expect(link?.entry).toBe('start');
-    expect(w.sendMessages(A)).toHaveLength(1);
-    expect(w.sendMessages(A)[0]?.text.split('\n')[0]).toBe('Мои задачи');
+    expect(anna.lines()).toHaveLength(1);
+    expect(anna.last().text.split('\n')[0]).toBe('Мои задачи');
   });
 });
 
 describe('RunnerBot — чужой человек', () => {
   test('/start от аккаунта вне списка: ни одного sendMessage, одна запись warn без id', async () => {
-    const w = await world();
-    const { bot } = await w.launch();
+    await world.receive(world.updates.text(STRANGER, '/start'));
 
-    await bot.receive(w.updates.text(STRANGER, '/start'));
-
-    expect(w.sendMessages(STRANGER)).toEqual([]);
+    expect(sendMessages(STRANGER)).toEqual([]);
     expect(
-      w.api.journal.filter((call) => call.method === 'sendMessage'),
+      world.telegram.journal.filter((call) => call.method === 'sendMessage'),
     ).toEqual([]);
     expect(
-      w.logger.records.filter((record) => record.level === 'warn'),
+      world.core.logs.filter((record) => record.level === 'warn'),
     ).toHaveLength(1);
-    const dump = JSON.stringify(w.logger.records);
+    const dump = JSON.stringify(world.core.logs);
     expect(dump).not.toContain(String(STRANGER));
-    expect(dump).not.toContain(String(A));
+    expect(dump).not.toContain(String(persons.anna.telegram));
   });
 
-  test('нажатие чужого на кнопку A: ответ на нажатие без текста, экран A не тронут', async () => {
-    const w = await world();
-    const { bot } = await w.launch();
-    await bot.receive(w.updates.text(A, '/start'));
-    const { data, messageId } = w.find(A, 'Создать задачу');
-    const before = w.api.chat(A);
+  test('нажатие чужого на кнопку Анны: ответ на нажатие без текста, экран Анны не тронут', async () => {
+    const anna = world.person('anna');
+    await anna.say('/start');
+    const { data, messageId } = buttonOf('anna', 'Создать задачу');
+    const before = anna.lines();
 
-    const press = w.updates.press(STRANGER, data, messageId);
-    await bot.receive(press);
+    const press = world.updates.press(STRANGER, data, messageId);
+    await world.receive(press);
 
-    expect(w.answers()).toEqual([
-      { callback_query_id: press.callback_query.id },
-    ]);
+    expect(answers()).toEqual([{ callback_query_id: press.callback_query.id }]);
     expect(
-      w.api.journal.filter((call) => call.method === 'editMessageText'),
+      world.telegram.journal.filter(
+        (call) => call.method === 'editMessageText',
+      ),
     ).toEqual([]);
-    expect(w.api.chat(A)).toEqual(before);
-    expect(w.sendMessages(A)).toHaveLength(1);
+    expect(anna.lines()).toEqual(before);
+    expect(anna.lines()).toHaveLength(1);
   });
 });
 
@@ -204,12 +177,8 @@ describe('RunnerBot — меню и уведомления', () => {
     expect(missing).toEqual([]);
   });
 
-  test('start(): один setMyCommands с командами точек menu из ENTRY_POINTS, область — личные чаты', async () => {
-    const w = await world();
-
-    await w.launch();
-
-    const published = w.api.journal.filter(
+  test('start(): один setMyCommands с командами точек menu из ENTRY_POINTS, область — личные чаты', () => {
+    const published = world.telegram.journal.filter(
       (call) => call.method === 'setMyCommands',
     );
     expect(published).toHaveLength(1);
@@ -226,26 +195,21 @@ describe('RunnerBot — меню и уведомления', () => {
     });
   });
 
-  test('назначение задачи B: уведомление «Поручение» доходит в чат B с URL-кнопкой задачи первым рядом и кнопками «Выполнить» и «Назначенные мне»', async () => {
-    const w = await world();
-    const { bot, settle } = await w.launch();
-    const press = async (label: string) => {
-      const { data, messageId } = w.find(A, label);
-      await bot.receive(w.updates.press(A, data, messageId));
-    };
+  test('поручение Борису: уведомление «Поручение» в его чате к возврату шага Анны — URL-кнопка задачи первым рядом, «Выполнить», «Назначенные мне»; запись notified у наблюдателя мира', async () => {
+    const anna = world.person('anna');
+    const boris = world.person('boris');
 
-    await bot.receive(w.updates.text(A, '/start'));
-    await bot.receive(w.updates.text(A, 'Хлеб'));
-    await settle();
-    await press('Хлеб');
-    await press('Назначить');
-    await bot.receive(w.updates.text(A, EXAMPLE_USER_B));
-    await settle();
+    await anna.say('/start');
+    await anna.say('Хлеб');
+    await anna.press('Хлеб');
+    await anna.press('Назначить');
+    await anna.say(boris.uuid);
 
-    const [notice] = w.sendMessages(B);
-    expect(w.sendMessages(B)).toHaveLength(1);
-    expect(notice?.text).toBe(`${TaskAssignedNotificationDef.label}: Хлеб`);
-    expect(notice?.reply_markup?.inline_keyboard).toEqual([
+    expect(boris.lines()).toHaveLength(1);
+    expect(boris.last().text).toBe(
+      `${TaskAssignedNotificationDef.label}: Хлеб`,
+    );
+    expect(boris.last().keyboard).toEqual([
       [
         {
           text: 'Открыть задачу',
@@ -255,70 +219,79 @@ describe('RunnerBot — меню и уведомления', () => {
       [{ text: 'Выполнить', callback_data: expect.any(String) }],
       [{ text: 'Назначенные мне', callback_data: expect.any(String) }],
     ]);
+    expect(world.observer.kinds()).toContain('notified');
+  });
+
+  // Выполнять задачу учебный домен даёт только владельцу (политика задачи
+  // `dmg-core/testing/example`): исполнитель получает ответ-отказ.
+  test('Борис жмёт «Выполнить» в уведомлении по его тексту: ответ на нажатие приходит ему', async () => {
+    const anna = world.person('anna');
+    const boris = world.person('boris');
+    await anna.say('/start');
+    await anna.say('Хлеб');
+    await anna.press('Хлеб');
+    await anna.press('Назначить');
+    await anna.say(boris.uuid);
+
+    await boris.pressIn('Хлеб', 'Выполнить');
+
+    expect(boris.answer()).toBeTruthy();
   });
 });
 
-describe('RunnerBot — перезапуск на новом хранилище бесед', () => {
-  test('нажатие по старой ссылке получает ровно один ответ и вход «в начало» с заметкой «Эта кнопка устарела.» (DEBT-UI-78), узел не падает, новый /start даёт экран', async () => {
-    const w = await world();
-    const first = await w.launch();
-    await first.bot.receive(w.updates.text(A, '/start'));
-    const { data, messageId } = w.find(A, 'Создать задачу');
-    await first.bot.close();
-    launched.splice(launched.indexOf(first.bot), 1);
+describe('RunnerBot — перезапуск узла', () => {
+  test('новый узел над той же сборкой: беседа продолжается — прежняя кнопка «Создать задачу» ведёт дальше, а не в «Эта кнопка устарела.»', async () => {
+    const anna = world.person('anna');
+    await anna.say('/start');
+    const { data, messageId } = buttonOf('anna', 'Создать задачу');
 
-    const second = await w.launch();
-    const press = w.updates.press(A, data, messageId);
-    await second.bot.receive(press);
+    await world.restart();
+    const press = world.updates.press(persons.anna.telegram, data, messageId);
+    await world.receive(press);
 
     expect(
-      w
-        .answers()
-        .filter((a) => a.callback_query_id === press.callback_query.id),
+      answers().filter((a) => a.callback_query_id === press.callback_query.id),
     ).toHaveLength(1);
-    expect(w.logger.records.filter((r) => r.level === 'error')).toEqual([]);
-    expect(w.sendMessages(A)).toHaveLength(2);
-    expect(w.sendMessages(A)[1]?.text.split('\n')[0]).toBe(
-      'Эта кнопка устарела.',
-    );
-
-    await second.bot.receive(w.updates.text(A, '/start'));
-    expect(w.sendMessages(A)).toHaveLength(3);
-    expect(w.sendMessages(A)[2]?.text.split('\n')[0]).toBe('Мои задачи');
+    expect(world.core.logs.filter((r) => r.level === 'error')).toEqual([]);
+    // Нажатие ведёт беседа старого узла: экран правится на месте, нового входа нет.
+    expect(anna.lines()).toHaveLength(1);
+    expect(anna.last().edits).toBe(1);
+    expect(anna.last().text).not.toStartWith('Эта кнопка устарела.');
+    expect(anna.last().text.split('\n')[0]).not.toBe('Мои задачи');
   });
 });
 
 describe('RunnerBot — границы приёма', () => {
   test('текст в группе (chat_id < 0): тишина, сообщений нет, узел не падает', async () => {
-    const w = await world();
-    const { bot } = await w.launch();
-
-    await bot.receive(w.updates.groupText(GROUP, A, '/start'));
+    await world.receive(
+      world.updates.groupText(GROUP, persons.anna.telegram, '/start'),
+    );
 
     expect(
-      w.api.journal.filter((call) => call.method !== 'setMyCommands'),
+      world.telegram.journal.filter((call) => call.method !== 'setMyCommands'),
     ).toEqual([]);
-    expect(w.logger.records.filter((r) => r.level === 'error')).toEqual([]);
+    expect(world.core.logs.filter((r) => r.level === 'error')).toEqual([]);
   });
 
   test('события группы без сообщества — тишина: бот добавлен, вход, выход, заявка', async () => {
-    const w = await world();
-    const { bot } = await w.launch();
+    const { anna, boris } = persons;
 
-    await bot.receive(w.updates.botAdded(GROUP, A));
-    await bot.receive(w.updates.joined(GROUP, B, B));
-    await bot.receive(w.updates.left(GROUP, B, B));
-    await bot.receive(w.updates.joinRequest(GROUP, B));
+    await world.receive(world.updates.botAdded(GROUP, anna.telegram));
+    await world.receive(
+      world.updates.joined(GROUP, boris.telegram, boris.telegram),
+    );
+    await world.receive(
+      world.updates.left(GROUP, boris.telegram, boris.telegram),
+    );
+    await world.receive(world.updates.joinRequest(GROUP, boris.telegram));
 
     expect(
-      w.api.journal.filter((call) => call.method !== 'setMyCommands'),
+      world.telegram.journal.filter((call) => call.method !== 'setMyCommands'),
     ).toEqual([]);
-    expect(w.logger.records.filter((r) => r.level === 'error')).toEqual([]);
+    expect(world.core.logs.filter((r) => r.level === 'error')).toEqual([]);
   });
 
   test('receive не бросает на мусорном апдейте и ничего не отправляет', async () => {
-    const w = await world();
-    const { bot } = await w.launch();
     const circular: Record<string, unknown> = {};
     circular.self = circular;
     const hostile = {
@@ -342,11 +315,11 @@ describe('RunnerBot — границы приёма', () => {
     ];
 
     for (const update of garbage) {
-      await expect(bot.receive(update)).resolves.toBeUndefined();
+      await expect(world.receive(update)).resolves.toBeUndefined();
     }
 
     expect(
-      w.api.journal.filter(
+      world.telegram.journal.filter(
         (call) =>
           call.method !== 'setMyCommands' &&
           call.method !== 'answerCallbackQuery',
@@ -361,35 +334,9 @@ describe('RunnerBot — что показывает пример: отключё
   /** Причина отключённого «Открыть задачу» в пустом списке: её даёт код экрана примера. */
   const NO_TASKS = 'Задач нет';
 
-  /** Узел, нажатие кнопки живого места по подписи и текст в чат A. */
-  const session = async () => {
-    const w = await world();
-    const { bot, settle } = await w.launch();
-    return {
-      ...w,
-      bot,
-      press: async (label: string) => {
-        const { data, messageId } = w.find(A, label);
-        const update = w.updates.press(A, data, messageId);
-        await bot.receive(update);
-        await settle();
-        return update.callback_query.id;
-      },
-      say: async (text: string) => {
-        await bot.receive(w.updates.text(A, text));
-        await settle();
-      },
-      labels: () =>
-        w
-          .place(A)
-          .keyboard.flat()
-          .map((button) => button.text),
-    };
-  };
-
   /** Текст последнего показа: новое сообщение или правка на месте. */
-  const shownText = (s: Awaited<ReturnType<typeof session>>): string =>
-    s.api.journal
+  const shownText = (): string =>
+    world.telegram.journal
       .findLast(
         (call) =>
           call.method === 'sendMessage' || call.method === 'editMessageText',
@@ -397,42 +344,43 @@ describe('RunnerBot — что показывает пример: отключё
       ?.params.text.toString() ?? '';
 
   /** Список → задача «Хлеб» → карточка. */
-  const openCard = async (s: Awaited<ReturnType<typeof session>>) => {
-    await s.say('/start');
-    await s.say('Хлеб');
-    await s.press('Хлеб');
+  const openCard = async () => {
+    const anna = world.person('anna');
+    await anna.say('/start');
+    await anna.say('Хлеб');
+    await anna.press('Хлеб');
+    return anna;
   };
 
   test('отключённое: нажатие «🚫 Открыть задачу» в пустом списке — один ответ с причиной, без show_alert; сообщений не прибавилось', async () => {
-    const s = await session();
-    await s.say('/start');
-    const journal = s.api.journal.length;
+    const anna = world.person('anna');
+    await anna.say('/start');
+    const journal = world.telegram.journal.length;
 
-    const id = await s.press(`🚫 ${TaskListScreenDef.actions.open.label}`);
+    await anna.press(`🚫 ${TaskListScreenDef.actions.open.label}`);
 
-    const after = s.api.journal.slice(journal);
+    const after = world.telegram.journal.slice(journal);
     expect(after).toEqual([
       {
         method: 'answerCallbackQuery',
-        params: { callback_query_id: id, text: NO_TASKS },
+        params: { callback_query_id: expect.any(String), text: NO_TASKS },
       },
     ]);
     expect(after[0]?.params).not.toHaveProperty('show_alert');
+    expect(anna.answer()).toBe(NO_TASKS);
   });
 
   test('/help: одно сообщение «Справка: Мои задачи …», правок нет; меню команд — start, menu, assigned без help', async () => {
-    const s = await session();
-    await s.say('/start');
-    const journal = s.api.journal.length;
+    const anna = world.person('anna');
+    await anna.say('/start');
+    const journal = world.telegram.journal.length;
 
-    await s.say('/help');
+    await anna.say('/help');
 
-    const after = s.api.journal.slice(journal);
+    const after = world.telegram.journal.slice(journal);
     expect(after.map((call) => call.method)).toEqual(['sendMessage']);
-    expect(s.sendMessages(A).at(-1)?.text).toStartWith(
-      `Справка: ${TaskListScreenDef.label}`,
-    );
-    const published = s.api.journal.flatMap((call) =>
+    expect(anna.last().text).toStartWith(`Справка: ${TaskListScreenDef.label}`);
+    const published = world.telegram.journal.flatMap((call) =>
       call.method === 'setMyCommands' ? call.params.commands : [],
     );
     expect(published.map((command) => command.command)).toEqual([
@@ -443,100 +391,95 @@ describe('RunnerBot — что показывает пример: отключё
   });
 
   test('кнопка «❓ Справка» списка — как /help: одно новое сообщение «Справка: Мои задачи» с разделами и «Вернуться», правок нет; «Вернуться» — список заново (D-UI-196)', async () => {
-    const s = await session();
-    await s.say('/start');
-    const journal = s.api.journal.length;
+    const anna = world.person('anna');
+    await anna.say('/start');
+    const journal = world.telegram.journal.length;
 
-    await s.press(TASK_LIST_HELP);
+    await anna.press(TASK_LIST_HELP);
 
-    const after = s.api.journal.slice(journal);
+    const after = world.telegram.journal.slice(journal);
     expect(after.map((call) => call.method)).toEqual([
       'sendMessage',
       'answerCallbackQuery',
     ]);
-    const pressed = s.sendMessages(A).at(-1);
-    expect(pressed?.text).toStartWith(`Справка: ${TaskListScreenDef.label}`);
-    await s.say('/help');
-    const signalled = s.sendMessages(A).at(-1);
-    expect(pressed?.text).toBe(signalled?.text);
-    const texts = (message: typeof pressed) =>
-      message?.reply_markup?.inline_keyboard.flat().map((b) => b.text);
+    const pressed = anna.last();
+    expect(pressed.text).toStartWith(`Справка: ${TaskListScreenDef.label}`);
+    await anna.say('/help');
+    const signalled = anna.last();
+    expect(pressed.text).toBe(signalled.text);
+    const texts = (line: typeof pressed) =>
+      line.keyboard.flat().map((button) => button.text);
     expect(texts(pressed)).toEqual(texts(signalled));
     expect(texts(pressed)).toContain(HELP_SECTION_TEXTS.resume);
 
-    await s.press(HELP_SECTION_TEXTS.resume);
+    await anna.press(HELP_SECTION_TEXTS.resume);
 
-    expect(shownText(s).split('\n')[0]).toBe(TaskListScreenDef.label);
+    expect(shownText().split('\n')[0]).toBe(TaskListScreenDef.label);
   });
 
   test('«К списку» вместо «Назад» в карточке: автокнопки нет, нажатие возвращает список', async () => {
-    const s = await session();
-    await openCard(s);
-    expect(s.labels()).not.toContain(BACK);
+    const anna = await openCard();
+    expect(anna.labels()).not.toContain(BACK);
 
-    await s.press('К списку');
+    await anna.press('К списку');
 
-    expect(s.place(A).text).toStartWith('Мои задачи');
+    expect(anna.place().text).toStartWith('Мои задачи');
   });
 
   test('/back в карточке: список новым сообщением', async () => {
-    const s = await session();
-    await openCard(s);
+    const anna = await openCard();
 
-    await s.say('/back');
+    await anna.say('/back');
 
-    expect(s.place(A).text).toStartWith('Мои задачи');
+    expect(anna.place().text).toStartWith('Мои задачи');
   });
 
   test('/back сразу после /start (путь пуст): прежнее сообщение теряет клавиатуру, экран — новым сообщением, без ошибки', async () => {
-    const s = await session();
-    await s.say('/start');
-    const journal = s.api.journal.length;
+    const anna = world.person('anna');
+    await anna.say('/start');
+    const journal = world.telegram.journal.length;
 
-    await s.say('/back');
+    await anna.say('/back');
 
-    expect(s.api.journal.slice(journal).map((call) => call.method)).toEqual([
-      'editMessageReplyMarkup',
-      'sendMessage',
-    ]);
-    expect(s.place(A).text).toStartWith('Мои задачи');
+    expect(
+      world.telegram.journal.slice(journal).map((call) => call.method),
+    ).toEqual(['editMessageReplyMarkup', 'sendMessage']);
+    expect(anna.place().text).toStartWith('Мои задачи');
   });
 
   test('«К моим задачам»: после самоназначения и /assigned открывает «Мои задачи»', async () => {
-    const s = await session();
-    await openCard(s);
-    await s.press('Назначить');
-    await s.say(EXAMPLE_USER_A);
-    await s.say('/assigned');
-    await s.press('Карточка исполнителя');
+    const anna = await openCard();
+    await anna.press('Назначить');
+    await anna.say(anna.uuid);
+    await anna.say('/assigned');
+    await anna.press('Карточка исполнителя');
 
-    await s.press(UserCardScreenDef.actions.tasks.label);
+    await anna.press(UserCardScreenDef.actions.tasks.label);
 
-    expect(s.place(A).text).toStartWith('Мои задачи');
+    expect(anna.place().text).toStartWith('Мои задачи');
   });
 
   test('карточка исполнителя: «Страница пользователя» — URL-кнопка первым рядом (D-UI-168)', async () => {
-    const s = await session();
-    await openCard(s);
-    await s.press('Назначить');
-    await s.say(EXAMPLE_USER_A);
-    await s.say('/assigned');
+    const anna = await openCard();
+    await anna.press('Назначить');
+    await anna.say(anna.uuid);
+    await anna.say('/assigned');
 
-    await s.press('Карточка исполнителя');
+    await anna.press('Карточка исполнителя');
 
-    expect(s.place(A).keyboard[0]).toEqual([
+    expect(anna.place().keyboard[0]).toEqual([
       {
         text: UserCardScreenDef.actions.page.label,
-        url: `https://example.org/users/${EXAMPLE_USER_A}`,
+        url: `https://example.org/users/${anna.uuid}`,
       },
     ]);
   });
 });
 
 describe('RunnerBot — ссылка на экран (/link и /start <код>)', () => {
-  /** URL из последнего сообщения чата `chat` и код ссылки. */
-  const issuedTo = (w: Awaited<ReturnType<typeof world>>, chat: number) => {
-    const text = w.sendMessages(chat).at(-1)?.text ?? '';
+  /** URL из последнего сообщения человека и код ссылки. */
+  const issuedTo = (key: keyof typeof persons) => {
+    const text = world.person(key).last().text;
     const found = LINK_URL.exec(text);
     if (found === null || found[1] === undefined) {
       throw new Error('в сообщении нет ссылки');
@@ -544,54 +487,46 @@ describe('RunnerBot — ссылка на экран (/link и /start <код>)'
     return { url: found[0], code: found[1], text };
   };
 
-  test('A: /start, /link → сообщение с URL бота; без клавиатуры и без нового экрана', async () => {
-    const w = await world();
-    const { bot } = await w.launch();
-    await bot.receive(w.updates.text(A, '/start'));
-    const before = w.sendMessages(A).length;
+  test('Анна: /start, /link → сообщение с URL бота; без клавиатуры и без нового экрана', async () => {
+    const anna = world.person('anna');
+    await anna.say('/start');
+    const before = anna.lines().length;
 
-    await bot.receive(w.updates.text(A, '/link'));
+    await anna.say('/link');
 
-    const sent = w.sendMessages(A);
-    expect(sent).toHaveLength(before + 1);
-    expect(sent.at(-1)?.reply_markup?.inline_keyboard ?? []).toEqual([]);
+    expect(anna.lines()).toHaveLength(before + 1);
+    expect(anna.last().keyboard).toEqual([]);
     expect(
-      issuedTo(w, A).url.startsWith(`https://t.me/${BOT_USERNAME}?start=`),
+      issuedTo('anna').url.startsWith(`https://t.me/${BOT_USERNAME}?start=`),
     ).toBe(true);
   });
 
-  test('выдать у A — открыть у B: по коду B получает свой список без задач A', async () => {
-    const w = await world();
-    const { bot, settle } = await w.launch();
-    await bot.receive(w.updates.text(A, '/start'));
-    await bot.receive(w.updates.text(A, 'Хлеб'));
-    await settle();
-    await bot.receive(w.updates.text(A, '/link'));
-    const { code } = issuedTo(w, A);
+  test('выдать у Анны — открыть у Бориса: по коду Борис получает свой список без задач Анны', async () => {
+    const anna = world.person('anna');
+    const boris = world.person('boris');
+    await anna.say('/start');
+    await anna.say('Хлеб');
+    await anna.say('/link');
+    const { code } = issuedTo('anna');
 
-    await bot.receive(w.updates.text(B, `/start ${code}`));
-    await settle();
+    await boris.say(`/start ${code}`);
 
-    const opened = w.sendMessages(B);
-    expect(opened).toHaveLength(1);
-    expect(opened[0]?.text.split('\n')[0]).toBe('Мои задачи');
-    expect(opened[0]?.text).not.toContain('Хлеб');
+    expect(boris.lines()).toHaveLength(1);
+    expect(boris.last().text.split('\n')[0]).toBe('Мои задачи');
+    expect(boris.last().text).not.toContain('Хлеб');
   });
 
-  test('тот же код у самого A на новом /start: его список с его задачей', async () => {
-    const w = await world();
-    const { bot, settle } = await w.launch();
-    await bot.receive(w.updates.text(A, '/start'));
-    await bot.receive(w.updates.text(A, 'Хлеб'));
-    await settle();
-    await bot.receive(w.updates.text(A, '/link'));
-    const { code } = issuedTo(w, A);
-    const before = w.sendMessages(A).length;
+  test('тот же код у самой Анны на новом /start: её список с её задачей', async () => {
+    const anna = world.person('anna');
+    await anna.say('/start');
+    await anna.say('Хлеб');
+    await anna.say('/link');
+    const { code } = issuedTo('anna');
+    const before = sendMessages(persons.anna.telegram).length;
 
-    await bot.receive(w.updates.text(A, `/start ${code}`));
-    await settle();
+    await anna.say(`/start ${code}`);
 
-    const after = w.sendMessages(A);
+    const after = sendMessages(persons.anna.telegram);
     expect(after.length).toBeGreaterThan(before);
     expect(after.at(-1)?.text.split('\n')[0]).toBe('Мои задачи');
     expect(after.at(-1)?.text).toContain('Хлеб');

@@ -1,7 +1,7 @@
 // Вход dmg-ui/tg-bot/testing: подставной порт Bot API в памяти и его типы —
 // запись журнала, заданный отказ, сообщение чата глазами собеседника;
-// построитель апдейтов личного чата и группы. Бот и проба учебного проекта —
-// вход dmg-ui/example.
+// построитель апдейтов личного чата и группы; мир сквозного теста бота и его
+// человек (D-UI-209). Бот и проба учебного проекта — вход dmg-ui/example.
 
 export { MemoryBotApi } from './bot-api/memory-bot-api';
 export type {
@@ -18,3 +18,12 @@ export type {
   TestPressUpdate,
   TestTextUpdate,
 } from './updates/test-updates.types';
+export { TelegramPerson } from './world/telegram-person';
+export { TelegramWorld } from './world/telegram-world';
+export type {
+  TelegramPersonData,
+  TelegramWorldIds,
+  TelegramWorldNode,
+  TelegramWorldPorts,
+  TelegramWorldSpec,
+} from './world/telegram-world.types';
