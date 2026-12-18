@@ -30,12 +30,12 @@
 - [x] Гейт → ведущий
 - [x] Сдача Ф1 — `briefs/f1.md`, «Сдача», с разделом «Совместимость» (`RELEASING.md` п. 4)
 - [x] Ревью Ф1 — отдельная комната, после сдачи: замечание ×2, находки 1–9 внесены (`reviews/f1.md`)
-- [ ] Хвост ревью Ф1, находка 10: `guides/story-screen-notification-run.md` § 9 — назвать `PageRenderer` рядом с `DialogRenderer` (вне границ Ф1; координатору — в этот выпуск или в очередь)
-- [ ] Приёмка — product (сверка с критериями spec § 1)
+- [x] Хвост ревью Ф1, находка 10: `guides/story-screen-notification-run.md` § 9 — `PageRenderer` назван (знание поставки — в коммит релиза, `RELEASING.md` п. 1)
+- [x] Приёмка — product (сверка с критериями spec § 1): принято, журнал
 
 ## Выпуск и закрытие
 
-- [ ] Выпуск `0.49.0` по `RELEASING.md` до «выпуск готов»: `package.json`, константы `UI_VERSION`, `CHAT_VERSION`, `TELEGRAM_VERSION`, `PAGE_VERSION`, README, CHANGELOG «Ломает: D-UI-208», `bun run browser`, коммит релиза; push и тег — координатор
+- [x] Выпуск `0.49.0` по `RELEASING.md` до «выпуск готов»: `package.json`, константы `UI_VERSION`, `CHAT_VERSION`, `TELEGRAM_VERSION`, `PAGE_VERSION`, README, CHANGELOG «Ломает: D-UI-208», `bun run browser`, коммит релиза; push и тег — координатор
 - [ ] Сверка тегов и состава с координатором
 - [ ] Итог `summary.md`, R-40 «Ответ» — версией; фасилитация
 
