@@ -42,6 +42,8 @@ const CHAT_UI_TESTING = 'packages/chat-ui/testing';
 const TG_BOT = 'packages/tg-bot/src';
 /** Пакет канала Telegram: тестовый вход `dmg-ui/tg-bot/testing` (зарезервирован). */
 const TG_BOT_TESTING = 'packages/tg-bot/testing';
+/** Покрытие уведомлений мира бота: файлы прогона — `node:fs`, `node:path` (D-UI-212). */
+const TG_BOT_COVERAGE = `${TG_BOT_TESTING}/coverage/`;
 /** Пакет видов генератора: код входа `dmg-ui/dmg-core`, работает с текстом и файлами. */
 const GEN = 'packages/gen/src';
 /** Пакеты каналов: каждый файл лежит в каталоге с зоной (`src/` или `testing/`). */
@@ -557,8 +559,17 @@ export class CoreImportScanner {
       {
         include: [`${TG_BOT_TESTING}/`],
         exclude: ['.test.ts'],
+        excludeDirs: [TG_BOT_COVERAGE],
         forbidden: testingForbidden,
         allowed: [...tgTestingAllowed, 'dmg-ui/example'],
+        allowedPaths: [TG_BOT_TESTING],
+      },
+      {
+        include: [TG_BOT_COVERAGE],
+        exclude: ['.test.ts'],
+        // Покрытие уведомлений (D-UI-212) пишет и читает файлы прогона.
+        forbidden: testingForbidden.filter((spec) => spec !== 'node:*'),
+        allowed: [...tgTestingAllowed, 'node:fs', 'node:path'],
         allowedPaths: [TG_BOT_TESTING],
       },
       {

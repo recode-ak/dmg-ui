@@ -10,6 +10,7 @@ import type {
 import { ChatTranscript } from '../case/chat-transcript';
 import { ClockShift } from '../case/clock-shift';
 import { walkChatCase } from '../case/walk-chat-case';
+import { writeNotifiedNodes } from '../coverage/write-notified-nodes';
 import { TestUpdates } from '../updates/test-updates';
 import { TelegramPerson } from './telegram-person';
 import type {
@@ -241,8 +242,9 @@ export class TelegramWorld<
 
   /**
    * Оседание → остановка запуска → оседание (события заданий, кончившихся в
-   * остановке) → закрытие узла → уборка продукта. Сбой шага не отменяет
-   * следующих, первая ошибка — в конце; повтор — тот же итог.
+   * остановке) → закрытие узла → уборка продукта → запись доставленных узлов
+   * (D-UI-212). Сбой шага не отменяет следующих, первая ошибка — в конце;
+   * повтор — тот же итог.
    */
   cleanup(): Promise<void> {
     this.cleaning ??= this.clean();
@@ -266,6 +268,8 @@ export class TelegramWorld<
       return this.node?.close();
     });
     await step(() => this.spec.cleanup?.());
+    // Покрытие уведомлений (D-UI-212): после всех доставок; без переменной — ничего.
+    await step(() => writeNotifiedNodes(this.observer.records, process.env));
     if (errors.length > 0) throw errors[0];
   }
 
