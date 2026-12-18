@@ -163,7 +163,7 @@ describe('панель живого прогона на заглушке /k/', (
       });
 
       expect(result).toBe(
-        'dmg-ui/tg-bot/live: разметка web Telegram сменилась — не найдено: поле ввода (.input-message-input[contenteditable="true"])',
+        'dmg-ui/tg-bot/live: разметка web Telegram сменилась — не найдено: поле ввода открытого чата (.chat.active .input-message-input[contenteditable="true"])',
       );
       expect(await disabled(page, 'ping')).toBe(true);
       expect(await disabled(page, 'next')).toBe(true);
@@ -401,7 +401,7 @@ describe('панель живого прогона на заглушке /k/', (
   );
 
   test(
-    'у открытого чата две ленты, первая пустая, рядом скрытый чат — сообщения из лент открытого',
+    'у открытого чата две ленты, первая пустая, впереди скрытый чат — читает, пишет и сверяет заголовок только открытый',
     async () => {
       const page = await open('/?k=two-feeds');
       await embed(page, {
@@ -427,6 +427,12 @@ describe('панель живого прогона на заглушке /k/', (
           'JSON.stringify(dmgLive.report().steps.map((s) => s.screen))',
         ),
       ).not.toContain('Скрытый чат');
+      expect(await page.evaluate('kStub.leaked')).toEqual([]);
+      expect(await page.evaluate('kStub.sent')).toEqual([
+        '/persona',
+        '/persona anna',
+        '/start',
+      ]);
     },
     SECONDS,
   );
@@ -443,7 +449,7 @@ describe('панель живого прогона на заглушке /k/', (
           steps: [{ who: 'anna', say: '/start' }],
         }),
       ).toBe(
-        'dmg-ui/tg-bot/live: разметка web Telegram сменилась — не найдено: лента открытого чата (.chat.active .bubbles-inner)',
+        'dmg-ui/tg-bot/live: разметка web Telegram сменилась — не найдено: лента открытого чата (.chat.active .bubbles-inner), поле ввода открытого чата (.chat.active .input-message-input[contenteditable="true"]), кнопка отправки открытого чата (.chat.active .btn-send), заголовок открытого чата (.chat.active .chat-info .peer-title)',
       );
     },
     SECONDS,
@@ -640,6 +646,130 @@ describe('панель живого прогона: горячие клавиш�
         ),
       ).toEqual([[1, 'Текст мелкий']]);
       expect(await active(page)).toBe('input-message-input');
+    },
+    SECONDS,
+  );
+
+  /**
+   * Синтетический `keydown` в фокусе страницы: дошёл ли он до слушателя
+   * страницы и снят ли его исход по умолчанию.
+   */
+  const key = (page: BrowserPage, init: string) =>
+    page.evaluate<{ reached: boolean; prevented: boolean }>(`(() => {
+      let reached = false;
+      const listen = () => { reached = true; };
+      document.addEventListener('keydown', listen);
+      const target = document.activeElement ?? document.body;
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...${init} });
+      target.dispatchEvent(event);
+      document.removeEventListener('keydown', listen);
+      return { reached, prevented: event.defaultPrevented };
+    })()`);
+
+  test(
+    'чужие клавиши идут чату без снятого исхода; свои — нет; после снятия панели — снова чату',
+    async () => {
+      const page = await open('/?keys=4');
+      await embed(page, keysCase('Клавиши 4'));
+      await focusChat(page);
+      const passes = { reached: true, prevented: false };
+
+      for (const init of [
+        "{ key: 'a', code: 'KeyA' }",
+        "{ key: 'Enter', code: 'Enter' }",
+        "{ key: 'Enter', code: 'Enter', shiftKey: true }",
+        "{ key: 'k', code: 'KeyK', ctrlKey: true }",
+        "{ key: 'Escape', code: 'Escape' }",
+        "{ key: 'ArrowUp', code: 'ArrowUp', altKey: true }",
+      ]) {
+        expect(await key(page, init)).toEqual(passes);
+      }
+      for (const init of [
+        "{ key: 'Enter', code: 'Enter', ctrlKey: true }",
+        "{ key: 'Enter', code: 'Enter', metaKey: true }",
+        "{ key: ' ', code: 'Space', ctrlKey: true }",
+        "{ key: '.', code: 'Period', ctrlKey: true }",
+      ]) {
+        expect(await key(page, init)).toEqual({
+          reached: false,
+          prevented: true,
+        });
+        await focusChat(page);
+      }
+
+      await page.evaluate('dmgLive.unmount()');
+      expect(
+        await key(page, "{ key: 'Enter', code: 'Enter', ctrlKey: true }"),
+      ).toEqual(passes);
+    },
+    SECONDS,
+  );
+
+  test(
+    'автоповтор зажатого Ctrl+Shift+Enter не засчитывает шаги подряд',
+    async () => {
+      const page = await open('/?keys=5');
+      await embed(page, keysCase('Клавиши 5'));
+      await ready(page);
+      await focusChat(page);
+
+      await key(
+        page,
+        "{ key: 'Enter', code: 'Enter', ctrlKey: true, shiftKey: true }",
+      );
+      await until(page, 1, 'accepted');
+      for (let i = 0; i < 2; i++) {
+        expect(
+          await key(
+            page,
+            "{ key: 'Enter', code: 'Enter', ctrlKey: true, shiftKey: true, repeat: true }",
+          ),
+        ).toEqual({ reached: false, prevented: true });
+      }
+
+      expect(
+        await page.evaluate(
+          'dmgLive.report().steps.map((s) => s.n + ":" + s.status)',
+        ),
+      ).toEqual(['0:done', '1:accepted']);
+    },
+    SECONDS,
+  );
+
+  test(
+    'каждое сочетание — своим действием: Ctrl+. сворачивает, Alt+↓/↑ в поле — шаг замечания, Ctrl+Alt+Enter — повтор сделанного',
+    async () => {
+      const page = await open('/?keys=6');
+      await embed(page, keysCase('Клавиши 6'));
+      await page.evaluate("kStub.onSend = () => kStub.to('anna', 'Меню');");
+      await ready(page);
+      await click(page, 'next');
+      await until(page, 1, 'done');
+      await click(page, 'next');
+      await until(page, 2, 'done');
+      await focusChat(page);
+
+      await key(page, "{ key: '.', code: 'Period', ctrlKey: true }");
+      expect(
+        await page.evaluate("document.querySelector('.dmg-live-body').hidden"),
+      ).toBe(true);
+      await key(page, "{ key: '.', code: 'Period', ctrlKey: true }");
+      expect(
+        await page.evaluate("document.querySelector('.dmg-live-body').hidden"),
+      ).toBe(false);
+
+      await key(page, "{ key: ' ', code: 'Space', ctrlKey: true }");
+      const step = () =>
+        page.evaluate<string>(
+          "document.querySelector('.dmg-live-note-step').value",
+        );
+      expect(await step()).toBe('2');
+      await key(page, "{ key: 'ArrowUp', code: 'ArrowUp', altKey: true }");
+      expect(await step()).toBe('1');
+      await key(page, "{ key: 'ArrowUp', code: 'ArrowUp', altKey: true }");
+      expect(await step()).toBe('1');
+      await key(page, "{ key: 'ArrowDown', code: 'ArrowDown', altKey: true }");
+      expect(await step()).toBe('2');
     },
     SECONDS,
   );

@@ -28,16 +28,16 @@ export class LiveFrame {
   static parse(raw: string | null): Partial<LiveFrameBox> {
     let value: unknown;
     try {
-      value = JSON.parse(raw ?? 'null');
+      value = JSON.parse(raw ?? '');
     } catch {
       return {};
     }
-    if (typeof value !== 'object' || value === null) return {};
-    const source = value as Record<string, unknown>;
+    // `Object(null)` — пустой объект; у числа, строки и массива этих полей нет.
+    const source = Object(value) as Record<string, unknown>;
     const box: { -readonly [K in keyof LiveFrameBox]?: number } = {};
     for (const key of ['left', 'top', 'height'] as const) {
       const n = source[key];
-      if (typeof n === 'number' && Number.isFinite(n) && n >= 0) box[key] = n;
+      if (typeof n === 'number' && n >= 0 && n < Infinity) box[key] = n;
     }
     return box;
   }

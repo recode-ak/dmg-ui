@@ -9,22 +9,29 @@ import { LiveText } from './live-text';
 /** Элемент разметки web Telegram `/k/`, без которого панель не работает: имя и селектор. */
 type KPart = { readonly name: string; readonly selector: string };
 
+/** Открытый чат `/k/`: скрытые чаты (прежний, ветка) стоят в разметке рядом, бывает — раньше. */
+const OPEN = '.chat.active';
+
 /**
  * Разметка web Telegram `/k/` (D-UI-214): по прототипу школы. Сменилась —
  * правка здесь; самопроверка при встраивании называет пропавший элемент.
- * Лент у открытого чата бывает несколько (первая — пустая): сообщения — из всех.
+ * Всё — внутри открытого чата; лент у него бывает несколько (первая —
+ * пустая): сообщения — из всех.
  */
 const K = {
-  feed: {
-    name: 'лента открытого чата',
-    selector: '.chat.active .bubbles-inner',
-  },
+  feed: { name: 'лента открытого чата', selector: `${OPEN} .bubbles-inner` },
   input: {
-    name: 'поле ввода',
-    selector: '.input-message-input[contenteditable="true"]',
+    name: 'поле ввода открытого чата',
+    selector: `${OPEN} .input-message-input[contenteditable="true"]`,
   },
-  send: { name: 'кнопка отправки', selector: '.btn-send' },
-  title: { name: 'заголовок чата', selector: '.chat-info .peer-title' },
+  send: {
+    name: 'кнопка отправки открытого чата',
+    selector: `${OPEN} .btn-send`,
+  },
+  title: {
+    name: 'заголовок открытого чата',
+    selector: `${OPEN} .chat-info .peer-title`,
+  },
 } as const satisfies Record<string, KPart>;
 
 /** Сообщение ленты, служебное, исходящее, текст, служебные части текста, клавиатура, ряд, кнопка, всплывающий ответ, прокрутка. */
@@ -37,7 +44,7 @@ const MARKUP = '.reply-markup';
 const ROW = '.reply-markup-row';
 const BUTTON = '.reply-markup-button';
 const TOAST = '.toast';
-const SCROLL = '.bubbles .scrollable-y';
+const SCROLL = `${OPEN} .bubbles .scrollable-y`;
 /** Пауза между вводом и отправкой: `/k/` включает кнопку отправки по вводу. */
 const TYPE_MS = 200;
 

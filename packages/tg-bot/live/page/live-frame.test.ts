@@ -5,6 +5,16 @@ const view = { width: 1200, height: 800 };
 const MIN = 120;
 
 describe('LiveFrame.parse — сохранённое во вкладке', () => {
+  test('ключ — свой, не запись прогона (`<title>#<version>`)', () => {
+    expect(LiveFrame.KEY).toBe('dmg-ui/live:panel');
+  });
+
+  test('массив, строка с разметкой, `__proto__` — пусто', () => {
+    for (const raw of ['[1,2,3]', '"<b>x</b>"', '{"__proto__":{"left":5}}']) {
+      expect(LiveFrame.parse(raw)).toEqual({});
+    }
+  });
+
   test('числа — как есть', () => {
     expect(LiveFrame.parse('{"left":10,"top":20,"height":300}')).toEqual({
       left: 10,

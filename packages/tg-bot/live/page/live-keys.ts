@@ -6,6 +6,8 @@ export type LiveKeyPress = {
   readonly meta: boolean;
   readonly shift: boolean;
   readonly alt: boolean;
+  /** Автоповтор зажатой клавиши (`KeyboardEvent.repeat`). */
+  readonly repeat: boolean;
   /** Фокус — в поле замечания панели. */
   readonly inNote: boolean;
   /** Поле замечания пусто (без пробелов). */
@@ -58,7 +60,9 @@ const blocked = (why: string): LiveKeyAction => ({ kind: 'blocked', why });
  * Горячие клавиши панели живого прогона (D-UI-214): Ctrl (на macOS — Cmd)
  * +Enter — главное действие или сохранить замечание, +Space — в замечание и
  * обратно, +Shift+Enter — «Засчитать», +Alt+Enter — «Повторить действие»,
- * +«.» — свернуть; в поле замечания Esc — выйти, Alt+↑/↓ — шаг замечания.
+ * +«.» (по месту клавиши, `code`) — свернуть; в поле замечания Esc —
+ * выйти, Alt+↑/↓ — шаг замечания. Автоповтор своего сочетания поглощается
+ * без действия: зажатое не делает шаги подряд.
  */
 export class LiveKeys {
   /** Подсказка внизу панели. */
@@ -68,6 +72,14 @@ export class LiveKeys {
   private constructor() {}
 
   static action(press: LiveKeyPress, state: LiveKeyState): LiveKeyAction {
+    const action = LiveKeys.decide(press, state);
+    return press.repeat && action.kind !== 'none' ? IGNORE : action;
+  }
+
+  private static decide(
+    press: LiveKeyPress,
+    state: LiveKeyState,
+  ): LiveKeyAction {
     const mod = press.ctrl || press.meta;
     if (press.inNote && !mod && !press.shift) {
       if (press.key === 'Escape' && !press.alt) return run('leave');
@@ -78,7 +90,9 @@ export class LiveKeys {
     if (press.code === 'Space' && !press.shift && !press.alt) {
       return run(press.inNote ? 'back' : 'note');
     }
-    if (press.key === '.' && !press.shift && !press.alt) return run('fold');
+    if (press.code === 'Period' && !press.shift && !press.alt) {
+      return run('fold');
+    }
     if (press.key !== 'Enter') return NONE;
     if (press.shift && press.alt) return NONE;
     if (press.inNote && !press.shift && !press.alt) {

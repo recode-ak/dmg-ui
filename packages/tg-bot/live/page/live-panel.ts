@@ -212,6 +212,7 @@ export class LivePanel {
       meta: event.metaKey,
       shift: event.shiftKey,
       alt: event.altKey,
+      repeat: event.repeat,
       inNote,
       noteEmpty: parts.note.value.trim() === '',
     };

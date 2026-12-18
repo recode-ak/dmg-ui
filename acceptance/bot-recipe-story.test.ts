@@ -37,6 +37,7 @@ describe('рецепт бота продукта — кейс в мире', () =
 - Анна, ответ на нажатие: «Зову: Борис»
 `);
       expect(transcript).toContain('Напоминание: позови кого-нибудь');
+      expect(transcript).toContain('- Борис, ответ на нажатие: «Анна узнает»');
     } finally {
       await world.cleanup();
     }
@@ -52,6 +53,38 @@ describe('рецепт бота продукта — кейс в мире', () =
       await expect(world.walk(wrong)).rejects.toThrow(
         'ChatCase «Позвать и напомнить», шаг 1 (Анна пишет «/start»): нет «Здравствуй». Пришло в чат Анна: «Привет, Анна! Кого позвать?» [Борис] [⏰ Напомнить завтра]',
       );
+    } finally {
+      await world.cleanup();
+    }
+  });
+
+  test('напоминание — один раз: ещё сутки часов его не повторяют', async () => {
+    const world = await callWorld();
+    const reminders = () =>
+      world
+        .person('anna')
+        .lines()
+        .filter((line) => line.text.startsWith('Напоминание')).length;
+    try {
+      await world.walk(callCase);
+      await world.clock('+1d');
+      expect(reminders()).toBe(1);
+    } finally {
+      await world.cleanup();
+    }
+  });
+
+  test('перезапуск узла: прежний отписан от напоминаний — одно, а не два', async () => {
+    const world = await callWorld();
+    const anna = world.person('anna');
+    try {
+      await anna.say('/start');
+      await anna.press('⏰ Напомнить завтра');
+      await world.restart();
+      await world.clock('+1d');
+      expect(
+        anna.lines().filter((line) => line.text.startsWith('Напоминание')),
+      ).toHaveLength(1);
     } finally {
       await world.cleanup();
     }
@@ -114,8 +147,35 @@ describe('рецепт бота продукта — dev-режим', () => {
       );
     };
     const texts = () => api.chat(DEV).map((line) => line.text);
-    return { say, press, texts };
+    /** Нажатие с данными `data` на последнем сообщении dev-чата. */
+    const raw = (data: string) =>
+      runner.receive(
+        updates.press(DEV, data, api.chat(DEV).at(-1)?.message_id ?? 0),
+      );
+    const answers = () =>
+      api.journal.flatMap((call) =>
+        call.method === 'answerCallbackQuery' ? [call.params.text] : [],
+      );
+    return { say, press, texts, raw, answers };
   };
+
+  test('ответы /persona и /clock — dev-аккаунту в dev-чат: их ждёт шаг 0 панели', async () => {
+    const { say, texts } = dev();
+    await say('/persona');
+    expect(texts().at(-1)?.split('\n')[0]).toBe('Персоны: /persona <ключ>');
+    await say('/clock +1h');
+    expect(texts().at(-1)).toStartWith('Часы: ');
+  });
+
+  test('нажатие с непонятными данными — «Не понял», без действия', async () => {
+    const { say, texts, raw, answers } = dev();
+    await say('/persona anna');
+    await say('/start');
+    const before = texts();
+    await raw('x:boris');
+    expect(answers()).toEqual(['Не понял']);
+    expect(texts()).toEqual(before);
+  });
 
   test('dev-аккаунт играет Анну: ответы персонам — в dev-чат с пометкой', async () => {
     const { say, press, texts } = dev();
@@ -133,6 +193,13 @@ describe('рецепт бота продукта — dev-режим', () => {
     await press('⏰ Напомнить завтра');
     await say('/clock +1d');
     expect(texts()).toContain('→ Анна\nНапоминание: позови кого-нибудь');
+  });
+
+  test('пустой CALL_BOT_DEV — как нет: боевой узел, без dev-режима', async () => {
+    const api = new MemoryBotApi();
+    const runner = callRunner({ CALL_BOT_DEV: '' }, api, new MemoryLogger());
+    await runner.receive(new TestUpdates().text(DEV, '/persona'));
+    expect(api.chat(DEV).map((line) => line.text)).toEqual([]);
   });
 
   test('боевой бот с dev-аккаунтом не стартует', () => {

@@ -8,6 +8,7 @@ const press = (over: Partial<LiveKeyPress> = {}): LiveKeyPress => ({
   meta: false,
   shift: false,
   alt: false,
+  repeat: false,
   inNote: false,
   noteEmpty: true,
   ...over,
@@ -232,5 +233,93 @@ describe('LiveKeys — замечание', () => {
       kind: 'none',
     });
     expect(LiveKeys.action(press(esc), state())).toEqual({ kind: 'none' });
+  });
+});
+
+describe('LiveKeys — автоповтор, место клавиши, края', () => {
+  test('автоповтор своего сочетания — поглощён без действия; чужого — идёт дальше', () => {
+    const held = { repeat: true };
+    expect(LiveKeys.action(press({ ...held, shift: true }), state())).toEqual({
+      kind: 'ignore',
+    });
+    expect(LiveKeys.action(press(held), state())).toEqual({ kind: 'ignore' });
+    expect(
+      LiveKeys.action(
+        press({
+          ...held,
+          key: 'Escape',
+          code: 'Escape',
+          ctrl: false,
+          inNote: true,
+        }),
+        state(),
+      ),
+    ).toEqual({ kind: 'ignore' });
+    expect(LiveKeys.action(press({ ...held, ctrl: false }), state())).toEqual({
+      kind: 'none',
+    });
+  });
+
+  test('Ctrl+. — по месту клавиши: в русской раскладке «ю» на месте точки сворачивает, «.» на месте «/» — нет', () => {
+    expect(
+      LiveKeys.action(press({ key: 'ю', code: 'Period' }), state()),
+    ).toEqual({
+      kind: 'do',
+      command: 'fold',
+    });
+    expect(
+      LiveKeys.action(press({ key: '.', code: 'Slash' }), state()),
+    ).toEqual({
+      kind: 'none',
+    });
+    expect(
+      LiveKeys.action(press({ key: '.', code: 'Period', alt: true }), state()),
+    ).toEqual({ kind: 'none' });
+  });
+
+  test('в поле ↓ без Alt — не своё (курсор поля)', () => {
+    expect(
+      LiveKeys.action(
+        press({
+          key: 'ArrowDown',
+          code: 'ArrowDown',
+          ctrl: false,
+          inNote: true,
+        }),
+        state(),
+      ),
+    ).toEqual({ kind: 'none' });
+  });
+
+  test('в поле Ctrl+Shift+Enter — «Засчитать», Ctrl+Alt+Enter — повтор, а не сохранить', () => {
+    const note = { inNote: true, noteEmpty: false };
+    expect(LiveKeys.action(press({ ...note, shift: true }), state())).toEqual({
+      kind: 'do',
+      command: 'accept',
+    });
+    expect(
+      LiveKeys.action(press({ ...note, alt: true }), state({ acted: true })),
+    ).toEqual({ kind: 'do', command: 'repeat' });
+  });
+
+  test('Ctrl+Alt+Enter до «Бот отвечает?» — недоступно, а не шаг 0', () => {
+    expect(
+      LiveKeys.action(
+        press({ alt: true }),
+        state({ ready: false, canNext: false }),
+      ),
+    ).toEqual({ kind: 'blocked', why: 'сначала «Бот отвечает?»' });
+  });
+
+  test('подсказка называет каждое сочетание', () => {
+    for (const combo of [
+      'Ctrl+Enter — дальше',
+      'Ctrl+Space — замечание',
+      'Ctrl+Shift+Enter — засчитать',
+      'Ctrl+Alt+Enter — повторить',
+      'Ctrl+. — свернуть',
+    ]) {
+      expect(LiveKeys.HINT).toContain(combo);
+    }
   });
 });

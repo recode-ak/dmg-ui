@@ -5,17 +5,17 @@
  * `/persona` сам; прочее — `kStub.onSend`, `onPress`, правка — `kStub.edit`.
  * `?broken=input` — разметка без поля ввода, `out` — своё без `is-out`,
  * `button` — кнопки под другим классом; `?k=two-feeds` — у открытого чата
- * пустая лента перед лентой сообщений и рядом скрытый чат со своим
- * сообщением, как в `/k/`; `?k=no-active` — у чата нет класса открытого.
+ * пустая лента перед лентой сообщений, а впереди скрытый чат со своими
+ * заголовком, лентой, полем и кнопкой отправки (отправленное им —
+ * `kStub.leaked`); `?k=no-active` — у чата нет класса открытого.
  * `kStub.open(заголовок)` — открыт другой чат. Esc вне панели закрывает чат.
  */
 const SCRIPT = String.raw`(() => {
   const params = new URLSearchParams(location.search);
   const broken = params.get('broken');
-  if (broken === 'input') {
-    document.querySelector('.input-message-input').remove();
-  }
-  const feed = document.querySelector('.bubbles-inner');
+  const chat = document.querySelector('.chat');
+  const feed = chat.querySelector('.bubbles-inner');
+  const field = chat.querySelector('.input-message-input');
   const persons = { anna: 'Анна', boris: 'Борис' };
   let mid = 0;
   const el = (tag, className, text) => {
@@ -24,20 +24,32 @@ const SCRIPT = String.raw`(() => {
     if (text !== undefined) node.textContent = text;
     return node;
   };
+  if (broken === 'input') field.remove();
+  const leaked = [];
   const k = params.get('k');
   if (k === 'two-feeds') {
     feed.before(el('div', 'bubbles-inner'));
     const hidden = el('div', 'chat');
+    const info = el('div', 'chat-info');
+    info.append(el('span', 'peer-title', 'Скрытый чат'));
     const bubble = el('div', 'bubble');
     bubble.dataset.mid = '900';
     bubble.append(el('div', 'message', 'Скрытый чат'));
     const other = el('div', 'bubbles-inner');
     other.append(bubble);
-    hidden.append(other);
+    const input = el('div', 'input-message-input');
+    input.contentEditable = 'true';
+    const send = el('button', 'btn-send', 'Отправить');
+    send.addEventListener('click', () => {
+      leaked.push(input.textContent);
+      input.textContent = '';
+    });
+    hidden.append(info, other, input, send);
     document.body.prepend(hidden);
   }
-  if (k === 'no-active') document.querySelector('.chat.active').classList.remove('active');
+  if (k === 'no-active') chat.classList.remove('active');
   const stub = {
+    leaked,
     sent: [],
     pressed: [],
     closed: false,
@@ -94,13 +106,12 @@ const SCRIPT = String.raw`(() => {
       document.body.append(el('div', 'toast', text));
     },
     open(title) {
-      document.querySelector('.chat-info .peer-title').textContent = title;
+      chat.querySelector('.chat-info .peer-title').textContent = title;
     },
   };
-  document.querySelector('.btn-send').addEventListener('click', () => {
-    const input = document.querySelector('.input-message-input');
-    const text = input.textContent;
-    input.textContent = '';
+  chat.querySelector('.btn-send').addEventListener('click', () => {
+    const text = field.textContent;
+    field.textContent = '';
     stub.sent.push(text);
     stub.add(text, [], true);
     const [command, key] = text.split(' ');
