@@ -11,6 +11,11 @@ const DAY = 24 * 60 * 60 * 1000;
 export class ZoneTime {
   /** Предел момента `Date`, мс: дальше `Intl` и `toISOString` бросают. */
   static readonly LIMIT = 8.64e15;
+  /**
+   * Потолок часов dev-режима — на 100 лет ниже предела: сдвиг вплотную к
+   * пределу, а системные часы идут дальше — и часы вышли бы из `Date`.
+   */
+  static readonly CEILING = ZoneTime.LIMIT - 100 * 365 * DAY;
   private readonly format: Intl.DateTimeFormat;
 
   constructor(readonly zone: string) {
@@ -32,14 +37,14 @@ export class ZoneTime {
     return { year, month, day, hour, minute };
   }
 
-  /** Момент не позже предела `Date`: часы dev-режима идут только вперёд. */
+  /** Момент не позже потолка: часы dev-режима идут только вперёд. */
   static within(at: Timestamp): boolean {
-    return at <= ZoneTime.LIMIT;
+    return at <= ZoneTime.CEILING;
   }
 
   /**
    * Момент местных даты и времени; несуществующие и в последние сутки до
-   * предела `Date` — `undefined`.
+   * потолка — `undefined`.
    */
   at(fields: ZoneFields): Timestamp | undefined {
     const wall = Date.UTC(
@@ -49,7 +54,7 @@ export class ZoneTime {
       fields.hour,
       fields.minute,
     );
-    // Смещение зоны меньше суток: дальше суток от предела `Intl` не бросит.
+    // Смещение зоны меньше суток: дальше суток от потолка момент в нём.
     if (!ZoneTime.within(wall + DAY)) return undefined;
     // Смещение зоны у момента зависит от самого момента: второй шаг — у найденного.
     const guess = wall - this.offset(wall);

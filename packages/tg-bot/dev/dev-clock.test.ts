@@ -137,9 +137,9 @@ describe('DevClock — отказы и ответы', () => {
     ]);
   });
 
-  test('у предела Date: после +99979194d «09:00» (завтра) и «25.12 09:00» — «Не понял», часы и колбэк не тронуты', async () => {
+  test('у потолка: после +99942694d «09:00» (завтра) и «25.12 09:00» — «Не понял», часы и колбэк не тронуты', async () => {
     const { clock, command, shifts } = setup();
-    await command('/clock +99979194d');
+    await command('/clock +99942694d');
     const edge = clock.clock();
 
     for (const arg of ['09:00', '25.12 09:00']) {
@@ -151,27 +151,48 @@ describe('DevClock — отказы и ответы', () => {
     expect(shifts).toEqual([NOW]);
   });
 
-  test('ровно предел Date (+143970040500m) — принят; на 1 мс дальше — «Не понял»', async () => {
+  test('сдвиг вплотную к потолку, затем системные часы ушли на год вперёд — /clock отвечает, а не бросает; дальше потолка — «Не понял»', async () => {
+    let now = NOW;
+    const clock = new DevClock({
+      zone: ZONE,
+      logger: new MemoryLogger(),
+      now: () => now,
+      onShift: () => {},
+    });
+    await devClockCommand(clock, '/clock +143917480500m');
+    now += 365 * 24 * HOUR;
+
+    expect(await devClockCommand(clock, '/clock')).toStartWith('Часы: сдвиг +');
+    expect(await devClockCommand(clock, '/clock +1m')).toStartWith(
+      'Не понял «+1m».',
+    );
+    expect(Number.isFinite(new Date(clock.clock()).getTime())).toBe(true);
+  });
+
+  test('ровно потолок — предел Date без 100 лет (+143917480500m) — принят; на 1 мс дальше и сам предел — «Не понял»', async () => {
     const edge = setup();
     const beyond = setup(() => {}, { now: NOW + 1 });
 
-    const reply = await edge.command('/clock +143970040500m');
-    const refused = await beyond.command('/clock +143970040500m');
+    const reply = await edge.command('/clock +143917480500m');
+    const refused = await beyond.command('/clock +143917480500m');
+    const limit = await setup().command('/clock +143970040500m');
 
-    expect(edge.clock.clock()).toBe(8.64e15);
-    expect(reply).toEndWith('сейчас 13.09.275760 05:00 (Asia/Oral).');
-    expect(refused).toStartWith('Не понял «+143970040500m».');
+    expect(edge.clock.clock()).toBe(8.64e15 - 36500 * 24 * HOUR);
+    expect(reply).toEndWith('сейчас 07.10.275660 05:00 (Asia/Oral).');
+    expect(refused).toStartWith('Не понял «+143917480500m».');
     expect(beyond.clock.clock()).toBe(NOW + 1);
+    expect(limit).toStartWith('Не понял «+143970040500m».');
   });
 
-  test('у предела Date в зоне западнее UTC: местное время в пределе, момент — за ним — «Не понял»', async () => {
+  test('у потолка в зоне западнее UTC: местное время под потолком, момент — над ним — «Не понял»', async () => {
+    const ceiling = 8.64e15 - 36500 * 24 * HOUR;
     const { clock, command, shifts } = setup(() => {}, {
-      now: 8.64e15 - 10 * HOUR,
+      now: ceiling - 10 * HOUR,
       zone: 'America/New_York',
     });
 
     expect(await command('/clock 23:00')).toStartWith('Не понял «23:00».');
-    expect(clock.clock()).toBe(8.64e15 - 10 * HOUR);
+    expect(clock.clock()).toBe(ceiling - 10 * HOUR);
     expect(shifts).toEqual([]);
   });
 
