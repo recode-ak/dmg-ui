@@ -88,7 +88,8 @@ type Entry = {
  * Порт вызова UC: записывает вызовы, отвечает заданным по имени UC. Ответ
  * типизирован выходом UC; успех сверяется схемой выхода (R-54), код ошибки —
  * с `errors` UC и ошибками ядра: статический — сразу в `answer`, функция и
- * `hold` — при вызове (у загрузки экрана — отказ и запись в `kit.faults`).
+ * `hold` — при вызове: бросок, его текст — в `console.error` (у загрузки
+ * экрана бросок станет отказом и записью в `kit.faults`).
  * Текст броска — имя UC и пути полей, без значений закрытых полей (ERR-07).
  * Схема выхода с `transform`, меняющим тип, разбирается ещё раз — ответ в
  * форме выхода может не пройти: ограничение стаба.
@@ -131,9 +132,15 @@ export class StubUcPort implements UcPort {
       throw new Error(`StubUcPort: нет ответа на ${call.uc}`);
     }
     const { uc, answer } = entry;
-    return typeof answer === 'function'
-      ? StubUcPort.checked(uc, await answer(call))
-      : answer;
+    if (typeof answer !== 'function') return answer;
+    const result = await answer(call);
+    try {
+      return StubUcPort.checked(uc, result);
+    } catch (error) {
+      // Бросок при вызове код экрана превратит в отказ: текст — в вывод теста.
+      console.error(error instanceof Error ? error.message : error);
+      throw error;
+    }
   }
 
   /**

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { CoreErrors, ErrorDef, err, ok, type SerializedResult } from 'dmg-core';
 import {
   GetTaskUcDef,
@@ -74,9 +74,15 @@ describe('StubUcPort: ответ по выходу UC', () => {
       ok([{ ...TASK, status: loose<'open'>('lost') }]),
     );
 
+    const printed = spyOn(console, 'error').mockImplementation(() => {});
+
     await expect(stub.call(callOf('listTasks'))).rejects.toThrow(
       /^StubUcPort: ответ listTasks не по схеме выхода: 0\.status: /,
     );
+    expect(printed.mock.calls).toEqual([
+      [expect.stringMatching(/^StubUcPort: ответ listTasks .*0\.status: /)],
+    ]);
+    printed.mockRestore();
   });
 
   test('успех по схеме — выход схемы: лишний ключ срезан, как у настоящего UC', async () => {
@@ -94,11 +100,13 @@ describe('StubUcPort: ответ по выходу UC', () => {
     expect(() => new StubUcPort().answer(GetTaskUcDef, foreign)).toThrow(
       'StubUcPort: ответ getTask — ошибка FOREIGN_CODE не из errors UC и не ошибка ядра',
     );
+    const printed = spyOn(console, 'error').mockImplementation(() => {});
     await expect(
       new StubUcPort()
         .answer(GetTaskUcDef, () => foreign)
         .call(callOf('getTask')),
     ).rejects.toThrow('ошибка FOREIGN_CODE не из errors UC');
+    printed.mockRestore();
   });
 
   test('ошибка из errors UC — ответ, как есть', async () => {
@@ -125,6 +133,7 @@ describe('StubUcPort: ответ по выходу UC', () => {
   });
 
   test('hold: отпущенный не по схеме — call отвергается, по схеме — отдаёт', async () => {
+    const printed = spyOn(console, 'error').mockImplementation(() => {});
     const stub = new StubUcPort();
     const release = stub.hold(GetTaskUcDef);
     const pending = stub.call(callOf('getTask'));
@@ -132,6 +141,7 @@ describe('StubUcPort: ответ по выходу UC', () => {
     await expect(pending).rejects.toThrow(
       /^StubUcPort: ответ getTask не по схеме выхода: version: /,
     );
+    printed.mockRestore();
 
     const next = new StubUcPort();
     const ready = next.hold(GetTaskUcDef);
