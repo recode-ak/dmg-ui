@@ -137,6 +137,38 @@ describe('схема кейса', () => {
       'ChatCase: шаг 1: у шага часов ожидания — только с to',
     ],
     [
+      'часы с toast',
+      one({ clock: '+2d', toast: 'да' }),
+      'ChatCase: шаг 1: у шага часов нет who, manual и toast',
+    ],
+    ...(['absent', 'expectBtn', 'absentBtn', 'until'] as const).map(
+      (check): [string, unknown, string] => [
+        `${check} у часов без to`,
+        one({ clock: '+2d', [check]: 'x' }),
+        'ChatCase: шаг 1: у шага часов ожидания — только с to',
+      ],
+    ),
+    [
+      'pressIn — не пара',
+      one({ who: 'anna', pressIn: 'Хлеб' }),
+      'ChatCase: шаг 1, pressIn: ждём [текст, подпись]',
+    ],
+    [
+      'path — не список',
+      one({ who: 'anna', path: '/start' }),
+      'ChatCase: шаг 1, path: ждём список',
+    ],
+    [
+      'version — строка',
+      { ...sample, version: '1' },
+      'ChatCase: version: ждём целое ≥ 1',
+    ],
+    [
+      'steps — не список',
+      { ...sample, steps: { who: 'anna', say: 'x' } },
+      'ChatCase: steps: ждём список шагов',
+    ],
+    [
       'часы назад',
       one({ clock: '-1d' }),
       'ChatCase: шаг 1, clock: сдвиг часов — только вперёд: +<n><m|h|d>',
@@ -163,6 +195,19 @@ describe('схема кейса', () => {
       expect(() => ChatCaseSchema.parse(value)).toThrow(refusal);
     });
   }
+
+  test('toast у press и у path — принят: ответ на нажатие есть у любого нажатия', () => {
+    const value = {
+      title: 'к',
+      version: 1,
+      steps: [
+        { who: 'anna', press: 'Хлеб', toast: 'открыта' },
+        { who: 'anna', path: ['/start', 'Хлеб'], toast: 'открыта' },
+      ],
+    };
+
+    expect(ChatCaseSchema.parse(value)).toEqual(value as ChatCase);
+  });
 
   test('номер шага — с единицы по порядку кейса', () => {
     const value = { ...sample, steps: [...sample.steps, { who: 'anna' }] };

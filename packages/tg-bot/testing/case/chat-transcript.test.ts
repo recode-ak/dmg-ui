@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { STUB_PERSONS, stubWorld } from '../world/telegram-world.fixture';
+import { ChatTranscript } from './chat-transcript';
 
 // Стенограмма мира на узле-заглушке: шаги по порядку и после каждого — всё,
 // что пришло каждому участнику; детерминизм — метки uuid и кодов ссылок.
@@ -100,6 +101,42 @@ describe('стенограмма мира', () => {
     expect(second).toBe(first);
     await one.world.cleanup();
     await two.world.cleanup();
+  });
+
+  test('правка одних кнопок — «кнопки сообщения N:» и новые ряды; ответ на нажатие вне шагов мира — «кто-то»', async () => {
+    const { world } = await stubWorld();
+    await world.telegram.sendMessage({ chat_id: ANNA, text: 'один' });
+    await world.telegram.editMessageReplyMarkup({
+      chat_id: ANNA,
+      message_id: 1,
+      reply_markup: {
+        inline_keyboard: [[{ text: 'Новая', callback_data: 'new' }]],
+      },
+    });
+    await world.telegram.answerCallbackQuery({
+      callback_query_id: 'чужое',
+      text: 'принято',
+    });
+
+    expect(world.transcript()).toBe(
+      '### 0. До шагов\n- Анна ← сообщение 1:\n  «один»\n- Анна, кнопки сообщения 1:\n  [Новая]\n- кто-то, ответ на нажатие: «принято»',
+    );
+    await world.cleanup();
+  });
+
+  test('сообщение одной строкой: текст в кавычках, ряды кнопок подряд через пробел', () => {
+    expect(
+      ChatTranscript.inline({
+        text: 'два\nстроки',
+        keyboard: [
+          [
+            { text: 'А', callback_data: 'a' },
+            { text: 'Б', callback_data: 'b' },
+          ],
+          [{ text: 'Сайт', url: 'https://example.org' }],
+        ],
+      }),
+    ).toBe('«два\nстроки» [А] [Б] [Сайт ↗]');
   });
 
   test('вызовы до первого шага — «До шагов»; часы и перезапуск — свои шаги, пришедшее после них — под ними, «ничего не пришло» — когда пусто', async () => {

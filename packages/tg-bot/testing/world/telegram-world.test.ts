@@ -51,6 +51,17 @@ describe('TelegramWorld — сборка и шаг', () => {
     await world.cleanup();
   });
 
+  test('receive(апдейт из одного update_id): шаг «Апдейт извне: пусто»', async () => {
+    const { world } = await make();
+
+    await world.receive({ update_id: 5 });
+
+    expect(world.transcript()).toBe(
+      '### 1. Апдейт извне: пусто\n- ничего не пришло',
+    );
+    await world.cleanup();
+  });
+
   test('person: один объект на ключ, uuid — из мира ядра', async () => {
     const { world } = await make();
 

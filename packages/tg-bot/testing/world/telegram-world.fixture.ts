@@ -103,7 +103,8 @@ type StubUpdate = {
  * `<n>` своего чата (без кнопок), `кнопки <n>` снимает его кнопки, `удали <n>`
  * удаляет; `uuid` и `ссылка` — ответ со случайным uuid или кодом ссылки на
  * экран, прочий — «ответ: <t>» с кнопками «Ещё», «Молча» и ссылкой «Сайт»
- * (текст «другое» — кнопки «Другое» и «Глухо»); нажатие «Ещё» — ответ
+ * (`дважды <t>` — два таких ответа на `<t>`, текст «другое» — кнопки
+ * «Другое» и «Глухо»); нажатие «Ещё» — ответ
  * `нажато: <чат>:<сообщение>`, «Глухо» — без ответа, прочее — ответ без
  * текста; заявка — «заявка принята». После
  * `close` `settled` бросает; `start` подписывает обработчик события задания
@@ -226,19 +227,22 @@ export class StubNode implements TelegramWorldNode {
         });
         return;
       }
-      await telegram.sendMessage({
-        chat_id: chat.id,
-        text: `ответ: ${text}`,
-        reply_markup: {
-          inline_keyboard: [
-            [
-              { text: 'Ещё', callback_data: 'more' },
-              { text: 'Молча', callback_data: 'silent' },
+      const twice = /^дважды (.*)$/.exec(text);
+      for (const reply of twice === null ? [text] : [twice[1], twice[1]]) {
+        await telegram.sendMessage({
+          chat_id: chat.id,
+          text: `ответ: ${reply}`,
+          reply_markup: {
+            inline_keyboard: [
+              [
+                { text: 'Ещё', callback_data: 'more' },
+                { text: 'Молча', callback_data: 'silent' },
+              ],
+              [{ text: 'Сайт', url: 'https://example.org' }],
             ],
-            [{ text: 'Сайт', url: 'https://example.org' }],
-          ],
-        },
-      });
+          },
+        });
+      }
       return;
     }
     if (update.callback_query !== undefined) {

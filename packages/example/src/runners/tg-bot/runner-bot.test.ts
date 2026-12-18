@@ -162,6 +162,18 @@ describe('RunnerBot — кейс и стенограмма', () => {
     expect(anna.labels()).toContain('Хлеб');
   });
 
+  test('часы +3h: ровно срок задания — прогнано, выполненная задача ушла из списка', async () => {
+    const anna = world.person('anna');
+    await anna.say('/start');
+    await anna.say('Хлеб');
+    await anna.press('✅ Выполнить');
+
+    await world.clock('+3h');
+    await anna.say('/start');
+
+    expect(anna.labels()).not.toContain('Хлеб');
+  });
+
   test('кнопки узла — эпохи счётчиков мира, а не случайные: callback_data первого экрана — с «e0001»', async () => {
     const anna = world.person('anna');
 
