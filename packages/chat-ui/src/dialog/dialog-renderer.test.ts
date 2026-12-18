@@ -14,6 +14,7 @@ import {
 } from 'dmg-ui';
 import { RuntimeKit } from 'dmg-ui/testing/fixtures';
 import * as v from 'valibot';
+import { MemoryMessenger } from '../../testing/messengers/memory-messenger';
 import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { ScreenPresenter } from '../view/screen-presenter';
@@ -102,19 +103,42 @@ const view = async (): Promise<InstanceView> => {
   return instance.view();
 };
 
-const renderer = () =>
-  new DialogRenderer(
-    AppChatViews.ofSet(ShelfSetDef, [
-      ChatViews.of(ShelfModuleDef, [
-        ScreenPresenter.for(ShelfScreenDef, () => 'Полка'),
-      ]),
+const views = () =>
+  AppChatViews.ofSet(ShelfSetDef, [
+    ChatViews.of(ShelfModuleDef, [
+      ScreenPresenter.for(ShelfScreenDef, () => 'Полка'),
     ]),
-  );
+  ]);
+
+const renderer = () => new DialogRenderer(views());
 
 describe('DialogRenderer — ряды вариантов (D-UI-183)', () => {
   test('пара действий строки — одной строкой, вариант без ряда — своей', async () => {
     expect(renderer().screen(await view())).toBe(
       'Полка\n\n[Хлеб ✓] [Хлеб ✗]\n[Молоко ✓] [Молоко ✗]\n[Обновить]',
     );
+  });
+});
+
+describe('DialogRenderer — ширина ряда и «Назад» (R-41)', () => {
+  test('options.row возможностей режет ряд, как мессенджер', async () => {
+    const narrow = {
+      ...MemoryMessenger.editing().capabilities,
+      options: { ...MemoryMessenger.editing().capabilities.options, row: 1 },
+    };
+
+    expect(new DialogRenderer(views(), narrow).screen(await view())).toBe(
+      'Полка\n\n[Хлеб ✓]\n[Хлеб ✗]\n[Молоко ✓]\n[Молоко ✗]\n[Обновить]',
+    );
+  });
+
+  test('back — экран с «Назад», как у беседы с непустым путём', async () => {
+    const text = new DialogRenderer(views(), undefined, { back: true }).screen(
+      await view(),
+    );
+
+    expect(text).toStartWith('Полка\n\n[Хлеб ✓] [Хлеб ✗]');
+    expect(text).toContain('[Назад]');
+    expect(renderer().screen(await view())).not.toContain('[Назад]');
   });
 });

@@ -132,6 +132,20 @@ describe('MessengerCapabilitiesSchema', () => {
     ).toBe(false);
   });
 
+  test.each([
+    ['0', 0],
+    ['дробная', 2.5],
+  ])('ширина ряда %s — не по схеме; без ширины и 1 — по схеме', (_, row) => {
+    const withRow = (value: number) => ({
+      ...CAPABILITIES,
+      options: { ...CAPABILITIES.options, row: value },
+    });
+
+    expect(valid(withRow(row))).toBe(false);
+    expect(valid(withRow(1))).toBe(true);
+    expect(valid(CAPABILITIES)).toBe(true);
+  });
+
   test('max 1 у числа вариантов и у короткой ссылки — по схеме', () => {
     expect(
       valid({
