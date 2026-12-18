@@ -44,7 +44,7 @@
 - Пакет: `MemoryBotApi`, `TestUpdates`, `MemoryUiObserver`, `TelegramUpdates`, `TelegramMessenger`, `Conversations` (`epochs`, `requestIds`) — мир их собирает, не дублирует.
 - Школа (образец, не код): `UiChatWorld` — счётчики и методы человека; `BotWorld` — переходник grammY (в гайд рецептом); `scripts/dev-persona.ts`, `dev-clock.ts` — механика подмены, формы `/clock`, защита от production; прототип панели — исполнитель и уроки.
 - Долг и обсуждения по узлам:
-  - DISC-UI-54 — закрывается треком;
+  - DISC-UI-54 — закрывается треком (снять в `docs/roadmap/discussion.md` на шаге «Знание оседает»);
   - DEBT-UI-76, DEBT-UI-77 — триггер «первый живой прогон бота продукта»: трек живого прогона не ведёт; гайд живого прогона (Ф4) ссылается на них пунктами чек-листа — сработают при первом прогоне продукта;
   - DISC-UI-56 (имена кода оболочек) — новые файлы учебного раннера (dev-режим) называются по роли (`runner-dev.ts`), правило не меняется.
 
@@ -60,7 +60,7 @@
 - **`tg-bot/testing/case/`:** схема `ChatCase` (valibot), `walk(case)`, стенограмма по журналу мира.
 - **`tg-bot/testing/coverage/`:** запись доставленных узлов в каталог из переменной окружения (нет — не пишет); `notificationCoverage({ app, dir })` — непокрытые узлы с подсказкой. Команда продукта — одна последовательная: очистить каталог → `bun test` с переменной → сверка; в `check` — вместо шага `test`, не рядом (иначе `--parallel` гонит их одновременно).
 - **`chat-ui` / `core/server`:** исход доставки — `Conversations.deliver` отдаёт итог, `UiNotifier` различает (Ф2б).
-- **`tg-bot/dev/`:** `DevPersonas` (`wrap(api)`, `receive(update)`), `DevClock` (`clock: Clock`, команда `/clock`, `onShift`).
+- **`tg-bot/dev/`:** `DevPersonas` (`wrap(api)`, `receive(update)`), `DevClock` (`clock: Clock`, `onShift`; разбор закрыт — команду `/clock` принимает `DevPersonas` с `clock` в спеке, ревью Ф3 8).
 - **`tg-bot/live/`:** `liveWalk(case)` → текст скрипта; панель — исходник в пакете, без сборщика.
 
 ## 4. Фазы
@@ -99,7 +99,7 @@
 ### Ф2б. Покрытие уведомлений
 
 - **Цель:** дыры покрытия уведомлений названы, «доставлено» — правда. **SC-4.**
-- **Трогает:** `chat-ui/src/conversation/conversations.ts` (исход), `core/src/server/ui-notifier.ts` (запись по исходу), `tg-bot/testing/coverage/`, `package.json` (команда покрытия примера), D-UI.
+- **Трогает:** `chat-ui/src/conversation/conversations.ts` (исход), `chat-ui/src/community/community-notices.ts` (исход места, ревью Ф2б), `core/src/server/ui-notifier.ts` (запись по исходу), `tg-bot/testing/coverage/`, `package.json` (команда покрытия примера), D-UI.
 - **Режим:** новое поведение; запись `notified` при недоставке — меняется (была ложной); `void`-доставка продукта — как сейчас.
 - **Ритм:** исход доставки (red: нет собеседника → `notified` есть) → запись → команда.
 - **Критерии:**
