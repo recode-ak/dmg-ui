@@ -1,0 +1,9 @@
+#!/bin/sh
+# Быстрая проверка документов перед коммитом (решение Нурболата q_olrcvykjgv, A).
+# Полный гейт — `bun run check` — по-прежнему перед сдачей.
+# Хук сломан или мешает — обход: `git commit --no-verify` (AGENTS.md, «Гейт и выпуск»).
+if ! command -v bun >/dev/null 2>&1 || [ ! -e node_modules/.bin/dmg-core ]; then
+  echo "pre-commit: bun или dmg-core не установлены — docs:check пропущен" >&2
+  exit 0
+fi
+exec bun run docs:check < /dev/null

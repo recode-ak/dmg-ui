@@ -53,7 +53,8 @@
     "smoke:release": "bash scripts/release-smoke.sh",
     "browser": "bun browser/run.ts",
     "docs:check": "dmg-core docs --check",
-    "check": "bun run --parallel --no-exit-on-error lint tslint test docs:check"
+    "check": "bun run --parallel --no-exit-on-error lint tslint test docs:check",
+    "prepare": "[ -e .git ] && [ -d .githooks ] && git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.13",
