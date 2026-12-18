@@ -289,3 +289,13 @@ describe('гайд репо', () => {
     expect(found.map((v) => `${v.file}:${v.line} ${v.text}`)).toEqual([]);
   });
 });
+
+describe('рецепт бота продукта', () => {
+  it('блоки «// из:» — строки образца по порядку, «Проверено:» живы', () => {
+    const path = 'docs/guides/bot-recipe.md';
+    const leaf = TextTree.file(ROOT, path);
+    if (!leaf) throw new Error(`${path}: нет файла`);
+    const found = new GuideTaskChecker(ROOT).check(leaf);
+    expect(found.map((v) => `${v.file}:${v.line} ${v.text}`)).toEqual([]);
+  });
+});
