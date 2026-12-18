@@ -69,8 +69,8 @@ describe('notificationCoverage', () => {
     });
   });
 
-  test('уведомление другого приложения — не дыра и не в тексте; узел чужого приложения в файле не мешает', () => {
-    file('1.json', [COMPLETED, 'other/m/notice']);
+  test('уведомление набора вне приложения — не дыра и не в тексте; узел чужого приложения в файле не мешает', () => {
+    file('1.json', ['other/m/notice']);
 
     const coverage = notificationCoverage({
       app: OnlyAssigned,
@@ -78,6 +78,9 @@ describe('notificationCoverage', () => {
     });
 
     expect(coverage.missing).toEqual([ASSIGNED]);
+    expect(coverage.text).toStartWith(
+      'Покрытие уведомлений «onlyAssigned»: не доставлено ни одним тестом мира — 1 из 1:',
+    );
     expect(coverage.text).not.toContain(COMPLETED);
     expect(coverage.text).not.toContain('other/m/notice');
   });
