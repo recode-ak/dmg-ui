@@ -65,6 +65,36 @@ export const DataPath = {
   },
 
   /**
+   * Копия данных с `value` на пути: копируются объекты вдоль пути, поле
+   * последнего шага заменяется или ставится. Родитель шага не объект (нет,
+   * `null`, массив, строка) — `undefined`. Шаг — собственное поле копии,
+   * ключ прототипа его не меняет; `value` — не `undefined`. Для превью
+   * вклада на хозяине (D-UI-205).
+   */
+  put(data: unknown, path: string, value: unknown): unknown {
+    const [step, ...rest] = path.split('.');
+    const parent = node(data);
+    if (parent === undefined || step === undefined) return undefined;
+    const next =
+      rest.length === 0
+        ? value
+        : DataPath.put(
+            Object.hasOwn(parent, step) ? parent[step] : undefined,
+            rest.join('.'),
+            value,
+          );
+    if (next === undefined) return undefined;
+    const copy: Record<string, unknown> = { ...parent };
+    Object.defineProperty(copy, step, {
+      value: next,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+    return copy;
+  },
+
+  /**
    * Путь не годится для обхода: пустой или с пустым шагом (`a..b`, `.a`,
    * `a.`). Такой путь бросает конструктор действия-ссылки.
    */

@@ -227,8 +227,12 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
    * Кадр по именованному примеру Def: `params` и `data` — по схемам,
    * `state` — по схеме, а без него в примере — начальное (`restoreState`).
    * Нет примера или значение не по схеме — бросок `CodeDefect` с полями.
+   * `data` — подмена данных примера до сверки (показ вклада, D-UI-205).
    */
-  exampleFrame(name: string): ScreenFrame {
+  exampleFrame(
+    name: string,
+    data: (raw: unknown) => unknown = (raw) => raw,
+  ): ScreenFrame {
     const check = new ExampleCheck(`Экран ${this.def.name}`);
     const example = check.find(this.def.examples, name);
     const where = `пример ${name}`;
@@ -237,17 +241,17 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
       example.params,
       `${where}: params`,
     );
-    const data = check.value(
+    const checked = check.value(
       this.logic.def.data,
-      example.data,
+      data(example.data),
       `${where}: data`,
     );
     const schema = this.def.state;
     const state =
       schema === undefined || example.state === undefined
-        ? this.logic.restoreState(undefined, data)
+        ? this.logic.restoreState(undefined, checked)
         : check.value(schema, example.state, `${where}: state`);
-    return { params, data, state };
+    return { params, data: checked, state };
   }
 
   /**

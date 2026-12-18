@@ -61,7 +61,7 @@ describe('UiGraphProvider: узлы места и вклада', () => {
     });
   });
 
-  test('вклад — узел plug под модулем потребителя: ключ, тексты, data; чтения и варианты — рёбрами и узлами', () => {
+  test('вклад — узел plug под модулем потребителя: ключ, тексты, data, имена примеров; чтения и варианты — рёбрами и узлами', () => {
     const node = graph.node(PLUG);
 
     expect(node?.kind).toBe('plug');
@@ -70,6 +70,7 @@ describe('UiGraphProvider: узлы места и вклада', () => {
       key: 'tasks',
       texts: { title: 'Мои задачи', lines: ['Открытых: {open}'] },
       data: toJsonSchema(TasksPlugDef.data),
+      examples: ['two'],
     });
   });
 

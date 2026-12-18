@@ -84,6 +84,53 @@ describe('UI-20: примеры проходят схемы экрана и ув
     );
   });
 
+  test('нарушение: пример вклада не по схеме data, given или take; take у места без take', () => {
+    const withTake = UiScene.socket({
+      name: 'counted',
+      take: v.object({ count: v.number() }),
+    });
+    const bare = UiScene.socket();
+    const example = (over: object) => ({
+      label: 'Пример',
+      description: 'Пример.',
+      given: { owner: 'u-1' },
+      data: { open: 1 },
+      ...over,
+    });
+    const counted = UiScene.plug(withTake, {
+      examples: {
+        good: example({ take: { count: 1 } }),
+        badData: example({ data: { open: 'x' }, take: { count: 1 } }),
+        badGiven: example({ given: { owner: 1 }, take: { count: 1 } }),
+        badTake: example({ take: { count: 'x' } }),
+      },
+    });
+    const plain = UiScene.plug(bare, {
+      name: 'plain',
+      key: 'plain',
+      examples: { extra: example({ take: { count: 1 } }) },
+    });
+
+    const lines = new UiScene({
+      screens: [],
+      sockets: [withTake, bare],
+      plugs: [counted, plain],
+    })
+      .report()
+      .rule('UI-20');
+
+    expect(
+      lines.map((line) => line.split(':').slice(0, 3).join(':')).sort(),
+    ).toEqual(
+      [
+        'UI-20: miniUi/todo/plain: пример extra не по схеме take',
+        'UI-20: miniUi/todo/probe: пример badData не по схеме data',
+        'UI-20: miniUi/todo/probe: пример badGiven не по схеме given',
+        'UI-20: miniUi/todo/probe: пример badTake не по схеме take',
+      ].sort(),
+    );
+  });
+
   test('без нарушения: params, data и state примера по схемам', () => {
     expect(run(GOOD[0], GOOD[1], GOOD[2]).rule('UI-20')).toEqual([]);
   });

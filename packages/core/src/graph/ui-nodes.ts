@@ -198,8 +198,9 @@ export class UiNodes {
 
   /** Вклад: свойства — из его нормализованной формы (`PlugDef.normalize`). */
   private plugNode(plug: AnyPlugDef): GraphNodeInput {
-    const { label, description, visible, key, texts, data } = plug.normalize();
-    const props: UiPlugProps = { key, texts, data };
+    const { label, description, visible, key, texts, data, examples } =
+      plug.normalize();
+    const props: UiPlugProps = { key, texts, data, examples };
     return {
       kind: UI_NODE_KINDS.plug,
       id: this.ids.plug(plug),

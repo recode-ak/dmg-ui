@@ -2,6 +2,7 @@ import { F } from 'dmg-core';
 import { type AnyScreenDef, PlugDef } from 'dmg-ui';
 import * as v from 'valibot';
 import { ProfileSectionSocketDef } from '../../profile/check-profile/profile-section.socket';
+import { OWNER } from '../../todo/shared/example-tasks';
 import { UserCardScreenDef } from '../view-user/user-card.screen';
 
 /**
@@ -34,6 +35,14 @@ export const AccountSectionPlugDef = PlugDef.define({
       description: 'Ссылка на страницу пользователя в учебном приложении.',
       effect: 'откроет страницу пользователя',
       link: 'pageUrl',
+    },
+  },
+  examples: {
+    own: {
+      label: 'Своя учётная запись',
+      description: 'Карточка и страница владельца профиля.',
+      given: { userId: OWNER },
+      data: { userId: OWNER, pageUrl: `https://example.org/users/${OWNER}` },
     },
   },
 });

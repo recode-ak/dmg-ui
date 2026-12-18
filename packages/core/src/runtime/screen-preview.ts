@@ -1,8 +1,9 @@
-import { F } from 'dmg-core';
+import { F, toJsonSchema } from 'dmg-core';
 import { Address } from '../address/address';
 import { AddressCodec } from '../address/address-codec';
 import { UiIds } from '../address/ui-ids';
 import { AppReach } from '../manifest/app-reach';
+import { DataPath } from '../manifest/data-path';
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
 import type { AnyScreenDef } from '../manifest/screen-def.types';
 import { SchemaCheck } from '../schema/schema-check';
@@ -16,6 +17,7 @@ import { NotificationTargets } from './notification-targets';
 import type { InstanceView } from './outcome.types';
 import type {
   NotificationPreview,
+  PlugSample,
   ScreenPreviewSpec,
 } from './screen-preview.types';
 import type {
@@ -26,6 +28,7 @@ import type {
 
 export type {
   NotificationPreview,
+  PlugSample,
   ScreenPreviewSpec,
 } from './screen-preview.types';
 
@@ -56,15 +59,23 @@ export class ScreenPreview {
   /**
    * Вид экрана по примеру: `ready`, ревизия 0, действия — кодом экрана в
    * контексте рендера; состояние без примера — `initialState` кода. Перед
-   * видом — проба дверей примера (`doors`).
+   * видом — проба дверей примера (`doors`). С `plug` — показ примера вклада
+   * (`PlugUnit.sample`, без `load`) на пути его места в данных примера
+   * (D-UI-205): узел схемы по пути — список, значение — `[показ]`, иначе
+   * сам показ; итог сверяется схемой данных, как пример.
    */
   async screen(
     def: AnyScreenDef,
     example: string,
     context: RenderContext,
+    plug?: PlugSample,
   ): Promise<InstanceView> {
     const unit = await this.codes.screen(def);
-    const frame = unit.exampleFrame(example);
+    const placed =
+      plug === undefined
+        ? undefined
+        : await this.placed(def, example, plug, context);
+    const frame = unit.exampleFrame(example, placed);
     this.doors(unit, frame, example, context);
     const address = this.codec.encode(new Address(def, frame.params));
     const views = new InstanceViews(
@@ -75,6 +86,44 @@ export class ScreenPreview {
       AppReach.of(undefined),
     );
     return views.view(0, views.ready(frame));
+  }
+
+  /**
+   * Подмена данных примера хозяина показом примера вклада на пути места.
+   * У хозяина нет места вклада, нет родителя пути — `CodeDefect`; вклад не
+   * из набора превью — бросок загрузчика.
+   */
+  private async placed(
+    def: AnyScreenDef,
+    example: string,
+    { plug, example: sample }: PlugSample,
+    context: RenderContext,
+  ): Promise<(raw: unknown) => unknown> {
+    const place = def.sockets.find(({ socket }) => socket === plug.socket);
+    if (place === undefined) {
+      throw new CodeDefect(
+        `Экран ${def.name}: нет места ${plug.socket.name} вклада ${plug.name}`,
+      );
+    }
+    const unit = await this.codes.plug(plug);
+    const { locale, timeZone, subject } = context;
+    const show = unit.sample(
+      sample,
+      { locale, timeZone, subject },
+      context.readOnly,
+    );
+    const { at } = place;
+    const node = DataPath.schema(toJsonSchema(def.data), at);
+    const value = node?.type === 'array' ? [show] : show;
+    return (raw) => {
+      const put = DataPath.put(raw, at, value);
+      if (put === undefined) {
+        throw new CodeDefect(
+          `Экран ${def.name}, пример ${example}: нет пути ${at}`,
+        );
+      }
+      return put;
+    };
   }
 
   /**

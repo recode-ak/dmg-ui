@@ -1,6 +1,7 @@
 import {
   type AnyNotificationDef,
   type AnyScreenDef,
+  type PlugSample,
   type RenderContext,
   ScreenPreview,
 } from 'dmg-ui';
@@ -40,9 +41,17 @@ export class ExamplePreview {
     this.context = spec.context ?? DEFAULT_CONTEXT;
   }
 
-  async screen(def: AnyScreenDef, example: string): Promise<string> {
+  /**
+   * Экран по примеру; с `plug` — с показом примера вклада на пути его места
+   * (D-UI-205, `ScreenPreview.screen`).
+   */
+  async screen(
+    def: AnyScreenDef,
+    example: string,
+    plug?: PlugSample,
+  ): Promise<string> {
     return this.renderer.screen(
-      await this.preview.screen(def, example, this.context),
+      await this.preview.screen(def, example, this.context, plug),
     );
   }
 

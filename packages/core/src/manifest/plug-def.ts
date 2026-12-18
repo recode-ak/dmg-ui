@@ -1,7 +1,12 @@
 import { Def, type DefSchemas, toJsonSchema } from 'dmg-core';
 import type * as v from 'valibot';
 import { PlugAction } from './plug-action';
-import type { NormalizedPlug, PlugSpec, PlugVariants } from './plug-def.types';
+import type {
+  NormalizedPlug,
+  PlugExampleSpec,
+  PlugSpec,
+  PlugVariants,
+} from './plug-def.types';
 import type { SocketTextSpec } from './socket-def.types';
 
 export type {
@@ -13,6 +18,7 @@ export type {
   NormalizedPlugCatch,
   NormalizedVariant,
   PlugCatchSpec,
+  PlugExampleSpec,
   PlugNoteValue,
   PlugSpec,
   PlugVariants,
@@ -44,6 +50,8 @@ export class PlugDef<const S extends PlugSpec = PlugSpec> extends Def<
   /** Тексты по договору места: строка или ветка (R-63), у `many` — список, с `{путь}`. */
   readonly templates: S['texts'];
   readonly variants: PlugVariants<S>;
+  /** Примеры показа вклада (D-UI-205); нет — пусто. */
+  readonly examples: Readonly<Record<string, PlugExampleSpec>>;
 
   constructor(spec: S) {
     super(spec);
@@ -52,6 +60,7 @@ export class PlugDef<const S extends PlugSpec = PlugSpec> extends Def<
     this.reads = spec.reads;
     this.data = spec.data;
     this.templates = spec.texts;
+    this.examples = spec.examples ?? {};
     PlugDef.checkTexts(spec);
     const variants: Record<string, PlugAction> = {};
     for (const [name, variant] of Object.entries(spec.variants)) {
@@ -173,6 +182,7 @@ export class PlugDef<const S extends PlugSpec = PlugSpec> extends Def<
       variants: Object.values<PlugAction>(this.variants).map((a) =>
         a.normalize(),
       ),
+      examples: Object.keys(this.examples),
     };
   }
 }

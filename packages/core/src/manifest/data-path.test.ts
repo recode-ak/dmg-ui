@@ -220,3 +220,32 @@ describe('DataPath.branches — узлы по пути через ветви any
     expect(DataPath.branches(null, 'a')).toEqual([]);
   });
 });
+
+describe('DataPath.put — запись по пути в копию', () => {
+  test('поле на пути — заменено; поля нет, родитель объект — поставлено; исходное не тронуто', () => {
+    const data = { a: { b: 1, c: 2 }, d: 3 };
+
+    expect(DataPath.put(data, 'a.b', 9)).toEqual({ a: { b: 9, c: 2 }, d: 3 });
+    expect(DataPath.put(data, 'a.x', 9)).toEqual({
+      a: { b: 1, c: 2, x: 9 },
+      d: 3,
+    });
+    expect(DataPath.put(data, 'e', 9)).toEqual({ ...data, e: 9 });
+    expect(data).toEqual({ a: { b: 1, c: 2 }, d: 3 });
+  });
+
+  test('родителя нет или он не объект (null, массив, строка) — undefined', () => {
+    expect(DataPath.put({}, 'a.b', 9)).toBeUndefined();
+    expect(DataPath.put({ a: null }, 'a.b', 9)).toBeUndefined();
+    expect(DataPath.put({ a: [] }, 'a.b', 9)).toBeUndefined();
+    expect(DataPath.put({ a: 'x' }, 'a.b', 9)).toBeUndefined();
+    expect(DataPath.put(undefined, 'a', 9)).toBeUndefined();
+  });
+
+  test('ключ прототипа — не поле: запись — собственное поле копии', () => {
+    const put = DataPath.put({}, '__proto__', { polluted: true }) as object;
+
+    expect(Object.hasOwn(put, '__proto__')).toBe(true);
+    expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
+  });
+});

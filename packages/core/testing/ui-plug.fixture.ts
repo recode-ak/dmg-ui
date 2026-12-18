@@ -78,6 +78,14 @@ export const SummaryScreenDef = ScreenDef.define({
   exits: { closed: { label: 'Закрыта', description: 'Сводка закрыта.' } },
   catches: [TaskErrors.NOT_FOUND],
   sockets: [{ socket: SectionSocketDef, at: 'sections' }],
+  examples: {
+    empty: {
+      label: 'Без разделов',
+      description: 'Ни один вклад не показан.',
+      params: {},
+      data: { sections: [] },
+    },
+  },
 });
 
 /** Вклад «задачи»: решение для всех открытых и новая задача (вход — из UC). */
@@ -106,6 +114,15 @@ export const TasksPlugDef = PlugDef.define({
       effect: 'Создаст задачу',
       uc: CreateTaskUcDef,
       fields: ['title'],
+    },
+  },
+  examples: {
+    two: {
+      label: 'Две открытые',
+      description: 'У владельца две открытые задачи.',
+      given: { owner: SECTION_OWNER },
+      data: { open: 2, ids: ['t-1', 't-2'] },
+      take: { count: 2 },
     },
   },
 });
@@ -249,6 +266,15 @@ export const MovesPlugDef = PlugDef.define({
       uc: CreateTaskUcDef,
       fields: ['title'],
       done: 'Создана из {id}',
+    },
+  },
+  examples: {
+    open: {
+      label: 'Открытый',
+      description: 'Переход, ссылка и решение доступны.',
+      given: { owner: SECTION_OWNER },
+      data: { id: 'm-1', invite: 'zq-group/m-1', locked: false },
+      take: { count: 1 },
     },
   },
 });

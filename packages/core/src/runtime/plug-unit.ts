@@ -19,6 +19,7 @@ import type {
 } from '../screen/plug-code.types';
 import type { FieldChoices, FieldValues } from '../screen/screen-code.types';
 import { DeclaredReads } from './declared-reads';
+import { ExampleCheck } from './example-check';
 import type { UcPort } from './ports.types';
 import { READ_ONLY_TEXT } from './screen-runtime.const';
 import type { UcCalls } from './uc-calls';
@@ -156,6 +157,51 @@ export class PlugUnit {
     return loaded === undefined
       ? undefined
       : PlugShow.of(this.def, loaded, () => ({ kind: 'hidden' }));
+  }
+
+  /**
+   * Показ вклада по именованному примеру Def (D-UI-205) — для превью
+   * хозяина: части примера сверены со схемами (`given`, `take` — места,
+   * `data` — вклада), `load` кода не зовётся; варианты — по доступности
+   * кода вклада и «только чтению», как у `show`. Нет примера, часть не по
+   * схеме, `take` у места без `take`, бросок кода доступности — `CodeDefect`
+   * с вкладом и примером.
+   */
+  sample(name: string, context: ActionContext, readOnly: boolean): PlugShow {
+    const { def } = this;
+    const check = new ExampleCheck(`Вклад ${def.name}`);
+    const example = check.find(def.examples, name);
+    const where = `пример ${name}`;
+    const given = check.value(
+      def.socket.given,
+      example.given,
+      `${where}: given`,
+    );
+    const data = check.value(def.data, example.data, `${where}: data`);
+    const take = def.socket.take;
+    if (take === undefined && example.take !== undefined) {
+      throw new CodeDefect(
+        `Вклад ${def.name}, ${where}: take у места ${def.socket.name} без take`,
+      );
+    }
+    const parts = {
+      given,
+      data,
+      ...(take === undefined
+        ? {}
+        : { take: check.value(take, example.take, `${where}: take`) }),
+    };
+    const ctx = { data, given, context };
+    return PlugShow.of(def, parts, (action) => {
+      try {
+        return this.availability(action, ctx, readOnly);
+      } catch (error) {
+        throw new CodeDefect(
+          `Вклад ${def.name}, ${where}: ${CodeDefect.textOf(error, `availability ${action.variant}`)}`,
+          { cause: error },
+        );
+      }
+    });
   }
 
   /** Загрузка кода вклада и сверка `given`, данных и `take` со схемами. */

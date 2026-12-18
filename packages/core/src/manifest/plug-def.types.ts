@@ -106,6 +106,17 @@ export type GoTargetOf<V> = V extends {
  * строк с подстановками `{путь}` из `data`; строка — шаблон или ветка по
  * данным, R-63) и варианты.
  */
+/**
+ * Пример вклада: части показа — `given` места, `data` вклада, `take` места
+ * (D-UI-205). Превью ставит показ по примеру в пример хозяина места;
+ * соответствие схемам проверяет правило графа (UI-20), а не конструктор.
+ */
+export type PlugExampleSpec = ItemTexts & {
+  readonly given: unknown;
+  readonly data: unknown;
+  readonly take?: unknown;
+};
+
 export type PlugSpec = DefSpec & {
   readonly socket: AnySocketDef;
   readonly key: string;
@@ -115,6 +126,8 @@ export type PlugSpec = DefSpec & {
   /** Строка — шаблон или ветка (R-63); у текста `many` — список строк. */
   readonly texts: Readonly<Record<string, PlugTextTemplate>>;
   readonly variants: Readonly<Record<string, VariantSpec>>;
+  /** Примеры показа вклада для превью экрана хозяина места (D-UI-205). */
+  readonly examples?: Readonly<Record<string, PlugExampleSpec>>;
 };
 
 /** Действия вариантов вклада по именам вариантов спеки. */
@@ -182,4 +195,6 @@ export type NormalizedPlug = DefTexts & {
   readonly data: NormalizedSchema;
   readonly texts: Readonly<Record<string, PlugTextTemplate>>;
   readonly variants: readonly NormalizedVariant[];
+  /** Имена примеров вклада. */
+  readonly examples: readonly string[];
 };
