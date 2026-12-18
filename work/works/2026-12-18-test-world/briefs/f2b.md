@@ -130,4 +130,8 @@ function notificationCoverage(spec: NotificationCoverageSpec): NotificationCover
 
 ## 14. Сдача
 
-*Заполняется в конце фазы.*
+Готово; подробно — [reviews/f2b-handoff.md](../reviews/f2b-handoff.md). Коммиты: `838ff3c`, `9008e0a`, `cb37d21`, `18cb028`, `c9fddeb`; гейт — 9211 pass / 0 fail (база 9188), покрытие примера — «доставлены все 2»; копия школы — `tsc` 0, `bun test` 7011 / 0 на базе и на новой версии.
+
+**Отступления:** случай 6 — пользователь домена без Telegram (`runnerWorld(offline)`), не Борис: у Бориса чат есть, `failOn` попадает в ответ Анне; вне «Трогаем» — зона `node:fs`/`node:path` покрытия в `checks/core-import-scanner.ts`, `writing-docs.md`, D-UI-178, `channel-package.md`, `runner-world.ts`, 11 ожиданий `conversation-notices.test.ts`; smoke не тронут (проверяет только непустой вход); запись — функция `writeNotifiedNodes`, а не класс; помощник теста уведомителя — поле `outcome`; имена тестов без ссылки на ревью трека — отдельным коммитом; бриф — 12,3 тыс. знаков.
+
+**Пробелы:** доставка в место и на страницу без исхода (DEBT-UI-21 сужен); скрипт сверки автотестом не покрыт (коды — вручную); мутант гейта — прогоном подмножества тестов; `dmg-core mutate` — за менеджером.
