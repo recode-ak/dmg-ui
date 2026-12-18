@@ -122,9 +122,15 @@ export type DeliveredPlaceNotification = {
   readonly trace: TraceJson;
 };
 
-/** Доставка уведомления месту (D-UI-143); сбой — бросок, сервер его логирует. */
+/**
+ * Доставка уведомления месту (D-UI-143) с исходом по D-UI-211: исход — запись
+ * наблюдателя; `void` — как `delivered`. Сбой — бросок, сервер его логирует.
+ */
 export type PlaceDelivery = {
-  deliver(notification: DeliveredPlaceNotification): Promise<void>;
+  deliver(
+    notification: DeliveredPlaceNotification,
+    // biome-ignore lint/suspicious/noConfusingVoidType: порт без исхода (`Promise<void>`) остаётся совместимым.
+  ): Promise<DeliveryOutcome | void>;
 };
 
 /** Узел канала (сигналы канала): вызывает `uses`, слушает `listens`. */

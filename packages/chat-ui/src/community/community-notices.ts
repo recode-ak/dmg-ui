@@ -1,4 +1,8 @@
-import type { DeliveredPlaceNotification, PlaceDelivery } from 'dmg-ui/server';
+import type {
+  DeliveredPlaceNotification,
+  DeliveryOutcome,
+  PlaceDelivery,
+} from 'dmg-ui/server';
 import { SeenIds } from '../conversation/seen-ids';
 import { Sha256 } from '../conversation/sha256';
 import type { Message } from '../message/message.types';
@@ -10,7 +14,7 @@ import type { CommunityNoticesSpec } from './community-notices.types';
 import { CommunityNoticesLog } from './community-notices-log';
 
 /**
- * Доставка уведомления в место (D-UI-143): текст — из представления
+ * Доставка уведомления в место (D-UI-143) с исходом по D-UI-211: текст — из представления
  * уведомления, сообщение без вариантов и без ссылок, подгонка — `MessageFit`
  * по возможностям мессенджера, запись — `writeTopic` группы по
  * `handles(community)`. Отсев повтора — SHA-256 от
@@ -18,7 +22,9 @@ import { CommunityNoticesLog } from './community-notices-log';
  * уведомлений беседы); ключ принимается после доставки, поэтому повтор после
  * недоставки пройдёт, а перезапуск отсев не переживает. Не бросает (ERR-01):
  * бросок представления, перевода ключа или порта — запись `error`, ключ не
- * принят. Лог без адреса места, текста и данных (ERR-07).
+ * принят. Исход: запись в тему — `delivered`, отсев — `repeat`, любой
+ * пропуск, отказ или бросок — `undelivered`. Лог без адреса места, текста и
+ * данных (ERR-07).
  *
  * @see community-notices.test.ts
  */
@@ -44,39 +50,42 @@ export class CommunityNotices implements PlaceDelivery {
   }
 
   /** Доставка месту: `notification` — `id` уведомления, данные — проверенные сервером. */
-  async deliver(notification: DeliveredPlaceNotification): Promise<void> {
+  async deliver(
+    notification: DeliveredPlaceNotification,
+  ): Promise<DeliveryOutcome> {
     const { notification: node, community, topic } = notification;
     const port = this.port(node);
-    if (port === undefined) return;
+    if (port === undefined) return 'undelivered';
     const key = await Sha256.hex(
       JSON.stringify([node, notification.cause.eventId, community, topic]),
     );
-    if (this.seen.has(key)) return;
+    if (this.seen.has(key)) return 'repeat';
     const message = this.message(notification);
-    if (message === undefined) return;
+    if (message === undefined) return 'undelivered';
     let group: string | undefined;
     try {
       group = await this.handles(community);
     } catch (error) {
       this.log.failed(node, 'handles', error);
-      return;
+      return 'undelivered';
     }
     if (group === undefined || group === '') {
       this.log.noHandle(node);
-      return;
+      return 'undelivered';
     }
     try {
       const delivered = await port.writeTopic(group, topic, message);
       if (!delivered.ok) {
         this.log.undelivered(node, delivered.error.reason);
-        return;
+        return 'undelivered';
       }
     } catch (error) {
       this.log.failed(node, 'write', error);
-      return;
+      return 'undelivered';
     }
     // Ключ — после доставки: повтор после недоставки доходит.
     this.seen.accept(key);
+    return 'delivered';
   }
 
   /**

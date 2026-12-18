@@ -37,7 +37,34 @@ const OnlyAssigned = UiAppDef.define({
   entries: {},
 });
 
+/** Приложение того же набора: уведомления в Def не по алфавиту `id`. */
+const CompletedFirst = UiAppDef.define({
+  name: 'completedFirst',
+  label: 'Сначала выполнение',
+  description: 'Приложение с уведомлениями набора в обратном порядке.',
+  set: ExampleUiSetDef,
+  channel: DIALOG_CHANNEL,
+  stories: [],
+  notifications: [TaskCompletedNotificationDef, TaskAssignedNotificationDef],
+  entries: {},
+});
+
 describe('notificationCoverage', () => {
+  test('две дыры — в missing и в тексте в порядке Def, не по алфавиту', () => {
+    file('1.json', []);
+
+    const coverage = notificationCoverage({
+      app: CompletedFirst,
+      dir: tmp().path,
+    });
+
+    expect(coverage.missing).toEqual([COMPLETED, ASSIGNED]);
+    expect(coverage.text.split('\n').slice(1, 3)).toEqual([
+      `- ${COMPLETED} «${TaskCompletedNotificationDef.label}»`,
+      `- ${ASSIGNED} «${TaskAssignedNotificationDef.label}»`,
+    ]);
+  });
+
   test('уведомление без доставки — в missing и в тексте с подписью и подсказкой «Дописать шаг, доставляющий его»', () => {
     file('1.json', [ASSIGNED]);
 

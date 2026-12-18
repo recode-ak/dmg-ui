@@ -49,6 +49,13 @@ export type UiRecord = {
       readonly eventId: string;
       readonly repeat: boolean;
     }
+  /** Уведомление месту не дошло (D-UI-211): вид адресата вместо адреса (ERR-07). */
+  | {
+      readonly kind: 'undelivered';
+      readonly to: 'place';
+      readonly eventId: string;
+      readonly repeat: boolean;
+    }
   | { readonly kind: 'defect'; readonly text: string }
 );
 

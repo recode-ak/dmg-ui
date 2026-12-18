@@ -244,3 +244,30 @@ describe('CoreImportScanner — тестовый каталог пакета tg-
     });
   }
 });
+
+describe('CoreImportScanner — покрытие уведомлений пакета tg-bot (packages/tg-bot/testing/coverage/)', () => {
+  const COVERAGE = 'packages/tg-bot/testing/coverage/notification-coverage.ts';
+
+  it('node:fs и node:path, тестовые входы и соседи по tg-bot/testing разрешены', () => {
+    const text = [
+      "import { readdirSync } from 'node:fs';",
+      "import { join } from 'node:path';",
+      "import type { AnyUiAppDef } from 'dmg-ui';",
+      "import { MemoryUiObserver } from 'dmg-ui/testing';",
+      "import { a } from '../world/telegram-world';",
+      "import { b } from './notification-coverage.const';",
+    ].join('\n');
+
+    expect(scan(text, COVERAGE)).toEqual([]);
+  });
+
+  for (const text of [
+    "import { spawn } from 'node:child_process';",
+    "import { a } from 'dmg-core/app';",
+    "import { a } from '../../src/index';",
+  ]) {
+    it(`${text} в tg-bot/testing/coverage — нарушение`, () => {
+      expect(scan(text, COVERAGE)).toHaveLength(1);
+    });
+  }
+});

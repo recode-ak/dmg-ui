@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { Trace, UseCaseDef } from 'dmg-core';
 import {
   AwaitingBus,
@@ -37,6 +37,7 @@ import { MemoryMessenger, type MessengerEntry } from '../../testing';
 import { PRODUCT_HELP_TEXTS } from '../../testing/help-texts.fixture';
 import { PlainText } from '../message/plain-text';
 import type { OptionLimits } from '../messenger/messenger.types';
+import { Conversation } from './conversation';
 import {
   CONVERSATION_TEXTS,
   MAX_PEER_LENGTH,
@@ -1672,6 +1673,31 @@ describe('Conversations — уведомления: отказы и выгруз
     expect(spy.saves).toEqual([]);
     expect(node.logger.records).toMatchObject([
       { level: 'warn', meta: { operation: 'notify', reason: 'unavailable' } },
+    ]);
+  });
+
+  test('бросок выгрузки чужой беседы после отправки — исход delivered, снимок записан, сбой уборки — error в логе', async () => {
+    const w = world();
+    const spy = spied(w.store);
+    const node = w.node({ store: spy.store, limit: 1 });
+    await node.conversations.deliver(assigned(A, 'e-1'));
+    const close = spyOn(Conversation.prototype, 'close').mockImplementation(
+      () => {
+        throw new TypeError('сбой уборки');
+      },
+    );
+    try {
+      await expect(
+        node.conversations.deliver(assigned(B, 'e-1')),
+      ).resolves.toBe('delivered');
+    } finally {
+      close.mockRestore();
+    }
+
+    expect(notices(node.messenger, WHO_B.peer)).toHaveLength(1);
+    expect(spy.saves).toContain(WHO_B.peer);
+    expect(node.logger.records).toMatchObject([
+      { level: 'error', meta: { operation: 'unload', name: 'TypeError' } },
     ]);
   });
 

@@ -18,7 +18,7 @@ const TRACE: TraceJson = {
   correlationId: 'r-1',
 };
 
-/** Записи наблюдателя: два доставленных (одно дважды), недошедшее и открытие экрана. */
+/** Записи наблюдателя: два доставленных (одно дважды, одно — место), недошедшие человеку и месту, открытие экрана. */
 const RECORDS: readonly UiRecord[] = [
   {
     kind: 'notified',
@@ -47,6 +47,14 @@ const RECORDS: readonly UiRecord[] = [
     trace: TRACE,
     recipient: 'u',
     eventId: 'e-4',
+    repeat: false,
+  },
+  {
+    kind: 'undelivered',
+    node: 'app/m/d',
+    trace: TRACE,
+    to: 'place',
+    eventId: 'e-5',
     repeat: false,
   },
   { kind: 'opened', node: 'app/m/screen', trace: TRACE, revision: 1 },

@@ -443,3 +443,80 @@ describe('CommunityNotices — ветки «не бросает»: бросок 
     expect(written(base)).toHaveLength(1);
   });
 });
+
+describe('CommunityNotices — исход доставки (D-UI-211)', () => {
+  test('дошло — delivered; то же событие ещё раз — repeat', async () => {
+    const { notices } = await setup();
+
+    expect(await notices.deliver(placed('e-1'))).toBe('delivered');
+    expect(await notices.deliver(placed('e-1'))).toBe('repeat');
+  });
+
+  test.each(['blocked', 'unavailable', 'rejected'] as const)(
+    'порт отказал (%s) — undelivered',
+    async (reason: UndeliveredReason) => {
+      const { notices, messenger } = await setup();
+      messenger.failNext(reason);
+
+      expect(await notices.deliver(placed('e-1'))).toBe('undelivered');
+    },
+  );
+
+  test('темы нет (удалена) — undelivered', async () => {
+    const { notices, messenger } = await setup();
+    await messenger.community?.deleteTopic(GROUP, 't1');
+
+    expect(await notices.deliver(placed('e-1'))).toBe('undelivered');
+  });
+
+  test('нет handle группы — undelivered', async () => {
+    const { notices } = await setup(async () => undefined);
+
+    expect(await notices.deliver(placed('e-1'))).toBe('undelivered');
+  });
+
+  test('бросок handles — undelivered', async () => {
+    const { notices } = await setup(async () => {
+      throw new TypeError('сбой');
+    });
+
+    expect(await notices.deliver(placed('e-1'))).toBe('undelivered');
+  });
+
+  test('бросок writeTopic — undelivered', async () => {
+    const base = MemoryMessenger.editing();
+    await base.community?.createTopic(GROUP, 'Поток');
+    const port = base.community;
+    if (port === undefined) throw new Error('нужен порт');
+    const { notices } = world(
+      portShell(base, {
+        ...port,
+        writeTopic: async () => {
+          throw new TypeError('сбой');
+        },
+      }),
+    );
+
+    expect(await notices.deliver(placed('e-1'))).toBe('undelivered');
+  });
+
+  test('нет порта сообщества — undelivered', async () => {
+    const { notices } = world(portShell(MemoryMessenger.editing(), undefined));
+
+    expect(await notices.deliver(placed('e-1'))).toBe('undelivered');
+  });
+
+  test('бросок представления — undelivered', async () => {
+    const throwing = AppChatViews.of(scene.app, [
+      ChatViews.of(scene.module, [
+        NotificationPresenter.for(PLACE_NOTE, () => {
+          throw new TypeError('сбой');
+        }),
+        NotificationPresenter.for(OTHER_NOTE, ({ title }) => title),
+      ]),
+    ]);
+    const { notices } = world(MemoryMessenger.editing(), undefined, throwing);
+
+    expect(await notices.deliver(placed('e-1'))).toBe('undelivered');
+  });
+});

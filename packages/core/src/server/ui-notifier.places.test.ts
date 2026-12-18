@@ -35,6 +35,7 @@ import {
   type NotificationLoadContext,
 } from '../runtime/notification-code';
 import { ModuleApiDispatch } from './module-api-dispatch';
+import type { DeliveryOutcome } from './server.types';
 import { UiNotifier } from './ui-notifier';
 
 // Уведомление в место (D-UI-143): `recipients.from: 'place'`. Места — строки
@@ -108,11 +109,15 @@ class PersonCode extends NotificationCode<AnyNotificationDef> {
   }
 }
 
+/** Порт мест: запоминает доставку; `outcome` — исход порта, без него — `undefined`, как порт без исхода. */
 class PlaceDeliveryStub {
   readonly delivered: unknown[] = [];
 
-  async deliver(notification: unknown): Promise<void> {
+  constructor(private readonly outcome?: DeliveryOutcome) {}
+
+  async deliver(notification: unknown): Promise<DeliveryOutcome | undefined> {
     this.delivered.push(notification);
+    return this.outcome;
   }
 }
 
@@ -120,10 +125,12 @@ class PlaceDeliveryStub {
 class FirstFailing extends PlaceDeliveryStub {
   private calls = 0;
 
-  override async deliver(notification: unknown): Promise<void> {
+  override async deliver(
+    notification: unknown,
+  ): Promise<DeliveryOutcome | undefined> {
     this.calls += 1;
     if (this.calls === 1) throw new Error('канал недоступен');
-    await super.deliver(notification);
+    return super.deliver(notification);
   }
 }
 
@@ -473,6 +480,81 @@ describe('UiNotifier — уведомление в место: отказы и �
     ]);
     expect(JSON.stringify(logger.records)).not.toContain(COMMUNITY);
     expect(JSON.stringify(logger.records)).not.toContain('topic-1');
+  });
+
+  test('сбой порта мест на первом месте — у первого undelivered, у второго notified', async () => {
+    const { observer } = await notify({
+      places: new FirstFailing(),
+      rows: ok([
+        { community: COMMUNITY, topic: 'topic-1' },
+        { community: COMMUNITY, topic: 'topic-2' },
+      ]),
+    });
+
+    expect(observer.kinds()).toEqual(['undelivered', 'notified']);
+    expect(observer.records[0]).toEqual({
+      kind: 'undelivered',
+      node: NODE,
+      trace: eventTrace,
+      to: 'place',
+      eventId: 'e-1',
+      repeat: false,
+    });
+  });
+});
+
+describe('UiNotifier — уведомление в место: исход доставки (D-UI-211)', () => {
+  test('порт мест: не дошло (нет темы, отказ) — записи notified нет, запись undelivered: вид адресата, eventId, след, repeat: false, без адреса', async () => {
+    const { observer } = await notify({
+      places: new PlaceDeliveryStub('undelivered'),
+    });
+
+    expect(observer.records).toEqual([
+      {
+        kind: 'undelivered',
+        node: NODE,
+        trace: eventTrace,
+        to: 'place',
+        eventId: 'e-1',
+        repeat: false,
+      },
+    ]);
+    const json = JSON.stringify(observer.records);
+    expect(json).not.toContain(COMMUNITY);
+    expect(json).not.toContain(TOPIC);
+  });
+
+  test('порт мест: повтор по событию — запись undelivered с repeat: true, не notified', async () => {
+    const { observer } = await notify({
+      places: new PlaceDeliveryStub('repeat'),
+    });
+
+    expect(observer.records).toEqual([
+      expect.objectContaining({
+        kind: 'undelivered',
+        to: 'place',
+        repeat: true,
+      }),
+    ]);
+  });
+
+  test.each([
+    ['дошло', 'delivered' as const],
+    ['порт без исхода (void)', undefined],
+  ])('порт мест: %s — запись notified, undelivered нет', async (_, outcome) => {
+    const { observer } = await notify({
+      places: new PlaceDeliveryStub(outcome),
+    });
+
+    expect(observer.records).toEqual([
+      {
+        kind: 'notified',
+        node: NODE,
+        trace: eventTrace,
+        to: 'place',
+        eventId: 'e-1',
+      },
+    ]);
   });
 });
 

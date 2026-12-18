@@ -138,11 +138,11 @@ export class Conversations<U extends Identified>
   }
 
   /**
-   * Уведомление получателю: беседа собеседника из `peers`, дошедшее
-   * пишется в снимок. Исход (D-UI-211): `delivered`, `repeat` — повтор по
-   * событию; нет уведомления в наборе, собеседника, чужая беседа, хранилище,
-   * отказ и дефект — `undelivered`. Внешний вход: не бросает (ERR-01), лог
-   * без данных (ERR-07).
+   * Уведомление получателю с исходом по D-UI-211: `delivered`, `repeat` —
+   * повтор по событию; нет уведомления в наборе, собеседника, чужая беседа,
+   * хранилище, отказ и дефект — `undelivered`. Беседа — собеседника из
+   * `peers`, дошедшее пишется в снимок; сбой выгрузки после — в лог, исход
+   * прежний. Внешний вход: не бросает (ERR-01), лог без данных (ERR-07).
    */
   async deliver(notification: DeliveredNotification): Promise<DeliveryOutcome> {
     try {
@@ -160,7 +160,7 @@ export class Conversations<U extends Identified>
           this.notify(peer, notification),
         );
       } finally {
-        await this.unload(peer);
+        await this.release(peer);
       }
     } catch (error) {
       this.log.defect({ operation: 'notify' }, error);
@@ -343,6 +343,15 @@ export class Conversations<U extends Identified>
         session.close();
       },
     };
+  }
+
+  /** Выгрузка после доставки: сбой уборки — запись `error`, исход отправленного не меняется. */
+  private async release(peer: string): Promise<void> {
+    try {
+      await this.unload(peer);
+    } catch (error) {
+      this.log.defect({ operation: 'unload' }, error);
+    }
   }
 
   /** Бесед в памяти больше предела — давние нетронутые выгружаются; `current` — нет. */
