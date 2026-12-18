@@ -1,9 +1,16 @@
 #!/bin/sh
-# Быстрая проверка документов перед коммитом (решение Нурболата q_olrcvykjgv, A).
+# Быстрая проверка документов перед коммитом (решение Нурболата q_olrcvykjgv, A) —
+# по тому, что идёт в коммит (индекс), а не по рабочему дереву: незакоммиченная
+# правка соседа не роняет чужой коммит (как хук dmg-core).
 # Полный гейт — `bun run check` — по-прежнему перед сдачей.
 # Хук сломан или мешает — обход: `git commit --no-verify` (AGENTS.md, «Гейт и выпуск»).
-if ! command -v bun >/dev/null 2>&1 || [ ! -e node_modules/.bin/dmg-core ]; then
+root=$(git rev-parse --show-toplevel) || exit 0
+if ! command -v bun >/dev/null 2>&1 || [ ! -e "$root/node_modules/.bin/dmg-core" ]; then
   echo "pre-commit: bun или dmg-core не установлены — docs:check пропущен" >&2
   exit 0
 fi
-exec bun run docs:check < /dev/null
+snap=$(mktemp -d "${TMPDIR:-/tmp}/dmg-ui-pre-commit.XXXXXX") || exit 1
+trap 'rm -rf "$snap"' EXIT INT TERM
+git checkout-index -a --prefix="$snap/" || exit 1
+ln -s "$root/node_modules" "$snap/node_modules"
+cd "$snap" && "$root/node_modules/.bin/dmg-core" docs --check < /dev/null
