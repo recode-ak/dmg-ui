@@ -1,6 +1,9 @@
 /** Клавиши, которые `BrowserPage.press` умеет нажимать. */
 export type PageKey = 'Tab' | 'Enter' | 'Space' | 'Slash' | 'Escape';
 
+/** Клавиша-модификатор нажатия. */
+export type PageModifier = 'Alt' | 'Ctrl' | 'Meta' | 'Shift';
+
 /** Элемент в дереве доступности: то, что читает скринридер. */
 export type AccessibleNode = {
   readonly role: string;

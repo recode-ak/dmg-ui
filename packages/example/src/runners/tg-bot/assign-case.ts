@@ -5,7 +5,6 @@ import {
   TaskAssignedNotificationDef,
   TaskCompletedNotificationDef,
 } from '../../platform/ui';
-import { RUNNER_BOT } from './runner-world';
 
 /**
  * Именованный шаг (D-UI-210): Анна поручает открытую карточку человеку `to`
@@ -36,7 +35,8 @@ export const assignCase: ChatCase = {
     { who: 'anna', say: '/start', expectBtn: 'Создать задачу' },
     { who: 'anna', say: 'Хлеб', expectBtn: 'Хлеб' },
     { who: 'anna', press: 'Хлеб', expect: 'Хлеб', expectBtn: 'Назначить' },
-    { who: 'anna', say: '/link', expect: `t.me/${RUNNER_BOT.username}` },
+    // Имя бота — от среды (мир, живой тестовый бот): ожидание его не держит.
+    { who: 'anna', say: '/link', expect: ['Ссылка на этот экран', '?start='] },
     ...assign('boris'),
     {
       who: 'boris',

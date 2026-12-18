@@ -65,7 +65,9 @@ describe('LiveRun — проверка «бот отвечает»', () => {
     const record = await run.ping();
 
     expect(record.status).toBe('failed');
-    expect(record.error).toBe('бот не ответил на /persona за 4 с');
+    expect(record.error).toBe(
+      'бот не ответил на /persona за 4 с — бот запущен без dev-режима?',
+    );
     expect(clock.now()).toBe(4000);
     expect(run.canNext()).toBe(false);
   });
@@ -1136,6 +1138,26 @@ describe('LiveRun — чат прогона и разметка', () => {
     );
     expect(sent).toEqual([]);
     expect(back?.status).toBe('done');
+  });
+
+  test('лента не та: после /persona в ней ничего — шаг 0 называет селектор ленты, а не бота', async () => {
+    const { run, chat } = setup([{ who: 'anna', say: '/start' }]);
+    chat.messages = () => [];
+
+    expect((await run.ping()).error).toBe(
+      'после «/persona» в ленте ничего нового — панель читает не ту ленту или сообщение не ушло: лента заглушки',
+    );
+  });
+
+  test('в ленте были сообщения, нового нет — та же неудача ленты', async () => {
+    const { run, chat } = setup([{ who: 'anna', say: '/start' }]);
+    chat.to(undefined, 'старое');
+    const old = chat.messages();
+    chat.messages = () => old;
+
+    expect((await run.ping()).error).toStartWith(
+      'после «/persona» в ленте ничего нового',
+    );
   });
 
   test('своего /persona в ленте не видно — шаг 0 называет селекторы сообщения', async () => {

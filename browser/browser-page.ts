@@ -3,6 +3,7 @@ import type {
   AxNode,
   KeyDescription,
   PageKey,
+  PageModifier,
 } from './browser-page.types';
 import type { CdpConnection } from './cdp-connection';
 
@@ -16,6 +17,14 @@ const KEYS: Readonly<Record<PageKey, KeyDescription>> = {
   Space: { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' },
   Slash: { key: '/', code: 'Slash', windowsVirtualKeyCode: 191, text: '/' },
   Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
+};
+
+/** Биты модификаторов `Input.dispatchKeyEvent`. */
+const MODIFIERS: Readonly<Record<PageModifier, number>> = {
+  Alt: 1,
+  Ctrl: 2,
+  Meta: 4,
+  Shift: 8,
 };
 
 type EvaluateResult<T> = {
@@ -228,9 +237,17 @@ export class BrowserPage {
     })()`);
   }
 
-  /** Нажимает клавишу в странице (`Input.dispatchKeyEvent`): нажатие и отпускание; возвращается, когда обработчики отработали. */
-  async press(key: PageKey): Promise<void> {
-    const { text, ...description } = KEYS[key];
+  /**
+   * Нажимает клавишу в странице (`Input.dispatchKeyEvent`) с модификаторами:
+   * нажатие и отпускание; возвращается, когда обработчики отработали.
+   */
+  async press(
+    key: PageKey,
+    modifiers: readonly PageModifier[] = [],
+  ): Promise<void> {
+    const { text, ...rest } = KEYS[key];
+    const bits = modifiers.reduce((sum, m) => sum | MODIFIERS[m], 0);
+    const description = { ...rest, modifiers: bits };
     const base = { ...description, ...(text === undefined ? {} : { text }) };
     await this.connection.send(
       'Input.dispatchKeyEvent',

@@ -4,8 +4,10 @@
  * всплывающий ответ — классы прототипа школы. Dev-бот заглушки отвечает на
  * `/persona` сам; прочее — `kStub.onSend`, `onPress`, правка — `kStub.edit`.
  * `?broken=input` — разметка без поля ввода, `out` — своё без `is-out`,
- * `button` — кнопки под другим классом; `kStub.open(заголовок)` — открыт
- * другой чат. Esc вне панели закрывает чат.
+ * `button` — кнопки под другим классом; `?k=two-feeds` — у открытого чата
+ * пустая лента перед лентой сообщений и рядом скрытый чат со своим
+ * сообщением, как в `/k/`; `?k=no-active` — у чата нет класса открытого.
+ * `kStub.open(заголовок)` — открыт другой чат. Esc вне панели закрывает чат.
  */
 const SCRIPT = String.raw`(() => {
   const params = new URLSearchParams(location.search);
@@ -22,6 +24,19 @@ const SCRIPT = String.raw`(() => {
     if (text !== undefined) node.textContent = text;
     return node;
   };
+  const k = params.get('k');
+  if (k === 'two-feeds') {
+    feed.before(el('div', 'bubbles-inner'));
+    const hidden = el('div', 'chat');
+    const bubble = el('div', 'bubble');
+    bubble.dataset.mid = '900';
+    bubble.append(el('div', 'message', 'Скрытый чат'));
+    const other = el('div', 'bubbles-inner');
+    other.append(bubble);
+    hidden.append(other);
+    document.body.prepend(hidden);
+  }
+  if (k === 'no-active') document.querySelector('.chat.active').classList.remove('active');
   const stub = {
     sent: [],
     pressed: [],
@@ -110,7 +125,7 @@ const SCRIPT = String.raw`(() => {
 export const TELEGRAM_K_STUB = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><title>/k/</title></head>
 <body>
-<div class="chat">
+<div class="chat active">
   <div class="chat-info"><span class="peer-title">Учебный бот</span></div>
   <div class="bubbles"><div class="scrollable-y"><div class="bubbles-inner"></div></div></div>
   <div class="chat-input">

@@ -208,11 +208,14 @@ export class LiveRun {
           (m) => m.body.split('\n')[0] === this.texts.list,
         );
         screen = reply.found?.body ?? '';
-        error = !reply.own
-          ? `разметка сообщений web Telegram сменилась — своего «${this.texts.persona}» в ленте нет: ${this.ports.chat.markup}`
-          : reply.found === undefined
-            ? `бот не ответил на ${this.texts.persona} за 4 с`
-            : this.meet(reply.found.body);
+        const { persona } = this.texts;
+        error = !reply.fresh
+          ? `после «${persona}» в ленте ничего нового — панель читает не ту ленту или сообщение не ушло: ${this.ports.chat.feed}`
+          : !reply.own
+            ? `разметка сообщений web Telegram сменилась — своего «${persona}» в ленте нет: ${this.ports.chat.markup}`
+            : reply.found === undefined
+              ? `бот не ответил на ${persona} за 4 с — бот запущен без dev-режима?`
+              : this.meet(reply.found.body);
         if (error === undefined) this.resume();
       } catch (failure) {
         error = LiveRun.message(failure);
@@ -547,18 +550,21 @@ export class LiveRun {
 
   /**
    * Отправка текста и ответ dev-аккаунту (без пометки) по признаку — до 4 с;
-   * `own` — своё сообщение с этим текстом видно в ленте (разметка сообщений цела).
+   * `own` — своё сообщение с этим текстом видно в ленте (разметка сообщений цела),
+   * `fresh` — в ленте было новое после отправки (панель читает ту ленту).
    */
   private async reply(
     text: string,
     match: (m: Incoming) => boolean,
-  ): Promise<{ own: boolean; found: Incoming | undefined }> {
+  ): Promise<{ own: boolean; fresh: boolean; found: Incoming | undefined }> {
     const before = new Set(this.ports.chat.messages().map((m) => m.id));
     await this.send(text);
     let own = false;
+    let seen = false;
     let found: Incoming | undefined;
     await this.until(() => {
       const fresh = this.ports.chat.messages().filter((m) => !before.has(m.id));
+      seen ||= fresh.length > 0;
       own ||= fresh.some((m) => m.out && m.text === text);
       found = fresh
         .filter((m) => !m.out)
@@ -566,7 +572,7 @@ export class LiveRun {
         .find((m) => m.to === undefined && match(m));
       return found !== undefined;
     });
-    return { own, found };
+    return { own, fresh: seen, found };
   }
 
   /** Отправка в чат — пока прогон не снят. */

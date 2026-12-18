@@ -12,9 +12,13 @@ type KPart = { readonly name: string; readonly selector: string };
 /**
  * Разметка web Telegram `/k/` (D-UI-214): по прототипу школы. Сменилась —
  * правка здесь; самопроверка при встраивании называет пропавший элемент.
+ * Лент у открытого чата бывает несколько (первая — пустая): сообщения — из всех.
  */
 const K = {
-  feed: { name: 'лента чата', selector: '.bubbles-inner' },
+  feed: {
+    name: 'лента открытого чата',
+    selector: '.chat.active .bubbles-inner',
+  },
   input: {
     name: 'поле ввода',
     selector: '.input-message-input[contenteditable="true"]',
@@ -44,6 +48,7 @@ const TYPE_MS = 200;
  */
 export class KChat implements LiveChat {
   readonly markup = `сообщение (${BUBBLE}), своё (.${OUT}), текст (${TEXT})`;
+  readonly feed = KChat.describe(K.feed);
 
   constructor(
     private readonly doc: Document,
@@ -58,8 +63,7 @@ export class KChat implements LiveChat {
   }
 
   messages(): readonly LiveMessage[] {
-    const feed = this.required(K.feed);
-    return [...feed.querySelectorAll<HTMLElement>(BUBBLE)]
+    return this.bubbles()
       .filter((bubble) => !bubble.classList.contains(SERVICE))
       .map((bubble) => ({
         id: bubble.dataset.mid ?? '',
@@ -80,9 +84,7 @@ export class KChat implements LiveChat {
   }
 
   press(id: string, label: string): boolean {
-    const bubble = [
-      ...this.required(K.feed).querySelectorAll<HTMLElement>(BUBBLE),
-    ].find((b) => b.dataset.mid === id);
+    const bubble = this.bubbles().find((b) => b.dataset.mid === id);
     const button = [
       ...(bubble?.querySelectorAll<HTMLElement>(BUTTON) ?? []),
     ].find(
@@ -104,6 +106,14 @@ export class KChat implements LiveChat {
 
   title(): string {
     return (this.required(K.title).textContent ?? '').trim();
+  }
+
+  /** Сообщения всех лент открытого чата по порядку; лент нет — разметка сменилась. */
+  private bubbles(): HTMLElement[] {
+    this.required(K.feed);
+    return [
+      ...this.doc.querySelectorAll<HTMLElement>(`${K.feed.selector} ${BUBBLE}`),
+    ];
   }
 
   private required(part: KPart): HTMLElement {

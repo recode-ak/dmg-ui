@@ -401,6 +401,55 @@ describe('панель живого прогона на заглушке /k/', (
   );
 
   test(
+    'у открытого чата две ленты, первая пустая, рядом скрытый чат — сообщения из лент открытого',
+    async () => {
+      const page = await open('/?k=two-feeds');
+      await embed(page, {
+        title: 'Две ленты',
+        version: 1,
+        steps: [
+          { who: 'anna', say: '/start', expectBtn: 'Хлеб' },
+          { who: 'anna', press: 'Хлеб', expect: 'Карточка' },
+        ],
+      });
+      await page.evaluate(`kStub.onSend = () => kStub.to('anna', 'Меню', [['Хлеб']]);
+        kStub.onPress = () => kStub.to('anna', 'Карточка');`);
+
+      await ready(page);
+      await click(page, 'next');
+      await until(page, 1, 'done');
+      await click(page, 'next');
+      await until(page, 2, 'done');
+
+      expect(await page.evaluate('kStub.pressed.length')).toBe(1);
+      expect(
+        await page.evaluate<string>(
+          'JSON.stringify(dmgLive.report().steps.map((s) => s.screen))',
+        ),
+      ).not.toContain('Скрытый чат');
+    },
+    SECONDS,
+  );
+
+  test(
+    'у чата нет класса открытого — встраивание называет ленту открытого чата',
+    async () => {
+      const page = await open('/?k=no-active');
+
+      expect(
+        await embed(page, {
+          title: 'Без открытого',
+          version: 1,
+          steps: [{ who: 'anna', say: '/start' }],
+        }),
+      ).toBe(
+        'dmg-ui/tg-bot/live: разметка web Telegram сменилась — не найдено: лента открытого чата (.chat.active .bubbles-inner)',
+      );
+    },
+    SECONDS,
+  );
+
+  test(
     'своё сообщение без класса исходящего — шаг 0 называет селекторы сообщения',
     async () => {
       const page = await open('/?broken=out');
@@ -477,6 +526,183 @@ describe('панель живого прогона на заглушке /k/', (
       await until(page, 2, 'done');
 
       expect(await page.evaluate('kStub.pressed.length')).toBe(1);
+    },
+    SECONDS,
+  );
+});
+
+describe('панель живого прогона: горячие клавиши и высота', () => {
+  /** Свой кейс каждому тесту: записи прогона во вкладке общие для страниц заглушки. */
+  const keysCase = (title: string): ChatCase => ({
+    title,
+    version: 1,
+    steps: [
+      { who: 'anna', say: '/start', expect: 'Меню' },
+      { who: 'anna', say: '/start', expect: 'Меню' },
+    ],
+  });
+  const focusChat = (page: BrowserPage) =>
+    page.evaluate("document.querySelector('.input-message-input').focus()");
+  const active = (page: BrowserPage) =>
+    page.evaluate<string>('document.activeElement?.className ?? ""');
+
+  test(
+    'Ctrl+Enter в поле ввода чата: «Бот отвечает?», затем «Дальше»; встроили дважды — обработчик один',
+    async () => {
+      const page = await open('/?keys=1');
+      await page.evaluate(`(() => {
+        window.keydowns = 0;
+        const add = window.addEventListener.bind(window);
+        const remove = window.removeEventListener.bind(window);
+        window.addEventListener = (type, ...rest) => {
+          if (type === 'keydown') window.keydowns += 1;
+          return add(type, ...rest);
+        };
+        window.removeEventListener = (type, ...rest) => {
+          if (type === 'keydown') window.keydowns -= 1;
+          return remove(type, ...rest);
+        };
+      })()`);
+      await embed(page, keysCase('Клавиши 1'));
+      await embed(page, keysCase('Клавиши 1'));
+      expect(await page.evaluate('window.keydowns')).toBe(1);
+      await page.evaluate("kStub.onSend = () => kStub.to('anna', 'Меню');");
+      await focusChat(page);
+
+      await page.press('Enter', ['Ctrl']);
+      await until(page, 0, 'done');
+      await page.press('Enter', ['Ctrl']);
+      await until(page, 1, 'done');
+
+      expect(await page.evaluate('kStub.sent')).toEqual([
+        '/persona',
+        '/persona anna',
+        '/start',
+      ]);
+      expect(
+        await page.evaluate(
+          "document.querySelector('.input-message-input').textContent",
+        ),
+      ).toBe('');
+    },
+    SECONDS,
+  );
+
+  test(
+    'Ctrl+Shift+Enter до «Бот отвечает?» — ничего, в статусе почему',
+    async () => {
+      const page = await open('/?keys=2');
+      await embed(page, keysCase('Клавиши 2'));
+      await focusChat(page);
+
+      await page.press('Enter', ['Ctrl', 'Shift']);
+
+      expect(await page.text('.dmg-live-status')).toBe(
+        'Сочетание недоступно: сначала «Бот отвечает?».',
+      );
+      expect(await page.evaluate('kStub.sent')).toEqual([]);
+    },
+    SECONDS,
+  );
+
+  test(
+    'Ctrl+Space — в замечание и обратно; Esc в поле — выйти, текст остаётся, чат не закрыт; Ctrl+Enter в поле — сохранить',
+    async () => {
+      const page = await open('/?keys=3');
+      await embed(page, keysCase('Клавиши 3'));
+      await page.evaluate("kStub.onSend = () => kStub.to('anna', 'Меню');");
+      await ready(page);
+      await click(page, 'next');
+      await until(page, 1, 'done');
+      await focusChat(page);
+
+      await page.press('Space', ['Ctrl']);
+      expect(await active(page)).toBe('dmg-live-note');
+      await page.press('Space', ['Ctrl']);
+      expect(await active(page)).toBe('input-message-input');
+
+      await page.press('Space', ['Ctrl']);
+      await page.evaluate(
+        "document.querySelector('.dmg-live-note').value = 'Текст мелкий'",
+      );
+      await page.press('Escape');
+      expect(await page.evaluate('kStub.closed')).toBe(false);
+      expect(await active(page)).toBe('input-message-input');
+      expect(
+        await page.evaluate("document.querySelector('.dmg-live-note').value"),
+      ).toBe('Текст мелкий');
+
+      await page.press('Space', ['Ctrl']);
+      await page.press('Enter', ['Ctrl']);
+      expect(
+        await page.evaluate(
+          'dmgLive.report().notes.map((n) => [n.step, n.comment])',
+        ),
+      ).toEqual([[1, 'Текст мелкий']]);
+      expect(await active(page)).toBe('input-message-input');
+    },
+    SECONDS,
+  );
+
+  /** Тянет ручку на `dy` пикселей событиями указателя; отдаёт высоту панели. */
+  const pull = (page: BrowserPage, dy: number) =>
+    page.evaluate<number>(`(() => {
+      const handle = document.querySelector('.dmg-live-resize');
+      const y = handle.getBoundingClientRect().top;
+      handle.dispatchEvent(new PointerEvent('pointerdown', { clientY: y, bubbles: true }));
+      document.dispatchEvent(new PointerEvent('pointermove', { clientY: y + ${dy}, bubbles: true }));
+      document.dispatchEvent(new PointerEvent('pointerup', { clientY: y + ${dy}, bubbles: true }));
+      return document.querySelector('#dmg-live').getBoundingClientRect().height;
+    })()`);
+  const box = (page: BrowserPage) =>
+    page.evaluate<number[]>(`(() => {
+      const r = document.querySelector('#dmg-live').getBoundingClientRect();
+      return [r.left, r.top, r.width, r.height];
+    })()`);
+
+  test(
+    'нижний край тянет высоту от наименьшей до края окна; встроили заново — то же место и высота; свёрнутая — без ручки',
+    async () => {
+      const page = await open('/?frame=1');
+      await page.evaluate("localStorage.removeItem('dmg-ui/live:panel')");
+      await embed(page, keysCase('Высота 1'));
+      const [, top = 0, width, start = 0] = await box(page);
+      const view = await page.evaluate<number>('innerHeight');
+
+      expect(width).toBe(340);
+      expect(await pull(page, -40)).toBe(start - 40);
+      expect(await pull(page, 5000)).toBe(view - top - 8);
+      const least = await pull(page, -5000);
+      expect(least).toBeGreaterThan(60);
+      expect(least).toBeLessThan(start - 40);
+      await pull(page, 100);
+      const kept = await box(page);
+
+      await embed(page, keysCase('Высота 1'));
+      expect(await box(page)).toEqual(kept);
+
+      await click(page, 'fold');
+      expect(
+        await page.evaluate(
+          "getComputedStyle(document.querySelector('.dmg-live-resize')).display",
+        ),
+      ).toBe('none');
+    },
+    SECONDS,
+  );
+
+  test(
+    'мусор в записи места — панель по умолчанию справа сверху',
+    async () => {
+      const page = await open('/?frame=2');
+      await page.evaluate(
+        'localStorage.setItem(\'dmg-ui/live:panel\', \'{"top":"x"\')',
+      );
+      await embed(page, keysCase('Высота 2'));
+      const [left = 0, top] = await box(page);
+      const width = await page.evaluate<number>('innerWidth');
+
+      expect([left, top]).toEqual([width - 340 - 8, 8]);
     },
     SECONDS,
   );

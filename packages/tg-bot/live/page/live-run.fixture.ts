@@ -72,6 +72,7 @@ export class LiveFakeChat implements LiveChat {
   /** Заголовок открытого чата. */
   room = 'Учебный бот';
   readonly markup = 'сообщение заглушки';
+  readonly feed = 'лента заглушки';
   private readonly list: LiveMessage[] = [];
   private next = 1;
 

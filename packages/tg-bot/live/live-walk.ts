@@ -46,6 +46,8 @@ export class LiveScript {
     './live-text.ts',
     './live-run.ts',
     './live-k-chat.ts',
+    './live-keys.ts',
+    './live-frame.ts',
     './live-panel.ts',
   ] as const;
 

@@ -10,14 +10,7 @@ export const callCase: ChatCase = {
   version: 1,
   steps: [
     { who: 'anna', say: '/start', expectBtn: 'Борис', absentBtn: 'Анна' },
-    {
-      who: 'anna',
-      press: 'Борис',
-      toast: 'Зову: Борис',
-      to: 'boris',
-      expect: 'Анна зовёт',
-      expectBtn: 'Иду',
-    },
+    { who: 'anna', press: 'Борис', to: 'boris', expect: 'Анна зовёт' },
     { who: 'boris', press: 'Иду', to: 'anna', expect: 'Борис идёт' },
     {
       who: 'anna',

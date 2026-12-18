@@ -1,0 +1,95 @@
+import { describe, expect, test } from 'bun:test';
+import { LiveFrame } from './live-frame';
+
+const view = { width: 1200, height: 800 };
+const MIN = 120;
+
+describe('LiveFrame.parse — сохранённое во вкладке', () => {
+  test('числа — как есть', () => {
+    expect(LiveFrame.parse('{"left":10,"top":20,"height":300}')).toEqual({
+      left: 10,
+      top: 20,
+      height: 300,
+    });
+  });
+
+  test('мусор — пусто: не JSON, не объект, null, нет записи', () => {
+    for (const raw of ['{', '42', '"x"', 'null', null]) {
+      expect(LiveFrame.parse(raw)).toEqual({});
+    }
+  });
+
+  test('поле не число, отрицательное, бесконечное — отброшено, прочие целы', () => {
+    expect(
+      LiveFrame.parse('{"left":"10","top":-1,"height":1e400,"extra":5}'),
+    ).toEqual({});
+    expect(LiveFrame.parse('{"left":0,"top":"x","height":200}')).toEqual({
+      left: 0,
+      height: 200,
+    });
+  });
+});
+
+describe('LiveFrame.resolve и clamp — в окне', () => {
+  test('нет сохранённого — справа сверху, высота по умолчанию', () => {
+    expect(LiveFrame.resolve({}, view, MIN)).toEqual({
+      left: 1200 - 340 - 8,
+      top: 8,
+      height: 520,
+    });
+  });
+
+  test('окно ниже высоты по умолчанию — до нижнего края с отступом', () => {
+    expect(LiveFrame.resolve({}, { width: 1200, height: 400 }, MIN)).toEqual({
+      left: 852,
+      top: 8,
+      height: 400 - 8 - 8,
+    });
+  });
+
+  test('сохранённое внутри окна — как есть', () => {
+    const box = { left: 100, top: 50, height: 300 };
+    expect(LiveFrame.resolve(box, view, MIN)).toEqual(box);
+  });
+
+  test('окно стало меньше — панель зажата в видимую область', () => {
+    expect(
+      LiveFrame.clamp(
+        { left: 1100, top: 700, height: 600 },
+        { width: 800, height: 600 },
+        MIN,
+      ),
+    ).toEqual({ left: 800 - 340, top: 600 - MIN - 8, height: MIN });
+  });
+
+  test('высота: не ниже min, не ниже края окна; левее и выше нуля — ноль', () => {
+    expect(
+      LiveFrame.clamp({ left: -5, top: -5, height: 10 }, view, MIN),
+    ).toEqual({
+      left: 0,
+      top: 0,
+      height: MIN,
+    });
+    expect(
+      LiveFrame.clamp({ left: 0, top: 100, height: 5000 }, view, MIN),
+    ).toEqual({
+      left: 0,
+      top: 100,
+      height: 800 - 100 - 8,
+    });
+  });
+
+  test('окно уже панели и ниже min — к нулю и min', () => {
+    expect(
+      LiveFrame.clamp(
+        { left: 50, top: 50, height: 300 },
+        { width: 200, height: 100 },
+        MIN,
+      ),
+    ).toEqual({
+      left: 0,
+      top: 0,
+      height: MIN,
+    });
+  });
+});

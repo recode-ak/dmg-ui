@@ -1,4 +1,6 @@
+import { LiveFrame, type LiveFrameBox } from './live-frame';
 import { KChat } from './live-k-chat';
+import { type LiveKeyCommand, type LiveKeyPress, LiveKeys } from './live-keys';
 import { LiveRun } from './live-run';
 import type {
   LiveConfig,
@@ -40,6 +42,7 @@ type Parts = {
   readonly body: HTMLElement;
   readonly fold: HTMLButtonElement;
   readonly status: HTMLElement;
+  readonly actions: HTMLElement;
   readonly ping: HTMLButtonElement;
   readonly next: HTMLButtonElement;
   readonly accept: HTMLButtonElement;
@@ -49,21 +52,30 @@ type Parts = {
   readonly note: HTMLTextAreaElement;
   readonly save: HTMLButtonElement;
   readonly notes: HTMLElement;
+  readonly hint: HTMLElement;
+  readonly handle: HTMLElement;
 };
 
 /**
  * Панель живого прогона во вкладке web Telegram (D-UI-214): шаг 0 «бот
- * отвечает», «Дальше», «Засчитать», замечание к шагу; перетаскивается за
- * шапку и сворачивается; клавиши из панели чату не уходят. Наружу —
- * `globalThis.dmgLive`: `report()` и хуки `on`.
+ * отвечает», «Дальше», «Засчитать», замечание к шагу; горячие клавиши
+ * (`LiveKeys`); перетаскивается за шапку, тянется за нижний край, место и
+ * высота — во вкладке (`LiveFrame`); клавиши из панели чату не уходят.
+ * Наружу — `globalThis.dmgLive`: `report()` и хуки `on`.
  * @see browser/live-panel.browser.test.ts
  */
 export class LivePanel {
+  /** Место и высота панели; свёрнута — высота не задана. */
+  private frame: LiveFrameBox = { left: 0, top: 0, height: 0 };
+  /** Где был фокус до Ctrl+Space: туда он возвращается из замечания. */
+  private before: HTMLElement | undefined;
+
   private constructor(
     private readonly doc: Document,
     private readonly run: LiveRun,
     private readonly parts: Parts,
     private readonly broken: readonly string[],
+    private readonly store: LiveStore,
   ) {}
 
   /** Встраивание: снимает прежнюю панель, проверяет разметку, отдаёт строку итога. */
@@ -90,7 +102,7 @@ export class LivePanel {
     const parts = LivePanel.build(doc);
     const { title, version } = config.case;
     parts.title.textContent = `${title}, версия ${version}`;
-    const panel = new LivePanel(doc, run, parts, broken);
+    const panel = new LivePanel(doc, run, parts, broken, store);
     const unmount = panel.attach(scope);
     scope.dmgLive = {
       report: () => run.report(),
@@ -135,46 +147,206 @@ export class LivePanel {
     });
     parts.fold.addEventListener('click', () => {
       parts.body.hidden = !parts.body.hidden;
+      parts.handle.hidden = parts.body.hidden;
       parts.fold.textContent = parts.body.hidden ? 'Развернуть' : 'Свернуть';
       parts.root.dataset.folded = String(parts.body.hidden);
+      this.place(scope, false);
     });
     parts.head.addEventListener('pointerdown', (event) => this.drag(event));
-    // Клавиши из панели не всплывают к web Telegram: Esc закрыл бы чат, ввод ушёл бы в его поле.
+    parts.handle.addEventListener('pointerdown', (event) => this.resize(event));
+    const commands: Record<LiveKeyCommand, () => unknown> = {
+      ping: act(() => this.run.ping()),
+      next: act(() => this.run.next()),
+      accept: act(() => this.run.accept()),
+      repeat: act(() => this.run.repeat()),
+      fold: () => parts.fold.click(),
+      note: () => this.toNote(),
+      back: () => this.back(),
+      save: () => {
+        parts.save.click();
+        this.back();
+      },
+      leave: () => this.back(),
+      notePrev: () => this.shiftNote(-1),
+      noteNext: () => this.shiftNote(1),
+    };
+    // Своё сочетание — действие панели и дальше не идёт; клавиши из панели не
+    // всплывают к web Telegram: Esc закрыл бы чат, ввод ушёл бы в его поле.
     const keys = (event: Event) => {
+      if (
+        event.type === 'keydown' &&
+        this.hotkey(event as KeyboardEvent, commands)
+      ) {
+        return;
+      }
       if (event.target instanceof Node && parts.root.contains(event.target)) {
         event.stopImmediatePropagation();
       }
     };
     const kinds = ['keydown', 'keypress', 'keyup'] as const;
     for (const kind of kinds) scope.addEventListener(kind, keys, true);
+    const fit = () => this.place(scope, false);
+    scope.addEventListener('resize', fit);
     this.doc.body.append(parts.root);
+    this.place(scope, false, LiveFrame.parse(this.safeRead()));
     return () => {
       this.run.stop();
       for (const kind of kinds) scope.removeEventListener(kind, keys, true);
+      scope.removeEventListener('resize', fit);
       parts.root.remove();
       delete scope.dmgLive;
     };
   }
 
-  /** Перетаскивание за шапку: панель — там, где её отпустили. */
+  /** Сочетание панели: действие или причина недоступности в строке статуса; своё — `true`. */
+  private hotkey(
+    event: KeyboardEvent,
+    commands: Readonly<Record<LiveKeyCommand, () => unknown>>,
+  ): boolean {
+    const { parts, run } = this;
+    const inNote = event.target === parts.note;
+    const press: LiveKeyPress = {
+      key: event.key,
+      code: event.code,
+      ctrl: event.ctrlKey,
+      meta: event.metaKey,
+      shift: event.shiftKey,
+      alt: event.altKey,
+      inNote,
+      noteEmpty: parts.note.value.trim() === '',
+    };
+    const action = LiveKeys.action(press, {
+      broken: this.broken.length > 0,
+      ready: run.ready,
+      running: run.running,
+      canNext: run.canNext(),
+      acted: run.acted(),
+      done: run.current() === undefined,
+    });
+    if (action.kind === 'none') return false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (action.kind === 'do') commands[action.command]();
+    if (action.kind === 'blocked') {
+      parts.status.textContent = `Сочетание недоступно: ${action.why}.`;
+    }
+    return true;
+  }
+
+  /** Фокус в замечание к шагу `noteStep()`; откуда пришёл — запомнено. */
+  private toNote(): void {
+    const { parts } = this;
+    const active = this.doc.activeElement;
+    this.before =
+      active instanceof HTMLElement && !parts.root.contains(active)
+        ? active
+        : undefined;
+    if (parts.body.hidden) parts.fold.click();
+    parts.noteStep.value = String(this.run.noteStep());
+    parts.note.focus();
+  }
+
+  /** Фокус из замечания — туда, где был; текст поля остаётся. */
+  private back(): void {
+    const target = this.before;
+    this.before = undefined;
+    if (target?.isConnected) target.focus();
+    else this.parts.note.blur();
+  }
+
+  /** Шаг замечания на `by` в пределах списка. */
+  private shiftNote(by: number): void {
+    const select = this.parts.noteStep;
+    const at = select.selectedIndex + by;
+    if (at >= 0 && at < select.options.length) select.selectedIndex = at;
+  }
+
+  /** Сохранённое место — или пусто, если вкладка не даёт прочитать. */
+  private safeRead(): string | null {
+    try {
+      return this.store.read(LiveFrame.KEY);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Наименьшая высота: шапка, статус, кнопки, ручка и отступы. */
+  private min(): number {
+    const { head, status, actions, handle } = this.parts;
+    return (
+      head.offsetHeight +
+      status.offsetHeight +
+      actions.offsetHeight +
+      handle.offsetHeight +
+      20
+    );
+  }
+
+  /** Место и высота в окне (зажаты); `save` — запомнить во вкладке. */
+  private place(
+    scope: Scope,
+    save: boolean,
+    box: Partial<LiveFrameBox> = this.frame,
+  ): void {
+    const { root, body } = this.parts;
+    const view = { width: scope.innerWidth, height: scope.innerHeight };
+    this.frame = LiveFrame.resolve(box, view, this.min());
+    root.style.left = `${this.frame.left}px`;
+    root.style.top = `${this.frame.top}px`;
+    root.style.right = 'auto';
+    root.style.height = body.hidden ? '' : `${this.frame.height}px`;
+    if (!save) return;
+    try {
+      this.store.write(LiveFrame.KEY, JSON.stringify(this.frame));
+    } catch {
+      // Вкладка не даёт писать — панель работает без памяти места.
+    }
+  }
+
+  /** Перетаскивание за шапку: панель — там, где её отпустили; место запомнено. */
   private drag(start: PointerEvent): void {
     if (start.target instanceof HTMLButtonElement) return;
-    const { root } = this.parts;
-    const box = root.getBoundingClientRect();
-    const dx = start.clientX - box.left;
-    const dy = start.clientY - box.top;
-    const move = (event: PointerEvent) => {
-      root.style.left = `${event.clientX - dx}px`;
-      root.style.top = `${event.clientY - dy}px`;
-      root.style.right = 'auto';
-    };
-    const stop = () => {
+    const { left, top } = this.frame;
+    this.follow(start, (event, save) =>
+      this.view(save, {
+        ...this.frame,
+        left: left + event.clientX - start.clientX,
+        top: top + event.clientY - start.clientY,
+      }),
+    );
+  }
+
+  /** Тянем нижний край: высота — по вертикали, от наименьшей до края окна; запомнена. */
+  private resize(start: PointerEvent): void {
+    const { height } = this.frame;
+    this.follow(start, (event, save) =>
+      this.view(save, {
+        ...this.frame,
+        height: height + event.clientY - start.clientY,
+      }),
+    );
+  }
+
+  /** Движение указателя до отпускания: `apply` с каждым шагом, в конце — с сохранением. */
+  private follow(
+    start: PointerEvent,
+    apply: (event: PointerEvent, save: boolean) => void,
+  ): void {
+    const move = (event: PointerEvent) => apply(event, false);
+    const stop = (event: PointerEvent) => {
       this.doc.removeEventListener('pointermove', move);
       this.doc.removeEventListener('pointerup', stop);
+      apply(event, true);
     };
     this.doc.addEventListener('pointermove', move);
     this.doc.addEventListener('pointerup', stop);
     start.preventDefault();
+  }
+
+  /** `place` в окне документа панели. */
+  private view(save: boolean, box: LiveFrameBox): void {
+    const scope = this.doc.defaultView as Scope | null;
+    if (scope !== null) this.place(scope, save, box);
   }
 
   private render(): void {
@@ -281,7 +453,7 @@ export class LivePanel {
       'section',
       'dmg-live',
       '',
-      'position:fixed;top:8px;right:8px;width:340px;max-height:calc(100vh - 16px);z-index:2147483000;display:flex;flex-direction:column;background:#fff;color:#222;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.25);font:13px/1.35 system-ui,sans-serif',
+      'position:fixed;top:8px;right:8px;width:340px;box-sizing:border-box;z-index:2147483000;display:flex;flex-direction:column;background:#fff;color:#222;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.25);font:13px/1.35 system-ui,sans-serif',
     );
     root.id = ROOT_ID;
     const head = el(
@@ -292,63 +464,81 @@ export class LivePanel {
     );
     const title = el('b', 'dmg-live-title');
     const fold = el('button', 'dmg-live-fold', 'Свернуть', button);
+    fold.title = 'Ctrl+.';
     head.append(title, fold);
     const body = el(
       'div',
       'dmg-live-body',
       '',
-      'display:flex;flex-direction:column;min-height:0;overflow:auto;padding:6px 10px',
+      'display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:auto;padding:6px 10px',
     );
-    const status = el('div', 'dmg-live-status', '', 'margin:4px 0;color:#555');
+    const status = el(
+      'div',
+      'dmg-live-status',
+      '',
+      'margin:4px 0;color:#555;flex:none',
+    );
+    const actions = el('div', 'dmg-live-actions', '', 'flex:none');
     const ping = el('button', 'dmg-live-ping', 'Бот отвечает?', button);
+    ping.title = 'Ctrl+Enter';
     const next = el('button', 'dmg-live-next', 'Дальше', button);
+    next.title = 'Ctrl+Enter';
     const accept = el('button', 'dmg-live-accept', 'Засчитать', button);
-    accept.title = 'Проверка спорит, а на экране верно';
+    accept.title = 'Проверка спорит, а на экране верно (Ctrl+Shift+Enter)';
     const repeat = el(
       'button',
       'dmg-live-repeat',
       'Повторить действие',
       button,
     );
-    repeat.title = 'Действие шага уже сделано — сделать его снова';
+    repeat.title =
+      'Действие шага уже сделано — сделать его снова (Ctrl+Alt+Enter)';
     const steps = el(
       'ol',
       'dmg-live-steps',
       '',
-      'list-style:none;padding:0;margin:6px 0;max-height:45vh;overflow:auto',
+      'list-style:none;padding:0;margin:6px 0;flex:3 1 0;min-height:2.5em;overflow:auto',
     );
     const noteStep = el(
       'select',
       'dmg-live-note-step',
       '',
-      'width:100%;margin-top:4px',
+      'width:100%;margin-top:4px;flex:none',
     );
     const note = el(
       'textarea',
       'dmg-live-note',
       '',
-      'width:100%;box-sizing:border-box;margin-top:4px;resize:vertical',
+      'width:100%;box-sizing:border-box;margin-top:4px;resize:none;flex:1 1 0;min-height:3em',
     );
     note.rows = 3;
     note.placeholder = 'Замечание к шагу';
+    note.title =
+      'Ctrl+Space — сюда и обратно, Ctrl+Enter — сохранить, Esc — выйти, Alt+↑/↓ — шаг';
     const save = el('button', 'dmg-live-save', 'Сохранить замечание', button);
+    save.title = 'Ctrl+Enter в поле замечания';
     const notes = el(
       'ul',
       'dmg-live-notes',
       '',
-      'padding-left:16px;margin:4px 0;font-size:12px',
+      'padding-left:16px;margin:4px 0;font-size:12px;flex:none',
     );
-    body.append(
-      status,
-      el('div', 'dmg-live-actions'),
-      steps,
-      noteStep,
-      note,
-      save,
-      notes,
+    const hint = el(
+      'div',
+      'dmg-live-keys',
+      LiveKeys.HINT,
+      'font-size:11px;color:#777;margin-top:4px;flex:none',
     );
-    body.children[1]?.append(ping, next, accept, repeat);
-    root.append(head, body);
+    const handle = el(
+      'div',
+      'dmg-live-resize',
+      '',
+      'height:8px;flex:none;cursor:ns-resize;border-radius:0 0 10px 10px',
+    );
+    handle.title = 'Тяни — высота панели';
+    actions.append(ping, next, accept, repeat);
+    body.append(status, actions, steps, noteStep, note, save, notes, hint);
+    root.append(head, body, handle);
     return {
       root,
       head,
@@ -356,6 +546,7 @@ export class LivePanel {
       body,
       fold,
       status,
+      actions,
       ping,
       next,
       accept,
@@ -365,6 +556,8 @@ export class LivePanel {
       note,
       save,
       notes,
+      hint,
+      handle,
     };
   }
 }

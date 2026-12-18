@@ -1,0 +1,108 @@
+/** Нажатие клавиши глазами раскладки: `key`, `code`, модификаторы, фокус в поле замечания. */
+export type LiveKeyPress = {
+  readonly key: string;
+  readonly code: string;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  /** Фокус — в поле замечания панели. */
+  readonly inNote: boolean;
+  /** Поле замечания пусто (без пробелов). */
+  readonly noteEmpty: boolean;
+};
+
+/** Что раскладке нужно знать о прогоне. */
+export type LiveKeyState = {
+  readonly broken: boolean;
+  readonly ready: boolean;
+  readonly running: boolean;
+  readonly canNext: boolean;
+  readonly acted: boolean;
+  readonly done: boolean;
+};
+
+/** Действие панели по сочетанию. */
+export type LiveKeyCommand =
+  | 'ping'
+  | 'next'
+  | 'accept'
+  | 'repeat'
+  | 'fold'
+  | 'note'
+  | 'back'
+  | 'save'
+  | 'leave'
+  | 'notePrev'
+  | 'noteNext';
+
+/**
+ * Итог раскладки: не своё сочетание (`none` — событие идёт дальше), своё и
+ * действие, своё и недоступно (`blocked` — почему), своё и игнор (шаг идёт).
+ */
+export type LiveKeyAction =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'ignore' }
+  | { readonly kind: 'blocked'; readonly why: string }
+  | { readonly kind: 'do'; readonly command: LiveKeyCommand };
+
+const NONE: LiveKeyAction = { kind: 'none' };
+const IGNORE: LiveKeyAction = { kind: 'ignore' };
+const run = (command: LiveKeyCommand): LiveKeyAction => ({
+  kind: 'do',
+  command,
+});
+const blocked = (why: string): LiveKeyAction => ({ kind: 'blocked', why });
+
+/**
+ * Горячие клавиши панели живого прогона (D-UI-214): Ctrl (на macOS — Cmd)
+ * +Enter — главное действие или сохранить замечание, +Space — в замечание и
+ * обратно, +Shift+Enter — «Засчитать», +Alt+Enter — «Повторить действие»,
+ * +«.» — свернуть; в поле замечания Esc — выйти, Alt+↑/↓ — шаг замечания.
+ */
+export class LiveKeys {
+  /** Подсказка внизу панели. */
+  static readonly HINT =
+    'Ctrl+Enter — дальше · Ctrl+Space — замечание · Ctrl+Shift+Enter — засчитать · Ctrl+Alt+Enter — повторить · Ctrl+. — свернуть';
+
+  private constructor() {}
+
+  static action(press: LiveKeyPress, state: LiveKeyState): LiveKeyAction {
+    const mod = press.ctrl || press.meta;
+    if (press.inNote && !mod && !press.shift) {
+      if (press.key === 'Escape' && !press.alt) return run('leave');
+      if (press.alt && press.key === 'ArrowUp') return run('notePrev');
+      if (press.alt && press.key === 'ArrowDown') return run('noteNext');
+    }
+    if (!mod) return NONE;
+    if (press.code === 'Space' && !press.shift && !press.alt) {
+      return run(press.inNote ? 'back' : 'note');
+    }
+    if (press.key === '.' && !press.shift && !press.alt) return run('fold');
+    if (press.key !== 'Enter') return NONE;
+    if (press.shift && press.alt) return NONE;
+    if (press.inNote && !press.shift && !press.alt) {
+      return run(press.noteEmpty ? 'leave' : 'save');
+    }
+    if (state.broken) return blocked('разметка web Telegram сменилась');
+    if (state.running) return IGNORE;
+    if (!press.shift && !press.alt && !state.ready) return run('ping');
+    const why = LiveKeys.unavailable(state);
+    if (why !== undefined) return blocked(why);
+    if (press.shift) return run('accept');
+    if (press.alt) {
+      return state.acted
+        ? run('repeat')
+        : blocked('действие шага ещё не сделано');
+    }
+    return run('next');
+  }
+
+  /** Почему «Дальше», «Засчитать» и повтор недоступны; доступны — `undefined`. */
+  private static unavailable(state: LiveKeyState): string | undefined {
+    if (!state.ready) return 'сначала «Бот отвечает?»';
+    if (state.done) return 'кейс пройден';
+    if (!state.canNext) return 'прогон снят';
+    return undefined;
+  }
+}
