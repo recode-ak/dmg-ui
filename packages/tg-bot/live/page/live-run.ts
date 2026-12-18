@@ -3,6 +3,7 @@ import type {
   ChatStep,
   ChatText,
 } from '../../testing/case/chat-case.types';
+import { ChatStepLabel } from '../../testing/case/chat-step-label';
 import type {
   LiveChat,
   LiveConfig,
@@ -194,19 +195,7 @@ export class LiveRun {
     if (recorded !== undefined) return recorded;
     const step = this.chatCase.steps[n - 1];
     if (step === undefined) return `шаг ${n}`;
-    if (step.clock !== undefined) return `Часы ${step.clock}`;
-    const name = this.name(step.who);
-    const action =
-      step.say !== undefined
-        ? `пишет «${step.say}»`
-        : step.press !== undefined
-          ? `жмёт «${step.press}»`
-          : step.pressIn !== undefined
-            ? `жмёт «${step.pressIn[1]}» в сообщении с «${step.pressIn[0]}»`
-            : `идёт: ${(step.path ?? []).map((p) => `«${p}»`).join(' → ')}`;
-    const manual =
-      step.manual === undefined ? '' : ` (вручную: ${step.manual})`;
-    return `${name} ${action}${manual}`;
+    return ChatStepLabel.of(step, this.name(step.who) ?? '');
   }
 
   /** Инструкция человеку у шага `manual`. */

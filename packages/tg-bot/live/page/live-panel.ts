@@ -416,7 +416,7 @@ export class LivePanel {
   private status(): string {
     const { run } = this;
     if (this.broken.length > 0) {
-      return `Разметка web Telegram сменилась — панель не находит: ${this.broken.map((part) => part.name).join(', ')}. Прогон невозможен, пока пакет не обновят: скажи агенту.`;
+      return `Панель не находит: ${this.broken.map((part) => part.name).join(', ')}. Открыт ли чат с ботом в web.telegram.org/k/? Открой его кликом в списке и встрой заново; не помогло — скажи агенту.`;
     }
     const n = run.current();
     if (run.running)

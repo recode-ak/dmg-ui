@@ -3,6 +3,7 @@ import type {
   BotChatLine,
 } from '../bot-api/memory-bot-api.types';
 import { ChatLabel } from '../case/chat-label';
+import { ChatStepLabel } from '../case/chat-step-label';
 import type {
   TelegramPersonData,
   TelegramPersonHost,
@@ -49,14 +50,14 @@ export class TelegramPerson<P extends TelegramPersonData> {
 
   /** Текст или команда в личный чат с ботом. */
   async say(text: string): Promise<void> {
-    await this.world.act(`${this.data.name} пишет «${text}»`, () =>
+    await this.world.act(ChatStepLabel.say(this.data.name, text), () =>
       this.world.updates.text(this.data.telegram, text),
     );
   }
 
   /** Нажатие кнопки `label` живого места; нет такой нажимаемой — исключение с подписями места. */
   async press(label: string): Promise<void> {
-    await this.world.act(`${this.data.name} жмёт «${label}»`, () => {
+    await this.world.act(ChatStepLabel.press(this.data.name, label), () => {
       const line = this.place();
       const data = dataOf(line, label);
       if (data === undefined) {
@@ -75,7 +76,7 @@ export class TelegramPerson<P extends TelegramPersonData> {
    */
   async pressIn(text: string, label: string): Promise<void> {
     await this.world.act(
-      `${this.data.name} жмёт «${label}» в сообщении с «${text}»`,
+      ChatStepLabel.pressIn(this.data.name, text, label),
       () => {
         const line = this.lines().findLast(
           (candidate) =>

@@ -2,6 +2,7 @@ import type { BotChatLine } from '../bot-api/memory-bot-api.types';
 import type { ChatCase, ChatStep, ChatText, ChatWalk } from './chat-case.types';
 import { ChatCaseSchema } from './chat-case-schema';
 import { ChatLabel } from './chat-label';
+import { ChatStepLabel } from './chat-step-label';
 import { ChatTranscript } from './chat-transcript';
 import type { ChatWalkHost, ChatWalkPerson } from './walk-chat-case.types';
 
@@ -114,8 +115,8 @@ const perform = async (host: ChatWalkHost, step: ChatStep): Promise<void> => {
   const person = host.person(step.who);
   if (step.path !== undefined) {
     const [entry, ...presses] = step.path;
-    const route = step.path.map((item) => `«${item}»`).join(' → ');
-    await host.group(`${person.data.name} идёт: ${route}`, async () => {
+    const label = ChatStepLabel.path(person.data.name, step.path);
+    await host.group(label, async () => {
       await person.say(entry);
       for (const label of presses) await person.press(label);
     });
@@ -126,7 +127,8 @@ const perform = async (host: ChatWalkHost, step: ChatStep): Promise<void> => {
   } else {
     await person.say(step.say as string);
   }
-  if (step.manual !== undefined) host.annotate(` (вручную: ${step.manual})`);
+  if (step.manual !== undefined)
+    host.annotate(ChatStepLabel.manual(step.manual));
 };
 
 /** Что видно у сообщения: текст и клавиатура строкой. */

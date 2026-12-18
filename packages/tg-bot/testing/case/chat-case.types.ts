@@ -48,7 +48,7 @@ type ChatPersonStep<K extends 'say' | 'press' | 'pressIn' | 'path'> =
     ChatAction<K> & {
       /** Ключ человека мира; на панели смена `who` — `/persona`. */
       readonly who: string;
-      /** Инструкция человеку на панели (второй аккаунт, группа); мир исполняет действие. */
+      /** Инструкция человеку на панели (dev-аккаунт в другой вкладке, клиенте или группе); мир исполняет действие. */
       readonly manual?: string;
       /** Фрагмент ответа на нажатие действующего. */
       readonly toast?: K extends 'say' ? never : string;

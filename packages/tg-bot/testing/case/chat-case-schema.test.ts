@@ -18,7 +18,7 @@ const sample: ChatCase = {
     { who: 'anna', say: 'uuid', to: 'boris', expectBtn: ['Выполнить'] },
     { who: 'boris', pressIn: ['Хлеб', 'Выполнить'], toast: 'выполнена' },
     { clock: '+2d' },
-    { clock: '+90m', to: 'anna', absent: 'Хлеб' },
+    { clock: '+90m', to: 'anna', expect: 'Напоминание', absent: 'Хлеб' },
     {
       who: 'boris',
       path: ['/assigned', 'Карточка исполнителя'],
@@ -132,6 +132,16 @@ describe('схема кейса', () => {
       'ChatCase: шаг 1: toast — только у нажатия: press, pressIn, path',
     ],
     [
+      'absent без положительного ожидания',
+      one({ who: 'anna', say: 'x', absent: 'y' }),
+      'ChatCase: шаг 1: правило пары: absent и absentBtn — только с expect, expectBtn, until или toast того же шага',
+    ],
+    [
+      'absentBtn без положительного ожидания — и у часов с to',
+      one({ clock: '+2d', to: 'anna', absentBtn: 'y' }),
+      'ChatCase: шаг 1: правило пары: absent и absentBtn — только с expect, expectBtn, until или toast того же шага',
+    ],
+    [
       'ожидание у часов без to',
       one({ clock: '+2d', expect: 'x' }),
       'ChatCase: шаг 1: у шага часов ожидания — только с to',
@@ -207,6 +217,27 @@ describe('схема кейса', () => {
     };
 
     expect(ChatCaseSchema.parse(value)).toEqual(value as ChatCase);
+  });
+
+  test('правило пары: якорь — expect, expectBtn, until или toast того же шага', () => {
+    for (const anchor of [
+      { expect: 'x' },
+      { expectBtn: 'x' },
+      { until: 'x' },
+      { toast: 'x' },
+    ]) {
+      expect(() =>
+        ChatCaseSchema.parse(
+          one({
+            who: 'anna',
+            press: 'x',
+            absent: 'y',
+            absentBtn: 'z',
+            ...anchor,
+          }),
+        ),
+      ).not.toThrow();
+    }
   });
 
   test('номер шага — с единицы по порядку кейса', () => {

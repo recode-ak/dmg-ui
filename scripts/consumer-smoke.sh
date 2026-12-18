@@ -150,7 +150,11 @@ const script = tgBotLive.liveWalk({
   steps: [{ who: 'anna', say: '/start' }],
 });
 const scriptHead = "(() => {\n'use strict';\n// ../../testing/case/chat-label.ts\n";
-if (!script.startsWith(scriptHead) || !script.includes('// ./live-panel.ts')) {
+if (
+  !script.startsWith(scriptHead) ||
+  !script.includes('// ../../testing/case/chat-step-label.ts') ||
+  !script.includes('// ./live-panel.ts')
+) {
   console.error('smoke: liveWalk собрал не тот скрипт панели');
   process.exit(1);
 }

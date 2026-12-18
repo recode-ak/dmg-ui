@@ -48,6 +48,7 @@ export class BrowserGlobalScanner {
     'packages/web-ui/src/',
     'packages/tg-bot/live/page/',
     'packages/tg-bot/testing/case/chat-label.ts',
+    'packages/tg-bot/testing/case/chat-step-label.ts',
   ];
 
   protected static readonly BROWSER = new RegExp(

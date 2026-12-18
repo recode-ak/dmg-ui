@@ -81,7 +81,7 @@ describe('liveWalk', () => {
 });
 
 describe('LiveScript — сборка без сборщика', () => {
-  test('в сборке — подпись сверки мира первой, затем каждый исходник page/, кроме тестов, типов и фикстур', () => {
+  test('в сборке — подпись сверки и подпись шага мира первыми, затем каждый исходник page/, кроме тестов, типов и фикстур', () => {
     const files = readdirSync(new URL('./page/', import.meta.url))
       .filter(
         (f) => f.endsWith('.ts') && !/\.(test|types|fixture)\.ts$/.test(f),
@@ -89,9 +89,12 @@ describe('LiveScript — сборка без сборщика', () => {
       .map((f) => `./${f}`)
       .sort();
 
-    const [label, ...page]: string[] = [...LiveScript.FILES];
+    const [label, step, ...page]: string[] = [...LiveScript.FILES];
 
-    expect(label).toBe('../../testing/case/chat-label.ts');
+    expect([label, step]).toEqual([
+      '../../testing/case/chat-label.ts',
+      '../../testing/case/chat-step-label.ts',
+    ]);
     expect(page.sort()).toEqual(files);
   });
 

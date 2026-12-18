@@ -43,6 +43,7 @@ export class LiveScript {
   /** Исходники панели от `page/` по порядку: каждый видит объявленное выше. */
   static readonly FILES = [
     '../../testing/case/chat-label.ts',
+    '../../testing/case/chat-step-label.ts',
     './live-text.ts',
     './live-run.ts',
     './live-k-chat.ts',

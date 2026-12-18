@@ -338,11 +338,12 @@ describe('CoreImportScanner — панель живого прогона (packag
     });
   }
 
-  it('код вкладки: соседи, тип кейса и подпись сверки мира разрешены', () => {
+  it('код вкладки: соседи, тип кейса, подпись сверки и подпись шага мира разрешены', () => {
     const text = [
       "import { LiveText } from './live-text';",
       "import type { ChatStep } from '../../testing/case/chat-case.types';",
       "import { ChatLabel } from '../../testing/case/chat-label';",
+      "import { ChatStepLabel } from '../../testing/case/chat-step-label';",
     ].join('\n');
 
     expect(scan(text, PAGE)).toEqual([]);

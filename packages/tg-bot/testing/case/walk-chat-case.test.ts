@@ -138,7 +138,12 @@ describe('walk — шаги и итог', () => {
     await world.walk(
       kase(
         { who: 'anna', say: 'хлеб' },
-        { who: 'anna', say: 'кнопки 1', absentBtn: 'Ещё' },
+        {
+          who: 'anna',
+          say: 'правь 1: исправлено',
+          expect: 'исправлено',
+          absentBtn: 'Ещё',
+        },
       ),
     );
 
@@ -254,7 +259,11 @@ describe('walk — виды ожиданий', () => {
       { who: 'anna', say: 'два', expect: ['ответ', 'три'] },
       'нет «три»',
     ],
-    ['absent', { who: 'anna', say: 'два', absent: 'два' }, 'есть «два»'],
+    [
+      'absent',
+      { who: 'anna', say: 'два', expect: 'ответ', absent: 'два' },
+      'есть «два»',
+    ],
     [
       'expectBtn',
       { who: 'anna', say: 'два', expectBtn: 'Нет' },
@@ -262,7 +271,7 @@ describe('walk — виды ожиданий', () => {
     ],
     [
       'absentBtn — и кнопка-ссылка',
-      { who: 'anna', say: 'два', absentBtn: 'Сайт' },
+      { who: 'anna', say: 'два', expect: 'ответ', absentBtn: 'Сайт' },
       'есть кнопка «Сайт»',
     ],
     ['until', { who: 'anna', say: 'два', until: 'три' }, 'не дождались «три»'],
@@ -482,7 +491,9 @@ describe('walk — подписи кнопок без эмодзи, как на 
     const { world } = await stubWorld();
 
     await expect(
-      world.walk(kase({ who: 'anna', say: 'метки', absentBtn: 'Хлеб' })),
+      world.walk(
+        kase({ who: 'anna', say: 'метки', expect: 'метки', absentBtn: 'Хлеб' }),
+      ),
     ).rejects.toThrow('есть кнопка «Хлеб»');
     await world.cleanup();
   });

@@ -8,6 +8,10 @@ const ACTIONS = ['say', 'press', 'pressIn', 'path', 'clock'] as const;
 const PRESSES = ['press', 'pressIn', 'path'] as const;
 /** Ожидания по чату. */
 const CHECKS = ['expect', 'absent', 'expectBtn', 'absentBtn', 'until'] as const;
+/** Отрицательные ожидания: на «ничего не пришло» сходятся одни. */
+const NEGATIVE = ['absent', 'absentBtn'] as const;
+/** Положительный якорь шага для отрицательного ожидания (правило пары). */
+const ANCHORS = ['expect', 'expectBtn', 'until', 'toast'] as const;
 
 const text = v.pipe(v.string('ждём строку'), v.minLength(1, 'пустая строка'));
 const texts = v.optional(
@@ -95,6 +99,10 @@ export class ChatCaseSchema {
     if (ACTIONS.filter(has).length !== 1) {
       return 'ровно одно действие — say, press, pressIn, path или clock';
     }
+    const pair =
+      NEGATIVE.some(has) && !ANCHORS.some(has)
+        ? 'правило пары: absent и absentBtn — только с expect, expectBtn, until или toast того же шага'
+        : undefined;
     if (has('clock')) {
       if (has('who') || has('manual') || has('toast')) {
         return 'у шага часов нет who, manual и toast';
@@ -102,13 +110,13 @@ export class ChatCaseSchema {
       if (CHECKS.some(has) && !has('to')) {
         return 'у шага часов ожидания — только с to';
       }
-      return undefined;
+      return pair;
     }
     if (!has('who')) return 'у действия человека нет who';
     if (has('toast') && !PRESSES.some(has)) {
       return 'toast — только у нажатия: press, pressIn, path';
     }
-    return undefined;
+    return pair;
   }
 
   /** `steps.3.say` → `шаг 4, say`; корень — `кейс`. */

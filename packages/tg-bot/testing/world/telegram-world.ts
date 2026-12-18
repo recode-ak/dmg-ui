@@ -7,6 +7,7 @@ import type {
   ChatClockShift,
   ChatWalk,
 } from '../case/chat-case.types';
+import { ChatStepLabel } from '../case/chat-step-label';
 import { ChatTranscript } from '../case/chat-transcript';
 import { ClockShift } from '../case/clock-shift';
 import { walkChatCase } from '../case/walk-chat-case';
@@ -150,7 +151,7 @@ export class TelegramWorld<
     if (ms === undefined) {
       throw new Error(`TelegramWorld: ${ClockShift.FORM}, пришло «${shift}»`);
     }
-    this.mark(`Часы ${shift}`);
+    this.mark(ChatStepLabel.clock(shift));
     const before = this.core.now();
     this.core.setNow(before + ms);
     await this.spec.onClock?.(this.core.app, before);
