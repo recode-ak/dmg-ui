@@ -148,6 +148,20 @@ describe('RunnerBot — кейс и стенограмма', () => {
     expect(first.transcript).toContain('Анна пишет «‹uuid Борис›»');
   });
 
+  // Мир начинает с полуночи UTC (`TEST_NOW` ядра), архив выполненных —
+  // ежедневно в 03:00 UTC (`archiveDoneTasks` учебного домена).
+  test('часы +1h: срок заданий не пришёл — выполненная задача остаётся в списке', async () => {
+    const anna = world.person('anna');
+    await anna.say('/start');
+    await anna.say('Хлеб');
+    await anna.press('✅ Выполнить');
+
+    await world.clock('+1h');
+    await anna.say('/start');
+
+    expect(anna.labels()).toContain('Хлеб');
+  });
+
   test('кнопки узла — эпохи счётчиков мира, а не случайные: callback_data первого экрана — с «e0001»', async () => {
     const anna = world.person('anna');
 
