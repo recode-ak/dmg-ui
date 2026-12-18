@@ -24,6 +24,10 @@ export class UiDeclarations {
     /\bexport\s+(?:abstract\s+)?(?:const|let|class|function)\s+(\w+)/g;
 
   /** `from '<./…|../…>'` импорта или реэкспорта — по нему выводится место экрана. */
+  /** `import <связки> from '<./…|../…>'`: группа 1 — связки, 3 — спецификатор. */
+  private static readonly RELATIVE_IMPORT =
+    /\bimport\s+([^'";]+?)\s+from\s+(['"])(\.\.?\/[^'"]*)\2/g;
+
   private static readonly RELATIVE_FROM = /\bfrom\s+(['"])(\.\.?\/[^'"]*)\1/g;
 
   private readonly text: string;
@@ -49,6 +53,51 @@ export class UiDeclarations {
       name: match[1] ?? '',
       line: this.lineAt(match.index),
     }));
+  }
+
+  /**
+   * Имена, связанные относительным импортом, по спецификатору: `{ A, B as C }`
+   * даёт `A`, `C`; импорт по умолчанию — его имя; `* as N` — `N`; `type` снимается.
+   */
+  importedNames(): Map<string, string[]> {
+    const byFrom = new Map<string, string[]>();
+    for (const match of this.text.matchAll(UiDeclarations.RELATIVE_IMPORT)) {
+      const clause = match[1] ?? '';
+      const spec = match[3] ?? '';
+      const names = clause
+        .replace(/[{}]/g, ',')
+        .split(',')
+        .map((part) => part.trim().replace(/^type\s+/, ''))
+        .filter((part) => part !== '' && part !== 'type')
+        .map(
+          (part) =>
+            part
+              .split(/\s+as\s+/)
+              .pop()
+              ?.trim() ?? '',
+        );
+      byFrom.set(spec, [...(byFrom.get(spec) ?? []), ...names]);
+    }
+    return byFrom;
+  }
+
+  /**
+   * Имена в литерале `screens: [ … ]`; поля нет или это не литерал массива
+   * (переменная, вызов) — `undefined`.
+   */
+  listedScreens(): Set<string> | undefined {
+    const at = /\bscreens\s*:\s*\[/.exec(this.text);
+    if (at === null) return undefined;
+    const start = at.index + at[0].length;
+    let depth = 1;
+    let end = start;
+    for (; end < this.text.length && depth > 0; end++) {
+      const ch = this.text[end];
+      if (ch === '[') depth++;
+      else if (ch === ']') depth--;
+    }
+    if (depth !== 0) return undefined;
+    return new Set(this.text.slice(start, end - 1).match(/[A-Za-z_$][\w$]*/g));
   }
 
   /** Относительные спецификаторы `from './…'` и `from '../…'` — в порядке текста; псевдонимы путей и пакеты — нет. */
