@@ -33,6 +33,7 @@ import { testRenderContext } from '../../testing/ui-runtime.fixture';
 import { PlugDef } from '../manifest/plug-def';
 import { PlugShow } from '../manifest/plug-show';
 import { ScreenDef } from '../manifest/screen-def';
+import { SocketDef } from '../manifest/socket-def';
 import { UiModuleDef } from '../manifest/ui-module-def';
 import { UiSetDef } from '../manifest/ui-set-def';
 import { Availability } from '../screen/availability';
@@ -402,14 +403,82 @@ class SingleScreenCode extends ScreenCode<typeof SingleScreenDef> {
   }
 }
 
+/** Место без `take`: пример вклада с `take` — отказ превью. */
+const BareSocketDef = SocketDef.define({
+  name: 'bare',
+  label: 'Голое',
+  description: 'Место без take.',
+  given: v.object({ owner: v.string() }),
+  texts: {},
+  variants: 'any',
+});
+
+/** Вклад в место без `take`: пример с `take` — не по схеме. */
+const BarePlugDef = PlugDef.define({
+  name: 'barePlug',
+  label: 'Голый',
+  description: 'Вклад в место без take.',
+  socket: BareSocketDef,
+  key: 'bare',
+  reads: [],
+  data: v.object({}),
+  texts: {},
+  variants: {},
+  examples: {
+    withTake: {
+      label: 'С take',
+      description: 'take у места без take.',
+      given: { owner: SECTION_OWNER },
+      data: {},
+      take: { count: 1 },
+    },
+  },
+});
+
+/** Хозяин со списком под `nullable` (UI-47 его принимает) и местом без `take`. */
+const MaybeScreenDef = ScreenDef.define({
+  name: 'maybe',
+  label: 'Может быть',
+  description: 'Список показов под nullable.',
+  reads: [],
+  data: v.object({
+    sections: v.nullable(v.array(PlugShow.schema(SectionSocketDef))),
+    bare: v.optional(PlugShow.schema(BareSocketDef)),
+  }),
+  sockets: [
+    { socket: SectionSocketDef, at: 'sections' },
+    { socket: BareSocketDef, at: 'bare' },
+  ],
+  examples: {
+    none: {
+      label: 'Пусто',
+      description: 'Списка нет.',
+      params: {},
+      data: { sections: null },
+    },
+  },
+});
+
+class MaybeScreenCode extends ScreenCode<typeof MaybeScreenDef> {
+  override async load() {
+    return ok({ sections: null });
+  }
+}
+
+class BarePlugCode extends PlugCode<typeof BarePlugDef> {
+  override async load(): Promise<PlugLoaded<typeof BarePlugDef> | undefined> {
+    return undefined;
+  }
+}
+
 const singleCodes = () => {
   const host = UiModuleDef.define({
     name: 'host',
     label: 'Хозяин',
     description: 'Хозяин одиночного поля.',
-    screens: [SingleScreenDef],
+    screens: [SingleScreenDef, MaybeScreenDef],
     stories: [],
-    sockets: [SectionSocketDef],
+    sockets: [SectionSocketDef, BareSocketDef],
   });
   const guest = UiModuleDef.define({
     name: 'guest',
@@ -417,7 +486,7 @@ const singleCodes = () => {
     description: 'Вклад «проба».',
     screens: [],
     stories: [],
-    plugs: [ProbePlugDef],
+    plugs: [ProbePlugDef, BarePlugDef],
   });
   const set = UiSetDef.define({
     name: 'singleUi',
@@ -429,9 +498,11 @@ const singleCodes = () => {
   return AppCodeLoaders.ofSet(set, [
     CodeLoaders.of(host, [
       CodeLoader.screen(SingleScreenDef, async () => new SingleScreenCode()),
+      CodeLoader.screen(MaybeScreenDef, async () => new MaybeScreenCode()),
     ]),
     CodeLoaders.of(guest, [
       CodeLoader.plug(ProbePlugDef, async () => new ProbePlugCode()),
+      CodeLoader.plug(BarePlugDef, async () => new BarePlugCode()),
     ]),
   ]);
 };
@@ -554,5 +625,52 @@ describe('ScreenPreview.notification с вкладом', () => {
     );
 
     expect(note.data).toEqual({ text: 'Новое дело', site: 'zq-group/s-1' });
+  });
+});
+
+describe('ScreenPreview.screen с вкладом — список под nullable, чужое место, take у места без take', () => {
+  test('список показов под nullable — как его принимает UI-47: значение — [показ]', async () => {
+    const view = await preview(singleCodes()).screen(
+      MaybeScreenDef,
+      'none',
+      testRenderContext,
+      { plug: ProbePlugDef, example: 'good' },
+    );
+
+    expect((view.data as { sections: unknown }).sections).toEqual([
+      expect.objectContaining({ plug: 'probe' }),
+    ]);
+  });
+
+  test('у хозяина другие места, но не место вклада — CodeDefect', async () => {
+    const error = await thrown(() =>
+      preview(singleCodes()).screen(
+        SingleScreenDef,
+        'empty',
+        testRenderContext,
+        {
+          plug: BarePlugDef,
+          example: 'withTake',
+        },
+      ),
+    );
+
+    expect((error as Error).message).toBe(
+      'Экран single: нет места bare вклада barePlug',
+    );
+  });
+
+  test('take в примере вклада у места без take — CodeDefect с вкладом и примером', async () => {
+    const error = await thrown(() =>
+      preview(singleCodes()).screen(MaybeScreenDef, 'none', testRenderContext, {
+        plug: BarePlugDef,
+        example: 'withTake',
+      }),
+    );
+
+    expect(error).toBeInstanceOf(CodeDefect);
+    expect((error as Error).message).toStartWith(
+      'Вклад barePlug, пример withTake: take не по схеме',
+    );
   });
 });

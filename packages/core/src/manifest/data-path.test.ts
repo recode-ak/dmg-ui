@@ -250,6 +250,7 @@ describe('DataPath.put — запись по пути в копию', () => {
 
     expect(Object.hasOwn(put, '__proto__')).toBe(true);
     expect(Object.getPrototypeOf(put)).toBe(Object.prototype);
+    expect(DataPath.put({}, '__proto__.polluted', true)).toBeUndefined();
     expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
   });
 });

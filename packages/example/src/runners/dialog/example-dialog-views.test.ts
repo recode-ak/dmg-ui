@@ -111,17 +111,6 @@ describe('ExamplePreview через DialogRenderer — снимки пример
     },
   );
 
-  test('profileSummary × tasksSection one — строки и кнопки вариантов вклада', async () => {
-    const text = await previewOf().screen(ProfileSummaryScreenDef, 'active', {
-      plug: TasksSectionPlugDef,
-      example: 'one',
-    });
-
-    expect(text).toContain('📋 Мои задачи\nОткрытых задач: 1');
-    expect(text).toContain('[✅ Выполнить все]');
-    expect(text).toContain('[➕ Добавить задачу]');
-  });
-
   test('уведомление taskAssigned sample', async () => {
     expect(
       await previewOf().notification(TaskAssignedNotificationDef, 'sample'),

@@ -64,8 +64,9 @@ export class ScreenPreview {
    * контексте рендера; состояние без примера — `initialState` кода. Перед
    * видом — проба дверей примера (`doors`). С `plug` — показ примера вклада
    * (`PlugUnit.sample`, без `load`) на пути его места в данных примера
-   * (D-UI-205): узел схемы по пути — список, значение — `[показ]`, иначе
-   * сам показ; итог сверяется схемой данных, как пример.
+   * (D-UI-205): узел схемы по пути — список (и под `nullable`, ветви — как
+   * у UI-47), значение — `[показ]`, иначе сам показ; итог сверяется схемой
+   * данных, как пример.
    */
   async screen(
     def: AnyScreenDef,
@@ -124,8 +125,10 @@ export class ScreenPreview {
     }
     const shown = show(await this.codes.plug(plug));
     const { at } = place;
-    const node = DataPath.schema(toJsonSchema(host.data), at);
-    const value = node?.type === 'array' ? [shown] : shown;
+    const list = DataPath.branches(toJsonSchema(host.data), at).some(
+      ScreenPreview.isList,
+    );
+    const value = list ? [shown] : shown;
     return (raw) => {
       const put = DataPath.put(raw, at, value);
       if (put === undefined) {
@@ -133,6 +136,23 @@ export class ScreenPreview {
       }
       return put;
     };
+  }
+
+  /**
+   * Узел пути места — список показов: массив сам или в ветви `anyOf`/`oneOf`
+   * (`v.nullable` списка) — как путь обходит UI-47 (`DataPath.branches`).
+   */
+  private static isList(node: Readonly<Record<string, unknown>>): boolean {
+    if (node.type === 'array') return true;
+    const branches = [node.anyOf, node.oneOf].flatMap((ways) =>
+      Array.isArray(ways) ? ways : [],
+    );
+    return branches.some(
+      (branch) =>
+        typeof branch === 'object' &&
+        branch !== null &&
+        ScreenPreview.isList(branch as Readonly<Record<string, unknown>>),
+    );
   }
 
   /**
