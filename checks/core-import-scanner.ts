@@ -621,12 +621,14 @@ export class CoreImportScanner {
         include: [`${TG_BOT_LIVE_PAGE}/`],
         exclude: ['.test.ts'],
         // Код вкладки web Telegram (D-UI-214): исходники идут в скрипт как
-        // есть — пакетов нет, из пакета — только тип кейса (снимается).
+        // есть — пакетов нет, из пакета — тип кейса (снимается) и подпись
+        // сверки `ChatLabel` (без импортов, идёт в скрипт).
         forbidden,
         allowed: [],
         allowedPaths: [
           TG_BOT_LIVE_PAGE,
           `${TG_BOT_TESTING}/case/chat-case.types`,
+          `${TG_BOT_TESTING}/case/chat-label`,
         ],
       },
       {

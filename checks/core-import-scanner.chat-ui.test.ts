@@ -338,10 +338,11 @@ describe('CoreImportScanner — панель живого прогона (packag
     });
   }
 
-  it('код вкладки: соседи и тип кейса разрешены', () => {
+  it('код вкладки: соседи, тип кейса и подпись сверки мира разрешены', () => {
     const text = [
       "import { LiveText } from './live-text';",
       "import type { ChatStep } from '../../testing/case/chat-case.types';",
+      "import { ChatLabel } from '../../testing/case/chat-label';",
     ].join('\n');
 
     expect(scan(text, PAGE)).toEqual([]);
@@ -352,6 +353,7 @@ describe('CoreImportScanner — панель живого прогона (packag
     "import { readFileSync } from 'node:fs';",
     "import { a } from 'dmg-core';",
     "import { ChatCaseSchema } from '../../testing/case/chat-case-schema';",
+    "import { walkChatCase } from '../../testing/case/walk-chat-case';",
     "import { liveWalk } from '../live-walk';",
     "import { DevPersonas } from '../../dev/dev-personas';",
   ]) {

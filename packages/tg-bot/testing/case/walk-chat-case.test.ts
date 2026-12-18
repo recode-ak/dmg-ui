@@ -443,3 +443,28 @@ describe('walk — путь, ручной шаг, часы', () => {
     await world.cleanup();
   });
 });
+
+describe('walk — подписи кнопок без эмодзи, как на панели', () => {
+  test('absentBtn «Хлеб» при кнопке «🚫 Хлеб» — неудача: метку состояния кейс не различает', async () => {
+    const { world } = await stubWorld();
+
+    await expect(
+      world.walk(kase({ who: 'anna', say: 'метки', absentBtn: 'Хлеб' })),
+    ).rejects.toThrow('есть кнопка «Хлеб»');
+    await world.cleanup();
+  });
+
+  test('expectBtn «✅ Анна» при кнопке «Анна» — сходится; нажатие «Хлеб» жмёт «🚫 Хлеб»; метку видит labels()', async () => {
+    const { world } = await stubWorld();
+
+    await world.walk(
+      kase(
+        { who: 'anna', say: 'метки', expectBtn: '✅ Анна' },
+        { who: 'anna', press: 'Хлеб' },
+      ),
+    );
+
+    expect(world.person('anna').labels()).toEqual(['🚫 Хлеб', 'Анна']);
+    await world.cleanup();
+  });
+});

@@ -179,7 +179,8 @@ export class StubNode implements TelegramWorldNode {
   // сообщение `<n>` своего чата без кнопок, `правь с кнопками <n>: <t>` — с
   // кнопками ответа; `кнопки <n>` снимает кнопки, `удали <n>` удаляет; `uuid`,
   // `ссылка` — случайный uuid или код ссылки на экран; `дважды <t>` — два
-  // ответа на `<t>`; «другое» — кнопки «Другое» и «Глухо»; прочий — «ответ:
+  // ответа на `<t>`; «другое» — кнопки «Другое» и «Глухо»; «метки» — кнопки
+  // с меткой состояния «🚫 Хлеб» и без метки «Анна»; прочий — «ответ:
   // <t>» с кнопками ответа. Нажатие «Ещё» — ответ `нажато: <чат>:<сообщение>`,
   // «Глухо» — без ответа, прочее — ответ без текста; заявка — «заявка принята».
   private async handle(update: StubUpdate): Promise<void> {
@@ -220,6 +221,21 @@ export class StubNode implements TelegramWorldNode {
             text === 'uuid'
               ? `uuid: ${crypto.randomUUID()}`
               : `ссылка: https://t.me/stub_bot?start=${randomCode()}`,
+        });
+        return;
+      }
+      if (text === 'метки') {
+        await telegram.sendMessage({
+          chat_id: chat.id,
+          text: 'метки',
+          reply_markup: {
+            inline_keyboard: [
+              [
+                { text: '🚫 Хлеб', callback_data: 'off' },
+                { text: 'Анна', callback_data: 'anna' },
+              ],
+            ],
+          },
         });
         return;
       }

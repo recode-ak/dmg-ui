@@ -7,8 +7,10 @@ import { ChatCaseSchema } from '../testing/case/chat-case-schema';
 import type { LiveConfig, LiveTexts } from './page/live-run.types';
 
 const PREFIX = 'dmg-ui/tg-bot/live';
+/** Каталог кода вкладки: от него — пути исходников и их импортов. */
+const PAGE = new URL('./page/', import.meta.url);
 
-/** Исходник панели: имя файла в `page/` и текст. */
+/** Исходник панели: путь от `page/` (как в импорте, с `.ts`) и текст. */
 export type LiveSource = { readonly name: string; readonly text: string };
 
 /** Импорт в выводе транспилятора: путь — первая группа. */
@@ -33,17 +35,18 @@ const TEXTS: LiveTexts = {
 };
 
 /**
- * Сборка скрипта панели без сборщика (D-UI-214): исходники `page/` по
- * порядку — TS в JS транспилятором Bun, импорты соседей `./` сняты (файлы
- * идут в одной области), иных нет; кейс — JSON-данными.
+ * Сборка скрипта панели без сборщика (D-UI-214): исходники `page/` и подпись
+ * сверки мира `ChatLabel` по порядку — TS в JS транспилятором Bun, импорты
+ * друг друга сняты (файлы идут в одной области), иных нет; кейс — JSON-данными.
  */
 export class LiveScript {
-  /** Исходники панели по порядку: каждый видит объявленное выше. */
+  /** Исходники панели от `page/` по порядку: каждый видит объявленное выше. */
   static readonly FILES = [
-    'live-text.ts',
-    'live-run.ts',
-    'live-k-chat.ts',
-    'live-panel.ts',
+    '../../testing/case/chat-label.ts',
+    './live-text.ts',
+    './live-run.ts',
+    './live-k-chat.ts',
+    './live-panel.ts',
   ] as const;
 
   private constructor() {}
@@ -52,11 +55,11 @@ export class LiveScript {
   static sources(): LiveSource[] {
     return LiveScript.FILES.map((name) => ({
       name,
-      text: readFileSync(new URL(`./page/${name}`, import.meta.url), 'utf8'),
+      text: readFileSync(new URL(name, PAGE), 'utf8'),
     }));
   }
 
-  /** Тело скрипта; импорт не соседа по `page/` или иной экспорт — исключение с файлом. */
+  /** Тело скрипта; импорт не из сборки или иной экспорт — исключение с файлом. */
   static join(sources: readonly LiveSource[]): string {
     const names = new Set(sources.map((s) => s.name));
     const transpiler = new Bun.Transpiler({ loader: 'ts', target: 'browser' });
@@ -65,9 +68,7 @@ export class LiveScript {
         const js = transpiler
           .transformSync(text)
           .replace(IMPORT, (_all, from: string) => {
-            if (from.startsWith('./') && names.has(`${from.slice(2)}.ts`)) {
-              return '';
-            }
+            if (names.has(`${from}.ts`)) return '';
             throw new Error(`${PREFIX}: ${name}: импорт вне панели «${from}»`);
           })
           .replace(EXPORT, '');

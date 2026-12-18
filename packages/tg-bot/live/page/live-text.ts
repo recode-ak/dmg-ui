@@ -1,5 +1,4 @@
-/** Эмодзи и их склейки: в `innerText` кнопок web Telegram их нет, а кейс может их написать. */
-const EMOJI = /\p{Extended_Pictographic}|\u{FE0F}|\u{200D}|\u{20E3}/gu;
+import { ChatLabel } from '../../testing/case/chat-label';
 
 /** Текст сообщения: адресат из пометки dev-режима и тело без неё. */
 export type LiveAddressed = {
@@ -11,9 +10,9 @@ export type LiveAddressed = {
 export class LiveText {
   private constructor() {}
 
-  /** Без эмодзи, пробелы сжаты: так сверяются обе стороны — кейс и экран. */
+  /** Без эмодзи, пробелы сжаты (`ChatLabel`): так сверяются обе стороны — кейс и экран. */
   static plain(text: string): string {
-    return text.replace(EMOJI, '').replace(/\s+/g, ' ').trim();
+    return ChatLabel.plain(text);
   }
 
   /** `plain(where)` содержит `plain(fragment)`. */
@@ -21,9 +20,9 @@ export class LiveText {
     return LiveText.plain(where).includes(LiveText.plain(fragment));
   }
 
-  /** Подписи равны без эмодзи. */
+  /** Подписи равны без эмодзи — как в мире (`ChatLabel`). */
   static same(a: string, b: string): boolean {
-    return LiveText.plain(a) === LiveText.plain(b);
+    return ChatLabel.same(a, b);
   }
 
   /**

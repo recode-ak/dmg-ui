@@ -1,6 +1,7 @@
 import type { BotChatLine } from '../bot-api/memory-bot-api.types';
 import type { ChatCase, ChatStep, ChatText, ChatWalk } from './chat-case.types';
 import { ChatCaseSchema } from './chat-case-schema';
+import { ChatLabel } from './chat-label';
 import { ChatTranscript } from './chat-transcript';
 import type { ChatWalkHost, ChatWalkPerson } from './walk-chat-case.types';
 
@@ -11,9 +12,11 @@ const list = (value: ChatText | undefined): readonly string[] =>
 /** Текст и клавиатура сообщения до шага — по ним видно, что шаг изменил. */
 type Seen = { readonly text: string; readonly keyboard: string };
 
-/** В сообщении есть кнопка с подписью `label` (и кнопка-ссылка). */
+/** В сообщении есть кнопка с подписью `label` без эмодзи (и кнопка-ссылка) — как на панели. */
 const hasButton = (line: BotChatLine, label: string): boolean =>
-  line.keyboard.some((row) => row.some((button) => button.text === label));
+  line.keyboard.some((row) =>
+    row.some((button) => ChatLabel.same(button.text, label)),
+  );
 
 /**
  * Прогон кейса в мире (D-UI-210): разбор схемой и сверка людей до первого

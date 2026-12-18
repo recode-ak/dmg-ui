@@ -2,15 +2,16 @@ import type {
   BotApiCallOutcome,
   BotChatLine,
 } from '../bot-api/memory-bot-api.types';
+import { ChatLabel } from '../case/chat-label';
 import type {
   TelegramPersonData,
   TelegramPersonHost,
 } from './telegram-world.types';
 
-/** `callback_data` нажимаемой кнопки `label` сообщения; нет — `undefined`. */
+/** `callback_data` нажимаемой кнопки `label` (подпись без эмодзи, `ChatLabel`) сообщения; нет — `undefined`. */
 const dataOf = (line: BotChatLine, label: string): string | undefined => {
   for (const button of line.keyboard.flat()) {
-    if (button.text === label && 'callback_data' in button) {
+    if (ChatLabel.same(button.text, label) && 'callback_data' in button) {
       return button.callback_data;
     }
   }
