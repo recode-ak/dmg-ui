@@ -393,6 +393,12 @@ export const SummaryNoteNotificationDef = NotificationDef.define({
       description: 'Ссылка наружу.',
       link: 'site',
     },
+    // Путь внутрь показа вклада: адрес есть только в итоговых данных превью.
+    own: {
+      label: 'Свой раздел',
+      description: 'Ссылка по ключу показа вклада.',
+      link: 'case.key',
+    },
   },
   examples: {
     plain: {

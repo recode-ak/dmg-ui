@@ -597,7 +597,10 @@ describe('ScreenPreview.notification с вкладом', () => {
         data: { open: 2, ids: ['t-1', 't-2'] },
       },
     });
-    expect(note.outlinks).toEqual([{ name: 'visit', link: 'zq-group/s-1' }]);
+    expect(note.outlinks).toEqual([
+      { name: 'visit', link: 'zq-group/s-1' },
+      { name: 'own', link: 'tasks' },
+    ]);
   });
 
   test('у уведомления нет места вклада — CodeDefect с уведомлением, местом и вкладом', async () => {

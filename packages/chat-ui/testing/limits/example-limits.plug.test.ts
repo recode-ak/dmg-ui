@@ -160,6 +160,19 @@ const LongPlugDef = PlugDef.define({
       given: { owner: 'u-1' },
       data: { title: 1 },
     },
+    badGiven: {
+      label: 'given не по схеме',
+      description: 'given не по схеме места — пропуск.',
+      given: { owner: 1 },
+      data: { title: 'Коротко' },
+    },
+    badTake: {
+      label: 'take у места без take',
+      description: 'take не по схеме места — пропуск.',
+      given: { owner: 'u-1' },
+      data: { title: 'Коротко' },
+      take: { count: 1 },
+    },
   },
 });
 
