@@ -5,6 +5,7 @@ import {
   AccountSectionPlugDef,
   exampleCodes,
   ProfileSummaryScreenDef,
+  TaskAssignedNotificationDef,
   TaskListScreenDef,
   TasksSectionPlugDef,
 } from 'dmg-ui/example';
@@ -17,10 +18,12 @@ import {
   MovesPlugDef,
   MovesUiModuleDef,
   movesSceneCodes,
+  noteSceneCodes,
   plugSceneCodes,
   SECTION_OWNER,
   SectionSocketDef,
   ServiceUiModuleDef,
+  SummaryNoteNotificationDef,
   SummaryScreenCode,
   SummaryScreenDef,
   TasksPlugCode,
@@ -488,5 +491,68 @@ describe('ScreenPreview.screen с вкладом — одиночное поле
 
     expect(error).toBeInstanceOf(CodeDefect);
     expect((error as Error).message).toStartWith('Вклад probe, пример good');
+  });
+});
+
+describe('ScreenPreview.notification с вкладом', () => {
+  /** Код вклада, у которого доступность бросает: показ уведомления её не зовёт. */
+  class Throwing extends TasksPlugCode {
+    override readonly availability: Partial<
+      PlugAvailabilityFns<typeof TasksPlugDef>
+    > = {
+      create: () => {
+        throw new Error('доступность позвана');
+      },
+    };
+  }
+
+  test('показ примера вклада без вариантов на пути места; ссылка наружу — по данным', async () => {
+    const note = await preview(noteSceneCodes(new Throwing())).notification(
+      SummaryNoteNotificationDef,
+      'plain',
+      { plug: TasksPlugDef, example: 'two' },
+    );
+
+    expect(note.data).toEqual({
+      text: 'Новое дело',
+      site: 'zq-group/s-1',
+      case: {
+        plug: 'tasks',
+        key: 'tasks',
+        texts: { title: 'Мои задачи', lines: ['Открытых: 2'] },
+        variants: [],
+        given: { owner: SECTION_OWNER },
+        take: { count: 2 },
+        data: { open: 2, ids: ['t-1', 't-2'] },
+      },
+    });
+    expect(note.outlinks).toEqual([{ name: 'visit', link: 'zq-group/s-1' }]);
+  });
+
+  test('у уведомления нет места вклада — CodeDefect с уведомлением, местом и вкладом', async () => {
+    const error = await thrown(() =>
+      preview(exampleCodes()).notification(
+        TaskAssignedNotificationDef,
+        'sample',
+        {
+          plug: TasksSectionPlugDef,
+          example: 'one',
+        },
+      ),
+    );
+
+    expect(error).toBeInstanceOf(CodeDefect);
+    expect((error as Error).message).toBe(
+      'Уведомление taskAssigned: нет места profileSection вклада tasksSection',
+    );
+  });
+
+  test('без вклада — прежнее превью', async () => {
+    const note = await preview(noteSceneCodes()).notification(
+      SummaryNoteNotificationDef,
+      'plain',
+    );
+
+    expect(note.data).toEqual({ text: 'Новое дело', site: 'zq-group/s-1' });
   });
 });

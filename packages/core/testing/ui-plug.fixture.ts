@@ -5,8 +5,10 @@ import {
   ExampleAppDef,
   ListTasksUcDef,
   TaskErrors,
+  TaskEvents,
 } from 'dmg-core/testing/example';
 import * as v from 'valibot';
+import { NotificationDef } from '../src/manifest/notification-def';
 import { PlugDef } from '../src/manifest/plug-def';
 import { PlugShow } from '../src/manifest/plug-show';
 import { ScreenDef } from '../src/manifest/screen-def';
@@ -16,6 +18,7 @@ import { UiModuleDef } from '../src/manifest/ui-module-def';
 import { UiSetDef } from '../src/manifest/ui-set-def';
 import { AppCodeLoaders } from '../src/runtime/app-code-loaders';
 import { CodeLoader, CodeLoaders } from '../src/runtime/code-loaders';
+import { NotificationCode } from '../src/runtime/notification-code';
 import { Availability } from '../src/screen/availability';
 import {
   type PlugAvailabilityFns,
@@ -364,5 +367,81 @@ export const movesSceneCodes = (
     CodeLoaders.of(MovesUiModuleDef, [
       CodeLoader.screen(DetailScreenDef, async () => new DetailScreenCode()),
       CodeLoader.plug(MovesPlugDef, async () => moves),
+    ]),
+  ]);
+
+/**
+ * Уведомление сервиса с местом «раздел» на пути `case` (D-UI-205): текст —
+ * свой, дело — показ вклада; ссылка наружу — по адресу из данных.
+ */
+export const SummaryNoteNotificationDef = NotificationDef.define({
+  name: 'summaryNote',
+  label: 'Сводка изменилась',
+  description: 'Уведомление сервиса с разделом вклада.',
+  event: TaskEvents.assigned,
+  recipients: { from: 'payload', fields: ['assigneeId'] },
+  reads: [],
+  data: v.object({
+    text: v.string(),
+    site: v.optional(v.string()),
+    case: v.optional(PlugShow.schema(SectionSocketDef)),
+  }),
+  sockets: [{ socket: SectionSocketDef, at: 'case' }],
+  actions: {
+    visit: {
+      label: 'Сайт',
+      description: 'Ссылка наружу.',
+      link: 'site',
+    },
+  },
+  examples: {
+    plain: {
+      label: 'Без дела',
+      description: 'Текст сервиса без показа вклада.',
+      data: { text: 'Новое дело', site: 'zq-group/s-1' },
+    },
+  },
+});
+
+/** Код уведомления сводки: данные пусты — превью `load` не зовёт. */
+export class SummaryNoteCode extends NotificationCode<
+  typeof SummaryNoteNotificationDef
+> {
+  override async load() {
+    return ok({ text: 'Новое дело' });
+  }
+}
+
+export const NoteServiceUiModuleDef = UiModuleDef.define({
+  name: 'noteService',
+  label: 'Сервис уведомления',
+  description: 'Уведомление с местом раздела.',
+  screens: [],
+  stories: [],
+  notifications: [SummaryNoteNotificationDef],
+  sockets: [SectionSocketDef],
+});
+
+export const NoteUiSetDef = UiSetDef.define({
+  name: 'noteUi',
+  label: 'Сцена уведомления с местом',
+  description: 'Сервис с уведомлением и потребитель с вкладом.',
+  app: ExampleAppDef,
+  modules: [NoteServiceUiModuleDef, ConsumerUiModuleDef],
+});
+
+/** Сборка кода сцены уведомления; `tasks` подменяет код вклада. */
+export const noteSceneCodes = (
+  tasks: PlugCode<Tasks, never> = new TasksPlugCode(),
+): AppCodeLoaders =>
+  AppCodeLoaders.ofSet(NoteUiSetDef, [
+    CodeLoaders.of(NoteServiceUiModuleDef, [
+      CodeLoader.notification(
+        SummaryNoteNotificationDef,
+        async () => new SummaryNoteCode(),
+      ),
+    ]),
+    CodeLoaders.of(ConsumerUiModuleDef, [
+      CodeLoader.plug(TasksPlugDef, async () => tasks),
     ]),
   ]);

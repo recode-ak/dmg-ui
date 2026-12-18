@@ -5,6 +5,8 @@ import { UiIds } from '../address/ui-ids';
 import { AppReach } from '../manifest/app-reach';
 import { DataPath } from '../manifest/data-path';
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
+import type { AnyPlugDef } from '../manifest/plug-def.types';
+import type { PlugShow } from '../manifest/plug-show';
 import type { AnyScreenDef } from '../manifest/screen-def.types';
 import { SchemaCheck } from '../schema/schema-check';
 import { CodeDefect } from '../screen/code-defect';
@@ -15,6 +17,7 @@ import { ExampleCheck } from './example-check';
 import { InstanceViews } from './instance-views';
 import { NotificationTargets } from './notification-targets';
 import type { InstanceView } from './outcome.types';
+import type { PlugUnit } from './plug-unit';
 import type {
   NotificationPreview,
   PlugSample,
@@ -71,10 +74,22 @@ export class ScreenPreview {
     plug?: PlugSample,
   ): Promise<InstanceView> {
     const unit = await this.codes.screen(def);
+    const { locale, timeZone, subject, readOnly } = context;
     const placed =
       plug === undefined
         ? undefined
-        : await this.placed(def, example, plug, context);
+        : await this.placed(
+            `Экран ${def.name}`,
+            def,
+            example,
+            plug.plug,
+            (unit) =>
+              unit.sample(
+                plug.example,
+                { locale, timeZone, subject },
+                readOnly,
+              ),
+          );
     const frame = unit.exampleFrame(example, placed);
     this.doors(unit, frame, example, context);
     const address = this.codec.encode(new Address(def, frame.params));
@@ -89,38 +104,32 @@ export class ScreenPreview {
   }
 
   /**
-   * Подмена данных примера хозяина показом примера вклада на пути места.
-   * У хозяина нет места вклада, нет родителя пути — `CodeDefect`; вклад не
+   * Подмена данных примера хозяина (экрана или уведомления) показом примера
+   * вклада на пути места: `show` собирает показ по юниту вклада. У хозяина
+   * нет места вклада, нет родителя пути — `CodeDefect` с `owner`; вклад не
    * из набора превью — бросок загрузчика.
    */
   private async placed(
-    def: AnyScreenDef,
+    owner: string,
+    host: AnyScreenDef | AnyNotificationDef,
     example: string,
-    { plug, example: sample }: PlugSample,
-    context: RenderContext,
+    plug: AnyPlugDef,
+    show: (unit: PlugUnit) => PlugShow,
   ): Promise<(raw: unknown) => unknown> {
-    const place = def.sockets.find(({ socket }) => socket === plug.socket);
+    const place = host.sockets.find(({ socket }) => socket === plug.socket);
     if (place === undefined) {
       throw new CodeDefect(
-        `Экран ${def.name}: нет места ${plug.socket.name} вклада ${plug.name}`,
+        `${owner}: нет места ${plug.socket.name} вклада ${plug.name}`,
       );
     }
-    const unit = await this.codes.plug(plug);
-    const { locale, timeZone, subject } = context;
-    const show = unit.sample(
-      sample,
-      { locale, timeZone, subject },
-      context.readOnly,
-    );
+    const shown = show(await this.codes.plug(plug));
     const { at } = place;
-    const node = DataPath.schema(toJsonSchema(def.data), at);
-    const value = node?.type === 'array' ? [show] : show;
+    const node = DataPath.schema(toJsonSchema(host.data), at);
+    const value = node?.type === 'array' ? [shown] : shown;
     return (raw) => {
       const put = DataPath.put(raw, at, value);
       if (put === undefined) {
-        throw new CodeDefect(
-          `Экран ${def.name}, пример ${example}: нет пути ${at}`,
-        );
+        throw new CodeDefect(`${owner}, пример ${example}: нет пути ${at}`);
       }
       return put;
     };
@@ -195,16 +204,31 @@ export class ScreenPreview {
    * Уведомление по примеру с целями нажатия (D-UI-183): действия и ссылки наружу —
    * по Def и данным; переходы — `links` кода по `payload` примера (по схеме
    * payload события), без `payload` код не зовётся. Переход вне `links()`
-   * Def — бросок `CodeDefect`, как у уведомителя; `load` не зовётся.
+   * Def — бросок `CodeDefect`, как у уведомителя; `load` не зовётся. С
+   * `plug` — показ примера вклада без вариантов (`PlugUnit.noticeSample`)
+   * на пути места в данных примера, как у экрана (D-UI-205); цели нажатия —
+   * по итоговым данным.
    */
   async notification(
     def: AnyNotificationDef,
     example: string,
+    plug?: PlugSample,
   ): Promise<NotificationPreview> {
     const notification = this.ids.notification(def);
-    const check = new ExampleCheck(`Уведомление ${def.name}`);
+    const owner = `Уведомление ${def.name}`;
+    const check = new ExampleCheck(owner);
     const found = check.find(def.examples, example);
-    const data = check.value(def.data, found.data, `пример ${example}: data`);
+    const placed =
+      plug === undefined
+        ? (raw: unknown) => raw
+        : await this.placed(owner, def, example, plug.plug, (unit) =>
+            unit.noticeSample(plug.example),
+          );
+    const data = check.value(
+      def.data,
+      placed(found.data),
+      `пример ${example}: data`,
+    );
     const actions = NotificationTargets.actions(def);
     const outlinks = NotificationTargets.outlinks(def, data);
     if (found.payload === undefined) {

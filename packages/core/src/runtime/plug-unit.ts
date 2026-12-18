@@ -169,6 +169,33 @@ export class PlugUnit {
    */
   sample(name: string, context: ActionContext, readOnly: boolean): PlugShow {
     const { def } = this;
+    const { where, parts } = this.exampleParts(name);
+    const ctx = { data: parts.data, given: parts.given, context };
+    return PlugShow.of(def, parts, (action) => {
+      try {
+        return this.availability(action, ctx, readOnly);
+      } catch (error) {
+        throw new CodeDefect(
+          `Вклад ${def.name}, ${where}: ${CodeDefect.textOf(error, `availability ${action.variant}`)}`,
+          { cause: error },
+        );
+      }
+    });
+  }
+
+  /**
+   * Показ вклада по примеру для превью уведомления-хозяина: части — как у
+   * `sample`, вариантов нет (как у `notice`), код вклада не зовётся.
+   */
+  noticeSample(name: string): PlugShow {
+    return PlugShow.of(this.def, this.exampleParts(name).parts, () => ({
+      kind: 'hidden',
+    }));
+  }
+
+  /** Части именованного примера, сверенные со схемами вклада и места. */
+  private exampleParts(name: string) {
+    const { def } = this;
     const check = new ExampleCheck(`Вклад ${def.name}`);
     const example = check.find(def.examples, name);
     const where = `пример ${name}`;
@@ -189,17 +216,7 @@ export class PlugUnit {
       data,
       ...(def.socket.take === undefined ? {} : { take }),
     };
-    const ctx = { data, given, context };
-    return PlugShow.of(def, parts, (action) => {
-      try {
-        return this.availability(action, ctx, readOnly);
-      } catch (error) {
-        throw new CodeDefect(
-          `Вклад ${def.name}, ${where}: ${CodeDefect.textOf(error, `availability ${action.variant}`)}`,
-          { cause: error },
-        );
-      }
-    });
+    return { where, parts };
   }
 
   /** Загрузка кода вклада и сверка `given`, данных и `take` со схемами. */

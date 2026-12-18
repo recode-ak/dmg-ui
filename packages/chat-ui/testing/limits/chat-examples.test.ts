@@ -217,8 +217,23 @@ describe('ChatExamples.collect — примеры набора', () => {
     const screens = examples.screens();
 
     expect(examples.set).toBe(ExampleUiSetDef);
-    const kept = screens.map(({ id, name }) => `${id} ${name}`);
+    const kept = screens
+      .filter(({ plug }) => plug === undefined)
+      .map(({ id, name }) => `${id} ${name}`);
     expect(kept.toSorted()).toEqual(SCREEN_EXAMPLES.toSorted());
+    // Примеры вкладов — на хозяине «Мой профиль», в его первом примере с путём места (D-UI-205).
+    expect(
+      screens
+        .filter(({ plug }) => plug !== undefined)
+        .map(
+          ({ id, name, plug }) =>
+            `${id} ${name} ${plug?.plug}.${plug?.example}`,
+        ),
+    ).toEqual([
+      'exampleUi/profile/profileSummary active tasksSection.one',
+      'exampleUi/profile/profileSummary active tasksSection.atLimit',
+      'exampleUi/profile/profileSummary active accountSection.own',
+    ]);
     expect(kept).toEqual(
       expect.arrayContaining([
         `${ASSIGNED} two`,
@@ -280,7 +295,9 @@ describe('ChatExamples.collect — примеры набора', () => {
     const examples = await collectExample(context);
 
     expect(SCREEN_EXAMPLES).not.toEqual([]);
-    expect(examples.screens()).toHaveLength(SCREEN_EXAMPLES.length);
+    expect(
+      examples.screens().filter(({ plug }) => plug === undefined),
+    ).toHaveLength(SCREEN_EXAMPLES.length);
     for (const { view } of examples.screens()) {
       expect(view.context).toEqual(context);
     }
