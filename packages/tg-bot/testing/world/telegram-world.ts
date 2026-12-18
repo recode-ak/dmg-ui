@@ -28,6 +28,8 @@ export class TelegramWorld<
   readonly observer: MemoryUiObserver;
   readonly updates = new TestUpdates();
   private readonly people = new Map<string, TelegramPerson<P>>();
+  /** Нет — перезапуск не дал нового узла. */
+  private node: TelegramWorldNode | undefined;
   private unwait: () => void;
   private cleaning: Promise<void> | undefined;
 
@@ -36,10 +38,11 @@ export class TelegramWorld<
     readonly core: TestWorld<A, P, U>,
     private readonly spec: TelegramWorldSpec<A, P, U>,
     private readonly ports: TelegramWorldPorts,
-    private node: TelegramWorldNode,
+    node: TelegramWorldNode,
   ) {
     this.telegram = ports.telegram;
     this.observer = ports.observer;
+    this.node = node;
     this.unwait = this.wait(node);
   }
 
@@ -70,6 +73,8 @@ export class TelegramWorld<
       // Первичная ошибка важнее: сбои уборки сделанного её не заменяют.
       await Promise.resolve(node?.close()).catch(() => {});
       await core?.stop().catch(() => {});
+      // События заданий, кончившихся в остановке, — до уборки продукта.
+      await core?.settled().catch(() => {});
       await Promise.resolve(spec.cleanup?.()).catch(() => {});
       throw error;
     }
@@ -87,7 +92,7 @@ export class TelegramWorld<
 
   /** Апдейт, которого нет у человека (заявка, повтор `update_id`), — узлу, затем оседание. */
   async receive(update: unknown): Promise<void> {
-    await this.node.receive(update);
+    await this.live().receive(update);
     await this.settled();
   }
 
@@ -96,14 +101,27 @@ export class TelegramWorld<
     return this.core.settled();
   }
 
-  /** Новый узел над той же сборкой и тем же Telegram; старый закрыт и не ожидается. */
+  /**
+   * Новый узел над той же сборкой и тем же Telegram; старый закрыт и не
+   * ожидается. Сбой `bot` или `start` нового — та же ошибка, узла в мире нет
+   * (шаг — исключение), уборка не закрывает закрытое повторно.
+   */
   async restart(): Promise<void> {
     await this.settled();
+    const old = this.live();
     this.unwait();
-    await this.node.close();
-    this.node = this.spec.bot(this.core.app, this.ports);
-    await this.node.start();
-    this.unwait = this.wait(this.node);
+    this.unwait = () => {};
+    this.node = undefined;
+    await old.close();
+    const node = this.spec.bot(this.core.app, this.ports);
+    try {
+      await node.start();
+    } catch (error) {
+      await Promise.resolve(node.close()).catch(() => {});
+      throw error;
+    }
+    this.node = node;
+    this.unwait = this.wait(node);
   }
 
   /**
@@ -130,10 +148,18 @@ export class TelegramWorld<
     await step(() => this.settled());
     await step(() => {
       this.unwait();
-      return this.node.close();
+      return this.node?.close();
     });
     await step(() => this.spec.cleanup?.());
     if (errors.length > 0) throw errors[0];
+  }
+
+  /** Узел мира; перезапуск не дал нового — исключение. */
+  private live(): TelegramWorldNode {
+    if (this.node === undefined) {
+      throw new Error('TelegramWorld: узла нет — перезапуск не удался');
+    }
+    return this.node;
   }
 
   /** Ожидающий мира ядра — этот узел, а не тот, что будет после перезапуска. */

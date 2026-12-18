@@ -19,8 +19,13 @@ const persons = {
   boris: { telegram: BORIS, name: 'Борис' },
 };
 
-/** Мир над заглушкой: журнал фикстуры общий для сборки, узлов и уборки. */
-const make = async (extra: { readonly fail?: 'bot' } = {}) => {
+/**
+ * Мир над заглушкой: журнал фикстуры общий для сборки, узлов и уборки;
+ * `restartFails` — второй узел не собирается (`bot`) или не запускается (`start`).
+ */
+const make = async (
+  extra: { readonly restartFails?: 'bot' | 'start' } = {},
+) => {
   const journal: string[] = [];
   const built: { app: StubApp; ports: TelegramWorldPorts; node: StubNode }[] =
     [];
@@ -29,8 +34,12 @@ const make = async (extra: { readonly fail?: 'bot' } = {}) => {
     persons,
     start: (app) => app.start(),
     bot: (app, ports) => {
-      if (extra.fail === 'bot') throw new Error('узел не собрался');
+      const restarting = built.length > 0;
+      if (restarting && extra.restartFails === 'bot') {
+        throw new Error('узел не собрался');
+      }
       const node = new StubNode(app, ports);
+      if (restarting && extra.restartFails === 'start') node.failStart();
       built.push({ app, ports, node });
       return node;
     },
@@ -108,7 +117,7 @@ describe('TelegramWorld — нажатия и ответ на нажатие', (
     await anna.say('другое');
 
     await expect(anna.press('Ещё')).rejects.toThrow(
-      'TelegramWorld: у «anna» нет кнопки «Ещё» в живом месте; есть: Другое',
+      'TelegramWorld: у «anna» нет кнопки «Ещё» в живом месте; есть: Другое, Глухо',
     );
     await world.cleanup();
   });
@@ -125,6 +134,20 @@ describe('TelegramWorld — нажатия и ответ на нажатие', (
     await expect(anna.pressIn('три', 'Ещё')).rejects.toThrow(
       'TelegramWorld: у «anna» нет сообщения с «три» и кнопкой «Ещё»',
     );
+    await world.cleanup();
+  });
+
+  test('pressIn — последнее сообщение с текстом, где кнопка нажимаема: раннее с тем же текстом и новее без кнопки — мимо', async () => {
+    const { world } = await make();
+    const anna = world.person('anna');
+    await anna.say('хлеб');
+    await anna.say('хлеб');
+    await anna.say(`для ${ANNA}: хлеб без кнопок`);
+
+    await anna.pressIn('хлеб', 'Ещё');
+
+    expect(anna.last().text).toBe('хлеб без кнопок');
+    expect(anna.answer()).toBe(`нажато: ${ANNA}:2`);
     await world.cleanup();
   });
 
@@ -152,6 +175,21 @@ describe('TelegramWorld — нажатия и ответ на нажатие', (
     expect(boris.last().text).toBe('привет');
     expect(() => boris.place()).toThrow(
       'TelegramWorld: у «boris» нет живого места',
+    );
+    await world.cleanup();
+  });
+
+  test('answer: на последнее нажатие ответа нет — исключение с ключом человека, а не ответ на прошлое', async () => {
+    const { world } = await make();
+    const anna = world.person('anna');
+    await anna.say('один');
+    await anna.press('Ещё');
+    await anna.say('другое');
+
+    await anna.press('Глухо');
+
+    expect(() => anna.answer()).toThrow(
+      'TelegramWorld: на последнее нажатие «anna» ответа нет',
     );
     await world.cleanup();
   });
@@ -201,6 +239,27 @@ describe('TelegramWorld — перезапуск', () => {
     expect([after?.epochs(), after?.requestIds()]).toEqual(['e0002', 'r-2']);
     await world.cleanup();
   });
+
+  test('restart: bot бросил — та же ошибка, узла в мире нет, уборка не закрывает старый повторно', async () => {
+    const { world, journal } = await make({ restartFails: 'bot' });
+
+    await expect(world.restart()).rejects.toThrow('узел не собрался');
+    await expect(world.person('anna').say('после')).rejects.toThrow(
+      'TelegramWorld: узла нет — перезапуск не удался',
+    );
+    await world.cleanup();
+
+    expect(journal).toEqual(['start', 'close', 'стоп', 'уборка']);
+  });
+
+  test('restart: start нового бросил — та же ошибка, новый закрыт сразу и однажды', async () => {
+    const { world, journal } = await make({ restartFails: 'start' });
+
+    await expect(world.restart()).rejects.toThrow('узел не запустился');
+    await world.cleanup();
+
+    expect(journal).toEqual(['start', 'close', 'close', 'стоп', 'уборка']);
+  });
 });
 
 describe('TelegramWorld — уборка', () => {
@@ -229,13 +288,16 @@ describe('TelegramWorld — уборка', () => {
     expect(journal.filter((entry) => entry === 'уборка')).toHaveLength(1);
   });
 
-  test('bot бросил при сборке: create отказывает той же ошибкой, запуск остановлен, уборка продукта сделана', async () => {
+  test('bot бросил при сборке: create отказывает той же ошибкой, запуск остановлен, событие из остановки доставлено до уборки продукта', async () => {
     const journal: string[] = [];
 
     await expect(
       TelegramWorld.create({
         app: (ports) => new StubApp(ports, journal),
-        start: (app) => app.start(),
+        start: (app) => {
+          app.listenJobs();
+          return app.start();
+        },
         bot: (): TelegramWorldNode => {
           throw new Error('узел не собрался');
         },
@@ -245,7 +307,7 @@ describe('TelegramWorld — уборка', () => {
       }),
     ).rejects.toThrow('узел не собрался');
 
-    expect(journal).toEqual(['стоп', 'уборка']);
+    expect(journal).toEqual(['стоп', 'задание доставлено (сборка)', 'уборка']);
   });
 });
 

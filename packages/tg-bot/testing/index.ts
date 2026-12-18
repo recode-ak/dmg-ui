@@ -18,7 +18,7 @@ export type {
   TestPressUpdate,
   TestTextUpdate,
 } from './updates/test-updates.types';
-export { TelegramPerson } from './world/telegram-person';
+export type { TelegramPerson } from './world/telegram-person';
 export { TelegramWorld } from './world/telegram-world';
 export type {
   TelegramPersonData,

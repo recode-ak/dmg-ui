@@ -20,13 +20,22 @@ const HANDLER_HOPS = 20;
 
 /**
  * Сборка-заглушка: шина мира и общий журнал фикстуры. Запуск возвращает
- * остановку, которая публикует событие кончившегося прогона задания.
+ * остановку, которая публикует событие кончившегося прогона задания;
+ * `listenJobs` подписывает на него обработчик самой сборки.
  */
 export class StubApp {
   constructor(
     readonly ports: WorldPorts,
     readonly journal: string[],
   ) {}
+
+  /** Обработчик сборки: «задание доставлено (сборка)» спустя `HANDLER_HOPS` микрозадач. */
+  listenJobs(): void {
+    this.ports.bus.subscribe(StubJobEvents.finished, async () => {
+      for (let hop = 0; hop < HANDLER_HOPS; hop++) await Promise.resolve();
+      this.journal.push('задание доставлено (сборка)');
+    });
+  }
 
   start(): () => void {
     return () => {
@@ -63,10 +72,11 @@ type StubUpdate = {
 /**
  * Узел-заглушка над подставным Telegram: отвечает в своей очереди, которую
  * ждёт только `settled` (к возврату `receive` ответа нет). Текст `для <id>:
- * <t>` уходит в чат `<id>`, прочий — «ответ: <t>» с кнопками «Ещё», «Молча»
- * и ссылкой «Сайт» (текст «другое» — одна кнопка «Другое»); нажатие «Ещё» — ответ `нажато: <чат>:<сообщение>`,
- * «Молча» — ответ без текста; заявка — «заявка принята». После `close`
- * `settled` бросает; `start` подписывает обработчик события задания.
+ * <t>` уходит в чат `<id>` без кнопок, прочий — «ответ: <t>» с кнопками
+ * «Ещё», «Молча» и ссылкой «Сайт» (текст «другое» — кнопки «Другое» и
+ * «Глухо»); нажатие «Ещё» — ответ `нажато: <чат>:<сообщение>`, «Глухо» —
+ * без ответа, прочее — ответ без текста; заявка — «заявка принята». После
+ * `close` `settled` бросает; `start` подписывает обработчик события задания.
  */
 export class StubNode implements TelegramWorldNode {
   private queue: Promise<void> = Promise.resolve();
@@ -142,7 +152,12 @@ export class StubNode implements TelegramWorldNode {
           chat_id: chat.id,
           text: 'другое',
           reply_markup: {
-            inline_keyboard: [[{ text: 'Другое', callback_data: 'other' }]],
+            inline_keyboard: [
+              [
+                { text: 'Другое', callback_data: 'other' },
+                { text: 'Глухо', callback_data: 'deaf' },
+              ],
+            ],
           },
         });
         return;
@@ -164,6 +179,7 @@ export class StubNode implements TelegramWorldNode {
     }
     if (update.callback_query !== undefined) {
       const { id, data, message } = update.callback_query;
+      if (data === 'deaf') return;
       await telegram.answerCallbackQuery(
         data === 'more'
           ? {

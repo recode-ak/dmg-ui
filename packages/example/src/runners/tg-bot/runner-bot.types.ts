@@ -9,15 +9,15 @@ export type RunnerBotIds = {
 };
 
 /**
- * Узел примера (D-UI-68): сборка, порт Bot API, id и имя бота; наблюдатель
- * и счётчики подаёт мир тестов (D-UI-209).
+ * Узел примера (D-UI-68, D-UI-209): сборка, порт Bot API, id и имя бота;
+ * наблюдатель и счётчики подаёт мир тестов.
  */
 export type RunnerBotSpec = {
   readonly app: RunnerApp;
   readonly api: BotApi;
   /** id самого бота (`getMe`). */
   readonly bot: number;
-  /** Имя бота (`getMe`): из него — ссылки на экран `t.me/<имя>?start=<код>` (D-UI-127). */
+  /** Имя бота (`getMe`, D-UI-127): из него — ссылки на экран `t.me/<имя>?start=<код>`. */
   readonly username: string;
   /** Наблюдатель уведомлений и бесед; нет — дефекты бесед только в журнал. */
   readonly observer?: UiObserver;

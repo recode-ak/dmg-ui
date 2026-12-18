@@ -249,8 +249,8 @@ describe('RunnerBot — меню и уведомления', () => {
   });
 
   // Выполнять задачу учебный домен даёт только владельцу (политика задачи
-  // `dmg-core/testing/example`): исполнитель получает ответ-отказ.
-  test('Борис жмёт «Выполнить» в уведомлении по его тексту: ответ на нажатие приходит ему', async () => {
+  // `dmg-core/testing/example`): исполнитель получает ответ-отказ политики.
+  test('Борис жмёт «Выполнить» в уведомлении по его тексту: ответ на нажатие — отказ политики, ему', async () => {
     const anna = world.person('anna');
     const boris = world.person('boris');
     await anna.say('/start');
@@ -261,7 +261,9 @@ describe('RunnerBot — меню и уведомления', () => {
 
     await boris.pressIn('Хлеб', 'Выполнить');
 
-    expect(boris.answer()).toBeTruthy();
+    expect(boris.answer()).toBe(
+      'Управлять задачей может владелец или администратор.',
+    );
   });
 });
 
@@ -269,15 +271,12 @@ describe('RunnerBot — перезапуск узла', () => {
   test('новый узел над той же сборкой: беседа продолжается — прежняя кнопка «Создать задачу» ведёт дальше, а не в «Эта кнопка устарела.»', async () => {
     const anna = world.person('anna');
     await anna.say('/start');
-    const { data, messageId } = buttonOf('anna', 'Создать задачу');
 
     await world.restart();
-    const press = world.updates.press(persons.anna.telegram, data, messageId);
-    await world.receive(press);
+    await anna.press('Создать задачу');
 
-    expect(
-      answers().filter((a) => a.callback_query_id === press.callback_query.id),
-    ).toHaveLength(1);
+    // Ответ на нажатие есть (иначе answer бросает) и без текста.
+    expect(anna.answer()).toBeUndefined();
     expect(world.core.logs.filter((r) => r.level === 'error')).toEqual([]);
     // Нажатие ведёт беседа старого узла: экран правится на месте, нового входа нет.
     expect(anna.lines()).toHaveLength(1);

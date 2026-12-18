@@ -5,9 +5,9 @@ import type { RunnerAppSpec } from './runner-app.types';
 import { TelegramPeople } from './telegram-people';
 
 /**
- * Сборка примера (D-UI-68, D-UI-209): учебное приложение, хранилища бесед и
- * ссылок на экран в памяти (D-UI-127), личность Telegram ↔ uuid. Данные
- * живут здесь, а не в узле: узел над той же сборкой продолжает беседы.
+ * Сборка примера (D-UI-68, D-UI-127, D-UI-209): учебное приложение,
+ * хранилища бесед и ссылок на экран в памяти, личность Telegram ↔ uuid.
+ * Данные живут здесь, а не в узле: узел над той же сборкой продолжает беседы.
  */
 export class RunnerApp {
   readonly example: ExampleApp;
