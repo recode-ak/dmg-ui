@@ -12,7 +12,8 @@ import { dirname, join, relative } from 'node:path';
 // `dmg-ui/chat-ui/testing`; девять помощников ядра — в
 // `dmg-ui/testing/fixtures`; мессенджер Telegram — в `dmg-ui/tg-bot`,
 // подставной порт Bot API и построитель апдейтов — в `dmg-ui/tg-bot/testing`,
-// dev-режим живого бота (персоны и часы) — в `dmg-ui/tg-bot/dev`.
+// dev-режим живого бота (персоны и часы) — в `dmg-ui/tg-bot/dev`, панель
+// живого прогона — в `dmg-ui/tg-bot/live`.
 // Привязки учебного проекта к каналам — вход `dmg-ui/example`.
 
 const CHAT_UI = [
@@ -163,6 +164,50 @@ describe('вход dmg-ui/tg-bot/dev', () => {
           !['valibot', 'dmg-core', 'dmg-core/app', 'dmg-ui/tg-bot'].includes(
             name,
           ),
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe('вход dmg-ui/tg-bot/live', () => {
+  it('состав — скрипт панели живого прогона', async () => {
+    expect(Object.keys(await import('dmg-ui/tg-bot/live')).sort()).toEqual([
+      'liveWalk',
+    ]);
+  });
+
+  it('модули при исполнении — сборка скрипта, схема кейса и тексты dev-режима: ни мира, ни покрытия (node:fs мира), ни кода вкладки', () => {
+    const root = join(import.meta.dir, '..');
+    const { modules, packages } = runtimeImports(
+      join(root, 'packages/tg-bot/live/index.ts'),
+    );
+    const paths = [...modules].map((path) => relative(root, path));
+
+    expect(
+      paths.filter((path) => path.startsWith('packages/tg-bot/live/')),
+    ).toEqual([
+      'packages/tg-bot/live/index.ts',
+      'packages/tg-bot/live/live-walk.ts',
+    ]);
+    expect(
+      paths.filter(
+        (path) =>
+          path.includes('/testing/world/telegram-world') ||
+          path.includes('/testing/coverage/') ||
+          path.includes('/testing/index'),
+      ),
+    ).toEqual([]);
+    expect(paths).toContain('packages/tg-bot/testing/case/chat-case-schema.ts');
+    expect(
+      [...packages].filter(
+        (name) =>
+          ![
+            'node:fs',
+            'valibot',
+            'dmg-core',
+            'dmg-core/app',
+            'dmg-ui/tg-bot',
+          ].includes(name),
       ),
     ).toEqual([]);
   });

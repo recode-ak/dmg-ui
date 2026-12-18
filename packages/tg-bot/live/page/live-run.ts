@@ -1,0 +1,667 @@
+import type {
+  ChatCase,
+  ChatStep,
+  ChatText,
+} from '../../testing/case/chat-case.types';
+import type {
+  LiveChat,
+  LiveConfig,
+  LiveHooks,
+  LiveMessage,
+  LiveNote,
+  LiveReport,
+  LiveStepRecord,
+  LiveStepState,
+  LiveStore,
+  LiveTexts,
+  LiveTime,
+} from './live-run.types';
+import { LiveText } from './live-text';
+
+/** Ожидание ответа бота, правки и кнопок, мс (урок четвёртого прогона школы). */
+const WAIT_MS = 4000;
+/** Шаг опроса чата, мс. */
+const POLL_MS = 200;
+
+/** Что видно у сообщения: тело и клавиатура строкой — по ним видна перемена. */
+type Seen = { readonly text: string; readonly keyboard: string };
+
+/** Сообщение бота глазами сверки: адресат, тело без пометки, кнопки. */
+type Incoming = LiveMessage & {
+  readonly to: string | undefined;
+  readonly body: string;
+};
+
+/** Шаг, у которого начато действие: снимок «до», сделано ли действие, ждёт ли человека. */
+type Pending = {
+  readonly n: number;
+  readonly before: ReadonlyMap<string, Seen>;
+  readonly acted: boolean;
+  readonly waiting: boolean;
+};
+
+/** Что хранится во вкладке: ни id сообщений, ни словаря персон. */
+type Saved = {
+  readonly at: number;
+  readonly steps: readonly LiveStepRecord[];
+  readonly notes: readonly LiveNote[];
+};
+
+/** Не сошлось у действия: текст неудачи. */
+class StepFailure extends Error {}
+
+const list = (value: ChatText | undefined): readonly string[] =>
+  value === undefined ? [] : typeof value === 'string' ? [value] : value;
+
+const labels = (m: LiveMessage): string[] => m.rows.flat().map((b) => b.label);
+
+const pressable = (m: LiveMessage, label?: string): boolean =>
+  m.rows
+    .flat()
+    .some(
+      (b) => !b.link && (label === undefined || LiveText.same(b.label, label)),
+    );
+
+const seen = (m: Incoming): Seen => ({
+  text: m.body,
+  keyboard: JSON.stringify(m.rows),
+});
+
+const inline = (m: Incoming): string =>
+  [
+    `«${m.body}»`,
+    ...m.rows.map((row) =>
+      row.map((b) => `[${b.label}${b.link ? ' ↗' : ''}]`).join(' '),
+    ),
+  ].join(' ');
+
+/**
+ * Исполнитель кейса панели живого прогона (D-UI-214) без DOM: шаг 0 —
+ * «бот отвечает» (персоны — из ответа `/persona`), шаг — смена персоны,
+ * действие, сверка по сообщениям, пришедшим или исправленным после шага,
+ * до 4 с. Наружу — `report()` и хуки.
+ * @see packages/tg-bot/live/page/live-run.test.ts
+ */
+export class LiveRun {
+  readonly on: LiveHooks = { step: () => {}, note: () => {}, finish: () => {} };
+  private readonly chatCase: ChatCase;
+  private readonly texts: LiveTexts;
+  private readonly key: string;
+  private readonly records = new Map<number, LiveStepRecord>();
+  private notes: LiveNote[] = [];
+  private at = 0;
+  private persons: ReadonlyMap<string, string> | undefined;
+  private persona: string | undefined;
+  private pending: Pending | undefined;
+  private busy = false;
+  private finished = false;
+
+  constructor(
+    config: LiveConfig,
+    private readonly ports: {
+      readonly chat: LiveChat;
+      readonly time: LiveTime;
+      readonly store: LiveStore;
+    },
+  ) {
+    this.chatCase = config.case;
+    this.texts = config.texts;
+    this.key = `dmg-ui/live:${config.case.title}#${config.case.version}`;
+    this.load();
+    this.finished = this.at >= this.total;
+  }
+
+  get total(): number {
+    return this.chatCase.steps.length;
+  }
+
+  /** Шаг 0 прошёл в этом встраивании. */
+  get ready(): boolean {
+    return this.persons !== undefined;
+  }
+
+  /** Идёт шаг. */
+  get running(): boolean {
+    return this.busy;
+  }
+
+  /** Номер текущего шага (с единицы); кейс пройден — `undefined`. */
+  current(): number | undefined {
+    return this.at < this.total ? this.at + 1 : undefined;
+  }
+
+  /** «Дальше» и «Засчитать» доступны: шаг 0 прошёл, шаг не идёт, кейс не пройден. */
+  canNext(): boolean {
+    return this.ready && !this.busy && this.at < this.total;
+  }
+
+  /** Что видно на месте шага `n`. */
+  state(n: number): LiveStepState {
+    const record = this.records.get(n);
+    if (n === this.at + 1) {
+      if (this.pending?.waiting) return 'waiting';
+      return record?.status === 'failed' ? 'failed' : 'current';
+    }
+    return record?.status ?? 'pending';
+  }
+
+  /** Запись шага `n` в этом прогоне. */
+  record(n: number): LiveStepRecord | undefined {
+    return this.records.get(n);
+  }
+
+  /** Подпись шага `n` (0 — «бот отвечает»). */
+  label(n: number): string {
+    if (n === 0) return `бот отвечает: ${this.texts.persona}`;
+    const step = this.chatCase.steps[n - 1];
+    if (step === undefined) return `шаг ${n}`;
+    if (step.clock !== undefined) return `часы ${step.clock}`;
+    const name = this.name(step.who);
+    const action =
+      step.say !== undefined
+        ? `пишет «${step.say}»`
+        : step.press !== undefined
+          ? `жмёт «${step.press}»`
+          : step.pressIn !== undefined
+            ? `жмёт «${step.pressIn[1]}» в сообщении с «${step.pressIn[0]}»`
+            : `идёт: ${(step.path ?? []).map((p) => `«${p}»`).join(' → ')}`;
+    const manual =
+      step.manual === undefined ? '' : ` (вручную: ${step.manual})`;
+    return `${name}: ${action}${manual}`;
+  }
+
+  /** Инструкция человеку у шага `manual`. */
+  manual(n: number): string | undefined {
+    return this.chatCase.steps[n - 1]?.manual;
+  }
+
+  /** Шаг 0: `/persona` — список персон dev-бота; каждый ключ кейса в нём. */
+  async ping(): Promise<LiveStepRecord> {
+    return this.exclusive(async () => {
+      this.persons = undefined;
+      this.persona = undefined;
+      let error: string | undefined;
+      let found: Map<string, string> | undefined;
+      let screen = '';
+      try {
+        const reply = await this.reply(
+          this.texts.persona,
+          (m) => m.body.split('\n')[0] === this.texts.list,
+        );
+        if (reply === undefined) {
+          throw new StepFailure(
+            `бот не ответил на ${this.texts.persona} за 4 с`,
+          );
+        }
+        screen = reply.body;
+        found = new Map(
+          reply.body
+            .split('\n')
+            .slice(1)
+            .map((line) => line.split(this.texts.line))
+            .filter(
+              (parts): parts is [string, string, ...string[]] =>
+                parts.length >= 2,
+            )
+            .map(([key, ...name]) => [key, name.join(this.texts.line)]),
+        );
+        const keys = new Set(
+          this.chatCase.steps
+            .flatMap((s) => [s.who, s.to])
+            .filter((k) => k !== undefined),
+        );
+        const missing = [...keys].filter((k) => !found?.has(k));
+        if (missing.length > 0) {
+          throw new StepFailure(`персон нет в dev-боте: ${missing.join(', ')}`);
+        }
+        this.persons = found;
+      } catch (failure) {
+        error = LiveRun.message(failure);
+      }
+      const record: LiveStepRecord = {
+        n: 0,
+        label: this.label(0),
+        status: error === undefined ? 'done' : 'failed',
+        ...(error === undefined ? {} : { error }),
+        screen,
+        buttons: [],
+      };
+      this.records.set(0, record);
+      this.emit('step', record);
+      return record;
+    });
+  }
+
+  /**
+   * «Дальше»: текущий шаг — действие и сверка; повтор после неудачи с
+   * выполненным действием — только сверка; `manual` — сначала ждёт человека
+   * (`undefined`), затем сверка.
+   */
+  async next(): Promise<LiveStepRecord | undefined> {
+    if (!this.canNext()) return undefined;
+    return this.exclusive(async () => {
+      const n = this.at + 1;
+      const step = this.chatCase.steps[this.at] as ChatStep;
+      const target = this.name(step.to ?? step.who);
+      let pending = this.pending?.n === n ? this.pending : undefined;
+      let failure: string | undefined;
+      let toast = '';
+      try {
+        if (pending === undefined || !pending.acted) {
+          if (step.manual !== undefined) {
+            this.pending = {
+              n,
+              before: this.snapshot(),
+              acted: true,
+              waiting: true,
+            };
+            return undefined;
+          }
+          if (step.who !== undefined) await this.become(step.who);
+          pending = {
+            n,
+            before: this.snapshot(),
+            acted: false,
+            waiting: false,
+          };
+          this.pending = pending;
+          await this.act(step, pending);
+          pending = { ...pending, acted: true };
+          this.pending = pending;
+        }
+        const before = pending.before;
+        let failures: string[] = [];
+        await this.until(() => {
+          const shown = this.ports.chat.toast();
+          if (toast === '' && shown !== '') toast = shown;
+          const outcome = this.check(step, before, target, toast);
+          failures = outcome.failures;
+          return outcome.settled;
+        });
+        if (failures.length > 0) throw new StepFailure(failures.join('; '));
+      } catch (error) {
+        failure = LiveRun.message(error);
+      }
+      const after = this.safely(() =>
+        this.changed(pending?.before ?? new Map(), target),
+      );
+      const shown =
+        after?.texts.at(-1) ??
+        after?.keyboards.at(-1) ??
+        this.safely(() => this.last(target));
+      const record: LiveStepRecord = {
+        n,
+        label: this.label(n),
+        ...(step.who === undefined ? {} : { who: step.who }),
+        status: failure === undefined ? 'done' : 'failed',
+        ...(failure === undefined
+          ? {}
+          : {
+              error:
+                target === undefined
+                  ? failure
+                  : `${failure}. Пришло в чат ${target}: ${LiveRun.arrived(after)}`,
+            }),
+        screen: shown?.body ?? '',
+        buttons: shown === undefined ? [] : labels(shown),
+        ...(toast === '' ? {} : { toast }),
+      };
+      if (failure === undefined) {
+        this.pending = undefined;
+        this.at += 1;
+      }
+      this.records.set(n, record);
+      this.save();
+      this.emit('step', record);
+      this.finish();
+      return record;
+    });
+  }
+
+  /** «Засчитать»: текущий шаг верен на экране, хоть сверка и спорит. */
+  accept(): LiveStepRecord | undefined {
+    if (!this.canNext()) return undefined;
+    const n = this.at + 1;
+    const old = this.records.get(n);
+    const step = this.chatCase.steps[this.at] as ChatStep;
+    const shown = this.safely(() => this.last(this.name(step.to ?? step.who)));
+    const record: LiveStepRecord = {
+      n,
+      label: this.label(n),
+      ...(step.who === undefined ? {} : { who: step.who }),
+      status: 'accepted',
+      ...(old?.error === undefined ? {} : { error: old.error }),
+      screen: old?.screen ?? shown?.body ?? '',
+      buttons: old?.buttons ?? (shown === undefined ? [] : labels(shown)),
+    };
+    this.records.set(n, record);
+    this.pending = undefined;
+    this.at += 1;
+    this.save();
+    this.emit('step', record);
+    this.finish();
+    return record;
+  }
+
+  /**
+   * Замечание человека к шагу `step` (по умолчанию — текущему начатому или
+   * последнему пройденному): экран и кнопки — из записи шага, иначе последнее
+   * сообщение персоны. Пустое — `undefined`.
+   */
+  note(comment: string, step?: number): LiveNote | undefined {
+    const text = comment.trim();
+    if (text === '') return undefined;
+    const n = step ?? this.noteStep();
+    const record = this.records.get(n);
+    const who = this.chatCase.steps[n - 1]?.who ?? this.persona;
+    const shown =
+      record === undefined
+        ? this.safely(() => this.last(this.name(who)))
+        : undefined;
+    const note: LiveNote = {
+      step: n,
+      label: this.label(n),
+      ...(who === undefined ? {} : { who }),
+      screen: record?.screen ?? shown?.body ?? '',
+      buttons: record?.buttons ?? (shown === undefined ? [] : labels(shown)),
+      comment: text,
+    };
+    this.notes.push(note);
+    this.save();
+    this.emit('note', note);
+    return note;
+  }
+
+  /** Шаг замечания по умолчанию. */
+  noteStep(): number {
+    return this.pending !== undefined ||
+      this.records.get(this.at + 1) !== undefined
+      ? this.at + 1
+      : Math.max(this.at, 1);
+  }
+
+  /** Итог: шаги этого прогона и прошлых встраиваний, замечания — копии. */
+  report(): LiveReport {
+    return structuredClone({
+      title: this.chatCase.title,
+      version: this.chatCase.version,
+      ready: this.ready,
+      done: this.at,
+      total: this.total,
+      steps: [...this.records.values()].sort((a, b) => a.n - b.n),
+      notes: this.notes,
+    });
+  }
+
+  private async exclusive<T>(run: () => Promise<T>): Promise<T> {
+    this.busy = true;
+    try {
+      return await run();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Смена персоны `/persona <ключ>`: ответ dev-бота до 4 с. */
+  private async become(key: string): Promise<void> {
+    if (this.persona === key) return;
+    const expected = LiveText.fill(this.texts.switched, {
+      name: this.name(key) ?? key,
+      key,
+    });
+    const reply = await this.reply(`${this.texts.persona} ${key}`, (m) =>
+      m.body.includes(expected),
+    );
+    if (reply === undefined) {
+      throw new StepFailure(`бот не переключил персону «${key}» за 4 с`);
+    }
+    this.persona = key;
+  }
+
+  /** Действие шага; нажатие ждёт кнопку до 4 с. */
+  private async act(step: ChatStep, pending: Pending): Promise<void> {
+    const mark = () => {
+      this.pending = { ...pending, acted: true };
+    };
+    if (step.clock !== undefined) {
+      const reply = await this.reply(
+        `${this.texts.clock} ${step.clock}`,
+        () => true,
+      );
+      mark();
+      const first = reply?.body.split('\n')[0] ?? '';
+      if (reply === undefined)
+        throw new StepFailure(`бот не ответил на ${this.texts.clock} за 4 с`);
+      if (!first.startsWith(this.texts.clockStatus)) {
+        throw new StepFailure(`часы не сдвинуты: «${first}»`);
+      }
+      if (reply.body.includes(this.texts.clockFailed)) {
+        throw new StepFailure('колбэк сдвига продукта не удался');
+      }
+      return;
+    }
+    const who = step.who as string;
+    if (step.say !== undefined) {
+      await this.ports.chat.send(step.say);
+      mark();
+    } else if (step.press !== undefined) {
+      await this.press(who, step.press);
+      mark();
+    } else if (step.pressIn !== undefined) {
+      const [text, label] = step.pressIn;
+      const name = this.name(who);
+      const pressed = await this.until(() => {
+        const found = this.incoming().findLast(
+          (m) =>
+            m.to === name && LiveText.has(m.body, text) && pressable(m, label),
+        );
+        return found !== undefined && this.ports.chat.press(found.id, label);
+      });
+      if (!pressed) {
+        throw new StepFailure(
+          `нет сообщения с «${text}» и кнопкой «${label}» у ${name}`,
+        );
+      }
+      mark();
+    } else if (step.path !== undefined) {
+      const [entry, ...presses] = step.path;
+      await this.ports.chat.send(entry);
+      mark();
+      for (const label of presses) await this.press(who, label);
+    }
+  }
+
+  /** Нажатие кнопки живого места персоны — последнего её сообщения с нажимаемой кнопкой. */
+  private async press(who: string, label: string): Promise<void> {
+    const name = this.name(who);
+    const place = () =>
+      this.incoming().findLast((m) => m.to === name && pressable(m));
+    const pressed = await this.until(() => {
+      const found = place();
+      return (
+        found !== undefined &&
+        pressable(found, label) &&
+        this.ports.chat.press(found.id, label)
+      );
+    });
+    if (!pressed) {
+      const found = this.safely(place);
+      throw new StepFailure(
+        `нет кнопки «${label}» в живом месте ${name}; есть: ${found === undefined ? 'ничего' : labels(found).join(', ')}`,
+      );
+    }
+  }
+
+  /** Отправка текста и ответ dev-аккаунту (без пометки) по признаку — до 4 с. */
+  private async reply(
+    text: string,
+    match: (m: Incoming) => boolean,
+  ): Promise<Incoming | undefined> {
+    const before = new Set(this.incoming().map((m) => m.id));
+    await this.ports.chat.send(text);
+    let found: Incoming | undefined;
+    await this.until(() => {
+      found = this.incoming().find(
+        (m) => !before.has(m.id) && m.to === undefined && match(m),
+      );
+      return found !== undefined;
+    });
+    return found;
+  }
+
+  /**
+   * Сверка шага: тексты — по новым и с изменённым текстом, кнопки — по
+   * новым и с изменённой клавиатурой (D-UI-210); `settled` — положительные
+   * сошлись, а без них — что-то пришло.
+   */
+  private check(
+    step: ChatStep,
+    before: ReadonlyMap<string, Seen>,
+    target: string | undefined,
+    toast: string,
+  ): { failures: string[]; settled: boolean } {
+    const { texts, keyboards } = this.changed(before, target);
+    const text = (f: string) => texts.some((m) => LiveText.has(m.body, f));
+    const button = (l: string) =>
+      keyboards.some((m) =>
+        m.rows.flat().some((b) => LiveText.same(b.label, l)),
+      );
+    const failures = [
+      ...list(step.expect).flatMap((f) => (text(f) ? [] : [`нет «${f}»`])),
+      ...list(step.until).flatMap((f) =>
+        text(f) ? [] : [`не дождались «${f}»`],
+      ),
+      ...list(step.absent).flatMap((f) => (text(f) ? [`есть «${f}»`] : [])),
+      ...list(step.expectBtn).flatMap((l) =>
+        button(l) ? [] : [`нет кнопки «${l}»`],
+      ),
+      ...list(step.absentBtn).flatMap((l) =>
+        button(l) ? [`есть кнопка «${l}»`] : [],
+      ),
+      ...(step.toast === undefined || LiveText.has(toast, step.toast)
+        ? []
+        : [`ответ на нажатие без «${step.toast}»`]),
+    ];
+    const positive =
+      list(step.expect).length +
+        list(step.until).length +
+        list(step.expectBtn).length >
+        0 || step.toast !== undefined;
+    const arrived = texts.length + keyboards.length > 0;
+    return { failures, settled: positive ? failures.length === 0 : arrived };
+  }
+
+  /** Сообщения чата `target`, у которых после снимка сменились текст или клавиатура. */
+  private changed(
+    before: ReadonlyMap<string, Seen>,
+    target: string | undefined,
+  ): { texts: Incoming[]; keyboards: Incoming[] } {
+    const mine = this.incoming().filter((m) => m.to === target);
+    const moved = (part: keyof Seen) =>
+      mine.filter((m) => before.get(m.id)?.[part] !== seen(m)[part]);
+    return { texts: moved('text'), keyboards: moved('keyboard') };
+  }
+
+  private snapshot(): ReadonlyMap<string, Seen> {
+    return new Map(this.incoming().map((m) => [m.id, seen(m)]));
+  }
+
+  private incoming(): Incoming[] {
+    return this.ports.chat
+      .messages()
+      .filter((m) => !m.out)
+      .map((m) => ({ ...m, ...LiveText.addressed(m.text, this.texts.mark) }));
+  }
+
+  private last(name: string | undefined): Incoming | undefined {
+    return this.incoming().findLast(
+      (m) => this.persons === undefined || m.to === name,
+    );
+  }
+
+  /** Опрос до 4 с: условие сошлось — `true`. */
+  private async until(probe: () => boolean): Promise<boolean> {
+    const start = this.ports.time.now();
+    for (;;) {
+      if (probe()) return true;
+      if (this.ports.time.now() - start >= WAIT_MS) return false;
+      await this.ports.time.sleep(POLL_MS);
+    }
+  }
+
+  private name(key: string | undefined): string | undefined {
+    return key === undefined ? undefined : (this.persons?.get(key) ?? key);
+  }
+
+  /** Чтение чата для подписи неудачи и замечания: пропавшая разметка — пусто. */
+  private safely<T>(read: () => T): T | undefined {
+    try {
+      return read();
+    } catch {
+      return undefined;
+    }
+  }
+
+  private finish(): void {
+    if (this.finished || this.at < this.total) return;
+    this.finished = true;
+    this.emit('finish', this.report());
+  }
+
+  private emit<K extends keyof LiveHooks>(
+    hook: K,
+    value: Parameters<LiveHooks[K]>[0],
+  ): void {
+    try {
+      (this.on[hook] as (v: typeof value) => void)(structuredClone(value));
+    } catch {
+      // Сбой хука продукта не останавливает прогон: выход наружу — его дело.
+    }
+  }
+
+  private load(): void {
+    try {
+      const saved = JSON.parse(
+        this.ports.store.read(this.key) ?? 'null',
+      ) as Saved | null;
+      if (saved === null || typeof saved.at !== 'number') return;
+      this.at = Math.min(Math.max(0, saved.at), this.total);
+      for (const record of saved.steps) this.records.set(record.n, record);
+      this.notes = [...saved.notes];
+    } catch {
+      // Испорченная запись — прогон с нуля.
+    }
+  }
+
+  private save(): void {
+    const saved: Saved = {
+      at: this.at,
+      steps: [...this.records.values()].filter((r) => r.n > 0),
+      notes: this.notes,
+    };
+    try {
+      this.ports.store.write(this.key, JSON.stringify(saved));
+    } catch {
+      // Хранилище вкладки полно или закрыто: прогон идёт, перезагрузка его потеряет.
+    }
+  }
+
+  private static arrived(
+    after: { texts: Incoming[]; keyboards: Incoming[] } | undefined,
+  ): string {
+    if (after === undefined) return 'ничего';
+    const all = [...new Set([...after.texts, ...after.keyboards])];
+    return all.length === 0
+      ? 'ничего'
+      : all
+          .map(
+            (m) =>
+              `${inline(m)}${after.texts.includes(m) ? '' : ' (только кнопки)'}`,
+          )
+          .join(' | ');
+  }
+
+  private static message(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+  }
+}

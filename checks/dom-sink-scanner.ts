@@ -12,7 +12,7 @@ const END = `(?!${NAME})`;
  * `DOMParser`, `srcdoc`, `eval(`, `new Function`, `javascript:`) и адресные
  * (`setAttribute('href'` или `'src'`, `setAttributeNS`, `.href =`, `.src =`,
  * `location`, `window.open`) в раннере `web` и фронте учебного проекта, и
- * клиенте страничного пакета без `.test.ts`: строки людей попадают в DOM
+ * клиенте страничного пакета, панели живого прогона (D-UI-214) без `.test.ts`: строки людей попадают в DOM
  * только текстом, а адрес — только через проверку `ExternalUrl`. Не ловит
  * собранное из частей и вычисляемый ключ (имя атрибута в переменной),
  * голый `open(` (свой помощник может звать `window.open` внутри) и
@@ -24,6 +24,7 @@ export class DomSinkScanner {
     'packages/example/src/runners/web/',
     'packages/example/src/frontend/',
     'packages/web-ui/src/client/',
+    'packages/tg-bot/live/',
   ];
 
   protected static readonly SINKS = new RegExp(

@@ -214,3 +214,11 @@ describe('DomSinkScanner — реальный репо', () => {
     });
   }
 });
+
+describe('DomSinkScanner — панель живого прогона (tg-bot/live/)', () => {
+  it('innerHTML в коде вкладки — нарушение: текст бота и кейса — только textContent', () => {
+    expect(
+      scan('root.innerHTML = text;', 'packages/tg-bot/live/page/live-panel.ts'),
+    ).toHaveLength(1);
+  });
+});

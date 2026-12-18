@@ -1,5 +1,5 @@
 /** Клавиши, которые `BrowserPage.press` умеет нажимать. */
-export type PageKey = 'Tab' | 'Enter' | 'Space' | 'Slash';
+export type PageKey = 'Tab' | 'Enter' | 'Space' | 'Slash' | 'Escape';
 
 /** Элемент в дереве доступности: то, что читает скринридер. */
 export type AccessibleNode = {

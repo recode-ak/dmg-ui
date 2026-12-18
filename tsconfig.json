@@ -16,5 +16,8 @@
     "types": ["bun", "node"]
   },
   "include": ["packages", "checks", "acceptance", "browser"],
-  "exclude": ["packages/example/src/runners/web/client"]
+  "exclude": [
+    "packages/example/src/runners/web/client",
+    "packages/tg-bot/live/page"
+  ]
 }

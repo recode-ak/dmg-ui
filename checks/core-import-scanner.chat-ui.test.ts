@@ -306,3 +306,57 @@ describe('CoreImportScanner — dev-режим пакета tg-bot (packages/tg-
     });
   }
 });
+
+describe('CoreImportScanner — панель живого прогона (packages/tg-bot/live/)', () => {
+  const WALK = 'packages/tg-bot/live/live-walk.ts';
+  const PAGE = 'packages/tg-bot/live/page/live-run.ts';
+
+  it('сборка скрипта: node:fs, valibot, соседи, схема кейса и тексты dev-режима разрешены', () => {
+    const text = [
+      "import { readFileSync } from 'node:fs';",
+      "import * as v from 'valibot';",
+      "import type { LiveConfig } from './page/live-run.types';",
+      "import { ChatCaseSchema } from '../testing/case/chat-case-schema';",
+      "import type { ChatCase } from '../testing/case/chat-case.types';",
+      "import { DevPersonas } from '../dev/dev-personas';",
+      "import { DEV_PERSONAS_TEXTS } from '../dev/dev-personas.const';",
+      "import { DEV_CLOCK_TEXTS } from '../dev/dev-clock.const';",
+    ].join('\n');
+
+    expect(scan(text, WALK)).toEqual([]);
+  });
+
+  for (const text of [
+    "import { writeFileSync } from 'node:child_process';",
+    "import { TelegramWorld } from '../testing/world/telegram-world';",
+    "import { notificationCoverage } from '../testing/coverage/notification-coverage';",
+    "import { TelegramWorld } from 'dmg-ui/tg-bot/testing';",
+    "import { a } from '../src/index';",
+  ]) {
+    it(`${text} в tg-bot/live — нарушение`, () => {
+      expect(scan(text, WALK)).toHaveLength(1);
+    });
+  }
+
+  it('код вкладки: соседи и тип кейса разрешены', () => {
+    const text = [
+      "import { LiveText } from './live-text';",
+      "import type { ChatStep } from '../../testing/case/chat-case.types';",
+    ].join('\n');
+
+    expect(scan(text, PAGE)).toEqual([]);
+  });
+
+  for (const text of [
+    "import * as v from 'valibot';",
+    "import { readFileSync } from 'node:fs';",
+    "import { a } from 'dmg-core';",
+    "import { ChatCaseSchema } from '../../testing/case/chat-case-schema';",
+    "import { liveWalk } from '../live-walk';",
+    "import { DevPersonas } from '../../dev/dev-personas';",
+  ]) {
+    it(`${text} в tg-bot/live/page — нарушение`, () => {
+      expect(scan(text, PAGE)).toHaveLength(1);
+    });
+  }
+});

@@ -15,6 +15,7 @@ const KEYS: Readonly<Record<PageKey, KeyDescription>> = {
   Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' },
   Space: { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' },
   Slash: { key: '/', code: 'Slash', windowsVirtualKeyCode: 191, text: '/' },
+  Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
 };
 
 type EvaluateResult<T> = {

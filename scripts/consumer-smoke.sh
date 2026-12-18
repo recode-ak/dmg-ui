@@ -95,6 +95,7 @@ import * as dmgCore from 'dmg-ui/dmg-core';
 import * as example from 'dmg-ui/example';
 import * as tgBot from 'dmg-ui/tg-bot';
 import * as tgBotDev from 'dmg-ui/tg-bot/dev';
+import * as tgBotLive from 'dmg-ui/tg-bot/live';
 import * as tgBotTesting from 'dmg-ui/tg-bot/testing';
 import * as webUi from 'dmg-ui/web-ui';
 import * as webUiTesting from 'dmg-ui/web-ui/testing';
@@ -111,6 +112,7 @@ const entries: Record<string, object> = {
   'dmg-ui/example': example,
   'dmg-ui/tg-bot': tgBot,
   'dmg-ui/tg-bot/dev': tgBotDev,
+  'dmg-ui/tg-bot/live': tgBotLive,
   'dmg-ui/tg-bot/testing': tgBotTesting,
   'dmg-ui/web-ui': webUi,
   'dmg-ui/web-ui/testing': webUiTesting,

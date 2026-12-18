@@ -23,6 +23,8 @@ const options = (): { lib?: string[]; types?: string[] } =>
 
 const WEB_RUNNER = 'packages/example/src/runners/web';
 const EXAMPLE_WEB = `${WEB_RUNNER}/tsconfig.json`;
+/** Код вкладки панели живого прогона (D-UI-214): своя программа с DOM. */
+const LIVE_PAGE = 'packages/tg-bot/live/page';
 
 describe('общий tsconfig.json — без типов браузера', () => {
   it('lib без DOM', () => {
@@ -54,8 +56,33 @@ describe('tsconfig.json раннера web — программа клиента
     expect(include.filter((path) => path.includes('server'))).toEqual([]);
   });
 
-  it('корневая программа исключает клиент раннера web', () => {
-    expect(config('tsconfig.json').exclude).toEqual([`${WEB_RUNNER}/client`]);
+  it('корневая программа исключает клиент раннера web и код вкладки панели живого прогона', () => {
+    expect(config('tsconfig.json').exclude).toEqual([
+      `${WEB_RUNNER}/client`,
+      LIVE_PAGE,
+    ]);
+  });
+});
+
+describe('tsconfig.json панели живого прогона — программа вкладки с DOM', () => {
+  it('lib с DOM, include — весь каталог, exclude пуст', () => {
+    const page = config(`${LIVE_PAGE}/tsconfig.json`);
+
+    expect(page.compilerOptions?.lib).toContain('DOM');
+    expect(page.include).toEqual(['.']);
+    expect(page.exclude).toEqual([]);
+  });
+
+  it('tslint проверяет программу вкладки', () => {
+    const scripts = (
+      JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
+        scripts: Record<string, string>;
+      }
+    ).scripts;
+
+    expect(scripts.tslint).toContain(
+      `tsc --noEmit -p ${LIVE_PAGE}/tsconfig.json`,
+    );
   });
 });
 

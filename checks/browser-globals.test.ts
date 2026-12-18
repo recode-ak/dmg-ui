@@ -309,3 +309,20 @@ describe('BrowserGlobalScanner — реальный репо', () => {
     expect(new BrowserGlobalScanner().scan(real())).toEqual([]);
   });
 });
+
+describe('BrowserGlobalScanner — панель живого прогона (tg-bot/live/)', () => {
+  it('код вкладки page/ — localStorage и addEventListener разрешены', () => {
+    expect(
+      scan(
+        "localStorage.getItem('k');\naddEventListener('keydown', f);",
+        'packages/tg-bot/live/page/live-panel.ts',
+      ),
+    ).toEqual([]);
+  });
+
+  it('сборка скрипта вне page/ — localStorage — нарушение', () => {
+    expect(
+      scan("localStorage.getItem('k');", 'packages/tg-bot/live/live-walk.ts'),
+    ).toHaveLength(1);
+  });
+});

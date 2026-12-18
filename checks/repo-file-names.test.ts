@@ -35,6 +35,7 @@ const LAYOUT: UiNamesLayout = {
     'packages/gen/src',
     'packages/tg-bot/src',
     'packages/tg-bot/dev',
+    'packages/tg-bot/live',
     'packages/tg-bot/testing',
     'packages/web-ui/src',
     'packages/web-ui/testing',
