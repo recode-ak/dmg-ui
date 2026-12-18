@@ -35,14 +35,16 @@ export const walkChatCase = async (
     }
   });
   for (const [index, step] of chatCase.steps.entries()) {
-    const target = host.person((step.to ?? step.who) as string);
+    // Шаг часов без `to` чат не сверяет: ожиданий у него нет (схема).
+    const key = step.to ?? step.who;
+    const target = key === undefined ? undefined : host.person(key);
     const before = new Map(
-      target.lines().map((line) => [line.message_id, line.edits]),
+      (target?.lines() ?? []).map((line) => [line.message_id, line.edits]),
     );
     await perform(host, step);
-    const arrived = target
-      .lines()
-      .filter((line) => before.get(line.message_id) !== line.edits);
+    const arrived = (target?.lines() ?? []).filter(
+      (line) => before.get(line.message_id) !== line.edits,
+    );
     const failures = [
       ...check(step, arrived),
       ...toast(
@@ -56,7 +58,7 @@ export const walkChatCase = async (
           ? arrived.map((line) => ChatTranscript.inline(line)).join(' | ')
           : 'ничего';
       throw new Error(
-        `ChatCase «${chatCase.title}», шаг ${index + 1} (${host.label()}): ${failures.join('; ')}. Пришло в чат ${target.data.name}: ${seen}`,
+        `ChatCase «${chatCase.title}», шаг ${index + 1} (${host.label()}): ${failures.join('; ')}. Пришло в чат ${target?.data.name}: ${seen}`,
       );
     }
   }

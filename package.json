@@ -48,6 +48,7 @@
     "tslint": "tsc --noEmit && tsc --noEmit -p packages/example/src/runners/web/tsconfig.json",
     "example:tg": "bun packages/example/src/runners/tg-bot/main.ts",
     "example:tg:probe": "bun packages/example/src/runners/tg-bot/probe.ts",
+    "example:tg:walk": "bun packages/example/src/runners/tg-bot/runner-walk.ts",
     "example:web": "bun packages/example/src/runners/web/server/main.ts",
     "smoke": "bash scripts/consumer-smoke.sh",
     "smoke:release": "bash scripts/release-smoke.sh",

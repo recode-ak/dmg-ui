@@ -1,17 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { TempDir, testUuid } from 'dmg-core/testing';
+import type { TempDir } from 'dmg-core/testing';
+import { TaskPolicy } from 'dmg-core/testing/example';
 import { HELP_SECTION_TEXTS } from 'dmg-ui/chat-ui';
-import { TelegramWorld } from 'dmg-ui/tg-bot/testing';
 import {
   TaskAssignedNotificationDef,
   TaskListScreenDef,
   UserCardScreenDef,
 } from '../../platform/ui';
 import { ExampleDialogUiAppDef } from '../dialog/example-dialog.ui-app';
-import { RunnerApp } from './runner-app';
-import { RunnerBot } from './runner-bot';
+import { assignCase } from './assign-case';
 import { ENTRY_POINTS } from './runner-bot.const';
+import { RUNNER_BOT, RUNNER_PERSONS, runnerWorld } from './runner-world';
 
 /** Подпись кнопки справки беседы в списке задач примера (D-UI-196). */
 const TASK_LIST_HELP = '❓ Справка';
@@ -23,49 +23,20 @@ const TASK_LIST_HELP = '❓ Справка';
 // меню, уведомления, перезапуск, границы приёма; тексты экранов, лимиты и
 // сущности остаются на уровне пакета (TST-08).
 
-/** Люди примера: id Telegram — их личные чаты. */
-const persons = {
-  anna: { telegram: 7350001234, name: 'Анна' },
-  boris: { telegram: 7350005678, name: 'Борис' },
-};
+const persons = RUNNER_PERSONS;
 /** Чужой аккаунт вне списка; группа — отрицательный id. */
 const STRANGER = 7350006666;
-/** Совпадает с id бота в апдейтах `TestUpdates` (`my_chat_member`). */
-const BOT = 7350007777;
 const GROUP = -1001234567890;
-/** Имя бота (`getMe`): из него узел собирает ссылки `t.me/<имя>?start=<код>`. */
-const BOT_USERNAME = 'example_bot';
+const BOT_USERNAME = RUNNER_BOT.username;
 const LINK_URL = new RegExp(
   `https://t\\.me/${BOT_USERNAME}\\?start=([A-Za-z0-9_-]{22})`,
 );
 
-let world: TelegramWorld<RunnerApp, (typeof persons)['anna']>;
+let world: Awaited<ReturnType<typeof runnerWorld>>['world'];
 let dir: TempDir;
 
 beforeEach(async () => {
-  dir = TempDir.create('runner-bot-');
-  const keys = Object.keys(persons) as (keyof typeof persons)[];
-  world = await TelegramWorld.create({
-    // Учебное приложение берёт людей при сборке: uuid — тот же `testUuid(key)`, что у мира.
-    app: (ports) =>
-      new RunnerApp({
-        ...ports,
-        dataDir: dir.path,
-        users: keys.map((key) => testUuid(key)),
-        telegramIds: keys.map((key) => persons[key].telegram),
-      }),
-    bot: (app, { telegram, observer, ids }) =>
-      new RunnerBot({
-        app,
-        api: telegram,
-        bot: BOT,
-        username: BOT_USERNAME,
-        observer,
-        ids,
-      }),
-    persons,
-    cleanup: () => dir.dispose(),
-  });
+  ({ world, dir } = await runnerWorld());
 });
 
 afterEach(() => world.cleanup());
@@ -153,6 +124,41 @@ describe('RunnerBot — порты мира', () => {
     expect(tasks.map((task) => [task.title, task.createdAt])).toEqual([
       ['Хлеб', world.core.time('T+3d')],
     ]);
+  });
+});
+
+describe('RunnerBot — кейс и стенограмма', () => {
+  test('учебный кейс поручения проходит: уведомление Борису, отказ политики на «Выполнить», «Назначенные мне»; Анна выполняет — Борису «Поручение выполнено»; через двое суток задание убирает выполненную из списка', async () => {
+    const walked = await world.walk(assignCase);
+
+    expect(walked.transcript).toStartWith(
+      `# ${assignCase.title}, версия ${assignCase.version}\n\n### 1. Анна пишет «/start»`,
+    );
+  });
+
+  test('два прогона учебного кейса — одна стенограмма: код ссылки /link и uuid — метками', async () => {
+    const other = await runnerWorld();
+
+    const first = await world.walk(assignCase);
+    const second = await other.world.walk(assignCase);
+    await other.world.cleanup();
+
+    expect(second.transcript).toBe(first.transcript);
+    expect(first.transcript).toContain(`t.me/${BOT_USERNAME}?start=‹код 1›`);
+    expect(first.transcript).toContain('Анна пишет «‹uuid Борис›»');
+  });
+
+  test('кнопки узла — эпохи счётчиков мира, а не случайные: callback_data первого экрана — с «e0001»', async () => {
+    const anna = world.person('anna');
+
+    await anna.say('/start');
+
+    const data = anna
+      .last()
+      .keyboard.flat()
+      .map((button) => ('callback_data' in button ? button.callback_data : ''));
+    expect(data.length).toBeGreaterThan(0);
+    for (const value of data) expect(value).toStartWith('e0001');
   });
 });
 
@@ -249,7 +255,8 @@ describe('RunnerBot — меню и уведомления', () => {
   });
 
   // Выполнять задачу учебный домен даёт только владельцу (политика задачи
-  // `dmg-core/testing/example`): исполнитель получает ответ-отказ политики.
+  // `dmg-core/testing/example`): исполнитель получает ответ-отказ политики;
+  // текст — политики, не литерал теста.
   test('Борис жмёт «Выполнить» в уведомлении по его тексту: ответ на нажатие — отказ политики, ему', async () => {
     const anna = world.person('anna');
     const boris = world.person('boris');
@@ -261,9 +268,7 @@ describe('RunnerBot — меню и уведомления', () => {
 
     await boris.pressIn('Хлеб', 'Выполнить');
 
-    expect(boris.answer()).toBe(
-      'Управлять задачей может владелец или администратор.',
-    );
+    expect(boris.answer()).toBe(TaskPolicy.rules.canManage.denyMessage);
   });
 });
 

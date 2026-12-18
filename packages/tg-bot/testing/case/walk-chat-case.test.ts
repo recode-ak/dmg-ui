@@ -242,6 +242,16 @@ describe('walk — путь, ручной шаг, часы', () => {
     await world.cleanup();
   });
 
+  test('шаг часов без ожиданий и to: часы сдвинуты, чат не сверяется', async () => {
+    const { world } = await stubWorld();
+
+    await world.walk(kase({ clock: '+1d' }, { who: 'anna', say: 'один' }));
+
+    expect(world.core.now()).toBe(world.core.time('T+1d'));
+    expect(world.person('anna').last().text).toBe('ответ: один');
+    await world.cleanup();
+  });
+
   test('шаг часов: onClock зван, ожидание по to находит сообщение, отправленное после сдвига', async () => {
     const { world, journal } = await stubWorld();
     const before = world.core.now();

@@ -1,7 +1,8 @@
 // Вход dmg-ui/tg-bot/testing: подставной порт Bot API в памяти и его типы —
 // запись журнала, заданный отказ, сообщение чата глазами собеседника;
 // построитель апдейтов личного чата и группы; мир сквозного теста бота и его
-// человек (D-UI-209). Бот и проба учебного проекта — вход dmg-ui/example.
+// человек (D-UI-209); язык кейса и итог его прогона (D-UI-210). Бот и проба
+// учебного проекта — вход dmg-ui/example.
 
 export { MemoryBotApi } from './bot-api/memory-bot-api';
 export type {
@@ -9,6 +10,14 @@ export type {
   BotApiFailNext,
   BotChatLine,
 } from './bot-api/memory-bot-api.types';
+export type {
+  ChatCase,
+  ChatChecks,
+  ChatClockShift,
+  ChatStep,
+  ChatText,
+  ChatWalk,
+} from './case/chat-case.types';
 export { TestUpdates } from './updates/test-updates';
 export type {
   TestChatMemberUpdate,
