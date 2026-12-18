@@ -1096,7 +1096,7 @@ UI-26 смотрит и `data` экрана: схема теперь в граф
 
 ### D-UI-157. Пометки видов `dmg-ui` для запросов к графу: направление связи и подъём к хозяину.
 
-Версия `0.24.0`. Опирается на D-123 `dmg-core` (поле вида связи `impact`, вида узла `partOfParent`; ядро не знает имён связей `dmg-ui`, D-100).
+Версия `0.24.0`. Опирается на D-123 `dmg-core` (поле вида связи `impact`, вида узла `partOfParent`; ядро не знает имён связей `dmg-ui`, D-92 `dmg-core`).
 - **Связи** (`UI_KINDS`): `invokes`, `reads`, `recipients` — `calls` (входят в `who-calls`); `catches`, `includes`, `requires` — `depends`; `notifiedBy`, `refreshedBy` — `launchedBy` (группа «запускает»); `leadsTo`, `leads`, `links`, `redirects`, `entry`, `omits`, `chatEnters`, `chatOpens`, `opens` — без пометки: навигация, вход и отрицание не делают узел зависимым.
 - **Узлы** `partOfParent`: `action`, `notificationAction`, `screen`, `story`, `notification`, `chatSignal`, `chatReaction` — изменение части затрагивает хозяина (действие → экран → UI-модуль). Без подъёма: `uiModule`, `uiApp`, `uiSet`, `chatMessenger`, `chatEntry`, `chatEntryPoint`, `pageRoute` — граница `impact`.
 - *Почему:* набор сверен на задаче проекта-потребителя (`impact` от command UC: действие → экран → сторис и UI-модуль → приложение UI; «запускает» — событие → уведомление); навигация в обходе даёт шум — экраны, куда только ведёт переход, от изменения UC не зависят.
