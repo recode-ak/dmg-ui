@@ -1,4 +1,5 @@
 import type { Graph, GraphRule } from 'dmg-core/graph';
+import { PlugText } from '../../manifest/plug-text';
 import { UiGraphReader } from '../ui-graph-reader';
 import { UI_PROVIDER } from '../ui-kinds';
 import type { TextItem } from './filled-texts.types';
@@ -58,8 +59,9 @@ export class FilledTextsRule implements GraphRule {
       FilledTextsRule.UNFILLED.test(text) && text.trim() !== '';
     for (const { node, props } of reader.plugs()) {
       for (const [name, template] of Object.entries(props.texts)) {
-        const lines = typeof template === 'string' ? [template] : template;
-        if (lines.some(todo)) {
+        const lines = PlugText.isList(template) ? template : [template];
+        // Ветка (R-63) — каждый её шаблон: text, случаи, else.
+        if (lines.flatMap(PlugText.templates).some(todo)) {
           found.push(`${node.id}: не заполненный (TODO) шаблон текста ${name}`);
         }
       }

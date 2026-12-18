@@ -9,6 +9,7 @@ import type {
   PlugShow as PlugShowValue,
   PlugShowVariant,
 } from './plug-show.types';
+import { PlugText } from './plug-text';
 import type { AnySocketDef, SocketTextSpec } from './socket-def.types';
 
 export type {
@@ -42,8 +43,8 @@ const ALL_AVAILABLE: VariantJudge = () => ({ kind: 'available' });
 export const PlugShow = {
   /**
    * Показ по данным вклада: тексты в порядке договора места заполнены —
-   * пустая после подстановок строка списка выброшена, пустой одиночный
-   * текст — без ключа; варианты — подпись и заполненное «что будет» по
+   * у ветки выбран шаблон по данным (R-63); строка списка без шаблона или
+   * пустая после подстановок выброшена, такой же одиночный текст — без ключа; варианты — подпись и заполненное «что будет» по
    * ответу `judge`: скрытого нет, отключённый — с причиной, ссылка — только
    * доступная и с адресом по пути из данных вклада; `take` — только у места
    * с `take`.
@@ -57,14 +58,18 @@ export const PlugShow = {
     for (const name of Object.keys(plug.socket.textSpecs)) {
       const template = plug.templates[name];
       if (template === undefined) continue;
-      if (typeof template === 'string') {
-        const filled = DefText.fill(template, parts.data);
-        if (filled.trim() !== '') texts[name] = filled;
+      if (!PlugText.isList(template)) {
+        const filled = PlugText.fill(template, parts.data);
+        if (filled !== undefined && filled.trim() !== '') {
+          texts[name] = filled;
+        }
         continue;
       }
       texts[name] = template
-        .map((line) => DefText.fill(line, parts.data))
-        .filter((line) => line.trim() !== '');
+        .map((line) => PlugText.fill(line, parts.data))
+        .filter(
+          (line): line is string => line !== undefined && line.trim() !== '',
+        );
     }
     return {
       plug: plug.name,

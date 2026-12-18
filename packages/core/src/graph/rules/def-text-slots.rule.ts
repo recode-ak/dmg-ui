@@ -1,6 +1,7 @@
 import type { Graph, GraphRule } from 'dmg-core/graph';
 import { DataPath } from '../../manifest/data-path';
 import { DefText } from '../../manifest/def-text';
+import { PlugText } from '../../manifest/plug-text';
 import { JsonSchemaView } from '../json-schema-view';
 import { UiGraphReader } from '../ui-graph-reader';
 import type { PlugView } from '../ui-graph-reader.types';
@@ -94,7 +95,10 @@ export class DefTextSlotsRule implements GraphRule {
   ): string[] {
     const own = Object.entries(plug.texts).map(([name, template]) => ({
       head: `${id}: текст ${name}`,
-      text: typeof template === 'string' ? template : template.join('\n'),
+      // Ветка (R-63) — подстановки всех её шаблонов.
+      text: (PlugText.isList(template) ? template : [template])
+        .flatMap(PlugText.templates)
+        .join('\n'),
     }));
     const variants = reader
       .variantsOf(id)

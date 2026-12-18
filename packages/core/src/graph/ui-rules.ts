@@ -21,6 +21,7 @@ import { NotificationActionRule } from './rules/notification-action.rule';
 import { OrphanReferenceRule } from './rules/orphan-reference.rule';
 import { PlaceNotificationRule } from './rules/place-notification.rule';
 import { PlugSocketRule } from './rules/plug-socket.rule';
+import { PlugTextBranchRule } from './rules/plug-text-branch.rule';
 import { PrimaryActionRule } from './rules/primary-action.rule';
 import { ReadsOnlyQueryRule } from './rules/reads-only-query.rule';
 import { RecipientFieldsRule } from './rules/recipient-fields.rule';
@@ -54,7 +55,8 @@ export class UiRules {
    * форма действия уведомления UI-42, форма действия-ссылки UI-43,
    * подстановки Def-текста UI-44, затем место и вклад: место вклада UI-45,
    * «что будет» варианта UI-46, путь места на экране UI-47, затем действие
-   * вместо возврата по пути UI-48, цель исхода по данным выхода UI-49.
+   * вместо возврата по пути UI-48, цель исхода по данным выхода UI-49,
+   * ветка текста вклада по схеме данных UI-50 (R-63).
    * Набор нужен UI-20, UI-38, UI-43 и UI-47
    * (правила по Def: схемы valibot); `UiIds` здесь не строится и не бросает.
    */
@@ -105,6 +107,7 @@ export class UiRules {
       new SocketAtRule(this.set),
       new BackActionRule(),
       new ExitAddressRule(),
+      new PlugTextBranchRule(),
     ];
   }
 }

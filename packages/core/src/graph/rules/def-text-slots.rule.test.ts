@@ -370,6 +370,21 @@ describe('UI-44: подстановки вклада — из data вклада'
     ).toEqual([]);
   });
 
+  test('ветка (R-63): подстановки then, случаев и else — из data вклада', () => {
+    expect(
+      plugLines({
+        data,
+        texts: {
+          title: { when: 'who', text: '{who}: {open}', else: '{whom}' },
+          lines: [{ by: 'who', cases: { a: '{pin}' }, else: 'всего {open}' }],
+        },
+      }),
+    ).toEqual([
+      `${PLUG}: текст title: пути {whom} нет в data вклада`,
+      `${PLUG}: текст lines: подстановка {pin} — поле с F.sensitive`,
+    ]);
+  });
+
   test('нарушение: пути нет, не скаляр, F.sensitive — в тексте и строке списка', () => {
     expect(
       plugLines({

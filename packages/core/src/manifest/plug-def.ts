@@ -21,6 +21,8 @@ export type {
   VariantSpec,
 } from './plug-def.types';
 
+import { PlugText } from './plug-text';
+
 /**
  * Вклад потребителя в место сервиса (`SocketDef`): объявляет потребитель в
  * своём UI-модуле, сервис его не знает — собирает набор (`UiSetDef`). Ключ
@@ -78,12 +80,24 @@ export class PlugDef<const S extends PlugSpec = PlugSpec> extends Def<
           `${where}: текст «${name}» вне договора места ${socket}`,
         );
       }
-      if (text.many === true && typeof template === 'string') {
+      const lines: readonly unknown[] = Array.isArray(template)
+        ? template
+        : [template];
+      if (
+        !lines.every(
+          (line) => typeof line === 'string' || PlugText.isBranch(line),
+        )
+      ) {
+        throw new Error(
+          `${where}: текст «${name}» — строка или ветка { when, text } / { by, cases } (R-63)`,
+        );
+      }
+      if (text.many === true && !Array.isArray(template)) {
         throw new Error(
           `${where}: текст «${name}» — список строк по договору места ${socket}`,
         );
       }
-      if (text.many !== true && typeof template !== 'string') {
+      if (text.many !== true && Array.isArray(template)) {
         throw new Error(
           `${where}: текст «${name}» — одна строка по договору места ${socket}`,
         );

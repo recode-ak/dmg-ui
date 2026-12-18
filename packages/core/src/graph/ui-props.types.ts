@@ -1,6 +1,7 @@
 import type { NormalizedRule } from 'dmg-core';
 import type { NormalizedSchema } from '../manifest/normalized.types';
 import type { NormalizedPlugCatch } from '../manifest/plug-def.types';
+import type { PlugTextTemplate } from '../manifest/plug-text.types';
 import type {
   NormalizedSocketText,
   NormalizedSocketVariant,
@@ -205,7 +206,8 @@ export type UiSocketProps = {
  */
 export type UiPlugProps = {
   readonly key: string;
-  readonly texts: Readonly<Record<string, string | readonly string[]>>;
+  /** Шаблоны: строка или ветка (R-63); у `many` — список. */
+  readonly texts: Readonly<Record<string, PlugTextTemplate>>;
   readonly data: NormalizedSchema;
 };
 

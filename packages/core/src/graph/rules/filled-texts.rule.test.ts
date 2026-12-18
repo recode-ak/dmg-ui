@@ -313,6 +313,29 @@ describe('UI-13: тексты места и вклада', () => {
     ]);
   });
 
+  test('ветка шаблона (R-63): TODO в then, случае или else — нарушение текста', () => {
+    expect(
+      lines(
+        {
+          title: { label: 'Заголовок', description: 'Строка.' },
+          lines: { label: 'Строки', description: 'Список.', many: true },
+          extra: { label: 'Ещё', description: 'Строка.' },
+        },
+        {
+          data: v.object({ at: v.optional(v.string()), kind: v.string() }),
+          texts: {
+            title: { when: 'at', text: 'Есть {at}', else: 'TODO' },
+            lines: ['Есть', { by: 'kind', cases: { a: 'TODO: случай' } }],
+            extra: { when: 'at', text: 'Готово' },
+          },
+        },
+      ),
+    ).toEqual([
+      'UI-13: miniUi/todo/probe: не заполненный (TODO) шаблон текста title',
+      'UI-13: miniUi/todo/probe: не заполненный (TODO) шаблон текста lines',
+    ]);
+  });
+
   test('вариант: «что будет» с TODO, пустой done, TODO в заметке перехвата и в подтверждении', () => {
     expect(
       lines(
