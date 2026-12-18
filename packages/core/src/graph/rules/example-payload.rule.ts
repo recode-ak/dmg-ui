@@ -6,7 +6,8 @@ import type { AnyUiSetDef } from '../../manifest/ui-set-def.types';
  * UI-51 (R-41, D-UI-206): у уведомления с переходами (`links()` не пуст)
  * каждый пример задаёт `payload` события. Без него превью не зовёт код
  * `links` (D-UI-183), и снимок молча выходит без переходов. Правило
- * по Def, как UI-20: примеров в графе нет. По схеме `payload` сверяет UI-20.
+ * по Def, как UI-20: в графе есть имена примеров, но не наличие `payload`.
+ * По схеме `payload` сверяет UI-20.
  */
 export class ExamplePayloadRule implements GraphRule {
   readonly id = 'UI-51';
