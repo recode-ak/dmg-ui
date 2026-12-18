@@ -17,13 +17,14 @@ const STATUS_NOW = 'Часы: сдвига нет, сейчас 18.12.2026 10:00
 
 const setup = (
   onShift: (before: Timestamp) => void | Promise<void> = () => {},
+  { now = NOW, zone = ZONE }: { now?: Timestamp; zone?: string } = {},
 ) => {
   const shifts: Timestamp[] = [];
   const logger = new MemoryLogger();
   const clock = new DevClock({
-    zone: ZONE,
+    zone,
     logger,
-    now: () => NOW,
+    now: () => now,
     onShift: async (before) => {
       shifts.push(before);
       await onShift(before);
@@ -83,7 +84,16 @@ describe('DevClock — отказы и ответы', () => {
     },
   );
 
-  test.each(['+0m', '-1d', '+2w', '31.02 10:00', '25:00', '18.12', 'завтра'])(
+  test.each([
+    '+0m',
+    '-1d',
+    '+2w',
+    '31.02 10:00',
+    '25:00',
+    '18.12',
+    'завтра',
+    '01.01 10:00 лишнее',
+  ])(
     '%s — мимо формы: «Не понял», формы и текущее время; часы целы',
     async (arg) => {
       const { clock, shifts } = setup();
@@ -134,5 +144,59 @@ describe('DevClock — отказы и ответы', () => {
           onShift: () => {},
         }),
     ).toThrow('DevClock: зона «Mars/Olympus» — не зона IANA');
+  });
+});
+
+describe('DevClock — «завтра» и строка состояния', () => {
+  const at = (now: Timestamp, zone = ZONE) => setup(() => {}, { now, zone });
+
+  test('чч:мм, равное текущему времени зоны, — завтра, а не сейчас', async () => {
+    const { clock } = at(NOW);
+
+    await clock.command('/clock 10:00');
+
+    expect(clock.clock()).toBe(NOW + 24 * HOUR);
+  });
+
+  test('около полуночи зоны: в 23:30 «10:00» — завтра утром, в 00:30 «00:10» — следующей ночью', async () => {
+    const late = at(Date.UTC(2026, 11, 18, 18, 30));
+    const early = at(Date.UTC(2026, 11, 18, 19, 30));
+
+    await late.clock.command('/clock 10:00');
+    await early.clock.command('/clock 00:10');
+
+    expect(late.clock.clock()).toBe(Date.UTC(2026, 11, 19, 5, 0));
+    expect(early.clock.clock()).toBe(Date.UTC(2026, 11, 19, 19, 10));
+  });
+
+  test('сутки в 25 часов (Europe/Berlin, 25.10.2026): в 00:30 «00:10» — 26.10, часы не идут назад', async () => {
+    const { clock } = at(Date.UTC(2026, 9, 24, 22, 30), 'Europe/Berlin');
+
+    await clock.command('/clock 00:10');
+
+    expect(clock.clock()).toBe(Date.UTC(2026, 9, 25, 23, 10));
+  });
+
+  test('составной сдвиг — крупными единицами: «+1 д 2 ч 59 мин»', async () => {
+    const { clock } = at(NOW);
+
+    await clock.command('/clock +1d');
+    await clock.command('/clock +2h');
+    const reply = await clock.command('/clock +59m');
+
+    expect(reply).toBe(
+      'Часы: сдвиг +1 д 2 ч 59 мин, сейчас 19.12.2026 12:59 (Asia/Oral).',
+    );
+  });
+
+  test('чч:мм при системных часах с секундами и миллисекундами — ровно на минуте, сдвиг без дробей', async () => {
+    const { clock } = at(NOW + 17_345);
+
+    const reply = await clock.command('/clock 11:00');
+
+    expect(clock.clock()).toBe(Date.UTC(2026, 11, 18, 6, 0));
+    expect(reply).toBe(
+      'Часы: сдвиг +1 ч, сейчас 18.12.2026 11:00 (Asia/Oral).',
+    );
   });
 });

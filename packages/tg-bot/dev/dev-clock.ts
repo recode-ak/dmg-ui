@@ -73,7 +73,7 @@ export class DevClock {
 
   /**
    * Момент по аргументам: `+N<m|h|d>`; `чч:мм` — ближайшие по зоне (сегодня,
-   * прошли — завтра); `дд.мм[.гггг] чч:мм` — момент зоны, не позже текущего —
+   * не позже текущего — завтра по календарю зоны); `дд.мм[.гггг] чч:мм` — момент зоны, не позже текущего —
    * отказ «назад нельзя». Мимо формы — отказ с формами; у отказа — состояние.
    */
   private target(args: readonly string[]): Target {
@@ -96,8 +96,16 @@ export class DevClock {
       const at = this.zone.at({ ...today, ...DevClock.time(time) });
       if (at === undefined) return invalid;
       if (at > now) return { at };
-      const next = this.zone.fields(now + 24 * 60 * MINUTE);
-      const tomorrow = this.zone.at({ ...next, ...DevClock.time(time) });
+      // Завтра — по календарю зоны: в сутках бывает 23 и 25 часов.
+      const next = new Date(
+        Date.UTC(today.year, today.month - 1, today.day + 1),
+      );
+      const tomorrow = this.zone.at({
+        year: next.getUTCFullYear(),
+        month: next.getUTCMonth() + 1,
+        day: next.getUTCDate(),
+        ...DevClock.time(time),
+      });
       return tomorrow === undefined ? invalid : { at: tomorrow };
     }
     const date = DATE.exec(first);

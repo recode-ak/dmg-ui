@@ -155,11 +155,11 @@ describe('RunnerEnv.read — EXAMPLE_TG_DEV (dev-режим)', () => {
   });
 
   test.each(['abc', '0', '-5', '1.5'])(
-    'EXAMPLE_TG_DEV=%s — отказ без значения в тексте',
+    'EXAMPLE_TG_DEV=%s — отказ с причиной, без значения в тексте',
     (value) => {
       const error = refusal(dev({ EXAMPLE_TG_DEV: value }));
       expect(error.variable).toBe('EXAMPLE_TG_DEV');
-      expect(error.text).not.toContain(value);
+      expect(error.text).toBe('EXAMPLE_TG_DEV: id — положительное целое число');
     },
   );
 });

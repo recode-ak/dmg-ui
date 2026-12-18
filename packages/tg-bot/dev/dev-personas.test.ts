@@ -96,11 +96,12 @@ describe('DevPersonas — /persona', () => {
     expect(next).toMatchObject({ message: { from: { id: 7350001234 } } });
   });
 
-  test('мусорный апдейт — как есть, без броска', async () => {
+  test('мусорный апдейт (null, undefined, примитивы, поля не объекты) — как есть, без броска', async () => {
     const { personas } = setup();
 
     for (const update of [
       null,
+      undefined,
       'x',
       42,
       { message: null },
