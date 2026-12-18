@@ -10,3 +10,4 @@
 | 2026-12-18 | 289a89c | 73f18ad | 30 | 24 | 1 | 5 | 1 | по делу 0; пропущено: packages/core/src/runtime/ui-observer.types.ts — нет тестов | 45.6 | 0.27.1 |
 | 2026-12-18 | 4da3657 | 4530e61 | 242 | 204 | 19 | 19 | 4 | по делу 15 — закрыты тестами до ревью (дефект «завтра» в сутках на 25 ч исправлен); `zone-time.ts:68` — эквивалентный; пропущено: packages/example/src/runners/tg-bot/main.ts — нет тестов; пропущено: packages/example/src/runners/tg-bot/runner-dev.types.ts — нет тестов; пропущено: packages/tg-bot/dev/dev-personas.types.ts — нет тестов | 153.9 | 0.27.1 |
 | 2026-12-18 | 11a822c | bd25afe | 30 | 25 | 2 | 3 | 2 | по делу 0; пропущено: packages/example/src/runners/tg-bot/main.ts — нет тестов; пропущено: packages/example/src/runners/tg-bot/runner-dev.types.ts — нет тестов; пропущено: packages/tg-bot/dev/dev-personas.types.ts — нет тестов | 18.3 | 0.27.1 |
+| 2026-12-18 | e064325 | 8323c05 | 22 | 14 | 8 | 0 | 8 | по делу 0;  | 55.2 | 0.27.1 |
