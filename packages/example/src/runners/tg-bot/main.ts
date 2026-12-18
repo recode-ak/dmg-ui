@@ -10,19 +10,23 @@ import {
   EXAMPLE_USER_A,
   EXAMPLE_USER_B,
 } from './runner-bot.const';
+import { RunnerDev } from './runner-dev';
 import { RunnerEnv } from './runner-env';
+import { RUNNER_PERSONS } from './runner-world';
 import { TracingBotApi } from './tracing-bot-api';
 
 // Вход примера (D-UI-68): единственный читатель окружения (ARC-09). Отказ
 // окружения печатает имя переменной без значений и завершает процесс.
-// Ни токена, ни id людей в консоль не идёт.
+// Ни токена, ни id людей в консоль не идёт. С `EXAMPLE_TG_DEV` — dev-режим
+// (D-UI-213): люди бота — персоны мира, часы — со сдвигом `/clock`; при
+// `NODE_ENV=production` окружение не годится, процесс не стартует.
 
 const env = RunnerEnv.read(process.env);
 if (!env.ok) {
   console.error(`Окружение не годится: ${env.error.text}`);
   process.exit(1);
 }
-const { token, users, logLevel, tracePath, dataDir } = env.value;
+const { token, users, logLevel, tracePath, dataDir, dev } = env.value;
 
 const logger = new ConsoleLogger({ level: logLevel });
 const { polling, api: botApi } = GrammyPolling.connect(token, logger);
@@ -36,16 +40,25 @@ const me = await polling.identify().catch(() => {
   console.error('Не удалось получить данные бота: проверьте токен и сеть.');
   process.exit(1);
 });
-const app = new RunnerApp({
+const ports = {
   bus: new InProcEventBus(logger),
   logger,
   dataDir: dataDir ?? (await mkdtemp(join(tmpdir(), 'example-tg-'))),
-  users: [EXAMPLE_USER_A, EXAMPLE_USER_B],
-  telegramIds: users,
-});
+};
+const devMode =
+  dev === undefined ? undefined : RunnerDev.assemble({ ...ports, dev });
+const app =
+  devMode?.app ??
+  new RunnerApp({
+    ...ports,
+    users: [EXAMPLE_USER_A, EXAMPLE_USER_B],
+    telegramIds: users,
+  });
+// Трасса — под перенаправлением: в ней то, что ушло в Telegram на самом деле.
+const nodeApi = devMode?.dev.wrap(api) ?? api;
 const example = new RunnerBot({
   app,
-  api,
+  api: nodeApi,
   bot: me.id,
   username: me.username,
 });
@@ -62,11 +75,13 @@ process.on('SIGTERM', () => void shutdown());
 await example.start();
 const commands = ENTRY_POINTS.filter((point) => point.via === 'menu').length;
 console.log(
-  `Готов: @${me.username}. Пользователь B для «Назначить»: ${EXAMPLE_USER_B}. Команд меню: ${commands}.`,
+  devMode === undefined
+    ? `Готов: @${me.username}. Пользователь B для «Назначить»: ${EXAMPLE_USER_B}. Команд меню: ${commands}.`
+    : `Готов: @${me.username}, dev-режим. Персоны (/persona <ключ>): ${Object.keys(RUNNER_PERSONS).join(', ')}; часы — /clock. Команд меню: ${commands}.`,
 );
 
 try {
-  await polling.start(example);
+  await polling.start(devMode?.dev.target(example, nodeApi) ?? example);
 } catch (error) {
   if (GrammyPolling.isConflict(error)) {
     console.error(

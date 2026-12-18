@@ -19,12 +19,12 @@ import { ExampleUiSetDef } from '../../platform/ui';
 import { ExampleDialogUiAppDef } from '../dialog/example-dialog.ui-app';
 import { exampleCodes } from '../example-codes';
 import { exampleTelegramViews } from './example-telegram-views';
-import { ENTRY_POINTS } from './runner-bot.const';
+import { ENTRY_POINTS, EXAMPLE_TIME_ZONE } from './runner-bot.const';
 import type { RunnerBotSpec } from './runner-bot.types';
 
-/** Место людей примера: часовой пояс момента из карточки задачи (`Asia/Oral`). */
+/** Место людей примера: часовой пояс момента из карточки задачи. */
 const PLACES: PersonPlaces = {
-  place: async () => ({ locale: 'ru-RU', timeZone: 'Asia/Oral' }),
+  place: async () => ({ locale: 'ru-RU', timeZone: EXAMPLE_TIME_ZONE }),
 };
 
 /**

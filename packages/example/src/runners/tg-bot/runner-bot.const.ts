@@ -1,6 +1,9 @@
 import type { ChatEntryPointSpec } from 'dmg-ui/chat-ui';
 import { TELEGRAM_VIA } from 'dmg-ui/tg-bot';
 
+/** Часовой пояс учебного мира: момент в карточке задачи и часы dev-режима. */
+export const EXAMPLE_TIME_ZONE = 'Asia/Oral';
+
 /** uuid пользователя A учебного мира: первый id из `EXAMPLE_TG_USERS`. */
 export const EXAMPLE_USER_A = '00000000-0000-4000-8000-000000000001';
 

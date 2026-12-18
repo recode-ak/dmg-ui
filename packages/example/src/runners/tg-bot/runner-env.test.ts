@@ -122,3 +122,44 @@ describe('RunnerEnv.read — отказ не раскрывает токен', (
     expect(JSON.stringify(error)).not.toContain(TOKEN);
   });
 });
+
+describe('RunnerEnv.read — EXAMPLE_TG_DEV (dev-режим)', () => {
+  const dev = (extra: Record<string, string | undefined> = {}) => ({
+    EXAMPLE_TG_TOKEN: TOKEN,
+    EXAMPLE_TG_DEV: '7350009999',
+    ...extra,
+  });
+
+  test('без EXAMPLE_TG_USERS — принят: dev-аккаунт, людей списка нет', () => {
+    const value = accepted(dev());
+    expect(value.dev).toBe(7350009999);
+    expect(value.users).toEqual([]);
+  });
+
+  test('без EXAMPLE_TG_DEV — dev-режима нет', () => {
+    expect(accepted(vars()).dev).toBeUndefined();
+  });
+
+  test('при NODE_ENV=production — отказ: dev-режим на боевом боте не стартует', () => {
+    const error = refusal(dev({ NODE_ENV: 'production' }));
+    expect(error.variable).toBe('EXAMPLE_TG_DEV');
+    expect(error.text).toBe(
+      'EXAMPLE_TG_DEV: dev-режим при NODE_ENV=production запрещён',
+    );
+  });
+
+  test('вместе с EXAMPLE_TG_USERS — отказ: люди dev-бота — только персоны мира', () => {
+    const error = refusal(dev({ EXAMPLE_TG_USERS: '111' }));
+    expect(error.variable).toBe('EXAMPLE_TG_USERS');
+    expect(error.text).not.toContain('111');
+  });
+
+  test.each(['abc', '0', '-5', '1.5'])(
+    'EXAMPLE_TG_DEV=%s — отказ без значения в тексте',
+    (value) => {
+      const error = refusal(dev({ EXAMPLE_TG_DEV: value }));
+      expect(error.variable).toBe('EXAMPLE_TG_DEV');
+      expect(error.text).not.toContain(value);
+    },
+  );
+});
