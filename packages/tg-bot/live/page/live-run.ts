@@ -513,7 +513,7 @@ export class LiveRun {
           (m) =>
             m.to === name && LiveText.has(m.body, text) && pressable(m, label),
         );
-        return found !== undefined && this.push(found.id, label);
+        return found !== undefined && this.ports.chat.press(found.id, label);
       });
       if (!pressed) {
         throw new StepFailure(
@@ -535,7 +535,7 @@ export class LiveRun {
       this.incoming().findLast((m) => m.to === name && pressable(m));
     const pressed = await this.until(() => {
       const found = place();
-      return found !== undefined && this.push(found.id, label);
+      return found !== undefined && this.ports.chat.press(found.id, label);
     });
     if (!pressed) {
       const found = this.safely(place);
@@ -573,11 +573,6 @@ export class LiveRun {
   private async send(text: string): Promise<void> {
     if (this.stopped) throw new Error('прогон снят: панель встроена заново');
     await this.ports.chat.send(text);
-  }
-
-  /** Нажатие в чате — пока прогон не снят. */
-  private push(id: string, label: string): boolean {
-    return !this.stopped && this.ports.chat.press(id, label);
   }
 
   /**
@@ -654,7 +649,7 @@ export class LiveRun {
     );
   }
 
-  /** Опрос до срока (4 с): условие сошлось — `true`; прогон снят — `false`. */
+  /** Опрос до срока (4 с): условие сошлось — `true`; прогон снят — `false` до следующей пробы: нажатия идут только из пробы. */
   private async until(probe: () => boolean, ms = WAIT_MS): Promise<boolean> {
     const start = this.ports.time.now();
     for (;;) {
