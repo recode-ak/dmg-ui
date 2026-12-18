@@ -3,11 +3,14 @@
  * прогона (D-UI-214): лента, поле ввода, кнопка отправки, кнопки сообщений,
  * всплывающий ответ — классы прототипа школы. Dev-бот заглушки отвечает на
  * `/persona` сам; прочее — `kStub.onSend`, `onPress`, правка — `kStub.edit`.
- * `?broken=input` — разметка без поля ввода. Esc вне панели закрывает чат.
+ * `?broken=input` — разметка без поля ввода, `out` — своё без `is-out`,
+ * `button` — кнопки под другим классом; `kStub.open(заголовок)` — открыт
+ * другой чат. Esc вне панели закрывает чат.
  */
 const SCRIPT = String.raw`(() => {
   const params = new URLSearchParams(location.search);
-  if (params.get('broken') === 'input') {
+  const broken = params.get('broken');
+  if (broken === 'input') {
     document.querySelector('.input-message-input').remove();
   }
   const feed = document.querySelector('.bubbles-inner');
@@ -27,7 +30,7 @@ const SCRIPT = String.raw`(() => {
     onSend: () => {},
     onPress: () => {},
     add(text, rows = [], out = false) {
-      const bubble = el('div', out ? 'bubble is-out' : 'bubble');
+      const bubble = el('div', out && broken !== 'out' ? 'bubble is-out' : 'bubble');
       bubble.dataset.mid = String(++mid);
       const content = el('div', 'bubble-content');
       const message = el('div', 'message');
@@ -49,7 +52,7 @@ const SCRIPT = String.raw`(() => {
       for (const row of rows) {
         const line = el('div', 'reply-markup-row');
         for (const label of row) {
-          const button = el('button', 'reply-markup-button');
+          const button = el('button', broken === 'button' ? 'keyboard-button' : 'reply-markup-button');
           if (label.startsWith('↗')) button.append(el('a', '', label.slice(1)));
           else button.textContent = label;
           button.addEventListener('click', () => {
@@ -74,6 +77,9 @@ const SCRIPT = String.raw`(() => {
     },
     toast(text) {
       document.body.append(el('div', 'toast', text));
+    },
+    open(title) {
+      document.querySelector('.chat-info .peer-title').textContent = title;
     },
   };
   document.querySelector('.btn-send').addEventListener('click', () => {
@@ -105,6 +111,7 @@ export const TELEGRAM_K_STUB = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><title>/k/</title></head>
 <body>
 <div class="chat">
+  <div class="chat-info"><span class="peer-title">Учебный бот</span></div>
   <div class="bubbles"><div class="scrollable-y"><div class="bubbles-inner"></div></div></div>
   <div class="chat-input">
     <div class="input-message-input" contenteditable="true"></div>

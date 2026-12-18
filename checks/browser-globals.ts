@@ -15,7 +15,8 @@ const KEY = (names: string) => `\\[\\s*['"\`](?:${names})['"\`]\\s*\\]`;
 
 /**
  * Глобалы браузера и среды: API браузера, которых не видит `tsc`, вне
- * адаптеров клиента и DOM-клиента учебного проекта; `Bun` и `process` в `web-ui/src`. Голое
+ * адаптеров клиента и DOM-клиента учебного проекта; `Bun`, `process`, `Buffer`,
+ * `require` в `web-ui/src` и в коде вкладки панели живого прогона. Голое
  * имя ловит и ключ `globalThis['…']`, и деструктуризацию; член (`globalThis.x`)
  * — отдельной альтернативой. Не ловит: `globalThis?.x`, `(globalThis as any).x`,
  * алиасы, вычисляемые ключи. Строка и комментарий с именем — нарушение.
@@ -38,7 +39,16 @@ export class BrowserGlobalScanner {
     'packages/web-ui/src/client/page-browser-socket.ts',
     'packages/web-ui/src/client/page-history.types.ts',
   ];
-  protected static readonly ENV_ZONE = 'packages/web-ui/src/';
+  /**
+   * Код без среды Bun и Node: клиент страничного пакета и код вкладки панели
+   * живого прогона с подписью сверки, которую панель берёт в скрипт (D-UI-214):
+   * программа `tsc` вкладки знает типы Bun ради своих тестов.
+   */
+  protected static readonly ENV_ZONES = [
+    'packages/web-ui/src/',
+    'packages/tg-bot/live/page/',
+    'packages/tg-bot/testing/case/chat-label.ts',
+  ];
 
   protected static readonly BROWSER = new RegExp(
     [
@@ -50,9 +60,9 @@ export class BrowserGlobalScanner {
 
   protected static readonly ENV = new RegExp(
     [
-      `${STANDALONE}(?:Bun|process)${END}`,
-      `${STANDALONE}globalThis\\.(?:Bun|process)${END}`,
-      `${STANDALONE}globalThis${KEY('Bun|process')}`,
+      `${STANDALONE}(?:Bun|process|Buffer|require)${END}`,
+      `${STANDALONE}globalThis\\.(?:Bun|process|Buffer|require)${END}`,
+      `${STANDALONE}globalThis${KEY('Bun|process|Buffer|require')}`,
     ].join('|'),
     'gu',
   );
@@ -64,7 +74,11 @@ export class BrowserGlobalScanner {
       if (BrowserGlobalScanner.inBrowserZone(file.path)) {
         found.push(...this.match(file, BrowserGlobalScanner.BROWSER));
       }
-      if (file.path.startsWith(BrowserGlobalScanner.ENV_ZONE)) {
+      if (
+        BrowserGlobalScanner.ENV_ZONES.some((zone) =>
+          file.path.startsWith(zone),
+        )
+      ) {
         found.push(...this.match(file, BrowserGlobalScanner.ENV));
       }
     }

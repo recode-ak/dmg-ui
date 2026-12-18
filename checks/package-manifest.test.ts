@@ -49,6 +49,16 @@ describe('PackageManifest', () => {
       }
     });
 
+    it('smoke-скрипт собирает скрипт панели живого прогона: liveWalk и его начало', () => {
+      const script = readFileSync(
+        join(ROOT, 'scripts/consumer-smoke.sh'),
+        'utf8',
+      );
+
+      expect(script).toContain('tgBotLive.liveWalk({');
+      expect(script).toContain('// ../../testing/case/chat-label.ts');
+    });
+
     it('состав входа dmg-ui — манифесты UI, места и вклады, адрес и адрес по данным выхода, проверка адреса кнопки-ссылки, логика, исполнитель экрана и действий уведомления, заметки экрана и уведомления', async () => {
       expect(Object.keys(await import('dmg-ui')).sort()).toEqual([
         'ActionInput',

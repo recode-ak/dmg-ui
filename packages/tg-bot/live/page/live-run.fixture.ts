@@ -69,6 +69,9 @@ export class LiveFakeChat implements LiveChat {
   silent = false;
   persons: Readonly<Record<string, string>> = LIVE_PERSONS;
   shownToast = '';
+  /** Заголовок открытого чата. */
+  room = 'Учебный бот';
+  readonly markup = 'сообщение заглушки';
   private readonly list: LiveMessage[] = [];
   private next = 1;
 
@@ -114,6 +117,10 @@ export class LiveFakeChat implements LiveChat {
 
   toast(): string {
     return this.shownToast;
+  }
+
+  title(): string {
+    return this.room;
   }
 
   /** Сообщение бота персоне `key` (с пометкой) или dev-аккаунту (`key` нет); id ленты. */

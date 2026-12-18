@@ -20,6 +20,8 @@ import { LiveText } from './live-text';
 
 /** Ожидание ответа бота, правки и кнопок, мс (урок четвёртого прогона школы). */
 const WAIT_MS = 4000;
+/** Ожидание `until` — фрагмент придёт не сразу (D-UI-210: на панели — ждать появления), мс. */
+const UNTIL_MS = 30_000;
 /** Шаг опроса чата, мс. */
 const POLL_MS = 200;
 
@@ -32,17 +34,22 @@ type Incoming = LiveMessage & {
   readonly body: string;
 };
 
-/** Шаг, у которого начато действие: снимок «до», сделано ли действие, ждёт ли человека. */
+/**
+ * Шаг, у которого начато действие: снимок «до» (сообщения и всплывающий
+ * ответ), сделано ли действие, ждёт ли человека.
+ */
 type Pending = {
   readonly n: number;
   readonly before: ReadonlyMap<string, Seen>;
+  readonly toast: string;
   readonly acted: boolean;
   readonly waiting: boolean;
 };
 
-/** Что хранится во вкладке: ни id сообщений, ни словаря персон. */
+/** Что хранится во вкладке: ни id сообщений, ни словаря персон; `acted` — шаг, чьё действие уже сделано. */
 type Saved = {
   readonly at: number;
+  readonly acted?: number;
   readonly steps: readonly LiveStepRecord[];
   readonly notes: readonly LiveNote[];
 };
@@ -93,7 +100,12 @@ export class LiveRun {
   private persons: ReadonlyMap<string, string> | undefined;
   private persona: string | undefined;
   private pending: Pending | undefined;
+  /** Шаг с выполненным действием из записи вкладки: после шага 0 — без повтора действия. */
+  private restored: number | undefined;
+  /** Чат прогона — заголовок на шаге 0. */
+  private room: string | undefined;
   private busy = false;
+  private stopped = false;
 
   constructor(
     config: LiveConfig,
@@ -123,14 +135,24 @@ export class LiveRun {
     return this.busy;
   }
 
+  /** Действие текущего шага уже сделано: «Дальше» только сверит, повтор — `repeat()`. */
+  acted(): boolean {
+    return this.pending?.n === this.at + 1 && this.pending.acted;
+  }
+
+  /** Прогон снят (панель снята или встроена заново): чат не трогает, вкладку не пишет, хуки молчат. */
+  stop(): void {
+    this.stopped = true;
+  }
+
   /** Номер текущего шага (с единицы); кейс пройден — `undefined`. */
   current(): number | undefined {
     return this.at < this.total ? this.at + 1 : undefined;
   }
 
-  /** «Дальше» и «Засчитать» доступны: шаг 0 прошёл, шаг не идёт, кейс не пройден. */
+  /** «Дальше» и «Засчитать» доступны: шаг 0 прошёл, шаг не идёт, прогон не снят, кейс не пройден. */
   canNext(): boolean {
-    return this.ready && !this.busy && this.at < this.total;
+    return this.ready && !this.busy && !this.stopped && this.at < this.total;
   }
 
   /** Что видно на месте шага `n`. */
@@ -185,11 +207,13 @@ export class LiveRun {
           this.texts.persona,
           (m) => m.body.split('\n')[0] === this.texts.list,
         );
-        screen = reply?.body ?? '';
-        error =
-          reply === undefined
+        screen = reply.found?.body ?? '';
+        error = !reply.own
+          ? `разметка сообщений web Telegram сменилась — своего «${this.texts.persona}» в ленте нет: ${this.ports.chat.markup}`
+          : reply.found === undefined
             ? `бот не ответил на ${this.texts.persona} за 4 с`
-            : this.meet(reply.body);
+            : this.meet(reply.found.body);
+        if (error === undefined) this.resume();
       } catch (failure) {
         error = LiveRun.message(failure);
       }
@@ -231,6 +255,20 @@ export class LiveRun {
     return undefined;
   }
 
+  /** После шага 0: чат прогона запомнен; шаг с действием из записи вкладки — ждёт сверки, не повтора. */
+  private resume(): void {
+    this.room = this.ports.chat.title();
+    if (this.restored !== this.at + 1) return;
+    this.restored = undefined;
+    this.pending = {
+      n: this.at + 1,
+      before: this.snapshot(),
+      toast: this.ports.chat.toast(),
+      acted: true,
+      waiting: false,
+    };
+  }
+
   /**
    * «Дальше»: текущий шаг — действие и сверка; повтор после неудачи с
    * выполненным действием — только сверка; `manual` — сначала ждёт человека
@@ -246,37 +284,38 @@ export class LiveRun {
       let failure: { text: string; broken: boolean } | undefined;
       let toast = '';
       try {
+        const room = this.ports.chat.title();
+        if (room !== this.room) {
+          throw new Error(
+            `открыт чат «${room}», а прогон — в чате «${this.room}»: вернись в него, действие не выполнено`,
+          );
+        }
         if (pending === undefined || !pending.acted) {
           if (step.manual !== undefined) {
-            this.pending = {
-              n,
-              before: this.snapshot(),
-              acted: true,
-              waiting: true,
-            };
+            this.pending = { ...this.start(n), acted: true, waiting: true };
+            this.save();
             return undefined;
           }
           if (step.who !== undefined) await this.become(step.who);
-          pending = {
-            n,
-            before: this.snapshot(),
-            acted: false,
-            waiting: false,
-          };
+          pending = this.start(n);
           this.pending = pending;
           await this.act(step, pending);
           pending = { ...pending, acted: true };
           this.pending = pending;
+          this.save();
         }
-        const before = pending.before;
+        const { before, toast: stale } = pending;
         let failures: string[] = [];
-        await this.until(() => {
-          const shown = this.ports.chat.toast();
-          if (toast === '') toast = shown;
-          const outcome = this.check(step, before, target, toast);
-          failures = outcome.failures;
-          return outcome.settled;
-        });
+        await this.until(
+          () => {
+            const shown = this.ports.chat.toast();
+            if (toast === '' && shown !== stale) toast = shown;
+            const outcome = this.check(step, before, target, toast);
+            failures = outcome.failures;
+            return outcome.settled;
+          },
+          list(step.until).length > 0 ? UNTIL_MS : WAIT_MS,
+        );
         if (failures.length > 0) throw new StepFailure(failures.join('; '));
       } catch (error) {
         failure = {
@@ -318,6 +357,25 @@ export class LiveRun {
       this.finish();
       return record;
     });
+  }
+
+  /** «Повторить действие»: действие текущего шага — заново, затем сверка. */
+  async repeat(): Promise<LiveStepRecord | undefined> {
+    if (!this.canNext() || !this.acted()) return undefined;
+    this.pending = undefined;
+    this.save();
+    return this.next();
+  }
+
+  /** Начало шага `n`: снимок «до» — сообщения и всплывающий ответ. */
+  private start(n: number): Pending {
+    return {
+      n,
+      before: this.snapshot(),
+      toast: this.ports.chat.toast(),
+      acted: false,
+      waiting: false,
+    };
   }
 
   /** «Засчитать»: текущий шаг верен на экране, хоть сверка и спорит. */
@@ -414,7 +472,7 @@ export class LiveRun {
     const reply = await this.reply(`${this.texts.persona} ${key}`, (m) =>
       m.body.includes(expected),
     );
-    if (reply === undefined) {
+    if (reply.found === undefined) {
       throw new StepFailure(`бот не переключил персону «${key}» за 4 с`);
     }
     this.persona = key;
@@ -426,7 +484,7 @@ export class LiveRun {
       this.pending = { ...pending, acted: true };
     };
     if (step.clock !== undefined) {
-      const reply = await this.reply(
+      const { found: reply } = await this.reply(
         `${this.texts.clock} ${step.clock}`,
         () => true,
       );
@@ -444,7 +502,7 @@ export class LiveRun {
     }
     const who = step.who as string;
     if (step.say !== undefined) {
-      await this.ports.chat.send(step.say);
+      await this.send(step.say);
     } else if (step.press !== undefined) {
       await this.press(who, step.press);
     } else if (step.pressIn !== undefined) {
@@ -455,7 +513,7 @@ export class LiveRun {
           (m) =>
             m.to === name && LiveText.has(m.body, text) && pressable(m, label),
         );
-        return found !== undefined && this.ports.chat.press(found.id, label);
+        return found !== undefined && this.push(found.id, label);
       });
       if (!pressed) {
         throw new StepFailure(
@@ -464,7 +522,7 @@ export class LiveRun {
       }
     } else if (step.path !== undefined) {
       const [entry, ...presses] = step.path;
-      await this.ports.chat.send(entry);
+      await this.send(entry);
       mark();
       for (const label of presses) await this.press(who, label);
     }
@@ -477,7 +535,7 @@ export class LiveRun {
       this.incoming().findLast((m) => m.to === name && pressable(m));
     const pressed = await this.until(() => {
       const found = place();
-      return found !== undefined && this.ports.chat.press(found.id, label);
+      return found !== undefined && this.push(found.id, label);
     });
     if (!pressed) {
       const found = this.safely(place);
@@ -487,21 +545,39 @@ export class LiveRun {
     }
   }
 
-  /** Отправка текста и ответ dev-аккаунту (без пометки) по признаку — до 4 с. */
+  /**
+   * Отправка текста и ответ dev-аккаунту (без пометки) по признаку — до 4 с;
+   * `own` — своё сообщение с этим текстом видно в ленте (разметка сообщений цела).
+   */
   private async reply(
     text: string,
     match: (m: Incoming) => boolean,
-  ): Promise<Incoming | undefined> {
-    const before = new Set(this.incoming().map((m) => m.id));
-    await this.ports.chat.send(text);
+  ): Promise<{ own: boolean; found: Incoming | undefined }> {
+    const before = new Set(this.ports.chat.messages().map((m) => m.id));
+    await this.send(text);
+    let own = false;
     let found: Incoming | undefined;
     await this.until(() => {
-      found = this.incoming().find(
-        (m) => !before.has(m.id) && m.to === undefined && match(m),
-      );
+      const fresh = this.ports.chat.messages().filter((m) => !before.has(m.id));
+      own ||= fresh.some((m) => m.out && m.text === text);
+      found = fresh
+        .filter((m) => !m.out)
+        .map((m) => this.addressed(m))
+        .find((m) => m.to === undefined && match(m));
       return found !== undefined;
     });
-    return found;
+    return { own, found };
+  }
+
+  /** Отправка в чат — пока прогон не снят. */
+  private async send(text: string): Promise<void> {
+    if (this.stopped) throw new Error('прогон снят: панель встроена заново');
+    await this.ports.chat.send(text);
+  }
+
+  /** Нажатие в чате — пока прогон не снят. */
+  private push(id: string, label: string): boolean {
+    return !this.stopped && this.ports.chat.press(id, label);
   }
 
   /**
@@ -565,7 +641,11 @@ export class LiveRun {
     return this.ports.chat
       .messages()
       .filter((m) => !m.out)
-      .map((m) => ({ ...m, ...LiveText.addressed(m.text, this.texts.mark) }));
+      .map((m) => this.addressed(m));
+  }
+
+  private addressed(m: LiveMessage): Incoming {
+    return { ...m, ...LiveText.addressed(m.text, this.texts.mark) };
   }
 
   private last(name: string | undefined): Incoming | undefined {
@@ -574,12 +654,13 @@ export class LiveRun {
     );
   }
 
-  /** Опрос до 4 с: условие сошлось — `true`. */
-  private async until(probe: () => boolean): Promise<boolean> {
+  /** Опрос до срока (4 с): условие сошлось — `true`; прогон снят — `false`. */
+  private async until(probe: () => boolean, ms = WAIT_MS): Promise<boolean> {
     const start = this.ports.time.now();
     for (;;) {
+      if (this.stopped) return false;
       if (probe()) return true;
-      if (this.ports.time.now() - start >= WAIT_MS) return false;
+      if (this.ports.time.now() - start >= ms) return false;
       await this.ports.time.sleep(POLL_MS);
     }
   }
@@ -607,6 +688,7 @@ export class LiveRun {
     hook: K,
     value: Parameters<LiveHooks[K]>[0],
   ): void {
+    if (this.stopped) return;
     try {
       (this.on[hook] as (v: typeof value) => void)(structuredClone(value));
     } catch {
@@ -625,14 +707,18 @@ export class LiveRun {
       for (const record of steps) this.records.set(record.n, record);
       this.notes = notes;
       this.at = Math.min(Math.max(0, saved.at), this.total);
+      this.restored = saved.acted;
     } catch {
       // Испорченная запись — прогон с нуля.
     }
   }
 
   private save(): void {
+    if (this.stopped) return;
+    const acted = this.acted() ? this.at + 1 : this.restored;
     const saved: Saved = {
       at: this.at,
+      ...(acted === undefined ? {} : { acted }),
       steps: [...this.records.values()].filter((r) => r.n > 0),
       notes: this.notes,
     };

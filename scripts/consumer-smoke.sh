@@ -141,6 +141,20 @@ if (declared.join() !== checked.join()) {
   process.exit(1);
 }
 console.log(`smoke: установлен dmg-ui ${manifest.version}, входов ${checked.length}`);
+
+// Скрипт панели живого прогона читает исходники кода вкладки из установленного
+// пакета и переводит их транспилятором Bun: пропавший файл в `files` — здесь.
+const script = tgBotLive.liveWalk({
+  title: 'smoke',
+  version: 1,
+  steps: [{ who: 'anna', say: '/start' }],
+});
+const scriptHead = "(() => {\n'use strict';\n// ../../testing/case/chat-label.ts\n";
+if (!script.startsWith(scriptHead) || !script.includes('// ./live-panel.ts')) {
+  console.error('smoke: liveWalk собрал не тот скрипт панели');
+  process.exit(1);
+}
+console.log(`smoke: dmg-ui/tg-bot/live — скрипт панели ${script.length} знаков`);
 const expected = process.env.EXPECTED_VERSION ?? '';
 if (expected !== '' && manifest.version !== expected) {
   console.error(`smoke: версия установленного dmg-ui ${manifest.version} ≠ тегу ${expected}`);

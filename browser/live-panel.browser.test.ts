@@ -318,4 +318,166 @@ describe('панель живого прогона на заглушке /k/', (
     },
     SECONDS,
   );
+  test(
+    'кнопка-ссылка в живом месте не нажимается: шаг не прошёл, нажатий нет',
+    async () => {
+      const page = await open();
+      await embed(page, {
+        title: 'Ссылка',
+        version: 1,
+        steps: [
+          { who: 'anna', say: '/start' },
+          { who: 'anna', press: 'Открыть' },
+        ],
+      });
+      await page.evaluate(
+        "kStub.onSend = () => kStub.to('anna', 'Меню', [['Выполнить', '↗Открыть']])",
+      );
+      await ready(page);
+      await click(page, 'next');
+      await until(page, 1, 'done');
+
+      await click(page, 'next');
+      await until(page, 2, 'failed');
+
+      expect(await page.evaluate('kStub.pressed')).toEqual([]);
+      expect(
+        await page.evaluate('dmgLive.report().steps[2].error'),
+      ).toStartWith(
+        'нет кнопки «Открыть» в живом месте Анна; есть: Выполнить, Открыть',
+      );
+    },
+    SECONDS,
+  );
+
+  test(
+    'шаг часов: своё /clock не ответ — ответ бота «Часы:» засчитан',
+    async () => {
+      const page = await open();
+      await embed(page, {
+        title: 'Часы',
+        version: 1,
+        steps: [{ clock: '+2d', to: 'anna', expect: 'убрана' }],
+      });
+      await page.evaluate(`kStub.onSend = (text) => {
+        if (text !== '/clock +2d') return;
+        kStub.to('anna', 'Задача убрана');
+        kStub.add('Часы: сдвиг +2 д.');
+      }`);
+      await ready(page);
+
+      await click(page, 'next');
+      await until(page, 1, 'done');
+
+      expect(await page.evaluate('kStub.sent')).toEqual([
+        '/persona',
+        '/clock +2d',
+      ]);
+    },
+    SECONDS,
+  );
+
+  test(
+    'открыт другой чат — «Дальше» не действует и называет чат прогона',
+    async () => {
+      const page = await open();
+      await embed(page, {
+        title: 'Чат',
+        version: 1,
+        steps: [{ who: 'anna', say: '/start' }],
+      });
+      await ready(page);
+      await page.evaluate("kStub.open('Группа школы')");
+
+      await click(page, 'next');
+      await until(page, 1, 'failed');
+
+      expect(await page.evaluate('kStub.sent')).toEqual(['/persona']);
+      expect(await page.evaluate('dmgLive.report().steps[1].error')).toBe(
+        'открыт чат «Группа школы», а прогон — в чате «Учебный бот»: вернись в него, действие не выполнено',
+      );
+    },
+    SECONDS,
+  );
+
+  test(
+    'своё сообщение без класса исходящего — шаг 0 называет селекторы сообщения',
+    async () => {
+      const page = await open('/?broken=out');
+      await embed(page, {
+        title: 'Сообщения',
+        version: 1,
+        steps: [{ who: 'anna', say: '/start' }],
+      });
+
+      await click(page, 'ping');
+      await until(page, 0, 'failed');
+
+      expect(await page.evaluate('dmgLive.report().steps[0].error')).toBe(
+        'разметка сообщений web Telegram сменилась — своего «/persona» в ленте нет: сообщение (.bubble[data-mid]), своё (.is-out), текст (.message)',
+      );
+    },
+    SECONDS,
+  );
+
+  test(
+    'кнопки под другим классом — неудача шага называет селектор кнопки',
+    async () => {
+      const page = await open('/?broken=button');
+      await embed(page, {
+        title: 'Кнопки',
+        version: 1,
+        steps: [{ who: 'anna', say: '/start', expectBtn: 'Хлеб' }],
+      });
+      await page.evaluate(
+        "kStub.onSend = () => kStub.to('anna', 'Меню', [['Хлеб']])",
+      );
+      await ready(page);
+
+      await click(page, 'next');
+      await until(page, 1, 'failed');
+
+      expect(await page.evaluate('dmgLive.report().steps[1].error')).toBe(
+        'разметка web Telegram сменилась — не найдено: кнопка сообщения (.reply-markup-button)',
+      );
+    },
+    SECONDS,
+  );
+
+  test(
+    'встроили заново посреди шага: прежний прогон снят и не жмёт — кнопку нажимает только новый',
+    async () => {
+      const chatCase: ChatCase = {
+        title: 'Заново',
+        version: 1,
+        steps: [
+          { who: 'anna', say: '/start' },
+          { who: 'anna', press: 'Назначить' },
+        ],
+      };
+      const page = await open();
+      await embed(page, chatCase);
+      await page.evaluate(
+        "kStub.onSend = () => { window.card = kStub.to('anna', 'Хлеб', [['Хлеб']]); }",
+      );
+      await ready(page);
+      await click(page, 'next');
+      await until(page, 1, 'done');
+      await click(page, 'next');
+      await page.waitUntil(
+        "document.querySelector('.dmg-live-status').textContent === 'Выполняю шаг 2…'",
+      );
+
+      await embed(page, chatCase);
+      await page.evaluate(
+        "kStub.edit(window.card, undefined, [['Назначить']])",
+      );
+      await ready(page);
+      await click(page, 'next');
+      await until(page, 2, 'done');
+
+      expect(await page.evaluate('kStub.pressed.length')).toBe(1);
+    },
+    SECONDS,
+  );
 });

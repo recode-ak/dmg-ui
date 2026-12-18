@@ -20,14 +20,16 @@ const K = {
     selector: '.input-message-input[contenteditable="true"]',
   },
   send: { name: 'кнопка отправки', selector: '.btn-send' },
+  title: { name: 'заголовок чата', selector: '.chat-info .peer-title' },
 } as const satisfies Record<string, KPart>;
 
-/** Сообщение ленты, служебное, исходящее, текст, служебные части текста, ряд, кнопка, всплывающий ответ, прокрутка. */
+/** Сообщение ленты, служебное, исходящее, текст, служебные части текста, клавиатура, ряд, кнопка, всплывающий ответ, прокрутка. */
 const BUBBLE = '.bubble[data-mid]';
 const SERVICE = 'service';
 const OUT = 'is-out';
 const TEXT = '.message';
 const NOT_TEXT = '.time, .reply-markup, .bubble-pin';
+const MARKUP = '.reply-markup';
 const ROW = '.reply-markup-row';
 const BUTTON = '.reply-markup-button';
 const TOAST = '.toast';
@@ -41,6 +43,8 @@ const TYPE_MS = 200;
  * чтением `textContent`, в разметку не попадает.
  */
 export class KChat implements LiveChat {
+  readonly markup = `сообщение (${BUBBLE}), своё (.${OUT}), текст (${TEXT})`;
+
   constructor(
     private readonly doc: Document,
     private readonly time: LiveTime,
@@ -98,6 +102,10 @@ export class KChat implements LiveChat {
       .join(' | ');
   }
 
+  title(): string {
+    return (this.required(K.title).textContent ?? '').trim();
+  }
+
   private required(part: KPart): HTMLElement {
     const found = this.doc.querySelector<HTMLElement>(part.selector);
     if (found === null) {
@@ -118,8 +126,16 @@ export class KChat implements LiveChat {
     return (copy.textContent ?? '').trim();
   }
 
-  /** Ряды кнопок; кнопка со ссылкой внутри — кнопка-ссылка. */
+  /** Ряды кнопок; кнопка со ссылкой внутри — кнопка-ссылка; клавиатура без кнопок — разметка сменилась. */
   private static rows(bubble: Element): LiveButton[][] {
+    if (
+      bubble.querySelector(MARKUP) !== null &&
+      bubble.querySelector(BUTTON) === null
+    ) {
+      throw new Error(
+        `разметка web Telegram сменилась — не найдено: кнопка сообщения (${BUTTON})`,
+      );
+    }
     return [...bubble.querySelectorAll(ROW)].map((row) =>
       [...row.querySelectorAll(BUTTON)].map((button) => ({
         label: (button.textContent ?? '').trim(),

@@ -326,3 +326,25 @@ describe('BrowserGlobalScanner — панель живого прогона (tg-
     ).toHaveLength(1);
   });
 });
+
+describe('BrowserGlobalScanner — среда Bun и Node в коде вкладки панели (tg-bot/live/page/)', () => {
+  it.each([
+    ['Bun.version', 'packages/tg-bot/live/page/live-text.ts'],
+    ['process.env.X', 'packages/tg-bot/live/page/live-run.ts'],
+    ["Buffer.from('x')", 'packages/tg-bot/live/page/live-panel.ts'],
+    ["require('x')", 'packages/tg-bot/live/page/live-k-chat.ts'],
+    ['Bun.version', 'packages/tg-bot/testing/case/chat-label.ts'],
+    ['Buffer.alloc(1)', 'packages/web-ui/src/client/page.ts'],
+  ])('«%s» в %s — нарушение', (text, path) => {
+    expect(scan(text, path)).toHaveLength(1);
+  });
+
+  it('тест вкладки — Bun разрешён; сборка скрипта вне page/ — тоже', () => {
+    expect(
+      scan('Bun.version', 'packages/tg-bot/live/page/live-run.test.ts'),
+    ).toEqual([]);
+    expect(
+      scan('new Bun.Transpiler()', 'packages/tg-bot/live/live-walk.ts'),
+    ).toEqual([]);
+  });
+});

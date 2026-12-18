@@ -43,6 +43,7 @@ type Parts = {
   readonly ping: HTMLButtonElement;
   readonly next: HTMLButtonElement;
   readonly accept: HTMLButtonElement;
+  readonly repeat: HTMLButtonElement;
   readonly steps: HTMLElement;
   readonly noteStep: HTMLSelectElement;
   readonly note: HTMLTextAreaElement;
@@ -123,6 +124,10 @@ export class LivePanel {
       'click',
       act(() => this.run.accept()),
     );
+    parts.repeat.addEventListener(
+      'click',
+      act(() => this.run.repeat()),
+    );
     parts.save.addEventListener('click', () => {
       this.run.note(parts.note.value, Number(parts.noteStep.value));
       parts.note.value = '';
@@ -144,6 +149,7 @@ export class LivePanel {
     for (const kind of kinds) scope.addEventListener(kind, keys, true);
     this.doc.body.append(parts.root);
     return () => {
+      this.run.stop();
       for (const kind of kinds) scope.removeEventListener(kind, keys, true);
       parts.root.remove();
       delete scope.dmgLive;
@@ -177,6 +183,7 @@ export class LivePanel {
     parts.ping.disabled = broken || run.running;
     parts.next.disabled = broken || !run.canNext();
     parts.accept.disabled = broken || !run.canNext();
+    parts.repeat.disabled = broken || !run.canNext() || !run.acted();
     parts.status.textContent = this.status();
     parts.steps.replaceChildren(
       ...[
@@ -243,7 +250,10 @@ export class LivePanel {
       return 'Начни с «Бот отвечает?»: без ответа бота «Дальше» не включится.';
     if (n === undefined) return 'Кейс пройден.';
     if (run.state(n) === 'waiting') {
-      return `Сделай вручную: ${run.manual(n) ?? ''} — затем «Дальше».`;
+      return `Сделай вручную: ${run.manual(n) ?? ''} — на своём устройстве или в другой вкладке, не здесь; затем «Дальше».`;
+    }
+    if (run.acted()) {
+      return `Действие шага ${n} уже сделано: «Дальше» сверит, «Засчитать» — если на экране верно, «Повторить действие» — сделать его снова.`;
     }
     return `Следующий: шаг ${n} из ${run.total}.`;
   }
@@ -294,6 +304,13 @@ export class LivePanel {
     const next = el('button', 'dmg-live-next', 'Дальше', button);
     const accept = el('button', 'dmg-live-accept', 'Засчитать', button);
     accept.title = 'Проверка спорит, а на экране верно';
+    const repeat = el(
+      'button',
+      'dmg-live-repeat',
+      'Повторить действие',
+      button,
+    );
+    repeat.title = 'Действие шага уже сделано — сделать его снова';
     const steps = el(
       'ol',
       'dmg-live-steps',
@@ -330,7 +347,7 @@ export class LivePanel {
       save,
       notes,
     );
-    body.children[1]?.append(ping, next, accept);
+    body.children[1]?.append(ping, next, accept, repeat);
     root.append(head, body);
     return {
       root,
@@ -342,6 +359,7 @@ export class LivePanel {
       ping,
       next,
       accept,
+      repeat,
       steps,
       noteStep,
       note,
