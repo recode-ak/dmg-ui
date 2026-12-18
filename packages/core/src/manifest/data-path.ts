@@ -84,14 +84,8 @@ export const DataPath = {
             value,
           );
     if (next === undefined) return undefined;
-    const copy: Record<string, unknown> = { ...parent };
-    Object.defineProperty(copy, step, {
-      value: next,
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    });
-    return copy;
+    // `fromEntries` создаёт собственное поле и для ключа прототипа.
+    return Object.fromEntries([...Object.entries(parent), [step, next]]);
   },
 
   /**

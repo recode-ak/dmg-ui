@@ -1,5 +1,5 @@
 import type { TraceJson } from 'dmg-core';
-import type * as v from 'valibot';
+import * as v from 'valibot';
 import { Address } from '../address/address';
 import type { PlugAction } from '../manifest/plug-action';
 import type { AnyPlugDef } from '../manifest/plug-def.types';
@@ -164,7 +164,7 @@ export class PlugUnit {
    * хозяина: части примера сверены со схемами (`given`, `take` — места,
    * `data` — вклада), `load` кода не зовётся; варианты — по доступности
    * кода вклада и «только чтению», как у `show`. Нет примера, часть не по
-   * схеме, `take` у места без `take`, бросок кода доступности — `CodeDefect`
+   * схеме (у места без `take` — заданный `take`), бросок кода доступности — `CodeDefect`
    * с вкладом и примером.
    */
   sample(name: string, context: ActionContext, readOnly: boolean): PlugShow {
@@ -178,18 +178,16 @@ export class PlugUnit {
       `${where}: given`,
     );
     const data = check.value(def.data, example.data, `${where}: data`);
-    const take = def.socket.take;
-    if (take === undefined && example.take !== undefined) {
-      throw new CodeDefect(
-        `Вклад ${def.name}, ${where}: take у места ${def.socket.name} без take`,
-      );
-    }
+    // У места без `take` пример его не задаёт — как в UI-20.
+    const take = check.value(
+      def.socket.take ?? v.undefined(),
+      example.take,
+      `${where}: take`,
+    );
     const parts = {
       given,
       data,
-      ...(take === undefined
-        ? {}
-        : { take: check.value(take, example.take, `${where}: take`) }),
+      ...(def.socket.take === undefined ? {} : { take }),
     };
     const ctx = { data, given, context };
     return PlugShow.of(def, parts, (action) => {

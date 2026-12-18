@@ -355,6 +355,13 @@ const ProbePlugDef = PlugDef.define({
       data: { n: 'x' },
       take: { count: 1 },
     },
+    badTake: {
+      label: 'take не по схеме',
+      description: 'Пример с ошибкой.',
+      given: { owner: SECTION_OWNER },
+      data: { n: 1 },
+      take: { count: 'x' },
+    },
     badGiven: {
       label: 'given не по схеме',
       description: 'Пример с ошибкой.',
@@ -470,6 +477,9 @@ describe('ScreenPreview.screen с вкладом — одиночное поле
     expect((given as Error).message).toBe(
       'Вклад probe, пример badGiven: given не по схеме (поля: owner)',
     );
+    expect(
+      ((await thrown(() => single('empty', 'badTake'))) as Error).message,
+    ).toBe('Вклад probe, пример badTake: take не по схеме (поля: count)');
   });
 
   test('доступность кода вклада без субъекта — как у экрана: бросок кода — CodeDefect', async () => {

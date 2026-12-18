@@ -231,6 +231,9 @@ describe('DataPath.put — запись по пути в копию', () => {
       d: 3,
     });
     expect(DataPath.put(data, 'e', 9)).toEqual({ ...data, e: 9 });
+    expect(DataPath.put({ a: { b: { c: 1 } } }, 'a.b.c', 9)).toEqual({
+      a: { b: { c: 9 } },
+    });
     expect(data).toEqual({ a: { b: 1, c: 2 }, d: 3 });
   });
 
@@ -246,6 +249,7 @@ describe('DataPath.put — запись по пути в копию', () => {
     const put = DataPath.put({}, '__proto__', { polluted: true }) as object;
 
     expect(Object.hasOwn(put, '__proto__')).toBe(true);
+    expect(Object.getPrototypeOf(put)).toBe(Object.prototype);
     expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
   });
 });
