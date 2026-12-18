@@ -32,7 +32,7 @@
 - [x] Знание оседает (documentalist, `reviews/f4-close.md`)
 - [x] «Готовится» в CHANGELOG — полный
 - [x] Итог (`summary.md`)
-- [ ] Слияние в main, коммит релиза: гейт, `browser`, `smoke:release`, сухой `release-tree`
-- [ ] Сверка «Что сломано» с open-school компиляцией
+- [x] Слияние `fe5b6d8`, коммит релиза `4d717a2`: гейт 9059 / 0, `browser` 79 / 0, `smoke:release` ok, сухой `release-tree` → `4a15abe`, `--verify` ok
+- [x] Сверка с open-school компиляцией (`e66cc31e1`) на дереве выпуска
 - [ ] «Выпуск готов» — координатору
 - [ ] Фасилитация (после выпуска)
