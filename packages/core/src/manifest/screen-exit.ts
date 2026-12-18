@@ -19,7 +19,8 @@ export class ScreenExit {
   readonly screen: AnyScreenDef;
   readonly name: string;
   readonly label: string;
-  readonly description: string;
+  /** Вторая строка; нет — выход из одной строки (R-61). */
+  readonly description: string | undefined;
   readonly data: v.GenericSchema | undefined;
   /** Показывает ли канал текст выхода перед видом цели (D-UI-162). */
   readonly note: boolean;
@@ -52,7 +53,9 @@ export class ScreenExit {
     return {
       name: this.name,
       label: this.label,
-      description: this.description,
+      ...(this.description === undefined
+        ? {}
+        : { description: this.description }),
       data: this.data === undefined ? undefined : toJsonSchema(this.data),
       ...(this.note ? {} : { note: false as const }),
     };

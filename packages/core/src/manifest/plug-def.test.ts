@@ -349,6 +349,48 @@ describe('PlugDef — сверка шаблонов с договором мес
     else expect(define).toThrow(error);
   });
 
+  test.each([
+    // ветка (R-63): годная форма — без броска; иная — бросок с именами
+    [{ when: 'a', text: 'есть' }, null],
+    [{ when: 'a', text: 'есть', else: 'нет' }, null],
+    [{ by: 'a', cases: { x: 'икс' } }, null],
+    [{ by: 'a', cases: { x: 'икс' }, else: 'иначе' }, null],
+    [{ when: 'a' }, 'ветка'],
+    [{ when: 'a', text: 1 }, 'ветка'],
+    [{ when: 'a', text: 'есть', else: 1 }, 'ветка'],
+    [{ by: 'a' }, 'ветка'],
+    [{ by: 1, cases: { x: 'икс' } }, 'ветка'],
+    [{ by: 'a', cases: { x: 1 } }, 'ветка'],
+    [{ by: 'a', cases: { x: 'икс' }, else: 1 }, 'ветка'],
+    [{ text: 'есть' }, 'ветка'],
+    [{ when: 'a', text: 'есть', esle: 'нет' }, 'ветка'],
+    [{ by: 'a', cases: { x: 'икс' }, default: 'иначе' }, 'ветка'],
+    [7, 'ветка'],
+    [null, 'ветка'],
+  ] as const)('строка текста %o → %s', (line, error) => {
+    const define = () =>
+      PlugDef.define(
+        plugInto(textSocket({}), { t: line as unknown as string }),
+      );
+
+    if (error === null) expect(define).not.toThrow();
+    else expect(define).toThrow('Вклад probe: текст «t» — строка или ветка');
+  });
+
+  test('ветка у текста many — список строк; список веток у одиночного — одна строка', () => {
+    const branch = { when: 'a', text: 'есть' } as const;
+
+    expect(() =>
+      PlugDef.define(plugInto(textSocket({ many: true }), { t: branch })),
+    ).toThrow('Вклад probe: текст «t» — список строк по договору места slot');
+    expect(() =>
+      PlugDef.define(plugInto(textSocket({}), { t: [branch] })),
+    ).toThrow('Вклад probe: текст «t» — одна строка по договору места slot');
+    expect(() =>
+      PlugDef.define(plugInto(textSocket({ many: true }), { t: [branch] })),
+    ).not.toThrow();
+  });
+
   test('текст вне договора — бросок с именами вклада, текста и места', () => {
     expect(() =>
       PlugDef.define(plugInto(textSocket({}), { t: ONE, extra: ONE })),

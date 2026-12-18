@@ -103,6 +103,7 @@ const world = async () => {
     app: ExamplePagesUiAppDef,
     codes: exampleCodes({}, ExamplePagesUiAppDef),
     dispatch,
+    people: places,
     callers: example.callers,
     delivery: host.delivery,
     observer: new MemoryUiObserver(),

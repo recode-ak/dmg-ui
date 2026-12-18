@@ -503,6 +503,65 @@ describe('UiFileNames (NM-01) — место в описании', () => {
     has(found, path, 'NM-01 место', `${SHOP}/shared/pay.screen.ts`);
   });
 
+  /**
+   * Сторис `browse` со списком `screens`: импортирует свой `cart` и `pay`
+   * сторис `buy`; `listed` — что стоит в `screens` (R-55).
+   */
+  const browseListing = (listed: string, imports = '') =>
+    file(
+      `${SHOP}/browse/browse.story.ts`,
+      `import { CartScreenDef } from '../shared/cart.screen';\n` +
+        `import { PayScreenDef as Pay } from '../buy/pay.screen';\n${imports}` +
+        `export const BrowseStoryDef = StoryDef.define({\n` +
+        `  start: CartScreenDef,\n` +
+        `  screens: [\n    CartScreenDef,${listed}\n    // gen:screens\n  ],\n` +
+        `  outcomes: { done: { exits: [], after: Pay.at({}) } },\n});\n`,
+    );
+
+  it('#8a: экран соседней сторис импортирован ради after — не «открывает», место у своей сторис (R-55)', () => {
+    const found = run(plus(browseListing('')));
+
+    expect(kinds(found, `${SHOP}/buy/pay.screen.ts`)).toEqual([]);
+  });
+
+  it('#8b: тот же экран в screens сторис (имя псевдонима) — экран двух сторис, место в shared/ (R-55)', () => {
+    const path = `${SHOP}/buy/pay.screen.ts`;
+    const found = run(plus(browseListing('\n    Pay,')));
+
+    expect(kinds(found, path)).toEqual(['NM-01 место']);
+    has(found, path, 'NM-01 место', `${SHOP}/shared/pay.screen.ts`);
+  });
+
+  it('#8c: имя в комментарии внутри screens — не в счёт (R-55)', () => {
+    const found = run(plus(browseListing('\n    // Pay,')));
+
+    expect(kinds(found, `${SHOP}/buy/pay.screen.ts`)).toEqual([]);
+  });
+
+  it('#8d: screens не литерал массива — любой импорт экрана в счёт, как прежде (R-55)', () => {
+    const path = `${SHOP}/buy/pay.screen.ts`;
+    const found = run(
+      plus(
+        file(
+          `${SHOP}/browse/browse.story.ts`,
+          `import { CartScreenDef } from '../shared/cart.screen';\n` +
+            `import { PayScreenDef } from '../buy/pay.screen';\n` +
+            `const SCREENS = [CartScreenDef];\n` +
+            `export const BrowseStoryDef = StoryDef.define({\n  screens: SCREENS,\n});\n`,
+        ),
+      ),
+    );
+
+    expect(kinds(found, path)).toEqual(['NM-01 место']);
+  });
+
+  it('#8e: экран в screens через разворот — список не выводится, любой импорт в счёт (R-55)', () => {
+    const path = `${SHOP}/buy/pay.screen.ts`;
+    const found = run(plus(browseListing('\n    ...[Pay],')));
+
+    expect(kinds(found, path)).toEqual(['NM-01 место']);
+  });
+
   it('#9: экран и уведомление в корне модуля — нарушение места', () => {
     const screen = `${SHOP}/extra.screen.ts`;
     const notification = `${SHOP}/sent.notification.ts`;

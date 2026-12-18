@@ -5,7 +5,7 @@ import type { PlugAction } from '../manifest/plug-action';
 import type { AnyPlugDef } from '../manifest/plug-def.types';
 import { PlugShow } from '../manifest/plug-show';
 import { SchemaCheck } from '../schema/schema-check';
-import type { ActionContext } from '../screen/action-context.types';
+import type { ActionContext, Place } from '../screen/action-context.types';
 import type { Availability } from '../screen/availability';
 import { CodeDefect } from '../screen/code-defect';
 import type { PlugCode } from '../screen/plug-code';
@@ -40,7 +40,7 @@ type LoadedParts = {
 /** Хозяин места в загрузке вклада: экран с контекстом или уведомление без него. */
 type PlugHostPart =
   | { readonly host: 'screen'; readonly context: ActionContext }
-  | { readonly host: 'notification' };
+  | { readonly host: 'notification'; readonly place?: Place };
 
 /** Карта кода вклада по именам вариантов без типа вклада. */
 type ErasedMap<F> = Readonly<Record<string, F | undefined>>;
@@ -141,11 +141,18 @@ export class PlugUnit {
 
   /**
    * Показ вклада в уведомлении: загрузка и сверки — как у `show`, но без
-   * вариантов (действия уведомления — свои, D-UI-147) и без контекста
-   * личности: место человека знает канал, а не уведомитель.
+   * вариантов (действия уведомления — свои, D-UI-147) и без субъекта;
+   * `place` — место человека-получателя, у уведомления в место его нет (R-69).
    */
-  async notice(given: unknown, io: PlugIo): Promise<PlugShow | undefined> {
-    const loaded = await this.loaded(given, io, { host: 'notification' });
+  async notice(
+    given: unknown,
+    io: PlugIo,
+    place?: Place,
+  ): Promise<PlugShow | undefined> {
+    const loaded = await this.loaded(given, io, {
+      host: 'notification',
+      ...(place === undefined ? {} : { place }),
+    });
     return loaded === undefined
       ? undefined
       : PlugShow.of(this.def, loaded, () => ({ kind: 'hidden' }));

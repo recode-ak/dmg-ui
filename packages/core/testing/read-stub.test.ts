@@ -16,6 +16,9 @@ import { SocketDef } from '../src/manifest/socket-def';
 import type { LoadContext } from '../src/screen/screen-code.types';
 import { ReadStub } from './read-stub';
 
+/** Место получателя уведомления человеку (R-69). */
+const PLACE = { locale: 'ru-RU', timeZone: 'Asia/Oral' };
+
 // Подставное чтение для кода уведомления и `load` экрана (D-UI-172): ответ
 // по Def UC задаёт тест, вызовы записываются; полный контекст `load` стаб
 // собирает сам (R-36). Образец на коде уведомления —
@@ -107,16 +110,18 @@ describe('ReadStub', () => {
     ]);
   });
 
-  test('контекст уведомления: payload, read и plugs стаба — тест не собирает литерал', async () => {
+  test('контекст уведомления: payload и место теста, read и plugs стаба — тест не собирает литерал', async () => {
     const stub = new ReadStub().answer(ListAssignedTasksUcDef, ok([]));
-    const ctx = stub.notificationContext({ payload });
+    const place = PLACE;
+    const ctx = stub.notificationContext({ payload, place });
 
     expect(ctx.payload).toBe(payload);
+    expect(ctx.place).toBe(place);
     expect(ctx.read).toBe(stub.read);
     expect(ctx.plugs).toBe(stub.plugs);
     expect(
       await new TaskAssignedNotificationCode().load(
-        stub.notificationContext({ payload }),
+        stub.notificationContext({ payload, place }),
       ),
     ).toEqual(TaskErrors.NOT_FOUND.err({ taskId: TASK_A }));
     expect(stub.calls).toEqual([{ uc: 'listAssignedTasks', input: {} }]);
@@ -131,12 +136,16 @@ describe('ReadStub', () => {
         stub.notificationContext({
           // @ts-expect-error — без ownerId и assigneeId payload не по событию Def
           payload: { taskId: TASK_A },
+          place: PLACE,
         }),
       );
     const extra = () =>
       code.load(
-        // @ts-expect-error — поля taskid в payload события нет
-        stub.notificationContext({ payload: { ...payload, taskid: 1 } }),
+        stub.notificationContext({
+          // @ts-expect-error — поля taskid в payload события нет
+          payload: { ...payload, taskid: 1 },
+          place: PLACE,
+        }),
       );
 
     expect([partial, extra]).toHaveLength(2);

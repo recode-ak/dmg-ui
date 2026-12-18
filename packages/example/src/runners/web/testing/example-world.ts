@@ -82,6 +82,7 @@ export const exampleWorld = (dataDir: string, wrap?: DispatchWrap) => {
     app: ExamplePagesUiAppDef,
     codes: exampleCodes({}, ExamplePagesUiAppDef),
     dispatch,
+    people: PLACES,
     callers: example.callers,
     delivery: host.delivery,
     observer: new MemoryUiObserver(),

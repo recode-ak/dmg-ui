@@ -120,6 +120,7 @@ const PostScreenDef = ScreenDef.define({
   actions: {
     leave: { label: 'Уйти', description: 'Выход-навигация.' },
     hand: { label: 'Сдать', description: 'Выход с данными.' },
+    drop: { label: 'Бросить', description: 'Выход без второй строки.' },
   },
   exits: {
     left: { label: 'Ухожу', description: 'Открываю лобби.', note: false },
@@ -131,6 +132,7 @@ const PostScreenDef = ScreenDef.define({
         count: v.pipe(v.number(), v.description('Сколько')),
       }),
     },
+    dropped: { label: 'Пост брошен' },
   },
 });
 
@@ -277,6 +279,7 @@ class PostCode extends ScreenCode<typeof PostScreenDef> {
     hand: {
       done: () => PostScreenDef.exits.handed.with({ who: 'Айгерим', count: 2 }),
     },
+    drop: { done: () => PostScreenDef.exits.dropped.with() },
   };
 
   override async load(): Promise<Result<Record<string, never>, DomainError>> {
@@ -941,6 +944,17 @@ describe.each(MESSENGERS)(
       expect(lastText(s.messenger)).toBe(
         'Пост сдан: Айгерим\n\nЗадач передано: 2.\n\nЛобби',
       );
+    });
+
+    test('exited без описания — одна строка подписи перед видом входа (R-61)', async () => {
+      const s = sceneOf({ messenger: make() });
+      await s.enter('post');
+      const from = s.messenger.journal.length;
+
+      await s.press('Бросить');
+
+      placed(s, from);
+      expect(lastText(s.messenger)).toBe('Пост брошен\n\nЛобби');
     });
 
     test('exited с note: false — вид входа без текста выхода (D-UI-162)', async () => {

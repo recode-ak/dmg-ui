@@ -84,11 +84,16 @@ const personNote = () =>
     data: v.object({ title: v.string() }),
   });
 
+/** Контексты `load` кодов уведомлений по порядку вызова. */
+const seen: { readonly code: string; readonly place: unknown }[] = [];
+
 class PlaceCode extends NotificationCode<AnyNotificationDef> {
   override async load({
     payload,
     read,
+    place,
   }: NotificationLoadContext<AnyNotificationDef>) {
+    seen.push({ code: 'place', place });
     const { taskId } = payload as { taskId: string };
     const found = await read(GetTaskAssigneeUcDef, { taskId });
     if (!found.ok) return found;
@@ -97,7 +102,8 @@ class PlaceCode extends NotificationCode<AnyNotificationDef> {
 }
 
 class PersonCode extends NotificationCode<AnyNotificationDef> {
-  override async load() {
+  override async load({ place }: NotificationLoadContext<AnyNotificationDef>) {
+    seen.push({ code: 'person', place });
     return ok({ title: 'Хлеб' });
   }
 }
@@ -122,6 +128,16 @@ class FirstFailing extends PlaceDeliveryStub {
 }
 
 const PLACES = [{ community: COMMUNITY, topic: TOPIC }];
+
+/** Место человека по uuid: зона — из uuid, чтобы видеть, чьё место пришло. */
+class PeopleStub {
+  readonly asked: string[] = [];
+
+  async place(uuid: string) {
+    this.asked.push(uuid);
+    return { locale: 'ru-RU', timeZone: `Zone/${uuid.slice(-4)}` };
+  }
+}
 
 type Setup = {
   readonly placeCode?: NotificationCode<AnyNotificationDef>;
@@ -163,6 +179,7 @@ const build = (over: Setup = {}) => {
       : (over.places ?? new PlaceDeliveryStub());
   const observer = new MemoryUiObserver();
   const callers = over.callers ?? new StubRecipientCallers();
+  const people = new PeopleStub();
   const loaders = [
     CodeLoader.notification(
       place,
@@ -182,6 +199,7 @@ const build = (over: Setup = {}) => {
     ]),
     callers,
     delivery,
+    people,
     ...(places === undefined ? {} : { places }),
     observer,
     context: { bus, logger },
@@ -195,6 +213,7 @@ const build = (over: Setup = {}) => {
     places,
     observer,
     callers,
+    people,
   };
 };
 
@@ -209,6 +228,21 @@ const notify = async (over: Setup = {}, eventId = 'e-1') => {
 
 const meta = (logger: MemoryLogger) =>
   logger.records.map(({ level, meta }) => ({ level, meta }));
+
+describe('UiNotifier — место получателя в контексте кода (R-69)', () => {
+  test('уведомление человеку — место получателя из порта people; уведомление в место — без места', async () => {
+    seen.length = 0;
+    const { people } = await notify({ withPerson: true });
+
+    // Место спрошено ровно у получателя из payload (`assigneeId`).
+    expect(people.asked).toEqual([ASSIGNEE]);
+    expect(seen.find((s) => s.code === 'person')?.place).toEqual({
+      locale: 'ru-RU',
+      timeZone: `Zone/${ASSIGNEE.slice(-4)}`,
+    });
+    expect(seen.find((s) => s.code === 'place')?.place).toBeUndefined();
+  });
+});
 
 describe('UiNotifier — уведомление в место: доставка', () => {
   test('место из выхода query — в порт мест: уведомление, сообщество, тема, данные, причина-событие и след; ссылок нет', async () => {
@@ -298,6 +332,7 @@ describe('UiNotifier — уведомление в место: сборка', ()
               new MemoryLogger(),
             ),
           ]),
+          people: new PeopleStub(),
           callers: new StubRecipientCallers(),
           delivery: new StubDelivery(),
           observer: new MemoryUiObserver(),

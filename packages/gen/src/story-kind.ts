@@ -57,7 +57,7 @@ export class StoryKind implements GenProviderKind {
       ]).linked(),
       notes: [
         ...(start.notes ?? []),
-        `Подключи ${sources.defName()} к stories приложения UI (*.ui-app.ts) или к leads другой сторис; callers: ['user'] — поправь, если сторис для guest или system.`,
+        `Добавь ${sources.defName()} в stories приложения UI (*.ui-app.ts) — сторис вне приложения отрезана: ни вход, ни leads другой сторис её не откроют. Переход из другой сторис — её leads; callers: ['user'] — поправь, если сторис для guest или system.`,
       ],
     };
   }

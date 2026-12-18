@@ -266,6 +266,25 @@ describe('UiGraphProvider: действие-ссылка уведомления 
   });
 });
 
+describe('UiGraphProvider: выход без второй строки (R-61)', () => {
+  test('у выхода без описания ключа description в props экрана нет', () => {
+    const quit = UiScene.screen('quit', {
+      exits: { left: { label: 'Ушёл' } },
+    });
+    const built = new AppGraph(
+      new UiScene({
+        screens: [quit],
+        stories: [UiScene.story('leave', [quit])],
+      }).arch(),
+    ).build();
+    const props = built.node('miniUi/todo/quit')?.props as
+      | { exits: readonly object[] }
+      | undefined;
+
+    expect(props?.exits).toEqual([{ name: 'left', label: 'Ушёл' }]);
+  });
+});
+
 describe('UiGraphProvider: цель исхода по данным выхода', () => {
   const card = UiScene.screen('card', {
     params: v.strictObject({ id: v.string() }),

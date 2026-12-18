@@ -109,6 +109,7 @@ export class RunnerBot {
       app: ExampleDialogUiAppDef,
       codes,
       dispatch,
+      people: PLACES,
       callers: example.callers,
       delivery: this.conversations,
       // Дефект кода уведомления UiNotifier пишет в лог сам; журнал операций примеру не нужен.

@@ -12,6 +12,7 @@ import { MemoryUiObserver } from '../../testing/memory-ui-observer';
 import { UiScene } from '../../testing/ui-arch';
 import {
   envelopeOf,
+  STUB_PEOPLE,
   StubDelivery,
   StubRecipientCallers,
   StubTransport,
@@ -93,6 +94,7 @@ const notify = async (data: unknown) => {
     dispatch: new ModuleApiDispatch([
       new ModuleApi(TodoModuleDef, new StubTransport(), logger),
     ]),
+    people: STUB_PEOPLE,
     callers: new StubRecipientCallers(),
     delivery,
     observer,

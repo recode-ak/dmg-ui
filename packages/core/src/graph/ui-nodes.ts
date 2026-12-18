@@ -383,7 +383,9 @@ export class UiNodes {
     return {
       name: exit.name,
       label: exit.label,
-      description: exit.description,
+      ...(exit.description === undefined
+        ? {}
+        : { description: exit.description }),
       ...(exit.data === undefined ? {} : { data: toJsonSchema(exit.data) }),
     };
   }

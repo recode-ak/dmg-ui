@@ -93,6 +93,15 @@ describe('UI-44: подстановки выхода — из его data', () =
     ).toEqual([]);
   });
 
+  test('выход без описания — подстановки подписи проверяются (R-61)', () => {
+    expect(exitLines({ label: 'Сдал {who}' })).toEqual([
+      `${EXIT}: подстановка {who} — у выхода нет data`,
+    ]);
+    expect(
+      exitLines({ label: 'Сдал {who}', data: v.object({ who: text('Кто') }) }),
+    ).toEqual([]);
+  });
+
   test('нарушение: выход без data с подстановкой', () => {
     expect(
       exitLines({ label: 'Сдано: {who}', description: 'Описание {count}.' }),
@@ -357,6 +366,30 @@ describe('UI-44: подстановки вклада — из data вклада'
             catches: [{ error: TaskErrors.ALREADY_DONE, note: 'Уже {open}' }],
           }),
         },
+      }),
+    ).toEqual([]);
+  });
+
+  test('ветка (R-63): подстановки text, случаев и else — из data вклада', () => {
+    expect(
+      plugLines({
+        data,
+        texts: {
+          title: { when: 'who', text: '{who}: {open}', else: '{whom}' },
+          lines: [{ by: 'who', cases: { a: '{pin}' }, else: 'всего {open}' }],
+        },
+      }),
+    ).toEqual([
+      `${PLUG}: текст title: пути {whom} нет в data вклада`,
+      `${PLUG}: текст lines: подстановка {pin} — поле с F.sensitive`,
+    ]);
+  });
+
+  test('ветка (R-63): шаблоны проверяются порознь — скобки соседних шаблонов не складываются в подстановку', () => {
+    expect(
+      plugLines({
+        data,
+        texts: { title: { when: 'who', text: '{', else: 'whom}' } },
       }),
     ).toEqual([]);
   });

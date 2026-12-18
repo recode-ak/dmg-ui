@@ -77,6 +77,51 @@ describe('PlugShow', () => {
     });
   });
 
+  test('ветки текста (R-63): одиночный — по наличию, строки — по значению и наличию; без совпадения строки нет', () => {
+    const BranchPlugDef = PlugDef.define({
+      name: 'branchSection',
+      label: 'Ветки',
+      description: 'Тексты с ветками.',
+      socket: SectionSocketDef,
+      key: 'branch',
+      reads: [],
+      data: v.object({
+        days: v.number(),
+        keepAt: v.optional(v.string()),
+        lapse: v.optional(v.picklist(['warned', 'ahead'])),
+      }),
+      texts: {
+        title: {
+          when: 'keepAt',
+          text: 'Всё ещё стоит — {days} дн.',
+          else: 'Стоит {days} дн.',
+        },
+        note: { when: 'keepAt', text: 'Решено {keepAt}' },
+        lines: [
+          { when: 'keepAt', text: 'Оставлен {keepAt}' },
+          {
+            by: 'lapse',
+            cases: { warned: 'Предупреждён', ahead: 'Предупредим' },
+          },
+          'Дней: {days}',
+        ],
+      },
+      variants: {},
+    });
+    const texts = (data: unknown) =>
+      PlugShow.of(BranchPlugDef, { given: { userId: 'u-1' }, data }).texts;
+
+    expect(texts({ days: 3 })).toEqual({
+      title: 'Стоит 3 дн.',
+      lines: ['Дней: 3'],
+    });
+    expect(texts({ days: 9, keepAt: '1 дек', lapse: 'warned' })).toEqual({
+      title: 'Всё ещё стоит — 9 дн.',
+      note: 'Решено 1 дек',
+      lines: ['Оставлен 1 дек', 'Предупреждён', 'Дней: 9'],
+    });
+  });
+
   test('тексты — в порядке договора места, а не шаблонов вклада', () => {
     const plug = PlugDef.define({
       name: 'reversed',

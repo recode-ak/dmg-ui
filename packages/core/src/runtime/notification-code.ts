@@ -14,6 +14,7 @@ export type {
   NotificationDone,
   NotificationLoadContext,
   NotificationPayloadOf,
+  NotificationPlaceOf,
 } from './notification-code.types';
 
 /**

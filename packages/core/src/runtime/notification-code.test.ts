@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { ok } from 'dmg-core';
-import { CompleteTaskUcDef, CreateTaskUcDef } from 'dmg-core/testing/example';
+import {
+  CompleteTaskUcDef,
+  CreateTaskUcDef,
+  GetTaskUcDef,
+} from 'dmg-core/testing/example';
 import type { TaskAssignedNotificationDef } from 'dmg-ui/example';
 import * as v from 'valibot';
 import { ReadStub } from '../../testing/read-stub';
@@ -25,6 +29,8 @@ const payload: NotificationPayloadOf<Note> = {
   assigneeId: 'u-1',
 };
 
+const ORAL = { locale: 'ru-RU', timeZone: 'Asia/Oral' };
+
 /** Код читает payload события без приведения: тип — из схемы события Def. */
 class TypedCode extends NotificationCode<Note> {
   override async load({ payload }: NotificationLoadContext<Note>) {
@@ -38,7 +44,7 @@ class TypedCode extends NotificationCode<Note> {
 describe('NotificationCode — тип payload из события Def', () => {
   test('load видит поля payload события', async () => {
     const loaded = await new TypedCode().load(
-      new ReadStub().notificationContext({ payload }),
+      new ReadStub().notificationContext({ payload, place: ORAL }),
     );
 
     expect(loaded).toEqual(ok({ title: 't-1' }));
@@ -50,6 +56,47 @@ describe('NotificationCode — тип payload из события Def', () => {
     const partial: LinksPayload = { taskId: 't-1' };
 
     expect([full, partial]).toHaveLength(2);
+  });
+});
+
+/** Код уведомления человеку видит место получателя (R-69). */
+class PlacedCode extends NotificationCode<Note> {
+  override async load({ place }: NotificationLoadContext<Note>) {
+    const zone: string = place.timeZone;
+    return ok({ title: zone });
+  }
+}
+
+/** Уведомление в место: получатель — место сообщества, а не человек. */
+const PlaceNotificationDef = NotificationDef.define({
+  ...UiScene.notificationSpec('toPlace'),
+  recipients: {
+    from: 'place',
+    uc: GetTaskUcDef,
+    input: { taskId: 'taskId' },
+    place: { community: 'community', topic: 'topic' },
+  },
+});
+type PlaceNote = typeof PlaceNotificationDef;
+
+describe('NotificationCode — место получателя (R-69)', () => {
+  test('уведомление человеку: place в контексте — место получателя', async () => {
+    const loaded = await new PlacedCode().load(
+      new ReadStub().notificationContext({ payload, place: ORAL }),
+    );
+
+    expect(loaded).toEqual(ok({ title: 'Asia/Oral' }));
+  });
+
+  test('уведомление человеку без места в стабе — ошибка типа; в место — места нет (TST-10)', () => {
+    const stub = new ReadStub();
+    // @ts-expect-error — уведомлению человеку нужно место получателя
+    const bare = stub.notificationContext<Note>({ payload });
+    const none: NotificationLoadContext<PlaceNote>['place'] = undefined;
+    // @ts-expect-error — у уведомления в место места получателя нет
+    const some: NotificationLoadContext<PlaceNote>['place'] = ORAL;
+
+    expect([bare.payload, none, some]).toHaveLength(3);
   });
 });
 

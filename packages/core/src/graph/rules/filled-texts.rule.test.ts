@@ -86,6 +86,18 @@ describe('UI-13: тексты узлов и элементов заполнен�
     expect(line).toContain('done');
   });
 
+  test('выход без описания — нарушений нет; пустое заданное описание — нарушение (R-61)', () => {
+    const exits = {
+      quit: { label: 'Вышел' },
+      done: { ...TEXTS, description: '' },
+    };
+
+    const lines = run({ exits }).rule('UI-13');
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('description у выхода done');
+  });
+
   test('нарушение: пустое описание локального действия', () => {
     const [line] = run({
       locals: { pick: { ...TEXTS, description: '' } },
@@ -293,6 +305,29 @@ describe('UI-13: тексты места и вклада', () => {
         },
         {
           texts: { title: 'TODO', lines: ['Есть', 'TODO: строка'], extra: '' },
+        },
+      ),
+    ).toEqual([
+      'UI-13: miniUi/todo/probe: не заполненный (TODO) шаблон текста title',
+      'UI-13: miniUi/todo/probe: не заполненный (TODO) шаблон текста lines',
+    ]);
+  });
+
+  test('ветка шаблона (R-63): TODO в text, случае или else — нарушение текста', () => {
+    expect(
+      lines(
+        {
+          title: { label: 'Заголовок', description: 'Строка.' },
+          lines: { label: 'Строки', description: 'Список.', many: true },
+          extra: { label: 'Ещё', description: 'Строка.' },
+        },
+        {
+          data: v.object({ at: v.optional(v.string()), kind: v.string() }),
+          texts: {
+            title: { when: 'at', text: 'Есть {at}', else: 'TODO' },
+            lines: ['Есть', { by: 'kind', cases: { a: 'TODO: случай' } }],
+            extra: { when: 'at', text: 'Готово' },
+          },
         },
       ),
     ).toEqual([

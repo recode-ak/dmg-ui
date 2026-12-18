@@ -13,6 +13,7 @@ import {
 } from 'dmg-core';
 import type { CommandTransport, EventEnvelope } from 'dmg-core/app';
 import type { ExampleUser } from 'dmg-core/testing/example';
+import type { PersonPlaces } from '../src/server/server.types';
 
 // Заглушки сторон сервера UI для тестов `src/server/` и сквозного теста:
 // транспорт команды, источник вызывающего, доставка и лог операций. Типов
@@ -94,6 +95,11 @@ export class StubRecipientCallers {
     return ok(new UserCaller(exampleUser(uuid)));
   }
 }
+
+/** Место любого получателя — одно (R-69): тестам, которым зона не важна. */
+export const STUB_PEOPLE: PersonPlaces = {
+  place: async () => ({ locale: 'ru-RU', timeZone: 'UTC' }),
+};
 
 /** Доставка уведомлений: складывает доставленное. */
 export class StubDelivery {

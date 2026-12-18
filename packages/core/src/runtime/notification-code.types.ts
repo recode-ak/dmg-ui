@@ -2,6 +2,7 @@ import type { InputOf, OutputOf } from 'dmg-core';
 import type * as v from 'valibot';
 import type { NotificationAction } from '../manifest/notification-action';
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
+import type { Place } from '../screen/action-context.types';
 import type { PlugsPort, ReadPort } from '../screen/screen-code.types';
 
 /** Данные уведомления — выход схемы `data`. */
@@ -19,16 +20,29 @@ export type NotificationPayloadOf<D extends AnyNotificationDef> = v.InferOutput<
 >;
 
 /**
- * Вход загрузки уведомления: payload события, чтение от имени получателя и
- * показ вкладов мест уведомления (`sockets`; места нет — дефект). Показ
- * вклада в уведомлении — без вариантов: действия уведомления свои
- * (D-UI-147).
+ * Место получателя в контексте `load` (R-69): у уведомления человеку
+ * (`from` — `payload` или `query`) — его язык и зона (`place`), у уведомления
+ * в место (`from: 'place'`) ключа нет — данные строятся один раз на все места,
+ * зону выбирает продукт. `from` не выведен (стёртый Def) — место необязательно.
+ */
+export type NotificationPlaceOf<D extends AnyNotificationDef> =
+  D['recipients'] extends { readonly from: 'place' }
+    ? { readonly place?: undefined }
+    : D['recipients'] extends { readonly from: 'payload' | 'query' }
+      ? { readonly place: Place }
+      : { readonly place?: Place };
+
+/**
+ * Вход загрузки уведомления: payload события, чтение от имени получателя,
+ * место получателя и показ вкладов мест уведомления (`sockets`; места нет —
+ * дефект). Показ вклада в уведомлении — без вариантов: действия уведомления
+ * свои (D-UI-147).
  */
 export type NotificationLoadContext<D extends AnyNotificationDef> = {
   readonly payload: NotificationPayloadOf<D>;
   readonly read: ReadPort<D>;
   readonly plugs: PlugsPort;
-};
+} & NotificationPlaceOf<D>;
 
 /**
  * Исполненное действие уведомления для `done` кода: имя действия, вход UC из

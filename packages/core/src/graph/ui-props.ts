@@ -28,9 +28,32 @@ const local = v.strictObject({
   input: v.optional(nested),
 });
 
+/** Строка текста вклада: шаблон или ветка `when`/`by` (R-63). */
+const plugTextLine = v.union([
+  v.string(),
+  v.strictObject({
+    when: v.string(),
+    text: v.string(),
+    else: v.optional(v.string()),
+  }),
+  v.strictObject({
+    by: v.string(),
+    cases: v.record(v.string(), v.string()),
+    else: v.optional(v.string()),
+  }),
+]);
+
 const exit = v.strictObject({
   name: v.string(),
   ...item,
+  data: v.optional(nested),
+});
+
+/** Выход экрана: описание — вторая строка, может не быть (R-61). */
+const screenExit = v.strictObject({
+  name: v.string(),
+  label: v.string(),
+  description: v.optional(v.string()),
   data: v.optional(nested),
 });
 
@@ -81,7 +104,7 @@ export const UI_PROPS = {
     data: nested,
     primary: v.optional(v.string()),
     locals: v.array(local),
-    exits: v.array(exit),
+    exits: v.array(screenExit),
     /** Заметки экрана (D-UI-175): форма — как у выхода; без заметок ключа нет. */
     notes: v.optional(v.array(exit)),
     examples: v.array(v.string()),
@@ -167,7 +190,7 @@ export const UI_PROPS = {
   /** Вклад: ключ в месте, шаблоны текстов, схема данных; варианты — узлы, чтения — рёбра. */
   plug: v.strictObject({
     key: v.string(),
-    texts: v.record(v.string(), v.union([v.string(), v.array(v.string())])),
+    texts: v.record(v.string(), v.union([plugTextLine, v.array(plugTextLine)])),
     data: nested,
   }),
   /**
