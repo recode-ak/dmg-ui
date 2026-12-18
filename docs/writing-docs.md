@@ -26,7 +26,7 @@
 | имя, суффикс или место файла | [naming.md](./reference/naming.md), [naming-package.md](./reference/naming-package.md), проверка — [naming-check.md](./reference/naming-check.md) |
 | способ сделать артефакт | `guides/` — лист вида |
 | слои фронта, сценарий роста | [Слои фронта](./concepts/frontend-layers.md); сценарий — `GR-UI-<n>` |
-| контракт или компромисс | [decisions.md](./decisions.md) — новый `D-UI-<n>` или уточнение |
+| контракт или компромисс | [decisions.md](./decisions.md) — новый `D-UI-<n>` или уточнение; обещание о коде (экспорт, бросок, проверка) сверено с кодом до ревью — как у знания для агента |
 | осознанное отступление | [debt.md](./roadmap/debt.md) — `DEBT-UI-<n>` |
 | что выпуск даёт продукту | [CHANGELOG.md](../CHANGELOG.md), раздел «Готовится» — на шаге «Итог» закрытия работы (лист «Работы» ядра, `node_modules/dmg-core/docs/product/works.md`); слом — решением выпуска (D-UI-186) |
 | идея, сомнение до решения | [discussion.md](./roadmap/discussion.md) — `DISC-UI-<n>` |

@@ -6,6 +6,7 @@ import {
 import { NotificationDef } from 'dmg-ui';
 import * as v from 'valibot';
 import { AssignedTasksScreenDef } from '../follow-assigned/assigned-tasks.screen';
+import { OWNER, TASK_A } from './example-tasks';
 
 /**
  * Исполнитель узнаёт, что поручение выполнено. В payload события
@@ -35,6 +36,8 @@ export const TaskCompletedNotificationDef = NotificationDef.define({
       label: 'Выполнение',
       description: 'Выполнена задача «Сыр».',
       data: { title: 'Сыр' },
+      // С payload превью зовёт `links` кода — снимок с кнопкой перехода (UI-51).
+      payload: { taskId: TASK_A, ownerId: OWNER },
     },
   },
 });

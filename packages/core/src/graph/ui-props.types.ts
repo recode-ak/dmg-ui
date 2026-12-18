@@ -209,6 +209,8 @@ export type UiPlugProps = {
   /** Шаблоны: строка или ветка (R-63); у `many` — список. */
   readonly texts: Readonly<Record<string, PlugTextTemplate>>;
   readonly data: NormalizedSchema;
+  /** Имена примеров вклада (D-UI-205). */
+  readonly examples: readonly string[];
 };
 
 /** `props` ребра `hosts`: путь в `data` экрана к показу вклада или списку показов. */

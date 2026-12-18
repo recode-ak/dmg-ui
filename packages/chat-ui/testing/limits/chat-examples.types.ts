@@ -12,16 +12,24 @@ export type ChatExamplesSpec = {
   readonly context?: RenderContext;
 };
 
-/** Вид экрана по примеру: `id` экрана из `UiIds`, имя примера. */
+/** Пример вклада на хозяине (D-UI-205): имя Def вклада и имя его примера. */
+export type ChatPlugSample = {
+  readonly plug: string;
+  readonly example: string;
+};
+
+/** Вид экрана по примеру: `id` экрана из `UiIds`, имя примера; с вкладом — `plug`. */
 export type ChatScreenExample = {
   readonly id: string;
   readonly name: string;
   readonly view: InstanceView;
+  readonly plug?: ChatPlugSample;
 };
 
-/** Данные уведомления по примеру: `id` уведомления из `UiIds`, имя примера. */
+/** Данные уведомления по примеру: `id` уведомления из `UiIds`, имя примера; с вкладом — `plug`. */
 export type ChatNotificationExample = {
   readonly id: string;
   readonly name: string;
   readonly data: unknown;
+  readonly plug?: ChatPlugSample;
 };

@@ -8,7 +8,9 @@ import type { ExampleSample } from './examples-by-schema.types';
 
 /**
  * UI-20: примеры проходят схемы своего экрана или уведомления (у
- * уведомления — и `payload` события, если пример его задаёт). Правило по
+ * уведомления — и `payload` события, если пример его задаёт) и вклада:
+ * `data` вклада, `given` и `take` места; у места без `take` пример его не
+ * задаёт (D-UI-205). Правило по
  * Def, а не по графу (как и UI-38): схемы valibot в `props` не попадают (там
  * JSON Schema). `UiIds` строится внутри `check`, когда граф уже собран.
  */
@@ -24,6 +26,7 @@ export class ExamplesBySchemaRule implements GraphRule {
     for (const node of reader.nodes(
       UI_NODE_KINDS.screen,
       UI_NODE_KINDS.notification,
+      UI_NODE_KINDS.plug,
     )) {
       for (const sample of samples.get(node.id) ?? []) {
         for (const { schema, def, value } of sample.parts) {
@@ -39,7 +42,7 @@ export class ExamplesBySchemaRule implements GraphRule {
     return found;
   }
 
-  /** Примеры экранов и уведомлений набора по `id` узла. */
+  /** Примеры экранов, уведомлений и вкладов набора по `id` узла. */
   private samples(): Map<string, ExampleSample[]> {
     const ids = new UiIds(this.set);
     const found = new Map<string, ExampleSample[]>();
@@ -74,6 +77,24 @@ export class ExamplesBySchemaRule implements GraphRule {
                       value: example.payload,
                     },
                   ]),
+            ],
+          })),
+        );
+      }
+      for (const plug of module.plugs ?? []) {
+        const { socket } = plug;
+        found.set(
+          ids.plug(plug),
+          Object.entries(plug.examples).map(([name, example]) => ({
+            name,
+            parts: [
+              { schema: 'data', def: plug.data, value: example.data },
+              { schema: 'given', def: socket.given, value: example.given },
+              {
+                schema: 'take',
+                def: socket.take ?? v.undefined(),
+                value: example.take,
+              },
             ],
           })),
         );

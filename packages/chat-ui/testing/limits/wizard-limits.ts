@@ -15,7 +15,7 @@ import {
   WizardPreview,
   type WizardPreviewMessage,
 } from 'dmg-ui/chat-ui';
-import type { ChatExamples } from './chat-examples';
+import { ChatExamples } from './chat-examples';
 import { ExampleFit } from './example-fit';
 import type { WizardExample, WizardWorstValue } from './wizard-limits.types';
 
@@ -59,7 +59,7 @@ export class WizardLimits {
       if (def === undefined) return [];
       const measured: WizardExample = {
         id: example.id,
-        name: example.name,
+        where: ChatExamples.where(example),
         place: example.view.context,
       };
       return [
@@ -166,7 +166,7 @@ export class WizardLimits {
       .cuts(shown.message)
       .map(
         (cut) =>
-          `экран ${example.id}, пример ${example.name}: действие ${place}: ${WizardLimits.problem(cut)}`,
+          `экран ${example.id}, ${example.where}: действие ${place}: ${WizardLimits.problem(cut)}`,
       );
   }
 

@@ -7,6 +7,7 @@ import { CatchesOfUcRule } from './rules/catches-of-uc.rule';
 import { ConditionOrderRule } from './rules/condition-order.rule';
 import { DefTextSlotsRule } from './rules/def-text-slots.rule';
 import { EventNodeCommandRule } from './rules/event-node-command.rule';
+import { ExamplePayloadRule } from './rules/example-payload.rule';
 import { ExamplesBySchemaRule } from './rules/examples-by-schema.rule';
 import { ExitAddressRule } from './rules/exit-address.rule';
 import { ExitTargetsRule } from './rules/exit-targets.rule';
@@ -108,6 +109,7 @@ export class UiRules {
       new BackActionRule(),
       new ExitAddressRule(),
       new PlugTextBranchRule(),
+      new ExamplePayloadRule(this.set),
     ];
   }
 }

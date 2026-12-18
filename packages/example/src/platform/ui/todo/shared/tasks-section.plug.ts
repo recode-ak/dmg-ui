@@ -7,8 +7,14 @@ import {
 import { PlugDef } from 'dmg-ui';
 import * as v from 'valibot';
 import { ProfileSectionSocketDef } from '../../profile/check-profile/profile-section.socket';
-import { taskRow } from './example-tasks';
+import { exampleTask, OWNER, TASK_A, taskRow } from './example-tasks';
 import { TITLE_SCHEMA } from './task-form';
+
+/** Ещё две открытые задачи примера на пределе открытых. */
+const LIMIT_TASKS = [
+  exampleTask('2f4e6a8c-1b3d-4f5a-9c7e-0d2b4f6a8c1e', 'Сыр', 'open'),
+  exampleTask('6c8e0a2b-4d6f-4a1c-8e3b-5f7a9c1e3d5b', 'Чай', 'open'),
+];
 
 /**
  * Вклад модуля задач в «Мой профиль» (место «раздел профиля»): открытые
@@ -64,6 +70,23 @@ export const TasksSectionPlugDef = PlugDef.define({
       uc: CreateTaskUcDef,
       input: v.object({ title: TITLE_SCHEMA }),
       done: '✅ Задача добавлена',
+    },
+  },
+  examples: {
+    one: {
+      label: 'Одна открытая',
+      description: 'У владельца одна открытая задача — добавить можно.',
+      given: { userId: OWNER },
+      data: { open: 1, owned: [exampleTask(TASK_A, 'Хлеб', 'open')] },
+    },
+    atLimit: {
+      label: 'На пределе',
+      description: 'Открытых задач столько, сколько позволяет предел.',
+      given: { userId: OWNER },
+      data: {
+        open: 3,
+        owned: [exampleTask(TASK_A, 'Хлеб', 'open'), ...LIMIT_TASKS],
+      },
     },
   },
 });

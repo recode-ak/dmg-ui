@@ -4,6 +4,7 @@ import {
   ErrorDef,
   err,
   F,
+  type OutputOf,
   ok,
   type Result,
   type SerializedResult,
@@ -336,7 +337,7 @@ export const recordWorld = (): RecordWorld => ({
  */
 export const recordAnswer =
   (world: RecordWorld) =>
-  (call: UcCall): SerializedResult => {
+  (call: UcCall): SerializedResult<OutputOf<typeof CompleteTaskUcDef>> => {
     const sent = (call.input as { readonly expectedVersion?: number })
       .expectedVersion;
     if (sent === undefined || sent === world.record.version) return ok({});

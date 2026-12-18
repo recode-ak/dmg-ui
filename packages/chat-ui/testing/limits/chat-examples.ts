@@ -1,7 +1,9 @@
 import {
   type AnyNotificationDef,
+  type AnyPlugDef,
   type AnyScreenDef,
   type AnyUiSetDef,
+  DataPath,
   ScreenPreview,
   UiIds,
 } from 'dmg-ui';
@@ -10,12 +12,14 @@ import { CHAT_EXAMPLES_CONTEXT } from './chat-examples.const';
 import type {
   ChatExamplesSpec,
   ChatNotificationExample,
+  ChatPlugSample,
   ChatScreenExample,
 } from './chat-examples.types';
 
 export type {
   ChatExamplesSpec,
   ChatNotificationExample,
+  ChatPlugSample,
   ChatScreenExample,
 } from './chat-examples.types';
 
@@ -23,7 +27,10 @@ export type {
  * Примеры набора для CH-01 (`ExampleLimits`, D-UI-58): вид экрана по
  * примеру — `Promise`, собирает тест (`await collect`), а `check` меры —
  * синхронный. Пример не по схеме пропускается — нарушение даёт UI-20;
- * загрузчики другого набора — бросок `ScreenPreview`. Чистый класс данных.
+ * загрузчики другого набора — бросок `ScreenPreview`. Пример вклада
+ * меряется на каждом хозяине его места — экране и уведомлении — в первом
+ * примере хозяина по схеме с родителем пути места (D-UI-205); хозяина без
+ * такого примера нет в замере. Чистый класс данных.
  */
 export class ChatExamples {
   private constructor(
@@ -41,29 +48,84 @@ export class ChatExamples {
     const notifications = spec.set.modules.flatMap(
       (module) => module.notifications ?? [],
     );
-    const views = await Promise.all(
-      screens.flatMap((def) =>
-        ChatExamples.validScreenExamples(def).map(
-          async (name): Promise<ChatScreenExample> => ({
+    const plugs = spec.set.modules
+      .flatMap((module) => module.plugs ?? [])
+      .flatMap((plug) =>
+        ChatExamples.validPlugExamples(plug).map((example) => ({
+          plug,
+          example,
+        })),
+      );
+    const own = screens.flatMap((def) =>
+      ChatExamples.validScreenExamples(def).map(
+        async (name): Promise<ChatScreenExample> => ({
+          id: ids.screen(def),
+          name,
+          view: await preview.screen(def, name, context),
+        }),
+      ),
+    );
+    const hosted = plugs.flatMap((sample) =>
+      screens.flatMap((def) => {
+        const name = ChatExamples.host(
+          def,
+          ChatExamples.validScreenExamples(def),
+          sample.plug,
+        );
+        if (name === undefined) return [];
+        return [
+          (async (): Promise<ChatScreenExample> => ({
             id: ids.screen(def),
             name,
-            view: await preview.screen(def, name, context),
-          }),
-        ),
-      ),
+            view: await preview.screen(def, name, context, sample),
+            plug: { plug: sample.plug.name, example: sample.example },
+          }))(),
+        ];
+      }),
     );
+    const views = await Promise.all([...own, ...hosted]);
     const data = await Promise.all(
-      notifications.flatMap((def) =>
-        ChatExamples.validNotificationExamples(def).map(
-          async (name): Promise<ChatNotificationExample> => ({
-            id: ids.notification(def),
-            name,
-            data: (await preview.notification(def, name)).data,
+      notifications.flatMap((def) => {
+        const names = ChatExamples.validNotificationExamples(def);
+        const id = ids.notification(def);
+        return [
+          ...names.map(
+            async (name): Promise<ChatNotificationExample> => ({
+              id,
+              name,
+              data: (await preview.notification(def, name)).data,
+            }),
+          ),
+          ...plugs.flatMap((sample) => {
+            const name = ChatExamples.host(def, names, sample.plug);
+            if (name === undefined) return [];
+            return [
+              (async (): Promise<ChatNotificationExample> => ({
+                id,
+                name,
+                data: (await preview.notification(def, name, sample)).data,
+                plug: { plug: sample.plug.name, example: sample.example },
+              }))(),
+            ];
           }),
-        ),
-      ),
+        ];
+      }),
     );
     return new ChatExamples(spec.set, views, data);
+  }
+
+  /**
+   * Пример в строке замера: `пример <имя>`, с вкладом — ещё `, вклад <вклад>,
+   * пример <пример вклада>` (D-UI-205).
+   */
+  static where(example: {
+    readonly name: string;
+    readonly plug?: ChatPlugSample;
+  }): string {
+    const { name, plug } = example;
+    return plug === undefined
+      ? `пример ${name}`
+      : `пример ${name}, вклад ${plug.plug}, пример ${plug.example}`;
   }
 
   /** Виды примеров экранов: `{ id, name, view }`. */
@@ -74,6 +136,37 @@ export class ChatExamples {
   /** Данные примеров уведомлений: `{ id, name, data }`. */
   notifications(): readonly ChatNotificationExample[] {
     return this.notificationExamples;
+  }
+
+  /**
+   * Пример хозяина для вклада: первый из `names` (по схеме), у которого
+   * есть родитель пути места вклада; у хозяина нет места — `undefined`.
+   */
+  private static host(
+    def: AnyScreenDef | AnyNotificationDef,
+    names: readonly string[],
+    plug: AnyPlugDef,
+  ): string | undefined {
+    const place = def.sockets.find(({ socket }) => socket === plug.socket);
+    if (place === undefined) return undefined;
+    const examples: Readonly<Record<string, { readonly data: unknown }>> =
+      def.examples;
+    return names.find(
+      (name) => DataPath.put(examples[name]?.data, place.at, {}) !== undefined,
+    );
+  }
+
+  /** Имена примеров вклада по схемам `data` вклада, `given` и `take` места — как их проверяют UI-20 и превью. */
+  private static validPlugExamples(plug: AnyPlugDef): string[] {
+    const take = plug.socket.take ?? v.undefined();
+    return Object.entries(plug.examples)
+      .filter(
+        ([, example]) =>
+          v.is(plug.data, example.data) &&
+          v.is(plug.socket.given, example.given) &&
+          v.is(take, example.take),
+      )
+      .map(([name]) => name);
   }
 
   /** Имена примеров экрана по схемам `params`, `data`, `state` — как их проверяет превью. */

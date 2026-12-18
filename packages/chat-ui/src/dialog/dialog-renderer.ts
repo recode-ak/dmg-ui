@@ -34,32 +34,42 @@ const ROOMY_CAPABILITIES: MessengerCapabilities = {
  */
 export class DialogRenderer {
   private readonly preview: MessagePreview;
+  private readonly row: number | undefined;
+  private readonly back: boolean;
 
-  /** Возможности по умолчанию — просторные: тексты примеров не режутся. */
+  /**
+   * Возможности по умолчанию — просторные: тексты примеров не режутся, ряд
+   * не режется. Ряд режется по `capabilities.options.row`, как раскладка
+   * мессенджера; `back` — экран показывается с «Назад», как у беседы с
+   * непустым путём (D-UI-206). У уведомления `back` не влияет.
+   */
   constructor(
     views: AppChatViews,
     capabilities: MessengerCapabilities = ROOMY_CAPABILITIES,
+    options: { readonly back?: boolean } = {},
   ) {
     this.preview = new MessagePreview(views, capabilities);
+    this.row = capabilities.options.row;
+    this.back = options.back === true;
   }
 
   screen(view: InstanceView): string {
     return this.preview
-      .screen(view)
-      .map((message) => DialogRenderer.plain(message))
+      .screen(view, { back: this.back })
+      .map((message) => this.plain(message))
       .join('\n\n');
   }
 
   notification(preview: NotificationPreview): string {
-    return DialogRenderer.plain(this.preview.notification(preview));
+    return this.plain(this.preview.notification(preview));
   }
 
   /** Текст, кнопки-ссылки построчно, ряды вариантов построчно; пустые части опускаются. */
-  private static plain(message: Message): string {
+  private plain(message: Message): string {
     const links = (message.links ?? []).map(
       (link) => `${link.label} (${link.url})`,
     );
-    const rows = MessageRows.of(message.options).map((row) =>
+    const rows = MessageRows.of(message.options, this.row).map((row) =>
       row.map((option) => `[${option.label}]`).join(' '),
     );
     return [PlainText.of(message.text), links.join('\n'), rows.join('\n')]
