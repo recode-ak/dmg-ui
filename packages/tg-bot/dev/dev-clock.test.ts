@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Timestamp } from 'dmg-core';
 import { MemoryLogger } from 'dmg-core/testing';
-import { DevClock } from './dev-clock';
+import { DevClock, devClockCommand } from './dev-clock';
 
 // Часы dev-режима (D-UI-213): `/clock` в трёх формах по зоне продукта, только
 // вперёд, колбэк сдвига продукту. Зона `Asia/Oral` — UTC+5 без перехода на
@@ -30,15 +30,16 @@ const setup = (
       await onShift(before);
     },
   });
-  return { clock, shifts, logger };
+  const command = (text: string) => devClockCommand(clock, text);
+  return { clock, command, shifts, logger };
 };
 
 describe('DevClock — сдвиг вперёд', () => {
   test('+2d, затем +1h: часы сдвинуты на сумму, колбэк — с прежним моментом каждый раз, ответ — состояние', async () => {
-    const { clock, shifts } = setup();
+    const { clock, command, shifts } = setup();
 
-    const reply = await clock.command('/clock +2d');
-    await clock.command('/clock +1h');
+    const reply = await command('/clock +2d');
+    await command('/clock +1h');
 
     expect(reply).toBe(
       'Часы: сдвиг +2 д, сейчас 20.12.2026 10:00 (Asia/Oral).',
@@ -51,8 +52,8 @@ describe('DevClock — сдвиг вперёд', () => {
     const earlier = setup();
     const later = setup();
 
-    await earlier.clock.command('/clock 09:00');
-    await later.clock.command('/clock 11:30');
+    await earlier.command('/clock 09:00');
+    await later.command('/clock 11:30');
 
     expect(earlier.clock.clock()).toBe(Date.UTC(2026, 11, 19, 4, 0));
     expect(later.clock.clock()).toBe(Date.UTC(2026, 11, 18, 6, 30));
@@ -62,8 +63,8 @@ describe('DevClock — сдвиг вперёд', () => {
     const short = setup();
     const full = setup();
 
-    await short.clock.command('/clock 25.12 09:00');
-    await full.clock.command('/clock 01.01.2027 09:00');
+    await short.command('/clock 25.12 09:00');
+    await full.command('/clock 01.01.2027 09:00');
 
     expect(short.clock.clock()).toBe(Date.UTC(2026, 11, 25, 4, 0));
     expect(full.clock.clock()).toBe(Date.UTC(2027, 0, 1, 4, 0));
@@ -74,9 +75,9 @@ describe('DevClock — отказы и ответы', () => {
   test.each(['17.12 09:00', '18.12.2026 10:00'])(
     '%s — не позже текущего: «Назад нельзя» с текущим временем; часы и колбэк не тронуты',
     async (arg) => {
-      const { clock, shifts } = setup();
+      const { clock, command, shifts } = setup();
 
-      const reply = await clock.command(`/clock ${arg}`);
+      const reply = await command(`/clock ${arg}`);
 
       expect(reply).toBe(`${arg} — уже прошло. Назад нельзя.\n${STATUS_NOW}`);
       expect(clock.clock()).toBe(NOW);
@@ -93,12 +94,13 @@ describe('DevClock — отказы и ответы', () => {
     '18.12',
     'завтра',
     '01.01 10:00 лишнее',
+    '+100000000d',
   ])(
-    '%s — мимо формы: «Не понял», формы и текущее время; часы целы',
+    '%s — мимо формы или за пределами Date: «Не понял», формы и текущее время; часы целы',
     async (arg) => {
-      const { clock, shifts } = setup();
+      const { clock, command, shifts } = setup();
 
-      const reply = await clock.command(`/clock ${arg}`);
+      const reply = await command(`/clock ${arg}`);
 
       expect(reply).toBe(`Не понял «${arg}».\n${FORMS}\n${STATUS_NOW}`);
       expect(clock.clock()).toBe(NOW);
@@ -107,19 +109,19 @@ describe('DevClock — отказы и ответы', () => {
   );
 
   test('/clock без аргумента — состояние и формы; не /clock — undefined', async () => {
-    const { clock } = setup();
+    const { command } = setup();
 
-    expect(await clock.command('/clock')).toBe(`${STATUS_NOW}\n${FORMS}`);
-    expect(await clock.command('/clocks +1d')).toBeUndefined();
-    expect(await clock.command('Хлеб')).toBeUndefined();
+    expect(await command('/clock')).toBe(`${STATUS_NOW}\n${FORMS}`);
+    expect(await command('/clocks +1d')).toBeUndefined();
+    expect(await command('Хлеб')).toBeUndefined();
   });
 
   test('сбой колбэка сдвига: часы сдвинуты, error без данных, ответ называет сбой', async () => {
-    const { clock, logger } = setup(() => {
+    const { clock, command, logger } = setup(() => {
       throw new TypeError('задание archiveDoneTasks — 7350001234');
     });
 
-    const reply = await clock.command('/clock +1h');
+    const reply = await command('/clock +1h');
 
     expect(clock.clock()).toBe(NOW + HOUR);
     expect(reply).toBe(
@@ -133,6 +135,12 @@ describe('DevClock — отказы и ответы', () => {
         meta: { error: 'TypeError' },
       },
     ]);
+  });
+
+  test('/clock — не метод часов: команду разбирает только допуск DevPersonas', () => {
+    const { clock } = setup();
+
+    expect('command' in clock).toBe(false);
   });
 
   test('зона не IANA — отказ', () => {
@@ -151,9 +159,9 @@ describe('DevClock — «завтра» и строка состояния', () 
   const at = (now: Timestamp, zone = ZONE) => setup(() => {}, { now, zone });
 
   test('чч:мм, равное текущему времени зоны, — завтра, а не сейчас', async () => {
-    const { clock } = at(NOW);
+    const { clock, command } = at(NOW);
 
-    await clock.command('/clock 10:00');
+    await command('/clock 10:00');
 
     expect(clock.clock()).toBe(NOW + 24 * HOUR);
   });
@@ -162,27 +170,30 @@ describe('DevClock — «завтра» и строка состояния', () 
     const late = at(Date.UTC(2026, 11, 18, 18, 30));
     const early = at(Date.UTC(2026, 11, 18, 19, 30));
 
-    await late.clock.command('/clock 10:00');
-    await early.clock.command('/clock 00:10');
+    await late.command('/clock 10:00');
+    await early.command('/clock 00:10');
 
     expect(late.clock.clock()).toBe(Date.UTC(2026, 11, 19, 5, 0));
     expect(early.clock.clock()).toBe(Date.UTC(2026, 11, 19, 19, 10));
   });
 
   test('сутки в 25 часов (Europe/Berlin, 25.10.2026): в 00:30 «00:10» — 26.10, часы не идут назад', async () => {
-    const { clock } = at(Date.UTC(2026, 9, 24, 22, 30), 'Europe/Berlin');
+    const { clock, command } = at(
+      Date.UTC(2026, 9, 24, 22, 30),
+      'Europe/Berlin',
+    );
 
-    await clock.command('/clock 00:10');
+    await command('/clock 00:10');
 
     expect(clock.clock()).toBe(Date.UTC(2026, 9, 25, 23, 10));
   });
 
   test('составной сдвиг — крупными единицами: «+1 д 2 ч 59 мин»', async () => {
-    const { clock } = at(NOW);
+    const { command } = at(NOW);
 
-    await clock.command('/clock +1d');
-    await clock.command('/clock +2h');
-    const reply = await clock.command('/clock +59m');
+    await command('/clock +1d');
+    await command('/clock +2h');
+    const reply = await command('/clock +59m');
 
     expect(reply).toBe(
       'Часы: сдвиг +1 д 2 ч 59 мин, сейчас 19.12.2026 12:59 (Asia/Oral).',
@@ -190,9 +201,9 @@ describe('DevClock — «завтра» и строка состояния', () 
   });
 
   test('чч:мм при системных часах с секундами и миллисекундами — ровно на минуте, сдвиг без дробей', async () => {
-    const { clock } = at(NOW + 17_345);
+    const { clock, command } = at(NOW + 17_345);
 
-    const reply = await clock.command('/clock 11:00');
+    const reply = await command('/clock 11:00');
 
     expect(clock.clock()).toBe(Date.UTC(2026, 11, 18, 6, 0));
     expect(reply).toBe(

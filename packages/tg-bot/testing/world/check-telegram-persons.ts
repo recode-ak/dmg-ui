@@ -2,8 +2,9 @@ import type { TelegramPersonData } from './telegram-world.types';
 
 /**
  * Проверка людей мира и персон dev-режима (D-UI-209, D-UI-213): `telegram` —
- * целое больше 0 и у каждого свой, `name` не пуст. Отказ — исключение с
- * именем проверяющего (`owner`) первым словом.
+ * целое больше 0 и у каждого свой, `name` не пуст и в одну строку (пометка
+ * адресата `→ <имя>` — первая строка). Отказ — исключение с именем
+ * проверяющего (`owner`) первым словом.
  */
 export const checkTelegramPersons = (
   owner: string,
@@ -16,6 +17,9 @@ export const checkTelegramPersons = (
     }
     if (typeof name !== 'string' || name.trim() === '') {
       throw new Error(`${owner}: у «${key}» пустое name`);
+    }
+    if (name.includes('\n')) {
+      throw new Error(`${owner}: у «${key}» в name перевод строки`);
     }
     const taken = owners.get(telegram);
     if (taken !== undefined) {

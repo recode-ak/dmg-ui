@@ -1,7 +1,7 @@
 import type { Timestamp } from 'dmg-core';
 import type { Clock, Logger } from 'dmg-core/app';
 
-/** Часы dev-режима (D-UI-213): зона продукта, колбэк сдвига, лог и системные часы. */
+/** Объявление часов dev-режима (D-UI-213). */
 export type DevClockSpec = {
   /** Зона IANA продукта: в ней задаются и показываются дата и время. */
   readonly zone: string;

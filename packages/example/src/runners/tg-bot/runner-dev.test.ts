@@ -4,10 +4,10 @@ import { type BotChatLine, TelegramWorld } from 'dmg-ui/tg-bot/testing';
 import { RunnerBot } from './runner-bot';
 import { RunnerDev } from './runner-dev';
 import type { RunnerDevAssembly } from './runner-dev.types';
-import { RUNNER_BOT } from './runner-world';
+import { RUNNER_BOT, RUNNER_PERSONS } from './runner-world';
 
-// Dev-режим учебного раннера (D-UI-213) на мире пакета: сборка dev-режима —
-// та же, что у `main.ts`, над портами мира (часы без сдвига — часы мира);
+// Dev-режим учебного раннера (D-UI-213) на мире пакета: сборка и проводка
+// dev-режима — те же, что у `main.ts`, над портами мира (часы без сдвига — часы мира);
 // dev-аккаунт играет персон мира, сдвиг часов прогоняет наступившие задания.
 
 const DEV = 7350009999;
@@ -29,16 +29,18 @@ beforeEach(async () => {
       });
     },
     bot: ({ app, dev }, { telegram, observer, ids }) => {
-      const api = dev.wrap(telegram);
-      const node = new RunnerBot({
-        app,
-        api,
-        bot: RUNNER_BOT.id,
-        username: RUNNER_BOT.username,
-        observer,
-        ids,
-      });
-      const target = dev.target(node, api);
+      const { node, target } = dev.connect(
+        telegram,
+        (api) =>
+          new RunnerBot({
+            app,
+            api,
+            bot: RUNNER_BOT.id,
+            username: RUNNER_BOT.username,
+            observer,
+            ids,
+          }),
+      );
       return {
         start: () => node.start(),
         receive: (update) => target.receive(update),
@@ -94,6 +96,17 @@ describe('RunnerDev — персоны и часы учебного бота', (
 
     expect(devChat().at(-2)?.text).toStartWith('Часы: сдвиг +3 ч,');
     expect(labels(devChat().at(-1))).not.toContain('Хлеб');
+  });
+
+  test('апдейт с id персоны не от dev-аккаунта — узлу не идёт: ни ответа, ни сообщения', async () => {
+    await world.receive(
+      world.updates.text(RUNNER_PERSONS.anna.telegram, '/start'),
+    );
+
+    expect(world.telegram.journal.map((call) => call.method)).toEqual([
+      'setMyCommands',
+    ]);
+    expect(logger.records.map((record) => record.level)).not.toContain('error');
   });
 
   test('ответ команды не ушёл (сбой порта) — приём не бросает, error без данных', async () => {

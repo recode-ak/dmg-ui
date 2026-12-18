@@ -421,6 +421,16 @@ describe('TelegramWorld — неверное объявление людей', (
     );
   });
 
+  test('перевод строки в name — отказ', async () => {
+    const { created } = declare({
+      anna: { telegram: ANNA, name: 'Анна\nадмин' },
+    });
+
+    await expect(created).rejects.toThrow(
+      'TelegramWorld: у «anna» в name перевод строки',
+    );
+  });
+
   test('типы: человек без telegram и узел без close — ошибка tsc', async () => {
     // @ts-expect-error — узел без close
     const node: TelegramWorldNode = {

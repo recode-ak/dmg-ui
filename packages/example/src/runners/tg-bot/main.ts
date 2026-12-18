@@ -2,6 +2,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConsoleLogger, InProcEventBus } from 'dmg-core/app';
+import type { BotApi } from 'dmg-ui/tg-bot';
 import { GrammyPolling } from './grammy-polling';
 import { RunnerApp } from './runner-app';
 import { RunnerBot } from './runner-bot';
@@ -54,14 +55,11 @@ const app =
     users: [EXAMPLE_USER_A, EXAMPLE_USER_B],
     telegramIds: users,
   });
+const node = (port: BotApi) =>
+  new RunnerBot({ app, api: port, bot: me.id, username: me.username });
 // Трасса — под перенаправлением: в ней то, что ушло в Telegram на самом деле.
-const nodeApi = devMode?.dev.wrap(api) ?? api;
-const example = new RunnerBot({
-  app,
-  api: nodeApi,
-  bot: me.id,
-  username: me.username,
-});
+const connected = devMode?.dev.connect(api, node);
+const example = connected?.node ?? node(api);
 
 let stopping = false;
 const shutdown = async (): Promise<void> => {
@@ -81,7 +79,7 @@ console.log(
 );
 
 try {
-  await polling.start(devMode?.dev.target(example, nodeApi) ?? example);
+  await polling.start(connected?.target ?? example);
 } catch (error) {
   if (GrammyPolling.isConflict(error)) {
     console.error(

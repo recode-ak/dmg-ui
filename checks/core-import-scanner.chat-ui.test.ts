@@ -157,6 +157,8 @@ describe('CoreImportScanner — каркас Telegram-бота (packages/tg-bot/
     "import { a } from 'dmg-core/testing/example';",
     "import { DialogChannel } from '../../chat-ui/src/dialog/dialog-channel';",
     "import { UiIds } from '../../core/src/address/ui-ids';",
+    "import { DevPersonas } from '../dev/dev-personas';",
+    "import { DevPersonas } from 'dmg-ui/tg-bot/dev';",
   ]) {
     it(`${text} в tg-bot — нарушение`, () => {
       expect(scan(text, BOT)).toHaveLength(1);

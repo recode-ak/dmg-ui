@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 
 // Составы входов диалогового пакета и вход его общих помощников тестов
 // (D-UI-32): диалог, сообщение, помощники лимита, страж и схема возможностей
@@ -111,12 +113,58 @@ describe('вход dmg-ui/tg-bot', () => {
   });
 });
 
+/**
+ * Модули, которые исполнит импорт входа: обход импортов после снятия типов
+ * (импорт только типов не исполняется); не относительные — пакетами.
+ */
+const runtimeImports = (entry: string) => {
+  const transpiler = new Bun.Transpiler({ loader: 'ts' });
+  const modules = new Set<string>();
+  const packages = new Set<string>();
+  const visit = (file: string): void => {
+    if (modules.has(file)) return;
+    modules.add(file);
+    for (const { path } of transpiler.scanImports(readFileSync(file, 'utf8'))) {
+      if (path.startsWith('.')) visit(Bun.resolveSync(path, dirname(file)));
+      else packages.add(path);
+    }
+  };
+  visit(entry);
+  return { modules, packages };
+};
+
 describe('вход dmg-ui/tg-bot/dev', () => {
   it('состав — подмена личности персонами и часы dev-режима', async () => {
     expect(Object.keys(await import('dmg-ui/tg-bot/dev')).sort()).toEqual([
       'DevClock',
       'DevPersonas',
     ]);
+  });
+
+  it('модули при исполнении — свои и два помощника testing/: ни мира, ни подставного порта; пакеты — только прод-входы', () => {
+    const root = join(import.meta.dir, '..');
+    const { modules, packages } = runtimeImports(
+      join(root, 'packages/tg-bot/dev/index.ts'),
+    );
+    const paths = [...modules].map((path) => relative(root, path));
+
+    expect(
+      paths.filter(
+        (path) =>
+          !path.startsWith('packages/tg-bot/dev/') &&
+          path !== 'packages/tg-bot/testing/case/clock-shift.ts' &&
+          path !== 'packages/tg-bot/testing/world/check-telegram-persons.ts',
+      ),
+    ).toEqual([]);
+    expect(paths).toContain('packages/tg-bot/dev/dev-personas.ts');
+    expect(
+      [...packages].filter(
+        (name) =>
+          !['valibot', 'dmg-core', 'dmg-core/app', 'dmg-ui/tg-bot'].includes(
+            name,
+          ),
+      ),
+    ).toEqual([]);
   });
 });
 

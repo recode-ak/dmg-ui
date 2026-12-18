@@ -1,6 +1,7 @@
 import type { Clock } from 'dmg-core/app';
 import type { RunnerApp } from './runner-app';
 import type { RunnerAppSpec } from './runner-app.types';
+import type { RunnerBot } from './runner-bot';
 import type { RunnerDev } from './runner-dev';
 
 /**
@@ -21,4 +22,10 @@ export type RunnerDevSpec = Pick<
 export type RunnerDevAssembly = {
   readonly app: RunnerApp;
   readonly dev: RunnerDev;
+};
+
+/** Узел над портом с перенаправлением и приёмник опроса перед ним. */
+export type RunnerDevConnection<N> = {
+  readonly node: N;
+  readonly target: Pick<RunnerBot, 'receive'>;
 };

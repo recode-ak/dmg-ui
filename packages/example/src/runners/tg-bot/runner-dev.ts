@@ -6,7 +6,11 @@ import { DevClock, DevPersonas } from 'dmg-ui/tg-bot/dev';
 import { RunnerApp } from './runner-app';
 import type { RunnerBot } from './runner-bot';
 import { EXAMPLE_TIME_ZONE } from './runner-bot.const';
-import type { RunnerDevAssembly, RunnerDevSpec } from './runner-dev.types';
+import type {
+  RunnerDevAssembly,
+  RunnerDevConnection,
+  RunnerDevSpec,
+} from './runner-dev.types';
 import { RUNNER_PERSONS } from './runner-world';
 
 /**
@@ -54,27 +58,25 @@ export class RunnerDev {
     return { app, dev: new RunnerDev(personas, logger) };
   }
 
-  /** Порт узла: исходящие персонам — в dev-чат с пометкой адресата. */
-  wrap(api: BotApi): BotApi {
-    return this.personas.wrap(api);
-  }
-
   /**
-   * Приёмник опроса: ответ dev-команды — в dev-чат порта `api`, апдейт —
-   * узлу. Сбой отправки ответа — `error` без данных; приём не бросает.
+   * Узел dev-режима над портом `api`: узлу — порт с перенаправлением исходящих
+   * персонам в dev-чат, опросу — приёмник: ответ dev-команды — в dev-чат,
+   * апдейт — узлу, отказ — никуда. Сбой отправки ответа — `error` без данных.
    */
-  target(
-    node: Pick<RunnerBot, 'receive'>,
+  connect<N extends Pick<RunnerBot, 'receive'>>(
     api: BotApi,
-  ): Pick<RunnerBot, 'receive'> {
-    return {
-      receive: async (update) => {
-        const inbound = await this.personas.receive(update);
-        if (inbound.kind === 'update') return node.receive(inbound.update);
-        await api.sendMessage(inbound.reply).catch(() => {
-          this.logger.error('RunnerDev', 'ответ dev-команды не отправлен');
-        });
-      },
+    node: (api: BotApi) => N,
+  ): RunnerDevConnection<N> {
+    const port = this.personas.wrap(api);
+    const bot = node(port);
+    const receive = async (update: unknown): Promise<void> => {
+      const inbound = await this.personas.receive(update);
+      if (inbound.kind === 'update') return bot.receive(inbound.update);
+      if (inbound.kind === 'ignored') return;
+      await port.sendMessage(inbound.reply).catch(() => {
+        this.logger.error('RunnerDev', 'ответ dev-команды не отправлен');
+      });
     };
+    return { node: bot, target: { receive } };
   }
 }

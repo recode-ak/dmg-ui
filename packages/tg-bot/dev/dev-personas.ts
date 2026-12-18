@@ -2,13 +2,13 @@ import type { BotApi } from 'dmg-ui/tg-bot';
 import { checkTelegramPersons } from '../testing/world/check-telegram-persons';
 import type { TelegramPersonData } from '../testing/world/telegram-world.types';
 import { DevBotApi } from './dev-bot-api';
+import { devClockCommand } from './dev-clock';
 import { DEV_PERSONAS_TEXTS } from './dev-personas.const';
 import type {
   DevInbound,
   DevPersonasSpec,
   DevUpdate,
   DevUpdateChat,
-  DevUpdateUser,
 } from './dev-personas.types';
 
 /**
@@ -57,28 +57,37 @@ export class DevPersonas {
     });
   }
 
-  /** Апдейт Telegram → ответ команды или апдейт узлу; не бросает. */
+  /**
+   * Апдейт Telegram → ответ команды, апдейт узлу или отказ: личный апдейт с
+   * id персоны не от dev-аккаунта узлу не идёт — персону играет только
+   * dev-аккаунт. Не бросает.
+   */
   async receive(update: unknown): Promise<DevInbound> {
     const raw = (
       typeof update === 'object' && update !== null ? update : {}
     ) as DevUpdate;
     const { message, callback_query: press } = raw;
-    if (this.fromDev(message?.from, message?.chat)) {
-      return this.message(update, message ?? {});
-    }
-    if (this.fromDev(press?.from, press?.message?.chat)) {
+    const from = message?.from ?? press?.from;
+    const chat = message?.chat ?? press?.message?.chat;
+    if (!this.private(chat)) return { kind: 'update', update };
+    if (from?.id === this.spec.dev) {
+      if (message !== undefined) return this.message(update, message);
       const key = this.addressees.get(Number(press?.message?.message_id));
       return { kind: 'update', update: this.substituted(raw, key) };
     }
-    return { kind: 'update', update };
+    const key = this.keys.get(Number(from?.id));
+    if (key === undefined) return { kind: 'update', update };
+    this.spec.logger.info(
+      'DevPersonas',
+      'апдейт с id персоны не от dev-аккаунта отклонён',
+      { key },
+    );
+    return { kind: 'ignored' };
   }
 
-  /** Апдейт dev-аккаунта в его личном чате с ботом; группа — не его. */
-  private fromDev(
-    from: DevUpdateUser | undefined,
-    chat: DevUpdateChat | undefined,
-  ): boolean {
-    return from?.id === this.spec.dev && chat?.type === 'private';
+  /** Личный чат с ботом; группа — не апдейт dev-аккаунта и не персоны. */
+  private private(chat: DevUpdateChat | undefined): boolean {
+    return chat?.type === 'private';
   }
 
   /** Личный текст dev-аккаунта: команда — ответ; иначе — от текущей персоны. */
@@ -91,14 +100,18 @@ export class DevPersonas {
     if (command === DEV_PERSONAS_TEXTS.command) {
       return this.reply(this.switch(key ?? ''));
     }
-    const clock = await this.spec.clock?.command(text);
+    const clock =
+      this.spec.clock === undefined
+        ? undefined
+        : await devClockCommand(this.spec.clock, text);
     if (clock !== undefined) return this.reply(clock);
     return { kind: 'update', update: this.substituted(update, this.current) };
   }
 
   /**
-   * Копия апдейта от персоны `key`: автор и чат — её `telegram`, ника нет
-   * (ник dev-аккаунта не попадает в её запись). Нет персоны — апдейт как есть.
+   * Копия апдейта от персоны `key`: автор — заново из её `telegram` и `name`
+   * (данные dev-аккаунта не попадают в её запись), чат — её `telegram`. Нет
+   * персоны — апдейт как есть.
    */
   private substituted(update: unknown, key: string | undefined): unknown {
     const person = this.person(key);
@@ -107,8 +120,11 @@ export class DevPersonas {
     const part = copy.message ?? copy.callback_query;
     const chat = copy.message?.chat ?? copy.callback_query?.message?.chat;
     if (part?.from !== undefined) {
-      part.from.id = person.telegram;
-      delete part.from.username;
+      part.from = {
+        id: person.telegram,
+        is_bot: false,
+        first_name: person.name,
+      };
     }
     if (chat !== undefined) chat.id = person.telegram;
     return copy;

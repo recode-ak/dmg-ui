@@ -53,7 +53,7 @@ const updateOf = (inbound: DevInbound) => {
 };
 
 describe('DevPersonas — /persona', () => {
-  test('/persona anna — ответ в dev-чат; следующий текст — от Анны, без ника, исходный апдейт цел', async () => {
+  test('/persona anna — ответ в dev-чат; следующий текст — от Анны: автор — её id и имя, полей dev-аккаунта нет, исходный апдейт цел', async () => {
     const { personas, updates } = setup();
     const reply = replyOf(
       await personas.receive(updates.text(DEV, '/persona anna')),
@@ -63,7 +63,14 @@ describe('DevPersonas — /persona', () => {
       ...raw,
       message: {
         ...raw.message,
-        from: { ...raw.message.from, username: 'dev_nick' },
+        from: {
+          ...raw.message.from,
+          first_name: 'Нурлан',
+          last_name: 'Ахметов',
+          username: 'dev_nick',
+          language_code: 'kk',
+          is_premium: true,
+        },
       },
     };
 
@@ -73,7 +80,7 @@ describe('DevPersonas — /persona', () => {
     expect(update.message.from).toEqual({
       id: 7350001234,
       is_bot: false,
-      first_name: 'Тест',
+      first_name: 'Анна',
     });
     expect(update.message.chat.id).toBe(7350001234);
     expect(update.message.text).toBe('Хлеб');
@@ -194,7 +201,11 @@ describe('DevPersonas — нажатие в dev-чате', () => {
 
     expect(update).toMatchObject({
       callback_query: {
-        from: { id: PERSONS.boris.telegram },
+        from: {
+          id: PERSONS.boris.telegram,
+          is_bot: false,
+          first_name: 'Борис',
+        },
         message: { message_id: 1, chat: { id: PERSONS.boris.telegram } },
       },
     });
@@ -235,6 +246,12 @@ describe('DevPersonas — неверное объявление', () => {
       'DevPersonas: у «anna» пустое name',
     );
   });
+
+  test('перевод строки в name — отказ: пометка адресата — первая строка', () => {
+    expect(create(DEV, { anna: { telegram: 1, name: 'Анна\nадмин' } })).toThrow(
+      'DevPersonas: у «anna» в name перевод строки',
+    );
+  });
 });
 
 describe('DevPersonas — доступ', () => {
@@ -253,8 +270,12 @@ describe('DevPersonas — доступ', () => {
     expect(clock.clock()).toBe(NOW);
   });
 
-  test('апдейты dev-аккаунта в группе — как есть: команда не принята, текст и нажатие не подменены', async () => {
-    const { personas, clock, updates } = setup();
+  test('апдейты dev-аккаунта в группе — как есть: команда не принята, текст и нажатие на номере из карты адресатов не подменены', async () => {
+    const { personas, clock, api, updates } = setup();
+    await api.sendMessage({
+      chat_id: PERSONS.boris.telegram,
+      text: 'Поручение',
+    });
     const group = [
       updates.groupText(GROUP, DEV, '/persona anna'),
       updates.groupText(GROUP, DEV, '/clock +1d'),
@@ -279,6 +300,28 @@ describe('DevPersonas — доступ', () => {
     expect(updateOf(await personas.receive(text))).toBe(text);
     expect(updateOf(await personas.receive(press))).toBe(press);
     expect(clock.clock()).toBe(NOW);
+  });
+
+  test('личный апдейт с id персоны не от dev-аккаунта — узлу не идёт: ignored, info с ключом без id; в группе — как есть', async () => {
+    const { personas, logger, updates } = setup();
+    const boris = PERSONS.boris.telegram;
+    const own = updates.press(boris, 'e0001:do', 1);
+    const group = updates.groupText(GROUP, boris, 'Хлеб');
+
+    const text = await personas.receive(updates.text(boris, 'Хлеб'));
+    const press = await personas.receive(own);
+
+    expect(text).toEqual({ kind: 'ignored' });
+    expect(press).toEqual({ kind: 'ignored' });
+    expect(updateOf(await personas.receive(group))).toBe(group);
+    expect(logger.records).toEqual(
+      Array(2).fill({
+        level: 'info',
+        source: 'DevPersonas',
+        message: 'апдейт с id персоны не от dev-аккаунта отклонён',
+        meta: { key: 'boris' },
+      }),
+    );
   });
 
   test('след: info с ключом персоны и сдвигом часов; id Telegram нет ни в одной записи', async () => {

@@ -6,11 +6,25 @@ import type { DevClockSpec } from './dev-clock.types';
 import { ZoneTime } from './zone-time';
 
 const MINUTE = 60 * 1000;
+/** Предел момента `Date`: дальше `Intl` и `toISOString` бросают. */
+const DATE_LIMIT = 8.64e15;
 const TIME = /^(\d{2}):(\d{2})$/;
 const DATE = /^(\d{2})\.(\d{2})(?:\.(\d{4}))?$/;
 
 /** Куда переводить: момент или ответ-отказ. */
 type Target = { readonly at: Timestamp } | { readonly reply: string };
+
+/** Доступ к закрытому ответу часов — из статического блока `DevClock`. */
+let answerOf: (clock: DevClock, text: string) => Promise<string | undefined>;
+
+/**
+ * Ответ на `/clock …` (D-UI-213); текст не эта команда — `undefined`. Зовёт
+ * только допуск `DevPersonas`: вне входа пакета, у часов метода нет.
+ */
+export const devClockCommand = (
+  clock: DevClock,
+  text: string,
+): Promise<string | undefined> => answerOf(clock, text);
 
 /**
  * Часы dev-режима (D-UI-213): порт `Clock` ядра — системные часы со сдвигом;
@@ -24,6 +38,10 @@ export class DevClock {
   private offset = 0;
   private readonly zone: ZoneTime;
 
+  static {
+    answerOf = (clock, text) => clock.answer(text);
+  }
+
   constructor(private readonly spec: DevClockSpec) {
     try {
       this.zone = new ZoneTime(spec.zone);
@@ -34,8 +52,8 @@ export class DevClock {
     this.clock = () => now() + this.offset;
   }
 
-  /** Ответ на `/clock …`; текст не эта команда — `undefined`. */
-  async command(text: string): Promise<string | undefined> {
+  /** Ответ на `/clock …` — только через `devClockCommand`. */
+  private async answer(text: string): Promise<string | undefined> {
     const [command, ...args] = text.trim().split(/\s+/);
     if (command !== DEV_CLOCK_TEXTS.command) return undefined;
     if (args.length === 0) {
@@ -73,14 +91,13 @@ export class DevClock {
 
   /**
    * Момент по аргументам: `+N<m|h|d>`; `чч:мм` — ближайшие по зоне (сегодня,
-   * не позже текущего — завтра по календарю зоны); `дд.мм[.гггг] чч:мм` — момент зоны, не позже текущего —
-   * отказ «назад нельзя». Мимо формы — отказ с формами; у отказа — состояние.
+   * не позже текущего — завтра по календарю зоны); `дд.мм[.гггг] чч:мм` —
+   * момент зоны, не позже текущего — отказ «назад нельзя». Мимо формы или
+   * момент вне `Date` — отказ с формами; у отказа — состояние.
    */
   private target(args: readonly string[]): Target {
     const arg = args.join(' ');
     const now = this.clock();
-    const ms = args.length === 1 ? ClockShift.ms(arg) : undefined;
-    if (ms !== undefined) return { at: now + ms };
     const invalid = {
       reply: [
         DEV_CLOCK_TEXTS.invalid(arg),
@@ -88,6 +105,11 @@ export class DevClock {
         this.status(),
       ].join('\n'),
     };
+    const ms = args.length === 1 ? ClockShift.ms(arg) : undefined;
+    if (ms !== undefined) {
+      // Огромный срок: момент вне `Date` сломал бы часы до перезапуска.
+      return Math.abs(now + ms) <= DATE_LIMIT ? { at: now + ms } : invalid;
+    }
     const [first = '', second = ''] = args;
     const today = this.zone.fields(now);
     if (args.length === 1) {

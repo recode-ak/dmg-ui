@@ -16,13 +16,21 @@ export type DevPersonasSpec = {
   readonly clock?: DevClock;
 };
 
-/** Итог приёма: ответ команды в dev-чат или апдейт узлу бота. */
+/**
+ * Итог приёма (D-UI-213): ответ команды в dev-чат, апдейт узлу бота или
+ * отказ — апдейт узлу не идёт.
+ */
 export type DevInbound =
   | { readonly kind: 'reply'; readonly reply: SendMessageParams }
-  | { readonly kind: 'update'; readonly update: unknown };
+  | { readonly kind: 'update'; readonly update: unknown }
+  | { readonly kind: 'ignored' };
 
 /** Человек сырого апдейта Telegram — часть, которую подменяет dev-режим. */
-export type DevUpdateUser = { id?: unknown; username?: unknown };
+export type DevUpdateUser = {
+  id?: unknown;
+  is_bot?: unknown;
+  first_name?: unknown;
+};
 
 /** Чат сырого апдейта Telegram. */
 export type DevUpdateChat = { id?: unknown; type?: unknown };
