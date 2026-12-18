@@ -39,7 +39,7 @@
 
 ```sh
 bun add valibot @valibot/to-json-schema \
-  git+ssh://git@github.com/recode-ak/dmg-core.git#v0.25.0 \
+  git+ssh://git@github.com/recode-ak/dmg-core.git#v0.26.0 \
   git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.46.0
 ```
 
@@ -47,7 +47,7 @@ bun add valibot @valibot/to-json-schema \
 
 Новый проект ставится сразу со слоем: после `bun add` — `bunx dmg-core init --profile <профиль> --provider dmg-ui`. Каркас контура тогда ведёт на слой UI и несёт его листы-заготовки — каналы и голос продукта; дальше — [запуск проекта](docs/product/processes/launch.md) и [описание продукта](docs/product/processes/describe.md).
 
-Версия пакета — тег. Обновление — правка тега в `package.json` проекта и `bun install`. Диапазоны peer-зависимостей: `dmg-core >=0.25.0 <0.26.0`, `valibot ^1.5.0`. Ставится только поставка — `packages/`, `docs/`, `llms.txt`, `CHANGELOG.md`: тег стоит на коммите выпуска с деревом `bun pm pack` ([D-UI-170](docs/decisions.md)).
+Версия пакета — тег. Обновление — правка тега в `package.json` проекта и `bun install`. Диапазоны peer-зависимостей: `dmg-core >=0.26.0 <0.27.0`, `valibot ^1.5.0`. Ставится только поставка — `packages/`, `docs/`, `llms.txt`, `CHANGELOG.md`: тег стоит на коммите выпуска с деревом `bun pm pack` ([D-UI-170](docs/decisions.md)).
 
 ## Входы
 
