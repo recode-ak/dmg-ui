@@ -1,4 +1,11 @@
-import { type AnyUseCaseDef, ok, type SerializedResult, Trace } from 'dmg-core';
+import {
+  type AnyUseCaseDef,
+  IssueText,
+  type OutputOf,
+  ok,
+  type SerializedResult,
+  Trace,
+} from 'dmg-core';
 import { ListTasksUcDef } from 'dmg-core/testing/example';
 import {
   type AddressJson,
@@ -21,6 +28,7 @@ import {
   TaskListScreenDef,
   taskState,
 } from 'dmg-ui/example';
+import * as v from 'valibot';
 import { MemoryUiObserver } from './memory-ui-observer';
 
 // Заглушки портов исполнителя на учебном примере — помощники тестов
@@ -56,24 +64,51 @@ export const refreshSignal = (
   trace: Trace.fromEvent({ eventId, correlationId }).toJSON(),
 });
 
-type Answer =
-  | SerializedResult
-  | ((call: UcCall) => SerializedResult | Promise<SerializedResult>);
+/**
+ * Ответ стаба на UC `U` (R-65): успех — выход `U`, ошибка — любая
+ * сериализованная (общие ошибки ядра — тоже ответ UC); статический или
+ * функцией от вызова.
+ */
+export type StubAnswer<U extends AnyUseCaseDef> =
+  | SerializedResult<OutputOf<U>>
+  | ((
+      call: UcCall,
+    ) =>
+      | SerializedResult<OutputOf<U>>
+      | Promise<SerializedResult<OutputOf<U>>>);
 
-/** Порт вызова UC: записывает вызовы, отвечает заданным по имени UC. */
+/** Ответ в карте стаба: тип UC стёрт, Def — для сверки схемой выхода. */
+type Entry = {
+  readonly uc: AnyUseCaseDef;
+  readonly answer: StubAnswer<AnyUseCaseDef>;
+};
+
+/**
+ * Порт вызова UC: записывает вызовы, отвечает заданным по имени UC. Ответ
+ * типизирован выходом UC; успех сверяется схемой выхода (R-54) —
+ * статический сразу в `answer`, функция и `hold` — при вызове: не по схеме —
+ * бросок с именем UC и путями полей, без значений (ERR-07).
+ */
 export class StubUcPort implements UcPort {
   readonly calls: UcCall[] = [];
-  private readonly answers = new Map<string, Answer>();
+  private readonly answers = new Map<string, Entry>();
 
-  answer(uc: AnyUseCaseDef, result: Answer): this {
-    this.answers.set(uc.name, result);
+  answer<U extends AnyUseCaseDef>(uc: U, result: StubAnswer<U>): this {
+    if (typeof result !== 'function') StubUcPort.checked(uc, result);
+    // Ответ положен с типом выхода этого Def: в карте тип стёрт.
+    this.answers.set(uc.name, {
+      uc,
+      answer: result as StubAnswer<AnyUseCaseDef>,
+    });
     return this;
   }
 
   /** Ответ на `uc` ждёт, пока тест не вызовет возвращённую функцию. */
-  hold(uc: AnyUseCaseDef): (result: SerializedResult) => void {
-    let release: (result: SerializedResult) => void = () => {};
-    const gate = new Promise<SerializedResult>((resolve) => {
+  hold<U extends AnyUseCaseDef>(
+    uc: U,
+  ): (result: SerializedResult<OutputOf<U>>) => void {
+    let release: (result: SerializedResult<OutputOf<U>>) => void = () => {};
+    const gate = new Promise<SerializedResult<OutputOf<U>>>((resolve) => {
       release = resolve;
     });
     this.answer(uc, () => gate);
@@ -87,11 +122,34 @@ export class StubUcPort implements UcPort {
 
   async call(call: UcCall): Promise<SerializedResult> {
     this.calls.push(call);
-    const answer = this.answers.get(call.uc);
-    if (answer === undefined) {
+    const entry = this.answers.get(call.uc);
+    if (entry === undefined) {
       throw new Error(`StubUcPort: нет ответа на ${call.uc}`);
     }
-    return typeof answer === 'function' ? answer(call) : answer;
+    const { uc, answer } = entry;
+    return typeof answer === 'function'
+      ? StubUcPort.checked(uc, await answer(call))
+      : answer;
+  }
+
+  /** Успех — по схеме выхода UC, иначе бросок; ошибка — как есть. */
+  private static checked(
+    uc: AnyUseCaseDef,
+    result: SerializedResult,
+  ): SerializedResult {
+    if (!result.ok) return result;
+    const parsed = v.safeParse(uc.output, result.value);
+    if (parsed.success) return result;
+    const issues = parsed.issues
+      .map((issue) => {
+        const text = IssueText.of(uc.output, issue);
+        const path = v.getDotPath(issue);
+        return path === null ? text : `${path}: ${text}`;
+      })
+      .join('; ');
+    throw new Error(
+      `StubUcPort: ответ ${uc.name} не по схеме выхода: ${issues}`,
+    );
   }
 }
 

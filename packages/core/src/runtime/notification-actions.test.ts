@@ -4,6 +4,7 @@ import {
   type DomainError,
   ErrorDef,
   ErrorText,
+  type OutputOf,
   ok,
   type SerializedResult,
 } from 'dmg-core';
@@ -64,7 +65,7 @@ const press = (input: unknown = { taskId: TASK_A }) => ({
   reply: REPLY,
 });
 
-const failed = (error: DomainError): SerializedResult => ({
+const failed = (error: DomainError): SerializedResult<never> => ({
   ok: false,
   error: ErrorDef.serialize(error),
 });
@@ -321,7 +322,7 @@ describe('NotificationActions — reply с подстановками (D-UI-175)
     const scene = new UiScene({ screens: [], notifications: [remind] });
     const ucs = new StubUcPort().answer(CompleteTaskUcDef, {
       ok: true,
-      value: null,
+      value: {},
     });
     return new NotificationActions({
       set: scene.set,
@@ -427,7 +428,10 @@ describe('NotificationActions — заметка действия', () => {
   /** Исполнитель сцены с кодом уведомления `load`; UC отвечает `answer`. */
   const queued = (
     load: () => Promise<NotificationCode<Queue>>,
-    answer: SerializedResult = { ok: true, value: { taskId: 't-9' } },
+    answer: SerializedResult<OutputOf<typeof CreateTaskUcDef>> = {
+      ok: true,
+      value: { taskId: TASK_A },
+    },
   ) => {
     const scene = new UiScene({
       screens: [],
@@ -470,10 +474,14 @@ describe('NotificationActions — заметка действия', () => {
     expect(result).toEqual({
       kind: 'done',
       reply: 'Принято.',
-      note: 'Принято. Следующая — «t-9».',
+      note: `Принято. Следующая — «${TASK_A}».`,
     });
     expect(code.seen).toEqual([
-      { action: 'accept', input: { title: 'Хлеб' }, output: { taskId: 't-9' } },
+      {
+        action: 'accept',
+        input: { title: 'Хлеб' },
+        output: { taskId: TASK_A },
+      },
     ]);
     expect(observer.records).toEqual([]);
   });
