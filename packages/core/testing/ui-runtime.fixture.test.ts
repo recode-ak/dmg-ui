@@ -52,6 +52,19 @@ describe('StubUcPort: ответ по выходу UC', () => {
     ).toThrow(/^StubUcPort: ответ getTask не по схеме выхода: ownerId: /);
   });
 
+  test('несколько полей не по схеме — замечания через «; »', () => {
+    expect(() =>
+      new StubUcPort().answer(
+        GetTaskUcDef,
+        ok({
+          ...TASK,
+          ownerId: loose<string>(42),
+          version: loose<number>('1'),
+        }),
+      ),
+    ).toThrow(/version: [^;]+; ownerId: /);
+  });
+
   test('успех не по схеме из функции — call отвергается с тем же текстом', async () => {
     const stub = new StubUcPort().answer(ListTasksUcDef, () =>
       ok([{ ...TASK, status: loose<'open'>('lost') }]),
