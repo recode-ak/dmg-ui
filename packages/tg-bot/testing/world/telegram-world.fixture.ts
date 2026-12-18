@@ -180,7 +180,8 @@ export class StubNode implements TelegramWorldNode {
   // кнопками ответа; `кнопки <n>` снимает кнопки, `удали <n>` удаляет; `uuid`,
   // `ссылка` — случайный uuid или код ссылки на экран; `дважды <t>` — два
   // ответа на `<t>`; «другое» — кнопки «Другое» и «Глухо»; «метки» — кнопки
-  // с меткой состояния «🚫 Хлеб» и без метки «Анна»; прочий — «ответ:
+  // с меткой состояния «🚫 Хлеб» и без метки «Анна»; «голос» — кнопки «👎»,
+  // «👍» (ответ `голос: down|up`); прочий — «ответ:
   // <t>» с кнопками ответа. Нажатие «Ещё» — ответ `нажато: <чат>:<сообщение>`,
   // «Глухо» — без ответа, прочее — ответ без текста; заявка — «заявка принята».
   private async handle(update: StubUpdate): Promise<void> {
@@ -221,6 +222,21 @@ export class StubNode implements TelegramWorldNode {
             text === 'uuid'
               ? `uuid: ${crypto.randomUUID()}`
               : `ссылка: https://t.me/stub_bot?start=${randomCode()}`,
+        });
+        return;
+      }
+      if (text === 'голос') {
+        await telegram.sendMessage({
+          chat_id: chat.id,
+          text: 'голос',
+          reply_markup: {
+            inline_keyboard: [
+              [
+                { text: '👎', callback_data: 'down' },
+                { text: '👍', callback_data: 'up' },
+              ],
+            ],
+          },
         });
         return;
       }
@@ -267,6 +283,13 @@ export class StubNode implements TelegramWorldNode {
     if (update.callback_query !== undefined) {
       const { id, data, message } = update.callback_query;
       if (data === 'deaf') return;
+      if (data === 'up' || data === 'down') {
+        await telegram.answerCallbackQuery({
+          callback_query_id: id,
+          text: `голос: ${data}`,
+        });
+        return;
+      }
       await telegram.answerCallbackQuery(
         data === 'more'
           ? {

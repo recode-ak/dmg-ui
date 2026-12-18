@@ -1395,3 +1395,23 @@ describe('LiveRun — своё сообщение и ответ бота', () =>
     expect((await run.next())?.status).toBe('done');
   });
 });
+
+describe('LiveRun — подпись только из эмодзи', () => {
+  test('press «👍» при «👎», «👍» — жмёт «👍»; expectBtn «👎» при «👍» не сходится', async () => {
+    const { run, chat } = await ready([
+      { who: 'anna', say: 'голос' },
+      { who: 'anna', press: '👍', expectBtn: '👎' },
+    ]);
+    let card = '';
+    chat.onSend = () => {
+      card = chat.to('anna', 'голос', [['👎', '👍']]);
+    };
+    await run.next();
+    chat.onPress = () => chat.edit(card, { rows: [['👍']] });
+
+    const record = await run.next();
+
+    expect(chat.pressed).toEqual([{ id: card, label: '👍' }]);
+    expect(record?.error).toStartWith('нет кнопки «👎»');
+  });
+});

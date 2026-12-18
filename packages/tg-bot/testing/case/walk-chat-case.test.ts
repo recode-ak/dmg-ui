@@ -467,4 +467,19 @@ describe('walk — подписи кнопок без эмодзи, как на 
     expect(world.person('anna').labels()).toEqual(['🚫 Хлеб', 'Анна']);
     await world.cleanup();
   });
+
+  test('подпись только из эмодзи — точно: press «👍» при «👎», «👍» жмёт «👍»; expectBtn «👍» не сходится с «👎»', async () => {
+    const { world } = await stubWorld();
+
+    await world.walk(
+      kase(
+        { who: 'anna', say: 'голос', expectBtn: '👍' },
+        { who: 'anna', press: '👍', toast: 'голос: up' },
+      ),
+    );
+    await expect(
+      world.walk(kase({ who: 'anna', say: 'ещё', expectBtn: '👎' })),
+    ).rejects.toThrow('нет кнопки «👎»');
+    await world.cleanup();
+  });
 });
