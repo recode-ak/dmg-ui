@@ -38,6 +38,10 @@ const DATA = v.object({
   told: v.pipe(v.boolean(), v.description('Сказано ли')),
   count: v.pipe(v.number(), v.description('Сколько')),
   whole: v.pipe(v.number(), v.integer(), v.description('Целое')),
+  mixed: v.pipe(
+    v.union([v.string(), v.number()]),
+    v.description('Строка или число'),
+  ),
   diag: F.sensitive(
     v.pipe(v.picklist(['flu', 'cold']), v.description('Диагноз')),
   ),
@@ -131,5 +135,11 @@ describe('UI-50: ветка текста вклада сходится со сх
     expect(
       lines(DATA, { title: { by: 'count', cases: { '2': 'а', one: 'б' } } }),
     ).toEqual([`${ID}: текст title: случай «one» — не значение поля {count}`]);
+  });
+
+  test('строка среди ветвей поля — ключи любые, хоть есть и число', () => {
+    expect(
+      lines(DATA, { title: { by: 'mixed', cases: { '2': 'а', one: 'б' } } }),
+    ).toEqual([]);
   });
 });
