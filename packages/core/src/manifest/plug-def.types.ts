@@ -4,6 +4,7 @@ import type { ActionFieldsSpec, ActionInputOf } from './action-fields.types';
 import type { NormalizedSchema } from './normalized.types';
 import type { PlugAction } from './plug-action';
 import type { PlugDef } from './plug-def';
+import type { PlugTextTemplate } from './plug-text.types';
 import type {
   AnyScreenDef,
   HintText,
@@ -102,7 +103,8 @@ export type GoTargetOf<V> = V extends {
 /**
  * Спека вклада потребителя в место сервиса: место и ключ в нём, чтения кода
  * вклада, схема его данных, тексты по договору места (строка или список
- * строк с подстановками `{путь}` из `data`) и варианты.
+ * строк с подстановками `{путь}` из `data`; строка — шаблон или ветка по
+ * данным, R-63) и варианты.
  */
 export type PlugSpec = DefSpec & {
   readonly socket: AnySocketDef;
@@ -110,7 +112,8 @@ export type PlugSpec = DefSpec & {
   /** Query UC загрузки вклада; что они query — правило графа. */
   readonly reads: readonly AnyUseCaseDef[];
   readonly data: v.GenericSchema;
-  readonly texts: Readonly<Record<string, string | readonly string[]>>;
+  /** Строка — шаблон или ветка (R-63); у текста `many` — список строк. */
+  readonly texts: Readonly<Record<string, PlugTextTemplate>>;
   readonly variants: Readonly<Record<string, VariantSpec>>;
 };
 
@@ -177,6 +180,6 @@ export type NormalizedPlug = DefTexts & {
   readonly key: string;
   readonly reads: readonly string[];
   readonly data: NormalizedSchema;
-  readonly texts: Readonly<Record<string, string | readonly string[]>>;
+  readonly texts: Readonly<Record<string, PlugTextTemplate>>;
   readonly variants: readonly NormalizedVariant[];
 };

@@ -23,6 +23,10 @@ export class UiDeclarations {
   private static readonly EXPORTED =
     /\bexport\s+(?:abstract\s+)?(?:const|let|class|function)\s+(\w+)/g;
 
+  /** `import <связки> from '<./…|../…>'`: группа 1 — связки, 3 — спецификатор. */
+  private static readonly RELATIVE_IMPORT =
+    /\bimport\s+([^'";]+?)\s+from\s+(['"])(\.\.?\/[^'"]*)\2/g;
+
   /** `from '<./…|../…>'` импорта или реэкспорта — по нему выводится место экрана. */
   private static readonly RELATIVE_FROM = /\bfrom\s+(['"])(\.\.?\/[^'"]*)\1/g;
 
@@ -49,6 +53,58 @@ export class UiDeclarations {
       name: match[1] ?? '',
       line: this.lineAt(match.index),
     }));
+  }
+
+  /**
+   * Имена, связанные относительным импортом, по спецификатору: `{ A, B as C }`
+   * даёт `A`, `C`; импорт по умолчанию — его имя; `* as N` — `N`; `type` снимается.
+   */
+  importedNames(): Map<string, string[]> {
+    const byFrom = new Map<string, string[]>();
+    for (const match of this.text.matchAll(UiDeclarations.RELATIVE_IMPORT)) {
+      const clause = match[1] ?? '';
+      const spec = match[3] ?? '';
+      const names = clause
+        .replace(/[{}]/g, ',')
+        .split(',')
+        .map((part) => part.trim().replace(/^type\s+/, ''))
+        .filter((part) => part !== '' && part !== 'type')
+        .map(
+          (part) =>
+            part
+              .split(/\s+as\s+/)
+              .pop()
+              ?.trim() ?? '',
+        );
+      byFrom.set(spec, [...(byFrom.get(spec) ?? []), ...names]);
+    }
+    return byFrom;
+  }
+
+  /**
+   * Имена в литерале `screens: [ … ]` объявления `StoryDef.define`; поля нет,
+   * это не литерал массива (переменная, вызов) или в нём разворот `...` —
+   * `undefined`: список не выводится из текста.
+   */
+  listedScreens(): Set<string> | undefined {
+    const story = /\bStoryDef\.define\s*\(/.exec(this.text);
+    if (story === null) return undefined;
+    // Первое поле `screens` в Def сторис: литерал массива — или списка нет.
+    const at = /\bscreens\s*:\s*(\[?)/g;
+    at.lastIndex = story.index;
+    const field = at.exec(this.text);
+    if (field === null || field[1] !== '[') return undefined;
+    const start = at.lastIndex;
+    let depth = 1;
+    let end = start;
+    for (; end < this.text.length && depth > 0; end++) {
+      const ch = this.text[end];
+      if (ch === '[') depth++;
+      else if (ch === ']') depth--;
+    }
+    const listed = this.text.slice(start, end - 1);
+    if (depth !== 0 || listed.includes('...')) return undefined;
+    return new Set(listed.match(/[A-Za-z_$][\w$]*/g));
   }
 
   /** Относительные спецификаторы `from './…'` и `from '../…'` — в порядке текста; псевдонимы путей и пакеты — нет. */

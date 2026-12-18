@@ -141,6 +141,11 @@ export type UiNotifierSpec<U extends Identified> = {
   readonly codes: AppCodeLoaders;
   readonly dispatch: UcDispatch<U>;
   readonly callers: RecipientCallers<U>;
+  /**
+   * Место человека-получателя (язык, зона) — тот же порт, что у беседы и
+   * сервера: код уведомления человеку и вклады в нём получают `place` (R-69).
+   */
+  readonly people: PersonPlaces;
   readonly delivery: NotificationDelivery;
   /** Доставка уведомлений в место; обязательна, если такие уведомления есть (D-UI-143). */
   readonly places?: PlaceDelivery;

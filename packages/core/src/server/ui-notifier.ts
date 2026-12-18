@@ -19,6 +19,7 @@ import { PlugsPorts } from '../runtime/plugs-port';
 import type { UcPort } from '../runtime/ports.types';
 import { UcCalls } from '../runtime/uc-calls';
 import { SchemaCheck } from '../schema/schema-check';
+import type { Place } from '../screen/action-context.types';
 import { CodeDefect } from '../screen/code-defect';
 import { RecipientList } from './recipient-list';
 import type {
@@ -151,8 +152,15 @@ export class UiNotifier<U extends Identified> {
     const recipients = await this.recipientsOf(event);
     if (recipients === undefined) return;
     for (const recipient of recipients) {
+      const place = await this.backend(
+        event,
+        'сбой порта места получателя',
+        'порт места',
+        async () => ok(await this.spec.people.place(recipient, event.trace)),
+      );
+      if (place === undefined) continue;
       const built = await this.guard(event, () =>
-        this.build(event, recipient, actions),
+        this.build(event, recipient, actions, place),
       );
       if (built !== undefined) await this.deliver(event, built);
     }
@@ -171,8 +179,11 @@ export class UiNotifier<U extends Identified> {
   private async recipientsOf(
     event: NotifyEvent,
   ): Promise<readonly string[] | undefined> {
-    return this.recipientsCall(event, () =>
-      this.recipients.of(event.def, event.envelope.payload, event.trace),
+    return this.backend(
+      event,
+      'сбой UC получателей уведомления',
+      'UC получателей',
+      () => this.recipients.of(event.def, event.envelope.payload, event.trace),
     );
   }
 
@@ -180,24 +191,34 @@ export class UiNotifier<U extends Identified> {
   private async placesOf(
     event: NotifyEvent,
   ): Promise<readonly PlaceRecipient[] | undefined> {
-    return this.recipientsCall(event, () =>
-      this.recipients.placesOf(event.def, event.envelope.payload, event.trace),
+    return this.backend(
+      event,
+      'сбой UC получателей уведомления',
+      'UC получателей',
+      () =>
+        this.recipients.placesOf(
+          event.def,
+          event.envelope.payload,
+          event.trace,
+        ),
     );
   }
 
-  /** Общий путь получателей: бросок бэкенда — `error` и `refused`, отказ — `warn` и `refused`. */
-  private async recipientsCall<T>(
+  /**
+   * Вызов бэкенда — UC получателей или порта места получателя (`source` —
+   * для безопасного текста броска): бросок — не дефект кода уведомления, а
+   * `error` с текстом `text` и `refused`; отказ — `warn` и `refused`.
+   */
+  private async backend<T>(
     event: NotifyEvent,
+    text: string,
+    source: string,
     run: () => Promise<Result<T, DomainError>>,
   ): Promise<T | undefined> {
     try {
       return this.accepted(event, await run());
     } catch (error) {
-      this.logError(
-        event,
-        'сбой UC получателей уведомления',
-        CodeDefect.textOf(error, 'UC получателей'),
-      );
+      this.logError(event, text, CodeDefect.textOf(error, source));
       const { code } = CoreErrors.SERVER_INTERNAL.make();
       this.spec.observer.record({
         kind: 'refused',
@@ -219,12 +240,15 @@ export class UiNotifier<U extends Identified> {
     event: NotifyEvent,
     recipient: string,
     actions: readonly NotificationActionInput[],
+    place: Place,
   ): Promise<Result<DeliveredNotification, DomainError>> {
     const { def, node, envelope, json } = event;
     // Внутренний путь: причина вызова — `eventId` события, след — его
     // настоящий след, а не собранный по причине.
-    const loaded = await this.loaded(event, () =>
-      this.spec.callers.resolve(recipient, event.trace),
+    const loaded = await this.loaded(
+      event,
+      () => this.spec.callers.resolve(recipient, event.trace),
+      place,
     );
     if (!loaded.ok) return loaded;
     const links = NotificationTargets.links(
@@ -299,11 +323,12 @@ export class UiNotifier<U extends Identified> {
   /**
    * Код уведомления и его данные по схеме: общий путь человека и места.
    * Внутренний путь чтения: след — настоящий след события, а не собранный
-   * по причине.
+   * по причине. `place` — место человека-получателя; у места его нет (R-69).
    */
   private async loaded(
     { def, envelope, trace, json }: NotifyEvent,
     resolve: () => Promise<Result<Caller<U>, DomainError>>,
+    place?: Place,
   ): Promise<Result<LoadedNotification, DomainError>> {
     const code = await this.spec.codes.notification(def);
     const ucs: UcPort = {
@@ -325,9 +350,16 @@ export class UiNotifier<U extends Identified> {
         sockets: def.sockets,
       },
       units,
-      (unit, given) => unit.notice(given, io),
+      (unit, given) => unit.notice(given, io, place),
     );
-    const result = await code.load({ payload: envelope.payload, read, plugs });
+    // Место есть ровно у уведомления человеку, как требует
+    // `NotificationPlaceOf` его Def; у стёртого Def оно необязательно.
+    const result = await code.load({
+      payload: envelope.payload,
+      read,
+      plugs,
+      ...(place === undefined ? {} : { place }),
+    });
     if (!result.ok) return result;
     const data = new SchemaCheck(def.data).run(result.value);
     if (!data.ok) {

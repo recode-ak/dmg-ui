@@ -20,6 +20,9 @@ import { TaskPage } from './task-page';
 // собирает стаб (`notificationContext`), payload — по типу события Def, без
 // приведения.
 
+/** Место получателя (R-69): у уведомления человеку оно в контексте `load`. */
+const PLACE = { locale: 'ru-RU', timeZone: 'Asia/Oral' };
+
 const payload: NotificationPayloadOf<typeof TaskAssignedNotificationDef> = {
   taskId: TASK_A,
   ownerId: ASSIGNER,
@@ -39,7 +42,7 @@ describe('TaskAssignedNotificationCode', () => {
     );
 
     const loaded = await new TaskAssignedNotificationCode().load(
-      stub.notificationContext({ payload }),
+      stub.notificationContext({ payload, place: PLACE }),
     );
 
     expect(loaded).toEqual(
@@ -52,7 +55,7 @@ describe('TaskAssignedNotificationCode', () => {
     const stub = new ReadStub().answer(ListAssignedTasksUcDef, ok([]));
 
     const loaded = await new TaskAssignedNotificationCode().load(
-      stub.notificationContext({ payload }),
+      stub.notificationContext({ payload, place: PLACE }),
     );
 
     expect(loaded).toEqual(TaskErrors.NOT_FOUND.err({ taskId: TASK_A }));

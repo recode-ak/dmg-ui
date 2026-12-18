@@ -50,7 +50,8 @@ export class NotificationDef<
   readonly dmg = 'notification';
   /** Событие спеки: из его схемы — тип payload у кода уведомления. */
   readonly event: S['event'];
-  readonly recipients: RecipientsSpec;
+  /** Получатели спеки: по `from` код уведомления видит место получателя (R-69). */
+  readonly recipients: S['recipients'];
   readonly reads: S['reads'];
   readonly data: S['data'];
   readonly examples: Readonly<Record<string, NotificationExampleSpec>>;

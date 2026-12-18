@@ -124,6 +124,7 @@ const world = (messenger: MemoryMessenger) => {
     app: ExampleDialogUiAppDef,
     codes,
     dispatch,
+    people: places,
     callers: example.callers,
     delivery: conversations,
     observer,

@@ -4,7 +4,8 @@ import type { UiNamesZones } from './ui-names-zones';
 
 /**
  * Какие сторис модуля открывают экран: по относительным импортам `.story` описания из
- * переданных текстов, без диска. Экран, импортированный через `index` модуля, псевдоним
+ * переданных текстов, без диска. Есть литерал `screens: [ … ]` — в счёт идёт только
+ * импорт, чьё имя в нём стоит (R-55); нет литерала — любой импорт экрана. Экран, импортированный через `index` модуля, псевдоним
  * пути или реэкспорт, не выводится — его место не проверяется.
  */
 export class UiScreenStories {
@@ -18,7 +19,16 @@ export class UiScreenStories {
       if (story?.field !== 'ui' || story.rest.length !== 3) continue;
       const [module, folder] = story.rest;
       const dir = file.path.slice(0, file.path.lastIndexOf('/'));
-      for (const spec of new UiDeclarations(file.text).imports()) {
+      const declarations = new UiDeclarations(file.text);
+      const listed = declarations.listedScreens();
+      const names = declarations.importedNames();
+      for (const spec of declarations.imports()) {
+        // Есть литерал `screens` — открывает только экран из него (R-55):
+        // импорт ради `after` или выхода чужого экрана не в счёт.
+        const opens =
+          listed === undefined ||
+          (names.get(spec) ?? []).some((name) => listed.has(name));
+        if (!opens) continue;
         const target = `${this.resolve(dir, spec).replace(/\.ts$/, '')}.ts`;
         if (!target.endsWith('.screen.ts')) continue;
         const screen = zones.find(target);

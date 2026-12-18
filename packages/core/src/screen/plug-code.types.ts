@@ -1,7 +1,7 @@
 import type * as v from 'valibot';
 import type { Address } from '../address/address';
 import type { AnyPlugDef } from '../manifest/plug-def.types';
-import type { ActionContext } from './action-context.types';
+import type { ActionContext, Place } from './action-context.types';
 import type { Availability } from './availability';
 import type {
   FieldChoices,
@@ -32,15 +32,16 @@ export type PlugScreenLoadContext<P extends AnyPlugDef, S = unknown> = {
 };
 
 /**
- * Вход загрузки вклада в уведомлении сервиса: контекста личности нет —
- * место человека знает канал, а данные уведомления читаются на сервере от
- * имени получателя.
+ * Вход загрузки вклада в уведомлении сервиса: контекста личности (субъекта)
+ * нет — данные уведомления читаются на сервере от имени получателя. `place` —
+ * место человека-получателя (язык, зона); у уведомления в место его нет (R-69).
  */
 export type PlugNoticeLoadContext<P extends AnyPlugDef> = {
   readonly host: 'notification';
   readonly given: GivenOf<P>;
   readonly read: ReadPort<P>;
   readonly context?: undefined;
+  readonly place?: Place;
 };
 
 /**

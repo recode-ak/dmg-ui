@@ -122,6 +122,7 @@ const world = async (rows: unknown) => {
     dispatch: new ModuleApiDispatch([
       new ModuleApi(TodoModuleDef, transport, logger),
     ]),
+    people: { place: async () => ({ locale: 'ru-RU', timeZone: 'UTC' }) },
     callers: {
       resolve: async (uuid) => {
         resolved.push(uuid);

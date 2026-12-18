@@ -61,6 +61,7 @@ export class RunnerWeb {
       app: ExamplePagesUiAppDef,
       codes: exampleCodes({}, ExamplePagesUiAppDef),
       dispatch,
+      people: PLACES,
       callers: example.callers,
       delivery: host.delivery,
       // Журнал операций серверу примера не нужен; дефект кода уведомления UiNotifier пишет в лог сам.
