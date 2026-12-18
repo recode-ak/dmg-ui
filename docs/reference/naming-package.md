@@ -22,6 +22,8 @@ packages/<канал>/
     <помощник>.ts                   помощник тестов канала (сцена графа, часы)
     <тема>-story.test.ts            сквозной сценарий канала на подставном порте
   dev/                              только tg-bot: вход dmg-ui/tg-bot/dev — dev-режим живого бота, вне прод-входа (D-UI-213)
+  live/                             только tg-bot: вход dmg-ui/tg-bot/live — сборка скрипта панели живого прогона (D-UI-214)
+    page/                           код вкладки web Telegram: своя программа tsc с DOM, без импортов пакетов
 packages/example/                    учебный проект (вход dmg-ui/example), дерево — [§2](./naming.md#2-дерево-проекта)
 acceptance/                          приёмка на двух каналах
 browser/                             `*.browser.test.ts`, `bun run browser`, вне `bun test`
