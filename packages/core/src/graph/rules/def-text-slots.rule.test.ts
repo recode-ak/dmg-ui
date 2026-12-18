@@ -370,7 +370,7 @@ describe('UI-44: подстановки вклада — из data вклада'
     ).toEqual([]);
   });
 
-  test('ветка (R-63): подстановки then, случаев и else — из data вклада', () => {
+  test('ветка (R-63): подстановки text, случаев и else — из data вклада', () => {
     expect(
       plugLines({
         data,

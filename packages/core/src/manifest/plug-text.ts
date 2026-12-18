@@ -58,10 +58,17 @@ export const PlugText = {
     return 'when' in line ? line.when : line.by;
   },
 
-  /** Ветка ли это по форме: `when` и `text` или `by` и `cases` строками. */
+  /** Ветка ли это по форме: `when` и `text` или `by` и `cases` строками, без лишних ключей. */
   isBranch(line: unknown): line is PlugTextBranch {
     if (typeof line !== 'object' || line === null) return false;
     const branch = line as Readonly<Record<string, unknown>>;
+    // Ключи строгие: опечатка (`esle`) — не ветка, а бросок конструктора.
+    const keys = Object.keys(branch);
+    const allowed =
+      typeof branch.when === 'string'
+        ? ['when', 'text', 'else']
+        : ['by', 'cases', 'else'];
+    if (!keys.every((key) => allowed.includes(key))) return false;
     const otherwise =
       branch.else === undefined || typeof branch.else === 'string';
     if (typeof branch.when === 'string') {

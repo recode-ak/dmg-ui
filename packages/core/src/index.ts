@@ -90,6 +90,13 @@ export {
   type PlugShowTexts,
   type PlugShowVariant,
 } from './manifest/plug-show';
+export type {
+  PlugTextBranch,
+  PlugTextBy,
+  PlugTextLine,
+  PlugTextTemplate,
+  PlugTextWhen,
+} from './manifest/plug-text';
 export { RefreshOn } from './manifest/refresh-on';
 export { ScreenAction } from './manifest/screen-action';
 export {

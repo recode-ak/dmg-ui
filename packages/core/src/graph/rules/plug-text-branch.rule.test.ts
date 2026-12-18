@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { F } from 'dmg-core';
 import * as v from 'valibot';
 import { UiScene } from '../../../testing/ui-arch';
 import type { PlugSpec } from '../../manifest/plug-def';
@@ -37,6 +38,9 @@ const DATA = v.object({
   told: v.pipe(v.boolean(), v.description('Сказано ли')),
   count: v.pipe(v.number(), v.description('Сколько')),
   whole: v.pipe(v.number(), v.integer(), v.description('Целое')),
+  diag: F.sensitive(
+    v.pipe(v.picklist(['flu', 'cold']), v.description('Диагноз')),
+  ),
   maybe: v.pipe(
     v.nullable(v.picklist(['on', 'off'])),
     v.description('Может не быть'),
@@ -109,5 +113,23 @@ describe('UI-50: ветка текста вклада сходится со сх
       `${ID}: текст title: ветка по {ending} без else не покрывает «dropped»`,
       `${ID}: текст lines: ветка по {told} без else не покрывает «false»`,
     ]);
+  });
+
+  test('нарушение: ветка по полю с F.sensitive — выбор раскрывает значение, как подстановка', () => {
+    expect(
+      lines(DATA, {
+        title: { by: 'diag', cases: { flu: 'а', cold: 'б' } },
+        lines: [{ when: 'diag', text: 'есть' }],
+      }),
+    ).toEqual([
+      `${ID}: текст title: ветка по {diag} — поле с F.sensitive`,
+      `${ID}: текст lines: ветка по {diag} — поле с F.sensitive`,
+    ]);
+  });
+
+  test('нарушение: у числа без перечня ключ случая — не число', () => {
+    expect(
+      lines(DATA, { title: { by: 'count', cases: { '2': 'а', one: 'б' } } }),
+    ).toEqual([`${ID}: текст title: случай «one» — не значение поля {count}`]);
   });
 });

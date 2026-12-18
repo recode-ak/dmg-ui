@@ -363,6 +363,8 @@ describe('PlugDef — сверка шаблонов с договором мес
     [{ by: 'a', cases: { x: 1 } }, 'ветка'],
     [{ by: 'a', cases: { x: 'икс' }, else: 1 }, 'ветка'],
     [{ text: 'есть' }, 'ветка'],
+    [{ when: 'a', text: 'есть', esle: 'нет' }, 'ветка'],
+    [{ by: 'a', cases: { x: 'икс' }, default: 'иначе' }, 'ветка'],
     [7, 'ветка'],
     [null, 'ветка'],
   ] as const)('строка текста %o → %s', (line, error) => {
@@ -373,6 +375,20 @@ describe('PlugDef — сверка шаблонов с договором мес
 
     if (error === null) expect(define).not.toThrow();
     else expect(define).toThrow('Вклад probe: текст «t» — строка или ветка');
+  });
+
+  test('ветка у текста many — список строк; список веток у одиночного — одна строка', () => {
+    const branch = { when: 'a', text: 'есть' } as const;
+
+    expect(() =>
+      PlugDef.define(plugInto(textSocket({ many: true }), { t: branch })),
+    ).toThrow('Вклад probe: текст «t» — список строк по договору места slot');
+    expect(() =>
+      PlugDef.define(plugInto(textSocket({}), { t: [branch] })),
+    ).toThrow('Вклад probe: текст «t» — одна строка по договору места slot');
+    expect(() =>
+      PlugDef.define(plugInto(textSocket({ many: true }), { t: [branch] })),
+    ).not.toThrow();
   });
 
   test('текст вне договора — бросок с именами вклада, текста и места', () => {

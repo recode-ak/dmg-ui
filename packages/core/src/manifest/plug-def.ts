@@ -41,7 +41,7 @@ export class PlugDef<const S extends PlugSpec = PlugSpec> extends Def<
   readonly key: string;
   readonly reads: S['reads'];
   readonly data: S['data'];
-  /** Тексты по договору места: строка или список строк с `{путь}`. */
+  /** Тексты по договору места: строка или ветка (R-63), у `many` — список, с `{путь}`. */
   readonly templates: S['texts'];
   readonly variants: PlugVariants<S>;
 

@@ -2,6 +2,7 @@ import type { Graph, GraphRule } from 'dmg-core/graph';
 import { DataPath } from '../../manifest/data-path';
 import { PlugText } from '../../manifest/plug-text';
 import type { PlugTextLine } from '../../manifest/plug-text.types';
+import { JsonSchemaView } from '../json-schema-view';
 import { UiGraphReader } from '../ui-graph-reader';
 
 /** Узел JSON Schema: произвольный объект, каждый шаг сужается проверкой. */
@@ -10,7 +11,7 @@ type SchemaNode = Readonly<Record<string, unknown>>;
 /** Значения поля для `by`: перечень строками или открытое множество. */
 type Values =
   | { readonly kind: 'listed'; readonly values: readonly string[] }
-  | { readonly kind: 'open' }
+  | { readonly kind: 'open'; readonly numeric: boolean }
   | { readonly kind: 'wrong' };
 
 /**
@@ -18,8 +19,9 @@ type Values =
  * `when` и `by` есть хоть в одной ветви схемы (`DataPath.branches`). Поле
  * `by` — строка, число, логическое, `enum` или `const` из них (`null`
  * допустим); ключ случая — значение поля (у логического — `true`, `false`);
- * перечень значений без `else` покрыт целиком. У строки и числа без перечня
- * ключи любые, `else` не нужен.
+ * перечень значений без `else` покрыт целиком. У строки без перечня ключи
+ * любые, у числа — записи чисел; `else` не нужен. Поле с `F.sensitive` (или
+ * внутри помеченного) — нарушение: выбор ветки раскрывает значение.
  * @see ../../../../../docs/reference/rules.md
  */
 export class PlugTextBranchRule implements GraphRule {
@@ -44,19 +46,30 @@ export class PlugTextBranchRule implements GraphRule {
   }
 
   /** Нарушения одной строки: у шаблона без ветки — нет. */
-  private static issues(line: PlugTextLine, data: unknown): string[] {
+  private static issues(line: PlugTextLine, data: SchemaNode): string[] {
     const path = PlugText.path(line);
     if (path === undefined || typeof line === 'string') return [];
     const fields = DataPath.branches(data, path);
     if (fields.length === 0) {
       return [`ветка по {${path}} — пути нет в data вклада`];
     }
+    const marked = new JsonSchemaView(data).markedPaths().map((f) => f.path);
+    if (marked.some((at) => path === at || path.startsWith(`${at}.`))) {
+      return [`ветка по {${path}} — поле с F.sensitive`];
+    }
     if ('when' in line) return [];
     const values = PlugTextBranchRule.values(fields);
     if (values.kind === 'wrong') {
       return [`ветка по {${path}} — поле не строка, число или логическое`];
     }
-    if (values.kind === 'open') return [];
+    if (values.kind === 'open') {
+      // У числа без перечня ключ — запись числа, иначе случай не совпадёт.
+      return values.numeric
+        ? Object.keys(line.cases)
+            .filter((key) => String(Number(key)) !== key)
+            .map((key) => `случай «${key}» — не значение поля {${path}}`)
+        : [];
+    }
     const keys = Object.keys(line.cases);
     const stray = keys
       .filter((key) => !values.values.includes(key))
@@ -73,15 +86,21 @@ export class PlugTextBranchRule implements GraphRule {
   /** Значения поля по всем ветвям схемы: открытое множество поглощает перечни. */
   private static values(fields: readonly SchemaNode[]): Values {
     const listed: string[] = [];
+    let open: Values | undefined;
     for (const field of fields.flatMap(PlugTextBranchRule.leaves)) {
       if (field.type === 'null') continue;
       const own = PlugTextBranchRule.own(field);
-      if (own.kind !== 'listed') return own;
+      if (own.kind === 'wrong') return own;
+      if (own.kind === 'open') {
+        // Строка среди ветвей — ключи любые; только числа — ключи числами.
+        open = open?.kind === 'open' && !open.numeric ? open : own;
+        continue;
+      }
       for (const value of own.values) {
         if (!listed.includes(value)) listed.push(value);
       }
     }
-    return { kind: 'listed', values: listed };
+    return open ?? { kind: 'listed', values: listed };
   }
 
   /** Значения одного листа схемы. */
@@ -101,10 +120,9 @@ export class PlugTextBranchRule implements GraphRule {
         ? { kind: 'wrong' }
         : { kind: 'listed', values: [key] };
     }
-    return field.type === 'string' ||
-      field.type === 'number' ||
-      field.type === 'integer'
-      ? { kind: 'open' }
+    if (field.type === 'string') return { kind: 'open', numeric: false };
+    return field.type === 'number' || field.type === 'integer'
+      ? { kind: 'open', numeric: true }
       : { kind: 'wrong' };
   }
 
