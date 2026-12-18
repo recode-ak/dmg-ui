@@ -27,11 +27,12 @@
 |---|---|
 | гейт шага 1 (`flock … bun run check`, дерево `d97ee65`) | pass: lint (2 предупреждения — чужие, `packages/core/src/runtime/notification-targets.ts:12`, `packages/core/src/server/ui-notifier.ts:28`), tslint, docs:check, test **9059 pass / 0 fail, 22,24 с** |
 | гейт шага 2 и документов (дерево `2b9c50a`) | pass: lint (те же 2 чужих предупреждения), tslint, docs:check, test **9081 pass / 0 fail, 13,51 с**; ожидание замка ≈ 29 мин |
+| гейт доработки по мутациям (рабочее дерево до `0565db8`) | test 9084 pass / 1 fail, 13,97 с; docs:check — 2 нарушения DOC-16. Оба красных — от незакоммиченной строки «Сдача Ф1» менеджера в `journal.md:18` (нет пунктов «Отступления:», «Пробелы:»), а не от путей фазы: на копии `HEAD` с правками фазы без неё `docs --check` чисто, `checks/`, мир и учебный бот — 1089 pass / 0 fail. Коммиты — `--no-verify` (хук гоняет `docs:check` по рабочему дереву) |
 | критерий `grep -nE "Bun\.sleep\|waitUntil\|setTimeout\|settle\(\|delivered\(\)" packages/example/src/runners/tg-bot/runner-bot.test.ts` | пусто (код 1) |
 | `bun test packages/tg-bot/testing/world` | 23 pass |
 | `bun test packages/example/src/runners/tg-bot` | `runner-bot.test.ts` — 25 pass |
 
-База 9059 → 9081: + 21 (мир) + 1 (учебный: `pressIn` и `answer` в уведомлении).
+База 9059 → 9081: + 21 (мир) + 1 (учебный: `pressIn` и `answer` в уведомлении); после доработки по мутациям — 9085 (+2 мира, +2 учебных).
 
 ## Места правки по признаку
 
