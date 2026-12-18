@@ -81,10 +81,10 @@
 - [x] «Готовится» в журнале выпусков — строки комнат, сверены documentalist (`91b6325`, `6a93f73`)
 - [ ] Итог `summary.md` — черновик; дописать: второй прогон, сверка школы деревом выпуска
 - [ ] Выпуск готов — доклад координатору (тег, состав — сверка)
-  - Порядок после второго прогона: итог прогона — в D-UI-215, `acceptance.md`, `summary.md`; слияние ветки в `main` (решение координатора; `main` не ушёл вперёд от `35c1532`); коммит релиза на `main`:
+  - Порядок после второго прогона: итог прогона — в D-UI-215, `acceptance.md`, `summary.md`; слияние ветки в `main` — да, ff, после записи итога второго прогона и до коммита релиза (координатор); коммит релиза на `main`:
     - `version` 0.50.0 — `package.json`; константы `UI_VERSION` (`packages/core/src/graph/ui-kinds.ts`), `CHAT_VERSION` (`packages/chat-ui/src/graph/chat-kinds.ts`), `TELEGRAM_VERSION` (`packages/tg-bot/src/graph/telegram-graph.const.ts`), `PAGE_VERSION` (`packages/web-ui/src/page-channel.const.ts`);
     - README: строка установки `#v0.50.0`, «Статус» — `0.50.0`;
-    - CHANGELOG: «Готовится» → `## [0.50.0] — <дата>` со строкой «**Ломает:** D-UI-211 — …» (см. D-UI-215);
+    - CHANGELOG: «Готовится» → `## [0.50.0] — <дата>` со строкой «**Ломает:** D-UI-215 — `notified` только о дошедшем, ветка `UiRecord` `undelivered` (исчерпывающий switch), `NotificationDelivery.deliver` отдаёт исход (обёртка `Promise<void>`); тихо — `notified` о недошедшем пропадает» (координатор);
     - `bun run check`, `bun run browser`, `bun run smoke:release`; сверка школы деревом выпуска (`~/.cache/t43-school/run.sh <sha релиза>`) — в D-UI-215 «Сверено»;
     - коммит `chore(release): v0.50.0 — тестовый мир бота …` со строкой «Что сломано: см. D-UI-215»; push, `release-tree`, тег — координатор
 - [ ] Фасилитация
