@@ -5,7 +5,7 @@ import {
   MessengerCapabilitiesSchema,
 } from 'dmg-ui/chat-ui';
 import * as v from 'valibot';
-import type { ChatExamples } from './chat-examples';
+import { ChatExamples } from './chat-examples';
 import { NOT_COMPOSED } from './example-limits.const';
 import type {
   NoticeButton,
@@ -79,10 +79,10 @@ export class ExampleLimits {
     return this.examples
       .screens()
       .filter(({ id }) => measured.has(id))
-      .flatMap(({ id, name, view }) =>
+      .flatMap((example) =>
         ExampleLimits.lines(
-          `${area}: экран ${id}, пример ${name}`,
-          () => limits.compose(view),
+          `${area}: экран ${example.id}, ${ChatExamples.where(example)}`,
+          () => limits.compose(example.view),
           (messages) => limits.check(messages),
         ),
       );
@@ -106,7 +106,8 @@ export class ExampleLimits {
         ),
     );
     const limits = new NotificationLimits(capabilities);
-    return this.examples.notifications().flatMap(({ id, name, data }) => {
+    return this.examples.notifications().flatMap((example) => {
+      const { id, data } = example;
       const def = measured.get(id);
       if (def === undefined) return [];
       const presenter = views.notification(id);
@@ -114,7 +115,7 @@ export class ExampleLimits {
       const actions = ExampleLimits.actions(def, data);
       const outlinks = ExampleLimits.outlinks(def, data);
       return ExampleLimits.lines(
-        `${area}: уведомление ${id}, пример ${name}`,
+        `${area}: уведомление ${id}, ${ChatExamples.where(example)}`,
         () => presenter.text(data),
         (text) => limits.check(text, links, actions, outlinks),
       );

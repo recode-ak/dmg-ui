@@ -7,6 +7,7 @@ export {
   ChatExamples,
   type ChatExamplesSpec,
   type ChatNotificationExample,
+  type ChatPlugSample,
   type ChatScreenExample,
 } from './limits/chat-examples';
 export { ExampleLimits } from './limits/example-limits';

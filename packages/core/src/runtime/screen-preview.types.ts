@@ -1,4 +1,5 @@
 import type { AddressJson } from '../address/address-codec.types';
+import type { AnyPlugDef } from '../manifest/plug-def.types';
 import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
 import type { AppCodeLoaders } from './app-code-loaders';
 import type { NotificationOutlink } from './notification-targets.types';
@@ -7,6 +8,15 @@ import type { NotificationOutlink } from './notification-targets.types';
 export type ScreenPreviewSpec = {
   readonly set: AnyUiSetDef;
   readonly codes: AppCodeLoaders;
+};
+
+/**
+ * Пример вклада для превью хозяина (D-UI-205): вклад набора и имя его
+ * примера; показ ставится на путь места вклада в примере хозяина.
+ */
+export type PlugSample = {
+  readonly plug: AnyPlugDef;
+  readonly example: string;
 };
 
 /**

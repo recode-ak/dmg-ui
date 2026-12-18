@@ -1,5 +1,5 @@
 import type { TraceJson } from 'dmg-core';
-import type * as v from 'valibot';
+import * as v from 'valibot';
 import { Address } from '../address/address';
 import type { PlugAction } from '../manifest/plug-action';
 import type { AnyPlugDef } from '../manifest/plug-def.types';
@@ -19,6 +19,7 @@ import type {
 } from '../screen/plug-code.types';
 import type { FieldChoices, FieldValues } from '../screen/screen-code.types';
 import { DeclaredReads } from './declared-reads';
+import { ExampleCheck } from './example-check';
 import type { UcPort } from './ports.types';
 import { READ_ONLY_TEXT } from './screen-runtime.const';
 import type { UcCalls } from './uc-calls';
@@ -156,6 +157,66 @@ export class PlugUnit {
     return loaded === undefined
       ? undefined
       : PlugShow.of(this.def, loaded, () => ({ kind: 'hidden' }));
+  }
+
+  /**
+   * Показ вклада по именованному примеру Def (D-UI-205) — для превью
+   * хозяина: части примера сверены со схемами (`given`, `take` — места,
+   * `data` — вклада), `load` кода не зовётся; варианты — по доступности
+   * кода вклада и «только чтению», как у `show`. Нет примера, часть не по
+   * схеме (у места без `take` — заданный `take`), бросок кода доступности — `CodeDefect`
+   * с вкладом и примером.
+   */
+  sample(name: string, context: ActionContext, readOnly: boolean): PlugShow {
+    const { def } = this;
+    const { where, parts } = this.exampleParts(name);
+    const ctx = { data: parts.data, given: parts.given, context };
+    return PlugShow.of(def, parts, (action) => {
+      try {
+        return this.availability(action, ctx, readOnly);
+      } catch (error) {
+        throw new CodeDefect(
+          `Вклад ${def.name}, ${where}: ${CodeDefect.textOf(error, `availability ${action.variant}`)}`,
+          { cause: error },
+        );
+      }
+    });
+  }
+
+  /**
+   * Показ вклада по примеру для превью уведомления-хозяина: части — как у
+   * `sample`, вариантов нет (как у `notice`), код вклада не зовётся.
+   */
+  noticeSample(name: string): PlugShow {
+    return PlugShow.of(this.def, this.exampleParts(name).parts, () => ({
+      kind: 'hidden',
+    }));
+  }
+
+  /** Части именованного примера, сверенные со схемами вклада и места. */
+  private exampleParts(name: string) {
+    const { def } = this;
+    const check = new ExampleCheck(`Вклад ${def.name}`);
+    const example = check.find(def.examples, name);
+    const where = `пример ${name}`;
+    const given = check.value(
+      def.socket.given,
+      example.given,
+      `${where}: given`,
+    );
+    const data = check.value(def.data, example.data, `${where}: data`);
+    // У места без `take` пример его не задаёт — как в UI-20.
+    const take = check.value(
+      def.socket.take ?? v.undefined(),
+      example.take,
+      `${where}: take`,
+    );
+    const parts = {
+      given,
+      data,
+      ...(def.socket.take === undefined ? {} : { take }),
+    };
+    return { where, parts };
   }
 
   /** Загрузка кода вклада и сверка `given`, данных и `take` со схемами. */

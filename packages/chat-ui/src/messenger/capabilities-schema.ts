@@ -49,7 +49,12 @@ export const MessengerCapabilitiesSchema: v.GenericSchema<
   edit: v.boolean(),
   text: TextLimit,
   textWithOptions: TextLimit,
-  options: v.object({ max: Count, label: TextLimit, ref: Count }),
+  options: v.object({
+    max: Count,
+    label: TextLimit,
+    ref: Count,
+    row: v.optional(Count),
+  }),
   pressAnswer: v.optional(TextLimit),
   form: v.boolean(),
   initiative: Initiative,

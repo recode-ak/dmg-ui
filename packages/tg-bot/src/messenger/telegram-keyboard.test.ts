@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { TELEGRAM_LIMITS } from './telegram.const';
+import { TELEGRAM_CAPABILITIES, TELEGRAM_LIMITS } from './telegram.const';
 import { TelegramKeyboard } from './telegram-keyboard';
 
 // Инлайн-клавиатура из вариантов сообщения (D-UI-61, D-UI-137): ряды по ключу
@@ -89,6 +89,8 @@ describe('TelegramKeyboard', () => {
 
     test('предел ряда — 8 кнопок: девять в одном ряду режутся на 8 и 1', () => {
       expect(TELEGRAM_LIMITS.row).toBe(8);
+      // Возможности несут ту же ширину: снимок `DialogRenderer` режет, как клавиатура.
+      expect(TELEGRAM_CAPABILITIES.options.row).toBe(TELEGRAM_LIMITS.row);
       const options = Array.from({ length: 9 }, (_, i) => ({
         ref: `r${i + 1}`,
         label: `${i + 1}`,

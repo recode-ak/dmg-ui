@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { CoreErrors, ErrorDef, err, ok, type SerializedResult } from 'dmg-core';
+import {
+  CoreErrors,
+  ErrorDef,
+  err,
+  type OutputOf,
+  ok,
+  type SerializedResult,
+} from 'dmg-core';
 import {
   CompleteTaskUcDef,
   ListTasksUcDef,
@@ -206,7 +213,10 @@ describe('ScreenInstance.settled — ожидание очереди экзем�
     const kit = new RuntimeKit();
     const list = await kit.openList();
     const reached = Promise.withResolvers<void>();
-    const gate = Promise.withResolvers<SerializedResult>();
+    const gate =
+      Promise.withResolvers<
+        SerializedResult<OutputOf<typeof ListTasksUcDef>>
+      >();
     kit.ucs.answer(ListTasksUcDef, () => {
       reached.resolve();
       return gate.promise;

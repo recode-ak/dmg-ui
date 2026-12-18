@@ -8,6 +8,7 @@ import {
 } from 'dmg-ui/chat-ui/testing';
 import { ExamplePreview } from 'dmg-ui/testing';
 import {
+  AccountSectionPlugDef,
   AssignedTasksScreenDef,
   ExampleUiSetDef,
   exampleSubject,
@@ -17,6 +18,7 @@ import {
   TaskCardScreenDef,
   TaskCompletedNotificationDef,
   TaskListScreenDef,
+  TasksSectionPlugDef,
   UserCardScreenDef,
 } from '../../platform/ui';
 import { exampleCodes } from '../example-codes';
@@ -91,6 +93,23 @@ describe('ExamplePreview через DialogRenderer — снимки пример
     expect(text).not.toContain('Карточка пользователя');
     expect(text).toMatchSnapshot();
   });
+
+  test.each([
+    ['tasksSection', 'one', TasksSectionPlugDef],
+    ['tasksSection', 'atLimit', TasksSectionPlugDef],
+    ['accountSection', 'own', AccountSectionPlugDef],
+  ] as const)(
+    'profileSummary active × %s, пример %s — настоящий вклад: строки и кнопки вариантов',
+    async (_name, example, plug) => {
+      const text = await previewOf().screen(ProfileSummaryScreenDef, 'active', {
+        plug,
+        example,
+      });
+
+      expect(text).toContain(plug.templates.title);
+      expect(text).toMatchSnapshot();
+    },
+  );
 
   test('уведомление taskAssigned sample', async () => {
     expect(

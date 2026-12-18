@@ -77,6 +77,7 @@ export {
   type NormalizedVariant,
   type PlugCatchSpec,
   PlugDef,
+  type PlugExampleSpec,
   type PlugNoteValue,
   type PlugSpec,
   type PlugVariants,
@@ -241,6 +242,7 @@ export {
 export type { ScreenInstance } from './runtime/screen-instance';
 export {
   type NotificationPreview,
+  type PlugSample,
   ScreenPreview,
   type ScreenPreviewSpec,
 } from './runtime/screen-preview';

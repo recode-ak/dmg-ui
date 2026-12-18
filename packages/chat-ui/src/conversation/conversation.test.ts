@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   type DomainError,
+  type OutputOf,
   ok,
   type Result,
   type SerializedResult,
@@ -28,6 +29,7 @@ import {
   UiModuleDef,
   UiSetDef,
 } from 'dmg-ui';
+import { taskState } from 'dmg-ui/example';
 import { RuntimeKit, testRenderContext } from 'dmg-ui/testing/fixtures';
 import * as v from 'valibot';
 import { MemoryMessenger, type MessengerEntry } from '../../testing';
@@ -209,13 +211,15 @@ const views = AppChatViews.ofSet(ConvSetDef, [
   ]),
 ]);
 
-/** Строки выхода `listTasks`: число задач — в тексте главного экрана. */
+/** Открытые задачи владельца — выход `listTasks` (state целиком); число — в тексте главного экрана. */
 const rows = (count: number) =>
-  Array.from({ length: count }, (_, i) => ({
-    uuid: testUuid(100 + i),
-    title: `Задача ${i}`,
-    status: 'open',
-  }));
+  Array.from({ length: count }, (_, i) =>
+    taskState({
+      uuid: testUuid(100 + i),
+      title: `Задача ${i}`,
+      status: 'open',
+    }),
+  );
 
 /** Сигнал перечитывания по событию — как от сервера: след события. */
 const refreshSignal = (eventId: string): RefreshSignal => ({
@@ -561,7 +565,10 @@ describe('Conversation — очередь и отсев повтора', () => {
   test('сигналы одной беседы строго по одному: второй сигнал ждёт UC первого', async () => {
     const s = sceneOf();
     const atUc = Promise.withResolvers<void>();
-    const gate = Promise.withResolvers<SerializedResult>();
+    const gate =
+      Promise.withResolvers<
+        SerializedResult<OutputOf<typeof CompleteTaskUcDef>>
+      >();
     s.kit.ucs.answer(CompleteTaskUcDef, () => {
       atUc.resolve();
       return gate.promise;

@@ -35,7 +35,7 @@ const COMPLETE_ALL = {
   catches: [{ error: TaskErrors.ALREADY_DONE, note: 'Уже выполнены' }],
 } as const;
 
-const TasksPlugDef = PlugDef.define({
+const TasksPlugSpec = {
   name: 'tasksSection',
   label: 'Мои задачи',
   description: 'Открытые задачи владельца в его сводке.',
@@ -45,7 +45,9 @@ const TasksPlugDef = PlugDef.define({
   data: v.object({ open: v.number(), ids: v.array(v.string()) }),
   texts: { title: 'Мои задачи', lines: ['Открытых задач: {open}'] },
   variants: { completeAll: COMPLETE_ALL },
-});
+} as const satisfies PlugSpec;
+
+const TasksPlugDef = PlugDef.define(TasksPlugSpec);
 
 /** Вариант без заметок и подтверждения. */
 const BARE = {
@@ -117,6 +119,24 @@ describe('PlugDef', () => {
         }),
       ),
     ).toThrow('Вклад broken, вариант go: ошибка TASK_ALREADY_DONE');
+  });
+
+  test('примеры: без них — пусто, в форме — имена примеров', () => {
+    const sample = {
+      label: 'Две задачи',
+      description: 'Открыты две задачи.',
+      given: { userId: 'u-1' },
+      data: { open: 2, ids: ['a', 'b'] },
+    };
+    const withExamples = PlugDef.define({
+      ...TasksPlugSpec,
+      examples: { two: sample },
+    });
+
+    expect(TasksPlugDef.examples).toEqual({});
+    expect(TasksPlugDef.normalize().examples).toEqual([]);
+    expect(withExamples.examples).toEqual({ two: sample });
+    expect(withExamples.normalize().examples).toEqual(['two']);
   });
 
   test('форма: место и чтения — именами, тексты как есть, варианты с полями варианта', () => {

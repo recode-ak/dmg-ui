@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ok } from 'dmg-core';
 import { CreateTaskUcDef, ExampleAppDef } from 'dmg-core/testing/example';
+import { TASK_A } from 'dmg-ui/example';
 import * as v from 'valibot';
 import { UiScene } from '../../testing/ui-arch';
 import {
@@ -358,7 +359,7 @@ describe('Варианты вклада — исполнение', () => {
 
   test('ввод не по схеме — замечание на поле; по схеме — UC и заметка вклада', async () => {
     const kit = new RuntimeKit(movesSceneCodes());
-    kit.ucs.answer(CreateTaskUcDef, ok({ taskId: 't-1' }));
+    kit.ucs.answer(CreateTaskUcDef, ok({ taskId: TASK_A }));
     const summary = await open(kit);
 
     expect(
