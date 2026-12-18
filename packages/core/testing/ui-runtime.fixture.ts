@@ -1,5 +1,6 @@
 import {
   type AnyUseCaseDef,
+  CoreErrors,
   IssueText,
   type OutputOf,
   ok,
@@ -85,21 +86,24 @@ type Entry = {
 
 /**
  * Порт вызова UC: записывает вызовы, отвечает заданным по имени UC. Ответ
- * типизирован выходом UC; успех сверяется схемой выхода (R-54) —
- * статический сразу в `answer`, функция и `hold` — при вызове: не по схеме —
- * бросок с именем UC и путями полей, без значений (ERR-07).
+ * типизирован выходом UC; успех сверяется схемой выхода (R-54), код ошибки —
+ * с `errors` UC и ошибками ядра: статический — сразу в `answer`, функция и
+ * `hold` — при вызове (у загрузки экрана — отказ и запись в `kit.faults`).
+ * Текст броска — имя UC и пути полей, без значений закрытых полей (ERR-07).
+ * Схема выхода с `transform`, меняющим тип, разбирается ещё раз — ответ в
+ * форме выхода может не пройти: ограничение стаба.
  */
 export class StubUcPort implements UcPort {
   readonly calls: UcCall[] = [];
   private readonly answers = new Map<string, Entry>();
 
   answer<U extends AnyUseCaseDef>(uc: U, result: StubAnswer<U>): this {
-    if (typeof result !== 'function') StubUcPort.checked(uc, result);
     // Ответ положен с типом выхода этого Def: в карте тип стёрт.
-    this.answers.set(uc.name, {
-      uc,
-      answer: result as StubAnswer<AnyUseCaseDef>,
-    });
+    const answer =
+      typeof result === 'function'
+        ? (result as StubAnswer<AnyUseCaseDef>)
+        : StubUcPort.checked(uc, result);
+    this.answers.set(uc.name, { uc, answer });
     return this;
   }
 
@@ -132,14 +136,28 @@ export class StubUcPort implements UcPort {
       : answer;
   }
 
-  /** Успех — по схеме выхода UC, иначе бросок; ошибка — как есть. */
+  /**
+   * Успех — выход схемы UC, как у настоящего UC (лишние ключи срезаны,
+   * умолчания подставлены), не по схеме — бросок; ошибка — с кодом из
+   * `errors` UC или общих ошибок ядра (`UseCaseErrorOf`: чужой код клиент
+   * восстановил бы как `SERVER_INTERNAL`), иначе бросок.
+   */
   private static checked(
     uc: AnyUseCaseDef,
     result: SerializedResult,
   ): SerializedResult {
-    if (!result.ok) return result;
+    if (!result.ok) {
+      const { code } = result.error;
+      const known = [...uc.errors, ...Object.values(CoreErrors)].some(
+        (error) => error.code === code,
+      );
+      if (known) return result;
+      throw new Error(
+        `StubUcPort: ответ ${uc.name} — ошибка ${code} не из errors UC и не ошибка ядра`,
+      );
+    }
     const parsed = v.safeParse(uc.output, result.value);
-    if (parsed.success) return result;
+    if (parsed.success) return ok(parsed.output);
     const issues = parsed.issues
       .map((issue) => {
         const text = IssueText.of(uc.output, issue);

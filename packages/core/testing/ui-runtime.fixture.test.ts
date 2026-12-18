@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { CoreErrors, ErrorDef, err, ok, type SerializedResult } from 'dmg-core';
-import { GetTaskUcDef, ListTasksUcDef } from 'dmg-core/testing/example';
+import {
+  GetTaskUcDef,
+  ListTasksUcDef,
+  TaskErrors,
+} from 'dmg-core/testing/example';
 import type { UcCall } from 'dmg-ui';
 import { TASK_A, taskState } from 'dmg-ui/example';
 import { StubUcPort } from './ui-runtime.fixture';
@@ -47,7 +51,7 @@ describe('StubUcPort: ответ по выходу UC', () => {
     expect(() =>
       new StubUcPort().answer(
         GetTaskUcDef,
-        ok({ ...TASK, ownerId: loose<string>(42) }),
+        ok({ ...TASK, ownerId: 'not-a-uuid' }),
       ),
     ).toThrow(/^StubUcPort: ответ getTask не по схеме выхода: ownerId: /);
   });
@@ -75,7 +79,38 @@ describe('StubUcPort: ответ по выходу UC', () => {
     );
   });
 
-  test('ошибка с кодом не из errors UC — ответ, не сверяется', async () => {
+  test('успех по схеме — выход схемы: лишний ключ срезан, как у настоящего UC', async () => {
+    const stub = new StubUcPort().answer(
+      GetTaskUcDef,
+      ok({ ...TASK, extra: 1 }),
+    );
+
+    expect(await stub.call(callOf('getTask'))).toEqual(ok(TASK));
+  });
+
+  test('ошибка с кодом не из errors UC и не ошибка ядра — бросок с кодом', async () => {
+    const foreign = err({ code: 'FOREIGN_CODE', kind: 'not_found' as const });
+
+    expect(() => new StubUcPort().answer(GetTaskUcDef, foreign)).toThrow(
+      'StubUcPort: ответ getTask — ошибка FOREIGN_CODE не из errors UC и не ошибка ядра',
+    );
+    await expect(
+      new StubUcPort()
+        .answer(GetTaskUcDef, () => foreign)
+        .call(callOf('getTask')),
+    ).rejects.toThrow('ошибка FOREIGN_CODE не из errors UC');
+  });
+
+  test('ошибка из errors UC — ответ, как есть', async () => {
+    const missing = err(
+      ErrorDef.serialize(TaskErrors.NOT_FOUND.make({ taskId: TASK_A })),
+    );
+    const stub = new StubUcPort().answer(GetTaskUcDef, missing);
+
+    expect(await stub.call(callOf('getTask'))).toEqual(missing);
+  });
+
+  test('общая ошибка ядра (не из errors UC) — ответ, как есть', async () => {
     const denied = err(
       ErrorDef.serialize(
         CoreErrors.ACCESS_DENIED.make({
@@ -106,12 +141,12 @@ describe('StubUcPort: ответ по выходу UC', () => {
   });
 
   test('текст броска не несёт значения поля с F.sensitive (ERR-07)', () => {
-    const secret = 'секретное-название';
+    const secret = 987654;
     let message = '';
     try {
       new StubUcPort().answer(
         GetTaskUcDef,
-        ok({ ...TASK, title: loose<string>([secret]) }),
+        ok({ ...TASK, title: loose<string>(secret) }),
       );
     } catch (error) {
       message = error instanceof Error ? error.message : String(error);
@@ -120,6 +155,6 @@ describe('StubUcPort: ответ по выходу UC', () => {
     expect(message).toStartWith(
       'StubUcPort: ответ getTask не по схеме выхода: title: ',
     );
-    expect(message).not.toContain(secret);
+    expect(message).not.toContain(String(secret));
   });
 });

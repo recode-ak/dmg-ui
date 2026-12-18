@@ -211,8 +211,7 @@ const views = AppChatViews.ofSet(ConvSetDef, [
   ]),
 ]);
 
-/** Строки выхода `listTasks`: число задач — в тексте главного экрана. */
-/** Открытые задачи владельца — выход `listTasks` (state целиком). */
+/** Открытые задачи владельца — выход `listTasks` (state целиком); число — в тексте главного экрана. */
 const rows = (count: number) =>
   Array.from({ length: count }, (_, i) =>
     taskState({
