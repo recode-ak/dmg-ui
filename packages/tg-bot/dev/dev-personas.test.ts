@@ -325,6 +325,32 @@ describe('DevPersonas — доступ', () => {
     );
   });
 
+  test('любой вид апдейта, где действует (from) id персоны не от dev-аккаунта, — ignored: заявка, участник, бот в группе, правка сообщения', async () => {
+    const { personas, logger, updates } = setup();
+    const boris = PERSONS.boris.telegram;
+    const text = updates.text(boris, 'Хлеб');
+    const acted = [
+      updates.joinRequest(GROUP, boris),
+      updates.joined(GROUP, boris, boris),
+      updates.botAdded(GROUP, boris),
+      { update_id: text.update_id, edited_message: text.message },
+    ];
+    const others = [
+      updates.joinRequest(GROUP, STRANGER),
+      updates.joinRequest(GROUP, DEV),
+    ];
+
+    for (const update of acted) {
+      expect(await personas.receive(update)).toEqual({ kind: 'ignored' });
+    }
+    for (const update of others) {
+      expect(updateOf(await personas.receive(update))).toBe(update);
+    }
+    expect(logger.records.map((record) => record.meta)).toEqual(
+      Array(4).fill({ key: 'boris' }),
+    );
+  });
+
   test('след: info с ключом персоны и сдвигом часов; id Telegram нет ни в одной записи', async () => {
     const { personas, logger, updates } = setup();
 

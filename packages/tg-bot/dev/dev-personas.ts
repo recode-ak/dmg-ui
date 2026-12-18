@@ -9,6 +9,7 @@ import type {
   DevPersonasSpec,
   DevUpdate,
   DevUpdateChat,
+  DevUpdateUser,
 } from './dev-personas.types';
 
 /**
@@ -58,16 +59,16 @@ export class DevPersonas {
   }
 
   /**
-   * Апдейт Telegram → ответ команды, апдейт узлу или отказ: апдейт с id
-   * персоны не от dev-аккаунта (в личке и в группе) узлу не идёт — персону
-   * играет только dev-аккаунт. Не бросает.
+   * Апдейт Telegram → ответ команды, апдейт узлу или отказ: апдейт любого
+   * вида, где действует (`from`) id персоны не от dev-аккаунта, узлу не идёт —
+   * персону играет только dev-аккаунт. Не бросает.
    */
   async receive(update: unknown): Promise<DevInbound> {
     const raw = (
       typeof update === 'object' && update !== null ? update : {}
     ) as DevUpdate;
     const { message, callback_query: press } = raw;
-    const from = message?.from ?? press?.from;
+    const from = DevPersonas.actor(raw);
     const chat = message?.chat ?? press?.message?.chat;
     if (from?.id === this.spec.dev) {
       if (!this.private(chat)) return { kind: 'update', update };
@@ -83,6 +84,17 @@ export class DevPersonas {
       { key },
     );
     return { kind: 'ignored' };
+  }
+
+  /**
+   * Действующий апдейта — `from` его части: у апдейта Telegram она одна
+   * (`message`, `chat_join_request`…), рядом только `update_id`.
+   */
+  private static actor(raw: DevUpdate): DevUpdateUser | undefined {
+    const part = Object.values(raw).find(
+      (value) => typeof value === 'object',
+    ) as { from?: DevUpdateUser } | null | undefined;
+    return part?.from;
   }
 
   /** Личный чат с ботом; в группе dev-аккаунт — сам собой. */

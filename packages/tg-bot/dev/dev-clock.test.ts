@@ -137,6 +137,44 @@ describe('DevClock — отказы и ответы', () => {
     ]);
   });
 
+  test('у предела Date: после +99979194d «09:00» (завтра) и «25.12 09:00» — «Не понял», часы и колбэк не тронуты', async () => {
+    const { clock, command, shifts } = setup();
+    await command('/clock +99979194d');
+    const edge = clock.clock();
+
+    for (const arg of ['09:00', '25.12 09:00']) {
+      expect(await command(`/clock ${arg}`)).toStartWith(
+        `Не понял «${arg}».\n${FORMS}\nЧасы: сдвиг +`,
+      );
+    }
+    expect(clock.clock()).toBe(edge);
+    expect(shifts).toEqual([NOW]);
+  });
+
+  test('ровно предел Date (+143970040500m) — принят; на 1 мс дальше — «Не понял»', async () => {
+    const edge = setup();
+    const beyond = setup(() => {}, { now: NOW + 1 });
+
+    const reply = await edge.command('/clock +143970040500m');
+    const refused = await beyond.command('/clock +143970040500m');
+
+    expect(edge.clock.clock()).toBe(8.64e15);
+    expect(reply).toEndWith('сейчас 13.09.275760 05:00 (Asia/Oral).');
+    expect(refused).toStartWith('Не понял «+143970040500m».');
+    expect(beyond.clock.clock()).toBe(NOW + 1);
+  });
+
+  test('у предела Date в зоне западнее UTC: местное время в пределе, момент — за ним — «Не понял»', async () => {
+    const { clock, command, shifts } = setup(() => {}, {
+      now: 8.64e15 - 10 * HOUR,
+      zone: 'America/New_York',
+    });
+
+    expect(await command('/clock 23:00')).toStartWith('Не понял «23:00».');
+    expect(clock.clock()).toBe(8.64e15 - 10 * HOUR);
+    expect(shifts).toEqual([]);
+  });
+
   test('/clock — не метод часов: команду разбирает только допуск DevPersonas', () => {
     const { clock } = setup();
 

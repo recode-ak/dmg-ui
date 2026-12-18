@@ -1,12 +1,16 @@
 import type { Timestamp } from 'dmg-core';
 import type { ZoneFields } from './dev-clock.types';
 
+const DAY = 24 * 60 * 60 * 1000;
+
 /**
  * Местное время зоны IANA через `Intl` (D-UI-213): момент → дата и время
  * зоны и обратно. Несуществующее местное время (`31.02`, `25:00`, пропуск при
  * переходе часов) — `undefined`. Зона не IANA — исключение `Intl` (`RangeError`).
  */
 export class ZoneTime {
+  /** Предел момента `Date`, мс: дальше `Intl` и `toISOString` бросают. */
+  static readonly LIMIT = 8.64e15;
   private readonly format: Intl.DateTimeFormat;
 
   constructor(readonly zone: string) {
@@ -28,7 +32,15 @@ export class ZoneTime {
     return { year, month, day, hour, minute };
   }
 
-  /** Момент местных даты и времени; несуществующие — `undefined`. */
+  /** Момент не позже предела `Date`: часы dev-режима идут только вперёд. */
+  static within(at: Timestamp): boolean {
+    return at <= ZoneTime.LIMIT;
+  }
+
+  /**
+   * Момент местных даты и времени; несуществующие и в последние сутки до
+   * предела `Date` — `undefined`.
+   */
   at(fields: ZoneFields): Timestamp | undefined {
     const wall = Date.UTC(
       fields.year,
@@ -37,6 +49,8 @@ export class ZoneTime {
       fields.hour,
       fields.minute,
     );
+    // Смещение зоны меньше суток: дальше суток от предела `Intl` не бросит.
+    if (!ZoneTime.within(wall + DAY)) return undefined;
     // Смещение зоны у момента зависит от самого момента: второй шаг — у найденного.
     const guess = wall - this.offset(wall);
     const at = wall - this.offset(guess);

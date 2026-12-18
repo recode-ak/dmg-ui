@@ -6,8 +6,6 @@ import type { DevClockSpec } from './dev-clock.types';
 import { ZoneTime } from './zone-time';
 
 const MINUTE = 60 * 1000;
-/** Предел момента `Date`: дальше `Intl` и `toISOString` бросают. */
-const DATE_LIMIT = 8.64e15;
 const TIME = /^(\d{2}):(\d{2})$/;
 const DATE = /^(\d{2})\.(\d{2})(?:\.(\d{4}))?$/;
 
@@ -61,6 +59,8 @@ export class DevClock {
     }
     const target = this.target(args);
     if ('reply' in target) return target.reply;
+    // Любая форма: момент вне `Date` сломал бы часы до перезапуска.
+    if (!ZoneTime.within(target.at)) return this.invalid(args);
     const before = this.clock();
     const by = target.at - before;
     this.offset += by;
@@ -92,24 +92,15 @@ export class DevClock {
   /**
    * Момент по аргументам: `+N<m|h|d>`; `чч:мм` — ближайшие по зоне (сегодня,
    * не позже текущего — завтра по календарю зоны); `дд.мм[.гггг] чч:мм` —
-   * момент зоны, не позже текущего — отказ «назад нельзя». Мимо формы или
-   * момент вне `Date` — отказ с формами; у отказа — состояние.
+   * момент зоны, не позже текущего — отказ «назад нельзя». Мимо формы — отказ
+   * с формами; у отказа — состояние. Предел `Date` проверяет `answer`.
    */
   private target(args: readonly string[]): Target {
     const arg = args.join(' ');
     const now = this.clock();
-    const invalid = {
-      reply: [
-        DEV_CLOCK_TEXTS.invalid(arg),
-        DEV_CLOCK_TEXTS.forms,
-        this.status(),
-      ].join('\n'),
-    };
+    const invalid = { reply: this.invalid(args) };
     const ms = args.length === 1 ? ClockShift.ms(arg) : undefined;
-    if (ms !== undefined) {
-      // Огромный срок: момент вне `Date` сломал бы часы до перезапуска.
-      return Math.abs(now + ms) <= DATE_LIMIT ? { at: now + ms } : invalid;
-    }
+    if (ms !== undefined) return { at: now + ms };
     const [first = '', second = ''] = args;
     const today = this.zone.fields(now);
     if (args.length === 1) {
@@ -144,6 +135,15 @@ export class DevClock {
       return { reply: [DEV_CLOCK_TEXTS.past(arg), this.status()].join('\n') };
     }
     return { at };
+  }
+
+  /** Отказ «мимо формы»: формы и состояние. */
+  private invalid(args: readonly string[]): string {
+    return [
+      DEV_CLOCK_TEXTS.invalid(args.join(' ')),
+      DEV_CLOCK_TEXTS.forms,
+      this.status(),
+    ].join('\n');
   }
 
   private static time(match: RegExpExecArray) {
