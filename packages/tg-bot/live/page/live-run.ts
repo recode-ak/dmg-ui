@@ -185,13 +185,13 @@ export class LiveRun {
 
   /**
    * Подпись шага `n` (0 — «бот отвечает») в форме стенограммы мира: «Анна
-   * пишет «/start»», «Часы +1d». До шага 0 имён нет — ключ персоны, у
-   * пройденного шага — подпись из его записи.
+   * пишет «/start»», «Часы +1d». У шага с записью — подпись записи (что
+   * было сделано, и после перезагрузки); до шага 0 имён нет — ключ персоны.
    */
   label(n: number): string {
     if (n === 0) return `бот отвечает: ${this.texts.persona}`;
     const recorded = this.records.get(n)?.label;
-    if (this.persons === undefined && recorded !== undefined) return recorded;
+    if (recorded !== undefined) return recorded;
     const step = this.chatCase.steps[n - 1];
     if (step === undefined) return `шаг ${n}`;
     if (step.clock !== undefined) return `Часы ${step.clock}`;

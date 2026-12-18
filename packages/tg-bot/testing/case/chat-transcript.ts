@@ -53,14 +53,14 @@ export class ChatTranscript {
   /**
    * Строки вызовов журнала `[from, until)`, видимых в чатах: по людям в
    * порядке `persons`, затем чаты вне людей по id; в одном чате — порядок
-   * журнала. Очерёдность между чатами в шаге зависит от планировщика, а не
-   * от продукта (D-UI-210).
+   * журнала (сортировка устойчива). Очерёдность между чатами в шаге зависит
+   * от планировщика, а не от продукта (D-UI-210).
    */
   private calls(from: number, until: number): string[] {
     return this.spec.journal
       .slice(from, until)
-      .map((call, index) => ({ call, index, chat: this.chatOf(call) }))
-      .sort((a, b) => this.byChat(a.chat, b.chat) || a.index - b.index)
+      .map((call) => ({ call, chat: this.chatOf(call) }))
+      .sort((a, b) => this.byChat(a.chat, b.chat))
       .flatMap(({ call }) => this.call(call));
   }
 

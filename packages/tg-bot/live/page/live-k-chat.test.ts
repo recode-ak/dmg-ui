@@ -22,3 +22,33 @@ describe('KChat — части открытого чата', () => {
     ]);
   });
 });
+
+describe('KChat — отправка', () => {
+  test('после отправки лента открытого чата прокручена вниз, скрытого — нет', async () => {
+    const open = { scrollTop: 0, scrollHeight: 500 };
+    const hidden = { scrollTop: 0, scrollHeight: 300 };
+    let sent = 0;
+    const doc = {
+      querySelector: (selector: string) => {
+        if (selector.endsWith('.scrollable-y')) {
+          return selector.startsWith('.chat.active ') ? open : hidden;
+        }
+        if (selector.includes('.input-message-input')) return { focus() {} };
+        if (selector.includes('.btn-send')) {
+          return {
+            click() {
+              sent += 1;
+            },
+          };
+        }
+        return null;
+      },
+      execCommand: () => true,
+    } as unknown as Document;
+    const chat = new KChat(doc, { now: () => 0, sleep: async () => {} });
+
+    await chat.send('/start');
+
+    expect([sent, open.scrollTop, hidden.scrollTop]).toEqual([1, 500, 0]);
+  });
+});

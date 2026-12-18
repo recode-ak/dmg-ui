@@ -304,6 +304,21 @@ describe('стенограмма: порядок строк шага', () => {
     ).toBe(expected);
   });
 
+  test('ответ на нажатие без нажавшего — последним, после чатов вне людей', () => {
+    const lost: BotApiCall = {
+      method: 'answerCallbackQuery',
+      params: { callback_query_id: 'q2', text: 'чьё-то' },
+    };
+
+    expect(render([lost, sent(STRANGER, 'чужому')])).toBe(
+      [
+        '### 1. Анна жмёт «Позвать»',
+        `- чат ${STRANGER} ← сообщение 1:\n  «чужому»`,
+        '- кто-то, ответ на нажатие: «чьё-то»',
+      ].join('\n'),
+    );
+  });
+
   test('перестановка в одном чате — другая стенограмма: в чате порядок журнала', () => {
     const first = render([sent(BORIS, 'раз'), sent(BORIS, 'два')]);
     const swapped = render([sent(BORIS, 'два'), sent(BORIS, 'раз')]);

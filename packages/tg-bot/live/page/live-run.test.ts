@@ -1373,6 +1373,22 @@ describe('LiveRun — отметка действия во вкладке', () =
     expect(first.chat.pressed.map((p) => p.label)).toEqual(['Назначить']);
   });
 
+  test('«Засчитать» начатого шага — только как «Дальше»: не до шага 0 и не у снятого прогона', async () => {
+    const steps: ChatStep[] = [{ who: 'anna', press: 'Назначить' }];
+    const first = await ready(steps);
+    first.chat.to('anna', 'Хлеб', [['Хлеб']]);
+    await first.run.next();
+    const started = first.run.canAccept();
+    first.run.stop();
+    const stopped = first.run.canAccept();
+
+    const { run } = reload(first, first.store.read(KEY), steps);
+
+    expect([started, stopped, run.canAccept()]).toEqual([true, false, false]);
+    expect(run.accept()).toBeUndefined();
+    expect(run.state(1)).toBe('failed');
+  });
+
   test('действие не удалось, вкладка перезагружена — «Засчитать» доступно: попытка была', async () => {
     const steps: ChatStep[] = [{ who: 'anna', press: 'Назначить' }];
     const first = await ready(steps);
