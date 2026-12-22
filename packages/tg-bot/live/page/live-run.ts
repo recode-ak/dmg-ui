@@ -5,11 +5,15 @@ import type {
 } from '../../testing/case/chat-case.types';
 import { ChatStepLabel } from '../../testing/case/chat-step-label';
 import type {
+  LiveCame,
   LiveChat,
+  LiveCheck,
+  LiveCheckKind,
   LiveConfig,
   LiveHooks,
   LiveMessage,
   LiveNote,
+  LiveProgress,
   LiveReport,
   LiveStepRecord,
   LiveStepState,
@@ -58,7 +62,15 @@ type Saved = {
 };
 
 /** Не сошлось у шага: к тексту — что пришло в чат; иной бросок (чат, разметка) — текстом как есть. */
-class StepFailure extends Error {}
+class StepFailure extends Error {
+  /** `reason` — короткая причина человеку; у неудачи сверки её нет. */
+  constructor(
+    message: string,
+    readonly reason?: string,
+  ) {
+    super(message);
+  }
+}
 
 const list = (value: ChatText | undefined): readonly string[] =>
   value === undefined ? [] : typeof value === 'string' ? [value] : value;
@@ -104,6 +116,10 @@ export class LiveRun {
   private persons: ReadonlyMap<string, string> | undefined;
   private persona: string | undefined;
   private pending: Pending | undefined;
+  /** Ход идущего шага. */
+  private course: LiveProgress | undefined;
+  /** Живое место не сменилось, когда нажатие идущего шага не вышло. */
+  private stalled = false;
   /** Шаг с выполненным действием из записи вкладки: после шага 0 — без повтора действия. */
   private restored: number | undefined;
   /** Чат прогона — заголовок на шаге 0. */
@@ -117,6 +133,8 @@ export class LiveRun {
       readonly chat: LiveChat;
       readonly time: LiveTime;
       readonly store: LiveStore;
+      /** Уведомление о ходе шага: после смены персоны, действия, в начале сверки. */
+      readonly progress?: () => void;
     },
   ) {
     this.chatCase = config.case;
@@ -137,6 +155,16 @@ export class LiveRun {
   /** Идёт шаг. */
   get running(): boolean {
     return this.busy;
+  }
+
+  /** Ход идущего шага; шаг не идёт — `undefined`. */
+  progress(): LiveProgress | undefined {
+    return this.course;
+  }
+
+  /** Имя персоны из ответа `/persona`; до шага 0 — `undefined`. */
+  person(key: string): string | undefined {
+    return this.persons?.get(key);
   }
 
   /** Действие текущего шага уже сделано: «Дальше» только сверит, повтор — `repeat()`. */
@@ -291,9 +319,18 @@ export class LiveRun {
       let pending = this.pending?.n === n ? this.pending : undefined;
       let failure: { text: string; broken: boolean } | undefined;
       let toast = '';
+      let reason: string | undefined;
+      let checks: LiveCheck[] = [];
+      let came: LiveCame | undefined;
+      // Без действия в этот заход ход пути — из прежней записи шага.
+      const kept = pending?.acted ? this.records.get(n)?.trace : undefined;
+      let trace = kept;
+      let acting = false;
+      this.stalled = false;
       try {
         const room = this.ports.chat.title();
         if (room !== this.room) {
+          reason = 'Открыт другой чат.';
           throw new Error(
             `открыт чат «${room}», а прогон — в чате «${this.room}»: вернись в него, действие не выполнено`,
           );
@@ -305,14 +342,17 @@ export class LiveRun {
             return undefined;
           }
           if (step.who !== undefined) await this.become(step.who);
+          this.course = { phase: 'act', done: 0 };
           pending = this.start(n);
           this.pending = pending;
+          acting = true;
           await this.act(step);
           pending = { ...(this.pending as Pending), acted: true };
           this.pending = pending;
           this.save();
         }
         const { before, last, toast: stale } = pending;
+        this.notify('check', this.course?.done ?? kept?.done ?? 0);
         const start = this.ports.time.now();
         let failures: string[] = [];
         await this.until(
@@ -328,6 +368,8 @@ export class LiveRun {
             if (!found && shown !== '' && shown !== stale) toast = shown;
             const outcome = this.check(step, before, last, target, toast);
             failures = outcome.failures;
+            checks = outcome.checks;
+            came = outcome.came;
             const late = this.ports.time.now() - start >= WAIT_MS;
             return outcome.settled || (late && failures.length === 0);
           },
@@ -339,7 +381,17 @@ export class LiveRun {
           text: LiveRun.message(error),
           broken: !(error instanceof StepFailure),
         };
+        if (error instanceof StepFailure) reason ??= error.reason;
+        else {
+          checks = [];
+          came = undefined;
+        }
       }
+      if (acting && step.path !== undefined) {
+        const done = this.course?.done ?? 0;
+        trace = this.stalled ? { done, stalled: true } : { done };
+      }
+      this.course = undefined;
       const after = this.safely(() =>
         this.changed(pending?.before ?? new Map(), target),
       ) ?? { texts: [], keyboards: [] };
@@ -363,6 +415,7 @@ export class LiveRun {
         screen: shown?.body ?? '',
         buttons: shown === undefined ? [] : labels(shown),
         ...(toast === '' ? {} : { toast }),
+        ...LiveRun.details({ checks, came, trace, reason }),
       };
       if (failure === undefined) {
         this.pending = undefined;
@@ -412,6 +465,7 @@ export class LiveRun {
       ...(old?.error === undefined ? {} : { error: old.error }),
       screen: old?.screen ?? shown?.body ?? '',
       buttons: old?.buttons ?? (shown === undefined ? [] : labels(shown)),
+      ...LiveRun.details(old ?? {}),
     };
     this.records.set(n, record);
     this.pending = undefined;
@@ -488,13 +542,18 @@ export class LiveRun {
       name: this.name(key) ?? key,
       key,
     });
+    this.course = { phase: 'persona', done: 0 };
     const reply = await this.reply(`${this.texts.persona} ${key}`, (m) =>
       m.body.includes(expected),
     );
     if (reply.found === undefined) {
-      throw new StepFailure(`бот не переключил персону «${key}» за 4 с`);
+      throw new StepFailure(
+        `бот не переключил персону «${key}» за 4 с`,
+        'Бот не переключил персону.',
+      );
     }
     this.persona = key;
+    this.notify('act', 0);
   }
 
   /** Действие шага; нажатие ждёт кнопку до 4 с. */
@@ -509,21 +568,34 @@ export class LiveRun {
       );
       mark();
       const first = reply?.body.split('\n')[0] ?? '';
-      if (reply === undefined)
-        throw new StepFailure(`бот не ответил на ${this.texts.clock} за 4 с`);
+      if (reply === undefined) {
+        throw new StepFailure(
+          `бот не ответил на ${this.texts.clock} за 4 с`,
+          `Бот не ответил на ${this.texts.clock}.`,
+        );
+      }
       if (!first.startsWith(this.texts.clockStatus)) {
-        throw new StepFailure(`часы не сдвинуты: «${first}»`);
+        throw new StepFailure(
+          `часы не сдвинуты: «${first}»`,
+          'Часы не сдвинуты.',
+        );
       }
       if (reply.body.includes(this.texts.clockFailed)) {
-        throw new StepFailure('колбэк сдвига продукта не удался');
+        throw new StepFailure(
+          'колбэк сдвига продукта не удался',
+          'Колбэк сдвига продукта не удался.',
+        );
       }
+      this.advance();
       return;
     }
     const who = step.who as string;
     if (step.say !== undefined) {
       await this.send(step.say);
+      this.advance();
     } else if (step.press !== undefined) {
       await this.press(who, step.press);
+      this.advance();
     } else if (step.pressIn !== undefined) {
       const [text, label] = step.pressIn;
       const name = this.name(who);
@@ -537,15 +609,19 @@ export class LiveRun {
       if (!pressed) {
         throw new StepFailure(
           `нет сообщения с «${text}» и кнопкой «${label}» у ${name}`,
+          `Сообщения с «${text}» и кнопкой «${label}» на экране нет.`,
         );
       }
+      this.advance();
     } else if (step.path !== undefined) {
       const [entry, ...presses] = step.path;
       let after = (this.pending as Pending).last;
       await this.send(entry);
       mark();
+      this.advance();
       for (const label of presses) {
         await this.press(who, label, { after, toast: step.toast });
+        this.advance();
         after = (this.pending as Pending).last;
       }
     }
@@ -600,8 +676,10 @@ export class LiveRun {
     );
     if (!pressed) {
       const found = this.safely(place);
+      this.stalled = found !== undefined && stale(found);
       throw new StepFailure(
         `нет кнопки «${label}» в живом месте ${name}; есть: ${found === undefined ? 'ничего' : labels(found).join(', ')}`,
+        `Кнопки «${label}» на экране нет.`,
       );
     }
   }
@@ -656,7 +734,7 @@ export class LiveRun {
    * новым и с изменённой клавиатурой с начала шага (`before`, D-UI-210);
    * `settled` — положительные сошлись и есть ответ на последнее действие (со
    * снимка `last`; у `toast` шага ответа не ждут), а без них — есть ответ
-   * (D-UI-218).
+   * (D-UI-218). `came` — на чём сошлось первое из положительных.
    */
   private check(
     step: ChatStep,
@@ -664,39 +742,118 @@ export class LiveRun {
     last: ReadonlyMap<string, Seen>,
     target: string | undefined,
     toast: string,
-  ): { failures: string[]; settled: boolean } {
+  ): {
+    failures: string[];
+    settled: boolean;
+    checks: LiveCheck[];
+    came: LiveCame | undefined;
+  } {
     const { texts, keyboards } = this.changed(before, target);
-    const text = (f: string) => texts.some((m) => LiveText.has(m.body, f));
+    const text = (f: string) => texts.findLast((m) => LiveText.has(m.body, f));
     const button = (l: string) =>
-      keyboards.some((m) =>
+      keyboards.findLast((m) =>
         m.rows.flat().some((b) => LiveText.same(b.label, l)),
       );
-    const failures = [
-      ...list(step.expect).flatMap((f) => (text(f) ? [] : [`нет «${f}»`])),
-      ...list(step.until).flatMap((f) =>
-        text(f) ? [] : [`не дождались «${f}»`],
-      ),
-      ...list(step.absent).flatMap((f) => (text(f) ? [`есть «${f}»`] : [])),
-      ...list(step.expectBtn).flatMap((l) =>
-        button(l) ? [] : [`нет кнопки «${l}»`],
-      ),
-      ...list(step.absentBtn).flatMap((l) =>
-        button(l) ? [`есть кнопка «${l}»`] : [],
-      ),
-      ...(step.toast === undefined || LiveText.has(toast, step.toast)
+    let came: LiveCame | undefined;
+    const one = (kind: LiveCheckKind, wanted: string): LiveCheck => {
+      const byButton = kind === 'expectBtn' || kind === 'absentBtn';
+      const found = byButton ? button(wanted) : text(wanted);
+      const absent = kind === 'absent' || kind === 'absentBtn';
+      if (!absent && found !== undefined) {
+        came ??= { text: found.body, by: byButton ? 'button' : 'text' };
+      }
+      return { kind, text: wanted, ok: (found === undefined) === absent };
+    };
+    const each = (
+      kind: LiveCheckKind,
+      value: ChatText | undefined,
+    ): LiveCheck[] => list(value).map((wanted) => one(kind, wanted));
+    const expected = each('expect', step.expect);
+    const awaited = each('until', step.until);
+    const buttons = each('expectBtn', step.expectBtn);
+    const popup: LiveCheck[] =
+      step.toast === undefined
         ? []
-        : [`ответ на нажатие без «${step.toast}»`]),
+        : [
+            {
+              kind: 'toast',
+              text: step.toast,
+              ok: LiveText.has(toast, step.toast),
+            },
+          ];
+    const absent = each('absent', step.absent);
+    const absentBtn = each('absentBtn', step.absentBtn);
+    if (popup[0]?.ok) came ??= { text: toast, by: 'toast' };
+    const checks = [
+      ...expected,
+      ...awaited,
+      ...buttons,
+      ...popup,
+      ...absent,
+      ...absentBtn,
     ];
+    // Порядок неудач свой: «нет текста», затем кнопки, ответ на нажатие — в конце.
+    const failures = [
+      ...expected,
+      ...awaited,
+      ...absent,
+      ...buttons,
+      ...absentBtn,
+      ...popup,
+    ]
+      .filter((c) => !c.ok)
+      .map(LiveRun.failed);
     const positive =
-      list(step.expect).length +
-        list(step.until).length +
-        list(step.expectBtn).length >
-        0 || step.toast !== undefined;
+      expected.length + awaited.length + buttons.length + popup.length > 0;
     const answered = this.answered(last, target);
     const settled = positive
       ? failures.length === 0 && (answered || step.toast !== undefined)
       : answered;
-    return { failures, settled };
+    return { failures, settled, checks, came };
+  }
+
+  /** Несошедшееся ожидание — словами `error`. */
+  private static failed({ kind, text }: LiveCheck): string {
+    const words: Record<LiveCheckKind, string> = {
+      expect: `нет «${text}»`,
+      until: `не дождались «${text}»`,
+      expectBtn: `нет кнопки «${text}»`,
+      toast: `ответ на нажатие без «${text}»`,
+      absent: `есть «${text}»`,
+      absentBtn: `есть кнопка «${text}»`,
+    };
+    return words[kind];
+  }
+
+  /** Поля записи сверх прежних: пустые не пишутся. */
+  private static details({
+    checks,
+    came,
+    trace,
+    reason,
+  }: Partial<LiveStepRecord>): Partial<LiveStepRecord> {
+    return {
+      ...(checks === undefined || checks.length === 0 ? {} : { checks }),
+      ...(came === undefined ? {} : { came }),
+      ...(trace === undefined ? {} : { trace }),
+      ...(reason === undefined ? {} : { reason }),
+    };
+  }
+
+  /** Действие удалось. */
+  private advance(): void {
+    this.notify('act', (this.course?.done ?? 0) + 1);
+  }
+
+  /** Новый ход шага — и уведомление панели; снятый прогон молчит. */
+  private notify(phase: LiveProgress['phase'], done: number): void {
+    this.course = { phase, done };
+    if (this.stopped) return;
+    try {
+      this.ports.progress?.();
+    } catch {
+      // Сбой панели не роняет шаг.
+    }
   }
 
   /**

@@ -71,6 +71,40 @@ export type LiveConfig = {
 /** Итог шага: пройден, не прошёл, засчитан человеком. */
 export type LiveStatus = 'done' | 'failed' | 'accepted';
 
+/** Вид ожидания шага; порядок значений — порядок строк в `checks`. */
+export type LiveCheckKind =
+  | 'expect'
+  | 'until'
+  | 'expectBtn'
+  | 'toast'
+  | 'absent'
+  | 'absentBtn';
+
+/** Итог одного ожидания; у `absent` и `absentBtn` `ok` — фрагмента или кнопки нет. */
+export type LiveCheck = {
+  readonly kind: LiveCheckKind;
+  readonly text: string;
+  readonly ok: boolean;
+};
+
+/** На чём сошлось ожидание: текст сообщения или всплывающего ответа. */
+export type LiveCame = {
+  readonly text: string;
+  readonly by: 'text' | 'button' | 'toast';
+};
+
+/**
+ * Ход пути: сколько действий удалось (вход — первое); `stalled` — нажатие не
+ * вышло, а живое место с прошлого действия не сменилось.
+ */
+export type LiveTrace = { readonly done: number; readonly stalled?: boolean };
+
+/** Что делает идущий шаг и сколько действий удалось; не в отчёте и не в хранении. */
+export type LiveProgress = {
+  readonly phase: 'persona' | 'act' | 'check';
+  readonly done: number;
+};
+
 /** Запись шага: номер (0 — «бот отвечает»), подпись, персона, итог, экран и кнопки после шага. */
 export type LiveStepRecord = {
   readonly n: number;
@@ -81,6 +115,14 @@ export type LiveStepRecord = {
   readonly screen: string;
   readonly buttons: readonly string[];
   readonly toast?: string;
+  /** Нет у шага без ожиданий и когда до сверки не дошло. */
+  readonly checks?: readonly LiveCheck[];
+  /** Нет — панель берёт `screen`. */
+  readonly came?: LiveCame;
+  /** Только у `path`. */
+  readonly trace?: LiveTrace;
+  /** Почему не вышло действие, коротко; неудачу сверки показывают `checks`. */
+  readonly reason?: string;
 };
 
 /** Замечание человека к шагу: экран и кнопки — того шага. */

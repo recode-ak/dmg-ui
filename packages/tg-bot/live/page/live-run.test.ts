@@ -7,7 +7,12 @@ import {
   LiveMemoryStore,
   liveConfig,
 } from './live-run.fixture';
-import type { LiveNote, LiveReport, LiveStepRecord } from './live-run.types';
+import type {
+  LiveNote,
+  LiveProgress,
+  LiveReport,
+  LiveStepRecord,
+} from './live-run.types';
 
 // Исполнитель кейса панели без DOM (D-UI-214): чат dev-бота и часы заданы,
 // ожидание до 4 с — сдвигом заданных часов, без таймеров (TST-04).
@@ -1901,5 +1906,554 @@ describe('LiveRun — ответ на последнее действие', () =
 
     expect(record).toMatchObject({ status: 'done', toast: '👍' });
     expect(clock.now() - start).toBe(0);
+  });
+});
+
+/** Прогон с портом хода: `seen` — что видно в `progress()` в миг каждого уведомления. */
+const watched = async (steps: ChatStep[]) => {
+  const clock = new LiveClock();
+  const chat = new LiveFakeChat(clock);
+  const store = new LiveMemoryStore();
+  const seen: (LiveProgress | undefined)[] = [];
+  const run: LiveRun = new LiveRun(liveConfig(kase(steps)), {
+    chat,
+    time: clock,
+    store,
+    progress: () => seen.push(run.progress()),
+  });
+  await run.ping();
+  return { clock, chat, run, store, seen };
+};
+
+/** Шаг пути: `/start` открывает «Меню» с `first`, дальше — по реакции `press`. */
+const route = (
+  chat: LiveFakeChat,
+  press: (id: string, label: string) => void,
+) => {
+  let menu = '';
+  chat.onSend = () => {
+    menu = chat.to('anna', 'Меню', [['Школа']]);
+  };
+  chat.onPress = press;
+  return () => menu;
+};
+
+describe('LiveRun — итог по каждому ожиданию', () => {
+  const step: ChatStep = {
+    who: 'anna',
+    press: 'Дальше',
+    expect: 'Хлеб',
+    until: 'Готово',
+    expectBtn: 'Назначить',
+    toast: 'выполнена',
+    absent: 'Ошибка',
+    absentBtn: 'Удалить',
+  };
+
+  const run6 = async (text: string, button: string, toast: string) => {
+    const { run, chat } = await ready([{ who: 'anna', say: '/start' }, step]);
+    let card = '';
+    chat.onSend = () => {
+      card = chat.to('anna', 'Меню', [['Дальше']]);
+    };
+    await run.next();
+    chat.onPress = () => {
+      chat.shownToast = toast;
+      chat.edit(card, { text, rows: [[button]] });
+    };
+    return run.next();
+  };
+
+  test('все сошлись — шесть строк по порядку видов, ok', async () => {
+    const record = await run6('Хлеб. Готово', 'Назначить', 'Задача выполнена');
+
+    expect(record?.status).toBe('done');
+    expect(record?.checks).toEqual([
+      { kind: 'expect', text: 'Хлеб', ok: true },
+      { kind: 'until', text: 'Готово', ok: true },
+      { kind: 'expectBtn', text: 'Назначить', ok: true },
+      { kind: 'toast', text: 'выполнена', ok: true },
+      { kind: 'absent', text: 'Ошибка', ok: true },
+      { kind: 'absentBtn', text: 'Удалить', ok: true },
+    ]);
+    expect(record && 'reason' in record).toBe(false);
+  });
+
+  test('ни одно не сошлось — те же строки без ok; неудачи прежние, причины нет', async () => {
+    const record = await run6('Ошибка', 'Удалить', 'Нельзя');
+
+    expect(record?.checks?.map((c) => [c.kind, c.ok])).toEqual([
+      ['expect', false],
+      ['until', false],
+      ['expectBtn', false],
+      ['toast', false],
+      ['absent', false],
+      ['absentBtn', false],
+    ]);
+    expect(record?.error).toStartWith(
+      'нет «Хлеб»; не дождались «Готово»; есть «Ошибка»; нет кнопки «Назначить»; есть кнопка «Удалить»; ответ на нажатие без «выполнена». Пришло',
+    );
+    expect(record && 'reason' in record).toBe(false);
+    expect(record && 'came' in record).toBe(false);
+  });
+
+  test('список фрагментов — строка на каждый', async () => {
+    const { run, chat } = await ready([
+      { who: 'anna', say: '/start', expect: ['Хлеб', 'Соль'] },
+    ]);
+    chat.onSend = () => chat.to('anna', 'Хлеб');
+
+    expect((await run.next())?.checks).toEqual([
+      { kind: 'expect', text: 'Хлеб', ok: true },
+      { kind: 'expect', text: 'Соль', ok: false },
+    ]);
+  });
+
+  test('шаг без ожиданий — полей checks, came, trace, reason нет', async () => {
+    const { run, chat } = await ready([{ who: 'anna', say: '/start' }]);
+    chat.onSend = () => chat.to('anna', 'Меню');
+
+    expect(Object.keys((await run.next()) ?? {}).sort()).toEqual([
+      'buttons',
+      'label',
+      'n',
+      'screen',
+      'status',
+      'who',
+    ]);
+  });
+
+  test('чат сломался посреди сверки — checks нет, причины нет', async () => {
+    const { run, chat, clock } = await ready([
+      { who: 'anna', say: '/start', expect: 'Меню' },
+    ]);
+    chat.onSend = () =>
+      clock.later(1000, () => {
+        chat.messages = () => {
+          throw new Error('разметка сменилась');
+        };
+      });
+
+    const record = await run.next();
+
+    expect(record?.error).toBe('разметка сменилась');
+    expect(record && 'checks' in record).toBe(false);
+    expect(record && 'reason' in record).toBe(false);
+  });
+});
+
+describe('LiveRun — действие не вышло: причина вместо checks', () => {
+  test.each<[string, ChatStep, string]>([
+    [
+      'press',
+      { who: 'anna', press: 'Студенты', expect: 'Хлеб' },
+      'Кнопки «Студенты» на экране нет.',
+    ],
+    [
+      'pressIn',
+      { who: 'anna', pressIn: ['Заявка', 'Принять'], expect: 'Хлеб' },
+      'Сообщения с «Заявка» и кнопкой «Принять» на экране нет.',
+    ],
+  ])('%s', async (_name, step, reason) => {
+    const { run } = await ready([step]);
+
+    const record = await run.next();
+
+    expect(record?.reason).toBe(reason);
+    expect(record?.error).toStartWith('нет ');
+    expect(record && 'checks' in record).toBe(false);
+  });
+
+  test('персона не переключилась', async () => {
+    const { run, chat } = await ready([
+      { who: 'boris', say: '/start', expect: 'Меню' },
+    ]);
+    chat.silent = true;
+
+    const record = await run.next();
+
+    expect(record?.reason).toBe('Бот не переключил персону.');
+    expect(record?.error).toBe(
+      'бот не переключил персону «boris» за 4 с. Пришло в чат Борис: ничего',
+    );
+    expect(record && 'checks' in record).toBe(false);
+  });
+
+  test.each([
+    ['', 'Бот не ответил на /clock.'],
+    ['Не понял «+2d».', 'Часы не сдвинуты.'],
+    [
+      'Часы: сдвиг +2 д.\nКолбэк сдвига не удался: часы сдвинуты.',
+      'Колбэк сдвига продукта не удался.',
+    ],
+  ])('часы, ответ «%s» — «%s»', async (reply, reason) => {
+    const { run, chat } = await ready([
+      { clock: '+2d', to: 'anna', expect: 'убрана' },
+    ]);
+    chat.onSend = () => {
+      if (reply !== '') chat.to(undefined, reply);
+    };
+
+    const record = await run.next();
+
+    expect(record?.reason).toBe(reason);
+    expect(record && 'checks' in record).toBe(false);
+  });
+
+  test('открыт другой чат', async () => {
+    const { run, chat } = await ready([{ who: 'anna', say: '/start' }]);
+    chat.room = 'Избранное';
+
+    expect((await run.next())?.reason).toBe('Открыт другой чат.');
+  });
+});
+
+describe('LiveRun — came: на чём сошлось', () => {
+  test('нужное сообщение предпоследнее — came оно, screen — последнее', async () => {
+    const { run, chat } = await ready([
+      { who: 'anna', say: '/start', expect: 'покинул' },
+    ]);
+    chat.onSend = () => {
+      chat.to('anna', 'Андрей покинул учёбу');
+      chat.to('anna', 'Меню');
+    };
+
+    const record = await run.next();
+
+    expect(record?.came).toEqual({ text: 'Андрей покинул учёбу', by: 'text' });
+    expect(record?.screen).toBe('Меню');
+  });
+
+  test('под одно ожидание подходят два — последнее из них; первое сошедшееся ожидание важнее', async () => {
+    const { run, chat } = await ready([
+      {
+        who: 'anna',
+        say: '/start',
+        expect: ['нет такого', 'Хлеб'],
+        expectBtn: 'Отмена',
+      },
+    ]);
+    chat.onSend = () => {
+      chat.to('anna', 'Хлеб раз');
+      chat.to('anna', 'Хлеб два');
+      chat.to('anna', 'Меню', [['Отмена']]);
+    };
+
+    expect((await run.next())?.came).toEqual({ text: 'Хлеб два', by: 'text' });
+  });
+
+  test('только кнопка — by: button', async () => {
+    const { run, chat } = await ready([
+      { who: 'anna', say: '/start', expectBtn: 'Отмена' },
+    ]);
+    chat.onSend = () => {
+      chat.to('anna', 'Кому?', [['Отмена']]);
+      chat.to('anna', 'Меню');
+    };
+
+    expect((await run.next())?.came).toEqual({ text: 'Кому?', by: 'button' });
+  });
+
+  test('только toast — его текст', async () => {
+    const { run, chat } = await ready([
+      { who: 'anna', say: '/start' },
+      { who: 'anna', press: 'Хлеб', toast: 'выполнена' },
+    ]);
+    chat.onSend = () => chat.to('anna', 'Меню', [['Хлеб']]);
+    await run.next();
+    chat.onPress = () => {
+      chat.shownToast = 'Задача выполнена';
+    };
+
+    expect((await run.next())?.came).toEqual({
+      text: 'Задача выполнена',
+      by: 'toast',
+    });
+  });
+
+  test('только «нет»-ожидания — came нет', async () => {
+    const { run, chat } = await ready([
+      { who: 'anna', say: '/start', absent: 'Ошибка' },
+    ]);
+    chat.onSend = () => chat.to('anna', 'Меню');
+
+    const record = await run.next();
+
+    expect(record?.status).toBe('done');
+    expect(record && 'came' in record).toBe(false);
+  });
+});
+
+describe('LiveRun — trace пути', () => {
+  const path: ChatStep = {
+    who: 'anna',
+    path: ['/start', 'Школа', 'Потоки', 'Студенты'],
+    expect: 'Андрей',
+  };
+
+  test('путь пройден — done по числу действий, вход первым', async () => {
+    const { run, chat } = await ready([path]);
+    const menu = route(chat, (_id, label) =>
+      chat.edit(
+        menu(),
+        label === 'Школа'
+          ? { rows: [['Потоки']] }
+          : label === 'Потоки'
+            ? { rows: [['Студенты']] }
+            : { text: 'Андрей' },
+      ),
+    );
+
+    const record = await run.next();
+
+    expect(record?.status).toBe('done');
+    expect(record?.trace).toEqual({ done: 4 });
+  });
+
+  const stuck = async () => {
+    const all = await ready([path]);
+    const menu = route(all.chat, (_id, label) => {
+      if (label === 'Школа') all.chat.edit(menu(), { rows: [['Потоки']] });
+    });
+    return { ...all, menu };
+  };
+
+  test('встал на третьем нажатии, экран не сменился — done: 3, stalled', async () => {
+    const { run } = await stuck();
+
+    const record = await run.next();
+
+    expect(record?.trace).toEqual({ done: 3, stalled: true });
+    expect(record?.reason).toBe('Кнопки «Студенты» на экране нет.');
+  });
+
+  test('экран сменился на другой — stalled нет', async () => {
+    const { run, chat } = await ready([path]);
+    const menu = route(chat, (_id, label) =>
+      chat.edit(
+        menu(),
+        label === 'Школа'
+          ? { rows: [['Потоки']] }
+          : { text: 'Курсы', rows: [['Назад']] },
+      ),
+    );
+
+    expect((await run.next())?.trace).toEqual({ done: 3 });
+  });
+
+  test('живого места нет — stalled нет', async () => {
+    const { run, chat } = await ready([path]);
+    const menu = route(chat, () => chat.edit(menu(), { rows: [] }));
+
+    expect((await run.next())?.trace).toEqual({ done: 2 });
+  });
+
+  test('не путь — trace нет', async () => {
+    const { run } = await ready([{ who: 'anna', press: 'Хлеб' }]);
+
+    const record = await run.next();
+
+    expect(record && 'trace' in record).toBe(false);
+  });
+
+  test('повторная сверка без действия — trace прежний; «Повторить действие» — заново', async () => {
+    const { run } = await stuck();
+    await run.next();
+
+    const checked = await run.next();
+    const again = await run.repeat();
+
+    expect(checked?.trace).toEqual({ done: 3, stalled: true });
+    expect(again?.trace).toEqual({ done: 3, stalled: true });
+  });
+
+  test('персона не переключилась на повторе — прошлый ход не переносится', async () => {
+    const { run, chat } = await ready([
+      { who: 'boris', path: ['/start', 'Школа'] },
+    ]);
+    chat.silent = true;
+
+    const record = await run.next();
+
+    expect(record && 'trace' in record).toBe(false);
+  });
+});
+
+describe('LiveRun — ход шага и порт', () => {
+  const path: ChatStep = {
+    who: 'anna',
+    path: ['/start', 'Школа', 'Потоки'],
+  };
+  const open = (chat: LiveFakeChat) => {
+    const menu = route(chat, (_id, label) =>
+      chat.edit(
+        menu(),
+        label === 'Школа' ? { rows: [['Потоки']] } : { text: 'Список' },
+      ),
+    );
+  };
+
+  test('после смены персоны, каждого действия и в начале сверки; до и после шага — undefined', async () => {
+    const { run, chat, seen } = await watched([path]);
+    open(chat);
+    expect(seen).toEqual([]);
+    expect(run.progress()).toBeUndefined();
+
+    await run.next();
+
+    expect(seen).toEqual([
+      { phase: 'act', done: 0 },
+      { phase: 'act', done: 1 },
+      { phase: 'act', done: 2 },
+      { phase: 'act', done: 3 },
+      { phase: 'check', done: 3 },
+    ]);
+    expect(run.progress()).toBeUndefined();
+  });
+
+  test('пока персона переключается — фаза persona; без смены уведомления о ней нет', async () => {
+    const { run, chat, seen, clock } = await watched([
+      { who: 'anna', say: '/start' },
+      { who: 'anna', say: 'Хлеб' },
+    ]);
+    chat.silent = true;
+    let during: LiveProgress | undefined;
+    clock.later(1000, () => {
+      during = run.progress();
+      chat.to(undefined, 'Дальше ты — Анна (anna).');
+    });
+    chat.onSend = () => chat.to('anna', 'ок');
+
+    await run.next();
+    seen.length = 0;
+    await run.next();
+
+    expect(during).toEqual({ phase: 'persona', done: 0 });
+    expect(seen).toEqual([
+      { phase: 'act', done: 1 },
+      { phase: 'check', done: 1 },
+    ]);
+  });
+
+  test('повторная сверка пути — только начало сверки с прежним числом действий', async () => {
+    const { run, chat, seen } = await watched([path]);
+    route(chat, () => {});
+    await run.next();
+    seen.length = 0;
+
+    await run.next();
+
+    expect(seen).toEqual([{ phase: 'check', done: 2 }]);
+  });
+
+  test('снятый прогон — порт молчит', async () => {
+    const { run, chat, seen } = await watched([path]);
+    open(chat);
+    const press = chat.onPress;
+    chat.onPress = (id, label) => {
+      run.stop();
+      press(id, label);
+    };
+
+    await run.next();
+
+    expect(seen).toEqual([
+      { phase: 'act', done: 0 },
+      { phase: 'act', done: 1 },
+    ]);
+  });
+
+  test('порт бросает — шаг идёт', async () => {
+    const clock = new LiveClock();
+    const chat = new LiveFakeChat(clock);
+    const run = new LiveRun(liveConfig(kase([path])), {
+      chat,
+      time: clock,
+      store: new LiveMemoryStore(),
+      progress: () => {
+        throw new Error('панель упала');
+      },
+    });
+    await run.ping();
+    open(chat);
+
+    expect((await run.next())?.status).toBe('done');
+  });
+
+  test('имя персоны по ключу — из ответа /persona', async () => {
+    const { run } = setup([{ who: 'anna', say: '/start' }]);
+    expect(run.person('anna')).toBeUndefined();
+
+    await run.ping();
+
+    expect(run.person('anna')).toBe('Анна');
+    expect(run.person('нет')).toBeUndefined();
+  });
+});
+
+describe('LiveRun — новые поля во вкладке и «Засчитать»', () => {
+  const steps: ChatStep[] = [
+    { who: 'anna', say: '/start', expect: ['Меню', 'Хлеб'] },
+    { who: 'anna', say: 'Хлеб' },
+  ];
+  const fields = {
+    checks: [
+      { kind: 'expect', text: 'Меню', ok: true },
+      { kind: 'expect', text: 'Хлеб', ok: false },
+    ],
+    came: { text: 'Меню', by: 'text' },
+  } as const;
+
+  test('переживают перезагрузку, видны в отчёте и хуке', async () => {
+    const { run, chat, store } = await ready(steps);
+    const heard: LiveStepRecord[] = [];
+    run.on.step = (record) => heard.push(record);
+    chat.onSend = () => chat.to('anna', 'Меню');
+
+    await run.next();
+
+    expect(heard[0]).toMatchObject(fields);
+    expect(status(run, 1)).toMatchObject(fields);
+    expect(status(setup(steps, { store }).run, 1)).toMatchObject(fields);
+  });
+
+  test('accept() переносит checks, came', async () => {
+    const { run, chat } = await ready(steps);
+    chat.onSend = () => chat.to('anna', 'Меню');
+    await run.next();
+
+    expect(run.accept()).toMatchObject({ status: 'accepted', ...fields });
+  });
+
+  test('accept() переносит trace и reason', async () => {
+    const { run, chat } = await ready([
+      { who: 'anna', path: ['/start', 'Школа', 'Потоки'] },
+    ]);
+    route(chat, () => {});
+    await run.next();
+
+    expect(run.accept()).toMatchObject({
+      trace: { done: 2, stalled: true },
+      reason: 'Кнопки «Потоки» на экране нет.',
+    });
+  });
+
+  test('старая запись вкладки без новых полей читается и засчитывается без них', async () => {
+    const store = new LiveMemoryStore();
+    const old: LiveStepRecord = {
+      n: 1,
+      label: 'Анна пишет «/start»',
+      who: 'anna',
+      status: 'failed',
+      error: 'нет «Меню»',
+      screen: '',
+      buttons: [],
+    };
+    store.write(KEY, JSON.stringify({ at: 0, steps: [old], notes: [] }));
+
+    const { run } = await ready(steps, { store });
+
+    expect(status(run, 1)).toEqual(old);
+    expect(run.accept()).toEqual({ ...old, status: 'accepted' });
   });
 });
