@@ -48,7 +48,10 @@ export class DevClock {
       throw new Error(`DevClock: зона «${spec.zone}» — не зона IANA`);
     }
     const now = spec.now ?? Date.now;
-    this.offset = DevClock.initial(spec.shift, now());
+    // Без начального сдвига сборка часов не читает: `now` продукта может
+    // замыкать то, что объявлено ниже.
+    this.offset =
+      spec.shift === undefined ? 0 : DevClock.initial(spec.shift, now());
     this.clock = () => now() + this.offset;
   }
 
@@ -153,8 +156,7 @@ export class DevClock {
    * Начальный сдвиг объявления. Отказ, а не ноль: данные уже записаны по
    * сдвинутым часам, и молчаливый ноль увёл бы время назад.
    */
-  private static initial(shift: number | undefined, now: Timestamp): number {
-    if (shift === undefined) return 0;
+  private static initial(shift: number, now: Timestamp): number {
     const refused = `DevClock: начальный сдвиг «${shift}»`;
     if (!Number.isInteger(shift) || shift < 0) {
       throw new Error(`${refused} — не целое число мс от 0`);

@@ -294,6 +294,23 @@ describe('DevClock — начальный сдвиг', () => {
     expect(totals).toEqual([]);
   });
 
+  test('без поля сборка системных часов не читает: now может ждать того, что объявлено ниже', () => {
+    let reads = 0;
+
+    const { clock } = new DevClock({
+      zone: ZONE,
+      logger: new MemoryLogger(),
+      now: () => {
+        reads += 1;
+        return NOW;
+      },
+      onShift: () => {},
+    });
+
+    expect(reads).toBe(0);
+    expect(clock()).toBe(NOW);
+  });
+
   test('0 — как без поля: «сдвига нет»', async () => {
     const { clock, command } = setup(() => {}, { shift: 0 });
 
@@ -364,11 +381,13 @@ describe('DevClock — начальный сдвиг', () => {
         totals.push(total);
       },
     });
-    now = NOW + 59_999;
 
     await devClockCommand(clock, '/clock 10:01');
 
     expect(totals).toEqual([1]);
+    expect(setup(() => {}, { shift: totals[0] as number }).clock.clock()).toBe(
+      NOW + 1,
+    );
   });
 
   test.each([
