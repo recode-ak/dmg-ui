@@ -258,8 +258,8 @@ describe('панель живого прогона на заглушке /k/', (
         steps: [{ who: 'anna', say: '/start' }],
       });
       const box = () =>
-        page.evaluate<{ x: number; y: number }>(
-          "(() => { const r = document.querySelector('#dmg-live').getBoundingClientRect(); return { x: r.left, y: r.top }; })()",
+        page.evaluate<{ x: number; y: number; h: number }>(
+          "(() => { const r = document.querySelector('#dmg-live').getBoundingClientRect(); return { x: r.left, y: r.top, h: r.height }; })()",
         );
       const before = await box();
 
@@ -277,10 +277,19 @@ describe('панель живого прогона на заглушке /k/', (
       const folded = await page.evaluate<boolean>(
         "document.querySelector('.dmg-live-body').hidden",
       );
+      // На виду — одна шапка: `hidden` тело само не прячет (у него свой `display`).
+      const only = await page.evaluate<boolean>(`(() => {
+        const height = (s) => document.querySelector(s).getBoundingClientRect().height;
+        return height('.dmg-live-body') === 0 &&
+          height('#dmg-live') - height('.dmg-live-head') < 2;
+      })()`);
       await click(page, 'fold');
+      const opened = await box();
 
       expect([after.x - before.x, after.y - before.y]).toEqual([-200, 100]);
       expect(folded).toBe(true);
+      expect(only).toBe(true);
+      expect(opened).toEqual(after);
       expect(
         await page.evaluate<boolean>(
           "document.querySelector('.dmg-live-body').hidden",

@@ -125,6 +125,8 @@ export class LivePanel {
     });
     parts.fold.addEventListener('click', () => {
       parts.body.hidden = !parts.body.hidden;
+      // Свой `display` тела сильнее `hidden`: прячется и он.
+      parts.body.style.display = parts.body.hidden ? 'none' : 'flex';
       parts.handle.hidden = parts.body.hidden;
       parts.fold.textContent = parts.body.hidden ? 'Развернуть' : 'Свернуть';
       parts.root.dataset.folded = String(parts.body.hidden);
