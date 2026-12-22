@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { UserCaller } from 'dmg-core';
 import { TelegramWorld } from './telegram-world';
 import {
   STUB_PERSONS,
@@ -82,6 +83,29 @@ describe('TelegramWorld — сборка и шаг', () => {
     expect(world.person('anna')).toBe(world.person('anna'));
     expect(world.person('anna').uuid).toBe(world.core.person('anna').uuid);
     expect(world.person('anna').data).toBe(persons.anna);
+    await world.cleanup();
+  });
+
+  test('personUuid продукта: его uuid — у человека мира, в core.as() и в стенограмме именем', async () => {
+    const uuids: Record<string, string> = {
+      Анна: '0b7e3c1a-5d2f-4a86-9c41-7f0d2e6b8a13',
+      Борис: '6f4a9d28-1c35-4e79-b0a2-5d8c3f17e964',
+    };
+    const { world } = await make({
+      personUuid: (_key, data) => uuids[data.name] ?? '',
+      caller: async (_app, uuid) => new UserCaller({ uuid }),
+    });
+    const anna = world.person('anna');
+
+    await anna.say(`${anna.uuid} ${world.person('boris').uuid}`);
+
+    expect(anna.uuid).toBe(uuids.Анна as string);
+    expect((await world.core.as('anna')).subject()).toEqual({
+      uuid: uuids.Анна as string,
+    });
+    expect(world.transcript()).toStartWith(
+      '### 1. Анна пишет «‹uuid Анна› ‹uuid Борис›»',
+    );
     await world.cleanup();
   });
 });

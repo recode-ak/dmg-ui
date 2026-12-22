@@ -17,21 +17,28 @@ const STATUS_NOW = 'Часы: сдвига нет, сейчас 18.12.2026 10:00
 
 const setup = (
   onShift: (before: Timestamp) => void | Promise<void> = () => {},
-  { now = NOW, zone = ZONE }: { now?: Timestamp; zone?: string } = {},
+  {
+    now = NOW,
+    zone = ZONE,
+    shift,
+  }: { now?: Timestamp; zone?: string; shift?: number } = {},
 ) => {
   const shifts: Timestamp[] = [];
+  const totals: number[] = [];
   const logger = new MemoryLogger();
   const clock = new DevClock({
     zone,
     logger,
     now: () => now,
-    onShift: async (before) => {
+    ...(shift === undefined ? {} : { shift }),
+    onShift: async (before, total) => {
       shifts.push(before);
+      totals.push(total);
       await onShift(before);
     },
   });
   const command = (text: string) => devClockCommand(clock, text);
-  return { clock, command, shifts, logger };
+  return { clock, command, shifts, totals, logger };
 };
 
 describe('DevClock — сдвиг вперёд', () => {
@@ -268,5 +275,134 @@ describe('DevClock — «завтра» и строка состояния', () 
     expect(reply).toBe(
       'Часы: сдвиг +1 ч, сейчас 18.12.2026 11:00 (Asia/Oral).',
     );
+  });
+});
+
+describe('DevClock — начальный сдвиг', () => {
+  const ceiling = 8.64e15 - 36500 * 24 * HOUR;
+
+  test('начальный сдвиг виден в часах и /clock; сборка колбэк не зовёт', async () => {
+    const { clock, command, shifts, totals } = setup(() => {}, {
+      shift: 2 * HOUR,
+    });
+
+    expect(clock.clock()).toBe(NOW + 2 * HOUR);
+    expect(await command('/clock')).toBe(
+      `Часы: сдвиг +2 ч, сейчас 18.12.2026 12:00 (Asia/Oral).\n${FORMS}`,
+    );
+    expect(shifts).toEqual([]);
+    expect(totals).toEqual([]);
+  });
+
+  test('0 — как без поля: «сдвига нет»', async () => {
+    const { clock, command } = setup(() => {}, { shift: 0 });
+
+    expect(clock.clock()).toBe(NOW);
+    expect(await command('/clock')).toBe(`${STATUS_NOW}\n${FORMS}`);
+  });
+
+  test('/clock +1h поверх начального: в ответе и колбэке — сумма, before — с начальным сдвигом', async () => {
+    const { clock, command, shifts, totals } = setup(() => {}, {
+      shift: 2 * HOUR,
+    });
+
+    const reply = await command('/clock +1h');
+
+    expect(reply).toBe(
+      'Часы: сдвиг +3 ч, сейчас 18.12.2026 13:00 (Asia/Oral).',
+    );
+    expect(clock.clock()).toBe(NOW + 3 * HOUR);
+    expect(shifts).toEqual([NOW + 2 * HOUR]);
+    expect(totals).toEqual([3 * HOUR]);
+  });
+
+  test('без поля колбэк получает сумму двух команд', async () => {
+    const { command, totals } = setup();
+
+    await command('/clock +2d');
+    await command('/clock +1h');
+
+    expect(totals).toEqual([48 * HOUR, 49 * HOUR]);
+  });
+
+  test('перезапуск с сохранённой суммой: второй DevClock отвечает то же', async () => {
+    const first = setup();
+    await first.command('/clock +2d');
+    await first.command('/clock 11:30');
+
+    const second = setup(() => {}, { shift: first.totals.at(-1) ?? -1 });
+
+    expect(second.clock.clock()).toBe(first.clock.clock());
+    expect(await second.command('/clock')).toBe(await first.command('/clock'));
+  });
+
+  test('сбой колбэка: следующая команда отдаёт полную сумму', async () => {
+    let failing = true;
+    const { command, totals } = setup(() => {
+      if (failing) throw new Error('запись не удалась');
+    });
+
+    await command('/clock +1h');
+    failing = false;
+    await command('/clock +1h');
+
+    expect(totals).toEqual([HOUR, 2 * HOUR]);
+  });
+
+  test('системные часы идут между разбором и сдвигом: сумма не отрицательна и принимается при перезапуске', async () => {
+    let now = NOW + 59_999;
+    const totals: number[] = [];
+    const clock = new DevClock({
+      zone: ZONE,
+      logger: new MemoryLogger(),
+      // Каждое чтение системных часов — на 2 мс позже прошлого.
+      now: () => {
+        now += 2;
+        return now - 2;
+      },
+      onShift: (_, total) => {
+        totals.push(total);
+      },
+    });
+    now = NOW + 59_999;
+
+    await devClockCommand(clock, '/clock 10:01');
+
+    expect(totals).toEqual([1]);
+  });
+
+  test.each([
+    -1,
+    -HOUR,
+    1.5,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    '1000',
+    null,
+  ])('начальный сдвиг %p — отказ сборки: не целое число мс от 0', (value) => {
+    expect(() => setup(() => {}, { shift: value as number })).toThrow(
+      `DevClock: начальный сдвиг «${value}» — не целое число мс от 0`,
+    );
+  });
+
+  test('ровно потолок принят, на 1 мс дальше — отказ сборки', () => {
+    const shift = ceiling - NOW;
+
+    expect(setup(() => {}, { shift }).clock.clock()).toBe(ceiling);
+    expect(() => setup(() => {}, { shift: shift + 1 })).toThrow(
+      `DevClock: начальный сдвиг «${shift + 1}» — часы дальше потолка`,
+    );
+  });
+
+  test('типы: прежний колбэк с одним аргументом и без аргументов — собирается', () => {
+    const spec = { zone: ZONE, logger: new MemoryLogger() };
+    const seen: Timestamp[] = [];
+
+    const clocks = [
+      new DevClock({ ...spec, onShift: (before) => void seen.push(before) }),
+      new DevClock({ ...spec, onShift: () => {} }),
+    ];
+
+    expect(clocks).toHaveLength(2);
   });
 });
