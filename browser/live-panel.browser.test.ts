@@ -1295,8 +1295,14 @@ describe('панель живого прогона: вид (R-84)', () => {
       const [pane = 0, list = 0] = await sizes(page);
       const room = pane + list;
 
-      expect(pane).toBe(148);
-      expect(await drag(page, 'split', -40)).toEqual([188, room - 188]);
+      expect(pane).toBe(198);
+      // Список по умолчанию — не в одну строку.
+      expect(
+        await page.evaluate<number>(
+          "document.querySelector('.dmg-live-notes').offsetHeight",
+        ),
+      ).toBeGreaterThanOrEqual(80);
+      expect(await drag(page, 'split', -40)).toEqual([238, room - 238]);
       expect(await drag(page, 'split', -5000)).toEqual([room - 90, 90]);
       expect(await drag(page, 'split', 5000)).toEqual([148, room - 148]);
       await drag(page, 'split', -40);
@@ -1357,6 +1363,8 @@ describe('панель живого прогона: вид (R-84)', () => {
         },
         menu,
       );
+      // Область замечаний по умолчанию выше: предыдущему с текущим нужна панель повыше.
+      await drag(page, 'resize', 100);
       await ready(page);
       for (let n = 1; n <= 14; n += 1) {
         await click(page, 'next');

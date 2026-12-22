@@ -92,11 +92,11 @@ export class KChat implements LiveChat {
       input.focus();
       this.doc.execCommand('insertText', false, text);
     });
-    // Фокус был не в панели: набранное в чат к отправке не примешивается.
-    // Слушатель — после `insertText`: тот сам шлёт `beforeinput`.
+    // Набранное в чат за паузу к отправке не примешивается, где бы ни был
+    // фокус при отправке. Слушатель — после `insertText`: тот сам шлёт
+    // `beforeinput`.
     const guard = (event: Event) => event.preventDefault();
-    const outside = held === undefined;
-    if (outside) input.addEventListener?.('beforeinput', guard, true);
+    input.addEventListener?.('beforeinput', guard, true);
     try {
       await this.time.sleep(TYPE_MS);
       // Человек за паузу ушёл из панели — фокус ему не возвращать.
@@ -107,7 +107,7 @@ export class KChat implements LiveChat {
         if (scroll !== null) scroll.scrollTop = scroll.scrollHeight;
       });
     } finally {
-      if (outside) input.removeEventListener?.('beforeinput', guard, true);
+      input.removeEventListener?.('beforeinput', guard, true);
     }
   }
 

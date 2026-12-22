@@ -22,8 +22,10 @@ export class LiveFrame {
   static readonly GAP = 8;
   /** Высота по умолчанию, если окно позволяет. */
   static readonly HEIGHT = 640;
-  /** Область замечаний: наименьшая и по умолчанию — выбор, поле, «Сохранить» и строка списка. */
+  /** Область замечаний, наименьшая: выбор, поле, «Сохранить» и строка списка. */
   static readonly PANE = 148;
+  /** Она же по умолчанию: список — в три строки выше. */
+  static readonly PANE_DEFAULT = LiveFrame.PANE + 50;
   /** Наименьшая высота списка шагов. */
   static readonly LIST = 90;
   /** Ключ во вкладке — отдельный от записей прогонов (`dmg-ui/live:<title>#<version>`). */
@@ -33,8 +35,8 @@ export class LiveFrame {
 
   /** Высота области замечаний при `room` на неё и список вместе. */
   static pane(wanted: number | undefined, room: number): number {
-    const { PANE, LIST } = LiveFrame;
-    return Math.max(PANE, Math.min(wanted ?? PANE, room - LIST));
+    const { PANE, PANE_DEFAULT, LIST } = LiveFrame;
+    return Math.max(PANE, Math.min(wanted ?? PANE_DEFAULT, room - LIST));
   }
 
   /** Сохранённое: поля — конечные неотрицательные числа, прочее отброшено. */

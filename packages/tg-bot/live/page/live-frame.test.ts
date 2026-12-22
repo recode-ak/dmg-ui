@@ -5,8 +5,10 @@ const view = { width: 1200, height: 800 };
 const MIN = 120;
 
 describe('LiveFrame.pane — зажим области замечаний', () => {
-  test('нет желаемого — 148: выбор, поле, «Сохранить» и строка списка', () => {
-    expect(LiveFrame.pane(undefined, 500)).toBe(148);
+  test('нет желаемого — 198; по месту меньше, но не меньше 148', () => {
+    expect(LiveFrame.pane(undefined, 500)).toBe(198);
+    expect(LiveFrame.pane(undefined, 250)).toBe(160);
+    expect(LiveFrame.pane(undefined, 200)).toBe(148);
   });
 
   test('желаемое в пределах — как есть', () => {
