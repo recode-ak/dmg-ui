@@ -105,7 +105,7 @@ export class LivePanel {
       'click',
       act(() => this.run.ping()),
     );
-    const next = act(() => this.run.next());
+    const next = act(() => this.run.next('one'));
     parts.next.addEventListener('click', () => {
       if (this.writing()) parts.note.blur();
       return next();
@@ -116,7 +116,7 @@ export class LivePanel {
     );
     parts.repeat.addEventListener(
       'click',
-      act(() => this.run.repeat()),
+      act(() => this.run.repeat('one')),
     );
     parts.save.addEventListener('click', () => {
       this.run.note(parts.note.value, Number(parts.noteStep.value));
@@ -149,9 +149,10 @@ export class LivePanel {
     parts.handle.addEventListener('pointerdown', (event) => this.resize(event));
     const commands: Record<LiveKeyCommand, () => unknown> = {
       ping: act(() => this.run.ping()),
-      next: act(() => this.run.next()),
+      next: act(() => this.run.next('one')),
+      all: act(() => this.run.next('all')),
       accept: act(() => this.run.accept()),
-      repeat: act(() => this.run.repeat()),
+      repeat: act(() => this.run.repeat('one')),
       fold: () => parts.fold.click(),
       note: () => this.toNote(),
       back: () => this.back(),
@@ -215,7 +216,8 @@ export class LivePanel {
       running: run.running,
       canNext: run.canNext(),
       canAccept: run.canAccept(),
-      acted: run.acted(),
+      canRepeat: run.canRepeat(),
+      paused: run.paused() !== undefined,
       done: run.current() === undefined,
     });
     if (action.kind === 'none') return false;
@@ -403,7 +405,7 @@ export class LivePanel {
     parts.ping.disabled = broken || run.running;
     LiveParts.next(parts.next, !broken && run.canNext());
     parts.accept.disabled = broken || !run.canAccept();
-    parts.repeat.disabled = broken || !run.canNext() || !run.acted();
+    parts.repeat.disabled = broken || !run.canRepeat();
     this.notes();
     parts.status.textContent = this.status();
     this.layout();

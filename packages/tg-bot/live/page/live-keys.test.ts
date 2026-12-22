@@ -20,7 +20,8 @@ const state = (over: Partial<LiveKeyState> = {}): LiveKeyState => ({
   running: false,
   canNext: true,
   canAccept: true,
-  acted: false,
+  canRepeat: false,
+  paused: false,
   done: false,
   ...over,
 });
@@ -111,25 +112,55 @@ describe('LiveKeys — «Засчитать», повтор, свернуть', 
     });
   });
 
-  test('Ctrl+Alt+Enter — повтор только сделанного действия', () => {
-    expect(
-      LiveKeys.action(press({ alt: true }), state({ acted: true })),
-    ).toEqual({
-      kind: 'do',
-      command: 'repeat',
-    });
-    expect(LiveKeys.action(press({ alt: true }), state())).toEqual({
-      kind: 'blocked',
-      why: 'действие шага ещё не сделано',
-    });
+  test('Ctrl+Alt+Enter — «весь шаг»: и у неначатого, и на паузе, и у шага из одного действия', () => {
+    for (const over of [{}, { paused: true, canRepeat: true }]) {
+      expect(LiveKeys.action(press({ alt: true }), state(over))).toEqual({
+        kind: 'do',
+        command: 'all',
+      });
+    }
   });
 
-  test('Ctrl+Shift+Alt+Enter — не своё', () => {
+  test('Ctrl+Alt+Enter недоступен по тем же причинам, что «Дальше»', () => {
+    expect(
+      LiveKeys.action(
+        press({ alt: true }),
+        state({ done: true, canNext: false }),
+      ),
+    ).toEqual({ kind: 'blocked', why: 'кейс пройден' });
+    expect(
+      LiveKeys.action(
+        press({ alt: true }),
+        state({ running: true, canNext: false }),
+      ),
+    ).toEqual({ kind: 'ignore' });
+    expect(
+      LiveKeys.action(press({ alt: true }), state({ broken: true })),
+    ).toEqual({ kind: 'blocked', why: 'разметка web Telegram сменилась' });
+  });
+
+  test('Ctrl+Alt+Shift+Enter — повтор сделанного действия или пути с паузы', () => {
+    expect(
+      LiveKeys.action(
+        press({ shift: true, alt: true }),
+        state({ canRepeat: true }),
+      ),
+    ).toEqual({ kind: 'do', command: 'repeat' });
     expect(LiveKeys.action(press({ shift: true, alt: true }), state())).toEqual(
-      {
-        kind: 'none',
-      },
+      { kind: 'blocked', why: 'действие шага ещё не сделано' },
     );
+  });
+
+  test('Ctrl+Shift+Enter на паузе — недоступно: путь не пройден', () => {
+    expect(
+      LiveKeys.action(
+        press({ shift: true }),
+        state({ paused: true, canAccept: false }),
+      ),
+    ).toEqual({
+      kind: 'blocked',
+      why: 'путь ещё не пройден — «Дальше» или «Весь шаг»',
+    });
   });
 
   test('Ctrl+. — свернуть и при недоступных кнопках', () => {
@@ -301,14 +332,21 @@ describe('LiveKeys — автоповтор, место клавиши, края
     ).toEqual({ kind: 'none' });
   });
 
-  test('в поле Ctrl+Shift+Enter — «Засчитать», Ctrl+Alt+Enter — повтор, а не сохранить', () => {
+  test('в поле Ctrl+Shift+Enter — «Засчитать», Ctrl+Alt+Enter — весь шаг, с Shift — повтор, а не сохранить', () => {
     const note = { inNote: true, noteEmpty: false };
     expect(LiveKeys.action(press({ ...note, shift: true }), state())).toEqual({
       kind: 'do',
       command: 'accept',
     });
+    expect(LiveKeys.action(press({ ...note, alt: true }), state())).toEqual({
+      kind: 'do',
+      command: 'all',
+    });
     expect(
-      LiveKeys.action(press({ ...note, alt: true }), state({ acted: true })),
+      LiveKeys.action(
+        press({ ...note, alt: true, shift: true }),
+        state({ canRepeat: true }),
+      ),
     ).toEqual({ kind: 'do', command: 'repeat' });
   });
 
@@ -326,7 +364,8 @@ describe('LiveKeys — автоповтор, место клавиши, края
       'Ctrl+Enter — дальше',
       'Ctrl+Space — замечание',
       'Ctrl+Shift+Enter — засчитать',
-      'Ctrl+Alt+Enter — повторить',
+      'Ctrl+Alt+Enter — весь шаг',
+      'Ctrl+Alt+Shift+Enter — повторить',
       'Ctrl+. — свернуть',
     ]) {
       expect(LiveKeys.HINT).toContain(combo);

@@ -49,6 +49,9 @@ const disabled = (page: BrowserPage, part: string) =>
     `document.querySelector('.dmg-live-${part}').disabled`,
   );
 
+/** «Весь шаг»: путь — целиком за одно действие панели. */
+const walk = (page: BrowserPage) => page.press('Enter', ['Ctrl', 'Alt']);
+
 const until = (page: BrowserPage, n: number, state: string) =>
   page.waitUntil(
     `document.querySelector('#dmg-live [data-step="${n}"]')?.dataset.state === '${state}'`,
@@ -900,7 +903,7 @@ describe('панель живого прогона: горячие клавиш�
       })()`);
       await ready(page);
 
-      await click(page, 'next');
+      await walk(page);
       await page.waitUntil(
         `['done', 'failed'].includes(document.querySelector('#dmg-live [data-step="1"]')?.dataset.state)`,
       );
@@ -940,7 +943,7 @@ describe('панель живого прогона: горячие клавиш�
       })()`);
       await ready(page);
 
-      await click(page, 'next');
+      await walk(page);
       await page.waitUntil(
         `['done', 'failed'].includes(document.querySelector('#dmg-live [data-step="1"]')?.dataset.state)`,
       );
@@ -1047,7 +1050,7 @@ describe('панель живого прогона: вид (R-84)', () => {
         ),
       ).toBe('rgb(26, 102, 201)');
 
-      await click(page, 'next');
+      await walk(page);
       await says(
         page,
         'Делаю шаг 1 из 1: нажатие 2 из 3. Кнопки включатся, когда шаг закончится.',
@@ -1100,7 +1103,7 @@ describe('панель живого прогона: вид (R-84)', () => {
       );
       await ready(page);
 
-      await click(page, 'next');
+      await walk(page);
       await until(page, 1, 'failed');
 
       expect(await status(page)).toBe(
@@ -1168,7 +1171,7 @@ describe('панель живого прогона: вид (R-84)', () => {
       await ready(page);
       await click(page, 'next');
       await until(page, 1, 'done');
-      await click(page, 'next');
+      await walk(page);
       await says(
         page,
         'Делаю шаг 2 из 3: нажатие 1 из 2. Кнопки включатся, когда шаг закончится.',
@@ -1232,7 +1235,7 @@ describe('панель живого прогона: вид (R-84)', () => {
       expect(await key()).toEqual([
         'Дальше · Ctrl+Enter',
         'Сохранить замечание',
-        'Ctrl+Enter — дальше · Ctrl+Space — замечание · Ctrl+Shift+Enter — засчитать · Ctrl+Alt+Enter — повторить · Ctrl+. — свернуть',
+        'Ctrl+Enter — дальше · Ctrl+Alt+Enter — весь шаг · Ctrl+Space — замечание · Ctrl+Shift+Enter — засчитать · Ctrl+Alt+Shift+Enter — повторить · Ctrl+. — свернуть',
         ['✎'],
         '✎',
       ]);
@@ -1360,7 +1363,7 @@ describe('панель живого прогона: вид (R-84)', () => {
       expect(await seen(page, 15)).toBe(true);
       expect(await seen(page, 14)).toBe(true);
 
-      await click(page, 'next');
+      await walk(page);
       await says(
         page,
         'Делаю шаг 15 из 27: нажатие 1 из 2. Кнопки включатся, когда шаг закончится.',
@@ -1540,7 +1543,7 @@ describe('панель живого прогона: неудача, замеча
         },
         menu,
       );
-      await click(page, 'next');
+      await walk(page);
       await until(page, 1, 'failed');
       await click(page, 'next');
       await until(page, 1, 'done');
@@ -1624,7 +1627,7 @@ describe('панель живого прогона: неудача, замеча
         );
       await click(page, 'next');
       await until(page, 1, 'done');
-      await click(page, 'next');
+      await walk(page);
       await page.waitUntil(
         "document.querySelector('.dmg-live-note-step').value === '2'",
       );
@@ -1784,6 +1787,142 @@ describe('панель живого прогона: неудача, замеча
       await until(page, 3, 'done');
 
       expect(during).toEqual([0, '1', 'Замечание к шагу 1', 'dmg-live-note']);
+    },
+    SECONDS,
+  );
+});
+
+describe('панель живого прогона: путь по одному нажатию', () => {
+  /** Вкладка без сохранённого, панель во всю высоту, заглушка по `script`. */
+  const start = async (name: string, chatCase: ChatCase, script = '') => {
+    const page = await open(`/?one=${name}`);
+    await page.evaluate(`(() => {
+      localStorage.clear();
+      Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true });
+    })()`);
+    await embed(page, chatCase);
+    await page.evaluate(script);
+    await ready(page);
+    return page;
+  };
+  /** Бот пути: каждое действие — новый экран со следующей кнопкой. */
+  const bot = `(() => {
+    kStub.onSend = () => kStub.to('anna', 'Меню', [['Школа']]);
+    kStub.onPress = (_id, label) => {
+      if (label === 'Школа') kStub.to('anna', 'Школа', [['Потоки']]);
+      else kStub.to('anna', 'Потоки', [['Список']]);
+    };
+  })()`;
+  const chatCase = (title: string): ChatCase => ({
+    title,
+    version: 1,
+    steps: [
+      {
+        who: 'anna',
+        path: ['/start', 'Школа', 'Потоки'],
+        expectBtn: 'Список',
+      },
+      { who: 'anna', say: 'дальше' },
+    ],
+  });
+  const pressed = (page: BrowserPage) =>
+    page.evaluate<string[]>('kStub.pressed.map((p) => p.label)');
+
+  test(
+    'три сочетания: Ctrl+Enter — одно действие и пауза, Ctrl+Alt+Shift+Enter — путь заново, Ctrl+Alt+Enter — остаток разом',
+    async () => {
+      const page = await start('keys', chatCase('Сочетания'), bot);
+
+      await page.press('Enter', ['Ctrl']);
+      await until(page, 1, 'paused');
+      expect(await pressed(page)).toEqual([]);
+      await page.press('Enter', ['Ctrl']);
+      await page.waitUntil('kStub.pressed.length === 1');
+      await until(page, 1, 'paused');
+
+      await page.press('Enter', ['Ctrl', 'Alt', 'Shift']);
+      await page.waitUntil(
+        "kStub.sent.filter((t) => t === '/start').length === 2",
+      );
+      await until(page, 1, 'paused');
+      expect(await pressed(page)).toEqual(['Школа']);
+
+      await page.press('Enter', ['Ctrl', 'Alt']);
+      await until(page, 1, 'done');
+      expect(await pressed(page)).toEqual(['Школа', 'Школа', 'Потоки']);
+    },
+    SECONDS,
+  );
+
+  /** Нажимает «/», пока не выполнится `done`; сколько нажато. */
+  const typeUntil = async (page: BrowserPage, done: string) => {
+    let typed = 0;
+    while (!(await page.evaluate<boolean>(done))) {
+      await page.press('Slash');
+      typed += 1;
+    }
+    return typed;
+  };
+
+  test(
+    'набор в замечание во время отправки остаётся в замечании, боту уходит только своё',
+    async () => {
+      const page = await start('note', chatCase('Набор в замечание'), bot);
+
+      // Клик «Дальше» из поля его бы покинул: сперва шаг, следом — в замечание.
+      await page.evaluate(`(() => {
+        document.querySelector('.dmg-live-next').click();
+        document.querySelector('.dmg-live-note').focus();
+      })()`);
+      const typed = await typeUntil(page, "kStub.sent.includes('/start')");
+
+      expect(typed).toBeGreaterThan(5);
+      expect(
+        await page.evaluate("document.querySelector('.dmg-live-note').value"),
+      ).toBe('/'.repeat(typed));
+      expect(await page.evaluate('kStub.sent')).toEqual([
+        '/persona',
+        '/persona anna',
+        '/start',
+      ]);
+      expect(
+        await page.evaluate(
+          "document.querySelector('.input-message-input').textContent",
+        ),
+      ).toBe('');
+    },
+    SECONDS,
+  );
+
+  test(
+    'набор в поле чата во время отправки к отправке не примешивается',
+    async () => {
+      const page = await start('chat', chatCase('Набор в чат'), bot);
+      await page.evaluate(
+        "document.querySelector('.input-message-input').focus()",
+      );
+
+      await page.press('Enter', ['Ctrl']);
+      for (const text of ['/persona anna', '/start']) {
+        await page.waitUntil(
+          `document.querySelector('.input-message-input').textContent === ${JSON.stringify(text)}`,
+        );
+        await page.press('Slash');
+        await page.press('Space');
+        await page.press('Slash');
+        expect(
+          await page.evaluate(
+            "document.querySelector('.input-message-input').textContent",
+          ),
+        ).toBe(text);
+        await page.waitUntil(`kStub.sent.at(-1) === ${JSON.stringify(text)}`);
+      }
+
+      expect(await page.evaluate('kStub.sent')).toEqual([
+        '/persona',
+        '/persona anna',
+        '/start',
+      ]);
     },
     SECONDS,
   );

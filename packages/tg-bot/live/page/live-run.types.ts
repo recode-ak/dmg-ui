@@ -93,9 +93,13 @@ export type LiveCame = {
   readonly by: 'text' | 'button' | 'toast';
 };
 
+/** Ход `path` за нажатие «Дальше»: одно действие и пауза или весь путь. */
+export type LiveMode = 'one' | 'all';
+
 /**
  * Ход пути: сколько действий удалось (вход — первое); `stalled` — нажатие не
- * вышло, а живое место с прошлого действия не сменилось.
+ * вышло (или бот не ответил на действие перед паузой), а живое место с
+ * прошлого действия не сменилось.
  */
 export type LiveTrace = { readonly done: number; readonly stalled?: boolean };
 
@@ -135,7 +139,12 @@ export type LiveNote = {
   readonly screen: string;
   readonly buttons: readonly string[];
   readonly comment: string;
+  /** Действие пути, после которого открыт экран: замечание на недошедшем пути. */
+  readonly after?: string;
 };
+
+/** Место замечания — всё, кроме слов человека: берётся, когда он начал писать. */
+export type LiveSpot = Omit<LiveNote, 'comment'>;
 
 /** Итог прогона для агента: `ready` — проверка «бот отвечает» в этом встраивании прошла. */
 export type LiveReport = {
@@ -156,4 +165,9 @@ export type LiveHooks = {
 };
 
 /** Что видно на месте шага в списке панели. */
-export type LiveStepState = LiveStatus | 'current' | 'waiting' | 'pending';
+export type LiveStepState =
+  | LiveStatus
+  | 'current'
+  | 'paused'
+  | 'waiting'
+  | 'pending';

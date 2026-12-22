@@ -129,7 +129,7 @@ export class LiveParts {
     const repeat = button(
       'dmg-live-repeat',
       'Повторить действие',
-      'Действие шага уже сделано — сделать его снова (Ctrl+Alt+Enter)',
+      'Действие шага уже сделано — сделать его снова (Ctrl+Alt+Shift+Enter)',
     );
     const steps = el(
       'ol',

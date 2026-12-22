@@ -43,6 +43,7 @@ export class LiveSteps {
     failed: { sign: '✗', word: '✗ не сошёлся' },
     accepted: { sign: '≈', word: '≈ засчитан вручную' },
     current: { sign: '▶', word: '▶ следующий' },
+    paused: { sign: '▶', word: '▶ на паузе' },
     waiting: { sign: '…', word: '… ждёт тебя' },
     pending: { sign: '·', word: '· впереди' },
   };
@@ -54,6 +55,7 @@ export class LiveSteps {
     done: ['#1b7a3a', '#f0f8f2'],
     accepted: ['#59636d', '#f5f6f8'],
     current: ['#1a66c9', '#edf4fd'],
+    paused: ['#1a66c9', '#edf4fd'],
     running: ['#1a66c9', '#edf4fd'],
     waiting: ['#1a66c9', '#edf4fd'],
     failed: ['#b3261e', '#fdf0ef'],
@@ -140,7 +142,11 @@ export class LiveSteps {
     item.style.cssText = LiveSteps.frame(card, open);
 
     const lead =
-      open && (card === 'current' || card === 'waiting' || card === 'running');
+      open &&
+      (card === 'current' ||
+        card === 'paused' ||
+        card === 'waiting' ||
+        card === 'running');
     const line = LiveParts.el(
       doc,
       'div',

@@ -178,8 +178,13 @@ describe('KChat — фокус после отправки', () => {
     return calls;
   };
 
-  test('был в панели — возвращён после отправки', async () => {
-    expect(await sendFrom(true)).toEqual(['в чат', 'отправлено', 'назад']);
+  test('был в панели — возвращён сразу после ввода и после клика «Отправить»', async () => {
+    expect(await sendFrom(true)).toEqual([
+      'в чат',
+      'назад',
+      'отправлено',
+      'назад',
+    ]);
   });
 
   test('был вне панели — остаётся в чате', async () => {
@@ -188,10 +193,14 @@ describe('KChat — фокус после отправки', () => {
 });
 
 describe('KChat — фокус возвращается, только пока он в поле чата', () => {
-  /** Поле замечания в фокусе; пока идёт пауза отправки — `meanwhile`. */
+  /**
+   * Поле замечания в фокусе; пока идёт пауза отправки — `meanwhile`, на клике
+   * «Отправить» — `onClick`.
+   */
   const sendWith = async (
     meanwhile: (move: () => void, drop: () => void) => void,
     broken = false,
+    onClick: (move: () => void, drop: () => void) => void = () => {},
   ) => {
     const body = {};
     const doc = { activeElement: undefined as unknown, body };
@@ -208,6 +217,10 @@ describe('KChat — фокус возвращается, только пока �
       return node;
     };
     const [note, input, other] = [element(), element(), element()];
+    const drop = () => {
+      doc.activeElement = body;
+    };
+    input.click = () => onClick(other.focus, drop);
     doc.activeElement = note;
     Object.assign(doc, {
       querySelector: (selector: string) => {
@@ -218,10 +231,7 @@ describe('KChat — фокус возвращается, только пока �
     });
     const chat = new KChat(doc as unknown as Document, {
       now: () => 0,
-      sleep: async () =>
-        meanwhile(other.focus, () => {
-          doc.activeElement = body;
-        }),
+      sleep: async () => meanwhile(other.focus, drop),
     });
     const failure = await chat.send('/start').then(
       () => undefined,
@@ -238,8 +248,22 @@ describe('KChat — фокус возвращается, только пока �
     });
   });
 
-  test('чат снял фокус сам, его никто не занял — возвращён', async () => {
+  test('человек вышел из поля во время паузы (Esc) — фокус не возвращается', async () => {
     expect(await sendWith((_, drop) => drop())).toEqual({
+      back: false,
+      failure: undefined,
+      marks: {},
+    });
+  });
+
+  test('чат снял фокус сам на клике «Отправить», его никто не занял — возвращён', async () => {
+    expect(
+      await sendWith(
+        () => {},
+        false,
+        (_, drop) => drop(),
+      ),
+    ).toEqual({
       back: true,
       failure: undefined,
       marks: {},
@@ -252,5 +276,76 @@ describe('KChat — фокус возвращается, только пока �
       failure: expect.stringContaining('кнопка отправки открытого чата'),
       marks: {},
     });
+  });
+});
+
+describe('KChat — набранное в чат во время отправки', () => {
+  /** Отправка при фокусе вне панели или в ней; `calls` — по порядку. */
+  const send = async (inPanel: boolean) => {
+    const calls: string[] = [];
+    let guard: ((event: Event) => void) | undefined;
+    const typed = () => {
+      let blocked = false;
+      guard?.({
+        preventDefault: () => {
+          blocked = true;
+        },
+      } as Event);
+      calls.push(blocked ? 'набор погашен' : 'набор прошёл');
+    };
+    const input = {
+      focus() {},
+      click() {
+        calls.push('отправлено');
+      },
+      addEventListener: (
+        type: string,
+        listener: (event: Event) => void,
+        capture: boolean,
+      ) => {
+        calls.push(`слушает ${type} ${capture}`);
+        guard = listener;
+      },
+      removeEventListener: (type: string) => {
+        calls.push(`снят ${type}`);
+        guard = undefined;
+      },
+    };
+    const doc = {
+      activeElement: {
+        closest: () => (inPanel ? {} : null),
+        focus() {},
+      },
+      querySelector: (selector: string) =>
+        selector.includes('.scrollable-y') ? null : input,
+      execCommand: () => {
+        typed();
+        return true;
+      },
+    } as unknown as Document;
+    const chat = new KChat(doc, { now: () => 0, sleep: async () => typed() });
+    await chat.send('/start');
+    typed();
+    return calls;
+  };
+
+  test('фокус вне панели: ввод панели проходит, набор в паузу погашен, слушатель снят', async () => {
+    expect(await send(false)).toEqual([
+      'набор прошёл',
+      'слушает beforeinput true',
+      'набор погашен',
+      'отправлено',
+      'снят beforeinput',
+      'набор прошёл',
+    ]);
+  });
+
+  test('фокус был в панели — поле чата не слушается', async () => {
+    expect(await send(true)).toEqual([
+      'набор прошёл',
+      'набор прошёл',
+      'отправлено',
+      'набор прошёл',
+    ]);
   });
 });

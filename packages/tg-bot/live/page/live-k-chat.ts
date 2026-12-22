@@ -83,28 +83,54 @@ export class KChat implements LiveChat {
   }
 
   async send(text: string): Promise<void> {
-    // Отправка забирает фокус в поле чата: бывший в панели — вернуть, иначе
-    // остаток замечания уйдёт боту. Пока он отдан, на элементе — `data-lent`:
-    // панель считает фокус своим.
+    // Ввод забирает фокус в поле чата: бывший в панели — вернуть сразу, до
+    // паузы, иначе набранное дальше уйдёт боту.
     const active = this.doc.activeElement as HTMLElement | null | undefined;
     const held = active?.closest(`#${LiveParts.ROOT}`) ? active : undefined;
     const input = this.required(K.input);
-    if (held?.dataset) held.dataset.lent = 'true';
-    try {
+    this.lending(held, input, () => {
       input.focus();
       this.doc.execCommand('insertText', false, text);
+    });
+    // Фокус был не в панели: набранное в чат к отправке не примешивается.
+    // Слушатель — после `insertText`: тот сам шлёт `beforeinput`.
+    const guard = (event: Event) => event.preventDefault();
+    const outside = held === undefined;
+    if (outside) input.addEventListener?.('beforeinput', guard, true);
+    try {
       await this.time.sleep(TYPE_MS);
-      this.required(K.send).click();
-      const scroll = this.doc.querySelector(SCROLL);
-      if (scroll !== null) scroll.scrollTop = scroll.scrollHeight;
+      // Человек за паузу ушёл из панели — фокус ему не возвращать.
+      const still = this.doc.activeElement === held ? held : undefined;
+      this.lending(still, input, () => {
+        this.required(K.send).click();
+        const scroll = this.doc.querySelector(SCROLL);
+        if (scroll !== null) scroll.scrollTop = scroll.scrollHeight;
+      });
+    } finally {
+      if (outside) input.removeEventListener?.('beforeinput', guard, true);
+    }
+  }
+
+  /**
+   * Действие, что может увести фокус из `held` в чат: пока он отдан, на
+   * элементе — `data-lent`, и панель считает фокус своим.
+   */
+  private lending(
+    held: HTMLElement | undefined,
+    input: HTMLElement,
+    act: () => void,
+  ): void {
+    if (held?.dataset) held.dataset.lent = 'true';
+    try {
+      act();
     } finally {
       if (held !== undefined) this.giveBack(held, input);
     }
   }
 
   /**
-   * Фокус — назад в `held`, если он ещё в поле чата `input` или ничей;
-   * человек ушёл сам — не забирается, а `held` узнаёт об уходе событием `blur`.
+   * Фокус — назад в `held`, если он в поле чата `input` или ничей; человек
+   * ушёл сам — не забирается, а `held` узнаёт об уходе событием `blur`.
    */
   private giveBack(held: HTMLElement, input: HTMLElement): void {
     const now = this.doc.activeElement;
