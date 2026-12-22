@@ -118,11 +118,9 @@ describe('панель живого прогона на заглушке /k/', (
       await until(page, 1, 'done');
       await click(page, 'next');
       await page.waitUntil('kStub.pressed.length === 1');
-      expect(
-        await page.evaluate(
-          "document.querySelector('.dmg-live-status').textContent",
-        ),
-      ).toBe('Выполняю шаг 2…');
+      await page.waitUntil(
+        "document.querySelector('.dmg-live-status').textContent === 'Делаю шаг 2 из 3: жду ответа. Кнопки включатся, когда шаг закончится.'",
+      );
       await page.evaluate(
         "kStub.edit(kStub.pressed[0].mid, undefined, [['Назначить']])",
       );
@@ -537,7 +535,7 @@ describe('панель живого прогона на заглушке /k/', (
       await until(page, 1, 'done');
       await click(page, 'next');
       await page.waitUntil(
-        "document.querySelector('.dmg-live-status').textContent === 'Выполняю шаг 2…'",
+        "document.querySelector('.dmg-live-status').textContent === 'Делаю шаг 2 из 2. Кнопки включатся, когда шаг закончится.'",
       );
 
       await embed(page, chatCase);
@@ -942,6 +940,492 @@ describe('панель живого прогона: горячие клавиш�
       expect(await page.evaluate('dmgLive.report().steps[1].status')).toBe(
         'done',
       );
+    },
+    SECONDS,
+  );
+});
+
+describe('панель живого прогона: вид (R-84)', () => {
+  const tall = (page: BrowserPage, height = 900) =>
+    page.evaluate(`(() => {
+      Object.defineProperty(window, 'innerHeight', { value: ${height}, configurable: true });
+      dispatchEvent(new Event('resize'));
+    })()`);
+
+  /**
+   * Вкладка без сохранённого места панели и с заглушкой по `script`; окно выше
+   * headless-ного (600 px): панель встаёт в свои 640.
+   */
+  const start = async (name: string, chatCase: ChatCase, script = '') => {
+    const page = await open(`/?view=${name}`);
+    await page.evaluate('localStorage.clear()');
+    await tall(page);
+    await embed(page, chatCase);
+    await page.evaluate(script);
+    return page;
+  };
+
+  /** Тексты всех совпавших в панели. */
+  const texts = (page: BrowserPage, selector: string) =>
+    page.evaluate<string[]>(
+      `[...document.querySelectorAll('#dmg-live ${selector}')].map((e) => e.textContent)`,
+    );
+  const text = async (page: BrowserPage, selector: string) =>
+    (await texts(page, selector))[0];
+  const row = (n: number, selector = '') => `[data-step="${n}"] ${selector}`;
+  const status = (page: BrowserPage) => text(page, '.dmg-live-status');
+  const says = (page: BrowserPage, words: string) =>
+    page.waitUntil(
+      `document.querySelector('.dmg-live-status').textContent === ${JSON.stringify(words)}`,
+    );
+  /** Ход пути: знак состояния и подпись плашки. */
+  const hops = (page: BrowserPage, n: number) =>
+    page.evaluate<string[]>(
+      `[...document.querySelectorAll('#dmg-live [data-step="${n}"] .dmg-live-hop')].map((h) => h.dataset.mark + ' ' + h.textContent + ' | ' + h.title)`,
+    );
+  /** Следующее нажатие — правкой кнопок первого сообщения. */
+  const rows = (page: BrowserPage, label: string) =>
+    page.evaluate(
+      `kStub.edit(kStub.pressed[0].mid, undefined, [['${label}']])`,
+    );
+
+  const pathCase: ChatCase = {
+    title: 'Путь',
+    version: 1,
+    steps: [
+      {
+        who: 'anna',
+        path: ['/start', 'Школа', 'Потоки', 'Поток 2'],
+        expectBtn: 'Список',
+      },
+    ],
+  };
+  const menu = "kStub.onSend = () => kStub.to('anna', 'Меню', [['Школа']]);";
+
+  test(
+    'следующий шаг пути: указатель, плашки, «Ждём в конце пути»; во время пути — «нажатие 2 из 3», нажатое не зелёное; после — «Путь пройден»',
+    async () => {
+      const page = await start('path', pathCase, menu);
+      await ready(page);
+
+      expect(await status(page)).toBe(
+        'Впереди шаг 1 из 1: /start и 3 нажатия.',
+      );
+      expect(await text(page, row(1, '.dmg-live-pointer'))).toBe(
+        'Дальше · Ctrl+Enterсделает этот шаг:',
+      );
+      expect(await text(page, row(1, '.dmg-live-label'))).toBe(
+        '1. Анна идёт до «Поток 2»',
+      );
+      expect(
+        await page.evaluate(
+          `document.querySelector('[data-step="1"] .dmg-live-label').title`,
+        ),
+      ).toBe('Анна идёт: «/start» → «Школа» → «Потоки» → «Поток 2»');
+      expect(await hops(page, 1)).toEqual([
+        'ahead /start | впереди',
+        'ahead Школа | впереди',
+        'ahead Потоки | впереди',
+        'ahead Поток 2 | впереди',
+      ]);
+      expect(await texts(page, row(1, '.dmg-live-expect > div'))).toEqual([
+        'Ждём в конце пути:',
+        '○кнопка «Список»',
+      ]);
+      expect(
+        await page.evaluate(
+          "getComputedStyle(document.querySelector('.dmg-live-next')).backgroundColor",
+        ),
+      ).toBe('rgb(26, 102, 201)');
+
+      await click(page, 'next');
+      await says(
+        page,
+        'Делаю шаг 1 из 1: нажатие 2 из 3. Кнопки включатся, когда шаг закончится.',
+      );
+      expect(await text(page, row(1, '.dmg-live-now'))).toBe('Идёт сейчас:');
+      expect(await texts(page, row(1, '.dmg-live-pointer'))).toEqual([]);
+      expect(await hops(page, 1)).toEqual([
+        'done › /start | сделано',
+        'done › Школа | сделано',
+        'now ● Потоки | идёт сейчас',
+        'ahead Поток 2 | впереди',
+      ]);
+
+      await rows(page, 'Потоки');
+      await page.waitUntil('kStub.pressed.length === 2');
+      await rows(page, 'Поток 2');
+      await page.waitUntil('kStub.pressed.length === 3');
+      await rows(page, 'Список');
+      await until(page, 1, 'done');
+
+      expect(await texts(page, row(1, '.dmg-live-more > div'))).toEqual([
+        'Путь пройден: /start и 3 нажатия',
+        'Ждали в конце пути:✓кнопка «Список»',
+        'Пришло: «Меню» с этой кнопкой',
+      ]);
+      expect(await hops(page, 1)).toEqual([]);
+    },
+    SECONDS,
+  );
+
+  test(
+    'неудача на нажатии: ✗, подозрение, «Не проверено», «только сверит экран»; без действия — «сделает этот шаг заново:»; засчитанный — ○',
+    async () => {
+      const page = await start(
+        'failed',
+        {
+          title: 'Неудача',
+          version: 1,
+          steps: [
+            {
+              who: 'anna',
+              path: ['/start', 'Школа', 'Потоки'],
+              expectBtn: 'Список',
+            },
+            { who: 'anna', press: 'Нет такой', expect: 'Готово' },
+            { who: 'anna', say: 'сам', manual: 'с телефона' },
+          ],
+        },
+        menu,
+      );
+      await ready(page);
+
+      await click(page, 'next');
+      await until(page, 1, 'failed');
+
+      expect(await status(page)).toBe(
+        'Шаг 1 не сошёлся. «Повторить действие» — путь заново с /start, «Засчитать» — если на экране всё верно.',
+      );
+      expect(await hops(page, 1)).toEqual([
+        'done › /start | сделано',
+        'doubt ? Школа | экран не сменился',
+        'bad ✗ Потоки | не вышло',
+      ]);
+      expect(await text(page, row(1, '.dmg-live-pointer'))).toBe(
+        'Дальше · Ctrl+Enterтолько сверит экран',
+      );
+      expect(await texts(page, row(1, '.dmg-live-more > div'))).toEqual([
+        '› /start? Школа✗ Потоки',
+        'После «Школа» экран не сменился.',
+        'Кнопки «Потоки» на экране нет.',
+        'На экране: «Меню»',
+        'Не проверено — ждём в конце пути:○кнопка «Список»',
+      ]);
+
+      await click(page, 'accept');
+      await until(page, 1, 'accepted');
+      expect(await texts(page, row(1, '.dmg-live-expect > div'))).toEqual([
+        'Не проверено — ждали в конце пути:',
+        '○кнопка «Список»',
+      ]);
+      expect(await hops(page, 1)).toEqual([
+        'done › /start | сделано',
+        'done › Школа | сделано',
+        'ahead Потоки | впереди',
+      ]);
+
+      await click(page, 'next');
+      await until(page, 2, 'failed');
+      expect(await text(page, row(2, '.dmg-live-pointer'))).toBe(
+        'Дальше · Ctrl+Enterсделает этот шаг заново:',
+      );
+
+      await click(page, 'accept');
+      await until(page, 2, 'accepted');
+      expect(await text(page, row(3, '.dmg-live-pointer'))).toBe(
+        'Дальше · Ctrl+Enterсверит, когда сделаешь вручную',
+      );
+    },
+    SECONDS,
+  );
+
+  test(
+    'замечание: текст, выбор, фокус и каретка переживают ход шага; клавиша переходит на «Сохранить» и обратно; клик «Дальше» мышью из поля — с первого раза',
+    async () => {
+      const page = await start(
+        'note',
+        {
+          title: 'Замечание',
+          version: 1,
+          steps: [
+            { who: 'anna', say: '/start' },
+            { who: 'anna', path: ['x', 'Школа', 'Потоки'] },
+            { who: 'anna', say: 'x' },
+          ],
+        },
+        menu,
+      );
+      await ready(page);
+      await click(page, 'next');
+      await until(page, 1, 'done');
+      await click(page, 'next');
+      await says(
+        page,
+        'Делаю шаг 2 из 3: нажатие 1 из 2. Кнопки включатся, когда шаг закончится.',
+      );
+      await page.waitUntil('kStub.pressed.length === 1');
+      // Поле пусто и без фокуса — выбор идёт за идущим шагом.
+      expect(
+        await page.evaluate(
+          "[document.querySelector('.dmg-live-note-step').value, document.querySelector('.dmg-live-pin').closest('li').dataset.step]",
+        ),
+      ).toEqual(['2', '2']);
+
+      await page.evaluate(`(() => {
+        window.field = document.querySelector('.dmg-live-note');
+        window.list = document.querySelector('.dmg-live-note-step');
+        field.focus();
+        list.value = '1';
+        list.dispatchEvent(new Event('change'));
+        field.value = 'длинное меню';
+        field.setSelectionRange(3, 3);
+      })()`);
+      await rows(page, 'Потоки');
+      await until(page, 2, 'done');
+
+      expect(
+        await page.evaluate(
+          `[field === document.querySelector('.dmg-live-note'), list === document.querySelector('.dmg-live-note-step'), document.activeElement === field, field.value, field.selectionStart, list.value, field.placeholder]`,
+        ),
+      ).toEqual([
+        true,
+        true,
+        true,
+        'длинное меню',
+        3,
+        '1',
+        'Замечание к шагу 1',
+      ]);
+      expect(await texts(page, '.dmg-live-note-step option')).toEqual([
+        'К шагу 1. Анна пишет «/start»',
+        'К шагу 2. Анна идёт до «Потоки»',
+      ]);
+      expect(await status(page)).toBe(
+        'Пишешь замечание к шагу 1. Шаг 3 подождёт: «Дальше» — мышью или после Esc.',
+      );
+      const key = async () => [
+        await text(page, '.dmg-live-go'),
+        await text(page, '.dmg-live-save'),
+        await text(page, '.dmg-live-keys'),
+        await texts(page, '.dmg-live-pin'),
+        await text(page, row(1, '.dmg-live-pin')),
+      ];
+      expect(await key()).toEqual([
+        'Дальше',
+        'Сохранить замечание · Ctrl+Enter',
+        'Ctrl+Enter — сохранить · Esc — выйти из поля · Alt+↑/↓ — другой шаг',
+        ['✎ замечание запишется сюда'],
+        '✎ замечание запишется сюда',
+      ]);
+
+      await page.evaluate('field.blur()');
+      expect(await key()).toEqual([
+        'Дальше · Ctrl+Enter',
+        'Сохранить замечание',
+        'Ctrl+Enter — дальше · Ctrl+Space — замечание · Ctrl+Shift+Enter — засчитать · Ctrl+Alt+Enter — повторить · Ctrl+. — свернуть',
+        ['✎'],
+        '✎',
+      ]);
+      expect(await page.evaluate('list.value')).toBe('1');
+      expect(
+        await page.evaluate(
+          `['fold', 'ping', 'next', 'accept', 'repeat', 'save'].filter((part) => document.querySelector('.dmg-live-' + part).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })))`,
+        ),
+      ).toEqual([]);
+
+      await page.evaluate('field.focus()');
+      await page.mouseClick('.dmg-live-next');
+      await until(page, 3, 'done');
+
+      expect(await page.evaluate('document.activeElement === field')).toBe(
+        false,
+      );
+      await click(page, 'save');
+      expect(await texts(page, '.dmg-live-notes li')).toEqual([
+        '1. Анна пишет «/start»: длинное меню',
+      ]);
+      expect(await page.evaluate('[field.value, list.value]')).toEqual([
+        '',
+        '3',
+      ]);
+    },
+    SECONDS,
+  );
+
+  /** Тянет ручку по селектору на `dy`; отдаёт высоты области замечаний и списка. */
+  const drag = (page: BrowserPage, part: string, dy: number) =>
+    page.evaluate<number[]>(`(() => {
+      const handle = document.querySelector('.dmg-live-${part}');
+      const y = handle.getBoundingClientRect().top;
+      handle.dispatchEvent(new PointerEvent('pointerdown', { clientY: y, bubbles: true }));
+      document.dispatchEvent(new PointerEvent('pointermove', { clientY: y + ${dy}, bubbles: true }));
+      document.dispatchEvent(new PointerEvent('pointerup', { clientY: y + ${dy}, bubbles: true }));
+      return ['pane', 'steps'].map((p) => document.querySelector('.dmg-live-' + p).offsetHeight);
+    })()`);
+  const sizes = (page: BrowserPage) =>
+    page.evaluate<number[]>(
+      "['pane', 'steps'].map((p) => document.querySelector('.dmg-live-' + p).offsetHeight)",
+    );
+  const short: ChatCase = {
+    title: 'Ползунок',
+    version: 1,
+    steps: [{ who: 'anna', say: '/start' }],
+  };
+
+  test(
+    'ползунок: тяга и пределы, желаемое переживает встраивание и тесноту; ход шага его не двигает; окно 400 px — кнопки доступны',
+    async () => {
+      const page = await start('split', short, menu);
+      const [pane = 0, list = 0] = await sizes(page);
+      const room = pane + list;
+
+      expect(pane).toBe(114);
+      expect(await drag(page, 'split', -40)).toEqual([154, room - 154]);
+      expect(await drag(page, 'split', -5000)).toEqual([room - 90, 90]);
+      expect(await drag(page, 'split', 5000)).toEqual([114, room - 114]);
+      await drag(page, 'split', -40);
+
+      await embed(page, short);
+      await page.evaluate(menu);
+      expect((await sizes(page))[0]).toBe(154);
+      await ready(page);
+      await click(page, 'next');
+      await until(page, 1, 'done');
+      expect((await sizes(page))[0]).toBe(154);
+
+      expect(await drag(page, 'resize', -5000)).toEqual([114, 90]);
+      expect((await drag(page, 'resize', 5000))[0]).toBe(154);
+
+      await tall(page, 400);
+      expect(await sizes(page)).toEqual([114, 90]);
+      expect(
+        await page.evaluate(`(() => {
+          const panel = document.querySelector('#dmg-live').getBoundingClientRect();
+          const visible = ['ping', 'next', 'accept', 'repeat', 'fold'].every((p) => {
+            const box = document.querySelector('.dmg-live-' + p).getBoundingClientRect();
+            return box.top >= panel.top && box.bottom <= panel.bottom;
+          });
+          return [panel.height <= 400, visible];
+        })()`),
+      ).toEqual([true, true]);
+    },
+    SECONDS,
+  );
+
+  /** Строка `n` целиком в видимой части списка. */
+  const seen = (page: BrowserPage, n: number) =>
+    page.evaluate<boolean>(`(() => {
+      const list = document.querySelector('.dmg-live-steps').getBoundingClientRect();
+      const row = document.querySelector('[data-step="${n}"]').getBoundingClientRect();
+      return row.top >= list.top - 1 && row.bottom <= list.bottom + 1;
+    })()`);
+  const scrolled = (page: BrowserPage) =>
+    page.evaluate<number>(
+      "document.querySelector('.dmg-live-steps').scrollTop",
+    );
+
+  test(
+    'прокрутка: текущий виден целиком; прокрученный руками список перерисовка хода не дёргает; пишется замечание — предыдущий сверху',
+    async () => {
+      const say = { who: 'anna', say: 'x' };
+      const page = await start(
+        'scroll',
+        {
+          title: 'Прокрутка',
+          version: 1,
+          steps: [
+            ...Array.from({ length: 14 }, () => say),
+            { who: 'anna', path: ['/start', 'Школа', 'Потоки'] },
+            ...Array.from({ length: 12 }, () => say),
+          ],
+        },
+        menu,
+      );
+      await ready(page);
+      for (let n = 1; n <= 14; n += 1) {
+        await click(page, 'next');
+        await until(page, n, 'done');
+      }
+
+      expect(await seen(page, 15)).toBe(true);
+      expect(await seen(page, 14)).toBe(true);
+
+      await click(page, 'next');
+      await says(
+        page,
+        'Делаю шаг 15 из 27: нажатие 1 из 2. Кнопки включатся, когда шаг закончится.',
+      );
+      await page.waitUntil('kStub.pressed.length === 1');
+      expect(await seen(page, 15)).toBe(true);
+      await page.evaluate(
+        "document.querySelector('.dmg-live-steps').scrollTop = 0",
+      );
+      await rows(page, 'Потоки');
+      await says(
+        page,
+        'Делаю шаг 15 из 27: жду ответа. Кнопки включатся, когда шаг закончится.',
+      );
+      expect(await scrolled(page)).toBe(0);
+      await until(page, 15, 'done');
+      expect(await seen(page, 16)).toBe(true);
+
+      await page.evaluate("document.querySelector('.dmg-live-note').focus()");
+      expect(
+        await page.evaluate<number>(`(() => {
+          const list = document.querySelector('.dmg-live-steps').getBoundingClientRect();
+          return Math.round(document.querySelector('[data-step="15"]').getBoundingClientRect().top - list.top);
+        })()`),
+      ).toBeLessThanOrEqual(4);
+    },
+    SECONDS,
+  );
+
+  test(
+    'клик по пройденному раскрывает и сворачивает; последний пройденный раскрыт сам; текст бота с разметкой — буквально',
+    async () => {
+      const page = await start(
+        'open',
+        {
+          title: 'Раскрытие',
+          version: 1,
+          steps: [
+            { who: 'anna', say: 'a' },
+            { who: 'anna', say: 'b' },
+            { who: 'anna', say: 'c' },
+          ],
+        },
+        "kStub.onSend = () => kStub.to('anna', '<b>x</b>');",
+      );
+      await ready(page);
+      await click(page, 'next');
+      await until(page, 1, 'done');
+      await click(page, 'next');
+      await until(page, 2, 'done');
+      const open = () =>
+        page.evaluate<string[]>(
+          '[...document.querySelectorAll(\'#dmg-live [data-open="true"]\')].map((li) => li.dataset.step)',
+        );
+      const tap = (n: number) =>
+        page.evaluate(
+          `document.querySelector('[data-step="${n}"] .dmg-live-line').click()`,
+        );
+
+      expect(await open()).toEqual(['2', '3']);
+      await tap(1);
+      expect(await open()).toEqual(['1', '2', '3']);
+      expect(await text(page, row(1, '.dmg-live-came'))).toBe(
+        'Пришло: «<b>x</b>»',
+      );
+      expect(await texts(page, 'b:not(.dmg-live-title)')).toEqual([]);
+      expect(await text(page, row(1, '.dmg-live-expect'))).toBe(
+        'Бот ответил. Чего ждать, кейс не говорит — сверь экран сам.',
+      );
+      await tap(1);
+      await tap(2);
+      await tap(3);
+      expect(await open()).toEqual(['3']);
+      expect(await status(page)).toBe('Шаг 2 прошёл. Впереди шаг 3 из 3.');
     },
     SECONDS,
   );

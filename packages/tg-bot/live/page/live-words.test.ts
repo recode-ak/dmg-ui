@@ -4,7 +4,7 @@ import { ChatStepLabel } from '../../testing/case/chat-step-label';
 import type { LiveProgress, LiveStepRecord } from './live-run.types';
 import { LiveWords } from './live-words';
 
-// Слова панели (R-84): ожидаемые тексты — из брифа Ф2 и образца.
+// Слова панели (R-84): ожидаемые тексты — из образца панели.
 
 const NAMES: Readonly<Record<string, string>> = { dev: 'Алексей' };
 const person = (key: string) => NAMES[key];
@@ -149,6 +149,42 @@ describe('LiveWords — ожидания', () => {
       heading: 'Ждём: бот подтвердит, что часы сдвинуты.',
       lines: [],
     });
+  });
+});
+
+describe('LiveWords — засчитанный шаг', () => {
+  const accepted = (more: Partial<LiveStepRecord> = {}) =>
+    record({ status: 'accepted', ...more });
+
+  test('сверка была — «Ждали», несошедшееся ○, а не ✗', () => {
+    const checks = [
+      { kind: 'expect', text: 'а', ok: true },
+      { kind: 'toast', text: 'г', ok: false },
+    ] as const;
+
+    expect(LiveWords.expectations(all, accepted({ checks }), person)).toEqual({
+      heading: 'Ждали:',
+      lines: [
+        { mark: 'ok', text: 'текст «а»' },
+        { mark: 'wait', text: 'всплывающий ответ «г»' },
+      ],
+    });
+  });
+
+  test('сверки не было — «Не проверено — ждали», всё ○', () => {
+    expect(LiveWords.expectations(path, accepted(), person)).toEqual({
+      heading: 'Не проверено — ждали в конце пути:',
+      lines: [{ mark: 'wait', text: 'кнопка «Скрыть выбывших»' }],
+    });
+  });
+
+  test('ожиданий нет — «Ждали»', () => {
+    expect(LiveWords.expectations(say, accepted(), person).heading).toBe(
+      'Ждали: любой ответ бота. Чего именно, кейс не говорит — верно ли, решаешь ты.',
+    );
+    expect(LiveWords.expectations(clock, accepted(), person).heading).toBe(
+      'Ждали: бот подтвердит, что часы сдвинуты.',
+    );
   });
 });
 

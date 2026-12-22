@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ChatCase, ChatStep } from '../../testing/case/chat-case.types';
 import { LiveRun } from './live-run';
 import {
+  LIVE_TEXTS,
   LiveClock,
   LiveFakeChat,
   LiveMemoryStore,
@@ -515,6 +516,41 @@ describe('LiveRun — «Засчитать», замечания, хранени
 });
 
 /** Список персон dev-бота от руки: бот заглушки молчит, ответ даёт тест. */
+describe('LiveRun — список персон нового бота (номера и роли)', () => {
+  test('шаг 0 берёт имя без номера и роли; смена персоны ждёт ответ с этим именем', async () => {
+    const clock = new LiveClock();
+    const chat = new LiveFakeChat(clock);
+    const sent: string[] = [];
+    chat.silent = true;
+    chat.onSend = (text) => {
+      sent.push(text);
+      if (text === '/persona') {
+        chat.to(
+          undefined,
+          `${LIVE_TEXTS.list}\n\n1. anna — Анна (ментор (поток 1))`,
+        );
+      }
+      if (text === '/persona anna') {
+        chat.to(undefined, 'Дальше ты — Анна (anna).');
+      }
+      if (text === 'Хлеб') chat.to('anna', 'Готово');
+    };
+    const run = new LiveRun(
+      liveConfig({
+        title: 'Новый список',
+        version: 1,
+        steps: [{ who: 'anna', say: 'Хлеб', expect: 'Готово' }],
+      }),
+      { chat, time: clock, store: new LiveMemoryStore() },
+    );
+
+    await run.ping();
+
+    expect(run.person('anna')).toBe('Анна');
+    expect((await run.next())?.status).toBe('done');
+  });
+});
+
 const LIST = 'Персоны: /persona <ключ>\nanna — Анна\nboris — Борис';
 
 describe('LiveRun — подписи и тексты неудач', () => {

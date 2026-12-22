@@ -4,6 +4,51 @@ import { LiveFrame } from './live-frame';
 const view = { width: 1200, height: 800 };
 const MIN = 120;
 
+describe('LiveFrame.pane — зажим области замечаний', () => {
+  test('нет желаемого — 114', () => {
+    expect(LiveFrame.pane(undefined, 500)).toBe(114);
+  });
+
+  test('желаемое в пределах — как есть', () => {
+    expect(LiveFrame.pane(196, 500)).toBe(196);
+  });
+
+  test('сверху — списку остаётся 90; снизу — не меньше 114', () => {
+    expect(LiveFrame.pane(900, 500)).toBe(410);
+    expect(LiveFrame.pane(10, 500)).toBe(114);
+  });
+
+  test('тесно (меньше 114 + 90) — 114', () => {
+    expect(LiveFrame.pane(300, 203)).toBe(114);
+    expect(LiveFrame.pane(300, 0)).toBe(114);
+  });
+});
+
+describe('LiveFrame — pane в сохранённом месте', () => {
+  test('старая запись без pane читается', () => {
+    expect(LiveFrame.parse('{"left":1,"top":2,"height":300}')).toEqual({
+      left: 1,
+      top: 2,
+      height: 300,
+    });
+  });
+
+  test('негодный pane отброшен, место цело', () => {
+    for (const pane of ['"x"', '-1', '1e400', 'null']) {
+      expect(
+        LiveFrame.parse(`{"left":1,"top":2,"height":300,"pane":${pane}}`),
+      ).toEqual({ left: 1, top: 2, height: 300 });
+    }
+  });
+
+  test('годный pane читается и переживает зажим в окно как желаемый', () => {
+    const saved = LiveFrame.parse('{"left":1,"top":2,"height":300,"pane":900}');
+
+    expect(LiveFrame.resolve(saved, view, MIN).pane).toBe(900);
+    expect(LiveFrame.resolve({ pane: 0 }, view, MIN).pane).toBe(0);
+  });
+});
+
 describe('LiveFrame.parse — сохранённое во вкладке', () => {
   test('ключ — свой, не запись прогона (`<title>#<version>`)', () => {
     expect(LiveFrame.KEY).toBe('dmg-ui/live:panel');
@@ -45,7 +90,7 @@ describe('LiveFrame.resolve и clamp — в окне', () => {
     expect(LiveFrame.resolve({}, view, MIN)).toEqual({
       left: 1200 - 340 - 8,
       top: 8,
-      height: 520,
+      height: 640,
     });
   });
 

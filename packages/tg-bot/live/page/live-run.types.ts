@@ -48,8 +48,8 @@ export type LiveTexts = {
   readonly persona: string;
   /** Первая строка списка персон. */
   readonly list: string;
-  /** Разделитель ключа и имени в строке списка. */
-  readonly line: string;
+  /** Первая строка списка прежних версий dev-режима. */
+  readonly listBefore: string;
   /** Ответ смены персоны: `{name}`, `{key}`. */
   readonly switched: string;
   /** Пометка адресата первой строкой: `{name}` и перевод строки. */

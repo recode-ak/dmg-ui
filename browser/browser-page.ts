@@ -196,6 +196,28 @@ export class BrowserPage {
     })()`);
   }
 
+  /**
+   * Щелчок мышью в середину элемента (`Input.dispatchMouseEvent`), как у
+   * человека: фокус переходит, и переехавший под указателем элемент щелчка не
+   * получит. Нет элемента — бросок с селектором.
+   */
+  async mouseClick(selector: string): Promise<void> {
+    const quoted = JSON.stringify(selector);
+    const at = await this.evaluate<{ x: number; y: number }>(`(() => {
+      const element = document.querySelector(${quoted});
+      if (element === null) throw new Error('Нет элемента: ' + ${quoted});
+      const box = element.getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await this.connection.send(
+        'Input.dispatchMouseEvent',
+        { type, ...at, button: 'left', clickCount: 1 },
+        this.sessionId,
+      );
+    }
+  }
+
   /** Дожидается элемента и нажимает на него. */
   async click(selector: string): Promise<void> {
     await this.waitFor(selector);

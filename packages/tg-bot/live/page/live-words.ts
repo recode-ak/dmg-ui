@@ -45,31 +45,32 @@ export class LiveWords {
           ? ' в конце пути'
           : '';
     const passed = record?.status === 'done';
+    const accepted = record?.status === 'accepted';
+    // Засчитанный: человек сказал, что на экране верно, — не ✗, а ○.
+    const missed = accepted ? ('wait' as const) : ('bad' as const);
     const lines =
       record?.checks?.map((c) => ({
-        mark: c.ok ? ('ok' as const) : ('bad' as const),
+        mark: c.ok ? ('ok' as const) : missed,
         text: LiveWords.wanted(c.kind, c.text),
       })) ??
       LiveWords.waits(step).map((text) => ({
         mark: passed ? ('ok' as const) : ('wait' as const),
         text,
       }));
+    const wait = accepted ? 'Ждали' : 'Ждём';
     if (lines.length === 0) {
       const heading = passed
         ? 'Бот ответил. Чего ждать, кейс не говорит — сверь экран сам.'
         : step.clock !== undefined
-          ? 'Ждём: бот подтвердит, что часы сдвинуты.'
-          : `Ждём${where}: любой ответ бота. Чего именно, кейс не говорит — верно ли, решаешь ты.`;
+          ? `${wait}: бот подтвердит, что часы сдвинуты.`
+          : `${wait}${where}: любой ответ бота. Чего именно, кейс не говорит — верно ли, решаешь ты.`;
       return { heading, lines };
     }
     const unchecked =
       record !== undefined && !passed && record.checks === undefined;
-    const word = unchecked
-      ? 'Не проверено — ждём'
-      : passed || record?.status === 'accepted'
-        ? 'Ждали'
-        : 'Ждём';
-    return { heading: `${word}${where}:`, lines };
+    const word = passed ? 'Ждали' : wait;
+    const prefix = unchecked ? `Не проверено — ${word.toLowerCase()}` : word;
+    return { heading: `${prefix}${where}:`, lines };
   }
 
   /** Что пришло пройденному шагу: `came`, нет его — экран; нечего — `undefined`. */

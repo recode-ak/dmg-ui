@@ -3,6 +3,8 @@ export type LiveFrameBox = {
   readonly left: number;
   readonly top: number;
   readonly height: number;
+  /** Желаемая высота области замечаний; зажимается только при показе (`pane`). */
+  readonly pane?: number;
 };
 
 /** Видимая область окна, px. */
@@ -18,11 +20,21 @@ export class LiveFrame {
   /** Отступ от краёв окна. */
   static readonly GAP = 8;
   /** Высота по умолчанию, если окно позволяет. */
-  static readonly HEIGHT = 520;
+  static readonly HEIGHT = 640;
+  /** Область замечаний: наименьшая и по умолчанию. */
+  static readonly PANE = 114;
+  /** Наименьшая высота списка шагов. */
+  static readonly LIST = 90;
   /** Ключ во вкладке — отдельный от записей прогонов (`dmg-ui/live:<title>#<version>`). */
   static readonly KEY = 'dmg-ui/live:panel';
 
   private constructor() {}
+
+  /** Высота области замечаний при `room` на неё и список вместе. */
+  static pane(wanted: number | undefined, room: number): number {
+    const { PANE, LIST } = LiveFrame;
+    return Math.max(PANE, Math.min(wanted ?? PANE, room - LIST));
+  }
 
   /** Сохранённое: поля — конечные неотрицательные числа, прочее отброшено. */
   static parse(raw: string | null): Partial<LiveFrameBox> {
@@ -35,7 +47,7 @@ export class LiveFrame {
     // `Object(null)` — пустой объект; у числа, строки и массива этих полей нет.
     const source = Object(value) as Record<string, unknown>;
     const box: { -readonly [K in keyof LiveFrameBox]?: number } = {};
-    for (const key of ['left', 'top', 'height'] as const) {
+    for (const key of ['left', 'top', 'height', 'pane'] as const) {
       const n = source[key];
       if (typeof n === 'number' && n >= 0 && n < Infinity) box[key] = n;
     }
@@ -54,6 +66,7 @@ export class LiveFrame {
         left: saved.left ?? view.width - WIDTH - GAP,
         top: saved.top ?? GAP,
         height: saved.height ?? HEIGHT,
+        ...(saved.pane === undefined ? {} : { pane: saved.pane }),
       },
       view,
       min,
@@ -68,6 +81,7 @@ export class LiveFrame {
     const left = within(box.left, 0, view.width - WIDTH);
     const top = within(box.top, 0, view.height - min - GAP);
     const height = within(box.height, min, view.height - top - GAP);
-    return { left, top, height };
+    const pane = box.pane === undefined ? {} : { pane: box.pane };
+    return { left, top, height, ...pane };
   }
 }

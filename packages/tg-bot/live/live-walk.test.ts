@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
+import { DevPersonas } from '../dev/dev-personas';
 import type { ChatCase } from '../testing/case/chat-case.types';
 import { LiveScript, liveWalk } from './live-walk';
+import { LivePersons } from './page/live-persons';
 
 // Скрипт панели живого прогона (D-UI-214): кейс сверен схемой и вставлен
 // данными; исходники `page/` собраны без сборщика; сети и модулей нет.
@@ -50,8 +52,8 @@ describe('liveWalk', () => {
   test('тексты dev-режима — из констант dev-режима', () => {
     expect(config(liveWalk(CASE)).texts).toEqual({
       persona: '/persona',
-      list: 'Персоны: /persona <ключ>',
-      line: ' — ',
+      list: 'Персоны: /persona <номер или ключ>',
+      listBefore: 'Персоны: /persona <ключ>',
       switched: 'Дальше ты — {name} ({key}).',
       mark: '→ {name}\n',
       clock: '/clock',
@@ -149,5 +151,42 @@ describe('LiveScript — сборка без сборщика', () => {
     ]);
 
     expect(body).toBe('// ./b.ts\nconst b = 1;\n\n// ./a.ts\nconst a = 2;');
+  });
+});
+
+// Пара: что напечатал dev-режим, то разобрала панель — те же имена.
+describe('список персон: напечатал DevPersonas — разобрал LivePersons', () => {
+  const persons = {
+    anna: { telegram: 101, name: 'Анна (Аня)' },
+    ivan: { telegram: 102, name: 'Иван (', role: 'гость' },
+    petr: { telegram: 103, name: 'Пётр — "старший" «П»' },
+    mentor: { telegram: 104, name: 'Мария', role: 'ментор (поток 1)' },
+    smile: { telegram: 105, name: 'Смайл :)' },
+    '10': { telegram: 106, name: 'Десятый', role: 'студент' },
+  };
+
+  test('ключ → имя, без номера и роли', async () => {
+    const dev = new DevPersonas({
+      dev: 1,
+      persons,
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    } as unknown as ConstructorParameters<typeof DevPersonas>[0]);
+    const result = await dev.receive({
+      message: {
+        from: { id: 1 },
+        chat: { id: 1, type: 'private' },
+        text: '/persona',
+      },
+    });
+    const reply = (result as { reply: { text: string } }).reply.text;
+    const texts = config(liveWalk(CASE)).texts as Parameters<
+      typeof LivePersons.parse
+    >[1];
+
+    expect([...(LivePersons.parse(reply, texts) ?? [])].sort()).toEqual(
+      Object.entries(persons)
+        .map(([key, person]): [string, string] => [key, person.name])
+        .sort(),
+    );
   });
 });

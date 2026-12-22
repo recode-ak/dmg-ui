@@ -4,6 +4,7 @@ import type {
   ChatText,
 } from '../../testing/case/chat-case.types';
 import { ChatStepLabel } from '../../testing/case/chat-step-label';
+import { LivePersons } from './live-persons';
 import type {
   LiveCame,
   LiveChat,
@@ -244,7 +245,7 @@ export class LiveRun {
       try {
         const reply = await this.reply(
           this.texts.persona,
-          (m) => m.body.split('\n')[0] === this.texts.list,
+          (m) => LivePersons.parse(m.body, this.texts) !== undefined,
         );
         screen = reply.found?.body ?? '';
         const { persona } = this.texts;
@@ -275,16 +276,7 @@ export class LiveRun {
 
   /** Персоны из ответа `/persona`: каждый ключ кейса есть — словарь принят, нет — текст неудачи. */
   private meet(reply: string): string | undefined {
-    const found = new Map(
-      reply
-        .split('\n')
-        .slice(1)
-        .map((line) => line.split(this.texts.line))
-        .filter(
-          (parts): parts is [string, string, ...string[]] => parts.length >= 2,
-        )
-        .map(([key, ...name]) => [key, name.join(this.texts.line)]),
-    );
+    const found = LivePersons.parse(reply, this.texts) ?? new Map();
     const keys = new Set(
       this.chatCase.steps
         .flatMap((s) => [s.who, s.to])

@@ -25,7 +25,7 @@ const MODULE = /^\s*(?:import|export)\b/m;
 const TEXTS: LiveTexts = {
   persona: DEV_PERSONAS_TEXTS.command,
   list: DEV_PERSONAS_TEXTS.list,
-  line: DEV_PERSONAS_TEXTS.line('', ''),
+  listBefore: DEV_PERSONAS_TEXTS.listBefore,
   switched: DEV_PERSONAS_TEXTS.switched('{name}', '{key}'),
   mark: DevPersonas.mark('{name}'),
   clock: DEV_CLOCK_TEXTS.command,
@@ -45,10 +45,14 @@ export class LiveScript {
     '../../testing/case/chat-label.ts',
     '../../testing/case/chat-step-label.ts',
     './live-text.ts',
+    './live-persons.ts',
     './live-run.ts',
     './live-k-chat.ts',
     './live-keys.ts',
     './live-frame.ts',
+    './live-words.ts',
+    './live-parts.ts',
+    './live-steps.ts',
     './live-panel.ts',
   ] as const;
 
