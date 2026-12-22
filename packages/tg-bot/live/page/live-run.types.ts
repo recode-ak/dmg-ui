@@ -119,7 +119,7 @@ export type LiveStepRecord = {
   readonly checks?: readonly LiveCheck[];
   /** Нет — панель берёт `screen`. */
   readonly came?: LiveCame;
-  /** Шаг пройден, а ответа бота на последнее действие не было; у часов поля нет — их ответ проверен действием. */
+  /** Шаг пройден, а панель не увидела ответа на последнее действие; у часов поля нет — их ответ проверен действием. */
   readonly silent?: true;
   /** Только у `path`. */
   readonly trace?: LiveTrace;

@@ -84,17 +84,34 @@ export class KChat implements LiveChat {
 
   async send(text: string): Promise<void> {
     // Отправка забирает фокус в поле чата: бывший в панели — вернуть, иначе
-    // остаток замечания уйдёт боту.
+    // остаток замечания уйдёт боту. Пока он отдан, на элементе — `data-lent`:
+    // панель считает фокус своим.
     const active = this.doc.activeElement as HTMLElement | null | undefined;
     const held = active?.closest(`#${LiveParts.ROOT}`) ? active : undefined;
     const input = this.required(K.input);
-    input.focus();
-    this.doc.execCommand('insertText', false, text);
-    await this.time.sleep(TYPE_MS);
-    this.required(K.send).click();
-    const scroll = this.doc.querySelector(SCROLL);
-    if (scroll !== null) scroll.scrollTop = scroll.scrollHeight;
-    held?.focus();
+    if (held?.dataset) held.dataset.lent = 'true';
+    try {
+      input.focus();
+      this.doc.execCommand('insertText', false, text);
+      await this.time.sleep(TYPE_MS);
+      this.required(K.send).click();
+      const scroll = this.doc.querySelector(SCROLL);
+      if (scroll !== null) scroll.scrollTop = scroll.scrollHeight;
+    } finally {
+      if (held !== undefined) this.giveBack(held, input);
+    }
+  }
+
+  /**
+   * Фокус — назад в `held`, если он ещё в поле чата `input` или ничей;
+   * человек ушёл сам — не забирается, а `held` узнаёт об уходе событием `blur`.
+   */
+  private giveBack(held: HTMLElement, input: HTMLElement): void {
+    const now = this.doc.activeElement;
+    const free = now === null || now === this.doc.body;
+    if (free || now === input || now === held) held.focus();
+    delete held.dataset?.lent;
+    if (this.doc.activeElement !== held) held.dispatchEvent(new Event('blur'));
   }
 
   press(id: string, label: string): boolean {

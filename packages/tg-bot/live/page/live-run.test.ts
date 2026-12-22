@@ -2544,3 +2544,39 @@ describe('LiveRun — бот промолчал', () => {
     expect(record).not.toHaveProperty('silent');
   });
 });
+
+describe('LiveRun — сверка этого ожидания', () => {
+  const step: ChatStep = {
+    who: 'anna',
+    say: 'сам',
+    manual: 'с телефона',
+    expect: 'Создана',
+  };
+
+  test('не сошлась — checked; повтор действия ждёт заново без неё, запись остаётся', async () => {
+    const { run } = await ready([step]);
+    await run.next();
+    expect(run.checked()).toBe(false);
+    await run.next();
+    expect([run.state(1), run.checked()]).toEqual(['waiting', true]);
+
+    await run.repeat();
+
+    expect([run.state(1), run.checked()]).toEqual(['waiting', false]);
+    expect(run.record(1)?.status).toBe('failed');
+  });
+
+  test('неудача до ожидания (чужой чат) новому ожиданию не переходит', async () => {
+    const { run, chat } = await ready([step]);
+    const room = chat.room;
+    chat.room = 'Группа школы';
+    await run.next();
+    expect([run.state(1), run.checked()]).toEqual(['failed', false]);
+
+    chat.room = room;
+    await run.next();
+
+    expect([run.state(1), run.checked()]).toEqual(['waiting', false]);
+    expect(run.record(1)?.status).toBe('failed');
+  });
+});

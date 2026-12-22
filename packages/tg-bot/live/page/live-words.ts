@@ -39,9 +39,13 @@ export class LiveWords {
     person: LivePersonName,
   ): LiveExpectations {
     const passed = record?.status === 'done';
+    const chat =
+      step.to === undefined
+        ? undefined
+        : ` в чате «${person(step.to) ?? step.to}»`;
     const where =
-      step.to !== undefined
-        ? ` в чате «${person(step.to) ?? step.to}»`
+      chat !== undefined
+        ? chat
         : step.path === undefined ||
             (passed && LiveWords.reached(step, record) !== undefined)
           ? ''
@@ -62,7 +66,7 @@ export class LiveWords {
     if (lines.length === 0) {
       const heading = passed
         ? record.silent
-          ? 'Нового от бота панель не увидела — сверь экран сам.'
+          ? `Нового ответа бота${chat ?? ''} панель не увидела — сверь экран сам.`
           : 'Бот ответил. Чего ждать, кейс не говорит — сверь экран сам.'
         : step.clock !== undefined
           ? `${wait}: бот подтвердит, что часы сдвинуты.`
@@ -77,8 +81,8 @@ export class LiveWords {
   }
 
   /**
-   * Что пришло пройденному шагу: `came`, нет его — экран; бот промолчал —
-   * только что на экране; нечего — `undefined`.
+   * Что пришло пройденному шагу: `came`, нет его — экран; ответа панель не
+   * увидела (`silent`) — только что на экране; нечего — `undefined`.
    */
   static came(record: LiveStepRecord): string | undefined {
     if (record.silent) return LiveWords.onScreen(record);

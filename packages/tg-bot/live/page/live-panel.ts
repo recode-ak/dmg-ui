@@ -421,7 +421,12 @@ export class LivePanel {
 
   /** Фокус — в поле замечания. */
   private writing(): boolean {
-    return this.doc.activeElement === this.parts.note;
+    return this.focused(this.parts.note);
+  }
+
+  /** Фокус у элемента панели — или отдан в чат на время отправки (`KChat`). */
+  private focused(el: HTMLElement): boolean {
+    return this.doc.activeElement === el || el.dataset.lent !== undefined;
   }
 
   /**
@@ -431,10 +436,7 @@ export class LivePanel {
   private notes(): void {
     const { parts, run } = this;
     const { noteStep, note } = parts;
-    const held =
-      this.writing() ||
-      note.value !== '' ||
-      this.doc.activeElement === noteStep;
+    const held = this.writing() || note.value !== '' || this.focused(noteStep);
     const at =
       held && noteStep.value !== '' ? Number(noteStep.value) : run.noteStep();
     const count = Math.min(Math.max(at, run.noteStep(), 1), run.total);
@@ -538,7 +540,7 @@ export class LivePanel {
       return LiveWords.writing(Number(this.parts.noteStep.value), n);
     }
     const state = LiveSteps.state(run, n);
-    if (state === 'waiting') {
+    if (LiveSteps.awaited(run, n)) {
       return `Сделай вручную: ${run.manual(n) ?? ''} — на своём устройстве или в другой вкладке, не здесь; затем «Дальше».`;
     }
     if (state === 'failed') return LiveWords.failed(step, n, run.acted());

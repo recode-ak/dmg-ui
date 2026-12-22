@@ -99,14 +99,24 @@ export class LiveSteps {
   }
 
   /**
-   * Состояние шага на виду: ждущий человека с несошедшейся сверкой — неудачный
-   * (для прогона он всё ещё ждёт).
+   * Состояние шага на виду: ждущий человека, чья сверка не сошлась, —
+   * неудачный (для прогона он всё ещё ждёт).
    */
   static state(run: LiveRun, n: number): LiveStepState {
     const state = run.state(n);
-    return state === 'waiting' && run.record(n)?.status === 'failed'
-      ? 'failed'
-      : state;
+    return state === 'waiting' && run.checked() ? 'failed' : state;
+  }
+
+  /**
+   * Действие текущего шага `n` — за человеком: шаг `manual` начат и не
+   * показан неудачным (ждущий, и после перезагрузки вкладки).
+   */
+  static awaited(run: LiveRun, n: number): boolean {
+    return (
+      run.manual(n) !== undefined &&
+      run.acted() &&
+      LiveSteps.state(run, n) !== 'failed'
+    );
   }
 
   private static item(
@@ -168,9 +178,7 @@ export class LiveSteps {
           ),
         );
       } else if (run.ready && n === run.current()) {
-        item.append(
-          LiveSteps.pointer(doc, view, step, state, run.state(n) === 'waiting'),
-        );
+        item.append(LiveSteps.pointer(doc, view, step, state));
       }
     }
     item.append(line);
@@ -244,18 +252,17 @@ export class LiveSteps {
     view: LiveStepsView,
     step: ChatStep,
     state: LiveStepState,
-    waiting: boolean,
   ): HTMLElement {
-    const words =
-      waiting && state !== 'failed'
-        ? 'сверит, когда сделаешь вручную'
-        : view.run.acted()
-          ? 'только сверит экран'
-          : step.manual !== undefined
-            ? 'сначала нажми, потом делай вручную:'
-            : state === 'failed'
-              ? 'сделает этот шаг заново:'
-              : 'сделает этот шаг:';
+    const n = view.run.current() as number;
+    const words = LiveSteps.awaited(view.run, n)
+      ? 'сверит, когда сделаешь вручную'
+      : view.run.acted()
+        ? 'только сверит экран'
+        : step.manual !== undefined
+          ? 'сначала нажми, потом делай вручную:'
+          : state === 'failed'
+            ? 'сделает этот шаг заново:'
+            : 'сделает этот шаг:';
     const line = LiveParts.el(
       doc,
       'div',
@@ -303,8 +310,8 @@ export class LiveSteps {
       body.append(LiveSteps.trail(doc, step.path, hops));
     }
     if (failed && record !== undefined) {
-      // Ждущий человека: инструкция нужна и после несошедшейся сверки.
-      if (step.manual !== undefined && run.state(record.n) === 'waiting') {
+      // Начатый ручной: инструкция нужна и после несошедшейся сверки.
+      if (step.manual !== undefined && run.acted()) {
         const words = LiveWords.byHand(step.manual);
         body.append(LiveSteps.text(doc, 'dmg-live-manual', words, '#222'));
       }

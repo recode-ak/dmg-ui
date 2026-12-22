@@ -47,11 +47,11 @@ export class LiveScript {
     './live-text.ts',
     './live-persons.ts',
     './live-run.ts',
-    './live-k-chat.ts',
     './live-keys.ts',
     './live-frame.ts',
     './live-words.ts',
     './live-parts.ts',
+    './live-k-chat.ts',
     './live-steps.ts',
     './live-panel.ts',
   ] as const;

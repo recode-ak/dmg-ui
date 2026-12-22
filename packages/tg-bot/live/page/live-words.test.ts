@@ -366,7 +366,12 @@ describe('LiveWords — слова не говорят о несделанном
     const silent = record({ silent: true, screen: 'Старый экран' });
 
     expect(LiveWords.expectations(say, silent, person).heading).toBe(
-      'Нового от бота панель не увидела — сверь экран сам.',
+      'Нового ответа бота панель не увидела — сверь экран сам.',
+    );
+    expect(
+      LiveWords.expectations({ ...say, to: 'dev' }, silent, person).heading,
+    ).toBe(
+      'Нового ответа бота в чате «Алексей» панель не увидела — сверь экран сам.',
     );
     expect(LiveWords.came(silent)).toBe('На экране: «Старый экран»');
     expect(

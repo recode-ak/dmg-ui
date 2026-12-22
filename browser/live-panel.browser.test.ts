@@ -1657,4 +1657,125 @@ describe('панель живого прогона: неудача, замеча
     },
     SECONDS,
   );
+
+  const byHand: ChatCase = {
+    title: 'Вручную',
+    version: 2,
+    steps: [
+      { who: 'anna', say: 'сам', manual: 'с телефона', expect: 'Создана' },
+    ],
+  };
+  const pointer = (page: BrowserPage) =>
+    texts(page, '[data-step="1"] .dmg-live-pointer');
+  const awaiting = [
+    'Дальше · Ctrl+Enterсверит, когда сделаешь вручную',
+  ] as const;
+  const doIt =
+    'Сделай вручную: с телефона — на своём устройстве или в другой вкладке, не здесь; затем «Дальше».';
+
+  test(
+    'ручной шаг: новое ожидание — после «Повторить действие» и после неудачи в чужом чате — неудачным не показано',
+    async () => {
+      const page = await start('again', byHand);
+      await click(page, 'next');
+      await until(page, 1, 'waiting');
+      await click(page, 'next');
+      await until(page, 1, 'failed');
+
+      await click(page, 'repeat');
+      await until(page, 1, 'waiting');
+
+      expect(await pointer(page)).toEqual([...awaiting]);
+      expect(await status(page)).toBe(doIt);
+      expect(await page.evaluate('dmgLive.report().steps.at(-1).status')).toBe(
+        'failed',
+      );
+
+      await page.evaluate('localStorage.clear()');
+      await embed(page, byHand);
+      await ready(page);
+      await page.evaluate("kStub.open('Группа школы')");
+      await click(page, 'next');
+      await until(page, 1, 'failed');
+      await page.evaluate("kStub.open('Учебный бот')");
+      await click(page, 'next');
+      await until(page, 1, 'waiting');
+      expect(await status(page)).toBe(doIt);
+    },
+    SECONDS,
+  );
+
+  test(
+    'ручной шаг после перезагрузки: без сверки — как ждущий; после несошедшейся инструкция в карточке',
+    async () => {
+      const page = await start('reload', byHand);
+      const reload = async () => {
+        await page.goto(`${origin}/?fix=reload`);
+        await embed(page, byHand);
+        await ready(page);
+      };
+      await click(page, 'next');
+      await until(page, 1, 'waiting');
+
+      await reload();
+
+      expect(await pointer(page)).toEqual([...awaiting]);
+      expect(await status(page)).toBe(doIt);
+
+      await click(page, 'next');
+      await until(page, 1, 'failed');
+      await reload();
+
+      expect(await texts(page, '[data-step="1"] .dmg-live-manual')).toEqual([
+        'Сделай вручную: с телефона',
+      ]);
+      expect(await pointer(page)).toEqual([
+        'Дальше · Ctrl+Enterтолько сверит экран',
+      ]);
+    },
+    SECONDS,
+  );
+
+  test(
+    'отправка в чат для панели незаметна: выбор шага пустого замечания и прокрутка списка прежние',
+    async () => {
+      const say = (who: string, text: string) => ({ who, say: text });
+      const page = await start(
+        'lent',
+        {
+          title: 'Незаметно',
+          version: 1,
+          steps: [say('anna', 'a'), say('anna', 'b'), say('boris', 'c')],
+        },
+        "kStub.onSend = (t) => { if (t !== 'c') kStub.to('anna', t); }",
+      );
+      await click(page, 'next');
+      await until(page, 1, 'done');
+      await click(page, 'next');
+      await until(page, 2, 'done');
+      await page.evaluate(`(() => {
+        Object.defineProperty(window, 'innerHeight', { value: 400, configurable: true });
+        dispatchEvent(new Event('resize'));
+        document.querySelector('.dmg-live-next').click();
+        document.querySelector('.dmg-live-note').focus();
+        const list = document.querySelector('.dmg-live-note-step');
+        list.value = '1';
+        list.dispatchEvent(new Event('change'));
+        document.querySelector('.dmg-live-steps').scrollTop = 0;
+      })()`);
+
+      await page.waitUntil("kStub.sent.includes('c')");
+      const during = await page.evaluate(`[
+        document.querySelector('.dmg-live-steps').scrollTop,
+        document.querySelector('.dmg-live-note-step').value,
+        document.querySelector('.dmg-live-note').placeholder,
+        document.activeElement.className,
+      ]`);
+      await page.evaluate("kStub.to('boris', 'ok')");
+      await until(page, 3, 'done');
+
+      expect(during).toEqual([0, '1', 'Замечание к шагу 1', 'dmg-live-note']);
+    },
+    SECONDS,
+  );
 });

@@ -186,3 +186,71 @@ describe('KChat — фокус после отправки', () => {
     expect(await sendFrom(false)).toEqual(['в чат', 'отправлено']);
   });
 });
+
+describe('KChat — фокус возвращается, только пока он в поле чата', () => {
+  /** Поле замечания в фокусе; пока идёт пауза отправки — `meanwhile`. */
+  const sendWith = async (
+    meanwhile: (move: () => void, drop: () => void) => void,
+    broken = false,
+  ) => {
+    const body = {};
+    const doc = { activeElement: undefined as unknown, body };
+    const element = () => {
+      const node = {
+        dataset: {},
+        closest: (selector: string) => (selector === '#dmg-live' ? {} : null),
+        focus: () => {
+          doc.activeElement = node;
+        },
+        click: () => {},
+        dispatchEvent: () => true,
+      };
+      return node;
+    };
+    const [note, input, other] = [element(), element(), element()];
+    doc.activeElement = note;
+    Object.assign(doc, {
+      querySelector: (selector: string) => {
+        if (selector.includes('.scrollable-y')) return null;
+        return broken && selector.includes('.btn-send') ? null : input;
+      },
+      execCommand: () => true,
+    });
+    const chat = new KChat(doc as unknown as Document, {
+      now: () => 0,
+      sleep: async () =>
+        meanwhile(other.focus, () => {
+          doc.activeElement = body;
+        }),
+    });
+    const failure = await chat.send('/start').then(
+      () => undefined,
+      (error: Error) => error.message,
+    );
+    return { back: doc.activeElement === note, failure, marks: note.dataset };
+  };
+
+  test('человек ушёл в другое поле — фокус не забирается', async () => {
+    expect(await sendWith((move) => move())).toEqual({
+      back: false,
+      failure: undefined,
+      marks: {},
+    });
+  });
+
+  test('чат снял фокус сам, его никто не занял — возвращён', async () => {
+    expect(await sendWith((_, drop) => drop())).toEqual({
+      back: true,
+      failure: undefined,
+      marks: {},
+    });
+  });
+
+  test('кнопки отправки нет — бросок, а фокус возвращён', async () => {
+    expect(await sendWith(() => {}, true)).toEqual({
+      back: true,
+      failure: expect.stringContaining('кнопка отправки открытого чата'),
+      marks: {},
+    });
+  });
+});

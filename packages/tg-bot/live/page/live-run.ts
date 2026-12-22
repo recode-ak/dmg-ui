@@ -43,7 +43,7 @@ type Incoming = LiveMessage & {
 /**
  * Шаг, у которого начато действие: снимок «до» шага (по нему ожидания), снимок
  * и всплывающий ответ перед последним действием (по ним ответ на него),
- * сделано ли действие, ждёт ли человека.
+ * сделано ли действие, ждёт ли человека, не сошлась ли сверка (`missed`).
  */
 type Pending = {
   readonly n: number;
@@ -52,6 +52,7 @@ type Pending = {
   readonly toast: string;
   readonly acted: boolean;
   readonly waiting: boolean;
+  readonly missed?: boolean;
 };
 
 /** Что хранится во вкладке: ни id сообщений, ни словаря персон; `acted` — шаг, чьё действие уже сделано. */
@@ -171,6 +172,11 @@ export class LiveRun {
   /** Действие текущего шага уже сделано: «Дальше» только сверит, повтор — `repeat()`. */
   acted(): boolean {
     return this.pending?.n === this.at + 1 && this.pending.acted;
+  }
+
+  /** Сверка текущего шага не сошлась после начала этого ожидания. */
+  checked(): boolean {
+    return this.pending?.n === this.at + 1 && this.pending.missed === true;
   }
 
   /** Прогон снят (панель снята или встроена заново): чат не трогает, вкладку не пишет, хуки молчат. */
@@ -420,6 +426,8 @@ export class LiveRun {
       if (failure === undefined) {
         this.pending = undefined;
         this.at += 1;
+      } else if (this.pending !== undefined) {
+        this.pending = { ...this.pending, missed: true };
       }
       this.records.set(n, record);
       this.save();
