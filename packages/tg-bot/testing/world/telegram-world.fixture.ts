@@ -1,10 +1,11 @@
-import { EventDef, type Timestamp } from 'dmg-core';
+import { EventDef, type Identified, type Timestamp } from 'dmg-core';
 import type { WorldPorts } from 'dmg-core/testing';
 import * as v from 'valibot';
 import { TelegramWorld } from './telegram-world';
 import type {
   TelegramWorldNode,
   TelegramWorldPorts,
+  TelegramWorldSpec,
 } from './telegram-world.types';
 
 /** Люди мира-заглушки: id Telegram — их личные чаты. */
@@ -318,10 +319,20 @@ export class StubNode implements TelegramWorldNode {
 /**
  * Мир над заглушкой: журнал фикстуры общий для сборки, узлов, часов и уборки;
  * `restartFails` — второй узел не собирается (`bot`) или не запускается
- * (`start`); колбэк часов — `StubApp.clocked`.
+ * (`start`); колбэк часов — `StubApp.clocked`; `personUuid` и `caller` — как в
+ * объявлении мира.
  */
 export const stubWorld = async (
-  extra: { readonly restartFails?: 'bot' | 'start' } = {},
+  extra: {
+    readonly restartFails?: 'bot' | 'start';
+  } & Pick<
+    TelegramWorldSpec<
+      StubApp,
+      (typeof STUB_PERSONS)[keyof typeof STUB_PERSONS],
+      Identified
+    >,
+    'personUuid' | 'caller'
+  > = {},
 ) => {
   const journal: string[] = [];
   const built: { app: StubApp; ports: TelegramWorldPorts; node: StubNode }[] =
@@ -329,6 +340,8 @@ export const stubWorld = async (
   const world = await TelegramWorld.create({
     app: (ports) => new StubApp(ports, journal),
     persons: STUB_PERSONS,
+    ...(extra.personUuid === undefined ? {} : { personUuid: extra.personUuid }),
+    ...(extra.caller === undefined ? {} : { caller: extra.caller }),
     start: (app) => app.start(),
     bot: (app, ports) => {
       const restarting = built.length > 0;
