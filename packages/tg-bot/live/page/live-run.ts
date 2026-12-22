@@ -318,7 +318,11 @@ export class LiveRun {
         await this.until(
           () => {
             const shown = this.ports.chat.toast();
-            if (toast === '' && shown !== stale) toast = shown;
+            // Последний отличный: ответ промежуточного нажатия мог прийти
+            // позже его экрана; найденный фрагмент шага не перезаписывается.
+            const found =
+              step.toast !== undefined && LiveText.has(toast, step.toast);
+            if (!found && shown !== '' && shown !== stale) toast = shown;
             const outcome = this.check(step, before, last, target, toast);
             failures = outcome.failures;
             const late = this.ports.time.now() - start >= WAIT_MS;
@@ -538,7 +542,7 @@ export class LiveRun {
       await this.send(entry);
       mark();
       for (const label of presses) {
-        await this.press(who, label, after);
+        await this.press(who, label, { after, toast: step.toast });
         after = (this.pending as Pending).last;
       }
     }
@@ -546,27 +550,36 @@ export class LiveRun {
 
   /**
    * Нажатие кнопки живого места персоны — последнего её сообщения с нажимаемой
-   * кнопкой. `after` (нажатия `path`) — снимок перед предыдущим действием: пока
-   * место не сменилось, нажатие ждёт, но не дольше 4 с — дальше жмёт, что есть.
+   * кнопкой. Нажатие `path` ждёт, пока место сменится против `after` (снимок
+   * перед предыдущим действием) и погаснет всплывающий ответ с фрагментом
+   * `toast` шага — тот же текст следующего от него не отличить. Ждёт не дольше
+   * 4 с — дальше жмёт, что есть.
    */
   private async press(
     who: string,
     label: string,
-    after?: ReadonlyMap<string, Seen>,
+    path?: {
+      readonly after: ReadonlyMap<string, Seen>;
+      readonly toast: string | undefined;
+    },
   ): Promise<void> {
     const name = this.name(who);
     const place = () =>
       this.incoming().findLast((m) => m.to === name && pressable(m));
     const stale = (m: Incoming) => {
-      const was = after?.get(m.id);
+      const was = path?.after.get(m.id);
       const now = seen(m);
       return was?.text === now.text && was.keyboard === now.keyboard;
     };
+    const shown = () =>
+      path?.toast !== undefined &&
+      LiveText.has(this.ports.chat.toast(), path.toast);
     const start = this.ports.time.now();
     const pressed = await this.until(() => {
       const found = place();
       if (found === undefined) return false;
-      if (stale(found) && this.ports.time.now() - start < WAIT_MS) return false;
+      const early = this.ports.time.now() - start < WAIT_MS;
+      if (early && (stale(found) || shown())) return false;
       return this.tap(found.id, label);
     });
     if (!pressed) {

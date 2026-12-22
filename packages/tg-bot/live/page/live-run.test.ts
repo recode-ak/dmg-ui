@@ -1714,4 +1714,151 @@ describe('LiveRun — ответ на последнее действие', () =
     expect(record?.status).toBe('done');
     expect(chat.pressed.map((p) => p.label)).toEqual(['Хлеб', 'Назначить']);
   });
+
+  /** Всплывающий ответ, как у `/k/`: один элемент, гаснет через `ms` после последнего показа. */
+  const popups = (chat: LiveFakeChat, clock: LiveClock, ms = 3000) => {
+    let shows = 0;
+    return (text: string) => {
+      chat.shownToast = text;
+      const show = ++shows;
+      clock.later(ms, () => {
+        if (show === shows) chat.shownToast = '';
+      });
+    };
+  };
+
+  /** Счётчик: каждое «+» сразу меняет экран; `answer` — всплывающий ответ. */
+  const counter = (chat: LiveFakeChat, answer: () => void) => {
+    let card = '';
+    let count = 0;
+    chat.onSend = () => {
+      card = chat.to('anna', 'Штук 0', [['+']]);
+    };
+    chat.onPress = () => {
+      count += 1;
+      chat.edit(card, { text: `Штук ${count}` });
+      answer();
+    };
+  };
+  const PLUS: ChatStep = {
+    who: 'anna',
+    path: ['/start', '+', '+'],
+    toast: 'Добавлено',
+  };
+
+  test('path с одинаковым toast на соседних нажатиях: следующее — после того, как он погас', async () => {
+    const { run, chat, clock } = await ready([PLUS]);
+    const popup = popups(chat, clock);
+    counter(chat, () => popup('Добавлено'));
+
+    const record = await run.next();
+
+    expect(record?.error).toBeUndefined();
+    expect(record).toMatchObject({ status: 'done', toast: 'Добавлено' });
+  });
+
+  test('path с toast: прежний ответ не гаснет — через 4 с жмём всё равно', async () => {
+    const { run, chat, clock } = await ready([PLUS]);
+    counter(chat, () => {
+      chat.shownToast = 'Добавлено';
+    });
+    const start = clock.now();
+
+    await run.next();
+
+    expect(chat.pressed).toHaveLength(2);
+    expect(clock.now() - start).toBeGreaterThanOrEqual(4000);
+  });
+
+  test('ответ промежуточного нажатия пришёл после смены экрана — берётся последний отличный', async () => {
+    const { run, chat, clock } = await ready([
+      { who: 'anna', path: ['/start', 'A', 'B'], toast: 'Готово' },
+    ]);
+    const popup = popups(chat, clock);
+    let card = '';
+    chat.onSend = () => {
+      card = chat.to('anna', 'Меню', [['A']]);
+    };
+    chat.onPress = (_id, label) =>
+      clock.later(400, () => {
+        chat.edit(card, { text: `После ${label}`, rows: [['B']] });
+        clock.later(200, () => popup(label === 'A' ? 'Выбран' : 'Готово'));
+      });
+
+    const record = await run.next();
+
+    expect(record?.error).toBeUndefined();
+    expect(record).toMatchObject({ status: 'done', toast: 'Готово' });
+  });
+
+  test('ответ с нужным фрагментом следующим не перезаписывается', async () => {
+    const { run, chat, clock } = await ready([
+      { who: 'anna', press: 'Хлеб', toast: 'Готово', expect: 'создана' },
+    ]);
+    chat.to('anna', 'Меню', [['Хлеб']]);
+    chat.onPress = () => {
+      chat.shownToast = 'Готово';
+      clock.later(400, () => {
+        chat.shownToast = 'Другое';
+      });
+      clock.later(800, () => chat.to('anna', 'Задача создана'));
+    };
+
+    const record = await run.next();
+
+    expect(record).toMatchObject({ status: 'done', toast: 'Готово' });
+  });
+
+  test('pressIn: ответ считается с момента нажатия', async () => {
+    const { run, chat, clock } = await ready([
+      { who: 'anna', say: '/start' },
+      { who: 'anna', pressIn: ['Хлеб', 'Назначить'] },
+    ]);
+    chat.onSend = () => {
+      const card = chat.to('anna', 'Хлеб');
+      clock.later(1000, () => chat.edit(card, { rows: [['Назначить']] }));
+    };
+    await run.next();
+    chat.onPress = () => clock.later(1000, () => chat.to('anna', 'Кому?'));
+
+    const record = await run.next();
+
+    expect(record).toMatchObject({ status: 'done', screen: 'Кому?' });
+  });
+
+  test.each<[string, string[][], string]>([
+    ['без кнопок дополнено текстом', [], 'Лог\nещё строка'],
+    ['с кнопками заменено другим текстом без кнопок', [['Да']], 'Готово'],
+  ])('сообщение %s — это ответ, 4 с не ждём', async (_name, rows, text) => {
+    const { run, chat, clock } = await ready([{ who: 'anna', say: 'Хлеб' }]);
+    const card = chat.to('anna', 'Лог', rows);
+    chat.onSend = () =>
+      clock.later(600, () => chat.edit(card, { text, rows: [] }));
+    const start = clock.now();
+
+    const record = await run.next();
+
+    expect(record?.status).toBe('done');
+    expect(clock.now() - start).toBe(600);
+  });
+
+  test('path: сменились только кнопки — следующее нажатие не ждёт', async () => {
+    const { run, chat, clock } = await ready([
+      { who: 'anna', path: ['/start', 'A', 'B'] },
+    ]);
+    let card = '';
+    chat.onSend = () => {
+      card = chat.to('anna', 'Выбор', [['A']]);
+    };
+    chat.onPress = (_id, label) => {
+      if (label === 'A') chat.edit(card, { rows: [['B']] });
+      else chat.to('anna', 'Готово');
+    };
+    const start = clock.now();
+
+    const record = await run.next();
+
+    expect(record?.status).toBe('done');
+    expect(clock.now() - start).toBe(0);
+  });
 });

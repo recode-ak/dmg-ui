@@ -146,24 +146,22 @@ export class KChat implements LiveChat {
   }
 
   /**
-   * Живая клавиатура сообщения — последняя: при смене кнопок `/k/` около
-   * 0,25 с держит уходящую первой.
+   * Живая клавиатура сообщения — последняя не `inert`: при смене и снятии
+   * кнопок `/k/` 0,25 с держит `inert`-копию уходящей.
    */
   private static keyboard(bubble: Element): Element | undefined {
-    return [...bubble.querySelectorAll(MARKUP)].at(-1);
+    return [...bubble.querySelectorAll(`${MARKUP}:not([inert])`)].at(-1);
   }
 
-  /** Ряды кнопок живой клавиатуры; кнопка со ссылкой внутри — кнопка-ссылка; клавиатура без кнопок — разметка сменилась. */
+  /** Ряды кнопок живой клавиатуры; кнопка со ссылкой внутри — кнопка-ссылка; она есть, а кнопок в сообщении нет — разметка сменилась. */
   private static rows(bubble: Element): LiveButton[][] {
-    if (
-      bubble.querySelector(MARKUP) !== null &&
-      bubble.querySelector(BUTTON) === null
-    ) {
+    const keyboard = KChat.keyboard(bubble);
+    if (keyboard !== undefined && bubble.querySelector(BUTTON) === null) {
       throw new Error(
         `разметка web Telegram сменилась — не найдено: кнопка сообщения (${BUTTON})`,
       );
     }
-    const rows = KChat.keyboard(bubble)?.querySelectorAll(ROW) ?? [];
+    const rows = keyboard?.querySelectorAll(ROW) ?? [];
     return [...rows].map((row) =>
       [...row.querySelectorAll(BUTTON)].map((button) => ({
         label: (button.textContent ?? '').trim(),

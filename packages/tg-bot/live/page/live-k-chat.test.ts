@@ -75,17 +75,27 @@ const keyboard = (name: string, rows: string[][], clicks: string[]) => {
   };
 };
 
+/** Клавиатура сообщения: ряды; `inert` — копия уходящей, как у `/k/`. */
+type Keys = string[][] | { inert: string[][] };
+
 /**
  * Чат из одного сообщения с клавиатурами по порядку; поиск по сообщению, как
  * в DOM, находит ряды и кнопки всех клавиатур.
  */
-const chatWith = (...keyboards: string[][][]) => {
+const chatWith = (...keyboards: Keys[]) => {
   const clicks: string[] = [];
-  const marks = keyboards.map((rows, i) =>
-    keyboard(i === keyboards.length - 1 ? 'new' : 'old', rows, clicks),
+  const marks = keyboards.map((keys, i) =>
+    keyboard(
+      i === keyboards.length - 1 ? 'new' : 'old',
+      Array.isArray(keys) ? keys : keys.inert,
+      clicks,
+    ),
   );
   const all: Record<string, unknown[]> = {
     '.reply-markup': marks,
+    '.reply-markup:not([inert])': marks.filter((_, i) =>
+      Array.isArray(keyboards[i]),
+    ),
     '.reply-markup-row': marks.flatMap((m) => m.lines),
     '.reply-markup-button': marks.flatMap((m) => m.buttons),
   };
@@ -121,6 +131,14 @@ describe('KChat — две клавиатуры сообщения', () => {
 
   test('последняя пустая, в прежней кнопки — рядов нет, без броска, нажатия нет', () => {
     const { chat, clicks, rows } = chatWith([['След.']], []);
+
+    expect(rows()).toEqual([]);
+    expect(chat.press('1', 'След.')).toBe(false);
+    expect(clicks).toEqual([]);
+  });
+
+  test('одна клавиатура, и она inert, — рядов нет, без броска, нажатия нет', () => {
+    const { chat, clicks, rows } = chatWith({ inert: [['След.']] });
 
     expect(rows()).toEqual([]);
     expect(chat.press('1', 'След.')).toBe(false);

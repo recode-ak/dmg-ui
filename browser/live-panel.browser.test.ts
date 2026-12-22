@@ -906,4 +906,43 @@ describe('панель живого прогона: горячие клавиш�
     },
     SECONDS,
   );
+
+  test(
+    'снятие кнопок у `/k/`: копия клавиатуры не нажимается — `path` ждёт новый экран',
+    async () => {
+      const page = await open('/?k=copy');
+      await embed(page, {
+        title: 'Уход клавиатуры',
+        version: 1,
+        steps: [
+          {
+            who: 'anna',
+            path: ['/start', 'След.', 'След.'],
+            expect: 'Страница 3',
+          },
+        ],
+      });
+      await page.evaluate(`(() => {
+        let shown = 1;
+        kStub.onSend = () => kStub.to('anna', 'Страница 1', [['След.']]);
+        kStub.onPress = (mid) => {
+          kStub.edit(mid, 'Страница ' + shown + '\\nТвой выбор: След.', []);
+          const next = ++shown;
+          setTimeout(() => kStub.to('anna', 'Страница ' + next, [['След.']]), 600);
+        };
+      })()`);
+      await ready(page);
+
+      await click(page, 'next');
+      await page.waitUntil(
+        `['done', 'failed'].includes(document.querySelector('#dmg-live [data-step="1"]')?.dataset.state)`,
+      );
+
+      expect(await page.evaluate('kStub.stale')).toEqual([]);
+      expect(await page.evaluate('dmgLive.report().steps[1].status')).toBe(
+        'done',
+      );
+    },
+    SECONDS,
+  );
 });
