@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Панель живого прогона — образец</title>
+<style>
+  body { margin: 0; padding: 24px 28px 36px; background: #e6ebef; color: #222; font: 15px/1.45 system-ui, sans-serif; width: 1124px; }
+  h1 { font-size: 22px; margin: 0 0 6px; } h2 { font-size: 17px; margin: 30px 0 10px; } p { margin: 0 0 6px; max-width: 860px; }
+  .grid { display: flex; gap: 52px; margin-top: 22px; }
+  .cell { width: 340px; } .caption { min-height: 66px; } .caption b { display: block; font-size: 16px; } .caption span { color: #4a5560; font-size: 14px; }
+  .words { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .word { background: #fff; border-radius: 8px; padding: 8px 12px; font-size: 13px; line-height: 1.35; }
+  .chats { display: flex; gap: 52px; } .chat { width: 480px; } .bubble { background: #fff; border-radius: 12px; padding: 9px 13px; margin: 6px 0; white-space: pre-line; width: fit-content; max-width: 440px; font-size: 14px; }
+  .bubble.out { background: #dcf3c9; margin-left: auto; } .price { font-size: 14px; }
+
+  /* ——— Новое в панели: добавки к её стилям ——— */
+  .dmg-live-new .dmg-live-next:not(:disabled) { background: #1a66c9; color: #fff; border: 1px solid #1a66c9; border-radius: 4px; }
+  .dmg-live-new .dmg-live-steps li { padding: 1px 4px; border-left: 3px solid transparent; }
+  .dmg-live-line { display: flex; gap: 5px; } .dmg-live-label { flex: 1; min-width: 0; }
+  .dmg-live-sign { flex: none; width: 11px; text-align: center; font-weight: 600; } 
+  .dmg-live-new li[data-state=done] > .dmg-live-line .dmg-live-sign { color: #1b7a3a; }
+  .dmg-live-new li[data-state=pending] { color: #666; }
+  .dmg-live-new li.dmg-live-open { padding: 5px 6px 6px; margin: 4px 0; border-radius: 4px; }
+  .dmg-live-new li.dmg-live-open[data-state=done] { border-color: #1b7a3a; background: #f0f8f2; }
+  .dmg-live-new li[data-state=next], .dmg-live-new li[data-state=running] { border-color: #1a66c9; background: #edf4fd; }
+  .dmg-live-new li[data-state=failed] { border-color: #b3261e; background: #fdf0ef; }
+  .dmg-live-new li[data-state=next] > .dmg-live-line > .dmg-live-sign, .dmg-live-new li[data-state=running] > .dmg-live-line > .dmg-live-sign { display: none; }
+  .dmg-live-new li[data-state=next] .dmg-live-label, .dmg-live-new li[data-state=running] .dmg-live-label, .dmg-live-new li[data-state=failed] .dmg-live-label { font-weight: 600; }
+  .dmg-live-new li[data-state=failed] > .dmg-live-line > .dmg-live-sign, .dmg-live-new .dmg-live-detail { color: #b3261e; }
+  .dmg-live-pointer { display: flex; gap: 6px; align-items: baseline; margin-bottom: 3px; }
+  .dmg-live-more .dmg-live-pointer { margin: 6px 0 0; }
+  .dmg-live-go { flex: none; background: #1a66c9; color: #fff; border-radius: 4px; padding: 0 6px; font-size: 12px; line-height: 18px; }
+  .dmg-live-now { color: #1a66c9; font-weight: 600; }
+  .dmg-live-path { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0; }
+  .dmg-live-hop { border: 1px solid #c3cad1; border-radius: 9px; padding: 0 7px; font-size: 12px; line-height: 17px; color: #59636d; background: #fff; }
+  .dmg-live-hop.ok { color: #1b7a3a; border-color: #a9d3b6; } .dmg-live-hop.now { background: #1a66c9; border-color: #1a66c9; color: #fff; } .dmg-live-hop.bad { background: #b3261e; border-color: #b3261e; color: #fff; }
+  .dmg-live-expect { margin-top: 3px; } .dmg-live-check { display: flex; gap: 5px; } .dmg-live-check.ok .dmg-live-sign { color: #1b7a3a; } .dmg-live-check.wait .dmg-live-sign { color: #59636d; }
+  .dmg-live-word { color: #59636d; }
+  .dmg-live-came { color: #59636d; margin-top: 3px; }
+  .dmg-live-pin { flex: none; color: #8a5a00; } .dmg-live-pin.on { width: fit-content; margin-bottom: 3px; background: #ffe9b8; border-radius: 4px; padding: 0 5px; font-size: 12px; line-height: 18px; }
+  .dmg-live-split { flex: none; height: 11px; cursor: ns-resize; border-top: 1px solid #ddd; touch-action: none; position: relative; } .dmg-live-split::after { content: ''; position: absolute; left: 50%; top: 3px; width: 44px; height: 4px; margin-left: -22px; border-radius: 2px; background: #aab3bc; } .dmg-live-split:hover::after { background: #1a66c9; }
+  .dmg-live-pane { flex: none; overflow: auto; display: flex; flex-direction: column; box-sizing: border-box; }
+  .dmg-live-pane .dmg-live-note-step { margin-top: 0 !important; padding-right: 20px; text-overflow: ellipsis; } .dmg-live-pane .dmg-live-note { height: 56px; max-height: calc(100% - 58px); } .dmg-live-pane .dmg-live-save { align-self: flex-start; flex: none; }
+  .dmg-live-writing .dmg-live-note { outline: 2px solid #d79a1e; outline-offset: -1px; } .dmg-live-writing .dmg-live-save { background: #ffe9b8; border: 1px solid #d79a1e; border-radius: 4px; }
+</style>
+</head>
+<body>
+<h1>Панель живого прогона — как она может выглядеть</h1>
+<p>Настоящий кейс школы «Запись в идущий поток», 29 шагов. Показан шаг 20: администратор пишет /start и нажимает пять кнопок подряд. Замечания и неудача на панели 4 придуманы для примера. Высота у всех панелей одна, 640.</p>
+<p><b>Кнопки здесь не работают — это образец.</b> Потянуть можно полоску между списком и замечаниями и правый нижний угол поля замечания.</p>
+<div class="grid" id="now"></div>
+<div class="grid" id="next"></div>
+<h2>Как панель скажет, чего ждёт</h2>
+<div class="words" id="words"></div>
+<h2>Список /persona</h2>
+<div class="chats">
+<div class="chat"><b>Было</b><div class="bubble out">/persona</div><div class="bubble">Персоны: /persona &lt;ключ&gt;
+guest — Гость
+candidate — Кандидат
+andrey — Андрей
+dev — Алексей
+admin — Администратор
+… и ещё 9</div></div>
+<div class="chat"><b>Стало</b><div class="bubble out">/persona</div><div class="bubble">Персоны: /persona &lt;номер или ключ&gt;
+
+1. guest — Гость (любопытный гость)
+2. candidate — Кандидат (подписчик)
+3. andrey — Андрей (студент Потока 2)
+4. dev — Алексей (ментор Потока 2, автор курсов)
+5. admin — Администратор (администратор платформы)
+… и ещё 9</div><div class="bubble out">/persona 3</div><div class="bubble">Дальше ты — Андрей (andrey).</div></div>
+</div>
+<script>
+/** Разметка нынешней панели — LivePanel.build из live-panel.ts без изменений. */
+const LiveKeys = { HINT: "Ctrl+Enter — дальше · Ctrl+Space — замечание · Ctrl+Shift+Enter — засчитать · Ctrl+Alt+Enter — повторить · Ctrl+. — свернуть" };
+const ROOT_ID = 'dmg-live';
+function build(doc) {
+  const el = (tag, className, text = "", css = "") => {
+    const node = doc.createElement(tag);
+    node.className = className;
+    node.textContent = text;
+    node.style.cssText = css;
+    return node;
+  };
+  const button = "padding:4px 10px;margin:2px 4px 2px 0;cursor:pointer";
+  const root = el("section", "dmg-live", "", "position:fixed;top:8px;right:8px;width:340px;box-sizing:border-box;z-index:2147483000;display:flex;flex-direction:column;background:#fff;color:#222;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.25);font:13px/1.35 system-ui,sans-serif");
+  root.id = ROOT_ID;
+  const head = el("header", "dmg-live-head", "", "display:flex;justify-content:space-between;align-items:center;padding:8px 10px;cursor:move;border-bottom:1px solid #ddd;user-select:none");
+  const title = el("b", "dmg-live-title");
+  const fold = el("button", "dmg-live-fold", "Свернуть", button);
+  fold.title = "Ctrl+.";
+  head.append(title, fold);
+  const body = el("div", "dmg-live-body", "", "display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:auto;padding:6px 10px");
+  const status = el("div", "dmg-live-status", "", "margin:4px 0;color:#555;flex:none");
+  const actions = el("div", "dmg-live-actions", "", "flex:none");
+  const ping = el("button", "dmg-live-ping", "Бот отвечает?", button);
+  ping.title = "Ctrl+Enter";
+  const next = el("button", "dmg-live-next", "Дальше", button);
+  next.title = "Ctrl+Enter";
+  const accept = el("button", "dmg-live-accept", "Засчитать", button);
+  accept.title = "Проверка спорит, а на экране верно (Ctrl+Shift+Enter)";
+  const repeat = el("button", "dmg-live-repeat", "Повторить действие", button);
+  repeat.title = "Действие шага уже сделано — сделать его снова (Ctrl+Alt+Enter)";
+  const steps = el("ol", "dmg-live-steps", "", "list-style:none;padding:0;margin:6px 0;flex:3 1 0;min-height:2.5em;overflow:auto");
+  const noteStep = el("select", "dmg-live-note-step", "", "width:100%;margin-top:4px;flex:none");
+  const note = el("textarea", "dmg-live-note", "", "width:100%;box-sizing:border-box;margin-top:4px;resize:none;flex:1 1 0;min-height:3em");
+  note.rows = 3;
+  note.placeholder = "Замечание к шагу";
+  note.title = "Ctrl+Space — сюда и обратно, Ctrl+Enter — сохранить, Esc — выйти, Alt+↑/↓ — шаг";
+  const save = el("button", "dmg-live-save", "Сохранить замечание", button);
+  save.title = "Ctrl+Enter в поле замечания";
+  const notes = el("ul", "dmg-live-notes", "", "padding-left:16px;margin:4px 0;font-size:12px;flex:none");
+  const hint = el("div", "dmg-live-keys", LiveKeys.HINT, "font-size:11px;color:#777;margin-top:4px;flex:none");
+  const handle = el("div", "dmg-live-resize", "", "height:8px;flex:none;cursor:ns-resize;border-radius:0 0 10px 10px");
+  handle.title = "Тяни — высота панели";
+  actions.append(ping, next, accept, repeat);
+  body.append(status, actions, steps, noteStep, note, save, notes, hint);
+  root.append(head, body, handle);
+  return {
+    root,
+    head,
+    title,
+    body,
+    fold,
+    status,
+    actions,
+    ping,
+    next,
+    accept,
+    repeat,
+    steps,
+    noteStep,
+    note,
+    save,
+    notes,
+    hint,
+    handle
+  };
+}
+const CASE = {
+ "title": "Запись в идущий поток",
+ "version": 2,
+ "steps": [
+  {
+   "who": "dev",
+   "path": [
+    "/start",
+    "Менторинг",
+    "JS Core — Поток 2",
+    "Изменить",
+    "Кодовое слово"
+   ],
+   "expect": "Введи: Кодовое слово"
+  },
+  {
+   "who": "dev",
+   "say": "late1",
+   "expect": "late1"
+  },
+  {
+   "who": "guest",
+   "path": [
+    "/start",
+    "Школа",
+    "Потоки",
+    "JS Core — Поток 2",
+    "Записаться"
+   ],
+   "expect": "Введи кодовое слово для записи"
+  },
+  {
+   "who": "guest",
+   "say": "late1",
+   "to": "dev",
+   "expect": "Гость просится в поток «JS Core — Поток 2»"
+  },
+  {
+   "who": "guest",
+   "path": [
+    "/start",
+    "Школа",
+    "Потоки",
+    "JS Core — Поток 2",
+    "Записаться"
+   ],
+   "expect": "Заявка подана"
+  },
+  {
+   "who": "dev",
+   "pressIn": [
+    "Гость просится в поток",
+    "К задаче"
+   ],
+   "expectBtn": "Принять"
+  },
+  {
+   "who": "dev",
+   "press": "Принять",
+   "expect": "Принять заявку?"
+  },
+  {
+   "who": "dev",
+   "press": "Да",
+   "to": "guest",
+   "expect": "Ментор принял тебя в поток"
+  },
+  {
+   "who": "candidate",
+   "path": [
+    "/start",
+    "Школа",
+    "Потоки",
+    "JS Core — Поток 2",
+    "Записаться"
+   ],
+   "expect": "Введи кодовое слово для записи"
+  },
+  {
+   "who": "candidate",
+   "say": "late1",
+   "to": "dev",
+   "expect": "Кандидат просится в поток"
+  },
+  {
+   "who": "dev",
+   "pressIn": [
+    "Кандидат просится в поток",
+    "К задаче"
+   ],
+   "expectBtn": "Отклонить"
+  },
+  {
+   "who": "dev",
+   "press": "Отклонить",
+   "expect": "Введи: Причина отказа"
+  },
+  {
+   "who": "dev",
+   "say": "Нет мест в группе",
+   "to": "candidate",
+   "expect": [
+    "Ментор отклонил",
+    "Нет мест в группе"
+   ]
+  },
+  {
+   "who": "dmitry",
+   "path": [
+    "/start",
+    "Школа",
+    "Потоки",
+    "JS Core — Поток 2",
+    "Записаться"
+   ],
+   "expect": "Введи кодовое слово для записи"
+  },
+  {
+   "who": "dmitry",
+   "say": "late1",
+   "expect": "Заявка отправлена"
+  },
+  {
+   "who": "admin",
+   "path": [
+    "/start",
+    "Школа",
+    "Потоки",
+    "JS Core — Поток 2"
+   ],
+   "expectBtn": "Студенты",
+   "absentBtn": "Заявки (1)"
+  },
+  {
+   "who": "dev",
+   "path": [
+    "/start",
+    "Менторинг",
+    "JS Core — Поток 2"
+   ],
+   "expectBtn": "Заявки (1)"
+  },
+  {
+   "who": "andrey",
+   "path": [
+    "/start",
+    "Школа",
+    "Потоки",
+    "JS Core — Поток 2",
+    "Покинуть учёбу"
+   ],
+   "expectBtn": "Да"
+  },
+  {
+   "who": "andrey",
+   "press": "Да",
+   "to": "dev",
+   "expect": "покинул учёбу"
+  },
+  {
+   "who": "admin",
+   "path": [
+    "/start",
+    "Школа",
+    "Потоки",
+    "JS Core — Поток 2",
+    "Студенты",
+    "Показать выбывших"
+   ],
+   "expectBtn": "Скрыть выбывших"
+  },
+  {
+   "who": "admin",
+   "press": "След.",
+   "expect": "Андрей",
+   "absentBtn": "Вернуть в поток"
+  },
+  {
+   "who": "dev",
+   "path": [
+    "/start",
+    "Менторинг",
+    "JS Core — Поток 2",
+    "Студенты",
+    "Показать выбывших"
+   ],
+   "expectBtn": "Скрыть выбывших"
+  },
+  {
+   "who": "dev",
+   "press": "След.",
+   "expect": "Андрей",
+   "expectBtn": "Вернуть в поток"
+  },
+  {
+   "who": "dev",
+   "press": "Вернуть в поток",
+   "expect": "Вернуть студента в поток?"
+  },
+  {
+   "who": "dev",
+   "press": "Да",
+   "to": "andrey",
+   "expect": "ментор вернул тебя"
+  },
+  {
+   "who": "candidate",
+   "path": [
+    "/start",
+    "Школа",
+    "Потоки",
+    "JS Core — Поток 5",
+    "Записаться"
+   ],
+   "expect": "Введи кодовое слово для записи"
+  },
+  {
+   "who": "candidate",
+   "say": "secret123",
+   "expect": "Запись на поток прошла"
+  },
+  {
+   "who": "marina",
+   "path": [
+    "/start",
+    "Школа",
+    "Потоки",
+    "JS Core — Поток 2",
+    "Записаться"
+   ],
+   "expect": "Ты уже прошёл этот поток"
+  },
+  {
+   "who": "marina",
+   "press": "Ввести слово",
+   "toast": "уже прошёл этот поток"
+  }
+ ]
+};
+/** Подписи шагов — ChatStepLabel пакета. */
+const LABELS = [
+ "Алексей идёт: «/start» → «Менторинг» → «JS Core — Поток 2» → «Изменить» → «Кодовое слово»",
+ "Алексей пишет «late1»",
+ "Гость идёт: «/start» → «Школа» → «Потоки» → «JS Core — Поток 2» → «Записаться»",
+ "Гость пишет «late1»",
+ "Гость идёт: «/start» → «Школа» → «Потоки» → «JS Core — Поток 2» → «Записаться»",
+ "Алексей жмёт «К задаче» в сообщении с «Гость просится в поток»",
+ "Алексей жмёт «Принять»",
+ "Алексей жмёт «Да»",
+ "Кандидат идёт: «/start» → «Школа» → «Потоки» → «JS Core — Поток 2» → «Записаться»",
+ "Кандидат пишет «late1»",
+ "Алексей жмёт «К задаче» в сообщении с «Кандидат просится в поток»",
+ "Алексей жмёт «Отклонить»",
+ "Алексей пишет «Нет мест в группе»",
+ "Дмитрий идёт: «/start» → «Школа» → «Потоки» → «JS Core — Поток 2» → «Записаться»",
+ "Дмитрий пишет «late1»",
+ "Администратор идёт: «/start» → «Школа» → «Потоки» → «JS Core — Поток 2»",
+ "Алексей идёт: «/start» → «Менторинг» → «JS Core — Поток 2»",
+ "Андрей идёт: «/start» → «Школа» → «Потоки» → «JS Core — Поток 2» → «Покинуть учёбу»",
+ "Андрей жмёт «Да»",
+ "Администратор идёт: «/start» → «Школа» → «Потоки» → «JS Core — Поток 2» → «Студенты» → «Показать выбывших»",
+ "Администратор жмёт «След.»",
+ "Алексей идёт: «/start» → «Менторинг» → «JS Core — Поток 2» → «Студенты» → «Показать выбывших»",
+ "Алексей жмёт «След.»",
+ "Алексей жмёт «Вернуть в поток»",
+ "Алексей жмёт «Да»",
+ "Кандидат идёт: «/start» → «Школа» → «Потоки» → «JS Core — Поток 5» → «Записаться»",
+ "Кандидат пишет «secret123»",
+ "Марина идёт: «/start» → «Школа» → «Потоки» → «JS Core — Поток 2» → «Записаться»",
+ "Марина жмёт «Ввести слово»"
+];
+/** Что пришло — из стенограммы этого кейса. */
+const SCREENS = {
+  19: '«🚪 Студент Андрей покинул учёбу в потоке «JS Core — Поток 2».»',
+  20: '«👥 Студенты — «JS Core — Поток 2»…» с этой кнопкой',
+};
+// ——— Образец: состояние каждой панели задано данными, прогона здесь нет ———
+const NAMES = { dev: 'Алексей', guest: 'Гость', candidate: 'Кандидат', dmitry: 'Дмитрий', admin: 'Администратор', andrey: 'Андрей', marina: 'Марина' };
+const NOTES = [
+  [7, 'Вопрос «Принять заявку?» — не видно, чью.'],
+  [13, 'Причина отказа дошла кандидату слово в слово, хорошо.'],
+  [18, 'Про группу студентов сказать до «Да», а не после.'],
+];
+const el = (tag, className, text = '', css = '') => {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  node.style.cssText = css;
+  return node;
+};
+const list = (v) => (v === undefined ? [] : typeof v === 'string' ? [v] : v);
+const full = (n) => LABELS[n - 1];
+/** В списке путь — по цели; весь ход виден у раскрытого шага. */
+const short = (step, n) =>
+  step.path ? `${NAMES[step.who]} идёт до «${step.path.at(-1)}»` : full(n);
+
+/** Ожидания кейса — словами человека. */
+const waits = (step) => [
+  ...list(step.expect).map((t) => `текст «${t}»`),
+  ...list(step.until).map((t) => `текст «${t}» — может идти до 30 секунд`),
+  ...list(step.expectBtn).map((t) => `кнопка «${t}»`),
+  ...(step.toast ? [`всплывающий ответ «${step.toast}»`] : []),
+  ...list(step.absent).map((t) => `текста «${t}» нет`),
+  ...list(step.absentBtn).map((t) => `кнопки «${t}» нет`),
+];
+const where = (step) => (step.to ? ` в чате «${NAMES[step.to]}»` : step.path ? ' в конце пути' : '');
+
+const presses = (n) => `${n} ${{ one: 'нажатие', few: 'нажатия' }[new Intl.PluralRules('ru').select(n)] ?? 'нажатий'}`;
+
+/** Блок «ждём» или «ждали»: по строке на ожидание, у каждой — свой знак. */
+const expectations = (step, word, sign, kind) => {
+  const box = el('div', 'dmg-live-expect');
+  const items = waits(step);
+  if (items.length === 0) {
+    box.append(el('div', '', kind === 'ok'
+      ? 'Бот ответил. Чего ждать, кейс не говорит — сверь экран сам.'
+      : `${word}${where(step)}: любой ответ бота. Чего именно, кейс не говорит — верно ли, решаешь ты.`));
+    return box;
+  }
+  box.append(el('div', 'dmg-live-word', `${word}${where(step)}:`));
+  for (const item of items) {
+    const row = el('div', `dmg-live-check ${kind}`);
+    row.append(el('span', 'dmg-live-sign', sign), el('span', '', item));
+    box.append(row);
+  }
+  return box;
+};
+
+/** Ход пути: сделано, идёт сейчас (или не вышло), впереди. */
+const trail = (step, done, at) => {
+  const box = el('div', 'dmg-live-path');
+  step.path.forEach((item, i) => {
+    const kind = i < done ? 'ok' : i === done && at ? at : 'todo';
+    const chip = el('span', `dmg-live-hop ${kind}`, `${{ ok: '✓ ', now: '● ', bad: '✗ ', todo: '' }[kind]}${item}`);
+    chip.title = { ok: 'сделано', now: 'идёт сейчас', bad: 'не вышло', todo: 'впереди' }[kind];
+    box.append(chip);
+  });
+  return box;
+};
+
+/** Указатель: что сделает «Дальше»; клавиша — только пока Ctrl+Enter ведёт сюда. */
+const pointer = (text, key) => {
+  const line = el('div', 'dmg-live-pointer');
+  line.append(el('span', 'dmg-live-go', key ? 'Дальше · Ctrl+Enter' : 'Дальше'), el('span', '', text));
+  return line;
+};
+
+const row = (view, n) => {
+  const step = CASE.steps[n - 1];
+  const state = n < view.at ? 'done' : n === view.at ? view.state : 'pending';
+  const item = el('li', '');
+  item.dataset.step = String(n);
+  item.dataset.state = state;
+  item.title = full(n);
+  const line = el('div', 'dmg-live-line');
+  line.append(el('span', 'dmg-live-sign', { done: '✓', pending: '·', next: '', running: '', failed: '✗' }[state]), el('span', 'dmg-live-label', `${n}. ${short(step, n)}`));
+  if (n === view.noteStep) {
+    const pin = view.writing ? el('div', 'dmg-live-pin on', '✎ замечание запишется сюда') : el('span', 'dmg-live-pin', '✎');
+    pin.title = 'Замечание запишется к этому шагу';
+    (view.writing ? item : line).append(pin);
+  }
+  if (state === 'next') item.append(pointer('сделает этот шаг:', !view.writing));
+  if (state === 'failed') item.append(pointer('только сверит экран', true));
+  if (state === 'running') item.append(el('div', 'dmg-live-now', 'Идёт сейчас:'));
+  item.append(line);
+  const open = n === view.at || n === view.at - 1;
+  if (!open || state === 'pending') return item;
+  item.classList.add('dmg-live-open');
+  const body = el('div', 'dmg-live-more');
+  if (state === 'done') {
+    if (n === view.at - 1 && view.state !== 'next') return item.classList.remove('dmg-live-open'), item;
+    if (step.path) body.append(el('div', 'dmg-live-word', `Путь пройден: ${step.path[0]} и ${presses(step.path.length - 1)}`));
+    body.append(expectations(step, 'Ждали', '✓', 'ok'));
+    body.append(el('div', 'dmg-live-came', `Пришло: ${SCREENS[n]}`));
+  }
+  if (state === 'next') {
+    if (step.path) body.append(trail(step, 0));
+    body.append(expectations(step, 'Ждём', '○', 'wait'));
+  }
+  if (state === 'running') body.append(trail(step, view.done, 'now'), expectations(step, 'Ждём', '○', 'wait'));
+  if (state === 'failed') {
+    body.append(trail(step, view.done, 'bad'));
+    body.append(el('div', 'dmg-live-detail', view.error));
+    body.append(el('div', 'dmg-live-came', `На экране: ${view.screen}`));
+    body.append(expectations(step, 'Не проверено — ждём', '○', 'wait'));
+  }
+  item.append(body);
+  return item;
+};
+
+/** Ползунок между списком и замечаниями. */
+const slider = (steps, bar, pane) => {
+  const set = (h) => {
+    const room = steps.offsetHeight + pane.offsetHeight;
+    pane.style.height = `${Math.round(Math.max(114, Math.min(room - 90, h)))}px`;
+  };
+  bar.addEventListener('pointerdown', (start) => {
+    const from = pane.offsetHeight;
+    const move = (e) => set(from - (e.clientY - start.clientY));
+    const stop = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', stop);
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', stop);
+    start.preventDefault();
+  });
+};
+
+const show = (host, caption, view) => {
+  const cell = el('div', 'cell');
+  cell.dataset.view = view.id;
+  const head = el('div', 'caption');
+  head.append(el('b', '', caption[0]), el('span', '', caption[1]));
+  const p = build(document);
+  p.root.id = `dmg-live-${view.id}`;
+  Object.assign(p.root.style, { position: 'relative', top: 'auto', right: 'auto', height: `${view.height}px` });
+  p.title.textContent = `${CASE.title}, версия ${CASE.version}`;
+  p.status.textContent = view.status;
+  p.next.disabled = view.running ?? false;
+  p.ping.disabled = view.running ?? false;
+  p.accept.disabled = !view.canAccept;
+  p.repeat.disabled = !view.canRepeat;
+  const option = (n, text) => {
+    const o = el('option', '', text);
+    o.value = String(n);
+    o.selected = n === view.noteStep;
+    return o;
+  };
+  p.notes.append(...NOTES.map(([n, t]) => el('li', '', `${n}. ${view.old ? full(n) : short(CASE.steps[n - 1], n)}: ${t}`)));
+  cell.append(head, p.root);
+  host.append(cell);
+  if (view.old) {
+    p.noteStep.append(...CASE.steps.slice(0, view.noteStep).map((_, i) => option(i + 1, `${i + 1}. ${full(i + 1)}`)));
+    p.steps.append(el('li', '', `✓ 0. бот отвечает: /persona`), ...CASE.steps.map((_, i) => el('li', '', `${i + 1 < view.at ? '✓' : i + 1 === view.at ? '▶' : '·'} ${i + 1}. ${full(i + 1)}`)));
+    p.steps.children[view.at].scrollIntoView({ block: 'nearest' });
+    p.steps.scrollTop = p.steps.children[view.at].offsetTop - p.steps.offsetTop - p.steps.clientHeight + p.steps.children[view.at].offsetHeight;
+    return;
+  }
+  p.root.classList.add('dmg-live-new');
+  p.noteStep.append(...CASE.steps.slice(0, view.noteStep).map((s, i) => option(i + 1, `К шагу ${i + 1}. ${short(s, i + 1)}`)));
+  p.note.placeholder = `Замечание к шагу ${view.noteStep}`;
+  if (view.writing) {
+    p.note.value = view.writing;
+    p.root.classList.add('dmg-live-writing');
+    p.save.textContent = 'Сохранить замечание · Ctrl+Enter';
+    p.hint.textContent = 'Ctrl+Enter — сохранить · Esc — выйти из поля · Alt+↑/↓ — другой шаг';
+  }
+  // Новое в разметке: ползунок и общий низ для замечаний.
+  const bar = el('div', 'dmg-live-split');
+  bar.title = 'Тяни — больше места списку или замечаниям';
+  const pane = el('div', 'dmg-live-pane', '', `height:${view.pane ?? 114}px`);
+  p.steps.after(bar, pane);
+  pane.append(p.noteStep, p.note, p.save, p.notes);
+  p.note.style.flex = 'none';
+  p.note.style.resize = 'vertical';
+  p.steps.append(el('li', '', ''), ...CASE.steps.map((_, i) => row(view, i + 1)));
+  p.steps.firstChild.dataset.state = 'done';
+  p.steps.firstChild.append((() => { const l = el('div', 'dmg-live-line'); l.append(el('span', 'dmg-live-sign', '✓'), el('span', '', '0. бот отвечает: /persona')); return l; })());
+  slider(p.steps, bar, pane);
+  // Текущий шаг виден целиком, над ним — предыдущий.
+  const prev = p.steps.children[view.at - 1];
+  const cur = p.steps.children[view.at];
+  const bottom = cur.offsetTop + cur.offsetHeight + 4 - p.steps.clientHeight;
+  p.steps.scrollTop = (view.writing ? prev.offsetTop : Math.max(prev.offsetTop, bottom)) - p.steps.offsetTop;
+};
+
+const RUN = { at: 20, state: 'running', done: 3, running: true, noteStep: 20 };
+const now = document.getElementById('now');
+const next = document.getElementById('next');
+show(now, ['Как сейчас', 'идёт шаг 20: что сделано, чего ждём и куда ведёт ▶ — не видно'], { id: 'now', old: true, height: 640, ...RUN, status: 'Выполняю шаг 20…' });
+show(now, ['1. Шаг впереди', 'ещё не начат: видно, что сделает «Дальше» и чего ждать'], { id: 'ahead', height: 640, at: 20, state: 'next', noteStep: 19, status: 'Впереди шаг 20 из 29: /start и 5 нажатий.' });
+show(now, ['2. Путь идёт', 'сделана половина: /start и два нажатия из пяти'], { id: 'running', height: 640, ...RUN, status: 'Делаю шаг 20 из 29: нажатие 3 из 5. Кнопки включатся, когда шаг закончится.' });
+show(next, ['3. Шаг прошёл', 'что ждали и что пришло; следующий — на очереди'], { id: 'passed', height: 640, at: 21, state: 'next', noteStep: 20, status: 'Шаг 20 прошёл. Впереди шаг 21 из 29.' });
+show(next, ['4. Не сошлось', 'на третьем нажатии бот не открыл поток — «Студенты» нажать негде'], { id: 'failed', height: 640, at: 20, state: 'failed', done: 4, noteStep: 20, canAccept: true, canRepeat: true,
+  error: 'Кнопки «Студенты» на экране нет.', screen: '«📚 Потоки курсов…»',
+  status: 'Шаг 20 не сошёлся. «Повторить действие» — путь заново с /start, «Засчитать» — если на экране всё верно.' });
+show(next, ['5. Пишется замечание', 'Ctrl+Enter теперь сохраняет замечание — подпись перешла на его кнопку'], { id: 'note', height: 640, at: 21, state: 'next', noteStep: 20, pane: 196,
+  writing: 'Выбывший в списке помечен 🚫, а чем он отличается от остальных — не сказано.', status: 'Пишешь замечание к шагу 20. Шаг 21 подождёт: «Дальше» — мышью или после Esc.' });
+
+const CLOCK = 'Ждём: бот подтвердит, что часы сдвинуты.';
+const words = document.getElementById('words');
+for (const [title, step] of [
+  ['Ответ другому человеку', { who: 'andrey', to: 'dev', expect: 'покинул учёбу' }],
+  ['Чего быть не должно', { who: 'admin', expect: 'Андрей', absentBtn: 'Вернуть в поток' }],
+  ['Всплывающий ответ', { who: 'marina', toast: 'уже прошёл этот поток' }],
+  ['Ответ придёт не сразу', { who: 'dev', until: 'Отчёт готов' }],
+  ['Шаг сдвигает часы', { clock: '+2d' }],
+  ['Кейс ничего не ждёт', { who: 'dev' }],
+]) {
+  const card = el('div', 'dmg-live-new word');
+  card.append(el('b', '', title), step.clock ? el('div', '', CLOCK) : expectations(step, 'Ждём', '○', 'wait'));
+  words.append(card);
+}
+
+</script>
+</body>
+</html>
