@@ -1,7 +1,11 @@
 import type { ChatStep } from '../../testing/case/chat-case.types';
 import { LiveParts } from './live-parts';
 import type { LiveRun } from './live-run';
-import type { LiveStepRecord, LiveStepState } from './live-run.types';
+import type {
+  LiveStepRecord,
+  LiveStepState,
+  LiveTrace,
+} from './live-run.types';
 import { type LiveExpectations, LiveWords } from './live-words';
 
 /** Что нужно списку шагов, кроме прогона. */
@@ -19,18 +23,18 @@ export type LiveStepsView = {
 /** Ход пути: сколько нажато и что с действием под номером `pressed`. */
 type LiveHops = {
   readonly pressed: number;
-  readonly at?: 'now' | 'bad';
+  readonly at?: 'now' | 'bad' | 'next';
   /** Нажатое, после которого экран не сменился. */
   readonly doubt?: number;
 };
 
-type LiveHop = 'done' | 'now' | 'bad' | 'doubt' | 'ahead';
+type LiveHop = 'done' | 'now' | 'bad' | 'doubt' | 'next' | 'ahead';
 /** Что видно у шага в списке: идущий отличается от следующего. */
 type LiveCard = LiveStepState | 'running';
 
 /**
  * Список шагов панели (R-84): строка или карточка, ход пути, ожидания,
- * указатель «что сделает „Дальше“», метка замечания. Слова — `LiveWords`.
+ * указатели «что сделает клавиша», метка замечания. Слова — `LiveWords`.
  * @see browser/live-panel.browser.test.ts
  */
 export class LiveSteps {
@@ -83,6 +87,11 @@ export class LiveSteps {
       '? ',
       'экран не сменился',
       'color:#8a5a00;border-color:#d79a1e;background:#ffe9b8',
+    ],
+    next: [
+      '',
+      'следующее',
+      'color:#1a66c9;border-style:dashed;border-color:#1a66c9;background:#fff;font-weight:600',
     ],
     ahead: [
       '',
@@ -184,7 +193,7 @@ export class LiveSteps {
           ),
         );
       } else if (run.ready && n === run.current()) {
-        item.append(LiveSteps.pointer(doc, view, step, state));
+        item.append(...LiveSteps.pointers(doc, view, step, state));
       }
     }
     item.append(line);
@@ -252,23 +261,52 @@ export class LiveSteps {
     (writing ? item : line).append(pin);
   }
 
-  /** Что сделает «Дальше»; клавиша — пока Ctrl+Enter ведёт сюда. */
-  private static pointer(
+  /**
+   * Что сделают клавиши: «Дальше» и, пока впереди больше одного действия пути,
+   * «Весь шаг». Пишется замечание — клавиши заняты, названы кнопки.
+   */
+  private static pointers(
     doc: Document,
     view: LiveStepsView,
     step: ChatStep,
     state: LiveStepState,
-  ): HTMLElement {
-    const n = view.run.current() as number;
-    const words = LiveSteps.awaited(view.run, n)
+  ): HTMLElement[] {
+    const { run, writing } = view;
+    const n = run.current() as number;
+    const paused = run.paused();
+    const words = LiveSteps.awaited(run, n)
       ? 'сверит, когда сделаешь вручную'
-      : view.run.acted()
+      : run.acted()
         ? 'только сверит экран'
         : step.manual !== undefined
           ? 'сначала нажми, потом делай вручную:'
-          : state === 'failed'
-            ? 'сделает этот шаг заново:'
-            : 'сделает этот шаг:';
+          : step.path !== undefined
+            ? LiveWords.action(step.path, paused?.done ?? 0)
+            : state === 'failed'
+              ? 'сделает этот шаг заново:'
+              : 'сделает этот шаг:';
+    const next = LiveSteps.pointer(
+      doc,
+      writing ? 'Дальше' : 'Ctrl+Enter',
+      words,
+      'background:#1a66c9;color:#fff',
+    );
+    if (!run.rest()) return [next];
+    const all = LiveSteps.pointer(
+      doc,
+      writing ? 'Весь шаг' : 'Ctrl+Alt+Enter',
+      paused === undefined ? 'пройдёт весь путь' : 'пройдёт остаток пути',
+      'background:#fff;color:#1a66c9;box-shadow:inset 0 0 0 1px #1a66c9',
+    );
+    return [next, all];
+  }
+
+  private static pointer(
+    doc: Document,
+    key: string,
+    words: string,
+    colors: string,
+  ): HTMLElement {
     const line = LiveParts.el(
       doc,
       'div',
@@ -281,8 +319,8 @@ export class LiveSteps {
         doc,
         'span',
         'dmg-live-go',
-        view.writing ? 'Дальше' : 'Дальше · Ctrl+Enter',
-        'flex:none;background:#1a66c9;color:#fff;border-radius:4px;padding:0 6px;font-size:12px;line-height:18px',
+        key,
+        `flex:none;border-radius:4px;padding:0 6px;font-size:12px;line-height:18px;${colors}`,
       ),
       LiveParts.el(doc, 'span', '', words),
     );
@@ -309,12 +347,14 @@ export class LiveSteps {
         body.append(LiveSteps.text(doc, 'dmg-live-word', path, '#59636d'));
       }
     } else if (step.path !== undefined) {
+      const paused = card === 'paused' || failed ? run.paused() : undefined;
       const hops =
         card === 'running'
           ? LiveSteps.moving(run)
-          : LiveSteps.walked(card, record);
+          : LiveSteps.walked(card, record, paused);
       body.append(LiveSteps.trail(doc, step.path, hops));
     }
+    if (card === 'paused') LiveSteps.stop(doc, run, step, body);
     if (failed && record !== undefined) {
       // Начатый ручной: инструкция нужна и после несошедшейся сверки.
       if (step.manual !== undefined && run.acted()) {
@@ -350,6 +390,23 @@ export class LiveSteps {
     return body;
   }
 
+  /** Под путём на паузе: подозрение и живой экран. */
+  private static stop(
+    doc: Document,
+    run: LiveRun,
+    step: ChatStep,
+    body: HTMLElement,
+  ): void {
+    const doubt = LiveWords.suspicion(step, { trace: run.paused() });
+    if (doubt !== undefined) {
+      body.append(LiveSteps.text(doc, 'dmg-live-doubt', doubt, '#8a5a00'));
+    }
+    const screen = LiveWords.onScreen(run.spot(run.current()).screen);
+    if (screen !== undefined) {
+      body.append(LiveSteps.text(doc, 'dmg-live-came', screen, '#59636d'));
+    }
+  }
+
   private static text(
     doc: Document,
     className: string,
@@ -368,26 +425,27 @@ export class LiveSteps {
   /** Ход идущего пути по `progress`. */
   private static moving(run: LiveRun): LiveHops {
     const progress = run.progress();
-    if (progress === undefined || progress.phase === 'persona') {
-      return { pressed: 0 };
-    }
+    if (progress === undefined) return { pressed: 0 };
+    if (progress.phase === 'persona') return { pressed: progress.done };
     return progress.phase === 'act'
       ? { pressed: progress.done, at: 'now' }
       : { pressed: progress.done };
   }
 
-  /** Ход по записи: у следующего шага его нет. */
+  /** Ход по записи или по паузе: у следующего шага его нет. */
   private static walked(
     card: LiveCard,
     record: LiveStepRecord | undefined,
+    paused: LiveTrace | undefined,
   ): LiveHops {
     const trace =
-      card === 'failed' || card === 'accepted' ? record?.trace : undefined;
+      paused ??
+      (card === 'failed' || card === 'accepted' ? record?.trace : undefined);
     if (trace === undefined) return { pressed: 0 };
     if (card === 'accepted') return { pressed: trace.done };
     return {
       pressed: trace.done,
-      at: 'bad',
+      at: paused === undefined ? 'bad' : 'next',
       ...(trace.stalled ? { doubt: trace.done - 1 } : {}),
     };
   }

@@ -5,22 +5,22 @@ const view = { width: 1200, height: 800 };
 const MIN = 120;
 
 describe('LiveFrame.pane — зажим области замечаний', () => {
-  test('нет желаемого — 114', () => {
-    expect(LiveFrame.pane(undefined, 500)).toBe(114);
+  test('нет желаемого — 148: выбор, поле, «Сохранить» и строка списка', () => {
+    expect(LiveFrame.pane(undefined, 500)).toBe(148);
   });
 
   test('желаемое в пределах — как есть', () => {
     expect(LiveFrame.pane(196, 500)).toBe(196);
   });
 
-  test('сверху — списку остаётся 90; снизу — не меньше 114', () => {
+  test('сверху — списку остаётся 90; снизу — не меньше 148', () => {
     expect(LiveFrame.pane(900, 500)).toBe(410);
-    expect(LiveFrame.pane(10, 500)).toBe(114);
+    expect(LiveFrame.pane(10, 500)).toBe(148);
   });
 
-  test('тесно (меньше 114 + 90) — 114', () => {
-    expect(LiveFrame.pane(300, 203)).toBe(114);
-    expect(LiveFrame.pane(300, 0)).toBe(114);
+  test('тесно (меньше 148 + 90) — 148', () => {
+    expect(LiveFrame.pane(300, 237)).toBe(148);
+    expect(LiveFrame.pane(300, 0)).toBe(148);
   });
 });
 
@@ -134,7 +134,7 @@ describe('LiveFrame.resolve и clamp — в окне', () => {
     });
   });
 
-  test('окно уже панели и ниже min — к нулю и min', () => {
+  test('окно уже панели и ниже min — к нулю, высота по окну', () => {
     expect(
       LiveFrame.clamp(
         { left: 50, top: 50, height: 300 },
@@ -144,7 +144,7 @@ describe('LiveFrame.resolve и clamp — в окне', () => {
     ).toEqual({
       left: 0,
       top: 0,
-      height: MIN,
+      height: 100 - 8,
     });
   });
 });

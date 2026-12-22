@@ -7,6 +7,7 @@ import type {
   LiveConfig,
   LiveHooks,
   LiveReport,
+  LiveSpot,
   LiveStore,
   LiveTime,
 } from './live-run.types';
@@ -27,7 +28,8 @@ type Scope = typeof globalThis & { dmgLive?: LiveHandle };
 
 /**
  * Панель живого прогона во вкладке web Telegram (D-UI-214): шаг 0 «бот
- * отвечает», «Дальше», «Засчитать», замечание к шагу; горячие клавиши
+ * отвечает», «Дальше» (путь — по действию), «Весь шаг», «Засчитать», замечание
+ * к шагу; горячие клавиши
  * (`LiveKeys`); перетаскивается за шапку, тянется за нижний край, место и
  * высота — во вкладке (`LiveFrame`); клавиши из панели чату не уходят. Каркас —
  * `LiveParts`, список шагов — `LiveSteps`, слова — `LiveWords` (R-84).
@@ -43,6 +45,11 @@ export class LivePanel {
   private readonly opened = new Map<number, boolean>();
   /** Текущий шаг и его состояние, к которым список уже прокручен. */
   private shown: string | undefined;
+  /**
+   * Место замечания: берётся, когда человек вошёл в пустое поле, и держится,
+   * пока поле непусто, — путь ушёл дальше, замечание остаётся у своего экрана.
+   */
+  private spot: LiveSpot | undefined;
 
   private constructor(
     private readonly doc: Document,
@@ -105,11 +112,16 @@ export class LivePanel {
       'click',
       act(() => this.run.ping()),
     );
-    const next = act(() => this.run.next('one'));
-    parts.next.addEventListener('click', () => {
-      if (this.writing()) parts.note.blur();
-      return next();
-    });
+    for (const [button, mode] of [
+      [parts.next, 'one'],
+      [parts.all, 'all'],
+    ] as const) {
+      const go = act(() => this.run.next(mode));
+      button.addEventListener('click', () => {
+        if (this.writing()) parts.note.blur();
+        return go();
+      });
+    }
     parts.accept.addEventListener(
       'click',
       act(() => this.run.accept()),
@@ -118,11 +130,7 @@ export class LivePanel {
       'click',
       act(() => this.run.repeat('one')),
     );
-    parts.save.addEventListener('click', () => {
-      this.run.note(parts.note.value, Number(parts.noteStep.value));
-      parts.note.value = '';
-      this.render();
-    });
+    parts.save.addEventListener('click', () => this.saveNote());
     parts.fold.addEventListener('click', () => {
       parts.body.hidden = !parts.body.hidden;
       // Свой `display` тела сильнее `hidden`: прячется и он.
@@ -136,8 +144,8 @@ export class LivePanel {
       this.render();
     });
     // Фокус остаётся в поле замечания: его уход менял бы раскладку под кликом.
-    const { fold, ping, accept, repeat, save } = parts;
-    for (const button of [fold, ping, parts.next, accept, repeat, save]) {
+    const { fold, ping, next, all, accept, repeat, save } = parts;
+    for (const button of [fold, ping, next, all, accept, repeat, save]) {
       button.addEventListener('pointerdown', (event) => event.preventDefault());
     }
     parts.note.addEventListener('focus', () => this.render());
@@ -253,6 +261,26 @@ export class LivePanel {
     else this.parts.note.blur();
   }
 
+  /** Замечание — в прогон; список прокручен к сохранённому. */
+  private saveNote(): void {
+    const { note, noteStep, notes } = this.parts;
+    const n = Number(noteStep.value);
+    const saved = this.run.note(
+      note.value,
+      this.spot?.step === n ? this.spot : n,
+    );
+    note.value = '';
+    this.spot = undefined;
+    this.render();
+    if (saved !== undefined) notes.scrollTop = notes.scrollHeight;
+  }
+
+  /** Действие пути у замечания к шагу `n`: взятое место или живое у текущего. */
+  private after(n: number): string | undefined {
+    if (this.spot?.step === n) return this.spot.after;
+    return n === this.run.current() ? this.run.spot(n).after : undefined;
+  }
+
   /** Шаг замечания на `by` в пределах списка. */
   private shiftNote(by: number): void {
     const select = this.parts.noteStep;
@@ -262,10 +290,15 @@ export class LivePanel {
     this.noted();
   }
 
-  /** Выбран другой шаг замечания: подсказка поля и метка в списке. */
+  /** Выбран другой шаг замечания: место, подсказка поля и метка в списке. */
   private noted(): void {
     const top = this.parts.steps.scrollTop;
-    this.parts.note.placeholder = `Замечание к шагу ${this.parts.noteStep.value}`;
+    const n = Number(this.parts.noteStep.value);
+    this.spot = undefined;
+    if (this.writing() || this.parts.note.value !== '') {
+      this.spot = this.run.spot(n);
+    }
+    this.parts.note.placeholder = `Замечание к ${LiveWords.toward(n, this.after(n))}`;
     this.parts.status.textContent = this.status();
     this.list(top);
   }
@@ -318,16 +351,21 @@ export class LivePanel {
     }
   }
 
-  /** Наименьшая высота: шапка, статус, кнопки, ручка и отступы. */
+  /**
+   * Наименьшая высота, при которой поле замечания и «Сохранить» на виду: всё
+   * тело при списке шагов `LIST` и области замечаний `PANE`; свёрнутая —
+   * шапка и ручка.
+   */
   private min(): number {
-    const { head, status, actions, handle } = this.parts;
-    return (
-      head.offsetHeight +
-      status.offsetHeight +
-      actions.offsetHeight +
-      handle.offsetHeight +
-      20
+    const { head, body, status, actions, split, hint, handle } = this.parts;
+    if (body.hidden) return head.offsetHeight + 20;
+    const shown = [head, status, actions, split, hint, handle].reduce(
+      (sum, part) => sum + part.offsetHeight,
+      0,
     );
+    // Отступы тела, статуса, списка шагов и подсказки.
+    const gaps = 12 + 8 + 12 + 4;
+    return shown + LiveFrame.LIST + LiveFrame.PANE + gaps;
   }
 
   /** Место и высота в окне (зажаты); `save` — запомнить во вкладке. */
@@ -404,6 +442,7 @@ export class LivePanel {
     const broken = this.broken.length > 0;
     parts.ping.disabled = broken || run.running;
     LiveParts.next(parts.next, !broken && run.canNext());
+    parts.all.disabled = broken || !run.canNext() || !run.rest();
     parts.accept.disabled = broken || !run.canAccept();
     parts.repeat.disabled = broken || !run.canRepeat();
     this.notes();
@@ -444,23 +483,30 @@ export class LivePanel {
     const at =
       held && noteStep.value !== '' ? Number(noteStep.value) : run.noteStep();
     const count = Math.min(Math.max(at, run.noteStep(), 1), run.total);
+    const chosen = Math.min(Math.max(at, 1), count);
+    if (!this.writing() && note.value === '') this.spot = undefined;
+    else if (this.writing()) this.spot ??= run.spot(chosen);
     while (noteStep.options.length > count) noteStep.lastElementChild?.remove();
     for (let n = 1; n <= count; n += 1) {
       const option =
         noteStep.options[n - 1] ??
         noteStep.appendChild(this.doc.createElement('option'));
       option.value = String(n);
-      const text = `К шагу ${n}. ${this.short(n, run.label(n))}`;
+      const text = `К ${LiveWords.toward(n, this.after(n))}. ${this.short(n, run.label(n))}`;
       if (option.textContent !== text) option.textContent = text;
     }
-    noteStep.value = String(Math.min(Math.max(at, 1), count));
-    note.placeholder = `Замечание к шагу ${noteStep.value}`;
+    noteStep.value = String(chosen);
+    note.placeholder = `Замечание к ${LiveWords.toward(chosen, this.after(chosen))}`;
     LiveParts.writing(parts, this.writing());
     for (const [i, saved] of run.report().notes.entries()) {
       const item =
         parts.notes.children[i] ??
         parts.notes.appendChild(this.doc.createElement('li'));
-      item.textContent = `${saved.step}. ${this.short(saved.step, saved.label)}: ${saved.comment}`;
+      const place =
+        saved.after === undefined
+          ? `${saved.step}. ${this.short(saved.step, saved.label)}`
+          : LiveWords.place(saved.step, saved.after);
+      item.textContent = `${place}: ${saved.comment}`;
       (item as HTMLElement).title = saved.label;
     }
   }
@@ -536,16 +582,26 @@ export class LivePanel {
         ? 'Проверяю бота…'
         : LiveWords.running(step, n, run.total, run.progress());
     }
-    if (!run.ready)
-      return 'Начни с «Бот отвечает?»: без ответа бота «Дальше» не включится.';
+    const paused = run.paused();
+    if (!run.ready) {
+      return paused !== undefined && step?.path !== undefined
+        ? LiveWords.reloaded(step.path, paused.done)
+        : 'Начни с «Бот отвечает?»: без ответа бота «Дальше» не включится.';
+    }
     if (n === undefined || step === undefined)
       return 'Кейс пройден. Скажи агенту «готово» — он заберёт итог.';
     if (this.writing()) {
-      return LiveWords.writing(Number(this.parts.noteStep.value), n);
+      const note = Number(this.parts.noteStep.value);
+      return LiveWords.writing(note, n, this.after(note));
     }
     const state = LiveSteps.state(run, n);
     if (LiveSteps.awaited(run, n)) {
       return `Сделай вручную: ${run.manual(n) ?? ''} — на своём устройстве или в другой вкладке, не здесь; затем «Дальше».`;
+    }
+    if (paused !== undefined && step.path !== undefined) {
+      return state === 'failed'
+        ? LiveWords.broken(step.path, n, paused.done)
+        : LiveWords.paused(step.path, n, run.total, paused.done);
     }
     if (state === 'failed') return LiveWords.failed(step, n, run.acted());
     if (run.acted()) {

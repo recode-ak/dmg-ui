@@ -399,3 +399,50 @@ describe('LiveWords — слова не говорят о несделанном
     expect(LiveWords.ahead(say, 1, 29, true)).toBe('Впереди шаг 1 из 29.');
   });
 });
+
+describe('LiveWords — путь по одному действию и место замечания', () => {
+  const steps = path.path as readonly string[];
+
+  test('указатель: вход пишут, дальше жмут', () => {
+    expect(LiveWords.action(steps, 0)).toBe('напишет /start');
+    expect(LiveWords.action(steps, 2)).toBe('нажмёт «Потоки»');
+    expect(LiveWords.action(['Хлеб', 'Да'], 0)).toBe('напишет «Хлеб»');
+  });
+
+  test.each<[number, readonly string[], string]>([
+    [1, steps, 'сделано /start'],
+    [3, steps, 'сделано /start и 2 из 5 нажатий'],
+    [2, ['/start', 'Да', 'Нет'], 'сделано /start и 1 из 2 нажатий'],
+    [2, ['/start', 'Да'], 'сделано /start и 1 из 1 нажатия'],
+  ])('статус паузы после %i действий', (done, list, words) => {
+    expect(LiveWords.paused(list, 20, 29, done)).toBe(
+      `Пауза в шаге 20 из 29: ${words}. Посмотри экран.`,
+    );
+  });
+
+  test('после перезагрузки и после неудачи с целым путём', () => {
+    expect(LiveWords.reloaded(steps, 3)).toBe(
+      'Вкладка перезагружена. Нажми «Бот отвечает?»: путь продолжится после «Потоки».',
+    );
+    expect(LiveWords.broken(steps, 20, 3)).toBe(
+      'Шаг 20 не сошёлся. «Дальше» — продолжить путь после «Потоки», «Повторить действие» — путь заново с /start.',
+    );
+  });
+
+  test('место замечания: шаг, а на паузе — и действие', () => {
+    expect([LiveWords.place(20), LiveWords.place(20, 'Потоки')]).toEqual([
+      'шаг 20',
+      'шаг 20, после «Потоки»',
+    ]);
+    expect(LiveWords.toward(20, 'Потоки')).toBe('шагу 20, после «Потоки»');
+    expect(LiveWords.writing(20, 20, 'Потоки')).toBe(
+      'Пишешь замечание к шагу 20, после «Потоки». Шаг 20 подождёт: «Дальше» — мышью или после Esc.',
+    );
+  });
+
+  test('подозрение на паузе — по ходу пути без записи шага', () => {
+    expect(
+      LiveWords.suspicion(path, { trace: { done: 2, stalled: true } }),
+    ).toBe('После «Школа» экран не сменился.');
+  });
+});

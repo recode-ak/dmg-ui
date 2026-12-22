@@ -85,7 +85,7 @@ export class LiveWords {
    * увидела (`silent`) — только что на экране; нечего — `undefined`.
    */
   static came(record: LiveStepRecord): string | undefined {
-    if (record.silent) return LiveWords.onScreen(record);
+    if (record.silent) return LiveWords.onScreen(record.screen);
     const { text, by } = record.came ?? { text: record.screen, by: 'text' };
     if (text === '') return undefined;
     const quote = LiveWords.quote(text);
@@ -111,7 +111,7 @@ export class LiveWords {
   static failure(record: LiveStepRecord): readonly string[] {
     const why =
       record.reason ?? (record.checks === undefined ? record.error : undefined);
-    const screen = LiveWords.onScreen(record);
+    const screen = LiveWords.onScreen(record.screen);
     return [
       ...(why === undefined ? [] : [why]),
       ...(screen === undefined ? [] : [screen]),
@@ -123,8 +123,11 @@ export class LiveWords {
     return `Сделай вручную: ${instruction}`;
   }
 
-  /** Подозрение на последнем нажатии перед неудачным — только при `stalled`. */
-  static suspicion(step: ChatStep, record: LiveStepRecord): string | undefined {
+  /** Подозрение на последнем нажатии перед неудачным или паузой — только при `stalled`. */
+  static suspicion(
+    step: ChatStep,
+    record: Pick<LiveStepRecord, 'trace'>,
+  ): string | undefined {
     if (!record.trace?.stalled) return undefined;
     const last = step.path?.[record.trace.done - 1];
     return last === undefined
@@ -202,8 +205,61 @@ export class LiveWords {
   }
 
   /** Статус, пока фокус в поле замечания к шагу `note`, а на очереди шаг `n`. */
-  static writing(note: number, n: number): string {
-    return `Пишешь замечание к шагу ${note}. Шаг ${n} подождёт: «Дальше» — мышью или после Esc.`;
+  static writing(note: number, n: number, after?: string): string {
+    return `Пишешь замечание к ${LiveWords.toward(note, after)}. Шаг ${n} подождёт: «Дальше» — мышью или после Esc.`;
+  }
+
+  /** Что сделает «Дальше» на действии `done` пути: вход пишут, дальше жмут. */
+  static action(path: readonly string[], done: number): string {
+    const action = path[done] ?? '';
+    if (done > 0) return `нажмёт «${action}»`;
+    return `напишет ${action.startsWith('/') ? action : `«${action}»`}`;
+  }
+
+  /** Статус паузы: в шаге `n` из `total` сделано `done` действий пути. */
+  static paused(
+    path: readonly string[],
+    n: number,
+    total: number,
+    done: number,
+  ): string {
+    const [entry, ...presses] = path;
+    // Родительный после «из»: «из 1 нажатия», «из 5 нажатий».
+    const word =
+      new Intl.PluralRules('ru').select(presses.length) === 'one'
+        ? 'нажатия'
+        : 'нажатий';
+    const made = done > 1 ? ` и ${done - 1} из ${presses.length} ${word}` : '';
+    return `Пауза в шаге ${n} из ${total}: сделано ${entry}${made}. Посмотри экран.`;
+  }
+
+  /** Статус после перезагрузки вкладки, до шага 0, с недошедшим путём. */
+  static reloaded(path: readonly string[], done: number): string {
+    return `Вкладка перезагружена. Нажми «Бот отвечает?»: путь продолжится после «${path[done - 1]}».`;
+  }
+
+  /** Статус неудачи, когда путь цел. */
+  static broken(path: readonly string[], n: number, done: number): string {
+    return `Шаг ${n} не сошёлся. «Дальше» — продолжить путь после «${path[done - 1]}», «Повторить действие» — путь заново с ${path[0]}.`;
+  }
+
+  /** Место замечания: «шаг 20», на паузе пути — и действие. */
+  static place(n: number, after?: string): string {
+    return `шаг ${n}${LiveWords.after(after)}`;
+  }
+
+  /** Место в дательном — «к шагу 20, после «Потоки»». */
+  static toward(n: number, after?: string): string {
+    return `шагу ${n}${LiveWords.after(after)}`;
+  }
+
+  /** «На экране: «…»»; экрана нет — `undefined`. */
+  static onScreen(screen: string): string | undefined {
+    return screen === '' ? undefined : `На экране: ${LiveWords.quote(screen)}`;
+  }
+
+  private static after(action: string | undefined): string {
+    return action === undefined ? '' : `, после «${action}»`;
   }
 
   /** До какого действия дошёл прерванный `path`; пройден весь или не `path` — `undefined`. */
@@ -215,12 +271,6 @@ export class LiveWords {
     return done === undefined || done >= (step.path?.length ?? 0)
       ? undefined
       : step.path?.[done - 1];
-  }
-
-  private static onScreen(record: LiveStepRecord): string | undefined {
-    return record.screen === ''
-      ? undefined
-      : `На экране: ${LiveWords.quote(record.screen)}`;
   }
 
   private static doing(

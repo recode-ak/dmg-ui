@@ -11,6 +11,7 @@ export type LivePanelParts = {
   readonly actions: HTMLElement;
   readonly ping: HTMLButtonElement;
   readonly next: HTMLButtonElement;
+  readonly all: HTMLButtonElement;
   readonly accept: HTMLButtonElement;
   readonly repeat: HTMLButtonElement;
   readonly steps: HTMLElement;
@@ -32,7 +33,7 @@ export class LiveParts {
   private static readonly PLAIN =
     'padding:4px 10px;margin:2px 4px 2px 0;cursor:pointer';
   private static readonly NOTE =
-    'display:block;width:100%;box-sizing:border-box;margin-top:4px;flex:none;height:56px;max-height:calc(100% - 58px);resize:vertical';
+    'display:block;width:100%;box-sizing:border-box;margin-top:4px;flex:none;height:56px;max-height:calc(100% - 92px);resize:vertical';
   private static readonly SAVE =
     `${LiveParts.PLAIN};align-self:flex-start;flex:none`;
 
@@ -121,6 +122,7 @@ export class LiveParts {
     const actions = el('div', 'dmg-live-actions', '', 'flex:none');
     const ping = button('dmg-live-ping', 'Бот отвечает?', 'Ctrl+Enter');
     const next = button('dmg-live-next', 'Дальше', 'Ctrl+Enter');
+    const all = button('dmg-live-all', 'Весь шаг', 'Ctrl+Alt+Enter');
     const accept = button(
       'dmg-live-accept',
       'Засчитать',
@@ -156,7 +158,7 @@ export class LiveParts {
       'div',
       'dmg-live-pane',
       '',
-      'flex:none;overflow:auto;display:flex;flex-direction:column;box-sizing:border-box;height:114px',
+      'flex:none;display:flex;flex-direction:column;box-sizing:border-box;height:148px',
     );
     const noteStep = el(
       'select',
@@ -178,8 +180,10 @@ export class LiveParts {
       'ul',
       'dmg-live-notes',
       '',
-      'padding-left:16px;margin:4px 0;font-size:12px;flex:none',
+      'padding-left:16px;margin:4px 0 0;font-size:12px;flex:1 1 0;min-height:34px;overflow:auto',
     );
+    notes.tabIndex = 0;
+    notes.setAttribute('aria-label', 'Замечания');
     const hint = el(
       'div',
       'dmg-live-keys',
@@ -193,7 +197,7 @@ export class LiveParts {
       'height:8px;flex:none;cursor:ns-resize;border-radius:0 0 10px 10px',
     );
     handle.title = 'Тяни — высота панели';
-    actions.append(ping, next, accept, repeat);
+    actions.append(ping, next, all, accept, repeat);
     pane.append(noteStep, note, save, notes);
     body.append(status, actions, steps, split, pane, hint);
     root.append(head, body, handle);
@@ -207,6 +211,7 @@ export class LiveParts {
       actions,
       ping,
       next,
+      all,
       accept,
       repeat,
       steps,
