@@ -3,10 +3,21 @@ import { TelegramWorld } from 'dmg-ui/tg-bot/testing';
 import { RunnerApp } from './runner-app';
 import { RunnerBot } from './runner-bot';
 
-/** Люди учебного мира (D-UI-209): id Telegram — их личные чаты, uuid — `testUuid(key)`. */
+/**
+ * Люди учебного мира (D-UI-209): id Telegram — их личные чаты, uuid —
+ * `testUuid(key)`; `role` — подпись персоны в `/persona` dev-режима.
+ */
 export const RUNNER_PERSONS = {
-  anna: { telegram: 7350001234, name: 'Анна' },
-  boris: { telegram: 7350005678, name: 'Борис' },
+  anna: {
+    telegram: 7350001234,
+    name: 'Анна',
+    role: 'ставит и поручает задачи',
+  },
+  boris: {
+    telegram: 7350005678,
+    name: 'Борис',
+    role: 'получает поручения',
+  },
 };
 
 /**

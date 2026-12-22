@@ -90,7 +90,12 @@ describe('DevPersonas — /persona', () => {
   test('ключ вне персон и без ключа — список персон в ответ, персона прежняя', async () => {
     const { personas, updates } = setup();
     await personas.receive(updates.text(DEV, '/persona anna'));
-    const list = ['Персоны: /persona <ключ>', 'anna — Анна', 'boris — Борис'];
+    const list = [
+      'Персоны: /persona <номер или ключ>',
+      '',
+      '1. anna — Анна',
+      '2. boris — Борис',
+    ];
 
     const unknown = replyOf(
       await personas.receive(updates.text(DEV, '/persona vera')),
@@ -123,6 +128,107 @@ describe('DevPersonas — /persona', () => {
     const update = updates.text(DEV, '/start');
 
     expect(updateOf(await personas.receive(update))).toBe(update);
+  });
+});
+
+describe('DevPersonas — вид списка персон', () => {
+  const list = async (
+    persons: DevPersonasSpec['persons'],
+    text = '/persona',
+  ) => {
+    const { personas, updates } = setup(persons);
+    return replyOf(await personas.receive(updates.text(DEV, text))).text;
+  };
+
+  test('номер, ключ, имя и роль в скобках; без роли скобок нет, а имени на «)» — «(без роли)»', async () => {
+    const text = await list({
+      anna: { telegram: 1, name: 'Анна', role: 'ментор (поток 1)' },
+      boris: { telegram: 2, name: 'Борис' },
+      vera: { telegram: 3, name: 'Вера (Ника)' },
+      gleb: { telegram: 4, name: 'Глеб (Гоша)', role: 'гость' },
+    });
+
+    expect(text).toBe(
+      [
+        'Персоны: /persona <номер или ключ>',
+        '',
+        '1. anna — Анна (ментор (поток 1))',
+        '2. boris — Борис',
+        '3. vera — Вера (Ника) (без роли)',
+        '4. gleb — Глеб (Гоша) (гость)',
+      ].join('\n'),
+    );
+  });
+
+  test('номер — место в списке: смена, ответ и лог — по ключу', async () => {
+    const { personas, logger, updates } = setup();
+
+    const reply = replyOf(
+      await personas.receive(updates.text(DEV, '/persona 2')),
+    );
+    const next = updateOf(await personas.receive(updates.text(DEV, 'Хлеб')));
+
+    expect(reply.text).toBe('Дальше ты — Борис (boris).');
+    expect(next).toMatchObject({
+      message: { from: { id: PERSONS.boris.telegram } },
+    });
+    expect(logger.records.map((record) => record.meta)).toEqual([
+      { key: 'boris' },
+    ]);
+  });
+
+  test('ключ «2» важнее номера 2; ключи-числа в списке первыми — номера по этому порядку', async () => {
+    const persons = {
+      anna: { telegram: 1, name: 'Анна' },
+      '2': { telegram: 2, name: 'Двойка' },
+    };
+
+    expect(await list(persons)).toEndWith('\n1. 2 — Двойка\n2. anna — Анна');
+    expect(await list(persons, '/persona 2')).toBe('Дальше ты — Двойка (2).');
+    expect(await list(persons, '/persona 1')).toBe('Дальше ты — Двойка (2).');
+  });
+
+  test.each(['0', '02', '3', '1.0', '+1'])(
+    '«%s» — не номер: персоны нет и список',
+    async (key) => {
+      const text = await list(PERSONS, `/persona ${key}`);
+
+      expect(text).toStartWith(
+        `Персоны «${key}» нет.\nПерсоны: /persona <номер или ключ>\n\n1. anna`,
+      );
+    },
+  );
+
+  /** Список из двух персон длиной ровно `length` знаков UTF-16 с ролями. */
+  const sized = (length: number): DevPersonasSpec['persons'] => {
+    const head = 'Персоны: /persona <номер или ключ>\n\n';
+    const rows = '1. a — А (🌿)\n2. b — Б (В) (без роли)';
+    return {
+      a: {
+        telegram: 1,
+        name: 'А',
+        role: `🌿${'р'.repeat(length - head.length - rows.length)}`,
+      },
+      b: { telegram: 2, name: 'Б (В)' },
+    };
+  };
+
+  test('4096 знаков UTF-16 — с ролями; 4097 — весь список без ролей, ничего не обрезано', async () => {
+    const full = await list(sized(4096));
+    const bare = await list(sized(4097));
+
+    expect(full).toHaveLength(4096);
+    expect(full).toContain('1. a — А (🌿р');
+    expect(bare).toBe(
+      'Персоны: /persona <номер или ключ>\n\n1. a — А\n2. b — Б (В) (без роли)',
+    );
+  });
+
+  test('предел — на весь ответ: с первой строкой о неизвестном ключе не влезает — без ролей', async () => {
+    const text = await list(sized(4096), '/persona x');
+
+    expect(text).toStartWith('Персоны «x» нет.\n');
+    expect(text).toEndWith('1. a — А\n2. b — Б (В) (без роли)');
   });
 });
 
@@ -251,6 +357,19 @@ describe('DevPersonas — неверное объявление', () => {
     expect(create(DEV, { anna: { telegram: 1, name: 'Анна\nадмин' } })).toThrow(
       'DevPersonas: у «anna» в name перевод строки',
     );
+  });
+
+  test.each<[unknown, string]>([
+    ['', 'DevPersonas: у «anna» пустое role'],
+    ['  ', 'DevPersonas: у «anna» пустое role'],
+    [7, 'DevPersonas: у «anna» пустое role'],
+    ['ментор\nадмин', 'DevPersonas: у «anna» в role перевод строки'],
+    ['ментор (поток', 'DevPersonas: у «anna» в role непарные скобки'],
+    ['ментор) (поток', 'DevPersonas: у «anna» в role непарные скобки'],
+  ])('role %p — отказ', (role, error) => {
+    const anna = { telegram: 1, name: 'Анна', role: role as string };
+
+    expect(create(DEV, { anna })).toThrow(error);
   });
 
   test('две персоны с одним name — отказ: пометку адресата панель сверяет по имени', () => {

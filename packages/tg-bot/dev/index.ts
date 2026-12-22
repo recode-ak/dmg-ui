@@ -6,4 +6,8 @@
 export { DevClock } from './dev-clock';
 export type { DevClockSpec } from './dev-clock.types';
 export { DevPersonas } from './dev-personas';
-export type { DevInbound, DevPersonasSpec } from './dev-personas.types';
+export type {
+  DevInbound,
+  DevPersona,
+  DevPersonasSpec,
+} from './dev-personas.types';

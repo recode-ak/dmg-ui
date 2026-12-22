@@ -162,7 +162,9 @@ describe('рецепт бота продукта — dev-режим', () => {
   test('ответы /persona и /clock — dev-аккаунту в dev-чат: их ждёт шаг 0 панели', async () => {
     const { say, texts } = dev();
     await say('/persona');
-    expect(texts().at(-1)?.split('\n')[0]).toBe('Персоны: /persona <ключ>');
+    expect(texts().at(-1)?.split('\n')[0]).toBe(
+      'Персоны: /persona <номер или ключ>',
+    );
     await say('/clock +1h');
     expect(texts().at(-1)).toStartWith('Часы: ');
   });

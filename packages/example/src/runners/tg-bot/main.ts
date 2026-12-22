@@ -72,10 +72,13 @@ process.on('SIGTERM', () => void shutdown());
 
 await example.start();
 const commands = ENTRY_POINTS.filter((point) => point.via === 'menu').length;
+const personas = Object.entries(RUNNER_PERSONS)
+  .map(([key, { role }]) => `${key} (${role})`)
+  .join(', ');
 console.log(
   devMode === undefined
     ? `Готов: @${me.username}. Пользователь B для «Назначить»: ${EXAMPLE_USER_B}. Команд меню: ${commands}.`
-    : `Готов: @${me.username}, dev-режим. Персоны (/persona <ключ>): ${Object.keys(RUNNER_PERSONS).join(', ')}; часы — /clock. Команд меню: ${commands}.`,
+    : `Готов: @${me.username}, dev-режим. Персоны (/persona <номер или ключ>): ${personas}; часы — /clock. Команд меню: ${commands}.`,
 );
 
 try {
