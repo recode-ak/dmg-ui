@@ -6,13 +6,13 @@
 
 ## Состав `check`
 
-`bun run check` — biome, `tsc`, `bun test`, `docs:check` одновременно, без остановки на первом красном; тесты — в два процесса ([D-UI-178](./decisions.md)). Документы проверяют:
+`bun run check` — biome, `tsc`, `bun test`, `docs:check` одновременно, без остановки на первом красном; тесты — в два процесса ([D-UI-178](./decisions.md)), шагом `test:notified`: после тестов — сверка покрытия уведомлений учебного бота (D-UI-212). Документы проверяют:
 
 | Проверка | Что ловит |
 |---|---|
 | `docs:check` (`dmg-core docs --check`) | дерево от [llms.txt](../llms.txt): вид и бюджет, подписи, битые ссылки и якоря, форма реестров, ссылки на ID |
 | `checks/docs-tree.test.ts` | каждая серия реестра находится `docs show`; каждый `.md` репо входит в дерево (сирот нет) |
-| `checks/guide-tasks.test.ts` | строки «Проверено:» и блоки `// из:` листов [Задач фронта](./guides/frontend-tasks.md) живы |
+| `checks/guide-tasks.test.ts` | строки «Проверено:» и блоки `// из:` листов [Задач фронта](./guides/frontend-tasks.md) и [рецепта бота продукта](./guides/bot-recipe.md) живы |
 | `checks/track-references.test.ts` | в README, `AGENTS.md`, `llms.txt`, `docs/` (кроме обсуждения — очереди с историей пунктов) нет локальных номеров процесса и ссылок на внешние репо; слова артефактов процесса ядра — только в листах процесса (`docs/product/`, `docs/guides/layer-*.md`) |
 | `checks/rule-catalog.test.ts` | правила `UI`, `PG`, `CH`, `TG`, `NM` в коде и в [каталоге правил](./reference/rules.md) совпадают |
 

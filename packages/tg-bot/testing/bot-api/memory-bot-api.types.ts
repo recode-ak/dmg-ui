@@ -2,6 +2,7 @@ import type {
   AnswerCallbackQueryParams,
   ApproveChatJoinRequestParams,
   BanChatMemberParams,
+  BotApiResult,
   CreateForumTopicParams,
   DeclineChatJoinRequestParams,
   DeleteForumTopicParams,
@@ -67,6 +68,9 @@ export type BotApiCall =
       readonly method: 'deleteMessage';
       readonly params: DeleteMessageParams;
     };
+
+/** Исход вызова журнала: ответ порта (и отказ) или бросок. */
+export type BotApiCallOutcome = BotApiResult<unknown> | 'thrown';
 
 /** Отказ, который получит следующий вызов. */
 export type BotApiFailNext = {

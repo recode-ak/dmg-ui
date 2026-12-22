@@ -1,10 +1,6 @@
 import type { ExampleUser } from 'dmg-core/testing/example';
-import { ExampleApp } from 'dmg-core/testing/example';
-import {
-  Conversations,
-  MemoryConversationStore,
-  MemoryLinkStore,
-} from 'dmg-ui/chat-ui';
+import type { UiObserver } from 'dmg-ui';
+import { Conversations } from 'dmg-ui/chat-ui';
 import {
   ApiAppDispatch,
   LoggedUiObserver,
@@ -23,54 +19,49 @@ import { ExampleUiSetDef } from '../../platform/ui';
 import { ExampleDialogUiAppDef } from '../dialog/example-dialog.ui-app';
 import { exampleCodes } from '../example-codes';
 import { exampleTelegramViews } from './example-telegram-views';
-import {
-  ENTRY_POINTS,
-  EXAMPLE_USER_A,
-  EXAMPLE_USER_B,
-} from './runner-bot.const';
+import { ENTRY_POINTS, EXAMPLE_TIME_ZONE } from './runner-bot.const';
 import type { RunnerBotSpec } from './runner-bot.types';
-import { TelegramPeople } from './telegram-people';
 
-/** Место людей примера: часовой пояс момента из карточки задачи (`Asia/Oral`). */
+/** Место людей примера: часовой пояс момента из карточки задачи. */
 const PLACES: PersonPlaces = {
-  place: async () => ({ locale: 'ru-RU', timeZone: 'Asia/Oral' }),
+  place: async () => ({ locale: 'ru-RU', timeZone: EXAMPLE_TIME_ZONE }),
 };
 
 /**
- * Узел примера (D-UI-68): учебное приложение, беседы и ссылки на экран в
- * памяти (D-UI-127), приём апдейтов, меню и уведомления на порту Bot API.
- * Не знает ни сети, ни библиотеки: порт приходит параметром. Образец сборки —
- * сторис Telegram пакета.
+ * Узел примера (D-UI-68): беседы, приём апдейтов, меню и уведомления на порту
+ * Bot API над сборкой `RunnerApp` — её приложением, хранилищами и людьми.
+ * Не знает ни сети, ни библиотеки: порт приходит параметром. Новый узел над
+ * той же сборкой продолжает беседы. Образец сборки — сторис Telegram пакета.
  */
 export class RunnerBot {
   private readonly conversations: Conversations<ExampleUser>;
   private readonly telegram: TelegramUpdates;
   private readonly menu: TelegramMenu;
   private readonly notifier: UiNotifier<ExampleUser>;
-  private readonly logger: RunnerBotSpec['logger'];
+  private readonly logger: RunnerBotSpec['app']['logger'];
   private stopNotifier: (() => void) | undefined;
 
   constructor(spec: RunnerBotSpec) {
-    const { api, logger, bus } = spec;
+    const { api, app } = spec;
+    const { logger, bus, people, example } = app;
     this.logger = logger;
     const context = { bus, logger };
-    const people = new TelegramPeople(spec.users, [
-      EXAMPLE_USER_A,
-      EXAMPLE_USER_B,
-    ]);
-    const example = new ExampleApp(
-      {
-        mode: 'test',
-        dataDir: spec.dataDir,
-        users: [EXAMPLE_USER_A, EXAMPLE_USER_B],
-      },
-      { bus, logger },
-    );
     const dispatch = new ApiAppDispatch(example.api);
     const server = new UiServer({ set: ExampleUiSetDef, dispatch, context });
     const codes = exampleCodes({}, ExampleDialogUiAppDef);
-    // Дефект кода экрана и действия уведомления — в лог (D-UI-171).
-    const observer = new LoggedUiObserver(logger);
+    // Дефект кода экрана и действия уведомления — в лог (D-UI-171) и
+    // наблюдателю узла, если он подан.
+    const logged = new LoggedUiObserver(logger);
+    const watcher = spec.observer;
+    const observer: UiObserver =
+      watcher === undefined
+        ? logged
+        : {
+            record: (entry) => {
+              logged.record(entry);
+              watcher.record(entry);
+            },
+          };
     const messenger = new TelegramMessenger({ api, logger });
     this.conversations = new Conversations({
       app: ExampleDialogUiAppDef,
@@ -79,18 +70,19 @@ export class RunnerBot {
       views: exampleTelegramViews(ExampleDialogUiAppDef),
       observer,
       messenger,
-      store: new MemoryConversationStore(),
+      store: app.store,
       logger,
       people: async (sender) => people.uuidOf(sender),
       peers: async (uuid) => people.idOf(uuid),
       callers: example.callers,
       places: PLACES,
       links: {
-        store: new MemoryLinkStore(),
+        store: app.links,
         url: TelegramLinks.url(spec.username),
       },
       // Команда входа для справки о беседе — из таблицы точек входа.
       start: new TelegramEntryTable(ENTRY_POINTS).start(),
+      ...spec.ids,
     });
     this.telegram = new TelegramUpdates({
       conversations: this.conversations,
@@ -112,8 +104,8 @@ export class RunnerBot {
       people: PLACES,
       callers: example.callers,
       delivery: this.conversations,
-      // Дефект кода уведомления UiNotifier пишет в лог сам; журнал операций примеру не нужен.
-      observer: { record: () => {} },
+      // Дефект кода уведомления UiNotifier пишет в лог сам; записи — наблюдателю узла, если он подан.
+      observer: watcher ?? { record: () => {} },
       context,
     });
   }

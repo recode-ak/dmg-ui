@@ -1,0 +1,169 @@
+import type {
+  LiveButton,
+  LiveChat,
+  LiveMessage,
+  LiveTime,
+} from './live-run.types';
+import { LiveText } from './live-text';
+
+/** Элемент разметки web Telegram `/k/`, без которого панель не работает: имя и селектор. */
+/** Часть разметки `/k/`: имя для человека и селектор для агента. */
+export type KPart = { readonly name: string; readonly selector: string };
+
+/** Открытый чат `/k/`: скрытые чаты (прежний, ветка) стоят в разметке рядом, бывает — раньше. */
+const OPEN = '.chat.active';
+
+/**
+ * Разметка web Telegram `/k/` (D-UI-214): по прототипу школы. Сменилась —
+ * правка здесь; самопроверка при встраивании называет пропавший элемент.
+ * Всё — внутри открытого чата; лент у него бывает несколько (первая —
+ * пустая): сообщения — из всех.
+ */
+const K = {
+  feed: { name: 'лента открытого чата', selector: `${OPEN} .bubbles-inner` },
+  input: {
+    name: 'поле ввода открытого чата',
+    selector: `${OPEN} .input-message-input[contenteditable="true"]`,
+  },
+  send: {
+    name: 'кнопка отправки открытого чата',
+    selector: `${OPEN} .btn-send`,
+  },
+  title: {
+    name: 'заголовок открытого чата',
+    selector: `${OPEN} .chat-info .peer-title`,
+  },
+} as const satisfies Record<string, KPart>;
+
+/** Сообщение ленты, служебное, исходящее, текст, служебные части текста, клавиатура, ряд, кнопка, всплывающий ответ, прокрутка. */
+const BUBBLE = '.bubble[data-mid]';
+const SERVICE = 'service';
+const OUT = 'is-out';
+const TEXT = '.message';
+const NOT_TEXT = '.time, .reply-markup, .bubble-pin';
+const MARKUP = '.reply-markup';
+const ROW = '.reply-markup-row';
+const BUTTON = '.reply-markup-button';
+const TOAST = '.toast';
+const SCROLL = `${OPEN} .bubbles .scrollable-y`;
+/** Пауза между вводом и отправкой: `/k/` включает кнопку отправки по вводу. */
+const TYPE_MS = 200;
+
+/**
+ * Помощник чата `/k/` (D-UI-214): читает сообщения и кнопки, вводит и
+ * отправляет текст, жмёт кнопку сообщения. Текст людей и бота — только
+ * чтением `textContent`, в разметку не попадает.
+ */
+export class KChat implements LiveChat {
+  readonly markup = `сообщение (${BUBBLE}), своё (.${OUT}), текст (${TEXT})`;
+  readonly feed = KChat.describe(K.feed);
+
+  constructor(
+    private readonly doc: Document,
+    private readonly time: LiveTime,
+  ) {}
+
+  /** Каких элементов разметки нет. */
+  static missing(doc: Document): KPart[] {
+    return Object.values(K).filter(
+      (part) => doc.querySelector(part.selector) === null,
+    );
+  }
+
+  messages(): readonly LiveMessage[] {
+    return this.bubbles()
+      .filter((bubble) => !bubble.classList.contains(SERVICE))
+      .map((bubble) => ({
+        id: bubble.dataset.mid ?? '',
+        text: KChat.text(bubble),
+        rows: KChat.rows(bubble),
+        out: bubble.classList.contains(OUT),
+      }));
+  }
+
+  async send(text: string): Promise<void> {
+    const input = this.required(K.input);
+    input.focus();
+    this.doc.execCommand('insertText', false, text);
+    await this.time.sleep(TYPE_MS);
+    this.required(K.send).click();
+    const scroll = this.doc.querySelector(SCROLL);
+    if (scroll !== null) scroll.scrollTop = scroll.scrollHeight;
+  }
+
+  press(id: string, label: string): boolean {
+    const bubble = this.bubbles().find((b) => b.dataset.mid === id);
+    const button = [
+      ...(bubble?.querySelectorAll<HTMLElement>(BUTTON) ?? []),
+    ].find(
+      (b) =>
+        b.querySelector('a') === null &&
+        LiveText.same(b.textContent ?? '', label),
+    );
+    if (button === undefined) return false;
+    button.click();
+    return true;
+  }
+
+  toast(): string {
+    return [...this.doc.querySelectorAll(TOAST)]
+      .map((t) => (t.textContent ?? '').trim())
+      .filter((t) => t !== '')
+      .join(' | ');
+  }
+
+  title(): string {
+    return (this.required(K.title).textContent ?? '').trim();
+  }
+
+  /** Сообщения всех лент открытого чата по порядку; лент нет — разметка сменилась. */
+  private bubbles(): HTMLElement[] {
+    this.required(K.feed);
+    return [
+      ...this.doc.querySelectorAll<HTMLElement>(`${K.feed.selector} ${BUBBLE}`),
+    ];
+  }
+
+  private required(part: KPart): HTMLElement {
+    const found = this.doc.querySelector<HTMLElement>(part.selector);
+    if (found === null) {
+      throw new Error(
+        `разметка web Telegram сменилась — не найдено: ${KChat.describe(part)}`,
+      );
+    }
+    return found;
+  }
+
+  /** Текст сообщения без времени и кнопок; `<br>` — перевод строки. */
+  private static text(bubble: Element): string {
+    const source = bubble.querySelector(TEXT);
+    if (source === null) return '';
+    const copy = source.cloneNode(true) as Element;
+    for (const extra of copy.querySelectorAll(NOT_TEXT)) extra.remove();
+    for (const br of copy.querySelectorAll('br')) br.replaceWith('\n');
+    return (copy.textContent ?? '').trim();
+  }
+
+  /** Ряды кнопок; кнопка со ссылкой внутри — кнопка-ссылка; клавиатура без кнопок — разметка сменилась. */
+  private static rows(bubble: Element): LiveButton[][] {
+    if (
+      bubble.querySelector(MARKUP) !== null &&
+      bubble.querySelector(BUTTON) === null
+    ) {
+      throw new Error(
+        `разметка web Telegram сменилась — не найдено: кнопка сообщения (${BUTTON})`,
+      );
+    }
+    return [...bubble.querySelectorAll(ROW)].map((row) =>
+      [...row.querySelectorAll(BUTTON)].map((button) => ({
+        label: (button.textContent ?? '').trim(),
+        link: button.querySelector('a') !== null,
+      })),
+    );
+  }
+
+  /** Часть для агента: `имя (селектор)`. */
+  static describe(part: KPart): string {
+    return `${part.name} (${part.selector})`;
+  }
+}

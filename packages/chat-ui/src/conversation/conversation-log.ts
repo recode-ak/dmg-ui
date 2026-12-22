@@ -95,7 +95,7 @@ export class ConversationLog {
   defect(
     cause:
       | { readonly kind: ConversationSignal['kind'] }
-      | { readonly operation: 'refresh' | 'notify' | 'exit' },
+      | { readonly operation: 'refresh' | 'notify' | 'exit' | 'unload' },
     error: unknown,
   ): void {
     this.logger.error(LOG_SOURCE, CONVERSATION_TEXTS.defect, {

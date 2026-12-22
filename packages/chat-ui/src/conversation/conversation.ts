@@ -9,7 +9,7 @@ import {
   type ScreenInstance,
   UiIds,
 } from 'dmg-ui';
-import type { DeliveredNotification } from 'dmg-ui/server';
+import type { DeliveredNotification, DeliveryOutcome } from 'dmg-ui/server';
 import type {
   MessageHandle,
   MessengerCapabilities,
@@ -314,13 +314,11 @@ export class Conversation {
   }
 
   /**
-   * Уведомление собеседнику, в очереди беседы; `true` — сообщение дошло,
-   * `false` — повтор по событию или порт отказал. Бросок представления — наружу.
+   * Уведомление собеседнику, в очереди беседы; исход — дошло, повтор по
+   * событию или порт отказал (D-UI-211). Бросок представления — наружу.
    */
-  notify(notification: DeliveredNotification): Promise<boolean> {
-    return this.queue.run(
-      async () => (await this.notices.deliver(notification)) === 'delivered',
-    );
+  notify(notification: DeliveredNotification): Promise<DeliveryOutcome> {
+    return this.queue.run(() => this.notices.deliver(notification));
   }
 
   /** Снимок живого экземпляра ядра; нет экрана — `undefined`. */

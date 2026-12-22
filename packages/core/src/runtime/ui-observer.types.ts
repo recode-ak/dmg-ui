@@ -38,6 +38,24 @@ export type UiRecord = {
       readonly to: 'place';
       readonly eventId: string;
     }
+  /**
+   * Уведомление человеку не дошло (D-UI-211): канал отказал, получателя нет
+   * в канале, бросок — `repeat: false`; повтор по событию, уже
+   * доставленному, — `repeat: true`.
+   */
+  | {
+      readonly kind: 'undelivered';
+      readonly recipient: string;
+      readonly eventId: string;
+      readonly repeat: boolean;
+    }
+  /** Уведомление месту не дошло (D-UI-211): вид адресата вместо адреса (ERR-07). */
+  | {
+      readonly kind: 'undelivered';
+      readonly to: 'place';
+      readonly eventId: string;
+      readonly repeat: boolean;
+    }
   | { readonly kind: 'defect'; readonly text: string }
 );
 

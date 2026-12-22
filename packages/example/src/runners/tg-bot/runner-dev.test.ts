@@ -1,0 +1,127 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { type MemoryLogger, TempDir } from 'dmg-core/testing';
+import { type BotChatLine, TelegramWorld } from 'dmg-ui/tg-bot/testing';
+import { RunnerBot } from './runner-bot';
+import { RunnerDev } from './runner-dev';
+import type { RunnerDevAssembly } from './runner-dev.types';
+import { RUNNER_BOT, RUNNER_PERSONS } from './runner-world';
+
+// Dev-режим учебного раннера (D-UI-213) на мире пакета: сборка и проводка
+// dev-режима — те же, что у `main.ts`, над портами мира (часы без сдвига — часы мира);
+// dev-аккаунт играет персон мира, сдвиг часов прогоняет наступившие задания.
+
+const DEV = 7350009999;
+
+let world: TelegramWorld<RunnerDevAssembly>;
+let logger: MemoryLogger;
+let dir: TempDir;
+
+beforeEach(async () => {
+  dir = TempDir.create('runner-dev-');
+  world = await TelegramWorld.create({
+    app: (ports) => {
+      logger = ports.logger;
+      return RunnerDev.assemble({
+        ...ports,
+        dev: DEV,
+        now: ports.clock,
+        dataDir: dir.path,
+      });
+    },
+    bot: ({ app, dev }, { telegram, observer, ids }) => {
+      const { node, target } = dev.connect(
+        telegram,
+        (api) =>
+          new RunnerBot({
+            app,
+            api,
+            bot: RUNNER_BOT.id,
+            username: RUNNER_BOT.username,
+            observer,
+            ids,
+          }),
+      );
+      return {
+        start: () => node.start(),
+        receive: (update) => target.receive(update),
+        settled: () => node.settled(),
+        close: () => node.close(),
+      };
+    },
+    cleanup: () => dir.dispose(),
+  });
+});
+
+afterEach(() => world.cleanup());
+
+const say = (text: string) => world.receive(world.updates.text(DEV, text));
+const devChat = () => world.telegram.chat(DEV);
+const labels = (line: BotChatLine | undefined) =>
+  (line?.keyboard ?? []).flat().map((button) => button.text);
+
+describe('RunnerDev — персоны и часы учебного бота', () => {
+  test('/persona anna, /start — ответ команды и список Анны в dev-чате с пометкой', async () => {
+    await say('/persona anna');
+    await say('/start');
+
+    const [reply, list] = devChat();
+    expect(reply?.text).toBe('Дальше ты — Анна (anna).');
+    expect(list?.text).toStartWith('→ Анна\n');
+    expect(labels(list)).toContain('Создать задачу');
+  });
+
+  test('/clock +3h — сдвиг прогоняет наступившие задания учебного домена: выполненная задача ушла из списка', async () => {
+    await say('/persona anna');
+    await say('/start');
+    await say('Хлеб');
+    const place = devChat().findLast((line) =>
+      labels(line).includes('✅ Выполнить'),
+    );
+    const done = place?.keyboard
+      .flat()
+      .find((button) => button.text === '✅ Выполнить');
+    if (
+      place === undefined ||
+      done === undefined ||
+      !('callback_data' in done)
+    ) {
+      throw new Error('нет кнопки «✅ Выполнить»');
+    }
+    await world.receive(
+      world.updates.press(DEV, done.callback_data, place.message_id),
+    );
+
+    await say('/clock +3h');
+    await say('/start');
+
+    expect(devChat().at(-2)?.text).toStartWith('Часы: сдвиг +3 ч,');
+    expect(labels(devChat().at(-1))).not.toContain('Хлеб');
+  });
+
+  test('апдейт с id персоны не от dev-аккаунта — узлу не идёт: ни ответа, ни сообщения', async () => {
+    await world.receive(
+      world.updates.text(RUNNER_PERSONS.anna.telegram, '/start'),
+    );
+
+    expect(world.telegram.journal.map((call) => call.method)).toEqual([
+      'setMyCommands',
+    ]);
+    expect(logger.records.map((record) => record.level)).not.toContain('error');
+  });
+
+  test('ответ команды не ушёл (сбой порта) — приём не бросает, error без данных', async () => {
+    world.telegram.throwNext();
+
+    await say('/persona anna');
+
+    expect(logger.records.filter((record) => record.level === 'error')).toEqual(
+      [
+        {
+          level: 'error',
+          source: 'RunnerDev',
+          message: 'ответ dev-команды не отправлен',
+        },
+      ],
+    );
+  });
+});

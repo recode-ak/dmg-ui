@@ -29,7 +29,7 @@
 
 Порядок: один массив точек входа (раздел 5) идёт и в `ChatAppSpec.entryPoints`, и в `TelegramUpdatesSpec.entryPoints`; `Conversations` получает `messenger`, `people`, `peers` (общая часть — [messenger-package.md](./messenger-package.md)) и для ссылок на экран — `links: { store, url: TelegramLinks.url(me.username) }` ([channel-package.md](./channel-package.md#4-политики-по-исходам), D-UI-127), для справки — `start: new TelegramEntryTable(entryPoints).start()` (D-UI-191); `TelegramUpdates` — `conversations`, `messenger`, `logger`, `entryPoints`, `bot` и, если есть сообщество, `communities`; при старте — `UiNotifier.start()` и `menu.publish()`.
 
-**Образец — [packages/example/src/runners/tg-bot](../../packages/example/src/runners/tg-bot/README.md)**: `RunnerBot` ([runner-bot.ts](../../packages/example/src/runners/tg-bot/runner-bot.ts)) собирает всё на порте `BotApi`, не зная сети и библиотеки; `GrammyBotApi` и `GrammyPolling` — адаптер порта и опрос на `grammy`, их проект пишет под свою библиотеку (D-UI-68).
+**Образец — [packages/example/src/runners/tg-bot](../../packages/example/src/runners/tg-bot/README.md)**: сборка `RunnerApp` ([runner-app.ts](../../packages/example/src/runners/tg-bot/runner-app.ts)) — приложение, хранилища бесед и ссылок, личность; узел `RunnerBot` ([runner-bot.ts](../../packages/example/src/runners/tg-bot/runner-bot.ts)) — беседы, приём, меню и уведомления над сборкой на порте `BotApi`, не зная сети и библиотеки: `start`, `receive`, `settled`, `close`. Данные — в сборке, поэтому новый узел над той же сборкой продолжает беседы, а сквозной тест подключает узел к миру `TelegramWorld` ([проверка Telegram](./telegram-checks.md#10-тестирование-и-пример), D-UI-209). `GrammyBotApi` и `GrammyPolling` — адаптер порта и опрос на `grammy`, их проект пишет под свою библиотеку (D-UI-68).
 
 ## 3. Подача апдейтов и подлинность
 
@@ -42,6 +42,7 @@
 - **Часы сервера.** Срок бана при исключении считается от `now` (по умолчанию `Date.now`) — [раздел 6](./telegram-community.md#6-сообщество).
 - **Цитата.** `reply_to_message.message_id` личного текста → `replyTo` сигнала `text` строкой, как handle исходящих сообщений; цитата не по схеме — текст без `replyTo`, не отказ; команда с цитатой — та же команда; корень темы лички (Bot API 9.3: `reply_to_message.message_id === message_thread_id` при `is_topic_message` или цитата с `forum_topic_created`) — не цитата, ключа нет (на живом API не сверено, защита по признаку). Что беседа делает с чужой цитатой — [channel-package.md](./channel-package.md#4-политики-по-исходам).
 - **handle сообщения.** `message_id` личного текста → `handle` сигнала `text` строкой, как handle исходящих: по нему беседа удаляет текст поля-секрета (`erase`); у команды handle нет, сообщение без `message_id` — текст без `handle`.
+- **Dev-режим** (`dmg-ui/tg-bot/dev`, D-UI-213) подменяет автора апдейта персоной мира тестов — только на тестовом боте: подключает его точка входа проекта, мимо прод-пути; боевой бот с dev-аккаунтом не стартует (образец — `RunnerEnv` примера при `NODE_ENV=production`). Устройство — [проверка Telegram](./telegram-checks.md#10-тестирование-и-пример).
 - **Регистрация человека** — до `receive`, порт `people` проекта: данные Telegram (имя) в пакет не идут (D-UI-62).
 
 Токен читает только точка входа проекта (ARC-09), в лог и трассу он не попадает (ERR-07).
@@ -78,7 +79,7 @@
 
 ## 12. Чеклист проекта
 
-- Пакет импортируется только по входам `dmg-ui/tg-bot` и `dmg-ui/tg-bot/testing`; адаптер вызывает операции через приложение (ARC-08).
+- Пакет импортируется только по входам `dmg-ui/tg-bot` и `dmg-ui/tg-bot/testing`; dev-режим тестового бота и скрипт панели — `dmg-ui/tg-bot/dev` и `dmg-ui/tg-bot/live`, мимо прод-пути ([раздел 3](#3-подача-апдейтов-и-подлинность)); адаптер вызывает операции через приложение (ARC-08).
 - Токен и окружение читает одна точка входа проекта (ARC-09).
 - ERR-07 — в логе нет токена, id людей, текстов; порт `BotApi` проекта не пишет в журнал тела вызовов.
 - Порт `BotApi` проекта — все тринадцать методов; отказ библиотеки — значение `{ ok: false, ... }`, не бросок.

@@ -35,7 +35,10 @@ export class RunnerEnv {
     const token = this.optional(ENV_NAMES.token);
     if (token === undefined) return this.refuse(ENV_NAMES.token, 'не задана');
 
-    const users = this.users();
+    const dev = this.dev();
+    if (!dev.ok) return dev;
+
+    const users = dev.value === undefined ? this.users() : this.noUsers();
     if (!users.ok) return users;
 
     const logLevel = this.logLevel();
@@ -49,7 +52,36 @@ export class RunnerEnv {
       logLevel: logLevel.value,
       ...(tracePath !== undefined ? { tracePath } : {}),
       ...(dataDir !== undefined ? { dataDir } : {}),
+      ...(dev.value !== undefined ? { dev: dev.value } : {}),
     });
+  }
+
+  /**
+   * dev-аккаунт (D-UI-213); при `NODE_ENV=production` — отказ: dev-режим
+   * подменяет личность и двигает часы, боевому боту он запрещён кодом, а не
+   * тем, что переменной нет.
+   */
+  protected dev(): Result<number | undefined, RunnerEnvError> {
+    const name = ENV_NAMES.dev;
+    const raw = this.optional(name);
+    if (raw === undefined) return ok(undefined);
+    if (this.input.NODE_ENV === 'production') {
+      return this.refuse(name, 'dev-режим при NODE_ENV=production запрещён');
+    }
+    const id = RunnerEnv.toId(raw);
+    return id === undefined
+      ? this.refuse(name, 'id — положительное целое число')
+      : ok(id);
+  }
+
+  /** В dev-режиме люди бота — персоны мира: список id не задаётся. */
+  protected noUsers(): Result<number[], RunnerEnvError> {
+    return this.optional(ENV_NAMES.users) === undefined
+      ? ok([])
+      : this.refuse(
+          ENV_NAMES.users,
+          `вместе с ${ENV_NAMES.dev} не задаётся: люди dev-бота — персоны мира`,
+        );
   }
 
   /** Пустая строка — как не заданная. */

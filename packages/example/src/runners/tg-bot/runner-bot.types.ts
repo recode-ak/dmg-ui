@@ -1,17 +1,26 @@
-import type { ServerContext } from 'dmg-ui/server';
+import type { UiObserver } from 'dmg-ui';
 import type { BotApi } from 'dmg-ui/tg-bot';
+import type { RunnerApp } from './runner-app';
 
-/** Сборка узла примера (D-UI-68): порт Bot API, id и имя бота, допущенные люди, шина, логгер и каталог данных. */
+/** Счётчики беседы вместо случайных: id запросов следа и эпохи ссылок. */
+export type RunnerBotIds = {
+  readonly requestIds: () => string;
+  readonly epochs: () => string;
+};
+
+/**
+ * Узел примера (D-UI-68, D-UI-209): сборка, порт Bot API, id и имя бота;
+ * наблюдатель и счётчики подаёт мир тестов.
+ */
 export type RunnerBotSpec = {
+  readonly app: RunnerApp;
   readonly api: BotApi;
   /** id самого бота (`getMe`). */
   readonly bot: number;
-  /** Имя бота (`getMe`): из него — ссылки на экран `t.me/<имя>?start=<код>` (D-UI-127). */
+  /** Имя бота (`getMe`, D-UI-127): из него — ссылки на экран `t.me/<имя>?start=<код>`. */
   readonly username: string;
-  /** id Telegram: первый — пользователь A, второй — B. */
-  readonly users: readonly number[];
-  readonly logger: ServerContext['logger'];
-  readonly bus: ServerContext['bus'];
-  /** Каталог данных учебного мира (задачи, лог операций). */
-  readonly dataDir: string;
+  /** Наблюдатель уведомлений и бесед; нет — дефекты бесед только в журнал. */
+  readonly observer?: UiObserver;
+  /** Счётчики беседы; нет — случайные. */
+  readonly ids?: RunnerBotIds;
 };

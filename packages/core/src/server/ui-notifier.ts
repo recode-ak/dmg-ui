@@ -24,6 +24,7 @@ import { CodeDefect } from '../screen/code-defect';
 import { RecipientList } from './recipient-list';
 import type {
   DeliveredNotification,
+  DeliveryOutcome,
   NotificationActionInput,
   NotificationOutlink,
   PlaceRecipient,
@@ -371,30 +372,47 @@ export class UiNotifier<U extends Identified> {
     return ok({ code, data: data.value });
   }
 
-  /** Доставка каналу; сбой — `logger.error` с `message` броска канала. */
+  /**
+   * Доставка каналу (D-UI-211): `delivered` или `void` — запись `notified`;
+   * повтор, недоставка и бросок — `undelivered`; бросок — ещё `logger.error`
+   * с `message` броска канала.
+   */
   private async deliver(
     event: NotifyEvent,
     notification: DeliveredNotification,
   ): Promise<void> {
+    const { recipient } = notification;
+    const base = {
+      node: event.node,
+      trace: event.json,
+      recipient,
+      eventId: event.envelope.eventId,
+    };
+    let outcome: DeliveryOutcome;
     try {
-      await this.spec.delivery.deliver(notification);
+      const result = await this.spec.delivery.deliver(notification);
+      // Порт без исхода (`void`) — как `delivered`.
+      outcome = typeof result === 'string' ? result : 'delivered';
     } catch (error) {
       const cause = error instanceof Error ? error.message : String(error);
       this.logError(event, 'доставка уведомления не удалась', cause);
+      outcome = 'undelivered';
+    }
+    if (outcome === 'delivered') {
+      this.spec.observer.record({ kind: 'notified', ...base });
       return;
     }
     this.spec.observer.record({
-      kind: 'notified',
-      node: event.node,
-      trace: event.json,
-      recipient: notification.recipient,
-      eventId: event.envelope.eventId,
+      kind: 'undelivered',
+      ...base,
+      repeat: outcome === 'repeat',
     });
   }
 
   /**
-   * Доставка месту: адреса в записи наблюдателя нет (ERR-07), в записи —
-   * вид адресата. Сбой одного места не обрывает остальные.
+   * Доставка месту с исходом по D-UI-211: `notified` — только о дошедшем,
+   * повтор, недоставка и бросок — `undelivered`. Адреса в записи нет (ERR-07),
+   * в записи — вид адресата. Сбой одного места не обрывает остальные.
    */
   private async deliverPlace(
     event: NotifyEvent,
@@ -404,8 +422,15 @@ export class UiNotifier<U extends Identified> {
     const delivery = this.spec.places;
     // Конструктор уже бросил бы: порт есть у любого приложения с местами.
     if (delivery === undefined) return;
+    const base = {
+      node: event.node,
+      trace: event.json,
+      to: 'place' as const,
+      eventId: event.envelope.eventId,
+    };
+    let outcome: DeliveryOutcome;
     try {
-      await delivery.deliver({
+      const result = await delivery.deliver({
         notification: event.node,
         community: place.community,
         topic: place.topic,
@@ -413,17 +438,21 @@ export class UiNotifier<U extends Identified> {
         cause: { event: event.envelope.name, eventId: event.envelope.eventId },
         trace: event.json,
       });
+      // Порт без исхода (`void`) — как `delivered`.
+      outcome = typeof result === 'string' ? result : 'delivered';
     } catch (error) {
       const cause = error instanceof Error ? error.message : String(error);
       this.logError(event, 'доставка уведомления в место не удалась', cause);
+      outcome = 'undelivered';
+    }
+    if (outcome === 'delivered') {
+      this.spec.observer.record({ kind: 'notified', ...base });
       return;
     }
     this.spec.observer.record({
-      kind: 'notified',
-      node: event.node,
-      trace: event.json,
-      to: 'place',
-      eventId: event.envelope.eventId,
+      kind: 'undelivered',
+      ...base,
+      repeat: outcome === 'repeat',
     });
   }
 

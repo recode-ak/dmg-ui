@@ -5,6 +5,7 @@ export const ENV_NAMES = {
   log: 'EXAMPLE_TG_LOG',
   trace: 'EXAMPLE_TG_TRACE',
   data: 'EXAMPLE_TG_DATA',
+  dev: 'EXAMPLE_TG_DEV',
 } as const;
 
 /** Те же имена списком. */
