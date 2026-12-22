@@ -1988,6 +1988,11 @@ describe('панель живого прогона: пауза пути и за�
         'Ctrl+Enterнапишет /start',
         'Ctrl+Alt+Enterпройдёт весь путь',
       ]);
+      expect(
+        await page.evaluate(
+          "(() => { const b = document.querySelector('.dmg-live-all'); return [b.previousElementSibling.className, b.textContent, b.title]; })()",
+        ),
+      ).toEqual(['dmg-live-next', 'Весь шаг', 'Ctrl+Alt+Enter']);
       await paused(page);
       await paused(page);
 

@@ -381,7 +381,6 @@ export class LiveRun {
             // Продолжение пути: снимок «до» прежний, ход — с того же места.
             from = resume.done;
             this.course = { phase: 'act', done: from };
-            this.pending = { ...pending, missed: false };
             if (step.who !== undefined) await this.become(step.who, from);
             this.course = { phase: 'act', done: from };
           } else {
@@ -1125,9 +1124,9 @@ export class LiveRun {
 
   /** Недошедший путь из записи вкладки; негодный — отброшен. */
   private walked(saved: Saved): LiveTrace | undefined {
+    if (saved.acted !== this.at + 1) return undefined;
     const length = this.chatCase.steps[this.at]?.path?.length ?? 0;
-    const done = saved.path?.done;
-    if (saved.acted !== this.at + 1 || done === undefined) return undefined;
+    const done = saved.path?.done ?? 0;
     if (!Number.isInteger(done) || done < 1 || done >= length) return undefined;
     return saved.path?.stalled === true ? { done, stalled: true } : { done };
   }

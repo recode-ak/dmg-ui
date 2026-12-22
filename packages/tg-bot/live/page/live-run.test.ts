@@ -2739,6 +2739,7 @@ describe('LiveRun — путь по одному действию', () => {
       true,
     ]);
     expect(saved(store)).not.toHaveProperty('path');
+    expect(run.rest()).toBe(false);
     expect(again?.status).toBe('failed');
     expect([chat.pressed.length, chat.sent]).toEqual([
       pressed,
@@ -2871,6 +2872,20 @@ describe('LiveRun — путь по одному действию', () => {
       true,
     ],
     ['path — не объект', { acted: 1, path: 2 }, steps, undefined, true],
+    [
+      'пометка «экран не сменился» сохраняется',
+      { acted: 1, path: { done: 1, stalled: true } },
+      steps,
+      { done: 1, stalled: true },
+      false,
+    ],
+    [
+      'пометка не true — без неё',
+      { acted: 1, path: { done: 1, stalled: false } },
+      steps,
+      { done: 1 },
+      false,
+    ],
   ])('запись вкладки: %s', async (_, record, list, paused, acted) => {
     const store = new LiveMemoryStore();
     store.write(
@@ -2880,6 +2895,68 @@ describe('LiveRun — путь по одному действию', () => {
     const { run } = await ready(list, { store });
 
     expect([run.paused(), run.acted()]).toEqual([paused, acted]);
+  });
+
+  test('path без acted из записи вкладки не переписывается', async () => {
+    const store = new LiveMemoryStore();
+    store.write(
+      KEY,
+      JSON.stringify({ at: 0, steps: [], notes: [], path: { done: 1 } }),
+    );
+    const { run } = await ready(steps, { store });
+
+    run.note('ок');
+
+    expect(saved(store)).not.toHaveProperty('path');
+  });
+
+  test('после перезагрузки на паузе второго шага замечание — к нему, до шага 0 тоже', async () => {
+    const list: ChatStep[] = [
+      { who: 'anna', say: 'x' },
+      ...(steps as ChatStep[]),
+    ];
+    const first = await walking(list);
+    first.chat.onSend = () => first.chat.to('anna', 'Меню', [['Хлеб']]);
+    await first.run.next('one');
+    await first.run.next('one');
+
+    expect(again(first, list).noteStep()).toBe(2);
+  });
+
+  test('перед паузой ход шага — ожидание ответа', async () => {
+    const clock = new LiveClock();
+    const chat = new LiveFakeChat(clock);
+    const seen: (LiveProgress | undefined)[] = [];
+    const run: LiveRun = new LiveRun(liveConfig(kase(steps)), {
+      chat,
+      time: clock,
+      store: new LiveMemoryStore(),
+      progress: () => seen.push(run.progress()),
+    });
+    bot(chat);
+    await run.ping();
+
+    await run.next('one');
+
+    expect(seen.at(-1)).toEqual({ phase: 'check', done: 1 });
+    expect(run.progress()).toBeUndefined();
+  });
+
+  test('экран паузы — изменённое с начала шага, а не последнее сообщение', async () => {
+    const { run, chat } = await ready(steps);
+    // Оба сообщения — до шага: сменилось только меню, а новее — неизменный хвост.
+    const menu = chat.to('anna', 'Старое', [['Нет']]);
+    chat.to('anna', 'хвост');
+    chat.onSend = () => chat.edit(menu, { text: 'Меню', rows: [['Хлеб']] });
+    chat.onPress = () =>
+      chat.edit(menu, { text: 'Хлеб', rows: [['Назначить']] });
+    await run.next('one');
+    await run.next('one');
+
+    expect(run.spot()).toMatchObject({
+      screen: 'Хлеб',
+      buttons: ['Назначить'],
+    });
   });
 
   test('замечание на паузе — действие пути и экран паузы; путь ушёл — взятое место прежнее', async () => {

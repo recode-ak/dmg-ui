@@ -306,9 +306,14 @@ describe('KChat — набранное в чат во время отправк�
         calls.push(`слушает ${type} ${capture}`);
         guard = listener;
       },
-      removeEventListener: (type: string) => {
-        calls.push(`снят ${type}`);
-        guard = undefined;
+      removeEventListener: (
+        type: string,
+        listener: (event: Event) => void,
+        capture: boolean,
+      ) => {
+        calls.push(`снят ${type} ${capture}`);
+        // Как в DOM: снимается только тот же слушатель той же фазы.
+        if (capture && guard === listener) guard = undefined;
       },
     };
     const doc = {
@@ -340,7 +345,7 @@ describe('KChat — набранное в чат во время отправк�
         'слушает beforeinput true',
         'набор погашен',
         'отправлено',
-        'снят beforeinput',
+        'снят beforeinput true',
         'набор прошёл',
       ]);
     },
