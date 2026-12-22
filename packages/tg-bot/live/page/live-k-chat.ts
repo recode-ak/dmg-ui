@@ -83,28 +83,66 @@ export class KChat implements LiveChat {
   }
 
   async send(text: string): Promise<void> {
-    // Отправка забирает фокус в поле чата: бывший в панели — вернуть, иначе
-    // остаток замечания уйдёт боту. Пока он отдан, на элементе — `data-lent`:
-    // панель считает фокус своим.
+    // Ввод забирает фокус в поле чата: бывший в панели — вернуть сразу, до
+    // паузы, иначе набранное дальше уйдёт боту.
     const active = this.doc.activeElement as HTMLElement | null | undefined;
     const held = active?.closest(`#${LiveParts.ROOT}`) ? active : undefined;
     const input = this.required(K.input);
+    // Отправка заменяет содержимое поля: черновик и набранное между отправками
+    // шага боту не уходят.
+    this.lending(held, input, () => {
+      input.focus();
+      this.doc.execCommand('selectAll', false);
+      this.doc.execCommand('insertText', false, text);
+    });
+    // Набранное в чат за паузу к отправке не примешивается, где бы ни был
+    // фокус при отправке. Слушатель — после `insertText`: тот сам шлёт
+    // `beforeinput`. Клавиши поля чата гасятся тоже: Enter отправил бы раньше
+    // клика, а клик по пустому полю `/k/` — запись голоса.
+    const guard = (event: Event) => event.preventDefault();
+    const keys = (event: Event) => {
+      const at = event.target as Node;
+      if (at !== input && !input.contains?.(at)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    input.addEventListener?.('beforeinput', guard, true);
+    this.doc.addEventListener?.('keydown', keys, true);
+    try {
+      await this.time.sleep(TYPE_MS);
+      // Человек за паузу ушёл из панели — фокус ему не возвращать.
+      const still = this.doc.activeElement === held ? held : undefined;
+      this.lending(still, input, () => {
+        this.required(K.send).click();
+        const scroll = this.doc.querySelector(SCROLL);
+        if (scroll !== null) scroll.scrollTop = scroll.scrollHeight;
+      });
+    } finally {
+      input.removeEventListener?.('beforeinput', guard, true);
+      this.doc.removeEventListener?.('keydown', keys, true);
+    }
+  }
+
+  /**
+   * Действие, что может увести фокус из `held` в чат: пока он отдан, на
+   * элементе — `data-lent`, и панель считает фокус своим.
+   */
+  private lending(
+    held: HTMLElement | undefined,
+    input: HTMLElement,
+    act: () => void,
+  ): void {
     if (held?.dataset) held.dataset.lent = 'true';
     try {
-      input.focus();
-      this.doc.execCommand('insertText', false, text);
-      await this.time.sleep(TYPE_MS);
-      this.required(K.send).click();
-      const scroll = this.doc.querySelector(SCROLL);
-      if (scroll !== null) scroll.scrollTop = scroll.scrollHeight;
+      act();
     } finally {
       if (held !== undefined) this.giveBack(held, input);
     }
   }
 
   /**
-   * Фокус — назад в `held`, если он ещё в поле чата `input` или ничей;
-   * человек ушёл сам — не забирается, а `held` узнаёт об уходе событием `blur`.
+   * Фокус — назад в `held`, если он в поле чата `input` или ничей; человек
+   * ушёл сам — не забирается, а `held` узнаёт об уходе событием `blur`.
    */
   private giveBack(held: HTMLElement, input: HTMLElement): void {
     const now = this.doc.activeElement;

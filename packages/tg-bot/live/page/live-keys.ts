@@ -22,7 +22,9 @@ export type LiveKeyState = {
   readonly canNext: boolean;
   /** Шаг начат: действие сделано, шаг ждёт человека или сверка не сошлась. */
   readonly canAccept: boolean;
-  readonly acted: boolean;
+  readonly canRepeat: boolean;
+  /** Путь текущего шага пройден не до конца. */
+  readonly paused: boolean;
   readonly done: boolean;
 };
 
@@ -30,6 +32,7 @@ export type LiveKeyState = {
 export type LiveKeyCommand =
   | 'ping'
   | 'next'
+  | 'all'
   | 'accept'
   | 'repeat'
   | 'fold'
@@ -61,15 +64,16 @@ const blocked = (why: string): LiveKeyAction => ({ kind: 'blocked', why });
 /**
  * Горячие клавиши панели живого прогона (D-UI-214): Ctrl (на macOS — Cmd)
  * +Enter — главное действие или сохранить замечание, +Space — в замечание и
- * обратно, +Shift+Enter — «Засчитать», +Alt+Enter — «Повторить действие»,
- * +«.» (по месту клавиши, `code`) — свернуть; в поле замечания Esc —
+ * обратно, +Shift+Enter — «Засчитать», +Alt+Enter — «Весь шаг»,
+ * +Alt+Shift+Enter — «Повторить действие», +«.» (по месту клавиши, `code`) —
+ * свернуть; в поле замечания Esc —
  * выйти, Alt+↑/↓ — шаг замечания. Автоповтор своего сочетания поглощается
  * без действия: зажатое не делает шаги подряд.
  */
 export class LiveKeys {
   /** Подсказка внизу панели. */
   static readonly HINT =
-    'Ctrl+Enter — дальше · Ctrl+Space — замечание · Ctrl+Shift+Enter — засчитать · Ctrl+Alt+Enter — повторить · Ctrl+. — свернуть';
+    'Ctrl+Enter — дальше · Ctrl+Alt+Enter — весь шаг · Ctrl+Space — замечание · Ctrl+Shift+Enter — засчитать · Ctrl+Alt+Shift+Enter — повторить · Ctrl+. — свернуть';
   /** Она же, пока фокус в поле замечания. */
   static readonly NOTE_HINT =
     'Ctrl+Enter — сохранить · Esc — выйти из поля · Alt+↑/↓ — другой шаг';
@@ -99,7 +103,6 @@ export class LiveKeys {
       return run('fold');
     }
     if (press.key !== 'Enter') return NONE;
-    if (press.shift && press.alt) return NONE;
     if (press.inNote && !press.shift && !press.alt) {
       return run(press.noteEmpty ? 'leave' : 'save');
     }
@@ -108,17 +111,28 @@ export class LiveKeys {
     if (!press.shift && !press.alt && !state.ready) return run('ping');
     const why = LiveKeys.unavailable(state);
     if (why !== undefined) return blocked(why);
+    return LiveKeys.enter(press, state);
+  }
+
+  /** Доступное сочетание с Enter: модификаторы выбирают действие. */
+  private static enter(
+    press: LiveKeyPress,
+    state: LiveKeyState,
+  ): LiveKeyAction {
+    if (press.shift && press.alt) {
+      return state.canRepeat
+        ? run('repeat')
+        : blocked('действие шага ещё не сделано');
+    }
     if (press.shift) {
+      if (state.paused) {
+        return blocked('путь ещё не пройден — «Дальше» или «Весь шаг»');
+      }
       return state.canAccept
         ? run('accept')
         : blocked('шаг ещё не начат — сначала «Дальше»');
     }
-    if (press.alt) {
-      return state.acted
-        ? run('repeat')
-        : blocked('действие шага ещё не сделано');
-    }
-    return run('next');
+    return run(press.alt ? 'all' : 'next');
   }
 
   /** Почему «Дальше», «Засчитать» и повтор недоступны; доступны — `undefined`. */

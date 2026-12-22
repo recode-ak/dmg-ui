@@ -13,14 +13,18 @@ import type {
   LiveConfig,
   LiveHooks,
   LiveMessage,
+  LiveMode,
   LiveNote,
+  LivePlace,
   LiveProgress,
   LiveReport,
+  LiveSpot,
   LiveStepRecord,
   LiveStepState,
   LiveStore,
   LiveTexts,
   LiveTime,
+  LiveTrace,
 } from './live-run.types';
 import { LiveText } from './live-text';
 
@@ -43,7 +47,8 @@ type Incoming = LiveMessage & {
 /**
  * Шаг, у которого начато действие: снимок «до» шага (по нему ожидания), снимок
  * и всплывающий ответ перед последним действием (по ним ответ на него),
- * сделано ли действие, ждёт ли человека, не сошлась ли сверка (`missed`).
+ * сделано ли действие, ждёт ли человека, не сошлась ли сверка (`missed`);
+ * `path` — пройденная часть недошедшего пути.
  */
 type Pending = {
   readonly n: number;
@@ -53,15 +58,25 @@ type Pending = {
   readonly acted: boolean;
   readonly waiting: boolean;
   readonly missed?: boolean;
+  readonly path?: LiveTrace;
 };
 
-/** Что хранится во вкладке: ни id сообщений, ни словаря персон; `acted` — шаг, чьё действие уже сделано. */
+/** Что хранится во вкладке: ни id сообщений, ни словаря персон; `acted` — шаг, чьё действие уже сделано, `path` — недошедший путь этого шага. */
 type Saved = {
   readonly at: number;
   readonly acted?: number;
+  readonly path?: LiveTrace;
   readonly steps: readonly LiveStepRecord[];
   readonly notes: readonly LiveNote[];
 };
+
+/** Чем был экран на действии пути. */
+type LiveScreen = Pick<LiveSpot, 'screen' | 'buttons'>;
+
+/** Открыт не чат прогона: сбой чата, а не действия. */
+class ChatAway extends Error {
+  readonly reason = 'Открыт другой чат.';
+}
 
 /** Не сошлось у шага: к тексту — что пришло в чат; иной бросок (чат, разметка) — текстом как есть. */
 class StepFailure extends Error {
@@ -103,8 +118,9 @@ const inline = (m: Incoming): string =>
  * Исполнитель кейса панели живого прогона (D-UI-214) без DOM: шаг 0 —
  * «бот отвечает» (персоны — из ответа `/persona`), шаг — смена персоны,
  * действие, сверка по сообщениям, пришедшим или исправленным после шага,
- * закрытие по ответу бота на последнее действие, до 4 с. Наружу — `report()`
- * и хуки.
+ * закрытие по ответу бота на последнее действие, до 4 с. `path` проходится
+ * целиком или по действию с паузой после каждого; сверка — после последнего.
+ * Наружу — `report()` и хуки.
  * @see packages/tg-bot/live/page/live-run.test.ts
  */
 export class LiveRun {
@@ -124,10 +140,14 @@ export class LiveRun {
   private stalled = false;
   /** Шаг с выполненным действием из записи вкладки: после шага 0 — без повтора действия. */
   private restored: number | undefined;
+  /** Недошедший путь шага `restored`. */
+  private restoredPath: LiveTrace | undefined;
   /** Чат прогона — заголовок на шаге 0. */
   private room: string | undefined;
   private busy = false;
   private stopped = false;
+  /** Экраны пройденных действий пути (`шаг:действие`) — для замечаний; только в памяти. */
+  private readonly left = new Map<string, LiveScreen>();
 
   constructor(
     config: LiveConfig,
@@ -169,9 +189,29 @@ export class LiveRun {
     return this.persons?.get(key);
   }
 
-  /** Действие текущего шага уже сделано: «Дальше» только сверит, повтор — `repeat()`. */
+  /**
+   * Действие текущего шага сделано целиком (или сорвалось): «Дальше» только
+   * сверит, повтор — `repeat()`. На паузе пути — `false`.
+   */
   acted(): boolean {
-    return this.pending?.n === this.at + 1 && this.pending.acted;
+    return this.done() && this.pending?.path === undefined;
+  }
+
+  /** Пройденная часть пути текущего шага, пока шаг не идёт: пауза; до шага 0 — из записи вкладки. */
+  paused(): LiveTrace | undefined {
+    return this.busy ? undefined : this.unfinished();
+  }
+
+  /** Впереди больше одного действия пути: «Весь шаг» есть что пройти. */
+  rest(): boolean {
+    const step = this.chatCase.steps[this.at];
+    if (step?.path === undefined || step.manual !== undefined) return false;
+    return !this.acted() && step.path.length - (this.paused()?.done ?? 0) > 1;
+  }
+
+  /** «Повторить действие» доступно: действие сделано или путь на паузе. */
+  canRepeat(): boolean {
+    return this.canNext() && (this.acted() || this.paused() !== undefined);
   }
 
   /** Сверка текущего шага не сошлась после начала этого ожидания. */
@@ -197,12 +237,14 @@ export class LiveRun {
   /**
    * «Засчитать» доступно: как «Дальше», и шаг начат — действие сделано, шаг
    * ждёт человека (`manual`) или сверка уже не сошлась. Неначатый шаг не
-   * засчитывается: его действие пропало бы, а отметка не отменяется.
+   * засчитывается: его действие пропало бы, а отметка не отменяется. Путь на
+   * паузе не засчитывается: остаток пропал бы.
    */
   canAccept(): boolean {
     const n = this.at + 1;
     return (
       this.canNext() &&
+      this.paused() === undefined &&
       (this.pending?.n === n || this.records.get(n)?.status === 'failed')
     );
   }
@@ -212,7 +254,8 @@ export class LiveRun {
     const record = this.records.get(n);
     if (n === this.at + 1) {
       if (this.pending?.waiting) return 'waiting';
-      return record?.status === 'failed' ? 'failed' : 'current';
+      if (record?.status === 'failed') return 'failed';
+      return this.paused() === undefined ? 'current' : 'paused';
     }
     return record?.status ?? 'pending';
   }
@@ -300,15 +343,23 @@ export class LiveRun {
     this.room = this.ports.chat.title();
     if (this.restored !== this.at + 1) return;
     this.restored = undefined;
-    this.pending = { ...this.start(this.at + 1), acted: true };
+    const path = this.restoredPath;
+    this.restoredPath = undefined;
+    // Путь: ждать смены места не от чего — нажатие идёт сразу.
+    this.pending = {
+      ...this.start(this.at + 1),
+      acted: true,
+      ...(path === undefined ? {} : { path, last: new Map() }),
+    };
   }
 
   /**
    * «Дальше»: текущий шаг — действие и сверка; повтор после неудачи с
    * выполненным действием — только сверка; `manual` — сначала ждёт человека
-   * (`undefined`), затем сверка.
+   * (`undefined`), затем сверка. `path` в режиме `one` — одно действие и пауза
+   * (`undefined`), недошедший путь продолжается с того же места.
    */
-  async next(): Promise<LiveStepRecord | undefined> {
+  async next(mode: LiveMode = 'all'): Promise<LiveStepRecord | undefined> {
     if (!this.canNext()) return undefined;
     return this.exclusive(async () => {
       const n = this.at + 1;
@@ -321,31 +372,40 @@ export class LiveRun {
       let checks: LiveCheck[] = [];
       let came: LiveCame | undefined;
       let answered = false;
+      const resume = pending?.path;
       // Без действия в этот заход ход пути — из прежней записи шага.
       const kept = pending?.acted ? this.records.get(n)?.trace : undefined;
-      let trace = kept;
+      let trace = resume ?? kept;
       let acting = false;
       this.stalled = false;
       try {
-        const room = this.ports.chat.title();
-        if (room !== this.room) {
-          reason = 'Открыт другой чат.';
-          throw new Error(
-            `открыт чат «${room}», а прогон — в чате «${this.room}»: вернись в него, действие не выполнено`,
-          );
-        }
-        if (pending === undefined || !pending.acted) {
-          if (step.manual !== undefined) {
-            this.pending = { ...this.start(n), acted: true, waiting: true };
+        const away = this.away();
+        if (away !== undefined) throw away;
+        if (pending === undefined || !pending.acted || resume !== undefined) {
+          let from = 0;
+          if (pending !== undefined && resume !== undefined) {
+            // Продолжение пути: снимок «до» прежний, ход — с того же места.
+            from = resume.done;
+            this.course = { phase: 'act', done: from };
+            if (step.who !== undefined) await this.become(step.who, from);
+            this.course = { phase: 'act', done: from };
+          } else {
+            if (step.manual !== undefined) {
+              this.pending = { ...this.start(n), acted: true, waiting: true };
+              this.save();
+              return undefined;
+            }
+            if (step.who !== undefined) await this.become(step.who);
+            this.course = { phase: 'act', done: 0 };
+            this.pending = this.start(n);
+          }
+          acting = true;
+          if (await this.act(step, mode, from)) {
+            this.course = undefined;
+            this.records.delete(n);
             this.save();
             return undefined;
           }
-          if (step.who !== undefined) await this.become(step.who);
-          this.course = { phase: 'act', done: 0 };
-          pending = this.start(n);
-          this.pending = pending;
-          acting = true;
-          await this.act(step);
           pending = { ...(this.pending as Pending), acted: true };
           this.pending = pending;
           this.save();
@@ -377,12 +437,16 @@ export class LiveRun {
         );
         if (failures.length > 0) throw new StepFailure(failures.join('; '));
       } catch (error) {
+        // Снимок шага мог смениться по ходу действия.
+        pending = this.pending?.n === n ? this.pending : pending;
         failure = {
           text: LiveRun.message(error),
           broken: !(error instanceof StepFailure),
         };
-        if (error instanceof StepFailure) reason ??= error.reason;
-        else {
+        if (error instanceof StepFailure || error instanceof ChatAway) {
+          reason ??= error.reason;
+        }
+        if (!(error instanceof StepFailure)) {
           checks = [];
           came = undefined;
         }
@@ -437,12 +501,16 @@ export class LiveRun {
     });
   }
 
-  /** «Повторить действие»: действие текущего шага — заново, затем сверка. */
-  async repeat(): Promise<LiveStepRecord | undefined> {
-    if (!this.canNext() || !this.acted()) return undefined;
-    this.pending = undefined;
-    this.save();
-    return this.next();
+  /** «Повторить действие»: действие текущего шага (путь — с начала) — заново, затем сверка. */
+  async repeat(mode: LiveMode = 'all'): Promise<LiveStepRecord | undefined> {
+    if (!this.canRepeat()) return undefined;
+    // В чужом чате место в пути не стирается: `next` запишет неудачу.
+    if (this.safely(() => this.away() === undefined)) {
+      this.leave();
+      this.pending = undefined;
+      this.save();
+    }
+    return this.next(mode);
   }
 
   /** Начало шага `n`: снимок «до» — сообщения и всплывающий ответ. */
@@ -484,38 +552,92 @@ export class LiveRun {
     return record;
   }
 
+  /** Место замечания к шагу `step` сейчас: шаг и, на недошедшем пути, действие. */
+  mark(step: number): LivePlace {
+    const path = step === this.at + 1 ? this.unfinished() : undefined;
+    return path === undefined ? { step } : { step, done: path.done };
+  }
+
   /**
-   * Замечание человека к шагу `step` (по умолчанию — текущему начатому или
-   * последнему пройденному): экран и кнопки — из записи шага, иначе последнее
-   * сообщение персоны. Пустое — `undefined`.
+   * Замечание без слов человека к шагу или взятому раньше месту (по умолчанию —
+   * к текущему начатому или последнему пройденному шагу): экран и кнопки — из
+   * записи шага, иначе последнее сообщение персоны. На недошедшем пути — экран
+   * действия: пока оно последнее — живой, потом — запомненный перед следующим.
    */
-  note(comment: string, step?: number): LiveNote | undefined {
-    const text = comment.trim();
-    if (text === '') return undefined;
-    const n = step ?? this.noteStep();
-    const record = this.records.get(n);
-    const who = this.chatCase.steps[n - 1]?.who ?? this.persona;
+  spot(at?: number | LivePlace): LiveSpot {
+    const taken =
+      typeof at === 'object' ? at : this.mark(at ?? this.noteStep());
+    const n = taken.step;
+    // Место без действия (шаг без пути, путь не начат) — как номер шага.
+    const { done } = taken.done === undefined ? this.mark(n) : taken;
+    const chatStep = this.chatCase.steps[n - 1];
+    const who = chatStep?.who ?? this.persona;
+    const current = done !== undefined && this.mark(n).done === done;
+    const record = done === undefined ? this.records.get(n) : undefined;
     const shown =
-      record === undefined
-        ? this.safely(() => this.last(this.name(who)))
-        : undefined;
-    const note: LiveNote = {
+      done !== undefined
+        ? current
+          ? undefined
+          : this.left.get(`${n}:${done}`)
+        : record;
+    const read =
+      shown ??
+      this.screen(
+        this.safely(() =>
+          current ? this.live(this.name(who)) : this.last(this.name(who)),
+        ),
+      );
+    const after = done === undefined ? undefined : chatStep?.path?.[done - 1];
+    return {
       step: n,
       label: this.label(n),
       ...(who === undefined ? {} : { who }),
-      screen: record?.screen ?? shown?.body ?? '',
-      buttons: record?.buttons ?? (shown === undefined ? [] : labels(shown)),
-      comment: text,
+      ...(after === undefined ? {} : { after }),
+      screen: read.screen,
+      buttons: read.buttons,
     };
+  }
+
+  /**
+   * Замечание человека к шагу или месту `at`. Пустое — `undefined`.
+   */
+  note(comment: string, at?: number | LivePlace): LiveNote | undefined {
+    const text = comment.trim();
+    if (text === '') return undefined;
+    const note: LiveNote = { ...this.spot(at), comment: text };
     this.notes.push(note);
     this.save();
     this.emit('note', note);
     return note;
   }
 
+  /**
+   * Отпечаток паузы — живой экран и «экран не сменился»: по нему панель видит
+   * поздний ответ бота и нажатие человека. Ответ пришёл — пометка снята. Не на
+   * паузе — `undefined`.
+   */
+  peek(): string | undefined {
+    const n = this.at + 1;
+    const path = this.paused();
+    if (path === undefined) return undefined;
+    const who = this.name(this.chatCase.steps[this.at]?.who);
+    const pending = this.pending;
+    if (path.stalled && pending?.n === n) {
+      // После перезагрузки снимка действия нет — новое считается от встраивания.
+      const since = pending.last.size === 0 ? pending.before : pending.last;
+      if (this.safely(() => this.answered(since, who))) {
+        this.pending = { ...pending, path: { done: path.done } };
+        this.save();
+      }
+    }
+    const { screen, buttons } = this.spot(n);
+    return JSON.stringify([screen, buttons, this.paused()]);
+  }
+
   /** Шаг замечания по умолчанию. */
   noteStep(): number {
     return this.pending !== undefined ||
+      this.unfinished() !== undefined ||
       this.records.get(this.at + 1) !== undefined
       ? this.at + 1
       : Math.max(this.at, 1);
@@ -543,14 +665,62 @@ export class LiveRun {
     }
   }
 
-  /** Смена персоны `/persona <ключ>`: ответ dev-бота до 4 с. */
-  private async become(key: string): Promise<void> {
+  /** Действие текущего шага начато: сделано, ждёт человека или путь на полдороге. */
+  private done(): boolean {
+    return this.pending?.n === this.at + 1 && this.pending.acted;
+  }
+
+  /** Пройденная часть пути текущего шага, и пока он идёт. */
+  private unfinished(): LiveTrace | undefined {
+    if (this.pending?.n === this.at + 1) return this.pending.path;
+    return this.restored === this.at + 1 ? this.restoredPath : undefined;
+  }
+
+  /** Открыт не чат прогона — сбой с его причиной. */
+  private away(): ChatAway | undefined {
+    const room = this.ports.chat.title();
+    return room === this.room
+      ? undefined
+      : new ChatAway(
+          `открыт чат «${room}», а прогон — в чате «${this.room}»: вернись в него, действие не выполнено`,
+        );
+  }
+
+  /** Перед следующим действием пути экран текущего запоминается. */
+  private leave(): void {
+    const n = this.at + 1;
+    const done = this.unfinished()?.done;
+    if (done === undefined) return;
+    const who = this.name(this.chatCase.steps[this.at]?.who);
+    this.left.set(
+      `${n}:${done}`,
+      this.screen(this.safely(() => this.live(who))),
+    );
+  }
+
+  private screen(shown: LiveMessage | undefined): LiveScreen {
+    return shown === undefined
+      ? { screen: '', buttons: [] }
+      : { screen: this.addressed(shown).body, buttons: labels(shown) };
+  }
+
+  /** Экран шага на паузе: что сменилось у `name` с начала шага, иначе его последнее сообщение. */
+  private live(name: string | undefined): Incoming | undefined {
+    const { texts, keyboards } = this.changed(
+      this.pending?.before ?? this.snapshot(),
+      name,
+    );
+    return texts.at(-1) ?? keyboards.at(-1) ?? this.last(name);
+  }
+
+  /** Смена персоны `/persona <ключ>`: ответ dev-бота до 4 с; `done` — сделано действий пути. */
+  private async become(key: string, done = 0): Promise<void> {
     if (this.persona === key) return;
     const expected = LiveText.fill(this.texts.switched, {
       name: this.name(key) ?? key,
       key,
     });
-    this.course = { phase: 'persona', done: 0 };
+    this.course = { phase: 'persona', done };
     const reply = await this.reply(`${this.texts.persona} ${key}`, (m) =>
       m.body.includes(expected),
     );
@@ -561,11 +731,15 @@ export class LiveRun {
       );
     }
     this.persona = key;
-    this.notify('act', 0);
+    this.notify('act', done);
   }
 
-  /** Действие шага; нажатие ждёт кнопку до 4 с. */
-  private async act(step: ChatStep): Promise<void> {
+  /** Действие шага; нажатие ждёт кнопку до 4 с. Путь встал на паузу — `true`. */
+  private async act(
+    step: ChatStep,
+    mode: LiveMode,
+    from: number,
+  ): Promise<boolean> {
     const mark = () => {
       this.pending = { ...(this.pending as Pending), acted: true };
     };
@@ -595,7 +769,7 @@ export class LiveRun {
         );
       }
       this.advance();
-      return;
+      return false;
     }
     const who = step.who as string;
     if (step.say !== undefined) {
@@ -622,17 +796,71 @@ export class LiveRun {
       }
       this.advance();
     } else if (step.path !== undefined) {
-      const [entry, ...presses] = step.path;
-      let after = (this.pending as Pending).last;
-      await this.send(entry);
-      mark();
+      return this.walk(step, step.path, mode, from);
+    }
+    return false;
+  }
+
+  /**
+   * Действия пути с `from`; пройденная часть пишется во вкладку после каждого,
+   * кроме последнего, — перезагрузка не нажмёт дважды. В режиме `one` после
+   * действия не последнего — пауза: ответ на него ждётся до 4 с.
+   */
+  private async walk(
+    step: ChatStep,
+    path: readonly string[],
+    mode: LiveMode,
+    from: number,
+  ): Promise<boolean> {
+    const who = step.who as string;
+    let after = (this.pending as Pending).last;
+    for (let at = from; at < path.length; at += 1) {
+      const action = path[at] as string;
+      if (at === 0) await this.send(action);
+      else {
+        try {
+          await this.press(who, action, { after, toast: step.toast });
+        } catch (error) {
+          // Чужой чат — сбой чата, а не нажатия: путь цел.
+          const away = this.safely(() => this.away());
+          if (away !== undefined) {
+            this.stalled = false;
+            throw away;
+          }
+          // Нажатие не вышло: путь не продолжить — сверка или повтор с начала.
+          this.leave();
+          this.pending = { ...(this.pending as Pending), path: undefined };
+          throw error;
+        }
+      }
+      const done = at + 1;
+      const last = done === path.length;
+      this.pending = {
+        ...(this.pending as Pending),
+        acted: true,
+        path: last ? undefined : { done },
+      };
+      if (!last) this.save();
       this.advance();
-      for (const label of presses) {
-        await this.press(who, label, { after, toast: step.toast });
-        this.advance();
-        after = (this.pending as Pending).last;
+      after = this.pending.last;
+      if (mode === 'one' && !last) {
+        await this.settle(who, done);
+        return true;
       }
     }
+    return false;
+  }
+
+  /** Ждёт ответ на действие перед паузой; не дождался — `stalled`. */
+  private async settle(who: string, done: number): Promise<void> {
+    this.notify('check', done);
+    const { last } = this.pending as Pending;
+    const name = this.name(who);
+    if (await this.until(() => this.answered(last, name))) return;
+    this.pending = {
+      ...(this.pending as Pending),
+      path: { done, stalled: true },
+    };
   }
 
   /**
@@ -699,6 +927,7 @@ export class LiveRun {
   private tap(id: string, label: string): boolean {
     const last = this.snapshot();
     const toast = this.ports.chat.toast();
+    this.leave();
     if (!this.ports.chat.press(id, label)) return false;
     this.pending = { ...(this.pending as Pending), last, toast };
     return true;
@@ -971,17 +1200,30 @@ export class LiveRun {
       this.notes = notes;
       this.at = Math.min(Math.max(0, saved.at), this.total);
       this.restored = saved.acted;
+      this.restoredPath = this.walked(saved);
     } catch {
       // Испорченная запись — прогон с нуля.
     }
   }
 
+  /** Недошедший путь из записи вкладки; негодный — отброшен. */
+  private walked(saved: Saved): LiveTrace | undefined {
+    if (saved.acted !== this.at + 1) return undefined;
+    const length = this.chatCase.steps[this.at]?.path?.length ?? 0;
+    const done = saved.path?.done ?? 0;
+    if (!Number.isInteger(done) || done < 1 || done >= length) return undefined;
+    return saved.path?.stalled === true ? { done, stalled: true } : { done };
+  }
+
   private save(): void {
     if (this.stopped) return;
-    const acted = this.acted() ? this.at + 1 : this.restored;
+    const held = this.done();
+    const acted = held ? this.at + 1 : this.restored;
+    const path = held ? this.pending?.path : this.restoredPath;
     const saved: Saved = {
       at: this.at,
       ...(acted === undefined ? {} : { acted }),
+      ...(path === undefined ? {} : { path }),
       steps: [...this.records.values()].filter((r) => r.n > 0),
       notes: this.notes,
     };
