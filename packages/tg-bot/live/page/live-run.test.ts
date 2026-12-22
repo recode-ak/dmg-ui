@@ -1520,3 +1520,198 @@ describe('LiveRun — подпись только из эмодзи', () => {
     expect(record?.error).toStartWith('нет кнопки «👎»');
   });
 });
+
+describe('LiveRun — ответ на последнее действие', () => {
+  /** Вход — меню с «Хлеб»; «Хлеб» — сразу экран с «Назначить»; «Назначить» — реакция теста. */
+  const route = (chat: LiveFakeChat, last: () => void, middle = 'Хлеб') => {
+    chat.onSend = () => chat.to('anna', 'Меню', [['Хлеб']]);
+    chat.onPress = (_id, label) => {
+      if (label === 'Хлеб') chat.to('anna', middle, [['Назначить']]);
+      else last();
+    };
+  };
+  const PATH = ['/start', 'Хлеб', 'Назначить'] as const;
+
+  test('path без ожиданий: ответ на последнее нажатие через 1 с — в записи его экран', async () => {
+    const { run, chat, clock } = await ready([{ who: 'anna', path: PATH }]);
+    route(chat, () => clock.later(1000, () => chat.to('anna', 'Кому?')));
+
+    const record = await run.next();
+
+    expect(record).toMatchObject({ status: 'done', screen: 'Кому?' });
+  });
+
+  test('path с expect, текст есть и на промежуточном экране: в записи последний экран', async () => {
+    const { run, chat, clock } = await ready([
+      { who: 'anna', path: PATH, expect: 'Задача' },
+    ]);
+    route(
+      chat,
+      () => clock.later(1000, () => chat.to('anna', 'Задача назначена')),
+      'Задача: Хлеб',
+    );
+
+    const record = await run.next();
+
+    expect(record).toMatchObject({
+      status: 'done',
+      screen: 'Задача назначена',
+    });
+  });
+
+  test('path с одноимёнными кнопками: следующее нажатие — после смены экрана', async () => {
+    const { run, chat, clock } = await ready([
+      { who: 'anna', path: ['/start', 'След.', 'След.'], expect: 'Страница 3' },
+    ]);
+    let card = '';
+    let page = 1;
+    chat.onSend = () => {
+      card = chat.to('anna', 'Страница 1', [['След.']]);
+    };
+    chat.onPress = () => {
+      const next = page + 1;
+      clock.later(600, () => {
+        page = next;
+        chat.edit(card, { text: `Страница ${next}` });
+      });
+    };
+
+    const record = await run.next();
+
+    expect(record?.error).toBeUndefined();
+    expect(record).toMatchObject({ status: 'done', screen: 'Страница 3' });
+  });
+
+  test('path: кнопка старого меню сразу после входа не нажимается — жмётся новое', async () => {
+    const { run, chat, clock } = await ready([
+      { who: 'anna', path: ['/start', 'Хлеб'] },
+    ]);
+    const old = chat.to('anna', 'Меню', [['Хлеб']]);
+    let fresh = '';
+    chat.onSend = () =>
+      clock.later(600, () => {
+        chat.edit(old, { rows: [] });
+        fresh = chat.to('anna', 'Меню', [['Хлеб']]);
+      });
+
+    await run.next();
+
+    expect(chat.pressed[0]?.id).toBe(fresh);
+  });
+
+  test.each<[string, 'say' | 'press', string]>([
+    ['текст тот же', 'say', 'Меню'],
+    ['текст тот же', 'press', 'Меню'],
+    ['добавлено «Твой выбор»', 'say', 'Меню\nТвой выбор: Хлеб'],
+    ['добавлено «Твой выбор»', 'press', 'Меню\nТвой выбор: Хлеб'],
+  ])(
+    'снятие кнопок прежнего экрана — не ответ (%s, %s): в записи новый экран',
+    async (_name, action, text) => {
+      const { run, chat, clock } = await ready([
+        { who: 'anna', say: '/start' },
+        action === 'say'
+          ? { who: 'anna', say: 'Хлеб' }
+          : { who: 'anna', press: 'Хлеб' },
+      ]);
+      let menu = '';
+      chat.onSend = () => {
+        menu = chat.to('anna', 'Меню', [['Хлеб']]);
+      };
+      await run.next();
+      const answer = () => {
+        chat.edit(menu, { text, rows: [] });
+        clock.later(1000, () => chat.to('anna', 'Новый экран'));
+      };
+      chat.onSend = answer;
+      chat.onPress = answer;
+
+      const record = await run.next();
+
+      expect(record).toMatchObject({ status: 'done', screen: 'Новый экран' });
+    },
+  );
+
+  test('press без ожиданий: кнопка пришла правкой — ответом считается ответ на нажатие', async () => {
+    const { run, chat, clock } = await ready([
+      { who: 'anna', say: '/start' },
+      { who: 'anna', press: 'Назначить' },
+    ]);
+    chat.onSend = () => {
+      const card = chat.to('anna', 'Хлеб');
+      clock.later(1000, () => chat.edit(card, { rows: [['Назначить']] }));
+    };
+    await run.next();
+    chat.onPress = () => clock.later(1000, () => chat.to('anna', 'Кому?'));
+
+    const record = await run.next();
+
+    expect(record).toMatchObject({ status: 'done', screen: 'Кому?' });
+  });
+
+  test('path с toast: фрагмент на промежуточное нажатие, на последнее ответа нет — неудача', async () => {
+    const { run, chat } = await ready([
+      { who: 'anna', path: PATH, toast: 'готово' },
+    ]);
+    chat.onSend = () => chat.to('anna', 'Меню', [['Хлеб']]);
+    chat.onPress = (_id, label) => {
+      if (label !== 'Хлеб') return;
+      chat.shownToast = 'готово';
+      chat.to('anna', 'Хлеб', [['Назначить']]);
+    };
+
+    const record = await run.next();
+
+    expect(record?.status).toBe('failed');
+    expect(record?.error).toStartWith('ответ на нажатие без «готово»');
+  });
+
+  test.each<[string, string, Expectations]>([
+    ['молчит', '', {}],
+    ['молчит', '', { expect: 'Хлеб' }],
+    ['даёт только toast', 'Принято', {}],
+    ['даёт только toast', 'Принято', { expect: 'Хлеб' }],
+  ])(
+    'на последнее нажатие бот %s («%s», %o): done после 4 с',
+    async (_name, toast, expectations) => {
+      const { run, chat, clock } = await ready([
+        { who: 'anna', path: PATH, ...expectations },
+      ]);
+      route(chat, () => {
+        chat.shownToast = toast;
+      });
+      const start = clock.now();
+
+      const record = await run.next();
+
+      expect(record?.status).toBe('done');
+      expect(clock.now() - start).toBe(4000);
+    },
+  );
+
+  test('path с until, сошедшимся на промежуточном экране: ответа нет — ждём 4 с, а не 30', async () => {
+    const { run, chat, clock } = await ready([
+      { who: 'anna', path: PATH, until: 'Хлеб' },
+    ]);
+    route(chat, () => {});
+    const start = clock.now();
+
+    const record = await run.next();
+
+    expect(record?.status).toBe('done');
+    expect(clock.now() - start).toBe(4000);
+  });
+
+  test('path: промежуточное нажатие отвечает только toast — следующая кнопка того же экрана нажата', async () => {
+    const { run, chat } = await ready([{ who: 'anna', path: PATH }]);
+    chat.onSend = () => chat.to('anna', 'Меню', [['Хлеб', 'Назначить']]);
+    chat.onPress = (_id, label) => {
+      if (label === 'Хлеб') chat.shownToast = 'Выбран';
+      else chat.to('anna', 'Кому?');
+    };
+
+    const record = await run.next();
+
+    expect(record?.status).toBe('done');
+    expect(chat.pressed.map((p) => p.label)).toEqual(['Хлеб', 'Назначить']);
+  });
+});

@@ -7,7 +7,10 @@
  * `button` — кнопки под другим классом; `?k=two-feeds` — у открытого чата
  * пустая лента перед лентой сообщений, а впереди скрытый чат со своими
  * заголовком, лентой, полем и кнопкой отправки (отправленное им —
- * `kStub.leaked`); `?k=no-active` — у чата нет класса открытого.
+ * `kStub.leaked`); `?k=no-active` — у чата нет класса открытого;
+ * `?k=copy` — смена кнопок, как у `/k/`: прежняя клавиатура с классом
+ * `_copy_1` стоит перед новой до следующей смены, клик по ней —
+ * `kStub.stale`, боту он не доходит.
  * `kStub.open(заголовок)` — открыт другой чат. Esc вне панели закрывает чат.
  */
 const SCRIPT = String.raw`(() => {
@@ -50,6 +53,7 @@ const SCRIPT = String.raw`(() => {
   if (k === 'no-active') chat.classList.remove('active');
   const stub = {
     leaked,
+    stale: [],
     sent: [],
     pressed: [],
     closed: false,
@@ -73,7 +77,10 @@ const SCRIPT = String.raw`(() => {
       return stub.add((key ? '→ ' + persons[key] + '\n' : '') + text, rows);
     },
     rows(bubble, rows) {
-      bubble.querySelector('.reply-markup')?.remove();
+      bubble.querySelector('.reply-markup._copy_1')?.remove();
+      const previous = bubble.querySelector('.reply-markup');
+      if (k === 'copy' && rows.length > 0) previous?.classList.add('_copy_1');
+      else previous?.remove();
       if (rows.length === 0) return;
       const markup = el('div', 'reply-markup');
       for (const row of rows) {
@@ -83,6 +90,10 @@ const SCRIPT = String.raw`(() => {
           if (label.startsWith('↗')) button.append(el('a', '', label.slice(1)));
           else button.textContent = label;
           button.addEventListener('click', () => {
+            if (markup.classList.contains('_copy_1')) {
+              stub.stale.push(button.textContent);
+              return;
+            }
             stub.pressed.push({ mid: bubble.dataset.mid, label: button.textContent });
             stub.onPress(bubble.dataset.mid, button.textContent);
           });

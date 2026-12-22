@@ -93,8 +93,9 @@ export class KChat implements LiveChat {
 
   press(id: string, label: string): boolean {
     const bubble = this.bubbles().find((b) => b.dataset.mid === id);
+    const keyboard = bubble && KChat.keyboard(bubble);
     const button = [
-      ...(bubble?.querySelectorAll<HTMLElement>(BUTTON) ?? []),
+      ...(keyboard?.querySelectorAll<HTMLElement>(BUTTON) ?? []),
     ].find(
       (b) =>
         b.querySelector('a') === null &&
@@ -144,7 +145,15 @@ export class KChat implements LiveChat {
     return (copy.textContent ?? '').trim();
   }
 
-  /** Ряды кнопок; кнопка со ссылкой внутри — кнопка-ссылка; клавиатура без кнопок — разметка сменилась. */
+  /**
+   * Живая клавиатура сообщения — последняя: при смене кнопок `/k/` около
+   * 0,25 с держит уходящую первой.
+   */
+  private static keyboard(bubble: Element): Element | undefined {
+    return [...bubble.querySelectorAll(MARKUP)].at(-1);
+  }
+
+  /** Ряды кнопок живой клавиатуры; кнопка со ссылкой внутри — кнопка-ссылка; клавиатура без кнопок — разметка сменилась. */
   private static rows(bubble: Element): LiveButton[][] {
     if (
       bubble.querySelector(MARKUP) !== null &&
@@ -154,7 +163,8 @@ export class KChat implements LiveChat {
         `разметка web Telegram сменилась — не найдено: кнопка сообщения (${BUTTON})`,
       );
     }
-    return [...bubble.querySelectorAll(ROW)].map((row) =>
+    const rows = KChat.keyboard(bubble)?.querySelectorAll(ROW) ?? [];
+    return [...rows].map((row) =>
       [...row.querySelectorAll(BUTTON)].map((button) => ({
         label: (button.textContent ?? '').trim(),
         link: button.querySelector('a') !== null,

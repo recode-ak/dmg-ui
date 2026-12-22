@@ -52,3 +52,85 @@ describe('KChat — отправка', () => {
     expect([sent, open.scrollTop, hidden.scrollTop]).toEqual([1, 500, 0]);
   });
 });
+
+/** Клавиатура заглушки: ряды подписей; клик пишется в `clicks` как `<имя>:<подпись>`. */
+const keyboard = (name: string, rows: string[][], clicks: string[]) => {
+  const lines = rows.map((row) => {
+    const buttons = row.map((label) => ({
+      textContent: label,
+      querySelector: () => null,
+      click: () => {
+        clicks.push(`${name}:${label}`);
+      },
+    }));
+    return { buttons, querySelectorAll: () => buttons };
+  });
+  const buttons = lines.flatMap((line) => line.buttons);
+  return {
+    lines,
+    buttons,
+    querySelector: () => buttons[0] ?? null,
+    querySelectorAll: (selector: string) =>
+      selector === '.reply-markup-row' ? lines : buttons,
+  };
+};
+
+/**
+ * Чат из одного сообщения с клавиатурами по порядку; поиск по сообщению, как
+ * в DOM, находит ряды и кнопки всех клавиатур.
+ */
+const chatWith = (...keyboards: string[][][]) => {
+  const clicks: string[] = [];
+  const marks = keyboards.map((rows, i) =>
+    keyboard(i === keyboards.length - 1 ? 'new' : 'old', rows, clicks),
+  );
+  const all: Record<string, unknown[]> = {
+    '.reply-markup': marks,
+    '.reply-markup-row': marks.flatMap((m) => m.lines),
+    '.reply-markup-button': marks.flatMap((m) => m.buttons),
+  };
+  const bubble = {
+    dataset: { mid: '1' },
+    classList: { contains: () => false },
+    querySelector: (selector: string) => all[selector]?.[0] ?? null,
+    querySelectorAll: (selector: string) => all[selector] ?? [],
+  };
+  const doc = {
+    querySelector: () => ({}),
+    querySelectorAll: () => [bubble],
+  } as unknown as Document;
+  const chat = new KChat(doc, { now: () => 0, sleep: async () => {} });
+  return { chat, clicks, rows: () => chat.messages()[0]?.rows };
+};
+
+describe('KChat — две клавиатуры сообщения', () => {
+  test('ряды и нажатие — только на последней', () => {
+    const { chat, clicks, rows } = chatWith([['След.', 'Старая']], [['След.']]);
+
+    expect(rows()).toEqual([[{ label: 'След.', link: false }]]);
+    expect(chat.press('1', 'След.')).toBe(true);
+    expect(clicks).toEqual(['new:След.']);
+  });
+
+  test('подпись только на уходящей — не нажимается', () => {
+    const { chat, clicks } = chatWith([['Старая']], [['След.']]);
+
+    expect(chat.press('1', 'Старая')).toBe(false);
+    expect(clicks).toEqual([]);
+  });
+
+  test('последняя пустая, в прежней кнопки — рядов нет, без броска, нажатия нет', () => {
+    const { chat, clicks, rows } = chatWith([['След.']], []);
+
+    expect(rows()).toEqual([]);
+    expect(chat.press('1', 'След.')).toBe(false);
+    expect(clicks).toEqual([]);
+  });
+
+  test('клавиатуры нет — рядов нет, нажатия нет', () => {
+    const { chat, rows } = chatWith();
+
+    expect(rows()).toEqual([]);
+    expect(chat.press('1', 'След.')).toBe(false);
+  });
+});

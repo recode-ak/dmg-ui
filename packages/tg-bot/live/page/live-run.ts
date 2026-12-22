@@ -36,12 +36,14 @@ type Incoming = LiveMessage & {
 };
 
 /**
- * Шаг, у которого начато действие: снимок «до» (сообщения и всплывающий
- * ответ), сделано ли действие, ждёт ли человека.
+ * Шаг, у которого начато действие: снимок «до» шага (по нему ожидания), снимок
+ * и всплывающий ответ перед последним действием (по ним ответ на него),
+ * сделано ли действие, ждёт ли человека.
  */
 type Pending = {
   readonly n: number;
   readonly before: ReadonlyMap<string, Seen>;
+  readonly last: ReadonlyMap<string, Seen>;
   readonly toast: string;
   readonly acted: boolean;
   readonly waiting: boolean;
@@ -87,7 +89,8 @@ const inline = (m: Incoming): string =>
  * Исполнитель кейса панели живого прогона (D-UI-214) без DOM: шаг 0 —
  * «бот отвечает» (персоны — из ответа `/persona`), шаг — смена персоны,
  * действие, сверка по сообщениям, пришедшим или исправленным после шага,
- * до 4 с. Наружу — `report()` и хуки.
+ * закрытие по ответу бота на последнее действие, до 4 с. Наружу — `report()`
+ * и хуки.
  * @see packages/tg-bot/live/page/live-run.test.ts
  */
 export class LiveRun {
@@ -271,13 +274,7 @@ export class LiveRun {
     this.room = this.ports.chat.title();
     if (this.restored !== this.at + 1) return;
     this.restored = undefined;
-    this.pending = {
-      n: this.at + 1,
-      before: this.snapshot(),
-      toast: this.ports.chat.toast(),
-      acted: true,
-      waiting: false,
-    };
+    this.pending = { ...this.start(this.at + 1), acted: true };
   }
 
   /**
@@ -310,20 +307,22 @@ export class LiveRun {
           if (step.who !== undefined) await this.become(step.who);
           pending = this.start(n);
           this.pending = pending;
-          await this.act(step, pending);
-          pending = { ...pending, acted: true };
+          await this.act(step);
+          pending = { ...(this.pending as Pending), acted: true };
           this.pending = pending;
           this.save();
         }
-        const { before, toast: stale } = pending;
+        const { before, last, toast: stale } = pending;
+        const start = this.ports.time.now();
         let failures: string[] = [];
         await this.until(
           () => {
             const shown = this.ports.chat.toast();
             if (toast === '' && shown !== stale) toast = shown;
-            const outcome = this.check(step, before, target, toast);
+            const outcome = this.check(step, before, last, target, toast);
             failures = outcome.failures;
-            return outcome.settled;
+            const late = this.ports.time.now() - start >= WAIT_MS;
+            return outcome.settled || (late && failures.length === 0);
           },
           list(step.until).length > 0 ? UNTIL_MS : WAIT_MS,
         );
@@ -380,9 +379,11 @@ export class LiveRun {
 
   /** Начало шага `n`: снимок «до» — сообщения и всплывающий ответ. */
   private start(n: number): Pending {
+    const before = this.snapshot();
     return {
       n,
-      before: this.snapshot(),
+      before,
+      last: before,
       toast: this.ports.chat.toast(),
       acted: false,
       waiting: false,
@@ -490,9 +491,9 @@ export class LiveRun {
   }
 
   /** Действие шага; нажатие ждёт кнопку до 4 с. */
-  private async act(step: ChatStep, pending: Pending): Promise<void> {
+  private async act(step: ChatStep): Promise<void> {
     const mark = () => {
-      this.pending = { ...pending, acted: true };
+      this.pending = { ...(this.pending as Pending), acted: true };
     };
     if (step.clock !== undefined) {
       const { found: reply } = await this.reply(
@@ -524,7 +525,7 @@ export class LiveRun {
           (m) =>
             m.to === name && LiveText.has(m.body, text) && pressable(m, label),
         );
-        return found !== undefined && this.ports.chat.press(found.id, label);
+        return found !== undefined && this.tap(found.id, label);
       });
       if (!pressed) {
         throw new StepFailure(
@@ -533,20 +534,40 @@ export class LiveRun {
       }
     } else if (step.path !== undefined) {
       const [entry, ...presses] = step.path;
+      let after = (this.pending as Pending).last;
       await this.send(entry);
       mark();
-      for (const label of presses) await this.press(who, label);
+      for (const label of presses) {
+        await this.press(who, label, after);
+        after = (this.pending as Pending).last;
+      }
     }
   }
 
-  /** Нажатие кнопки живого места персоны — последнего её сообщения с нажимаемой кнопкой. */
-  private async press(who: string, label: string): Promise<void> {
+  /**
+   * Нажатие кнопки живого места персоны — последнего её сообщения с нажимаемой
+   * кнопкой. `after` (нажатия `path`) — снимок перед предыдущим действием: пока
+   * место не сменилось, нажатие ждёт, но не дольше 4 с — дальше жмёт, что есть.
+   */
+  private async press(
+    who: string,
+    label: string,
+    after?: ReadonlyMap<string, Seen>,
+  ): Promise<void> {
     const name = this.name(who);
     const place = () =>
       this.incoming().findLast((m) => m.to === name && pressable(m));
+    const stale = (m: Incoming) => {
+      const was = after?.get(m.id);
+      const now = seen(m);
+      return was?.text === now.text && was.keyboard === now.keyboard;
+    };
+    const start = this.ports.time.now();
     const pressed = await this.until(() => {
       const found = place();
-      return found !== undefined && this.ports.chat.press(found.id, label);
+      if (found === undefined) return false;
+      if (stale(found) && this.ports.time.now() - start < WAIT_MS) return false;
+      return this.tap(found.id, label);
     });
     if (!pressed) {
       const found = this.safely(place);
@@ -554,6 +575,18 @@ export class LiveRun {
         `нет кнопки «${label}» в живом месте ${name}; есть: ${found === undefined ? 'ничего' : labels(found).join(', ')}`,
       );
     }
+  }
+
+  /**
+   * Нажатие в сообщении `id`; снимок и всплывающий ответ берутся перед ним и
+   * ложатся в шаг только при удачном нажатии.
+   */
+  private tap(id: string, label: string): boolean {
+    const last = this.snapshot();
+    const toast = this.ports.chat.toast();
+    if (!this.ports.chat.press(id, label)) return false;
+    this.pending = { ...(this.pending as Pending), last, toast };
+    return true;
   }
 
   /**
@@ -591,12 +624,15 @@ export class LiveRun {
 
   /**
    * Сверка шага: тексты — по новым и с изменённым текстом, кнопки — по
-   * новым и с изменённой клавиатурой (D-UI-210); `settled` — положительные
-   * сошлись, а без них — что-то пришло.
+   * новым и с изменённой клавиатурой с начала шага (`before`, D-UI-210);
+   * `settled` — положительные сошлись и есть ответ на последнее действие (со
+   * снимка `last`; у `toast` шага ответа не ждут), а без них — есть ответ
+   * (D-UI-218).
    */
   private check(
     step: ChatStep,
     before: ReadonlyMap<string, Seen>,
+    last: ReadonlyMap<string, Seen>,
     target: string | undefined,
     toast: string,
   ): { failures: string[]; settled: boolean } {
@@ -627,8 +663,31 @@ export class LiveRun {
         list(step.until).length +
         list(step.expectBtn).length >
         0 || step.toast !== undefined;
-    const arrived = texts.length + keyboards.length > 0;
-    return { failures, settled: positive ? failures.length === 0 : arrived };
+    const answered = this.answered(last, target);
+    const settled = positive
+      ? failures.length === 0 && (answered || step.toast !== undefined)
+      : answered;
+    return { failures, settled };
+  }
+
+  /**
+   * Ответ на действие: после снимка есть новое или изменённое сообщение, и это
+   * не уход экрана — кнопки сняты, а прежний текст цел или дополнен.
+   */
+  private answered(
+    last: ReadonlyMap<string, Seen>,
+    target: string | undefined,
+  ): boolean {
+    const { texts, keyboards } = this.changed(last, target);
+    return [...texts, ...keyboards].some((m) => {
+      const was = last.get(m.id);
+      const left =
+        was !== undefined &&
+        was.keyboard !== '[]' &&
+        m.rows.length === 0 &&
+        m.body.startsWith(was.text);
+      return !left;
+    });
   }
 
   /** Сообщения чата `target`, у которых после снимка сменились текст или клавиатура. */
