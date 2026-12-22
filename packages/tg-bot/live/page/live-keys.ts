@@ -70,6 +70,9 @@ export class LiveKeys {
   /** Подсказка внизу панели. */
   static readonly HINT =
     'Ctrl+Enter — дальше · Ctrl+Space — замечание · Ctrl+Shift+Enter — засчитать · Ctrl+Alt+Enter — повторить · Ctrl+. — свернуть';
+  /** Она же, пока фокус в поле замечания. */
+  static readonly NOTE_HINT =
+    'Ctrl+Enter — сохранить · Esc — выйти из поля · Alt+↑/↓ — другой шаг';
 
   private constructor() {}
 

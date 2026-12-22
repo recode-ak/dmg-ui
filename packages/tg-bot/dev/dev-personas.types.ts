@@ -3,6 +3,12 @@ import type { SendMessageParams } from 'dmg-ui/tg-bot';
 import type { TelegramPersonData } from '../testing/world/telegram-world.types';
 import type { DevClock } from './dev-clock';
 
+/** Персона dev-режима: человек мира и роль — только для списка `/persona`. */
+export type DevPersona = TelegramPersonData & {
+  /** В одну строку, скобки парные; панель имя читает без неё. */
+  readonly role?: string;
+};
+
 /**
  * Dev-режим живого бота (D-UI-213): dev-аккаунт, персоны — люди мира тестов,
  * лог следа и часы, чья команда `/clock` принимается тем же допуском.
@@ -10,7 +16,7 @@ import type { DevClock } from './dev-clock';
 export type DevPersonasSpec = {
   /** id Telegram dev-аккаунта — он же id его личного чата с ботом. */
   readonly dev: number;
-  readonly persons: Readonly<Record<string, TelegramPersonData>>;
+  readonly persons: Readonly<Record<string, DevPersona>>;
   readonly logger: Logger;
   /** Часы с командой `/clock`: её принимает тот же допуск, что `/persona`. */
   readonly clock?: DevClock;

@@ -4,12 +4,17 @@ import type {
   ChatText,
 } from '../../testing/case/chat-case.types';
 import { ChatStepLabel } from '../../testing/case/chat-step-label';
+import { LivePersons } from './live-persons';
 import type {
+  LiveCame,
   LiveChat,
+  LiveCheck,
+  LiveCheckKind,
   LiveConfig,
   LiveHooks,
   LiveMessage,
   LiveNote,
+  LiveProgress,
   LiveReport,
   LiveStepRecord,
   LiveStepState,
@@ -36,15 +41,18 @@ type Incoming = LiveMessage & {
 };
 
 /**
- * Шаг, у которого начато действие: снимок «до» (сообщения и всплывающий
- * ответ), сделано ли действие, ждёт ли человека.
+ * Шаг, у которого начато действие: снимок «до» шага (по нему ожидания), снимок
+ * и всплывающий ответ перед последним действием (по ним ответ на него),
+ * сделано ли действие, ждёт ли человека, не сошлась ли сверка (`missed`).
  */
 type Pending = {
   readonly n: number;
   readonly before: ReadonlyMap<string, Seen>;
+  readonly last: ReadonlyMap<string, Seen>;
   readonly toast: string;
   readonly acted: boolean;
   readonly waiting: boolean;
+  readonly missed?: boolean;
 };
 
 /** Что хранится во вкладке: ни id сообщений, ни словаря персон; `acted` — шаг, чьё действие уже сделано. */
@@ -56,7 +64,15 @@ type Saved = {
 };
 
 /** Не сошлось у шага: к тексту — что пришло в чат; иной бросок (чат, разметка) — текстом как есть. */
-class StepFailure extends Error {}
+class StepFailure extends Error {
+  /** `reason` — короткая причина человеку; у неудачи сверки её нет. */
+  constructor(
+    message: string,
+    readonly reason?: string,
+  ) {
+    super(message);
+  }
+}
 
 const list = (value: ChatText | undefined): readonly string[] =>
   value === undefined ? [] : typeof value === 'string' ? [value] : value;
@@ -87,7 +103,8 @@ const inline = (m: Incoming): string =>
  * Исполнитель кейса панели живого прогона (D-UI-214) без DOM: шаг 0 —
  * «бот отвечает» (персоны — из ответа `/persona`), шаг — смена персоны,
  * действие, сверка по сообщениям, пришедшим или исправленным после шага,
- * до 4 с. Наружу — `report()` и хуки.
+ * закрытие по ответу бота на последнее действие, до 4 с. Наружу — `report()`
+ * и хуки.
  * @see packages/tg-bot/live/page/live-run.test.ts
  */
 export class LiveRun {
@@ -101,6 +118,10 @@ export class LiveRun {
   private persons: ReadonlyMap<string, string> | undefined;
   private persona: string | undefined;
   private pending: Pending | undefined;
+  /** Ход идущего шага. */
+  private course: LiveProgress | undefined;
+  /** Живое место не сменилось, когда нажатие идущего шага не вышло. */
+  private stalled = false;
   /** Шаг с выполненным действием из записи вкладки: после шага 0 — без повтора действия. */
   private restored: number | undefined;
   /** Чат прогона — заголовок на шаге 0. */
@@ -114,6 +135,8 @@ export class LiveRun {
       readonly chat: LiveChat;
       readonly time: LiveTime;
       readonly store: LiveStore;
+      /** Уведомление о ходе шага: после смены персоны, действия, в начале сверки. */
+      readonly progress?: () => void;
     },
   ) {
     this.chatCase = config.case;
@@ -136,9 +159,24 @@ export class LiveRun {
     return this.busy;
   }
 
+  /** Ход идущего шага; шаг не идёт — `undefined`. */
+  progress(): LiveProgress | undefined {
+    return this.course;
+  }
+
+  /** Имя персоны из ответа `/persona`; до шага 0 — `undefined`. */
+  person(key: string): string | undefined {
+    return this.persons?.get(key);
+  }
+
   /** Действие текущего шага уже сделано: «Дальше» только сверит, повтор — `repeat()`. */
   acted(): boolean {
     return this.pending?.n === this.at + 1 && this.pending.acted;
+  }
+
+  /** Сверка текущего шага не сошлась после начала этого ожидания. */
+  checked(): boolean {
+    return this.pending?.n === this.at + 1 && this.pending.missed === true;
   }
 
   /** Прогон снят (панель снята или встроена заново): чат не трогает, вкладку не пишет, хуки молчат. */
@@ -213,7 +251,7 @@ export class LiveRun {
       try {
         const reply = await this.reply(
           this.texts.persona,
-          (m) => m.body.split('\n')[0] === this.texts.list,
+          (m) => LivePersons.parse(m.body, this.texts) !== undefined,
         );
         screen = reply.found?.body ?? '';
         const { persona } = this.texts;
@@ -244,16 +282,7 @@ export class LiveRun {
 
   /** Персоны из ответа `/persona`: каждый ключ кейса есть — словарь принят, нет — текст неудачи. */
   private meet(reply: string): string | undefined {
-    const found = new Map(
-      reply
-        .split('\n')
-        .slice(1)
-        .map((line) => line.split(this.texts.line))
-        .filter(
-          (parts): parts is [string, string, ...string[]] => parts.length >= 2,
-        )
-        .map(([key, ...name]) => [key, name.join(this.texts.line)]),
-    );
+    const found = LivePersons.parse(reply, this.texts) ?? new Map();
     const keys = new Set(
       this.chatCase.steps
         .flatMap((s) => [s.who, s.to])
@@ -271,13 +300,7 @@ export class LiveRun {
     this.room = this.ports.chat.title();
     if (this.restored !== this.at + 1) return;
     this.restored = undefined;
-    this.pending = {
-      n: this.at + 1,
-      before: this.snapshot(),
-      toast: this.ports.chat.toast(),
-      acted: true,
-      waiting: false,
-    };
+    this.pending = { ...this.start(this.at + 1), acted: true };
   }
 
   /**
@@ -294,9 +317,19 @@ export class LiveRun {
       let pending = this.pending?.n === n ? this.pending : undefined;
       let failure: { text: string; broken: boolean } | undefined;
       let toast = '';
+      let reason: string | undefined;
+      let checks: LiveCheck[] = [];
+      let came: LiveCame | undefined;
+      let answered = false;
+      // Без действия в этот заход ход пути — из прежней записи шага.
+      const kept = pending?.acted ? this.records.get(n)?.trace : undefined;
+      let trace = kept;
+      let acting = false;
+      this.stalled = false;
       try {
         const room = this.ports.chat.title();
         if (room !== this.room) {
+          reason = 'Открыт другой чат.';
           throw new Error(
             `открыт чат «${room}», а прогон — в чате «${this.room}»: вернись в него, действие не выполнено`,
           );
@@ -308,22 +341,37 @@ export class LiveRun {
             return undefined;
           }
           if (step.who !== undefined) await this.become(step.who);
+          this.course = { phase: 'act', done: 0 };
           pending = this.start(n);
           this.pending = pending;
-          await this.act(step, pending);
-          pending = { ...pending, acted: true };
+          acting = true;
+          await this.act(step);
+          pending = { ...(this.pending as Pending), acted: true };
           this.pending = pending;
           this.save();
         }
-        const { before, toast: stale } = pending;
+        const { before, last, toast: stale } = pending;
+        this.notify('check', this.course?.done ?? kept?.done ?? 0);
+        const start = this.ports.time.now();
         let failures: string[] = [];
         await this.until(
           () => {
             const shown = this.ports.chat.toast();
-            if (toast === '' && shown !== stale) toast = shown;
-            const outcome = this.check(step, before, target, toast);
+            // Последний отличный: ответ промежуточного нажатия мог прийти
+            // позже его экрана; найденный фрагмент шага не перезаписывается.
+            // Пустой не совпадает и с фрагментом из одних эмодзи.
+            const found =
+              toast !== '' &&
+              step.toast !== undefined &&
+              LiveText.has(toast, step.toast);
+            if (!found && shown !== '' && shown !== stale) toast = shown;
+            const outcome = this.check(step, before, last, target, toast);
             failures = outcome.failures;
-            return outcome.settled;
+            checks = outcome.checks;
+            came = outcome.came;
+            answered = outcome.answered;
+            const late = this.ports.time.now() - start >= WAIT_MS;
+            return outcome.settled || (late && failures.length === 0);
           },
           list(step.until).length > 0 ? UNTIL_MS : WAIT_MS,
         );
@@ -333,7 +381,17 @@ export class LiveRun {
           text: LiveRun.message(error),
           broken: !(error instanceof StepFailure),
         };
+        if (error instanceof StepFailure) reason ??= error.reason;
+        else {
+          checks = [];
+          came = undefined;
+        }
       }
+      if (acting && step.path !== undefined) {
+        const done = this.course?.done ?? 0;
+        trace = this.stalled ? { done, stalled: true } : { done };
+      }
+      this.course = undefined;
       const after = this.safely(() =>
         this.changed(pending?.before ?? new Map(), target),
       ) ?? { texts: [], keyboards: [] };
@@ -357,10 +415,19 @@ export class LiveRun {
         screen: shown?.body ?? '',
         buttons: shown === undefined ? [] : labels(shown),
         ...(toast === '' ? {} : { toast }),
+        ...(failure === undefined &&
+        !answered &&
+        toast === '' &&
+        step.clock === undefined
+          ? { silent: true as const }
+          : {}),
+        ...LiveRun.details({ checks, came, trace, reason }),
       };
       if (failure === undefined) {
         this.pending = undefined;
         this.at += 1;
+      } else if (this.pending !== undefined) {
+        this.pending = { ...this.pending, missed: true };
       }
       this.records.set(n, record);
       this.save();
@@ -380,9 +447,11 @@ export class LiveRun {
 
   /** Начало шага `n`: снимок «до» — сообщения и всплывающий ответ. */
   private start(n: number): Pending {
+    const before = this.snapshot();
     return {
       n,
-      before: this.snapshot(),
+      before,
+      last: before,
       toast: this.ports.chat.toast(),
       acted: false,
       waiting: false,
@@ -404,6 +473,7 @@ export class LiveRun {
       ...(old?.error === undefined ? {} : { error: old.error }),
       screen: old?.screen ?? shown?.body ?? '',
       buttons: old?.buttons ?? (shown === undefined ? [] : labels(shown)),
+      ...LiveRun.details(old ?? {}),
     };
     this.records.set(n, record);
     this.pending = undefined;
@@ -480,19 +550,24 @@ export class LiveRun {
       name: this.name(key) ?? key,
       key,
     });
+    this.course = { phase: 'persona', done: 0 };
     const reply = await this.reply(`${this.texts.persona} ${key}`, (m) =>
       m.body.includes(expected),
     );
     if (reply.found === undefined) {
-      throw new StepFailure(`бот не переключил персону «${key}» за 4 с`);
+      throw new StepFailure(
+        `бот не переключил персону «${key}» за 4 с`,
+        'Бот не переключил персону.',
+      );
     }
     this.persona = key;
+    this.notify('act', 0);
   }
 
   /** Действие шага; нажатие ждёт кнопку до 4 с. */
-  private async act(step: ChatStep, pending: Pending): Promise<void> {
+  private async act(step: ChatStep): Promise<void> {
     const mark = () => {
-      this.pending = { ...pending, acted: true };
+      this.pending = { ...(this.pending as Pending), acted: true };
     };
     if (step.clock !== undefined) {
       const { found: reply } = await this.reply(
@@ -501,21 +576,34 @@ export class LiveRun {
       );
       mark();
       const first = reply?.body.split('\n')[0] ?? '';
-      if (reply === undefined)
-        throw new StepFailure(`бот не ответил на ${this.texts.clock} за 4 с`);
+      if (reply === undefined) {
+        throw new StepFailure(
+          `бот не ответил на ${this.texts.clock} за 4 с`,
+          `Бот не ответил на ${this.texts.clock}.`,
+        );
+      }
       if (!first.startsWith(this.texts.clockStatus)) {
-        throw new StepFailure(`часы не сдвинуты: «${first}»`);
+        throw new StepFailure(
+          `часы не сдвинуты: «${first}»`,
+          'Часы не сдвинуты.',
+        );
       }
       if (reply.body.includes(this.texts.clockFailed)) {
-        throw new StepFailure('колбэк сдвига продукта не удался');
+        throw new StepFailure(
+          'колбэк сдвига продукта не удался',
+          'Колбэк сдвига продукта не удался.',
+        );
       }
+      this.advance();
       return;
     }
     const who = step.who as string;
     if (step.say !== undefined) {
       await this.send(step.say);
+      this.advance();
     } else if (step.press !== undefined) {
       await this.press(who, step.press);
+      this.advance();
     } else if (step.pressIn !== undefined) {
       const [text, label] = step.pressIn;
       const name = this.name(who);
@@ -524,36 +612,96 @@ export class LiveRun {
           (m) =>
             m.to === name && LiveText.has(m.body, text) && pressable(m, label),
         );
-        return found !== undefined && this.ports.chat.press(found.id, label);
+        return found !== undefined && this.tap(found.id, label);
       });
       if (!pressed) {
         throw new StepFailure(
           `нет сообщения с «${text}» и кнопкой «${label}» у ${name}`,
+          `Сообщения с «${text}» и кнопкой «${label}» на экране нет.`,
         );
       }
+      this.advance();
     } else if (step.path !== undefined) {
       const [entry, ...presses] = step.path;
+      let after = (this.pending as Pending).last;
       await this.send(entry);
       mark();
-      for (const label of presses) await this.press(who, label);
+      this.advance();
+      for (const label of presses) {
+        await this.press(who, label, { after, toast: step.toast });
+        this.advance();
+        after = (this.pending as Pending).last;
+      }
     }
   }
 
-  /** Нажатие кнопки живого места персоны — последнего её сообщения с нажимаемой кнопкой. */
-  private async press(who: string, label: string): Promise<void> {
+  /**
+   * Нажатие кнопки живого места персоны — последнего её сообщения с нажимаемой
+   * кнопкой. Нажатие `path` ждёт, пока место сменится против `after` (снимок
+   * перед предыдущим действием) и погаснет всплывающий ответ с фрагментом
+   * `toast` шага — тот же текст следующего от него не отличить. Смену ждёт до
+   * 4 с, погасание — до 4 с от смены (не сменилось — от конца первого срока);
+   * дальше жмёт, что есть.
+   */
+  private async press(
+    who: string,
+    label: string,
+    path?: {
+      readonly after: ReadonlyMap<string, Seen>;
+      readonly toast: string | undefined;
+    },
+  ): Promise<void> {
     const name = this.name(who);
     const place = () =>
       this.incoming().findLast((m) => m.to === name && pressable(m));
-    const pressed = await this.until(() => {
-      const found = place();
-      return found !== undefined && this.ports.chat.press(found.id, label);
-    });
+    const stale = (m: Incoming) => {
+      const was = path?.after.get(m.id);
+      const now = seen(m);
+      return was?.text === now.text && was.keyboard === now.keyboard;
+    };
+    const shown = () => {
+      const visible = this.ports.chat.toast();
+      return (
+        visible !== '' &&
+        path?.toast !== undefined &&
+        LiveText.has(visible, path.toast)
+      );
+    };
+    const start = this.ports.time.now();
+    /** Когда место сменилось (или вышел срок смены), мс от начала. */
+    let moved: number | undefined;
+    const pressed = await this.until(
+      () => {
+        const found = place();
+        if (found === undefined) return false;
+        const passed = this.ports.time.now() - start;
+        if (passed < WAIT_MS && stale(found)) return false;
+        moved ??= Math.min(passed, WAIT_MS);
+        if (passed - moved < WAIT_MS && shown()) return false;
+        return this.tap(found.id, label);
+      },
+      path?.toast === undefined ? WAIT_MS : 2 * WAIT_MS,
+    );
     if (!pressed) {
       const found = this.safely(place);
+      this.stalled = found !== undefined && stale(found);
       throw new StepFailure(
         `нет кнопки «${label}» в живом месте ${name}; есть: ${found === undefined ? 'ничего' : labels(found).join(', ')}`,
+        `Кнопки «${label}» на экране нет.`,
       );
     }
+  }
+
+  /**
+   * Нажатие в сообщении `id`; снимок и всплывающий ответ берутся перед ним и
+   * ложатся в шаг только при удачном нажатии.
+   */
+  private tap(id: string, label: string): boolean {
+    const last = this.snapshot();
+    const toast = this.ports.chat.toast();
+    if (!this.ports.chat.press(id, label)) return false;
+    this.pending = { ...(this.pending as Pending), last, toast };
+    return true;
   }
 
   /**
@@ -591,44 +739,150 @@ export class LiveRun {
 
   /**
    * Сверка шага: тексты — по новым и с изменённым текстом, кнопки — по
-   * новым и с изменённой клавиатурой (D-UI-210); `settled` — положительные
-   * сошлись, а без них — что-то пришло.
+   * новым и с изменённой клавиатурой с начала шага (`before`, D-UI-210);
+   * `settled` — положительные сошлись и есть ответ на последнее действие (со
+   * снимка `last`; у `toast` шага ответа не ждут), а без них — есть ответ
+   * (D-UI-218). `came` — на чём сошлось первое из положительных.
    */
   private check(
     step: ChatStep,
     before: ReadonlyMap<string, Seen>,
+    last: ReadonlyMap<string, Seen>,
     target: string | undefined,
     toast: string,
-  ): { failures: string[]; settled: boolean } {
+  ): {
+    failures: string[];
+    settled: boolean;
+    checks: LiveCheck[];
+    came: LiveCame | undefined;
+    answered: boolean;
+  } {
     const { texts, keyboards } = this.changed(before, target);
-    const text = (f: string) => texts.some((m) => LiveText.has(m.body, f));
+    const text = (f: string) => texts.findLast((m) => LiveText.has(m.body, f));
     const button = (l: string) =>
-      keyboards.some((m) =>
+      keyboards.findLast((m) =>
         m.rows.flat().some((b) => LiveText.same(b.label, l)),
       );
-    const failures = [
-      ...list(step.expect).flatMap((f) => (text(f) ? [] : [`нет «${f}»`])),
-      ...list(step.until).flatMap((f) =>
-        text(f) ? [] : [`не дождались «${f}»`],
-      ),
-      ...list(step.absent).flatMap((f) => (text(f) ? [`есть «${f}»`] : [])),
-      ...list(step.expectBtn).flatMap((l) =>
-        button(l) ? [] : [`нет кнопки «${l}»`],
-      ),
-      ...list(step.absentBtn).flatMap((l) =>
-        button(l) ? [`есть кнопка «${l}»`] : [],
-      ),
-      ...(step.toast === undefined || LiveText.has(toast, step.toast)
+    let came: LiveCame | undefined;
+    const one = (kind: LiveCheckKind, wanted: string): LiveCheck => {
+      const byButton = kind === 'expectBtn' || kind === 'absentBtn';
+      const found = byButton ? button(wanted) : text(wanted);
+      const absent = kind === 'absent' || kind === 'absentBtn';
+      if (!absent && found !== undefined) {
+        came ??= { text: found.body, by: byButton ? 'button' : 'text' };
+      }
+      return { kind, text: wanted, ok: (found === undefined) === absent };
+    };
+    const each = (
+      kind: LiveCheckKind,
+      value: ChatText | undefined,
+    ): LiveCheck[] => list(value).map((wanted) => one(kind, wanted));
+    const expected = each('expect', step.expect);
+    const awaited = each('until', step.until);
+    const buttons = each('expectBtn', step.expectBtn);
+    const popup: LiveCheck[] =
+      step.toast === undefined
         ? []
-        : [`ответ на нажатие без «${step.toast}»`]),
+        : [
+            {
+              kind: 'toast',
+              text: step.toast,
+              ok: LiveText.has(toast, step.toast),
+            },
+          ];
+    const absent = each('absent', step.absent);
+    const absentBtn = each('absentBtn', step.absentBtn);
+    if (popup[0]?.ok) came ??= { text: toast, by: 'toast' };
+    const checks = [
+      ...expected,
+      ...awaited,
+      ...buttons,
+      ...popup,
+      ...absent,
+      ...absentBtn,
     ];
+    // Порядок неудач свой: «нет текста», затем кнопки, ответ на нажатие — в конце.
+    const failures = [
+      ...expected,
+      ...awaited,
+      ...absent,
+      ...buttons,
+      ...absentBtn,
+      ...popup,
+    ]
+      .filter((c) => !c.ok)
+      .map(LiveRun.failed);
     const positive =
-      list(step.expect).length +
-        list(step.until).length +
-        list(step.expectBtn).length >
-        0 || step.toast !== undefined;
-    const arrived = texts.length + keyboards.length > 0;
-    return { failures, settled: positive ? failures.length === 0 : arrived };
+      expected.length + awaited.length + buttons.length + popup.length > 0;
+    const answered = this.answered(last, target);
+    const settled = positive
+      ? failures.length === 0 && (answered || step.toast !== undefined)
+      : answered;
+    return { failures, settled, checks, came, answered };
+  }
+
+  /** Несошедшееся ожидание — словами `error`. */
+  private static failed({ kind, text }: LiveCheck): string {
+    const words: Record<LiveCheckKind, string> = {
+      expect: `нет «${text}»`,
+      until: `не дождались «${text}»`,
+      expectBtn: `нет кнопки «${text}»`,
+      toast: `ответ на нажатие без «${text}»`,
+      absent: `есть «${text}»`,
+      absentBtn: `есть кнопка «${text}»`,
+    };
+    return words[kind];
+  }
+
+  /** Поля записи сверх прежних: пустые не пишутся. */
+  private static details({
+    checks,
+    came,
+    trace,
+    reason,
+  }: Partial<LiveStepRecord>): Partial<LiveStepRecord> {
+    return {
+      ...(checks === undefined || checks.length === 0 ? {} : { checks }),
+      ...(came === undefined ? {} : { came }),
+      ...(trace === undefined ? {} : { trace }),
+      ...(reason === undefined ? {} : { reason }),
+    };
+  }
+
+  /** Действие удалось. */
+  private advance(): void {
+    this.notify('act', (this.course?.done ?? 0) + 1);
+  }
+
+  /** Новый ход шага — и уведомление панели; снятый прогон молчит. */
+  private notify(phase: LiveProgress['phase'], done: number): void {
+    this.course = { phase, done };
+    if (this.stopped) return;
+    try {
+      this.ports.progress?.();
+    } catch {
+      // Сбой панели не роняет шаг.
+    }
+  }
+
+  /**
+   * Ответ на действие: после снимка есть новое или изменённое сообщение, и это
+   * не уход экрана — кнопки сняты, а прежний текст цел или дополнен.
+   */
+  private answered(
+    last: ReadonlyMap<string, Seen>,
+    target: string | undefined,
+  ): boolean {
+    const { texts, keyboards } = this.changed(last, target);
+    return [...texts, ...keyboards].some((m) => {
+      const was = last.get(m.id);
+      const left =
+        was !== undefined &&
+        was.keyboard !== '[]' &&
+        m.rows.length === 0 &&
+        m.body.startsWith(was.text);
+      return !left;
+    });
   }
 
   /** Сообщения чата `target`, у которых после снимка сменились текст или клавиатура. */

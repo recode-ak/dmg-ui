@@ -70,6 +70,19 @@ describe('RunnerDev — персоны и часы учебного бота', (
     expect(labels(list)).toContain('Создать задачу');
   });
 
+  test('/persona — список с номерами и ролями персон', async () => {
+    await say('/persona');
+
+    expect(devChat().at(-1)?.text).toBe(
+      [
+        'Персоны: /persona <номер или ключ>',
+        '',
+        '1. anna — Анна (ставит и поручает задачи)',
+        '2. boris — Борис (получает поручения)',
+      ].join('\n'),
+    );
+  });
+
   test('/clock +3h — сдвиг прогоняет наступившие задания учебного домена: выполненная задача ушла из списка', async () => {
     await say('/persona anna');
     await say('/start');

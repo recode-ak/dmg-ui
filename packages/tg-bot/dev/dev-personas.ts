@@ -1,11 +1,11 @@
 import type { BotApi } from 'dmg-ui/tg-bot';
 import { checkTelegramPersons } from '../testing/world/check-telegram-persons';
-import type { TelegramPersonData } from '../testing/world/telegram-world.types';
 import { DevBotApi } from './dev-bot-api';
 import { devClockCommand } from './dev-clock';
 import { DEV_PERSONAS_TEXTS } from './dev-personas.const';
 import type {
   DevInbound,
+  DevPersona,
   DevPersonasSpec,
   DevUpdate,
   DevUpdateChat,
@@ -34,12 +34,31 @@ export class DevPersonas {
       throw new Error('DevPersonas: персон нет — некого играть');
     }
     checkTelegramPersons('DevPersonas', spec.persons);
-    for (const [key, { telegram }] of entries) {
+    for (const [key, { telegram, role }] of entries) {
+      DevPersonas.checkRole(key, role);
       if (telegram === spec.dev) {
         throw new Error(`DevPersonas: у «${key}» telegram dev-аккаунта`);
       }
       this.keys.set(telegram, key);
     }
+  }
+
+  /** Роль дописывается в скобках: непарные скобки сломали бы разбор списка. */
+  private static checkRole(key: string, role: unknown): void {
+    if (role === undefined) return;
+    const fail = (what: string): never => {
+      throw new Error(`DevPersonas: у «${key}» ${what}`);
+    };
+    if (typeof role !== 'string' || role.trim() === '') fail('пустое role');
+    const text = role as string;
+    if (text.includes('\n')) fail('в role перевод строки');
+    let depth = 0;
+    for (const sign of text) {
+      if (sign === '(') depth += 1;
+      if (sign === ')') depth -= 1;
+      if (depth < 0) break;
+    }
+    if (depth !== 0) fail('в role непарные скобки');
   }
 
   /** Пометка адресата — первая строка перенаправленного текста. */
@@ -142,28 +161,59 @@ export class DevPersonas {
     return copy;
   }
 
-  /** Ключ персоны — смена и `info` с ключом; иначе список (чужой ключ — первой строкой). */
-  private switch(key: string): string {
+  /**
+   * Ключ или номер персоны — смена и `info` с ключом; иначе список (чужой
+   * ключ — первой строкой).
+   */
+  private switch(wanted: string): string {
+    const key = this.person(wanted) === undefined ? this.keyAt(wanted) : wanted;
     const person = this.person(key);
-    if (person === undefined) {
-      const head = key === '' ? [] : [DEV_PERSONAS_TEXTS.unknown(key)];
-      return [...head, ...this.list()].join('\n');
+    if (key === undefined || person === undefined) {
+      return this.list(
+        wanted === '' ? [] : [DEV_PERSONAS_TEXTS.unknown(wanted)],
+      );
     }
     this.current = key;
     this.spec.logger.info('DevPersonas', 'персона', { key });
     return DEV_PERSONAS_TEXTS.switched(person.name, key);
   }
 
-  private list(): string[] {
-    return [
-      DEV_PERSONAS_TEXTS.list,
-      ...Object.entries(this.spec.persons).map(([key, { name }]) =>
-        DEV_PERSONAS_TEXTS.line(key, name),
-      ),
-    ];
+  /** Ключ по номеру в списке: с единицы, без ведущих нулей. */
+  private keyAt(number: string): string | undefined {
+    if (!/^[1-9]\d*$/.test(number)) return undefined;
+    return Object.keys(this.spec.persons)[Number(number) - 1];
   }
 
-  private person(key: string | undefined): TelegramPersonData | undefined {
+  /** Ответ списком после `head`; не влезает с ролями — весь список без них. */
+  private list(head: string[]): string {
+    const text = (roles: boolean): string =>
+      [
+        ...head,
+        DEV_PERSONAS_TEXTS.list,
+        '',
+        ...Object.entries(this.spec.persons).map(
+          ([key, person], at) =>
+            `${at + 1}. ${DevPersonas.row(key, person, roles)}`,
+        ),
+      ].join('\n');
+    const full = text(true);
+    return full.length <= DEV_PERSONAS_TEXTS.limit ? full : text(false);
+  }
+
+  /** Имя на «)» без роли — с «(без роли)»: иначе его хвост прочтётся ролью. */
+  private static row(
+    key: string,
+    { name, role }: DevPersona,
+    roles: boolean,
+  ): string {
+    const shown =
+      (roles ? role : undefined) ??
+      (name.endsWith(')') ? DEV_PERSONAS_TEXTS.noRole : undefined);
+    const tail = shown === undefined ? '' : DEV_PERSONAS_TEXTS.role(shown);
+    return `${DEV_PERSONAS_TEXTS.line(key, name)}${tail}`;
+  }
+
+  private person(key: string | undefined): DevPersona | undefined {
     if (key === undefined || !Object.hasOwn(this.spec.persons, key)) {
       return undefined;
     }

@@ -13,8 +13,8 @@ import { LiveText } from './live-text';
 /** Тексты dev-режима в форме D-UI-213 — как их собирает `liveWalk`. */
 export const LIVE_TEXTS: LiveTexts = {
   persona: '/persona',
-  list: 'Персоны: /persona <ключ>',
-  line: ' — ',
+  list: 'Персоны: /persona <номер или ключ>',
+  listBefore: 'Персоны: /persona <ключ>',
   switched: 'Дальше ты — {name} ({key}).',
   mark: '→ {name}\n',
   clock: '/clock',
@@ -90,10 +90,8 @@ export class LiveFakeChat implements LiveChat {
       this.add(
         key === undefined
           ? [
-              LIVE_TEXTS.list,
-              ...Object.entries(this.persons).map(
-                ([k, n]) => `${k}${LIVE_TEXTS.line}${n}`,
-              ),
+              LIVE_TEXTS.listBefore,
+              ...Object.entries(this.persons).map(([k, n]) => `${k} — ${n}`),
             ].join('\n')
           : LiveText.fill(LIVE_TEXTS.switched, {
               name: this.persons[key] ?? key,

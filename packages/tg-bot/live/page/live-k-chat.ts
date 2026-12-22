@@ -1,3 +1,4 @@
+import { LiveParts } from './live-parts';
 import type {
   LiveButton,
   LiveChat,
@@ -82,19 +83,42 @@ export class KChat implements LiveChat {
   }
 
   async send(text: string): Promise<void> {
+    // Отправка забирает фокус в поле чата: бывший в панели — вернуть, иначе
+    // остаток замечания уйдёт боту. Пока он отдан, на элементе — `data-lent`:
+    // панель считает фокус своим.
+    const active = this.doc.activeElement as HTMLElement | null | undefined;
+    const held = active?.closest(`#${LiveParts.ROOT}`) ? active : undefined;
     const input = this.required(K.input);
-    input.focus();
-    this.doc.execCommand('insertText', false, text);
-    await this.time.sleep(TYPE_MS);
-    this.required(K.send).click();
-    const scroll = this.doc.querySelector(SCROLL);
-    if (scroll !== null) scroll.scrollTop = scroll.scrollHeight;
+    if (held?.dataset) held.dataset.lent = 'true';
+    try {
+      input.focus();
+      this.doc.execCommand('insertText', false, text);
+      await this.time.sleep(TYPE_MS);
+      this.required(K.send).click();
+      const scroll = this.doc.querySelector(SCROLL);
+      if (scroll !== null) scroll.scrollTop = scroll.scrollHeight;
+    } finally {
+      if (held !== undefined) this.giveBack(held, input);
+    }
+  }
+
+  /**
+   * Фокус — назад в `held`, если он ещё в поле чата `input` или ничей;
+   * человек ушёл сам — не забирается, а `held` узнаёт об уходе событием `blur`.
+   */
+  private giveBack(held: HTMLElement, input: HTMLElement): void {
+    const now = this.doc.activeElement;
+    const free = now === null || now === this.doc.body;
+    if (free || now === input || now === held) held.focus();
+    delete held.dataset?.lent;
+    if (this.doc.activeElement !== held) held.dispatchEvent(new Event('blur'));
   }
 
   press(id: string, label: string): boolean {
     const bubble = this.bubbles().find((b) => b.dataset.mid === id);
+    const keyboard = bubble && KChat.keyboard(bubble);
     const button = [
-      ...(bubble?.querySelectorAll<HTMLElement>(BUTTON) ?? []),
+      ...(keyboard?.querySelectorAll<HTMLElement>(BUTTON) ?? []),
     ].find(
       (b) =>
         b.querySelector('a') === null &&
@@ -144,17 +168,24 @@ export class KChat implements LiveChat {
     return (copy.textContent ?? '').trim();
   }
 
-  /** Ряды кнопок; кнопка со ссылкой внутри — кнопка-ссылка; клавиатура без кнопок — разметка сменилась. */
+  /**
+   * Живая клавиатура сообщения — последняя не `inert`: при смене и снятии
+   * кнопок `/k/` 0,25 с держит `inert`-копию уходящей.
+   */
+  private static keyboard(bubble: Element): Element | undefined {
+    return [...bubble.querySelectorAll(`${MARKUP}:not([inert])`)].at(-1);
+  }
+
+  /** Ряды кнопок живой клавиатуры; кнопка со ссылкой внутри — кнопка-ссылка; она есть, а кнопок в сообщении нет — разметка сменилась. */
   private static rows(bubble: Element): LiveButton[][] {
-    if (
-      bubble.querySelector(MARKUP) !== null &&
-      bubble.querySelector(BUTTON) === null
-    ) {
+    const keyboard = KChat.keyboard(bubble);
+    if (keyboard !== undefined && bubble.querySelector(BUTTON) === null) {
       throw new Error(
         `разметка web Telegram сменилась — не найдено: кнопка сообщения (${BUTTON})`,
       );
     }
-    return [...bubble.querySelectorAll(ROW)].map((row) =>
+    const rows = keyboard?.querySelectorAll(ROW) ?? [];
+    return [...rows].map((row) =>
       [...row.querySelectorAll(BUTTON)].map((button) => ({
         label: (button.textContent ?? '').trim(),
         link: button.querySelector('a') !== null,
