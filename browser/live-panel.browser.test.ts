@@ -732,6 +732,8 @@ describe('панель живого прогона: горячие клавиш�
         await focusChat(page);
       }
 
+      // Идущая отправка клавиши поля чата гасит до конца — и после снятия.
+      await page.waitUntil('kStub.sent.length > 0');
       await page.evaluate('dmgLive.unmount()');
       expect(
         await key(page, "{ key: 'Enter', code: 'Enter', ctrlKey: true }"),
@@ -878,6 +880,7 @@ describe('панель живого прогона: горячие клавиш�
       await page.evaluate(
         'localStorage.setItem(\'dmg-ui/live:panel\', \'{"top":"x"\')',
       );
+      await tall(page);
       await embed(page, keysCase('Высота 2'));
       const [left = 0, top] = await box(page);
       const width = await page.evaluate<number>('innerWidth');
@@ -2094,9 +2097,7 @@ describe('панель живого прогона: пауза пути и за�
         'Дальшенажмёт «Потоки»',
       ]);
 
-      await page.evaluate(
-        "document.querySelector('.dmg-live-note').value = 'список курсов'",
-      );
+      await page.press('Slash');
       await page.mouseClick('.dmg-live-next');
       await until(page, 1, 'done');
       await click(page, 'save');
@@ -2109,11 +2110,11 @@ describe('панель живого прогона: пауза пути и за�
           after: 'Школа',
           screen: 'Курсы',
           buttons: ['Потоки'],
-          comment: 'список курсов',
+          comment: '/',
         },
       ]);
       expect(await texts(page, '.dmg-live-notes li')).toEqual([
-        'шаг 1, после «Школа»: список курсов',
+        'шаг 1, после «Школа»: /',
       ]);
     },
     SECONDS,
@@ -2183,6 +2184,247 @@ describe('панель живого прогона: пауза пути и за�
           "['note', 'notes'].map((p) => document.querySelector('.dmg-live-' + p).offsetHeight >= (p === 'note' ? 56 : 34))",
         ),
       ).toEqual([true, true]);
+    },
+    SECONDS,
+  );
+});
+
+describe('панель живого прогона: замечание, высота и пауза на живом чате', () => {
+  /** Вкладка без сохранённого, панель во всю высоту, заглушка по `script`. */
+  const start = async (name: string, chatCase: ChatCase, script = '') => {
+    const page = await open(`/?live=${name}`);
+    await page.evaluate(`(() => {
+      localStorage.clear();
+      Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true });
+    })()`);
+    await embed(page, chatCase);
+    await page.evaluate(script);
+    await ready(page);
+    return page;
+  };
+  /** Бот отвечает через 0,8 с. */
+  const slow = `(() => {
+    kStub.onSend = () => setTimeout(() => kStub.to('anna', 'Меню', [['Школа']]), 800);
+    kStub.onPress = () => setTimeout(() => kStub.to('anna', 'Курсы', [['Потоки']]), 800);
+  })()`;
+  const chatCase = (title: string): ChatCase => ({
+    title,
+    version: 1,
+    steps: [
+      { who: 'anna', path: ['/start', 'Школа', 'Потоки'] },
+      { who: 'anna', say: 'x' },
+    ],
+  });
+  /** Нажать `part` и сразу уйти в пустое поле замечания. */
+  const thenNote = (page: BrowserPage, part: string) =>
+    page.evaluate(`(() => {
+      document.querySelector('.dmg-live-${part}').click();
+      document.querySelector('.dmg-live-note').focus();
+    })()`);
+  const saved = async (page: BrowserPage) => {
+    await page.press('Slash');
+    await click(page, 'save');
+    return page.evaluate<Record<string, unknown>>(
+      'dmgLive.report().notes.at(-1)',
+    );
+  };
+  const text = (page: BrowserPage, selector: string) =>
+    page.evaluate<string>(
+      `document.querySelector('#dmg-live ${selector}')?.textContent ?? ''`,
+    );
+  const says = (page: BrowserPage, selector: string, words: string) =>
+    page.waitUntil(
+      `(document.querySelector('#dmg-live ${selector}')?.textContent ?? '') === ${JSON.stringify(words)}`,
+    );
+
+  test(
+    'вошёл в пустое поле до ответа бота — замечание получает экран и действие после ответа',
+    async () => {
+      const page = await start('early', chatCase('Ранний вход'), slow);
+      await click(page, 'next');
+      await until(page, 1, 'paused');
+
+      await thenNote(page, 'next');
+      await page.waitUntil('kStub.pressed.length === 1');
+      await until(page, 1, 'paused');
+
+      expect(await saved(page)).toMatchObject({
+        after: 'Школа',
+        screen: 'Курсы',
+        buttons: ['Потоки'],
+      });
+    },
+    SECONDS,
+  );
+
+  test(
+    'пустое поле и «Весь шаг», затем обычный шаг: экран — тот, что виден, когда пишут',
+    async () => {
+      const page = await start('all', chatCase('Весь шаг из поля'), slow);
+
+      await thenNote(page, 'all');
+      await until(page, 1, 'done');
+      expect(await saved(page)).toMatchObject({ screen: 'Курсы' });
+
+      await thenNote(page, 'next');
+      await until(page, 2, 'done');
+      expect(await saved(page)).toMatchObject({ step: 2, screen: 'Меню' });
+    },
+    SECONDS,
+  );
+
+  const long: ChatCase = {
+    title: 'Длинный статус',
+    version: 1,
+    steps: [
+      { who: 'anna', say: 'a', manual: 'с телефона и долго '.repeat(30) },
+      { who: 'anna', say: 'b' },
+    ],
+  };
+
+  test(
+    'статус вырос — «Сохранить» остаётся на виду, высота человека прежняя; статус короче — панель у неё',
+    async () => {
+      const page = await start('grow', long);
+      await page.evaluate(`(() => {
+        const handle = document.querySelector('.dmg-live-resize');
+        const y = handle.getBoundingClientRect().top;
+        handle.dispatchEvent(new PointerEvent('pointerdown', { clientY: y, bubbles: true }));
+        document.dispatchEvent(new PointerEvent('pointermove', { clientY: y - 5000, bubbles: true }));
+        document.dispatchEvent(new PointerEvent('pointerup', { clientY: y - 5000, bubbles: true }));
+      })()`);
+      const height = () =>
+        page.evaluate<number>(
+          "document.querySelector('#dmg-live').offsetHeight",
+        );
+      const kept = () =>
+        page.evaluate<string>("localStorage.getItem('dmg-ui/live:panel')");
+      const [low, stored] = [await height(), await kept()];
+
+      await click(page, 'next');
+      await until(page, 1, 'waiting');
+
+      expect(await height()).toBeGreaterThan(low + 50);
+      expect(
+        await page.evaluate(`(() => {
+          const body = document.querySelector('.dmg-live-body').getBoundingClientRect();
+          return ['note', 'save', 'notes'].map((p) => document.querySelector('.dmg-live-' + p).getBoundingClientRect().bottom <= body.bottom + 0.5);
+        })()`),
+      ).toEqual([true, true, true]);
+      expect(await kept()).toBe(stored);
+
+      await click(page, 'accept');
+      await until(page, 1, 'accepted');
+      expect(await height()).toBeLessThanOrEqual(low + 20);
+      expect(await kept()).toBe(stored);
+    },
+    SECONDS,
+  );
+
+  test(
+    'на паузе панель видит поздний ответ и нажатие в чате; поле замечания не трогает; таймер снят вне паузы',
+    async () => {
+      const page = await start('watch', chatCase('Свежесть паузы'));
+      await page.evaluate(`(() => {
+        window.timers = new Set();
+        const set = window.setInterval.bind(window);
+        const clear = window.clearInterval.bind(window);
+        window.setInterval = (...args) => { const id = set(...args); timers.add(id); return id; };
+        window.clearInterval = (id) => { timers.delete(id); clear(id); };
+      })()`);
+      await embed(page, chatCase('Свежесть паузы'));
+      await ready(page);
+      await click(page, 'next');
+      await until(page, 1, 'paused');
+      expect(await text(page, '.dmg-live-doubt')).toBe(
+        'После «/start» экран не сменился.',
+      );
+      expect(await page.evaluate('timers.size')).toBe(1);
+      await page.evaluate(`(() => {
+        const note = document.querySelector('.dmg-live-note');
+        note.focus();
+        note.value = 'пишу';
+        note.setSelectionRange(2, 2);
+      })()`);
+
+      await page.evaluate("kStub.to('anna', 'Меню', [['Школа']])");
+      await says(page, '.dmg-live-doubt', '');
+      await says(page, '.dmg-live-came', 'На экране: «Меню»');
+      await page.evaluate("kStub.to('anna', 'Нажал сам')");
+      await says(page, '.dmg-live-came', 'На экране: «Нажал сам»');
+
+      expect(
+        await page.evaluate(
+          '[document.activeElement.className, document.activeElement.value, document.activeElement.selectionStart]',
+        ),
+      ).toEqual(['dmg-live-note', 'пишу', 2]);
+      await page.evaluate('dmgLive.unmount()');
+      expect(await page.evaluate('timers.size')).toBe(0);
+    },
+    SECONDS,
+  );
+
+  test(
+    'после перезагрузки бот не ответил на «Бот отвечает?» — статус зовёт ещё раз',
+    async () => {
+      const chat = chatCase('Молчит после перезагрузки');
+      const page = await start(
+        'silent',
+        chat,
+        "kStub.onSend = () => kStub.to('anna', 'Меню', [['Школа']]);",
+      );
+      await click(page, 'next');
+      await until(page, 1, 'paused');
+      await page.goto(`${origin}/?live=silent`);
+      await embed(page, chat);
+      await page.evaluate('kStub.silent = true');
+
+      await click(page, 'ping');
+      await until(page, 0, 'failed');
+
+      expect(await text(page, '.dmg-live-status')).toBe(
+        'Бот не ответил. Нажми «Бот отвечает?» ещё раз: путь продолжится после «/start».',
+      );
+    },
+    SECONDS,
+  );
+
+  test(
+    'черновик поля чата боту не уходит; Enter в поле во время отправки гасится, сочетания панели живы',
+    async () => {
+      const page = await start(
+        'draft',
+        chatCase('Черновик'),
+        "kStub.onSend = () => kStub.to('anna', 'Меню', [['Школа']]);",
+      );
+      await page.evaluate(`(() => {
+        const field = document.querySelector('.input-message-input');
+        window.enters = 0;
+        field.addEventListener('keydown', (e) => { if (e.key === 'Enter') enters += 1; });
+        field.textContent = 'черновик';
+        field.focus();
+      })()`);
+
+      await page.press('Enter', ['Ctrl']);
+      await page.waitUntil(
+        "document.querySelector('.input-message-input').textContent === '/persona anna'",
+      );
+      await page.press('Enter');
+      await page.press('Slash');
+      await page.evaluate(
+        "document.querySelector('.input-message-input').dispatchEvent(new KeyboardEvent('keydown', { key: '.', code: 'Period', ctrlKey: true, bubbles: true, cancelable: true }))",
+      );
+      expect(
+        await page.evaluate("document.querySelector('.dmg-live-body').hidden"),
+      ).toBe(true);
+      await until(page, 1, 'paused');
+
+      expect(await page.evaluate('kStub.sent')).toEqual([
+        '/persona',
+        '/persona anna',
+        '/start',
+      ]);
+      expect(await page.evaluate('enters')).toBe(0);
     },
     SECONDS,
   );

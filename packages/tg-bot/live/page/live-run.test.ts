@@ -2964,9 +2964,9 @@ describe('LiveRun — путь по одному действию', () => {
     await run.next('one');
     await run.next('one');
 
-    const spot = run.spot();
+    const place = run.mark(run.noteStep());
     await run.next('one');
-    const kept = run.note('тут длинно', spot);
+    const kept = run.note('тут длинно', place);
     const later = run.note('после');
 
     expect(kept).toEqual({
@@ -2980,6 +2980,190 @@ describe('LiveRun — путь по одному действию', () => {
     });
     expect(later).not.toHaveProperty('after');
     expect(later?.screen).toBe('Кому?');
+  });
+
+  test('место — шаг и номер действия; пока действие последнее — экран на момент сохранения', async () => {
+    const { run, chat } = await ready(steps);
+    chat.onSend = () => {};
+    await run.next('one');
+
+    const place = run.mark(1);
+    chat.to('anna', 'Меню пришло', [['Хлеб']]);
+
+    expect(place).toEqual({ step: 1, done: 1 });
+    expect(run.note('долго', place)).toMatchObject({
+      after: '/start',
+      screen: 'Меню пришло',
+      buttons: ['Хлеб'],
+    });
+  });
+
+  test('путь прошли целиком — замечание остаётся у своего действия и экрана', async () => {
+    const { run } = await walking();
+    await run.next('one');
+    const place = run.mark(1);
+
+    await run.next('all');
+
+    expect(run.note('меню', place)).toMatchObject({
+      after: '/start',
+      screen: 'Меню',
+      buttons: ['Хлеб'],
+    });
+  });
+
+  test('экран запоминается перед нажатием: что сменилось на паузе — в замечании', async () => {
+    const { run, chat } = await walking();
+    await run.next('one');
+    const place = run.mark(1);
+    chat.to('anna', 'Поздний ответ', [['Хлеб']]);
+
+    await run.next('one');
+
+    expect(run.note('поздно', place)?.screen).toBe('Поздний ответ');
+  });
+
+  test('«Повторить» с паузы: замечание к прежнему действию — с прежним экраном', async () => {
+    const { run, chat } = await walking();
+    await run.next('one');
+    await run.next('one');
+    const place = run.mark(1);
+    chat.onSend = () => chat.to('anna', 'Меню заново', [['Хлеб']]);
+
+    await run.repeat('one');
+
+    expect(run.note('до повтора', place)).toMatchObject({
+      after: 'Хлеб',
+      screen: 'Хлеб',
+    });
+  });
+
+  test('нажатие сорвалось — место прежнее, экран тот, на котором встали', async () => {
+    const { run, chat } = await walking();
+    await run.next('one');
+    const place = run.mark(1);
+    chat.to('anna', 'Настройки', [['Назад']]);
+    await run.next('one');
+    chat.to('anna', 'Потом', [['Назад']]);
+
+    expect(run.note('не туда', place)).toMatchObject({
+      after: '/start',
+      screen: 'Настройки',
+    });
+  });
+
+  test('у шага без пути место — только шаг: запись на момент сохранения', async () => {
+    const { run, chat } = await ready([{ who: 'anna', say: 'x' }]);
+    chat.onSend = () => chat.to('anna', 'ответ');
+
+    const place = run.mark(1);
+    await run.next('one');
+
+    expect(place).toEqual({ step: 1 });
+    expect(run.note('ок', place)?.screen).toBe('ответ');
+  });
+
+  test('другой чат посреди «весь шаг» — путь цел, «Дальше» продолжает', async () => {
+    const { run, chat } = await walking();
+    chat.onPress = (_id, label) => {
+      if (label === 'Хлеб') chat.room = 'Группа';
+      else chat.to('anna', 'Кому?', [['Отмена']]);
+    };
+
+    const failed = await run.next('all');
+
+    expect(failed).toMatchObject({
+      status: 'failed',
+      reason: 'Открыт другой чат.',
+      trace: { done: 2 },
+      error:
+        'открыт чат «Группа», а прогон — в чате «Учебный бот»: вернись в него, действие не выполнено',
+    });
+    expect(run.paused()).toEqual({ done: 2 });
+
+    chat.room = 'Учебный бот';
+    chat.to('anna', 'Хлеб', [['Назначить']]);
+    const passed = await run.next('all');
+
+    expect(passed).toMatchObject({ status: 'done', trace: { done: 3 } });
+    expect(labels(chat)).toEqual(['Хлеб', 'Назначить']);
+  });
+
+  test('«Повторить» в другом чате место в пути не стирает', async () => {
+    const { run, chat, store } = await walking();
+    await run.next('one');
+    chat.room = 'Группа';
+
+    const record = await run.repeat('one');
+
+    expect(record?.reason).toBe('Открыт другой чат.');
+    expect(run.paused()).toEqual({ done: 1 });
+    expect(saved(store)).toMatchObject({ acted: 1, path: { done: 1 } });
+    expect(chat.sent).toEqual(['/persona anna', '/start']);
+  });
+
+  test('поздний ответ на паузе снимает «экран не сменился» и меняет отпечаток паузы', async () => {
+    const { run, chat, store } = await ready(steps);
+    chat.onSend = () => {};
+    expect(run.peek()).toBeUndefined();
+    await run.next('one');
+    const silent = run.peek();
+
+    expect(run.peek()).toBe(silent as string);
+    chat.to('anna', 'Меню', [['Хлеб']]);
+
+    expect(run.peek()).not.toBe(silent);
+    expect(run.paused()).toEqual({ done: 1 });
+    expect(JSON.parse(store.read(KEY) ?? '{}').path).toEqual({ done: 1 });
+  });
+
+  test('нажатие человека на паузе меняет отпечаток', async () => {
+    const { run, chat } = await walking();
+    await run.next('one');
+    const before = run.peek();
+
+    chat.to('anna', 'Настройки', [['Назад']]);
+
+    expect(run.peek()).not.toBe(before);
+  });
+
+  test('после перезагрузки «экран не сменился» уходит только на новое в чате', async () => {
+    const first = await ready(steps);
+    first.chat.onSend = () => {};
+    first.chat.to('anna', 'Старое', [['Нет']]);
+    await first.run.next('one');
+    const second = again(first, steps);
+    await second.ping();
+
+    second.peek();
+    expect(second.paused()).toEqual({ done: 1, stalled: true });
+    first.chat.to('anna', 'Меню', [['Хлеб']]);
+    second.peek();
+
+    expect(second.paused()).toEqual({ done: 1 });
+  });
+
+  test('ответ считается от действия, а не от начала шага: второе без ответа — stalled через 4 с', async () => {
+    const { run, chat, clock } = await walking();
+    chat.onPress = () => {};
+    await run.next('one');
+    const start = clock.now();
+
+    await run.next('one');
+
+    expect(clock.now() - start).toBeGreaterThanOrEqual(4000);
+    expect(run.paused()).toEqual({ done: 2, stalled: true });
+  });
+
+  test('замечание до «Бот отвечает?» не стирает место пути: вторая перезагрузка — на паузе', async () => {
+    const first = await walking();
+    await first.run.next('one');
+    const second = again(first, steps);
+
+    second.note('до проверки');
+    const third = again(first, steps);
+
+    expect(third.paused()).toEqual({ done: 1 });
   });
 
   test('замечание на паузе без взятого места — живой экран и действие; до шага 0 — тоже', async () => {

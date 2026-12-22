@@ -284,6 +284,7 @@ describe('KChat — набранное в чат во время отправк�
   const send = async (inPanel: boolean) => {
     const calls: string[] = [];
     let guard: ((event: Event) => void) | undefined;
+    let keys: ((event: Event) => void) | undefined;
     const typed = () => {
       let blocked = false;
       guard?.({
@@ -323,14 +324,50 @@ describe('KChat — набранное в чат во время отправк�
       },
       querySelector: (selector: string) =>
         selector.includes('.scrollable-y') ? null : input,
-      execCommand: () => {
-        typed();
+      execCommand: (command: string) => {
+        if (command === 'insertText') typed();
+        else calls.push(command);
         return true;
       },
+      addEventListener: (
+        type: string,
+        listener: (event: Event) => void,
+        capture: boolean,
+      ) => {
+        calls.push(`документ слушает ${type} ${capture}`);
+        keys = listener;
+      },
+      removeEventListener: (
+        type: string,
+        listener: (event: Event) => void,
+        capture: boolean,
+      ) => {
+        calls.push(`документ снял ${type} ${capture}`);
+        if (capture && keys === listener) keys = undefined;
+      },
     } as unknown as Document;
-    const chat = new KChat(doc, { now: () => 0, sleep: async () => typed() });
+    /** Нажатие клавиши при фокусе в `target`. */
+    const key = (target: unknown) => {
+      const seen: string[] = [];
+      keys?.({
+        target,
+        preventDefault: () => seen.push('погашено'),
+        stopImmediatePropagation: () => seen.push('остановлено'),
+      } as unknown as Event);
+      const where = target === input ? 'в поле' : 'мимо';
+      calls.push(`клавиша ${where}: ${seen.join(' и ') || 'прошла'}`);
+    };
+    const chat = new KChat(doc, {
+      now: () => 0,
+      sleep: async () => {
+        typed();
+        key(input);
+        key({});
+      },
+    });
     await chat.send('/start');
     typed();
+    key(input);
     return calls;
   };
 
@@ -341,12 +378,18 @@ describe('KChat — набранное в чат во время отправк�
     'фокус %s: ввод панели проходит, набор в паузу погашен, слушатель снят',
     async (_, inPanel) => {
       expect(await send(inPanel)).toEqual([
+        'selectAll',
         'набор прошёл',
         'слушает beforeinput true',
+        'документ слушает keydown true',
         'набор погашен',
+        'клавиша в поле: погашено и остановлено',
+        'клавиша мимо: прошла',
         'отправлено',
         'снят beforeinput true',
+        'документ снял keydown true',
         'набор прошёл',
+        'клавиша в поле: прошла',
       ]);
     },
   );

@@ -15,6 +15,7 @@ import type {
   LiveMessage,
   LiveMode,
   LiveNote,
+  LivePlace,
   LiveProgress,
   LiveReport,
   LiveSpot,
@@ -68,6 +69,14 @@ type Saved = {
   readonly steps: readonly LiveStepRecord[];
   readonly notes: readonly LiveNote[];
 };
+
+/** Чем был экран на действии пути. */
+type LiveScreen = Pick<LiveSpot, 'screen' | 'buttons'>;
+
+/** Открыт не чат прогона: сбой чата, а не действия. */
+class ChatAway extends Error {
+  readonly reason = 'Открыт другой чат.';
+}
 
 /** Не сошлось у шага: к тексту — что пришло в чат; иной бросок (чат, разметка) — текстом как есть. */
 class StepFailure extends Error {
@@ -137,6 +146,8 @@ export class LiveRun {
   private room: string | undefined;
   private busy = false;
   private stopped = false;
+  /** Экраны пройденных действий пути (`шаг:действие`) — для замечаний; только в памяти. */
+  private readonly left = new Map<string, LiveScreen>();
 
   constructor(
     config: LiveConfig,
@@ -368,13 +379,8 @@ export class LiveRun {
       let acting = false;
       this.stalled = false;
       try {
-        const room = this.ports.chat.title();
-        if (room !== this.room) {
-          reason = 'Открыт другой чат.';
-          throw new Error(
-            `открыт чат «${room}», а прогон — в чате «${this.room}»: вернись в него, действие не выполнено`,
-          );
-        }
+        const away = this.away();
+        if (away !== undefined) throw away;
         if (pending === undefined || !pending.acted || resume !== undefined) {
           let from = 0;
           if (pending !== undefined && resume !== undefined) {
@@ -437,8 +443,10 @@ export class LiveRun {
           text: LiveRun.message(error),
           broken: !(error instanceof StepFailure),
         };
-        if (error instanceof StepFailure) reason ??= error.reason;
-        else {
+        if (error instanceof StepFailure || error instanceof ChatAway) {
+          reason ??= error.reason;
+        }
+        if (!(error instanceof StepFailure)) {
           checks = [];
           came = undefined;
         }
@@ -496,8 +504,12 @@ export class LiveRun {
   /** «Повторить действие»: действие текущего шага (путь — с начала) — заново, затем сверка. */
   async repeat(mode: LiveMode = 'all'): Promise<LiveStepRecord | undefined> {
     if (!this.canRepeat()) return undefined;
-    this.pending = undefined;
-    this.save();
+    // В чужом чате место в пути не стирается: `next` запишет неудачу.
+    if (this.safely(() => this.away() === undefined)) {
+      this.leave();
+      this.pending = undefined;
+      this.save();
+    }
     return this.next(mode);
   }
 
@@ -540,50 +552,86 @@ export class LiveRun {
     return record;
   }
 
+  /** Место замечания к шагу `step` сейчас: шаг и, на недошедшем пути, действие. */
+  mark(step: number): LivePlace {
+    const path = step === this.at + 1 ? this.unfinished() : undefined;
+    return path === undefined ? { step } : { step, done: path.done };
+  }
+
   /**
-   * Место замечания к шагу `step` (по умолчанию — текущему начатому или
-   * последнему пройденному): экран и кнопки — из записи шага, иначе последнее
-   * сообщение персоны; у текущего шага с недошедшим путём — живой экран и
-   * действие, после которого он открыт.
+   * Замечание без слов человека к шагу или взятому раньше месту (по умолчанию —
+   * к текущему начатому или последнему пройденному шагу): экран и кнопки — из
+   * записи шага, иначе последнее сообщение персоны. На недошедшем пути — экран
+   * действия: пока оно последнее — живой, потом — запомненный перед следующим.
    */
-  spot(step?: number): LiveSpot {
-    const n = step ?? this.noteStep();
+  spot(at?: number | LivePlace): LiveSpot {
+    const taken =
+      typeof at === 'object' ? at : this.mark(at ?? this.noteStep());
+    const n = taken.step;
+    // Место без действия (шаг без пути, путь не начат) — как номер шага.
+    const { done } = taken.done === undefined ? this.mark(n) : taken;
     const chatStep = this.chatCase.steps[n - 1];
     const who = chatStep?.who ?? this.persona;
-    const path = n === this.at + 1 ? this.unfinished() : undefined;
-    const record = path === undefined ? this.records.get(n) : undefined;
+    const current = done !== undefined && this.mark(n).done === done;
+    const record = done === undefined ? this.records.get(n) : undefined;
     const shown =
-      record !== undefined
-        ? undefined
-        : this.safely(() =>
-            path === undefined
-              ? this.last(this.name(who))
-              : this.live(this.name(who)),
-          );
-    const after = path && chatStep?.path?.[path.done - 1];
+      done !== undefined
+        ? current
+          ? undefined
+          : this.left.get(`${n}:${done}`)
+        : record;
+    const read =
+      shown ??
+      this.screen(
+        this.safely(() =>
+          current ? this.live(this.name(who)) : this.last(this.name(who)),
+        ),
+      );
+    const after = done === undefined ? undefined : chatStep?.path?.[done - 1];
     return {
       step: n,
       label: this.label(n),
       ...(who === undefined ? {} : { who }),
       ...(after === undefined ? {} : { after }),
-      screen: record?.screen ?? shown?.body ?? '',
-      buttons: record?.buttons ?? (shown === undefined ? [] : labels(shown)),
+      screen: read.screen,
+      buttons: read.buttons,
     };
   }
 
   /**
-   * Замечание человека к шагу `at` или к взятому раньше месту. Пустое —
-   * `undefined`.
+   * Замечание человека к шагу или месту `at`. Пустое — `undefined`.
    */
-  note(comment: string, at?: number | LiveSpot): LiveNote | undefined {
+  note(comment: string, at?: number | LivePlace): LiveNote | undefined {
     const text = comment.trim();
     if (text === '') return undefined;
-    const spot = typeof at === 'object' ? at : this.spot(at);
-    const note: LiveNote = { ...spot, comment: text };
+    const note: LiveNote = { ...this.spot(at), comment: text };
     this.notes.push(note);
     this.save();
     this.emit('note', note);
     return note;
+  }
+
+  /**
+   * Отпечаток паузы — живой экран и «экран не сменился»: по нему панель видит
+   * поздний ответ бота и нажатие человека. Ответ пришёл — пометка снята. Не на
+   * паузе — `undefined`.
+   */
+  peek(): string | undefined {
+    const n = this.at + 1;
+    const path = this.paused();
+    if (path === undefined) return undefined;
+    const who = this.name(this.chatCase.steps[this.at]?.who);
+    const pending = this.pending;
+    if (path.stalled && pending?.n === n) {
+      // После перезагрузки снимка действия нет — новое считается от встраивания.
+      const since = pending.last.size === 0 ? pending.before : pending.last;
+      if (this.safely(() => this.answered(since, who))) {
+        this.pending = { ...pending, path: { done: path.done } };
+        this.save();
+      }
+    }
+    const { screen, buttons } = this.spot(n);
+    return JSON.stringify([screen, buttons, this.paused()]);
   }
 
   /** Шаг замечания по умолчанию. */
@@ -626,6 +674,34 @@ export class LiveRun {
   private unfinished(): LiveTrace | undefined {
     if (this.pending?.n === this.at + 1) return this.pending.path;
     return this.restored === this.at + 1 ? this.restoredPath : undefined;
+  }
+
+  /** Открыт не чат прогона — сбой с его причиной. */
+  private away(): ChatAway | undefined {
+    const room = this.ports.chat.title();
+    return room === this.room
+      ? undefined
+      : new ChatAway(
+          `открыт чат «${room}», а прогон — в чате «${this.room}»: вернись в него, действие не выполнено`,
+        );
+  }
+
+  /** Перед следующим действием пути экран текущего запоминается. */
+  private leave(): void {
+    const n = this.at + 1;
+    const done = this.unfinished()?.done;
+    if (done === undefined) return;
+    const who = this.name(this.chatCase.steps[this.at]?.who);
+    this.left.set(
+      `${n}:${done}`,
+      this.screen(this.safely(() => this.live(who))),
+    );
+  }
+
+  private screen(shown: LiveMessage | undefined): LiveScreen {
+    return shown === undefined
+      ? { screen: '', buttons: [] }
+      : { screen: this.addressed(shown).body, buttons: labels(shown) };
   }
 
   /** Экран шага на паузе: что сменилось у `name` с начала шага, иначе его последнее сообщение. */
@@ -745,7 +821,14 @@ export class LiveRun {
         try {
           await this.press(who, action, { after, toast: step.toast });
         } catch (error) {
+          // Чужой чат — сбой чата, а не нажатия: путь цел.
+          const away = this.safely(() => this.away());
+          if (away !== undefined) {
+            this.stalled = false;
+            throw away;
+          }
           // Нажатие не вышло: путь не продолжить — сверка или повтор с начала.
+          this.leave();
           this.pending = { ...(this.pending as Pending), path: undefined };
           throw error;
         }
@@ -844,6 +927,7 @@ export class LiveRun {
   private tap(id: string, label: string): boolean {
     const last = this.snapshot();
     const toast = this.ports.chat.toast();
+    this.leave();
     if (!this.ports.chat.press(id, label)) return false;
     this.pending = { ...(this.pending as Pending), last, toast };
     return true;

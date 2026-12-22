@@ -143,8 +143,11 @@ export type LiveNote = {
   readonly after?: string;
 };
 
-/** Место замечания — всё, кроме слов человека: берётся, когда он начал писать. */
+/** Замечание без слов человека. */
 export type LiveSpot = Omit<LiveNote, 'comment'>;
+
+/** Место замечания, взятое раньше: шаг и число сделанных действий его пути. */
+export type LivePlace = { readonly step: number; readonly done?: number };
 
 /** Итог прогона для агента: `ready` — проверка «бот отвечает» в этом встраивании прошла. */
 export type LiveReport = {

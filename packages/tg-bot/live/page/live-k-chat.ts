@@ -88,15 +88,26 @@ export class KChat implements LiveChat {
     const active = this.doc.activeElement as HTMLElement | null | undefined;
     const held = active?.closest(`#${LiveParts.ROOT}`) ? active : undefined;
     const input = this.required(K.input);
+    // Отправка заменяет содержимое поля: черновик и набранное между отправками
+    // шага боту не уходят.
     this.lending(held, input, () => {
       input.focus();
+      this.doc.execCommand('selectAll', false);
       this.doc.execCommand('insertText', false, text);
     });
     // Набранное в чат за паузу к отправке не примешивается, где бы ни был
     // фокус при отправке. Слушатель — после `insertText`: тот сам шлёт
-    // `beforeinput`.
+    // `beforeinput`. Клавиши поля чата гасятся тоже: Enter отправил бы раньше
+    // клика, а клик по пустому полю `/k/` — запись голоса.
     const guard = (event: Event) => event.preventDefault();
+    const keys = (event: Event) => {
+      const at = event.target as Node;
+      if (at !== input && !input.contains?.(at)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
     input.addEventListener?.('beforeinput', guard, true);
+    this.doc.addEventListener?.('keydown', keys, true);
     try {
       await this.time.sleep(TYPE_MS);
       // Человек за паузу ушёл из панели — фокус ему не возвращать.
@@ -108,6 +119,7 @@ export class KChat implements LiveChat {
       });
     } finally {
       input.removeEventListener?.('beforeinput', guard, true);
+      this.doc.removeEventListener?.('keydown', keys, true);
     }
   }
 

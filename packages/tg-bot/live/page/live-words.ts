@@ -238,6 +238,11 @@ export class LiveWords {
     return `Вкладка перезагружена. Нажми «Бот отвечает?»: путь продолжится после «${path[done - 1]}».`;
   }
 
+  /** Статус до шага 0 с недошедшим путём, когда проверка уже не прошла. */
+  static unanswered(path: readonly string[], done: number): string {
+    return `Бот не ответил. Нажми «Бот отвечает?» ещё раз: путь продолжится после «${path[done - 1]}».`;
+  }
+
   /** Статус неудачи, когда путь цел. */
   static broken(path: readonly string[], n: number, done: number): string {
     return `Шаг ${n} не сошёлся. «Дальше» — продолжить путь после «${path[done - 1]}», «Повторить действие» — путь заново с ${path[0]}.`;

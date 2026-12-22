@@ -6,13 +6,16 @@ import { LiveRun } from './live-run';
 import type {
   LiveConfig,
   LiveHooks,
+  LivePlace,
   LiveReport,
-  LiveSpot,
   LiveStore,
   LiveTime,
 } from './live-run.types';
 import { LiveSteps } from './live-steps';
 import { LiveWords } from './live-words';
+
+/** Как часто на паузе пути сверяется живой экран, мс. */
+const WATCH_MS = 500;
 
 /** Начало итога встраивания: по нему агент узнаёт ответ панели. */
 const PREFIX = 'dmg-ui/tg-bot/live';
@@ -46,10 +49,15 @@ export class LivePanel {
   /** Текущий шаг и его состояние, к которым список уже прокручен. */
   private shown: string | undefined;
   /**
-   * Место замечания: берётся, когда человек вошёл в пустое поле, и держится,
-   * пока поле непусто, — путь ушёл дальше, замечание остаётся у своего экрана.
+   * Место замечания: закрепляется первым набранным знаком — пока поле пусто,
+   * оно идёт за прогоном. Экран у места отдаёт прогон (`LiveRun.spot`).
    */
-  private spot: LiveSpot | undefined;
+  private pin: LivePlace | undefined;
+  /** Шаг замечания выбран человеком в списке: за прогоном не идёт. */
+  private picked = false;
+  /** Опрос живого экрана на паузе и то, что нарисовано. */
+  private timer: ReturnType<Scope['setInterval']> | undefined;
+  private seen: string | undefined;
 
   private constructor(
     private readonly doc: Document,
@@ -150,6 +158,7 @@ export class LivePanel {
     }
     parts.note.addEventListener('focus', () => this.render());
     parts.note.addEventListener('blur', () => this.render());
+    parts.note.addEventListener('input', () => this.typed());
     parts.noteStep.addEventListener('change', () => this.noted());
     parts.steps.addEventListener('click', (event) => this.toggle(event));
     parts.split.addEventListener('pointerdown', (event) => this.split(event));
@@ -196,6 +205,8 @@ export class LivePanel {
       for (const kind of kinds) scope.removeEventListener(kind, keys, true);
       scope.removeEventListener('resize', fit);
       parts.root.remove();
+      // После снятия поля: его `blur` ещё перерисовывает панель.
+      this.unwatch(scope);
       delete scope.dmgLive;
     };
   }
@@ -234,6 +245,7 @@ export class LivePanel {
     if (action.kind === 'do') commands[action.command]();
     if (action.kind === 'blocked') {
       parts.status.textContent = `Сочетание недоступно: ${action.why}.`;
+      this.show();
     }
     return true;
   }
@@ -267,18 +279,29 @@ export class LivePanel {
     const n = Number(noteStep.value);
     const saved = this.run.note(
       note.value,
-      this.spot?.step === n ? this.spot : n,
+      this.pin?.step === n ? this.pin : n,
     );
     note.value = '';
-    this.spot = undefined;
+    this.pin = undefined;
+    this.picked = false;
     this.render();
     if (saved !== undefined) notes.scrollTop = notes.scrollHeight;
   }
 
-  /** Действие пути у замечания к шагу `n`: взятое место или живое у текущего. */
+  /** Набрано в поле: непустое закрепляет место, пустое — снова идёт за прогоном. */
+  private typed(): void {
+    const { note, noteStep } = this.parts;
+    if (note.value === '') {
+      this.pin = undefined;
+      this.notes();
+    } else this.pin ??= this.run.mark(Number(noteStep.value));
+  }
+
+  /** Действие пути у замечания к шагу `n`: у закреплённого места или живое у текущего. */
   private after(n: number): string | undefined {
-    if (this.spot?.step === n) return this.spot.after;
-    return n === this.run.current() ? this.run.spot(n).after : undefined;
+    const pin = this.pin?.step === n ? this.pin : undefined;
+    if (pin === undefined && n !== this.run.current()) return undefined;
+    return this.run.spot(pin ?? n).after;
   }
 
   /** Шаг замечания на `by` в пределах списка. */
@@ -294,12 +317,11 @@ export class LivePanel {
   private noted(): void {
     const top = this.parts.steps.scrollTop;
     const n = Number(this.parts.noteStep.value);
-    this.spot = undefined;
-    if (this.writing() || this.parts.note.value !== '') {
-      this.spot = this.run.spot(n);
-    }
+    this.picked = true;
+    this.pin = this.parts.note.value === '' ? undefined : this.run.mark(n);
     this.parts.note.placeholder = `Замечание к ${LiveWords.toward(n, this.after(n))}`;
     this.parts.status.textContent = this.status();
+    this.show();
     this.list(top);
   }
 
@@ -374,14 +396,9 @@ export class LivePanel {
     save: boolean,
     box: Partial<LiveFrameBox> = this.frame,
   ): void {
-    const { root, body } = this.parts;
     const view = { width: scope.innerWidth, height: scope.innerHeight };
     this.frame = LiveFrame.resolve(box, view, this.min());
-    root.style.left = `${this.frame.left}px`;
-    root.style.top = `${this.frame.top}px`;
-    root.style.right = 'auto';
-    root.style.height = body.hidden ? '' : `${this.frame.height}px`;
-    this.layout();
+    this.fit(scope);
     if (!save) return;
     try {
       this.store.write(LiveFrame.KEY, JSON.stringify(this.frame));
@@ -390,10 +407,32 @@ export class LivePanel {
     }
   }
 
+  /**
+   * Видимое место: выбранное человеком (`frame`), но не ниже свежего минимума —
+   * статус вырос, поле и «Сохранить» остаются на виду; `frame` не меняется.
+   */
+  private fit(scope: Scope): void {
+    const { root, body } = this.parts;
+    const view = { width: scope.innerWidth, height: scope.innerHeight };
+    const box = LiveFrame.clamp(this.frame, view, this.min());
+    root.style.left = `${box.left}px`;
+    root.style.top = `${box.top}px`;
+    root.style.right = 'auto';
+    root.style.height = body.hidden ? '' : `${box.height}px`;
+    this.layout();
+  }
+
+  /** `fit` в окне документа панели. */
+  private show(): void {
+    const scope = this.doc.defaultView as Scope | null;
+    if (scope !== null) this.fit(scope);
+  }
+
   /** Перетаскивание за шапку: панель — там, где её отпустили; место запомнено. */
   private drag(start: PointerEvent): void {
     if (start.target instanceof HTMLButtonElement) return;
-    const { left, top } = this.frame;
+    // От видимого места: при выросшем статусе панель стоит выше выбранного.
+    const { offsetLeft: left, offsetTop: top } = this.parts.root;
     this.follow(start, (event, save) =>
       this.view(save, {
         ...this.frame,
@@ -405,13 +444,16 @@ export class LivePanel {
 
   /** Тянем нижний край: высота — по вертикали, от наименьшей до края окна; запомнена. */
   private resize(start: PointerEvent): void {
-    const { height } = this.frame;
-    this.follow(start, (event, save) =>
-      this.view(save, {
-        ...this.frame,
-        height: height + event.clientY - start.clientY,
-      }),
-    );
+    const height = this.parts.root.offsetHeight;
+    let moved = false;
+    this.follow(start, (event, save) => {
+      const by = event.clientY - start.clientY;
+      moved ||= by !== 0;
+      this.view(
+        save,
+        moved ? { ...this.frame, height: height + by } : this.frame,
+      );
+    });
   }
 
   /** Движение указателя до отпускания: `apply` с каждым шагом, в конце — с сохранением. */
@@ -447,18 +489,46 @@ export class LivePanel {
     parts.repeat.disabled = broken || !run.canRepeat();
     this.notes();
     parts.status.textContent = this.status();
-    this.layout();
+    this.show();
+    this.watch();
     this.list(top);
   }
 
+  /** На паузе пути — опрос живого экрана; вне паузы таймера нет. */
+  private watch(): void {
+    const scope = this.doc.defaultView as Scope | null;
+    if (scope === null) return;
+    if (!this.run.ready || this.run.paused() === undefined) {
+      this.unwatch(scope);
+      return;
+    }
+    if (this.timer !== undefined) return;
+    this.seen = this.run.peek();
+    this.timer = scope.setInterval(() => this.look(), WATCH_MS);
+  }
+
+  private unwatch(scope: Scope): void {
+    if (this.timer !== undefined) scope.clearInterval(this.timer);
+    this.timer = undefined;
+  }
+
+  /** Сменилось на паузе — перерисовка списка; прокрутка, фокус и поле прежние. */
+  private look(): void {
+    const key = this.run.peek();
+    if (key === undefined || key === this.seen) return;
+    this.seen = key;
+    this.list(this.parts.steps.scrollTop);
+  }
+
   /**
-   * Уведомление о ходе шага: статус и список; пустое поле без фокуса —
-   * замечание ещё и идёт за идущим шагом.
+   * Уведомление о ходе шага: статус и список; пока поле замечания пусто, место
+   * замечания идёт за прогоном.
    */
   private progress(): void {
     const top = this.parts.steps.scrollTop;
-    if (!this.writing() && this.parts.note.value === '') this.notes();
+    if (this.parts.note.value === '') this.notes();
     this.parts.status.textContent = this.status();
+    this.show();
     this.list(top);
   }
 
@@ -473,19 +543,21 @@ export class LivePanel {
   }
 
   /**
-   * Область замечаний на месте: элементы не пересоздаются, выбор шага держится,
-   * пока поле или список шагов в фокусе или поле непусто.
+   * Область замечаний на месте: элементы не пересоздаются. Шаг замечания идёт
+   * за прогоном, пока поле пусто; держится набранным, фокусом на списке шагов и
+   * выбором человека (пока он в поле).
    */
   private notes(): void {
     const { parts, run } = this;
     const { noteStep, note } = parts;
-    const held = this.writing() || note.value !== '' || this.focused(noteStep);
+    if (!this.writing() && note.value === '') this.picked = false;
+    const held = this.picked || note.value !== '' || this.focused(noteStep);
     const at =
       held && noteStep.value !== '' ? Number(noteStep.value) : run.noteStep();
     const count = Math.min(Math.max(at, run.noteStep(), 1), run.total);
     const chosen = Math.min(Math.max(at, 1), count);
-    if (!this.writing() && note.value === '') this.spot = undefined;
-    else if (this.writing()) this.spot ??= run.spot(chosen);
+    // Очищено не набором (сохранено, скриптом) — место тоже свободно.
+    if (note.value === '') this.pin = undefined;
     while (noteStep.options.length > count) noteStep.lastElementChild?.remove();
     for (let n = 1; n <= count; n += 1) {
       const option =
@@ -584,9 +656,13 @@ export class LivePanel {
     }
     const paused = run.paused();
     if (!run.ready) {
-      return paused !== undefined && step?.path !== undefined
-        ? LiveWords.reloaded(step.path, paused.done)
-        : 'Начни с «Бот отвечает?»: без ответа бота «Дальше» не включится.';
+      if (paused === undefined || step?.path === undefined) {
+        return 'Начни с «Бот отвечает?»: без ответа бота «Дальше» не включится.';
+      }
+      // Запись шага 0 есть, только если проверку уже жали в этом встраивании.
+      return run.record(0)?.status === 'failed'
+        ? LiveWords.unanswered(step.path, paused.done)
+        : LiveWords.reloaded(step.path, paused.done);
     }
     if (n === undefined || step === undefined)
       return 'Кейс пройден. Скажи агенту «готово» — он заберёт итог.';
