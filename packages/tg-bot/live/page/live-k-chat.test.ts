@@ -294,8 +294,10 @@ describe('KChat — набранное в чат во время отправк�
       } as Event);
       calls.push(blocked ? 'набор погашен' : 'набор прошёл');
     };
+    const child = {};
     const input = {
       focus() {},
+      contains: (node: unknown) => node === child,
       click() {
         calls.push('отправлено');
       },
@@ -354,7 +356,8 @@ describe('KChat — набранное в чат во время отправк�
         preventDefault: () => seen.push('погашено'),
         stopImmediatePropagation: () => seen.push('остановлено'),
       } as unknown as Event);
-      const where = target === input ? 'в поле' : 'мимо';
+      const where =
+        target === input ? 'в поле' : target === child ? 'внутри поля' : 'мимо';
       calls.push(`клавиша ${where}: ${seen.join(' и ') || 'прошла'}`);
     };
     const chat = new KChat(doc, {
@@ -362,6 +365,7 @@ describe('KChat — набранное в чат во время отправк�
       sleep: async () => {
         typed();
         key(input);
+        key(child);
         key({});
       },
     });
@@ -384,6 +388,7 @@ describe('KChat — набранное в чат во время отправк�
         'документ слушает keydown true',
         'набор погашен',
         'клавиша в поле: погашено и остановлено',
+        'клавиша внутри поля: погашено и остановлено',
         'клавиша мимо: прошла',
         'отправлено',
         'снят beforeinput true',

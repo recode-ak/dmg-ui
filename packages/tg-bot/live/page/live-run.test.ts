@@ -3052,6 +3052,58 @@ describe('LiveRun — путь по одному действию', () => {
     });
   });
 
+  test('жать не в чем — экран действия запомнен и без попытки нажатия', async () => {
+    const { run, chat } = await ready(steps);
+    chat.onSend = () => chat.to('anna', 'Пусто');
+    await run.next('one');
+    const place = run.mark(1);
+
+    await run.next('one');
+    chat.to('anna', 'Потом');
+
+    expect(run.note('пусто', place)?.screen).toBe('Пусто');
+  });
+
+  test('шаг без пути, ждущий человека: экран замечания — последнее сообщение, а не изменённое', async () => {
+    const { run, chat } = await ready([
+      { who: 'anna', say: 'x', manual: 'с телефона' },
+    ]);
+    const old = chat.to('anna', 'Старое');
+    chat.to('anna', 'Последнее');
+    await run.next();
+    chat.edit(old, { text: 'Исправлено' });
+
+    expect(run.note('ок')?.screen).toBe('Последнее');
+  });
+
+  test('отпечаток паузы: без пометки во вкладку не пишет; до шага 0 с пометкой не бросает', async () => {
+    const first = await walking();
+    await first.run.next('one');
+    let writes = 0;
+    const write = first.store.write.bind(first.store);
+    first.store.write = (key, value) => {
+      writes += 1;
+      write(key, value);
+    };
+
+    first.run.peek();
+
+    expect(writes).toBe(0);
+    first.store.write(
+      KEY,
+      JSON.stringify({
+        at: 0,
+        acted: 1,
+        path: { done: 1, stalled: true },
+        steps: [],
+        notes: [],
+      }),
+    );
+    const second = again(first, steps);
+    expect(second.peek()).toBeString();
+    expect(second.paused()).toEqual({ done: 1, stalled: true });
+  });
+
   test('у шага без пути место — только шаг: запись на момент сохранения', async () => {
     const { run, chat } = await ready([{ who: 'anna', say: 'x' }]);
     chat.onSend = () => chat.to('anna', 'ответ');
@@ -3072,10 +3124,10 @@ describe('LiveRun — путь по одному действию', () => {
 
     const failed = await run.next('all');
 
+    expect(failed?.trace).toEqual({ done: 2 });
     expect(failed).toMatchObject({
       status: 'failed',
       reason: 'Открыт другой чат.',
-      trace: { done: 2 },
       error:
         'открыт чат «Группа», а прогон — в чате «Учебный бот»: вернись в него, действие не выполнено',
     });
