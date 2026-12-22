@@ -2493,3 +2493,54 @@ describe('LiveRun — новые поля во вкладке и «Засчит�
     expect(run.accept()).toEqual({ ...old, status: 'accepted' });
   });
 });
+
+describe('LiveRun — бот промолчал', () => {
+  const step: ChatStep = { who: 'anna', say: '/start' };
+
+  test('шаг пройден без ответа — запись silent', async () => {
+    const { run, chat } = await ready([step]);
+    chat.to('anna', 'Старый экран');
+
+    const record = await run.next();
+
+    expect(record).toMatchObject({ status: 'done', silent: true });
+  });
+
+  test('ответ есть — поля нет', async () => {
+    const { run, chat } = await ready([step]);
+    chat.onSend = () => chat.to('anna', 'Меню');
+
+    expect(await run.next()).not.toHaveProperty('silent');
+  });
+
+  test('только всплывающий ответ — бот прислал: поля нет', async () => {
+    const { run, chat } = await ready([step]);
+    chat.onSend = () => {
+      chat.shownToast = 'Принято';
+    };
+
+    const record = await run.next();
+
+    expect(record).toMatchObject({ status: 'done', toast: 'Принято' });
+    expect(record).not.toHaveProperty('silent');
+  });
+
+  test('часы — ответ проверен действием: поля нет', async () => {
+    const { run, chat } = await ready([{ clock: '+2d' }]);
+    chat.onSend = () => chat.to(undefined, 'Часы: сдвиг +2 д.');
+
+    const record = await run.next();
+
+    expect(record).toMatchObject({ status: 'done' });
+    expect(record).not.toHaveProperty('silent');
+  });
+
+  test('неудача — поля нет', async () => {
+    const { run } = await ready([{ ...step, expect: 'Меню' }]);
+
+    const record = await run.next();
+
+    expect(record).toMatchObject({ status: 'failed' });
+    expect(record).not.toHaveProperty('silent');
+  });
+});

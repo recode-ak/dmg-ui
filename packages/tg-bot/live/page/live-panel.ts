@@ -426,12 +426,15 @@ export class LivePanel {
 
   /**
    * Область замечаний на месте: элементы не пересоздаются, выбор шага держится,
-   * пока поле в фокусе или непусто.
+   * пока поле или список шагов в фокусе или поле непусто.
    */
   private notes(): void {
     const { parts, run } = this;
     const { noteStep, note } = parts;
-    const held = this.writing() || note.value !== '';
+    const held =
+      this.writing() ||
+      note.value !== '' ||
+      this.doc.activeElement === noteStep;
     const at =
       held && noteStep.value !== '' ? Number(noteStep.value) : run.noteStep();
     const count = Math.min(Math.max(at, run.noteStep(), 1), run.total);
@@ -479,7 +482,7 @@ export class LivePanel {
     const n = run.current();
     const key = [
       n,
-      n === undefined ? '' : run.state(n),
+      n === undefined ? '' : LiveSteps.state(run, n),
       run.running,
       run.ready,
       run.record(0)?.status,
@@ -534,10 +537,11 @@ export class LivePanel {
     if (this.writing()) {
       return LiveWords.writing(Number(this.parts.noteStep.value), n);
     }
-    if (run.state(n) === 'waiting') {
+    const state = LiveSteps.state(run, n);
+    if (state === 'waiting') {
       return `Сделай вручную: ${run.manual(n) ?? ''} — на своём устройстве или в другой вкладке, не здесь; затем «Дальше».`;
     }
-    if (run.state(n) === 'failed') return LiveWords.failed(step, n);
+    if (state === 'failed') return LiveWords.failed(step, n, run.acted());
     if (run.acted()) {
       return `Действие шага ${n} уже сделано: «Дальше» сверит, «Засчитать» — если на экране верно, «Повторить действие» — сделать его снова.`;
     }

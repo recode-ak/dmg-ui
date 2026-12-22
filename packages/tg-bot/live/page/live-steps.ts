@@ -36,8 +36,9 @@ type LiveCard = LiveStepState | 'running';
 export class LiveSteps {
   /** Знак шага и его слово — подсказка у строки. */
   private static readonly SIGNS: Readonly<
-    Record<LiveStepState, { readonly sign: string; readonly word: string }>
+    Record<LiveCard, { readonly sign: string; readonly word: string }>
   > = {
+    running: { sign: '▶', word: '▶ идёт' },
     done: { sign: '✓', word: '✓ пройден' },
     failed: { sign: '✗', word: '✗ не сошёлся' },
     accepted: { sign: '≈', word: '≈ засчитан вручную' },
@@ -97,6 +98,17 @@ export class LiveSteps {
     );
   }
 
+  /**
+   * Состояние шага на виду: ждущий человека с несошедшейся сверкой — неудачный
+   * (для прогона он всё ещё ждёт).
+   */
+  static state(run: LiveRun, n: number): LiveStepState {
+    const state = run.state(n);
+    return state === 'waiting' && run.record(n)?.status === 'failed'
+      ? 'failed'
+      : state;
+  }
+
   private static item(
     doc: Document,
     view: LiveStepsView,
@@ -105,16 +117,16 @@ export class LiveSteps {
     const { run } = view;
     const record = run.record(n);
     const state: LiveStepState =
-      n === 0 ? (record?.status ?? 'current') : run.state(n);
+      n === 0 ? (record?.status ?? 'current') : LiveSteps.state(run, n);
     const card: LiveCard =
       run.running && run.ready && n === run.current() ? 'running' : state;
     const step = view.steps[n - 1];
     const open = LiveSteps.open(view, n, state);
     const item = LiveParts.el(doc, 'li', '');
     item.dataset.step = String(n);
-    item.dataset.state = state;
+    item.dataset.state = card;
     item.dataset.open = String(open);
-    item.title = LiveSteps.SIGNS[state].word;
+    item.title = LiveSteps.SIGNS[card].word;
     item.style.cssText = LiveSteps.frame(card, open);
 
     const lead =
@@ -130,8 +142,8 @@ export class LiveSteps {
       doc,
       'span',
       'dmg-live-sign',
-      LiveSteps.SIGNS[state].sign,
-      `flex:none;width:11px;text-align:center;font-weight:600${state === 'done' ? ';color:#1b7a3a' : state === 'failed' ? ';color:#b3261e' : ''}${lead ? ';display:none' : ''}`,
+      LiveSteps.SIGNS[card].sign,
+      `flex:none;width:11px;text-align:center;font-weight:600${card === 'done' ? ';color:#1b7a3a' : card === 'failed' ? ';color:#b3261e' : ''}${lead ? ';display:none' : ''}`,
     );
     const full = run.label(n);
     const label = LiveParts.el(
@@ -156,7 +168,9 @@ export class LiveSteps {
           ),
         );
       } else if (run.ready && n === run.current()) {
-        item.append(LiveSteps.pointer(doc, view, step, state));
+        item.append(
+          LiveSteps.pointer(doc, view, step, state, run.state(n) === 'waiting'),
+        );
       }
     }
     item.append(line);
@@ -187,7 +201,7 @@ export class LiveSteps {
     const last = n === (current ?? run.total + 1) - 1;
     const quiet =
       current === undefined ||
-      (!run.running && run.state(current) !== 'failed');
+      (!run.running && LiveSteps.state(run, current) !== 'failed');
     return opened.get(n) ?? (last && quiet);
   }
 
@@ -230,15 +244,15 @@ export class LiveSteps {
     view: LiveStepsView,
     step: ChatStep,
     state: LiveStepState,
+    waiting: boolean,
   ): HTMLElement {
-    const acted = view.run.acted();
     const words =
-      state === 'failed' && acted
-        ? 'только сверит экран'
-        : step.manual !== undefined
-          ? 'сверит, когда сделаешь вручную'
-          : acted
-            ? 'только сверит экран'
+      waiting && state !== 'failed'
+        ? 'сверит, когда сделаешь вручную'
+        : view.run.acted()
+          ? 'только сверит экран'
+          : step.manual !== undefined
+            ? 'сначала нажми, потом делай вручную:'
             : state === 'failed'
               ? 'сделает этот шаг заново:'
               : 'сделает этот шаг:';
@@ -277,7 +291,7 @@ export class LiveSteps {
     const failed = card === 'failed';
     const past = passed || failed || card === 'accepted';
     if (passed) {
-      const path = LiveWords.pathPassed(step);
+      const path = LiveWords.pathPassed(step, record);
       if (path !== undefined) {
         body.append(LiveSteps.text(doc, 'dmg-live-word', path, '#59636d'));
       }
@@ -289,6 +303,11 @@ export class LiveSteps {
       body.append(LiveSteps.trail(doc, step.path, hops));
     }
     if (failed && record !== undefined) {
+      // Ждущий человека: инструкция нужна и после несошедшейся сверки.
+      if (step.manual !== undefined && run.state(record.n) === 'waiting') {
+        const words = LiveWords.byHand(step.manual);
+        body.append(LiveSteps.text(doc, 'dmg-live-manual', words, '#222'));
+      }
       const doubt = LiveWords.suspicion(step, record);
       if (doubt !== undefined) {
         body.append(LiveSteps.text(doc, 'dmg-live-doubt', doubt, '#8a5a00'));

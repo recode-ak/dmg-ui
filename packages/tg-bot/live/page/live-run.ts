@@ -314,6 +314,7 @@ export class LiveRun {
       let reason: string | undefined;
       let checks: LiveCheck[] = [];
       let came: LiveCame | undefined;
+      let answered = false;
       // Без действия в этот заход ход пути — из прежней записи шага.
       const kept = pending?.acted ? this.records.get(n)?.trace : undefined;
       let trace = kept;
@@ -362,6 +363,7 @@ export class LiveRun {
             failures = outcome.failures;
             checks = outcome.checks;
             came = outcome.came;
+            answered = outcome.answered;
             const late = this.ports.time.now() - start >= WAIT_MS;
             return outcome.settled || (late && failures.length === 0);
           },
@@ -407,6 +409,12 @@ export class LiveRun {
         screen: shown?.body ?? '',
         buttons: shown === undefined ? [] : labels(shown),
         ...(toast === '' ? {} : { toast }),
+        ...(failure === undefined &&
+        !answered &&
+        toast === '' &&
+        step.clock === undefined
+          ? { silent: true as const }
+          : {}),
         ...LiveRun.details({ checks, came, trace, reason }),
       };
       if (failure === undefined) {
@@ -739,6 +747,7 @@ export class LiveRun {
     settled: boolean;
     checks: LiveCheck[];
     came: LiveCame | undefined;
+    answered: boolean;
   } {
     const { texts, keyboards } = this.changed(before, target);
     const text = (f: string) => texts.findLast((m) => LiveText.has(m.body, f));
@@ -801,7 +810,7 @@ export class LiveRun {
     const settled = positive
       ? failures.length === 0 && (answered || step.toast !== undefined)
       : answered;
-    return { failures, settled, checks, came };
+    return { failures, settled, checks, came, answered };
   }
 
   /** Несошедшееся ожидание — словами `error`. */

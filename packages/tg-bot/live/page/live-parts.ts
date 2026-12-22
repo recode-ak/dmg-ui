@@ -28,7 +28,7 @@ export type LivePanelParts = {
 
 /** Каркас панели и его стили: только элементы, `textContent` и инлайн-стили. */
 export class LiveParts {
-  private static readonly ROOT = 'dmg-live';
+  static readonly ROOT = 'dmg-live';
   private static readonly PLAIN =
     'padding:4px 10px;margin:2px 4px 2px 0;cursor:pointer';
   private static readonly NOTE =
@@ -64,9 +64,11 @@ export class LiveParts {
   static writing(parts: LivePanelParts, on: boolean): void {
     const { root, note, save, hint } = parts;
     root.dataset.writing = String(on);
+    // Высота, до которой человек растянул поле, переживает смену стилей.
+    const kept = `${LiveParts.NOTE};height:${note.style.height || '56px'}`;
     note.style.cssText = on
-      ? `${LiveParts.NOTE};outline:2px solid #d79a1e;outline-offset:-1px`
-      : `${LiveParts.NOTE};height:${note.style.height || '56px'}`;
+      ? `${kept};outline:2px solid #d79a1e;outline-offset:-1px`
+      : kept;
     save.textContent = on
       ? 'Сохранить замечание · Ctrl+Enter'
       : 'Сохранить замечание';

@@ -152,3 +152,37 @@ describe('KChat — две клавиатуры сообщения', () => {
     expect(chat.press('1', 'След.')).toBe(false);
   });
 });
+
+describe('KChat — фокус после отправки', () => {
+  const sendFrom = async (inPanel: boolean) => {
+    const calls: string[] = [];
+    const active = {
+      closest: (selector: string) =>
+        inPanel && selector === '#dmg-live' ? {} : null,
+      focus: () => calls.push('назад'),
+    };
+    const doc = {
+      activeElement: active,
+      querySelector: (selector: string) =>
+        selector.includes('.scrollable-y')
+          ? null
+          : {
+              focus: () => calls.push('в чат'),
+              click: () => calls.push('отправлено'),
+            },
+      execCommand: () => true,
+    } as unknown as Document;
+    await new KChat(doc, { now: () => 0, sleep: async () => {} }).send(
+      '/start',
+    );
+    return calls;
+  };
+
+  test('был в панели — возвращён после отправки', async () => {
+    expect(await sendFrom(true)).toEqual(['в чат', 'отправлено', 'назад']);
+  });
+
+  test('был вне панели — остаётся в чате', async () => {
+    expect(await sendFrom(false)).toEqual(['в чат', 'отправлено']);
+  });
+});

@@ -1134,7 +1134,7 @@ describe('панель живого прогона: вид (R-84)', () => {
       await click(page, 'accept');
       await until(page, 2, 'accepted');
       expect(await text(page, row(3, '.dmg-live-pointer'))).toBe(
-        'Дальше · Ctrl+Enterсверит, когда сделаешь вручную',
+        'Дальше · Ctrl+Enterсначала нажми, потом делай вручную:',
       );
     },
     SECONDS,
@@ -1426,6 +1426,234 @@ describe('панель живого прогона: вид (R-84)', () => {
       await tap(3);
       expect(await open()).toEqual(['3']);
       expect(await status(page)).toBe('Шаг 2 прошёл. Впереди шаг 3 из 3.');
+    },
+    SECONDS,
+  );
+});
+
+describe('панель живого прогона: неудача, замечание, фокус', () => {
+  /** Вкладка без сохранённого, панель во всю высоту, заглушка по `script`. */
+  const start = async (name: string, chatCase: ChatCase, script = '') => {
+    const page = await open(`/?fix=${name}`);
+    await page.evaluate(`(() => {
+      localStorage.clear();
+      Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true });
+    })()`);
+    await embed(page, chatCase);
+    await page.evaluate(script);
+    await ready(page);
+    return page;
+  };
+  const texts = (page: BrowserPage, selector: string) =>
+    page.evaluate<string[]>(
+      `[...document.querySelectorAll('#dmg-live ${selector}')].map((e) => e.textContent)`,
+    );
+  const status = async (page: BrowserPage) =>
+    (await texts(page, '.dmg-live-status'))[0];
+  const card = (page: BrowserPage, n: number) =>
+    page.evaluate<string[]>(
+      `(() => { const li = document.querySelector('#dmg-live [data-step="${n}"]'); return [li.dataset.state, li.title, li.querySelector('.dmg-live-sign').textContent]; })()`,
+    );
+  const menu = "kStub.onSend = () => kStub.to('anna', 'Меню', [['Школа']]);";
+
+  test(
+    'ручной шаг: впереди — «сначала нажми»; не сошёлся — карточка неудачная; повтор — «идёт»',
+    async () => {
+      const page = await start(
+        'manual',
+        {
+          title: 'Вручную',
+          version: 1,
+          steps: [
+            {
+              who: 'anna',
+              say: 'сам',
+              manual: 'с телефона',
+              expect: 'Создана',
+            },
+          ],
+        },
+        "kStub.to('anna', 'Старый экран')",
+      );
+      const pointer = () => texts(page, '[data-step="1"] .dmg-live-pointer');
+
+      expect(await pointer()).toEqual([
+        'Дальше · Ctrl+Enterсначала нажми, потом делай вручную:',
+      ]);
+      await click(page, 'next');
+      await until(page, 1, 'waiting');
+      expect(await pointer()).toEqual([
+        'Дальше · Ctrl+Enterсверит, когда сделаешь вручную',
+      ]);
+      await click(page, 'next');
+      await until(page, 1, 'failed');
+
+      expect(await card(page, 1)).toEqual(['failed', '✗ не сошёлся', '✗']);
+      expect(await pointer()).toEqual([
+        'Дальше · Ctrl+Enterтолько сверит экран',
+      ]);
+      expect(await texts(page, '[data-step="1"] .dmg-live-more > div')).toEqual(
+        [
+          'Сделай вручную: с телефона',
+          'На экране: «Старый экран»',
+          'Ждём:✗текст «Создана»',
+        ],
+      );
+      expect(await status(page)).toBe(
+        'Шаг 1 не сошёлся. «Дальше» — сверить ещё раз, «Повторить действие» — сделать вручную заново, «Засчитать» — если на экране всё верно.',
+      );
+
+      await click(page, 'next');
+      expect((await card(page, 1)).slice(0, 2)).toEqual(['running', '▶ идёт']);
+      expect(await texts(page, '[data-step="1"] .dmg-live-now')).toEqual([
+        'Идёт сейчас:',
+      ]);
+      await until(page, 1, 'failed');
+    },
+    SECONDS,
+  );
+
+  test(
+    'путь прерван и сошёлся сверкой, бот промолчал — панель не говорит о несделанном',
+    async () => {
+      const page = await start(
+        'torn',
+        {
+          title: 'Прерванный путь',
+          version: 1,
+          steps: [
+            {
+              who: 'anna',
+              path: ['/start', 'Школа', 'Нет'],
+              expectBtn: 'Школа',
+            },
+          ],
+        },
+        menu,
+      );
+      await click(page, 'next');
+      await until(page, 1, 'failed');
+      await click(page, 'next');
+      await until(page, 1, 'done');
+
+      expect(await texts(page, '[data-step="1"] .dmg-live-more > div')).toEqual(
+        [
+          'Панель дошла до «Школа», дальше только сверила экран.',
+          'Ждали:✓кнопка «Школа»',
+          'На экране: «Меню»',
+        ],
+      );
+    },
+    SECONDS,
+  );
+
+  test(
+    'действие не сделано — статус зовёт «Дальше», а не выключенную кнопку',
+    async () => {
+      const page = await start('room', {
+        title: 'Не сделано',
+        version: 1,
+        steps: [{ who: 'anna', say: '/start' }],
+      });
+      await page.evaluate("kStub.open('Группа школы')");
+
+      await click(page, 'next');
+      await until(page, 1, 'failed');
+
+      expect(await disabled(page, 'repeat')).toBe(true);
+      expect(await status(page)).toBe(
+        'Шаг 1 не сошёлся. «Дальше» — сделать заново, «Засчитать» — если на экране всё верно.',
+      );
+    },
+    SECONDS,
+  );
+
+  const two: ChatCase = {
+    title: 'Поле',
+    version: 1,
+    steps: [
+      { who: 'anna', say: '/start' },
+      { who: 'anna', path: ['x', 'Школа'] },
+    ],
+  };
+
+  test(
+    'растянутое поле замечания держит высоту при фокусе, уходе и сохранении',
+    async () => {
+      const page = await start('height', two);
+
+      expect(
+        await page.evaluate(`(() => {
+          const field = document.querySelector('.dmg-live-note');
+          const seen = [];
+          field.style.height = '150px';
+          field.focus();
+          seen.push(field.style.height);
+          field.blur();
+          seen.push(field.style.height);
+          field.focus();
+          field.style.height = '170px';
+          field.value = 'крупно';
+          document.querySelector('.dmg-live-save').click();
+          seen.push(field.style.height);
+          field.blur();
+          seen.push(field.style.height);
+          return seen;
+        })()`),
+      ).toEqual(['150px', '150px', '170px', '170px']);
+    },
+    SECONDS,
+  );
+
+  test(
+    'выбор шага замечания держится, пока фокус в списке; начатый текст — Ctrl+Space шаг не меняет',
+    async () => {
+      const page = await start('select', two, menu);
+      const chosen = () =>
+        page.evaluate<string>(
+          "document.querySelector('.dmg-live-note-step').value",
+        );
+      await click(page, 'next');
+      await until(page, 1, 'done');
+      await click(page, 'next');
+      await page.waitUntil(
+        "document.querySelector('.dmg-live-note-step').value === '2'",
+      );
+      await page.evaluate(`(() => {
+        const list = document.querySelector('.dmg-live-note-step');
+        list.focus();
+        list.value = '1';
+        list.dispatchEvent(new Event('change'));
+      })()`);
+      await until(page, 2, 'done');
+      expect(await chosen()).toBe('1');
+
+      await page.evaluate(`(() => {
+        document.querySelector('.dmg-live-note').value = 'начато';
+        document.querySelector('.input-message-input').focus();
+      })()`);
+      await page.press('Space', ['Ctrl']);
+      expect(await page.evaluate('document.activeElement.className')).toBe(
+        'dmg-live-note',
+      );
+      expect(await chosen()).toBe('1');
+    },
+    SECONDS,
+  );
+
+  test(
+    'отправка в чат возвращает фокус в поле замечания',
+    async () => {
+      const page = await start('focus', two, menu);
+
+      await click(page, 'next');
+      await page.evaluate("document.querySelector('.dmg-live-note').focus()");
+      await until(page, 1, 'done');
+
+      expect(await page.evaluate('kStub.sent')).toContain('/start');
+      expect(await page.evaluate('document.activeElement.className')).toBe(
+        'dmg-live-note',
+      );
     },
     SECONDS,
   );

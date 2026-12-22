@@ -340,3 +340,57 @@ describe('LiveWords — статус', () => {
     );
   });
 });
+
+describe('LiveWords — слова не говорят о несделанном', () => {
+  const torn = record({ trace: { done: 2 } });
+
+  test('путь прерван и сошёлся сверкой — названо, докуда дошли', () => {
+    expect(LiveWords.pathPassed(path, torn)).toBe(
+      'Панель дошла до «Школа», дальше только сверила экран.',
+    );
+    expect(LiveWords.expectations(path, torn, person).heading).toBe('Ждали:');
+  });
+
+  test('путь пройден целиком — прежние слова', () => {
+    const whole = record({ trace: { done: 6 } });
+
+    expect(LiveWords.pathPassed(path, whole)).toBe(
+      'Путь пройден: /start и 5 нажатий',
+    );
+    expect(LiveWords.expectations(path, whole, person).heading).toBe(
+      'Ждали в конце пути:',
+    );
+  });
+
+  test('бот промолчал: ожиданий нет — так и сказано; «На экране» вместо «Пришло»', () => {
+    const silent = record({ silent: true, screen: 'Старый экран' });
+
+    expect(LiveWords.expectations(say, silent, person).heading).toBe(
+      'Нового от бота панель не увидела — сверь экран сам.',
+    );
+    expect(LiveWords.came(silent)).toBe('На экране: «Старый экран»');
+    expect(
+      LiveWords.came({ ...silent, came: { text: 'Меню', by: 'text' } }),
+    ).toBe('На экране: «Старый экран»');
+    expect(LiveWords.came(record({ silent: true }))).toBeUndefined();
+  });
+
+  test('действие не сделано — выключенная кнопка не называется', () => {
+    expect(LiveWords.failed(say, 20, false)).toBe(
+      'Шаг 20 не сошёлся. «Дальше» — сделать заново, «Засчитать» — если на экране всё верно.',
+    );
+    expect(LiveWords.failed(path, 20, false)).toBe(
+      'Шаг 20 не сошёлся. «Дальше» — путь заново с /start, «Засчитать» — если на экране всё верно.',
+    );
+  });
+
+  test('ручной шаг не сошёлся — сверить ещё раз или сделать вручную заново', () => {
+    expect(LiveWords.failed({ ...say, manual: 'с телефона' }, 3, true)).toBe(
+      'Шаг 3 не сошёлся. «Дальше» — сверить ещё раз, «Повторить действие» — сделать вручную заново, «Засчитать» — если на экране всё верно.',
+    );
+  });
+
+  test('после шага 0 — без «Шаг 0 прошёл»', () => {
+    expect(LiveWords.ahead(say, 1, 29, true)).toBe('Впереди шаг 1 из 29.');
+  });
+});

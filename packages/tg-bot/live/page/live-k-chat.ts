@@ -1,3 +1,4 @@
+import { LiveParts } from './live-parts';
 import type {
   LiveButton,
   LiveChat,
@@ -82,6 +83,10 @@ export class KChat implements LiveChat {
   }
 
   async send(text: string): Promise<void> {
+    // Отправка забирает фокус в поле чата: бывший в панели — вернуть, иначе
+    // остаток замечания уйдёт боту.
+    const active = this.doc.activeElement as HTMLElement | null | undefined;
+    const held = active?.closest(`#${LiveParts.ROOT}`) ? active : undefined;
     const input = this.required(K.input);
     input.focus();
     this.doc.execCommand('insertText', false, text);
@@ -89,6 +94,7 @@ export class KChat implements LiveChat {
     this.required(K.send).click();
     const scroll = this.doc.querySelector(SCROLL);
     if (scroll !== null) scroll.scrollTop = scroll.scrollHeight;
+    held?.focus();
   }
 
   press(id: string, label: string): boolean {

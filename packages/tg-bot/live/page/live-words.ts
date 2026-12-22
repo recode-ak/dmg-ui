@@ -38,13 +38,14 @@ export class LiveWords {
     record: LiveStepRecord | undefined,
     person: LivePersonName,
   ): LiveExpectations {
+    const passed = record?.status === 'done';
     const where =
       step.to !== undefined
         ? ` в чате «${person(step.to) ?? step.to}»`
-        : step.path !== undefined
-          ? ' в конце пути'
-          : '';
-    const passed = record?.status === 'done';
+        : step.path === undefined ||
+            (passed && LiveWords.reached(step, record) !== undefined)
+          ? ''
+          : ' в конце пути';
     const accepted = record?.status === 'accepted';
     // Засчитанный: человек сказал, что на экране верно, — не ✗, а ○.
     const missed = accepted ? ('wait' as const) : ('bad' as const);
@@ -60,7 +61,9 @@ export class LiveWords {
     const wait = accepted ? 'Ждали' : 'Ждём';
     if (lines.length === 0) {
       const heading = passed
-        ? 'Бот ответил. Чего ждать, кейс не говорит — сверь экран сам.'
+        ? record.silent
+          ? 'Нового от бота панель не увидела — сверь экран сам.'
+          : 'Бот ответил. Чего ждать, кейс не говорит — сверь экран сам.'
         : step.clock !== undefined
           ? `${wait}: бот подтвердит, что часы сдвинуты.`
           : `${wait}${where}: любой ответ бота. Чего именно, кейс не говорит — верно ли, решаешь ты.`;
@@ -73,8 +76,12 @@ export class LiveWords {
     return { heading: `${prefix}${where}:`, lines };
   }
 
-  /** Что пришло пройденному шагу: `came`, нет его — экран; нечего — `undefined`. */
+  /**
+   * Что пришло пройденному шагу: `came`, нет его — экран; бот промолчал —
+   * только что на экране; нечего — `undefined`.
+   */
   static came(record: LiveStepRecord): string | undefined {
+    if (record.silent) return LiveWords.onScreen(record);
     const { text, by } = record.came ?? { text: record.screen, by: 'text' };
     if (text === '') return undefined;
     const quote = LiveWords.quote(text);
@@ -82,9 +89,16 @@ export class LiveWords {
     return `Пришло: ${quote}${by === 'button' ? ' с этой кнопкой' : ''}`;
   }
 
-  /** Строка над ожиданиями пройденного пути. */
-  static pathPassed(step: ChatStep): string | undefined {
+  /** Строка над ожиданиями пройденного шага `path`; `record` — его запись. */
+  static pathPassed(
+    step: ChatStep,
+    record?: LiveStepRecord,
+  ): string | undefined {
     if (step.path === undefined) return undefined;
+    const reached = LiveWords.reached(step, record);
+    if (reached !== undefined) {
+      return `Панель дошла до «${reached}», дальше только сверила экран.`;
+    }
     const [entry, ...presses] = step.path;
     return `Путь пройден: ${entry} и ${LiveWords.presses(presses.length)}`;
   }
@@ -93,12 +107,16 @@ export class LiveWords {
   static failure(record: LiveStepRecord): readonly string[] {
     const why =
       record.reason ?? (record.checks === undefined ? record.error : undefined);
+    const screen = LiveWords.onScreen(record);
     return [
       ...(why === undefined ? [] : [why]),
-      ...(record.screen === ''
-        ? []
-        : [`На экране: ${LiveWords.quote(record.screen)}`]),
+      ...(screen === undefined ? [] : [screen]),
     ];
+  }
+
+  /** Инструкция шага `manual` в его карточке. */
+  static byHand(instruction: string): string {
+    return `Сделай вручную: ${instruction}`;
   }
 
   /** Подозрение на последнем нажатии перед неудачным — только при `stalled`. */
@@ -148,7 +166,7 @@ export class LiveWords {
       const [entry, ...presses] = step.path;
       return `${next}: ${entry} и ${LiveWords.presses(presses.length)}.`;
     }
-    return passed ? `Шаг ${n - 1} прошёл. ${next}.` : `${next}.`;
+    return passed && n > 1 ? `Шаг ${n - 1} прошёл. ${next}.` : `${next}.`;
   }
 
   /** Статус идущего шага по ходу `progress`. */
@@ -162,18 +180,43 @@ export class LiveWords {
     return `Делаю шаг ${n} из ${total}${now === '' ? '' : `: ${now}`}. Кнопки включатся, когда шаг закончится.`;
   }
 
-  /** Статус несошедшегося шага. */
-  static failed(step: ChatStep, n: number): string {
+  /**
+   * Статус несошедшегося шага. Без сделанного действия (`acted`) «Повторить
+   * действие» выключено — заново делает «Дальше».
+   */
+  static failed(step: ChatStep, n: number, acted = true): string {
     const again =
       step.path === undefined
         ? 'сделать заново'
         : `путь заново с ${step.path[0]}`;
-    return `Шаг ${n} не сошёлся. «Повторить действие» — ${again}, «Засчитать» — если на экране всё верно.`;
+    const ways = !acted
+      ? `«Дальше» — ${again}`
+      : step.manual !== undefined
+        ? '«Дальше» — сверить ещё раз, «Повторить действие» — сделать вручную заново'
+        : `«Повторить действие» — ${again}`;
+    return `Шаг ${n} не сошёлся. ${ways}, «Засчитать» — если на экране всё верно.`;
   }
 
   /** Статус, пока фокус в поле замечания к шагу `note`, а на очереди шаг `n`. */
   static writing(note: number, n: number): string {
     return `Пишешь замечание к шагу ${note}. Шаг ${n} подождёт: «Дальше» — мышью или после Esc.`;
+  }
+
+  /** До какого действия дошёл прерванный `path`; пройден весь или не `path` — `undefined`. */
+  private static reached(
+    step: ChatStep,
+    record: LiveStepRecord | undefined,
+  ): string | undefined {
+    const done = record?.trace?.done;
+    return done === undefined || done >= (step.path?.length ?? 0)
+      ? undefined
+      : step.path?.[done - 1];
+  }
+
+  private static onScreen(record: LiveStepRecord): string | undefined {
+    return record.screen === ''
+      ? undefined
+      : `На экране: ${LiveWords.quote(record.screen)}`;
   }
 
   private static doing(
