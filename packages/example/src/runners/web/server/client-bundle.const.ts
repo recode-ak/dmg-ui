@@ -23,6 +23,12 @@ export const FORBIDDEN_SEGMENTS: readonly string[] = [
   'packages/example/src/runners/web/server/',
 ];
 
+/**
+ * Строка-комментарий вывода. Сборщик пишет в ней путь модуля, а путь процесса
+ * ядра — `….process.ts` — похож на обращение к `process.`.
+ */
+export const COMMENT_LINES = /^\s*\/\/ .*$/gm;
+
 /** Слова среды сервера, которых нет в выводе для браузера. */
 export const FORBIDDEN_WORDS: readonly RegExp[] = [
   /(?<![\p{L}\p{N}_$])Bun\./u,
