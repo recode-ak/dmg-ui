@@ -1,5 +1,6 @@
 import {
   CLIENT_ENTRY,
+  COMMENT_LINES,
   FORBIDDEN_SEGMENTS,
   FORBIDDEN_WORDS,
 } from './client-bundle.const';
@@ -62,9 +63,9 @@ export class ClientBundle {
         found.push(`вход «${input}»: каталог «${segment}» не для браузера`);
       }
     }
+    const code = bundle.code.replace(COMMENT_LINES, '');
     for (const word of FORBIDDEN_WORDS) {
-      if (word.test(bundle.code))
-        found.push(`в выводе слово среды ${word.source}`);
+      if (word.test(code)) found.push(`в выводе слово среды ${word.source}`);
     }
     return found;
   }

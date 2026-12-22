@@ -103,6 +103,18 @@ describe('ClientBundle.violations — синтетический метафай�
     });
   }
 
+  test('путь модуля в комментарии сборщика — не нарушение, код под ним — нарушение', () => {
+    const path = '// node_modules/dmg-core/x/processes/task-path.process.ts';
+
+    expect(
+      ClientBundle.violations({ ...CLEAN, code: `${path}\n${CLEAN.code}` }),
+    ).toEqual([]);
+    expect(
+      ClientBundle.violations({ ...CLEAN, code: `${path}\nprocess.exit(1);` })
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
   test('несколько нарушений — каждое названо', () => {
     const found = ClientBundle.violations({
       inputs: ['packages/web-ui/src/server/page-host.ts'],
@@ -228,8 +240,9 @@ describe('ClientBundle.build — настоящий клиент', () => {
     expect(bundle.imports.filter((path) => /^(node|bun):/.test(path))).toEqual(
       [],
     );
+    const code = bundle.code.replace(/^\s*\/\/ .*$/gm, '');
     for (const word of ['Bun.', 'process.', 'require(']) {
-      expect(bundle.code).not.toContain(word);
+      expect(code).not.toContain(word);
     }
   });
 

@@ -361,7 +361,12 @@ describe('PageGraphProvider: документ', () => {
       .toJSON()
       .providers.map((provider) => provider.name);
 
-    expect(names).toEqual(['dmg-core', 'dmg-ui', 'dmg-ui-pages']);
+    expect(names).toEqual([
+      'dmg-core',
+      'dmg-core-process',
+      'dmg-ui',
+      'dmg-ui-pages',
+    ]);
   });
 });
 

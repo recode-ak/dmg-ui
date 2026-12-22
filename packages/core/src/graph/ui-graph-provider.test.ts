@@ -1013,7 +1013,7 @@ describe('UiGraphProvider: документ', () => {
       .toJSON()
       .providers.map((p) => p.name);
 
-    expect(names).toEqual(['dmg-core', 'dmg-ui']);
+    expect(names).toEqual(['dmg-core', 'dmg-core-process', 'dmg-ui']);
   });
 
   test('имя поставщика — dmg-ui, версия равна version из package.json', () => {
