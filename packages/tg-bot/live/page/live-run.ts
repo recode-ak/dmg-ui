@@ -320,8 +320,11 @@ export class LiveRun {
             const shown = this.ports.chat.toast();
             // Последний отличный: ответ промежуточного нажатия мог прийти
             // позже его экрана; найденный фрагмент шага не перезаписывается.
+            // Пустой не совпадает и с фрагментом из одних эмодзи.
             const found =
-              step.toast !== undefined && LiveText.has(toast, step.toast);
+              toast !== '' &&
+              step.toast !== undefined &&
+              LiveText.has(toast, step.toast);
             if (!found && shown !== '' && shown !== stale) toast = shown;
             const outcome = this.check(step, before, last, target, toast);
             failures = outcome.failures;
@@ -552,8 +555,9 @@ export class LiveRun {
    * Нажатие кнопки живого места персоны — последнего её сообщения с нажимаемой
    * кнопкой. Нажатие `path` ждёт, пока место сменится против `after` (снимок
    * перед предыдущим действием) и погаснет всплывающий ответ с фрагментом
-   * `toast` шага — тот же текст следующего от него не отличить. Ждёт не дольше
-   * 4 с — дальше жмёт, что есть.
+   * `toast` шага — тот же текст следующего от него не отличить. Смену ждёт до
+   * 4 с, погасание — до 4 с от смены (не сменилось — от конца первого срока);
+   * дальше жмёт, что есть.
    */
   private async press(
     who: string,
@@ -571,17 +575,29 @@ export class LiveRun {
       const now = seen(m);
       return was?.text === now.text && was.keyboard === now.keyboard;
     };
-    const shown = () =>
-      path?.toast !== undefined &&
-      LiveText.has(this.ports.chat.toast(), path.toast);
+    const shown = () => {
+      const visible = this.ports.chat.toast();
+      return (
+        visible !== '' &&
+        path?.toast !== undefined &&
+        LiveText.has(visible, path.toast)
+      );
+    };
     const start = this.ports.time.now();
-    const pressed = await this.until(() => {
-      const found = place();
-      if (found === undefined) return false;
-      const early = this.ports.time.now() - start < WAIT_MS;
-      if (early && (stale(found) || shown())) return false;
-      return this.tap(found.id, label);
-    });
+    /** Когда место сменилось (или вышел срок смены), мс от начала. */
+    let moved: number | undefined;
+    const pressed = await this.until(
+      () => {
+        const found = place();
+        if (found === undefined) return false;
+        const passed = this.ports.time.now() - start;
+        if (passed < WAIT_MS && stale(found)) return false;
+        moved ??= Math.min(passed, WAIT_MS);
+        if (passed - moved < WAIT_MS && shown()) return false;
+        return this.tap(found.id, label);
+      },
+      path?.toast === undefined ? WAIT_MS : 2 * WAIT_MS,
+    );
     if (!pressed) {
       const found = this.safely(place);
       throw new StepFailure(

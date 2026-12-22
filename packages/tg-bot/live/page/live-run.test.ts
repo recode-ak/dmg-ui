@@ -1861,4 +1861,45 @@ describe('LiveRun — ответ на последнее действие', () =
     expect(record?.status).toBe('done');
     expect(clock.now() - start).toBe(0);
   });
+
+  test.each([0, 800, 1000, 1500])(
+    'path с одинаковым toast, бот отвечает через %d мс, ответ виден 3,2 с — done',
+    async (delay) => {
+      const { run, chat, clock } = await ready([PLUS]);
+      const popup = popups(chat, clock, 3200);
+      let card = '';
+      let count = 0;
+      chat.onSend = () => {
+        card = chat.to('anna', 'Штук 0', [['+']]);
+      };
+      chat.onPress = () =>
+        clock.later(delay, () => {
+          count += 1;
+          chat.edit(card, { text: `Штук ${count}` });
+          popup('Добавлено');
+        });
+
+      const record = await run.next();
+
+      expect(record?.error).toBeUndefined();
+      expect(record).toMatchObject({ status: 'done', screen: 'Штук 2' });
+    },
+  );
+
+  test('toast шага только из эмодзи: пустой ответ не совпал — нажатия не ждут, ответ в записи', async () => {
+    const { run, chat, clock } = await ready([
+      { who: 'anna', path: ['/start', '+', '+'], toast: '👍' },
+    ]);
+    let count = 0;
+    counter(chat, () => {
+      count += 1;
+      if (count === 2) chat.shownToast = '👍';
+    });
+    const start = clock.now();
+
+    const record = await run.next();
+
+    expect(record).toMatchObject({ status: 'done', toast: '👍' });
+    expect(clock.now() - start).toBe(0);
+  });
 });
