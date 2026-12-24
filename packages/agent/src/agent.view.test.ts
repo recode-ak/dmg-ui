@@ -19,23 +19,42 @@ import {
 } from '../testing/agent-ui.fixture';
 import { agentChatViews } from './agent.view';
 import { AgentUi } from './agent-ui';
-import { AGENT_TEXTS } from './agent-ui.const';
 
 // Показ экрана разговора в беседе: текст по тому, что в данных, и кнопки без
 // «Спросить» — вопрос пишут текстом.
 
 type Params = Parameters<AgentUi['screen']['at']>[0];
 
+const ALMATY = { locale: 'ru-RU', timeZone: 'Asia/Almaty' };
+const MOSCOW = { locale: 'ru-RU', timeZone: 'Europe/Moscow' };
+/** Полночь 1 января 2027 в `Asia/Almaty`. */
+const NEW_YEAR = Date.UTC(2026, 11, 31, 19);
+/** 19:05 в `Asia/Almaty`. */
+const EVENING = Date.UTC(2026, 11, 24, 14, 5);
+
+const DAY_LIMIT =
+  'На сегодня вопросы агенту закончились, завтра можно снова. Остальное в боте работает как обычно.';
+const MONTH_LIMIT =
+  'В этом месяце вопросы агенту закончились, с 1 января можно снова. Остальное в боте работает как обычно.';
+const FAILED =
+  'Сейчас ответить не получилось. Попробуй ещё раз чуть позже: этот вопрос в счёт не пошёл. Остальное в боте работает как обычно.';
+const PAUSED =
+  'Ответить пока не получается. Попробуй через час, эти вопросы в счёт не пошли. Остальное в боте работает как обычно.';
+const PAUSED_AGAIN =
+  'Ответить пока не получается. Попробуй после 19:05, эти вопросы в счёт не пошли. Остальное в боте работает как обычно.';
+const CHANGED = 'Разговор изменился, пока готовился ответ. Спроси ещё раз.';
+
 const show = async (
   params: Params,
   reply: Reply = answered(),
   ui: AgentUi = AgentExampleUi,
+  place: { locale: string; timeZone: string } = ALMATY,
 ) => {
   const kit = agentKit(ui);
   kit.ucs.answer(GetAnswerUcDef, reply);
   const agent = await kit.runtime.open(
     ui.screen.at(params),
-    RuntimeKit.options(),
+    RuntimeKit.options(place),
   );
   const views = AppChatViews.ofSet(agentSetOf(ui), [
     todoChatViews,
@@ -57,13 +76,18 @@ const show = async (
   };
 };
 
-const OUTCOMES = [
-  ['dayLimit', AGENT_TEXTS.failed],
-  ['monthLimit', AGENT_TEXTS.failed],
-  ['failed', AGENT_TEXTS.failed],
-  ['paused', AGENT_TEXTS.failed],
-  ['changed', AGENT_TEXTS.changed],
-] as const;
+const OUTCOMES: readonly (readonly [string, Params, string])[] = [
+  ['dayLimit', { outcome: 'dayLimit' }, DAY_LIMIT],
+  ['monthLimit', { outcome: 'monthLimit', until: NEW_YEAR }, MONTH_LIMIT],
+  ['failed', { outcome: 'failed' }, FAILED],
+  ['paused', { outcome: 'paused', until: EVENING }, PAUSED],
+  [
+    'paused again',
+    { outcome: 'paused', until: EVENING, again: true },
+    PAUSED_AGAIN,
+  ],
+  ['changed', { outcome: 'changed' }, CHANGED],
+];
 
 describe('представление разговора', () => {
   test('приглашение — текст образца, только «Выйти»', async () => {
@@ -81,22 +105,28 @@ describe('представление разговора', () => {
     });
   });
 
-  test('неудача — утверждённый текст', async () => {
-    expect((await show({ outcome: 'failed' })).text).toBe(
-      'Сейчас ответить не получилось. Попробуй ещё раз чуть позже: этот вопрос в счёт не пошёл. Остальное в боте работает как обычно.',
-    );
-  });
-
-  test.each(OUTCOMES)('%s — свой текст и «Выйти»', async (outcome, text) => {
-    expect(await show({ outcome })).toMatchObject({
+  test.each(OUTCOMES)('%s — свой текст и «Выйти»', async (_, params, text) => {
+    expect(await show(params)).toMatchObject({
       text,
       labels: ['Выйти'],
+      count: 1,
     });
   });
 
-  test('конфликт — «Разговор изменился»', () => {
-    expect(AGENT_TEXTS.changed).toBe(
-      'Разговор изменился, пока готовился ответ. Спроси ещё раз.',
+  test('у человека не полночь — в тексте его время и дата', async () => {
+    const params = { outcome: 'monthLimit', until: NEW_YEAR } as const;
+
+    expect((await show(params, answered(), AgentExampleUi, MOSCOW)).text).toBe(
+      'В этом месяце вопросы агенту закончились, с 22:00 31 декабря можно снова. Остальное в боте работает как обычно.',
+    );
+  });
+
+  test('локаль человека слов не меняет', async () => {
+    const english = { ...ALMATY, locale: 'en' };
+    const month = { outcome: 'monthLimit', until: NEW_YEAR } as const;
+
+    expect((await show(month, answered(), AgentExampleUi, english)).text).toBe(
+      MONTH_LIMIT,
     );
   });
 
@@ -111,17 +141,25 @@ describe('представление разговора', () => {
     const ui = AgentUi.define({
       agent: TwoPlacesManifest,
       places: twoPlaces(),
-      texts: { invitation: 'Спроси про шаги.' },
+      texts: {
+        invitation: 'Спроси про шаги.',
+        monthLimit: () => 'Вернёмся в январе.',
+        pausedAgain: (after) => `Жди ${after}.`,
+      },
     });
+    const textOf = async (params: Params) =>
+      (await show(params, answered(), ui)).text;
 
-    expect((await show({ fresh: true }, answered(), ui)).text).toBe(
-      'Спроси про шаги.',
+    expect(await textOf({ fresh: true })).toBe('Спроси про шаги.');
+    expect(await textOf({ outcome: 'monthLimit', until: NEW_YEAR })).toBe(
+      'Вернёмся в январе.',
     );
-    expect((await show({ outcome: 'failed' }, answered(), ui)).text).toBe(
-      AGENT_TEXTS.failed,
-    );
-    expect((await show({ outcome: 'changed' }, answered(), ui)).text).toBe(
-      AGENT_TEXTS.changed,
-    );
+    expect(
+      await textOf({ outcome: 'paused', until: EVENING, again: true }),
+    ).toBe('Жди 19:05.');
+    expect(await textOf({ outcome: 'paused', until: EVENING })).toBe(PAUSED);
+    expect(await textOf({ outcome: 'dayLimit' })).toBe(DAY_LIMIT);
+    expect(await textOf({ outcome: 'failed' })).toBe(FAILED);
+    expect(await textOf({ outcome: 'changed' })).toBe(CHANGED);
   });
 });

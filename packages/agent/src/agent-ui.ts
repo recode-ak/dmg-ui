@@ -23,7 +23,12 @@ import type {
 
 const PACKAGE = 'dmg-ui';
 
-const until = v.optional(F.timestamp('до которого агент не отвечает'));
+const until = F.timestamp('до которого агент не отвечает');
+
+/** Отличает вопрос во время перерыва от неудачи, которая его начала. */
+const again = v.optional(
+  v.pipe(v.literal(true), v.description('Перерыв уже шёл')),
+);
 
 const say = <const T extends string>(value: T, description: string) =>
   v.pipe(v.literal(value), v.description(description));
@@ -45,7 +50,8 @@ const params = v.strictObject({
   outcome: v.optional(
     v.pipe(outcome, v.description('Чем кончился вопрос без ответа')),
   ),
-  until,
+  until: v.optional(until),
+  again,
 });
 
 const data = v.variant('say', [
@@ -57,7 +63,7 @@ const data = v.variant('say', [
     until,
   }),
   v.object({ say: say('failed', 'Ответить не получилось') }),
-  v.object({ say: say('paused', 'Агент приостановлен'), until }),
+  v.object({ say: say('paused', 'Агент приостановлен'), until, again }),
   v.object({ say: say('changed', 'Разговор изменился') }),
 ]);
 
@@ -66,6 +72,10 @@ const example = <const P, const D>(
   data: D,
   params: P = {} as P,
 ) => ({ label, description: `${label}.`, params, data });
+
+// Сроки примеров: полночь 1 декабря и 13:00 20 ноября 2026 в `Asia/Oral`.
+const MONTH_UNTIL = Date.UTC(2026, 10, 30, 19);
+const PAUSE_UNTIL = Date.UTC(2026, 10, 20, 8);
 
 /** Пример ответа называет первое место: кнопка места видна в альбоме. */
 const examplesOf = (place: string | undefined) => ({
@@ -78,9 +88,17 @@ const examplesOf = (place: string | undefined) => ({
     },
   }),
   dayLimit: example('Дневной предел', { say: 'dayLimit' }),
-  monthLimit: example('Месячный предел', { say: 'monthLimit' }),
+  monthLimit: example('Месячный предел', {
+    say: 'monthLimit',
+    until: MONTH_UNTIL,
+  }),
   failed: example('Неудача', { say: 'failed' }),
-  paused: example('Перерыв', { say: 'paused' }),
+  paused: example('Перерыв', { say: 'paused', until: PAUSE_UNTIL }),
+  pausedAgain: example('Вопрос во время перерыва', {
+    say: 'paused',
+    until: PAUSE_UNTIL,
+    again: true,
+  }),
   changed: example('Разговор изменился', { say: 'changed' }),
 });
 
@@ -229,11 +247,10 @@ export class AgentUi {
 
   /** Умолчания поверх них — тексты продукта; `undefined` умолчания не стирает. */
   private static textsOf(own: Partial<AgentTexts> = {}): AgentTexts {
-    const given = Object.entries(own).filter(
-      (entry): entry is [string, string] => entry[1] !== undefined,
-    );
+    const given = Object.entries(own).filter(([, text]) => text !== undefined);
     for (const [name, text] of given) {
-      if (text.trim() === '') {
+      // Текст функцией зависит от срока: сверять нечего.
+      if (typeof text === 'string' && text.trim() === '') {
         throw new Error(`AgentUi: пустой текст ${name}`);
       }
     }

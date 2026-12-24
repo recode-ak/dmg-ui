@@ -130,9 +130,22 @@ describe('AgentUi: что объявлено', () => {
       'monthLimit',
       'failed',
       'paused',
+      'paused',
       'changed',
     ]);
     for (const { label } of examples) expect(label).toMatch(/\S/);
+  });
+
+  test('примеры пределов и перерыва несут срок', () => {
+    const { monthLimit, paused, pausedAgain } = AgentExampleUi.screen.examples;
+
+    expect([monthLimit, paused, pausedAgain].map((e) => e?.data)).toStrictEqual(
+      [
+        { say: 'monthLimit', until: expect.any(Number) },
+        { say: 'paused', until: expect.any(Number) },
+        { say: 'paused', until: expect.any(Number), again: true },
+      ],
+    );
   });
 
   test('пример ответа показывает кнопку первого места, без мест — без неё', () => {
@@ -255,6 +268,29 @@ describe('AgentUi: неверное объявление', () => {
         agent: NoPlaces,
         // @ts-expect-error: у описания без мест место объявить нельзя
         places: { tasks: tasksPlace() },
+      });
+    };
+
+    expect(wrong).toBeFunction();
+  });
+
+  test('тексты не той формы — ошибка типа', () => {
+    const wrong = () => {
+      const spec = { agent: NoPlaces, places: {} } as const;
+      AgentUi.define({
+        ...spec,
+        // @ts-expect-error: срок подставляет функция, а не строка
+        texts: { monthLimit: 'В январе.' },
+      });
+      AgentUi.define({
+        ...spec,
+        // @ts-expect-error: срок подставляет функция, а не строка
+        texts: { pausedAgain: 'Позже.' },
+      });
+      AgentUi.define({
+        ...spec,
+        // @ts-expect-error: такого текста нет
+        texts: { weekLimit: 'На неделю хватит.' },
       });
     };
 

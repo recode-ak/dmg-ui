@@ -17,10 +17,20 @@ export type AgentPlacesOf<P> = [keyof P] extends [never]
   ? Readonly<Record<string, never>>
   : { readonly [K in keyof P]: AgentPlaceSpec };
 
-/** Тексты экрана; `failed` заменяет и исходы пределов и перерыва. */
+/**
+ * Тексты экрана. Функции получают срок словами пояса человека: `since` —
+ * «1 января» или «22:00 31 декабря», `after` — «19:05».
+ */
 export type AgentTexts = {
   readonly invitation: string;
+  /** Дневной предел: «завтра» — по поясу пределов. */
+  readonly dayLimit: string;
+  readonly monthLimit: (since: string) => string;
   readonly failed: string;
+  /** Перерыв после третьей неудачи: «через час». */
+  readonly paused: string;
+  /** Вопрос во время перерыва. */
+  readonly pausedAgain: (after: string) => string;
   readonly changed: string;
 };
 

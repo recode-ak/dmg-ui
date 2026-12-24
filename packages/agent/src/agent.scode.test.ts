@@ -59,7 +59,7 @@ describe('экран agent: что показывает при открытии'
     expect(agent.view().data).toEqual({ say: 'invitation' });
   });
 
-  test.each(['dayLimit', 'monthLimit', 'failed', 'paused', 'changed'] as const)(
+  test.each(['dayLimit', 'failed', 'changed'] as const)(
     'исход %s из параметров — он, а не ответ',
     async (outcome) => {
       const { agent } = await openAgent(
@@ -72,11 +72,37 @@ describe('экран agent: что показывает при открытии'
   );
 
   test.each(['monthLimit', 'paused'] as const)(
-    'срок %s доходит до данных',
+    'исход %s со сроком — он, срок доходит до данных',
     async (outcome) => {
-      const { agent } = await openAgent({ outcome, until: UNTIL });
+      const { agent } = await openAgent(
+        { outcome, until: UNTIL, fresh: true },
+        answered('Три задачи'),
+      );
 
       expect(agent.view().data).toEqual({ say: outcome, until: UNTIL });
+    },
+  );
+
+  test('перерыв уже шёл — это доходит до данных', async () => {
+    const { agent } = await openAgent({
+      outcome: 'paused',
+      until: UNTIL,
+      again: true,
+    });
+
+    expect(agent.view().data).toEqual({
+      say: 'paused',
+      until: UNTIL,
+      again: true,
+    });
+  });
+
+  test.each(['monthLimit', 'paused'] as const)(
+    'исход %s без срока в адресе — неудача',
+    async (outcome) => {
+      const { agent } = await openAgent({ outcome }, answered('Три задачи'));
+
+      expect(agent.view().data).toEqual({ say: 'failed' });
     },
   );
 });
@@ -129,6 +155,7 @@ describe('экран agent: вопрос', () => {
   test.each([
     { outcome: 'monthLimit', until: UNTIL },
     { outcome: 'paused', until: UNTIL },
+    { outcome: 'paused', until: UNTIL, again: true },
     { outcome: 'dayLimit' },
     { outcome: 'failed' },
   ] as const)('$outcome — параметры те же', async (output) => {
@@ -136,6 +163,22 @@ describe('экран agent: вопрос', () => {
     kit.ucs.answer(AskUcDef, ok(output));
 
     expect(await ask(agent)).toEqual(moved(output));
+  });
+
+  test('после дневного предела следующий вопрос — без fresh', async () => {
+    const { kit, agent } = await openAgent({ fresh: true });
+    kit.ucs.answer(AskUcDef, ok({ outcome: 'dayLimit' }));
+    await ask(agent);
+
+    const again = await kit.runtime.open(
+      screen.at({ outcome: 'dayLimit' }),
+      RuntimeKit.options(),
+    );
+    await ask(again, 'а теперь');
+
+    expect(
+      kit.ucs.calls.filter((call) => call.uc === 'ask').at(-1)?.input,
+    ).toStrictEqual({ text: 'а теперь', fresh: false });
   });
 
   test.each([
