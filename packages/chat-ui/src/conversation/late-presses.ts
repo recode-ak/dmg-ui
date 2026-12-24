@@ -15,7 +15,8 @@ export type LatePress = { readonly screen: string; readonly target: string };
  * Нажатия на последнем показе экрана-разговора, пришедшие, пока беседа
  * отвечала: ответ сменит вид, и ссылка устареет не по вине человека.
  * Запоминается цель кнопки — после ответа нажимается такая же на новом виде.
- * Вторая та же кнопка — обычное нажатие.
+ * Та же цель того же человека, пока очередь вопросов не опустела, отмечается
+ * раз: вторая такая кнопка, и нового вида тоже, — обычное нажатие.
  *
  * @see late-presses.test.ts
  */
@@ -34,7 +35,10 @@ export class LatePresses {
    * вопрос (текст или вход с текстом) считается до конца обработки.
    */
   arrive(signal: ConversationSignal): Arrival {
-    const late = signal.kind === 'press' ? this.claim(signal.ref) : undefined;
+    const late =
+      signal.kind === 'press'
+        ? this.claim(signal.sender, signal.ref)
+        : undefined;
     return { late, answered: this.queued(signal) };
   }
 
@@ -44,17 +48,23 @@ export class LatePresses {
     this.asking += 1;
     return () => {
       this.asking -= 1;
+      if (this.asking === 0) this.taken.clear();
     };
   }
 
-  /** Отметка нажатия; обычное нажатие — `undefined`. */
-  private claim(ref: string): LatePress | undefined {
+  /**
+   * Отметка нажатия; обычное нажатие — `undefined`. Ключ — с отправителем:
+   * личность проверяют позже, и чужое нажатие не занимает отметку владельца.
+   */
+  private claim(sender: string, ref: string): LatePress | undefined {
     const shown = this.output.talkView();
-    if (this.asking === 0 || this.taken.has(ref)) return undefined;
+    if (this.asking === 0) return undefined;
     if (shown === undefined || !shown.refs.includes(ref)) return undefined;
     const target = LatePresses.targetOf(this.refs.entry(ref));
     if (target === undefined) return undefined;
-    this.taken.add(ref);
+    const key = JSON.stringify([sender, shown.screen, target]);
+    if (this.taken.has(key)) return undefined;
+    this.taken.add(key);
     return { screen: shown.screen, target };
   }
 

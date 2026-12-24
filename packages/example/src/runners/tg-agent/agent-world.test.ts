@@ -390,6 +390,19 @@ describe('бот с агентом: нажатие, пока готовится 
     expect(await remembered(world)).toEqual({});
   });
 
+  test('три разговора подряд: «Выйти» до ответа выходит каждый раз', async () => {
+    const slow = [held('Раз.'), held('Два.'), held('Три.')];
+    const { world, anna } = await bot(...slow.map((one) => one.script));
+
+    for (const one of slow) {
+      await anna.say('/agent');
+      await during(anna, one, 'Выйти');
+
+      expect(title(anna)).toBe(HOME);
+      expect(await remembered(world)).toEqual({});
+    }
+  });
+
   test('двойное «Выйти» — выход один раз', async () => {
     const slow = held('Поздний.');
     const { world, anna } = await bot(text('Первый.'), slow.script);

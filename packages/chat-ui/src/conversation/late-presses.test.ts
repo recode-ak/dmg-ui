@@ -19,14 +19,16 @@ const scene = () => {
   const signal = (
     kind: 'press' | 'text' | 'help',
     ref = '',
+    sender = 'u',
   ): ConversationSignal => {
-    const head = { id: 's', peer: 'p', sender: 'u' };
+    const head = { id: 's', peer: 'p', sender };
     if (kind === 'press') return { ...head, kind, ref, press: 'p' };
     return kind === 'text'
       ? { ...head, kind, text: 'вопрос' }
       : { ...head, kind };
   };
-  const late = (ref: string) => presses.arrive(signal('press', ref)).late;
+  const late = (ref: string, sender?: string) =>
+    presses.arrive(signal('press', ref, sender)).late;
   return { presses, show, signal, late };
 };
 
@@ -98,5 +100,44 @@ describe('LatePresses', () => {
     expect(s.late(old)).toBeUndefined();
     s.presses.arrive(s.signal('text')).answered();
     expect(s.late(old)).toBeUndefined();
+  });
+
+  test('очередь вопросов опустела — отметки забыты', () => {
+    const s = scene();
+    const [old = ''] = s.show(row({ id: 1 }));
+    const first = s.presses.arrive(s.signal('text'));
+    const second = s.presses.arrive(s.signal('text'));
+    s.late(old);
+
+    first.answered();
+    expect(s.late(old)).toBeUndefined();
+    second.answered();
+    s.presses.arrive(s.signal('text'));
+
+    expect(s.late(old)).toBeDefined();
+  });
+
+  test('чужое нажатие отметки владельца не занимает', () => {
+    const s = scene();
+    const [old = ''] = s.show(row({ id: 1 }));
+    s.presses.arrive(s.signal('text'));
+    s.late(old, 'чужой');
+
+    expect(s.late(old)).toBeDefined();
+  });
+
+  test('та же кнопка нового вида, пока очередь не опустела, — не отмечается', () => {
+    const s = scene();
+    const [old = ''] = s.show(row({ id: 1 }));
+    s.presses.arrive(s.signal('text'));
+    s.presses.arrive(s.signal('text'));
+    s.late(old);
+    const [fresh = '', other = ''] = s.show(
+      row({ id: 1 }, 2),
+      row({ id: 2 }, 2),
+    );
+
+    expect(s.late(fresh)).toBeUndefined();
+    expect(s.late(other)).toBeDefined();
   });
 });

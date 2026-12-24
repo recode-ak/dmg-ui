@@ -821,6 +821,36 @@ describe('Conversations — независимость, лог и settled', () =
     expect(answered(node.messenger)).toEqual(['p-a']);
   });
 
+  test('конец обработки у прихода сигнала зовётся ровно раз: отметил узел или беседа', async () => {
+    const w = world();
+    const node = w.node();
+    const ends: number[] = [];
+    const real = Conversation.prototype.arrive;
+    const spy = spyOn(Conversation.prototype, 'arrive').mockImplementation(
+      function (this: Conversation, signal) {
+        const arrival = real.call(this, signal);
+        const at = ends.push(0) - 1;
+        return {
+          late: arrival.late,
+          answered: () => {
+            ends[at] = (ends[at] ?? 0) + 1;
+            arrival.answered();
+          },
+        };
+      },
+    );
+    try {
+      // Первый сигнал отмечает сама беседа, следующие — узел.
+      await node.conversations.receive(w.signals.enter('start'));
+      await node.conversations.receive(w.signals.enter('start'));
+      await node.conversations.receive(w.signals.enter('start'));
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(ends).toEqual([1, 1, 1]);
+  });
+
   test('в лог не идут данные собеседника', async () => {
     const w = world();
     const who = { peer: 'peer-mark-q7', sender: 'sender-mark-q7' };
