@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { type DomainError, err, ok, type Result } from 'dmg-core';
 import { MemoryLogger, testUuid } from 'dmg-core/testing';
 import { ExampleAppDef } from 'dmg-core/testing/example';
@@ -12,6 +12,7 @@ import {
   CodeLoaders,
   ScreenCode,
   ScreenDef,
+  type ScreenInstance,
   UiAppDef,
   UiModuleDef,
   UiSetDef,
@@ -403,6 +404,15 @@ const sceneOf = (
     if (line === undefined) throw new Error('сообщений нет');
     return line.message;
   };
+  const restored = async () => {
+    const json = conversation.screen();
+    const instance = await kit.runtime.restore(json, {
+      context: testRenderContext,
+      trace: new DialogTraces(() => 'r-view').next().toJSON(),
+    });
+    if (!instance.ok) throw new Error('экран не восстановлен');
+    return instance.value;
+  };
   return {
     world,
     messenger,
@@ -421,15 +431,10 @@ const sceneOf = (
       await conversation.receive({ ...head(), kind: 'help' });
     },
     /** Вид живого экрана — как у беседы, из того же исполнителя. */
-    view: async () => {
-      const json = conversation.screen();
-      const restored = await kit.runtime.restore(json, {
-        context: testRenderContext,
-        trace: new DialogTraces(() => 'r-view').next().toJSON(),
-      });
-      if (!restored.ok) throw new Error('экран не восстановлен');
-      return restored.value.view();
-    },
+    view: async () => (await restored()).view(),
+    /** Прототип экземпляра: сам класс пакет отдаёт только типом. */
+    instances: async (): Promise<ScreenInstance> =>
+      Object.getPrototypeOf(await restored()),
     text: async (text: string, replyTo?: string) => {
       await conversation.receive({
         ...head(),
@@ -883,5 +888,174 @@ describe('Conversation — отказ действия на экране-раз�
     await s.text('упади');
 
     expect(s.lastText()).toStartWith('Итог');
+  });
+});
+
+describe('Conversation — устаревание и замечание без поля на экране-разговоре', () => {
+  type Act = ScreenInstance['act'];
+
+  /** Прототип экземпляра — с отдельной беседы: у этой экрана может не быть. */
+  const prototype = async (): Promise<ScreenInstance> => {
+    const other = sceneOf();
+    await other.enter('talk');
+    return other.instances();
+  };
+
+  /** Исход действия подменён первые `times` раз; `calls` — сколько раз звали. */
+  const forced = async (
+    outcome: Awaited<ReturnType<Act>>,
+    times: number,
+    run: () => Promise<void>,
+  ): Promise<number> => {
+    let calls = 0;
+    const instances = await prototype();
+    const real = instances.act;
+    const spy = spyOn(instances, 'act').mockImplementation(function (
+      this: ScreenInstance,
+      input,
+    ) {
+      calls += 1;
+      return calls <= times ? Promise.resolve(outcome) : real.call(this, input);
+    });
+    try {
+      await run();
+    } finally {
+      spy.mockRestore();
+    }
+    return calls;
+  };
+
+  const lines = (s: ReturnType<typeof sceneOf>) =>
+    s.messenger
+      .chat(PEER)
+      .map((line) => textOf(line.message))
+      .join('\n');
+
+  test('перечитывание во время вопроса: действие повторено, операция вызвана один раз', async () => {
+    const s = sceneOf();
+    await s.enter('talk');
+    let calls = 0;
+    const instances = await prototype();
+    const real = instances.act;
+    const spy = spyOn(instances, 'act').mockImplementation(async function (
+      this: ScreenInstance,
+      input,
+    ) {
+      calls += 1;
+      // Ревизия растёт, пока вопрос в пути: исполнитель отвечает `stale`.
+      if (calls === 1) {
+        await this.refresh({
+          event: 'e',
+          eventId: 'e-1',
+          trace: input.trace,
+        });
+      }
+      return real.call(this, input);
+    });
+    try {
+      await s.text(QUESTION);
+      await s.conversation.settled();
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(calls).toBe(2);
+    expect(s.world.calls).toEqual([`ask ${QUESTION}`]);
+    expect(lines(s)).not.toContain('Данные изменились');
+    expect(lines(s)).not.toContain('Введи');
+  });
+
+  test('снова stale — вид с причиной, ввод сброшен, операция не вызвана', async () => {
+    const s = sceneOf();
+    await s.enter('talk');
+
+    const calls = await forced({ kind: 'stale', revision: 1 }, 2, () =>
+      s.text(QUESTION),
+    );
+    const shown = s.lastText();
+    const asked = [...s.world.calls];
+    await s.text('второй');
+
+    expect(calls).toBe(2);
+    expect(asked).toEqual([]);
+    expect(shown).toStartWith('Экран обновился.');
+    expect(shown).toContain('Разговор:');
+    expect(s.world.calls).toEqual(['ask второй']);
+  });
+
+  const general = {
+    kind: 'rejected',
+    issues: [{ text: 'Так не спрашивают' }],
+  } as const;
+
+  test('замечание без поля — вид с ним, следующий текст — новый вопрос', async () => {
+    const s = sceneOf();
+    await s.enter('talk');
+
+    await forced(general, 1, () => s.text(QUESTION));
+    const shown = s.lastText();
+    await s.text('второй');
+
+    expect(shown).toStartWith('Так не спрашивают');
+    expect(shown).toContain('Разговор:');
+    expect(s.world.calls).toEqual(['ask второй']);
+  });
+
+  test('замечание без поля — /cancel заканчивает разговор', async () => {
+    const s = sceneOf();
+    await s.enter('talk');
+    await forced(general, 1, () => s.text(QUESTION));
+
+    await s.cancel();
+
+    expect(s.world.calls).toEqual(['stop']);
+  });
+
+  test('замечание полю — ввод ждёт это поле', async () => {
+    const s = sceneOf();
+    await s.enter('talk');
+
+    await forced(
+      {
+        kind: 'rejected',
+        issues: [{ field: 'question', text: 'Коротко' }],
+      },
+      1,
+      () => s.text(QUESTION),
+    );
+
+    expect(s.lastText()).toContain('Коротко');
+    expect(s.conversation.snapshot().draft).toBeUndefined();
+    expect(s.lastText()).not.toContain('Разговор:');
+  });
+
+  /** Действие с двумя полями: ввод собран и отправлен. */
+  const sendTwo = async (s: ReturnType<typeof sceneOf>) => {
+    await s.enter('asked');
+    await s.press('Два поля');
+    await s.text(QUESTION);
+    await s.text('пометка');
+    await s.press('✅ Отправить');
+  };
+
+  test('два поля, stale — как было: заметка о данных и ввод на месте', async () => {
+    const s = sceneOf();
+
+    const calls = await forced({ kind: 'stale', revision: 1 }, 1, () =>
+      sendTwo(s),
+    );
+
+    expect(calls).toBe(1);
+    expect(lines(s)).toContain('Данные изменились');
+    expect(s.lastText()).toContain('🔵 Итог');
+  });
+
+  test('два поля, замечание без поля — как было: итог с ним', async () => {
+    const s = sceneOf();
+
+    await forced(general, 1, () => sendTwo(s));
+
+    expect(s.lastText()).toContain('🔵 Итог');
+    expect(s.lastText()).toContain('Так не спрашивают');
   });
 });

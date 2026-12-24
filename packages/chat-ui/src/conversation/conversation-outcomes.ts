@@ -136,13 +136,15 @@ export class ConversationOutcomes {
    * ведущая к действию-ссылке Def (вариант, показанный до подъёма, D-UI-168), —
    * «Эта кнопка устарела.» без исполнителя: ссылку исполнить нельзя. Ревизия
    * проверяется раньше — при сменившемся виде ответит исполнитель
-   * («Экран обновился.»).
+   * («Экран обновился.»). `repeated` — вопрос разговора уже повторён после
+   * `stale`, второго повтора нет.
    */
   async act(
     on: OnScreen,
     target: ActTarget,
     trace: Trace,
     wizard?: Wizard,
+    repeated = false,
   ): Promise<void> {
     if (
       target.revision === on.instance.view().revision &&
@@ -168,7 +170,7 @@ export class ConversationOutcomes {
         : { expectedVersion: target.expectedVersion }),
       trace: trace.toJSON(),
     });
-    await this.settle(on, target, outcome, trace, wizard);
+    await this.settle(on, target, outcome, trace, wizard, repeated);
   }
 
   /** Локальное действие живого экрана; `wizard` — мастер собранного входа. */
@@ -248,6 +250,7 @@ export class ConversationOutcomes {
     outcome: ActionOutcome,
     trace: Trace,
     wizard: Wizard | undefined,
+    repeated: boolean,
   ): Promise<void> {
     const { screens, replies, output } = this.parts;
     const { instance } = on;
@@ -295,9 +298,16 @@ export class ConversationOutcomes {
           ),
         );
         return;
-      case 'rejected':
-        await this.rejected(outcome.issues, wizard);
+      case 'rejected': {
+        // Замечание без поля разговору спросить нечем — вид с ним.
+        const forgets =
+          wizard !== undefined &&
+          this.forgets(instance, wizard) &&
+          outcome.issues.every((issue) => issue.field === undefined);
+        if (forgets) this.drop(wizard);
+        await this.rejected(outcome.issues, forgets ? undefined : wizard);
         return;
+      }
       case 'refused':
         if (wizard !== undefined && !this.forgets(instance, wizard)) {
           await this.refused(
@@ -325,8 +335,16 @@ export class ConversationOutcomes {
         return;
       case 'stale':
         if (wizard !== undefined) {
-          await this.conflict('action', target.action, trace, wizard);
-          return;
+          if (!this.forgets(instance, wizard)) {
+            await this.conflict('action', target.action, trace, wizard);
+            return;
+          }
+          // Действие не вызвано: вопрос разговора — ещё раз на свежем виде.
+          if (!repeated) {
+            const { revision } = instance.view();
+            await this.act(on, { ...target, revision }, trace, wizard, true);
+            return;
+          }
         }
         this.drop(wizard);
         await screens.show(CONVERSATION_TEXTS.stale);
