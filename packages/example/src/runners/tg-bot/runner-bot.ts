@@ -15,12 +15,11 @@ import {
   TelegramMessenger,
   TelegramUpdates,
 } from 'dmg-ui/tg-bot';
-import { ExampleUiSetDef } from '../../platform/ui';
 import { ExampleDialogUiAppDef } from '../dialog/example-dialog.ui-app';
 import { exampleCodes } from '../example-codes';
 import { exampleTelegramViews } from './example-telegram-views';
 import { ENTRY_POINTS, EXAMPLE_TIME_ZONE } from './runner-bot.const';
-import type { RunnerBotSpec } from './runner-bot.types';
+import type { RunnerBotSpec, RunnerBotUi } from './runner-bot.types';
 
 /** Место людей примера: часовой пояс момента из карточки задачи. */
 const PLACES: PersonPlaces = {
@@ -29,7 +28,8 @@ const PLACES: PersonPlaces = {
 
 /**
  * Узел примера (D-UI-68): беседы, приём апдейтов, меню и уведомления на порту
- * Bot API над сборкой `RunnerApp` — её приложением, хранилищами и людьми.
+ * Bot API над сборкой — её приложением, хранилищами и людьми; приложение UI
+ * — параметром `ui`.
  * Не знает ни сети, ни библиотеки: порт приходит параметром. Новый узел над
  * той же сборкой продолжает беседы. Образец сборки — сторис Telegram пакета.
  */
@@ -47,8 +47,9 @@ export class RunnerBot {
     this.logger = logger;
     const context = { bus, logger };
     const dispatch = new ApiAppDispatch(example.api);
-    const server = new UiServer({ set: ExampleUiSetDef, dispatch, context });
-    const codes = exampleCodes({}, ExampleDialogUiAppDef);
+    const ui = spec.ui ?? RunnerBot.dialogUi();
+    const { codes, entryPoints } = ui;
+    const server = new UiServer({ set: ui.app.set, dispatch, context });
     // Дефект кода экрана и действия уведомления — в лог (D-UI-171) и
     // наблюдателю узла, если он подан.
     const logged = new LoggedUiObserver(logger);
@@ -64,10 +65,10 @@ export class RunnerBot {
           };
     const messenger = new TelegramMessenger({ api, logger });
     this.conversations = new Conversations({
-      app: ExampleDialogUiAppDef,
+      app: ui.app,
       codes,
       server,
-      views: exampleTelegramViews(ExampleDialogUiAppDef),
+      views: ui.views,
       observer,
       messenger,
       store: app.store,
@@ -81,24 +82,24 @@ export class RunnerBot {
         url: TelegramLinks.url(spec.username),
       },
       // Команда входа для справки о беседе — из таблицы точек входа.
-      start: new TelegramEntryTable(ENTRY_POINTS).start(),
+      start: new TelegramEntryTable(entryPoints).start(),
       ...spec.ids,
     });
     this.telegram = new TelegramUpdates({
       conversations: this.conversations,
       messenger,
       logger,
-      entryPoints: ENTRY_POINTS,
+      entryPoints,
       bot: spec.bot,
     });
     this.menu = new TelegramMenu({
       api,
       logger,
-      app: ExampleDialogUiAppDef,
-      entryPoints: ENTRY_POINTS,
+      app: ui.app,
+      entryPoints,
     });
     this.notifier = new UiNotifier({
-      app: ExampleDialogUiAppDef,
+      app: ui.app,
       codes,
       dispatch,
       people: PLACES,
@@ -108,6 +109,15 @@ export class RunnerBot {
       observer: watcher ?? { record: () => {} },
       context,
     });
+  }
+
+  private static dialogUi(): RunnerBotUi {
+    return {
+      app: ExampleDialogUiAppDef,
+      codes: exampleCodes({}, ExampleDialogUiAppDef),
+      views: exampleTelegramViews(ExampleDialogUiAppDef),
+      entryPoints: ENTRY_POINTS,
+    };
   }
 
   /** Подписывает уведомления и публикует меню команд; повторный вызов ничего не делает. */

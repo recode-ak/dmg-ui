@@ -1,0 +1,439 @@
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { ok } from 'dmg-core';
+import { AgentModuleDef } from 'dmg-core/agent';
+import {
+  ScriptedAgentModel,
+  type ScriptedReply,
+  testTrace,
+  testUuid,
+} from 'dmg-core/testing';
+import { runnerWorld } from '../tg-bot/runner-world';
+import { agentWorld } from './agent-world';
+
+// Сквозной тест бота с агентом на мире Telegram: модель поддельная, поэтому
+// здесь путь человека, а не содержание ответов.
+
+/** Начало приглашения, неудачи и отказа конфликта — тексты `dmg-ui/agent`. */
+const INVITATION = 'Спроси своими словами';
+const FAILED = 'Сейчас ответить не получилось.';
+const CHANGED = 'Разговор изменился, пока готовился ответ. Спроси ещё раз.';
+const TOO_LONG = 'Символов должно быть не больше 2000';
+const HOME = 'Мои задачи';
+/** Чужой аккаунт вне списка бота. */
+const STRANGER = 7350006666;
+
+const text = (value: string): ScriptedReply => ({
+  kind: 'text',
+  text: value,
+  cost: 1,
+});
+const failed: ScriptedReply = { kind: 'failed', reason: 'http_500', cost: 1 };
+const offer: ScriptedReply = {
+  kind: 'calls',
+  calls: [{ id: '1', tool: 'offer_place', input: { place: 'tasks' } }],
+  cost: 1,
+};
+
+const cleanups: (() => Promise<void>)[] = [];
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0)) await cleanup();
+});
+
+async function bot(...replies: ScriptedReply[]) {
+  const model = new ScriptedAgentModel(...replies);
+  const { world } = await agentWorld(model);
+  cleanups.push(() => world.cleanup());
+  return {
+    world,
+    model,
+    anna: world.person('anna'),
+    boris: world.person('boris'),
+  };
+}
+
+type Person = Awaited<ReturnType<typeof bot>>['anna'];
+
+/** Сообщения запроса `n` к модели. */
+const asked = (model: ScriptedAgentModel, n = 0) => model.requests[n]?.messages;
+
+/** Переписка чата глазами человека: тексты и кнопки под ними. */
+const chat = (person: Person) =>
+  person.lines().map((line) => ({
+    text: line.text,
+    buttons: line.keyboard.flat().map((button) => button.text),
+  }));
+
+const tail = (person: Person) => chat(person).at(-1);
+
+const title = (person: Person) => person.last().text.split('\n')[0];
+
+describe('бот с агентом: спросить', () => {
+  test('/agent с вопросом — ответ одним сообщением, модели ровно этот вопрос', async () => {
+    const { model, anna } = await bot(text('Три задачи.'));
+
+    await anna.say('/agent сколько у меня задач');
+
+    expect(chat(anna)).toEqual([{ text: 'Три задачи.', buttons: ['Выйти'] }]);
+    expect(asked(model)).toEqual([
+      { role: 'user', text: 'сколько у меня задач' },
+    ]);
+  });
+
+  test('/agent без вопроса — приглашение и «Выйти», следующий текст отвечен', async () => {
+    const { model, anna } = await bot(text('Три задачи.'));
+
+    await anna.say('/agent');
+    expect(chat(anna)).toMatchSnapshot();
+    expect(model.requests).toHaveLength(0);
+
+    await anna.say('сколько у меня задач');
+
+    expect(chat(anna).slice(1)).toEqual([
+      { text: 'Три задачи.', buttons: ['Выйти'] },
+    ]);
+    expect(chat(anna)[0]?.buttons).toEqual([]);
+    expect(asked(model)).toEqual([
+      { role: 'user', text: 'сколько у меня задач' },
+    ]);
+  });
+
+  test('продолжение: модель получает прежний обмен, у прежнего ответа кнопок нет', async () => {
+    const { model, anna } = await bot(text('Первый.'), text('Второй.'));
+
+    await anna.say('/agent раз');
+    await anna.say('два');
+
+    expect(asked(model, 1)).toEqual([
+      { role: 'user', text: 'раз' },
+      { role: 'agent', text: 'Первый.' },
+      { role: 'user', text: 'два' },
+    ]);
+    expect(chat(anna)).toEqual([
+      { text: 'Первый.', buttons: [] },
+      { text: 'Второй.', buttons: ['Выйти'] },
+    ]);
+  });
+
+  test('/agent заново — разговор с начала', async () => {
+    const { model, anna } = await bot(text('Первый.'), text('Второй.'));
+
+    await anna.say('/agent раз');
+    await anna.say('/agent два');
+
+    expect(asked(model, 1)).toEqual([{ role: 'user', text: 'два' }]);
+    expect(tail(anna)).toEqual({ text: 'Второй.', buttons: ['Выйти'] });
+  });
+
+  test('ответ длиннее предела канала обрезан до 4096', async () => {
+    const { anna } = await bot(text('я'.repeat(5000)));
+
+    await anna.say('/agent много');
+
+    expect(anna.last().text).toHaveLength(4096);
+  });
+});
+
+describe('бот с агентом: место', () => {
+  test('переход к месту, «Назад» возвращает к ответу, следующий ответ без места', async () => {
+    const { anna } = await bot(offer, text('Вот они.'), text('Ещё.'));
+
+    await anna.say('/agent где мои задачи');
+    expect(chat(anna)).toEqual([
+      { text: 'Вот они.', buttons: [HOME, 'Выйти'] },
+    ]);
+
+    await anna.press(HOME);
+    expect(chat(anna)[0]).toEqual({
+      text: `Вот они.\n-----\nТвой выбор: ${HOME}`,
+      buttons: [],
+    });
+    expect(title(anna)).toBe(HOME);
+    expect(anna.labels()).toContain('Назад');
+    expect(anna.labels()).not.toContain('Выйти');
+
+    await anna.press('Назад');
+    expect(anna.last().text).toBe('Вот они.');
+    expect(anna.labels()).toEqual([HOME, 'Выйти']);
+
+    await anna.say('а ещё?');
+    expect(tail(anna)).toEqual({ text: 'Ещё.', buttons: ['Выйти'] });
+  });
+});
+
+describe('бот с агентом: выйти', () => {
+  test.each([
+    ['кнопкой «Выйти»', (anna: Person) => anna.press('Выйти')],
+    ['командой /cancel', (anna: Person) => anna.say('/cancel')],
+  ])(
+    '%s — начало бота, разговор забыт, текст мимо агента',
+    async (_, leave) => {
+      const { model, anna } = await bot(text('Первый.'), text('Второй.'));
+      await anna.say('/agent раз');
+
+      await leave(anna);
+      expect(title(anna)).toBe(HOME);
+
+      await anna.say('просто текст');
+      expect(model.requests).toHaveLength(1);
+      expect(anna.labels()).toContain('просто текст');
+
+      await anna.say('/agent два');
+      expect(asked(model, 1)).toEqual([{ role: 'user', text: 'два' }]);
+    },
+  );
+
+  test('после «Выйти» ответ остаётся в чате с припиской', async () => {
+    const { anna } = await bot(text('Первый.'));
+    await anna.say('/agent раз');
+
+    await anna.press('Выйти');
+
+    expect(chat(anna)[0]).toEqual({
+      text: 'Первый.\n-----\nТвой выбор: Выйти',
+      buttons: [],
+    });
+  });
+
+  test.each(['/start', '/assigned'])(
+    '%s посреди разговора — свой экран, текст агенту не идёт',
+    async (command) => {
+      const { model, anna } = await bot(text('Первый.'));
+      await anna.say('/agent раз');
+
+      await anna.say(command);
+      await anna.say('просто текст');
+
+      expect(model.requests).toHaveLength(1);
+    },
+  );
+
+  test('/help — справка со строкой про /cancel, агент слушает дальше', async () => {
+    const { model, anna } = await bot(text('Первый.'), text('Второй.'));
+    await anna.say('/agent раз');
+
+    await anna.say('/help');
+    expect(anna.lines().at(-1)?.text).toContain('/cancel — Выйти');
+
+    await anna.say('два');
+    expect(asked(model, 1)).toHaveLength(3);
+    expect(tail(anna)).toEqual({ text: 'Второй.', buttons: ['Выйти'] });
+  });
+});
+
+describe('бот с агентом: неудачи', () => {
+  test('модель не ответила — текст неудачи, неудачный обмен в разговор не вошёл', async () => {
+    const { model, anna } = await bot(
+      text('Первый.'),
+      text('Второй.'),
+      failed,
+      text('Четвёртый.'),
+    );
+
+    await anna.say('/agent раз');
+    await anna.say('два');
+    await anna.say('три');
+    expect(anna.last().text).toStartWith(FAILED);
+    expect(anna.labels()).toEqual(['Выйти']);
+    await anna.say('четыре');
+
+    expect(anna.last().text).toBe('Четвёртый.');
+    expect(model.requests.map((request) => request.messages.length)).toEqual([
+      1, 3, 5, 5,
+    ]);
+  });
+
+  test('вопрос длиннее 2000 после ответа — отказ, прежний ответ, агент слушает', async () => {
+    const { model, anna } = await bot(text('Первый.'), text('Второй.'));
+    await anna.say('/agent раз');
+
+    await anna.say('я'.repeat(2001));
+
+    expect(model.requests).toHaveLength(1);
+    expect(anna.last().text).toContain(TOO_LONG);
+    expect(anna.last().text).toContain('Первый.');
+    expect(anna.labels()).toEqual(['Выйти']);
+    await anna.say('два');
+    expect(tail(anna)).toEqual({ text: 'Второй.', buttons: ['Выйти'] });
+  });
+
+  test('/agent с вопросом длиннее 2000 — отказ и приглашение, агент слушает', async () => {
+    const { model, anna } = await bot(text('Первый.'));
+
+    await anna.say(`/agent ${'я'.repeat(2001)}`);
+
+    expect(model.requests).toHaveLength(0);
+    expect(anna.last().text).toContain(TOO_LONG);
+    expect(anna.last().text).toContain(INVITATION);
+    await anna.say('раз');
+    expect(tail(anna)).toEqual({ text: 'Первый.', buttons: ['Выйти'] });
+  });
+
+  test('разговор изменился, пока шёл ответ, — просьба спросить ещё раз', async () => {
+    let world!: Awaited<ReturnType<typeof bot>>['world'];
+    const ended: ScriptedReply = async () => {
+      const app = world.core.app.example;
+      const caller = await app.callers.resolve(testUuid('anna'), testTrace());
+      if (!caller.ok) throw new Error('нет Анны');
+      const done = await app.api.dispatch(
+        AgentModuleDef,
+        { uc: 'endTalk', input: {} },
+        caller.value,
+        testTrace(),
+      );
+      if (!done.ok) throw new Error(done.error.code);
+      return { kind: 'text', text: 'Поздно.', cost: 1 };
+    };
+    const made = await bot(ended, text('Теперь.'));
+    world = made.world;
+    const { anna } = made;
+
+    await anna.say('/agent раз');
+    expect(tail(anna)).toEqual({ text: CHANGED, buttons: ['Выйти'] });
+
+    await anna.say('два');
+    expect(tail(anna)).toEqual({ text: 'Теперь.', buttons: ['Выйти'] });
+  });
+
+  test.each(['dayLimit', 'monthLimit', 'failed', 'paused'] as const)(
+    'исход %s — текст неудачи, «Выйти» работает',
+    async (outcome) => {
+      const { world, anna } = await bot();
+      const { api } = world.core.app.example;
+      const real = api.dispatchByName.bind(api);
+      const spy = spyOn(api, 'dispatchByName').mockImplementation(
+        (module, command, caller, trace) =>
+          command.uc === 'ask'
+            ? (Promise.resolve(ok({ outcome })) as never)
+            : real(module, command, caller, trace),
+      );
+      cleanups.push(async () => spy.mockRestore());
+
+      await anna.say('/agent раз');
+      expect(anna.last().text).toStartWith(FAILED);
+
+      await anna.press('Выйти');
+      expect(title(anna)).toBe(HOME);
+    },
+  );
+});
+
+describe('бот с агентом: доступ и следы', () => {
+  test('человек вне приложения — отказ, модель не зовётся', async () => {
+    const model = new ScriptedAgentModel();
+    const { world } = await agentWorld(model, ['boris']);
+    cleanups.push(() => world.cleanup());
+    const boris = world.person('boris');
+
+    await boris.say('/agent раз');
+
+    expect(chat(boris)).toEqual([
+      {
+        text: expect.stringContaining('Вызов не разрешён'),
+        buttons: ['Повторить', 'В начало'],
+      },
+    ]);
+    expect(model.requests).toHaveLength(0);
+  });
+
+  test('неизвестный боту — ни сообщения, ни обращения к модели', async () => {
+    const { world, model } = await bot();
+
+    await world.receive(world.updates.text(STRANGER, '/agent раз'));
+
+    expect(
+      world.telegram.journal.filter((call) => call.method === 'sendMessage'),
+    ).toEqual([]);
+    expect(model.requests).toHaveLength(0);
+  });
+
+  test('разговоры людей раздельные', async () => {
+    const { model, anna, boris } = await bot(
+      text('Анне.'),
+      text('Борису.'),
+      text('Анне ещё.'),
+    );
+
+    await anna.say('/agent вопрос Анны');
+    await boris.say('/agent вопрос Бориса');
+    await anna.say('ещё Анны');
+
+    expect(asked(model, 1)).toEqual([{ role: 'user', text: 'вопрос Бориса' }]);
+    expect(asked(model, 2)).toEqual([
+      { role: 'user', text: 'вопрос Анны' },
+      { role: 'agent', text: 'Анне.' },
+      { role: 'user', text: 'ещё Анны' },
+    ]);
+  });
+
+  test('ни вопроса, ни ответа нет в снимках бесед, записях наблюдателя и логах', async () => {
+    const QUESTION = 'приметный-вопрос-человека';
+    const ANSWER = 'приметный-ответ-агента';
+    const { world, anna } = await bot(offer, text(ANSWER), failed);
+    const snapshots: string[] = [];
+    const { store } = world.core.app;
+    const save = store.save.bind(store);
+    spyOn(store, 'save').mockImplementation((peer, snapshot) => {
+      snapshots.push(JSON.stringify(snapshot));
+      return save(peer, snapshot);
+    });
+
+    await anna.say(`/agent ${QUESTION}`);
+    await anna.press(HOME);
+    await anna.press('Назад');
+    await anna.say('/help');
+    await anna.say(`${QUESTION} снова`);
+    await anna.say('/assigned');
+    await anna.say(`/agent`);
+    await anna.press('Выйти');
+
+    const dumps = [snapshots, world.observer.records, world.core.logs] as const;
+    for (const dump of dumps) {
+      expect(dump.length).toBeGreaterThan(0);
+      expect(JSON.stringify(dump)).not.toContain(QUESTION);
+      expect(JSON.stringify(dump)).not.toContain(ANSWER);
+    }
+  });
+
+  test('перезапуск узла посреди разговора: следующий текст идёт агенту', async () => {
+    const { world, model, anna } = await bot(text('Первый.'), text('Второй.'));
+    await anna.say('/agent раз');
+
+    await world.restart();
+    await anna.say('два');
+
+    expect(asked(model, 1)).toHaveLength(3);
+    expect(tail(anna)).toEqual({ text: 'Второй.', buttons: ['Выйти'] });
+  });
+});
+
+describe('бот с агентом и без: меню команд', () => {
+  const commands = (world: Awaited<ReturnType<typeof bot>>['world']) =>
+    world.telegram.journal.flatMap((call) =>
+      call.method === 'setMyCommands'
+        ? call.params.commands.map(({ command }) => command)
+        : [],
+    );
+
+  test('с агентом команда agent в меню', async () => {
+    const { world } = await bot();
+
+    expect(commands(world)).toContain('agent');
+  });
+
+  test('без агента команды нет, а /agent — как любая неизвестная', async () => {
+    const reply = async (message: string) => {
+      const { world } = await runnerWorld();
+      cleanups.push(() => world.cleanup());
+      const anna = world.person('anna');
+      await anna.say(message);
+      return { commands: commands(world as never), lines: chat(anna as never) };
+    };
+
+    const agent = await reply('/agent раз');
+    const unknown = await reply('/nonsense раз');
+
+    expect(agent.commands).not.toContain('agent');
+    expect(agent.lines).toEqual(unknown.lines);
+  });
+});
