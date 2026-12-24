@@ -8,7 +8,7 @@
         "@biomejs/biome": "2.5.13",
         "@types/bun": "latest",
         "@valibot/to-json-schema": "^1.8.0",
-        "dmg-core": "git+ssh://git@github.com/recode-ak/dmg-core.git#v0.30.0",
+        "dmg-core": "git+ssh://git@github.com/recode-ak/dmg-core.git#v0.30.1",
         "grammy": "1.46.0",
         "typescript": "^7.0.2",
         "valibot": "^1.5.0",
@@ -92,7 +92,7 @@
 
     "debug": ["debug@4.4.3", "", { "dependencies": { "ms": "^2.1.3" }, "peerDependencies": { "supports-color": "*" }, "optionalPeers": ["supports-color"] }, "sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA=="],
 
-    "dmg-core": ["dmg-core@git+ssh://git@github.com/recode-ak/dmg-core.git#263291f4047079da429d7735b42a96b33d2ba5db", { "peerDependencies": { "@valibot/to-json-schema": "^1.8.0", "valibot": "^1.5.0" }, "hasInstallScript": true, "bin": { "dmg-core": "src/cli/main.ts" } }, "263291f4047079da429d7735b42a96b33d2ba5db"],
+    "dmg-core": ["dmg-core@git+ssh://git@github.com/recode-ak/dmg-core.git#a40184642e0f05278c4cf9dd3e6a2de1ba25d0a6", { "peerDependencies": { "@valibot/to-json-schema": "^1.8.0", "valibot": "^1.5.0" }, "hasInstallScript": true, "bin": { "dmg-core": "src/cli/main.ts" } }, "a40184642e0f05278c4cf9dd3e6a2de1ba25d0a6"],
 
     "event-target-shim": ["event-target-shim@5.0.1", "", {}, "sha512-i/2XbnSz/uxRCU6+NdVJgKWDTM427+MqYbkQzD321DuCQJUqOuJKIA0IM2+W2xtYHdKOmZ4dR6fExsd4SXL+WQ=="],
 

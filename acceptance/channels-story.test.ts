@@ -876,11 +876,14 @@ describe('сценарий 5 — поле входа: подпись, подск
       'Формат: ДД.ММ.ГГГГ',
       'Пример: 2026-12-31',
     ].join('\n');
-    const DATE_ISSUE = 'Дата в виде ГГГГ-ММ-ДД';
+    /** Замечание схемы на сервере — вид провода (ISO). */
+    const DATE_ISSUE = 'Нужен день в виде ГГГГ-ММ-ДД';
+    /** То же замечание в беседе: вид называет форма — как вводит человек. */
+    const DATE_FORM_ISSUE = 'Нужен день в виде ДД.ММ.ГГГГ';
     const DATE_ISSUE_STEP = [
       '✅ Срочно › ⚠️ Когда › Итог',
       '',
-      DATE_ISSUE,
+      DATE_FORM_ISSUE,
       'Шаг 2/2: Когда',
       'Сейчас: завтра',
       'Подсказка: День напоминания',
@@ -965,7 +968,7 @@ describe('сценарий 5 — поле входа: подпись, подск
       expect(when).toBe(DATE_QUESTION);
     });
 
-    test('беседа: «завтра» — замечание схемы перед вопросом; «2026-12-31» — карточка, UC не вызван', async () => {
+    test('беседа: «завтра» — замечание формы перед вопросом; «2026-12-31» — карточка, UC не вызван', async () => {
       const d = await dialogCard('remind-dialog-date');
       await d.a.press('Напомнить');
       await d.a.press('Да');
@@ -985,7 +988,7 @@ describe('сценарий 5 — поле входа: подпись, подск
         expect(d.w.calls.slice(before)).not.toContain(uc);
     });
 
-    test('страница: «завтра» — rejected тем же текстом схемы у поля remindOn', async () => {
+    test('страница: «завтра» мимо формы — rejected словами ядра у поля remindOn', async () => {
       const p = await pageCard('remind-pages-reject');
 
       const outcome = await p.tab.client.submit('side', 'remind', {

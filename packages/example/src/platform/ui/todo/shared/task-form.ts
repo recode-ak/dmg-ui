@@ -84,9 +84,7 @@ export const LABELS_SCHEMA = F.meaning(
 export const DUE_ON_SCHEMA = v.optional(
   F.meaning(
     v.pipe(
-      v.string(),
-      v.isoDate('Дата в виде ГГГГ-ММ-ДД'),
-      v.description('День, к которому нужно сделать задачу'),
+      F.day('День, к которому нужно сделать задачу'),
       fieldShow({ example: true }),
     ),
     {

@@ -291,7 +291,7 @@ describe('ScreenDef — типы и адрес', () => {
     });
 
     expect(() => SecretScreenDef.at({ code: 'tajna-42' })).toThrow(
-      'Экран secretParams: параметры адреса не по схеме — code: Значение не подходит (regex)',
+      'Экран secretParams: параметры адреса не по схеме — code: Значение не подходит',
     );
     expect(() => SecretScreenDef.at({ code: 'tajna-42' })).not.toThrow(
       'tajna-42',

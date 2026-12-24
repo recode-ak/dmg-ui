@@ -129,6 +129,7 @@ describe('FieldDescription — вид поля', () => {
 
   test.each([
     ['isoDate — формат date', v.pipe(v.string(), v.isoDate()), 'date'],
+    ['F.day — формат date', F.day('Срок'), 'date'],
     [
       'isoDateTime — формат datetime',
       v.pipe(v.string(), v.isoDateTime()),

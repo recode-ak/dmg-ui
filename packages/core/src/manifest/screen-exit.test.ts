@@ -83,7 +83,7 @@ describe('ScreenExit — текст броска без значения зак�
 
   test('значение F.secret в бросок не попадает, текст — нейтральный с полем', () => {
     expect(() => done.with({ code: 'tajna-42', name: 'Иван' })).toThrow(
-      'Выход secretExit.done: данные не по схеме — code: Значение не подходит (regex)',
+      'Выход secretExit.done: данные не по схеме — code: Значение не подходит',
     );
     expect(() => done.with({ code: 'tajna-42', name: 'Иван' })).not.toThrow(
       'tajna-42',
@@ -117,9 +117,9 @@ describe('ScreenExit — текст броска без значения зак�
     ).not.toThrow('tajna-42');
   });
 
-  test('открытое поле — текст valibot и поле', () => {
+  test('открытое поле — текст ядра и поле', () => {
     expect(() => done.with({ code: 'ABCD', name: 7 })).toThrow(
-      /данные не по схеме — name: Invalid type/,
+      /данные не по схеме — name: Нужен текст/,
     );
   });
 });

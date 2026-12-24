@@ -77,9 +77,7 @@ export const TaskCardScreenDef = ScreenDef.define({
         ),
         remindOn: F.meaning(
           v.pipe(
-            v.string(),
-            v.isoDate('Дата в виде ГГГГ-ММ-ДД'),
-            v.description('День напоминания'),
+            F.day('День напоминания'),
             // Дату вводят по образцу — экран показывает пример (D-UI-160).
             fieldShow({ example: true }),
           ),

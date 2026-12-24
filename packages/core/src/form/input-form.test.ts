@@ -228,6 +228,49 @@ describe('InputForm.enter — даты', () => {
       issues: ['Дата в виде ГГГГ-ММ-ДД'],
     });
   });
+
+  const days = new ActionInput(
+    v.object({
+      due: F.day('Срок'),
+      plain: v.optional(v.pipe(v.string(), v.isoDate(), v.title('Без F'))),
+    }),
+  );
+
+  test.each(['due', 'plain'])(
+    '%s: дня нет в календаре — так и сказано, значение не принято',
+    (name) => {
+      const form = formOf(days);
+
+      form.enter(name, '30.02.2027');
+
+      expect(form.field(name)).toMatchObject({
+        value: '30.02.2027',
+        issues: ['Такого дня нет в календаре'],
+      });
+      expect(form.readiness().ready).toBe(false);
+      expect(form.submit().ok).toBe(false);
+      expect(form.field(name).issues).toEqual(['Такого дня нет в календаре']);
+    },
+  );
+
+  test.each(['due', 'plain'])(
+    '%s: не тот вид — вид называет форма, а не схема',
+    (name) => {
+      const form = formOf(days);
+
+      form.enter(name, 'завтра');
+
+      expect(form.field(name).issues).toEqual(['Нужен день в виде ДД.ММ.ГГГГ']);
+    },
+  );
+
+  test('F.day: ISO не из календаря — тоже «нет в календаре»', () => {
+    const form = formOf(days);
+
+    form.enter('due', '2027-02-30');
+
+    expect(form.field('due').issues).toEqual(['Такого дня нет в календаре']);
+  });
 });
 
 describe('InputForm.enter — варианты', () => {
