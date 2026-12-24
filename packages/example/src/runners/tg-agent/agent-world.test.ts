@@ -34,6 +34,12 @@ const offer: ScriptedReply = {
   cost: 1,
 };
 
+const list: ScriptedReply = {
+  kind: 'calls',
+  calls: [{ id: '1', tool: 'todo__listTasks', input: {} }],
+  cost: 1,
+};
+
 const cleanups: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
@@ -53,6 +59,35 @@ async function bot(...replies: ScriptedReply[]) {
 }
 
 type Person = Awaited<ReturnType<typeof bot>>['anna'];
+type World = Awaited<ReturnType<typeof bot>>['world'];
+
+/** Вызов приложения от имени человека, мимо бота. */
+async function asPerson(world: World, key: 'anna' | 'boris') {
+  const { api, callers } = world.core.app.example;
+  const caller = await callers.resolve(testUuid(key), testTrace());
+  if (!caller.ok) throw new Error(`нет человека ${key}`);
+  return { api, caller: caller.value };
+}
+
+/** Что агент помнит о разговоре Анны. */
+async function remembered(world: World) {
+  const { api, caller } = await asPerson(world, 'anna');
+  const reply = await api.dispatch(
+    AgentModuleDef,
+    { uc: 'getAnswer', input: {} },
+    caller,
+    testTrace(),
+  );
+  if (!reply.ok) throw new Error(reply.error.code);
+  return reply.value;
+}
+
+/** Ответы инструментов, которые модель получила запросом `n`. */
+function results(model: ScriptedAgentModel, n: number) {
+  const last = asked(model, n)?.at(-1);
+  if (last?.role !== 'tools') throw new Error('нет ответов инструментов');
+  return last.results;
+}
 
 /** Сообщения запроса `n` к модели. */
 const asked = (model: ScriptedAgentModel, n = 0) => model.requests[n]?.messages;
@@ -134,6 +169,35 @@ describe('бот с агентом: спросить', () => {
   });
 });
 
+describe('бот с агентом: данные приложения', () => {
+  test('агент читает задачи спросившего: Анне — её задача, Борису — пусто', async () => {
+    const { world, model, anna, boris } = await bot(
+      list,
+      text('Одна.'),
+      list,
+      text('Ни одной.'),
+    );
+    const { api, caller } = await asPerson(world, 'anna');
+    const made = await api.dispatchByName(
+      'todo',
+      { uc: 'createTask', input: { title: 'Молоко' } as never },
+      caller,
+      testTrace(),
+    );
+    if (!made.ok) throw new Error(made.error.code);
+    const { taskId } = made.value as { taskId: string };
+
+    await anna.say('/agent что у меня');
+    await boris.say('/agent что у меня');
+
+    // Название помечено `F.sensitive` — модель получает его скрытым.
+    expect(JSON.parse(results(model, 1)[0]?.text ?? '')).toEqual([
+      expect.objectContaining({ uuid: taskId, title: '[redacted]' }),
+    ]);
+    expect(JSON.parse(results(model, 3)[0]?.text ?? '')).toEqual([]);
+  });
+});
+
 describe('бот с агентом: место', () => {
   test('переход к месту, «Назад» возвращает к ответу, следующий ответ без места', async () => {
     const { anna } = await bot(offer, text('Вот они.'), text('Ещё.'));
@@ -168,11 +232,18 @@ describe('бот с агентом: выйти', () => {
   ])(
     '%s — начало бота, разговор забыт, текст мимо агента',
     async (_, leave) => {
-      const { model, anna } = await bot(text('Первый.'), text('Второй.'));
+      const { world, model, anna } = await bot(
+        text('Первый.'),
+        text('Второй.'),
+      );
       await anna.say('/agent раз');
+      expect(await remembered(world)).toEqual({
+        answer: { text: 'Первый.' },
+      });
 
       await leave(anna);
       expect(title(anna)).toBe(HOME);
+      expect(await remembered(world)).toEqual({});
 
       await anna.say('просто текст');
       expect(model.requests).toHaveLength(1);
@@ -270,15 +341,13 @@ describe('бот с агентом: неудачи', () => {
   });
 
   test('разговор изменился, пока шёл ответ, — просьба спросить ещё раз', async () => {
-    let world!: Awaited<ReturnType<typeof bot>>['world'];
+    let world!: World;
     const ended: ScriptedReply = async () => {
-      const app = world.core.app.example;
-      const caller = await app.callers.resolve(testUuid('anna'), testTrace());
-      if (!caller.ok) throw new Error('нет Анны');
-      const done = await app.api.dispatch(
+      const { api, caller } = await asPerson(world, 'anna');
+      const done = await api.dispatch(
         AgentModuleDef,
         { uc: 'endTalk', input: {} },
-        caller.value,
+        caller,
         testTrace(),
       );
       if (!done.ok) throw new Error(done.error.code);
