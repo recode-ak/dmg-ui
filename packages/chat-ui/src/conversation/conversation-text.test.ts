@@ -1,0 +1,366 @@
+import { describe, expect, test } from 'bun:test';
+import { type DomainError, ok, type Result } from 'dmg-core';
+import { MemoryLogger, testUuid } from 'dmg-core/testing';
+import { ExampleAppDef } from 'dmg-core/testing/example';
+import {
+  type ActionSteps,
+  AppCodeLoaders,
+  Availability,
+  CodeLoader,
+  CodeLoaders,
+  ScreenCode,
+  ScreenDef,
+  UiAppDef,
+  UiModuleDef,
+  UiSetDef,
+} from 'dmg-ui';
+import { RuntimeKit, testRenderContext } from 'dmg-ui/testing/fixtures';
+import * as v from 'valibot';
+import { MemoryMessenger } from '../../testing';
+import { DIALOG_CHANNEL } from '../dialog/dialog-channel.const';
+import { DialogTraces } from '../dialog/dialog-traces';
+import { PlainText } from '../message/plain-text';
+import { AppChatViews } from '../view/app-chat-views';
+import { ChatViews } from '../view/chat-views';
+import { ScreenPresenter } from '../view/screen-presenter';
+import { VIEW_TEXTS } from '../view/view.const';
+import { Conversation } from './conversation';
+import { CONVERSATION_TEXTS } from './conversation.const';
+
+// Текст, которого экран не ждёт (D-UI-225): ответ и живой экран с кнопками
+// одним сообщением, кнопки прежнего сняты, ничего не исполнено.
+
+/** Основного действия нет; «Стереть» — с подтверждением. */
+const HallScreenDef = ScreenDef.define({
+  name: 'hall',
+  label: 'Прихожая',
+  description: 'Экран без основного действия.',
+  reads: [],
+  data: v.object({}),
+  actions: {
+    ping: { label: 'Пинг', description: 'Действие без входа.' },
+    wipe: {
+      label: 'Стереть',
+      description: 'С подтверждением.',
+      confirm: { label: 'Стереть всё?', description: 'Вернуть нельзя.' },
+    },
+  },
+});
+
+/** Основное действие без полей. */
+const BellScreenDef = ScreenDef.define({
+  name: 'bell',
+  label: 'Звонок',
+  description: 'Основное действие без полей.',
+  reads: [],
+  data: v.object({}),
+  actions: { ring: { label: 'Позвонить', description: 'Без входа.' } },
+  primary: 'ring',
+});
+
+/** Основное действие с полем, скрытое доступностью; рядом видимое. */
+const GateScreenDef = ScreenDef.define({
+  name: 'gate',
+  label: 'Ворота',
+  description: 'Основное действие скрыто.',
+  reads: [],
+  data: v.object({}),
+  actions: {
+    fill: {
+      label: 'Заполнить',
+      description: 'Скрытое основное с полем.',
+      input: v.object({ title: v.pipe(v.string(), v.title('Название')) }),
+    },
+    knock: { label: 'Постучать', description: 'Без входа.' },
+  },
+  primary: 'fill',
+});
+
+/** Экран вовсе без кнопок. */
+const VoidScreenDef = ScreenDef.define({
+  name: 'void',
+  label: 'Пустота',
+  description: 'Экран без действий.',
+  reads: [],
+  data: v.object({}),
+});
+
+class HallCode extends ScreenCode<typeof HallScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof HallScreenDef>> = {
+    ping: { done: () => HallScreenDef.at({}) },
+    wipe: { done: () => HallScreenDef.at({}) },
+  };
+
+  override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    return ok({});
+  }
+}
+
+class BellCode extends ScreenCode<typeof BellScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof BellScreenDef>> = {
+    ring: { done: () => BellScreenDef.at({}) },
+  };
+
+  override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    return ok({});
+  }
+}
+
+class GateCode extends ScreenCode<typeof GateScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof GateScreenDef>> = {
+    fill: { done: () => GateScreenDef.at({}) },
+    knock: { done: () => GateScreenDef.at({}) },
+  };
+
+  override readonly availability = { fill: () => Availability.hidden() };
+
+  override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    return ok({});
+  }
+}
+
+class VoidCode extends ScreenCode<typeof VoidScreenDef> {
+  override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    return ok({});
+  }
+}
+
+/** Экран, чья загрузка падает: вид в отказе. */
+const DownScreenDef = ScreenDef.define({
+  name: 'down',
+  label: 'Сбой',
+  description: 'Загрузка не удаётся.',
+  reads: [],
+  data: v.object({}),
+});
+
+class DownCode extends ScreenCode<typeof DownScreenDef> {
+  override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    throw new Error('нет связи');
+  }
+}
+
+const RoomsUiModuleDef = UiModuleDef.define({
+  name: 'rooms',
+  label: 'Комнаты',
+  description: 'Экраны, не ждущие текста.',
+  screens: [
+    HallScreenDef,
+    BellScreenDef,
+    GateScreenDef,
+    VoidScreenDef,
+    DownScreenDef,
+  ],
+  stories: [],
+});
+
+const RoomsSetDef = UiSetDef.define({
+  name: 'roomUi',
+  label: 'Набор комнат',
+  description: 'Экраны, не ждущие текста.',
+  app: ExampleAppDef,
+  modules: [RoomsUiModuleDef],
+});
+
+const RoomsAppDef = UiAppDef.define({
+  name: 'roomDialog',
+  label: 'Комнаты в диалоге',
+  description: 'Приложение UI экранов, не ждущих текста.',
+  set: RoomsSetDef,
+  channel: DIALOG_CHANNEL,
+  stories: [],
+  entries: {
+    start: {
+      label: 'Прихожая',
+      description: 'Прихожая.',
+      address: HallScreenDef.at({}),
+    },
+    bell: {
+      label: 'Звонок',
+      description: 'Звонок.',
+      address: BellScreenDef.at({}),
+    },
+    gate: {
+      label: 'Ворота',
+      description: 'Ворота.',
+      address: GateScreenDef.at({}),
+    },
+    void: {
+      label: 'Пустота',
+      description: 'Пустота.',
+      address: VoidScreenDef.at({}),
+    },
+    down: {
+      label: 'Сбой',
+      description: 'Сбой.',
+      address: DownScreenDef.at({}),
+    },
+  },
+});
+
+const views = AppChatViews.ofSet(RoomsSetDef, [
+  ChatViews.of(RoomsUiModuleDef, [
+    ScreenPresenter.for(HallScreenDef, () => 'Прихожая'),
+    ScreenPresenter.for(BellScreenDef, () => 'Звонок'),
+    ScreenPresenter.for(GateScreenDef, () => 'Ворота'),
+    ScreenPresenter.for(VoidScreenDef, () => 'Пустота'),
+    ScreenPresenter.for(DownScreenDef, () => 'Сбой'),
+  ]),
+]);
+
+const PEER = 'peer-a';
+
+const sceneOf = () => {
+  const messenger = MemoryMessenger.editing();
+  const kit = new RuntimeKit(
+    AppCodeLoaders.ofSet(RoomsSetDef, [
+      CodeLoaders.of(RoomsUiModuleDef, [
+        CodeLoader.screen(HallScreenDef, async () => new HallCode()),
+        CodeLoader.screen(BellScreenDef, async () => new BellCode()),
+        CodeLoader.screen(GateScreenDef, async () => new GateCode()),
+        CodeLoader.screen(VoidScreenDef, async () => new VoidCode()),
+        CodeLoader.screen(DownScreenDef, async () => new DownCode()),
+      ]),
+    ]),
+  );
+  let requests = 0;
+  let epochs = 0;
+  let ids = 0;
+  const conversation = new Conversation({
+    app: RoomsAppDef,
+    runtime: kit.runtime,
+    actions: kit.actions,
+    contexts: { context: async () => testRenderContext },
+    traces: new DialogTraces(() => {
+      requests += 1;
+      return `r-${requests}`;
+    }),
+    views,
+    messenger,
+    logger: new MemoryLogger(),
+    peer: PEER,
+    person: testUuid(1),
+    home: 'start',
+    epochs: () => {
+      epochs += 1;
+      return `ep${String(epochs).padStart(3, '0')}`;
+    },
+  });
+  const head = () => {
+    ids += 1;
+    return { id: `s-${ids}`, peer: PEER, sender: 'sender-a' };
+  };
+  const lines = () =>
+    messenger.chat(PEER).map(({ message, retired }) => ({
+      text: PlainText.of(message.text),
+      // Ушедшее сообщение кнопок не показывает.
+      labels: retired ? [] : message.options.map((option) => option.label),
+      options: message.options,
+    }));
+  const last = () => {
+    const line = lines().at(-1);
+    if (line === undefined) throw new Error('сообщений нет');
+    return line;
+  };
+  return {
+    lines,
+    last,
+    enter: (name: string) =>
+      conversation.receive({ ...head(), kind: 'enter', entry: name }),
+    say: (text: string) =>
+      conversation.receive({ ...head(), kind: 'text', text }),
+    press: (label: string) => {
+      const ref = last().options.find((o) => o.label === label)?.ref;
+      if (ref === undefined) throw new Error(`нет варианта «${label}»`);
+      const at = head();
+      return conversation.receive({
+        ...at,
+        kind: 'press',
+        ref,
+        press: `p-${at.id}`,
+      });
+    },
+    acted: () => kit.observer.records.filter((r) => r.kind === 'acted').length,
+  };
+};
+
+const answered = (view: string) => `${CONVERSATION_TEXTS.noText}\n\n${view}`;
+
+describe('Conversation — текст, которого экран не ждёт', () => {
+  test.each([
+    ['start', 'Прихожая', 'Пинг', 'основного действия нет'],
+    ['gate', 'Ворота', 'Постучать', 'основное скрыто'],
+    ['bell', 'Звонок', 'Позвонить', 'основное без полей'],
+  ])(
+    '%s: %s, %s — %s: ответ и экран с кнопками одним сообщением',
+    async (name, view, label) => {
+      const s = sceneOf();
+      await s.enter(name);
+      const labels = s.last().labels;
+
+      await s.say('Привет');
+
+      expect(s.lines()).toHaveLength(2);
+      expect(s.last().text).toBe(answered(view));
+      expect(s.last().labels).toEqual(labels);
+      expect(s.lines()[0]?.labels).toEqual([]);
+      expect(s.acted()).toBe(0);
+
+      await s.press(label);
+
+      expect(s.acted()).toBe(1);
+    },
+  );
+
+  test('два текста подряд — ответ в сообщении один раз, кнопки только у последнего', async () => {
+    const s = sceneOf();
+    await s.enter('start');
+
+    await s.say('Раз');
+    await s.say('Два');
+
+    expect(s.lines().map((line) => line.labels.length > 0)).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect(s.last().text).toBe(answered('Прихожая'));
+  });
+
+  test('текст на вопросе подтверждения — экран с ответом, действие не исполнено', async () => {
+    const s = sceneOf();
+    await s.enter('start');
+    await s.press('Стереть');
+    const asked = s.acted();
+
+    await s.say('да');
+
+    expect(s.last().text).toBe(answered('Прихожая'));
+    expect(s.last().labels).toContain('Стереть');
+    expect(s.acted()).toBe(asked);
+  });
+
+  test('вид в отказе загрузки — показан заново без слов о тексте, «Повторить» на месте', async () => {
+    const s = sceneOf();
+    await s.enter('down');
+    const refused = s.last().text;
+    const labels = s.last().labels;
+
+    await s.say('Привет');
+
+    expect(labels).toContain(VIEW_TEXTS.retry);
+    expect(s.lines()).toHaveLength(2);
+    expect(s.last().text).toBe(refused);
+    expect(s.last().labels).toEqual(labels);
+  });
+
+  test('у экрана вовсе нет кнопок — ответ не зовёт нажать кнопку', async () => {
+    const s = sceneOf();
+    await s.enter('void');
+
+    await s.say('Привет');
+
+    expect(s.last().labels).toEqual([]);
+    expect(s.last().text).toBe(`${CONVERSATION_TEXTS.noTextBare}\n\nПустота`);
+  });
+});

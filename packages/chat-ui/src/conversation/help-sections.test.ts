@@ -166,7 +166,7 @@ const text = (sections: readonly HelpSection[], key: string, line: string) =>
   section(sections, key).lines.find((l) => l.key === line)?.text;
 
 describe('HelpSections: голое приложение', () => {
-  test('без ввода, уведомлений и команд — ровно «Кнопки» и «Ещё и номера» без номеров', () => {
+  test('без ввода, строк, лишних кнопок, уведомлений и команд — ровно «Кнопки»', () => {
     const sections = sectionsOf({
       screens: [plain()],
       capabilities: WINDOWED,
@@ -191,18 +191,11 @@ describe('HelpSections: голое приложение', () => {
           },
         ],
       },
-      {
-        key: 'more',
-        label: T.more.label,
-        lines: [
-          { key: 'more', text: fill(T.more.more, { more: VIEW_TEXTS.more }) },
-        ],
-      },
     ]);
   });
 
   test('подписи «Назад», «В начало», «Повторить» и «Ещё» в тексте — из VIEW_TEXTS, слотов не осталось', () => {
-    const sections = sectionsOf({ screens: [plain()] });
+    const sections = sectionsOf({ screens: [plain(), withRows()] });
 
     expect(text(sections, 'buttons', 'back')).toContain(`«${VIEW_TEXTS.back}»`);
     expect(text(sections, 'buttons', 'stale')).toContain(
@@ -264,6 +257,73 @@ describe('HelpSections: ввод', () => {
 
   test('поле только у действия выбора строки — не ввод: строку выбирают кнопкой', () => {
     expect(keys(sectionsOf({ screens: [withRows()] }))).not.toContain('input');
+  });
+});
+
+describe('HelpSections: чего в приложении быть не может', () => {
+  const withCommands = { ...EDITING, commands: COMMANDS };
+  /** Предел вариантов мессенджера — `max`. */
+  const limited = (max: number): MessengerCapabilities => ({
+    ...withCommands,
+    options: { ...EDITING.options, max },
+  });
+  /** Экран с двумя действиями без входа и одним локальным без входа. */
+  const threeButtons = () =>
+    UiScene.screen('panel', {
+      actions: {
+        open: { label: 'Открыть', description: 'Без полей.' },
+        close: { label: 'Закрыть', description: 'Без полей.' },
+      },
+      locals: { tick: { label: 'Отметить', description: 'Без полей.' } },
+    });
+
+  test('без ввода, строк и лишних кнопок — нет «Ещё» и /cancel, и с текстами продукта', () => {
+    for (const texts of [undefined, PRODUCT_HELP_TEXTS]) {
+      const sections = sectionsOf({
+        screens: [plain()],
+        capabilities: withCommands,
+        ...(texts === undefined ? {} : { texts }),
+      });
+
+      expect(keys(sections)).toEqual(['buttons', 'commands']);
+      expect(lineKeys(sections, 'commands')).toEqual(['help', 'back']);
+    }
+  });
+
+  test('только ввод действия или локального действия — есть «Ещё» и /cancel', () => {
+    for (const screen of [withField(), withLocalField()]) {
+      const sections = sectionsOf({
+        screens: [screen],
+        capabilities: withCommands,
+      });
+
+      expect(keys(sections)).toContain('more');
+      expect(lineKeys(sections, 'commands')).toContain('cancel');
+    }
+  });
+
+  test('только строки — «Ещё» есть, /cancel нет', () => {
+    const sections = sectionsOf({
+      screens: [withRows()],
+      capabilities: withCommands,
+    });
+
+    expect(keys(sections)).toContain('more');
+    expect(lineKeys(sections, 'commands')).not.toContain('cancel');
+  });
+
+  test('действий и локальных ровно max − 2 — «Ещё» нет; на одно больше — есть', () => {
+    const fits = sectionsOf({
+      screens: [threeButtons()],
+      capabilities: limited(5),
+    });
+    const over = sectionsOf({
+      screens: [threeButtons()],
+      capabilities: limited(4),
+    });
+
+    expect(keys(fits)).not.toContain('more');
+    expect(keys(over)).toContain('more');
   });
 });
 
@@ -340,7 +400,7 @@ describe('HelpSections: команды', () => {
     const hub = plain();
     const label = 'Главное';
     const sections = sectionsOf({
-      screens: [hub],
+      screens: [hub, withField()],
       entries: { [START.entry]: { ...UiScene.entry(hub), label } },
       capabilities: withCommands,
       start: START,
@@ -381,7 +441,7 @@ describe('HelpSections: команды', () => {
   test('команды входа в спеке нет — строки start нет, и при входе start у приложения', () => {
     const hub = plain();
     const sections = sectionsOf({
-      screens: [hub],
+      screens: [hub, withField()],
       entries: { [START.entry]: UiScene.entry(hub) },
       capabilities: withCommands,
     });

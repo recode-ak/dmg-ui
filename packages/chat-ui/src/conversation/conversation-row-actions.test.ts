@@ -566,17 +566,25 @@ describe('Conversation — номер строки текстом (D-UI-159)', (
     expect(s.conversation.screen()?.address.screen).toBe(BOARD);
   });
 
-  test('номер вне списка — заметка, экран тот же', async () => {
+  test('номер вне списка — ответ, список и номера одним сообщением; верный номер следом срабатывает', async () => {
     const s = sceneOf({
       messenger: editing(),
       views: numberedViews({ open: 'numbers' }),
     });
     await s.enter();
+    const before = lastText(s.messenger);
 
     await s.text('7');
 
-    expect(lastText(s.messenger)).toContain('Нет варианта с номером 7.');
+    expect(lastText(s.messenger)).toBe(
+      `${CONVERSATION_TEXTS.noNumber(7)}\n\n${before}`,
+    );
+    expect(lastLabels(s.messenger)).toContain('Обновить');
     expect(s.conversation.screen()?.address.screen).toBe(BOARD);
+
+    await s.text('2');
+
+    expect(lastText(s.messenger)).toBe('Карточка: m2');
   });
 
   test('действие с confirm — номер ведёт к подтверждению, «Да» исполняет', async () => {

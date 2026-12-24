@@ -27,6 +27,7 @@ import { ScreenPresenter } from '../view/screen-presenter';
 import { VIEW_TEXTS } from '../view/view.const';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { Conversation } from './conversation';
+import { CONVERSATION_TEXTS } from './conversation.const';
 
 // Вход беседы по шагам на локальных Def (случаи, которых нет в примере): в
 // учебном примере нет действия с несколькими полями и основного действия без
@@ -292,13 +293,13 @@ describe('Conversation — ссылки шагов привязаны к пол�
 describe.each(MESSENGERS)(
   'Conversation — свободный текст и основное действие (%s)',
   (_, make) => {
-    test('основное действие без полей свободным текстом не запускается — «Выбери вариант»', async () => {
+    test('основное действие без полей свободным текстом не запускается — вид с ответом', async () => {
       const s = sceneOf(make());
       await s.enter('ping');
 
       await s.say('пинг');
 
-      expect(s.last()).toContain('Выбери вариант');
+      expect(s.last()).toContain(CONVERSATION_TEXTS.noText);
       expect(acted(s.kit)).toBe(0);
     });
 

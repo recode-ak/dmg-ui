@@ -27,6 +27,9 @@ import { ConversationSnapshotSchema } from './conversation-snapshot';
 // ничего не меняют — «Действие сейчас недоступно.».
 // Экраны — «Заявка» и «Доска» (`testing/wizard-screen.fixture`).
 
+/** Ответ на текст, которого экран не ждёт, вместе с видом (D-UI-225). */
+const unread = (view: string) => `${CONVERSATION_TEXTS.noText}\n\n${view}`;
+
 const A = testUuid(1);
 const PEER = 'peer-a';
 
@@ -210,7 +213,7 @@ describe('Conversation — «Назад» и мастер', () => {
     expect(s.draft()?.screen).toBe(requestScreen);
   });
 
-  test('текст отложенному черновику не идёт: на экране без основного действия — «Выбери вариант.»', async () => {
+  test('текст отложенному черновику не идёт: на экране без основного действия — вид с ответом', async () => {
     const s = sceneOf();
     await s.enter('board');
     await s.press('Открыть заявку');
@@ -222,7 +225,7 @@ describe('Conversation — «Назад» и мастер', () => {
     await s.text('Помыть полы');
 
     expect(draft).toBeDefined();
-    expect(s.reactions(from)).toEqual([CONVERSATION_TEXTS.choose]);
+    expect(s.reactions(from)).toEqual([unread('Доска')]);
     expect(s.draft()).toEqual(draft);
     expect(s.calls.sent).toEqual([]);
   });
@@ -413,9 +416,9 @@ describe('Conversation — кнопки отложенного мастера н
 
       expect(s.reactions(from)).toEqual([
         CONVERSATION_TEXTS.unavailable,
-        CONVERSATION_TEXTS.choose,
+        unread('Доска'),
       ]);
-      expect(s.body()).toBe('Доска');
+      expect(s.body()).toBe(unread('Доска'));
       expect(s.live()).toBe(board);
       expect(s.draft()).toEqual(parked);
       expect(s.calls.sent).toEqual([]);
@@ -590,7 +593,7 @@ describe('Conversation — команда перебивает ожидание 
 
     expect(s.draft()?.screen).not.toBe(s.live());
     expect(s.draft()?.cursor).toEqual(PRIORITY);
-    expect(s.reactions(from)).toEqual([CONVERSATION_TEXTS.choose]);
+    expect(s.reactions(from)).toEqual([unread('Заявка')]);
     expect(s.calls.sent).toEqual([]);
   });
 });
