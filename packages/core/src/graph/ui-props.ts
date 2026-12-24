@@ -62,6 +62,7 @@ const entry = v.strictObject({
   ...item,
   screen: v.string(),
   params: v.unknown(),
+  text: v.optional(v.literal(true)),
 });
 
 const via = { from: v.string(), screen: v.string() };
@@ -103,6 +104,7 @@ export const UI_PROPS = {
     /** Схема данных экрана: метки полей видны в снимке (D-UI-182). */
     data: nested,
     primary: v.optional(v.string()),
+    talk: v.optional(v.strictObject({ end: v.string() })),
     locals: v.array(local),
     exits: v.array(screenExit),
     /** Заметки экрана (D-UI-175): форма — как у выхода; без заметок ключа нет. */

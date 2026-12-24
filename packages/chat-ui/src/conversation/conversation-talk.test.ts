@@ -1,0 +1,641 @@
+import { describe, expect, test } from 'bun:test';
+import { type DomainError, err, ok, type Result } from 'dmg-core';
+import { MemoryLogger, testUuid } from 'dmg-core/testing';
+import { ExampleAppDef } from 'dmg-core/testing/example';
+import {
+  type ActionSteps,
+  type Address,
+  type AnyScreenDef,
+  AppCodeLoaders,
+  Availability,
+  CodeLoader,
+  CodeLoaders,
+  ScreenCode,
+  ScreenDef,
+  UiAppDef,
+  UiModuleDef,
+  UiSetDef,
+} from 'dmg-ui';
+import { RuntimeKit, testRenderContext } from 'dmg-ui/testing/fixtures';
+import * as v from 'valibot';
+import { MemoryMessenger } from '../../testing';
+import { EDITING_CAPABILITIES } from '../../testing/messengers/memory-messenger.const';
+import { DIALOG_CHANNEL } from '../dialog/dialog-channel.const';
+import { DialogTraces } from '../dialog/dialog-traces';
+import type { Message } from '../message/message.types';
+import { PlainText } from '../message/plain-text';
+import type { MessengerCapabilities } from '../messenger/messenger.types';
+import { AppChatViews } from '../view/app-chat-views';
+import { ChatViews } from '../view/chat-views';
+import { ScreenPresenter } from '../view/screen-presenter';
+import { Conversation } from './conversation';
+import { CONVERSATION_TEXTS } from './conversation.const';
+import type { ConversationSnapshot } from './conversation.types';
+import { MessagePreview } from './message-preview';
+
+// Экран-разговор (`talk`): `/cancel` без мастера исполняет действие конца,
+// чужая цитата — обычный текст, вопрос и ответ не идут в снимок беседы.
+
+const PEER = 'peer-a';
+const A = testUuid(1);
+const QUESTION = 'сколько задач';
+const ANSWER = 'ответ сорок два';
+
+type World = {
+  stop: 'yes' | 'disabled';
+  /** Что случится с вопросом: остаться, уйти в меню, дефект действия. */
+  outcome: 'stay' | 'menu' | 'fail';
+  /** Сразу после действия: например, доставка перестаёт работать. */
+  after: () => void;
+  answer: string;
+  readonly calls: string[];
+};
+
+const worldOf = (): World => ({
+  stop: 'yes',
+  outcome: 'stay',
+  after: () => {},
+  answer: 'пока пусто',
+  calls: [],
+});
+
+const input = v.object({
+  question: v.pipe(v.string(), v.description('Вопрос')),
+});
+
+const MenuScreenDef = ScreenDef.define({
+  name: 'menu',
+  label: 'Меню',
+  description: 'Меню с переходом в разговор.',
+  reads: [],
+  data: v.object({}),
+  actions: {
+    open: {
+      label: 'Открыть',
+      description: 'Открывает разговор.',
+      to: (): readonly AnyScreenDef[] => [TalkScreenDef],
+    },
+  },
+});
+
+const data = v.object({
+  answer: v.pipe(v.string(), v.description('Ответ')),
+});
+
+const TalkScreenDef = ScreenDef.define({
+  name: 'talk',
+  label: 'Разговор',
+  description: 'Разговор с ответами.',
+  reads: [],
+  data,
+  talk: { end: 'stop' },
+  primary: 'ask',
+  actions: {
+    ask: {
+      label: 'Спросить',
+      description: 'Задаёт вопрос.',
+      input,
+      to: (): readonly AnyScreenDef[] => [MenuScreenDef],
+    },
+    stop: {
+      label: 'Закончить разговор',
+      description: 'Заканчивает разговор.',
+      to: (): readonly AnyScreenDef[] => [MenuScreenDef],
+    },
+  },
+});
+
+const AskedScreenDef = ScreenDef.define({
+  name: 'asked',
+  label: 'Разговор с переспросом',
+  description: 'Конец разговора переспрашивают.',
+  reads: [],
+  data,
+  talk: { end: 'stop' },
+  actions: {
+    stop: {
+      label: 'Закончить разговор',
+      description: 'Заканчивает разговор.',
+      to: (): readonly AnyScreenDef[] => [MenuScreenDef],
+      confirm: { label: 'Закончить?', description: 'Разговор пропадёт.' },
+    },
+  },
+});
+
+const PlainScreenDef = ScreenDef.define({
+  name: 'plain',
+  label: 'Без разговора',
+  description: 'Принимает вопрос, разговором не объявлен.',
+  reads: [],
+  data,
+  primary: 'ask',
+  actions: {
+    ask: { label: 'Спросить', description: 'Задаёт вопрос.', input },
+  },
+});
+
+class MenuCode extends ScreenCode<typeof MenuScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof MenuScreenDef>> = {
+    open: { done: () => TalkScreenDef.at({}) },
+  };
+
+  override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    return ok({});
+  }
+}
+
+class TalkCode extends ScreenCode<typeof TalkScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof TalkScreenDef>> = {
+    ask: {
+      done: ({ input }) => {
+        this.world.calls.push(`ask ${input.question}`);
+        this.world.answer = ANSWER;
+        this.world.after();
+        if (this.world.outcome === 'fail') throw new Error('сбой действия');
+        return this.world.outcome === 'menu'
+          ? MenuScreenDef.at({})
+          : TalkScreenDef.at({});
+      },
+    },
+    stop: {
+      done: () => {
+        this.world.calls.push('stop');
+        return MenuScreenDef.at({});
+      },
+    },
+  };
+
+  override readonly availability = {
+    stop: () =>
+      this.world.stop === 'disabled'
+        ? Availability.disabled('Ещё рано')
+        : Availability.yes(),
+  };
+
+  constructor(private readonly world: World) {
+    super();
+  }
+
+  override async load() {
+    return ok({ answer: this.world.answer });
+  }
+}
+
+class AskedCode extends ScreenCode<typeof AskedScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof AskedScreenDef>> = {
+    stop: {
+      done: () => {
+        this.world.calls.push('stop');
+        return MenuScreenDef.at({});
+      },
+    },
+  };
+
+  constructor(private readonly world: World) {
+    super();
+  }
+
+  override async load() {
+    return ok({ answer: this.world.answer });
+  }
+}
+
+class PlainCode extends ScreenCode<typeof PlainScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof PlainScreenDef>> = {
+    ask: {
+      done: ({ input }) => {
+        this.world.calls.push(`ask ${input.question}`);
+        return PlainScreenDef.at({});
+      },
+    },
+  };
+
+  constructor(private readonly world: World) {
+    super();
+  }
+
+  override async load() {
+    return ok({ answer: this.world.answer });
+  }
+}
+
+const TalkUiModuleDef = UiModuleDef.define({
+  name: 'talk',
+  label: 'Разговоры',
+  description: 'Меню и разговоры.',
+  screens: [MenuScreenDef, TalkScreenDef, AskedScreenDef, PlainScreenDef],
+  stories: [],
+});
+
+const TalkSetDef = UiSetDef.define({
+  name: 'talkUi',
+  label: 'Набор разговоров',
+  description: 'Экраны разговора.',
+  app: ExampleAppDef,
+  modules: [TalkUiModuleDef],
+});
+
+const entry = (label: string, address: Address, text?: true) => ({
+  label,
+  description: `Вход: ${label}.`,
+  address,
+  ...(text === undefined ? {} : { text }),
+});
+
+const TalkAppDef = UiAppDef.define({
+  name: 'talkDialog',
+  label: 'Разговоры',
+  description: 'Приложение UI разговоров.',
+  set: TalkSetDef,
+  channel: DIALOG_CHANNEL,
+  stories: [],
+  entries: {
+    start: entry('Меню', MenuScreenDef.at({})),
+    talk: entry('Разговор', TalkScreenDef.at({}), true),
+    asked: entry('Переспрос', AskedScreenDef.at({})),
+    plain: entry('Без разговора', PlainScreenDef.at({})),
+  },
+});
+
+const views = AppChatViews.ofSet(TalkSetDef, [
+  ChatViews.of(TalkUiModuleDef, [
+    ScreenPresenter.for(MenuScreenDef, () => 'Меню'),
+    ScreenPresenter.for(
+      TalkScreenDef,
+      ({ data }) => `Разговор: ${data?.answer}`,
+    ),
+    ScreenPresenter.for(
+      AskedScreenDef,
+      ({ data }) => `Переспрос: ${data?.answer}`,
+    ),
+    ScreenPresenter.for(
+      PlainScreenDef,
+      ({ data }) => `Без разговора: ${data?.answer}`,
+    ),
+  ]),
+]);
+
+let signals = 0;
+let epochs = 0;
+
+const textOf = (message: Message) => PlainText.of(message.text);
+const labelsOf = (message: Message) => message.options.map((o) => o.label);
+
+const sceneOf = (
+  options: {
+    readonly messenger?: MemoryMessenger;
+    readonly world?: World;
+    readonly snapshot?: ConversationSnapshot;
+  } = {},
+) => {
+  const world = options.world ?? worldOf();
+  const messenger = options.messenger ?? MemoryMessenger.editing();
+  const codes = AppCodeLoaders.ofSet(TalkSetDef, [
+    CodeLoaders.of(TalkUiModuleDef, [
+      CodeLoader.screen(MenuScreenDef, async () => new MenuCode()),
+      CodeLoader.screen(TalkScreenDef, async () => new TalkCode(world)),
+      CodeLoader.screen(AskedScreenDef, async () => new AskedCode(world)),
+      CodeLoader.screen(PlainScreenDef, async () => new PlainCode(world)),
+    ]),
+  ]);
+  const kit = new RuntimeKit(codes);
+  let requests = 0;
+  const conversation = new Conversation(
+    {
+      app: TalkAppDef,
+      runtime: kit.runtime,
+      actions: kit.actions,
+      contexts: { context: async () => testRenderContext },
+      traces: new DialogTraces(() => {
+        requests += 1;
+        return `r-${requests}`;
+      }),
+      views,
+      messenger,
+      logger: new MemoryLogger(),
+      peer: PEER,
+      person: A,
+      home: 'start',
+      epochs: () => {
+        epochs += 1;
+        return `ep${String(epochs).padStart(3, '0')}`;
+      },
+    },
+    options.snapshot,
+  );
+  const head = () => {
+    signals += 1;
+    return { id: `s-${signals}`, peer: PEER, sender: 'sender-a' };
+  };
+  const last = (): Message => {
+    const line = messenger.chat(PEER).at(-1);
+    if (line === undefined) throw new Error('сообщений нет');
+    return line.message;
+  };
+  return {
+    world,
+    messenger,
+    conversation,
+    last,
+    lastText: () => textOf(last()),
+    enter: async (name: string, text?: string) => {
+      await conversation.receive({
+        ...head(),
+        kind: 'enter',
+        entry: name,
+        ...(text === undefined ? {} : { text }),
+      });
+    },
+    help: async () => {
+      await conversation.receive({ ...head(), kind: 'help' });
+    },
+    /** Вид живого экрана — как у беседы, из того же исполнителя. */
+    view: async () => {
+      const json = conversation.screen();
+      const restored = await kit.runtime.restore(json, {
+        context: testRenderContext,
+        trace: new DialogTraces(() => 'r-view').next().toJSON(),
+      });
+      if (!restored.ok) throw new Error('экран не восстановлен');
+      return restored.value.view();
+    },
+    text: async (text: string, replyTo?: string) => {
+      await conversation.receive({
+        ...head(),
+        kind: 'text',
+        text,
+        ...(replyTo === undefined ? {} : { replyTo }),
+      });
+    },
+    cancel: async () => {
+      await conversation.receive({ ...head(), kind: 'cancel' });
+    },
+    press: async (label: string) => {
+      for (const line of [...messenger.chat(PEER)].reverse()) {
+        const option = line.message.options.find((o) => o.label === label);
+        if (option === undefined) continue;
+        const at = head();
+        await conversation.receive({
+          ...at,
+          kind: 'press',
+          ref: option.ref,
+          press: `p-${at.id}`,
+        });
+        return;
+      }
+      throw new Error(`нет варианта «${label}»`);
+    },
+    screen: () => conversation.screen()?.address.screen,
+    snapshotText: () => JSON.stringify(conversation.snapshot()),
+  };
+};
+
+const MENU = 'talkUi/talk/menu';
+const TALK = 'talkUi/talk/talk';
+const ASKED = 'talkUi/talk/asked';
+const PLAIN = 'talkUi/talk/plain';
+
+describe('Conversation — /cancel на экране-разговоре', () => {
+  test('конец исполнен', async () => {
+    const s = sceneOf();
+    await s.enter('talk');
+
+    await s.cancel();
+
+    expect(s.world.calls).toEqual(['stop']);
+    expect(s.screen()).toBe(MENU);
+  });
+
+  test('конец с confirm — вопрос', async () => {
+    const s = sceneOf();
+    await s.enter('asked');
+
+    await s.cancel();
+
+    expect(labelsOf(s.last())).toEqual(['Да', 'Нет']);
+    expect(s.world.calls).toEqual([]);
+    expect(s.screen()).toBe(ASKED);
+  });
+
+  test('конец отключён — вид заново', async () => {
+    const s = sceneOf();
+    s.world.stop = 'disabled';
+    await s.enter('talk');
+
+    await s.cancel();
+
+    expect(s.world.calls).toEqual([]);
+    expect(s.screen()).toBe(TALK);
+    expect(s.lastText()).toStartWith('Разговор');
+  });
+
+  test('нетронутый мастер — «Ввод отменён.», ещё раз — конец', async () => {
+    const s = sceneOf();
+    await s.enter('talk');
+    await s.press('Спросить');
+
+    await s.cancel();
+    const cancelled = s.lastText();
+    const calls = [...s.world.calls];
+    await s.cancel();
+
+    expect(cancelled).toStartWith(CONVERSATION_TEXTS.cancelled);
+    expect(calls).toEqual([]);
+    expect(s.world.calls).toEqual(['stop']);
+  });
+
+  test('экран без talk — вид заново', async () => {
+    const s = sceneOf();
+    await s.enter('plain');
+
+    await s.cancel();
+
+    expect(s.world.calls).toEqual([]);
+    expect(s.screen()).toBe(PLAIN);
+    expect(s.lastText()).toStartWith('Без разговора');
+  });
+});
+
+describe('Conversation — цитата чужого сообщения', () => {
+  test('на экране-разговоре — текст получает действие', async () => {
+    const s = sceneOf();
+    await s.enter('talk');
+
+    await s.text(QUESTION, 'чужое');
+
+    expect(s.world.calls).toEqual([`ask ${QUESTION}`]);
+  });
+
+  test('без talk — отказ', async () => {
+    const s = sceneOf();
+    await s.enter('plain');
+
+    await s.text(QUESTION, 'чужое');
+
+    expect(s.world.calls).toEqual([]);
+    expect(s.lastText()).toBe(CONVERSATION_TEXTS.foreignQuote);
+  });
+});
+
+/** Ни вопроса, ни ответа в снимке. */
+const expectNoTalk = (s: ReturnType<typeof sceneOf>) => {
+  const text = s.snapshotText();
+  expect(text).not.toContain(QUESTION);
+  expect(text).not.toContain(ANSWER);
+};
+
+describe('Conversation — снимок не хранит разговор', () => {
+  test('после ответа; handles и путь — на месте', async () => {
+    const s = sceneOf();
+
+    await s.enter('talk', QUESTION);
+
+    expect(s.lastText()).toContain(ANSWER);
+    expectNoTalk(s);
+    expect(s.conversation.snapshot().screen?.handles).toHaveLength(1);
+  });
+
+  test('действие отказало: черновик с вопросом не пишется', async () => {
+    const s = sceneOf();
+    s.world.outcome = 'fail';
+
+    await s.enter('talk', QUESTION);
+
+    expect(s.lastText()).toContain(QUESTION);
+    expectNoTalk(s);
+  });
+
+  test('отказавший черновик отложен, живой — меню: меню в снимке, вопроса нет', async () => {
+    const s = sceneOf();
+    s.world.outcome = 'fail';
+    await s.enter('talk', QUESTION);
+
+    await s.enter('start');
+
+    expectNoTalk(s);
+    expect(s.conversation.snapshot().draft).toBeUndefined();
+    expect(s.conversation.snapshot().screen?.message).toBeDefined();
+  });
+
+  test('действие увело в меню — сообщение меню в снимке', async () => {
+    const s = sceneOf();
+    s.world.outcome = 'menu';
+
+    await s.enter('talk', QUESTION);
+
+    expectNoTalk(s);
+    expect(s.conversation.snapshot().screen?.message).toBeDefined();
+  });
+
+  test('следующий экран не доставлен — сообщение разговора не пишется', async () => {
+    const s = sceneOf();
+    await s.enter('talk', QUESTION);
+    s.world.outcome = 'menu';
+    s.world.after = () => {
+      s.messenger.show = async () => err({ reason: 'rejected' });
+    };
+
+    await s.text(QUESTION);
+
+    expect(s.screen()).toBe(MENU);
+    expectNoTalk(s);
+  });
+
+  test('снимок без сообщения восстановлен: следующий текст исполнен', async () => {
+    const s = sceneOf();
+    await s.enter('talk', QUESTION);
+    const snapshot = s.conversation.snapshot();
+    const after = sceneOf({
+      messenger: s.messenger,
+      world: s.world,
+      snapshot,
+    });
+
+    await after.text('ещё');
+
+    expect(snapshot.screen?.message).toBeUndefined();
+    expect(s.world.calls).toEqual([`ask ${QUESTION}`, 'ask ещё']);
+    expect(after.lastText()).toContain(ANSWER);
+  });
+});
+
+const COMMANDS = {
+  help: '/help',
+  cancel: '/cancel',
+  back: '/back',
+  link: '/link',
+};
+const COMMANDED: MessengerCapabilities = {
+  ...EDITING_CAPABILITIES,
+  commands: COMMANDS,
+};
+const LINE = '• /cancel — Закончить разговор';
+
+describe('Справка живого экрана-разговора', () => {
+  const commanded = () =>
+    sceneOf({ messenger: new MemoryMessenger({ capabilities: COMMANDED }) });
+
+  test('строка /cancel — последней в «Что можно сделать»', async () => {
+    const s = commanded();
+    await s.enter('talk');
+
+    await s.help();
+
+    const section = s
+      .lastText()
+      .split('\n\n')
+      .find((part) => part.startsWith('Что можно сделать'));
+    expect(section?.split('\n').at(-1)).toBe(LINE);
+  });
+
+  test('превью — та же строка; при мастере — нет', async () => {
+    const s = commanded();
+    await s.enter('talk');
+    const view = await s.view();
+    const preview = new MessagePreview(views, COMMANDED);
+
+    const help = preview.help({ app: TalkAppDef, view });
+    const wizard = preview.help({ app: TalkAppDef, view, wizard: true });
+
+    expect(textOf(help.index)).toContain(LINE);
+    expect(textOf(wizard.index)).not.toContain(LINE);
+  });
+
+  test('при мастере строки нет', async () => {
+    const s = commanded();
+    await s.enter('talk');
+    await s.press('Спросить');
+
+    await s.help();
+
+    expect(s.lastText()).not.toContain('/cancel');
+  });
+
+  test('конец отключён — строки нет', async () => {
+    const s = commanded();
+    s.world.stop = 'disabled';
+    await s.enter('talk');
+
+    await s.help();
+
+    expect(s.lastText()).not.toContain('/cancel');
+  });
+
+  test('мессенджер без команд — строки нет', async () => {
+    const s = sceneOf();
+    await s.enter('talk');
+
+    await s.help();
+
+    expect(s.lastText()).not.toContain('/cancel');
+  });
+
+  test('экран без talk — строки нет', async () => {
+    const s = commanded();
+    await s.enter('plain');
+
+    await s.help();
+
+    expect(s.lastText()).not.toContain('/cancel');
+  });
+});

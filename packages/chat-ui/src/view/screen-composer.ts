@@ -1,6 +1,7 @@
 import {
   type ActionView,
   type AnyScreenDef,
+  type HelpSheet,
   type InstanceView,
   type LocalView,
   type Refusal,
@@ -111,6 +112,34 @@ export class ScreenComposer {
         Object.hasOwn(def.actions, action.name) &&
         def.actions[action.name]?.back === true,
     )?.name;
+  }
+
+  /**
+   * Доступное действие конца разговора вида (`talk.end` в Def экрана) — имя;
+   * экран без `talk`, действие скрыто, отключено или вид в отказе —
+   * `undefined`.
+   */
+  endAction(view: InstanceView): string | undefined {
+    const end = this.def(view.screen).talk?.end;
+    return view.actions.find(
+      (action) =>
+        action.name === end && action.availability.kind === 'available',
+    )?.name;
+  }
+
+  /**
+   * Лист справки живого экрана: у разговора с доступным концом последним
+   * пунктом действий — команда прерывания с подписью конца. Нет слов команд у
+   * мессенджера или живой мастер (`wizard`: команда прервёт ввод) — лист как
+   * есть.
+   */
+  talkHelp(sheet: HelpSheet, view: InstanceView, wizard: boolean): HelpSheet {
+    const command = this.capabilities.commands?.cancel;
+    const end = this.endAction(view);
+    if (wizard || command === undefined || end === undefined) return sheet;
+    const hint = this.labelsOf(view.screen).actions.get(end) ?? end;
+    const item = { name: 'cancel', label: command, hint };
+    return { ...sheet, items: [...sheet.items, item] };
   }
 
   /** Текст отказа: у кода из `catches` — текст представления, если он есть. */

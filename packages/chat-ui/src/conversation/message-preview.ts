@@ -118,7 +118,13 @@ export class MessagePreview {
     const body =
       view === undefined
         ? HelpText.general(sheet.general())
-        : HelpText.of(sheet.of(view));
+        : HelpText.of(
+            this.composer.talkHelp(
+              sheet.of(view),
+              view,
+              preview.wizard === true,
+            ),
+          );
     const message = (open: HelpSectionKey | 'index') =>
       this.fitted(
         this.replies().help({

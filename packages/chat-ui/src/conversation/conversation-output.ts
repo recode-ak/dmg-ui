@@ -25,6 +25,8 @@ type OutputParts = {
   readonly peer: string;
   readonly replies: ConversationReplies;
   readonly log: ConversationLog;
+  /** Живой экран — разговор (`talk`): показанное в снимок не идёт. */
+  readonly talking: () => boolean;
   /** Замена текстов устаревшей кнопки собеседнику. */
   readonly texts?: ConversationTextOverrides;
 };
@@ -46,6 +48,10 @@ export class ConversationOutput {
   /** Номер экрана, чей вид со следом показывает место. */
   private owner: Serial | undefined;
   private latest: boolean;
+  /** Сообщение места доставлено на экране-разговоре. */
+  private talk = false;
+  /** Сколько раз место доставлено — вид или шаг. */
+  private delivered = 0;
   /** Сигнал собеседника не нажатие: положение сбивается до первого показа или с концом сигнала. */
   private knocking = false;
   /** Ссылка нажатия текущего сигнала; сигнал не нажатие — нет. */
@@ -155,6 +161,11 @@ export class ConversationOutput {
     return this.parts.texts?.unknownRef ?? CONVERSATION_TEXTS.unknownRef;
   }
 
+  /** Счётчик доставок в место: не вырос — разбор сигнала ничего туда не положил. */
+  deliveries(): number {
+    return this.delivered;
+  }
+
   /** Сообщение `handle` — в живом месте: вид экрана или его шаг (вопрос поля, подтверждение). */
   places(handle: MessageHandle): boolean {
     return this.handles.includes(handle);
@@ -166,15 +177,17 @@ export class ConversationOutput {
   }
 
   /**
-   * Место — для снимка (поля `LiveScreenJson`). Сообщение сверх пределов
+   * Место — для снимка (поля `LiveScreenJson`). Сообщение экрана-разговора не
+   * пишется. Сообщение сверх пределов
    * схемы в снимок не идёт: снимок пишется без него, после перезапуска уход
    * прежнего сообщения (`retire`) пропускается.
    */
   toJSON(): PlaceJson {
     const { history } = this;
-    const message = v.is(PlaceMessageSchema, this.message)
-      ? this.message
-      : undefined;
+    const message =
+      !this.talk && v.is(PlaceMessageSchema, this.message)
+        ? this.message
+        : undefined;
     return {
       handles: [...this.handles],
       ...(this.latest ? { latest: true } : {}),
@@ -206,6 +219,8 @@ export class ConversationOutput {
     this.handles = placed.map((p) => p.handle);
     this.message = placed.at(-1)?.message;
     this.latest = true;
+    this.talk = this.parts.talking();
+    this.delivered += 1;
     return true;
   }
 

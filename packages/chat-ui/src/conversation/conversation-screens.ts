@@ -269,6 +269,26 @@ export class ConversationScreens {
     await this.open(address, trace);
   }
 
+  /**
+   * Вход с текстом: путь сброшен, экран открыт и живой, показа нет. Отпечаток
+   * и вид посчитаны, как при показе: по ним после перезапуска оживают ссылки
+   * подтверждения, а перечитывание с тем же видом не показывается.
+   */
+  async enterUnshown(address: Address, trace: Trace): Promise<void> {
+    this.parts.path.reset();
+    const instance = await this.start(address, trace);
+    this.replace(instance);
+    const live = this.live;
+    if (live === undefined) return;
+    const view = instance.view();
+    const composed = this.compose(view);
+    live.shown = await ScreenFingerprint.of(composed.messages);
+    live.seen = {
+      composed: JSON.stringify(composed),
+      revision: view.revision,
+    };
+  }
+
   /** Вход «в начало», путь сброшен; `lead` — текст перед видом входа (выход сторис). */
   async home(trace: Trace, lead?: string): Promise<void> {
     const { app, home } = this.parts.spec;

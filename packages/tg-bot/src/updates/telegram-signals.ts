@@ -213,7 +213,8 @@ export class TelegramSignals {
    * ключей `link` — вход той точки; иначе параметр по `LINK_CODE` — код
    * ссылки в `param` входа точки `/start`; иначе — как `/start`. Прочее — вход
    * точки `command`/`menu` с этим именем, нет такой — заглушка без параметра
-   * (скажет беседа). Параметр не по формату в сигнал не идёт.
+   * (скажет беседа). Параметр не по формату в сигнал не идёт. Остаток
+   * команды известной точки, кроме `/start`, — `text` сигнала.
    */
   private entered(
     head: SignalHead,
@@ -228,9 +229,14 @@ export class TelegramSignals {
     if (entry === undefined) {
       return { ...head, kind: 'enter', entry: UNKNOWN_ENTRY };
     }
-    return start && LINK_CODE.test(param)
-      ? { ...head, kind: 'enter', entry, param }
-      : { ...head, kind: 'enter', entry };
+    if (start) {
+      return LINK_CODE.test(param)
+        ? { ...head, kind: 'enter', entry, param }
+        : { ...head, kind: 'enter', entry };
+    }
+    return param === ''
+      ? { ...head, kind: 'enter', entry }
+      : { ...head, kind: 'enter', entry, text: param };
   }
 
   /** Вложение: фото — самый крупный размер по площади; стикер, место, контакт — нет. */

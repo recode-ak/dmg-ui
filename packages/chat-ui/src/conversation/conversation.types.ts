@@ -65,6 +65,8 @@ export type ConversationSignal =
        * `MAX_SIGNAL_TEXT` символов.
        */
       readonly param?: string;
+      /** Текст после команды; читает вход с `text: true`. До MAX_SIGNAL_TEXT; пустой — обычный вход. */
+      readonly text?: string;
     })
   /**
    * Вход по адресу от проекта (D-UI-127): мост подаёт его, как сигнал

@@ -146,6 +146,7 @@ export class UiNodes {
         : { state: toJsonSchema(screen.state) }),
       data: toJsonSchema(screen.data),
       ...(screen.primary === undefined ? {} : { primary: screen.primary }),
+      ...(screen.talk === undefined ? {} : { talk: screen.talk }),
       locals: Object.values<ScreenLocal>(screen.locals).map((local) =>
         UiNodes.localProps(local),
       ),
@@ -305,6 +306,7 @@ export class UiNodes {
         description: entry.description,
         screen: this.ids.target(entry.address.screen),
         params: entry.address.params,
+        ...(entry.text === undefined ? {} : { text: entry.text }),
       })),
     };
     return {
