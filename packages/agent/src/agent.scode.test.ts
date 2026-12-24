@@ -4,6 +4,7 @@ import { AskUcDef, EndTalkUcDef } from 'dmg-core/agent';
 import { UiIds } from 'dmg-ui';
 import { TaskListScreenDef } from 'dmg-ui/example';
 import { RuntimeKit, requestTrace } from 'dmg-ui/testing/fixtures';
+import * as v from 'valibot';
 import {
   AgentExampleUi,
   agentKit,
@@ -94,8 +95,8 @@ const moved = (params: Params) => ({
   address: { screen: SCREEN_ID, params },
 });
 
-const inputOf = (kit: RuntimeKit) =>
-  kit.ucs.calls.find((call) => call.uc === 'ask')?.input;
+const inputOf = (kit: RuntimeKit, uc = 'ask') =>
+  kit.ucs.calls.find((call) => call.uc === uc)?.input;
 
 describe('экран agent: вопрос', () => {
   test.each([
@@ -109,6 +110,10 @@ describe('экран agent: вопрос', () => {
 
       await ask(agent);
 
+      expect(v.parse(AskUcDef.input, inputOf(kit))).toStrictEqual({
+        text: 'сколько задач',
+        fresh,
+      });
       expect(inputOf(kit)).toStrictEqual({ text: 'сколько задач', fresh });
     },
   );
@@ -159,7 +164,7 @@ describe('экран agent: выход', () => {
     });
 
     expect(result).toMatchObject({ kind: 'exited', exit: 'finished' });
-    expect(kit.ucs.names()).toContain('endTalk');
+    expect(v.parse(EndTalkUcDef.input, inputOf(kit, 'endTalk'))).toEqual({});
   });
 });
 

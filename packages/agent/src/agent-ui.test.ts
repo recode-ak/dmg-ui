@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { type AnyAppDef, AppDef } from 'dmg-core';
+import { type AnyAppDef, AppDef, toJsonSchema } from 'dmg-core';
 import { AgentManifest } from 'dmg-core/agent';
 import { AgentExampleAppDef } from 'dmg-core/testing/example-agent';
 import { UiAppDef, UiSetDef } from 'dmg-ui';
@@ -21,6 +21,8 @@ import {
   twoPlaces,
 } from '../testing/agent-ui.fixture';
 import { AgentUi } from './agent-ui';
+import { AGENT_TEXTS } from './agent-ui.const';
+import type { AgentTexts } from './agent-ui.types';
 
 // Объявление разговора: что получает продукт и что отвергают типы и граф.
 
@@ -133,6 +135,26 @@ describe('AgentUi: что объявлено', () => {
     for (const { label } of examples) expect(label).toMatch(/\S/);
   });
 
+  test('пример ответа показывает кнопку первого места, без мест — без неё', () => {
+    const answerOf = (ui: AgentUi) => ui.screen.examples.answer?.data;
+    const plain = AgentUi.define({ agent: NoPlaces, places: {} });
+
+    expect(answerOf(AgentExampleUi)).toStrictEqual({
+      say: 'answer',
+      answer: { text: 'За ноябрь — двенадцать задач.', place: 'tasks' },
+    });
+    expect(answerOf(plain)).toStrictEqual({
+      say: 'answer',
+      answer: { text: 'За ноябрь — двенадцать задач.' },
+    });
+  });
+
+  test('месячный предел описан словами о месяце', () => {
+    const json = JSON.stringify(toJsonSchema(AgentExampleUi.screen.data));
+
+    expect(json).toContain('Вопросы на этот месяц кончились');
+  });
+
   test('описание без мест — действия только спросить и выйти', () => {
     const ui = AgentUi.define({ agent: NoPlaces, places: {} });
 
@@ -166,7 +188,57 @@ describe('AgentUi: что объявлено', () => {
   });
 });
 
+describe('AgentUi: тексты продукта', () => {
+  const defineWith = (texts: Partial<AgentTexts>) =>
+    AgentUi.define({ agent: NoPlaces, places: {}, texts });
+
+  test('undefined не стирает умолчание', () => {
+    const ui = defineWith({ failed: undefined, invitation: 'Спроси.' });
+
+    expect(ui.texts).toEqual({ ...AGENT_TEXTS, invitation: 'Спроси.' });
+  });
+
+  test.each([
+    ['invitation', ''],
+    ['failed', '  '],
+    ['changed', '\n'],
+  ] as const)('пустой %s — отказ с именем текста', (name, text) => {
+    expect(() => defineWith({ [name]: text })).toThrow(
+      `AgentUi: пустой текст ${name}`,
+    );
+  });
+});
+
 describe('AgentUi: неверное объявление', () => {
+  test('лишнее место через переменную — отказ с его именем', () => {
+    const places = { ...twoPlaces(), stray: tasksPlace() };
+
+    expect(() => AgentUi.define({ agent: TwoPlacesManifest, places })).toThrow(
+      'AgentUi: места не по описанию агента — лишние: stray',
+    );
+  });
+
+  test('недостающее место в обход типа — отказ с его именем', () => {
+    const places = { tasks: tasksPlace() } as unknown as ReturnType<
+      typeof twoPlaces
+    >;
+
+    expect(() => AgentUi.define({ agent: TwoPlacesManifest, places })).toThrow(
+      'AgentUi: места не по описанию агента — недостающие: people',
+    );
+  });
+
+  test('и лишние, и недостающие — оба списка', () => {
+    const places = {
+      tasks: tasksPlace(),
+      stray: tasksPlace(),
+    } as unknown as ReturnType<typeof twoPlaces>;
+
+    expect(() => AgentUi.define({ agent: TwoPlacesManifest, places })).toThrow(
+      'лишние: stray; недостающие: people',
+    );
+  });
+
   test('места расходятся с описанием — ошибка типа', () => {
     const wrong = () => {
       AgentUi.define({

@@ -53,7 +53,7 @@ const data = v.variant('say', [
   v.object({ say: say('answer', 'Ответ агента'), answer }),
   v.object({ say: say('dayLimit', 'Вопросы на сегодня кончились') }),
   v.object({
-    say: say('monthLimit', 'Исчерпан месячный предел расхода'),
+    say: say('monthLimit', 'Вопросы на этот месяц кончились'),
     until,
   }),
   v.object({ say: say('failed', 'Ответить не получилось') }),
@@ -67,18 +67,22 @@ const example = <const P, const D>(
   params: P = {} as P,
 ) => ({ label, description: `${label}.`, params, data });
 
-const EXAMPLES = {
+/** Пример ответа называет первое место: кнопка места видна в альбоме. */
+const examplesOf = (place: string | undefined) => ({
   invitation: example('Приглашение', { say: 'invitation' }),
   answer: example('Ответ', {
     say: 'answer',
-    answer: { text: 'За ноябрь — двенадцать задач.' },
+    answer: {
+      text: 'За ноябрь — двенадцать задач.',
+      ...(place === undefined ? {} : { place }),
+    },
   }),
   dayLimit: example('Дневной предел', { say: 'dayLimit' }),
   monthLimit: example('Месячный предел', { say: 'monthLimit' }),
   failed: example('Неудача', { say: 'failed' }),
   paused: example('Перерыв', { say: 'paused' }),
   changed: example('Разговор изменился', { say: 'changed' }),
-};
+});
 
 /** Имя действия перехода к месту `key`. */
 export const placeAction = (key: string) =>
@@ -125,7 +129,7 @@ const agentScreen = (
       finished: { label: 'Разговор окончен', note: false },
     },
     catches: [CoreErrors.VERSION_CONFLICT],
-    examples: EXAMPLES,
+    examples: examplesOf(places[0]?.[0]),
   });
 };
 
@@ -197,7 +201,43 @@ export class AgentUi {
   static define<const M extends AnyAgentManifest>(
     spec: AgentUiSpec<M>,
   ): AgentUi {
-    return new AgentUi(spec.places, { ...AGENT_TEXTS, ...spec.texts });
+    AgentUi.verifyPlaces(spec.agent.places, spec.places);
+    return new AgentUi(spec.places, AgentUi.textsOf(spec.texts));
+  }
+
+  // Тип держит только литерал: через переменную лишнее место проходит.
+  private static verifyPlaces(declared: object, given: object): void {
+    const extra = Object.keys(given).filter(
+      (key) => !Object.hasOwn(declared, key),
+    );
+    const missing = Object.keys(declared).filter(
+      (key) => !Object.hasOwn(given, key),
+    );
+    const parts = [
+      ['лишние', extra],
+      ['недостающие', missing],
+    ] as const;
+    const found = parts
+      .filter(([, keys]) => keys.length > 0)
+      .map(([what, keys]) => `${what}: ${keys.join(', ')}`);
+    if (found.length > 0) {
+      throw new Error(
+        `AgentUi: места не по описанию агента — ${found.join('; ')}`,
+      );
+    }
+  }
+
+  /** Умолчания поверх них — тексты продукта; `undefined` умолчания не стирает. */
+  private static textsOf(own: Partial<AgentTexts> = {}): AgentTexts {
+    const given = Object.entries(own).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined,
+    );
+    for (const [name, text] of given) {
+      if (text.trim() === '') {
+        throw new Error(`AgentUi: пустой текст ${name}`);
+      }
+    }
+    return { ...AGENT_TEXTS, ...Object.fromEntries(given) };
   }
 }
 

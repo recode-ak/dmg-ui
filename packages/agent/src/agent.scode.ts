@@ -51,7 +51,10 @@ export class AgentScreenCode extends ScreenCode<Screen> {
             ...(params.fresh === true ? { fresh: true } : {}),
           }),
       },
-      finish: { done: () => screen.exits.finished.with() },
+      finish: {
+        command: () => ({}),
+        done: () => screen.exits.finished.with(),
+      },
     };
   }
 
