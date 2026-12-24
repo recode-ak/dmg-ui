@@ -309,6 +309,14 @@ export class ConversationScreens {
     await this.show(lead);
   }
 
+  /** Есть что нажать под видом живого экрана: вариант или кнопка-ссылка. */
+  pressable(): boolean {
+    const view = this.live?.instance.view();
+    if (view === undefined) return false;
+    const last = this.compose(view).messages.at(-1);
+    return (last?.options.length ?? 0) + (last?.links?.length ?? 0) > 0;
+  }
+
   /** Вид живого экрана в живое место; `lead` — заметка перед видом. */
   async show(lead?: string, send?: SendOptions): Promise<void> {
     const live = this.live;

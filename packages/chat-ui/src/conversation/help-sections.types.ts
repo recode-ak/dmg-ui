@@ -48,6 +48,7 @@ export type UnrevisedHelpTexts = {
     readonly cancel: Slot<'cancel'>;
     readonly resume: Slot<'resume'> & Slot<'restart'>;
   }>;
+  /** Есть, только если «Ещё» в приложении возможно. */
   readonly more: SectionTexts<{
     readonly more: Slot<'more'>;
     /** Есть выбор номерами в представлениях. */
@@ -60,6 +61,7 @@ export type UnrevisedHelpTexts = {
   }>;
   readonly commands: SectionTexts<{
     readonly help: Slot<'command'>;
+    /** Есть ввод мастером. */
     readonly cancel: Slot<'command'>;
     readonly back: Slot<'command'>;
     /** Спека бесед называет команду входа (`ConversationsSpec.start`). */

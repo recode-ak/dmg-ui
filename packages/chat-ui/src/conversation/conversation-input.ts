@@ -162,9 +162,10 @@ export class ConversationInput {
 
   /**
    * Свободный текст: живому мастеру; без мастера — основному действию
-   * экрана, если у него есть поля. Отключённое основное — заметка с
-   * причиной, иначе «Выбери вариант.». `true` — текст ушёл полю-секрету
-   * мастера (живого или нового).
+   * экрана, если у него есть поля. Иначе текст не принят: вид экрана с
+   * кнопками заново, первым абзацем — причина отключённого основного или
+   * «Текст я здесь не разбираю…» (D-UI-225). `true` — текст ушёл
+   * полю-секрету мастера (живого или нового).
    */
   async text(text: string, trace: Trace): Promise<boolean> {
     const live = this.active();
@@ -172,7 +173,7 @@ export class ConversationInput {
     const primary = this.primary();
     const action = primary?.action;
     if (action?.availability.kind === 'disabled') {
-      await this.parts.output.note(action.availability.text);
+      await this.parts.screens.show(action.availability.text);
       return false;
     }
     if (
@@ -181,7 +182,7 @@ export class ConversationInput {
       action.availability.kind !== 'available' ||
       action.fields.length === 0
     ) {
-      await this.parts.output.note(CONVERSATION_TEXTS.choose);
+      await this.unread();
       return false;
     }
     const { view, on, target } = primary;
@@ -192,7 +193,7 @@ export class ConversationInput {
     }
     const wizard = this.create(on.serial, view.address, target, view);
     if (wizard === undefined) {
-      await this.parts.output.note(CONVERSATION_TEXTS.choose);
+      await this.unread();
       return false;
     }
     this.wizard = wizard;
@@ -201,7 +202,7 @@ export class ConversationInput {
 
   /**
    * Первый текст нового мастера основного действия. Проверка поля отказала —
-   * принятого ввода нет, и мастер не нужен: вид экрана с замечанием заметкой,
+   * принятого ввода нет, и мастер не нужен: вид экрана с замечанием сверху,
    * его действия и «Назад» на месте, отмены нечего подтверждать (R-45,
    * «Без тупиков»). Следующий текст начнёт мастер заново. Иначе — как ответ
    * живому мастеру.
@@ -220,6 +221,23 @@ export class ConversationInput {
     }
     await this.walk(wizard, move, trace);
     return secret;
+  }
+
+  /**
+   * Текст не принят: вид экрана заново с ответом; кнопку зовёт, только если
+   * она есть. Вид в отказе — без ответа: говорить надо о сбое, не о тексте.
+   */
+  private async unread(): Promise<void> {
+    const { screens } = this.parts;
+    if (this.view()?.status === 'refused') {
+      await screens.show();
+      return;
+    }
+    await screens.show(
+      screens.pressable()
+        ? CONVERSATION_TEXTS.noText
+        : CONVERSATION_TEXTS.noTextBare,
+    );
   }
 
   /** Запись — шаг мастера: вариант поля, кнопка мастера или «Ещё» вариантов. */

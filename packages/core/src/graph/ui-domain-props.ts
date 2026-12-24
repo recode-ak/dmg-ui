@@ -21,6 +21,12 @@ export const UC_VIEW = v.looseObject({
   input: v.record(v.string(), v.unknown()),
 });
 
+/** Вид узла модуля в графе домена. */
+export const MODULE_KIND = 'module';
+
+/** Что правила читают из свойств узла модуля: внешний — сервис вне приложения. */
+export const MODULE_VIEW = v.looseObject({ external: v.boolean() });
+
 /** Что правила читают из свойств узла события: схему payload. */
 export const EVENT_VIEW = v.looseObject({
   payload: v.record(v.string(), v.unknown()),

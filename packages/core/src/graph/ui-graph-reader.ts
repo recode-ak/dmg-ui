@@ -1,7 +1,14 @@
 import type { Graph, GraphNode } from 'dmg-core/graph';
 import * as v from 'valibot';
 import { JsonSchemaView } from './json-schema-view';
-import { EVENT_KIND, EVENT_VIEW, UC_KIND, UC_VIEW } from './ui-domain-props';
+import {
+  EVENT_KIND,
+  EVENT_VIEW,
+  MODULE_KIND,
+  MODULE_VIEW,
+  UC_KIND,
+  UC_VIEW,
+} from './ui-domain-props';
 import type {
   ActionView,
   AppView,
@@ -348,6 +355,17 @@ export class UiGraphReader {
     return node?.kind === UC_KIND
       ? UiGraphReader.parse(UC_VIEW, node)
       : undefined;
+  }
+
+  /** Узел — часть внешнего модуля: его договор правит сервис, не приложение. */
+  isExternal(id: string): boolean {
+    return this.graph
+      .ancestors(id)
+      .some(
+        (node) =>
+          node.kind === MODULE_KIND &&
+          UiGraphReader.parse(MODULE_VIEW, node)?.external === true,
+      );
   }
 
   /**

@@ -1,4 +1,4 @@
-import type { AnyUseCaseDef } from 'dmg-core';
+import type { AnyAppDef, AnyUseCaseDef } from 'dmg-core';
 import { type ArchApp, reportArchCheck } from 'dmg-core/arch';
 import type { GraphProvider } from 'dmg-core/graph';
 import { ExampleAppDef } from 'dmg-core/testing';
@@ -84,6 +84,8 @@ export class ArchReport {
 /** Части минимальной сцены: экраны, сторис, уведомления и их состав в приложении UI. */
 export type SceneParts = {
   readonly screens: readonly AnyScreenDef[];
+  /** Приложение домена; по умолчанию — учебное. */
+  readonly app?: AnyAppDef;
   readonly stories?: readonly AnyStoryDef[];
   readonly notifications?: readonly AnyNotificationDef[];
   /** Места модуля сцены. */
@@ -153,7 +155,7 @@ export class UiScene {
       name: 'miniUi',
       label: 'Минимальный набор',
       description: 'Набор UI одной сцены теста.',
-      app: ExampleAppDef,
+      app: parts.app ?? ExampleAppDef,
       modules,
     });
     const first = parts.screens[0];
@@ -379,7 +381,7 @@ export class UiScene {
     providers: readonly GraphProvider[] = [],
   ): ArchApp {
     return {
-      def: ExampleAppDef,
+      def: set.app,
       providers: [
         new UiGraphProvider({ set, apps, channels: [] }),
         ...providers,

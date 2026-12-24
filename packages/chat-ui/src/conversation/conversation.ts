@@ -424,7 +424,7 @@ export class Conversation {
   /**
    * Текст живому экрану: цитата не на сообщение его места — заметка-отказ
    * (`quote`); номер выбора — как нажатие (`row`), номер вне списка —
-   * заметка (`miss`); иначе — сбору входа: `secret` — текст ушёл
+   * вид заново с ответом (`miss`); иначе — сбору входа: `secret` — текст ушёл
    * полю-секрету мастера, `input` — иному.
    */
   private async entered(
@@ -461,10 +461,10 @@ export class Conversation {
 
   /**
    * Номер строки текстом (D-UI-159): строка — как нажатие её кнопки
-   * (подтверждение и ревизия — те же), номер вне списка — заметка. При живом
+   * (подтверждение и ревизия — те же), номер вне списка — вид заново с ответом. При живом
    * мастере того же экрана (D-UI-161) номер видимой строки — тоже нажатие, а
    * прочий текст, и число вне списка тоже, — мастеру. `row` — строка нажата,
-   * `miss` — заметка о номере вне списка, `undefined` — текст не номер
+   * `miss` — ответ о номере вне списка, `undefined` — текст не номер
    * выбора: его берёт сбор входа.
    */
   private async typed(
@@ -482,7 +482,7 @@ export class Conversation {
       return undefined;
     }
     if (hit.kind === 'missing') {
-      await this.output.note(CONVERSATION_TEXTS.noNumber(hit.number));
+      await this.screens.show(CONVERSATION_TEXTS.noNumber(hit.number));
       return 'miss';
     }
     await this.outcomes.act(
