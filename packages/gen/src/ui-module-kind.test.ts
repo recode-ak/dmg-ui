@@ -183,7 +183,7 @@ describe('UiModuleKind — план «courses runners/bot»', () => {
       private: true,
       type: 'module',
       exports: { '.': './src/index.ts' },
-      scripts: { test: 'bun test --pass-with-no-tests' },
+      scripts: { test: 'bun test --pass-with-no-tests --timeout 30000' },
       dependencies: { '@acme/ui': 'workspace:*', 'dmg-ui': DMG_UI },
     };
     expect(JSON.parse(text)).toEqual(manifest);
