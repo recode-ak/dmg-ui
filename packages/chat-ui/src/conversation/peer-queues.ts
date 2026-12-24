@@ -17,6 +17,11 @@ export class PeerQueues {
     return next;
   }
 
+  /** У собеседника есть неотработавшая задача. */
+  busy(peer: string): boolean {
+    return this.tails.has(peer);
+  }
+
   /** Задачи всех собеседников, поставленные до вызова, отработали. */
   async idle(): Promise<void> {
     await Promise.all(this.tails.values());

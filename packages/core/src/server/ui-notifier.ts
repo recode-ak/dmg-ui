@@ -161,7 +161,13 @@ export class UiNotifier<U extends Identified> {
     const queue = recipients.values();
     const worker = async () => {
       for (const recipient of queue) {
-        await this.notifyRecipient(event, actions, recipient);
+        // Свои сбои получатель пишет сам; сюда долетает бросок наблюдателя.
+        try {
+          await this.notifyRecipient(event, actions, recipient);
+        } catch (error) {
+          const cause = error instanceof Error ? error.message : String(error);
+          this.logError(event, 'сбой уведомления получателя', cause);
+        }
       }
     };
     await Promise.all(
@@ -172,7 +178,7 @@ export class UiNotifier<U extends Identified> {
     );
   }
 
-  /** Уведомление одному получателю: место, данные, доставка; сбой пишется и не бросается. */
+  /** Уведомление одному получателю: место, данные, доставка. */
   private async notifyRecipient(
     event: NotifyEvent,
     actions: readonly NotificationActionInput[],

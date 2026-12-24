@@ -355,23 +355,30 @@ export class Conversations<U extends Identified>
     }
   }
 
-  /** Бесед в памяти больше предела — давние нетронутые выгружаются; `current` — нет. */
+  /**
+   * Бесед в памяти больше предела — давние нетронутые выгружаются; `current` —
+   * нет. Занятую (в очереди собеседника идёт работа) не выбирают, чтобы не
+   * ждать чужой ответ: предел на это время превышен, лишнюю выгрузит
+   * следующий отработавший.
+   */
   private async unload(current: string): Promise<void> {
     const excess = this.hosted.size - this.limit;
     if (excess <= 0) return;
     const victims = [...this.hosted]
-      .filter(([peer]) => peer !== current)
+      .filter(([peer]) => peer !== current && !this.lines.busy(peer))
       .slice(0, excess);
     await Promise.all(
       victims.map(([peer, hosted]) => this.evict(peer, hosted)),
     );
   }
 
-  /** В очереди собеседника: дождаться беседы, сохранить снимок, закрыть. */
+  /**
+   * Убрать из памяти сразу, затем в очереди собеседника дождаться беседы,
+   * сохранить снимок и закрыть: его следующий сигнал встанет за записью.
+   */
   private evict(peer: string, hosted: Hosted): Promise<void> {
+    this.hosted.delete(peer);
     return this.lines.run(peer, async () => {
-      if (this.hosted.get(peer) !== hosted) return;
-      this.hosted.delete(peer);
       await hosted.conversation.settled();
       await this.save(peer, hosted.conversation);
       hosted.close();

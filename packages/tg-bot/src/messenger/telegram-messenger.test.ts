@@ -819,7 +819,7 @@ describe('TelegramMessenger — «ответ готовится»', () => {
 
   test('отказ Bot API — недоставка и warn с operation busy', async () => {
     const { api, logger, messenger } = setup();
-    api.failNext({
+    api.failOn('sendChatAction', {
       error_code: 403,
       description: 'Forbidden: bot was blocked by the user',
     });
@@ -839,12 +839,30 @@ describe('TelegramMessenger — «ответ готовится»', () => {
   });
 
   test('бросок порта — unavailable', async () => {
-    const { api, messenger } = setup();
-    api.throwNext(new TypeError('сеть'));
+    const api = new MemoryBotApi();
+    api.sendChatAction = () => Promise.reject(new TypeError('сеть'));
+    const logger = new MemoryLogger();
+    const messenger = new TelegramMessenger({ api, logger });
 
     expect(await messenger.busy?.(PEER)).toEqual(
       err({ reason: 'unavailable' }),
     );
+  });
+
+  test('заданный failNext и throwNext индикатор не расходует', async () => {
+    const { api, messenger } = setup();
+    api.failNext({ error_code: 400, description: 'Bad Request' });
+
+    expect(await messenger.busy?.(PEER)).toEqual(ok());
+    expect((await api.sendMessage({ chat_id: CHAT, text: 'а' })).ok).toBe(
+      false,
+    );
+
+    api.throwNext();
+    expect(await messenger.busy?.(PEER)).toEqual(ok());
+    await expect(
+      api.sendMessage({ chat_id: CHAT, text: 'б' }),
+    ).rejects.toThrow();
   });
 
   test('собеседник не личный чат — rejected без вызова API, одна запись error', async () => {

@@ -50,8 +50,10 @@ export class ConversationOutput {
   private latest: boolean;
   /** Сообщение места доставлено на экране-разговоре. */
   private talk = false;
-  /** Сколько раз место доставлено — вид или шаг. */
-  private delivered = 0;
+  /** Сколько раз в место шёл показ — вид или шаг, дошедший или нет. */
+  private attempted = 0;
+  /** Ждёт показа с текстом экрана-разговора — его сообщение не для снимка. */
+  private quoted = false;
   /** Сигнал собеседника не нажатие: положение сбивается до первого показа или с концом сигнала. */
   private knocking = false;
   /** Ссылка нажатия текущего сигнала; сигнал не нажатие — нет. */
@@ -161,9 +163,14 @@ export class ConversationOutput {
     return this.parts.texts?.unknownRef ?? CONVERSATION_TEXTS.unknownRef;
   }
 
-  /** Счётчик доставок в место: не вырос — разбор сигнала ничего туда не положил. */
-  deliveries(): number {
-    return this.delivered;
+  /** Следующий показ несёт перед видом текст экрана-разговора. */
+  quote(): void {
+    this.quoted = true;
+  }
+
+  /** Счётчик показов в место: не вырос — разбор сигнала туда ничего не слал. */
+  attempts(): number {
+    return this.attempted;
   }
 
   /** Сообщение `handle` — в живом месте: вид экрана или его шаг (вопрос поля, подтверждение). */
@@ -177,8 +184,8 @@ export class ConversationOutput {
   }
 
   /**
-   * Место — для снимка (поля `LiveScreenJson`). Сообщение экрана-разговора не
-   * пишется. Сообщение сверх пределов
+   * Место — для снимка (поля `LiveScreenJson`). Сообщение экрана-разговора и
+   * сообщение с его текстом перед видом не пишутся. Сообщение сверх пределов
    * схемы в снимок не идёт: снимок пишется без него, после перезапуска уход
    * прежнего сообщения (`retire`) пропускается.
    */
@@ -210,6 +217,7 @@ export class ConversationOutput {
     this.knocked();
     const messages = all.filter((m) => !ConversationOutput.blank(m));
     if (messages.length === 0) return false;
+    this.attempted += 1;
     const targets = kept && this.latest ? this.targets(messages) : undefined;
     const placed =
       targets === undefined
@@ -219,8 +227,8 @@ export class ConversationOutput {
     this.handles = placed.map((p) => p.handle);
     this.message = placed.at(-1)?.message;
     this.latest = true;
-    this.talk = this.parts.talking();
-    this.delivered += 1;
+    this.talk = this.quoted || this.parts.talking();
+    this.quoted = false;
     return true;
   }
 

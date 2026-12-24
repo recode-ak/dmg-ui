@@ -299,7 +299,7 @@ export class ConversationOutcomes {
         await this.rejected(outcome.issues, wizard);
         return;
       case 'refused':
-        if (wizard !== undefined) {
+        if (wizard !== undefined && !this.forgets(instance, wizard)) {
           await this.refused(
             instance.view(),
             target,
@@ -309,6 +309,7 @@ export class ConversationOutcomes {
           );
           return;
         }
+        this.drop(wizard);
         // Конфликт версий без мастера — тот же путь, что с мастером:
         // перечитать экран, иначе повтор несёт ту же устаревшую версию
         // записи и снова получает отказ (D-UI-136).
@@ -330,10 +331,17 @@ export class ConversationOutcomes {
         this.drop(wizard);
         await screens.show(CONVERSATION_TEXTS.stale);
         return;
-      case 'unavailable':
+      case 'unavailable': {
+        const forgets = wizard !== undefined && this.forgets(instance, wizard);
         this.drop(wizard);
+        // Разговор: вопрос отправлен без шага — отвечает вид, а не реакция.
+        if (forgets) {
+          await screens.show(CONVERSATION_TEXTS.unavailable);
+          return;
+        }
         await this.unavailable(outcome.reason, target.confirmed);
         return;
+      }
       default:
         ConversationOutcomes.unknown(outcome);
     }
@@ -457,6 +465,16 @@ export class ConversationOutcomes {
     await this.parts.screens.show(
       issues[0]?.text ?? CONVERSATION_TEXTS.unavailable,
     );
+  }
+
+  /**
+   * Отказанный ввод не держать: у экрана-разговора действие с одним полем
+   * слушает дальше — следующий текст новый вопрос, а введённое человек видит
+   * в своей переписке.
+   */
+  private forgets(instance: ScreenInstance, wizard: Wizard): boolean {
+    const def = this.parts.ids.findScreen(instance.view().screen);
+    return def?.talk !== undefined && wizard.form().fields().length === 1;
   }
 
   /** Мастер собранного входа больше не нужен: исход исполнен или отброшен. */

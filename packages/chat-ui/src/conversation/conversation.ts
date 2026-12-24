@@ -164,6 +164,7 @@ export class Conversation {
         refreshed: (instance) => this.refreshed(instance),
         rebased: (serial, from, to) => this.input.rebase(serial, from, to),
         drafts: (serial) => this.input.drafts(serial),
+        talks: (screen) => this.talks(screen),
       },
       snapshot?.serial ?? 0,
       snapshot?.screen,
@@ -473,7 +474,7 @@ export class Conversation {
   /**
    * Вход приложения. Вход с текстом (`text: true`) и непустой текст — экран
    * открыт без показа, текст получает основное действие; если после этого в
-   * место ничего не доставлено — вид показывается.
+   * место ничего не слали — вид показывается.
    */
   private async enter(
     name: string,
@@ -492,9 +493,9 @@ export class Conversation {
       return;
     }
     await this.screens.enterUnshown(entry.address, trace);
-    const before = this.output.deliveries();
+    const before = this.output.attempts();
     await this.input.entry(text, trace);
-    if (this.output.deliveries() === before) await this.screens.show();
+    if (this.output.attempts() === before) await this.screens.show();
   }
 
   /**

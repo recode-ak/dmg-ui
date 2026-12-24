@@ -15,6 +15,7 @@ import type { AnyNotificationDef } from '../manifest/notification-def.types';
 import { AppCodeLoaders } from '../runtime/app-code-loaders';
 import { CodeLoader, CodeLoaders } from '../runtime/code-loaders';
 import { NotificationCode } from '../runtime/notification-code';
+import type { UiRecord } from '../runtime/ui-observer.types';
 import type { Place } from '../screen/action-context.types';
 import { ModuleApiDispatch } from './module-api-dispatch';
 import type { DeliveredNotification, PersonPlaces } from './server.types';
@@ -88,13 +89,18 @@ type Setup = {
   readonly count: number;
   readonly delivery: { deliver(n: DeliveredNotification): Promise<void> };
   readonly people?: PersonPlaces;
+  readonly observer?: MemoryUiObserver;
 };
 
 /** Уведомитель на заглушках; событие опубликовано, доставка ещё может идти. */
-const publish = ({ count, delivery, people }: Setup) => {
+const publish = ({
+  count,
+  delivery,
+  people,
+  observer = new MemoryUiObserver(),
+}: Setup) => {
   const bus = new AwaitingBus();
   const logger = new MemoryLogger();
-  const observer = new MemoryUiObserver();
   new UiNotifier({
     app: scene.app,
     codes,
@@ -111,7 +117,7 @@ const publish = ({ count, delivery, people }: Setup) => {
     FIELDS.slice(0, count).map((field, at) => [field, RECIPIENTS[at]]),
   );
   bus.publish(envelopeOf(TaskEvents.assigned, payload, 'e-1', 'r-many'));
-  return { done: () => bus.delivered(), observer };
+  return { done: () => bus.delivered(), observer, logger };
 };
 
 describe('UiNotifier — получатели одного события не по одному', () => {
@@ -195,5 +201,41 @@ describe('UiNotifier — получатели одного события не �
     expect(observer.kinds().filter((kind) => kind === 'defect')).toHaveLength(
       1,
     );
+  });
+
+  test('бросок наблюдателя у первого — остальные пять получили, сбой в логе', async () => {
+    /** Наблюдатель, ломающийся на записи первого получателя. */
+    class BrokenObserver extends MemoryUiObserver {
+      override record(entry: UiRecord): void {
+        if ('recipient' in entry && entry.recipient === FIRST) {
+          throw new Error('наблюдатель сломан');
+        }
+        super.record(entry);
+      }
+    }
+    const delivered: string[] = [];
+    const { done, observer, logger } = publish({
+      count: 6,
+      observer: new BrokenObserver(),
+      delivery: {
+        deliver: async ({ recipient }) => {
+          if (recipient !== FIRST) await Bun.sleep(1);
+          delivered.push(recipient);
+        },
+      },
+    });
+
+    await done();
+
+    // Обработка события не кончается раньше доставок остальным.
+    expect(delivered.toSorted()).toEqual(RECIPIENTS.toSorted());
+    expect(observer.kinds()).toEqual(Array(5).fill('notified'));
+    expect(logger.records).toMatchObject([
+      {
+        level: 'error',
+        message: 'сбой уведомления получателя',
+        meta: { error: 'наблюдатель сломан' },
+      },
+    ]);
   });
 });

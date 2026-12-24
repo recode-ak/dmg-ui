@@ -36,7 +36,8 @@ import type {
  * нумеруются с 2 в каждом чате (номер не выдаётся заново), сообщение с
  * `message_thread_id` лежит в теме, а не в чате, удаление темы чистит её
  * сообщения; `failNext`, `throwNext` и `failOn(метод)` действуют на один
- * следующий вызов (он есть в журнале, чат не меняется); `holdOn(метод)` держит
+ * следующий вызов (он есть в журнале, чат не меняется; «печатает» `failNext` и
+ * `throwNext` не расходует); `holdOn(метод)` держит
  * такой вызов до `release`, `reached` ждёт записи вызова — очередь без
  * таймеров. Операции группы, удаление сообщения и «печатает» — журнал и `ok`,
  * модели членства, служебных сообщений и индикатора нет.
@@ -317,6 +318,8 @@ export class MemoryBotApi implements BotApi {
       this.plannedOn.delete(method);
       return { kind: 'fail', failure };
     }
+    // Индикатор идёт сам по себе, сбой задают для ответа.
+    if (method === 'sendChatAction') return undefined;
     const planned = this.planned;
     this.planned = undefined;
     return planned;

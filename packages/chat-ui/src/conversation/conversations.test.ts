@@ -1599,6 +1599,42 @@ describe('Conversations — уведомления: отказы и выгруз
     for (const mark of ['mark-z3', A, 'Сыр']) expect(log).not.toContain(mark);
   });
 
+  test('сверх предела занятую беседу не выгружают: доставка чужому не ждёт, после ответа — выгружают', async () => {
+    const w = world();
+    const node = w.node({ limit: 1, peers: async (uuid) => `peer-${uuid}` });
+    await node.conversations.deliver(assigned(A, 'e-0'));
+    const busy = { peer: `peer-${A}`, sender: WHO_A.sender };
+    const held = w.gate.hold('listTasks');
+    const answering = node.conversations.receive(
+      w.signals.enter('start', busy),
+    );
+    await held.reached;
+    const close = spyOn(Conversation.prototype, 'close');
+    try {
+      const delivered = Promise.all([
+        node.conversations.deliver(assigned(B, 'e-1')),
+        node.conversations.deliver(assigned(testUuid(20), 'e-2')),
+      ]);
+      // Без ответа A доставки не должны стоять.
+      const first = await Promise.race([delivered, Bun.sleep(200)]);
+      // Тот, кому доставляют, сам из памяти не уходит: эпоха ссылок та же.
+      const last = `peer-${testUuid(20)}`;
+      const epoch = epochOfNotice(node.messenger, last);
+      await node.conversations.deliver(assigned(testUuid(20), 'e-3'));
+      expect(epochOfNotice(node.messenger, last)).toBe(epoch);
+      held.release();
+      await answering;
+
+      expect(first).toEqual(['delivered', 'delivered']);
+      // Бесед было три: в памяти осталась одна.
+      expect(close).toHaveBeenCalledTimes(2);
+      expect(epoch).toBeDefined();
+    } finally {
+      close.mockRestore();
+    }
+    expect((await snapshotOf(w.store, `peer-${A}`)).screen).toBeDefined();
+  });
+
   test('порт notify бросает — deliver не бросает, error, снимок не записан, беседа выгружена', async () => {
     const w = world();
     const spy = spied(w.store);

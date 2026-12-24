@@ -44,7 +44,10 @@ const ANSWER = 'ответ сорок два';
 type World = {
   stop: 'yes' | 'disabled';
   /** Что случится с вопросом: остаться, уйти в меню, дефект действия. */
-  outcome: 'stay' | 'menu' | 'fail';
+  outcome: 'stay' | 'menu' | 'fail' | 'note' | 'exit';
+  /** Отключить действие после сбора входа — оно окажется недоступно. */
+  lockOnSend: boolean;
+  ask: 'yes' | 'disabled';
   /** Сразу после действия: например, доставка перестаёт работать. */
   after: () => void;
   answer: string;
@@ -54,6 +57,8 @@ type World = {
 const worldOf = (): World => ({
   stop: 'yes',
   outcome: 'stay',
+  lockOnSend: false,
+  ask: 'yes',
   after: () => {},
   answer: 'пока пусто',
   calls: [],
@@ -90,6 +95,21 @@ const TalkScreenDef = ScreenDef.define({
   data,
   talk: { end: 'stop' },
   primary: 'ask',
+  exits: {
+    finished: {
+      label: 'Итог: {answer}',
+      data: v.object({ answer: v.pipe(v.string(), v.description('Ответ')) }),
+    },
+  },
+  notes: {
+    heard: {
+      label: 'Записал: {question}',
+      description: 'Вопрос принят.',
+      data: v.object({
+        question: v.pipe(v.string(), v.description('Вопрос')),
+      }),
+    },
+  },
   actions: {
     ask: {
       label: 'Спросить',
@@ -119,6 +139,14 @@ const AskedScreenDef = ScreenDef.define({
       to: (): readonly AnyScreenDef[] => [MenuScreenDef],
       confirm: { label: 'Закончить?', description: 'Разговор пропадёт.' },
     },
+    two: {
+      label: 'Два поля',
+      description: 'Вопрос из двух полей.',
+      input: v.object({
+        question: v.pipe(v.string(), v.description('Вопрос')),
+        note: v.pipe(v.string(), v.description('Пометка')),
+      }),
+    },
   },
 });
 
@@ -129,8 +157,20 @@ const PlainScreenDef = ScreenDef.define({
   reads: [],
   data,
   primary: 'ask',
+  notes: {
+    heard: {
+      label: 'Записал без разговора',
+      description: 'Вопрос принят.',
+      data: v.object({}),
+    },
+  },
   actions: {
-    ask: { label: 'Спросить', description: 'Задаёт вопрос.', input },
+    ask: {
+      label: 'Спросить',
+      description: 'Задаёт вопрос.',
+      input,
+      to: (): readonly AnyScreenDef[] => [MenuScreenDef],
+    },
   },
 });
 
@@ -152,6 +192,15 @@ class TalkCode extends ScreenCode<typeof TalkScreenDef> {
         this.world.answer = ANSWER;
         this.world.after();
         if (this.world.outcome === 'fail') throw new Error('сбой действия');
+        if (this.world.outcome === 'exit') {
+          return TalkScreenDef.exits.finished.with({ answer: ANSWER });
+        }
+        if (this.world.outcome === 'note') {
+          return {
+            to: MenuScreenDef.at({}),
+            note: TalkScreenDef.notes.heard.with({ question: input.question }),
+          };
+        }
         return this.world.outcome === 'menu'
           ? MenuScreenDef.at({})
           : TalkScreenDef.at({});
@@ -166,6 +215,10 @@ class TalkCode extends ScreenCode<typeof TalkScreenDef> {
   };
 
   override readonly availability = {
+    ask: () =>
+      this.world.ask === 'disabled'
+        ? Availability.disabled('Пока занят')
+        : Availability.yes(),
     stop: () =>
       this.world.stop === 'disabled'
         ? Availability.disabled('Ещё рано')
@@ -183,6 +236,11 @@ class TalkCode extends ScreenCode<typeof TalkScreenDef> {
 
 class AskedCode extends ScreenCode<typeof AskedScreenDef> {
   override readonly actions: Partial<ActionSteps<typeof AskedScreenDef>> = {
+    two: {
+      done: () => {
+        throw new Error('сбой действия');
+      },
+    },
     stop: {
       done: () => {
         this.world.calls.push('stop');
@@ -205,6 +263,13 @@ class PlainCode extends ScreenCode<typeof PlainScreenDef> {
     ask: {
       done: ({ input }) => {
         this.world.calls.push(`ask ${input.question}`);
+        if (this.world.outcome === 'fail') throw new Error('сбой действия');
+        if (this.world.outcome === 'note') {
+          return {
+            to: MenuScreenDef.at({}),
+            note: PlainScreenDef.notes.heard.with({}),
+          };
+        }
         return PlainScreenDef.at({});
       },
     },
@@ -310,6 +375,12 @@ const sceneOf = (
         requests += 1;
         return `r-${requests}`;
       }),
+      requestIds: () => {
+        // Ключ повтора берётся при сборе входа — прямо перед отправкой.
+        if (world.lockOnSend) world.ask = 'disabled';
+        signals += 1;
+        return testUuid(100 + signals);
+      },
       views,
       messenger,
       logger: new MemoryLogger(),
@@ -495,20 +566,26 @@ describe('Conversation — снимок не хранит разговор', () 
     expect(s.conversation.snapshot().screen?.handles).toHaveLength(1);
   });
 
-  test('действие отказало: черновик с вопросом не пишется', async () => {
+  /** Черновик экрана-разговора с набранным вопросом: два поля, первое введено. */
+  const drafting = async (s: ReturnType<typeof sceneOf>) => {
+    await s.enter('asked');
+    await s.press('Два поля');
+    await s.text(QUESTION);
+  };
+
+  test('черновик с вопросом не пишется', async () => {
     const s = sceneOf();
-    s.world.outcome = 'fail';
 
-    await s.enter('talk', QUESTION);
+    await drafting(s);
 
-    expect(s.lastText()).toContain(QUESTION);
+    expect(s.lastText()).toContain('Шаг 2/2');
     expectNoTalk(s);
+    expect(s.conversation.snapshot().draft).toBeUndefined();
   });
 
-  test('отказавший черновик отложен, живой — меню: меню в снимке, вопроса нет', async () => {
+  test('черновик отложен, живой — меню: меню в снимке, вопроса нет', async () => {
     const s = sceneOf();
-    s.world.outcome = 'fail';
-    await s.enter('talk', QUESTION);
+    await drafting(s);
 
     await s.enter('start');
 
@@ -539,6 +616,79 @@ describe('Conversation — снимок не хранит разговор', () 
 
     expect(s.screen()).toBe(MENU);
     expectNoTalk(s);
+  });
+
+  test.each<['note' | 'exit', string]>([
+    ['note', QUESTION],
+    ['exit', ANSWER],
+  ])(
+    '%s: текст разговора перед видом меню — сообщение не пишется',
+    async (outcome, said) => {
+      const s = sceneOf();
+      s.world.outcome = outcome;
+
+      await s.enter('talk', QUESTION);
+
+      expect(s.screen()).toBe(MENU);
+      expect(s.lastText()).toContain(said);
+      expectNoTalk(s);
+    },
+  );
+
+  test('заметка экрана без talk — сообщение в снимке', async () => {
+    const s = sceneOf();
+    s.world.outcome = 'note';
+    await s.enter('plain');
+
+    await s.text(QUESTION);
+
+    expect(s.lastText()).toContain('Записал без разговора');
+    expect(s.conversation.snapshot().screen?.message).toBeDefined();
+  });
+
+  test('следующий показ того же экрана без текста разговора — в снимке', async () => {
+    const s = sceneOf();
+    s.world.outcome = 'note';
+    await s.enter('talk', QUESTION);
+
+    await s.text('что-то ещё');
+
+    expect(s.screen()).toBe(MENU);
+    expectNoTalk(s);
+    expect(s.conversation.snapshot().screen?.message).toBeDefined();
+  });
+
+  test('talk дали экрану позже — сообщение уходит со следующим показом', async () => {
+    const before = sceneOf();
+    await before.enter('talk');
+    const snapshot = before.conversation.snapshot();
+    const { screen } = snapshot;
+    if (screen === undefined) throw new Error('экрана в снимке нет');
+    // Снимок, записанный до `talk`: сообщение места в нём есть.
+    const s = sceneOf({
+      messenger: before.messenger,
+      world: before.world,
+      snapshot: {
+        ...snapshot,
+        screen: { ...screen, message: before.last() },
+      },
+    });
+
+    await s.text(QUESTION);
+
+    expect(s.conversation.snapshot().screen?.message).toBeUndefined();
+    expectNoTalk(s);
+  });
+
+  test('заметка действия не доставлена — вид без неё следом не уходит', async () => {
+    const s = sceneOf();
+    s.world.outcome = 'note';
+    s.messenger.failNext('rejected');
+
+    await s.enter('talk', QUESTION);
+
+    expect(s.screen()).toBe(MENU);
+    expect(s.messenger.chat(PEER)).toEqual([]);
   });
 
   test('снимок без сообщения восстановлен: следующий текст исполнен', async () => {
@@ -637,5 +787,101 @@ describe('Справка живого экрана-разговора', () => {
     await s.help();
 
     expect(s.lastText()).not.toContain('/cancel');
+  });
+});
+
+describe('Conversation — отказ действия на экране-разговоре', () => {
+  /** Отказ действия с одним полем: вид с причиной, ввода не осталось. */
+  const refusals: [string, (world: World) => void, string][] = [
+    [
+      'дефект действия',
+      (w) => {
+        w.outcome = 'fail';
+      },
+      'Внутренняя ошибка',
+    ],
+    [
+      'действие недоступно',
+      (w) => {
+        w.lockOnSend = true;
+      },
+      'Действие сейчас недоступно.',
+    ],
+  ];
+  const heal = (world: World) => {
+    world.outcome = 'stay';
+    world.lockOnSend = false;
+    world.ask = 'yes';
+  };
+
+  test.each(refusals)(
+    '%s — вид с причиной, следующий текст — новый вопрос',
+    async (_, broke, reason) => {
+      const s = sceneOf();
+      broke(s.world);
+      await s.enter('talk', QUESTION);
+      const shown = s.lastText();
+      const count = s.messenger.chat(PEER).length;
+      heal(s.world);
+
+      await s.text('ещё');
+
+      expect(shown).toStartWith(reason);
+      expect(shown).toContain('Разговор:');
+      expect(count).toBe(1);
+      expect(s.world.calls.at(-1)).toBe('ask ещё');
+    },
+  );
+
+  test.each(refusals)('%s — /cancel заканчивает разговор', async (_, broke) => {
+    const s = sceneOf();
+    broke(s.world);
+    await s.enter('talk', QUESTION);
+    heal(s.world);
+
+    await s.cancel();
+
+    expect(s.world.calls.at(-1)).toBe('stop');
+  });
+
+  test('меню и снова вход с текстом — исполнено без «Незаконченный ввод»', async () => {
+    const s = sceneOf();
+    s.world.outcome = 'fail';
+    await s.enter('talk', QUESTION);
+    heal(s.world);
+    await s.enter('start');
+    await s.press('Открыть');
+
+    await s.text('ещё');
+
+    expect(s.world.calls.at(-1)).toBe('ask ещё');
+    expect(
+      s.messenger
+        .chat(PEER)
+        .map((l) => textOf(l.message))
+        .join(),
+    ).not.toContain('Незаконченный ввод');
+  });
+
+  test('несколько полей — ввод остаётся на итоге', async () => {
+    const s = sceneOf();
+    await s.enter('asked');
+    await s.press('Два поля');
+    await s.text(QUESTION);
+    await s.text('пометка');
+
+    await s.press('✅ Отправить');
+
+    expect(s.lastText()).toContain('🔵 Итог');
+  });
+
+  test('экран без talk — ввод остаётся на итоге', async () => {
+    const s = sceneOf();
+    await s.enter('plain');
+    s.world.outcome = 'fail';
+
+    await s.text('упади');
+
+    expect(s.lastText()).toStartWith('Итог');
   });
 });

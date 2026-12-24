@@ -65,6 +65,8 @@ type ScreensParts = {
   readonly rebased: (serial: Serial, from: number, to: number) => void;
   /** Есть черновик над экраном: перечитывание показывает вид, мастер сверяет сам. */
   readonly drafts: (serial: Serial) => boolean;
+  /** Экран — разговор (`talk`): его текст перед видом в снимок не идёт. */
+  readonly talks: (screen: string | undefined) => boolean;
 };
 
 /**
@@ -192,6 +194,7 @@ export class ConversationScreens {
     lead: string | undefined,
   ): Promise<void> {
     const target = this.targets.find(screen, exit, data);
+    this.quote(lead);
     switch (target.kind) {
       case 'back': {
         if (target.unresolved === true) this.parts.log.exitUnresolved();
@@ -249,6 +252,7 @@ export class ConversationScreens {
     trace: Trace,
     lead?: string,
   ): Promise<void> {
+    this.quote(lead);
     const address = this.codec.decode(json);
     if (!address.ok) {
       await this.parts.output.note(CONVERSATION_TEXTS.notRestored);
@@ -271,8 +275,8 @@ export class ConversationScreens {
 
   /**
    * Вход с текстом: путь сброшен, экран открыт и живой, показа нет. Отпечаток
-   * и вид посчитаны, как при показе: по ним после перезапуска оживают ссылки
-   * подтверждения, а перечитывание с тем же видом не показывается.
+   * посчитан, как при показе: по нему после перезапуска оживают ссылки
+   * подтверждения.
    */
   async enterUnshown(address: Address, trace: Trace): Promise<void> {
     this.parts.path.reset();
@@ -283,10 +287,6 @@ export class ConversationScreens {
     const view = instance.view();
     const composed = this.compose(view);
     live.shown = await ScreenFingerprint.of(composed.messages);
-    live.seen = {
-      composed: JSON.stringify(composed),
-      revision: view.revision,
-    };
   }
 
   /** Вход «в начало», путь сброшен; `lead` — текст перед видом входа (выход сторис). */
@@ -327,6 +327,14 @@ export class ConversationScreens {
   ): Promise<void> {
     this.replace(instance);
     await this.show(lead);
+  }
+
+  /** Заметка перед видом цели с живого экрана-разговора — в снимок не идёт. */
+  private quote(lead: string | undefined): void {
+    const screen = this.live?.instance.view().screen;
+    if (lead !== undefined && this.parts.talks(screen)) {
+      this.parts.output.quote();
+    }
   }
 
   /** Есть что нажать под видом живого экрана: вариант или кнопка-ссылка. */
