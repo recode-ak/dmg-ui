@@ -332,6 +332,7 @@ export class Conversations<U extends Identified>
         ...(this.spec.texts === undefined ? {} : { texts: this.spec.texts }),
         ...(this.spec.links === undefined ? {} : { links: this.spec.links }),
         ...(this.spec.start === undefined ? {} : { start: this.spec.start }),
+        ...(this.spec.after === undefined ? {} : { after: this.spec.after }),
       },
       snapshot,
     );

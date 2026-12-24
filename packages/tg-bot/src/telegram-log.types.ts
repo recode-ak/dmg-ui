@@ -14,4 +14,5 @@ export type TelegramOperation =
   | 'deleteTopic'
   | 'writeTopic'
   | 'leftNotice'
-  | 'erase';
+  | 'erase'
+  | 'busy';

@@ -12,6 +12,7 @@ import type {
   EditForumTopicParams,
   EditMessageReplyMarkupParams,
   EditMessageTextParams,
+  SendChatActionParams,
   SendMessageParams,
   SetMyCommandsParams,
   UnbanChatMemberParams,
@@ -125,6 +126,12 @@ export class GrammyBotApi implements BotApi {
   deleteMessage(params: DeleteMessageParams): Promise<BotApiResult<unknown>> {
     return GrammyBotApi.call(() =>
       this.api.raw.deleteMessage(GrammyBotApi.wire(params)),
+    );
+  }
+
+  sendChatAction(params: SendChatActionParams): Promise<BotApiResult<unknown>> {
+    return GrammyBotApi.call(() =>
+      this.api.raw.sendChatAction(GrammyBotApi.wire(params)),
     );
   }
 

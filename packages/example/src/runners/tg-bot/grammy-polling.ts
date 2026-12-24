@@ -11,12 +11,16 @@ import type {
 /**
  * Опрос `getUpdates` на grammy (D-UI-68): `getMe`, подача каждого апдейта
  * одним обработчиком в приёмник, остановка. Порт не открывается: подлинность
- * апдейта держат токен и TLS. `Bot.start` снимает вебхук бота. Ошибка
+ * апдейта держат токен и TLS. `Bot.start` снимает вебхук бота. Обработки
+ * апдейтов опрос не ждёт: получение идёт дальше, остановка ждёт начатые.
+ * Апдейт подтверждён до конца обработки — падение процесса начатые теряет. Ошибка
  * обработки — запись без токена, текста и контекста.
  */
 export class GrammyPolling {
   private readonly bot: Bot;
   private readonly logger: GrammyPollingSpec['logger'];
+  /** Начатые и не завершённые обработки апдейтов. */
+  private readonly handling = new Set<Promise<void>>();
 
   constructor(spec: GrammyPollingSpec) {
     this.bot = spec.bot;
@@ -47,17 +51,17 @@ export class GrammyPolling {
     return { id: me.id, username: me.username };
   }
 
-  /** Опрос до остановки: разрешается после `stop` или бросает фатальную ошибку (401, 409). */
+  /**
+   * Опрос до остановки: разрешается после `stop` или бросает фатальную ошибку
+   * (401, 409) — и то и другое после всех начатых обработок.
+   */
   async start(target: UpdateTarget): Promise<void> {
-    this.bot.use(async (ctx) => {
-      await target.receive(ctx.update);
-    });
-    this.bot.catch((failure) => {
-      this.logger.error('GrammyPolling', 'сбой обработки апдейта', {
-        error: failure.error instanceof Error ? failure.error.name : 'unknown',
-      });
-    });
-    await this.bot.start({ allowed_updates: [...TELEGRAM_ALLOWED_UPDATES] });
+    this.bot.use((ctx) => this.take(target, ctx.update));
+    try {
+      await this.bot.start({ allowed_updates: [...TELEGRAM_ALLOWED_UPDATES] });
+    } finally {
+      await Promise.all(this.handling);
+    }
   }
 
   /** Останавливает опрос; безопасно без `start` и повторно. */
@@ -67,5 +71,21 @@ export class GrammyPolling {
     } catch {
       this.logger.warn('GrammyPolling', 'остановка опроса не подтверждена');
     }
+  }
+
+  /**
+   * Апдейт — приёмнику в том же ходе, без ожидания: библиотека разбирает пачку
+   * по одному, и долгий ответ одному держал бы всех. Порядок апдейтов одного
+   * собеседника держит приёмник.
+   */
+  private take(target: UpdateTarget, update: unknown): void {
+    const handled: Promise<void> = (async () => target.receive(update))()
+      .catch((error: unknown) => {
+        this.logger.error('GrammyPolling', 'сбой обработки апдейта', {
+          error: error instanceof Error ? error.name : 'unknown',
+        });
+      })
+      .finally(() => this.handling.delete(handled));
+    this.handling.add(handled);
   }
 }

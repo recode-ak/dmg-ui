@@ -453,3 +453,41 @@ describe('LimitedMessenger — удаление сообщения собесе�
     }
   });
 });
+
+/** Порт, который показывает «ответ готовится»: отвечает `result`. */
+class BusyPort extends SpyPort {
+  constructor(
+    capabilities: MessengerCapabilities,
+    private readonly result: Delivery<void>,
+  ) {
+    super(capabilities);
+  }
+
+  busy(peer: string): Promise<Delivery<void>> {
+    this.calls.push({ op: 'busy', args: [peer] });
+    return Promise.resolve(this.result);
+  }
+}
+
+// «Ответ готовится» — необязательный член порта: как `erase`.
+describe('LimitedMessenger — «ответ готовится»', () => {
+  test('порт без busy — у стража члена busy нет', () => {
+    const port = new SpyPort(MemoryMessenger.editing().capabilities);
+    const { guard } = guarded(port);
+
+    expect('busy' in guard).toBe(false);
+    expect(guard.busy).toBeUndefined();
+  });
+
+  test('порт с busy — проброшен: тот же собеседник, итог порта как есть, записей нет', async () => {
+    const refused = err({ reason: 'unavailable' as const });
+    for (const result of [ok(), refused] as const) {
+      const port = new BusyPort(MemoryMessenger.editing().capabilities, result);
+      const { guard, logger } = guarded(port);
+
+      expect(await guard.busy?.(PEER)).toEqual(result);
+      expect(port.calls).toEqual([{ op: 'busy', args: [PEER] }]);
+      expect(logger.records).toEqual([]);
+    }
+  });
+});

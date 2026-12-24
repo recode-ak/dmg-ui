@@ -64,6 +64,26 @@ describe('стенограмма мира', () => {
     await world.cleanup();
   });
 
+  test('«печатает» в стенограмме не видно', () => {
+    const journal = [
+      {
+        method: 'sendChatAction' as const,
+        params: { chat_id: 1, action: 'typing' as const },
+      },
+    ];
+
+    expect(
+      ChatTranscript.of({
+        journal,
+        steps: [{ from: 0, label: 'Анна пишет «раз»' }],
+        since: 0,
+        people: [],
+        pressers: new Map(),
+        outcome: () => ({ ok: true, result: true }),
+      }),
+    ).toBe('### 1. Анна пишет «раз»\n- ничего не пришло');
+  });
+
   /** uuid человека, два случайных uuid и повтор первого, код ссылки и его повтор, не код после start=. */
   const unstable = async (
     world: Awaited<ReturnType<typeof stubWorld>>['world'],

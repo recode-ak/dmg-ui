@@ -12,6 +12,7 @@ import type {
   EditForumTopicParams,
   EditMessageReplyMarkupParams,
   EditMessageTextParams,
+  SendChatActionParams,
   SendMessageParams,
   SetMyCommandsParams,
   UnbanChatMemberParams,
@@ -37,8 +38,8 @@ import type {
  * сообщения; `failNext`, `throwNext` и `failOn(метод)` действуют на один
  * следующий вызов (он есть в журнале, чат не меняется); `holdOn(метод)` держит
  * такой вызов до `release`, `reached` ждёт записи вызова — очередь без
- * таймеров. Операции группы и удаление сообщения — журнал и `ok`, модели
- * членства и служебных сообщений нет.
+ * таймеров. Операции группы, удаление сообщения и «печатает» — журнал и `ok`,
+ * модели членства, служебных сообщений и индикатора нет.
  *
  * @see memory-bot-api.test.ts
  */
@@ -266,6 +267,12 @@ export class MemoryBotApi implements BotApi {
     return this.handle({ method: 'deleteMessage', params }, () =>
       MemoryBotApi.done(),
     );
+  }
+
+  async sendChatAction(
+    params: SendChatActionParams,
+  ): Promise<BotApiResult<unknown>> {
+    return this.handle({ method: 'sendChatAction', params }, MemoryBotApi.done);
   }
 
   /**

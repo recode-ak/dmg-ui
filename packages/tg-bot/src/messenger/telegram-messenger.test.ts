@@ -786,6 +786,89 @@ describe('TelegramMessenger — удаление сообщения собесе
   );
 });
 
+// «Ответ готовится» (`busy`): `sendChatAction`; член есть, только если у порта
+// Bot API есть метод.
+describe('TelegramMessenger — «ответ готовится»', () => {
+  /** Порт без `sendChatAction`: остальные методы — подставного. */
+  const silent = (api: MemoryBotApi): BotApi => ({
+    sendMessage: (params) => api.sendMessage(params),
+    editMessageText: (params) => api.editMessageText(params),
+    editMessageReplyMarkup: (params) => api.editMessageReplyMarkup(params),
+    answerCallbackQuery: (params) => api.answerCallbackQuery(params),
+    setMyCommands: (params) => api.setMyCommands(params),
+    banChatMember: (params) => api.banChatMember(params),
+    unbanChatMember: (params) => api.unbanChatMember(params),
+    approveChatJoinRequest: (params) => api.approveChatJoinRequest(params),
+    declineChatJoinRequest: (params) => api.declineChatJoinRequest(params),
+    createForumTopic: (params) => api.createForumTopic(params),
+    editForumTopic: (params) => api.editForumTopic(params),
+    deleteForumTopic: (params) => api.deleteForumTopic(params),
+    deleteMessage: (params) => api.deleteMessage(params),
+  });
+
+  test('busy — sendChatAction с числовым chat_id и typing; ok, записей нет', async () => {
+    const { api, logger, messenger } = setup();
+
+    expect(await messenger.busy?.(PEER)).toEqual(ok());
+
+    expect(api.journal).toEqual([
+      { method: 'sendChatAction', params: { chat_id: CHAT, action: 'typing' } },
+    ]);
+    expect(logger.records).toEqual([]);
+  });
+
+  test('отказ Bot API — недоставка и warn с operation busy', async () => {
+    const { api, logger, messenger } = setup();
+    api.failNext({
+      error_code: 403,
+      description: 'Forbidden: bot was blocked by the user',
+    });
+
+    expect(await messenger.busy?.(PEER)).toEqual(err({ reason: 'blocked' }));
+    expect(logger.records.map((record) => [record.level, record.meta])).toEqual(
+      [
+        [
+          'warn',
+          expect.objectContaining({
+            operation: 'busy',
+            method: 'sendChatAction',
+          }),
+        ],
+      ],
+    );
+  });
+
+  test('бросок порта — unavailable', async () => {
+    const { api, messenger } = setup();
+    api.throwNext(new TypeError('сеть'));
+
+    expect(await messenger.busy?.(PEER)).toEqual(
+      err({ reason: 'unavailable' }),
+    );
+  });
+
+  test('собеседник не личный чат — rejected без вызова API, одна запись error', async () => {
+    const { api, logger, messenger } = setup();
+
+    expect(await messenger.busy?.('@chan')).toEqual(
+      err({ reason: 'rejected' }),
+    );
+    expect(api.journal).toEqual([]);
+    expect(errors(logger)).toHaveLength(1);
+    expect(errors(logger)[0]?.meta).toMatchObject({ operation: 'busy' });
+  });
+
+  test('у порта Bot API нет sendChatAction — члена busy нет', () => {
+    const messenger = new TelegramMessenger({
+      api: silent(new MemoryBotApi()),
+      logger: new MemoryLogger(),
+    });
+
+    expect('busy' in messenger).toBe(false);
+    expect(messenger.busy).toBeUndefined();
+  });
+});
+
 describe('TelegramMessenger — ответ на нажатие', () => {
   test('answer с текстом — answerCallbackQuery с id нажатия и текстом, без show_alert', async () => {
     const { api, messenger } = setup();

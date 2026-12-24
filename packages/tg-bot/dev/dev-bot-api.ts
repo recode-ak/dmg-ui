@@ -19,13 +19,21 @@ import type {
 import type { DevBotApiSpec } from './dev-bot-api.types';
 
 /**
- * Порт Bot API dev-режима (D-UI-213): сообщение, правка, кнопки и удаление в
- * чате персоны идут в dev-чат; у текста — пометка адресата первой строкой,
+ * Порт Bot API dev-режима (D-UI-213): сообщение, правка, кнопки, удаление и
+ * «печатает» в чате персоны идут в dev-чат; у текста — пометка адресата первой строкой,
  * сущности сдвинуты на её длину в единицах UTF-16. Номер отправленного
  * персоне сообщения — в карту адресатов. Прочие вызовы — как есть.
  */
 export class DevBotApi implements BotApi {
-  constructor(private readonly spec: DevBotApiSpec) {}
+  /** Есть, только если есть у обёрнутого порта. */
+  declare readonly sendChatAction?: BotApi['sendChatAction'];
+
+  constructor(private readonly spec: DevBotApiSpec) {
+    if (spec.api.sendChatAction !== undefined) {
+      const send = spec.api.sendChatAction.bind(spec.api);
+      this.sendChatAction = (params) => send(this.redirected(params));
+    }
+  }
 
   async sendMessage(params: SendMessageParams): Promise<BotApiResult<unknown>> {
     const key = this.spec.keyOf(params.chat_id);

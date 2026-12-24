@@ -292,6 +292,29 @@ describe('DevPersonas — исходящие персонам', () => {
   });
 });
 
+describe('DevPersonas — «печатает» персоне', () => {
+  test('sendChatAction персоне — в dev-чат, чужому чату — как есть', async () => {
+    const { telegram, api } = setup();
+    const anna = PERSONS.anna.telegram;
+
+    await api.sendChatAction?.({ chat_id: anna, action: 'typing' });
+    await api.sendChatAction?.({ chat_id: STRANGER, action: 'typing' });
+
+    expect(telegram.journal.map((call) => call.params)).toEqual([
+      { chat_id: DEV, action: 'typing' },
+      { chat_id: STRANGER, action: 'typing' },
+    ]);
+  });
+
+  test('у внутреннего порта нет sendChatAction — члена нет', () => {
+    const { personas } = setup();
+    const inner = new MemoryBotApi();
+    Object.defineProperty(inner, 'sendChatAction', { value: undefined });
+
+    expect('sendChatAction' in personas.wrap(inner)).toBe(false);
+  });
+});
+
 describe('DevPersonas — нажатие в dev-чате', () => {
   test('нажатие на сообщении Бориса при персоне Анна — от Бориса', async () => {
     const { personas, api, updates } = setup();

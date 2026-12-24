@@ -14,13 +14,13 @@
 
 ## 2. Сборка
 
-Порт `BotApi` — тринадцать методов ([bot-api.types.ts](../../packages/tg-bot/src/bot-api/bot-api.types.ts)): `sendMessage` (с `message_thread_id`, D-UI-140), `editMessageText`, `editMessageReplyMarkup`, `answerCallbackQuery`, `setMyCommands`, `banChatMember`, `unbanChatMember`, `approveChatJoinRequest`, `declineChatJoinRequest` (D-UI-141), `createForumTopic`, `editForumTopic`, `deleteForumTopic`, `deleteMessage` (служебная строка после исключения, D-UI-165; сообщение человека с полем-секретом — `erase`). Параметры — JSON Bot API как есть (`snake_case`); результат — `BotApiResult`: `{ ok: true, result }` или отказ `{ ok: false, error_code, description }`. Отказ — значение, не бросок; бросок порта пакет считает сбоем транспорта. Адаптер порта проекта — несколько строк: отказ библиотеки перевести в значение.
+Порт `BotApi` — тринадцать обязательных методов ([bot-api.types.ts](../../packages/tg-bot/src/bot-api/bot-api.types.ts)): `sendMessage` (с `message_thread_id`, D-UI-140), `editMessageText`, `editMessageReplyMarkup`, `answerCallbackQuery`, `setMyCommands`, `banChatMember`, `unbanChatMember`, `approveChatJoinRequest`, `declineChatJoinRequest` (D-UI-141), `createForumTopic`, `editForumTopic`, `deleteForumTopic`, `deleteMessage` (служебная строка после исключения, D-UI-165; сообщение человека с полем-секретом — `erase`) и необязательный `sendChatAction` («печатает…», пока готовится ответ; нет метода — мессенджер молчит). Параметры — JSON Bot API как есть (`snake_case`); результат — `BotApiResult`: `{ ok: true, result }` или отказ `{ ok: false, error_code, description }`. Отказ — значение, не бросок; бросок порта пакет считает сбоем транспорта. Адаптер порта проекта — несколько строк: отказ библиотеки перевести в значение.
 
 Узлы сборки, все из `dmg-ui/tg-bot`:
 
 | Класс | Роль |
 |---|---|
-| `TelegramMessenger` | исполняет `MessengerPort` поверх `BotApi`; спека `{ api, logger, now? }`; `messenger.community` — порт сообщества на том же `api`; `erase` — `deleteMessage` сообщения человека в личке: отказ (нет права, старше 48 ч) — недоставка и `warn` без id, «сообщения нет» — `ok` без записи |
+| `TelegramMessenger` | исполняет `MessengerPort` поверх `BotApi`; спека `{ api, logger, now? }`; `messenger.community` — порт сообщества на том же `api`; `erase` — `deleteMessage` сообщения человека в личке: отказ (нет права, старше 48 ч) — недоставка и `warn` без id, «сообщения нет» — `ok` без записи; `busy` — `sendChatAction` `typing` в личке, член есть, только если у `api` есть метод |
 | `TelegramUpdates` | `receive(update: unknown)`: апдейт Bot API → сигнал беседы или сообщества; не бросает |
 | `TelegramMenu` | `publish()` — один `setMyCommands` по точкам `menu` и описанным `reserved` |
 | `TelegramEntryTable` | `new TelegramEntryTable(entryPoints).start()` → `ConversationsSpec.start`: команда входа, которую называет справка о беседе |
@@ -36,6 +36,7 @@
 Личность держится на подлинности апдейта (D-UI-62): проект подаёт в `receive` только то, что пришло от Telegram.
 
 - **`getUpdates` или вебхук с секретным токеном.** Пример использует только `getUpdates`: порт не открывается, подлинность держат токен и TLS. Вебхук с секретом пакет не проверяет — проверка заголовка на входе проекта.
+- **Без ожидания.** `receive` зови по порядку прихода апдейтов, а обещания не жди: долгий ответ одному держал бы всех. Порядок одного человека и одной группы держит сам приём, апдейты разных идут одновременно. Отклонение лови на месте, при остановке дождись начатых. Цена: `getUpdates` подтверждает апдейт раньше конца обработки — падение процесса теряет начатые, человек не получит ответа и повторит вопрос; штатная остановка с ожиданием не теряет ничего. Образец — `GrammyPolling` примера.
 - **`allowed_updates`.** `TELEGRAM_ALLOWED_UPDATES` — `message`, `callback_query`, `my_chat_member`, `chat_member`, `chat_join_request`; проект подаёт их в `getUpdates` или вебхук. Без `chat_member` апдейты участников группы не придут ([раздел 6](./telegram-community.md#6-сообщество)).
 - **`bot` — id бота.** Берётся из `getMe`; безопасное целое больше 0, иначе бросок при сборке. По нему отсеивается эхо бота ([раздел 6](./telegram-community.md#6-сообщество)); `my_chat_member` не про этот id — не сигнал и `error` без id.
 - **Один токен — один исполнитель.** `getUpdates` и вебхук не уживаются, подтверждённый `offset` одного исполнителя съедает апдейты другого; библиотечный `Bot.start` снимает вебхук. Тестовый бот — отдельный, не боевой. Второй экземпляр на том же токене получает 409; пример завершается с понятным сообщением (D-UI-68).
@@ -83,7 +84,7 @@
 - Пакет импортируется только по входам `dmg-ui/tg-bot` и `dmg-ui/tg-bot/testing`; dev-режим тестового бота и скрипт панели — `dmg-ui/tg-bot/dev` и `dmg-ui/tg-bot/live`, мимо прод-пути ([раздел 3](#3-подача-апдейтов-и-подлинность)); адаптер вызывает операции через приложение (ARC-08).
 - Токен и окружение читает одна точка входа проекта (ARC-09).
 - ERR-07 — в логе нет токена, id людей, текстов; порт `BotApi` проекта не пишет в журнал тела вызовов.
-- Порт `BotApi` проекта — все тринадцать методов; отказ библиотеки — значение `{ ok: false, ... }`, не бросок.
+- Порт `BotApi` проекта — все тринадцать обязательных методов; отказ библиотеки — значение `{ ok: false, ... }`, не бросок.
 - Подача апдейтов: только от Telegram (`getUpdates` или вебхук с секретом); `allowed_updates` = `TELEGRAM_ALLOWED_UPDATES`; один исполнитель на токен.
 - `bot` и `username` (для `TelegramLinks.url`) — из `getMe`; `people` — регистрация человека до `receive`; `peers` отдаёт личный чат.
 - Один массив точек входа в `ChatAppSpec` и `TelegramUpdatesSpec`; есть точка `start` (TG-05); `menu.publish()` при старте.

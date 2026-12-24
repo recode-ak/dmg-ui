@@ -171,6 +171,12 @@ export type DeleteMessageParams = {
   readonly message_id: number;
 };
 
+/** «Бот печатает…» в личном чате; индикатор гаснет сам через несколько секунд. */
+export type SendChatActionParams = {
+  readonly chat_id: number;
+  readonly action: 'typing';
+};
+
 /** Отказ Bot API: код и описание сервера. */
 export type BotApiRefusal = {
   readonly ok: false;
@@ -220,6 +226,8 @@ export type BotApi = {
     params: DeleteForumTopicParams,
   ): Promise<BotApiResult<unknown>>;
   deleteMessage(params: DeleteMessageParams): Promise<BotApiResult<unknown>>;
+  /** Необязательный: без него мессенджер не показывает «ответ готовится». */
+  sendChatAction?(params: SendChatActionParams): Promise<BotApiResult<unknown>>;
 };
 
 /** Имя метода порта — для лога и журнала. */

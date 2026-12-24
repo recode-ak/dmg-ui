@@ -540,6 +540,8 @@ export type ConversationSpec = {
   readonly epochs: () => string;
   /** Id запросов формы мастера: тот же генератор, что у ключей следов; нет — случайный. */
   readonly requestIds?: () => string;
+  /** Отложенный вызов «ответ готовится», возвращает отмену; по умолчанию — таймер среды. */
+  readonly after?: (ms: number, run: () => void) => () => void;
   /** Проактивный показ отработал: узел бесед пишет снимок; без обработчика беседа живёт без узла. */
   readonly shown?: () => void;
   /** Замена текстов устаревшей кнопки собеседнику; нет — тексты беседы. */
@@ -572,6 +574,8 @@ export type ConversationsSpec<U extends Identified> = {
   readonly home?: string;
   /** Бесед в памяти; по умолчанию 1000. */
   readonly limit?: number;
+  /** Отложенный вызов «ответ готовится», возвращает отмену; по умолчанию — таймер среды. */
+  readonly after?: (ms: number, run: () => void) => () => void;
   /** Id запросов следа; по умолчанию — `crypto.randomUUID`. */
   readonly requestIds?: () => string;
   /** Эпохи ссылок; по умолчанию — случайные. */

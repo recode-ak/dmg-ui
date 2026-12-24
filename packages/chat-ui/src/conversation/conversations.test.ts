@@ -137,6 +137,7 @@ type NodeOptions = {
   readonly callers?: ConversationsSpec<ExampleUser>['callers'];
   readonly epochs?: () => string;
   readonly texts?: ConversationTextOverrides;
+  readonly after?: ConversationsSpec<ExampleUser>['after'];
 };
 
 const world = () => {
@@ -193,6 +194,7 @@ const world = () => {
       ...(options.limit === undefined ? {} : { limit: options.limit }),
       epochs: options.epochs ?? epochs,
       ...(options.texts === undefined ? {} : { texts: options.texts }),
+      ...(options.after === undefined ? {} : { after: options.after }),
     });
     return { conversations, messenger, logger };
   };
@@ -1968,5 +1970,29 @@ describe('Conversations — тексты устаревшей кнопки', () 
     await node.conversations.receive(w.signals.press(old, 'p-closed'));
 
     expect(JSON.stringify(node.logger.records)).not.toContain('Закрыт-лог-a3');
+  });
+});
+
+describe('Conversations — «ответ готовится»', () => {
+  test('after узла получает беседа; busy — собеседнику сигнала через страж лимитов', async () => {
+    const { node, signals } = world();
+    const messenger = new MemoryMessenger({
+      capabilities: MemoryMessenger.editing().capabilities,
+      busy: true,
+    });
+    const delays: number[] = [];
+    const { conversations } = node({
+      messenger,
+      after: (ms, run) => {
+        delays.push(ms);
+        if (ms === 1000) run();
+        return () => {};
+      },
+    });
+
+    await conversations.receive(signals.enter('start'));
+
+    expect(delays).toEqual([1000, 4000]);
+    expect(messenger.busied).toEqual([WHO_A.peer]);
   });
 });

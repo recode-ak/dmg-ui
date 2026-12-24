@@ -32,6 +32,7 @@ import type {
   ConversationSpec,
   RefEntry,
 } from './conversation.types';
+import { ConversationBusy } from './conversation-busy';
 import { ConversationHelp } from './conversation-help';
 import { ConversationInput } from './conversation-input';
 import { ConversationLog } from './conversation-log';
@@ -86,6 +87,7 @@ export class Conversation {
   private readonly help: ConversationHelp;
   private readonly screenLinks: ScreenLinks;
   private readonly composer: ScreenComposer;
+  private readonly busy: ConversationBusy;
   private readonly ids: UiIds;
   private closed = false;
 
@@ -100,6 +102,12 @@ export class Conversation {
       spec.logger,
       spec.messenger.capabilities.name,
     );
+    this.busy = new ConversationBusy({
+      messenger: spec.messenger,
+      peer: spec.peer,
+      log: this.log,
+      ...(spec.after === undefined ? {} : { after: spec.after }),
+    });
     this.replies = new ConversationReplies(
       spec.views,
       this.refs,
@@ -293,7 +301,7 @@ export class Conversation {
       this.output.begin(signal);
       let done = false;
       try {
-        await this.handle(signal);
+        await this.busy.during(() => this.handle(signal));
         done = true;
       } finally {
         const reply = this.output.end(done);
