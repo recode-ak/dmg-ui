@@ -12,6 +12,7 @@ import type {
   EditMessageTextParams,
   InlineKeyboardButton,
   MessageEntity,
+  SendChatActionParams,
   SendMessageParams,
   SetMyCommandsParams,
   UnbanChatMemberParams,
@@ -67,6 +68,10 @@ export type BotApiCall =
   | {
       readonly method: 'deleteMessage';
       readonly params: DeleteMessageParams;
+    }
+  | {
+      readonly method: 'sendChatAction';
+      readonly params: SendChatActionParams;
     };
 
 /** Исход вызова журнала: ответ порта (и отказ) или бросок. */

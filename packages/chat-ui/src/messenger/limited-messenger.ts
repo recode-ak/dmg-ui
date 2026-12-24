@@ -22,12 +22,15 @@ import type {
  * есть. В записи — мессенджер, операция и разрез; ни текста, ни подписей, ни
  * собеседника, ни ссылок (ERR-07). Ссылка варианта сверх лимита — бросок
  * (отклонённый промис), порт не вызывается. Удаление сообщения собеседника
- * (`erase`) — только если оно есть у порта: подгонять нечего, итог как есть.
+ * (`erase`) и «ответ готовится» (`busy`) — только если они есть у порта:
+ * подгонять нечего, итог как есть.
  */
 export class LimitedMessenger implements MessengerPort {
   readonly capabilities: MessengerCapabilities;
   /** Есть, только если есть у порта: иначе беседа сочла бы, что мессенджер удаляет. */
   declare readonly erase?: MessengerPort['erase'];
+  /** Есть, только если есть у порта: без него беседа не заводит таймер. */
+  declare readonly busy?: MessengerPort['busy'];
   private readonly port: MessengerPort;
   private readonly logger: LimitedMessengerSpec['logger'];
   private readonly fit: MessageFit;
@@ -41,6 +44,9 @@ export class LimitedMessenger implements MessengerPort {
     this.fit = new MessageFit(this.capabilities);
     if (spec.port.erase !== undefined) {
       this.erase = spec.port.erase.bind(spec.port);
+    }
+    if (spec.port.busy !== undefined) {
+      this.busy = spec.port.busy.bind(spec.port);
     }
   }
 

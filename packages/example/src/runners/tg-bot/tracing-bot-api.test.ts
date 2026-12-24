@@ -241,3 +241,32 @@ describe('TracingBotApi — ошибка записи', () => {
     expect(inner.journal).toHaveLength(2);
   });
 });
+
+describe('TracingBotApi — необязательный sendChatAction', () => {
+  const TYPING = { chat_id: CHAT, action: 'typing' } as const;
+
+  test('у внутреннего порта есть — проброшен и записан в трассу', async () => {
+    const path = `${tmp().path}/trace.jsonl`;
+    const { inner, api } = build(path);
+
+    await api.sendChatAction?.(TYPING);
+
+    expect(inner.journal).toEqual([
+      { method: 'sendChatAction', params: TYPING },
+    ]);
+    expect(lines(path)).toEqual([
+      { method: 'sendChatAction', params: TYPING, ok: true },
+    ]);
+  });
+
+  test('у внутреннего порта нет — члена нет', () => {
+    const inner = new MemoryBotApi();
+    Object.defineProperty(inner, 'sendChatAction', { value: undefined });
+    const api: BotApi = new TracingBotApi({
+      api: inner,
+      logger: new MemoryLogger(),
+    });
+
+    expect('sendChatAction' in api).toBe(false);
+  });
+});

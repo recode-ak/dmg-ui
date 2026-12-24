@@ -47,6 +47,12 @@ export const LINK_CODE_LENGTH = 22;
  */
 export const LINK_CODE = new RegExp(`^[A-Za-z0-9_-]{${LINK_CODE_LENGTH}}$`);
 
+/** Обработка сигнала дольше этого — порт получает `busy`, мс. */
+export const BUSY_AFTER_MS = 1000;
+
+/** Повтор `busy`, пока ответ готовится, мс: короче срока, за который индикатор мессенджера гаснет сам (5 с). */
+export const BUSY_EVERY_MS = 4000;
+
 /** Наименьший лимит вариантов мессенджера, с которым собирается беседа и мастер. */
 export const MIN_OPTIONS = 3;
 

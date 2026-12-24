@@ -83,7 +83,19 @@ const connect = (
   const logger = new MemoryLogger();
   const bot = new Bot(TOKEN, { client: { apiRoot: server.apiRoot } });
   polling = new GrammyPolling({ bot, logger });
-  return { polling, logger };
+  return { polling, logger, bot };
+};
+
+/** Цикл опроса библиотеки кончился — успехом или ошибкой: дальше `start` ждёт только своё. */
+const loopOf = (bot: Bot): Promise<void> => {
+  const ended = Promise.withResolvers<void>();
+  const start = bot.start.bind(bot);
+  bot.start = (options) => {
+    const loop = start(options);
+    loop.then(ended.resolve, () => ended.resolve());
+    return loop;
+  };
+  return ended.promise;
 };
 
 describe('GrammyPolling — getMe, getUpdates, подача в приёмник', () => {
@@ -206,7 +218,7 @@ describe('GrammyPolling — ошибка обработки апдейта', () 
     });
 
     running = p.start(receiver);
-    // Следующий долгий опрос идёт после обработки апдейта и записи об ошибке.
+    // Отклонение приёмника пишется микрозадачей — раньше, чем следующий опрос дойдёт до сервера.
     await server.reached((calls) => calls.filter(isPoll).length >= 2);
 
     expect(logger.records.some((record) => record.level === 'error')).toBe(
@@ -217,6 +229,146 @@ describe('GrammyPolling — ошибка обработки апдейта', () 
     expect(dump).not.toContain(SECRET_TEXT);
     expect(dump).not.toContain('update_id');
     expect(dump).not.toContain('chat_id');
+  });
+});
+
+/** Приёмник, который держит обработку первого апдейта до `release`. */
+const holdingFirst = () => {
+  const gate = Promise.withResolvers<void>();
+  const seen: unknown[] = [];
+  const state = { done: false };
+  const waiters: (() => void)[] = [];
+  return {
+    received: seen,
+    state,
+    release: () => gate.resolve(),
+    reached: (count: number) =>
+      new Promise<void>((resolve) => {
+        const check = () => {
+          if (seen.length >= count) resolve();
+        };
+        waiters.push(check);
+        check();
+      }),
+    receive: async (update: unknown): Promise<void> => {
+      seen.push(update);
+      for (const check of waiters) check();
+      if (seen.length > 1) return;
+      await gate.promise;
+      state.done = true;
+    },
+  };
+};
+
+describe('GrammyPolling — опрос не ждёт обработку', () => {
+  test('первый апдейт не завершён — второй, из следующей пачки, получен', async () => {
+    const updates = new TestUpdates();
+    const first = updates.text(CHAT, '/start');
+    const second = updates.text(CHAT, '/help');
+    const { polling: p } = connect([[first], [second]]);
+    const receiver = holdingFirst();
+
+    running = p.start(receiver);
+    await receiver.reached(2);
+
+    expect(receiver.received).toEqual([first, second]);
+    expect(receiver.state.done).toBe(false);
+    receiver.release();
+  });
+
+  test('stop при начатой обработке: start не завершён, пока она идёт, и завершён после', async () => {
+    const updates = new TestUpdates();
+    const { polling: p, bot } = connect([[updates.text(CHAT, '/start')]]);
+    const loop = loopOf(bot);
+    const receiver = holdingFirst();
+    let finished = false;
+    running = p.start(receiver).then(() => {
+      finished = true;
+    });
+    await receiver.reached(1);
+    await server.reached((calls) => calls.filter(isPoll).length >= 2);
+
+    await p.stop();
+    await loop;
+    await Bun.sleep(0);
+
+    expect(finished).toBe(false);
+    receiver.release();
+    await running;
+    expect(receiver.state.done).toBe(true);
+    expect(finished).toBe(true);
+  });
+
+  test('409 при начатой обработке: ошибка — после её завершения', async () => {
+    const updates = new TestUpdates();
+    let polls = 0;
+    const update = updates.text(CHAT, '/start');
+    const { polling: p, bot } = connect([], () => {
+      polls += 1;
+      return polls === 1
+        ? FakeBotApiServer.result([update])
+        : {
+            status: 409,
+            body: { ok: false, error_code: 409, description: 'Conflict' },
+          };
+    });
+    const loop = loopOf(bot);
+    const receiver = holdingFirst();
+    let failure: unknown;
+    const started = p.start(receiver).catch((error: unknown) => {
+      failure = error;
+    });
+    await receiver.reached(1);
+    await loop;
+    await Bun.sleep(0);
+
+    // Цикл уже кончился ошибкой — `start` ждёт начатую обработку.
+    expect(failure).toBeUndefined();
+
+    receiver.release();
+    await started;
+    expect(receiver.state.done).toBe(true);
+    expect(GrammyPolling.isConflict(failure)).toBe(true);
+  });
+
+  test('приёмник бросил сразу, без обещания: запись error, опрос жив', async () => {
+    const updates = new TestUpdates();
+    const { polling: p, logger } = connect([
+      [updates.text(CHAT, SECRET_TEXT)],
+      [updates.text(CHAT, '/start')],
+    ]);
+    const received: unknown[] = [];
+    const both = Promise.withResolvers<void>();
+
+    running = p.start({
+      receive: (update) => {
+        received.push(update);
+        if (received.length === 2) both.resolve();
+        throw new TypeError(`сбой с данными: ${SECRET_TEXT} ${TOKEN}`);
+      },
+    });
+    await both.promise;
+
+    expect(logger.records[0]).toMatchObject({
+      level: 'error',
+      source: 'GrammyPolling',
+      message: 'сбой обработки апдейта',
+      meta: { error: 'TypeError' },
+    });
+    expect(JSON.stringify(logger.records)).not.toContain(SECRET_TEXT);
+    expect(JSON.stringify(logger.records)).not.toContain(TOKEN);
+  });
+
+  test('приёмник отклонил не ошибкой: в записи — unknown, без значения', async () => {
+    const updates = new TestUpdates();
+    const { polling: p, logger } = connect([[updates.text(CHAT, '/start')]]);
+
+    running = p.start({ receive: () => Promise.reject(SECRET_TEXT) });
+    await server.reached((calls) => calls.filter(isPoll).length >= 2);
+
+    expect(logger.records.map((record) => record.meta)).toEqual([
+      { error: 'unknown' },
+    ]);
   });
 });
 

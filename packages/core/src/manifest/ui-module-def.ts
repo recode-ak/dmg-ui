@@ -23,6 +23,8 @@ export class UiModuleDef<N extends string = string> extends Def<N> {
   readonly notifications: readonly AnyNotificationDef[];
   readonly sockets: readonly AnySocketDef[];
   readonly plugs: readonly AnyPlugDef[];
+  /** Пакет, поставляющий модуль: файлов модуля в проекте нет. */
+  readonly suppliedBy: string | undefined;
 
   constructor(spec: UiModuleSpec<N>) {
     super(spec);
@@ -31,6 +33,7 @@ export class UiModuleDef<N extends string = string> extends Def<N> {
     this.notifications = spec.notifications ?? [];
     this.sockets = spec.sockets ?? [];
     this.plugs = spec.plugs ?? [];
+    this.suppliedBy = spec.suppliedBy;
   }
 
   static define<const N extends string>(spec: UiModuleSpec<N>): UiModuleDef<N> {
@@ -51,6 +54,7 @@ export class UiModuleDef<N extends string = string> extends Def<N> {
       ...(this.plugs.length === 0
         ? {}
         : { plugs: this.plugs.map((p) => p.name) }),
+      ...(this.suppliedBy === undefined ? {} : { suppliedBy: this.suppliedBy }),
     };
   }
 }

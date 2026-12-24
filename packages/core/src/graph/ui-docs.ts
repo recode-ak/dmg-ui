@@ -19,8 +19,11 @@ import { UiStoryDocs } from './ui-story-docs';
 export class UiDocs {
   private readonly codes: UiCode;
 
-  constructor(channels: readonly UiChannelSpec[]) {
-    this.codes = new UiCode(channels);
+  constructor(
+    channels: readonly UiChannelSpec[],
+    supplied?: ReadonlySet<string>,
+  ) {
+    this.codes = new UiCode(channels, supplied);
   }
 
   kinds(): readonly GraphDocsKind[] {

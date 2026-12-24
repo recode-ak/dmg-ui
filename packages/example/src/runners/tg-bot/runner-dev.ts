@@ -62,6 +62,8 @@ export class RunnerDev {
    * Узел dev-режима над портом `api`: узлу — порт с перенаправлением исходящих
    * персонам в dev-чат, опросу — приёмник: ответ dev-команды — в dev-чат,
    * апдейт — узлу, отказ — никуда. Сбой отправки ответа — `error` без данных.
+   * Апдейты разбираются по одному в порядке прихода, узел начинает их в том же
+   * порядке; его завершения следующий не ждёт (опрос подаёт без ожидания).
    */
   connect<N extends Pick<RunnerBot, 'receive'>>(
     api: BotApi,
@@ -69,13 +71,25 @@ export class RunnerDev {
   ): RunnerDevConnection<N> {
     const port = this.personas.wrap(api);
     const bot = node(port);
-    const receive = async (update: unknown): Promise<void> => {
-      const inbound = await this.personas.receive(update);
-      if (inbound.kind === 'update') return bot.receive(inbound.update);
-      if (inbound.kind === 'ignored') return;
-      await port.sendMessage(inbound.reply).catch(() => {
-        this.logger.error('RunnerDev', 'ответ dev-команды не отправлен');
+    let parsed: Promise<unknown> = Promise.resolve();
+    const receive = (update: unknown): Promise<void> => {
+      // Обёртка `done` не даёт очереди разбора ждать узел.
+      const started = parsed.then(async () => {
+        const inbound = await this.personas.receive(update);
+        if (inbound.kind === 'update') {
+          return { done: bot.receive(inbound.update) };
+        }
+        if (inbound.kind === 'ignored') return { done: Promise.resolve() };
+        const sent = port.sendMessage(inbound.reply).then(
+          () => {},
+          () => {
+            this.logger.error('RunnerDev', 'ответ dev-команды не отправлен');
+          },
+        );
+        return { done: sent };
       });
+      parsed = started.catch(() => {});
+      return started.then(({ done }) => done);
     };
     return { node: bot, target: { receive } };
   }

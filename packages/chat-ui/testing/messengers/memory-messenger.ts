@@ -37,7 +37,9 @@ type StoredTopic = { handle: TopicHandle; title: string; messages: Message[] };
  * теста, без таймеров; ответ собеседнику сам открывает окно. Порт сообщества —
  * если возможности объявляют операции или темы; темы хранятся по сообществу,
  * handle — `t<N>` и не выдаётся заново. Удаление сообщения собеседника
- * (`erase`) — только у сборки с `erase: true`: запись `erased`.
+ * (`erase`) — только у сборки с `erase: true`: запись `erased`. «Ответ
+ * готовится» (`busy`) — только у сборки с `busy: true`: собеседник в
+ * `busied`, не в журнале, и заданный `failNext` сбой он не расходует.
  *
  * @see memory-messenger.test.ts
  */
@@ -46,6 +48,9 @@ export class MemoryMessenger implements MessengerPort {
   readonly capabilities: MessengerCapabilities;
   readonly community?: CommunityPort;
   declare readonly erase?: MessengerPort['erase'];
+  declare readonly busy?: MessengerPort['busy'];
+  /** Кому показано «ответ готовится», по порядку вызовов; в журнал не идёт. */
+  readonly busied: string[] = [];
   private readonly clock: () => number;
   private readonly fit: MessageFit;
   /** Предел названия темы; `undefined` — тем нет. */
@@ -68,6 +73,12 @@ export class MemoryMessenger implements MessengerPort {
     this.fit = new MessageFit(spec.capabilities);
     if (spec.erase === true) {
       this.erase = (peer, handle) => this.eraseMessage(peer, handle);
+    }
+    if (spec.busy === true) {
+      this.busy = async (peer) => {
+        this.busied.push(peer);
+        return ok();
+      };
     }
     const topic = spec.capabilities.community.topic;
     this.titleLimit =

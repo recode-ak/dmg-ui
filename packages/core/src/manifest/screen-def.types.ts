@@ -187,6 +187,12 @@ export type ScreenSpec = DefSpec &
     readonly locals?: Readonly<Record<string, LocalSpec>>;
     /** Имя основного действия; что оно есть в `actions` — правило графа. */
     readonly primary?: string;
+    /**
+     * Экран — разговор: просьба прервать исполняет действие `end`, введённое и
+     * показанное канал не хранит. Своё в `params` и `state` хранится — текста
+     * разговора там не держать. UI-53.
+     */
+    readonly talk?: { readonly end: string };
     readonly exits?: Readonly<Record<string, ExitSpec>>;
     /** Заметки действий экрана (D-UI-175). */
     readonly notes?: Readonly<Record<string, NoteSpec>>;
@@ -346,6 +352,8 @@ export type NormalizedScreen = DefTexts &
     readonly actions: readonly NormalizedAction[];
     readonly locals: readonly NormalizedLocal[];
     readonly primary: string | undefined;
+    /** Экран-разговор (UI-53); у прочих экранов ключа нет. */
+    readonly talk?: { readonly end: string };
     readonly exits: readonly NormalizedExit[];
     /** Заметки экрана (D-UI-175); без заметок ключа нет. */
     readonly notes?: readonly NormalizedNote[];

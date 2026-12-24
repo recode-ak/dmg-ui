@@ -43,13 +43,18 @@ type LoadedNotification = {
   readonly data: unknown;
 };
 
+/** Сколько получателей одного события идут одновременно. */
+const MAX_PARALLEL_RECIPIENTS = 4;
+
 /**
  * Уведомления одного приложения UI: подписка на события его уведомлений,
  * на каждого получателя — данные от его имени со следом события (и показы
  * вкладов мест уведомления — без вариантов), ссылки только из `links()`,
  * доставка каналу. Получатель-место (D-UI-143) читает
  * данные от `SystemCaller` приложения, а не от человека, и уходит в порт
- * `places` без ссылок. В записях наблюдателя значений нет; в лог payload не
+ * `places` без ссылок. Получатели одного события идут одновременно, не больше
+ * `MAX_PARALLEL_RECIPIENTS`, и начинают в порядке списка; порядок записей
+ * наблюдателя держится только у одного получателя. Места — по очереди. В записях наблюдателя значений нет; в лог payload не
  * идёт, но `logger.error` несёт `message` чужого броска (как подписка
  * событий платформы).
  */
@@ -152,19 +157,44 @@ export class UiNotifier<U extends Identified> {
     if (actions === undefined) return;
     const recipients = await this.recipientsOf(event);
     if (recipients === undefined) return;
-    for (const recipient of recipients) {
-      const place = await this.backend(
-        event,
-        'сбой порта места получателя',
-        'порт места',
-        async () => ok(await this.spec.people.place(recipient, event.trace)),
-      );
-      if (place === undefined) continue;
-      const built = await this.guard(event, () =>
-        this.build(event, recipient, actions, place),
-      );
-      if (built !== undefined) await this.deliver(event, built);
-    }
+    // Общий итератор: освободившийся берёт следующего по списку.
+    const queue = recipients.values();
+    const worker = async () => {
+      for (const recipient of queue) {
+        // Свои сбои получатель пишет сам; сюда долетает бросок наблюдателя.
+        try {
+          await this.notifyRecipient(event, actions, recipient);
+        } catch (error) {
+          const cause = error instanceof Error ? error.message : String(error);
+          this.logError(event, 'сбой уведомления получателя', cause);
+        }
+      }
+    };
+    await Promise.all(
+      Array.from(
+        { length: Math.min(MAX_PARALLEL_RECIPIENTS, recipients.length) },
+        worker,
+      ),
+    );
+  }
+
+  /** Уведомление одному получателю: место, данные, доставка. */
+  private async notifyRecipient(
+    event: NotifyEvent,
+    actions: readonly NotificationActionInput[],
+    recipient: string,
+  ): Promise<void> {
+    const place = await this.backend(
+      event,
+      'сбой порта места получателя',
+      'порт места',
+      async () => ok(await this.spec.people.place(recipient, event.trace)),
+    );
+    if (place === undefined) return;
+    const built = await this.guard(event, () =>
+      this.build(event, recipient, actions, place),
+    );
+    if (built !== undefined) await this.deliver(event, built);
   }
 
   /** Уведомление в место: данные от системы, по доставке на каждое место. */

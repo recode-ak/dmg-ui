@@ -30,6 +30,7 @@ export type {
   LinkPreviewOptions,
   MessageEntity,
   MessageEntityType,
+  SendChatActionParams,
   SendMessageParams,
   SetMyCommandsParams,
   UnbanChatMemberParams,

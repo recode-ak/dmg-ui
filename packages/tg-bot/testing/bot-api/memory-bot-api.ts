@@ -12,6 +12,7 @@ import type {
   EditForumTopicParams,
   EditMessageReplyMarkupParams,
   EditMessageTextParams,
+  SendChatActionParams,
   SendMessageParams,
   SetMyCommandsParams,
   UnbanChatMemberParams,
@@ -35,10 +36,11 @@ import type {
  * нумеруются с 2 в каждом чате (номер не выдаётся заново), сообщение с
  * `message_thread_id` лежит в теме, а не в чате, удаление темы чистит её
  * сообщения; `failNext`, `throwNext` и `failOn(метод)` действуют на один
- * следующий вызов (он есть в журнале, чат не меняется); `holdOn(метод)` держит
+ * следующий вызов (он есть в журнале, чат не меняется; «печатает» `failNext` и
+ * `throwNext` не расходует); `holdOn(метод)` держит
  * такой вызов до `release`, `reached` ждёт записи вызова — очередь без
- * таймеров. Операции группы и удаление сообщения — журнал и `ok`, модели
- * членства и служебных сообщений нет.
+ * таймеров. Операции группы, удаление сообщения и «печатает» — журнал и `ok`,
+ * модели членства, служебных сообщений и индикатора нет.
  *
  * @see memory-bot-api.test.ts
  */
@@ -268,6 +270,12 @@ export class MemoryBotApi implements BotApi {
     );
   }
 
+  async sendChatAction(
+    params: SendChatActionParams,
+  ): Promise<BotApiResult<unknown>> {
+    return this.handle({ method: 'sendChatAction', params }, MemoryBotApi.done);
+  }
+
   /**
    * Запись в журнал, ожидание `release`, затем заданный сбой или обычный
    * ответ; исход — в `outcome`.
@@ -310,6 +318,8 @@ export class MemoryBotApi implements BotApi {
       this.plannedOn.delete(method);
       return { kind: 'fail', failure };
     }
+    // Индикатор идёт сам по себе, сбой задают для ответа.
+    if (method === 'sendChatAction') return undefined;
     const planned = this.planned;
     this.planned = undefined;
     return planned;

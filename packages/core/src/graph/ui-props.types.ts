@@ -66,6 +66,8 @@ export type UiEntryProps = UiItemProps & {
   /** `id` экрана входа. */
   readonly screen: string;
   readonly params: unknown;
+  /** Вход принимает текст (UI-52); у прочих входов ключа нет. */
+  readonly text?: true;
 };
 
 /**
@@ -111,6 +113,8 @@ export type UiSetProps = {
 export type UiModuleProps = {
   /** Раздел (`true`) или вспомогательный модуль; считается на наборе. */
   readonly section: boolean;
+  /** Пакет модуля; у модуля проекта ключа нет. */
+  readonly suppliedBy?: string;
 };
 
 /** `props` узла `story`. */
@@ -140,6 +144,8 @@ export type UiScreenProps = {
   /** Схема данных экрана: метки полей — в снимке (D-UI-182). */
   readonly data: NormalizedSchema;
   readonly primary?: string;
+  /** Экран-разговор (UI-53); у прочих ключа нет. */
+  readonly talk?: { readonly end: string };
   readonly locals: readonly UiLocalProps[];
   readonly exits: readonly UiExitProps[];
   /** Заметки экрана (D-UI-175); без заметок ключа нет. */
