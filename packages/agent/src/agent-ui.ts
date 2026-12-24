@@ -113,6 +113,7 @@ const agentScreen = (
     ask: {
       label: 'Спросить',
       description: 'Задаёт агенту вопрос.',
+      hint: 'напиши вопрос сообщением',
       uc: AskUcDef,
       fields: [{ name: 'text', meaning: { label: 'Вопрос' } }],
     },
@@ -251,7 +252,7 @@ export class AgentUi {
    */
   private static tried(name: string, text: (words: string) => unknown) {
     try {
-      return text(name === 'monthLimit' ? '1 января' : '19:05');
+      return text(name === 'monthLimit' ? 'с 1 января' : '19:05');
     } catch (cause) {
       throw new Error(`AgentUi: текст ${name} бросает`, { cause });
     }

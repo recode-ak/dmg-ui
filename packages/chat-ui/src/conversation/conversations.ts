@@ -26,6 +26,7 @@ import { LegacySnapshot } from './conversation-legacy';
 import { ConversationLog } from './conversation-log';
 import { ConversationSnapshotSchema } from './conversation-snapshot';
 import { HelpSections } from './help-sections';
+import type { Arrival } from './late-presses';
 import { PeerQueues } from './peer-queues';
 import { RefEpochs } from './ref-epochs';
 
@@ -127,9 +128,12 @@ export class Conversations<U extends Identified>
         await this.answer(signal);
         return;
       }
+      // Отметка прихода — до очереди: в ней сигнал ждёт идущий ответ.
+      const arrival = this.hosted.get(signal.peer)?.conversation.arrive(signal);
       try {
-        await this.lines.run(signal.peer, () => this.handle(signal));
+        await this.lines.run(signal.peer, () => this.handle(signal, arrival));
       } finally {
+        arrival?.answered();
         await this.unload(signal.peer);
       }
     } catch (error) {
@@ -187,7 +191,10 @@ export class Conversations<U extends Identified>
   }
 
   /** Личность, беседа, исполнение и снимок — в очереди собеседника. */
-  private async handle(signal: ConversationSignal): Promise<void> {
+  private async handle(
+    signal: ConversationSignal,
+    arrival: Arrival | undefined,
+  ): Promise<void> {
     let hosted: Hosted | undefined;
     try {
       hosted = await this.admit(signal);
@@ -200,7 +207,7 @@ export class Conversations<U extends Identified>
     if (hosted === undefined) return;
     let accepted = true;
     try {
-      accepted = await hosted.conversation.receive(signal);
+      accepted = await hosted.conversation.receive(signal, arrival);
     } catch (error) {
       // Дефект беседы: отсев и состояние в памяти всё равно идут в снимок.
       this.log.defect({ kind: signal.kind }, error);

@@ -18,7 +18,8 @@ import { agentWorld } from './agent-world';
 /** Начало приглашения, неудачи и отказа конфликта — тексты `dmg-ui/agent`. */
 const INVITATION = 'Спроси своими словами';
 const FAILED = 'Сейчас ответить не получилось.';
-const CHANGED = 'Разговор изменился, пока готовился ответ. Спроси ещё раз.';
+const CHANGED =
+  'Ответ не пришёл: прежний разговор закончился, пока агент думал. Спроси ещё раз.';
 const TOO_LONG = 'Символов должно быть не больше 2000';
 const HOME = 'Мои задачи';
 const DAY_LIMIT =
@@ -348,6 +349,90 @@ describe('бот с агентом: выйти', () => {
   });
 });
 
+/** Ответ модели текстом, придержанный до `release`; `reached` — модель спрошена. */
+const held = (answer: string) => {
+  const reached = Promise.withResolvers<void>();
+  const open = Promise.withResolvers<void>();
+  const script: ScriptedReply = async () => {
+    reached.resolve();
+    await open.promise;
+    return { kind: 'text', text: answer, cost: 1 };
+  };
+  return { script, reached: reached.promise, release: () => open.resolve() };
+};
+
+describe('бот с агентом: нажатие, пока готовится ответ', () => {
+  /** Вопрос задан, модель думает; `presses` нажаты, затем ответ. */
+  const during = async (
+    anna: Person,
+    slow: ReturnType<typeof held>,
+    ...presses: string[]
+  ) => {
+    const asked = anna.say('ещё');
+    await slow.reached;
+    const pressed = presses.map((label) => anna.press(label));
+    slow.release();
+    await Promise.all([asked, ...pressed]);
+  };
+
+  test.each([
+    ['приглашения', '/agent'],
+    ['ответа', '/agent раз'],
+  ])('«Выйти» с %s — начало бота, разговор забыт', async (_, command) => {
+    const slow = held('Поздний.');
+    const replies = command === '/agent' ? [] : [text('Первый.')];
+    const { world, anna } = await bot(...replies, slow.script);
+    await anna.say(command);
+
+    await during(anna, slow, 'Выйти');
+
+    expect(title(anna)).toBe(HOME);
+    expect(await remembered(world)).toEqual({});
+  });
+
+  test('двойное «Выйти» — выход один раз', async () => {
+    const slow = held('Поздний.');
+    const { world, anna } = await bot(text('Первый.'), slow.script);
+    await anna.say('/agent раз');
+
+    await during(anna, slow, 'Выйти', 'Выйти');
+
+    expect(title(anna)).toBe(HOME);
+    expect(await remembered(world)).toEqual({});
+    expect(
+      chat(anna).filter((line) => line.text.startsWith(HOME)),
+    ).toHaveLength(1);
+  });
+
+  const offering = (answer: string) => [offer, text(answer)] as const;
+
+  test('кнопка места есть в новом ответе — место, «Назад» — новый ответ', async () => {
+    const slow = held('Новый.');
+    const { anna } = await bot(...offering('Первый.'), offer, slow.script);
+    await anna.say('/agent раз');
+
+    await during(anna, slow, HOME);
+
+    expect(title(anna)).toBe(HOME);
+    await anna.press('Назад');
+    expect(anna.last().text).toBe('Новый.');
+    expect(anna.labels()).toEqual([HOME, 'Выйти']);
+  });
+
+  test('места в новом ответе нет — «Экран обновился.» и ответ', async () => {
+    const slow = held('Новый.');
+    const { anna } = await bot(...offering('Первый.'), slow.script);
+    await anna.say('/agent раз');
+
+    await during(anna, slow, HOME);
+
+    expect(tail(anna)).toEqual({
+      text: 'Экран обновился.\n\nНовый.',
+      buttons: ['Выйти'],
+    });
+  });
+});
+
 describe('бот с агентом: неудачи', () => {
   test('модель не ответила — текст неудачи, неудачный обмен в разговор не вошёл', async () => {
     const { model, anna } = await bot(
@@ -512,7 +597,7 @@ describe('бот с агентом: пределы', () => {
 
     expect(tail(anna)).toEqual(
       outcomeOf(
-        'В этом месяце вопросы агенту закончились, с 22:00 31 декабря можно снова. Остальное в боте работает как обычно.',
+        'В этом месяце вопросы агенту закончились, 31 декабря после 22:00 по твоему времени можно снова. Остальное в боте работает как обычно.',
       ),
     );
   });
@@ -822,5 +907,16 @@ describe('бот с агентом и без: меню команд', () => {
 
     expect(agent.commands).not.toContain('agent');
     expect(agent.lines).toEqual(unknown.lines);
+  });
+});
+
+describe('бот с агентом: справка разговора', () => {
+  test('/help говорит, как спросить', async () => {
+    const { anna } = await bot();
+    await anna.say('/agent');
+
+    await anna.say('/help');
+
+    expect(anna.lines().at(-1)?.text).toMatchSnapshot();
   });
 });

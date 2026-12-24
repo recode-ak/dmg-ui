@@ -48,6 +48,10 @@ type World = {
   outcome: 'stay' | 'menu' | 'fail' | 'note' | 'exit';
   /** Отключить действие после сбора входа — оно окажется недоступно. */
   lockOnSend: boolean;
+  /** Показать на экране-разговоре кнопку места. */
+  place: boolean;
+  /** Кнопка места оставляет на экране разговора. */
+  stay: boolean;
   ask: 'yes' | 'disabled';
   /** Сразу после действия: например, доставка перестаёт работать. */
   after: () => void;
@@ -59,6 +63,8 @@ const worldOf = (): World => ({
   stop: 'yes',
   outcome: 'stay',
   lockOnSend: false,
+  place: false,
+  stay: false,
   ask: 'yes',
   after: () => {},
   answer: 'пока пусто',
@@ -121,6 +127,11 @@ const TalkScreenDef = ScreenDef.define({
     stop: {
       label: 'Закончить разговор',
       description: 'Заканчивает разговор.',
+      to: (): readonly AnyScreenDef[] => [MenuScreenDef],
+    },
+    place: {
+      label: 'К месту',
+      description: 'Открывает место из ответа.',
       to: (): readonly AnyScreenDef[] => [MenuScreenDef],
     },
   },
@@ -213,9 +224,17 @@ class TalkCode extends ScreenCode<typeof TalkScreenDef> {
         return MenuScreenDef.at({});
       },
     },
+    place: {
+      done: () => {
+        this.world.calls.push('place');
+        return this.world.stay ? TalkScreenDef.at({}) : MenuScreenDef.at({});
+      },
+    },
   };
 
   override readonly availability = {
+    place: () =>
+      this.world.place ? Availability.yes() : Availability.hidden(),
     ask: () =>
       this.world.ask === 'disabled'
         ? Availability.disabled('Пока занят')
@@ -441,6 +460,15 @@ const sceneOf = (
         kind: 'text',
         text,
         ...(replyTo === undefined ? {} : { replyTo }),
+      });
+    },
+    pressRef: async (ref: string) => {
+      const at = head();
+      await conversation.receive({
+        ...at,
+        kind: 'press',
+        ref,
+        press: `p-${at.id}`,
       });
     },
     cancel: async () => {
@@ -1057,5 +1085,184 @@ describe('Conversation — устаревание и замечание без �
 
     expect(s.lastText()).toContain('🔵 Итог');
     expect(s.lastText()).toContain('Так не спрашивают');
+  });
+});
+
+describe('Conversation — нажатие, пока готовится ответ', () => {
+  /** Отправка сообщений придержана до `release`: беседа занята ответом. */
+  const holding = (s: ReturnType<typeof sceneOf>) => {
+    const show = s.messenger.show.bind(s.messenger);
+    const gate = Promise.withResolvers<void>();
+    s.messenger.show = async (...args) => {
+      await gate.promise;
+      return show(...args);
+    };
+    return () => {
+      s.messenger.show = show;
+      gate.resolve();
+    };
+  };
+
+  /** Вопрос задан и не отвечен, следом `presses`; затем ответ и всё. */
+  const during = async (
+    s: ReturnType<typeof sceneOf>,
+    ...presses: string[]
+  ) => {
+    const release = holding(s);
+    const asked = s.text(QUESTION);
+    const pressed = presses.map((label) => s.press(label));
+    release();
+    await Promise.all([asked, ...pressed]);
+  };
+
+  const talking = async (place = false) => {
+    const s = sceneOf();
+    s.world.place = place;
+    await s.enter('talk');
+    return s;
+  };
+
+  const lastLabels = (s: ReturnType<typeof sceneOf>) =>
+    s.last().options.map((option) => option.label);
+
+  test('конец разговора дожидается ответа и исполняется', async () => {
+    const s = await talking();
+
+    await during(s, 'Закончить разговор');
+
+    expect(s.world.calls).toEqual([`ask ${QUESTION}`, 'stop']);
+    expect(s.screen()).toBe(MENU);
+  });
+
+  test('кнопка места есть в новом виде — исполнена', async () => {
+    const s = await talking(true);
+
+    await during(s, 'К месту');
+
+    expect(s.world.calls).toEqual([`ask ${QUESTION}`, 'place']);
+  });
+
+  test('кнопки нет в новом виде — «Экран обновился.» и вид', async () => {
+    const s = await talking(true);
+    s.world.after = () => {
+      s.world.place = false;
+    };
+
+    await during(s, 'К месту');
+
+    expect(s.world.calls).toEqual([`ask ${QUESTION}`]);
+    expect(s.lastText()).toStartWith('Экран обновился.');
+    expect(s.screen()).toBe(TALK);
+    expect(lastLabels(s)).toContain('Закончить разговор');
+  });
+
+  test('двойное нажатие исполняет действие один раз', async () => {
+    const s = await talking(true);
+    s.world.stay = true;
+
+    await during(s, 'К месту', 'К месту');
+
+    expect(s.world.calls).toEqual([`ask ${QUESTION}`, 'place']);
+  });
+
+  test('второе нажатие после первого уже вне разговора — устарело', async () => {
+    const s = await talking();
+
+    await during(s, 'Закончить разговор', 'Закончить разговор');
+
+    expect(s.world.calls).toEqual([`ask ${QUESTION}`, 'stop']);
+    expect(s.screen()).toBe(MENU);
+  });
+
+  test('ответ увёл из разговора — нажатие устарело', async () => {
+    const s = await talking();
+    s.world.outcome = 'menu';
+
+    await during(s, 'Закончить разговор');
+
+    expect(s.world.calls).toEqual([`ask ${QUESTION}`]);
+    expect(s.screen()).toBe(MENU);
+    expect(s.lastText()).not.toContain('Экран обновился.');
+  });
+
+  test('после ответа два нажатия подряд: второе — по прежнему виду, устарело', async () => {
+    const s = await talking(true);
+    s.world.stay = true;
+    await s.text(QUESTION);
+
+    await Promise.all([s.press('К месту'), s.press('Закончить разговор')]);
+
+    expect(s.world.calls).toEqual([`ask ${QUESTION}`, 'place']);
+  });
+
+  test('«Назад», нажатое пока отвечала, дожидается ответа', async () => {
+    const s = sceneOf();
+    await s.enter('start');
+    await s.press('Открыть');
+
+    await during(s, 'Назад');
+
+    expect(s.screen()).toBe(MENU);
+  });
+
+  test('отключённая кнопка, нажатая пока отвечала, — своя причина', async () => {
+    const s = sceneOf();
+    s.world.ask = 'disabled';
+    s.world.stop = 'disabled';
+    await s.enter('talk');
+
+    await during(s, '🚫 Закончить разговор');
+
+    const answered = s.messenger.journal.filter((e) => e.op === 'answered');
+    expect(JSON.stringify(answered)).toContain('Ещё рано');
+  });
+
+  test('кнопка прежнего вида устарела и во время ответа', async () => {
+    const s = await talking();
+    const old = s.last().options.find((o) => o.label === 'Закончить разговор');
+    await s.text('раньше');
+    const release = holding(s);
+    const asked = s.text(QUESTION);
+    const pressed = s.pressRef(old?.ref ?? '');
+    release();
+    await Promise.all([asked, pressed]);
+
+    expect(s.world.calls).toEqual(['ask раньше', `ask ${QUESTION}`]);
+  });
+
+  test('ответ отдан — прежняя кнопка снова устарела', async () => {
+    const s = await talking();
+    const old = s.last().options.find((o) => o.label === 'Закончить разговор');
+    await s.text(QUESTION);
+
+    await s.pressRef(old?.ref ?? '');
+
+    expect(s.world.calls).toEqual([`ask ${QUESTION}`]);
+  });
+
+  test('вопрос командой: кнопка показанного разговора дожидается ответа', async () => {
+    const s = await talking();
+    const release = holding(s);
+    const asked = s.enter('talk', QUESTION);
+    const pressed = s.press('Закончить разговор');
+    release();
+    await Promise.all([asked, pressed]);
+
+    expect(s.world.calls).toEqual([`ask ${QUESTION}`, 'stop']);
+  });
+
+  test('пока отвечала, показано меню — его кнопка как обычно', async () => {
+    const s = sceneOf();
+    await s.enter('start');
+    const release = holding(s);
+    const asked = s.enter('talk', QUESTION);
+    const pressed = s.press('Открыть');
+    release();
+    await Promise.all([asked, pressed]);
+
+    expect(s.screen()).toBe(TALK);
+    expect(s.lastText()).not.toStartWith('Экран обновился.');
+    expect(s.messenger.chat(PEER).at(-1)?.message.options).not.toEqual([]);
+    expect(s.world.calls).toEqual([`ask ${QUESTION}`]);
   });
 });

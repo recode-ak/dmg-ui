@@ -45,6 +45,7 @@ import { ConversationReplies } from './conversation-replies';
 import { ConversationScreens } from './conversation-screens';
 import { HelpSections } from './help-sections';
 import type { HelpSection } from './help-sections.types';
+import { type Arrival, type LatePress, LatePresses } from './late-presses';
 import { OptionLayout } from './option-layout';
 import { RefTable } from './ref-table';
 import { ScreenLinks } from './screen-links';
@@ -88,6 +89,7 @@ export class Conversation {
   private readonly screenLinks: ScreenLinks;
   private readonly composer: ScreenComposer;
   private readonly busy: ConversationBusy;
+  private readonly late: LatePresses;
   private readonly ids: UiIds;
   private closed = false;
 
@@ -132,12 +134,15 @@ export class Conversation {
         peer: spec.peer,
         replies: this.replies,
         log: this.log,
-        talking: () =>
-          this.talks(this.screens.current()?.instance.view().screen),
+        talking: () => {
+          const screen = this.screens.current()?.instance.view().screen;
+          return this.talks(screen) ? screen : undefined;
+        },
         ...(spec.texts === undefined ? {} : { texts: spec.texts }),
       },
       snapshot?.screen,
     );
+    this.late = new LatePresses(this.refs, this.output);
     this.notices = new ConversationNotices(
       {
         messenger: spec.messenger,
@@ -291,20 +296,29 @@ export class Conversation {
     }
   }
 
+  /** Сигнал пришёл: зовётся до того, как он встанет в очередь. */
+  arrive(signal: ConversationSignal): Arrival {
+    return this.late.arrive(signal);
+  }
+
   /**
    * Сигнал в очередь; повтор id — false и ничего. На нажатие — ровно один
    * ответ, последней операцией: с текстом реакции, если она его дала; при
-   * дефекте — без текста. Дефект беседы — бросок наружу.
+   * дефекте — без текста. Дефект беседы — бросок наружу. Нажатие, пришедшее,
+   * пока готовится ответ, дожидается его (`LatePresses`): `arrival` — отметка
+   * прихода от узла, чья очередь впереди этой; без неё беседа берёт свою.
    */
-  receive(signal: ConversationSignal): Promise<boolean> {
+  receive(signal: ConversationSignal, arrival?: Arrival): Promise<boolean> {
     if (!this.seen.accept(signal.id)) return Promise.resolve(false);
+    const { late, answered } = arrival ?? this.arrive(signal);
     return this.queue.run(async () => {
       this.output.begin(signal);
       let done = false;
       try {
-        await this.busy.during(() => this.handle(signal));
+        await this.busy.during(() => this.handle(signal, late));
         done = true;
       } finally {
+        if (arrival === undefined) answered();
         const reply = this.output.end(done);
         if (signal.kind === 'press') await this.answer(signal.press, reply);
       }
@@ -361,7 +375,10 @@ export class Conversation {
     this.screens.close();
   }
 
-  private async handle(signal: ConversationSignal): Promise<void> {
+  private async handle(
+    signal: ConversationSignal,
+    late: LatePress | undefined,
+  ): Promise<void> {
     const trace = this.spec.traces.next();
     // Экран снимка не восстановлен: вход исполняется, остальное поглощает home.
     const entering = signal.kind === 'enter' || signal.kind === 'open';
@@ -389,7 +406,7 @@ export class Conversation {
         await this.text(signal, trace);
         return;
       case 'press':
-        await this.press(signal.ref, trace);
+        await this.press(signal.ref, trace, late);
         return;
       case 'attachment':
         await this.output.note(CONVERSATION_TEXTS.attachment);
@@ -549,9 +566,27 @@ export class Conversation {
     } else await this.output.unknownRef();
   }
 
-  /** Нажатие по записи таблицы ссылок. */
-  private async press(ref: string, trace: Trace): Promise<void> {
-    const entry = this.refs.entry(ref);
+  /**
+   * Нажатие по записи таблицы ссылок. `late` — пришло, пока готовился ответ:
+   * на том же экране нажимается такая же кнопка нового вида, нет её —
+   * «Экран обновился.» и вид.
+   */
+  private async press(
+    ref: string,
+    trace: Trace,
+    late?: LatePress,
+  ): Promise<void> {
+    const live = this.screens.current()?.instance.view().screen;
+    let pressed = ref;
+    if (late !== undefined && late.screen === live) {
+      const renewed = this.late.renewed(late);
+      if (renewed === undefined) {
+        await this.screens.show(CONVERSATION_TEXTS.stale);
+        return;
+      }
+      pressed = renewed;
+    }
+    const entry = this.refs.entry(pressed);
     if (entry === undefined) {
       await this.stale(trace);
       return;

@@ -1,32 +1,36 @@
 import { describe, expect, test } from 'bun:test';
-import { afterWords, sinceWords } from './until-words';
+import { afterWords, whenWords } from './until-words';
 
 // Момент, до которого агент не отвечает, словами пояса человека.
 
 /** Полночь 1 января 2027 в `Asia/Almaty`. */
 const NEW_YEAR = Date.UTC(2026, 11, 31, 19);
 
-describe('sinceWords: с какого момента снова можно', () => {
+describe('whenWords: когда снова можно', () => {
   test.each([
-    ['Asia/Almaty', '1 января'],
-    ['Europe/Moscow', '22:00 31 декабря'],
-    ['Asia/Tokyo', '04:00 1 января'],
+    ['Asia/Almaty', 'с 1 января'],
+    ['Europe/Moscow', '31 декабря после 22:00 по твоему времени'],
+    ['Asia/Tokyo', '1 января после 04:00 по твоему времени'],
   ])('%s — «%s»', (timeZone, words) => {
-    expect(sinceWords(NEW_YEAR, timeZone)).toBe(words);
+    expect(whenWords(NEW_YEAR, timeZone)).toBe(words);
   });
 
   test('секунды округляются вверх до минуты', () => {
-    expect(sinceWords(NEW_YEAR + 30_000, 'Asia/Almaty')).toBe('00:01 1 января');
-    expect(sinceWords(NEW_YEAR - 30_000, 'Asia/Almaty')).toBe('1 января');
+    expect(whenWords(NEW_YEAR + 30_000, 'Asia/Almaty')).toBe(
+      '1 января после 00:01 по твоему времени',
+    );
+    expect(whenWords(NEW_YEAR - 30_000, 'Asia/Almaty')).toBe('с 1 января');
   });
 
   test('смещение с получасом', () => {
-    expect(sinceWords(NEW_YEAR, 'Asia/Kolkata')).toBe('00:30 1 января');
+    expect(whenWords(NEW_YEAR, 'Asia/Kolkata')).toBe(
+      '1 января после 00:30 по твоему времени',
+    );
   });
 
   test('зимнее смещение', () => {
-    expect(sinceWords(Date.UTC(2026, 11, 1, 5), 'America/New_York')).toBe(
-      '1 декабря',
+    expect(whenWords(Date.UTC(2026, 11, 1, 5), 'America/New_York')).toBe(
+      'с 1 декабря',
     );
   });
 });

@@ -265,7 +265,7 @@ describe('AgentUi: тексты функциями', () => {
 
     defineWith({ monthLimit: seen, pausedAgain: seen });
 
-    expect(given).toEqual(['1 января', '19:05']);
+    expect(given).toEqual(['с 1 января', '19:05']);
   });
 });
 

@@ -2,7 +2,7 @@ import type { DataOf } from 'dmg-ui';
 import { ChatViews, ScreenPresenter } from 'dmg-ui/chat-ui';
 import type { AgentScreenDef, AgentUi } from './agent-ui';
 import type { AgentTexts } from './agent-ui.types';
-import { afterWords, sinceWords } from './until-words';
+import { afterWords, whenWords } from './until-words';
 
 /** Текст по тому, что показывает экран; новое `say` без текста — ошибка типа. */
 const textOf = (
@@ -14,7 +14,7 @@ const textOf = (
     case 'answer':
       return data.answer.text;
     case 'monthLimit':
-      return texts.monthLimit(sinceWords(data.until, timeZone));
+      return texts.monthLimit(whenWords(data.until, timeZone));
     case 'paused':
       return data.again === true
         ? texts.pausedAgain(afterWords(data.until, timeZone))

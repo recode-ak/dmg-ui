@@ -25,8 +25,8 @@ type OutputParts = {
   readonly peer: string;
   readonly replies: ConversationReplies;
   readonly log: ConversationLog;
-  /** Живой экран — разговор (`talk`): показанное в снимок не идёт. */
-  readonly talking: () => boolean;
+  /** Id живого экрана-разговора (`talk`): показанное им в снимок не идёт. */
+  readonly talking: () => string | undefined;
   /** Замена текстов устаревшей кнопки собеседнику. */
   readonly texts?: ConversationTextOverrides;
 };
@@ -50,6 +50,8 @@ export class ConversationOutput {
   private latest: boolean;
   /** Сообщение места доставлено на экране-разговоре. */
   private talk = false;
+  /** Экран-разговор, чей показ в месте последним. */
+  private shownTalk: string | undefined;
   /** Сколько раз в место шёл показ — вид или шаг, дошедший или нет. */
   private attempted = 0;
   /** Ждёт показа с текстом экрана-разговора — его сообщение не для снимка. */
@@ -168,6 +170,16 @@ export class ConversationOutput {
     this.quoted = true;
   }
 
+  /** Последний показ экрана-разговора: экран и ссылки его кнопок. */
+  talkView():
+    | { readonly screen: string; readonly refs: readonly string[] }
+    | undefined {
+    const screen = this.shownTalk;
+    if (screen === undefined) return undefined;
+    const options = this.message?.options ?? [];
+    return { screen, refs: options.map((option) => option.ref) };
+  }
+
   /** Счётчик показов в место: не вырос — разбор сигнала туда ничего не слал. */
   attempts(): number {
     return this.attempted;
@@ -227,7 +239,8 @@ export class ConversationOutput {
     this.handles = placed.map((p) => p.handle);
     this.message = placed.at(-1)?.message;
     this.latest = true;
-    this.talk = this.quoted || this.parts.talking();
+    this.shownTalk = this.parts.talking();
+    this.talk = this.quoted || this.shownTalk !== undefined;
     this.quoted = false;
     return true;
   }

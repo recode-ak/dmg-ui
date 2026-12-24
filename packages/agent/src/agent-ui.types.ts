@@ -18,14 +18,15 @@ export type AgentPlacesOf<P> = [keyof P] extends [never]
   : { readonly [K in keyof P]: AgentPlaceSpec };
 
 /**
- * Тексты экрана. Функции получают срок словами пояса человека: `since` —
- * «1 января» или «22:00 31 декабря», `after` — «19:05».
+ * Тексты экрана. Функции получают срок словами пояса человека: `when` — с
+ * предлогом, «с 1 января» или «31 декабря после 22:00 по твоему времени»;
+ * `after` — «19:05».
  */
 export type AgentTexts = {
   readonly invitation: string;
   /** Дневной предел: «завтра» — по поясу пределов. */
   readonly dayLimit: string;
-  readonly monthLimit: (since: string) => string;
+  readonly monthLimit: (when: string) => string;
   readonly failed: string;
   /** Перерыв после третьей неудачи: «через час». */
   readonly paused: string;
@@ -48,8 +49,11 @@ type ActionTexts = {
   readonly description: string;
 };
 
+/** `hint` — строка справки: кнопки «Спросить» у беседы нет. */
+type AskTexts = ActionTexts & { readonly hint: string };
+
 export type AgentActionSpecs = {
-  readonly ask: ActionTexts & {
+  readonly ask: AskTexts & {
     readonly uc: typeof AskUcDef;
     readonly fields: readonly [
       { readonly name: 'text'; readonly meaning: { readonly label: string } },
