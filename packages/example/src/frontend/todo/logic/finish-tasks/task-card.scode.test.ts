@@ -211,7 +211,7 @@ describe('экран taskCard: remind — напоминание без UC', () 
 
     expect(outcome).toEqual({
       kind: 'rejected',
-      issues: [{ field: 'remindOn', text: 'Дата в виде ГГГГ-ММ-ДД' }],
+      issues: [{ field: 'remindOn', text: 'Нужен день в виде ГГГГ-ММ-ДД' }],
     });
     expect(kit.ucs.names()).toEqual(before);
   });

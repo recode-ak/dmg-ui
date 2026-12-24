@@ -124,6 +124,12 @@ export type NotificationScreenLinkSpec = {
 export type NotificationSpec = DefSpec & {
   readonly event: AnyEventDef;
   readonly recipients: RecipientsSpec;
+  /**
+   * Кому — словами, как отвечают на вопрос «кому»: `['Студенту']`. Подпись
+   * для человека; на адресацию (`recipients`) не влияет.
+   * @see D-UI-223
+   */
+  readonly audience?: readonly [string, ...string[]];
   /** Query UC от имени получателя. */
   readonly reads: readonly AnyUseCaseDef[];
   readonly data: v.GenericSchema;
@@ -205,6 +211,8 @@ export type NormalizedNotification = DefTexts & {
   readonly visible: boolean;
   readonly event: string;
   readonly recipients: NormalizedRecipients;
+  /** Кому — словами; без `audience` в спеке ключа нет. */
+  readonly audience?: readonly string[];
   readonly reads: readonly string[];
   readonly data: NormalizedSchema;
   readonly links: readonly string[];

@@ -52,6 +52,8 @@ export class NotificationDef<
   readonly event: S['event'];
   /** Получатели спеки: по `from` код уведомления видит место получателя (R-69). */
   readonly recipients: S['recipients'];
+  /** Кому — словами (`audience` спеки). */
+  readonly audience: NotificationSpec['audience'];
   readonly reads: S['reads'];
   readonly data: S['data'];
   readonly examples: Readonly<Record<string, NotificationExampleSpec>>;
@@ -75,6 +77,7 @@ export class NotificationDef<
     super(spec);
     this.event = spec.event;
     this.recipients = spec.recipients;
+    this.audience = NotificationDef.checkedAudience(spec.name, spec.audience);
     this.reads = spec.reads;
     this.data = spec.data;
     this.examples = spec.examples ?? {};
@@ -145,6 +148,7 @@ export class NotificationDef<
       visible: this.visible,
       event: this.event.name,
       recipients: NotificationDef.normalizedRecipients(this.recipients),
+      ...(this.audience === undefined ? {} : { audience: [...this.audience] }),
       reads: this.reads.map((uc) => uc.name),
       data: toJsonSchema(this.data),
       links: this.links().map((s) => s.name),
@@ -156,6 +160,29 @@ export class NotificationDef<
       ...DeclaredNote.normalized(this.notes),
       examples: Object.keys(this.examples),
     };
+  }
+
+  /** `audience` спеки; пустая строка или повтор — бросок с именем уведомления. */
+  private static checkedAudience(
+    notification: string,
+    audience: NotificationSpec['audience'],
+  ): NotificationSpec['audience'] {
+    const seen = new Set<string>();
+    for (const text of audience ?? []) {
+      const who = text.trim();
+      if (who === '') {
+        throw new Error(
+          `Уведомление ${notification}: в audience пустая строка`,
+        );
+      }
+      if (seen.has(who)) {
+        throw new Error(
+          `Уведомление ${notification}: в audience «${who}» дважды`,
+        );
+      }
+      seen.add(who);
+    }
+    return audience;
   }
 
   /** Свои подписи в нормализованной форме — имя экрана → подпись; нет своих — ключа нет. */

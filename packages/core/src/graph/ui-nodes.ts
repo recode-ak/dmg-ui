@@ -251,6 +251,9 @@ export class UiNodes {
       .map(({ screen, label }) => [this.ids.target(screen), label] as const);
     const props: UiNotificationProps = {
       recipients: UiNodes.recipientsOf(notification.recipients),
+      ...(notification.audience === undefined
+        ? {}
+        : { audience: [...notification.audience] }),
       data: toJsonSchema(notification.data),
       examples: Object.keys(notification.examples),
       ...(own.length === 0 ? {} : { linkLabels: Object.fromEntries(own) }),

@@ -255,6 +255,8 @@ export type UiRecipientsProps =
 /** `props` узла `notification`. */
 export type UiNotificationProps = {
   readonly recipients: UiRecipientsProps;
+  /** Кому — словами; без `audience` у Def ключа нет. */
+  readonly audience?: readonly string[];
   /** JSON Schema данных уведомления: по ней UI-41 видит метки полей (D-UI-143). */
   readonly data: NormalizedSchema;
   readonly examples: readonly string[];

@@ -1,4 +1,4 @@
-import { err, ok, type Result } from 'dmg-core';
+import { err, IssueText, ok, type Result } from 'dmg-core';
 import * as v from 'valibot';
 import type { InputSchema } from '../manifest/screen-def.types';
 import { FieldDate } from '../schema/field-date';
@@ -36,6 +36,20 @@ import type {
   FormValueSource,
   SummaryRow,
 } from './input-form.types';
+
+/** День по образцу формы «ДД.ММ.ГГГГ». */
+const DAY_TEXT = /^\d{2}\.\d{2}\.\d{4}$/;
+
+/**
+ * Слова ядра о дне не того вида — у `v.isoDate()` и `F.day` без своего текста.
+ * Берутся у ядра, а не переписываются сюда: сменит формулировку — замена в
+ * `dayIssue` не отстанет.
+ */
+const CORE_DAY_KIND = ((): string | undefined => {
+  const schema = v.pipe(v.string(), v.isoDate());
+  const issue = v.safeParse(schema, '?').issues?.[0];
+  return issue === undefined ? undefined : IssueText.of(schema, issue);
+})();
 
 /**
  * Форма ввода действия: поля вида действия, ввод строкой, готовность, итог,
@@ -618,13 +632,39 @@ export class InputForm {
     return field.assigned === true || this.secrets.has(field.name);
   }
 
-  /** Опрос одного поля — тот же код, что у сервера, с текстом схемы. */
+  /**
+   * Опрос одного поля — тот же код, что у сервера, с текстом схемы; слова ядра
+   * о виде дня — своими словами формы (`dayIssue`).
+   */
   private issueOf(
     field: ActionField,
     value: FormValue,
   ): FieldIssue | undefined {
     const checked = this.input.checkFields({ [field.name]: value });
-    return checked.ok ? undefined : checked.error.issues[0];
+    const issue = checked.ok ? undefined : checked.error.issues[0];
+    return issue === undefined
+      ? undefined
+      : InputForm.dayIssue(field, value, issue);
+  }
+
+  /**
+   * Замечание дня словами формы. Заменяются только слова ядра о виде — свой
+   * текст схемы остаётся. Дата по образцу, дошедшая сюда как есть, — дня нет
+   * в календаре (настоящий день `FieldDate` уже перевёл в ISO). Значение не
+   * переписывается: голый `v.isoDate()` принял бы ISO несуществующего дня.
+   */
+  private static dayIssue(
+    field: ActionField,
+    value: FormValue,
+    issue: FieldIssue,
+  ): FieldIssue {
+    if (field.format !== 'date' || issue.text !== CORE_DAY_KIND) return issue;
+    return {
+      ...issue,
+      text: DAY_TEXT.test(String(value))
+        ? FORM_TEXTS.noSuchDay
+        : FORM_TEXTS.dayPattern,
+    };
   }
 
   /** Имена видимых полей на текущих значениях — единственная точка видимости. */

@@ -149,6 +149,7 @@ export const UI_PROPS = {
         place: v.strictObject({ community: v.string(), topic: v.string() }),
       }),
     ]),
+    audience: v.optional(v.array(v.string())),
     data: nested,
     examples: v.array(v.string()),
     /** Свои подписи ссылок: `id` экрана → подпись (R-32 п. 1); ключа нет без своих. */

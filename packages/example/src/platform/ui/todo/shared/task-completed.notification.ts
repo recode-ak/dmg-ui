@@ -23,6 +23,7 @@ export const TaskCompletedNotificationDef = NotificationDef.define({
     input: { taskId: 'taskId' },
     fields: ['assigneeId'],
   },
+  audience: ['Исполнителю'],
   reads: [ListAssignedTasksUcDef],
   data: v.object({
     title: v.pipe(v.string(), v.description('Название задачи')),

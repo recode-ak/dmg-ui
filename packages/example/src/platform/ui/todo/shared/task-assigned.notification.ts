@@ -22,6 +22,7 @@ export const TaskAssignedNotificationDef = NotificationDef.define({
   description: 'Исполнитель узнаёт о назначенной ему задаче.',
   event: TaskEvents.assigned,
   recipients: { from: 'payload', fields: ['assigneeId'] },
+  audience: ['Исполнителю'],
   reads: [ListAssignedTasksUcDef],
   data: v.object({
     title: v.pipe(v.string(), v.description('Название задачи')),
