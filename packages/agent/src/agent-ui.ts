@@ -245,12 +245,25 @@ export class AgentUi {
     }
   }
 
+  /**
+   * Текст функцией на образце срока: пустой или бросок у человека оставил бы
+   * сообщение без слов или молчащий бот.
+   */
+  private static tried(name: string, text: (words: string) => unknown) {
+    try {
+      return text(name === 'monthLimit' ? '1 января' : '19:05');
+    } catch (cause) {
+      throw new Error(`AgentUi: текст ${name} бросает`, { cause });
+    }
+  }
+
   /** Умолчания поверх них — тексты продукта; `undefined` умолчания не стирает. */
   private static textsOf(own: Partial<AgentTexts> = {}): AgentTexts {
     const given = Object.entries(own).filter(([, text]) => text !== undefined);
     for (const [name, text] of given) {
-      // Текст функцией зависит от срока: сверять нечего.
-      if (typeof text === 'string' && text.trim() === '') {
+      const shown: unknown =
+        typeof text === 'function' ? AgentUi.tried(name, text) : text;
+      if (typeof shown !== 'string' || shown.trim() === '') {
         throw new Error(`AgentUi: пустой текст ${name}`);
       }
     }

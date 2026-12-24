@@ -495,6 +495,28 @@ describe('бот с агентом: пределы', () => {
     expect(model.requests).toHaveLength(1);
   });
 
+  test('пояс человека свой: срок — его время и дата', async () => {
+    const model = new ScriptedAgentModel(text('Первый.'));
+    const { world } = await agentWorld(
+      model,
+      [],
+      { perMonth: 1, timeZone: 'Asia/Almaty' },
+      'Europe/Moscow',
+    );
+    cleanups.push(() => world.cleanup());
+    const anna = world.person('anna');
+    world.core.setNow(EVENING);
+    await anna.say('/agent раз');
+
+    await anna.say('два');
+
+    expect(tail(anna)).toEqual(
+      outcomeOf(
+        'В этом месяце вопросы агенту закончились, с 22:00 31 декабря можно снова. Остальное в боте работает как обычно.',
+      ),
+    );
+  });
+
   test('три неудачи — перерыв на час, задачи в это время открываются', async () => {
     const { world, model, anna } = await bot(
       failed,
@@ -731,7 +753,6 @@ describe('бот с агентом: доступ и следы', () => {
     await anna.press(HOME);
     await anna.press('Назад');
     await anna.say('/help');
-    // Часы идут: «три последних» при равном времени не упорядочены.
     later(world, MINUTE);
     await anna.say(`${QUESTION} снова`);
     await anna.say('/assigned');

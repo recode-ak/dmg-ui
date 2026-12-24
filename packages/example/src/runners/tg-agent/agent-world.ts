@@ -19,12 +19,13 @@ export const AGENT_ENTRY_POINTS = [
 /**
  * Мир учебного бота с агентом, как `runnerWorld`: модель подаёт тест,
  * `outsiders` — люди, которых бот знает, а приложение нет, `limits` —
- * пределы расхода вместо своих у приложения.
+ * пределы расхода вместо своих у приложения, `timeZone` — пояс людей.
  */
 export const agentWorld = async (
   model: AgentModel,
   outsiders: readonly (keyof typeof RUNNER_PERSONS)[] = [],
   limits?: AgentLimits,
+  timeZone?: string,
 ) => {
   const dir = TempDir.create('agent-bot-');
   const keys = Object.keys(RUNNER_PERSONS) as (keyof typeof RUNNER_PERSONS)[];
@@ -48,6 +49,7 @@ export const agentWorld = async (
         username: RUNNER_BOT.username,
         observer,
         ids,
+        ...(timeZone === undefined ? {} : { timeZone }),
         ui: {
           app: ExampleAgentUiAppDef,
           codes: exampleAgentCodes(),

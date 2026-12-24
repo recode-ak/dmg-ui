@@ -222,6 +222,53 @@ describe('AgentUi: тексты продукта', () => {
   });
 });
 
+describe('AgentUi: тексты функциями', () => {
+  const defineWith = (texts: Partial<AgentTexts>) =>
+    AgentUi.define({ agent: NoPlaces, places: {}, texts });
+
+  test.each(['monthLimit', 'pausedAgain'] as const)(
+    '%s вернула пустое или не строку — отказ с именем текста',
+    (name) => {
+      for (const given of ['', '  ', undefined, 5]) {
+        const text = () => given as string;
+
+        expect(() => defineWith({ [name]: text })).toThrow(
+          `AgentUi: пустой текст ${name}`,
+        );
+      }
+    },
+  );
+
+  test.each(['monthLimit', 'pausedAgain'] as const)(
+    '%s бросает — отказ с именем текста и причиной',
+    (name) => {
+      const cause = new Error('нет перевода');
+      const text = () => {
+        throw cause;
+      };
+
+      expect(() => defineWith({ [name]: text })).toThrow(
+        expect.objectContaining({
+          message: `AgentUi: текст ${name} бросает`,
+          cause,
+        }),
+      );
+    },
+  );
+
+  test('функция пробуется на сроке того вида, что придёт с экрана', () => {
+    const given: string[] = [];
+    const seen = (word: string) => {
+      given.push(word);
+      return word;
+    };
+
+    defineWith({ monthLimit: seen, pausedAgain: seen });
+
+    expect(given).toEqual(['1 января', '19:05']);
+  });
+});
+
 describe('AgentUi: неверное объявление', () => {
   test('лишнее место через переменную — отказ с его именем', () => {
     const places = { ...twoPlaces(), stray: tasksPlace() };

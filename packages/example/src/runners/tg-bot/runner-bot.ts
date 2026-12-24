@@ -21,10 +21,10 @@ import { exampleTelegramViews } from './example-telegram-views';
 import { ENTRY_POINTS, EXAMPLE_TIME_ZONE } from './runner-bot.const';
 import type { RunnerBotSpec, RunnerBotUi } from './runner-bot.types';
 
-/** Место людей примера: часовой пояс момента из карточки задачи. */
-const PLACES: PersonPlaces = {
-  place: async () => ({ locale: 'ru-RU', timeZone: EXAMPLE_TIME_ZONE }),
-};
+/** Место людей примера: один пояс на всех. */
+const placesIn = (timeZone: string): PersonPlaces => ({
+  place: async () => ({ locale: 'ru-RU', timeZone }),
+});
 
 /**
  * Узел примера (D-UI-68): беседы, приём апдейтов, меню и уведомления на порту
@@ -49,6 +49,7 @@ export class RunnerBot {
     const dispatch = new ApiAppDispatch(example.api);
     const ui = spec.ui ?? RunnerBot.dialogUi();
     const { codes, entryPoints } = ui;
+    const places = placesIn(spec.timeZone ?? EXAMPLE_TIME_ZONE);
     const server = new UiServer({ set: ui.app.set, dispatch, context });
     // Дефект кода экрана и действия уведомления — в лог (D-UI-171) и
     // наблюдателю узла, если он подан.
@@ -76,7 +77,7 @@ export class RunnerBot {
       people: async (sender) => people.uuidOf(sender),
       peers: async (uuid) => people.idOf(uuid),
       callers: example.callers,
-      places: PLACES,
+      places,
       links: {
         store: app.links,
         url: TelegramLinks.url(spec.username),
@@ -102,7 +103,7 @@ export class RunnerBot {
       app: ui.app,
       codes,
       dispatch,
-      people: PLACES,
+      people: places,
       callers: example.callers,
       delivery: this.conversations,
       // Дефект кода уведомления UiNotifier пишет в лог сам; записи — наблюдателю узла, если он подан.
