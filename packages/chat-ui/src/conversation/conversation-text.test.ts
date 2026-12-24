@@ -140,12 +140,6 @@ const RoomsSetDef = UiSetDef.define({
   modules: [RoomsUiModuleDef],
 });
 
-const entry = (label: string, address: { readonly screen: string }) => ({
-  label,
-  description: label,
-  address,
-});
-
 const RoomsAppDef = UiAppDef.define({
   name: 'roomDialog',
   label: 'Комнаты в диалоге',
@@ -154,10 +148,26 @@ const RoomsAppDef = UiAppDef.define({
   channel: DIALOG_CHANNEL,
   stories: [],
   entries: {
-    start: entry('Прихожая', HallScreenDef.at({})),
-    bell: entry('Звонок', BellScreenDef.at({})),
-    gate: entry('Ворота', GateScreenDef.at({})),
-    void: entry('Пустота', VoidScreenDef.at({})),
+    start: {
+      label: 'Прихожая',
+      description: 'Прихожая.',
+      address: HallScreenDef.at({}),
+    },
+    bell: {
+      label: 'Звонок',
+      description: 'Звонок.',
+      address: BellScreenDef.at({}),
+    },
+    gate: {
+      label: 'Ворота',
+      description: 'Ворота.',
+      address: GateScreenDef.at({}),
+    },
+    void: {
+      label: 'Пустота',
+      description: 'Пустота.',
+      address: VoidScreenDef.at({}),
+    },
   },
 });
 
@@ -252,23 +262,26 @@ describe('Conversation — текст, которого экран не ждёт
     ['start', 'Прихожая', 'Пинг', 'основного действия нет'],
     ['gate', 'Ворота', 'Постучать', 'основное скрыто'],
     ['bell', 'Звонок', 'Позвонить', 'основное без полей'],
-  ])('%s: %s, %s — %s: ответ и экран с кнопками одним сообщением', async (name, view, label) => {
-    const s = sceneOf();
-    await s.enter(name);
-    const labels = s.last().labels;
+  ])(
+    '%s: %s, %s — %s: ответ и экран с кнопками одним сообщением',
+    async (name, view, label) => {
+      const s = sceneOf();
+      await s.enter(name);
+      const labels = s.last().labels;
 
-    await s.say('Привет');
+      await s.say('Привет');
 
-    expect(s.lines()).toHaveLength(2);
-    expect(s.last().text).toBe(answered(view));
-    expect(s.last().labels).toEqual(labels);
-    expect(s.lines()[0]?.labels).toEqual([]);
-    expect(s.acted()).toBe(0);
+      expect(s.lines()).toHaveLength(2);
+      expect(s.last().text).toBe(answered(view));
+      expect(s.last().labels).toEqual(labels);
+      expect(s.lines()[0]?.labels).toEqual([]);
+      expect(s.acted()).toBe(0);
 
-    await s.press(label);
+      await s.press(label);
 
-    expect(s.acted()).toBe(1);
-  });
+      expect(s.acted()).toBe(1);
+    },
+  );
 
   test('два текста подряд — ответ в сообщении один раз, кнопки только у последнего', async () => {
     const s = sceneOf();
