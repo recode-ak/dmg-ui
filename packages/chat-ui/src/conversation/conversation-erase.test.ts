@@ -557,14 +557,14 @@ describe('Conversation — секрет: номер строки, отключё
     expect(s.erased()).toEqual([]);
   });
 
-  test('основное с первым полем-секретом отключено: заметка с причиной, erase вызван', async () => {
+  test('основное с первым полем-секретом отключено: причина и вид, erase вызван', async () => {
     const s = sceneOf();
     s.world.locked = true;
     await s.enter();
 
     await s.say(SECRET, { handle: HANDLE });
 
-    expect(s.seen().at(-1)).toBe('Замок заблокирован');
+    expect(s.seen().at(-1)).toStartWith('Замок заблокирован\n\n');
     expect(s.inputs).toEqual([]);
     expect(s.erased()).toEqual([{ op: 'erased', peer: PEER, handle: HANDLE }]);
   });
@@ -593,13 +593,13 @@ describe('Conversation — секрет: номер строки, отключё
 // промах («Нет варианта с номером N.») при основном с первым полем-секретом
 // — почти наверняка секрет (PIN).
 describe('Conversation — число без мастера и отложенный черновик основного', () => {
-  test('промах номера при основном с первым полем-секретом: заметка «нет варианта», erase вызван', async () => {
+  test('промах номера при основном с первым полем-секретом: ответ «нет варианта» с видом, erase вызван', async () => {
     const s = sceneOf();
     await s.enter();
 
     await s.say('97', { handle: HANDLE });
 
-    expect(s.seen().at(-1)).toBe('Нет варианта с номером 97.');
+    expect(s.seen().at(-1)).toStartWith('Нет варианта с номером 97.\n\n');
     expect(s.inputs).toEqual([]);
     expect(s.erased()).toEqual([{ op: 'erased', peer: PEER, handle: HANDLE }]);
   });

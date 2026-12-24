@@ -25,9 +25,11 @@ import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { ScreenPresenter } from '../view/screen-presenter';
 import { Conversation } from './conversation';
+import { CONVERSATION_TEXTS } from './conversation.const';
 
 // Свободный текст при недоступном основном действии: отключённое — заметка с
-// причиной, скрытое и отсутствующее — прежнее «Выбери вариант.»; в вариантах
+// причиной, скрытое и отсутствующее — «Текст я здесь не разбираю…», то и
+// другое вместе с видом (D-UI-226); в вариантах
 // отключённое — только помеченное `🚫`, скрытое — ни обычного, ни помеченного;
 // смена субъекта между показами — следующий показ с новым ответом.
 
@@ -225,29 +227,30 @@ describe('Conversation — свободный текст при недоступ
 
     await s.say('Хлеб');
 
-    expect(s.text()).toContain(REASON);
-    expect(s.text()).not.toContain('Выбери вариант');
+    expect(s.text()).toBe(`${REASON}\n\nВорота`);
+    expect(s.labels()).toContain('🚫 Заполнить');
     expect(s.acted()).toBe(0);
   });
 
-  test('основное скрыто — прежнее «Выбери вариант.»', async () => {
+  test('основное скрыто — текст не разбирается, вид с ответом', async () => {
     const s = sceneOf('hidden');
+    s.holder.subject = user(testUuid(3), true);
     await s.enter('start');
 
     await s.say('Хлеб');
 
-    expect(s.text()).toContain('Выбери вариант');
+    expect(s.text()).toBe(`${CONVERSATION_TEXTS.noText}\n\nВорота`);
     expect(s.text()).not.toContain(REASON);
     expect(s.acted()).toBe(0);
   });
 
-  test('основного действия у экрана нет — прежнее «Выбери вариант.»', async () => {
+  test('основного действия у экрана нет — текст не разбирается, вид с ответом', async () => {
     const s = sceneOf('open');
     await s.enter('plain');
 
     await s.say('Хлеб');
 
-    expect(s.text()).toContain('Выбери вариант');
+    expect(s.text()).toBe(`${CONVERSATION_TEXTS.noText}\n\nПростой`);
   });
 
   test('основное доступно — текст заполняет поле: беседа идёт по шагам', async () => {
@@ -256,7 +259,7 @@ describe('Conversation — свободный текст при недоступ
 
     await s.say('Хлеб');
 
-    expect(s.text()).not.toContain('Выбери вариант');
+    expect(s.text()).not.toContain(CONVERSATION_TEXTS.noText);
     expect(s.acted()).toBe(1);
   });
 });

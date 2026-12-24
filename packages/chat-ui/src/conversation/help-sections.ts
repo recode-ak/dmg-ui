@@ -16,7 +16,8 @@ import type {
  * если это есть у приложения (ввод мастером — поле действия или локального
  * действия, кроме выбора строки; уведомления), у представлений (выбор
  * номерами), у мессенджера (правка сообщений, слова команд) и у спеки бесед
- * (ссылки, команда входа). Тексты — продукта (`texts`) или
+ * (ссылки, команда входа). «Ещё» и `/cancel` — только если они в приложении
+ * возможны (D-UI-226). Тексты — продукта (`texts`) или
  * `HELP_SECTION_TEXTS`; слоты шаблонов — подписи кнопок `VIEW_TEXTS` и
  * `WIZARD_TEXTS`, слова команд и подпись входа. Показа нет: разделы — данные.
  *
@@ -95,7 +96,7 @@ export class HelpSections {
   }
 
   private input(): HelpSection | undefined {
-    if (!this.screens.some((screen) => this.asks(screen))) return undefined;
+    if (!this.asksAnywhere()) return undefined;
     const texts = this.texts.input;
     return {
       key: 'input',
@@ -124,7 +125,9 @@ export class HelpSections {
     };
   }
 
-  private more(): HelpSection {
+  private more(): HelpSection | undefined {
+    if (!this.screens.some((screen) => this.overflows(screen)))
+      return undefined;
     const texts = this.texts.more;
     const numbers = this.screens.some((screen) => this.numbered(screen));
     return {
@@ -158,7 +161,14 @@ export class HelpSections {
     const texts = this.texts.commands;
     const lines: HelpSectionLine[] = [
       { key: 'help', text: fill(texts.help, { command: commands.help }) },
-      { key: 'cancel', text: fill(texts.cancel, { command: commands.cancel }) },
+      ...(this.asksAnywhere()
+        ? [
+            {
+              key: 'cancel',
+              text: fill(texts.cancel, { command: commands.cancel }),
+            },
+          ]
+        : []),
       { key: 'back', text: fill(texts.back, { command: commands.back }) },
     ];
     const entry = this.startEntry();
@@ -200,6 +210,25 @@ export class HelpSections {
     return (
       actions.some((a) => a.input !== undefined && a.row === undefined) ||
       Object.values(screen.locals).some((l) => l.input !== undefined)
+    );
+  }
+
+  private asksAnywhere(): boolean {
+    return this.screens.some((screen) => this.asks(screen));
+  }
+
+  /**
+   * «Ещё» на экране возможно: ввод (варианты поля даёт код экрана), строки
+   * (их число — данные) или действия и локальные вместе с «Назад» и кнопкой
+   * справки не помещаются в предел вариантов мессенджера.
+   */
+  private overflows(screen: AnyScreenDef): boolean {
+    const actions = Object.values(this.spec.app.set.actionsOf(screen));
+    return (
+      this.asks(screen) ||
+      actions.some((a) => a.row !== undefined) ||
+      actions.length + Object.keys(screen.locals).length + 2 >
+        this.spec.capabilities.options.max
     );
   }
 

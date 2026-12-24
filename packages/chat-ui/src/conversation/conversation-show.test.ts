@@ -1510,8 +1510,8 @@ describe('Conversation — основное действие с полем и о
     await s.text('Хлеб');
 
     expect(s.world.calls).toEqual([]);
-    expect(textOf(lastLine(s.messenger).message)).toBe(
-      CONVERSATION_TEXTS.choose,
+    expect(textOf(lastLine(s.messenger).message)).toStartWith(
+      `${CONVERSATION_TEXTS.noText}\n\n`,
     );
   });
 });

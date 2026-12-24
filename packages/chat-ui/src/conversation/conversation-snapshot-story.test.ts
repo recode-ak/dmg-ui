@@ -62,6 +62,9 @@ const reactionsOf = (entries: readonly MessengerEntry[]): string[] =>
     return entry.op === 'sent' ? [PlainText.of(entry.message.text)] : [];
   });
 
+/** Ответ на текст, которого экран не ждёт, — первым абзацем вида (D-UI-226). */
+const UNREAD = expect.stringContaining(`${CONVERSATION_TEXTS.noText}\n\n`);
+
 const world = () => {
   const bus = new AwaitingBus();
   const example = new ExampleApp(
@@ -206,7 +209,7 @@ const brokenForm = (form: unknown): LegacySnapshotJson => ({
 /** Первый сигнал беседы со снимком прежней версии: фраза о прерванном вводе и обычный ответ — дальше проверки идут без неё. */
 const consumeLegacy = async (n: Node) => {
   const reaction = await n.react(() => n.text('х'));
-  expect(reaction).toEqual([WIZARD_TEXTS.legacy, CONVERSATION_TEXTS.choose]);
+  expect(reaction).toEqual([WIZARD_TEXTS.legacy, UNREAD]);
 };
 
 describe('Снимок версии 2 — круг посреди шагов и перезапуск узла (сценарий 32)', () => {
@@ -287,8 +290,8 @@ describe('Снимок версии 1 из прода — читается, че
     const first = await n.react(() => n.text('х'));
     const second = await n.react(() => n.text('у'));
 
-    expect(first).toEqual([WIZARD_TEXTS.legacy, CONVERSATION_TEXTS.choose]);
-    expect(second).toEqual([CONVERSATION_TEXTS.choose]);
+    expect(first).toEqual([WIZARD_TEXTS.legacy, UNREAD]);
+    expect(second).toEqual([UNREAD]);
     expect(n.logger.records).toEqual([]);
   });
 
@@ -325,7 +328,9 @@ describe('Снимок версии 1 из прода — читается, че
     expect(JSON.stringify(raw)).not.toContain('interrupted');
     expect(saved.version).toBe(2);
     expect(saved).not.toHaveProperty('draft');
-    expect<unknown>(saved.refs).toStrictEqual(legacyReadable(prod.refs));
+    // Прежние ссылки целы, за ними — кнопки вида, показанного с ответом (D-UI-226).
+    const kept = legacyReadable(prod.refs);
+    expect<unknown>(saved.refs.slice(0, kept.length)).toStrictEqual(kept);
     expect(saved.person).toBe(prod.person);
     expect(saved.seen).toEqual(expect.arrayContaining(['s-1', 's-2']));
     expect(saved.notified).toEqual(prod.notified);
@@ -392,7 +397,7 @@ describe('Снимок версии 1 из прода — читается, че
     const text = await second.react(() => second.text('у'));
     const skip = await second.react(() => second.pressRef(LEGACY_REFS.skip));
 
-    expect(text).toEqual([CONVERSATION_TEXTS.choose]);
+    expect(text).toEqual([UNREAD]);
     expect(skip).toEqual([CONVERSATION_TEXTS.unknownRef]);
     const saved = await w.saved();
     expect(saved).not.toHaveProperty('draft');
@@ -435,8 +440,8 @@ describe('Снимок формата до версии 2 (тоже `version: 1`
     const second = await n.react(() => n.text('у'));
     const third = await n.react(() => n.pressRef(LEGACY_REFS.wizard));
 
-    expect(first).toEqual([WIZARD_TEXTS.legacy, CONVERSATION_TEXTS.choose]);
-    expect(second).toEqual([CONVERSATION_TEXTS.choose]);
+    expect(first).toEqual([WIZARD_TEXTS.legacy, UNREAD]);
+    expect(second).toEqual([UNREAD]);
     expect(third).toEqual([CONVERSATION_TEXTS.unavailable]);
     const saved = await w.saved();
     expect(saved.version).toBe(2);
@@ -503,12 +508,13 @@ describe('Снимок не по схеме — беседа заново; че�
       const first = await n.react(() => n.text('х'));
       const second = await n.react(() => n.text('у'));
 
-      expect(first).toEqual([WIZARD_TEXTS.legacy, CONVERSATION_TEXTS.choose]);
-      expect(second).toEqual([CONVERSATION_TEXTS.choose]);
+      expect(first).toEqual([WIZARD_TEXTS.legacy, UNREAD]);
+      expect(second).toEqual([UNREAD]);
       expect(n.logger.records).toEqual([]);
       const saved = await w.saved();
       expect(saved).not.toHaveProperty('draft');
-      expect<unknown>(saved.refs).toStrictEqual(settled().refs);
+      const kept = settled().refs;
+      expect<unknown>(saved.refs.slice(0, kept.length)).toStrictEqual(kept);
       expect(saved.screen?.instance).toMatchObject({
         address: {
           screen: 'wizardUi/wizard/taskRequest',
@@ -530,7 +536,7 @@ describe('Снимок не по схеме — беседа заново; че�
       WIZARD_TEXTS.legacy,
       CONVERSATION_TEXTS.unavailable,
     ]);
-    expect(again).toEqual([CONVERSATION_TEXTS.choose]);
+    expect(again).toEqual([UNREAD]);
   });
 
   test('подложенный признак `interrupted: true` при version: 2 — фразы нет', async () => {
@@ -539,7 +545,7 @@ describe('Снимок не по схеме — беседа заново; че�
     const from = n.mark();
     await n.text('х');
 
-    expect(n.reactions(from)).toEqual([CONVERSATION_TEXTS.choose]);
+    expect(n.reactions(from)).toEqual([UNREAD]);
   });
 });
 
@@ -738,8 +744,8 @@ describe('Признак секрета: Def сменился между зап�
       const first = await n.react(() => n.text(PLAIN));
       const second = await n.react(() => n.text('у'));
 
-      expect(first).toEqual([WIZARD_TEXTS.legacy, CONVERSATION_TEXTS.choose]);
-      expect(second).toEqual([CONVERSATION_TEXTS.choose]);
+      expect(first).toEqual([WIZARD_TEXTS.legacy, UNREAD]);
+      expect(second).toEqual([UNREAD]);
       expect(await w.saved()).not.toHaveProperty('draft');
       expect(JSON.stringify(await w.raw())).not.toContain(PLAIN);
       expect(JSON.stringify(n.messenger.journal)).not.toContain(
