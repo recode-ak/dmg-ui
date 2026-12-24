@@ -62,7 +62,7 @@ const reactionsOf = (entries: readonly MessengerEntry[]): string[] =>
     return entry.op === 'sent' ? [PlainText.of(entry.message.text)] : [];
   });
 
-/** Ответ на текст, которого экран не ждёт, — первым абзацем вида (D-UI-226). */
+/** Ответ на текст, которого экран не ждёт, — первым абзацем вида (D-UI-225). */
 const UNREAD = expect.stringContaining(`${CONVERSATION_TEXTS.noText}\n\n`);
 
 const world = () => {
@@ -328,7 +328,7 @@ describe('Снимок версии 1 из прода — читается, че
     expect(JSON.stringify(raw)).not.toContain('interrupted');
     expect(saved.version).toBe(2);
     expect(saved).not.toHaveProperty('draft');
-    // Прежние ссылки целы, за ними — кнопки вида, показанного с ответом (D-UI-226).
+    // Прежние ссылки целы, за ними — кнопки вида, показанного с ответом (D-UI-225).
     const kept = legacyReadable(prod.refs);
     expect<unknown>(saved.refs.slice(0, kept.length)).toStrictEqual(kept);
     expect(saved.person).toBe(prod.person);

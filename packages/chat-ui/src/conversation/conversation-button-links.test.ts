@@ -24,6 +24,7 @@ import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { ScreenPresenter } from '../view/screen-presenter';
 import { Conversation } from './conversation';
+import { CONVERSATION_TEXTS } from './conversation.const';
 import type { ConversationSnapshot, RefEntry } from './conversation.types';
 
 // Кнопка-ссылка в беседе (D-UI-142, D-UI-168): действие-ссылка экрана из Def
@@ -236,6 +237,8 @@ const sceneOf = (
     },
     last,
     labels: () => last().message.options.map((o) => o.label),
+    say: (text: string) =>
+      conversation.receive({ ...head(), kind: 'text', text }),
   };
 };
 
@@ -322,6 +325,18 @@ describe('Conversation — сообщение только со ссылкой',
     await s.enter('bare');
 
     expect(s.last().message.options).toEqual([]);
+    expect(s.last().message.links).toEqual([JOIN]);
+  });
+
+  test('текст на таком экране: кнопка есть — ответ зовёт нажать её', async () => {
+    const s = sceneOf(messengerOf(3));
+    await s.enter('bare');
+
+    await s.say('Привет');
+
+    expect(PlainText.of(s.last().message.text)).toBe(
+      `${CONVERSATION_TEXTS.noText}\n\nТолько ссылка`,
+    );
     expect(s.last().message.links).toEqual([JOIN]);
   });
 

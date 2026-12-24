@@ -164,7 +164,7 @@ export class ConversationInput {
    * Свободный текст: живому мастеру; без мастера — основному действию
    * экрана, если у него есть поля. Иначе текст не принят: вид экрана с
    * кнопками заново, первым абзацем — причина отключённого основного или
-   * «Текст я здесь не разбираю…» (D-UI-226). `true` — текст ушёл
+   * «Текст я здесь не разбираю…» (D-UI-225). `true` — текст ушёл
    * полю-секрету мастера (живого или нового).
    */
   async text(text: string, trace: Trace): Promise<boolean> {
@@ -223,9 +223,16 @@ export class ConversationInput {
     return secret;
   }
 
-  /** Текст не принят: вид экрана заново с ответом; кнопку зовёт, только если она есть. */
+  /**
+   * Текст не принят: вид экрана заново с ответом; кнопку зовёт, только если
+   * она есть. Вид в отказе — без ответа: говорить надо о сбое, не о тексте.
+   */
   private async unread(): Promise<void> {
     const { screens } = this.parts;
+    if (this.view()?.status === 'refused') {
+      await screens.show();
+      return;
+    }
     await screens.show(
       screens.pressable()
         ? CONVERSATION_TEXTS.noText

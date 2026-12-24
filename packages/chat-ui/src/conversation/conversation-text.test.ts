@@ -23,10 +23,11 @@ import { PlainText } from '../message/plain-text';
 import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { ScreenPresenter } from '../view/screen-presenter';
+import { VIEW_TEXTS } from '../view/view.const';
 import { Conversation } from './conversation';
 import { CONVERSATION_TEXTS } from './conversation.const';
 
-// Текст, которого экран не ждёт (D-UI-226): ответ и живой экран с кнопками
+// Текст, которого экран не ждёт (D-UI-225): ответ и живой экран с кнопками
 // одним сообщением, кнопки прежнего сняты, ничего не исполнено.
 
 /** Основного действия нет; «Стереть» — с подтверждением. */
@@ -124,11 +125,32 @@ class VoidCode extends ScreenCode<typeof VoidScreenDef> {
   }
 }
 
+/** Экран, чья загрузка падает: вид в отказе. */
+const DownScreenDef = ScreenDef.define({
+  name: 'down',
+  label: 'Сбой',
+  description: 'Загрузка не удаётся.',
+  reads: [],
+  data: v.object({}),
+});
+
+class DownCode extends ScreenCode<typeof DownScreenDef> {
+  override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    throw new Error('нет связи');
+  }
+}
+
 const RoomsUiModuleDef = UiModuleDef.define({
   name: 'rooms',
   label: 'Комнаты',
   description: 'Экраны, не ждущие текста.',
-  screens: [HallScreenDef, BellScreenDef, GateScreenDef, VoidScreenDef],
+  screens: [
+    HallScreenDef,
+    BellScreenDef,
+    GateScreenDef,
+    VoidScreenDef,
+    DownScreenDef,
+  ],
   stories: [],
 });
 
@@ -168,6 +190,11 @@ const RoomsAppDef = UiAppDef.define({
       description: 'Пустота.',
       address: VoidScreenDef.at({}),
     },
+    down: {
+      label: 'Сбой',
+      description: 'Сбой.',
+      address: DownScreenDef.at({}),
+    },
   },
 });
 
@@ -177,6 +204,7 @@ const views = AppChatViews.ofSet(RoomsSetDef, [
     ScreenPresenter.for(BellScreenDef, () => 'Звонок'),
     ScreenPresenter.for(GateScreenDef, () => 'Ворота'),
     ScreenPresenter.for(VoidScreenDef, () => 'Пустота'),
+    ScreenPresenter.for(DownScreenDef, () => 'Сбой'),
   ]),
 ]);
 
@@ -191,6 +219,7 @@ const sceneOf = () => {
         CodeLoader.screen(BellScreenDef, async () => new BellCode()),
         CodeLoader.screen(GateScreenDef, async () => new GateCode()),
         CodeLoader.screen(VoidScreenDef, async () => new VoidCode()),
+        CodeLoader.screen(DownScreenDef, async () => new DownCode()),
       ]),
     ]),
   );
@@ -309,6 +338,20 @@ describe('Conversation — текст, которого экран не ждёт
     expect(s.last().text).toBe(answered('Прихожая'));
     expect(s.last().labels).toContain('Стереть');
     expect(s.acted()).toBe(asked);
+  });
+
+  test('вид в отказе загрузки — показан заново без слов о тексте, «Повторить» на месте', async () => {
+    const s = sceneOf();
+    await s.enter('down');
+    const refused = s.last().text;
+    const labels = s.last().labels;
+
+    await s.say('Привет');
+
+    expect(labels).toContain(VIEW_TEXTS.retry);
+    expect(s.lines()).toHaveLength(2);
+    expect(s.last().text).toBe(refused);
+    expect(s.last().labels).toEqual(labels);
   });
 
   test('у экрана вовсе нет кнопок — ответ не зовёт нажать кнопку', async () => {

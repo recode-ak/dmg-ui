@@ -27,7 +27,7 @@ import { ConversationSnapshotSchema } from './conversation-snapshot';
 // ничего не меняют — «Действие сейчас недоступно.».
 // Экраны — «Заявка» и «Доска» (`testing/wizard-screen.fixture`).
 
-/** Ответ на текст, которого экран не ждёт, вместе с видом (D-UI-226). */
+/** Ответ на текст, которого экран не ждёт, вместе с видом (D-UI-225). */
 const unread = (view: string) => `${CONVERSATION_TEXTS.noText}\n\n${view}`;
 
 const A = testUuid(1);
