@@ -27,7 +27,7 @@ describe('UiNotificationDocs: файл на учебном наборе', () => 
     const text = files.get('exampleUi/todo/taskAssigned.md') ?? '';
 
     expect(text).toContain(
-      '## Получатели\n\nиз payload события, поля `assigneeId`',
+      '## Получатели\n\nКому: Исполнителю\n\nиз payload события, поля `assigneeId`',
     );
     expect(text).toContain('→ Уведомляется событием: ');
     expect(lineWith(text, '→ Ведёт на экран:')).toContain(
@@ -43,12 +43,13 @@ describe('UiNotificationDocs: файл на учебном наборе', () => 
     );
   });
 
-  test('«Свойства»: JSON recipients не дублирует раздел, data остаётся', () => {
+  test('«Свойства»: JSON recipients и audience не дублируют раздел, data остаётся', () => {
     for (const id of ['taskAssigned', 'taskCompleted']) {
       const text = files.get(`exampleUi/todo/${id}.md`) ?? '';
       const props = text.slice(text.indexOf('## Свойства'));
 
       expect(props).not.toContain('### `recipients`');
+      expect(props).not.toContain('### `audience`');
       expect(props).toContain('### `data`');
     }
   });
@@ -115,6 +116,21 @@ describe('UiNotificationDocs.section на вручную собранном гр
     expect(sectionOf(sketch, ID)[1]).toBe(
       'UC не указан — нет ребра `recipients`',
     );
+  });
+
+  test('audience: строка «Кому» перед способом, получатели через запятую', () => {
+    const sketch = new UiGraphSketch().node('notification', ID, {
+      recipients: { from: 'payload', fields: ['a'] },
+      audience: ['Студенту', 'Ментору потока'],
+      data: {},
+      examples: [],
+    });
+
+    expect(sectionOf(sketch, ID)).toEqual([
+      '## Получатели',
+      'Кому: Студенту, Ментору потока',
+      'из payload события, поля `a`',
+    ]);
   });
 
   test('свойства не по схеме — одна константа вместо раздела, без падения', () => {

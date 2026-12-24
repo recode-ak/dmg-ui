@@ -21,6 +21,7 @@ describe('NotificationDef', () => {
       visible: false,
       event: 'todo.task.assigned',
       recipients: { from: 'payload', fields: ['assigneeId'] },
+      audience: ['Исполнителю'],
       reads: ['listAssignedTasks'],
       data: toJsonSchema(TaskAssignedNotificationDef.data),
       links: ['assignedTasks'],
@@ -74,6 +75,32 @@ describe('NotificationDef', () => {
   test('без actions в спеке — действий нет, normalize().actions пуст', () => {
     expect(TaskCompletedNotificationDef.actions).toEqual({});
     expect(TaskCompletedNotificationDef.normalize().actions).toEqual([]);
+  });
+
+  test('audience: Def хранит, нормализация отдаёт массивом; без поля ключа нет', () => {
+    const audience = ['Студенту', 'Ментору потока'] as const;
+    const def = UiScene.notification('lesson', { audience });
+
+    expect(def.audience).toEqual(audience);
+    expect(def.normalize().audience).toEqual([...audience]);
+    const bare = UiScene.notification('bare');
+    expect(bare.audience).toBeUndefined();
+    expect(bare.normalize()).not.toHaveProperty('audience');
+  });
+
+  test.each(['', '  '])(
+    'audience с пустой строкой «%s» — бросок с именем',
+    (text) => {
+      expect(() =>
+        UiScene.notification('lesson', { audience: ['Студенту', text] }),
+      ).toThrow('Уведомление lesson: в audience пустая строка');
+    },
+  );
+
+  test('audience с повтором — бросок с именами уведомления и получателя', () => {
+    expect(() =>
+      UiScene.notification('lesson', { audience: ['Студенту', 'Студенту '] }),
+    ).toThrow('Уведомление lesson: в audience «Студенту» дважды');
   });
 
   test('получатели из query — UC, вход и поля в форме', () => {

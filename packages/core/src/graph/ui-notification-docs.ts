@@ -7,8 +7,9 @@ import type { UiRecipientsProps } from './ui-props.types';
 import { SECTION_NOT_BY_SCHEMA } from './ui-story-docs.const';
 
 /**
- * Раздел уведомления (D-UI-156) — «Получатели» одной строкой по виду
- * (`payload`, `query`, `place`); свойство `recipients` раздел выводит сам
+ * Раздел уведомления (D-UI-156) — «Получатели»: «Кому» словами, если у Def
+ * есть `audience` (D-UI-223), и способ одной строкой по виду (`payload`,
+ * `query`, `place`); свойства `recipients` и `audience` раздел выводит сам
  * (`owns`). Событие и экран — рёбра `notifiedBy` и `links`, их выводят
  * «Связи». Свойства не по схеме — одна пометка вместо раздела; остальное
  * выводит общий рендер.
@@ -17,7 +18,7 @@ export class UiNotificationDocs extends UiCodedDocs {
   /** Нет ребра `recipients`: откуда брать получателей, граф не говорит. */
   private static readonly NO_UC = 'UC не указан — нет ребра `recipients`';
 
-  readonly owns: readonly string[] = ['recipients'];
+  readonly owns: readonly string[] = ['recipients', 'audience'];
 
   constructor(codes: UiCode) {
     super(UI_NODE_KINDS.notification, codes);
@@ -31,6 +32,9 @@ export class UiNotificationDocs extends UiCodedDocs {
     return [
       '## Получатели',
       '',
+      ...(notification.audience === undefined
+        ? []
+        : [`Кому: ${notification.audience.join(', ')}`, '']),
       UiNotificationDocs.recipientsLine(notification.recipients, uc, context),
     ];
   }

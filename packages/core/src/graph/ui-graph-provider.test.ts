@@ -567,6 +567,7 @@ describe('UiGraphProvider: свойства узлов', () => {
     const { completed } = TaskAssignedNotificationDef.notes;
     expect(props('exampleUi/todo/taskAssigned')).toEqual({
       recipients: { from: 'payload', fields: ['assigneeId'] },
+      audience: ['Исполнителю'],
       data: toJsonSchema(TaskAssignedNotificationDef.data),
       examples: ['sample'],
       notes: [
@@ -584,6 +585,7 @@ describe('UiGraphProvider: свойства узлов', () => {
         input: { taskId: 'taskId' },
         fields: ['assigneeId'],
       },
+      audience: ['Исполнителю'],
       data: toJsonSchema(TaskCompletedNotificationDef.data),
       examples: ['sample'],
       linkLabels: { 'exampleUi/todo/assignedTasks': '📋 Остальные мои задачи' },
@@ -960,6 +962,9 @@ describe('UiGraphProvider: заметки действия уведомлени�
       ],
     });
     expect(built.node('miniUi/todo/plain')?.props).not.toHaveProperty('notes');
+    expect(built.node('miniUi/todo/plain')?.props).not.toHaveProperty(
+      'audience',
+    );
   });
 });
 
