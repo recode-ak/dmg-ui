@@ -113,6 +113,8 @@ export type UiSetProps = {
 export type UiModuleProps = {
   /** Раздел (`true`) или вспомогательный модуль; считается на наборе. */
   readonly section: boolean;
+  /** Пакет модуля; у модуля проекта ключа нет. */
+  readonly suppliedBy?: string;
 };
 
 /** `props` узла `story`. */

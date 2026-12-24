@@ -87,7 +87,10 @@ const variantKind = v.picklist(['press', 'go', 'link']);
  */
 export const UI_PROPS = {
   uiSet: v.strictObject({ app: v.string() }),
-  uiModule: v.strictObject({ section: v.boolean() }),
+  uiModule: v.strictObject({
+    section: v.boolean(),
+    suppliedBy: v.optional(v.pipe(v.string(), v.nonEmpty())),
+  }),
   story: v.strictObject({
     hint: v.optional(v.string()),
     callers: v.array(v.string()),

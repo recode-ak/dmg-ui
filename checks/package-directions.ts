@@ -9,16 +9,18 @@ export class PackageDirections {
   /** Таблица репо; новый пакет добавляется сюда решением. */
   protected static readonly TABLE: Record<string, string[]> = {
     core: [],
+    agent: ['core', 'chat-ui'],
     'chat-ui': ['core'],
     'tg-bot': ['core', 'chat-ui'],
     'web-ui': ['core'],
-    example: ['core', 'chat-ui', 'tg-bot', 'web-ui'],
+    example: ['core', 'agent', 'chat-ui', 'tg-bot', 'web-ui'],
     gen: [],
   };
 
   /** Направления только из тестового кода пакета (`testing/`, `*.test.ts`): учебный проект — фикстура тестов (D-UI-121). Тесты вида генератора берут проверки ядра. */
   protected static readonly TEST_TABLE: Record<string, string[]> = {
     core: ['example'],
+    agent: ['example'],
     'chat-ui': ['example'],
     'tg-bot': ['example'],
     'web-ui': ['example'],

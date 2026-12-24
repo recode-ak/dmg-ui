@@ -31,13 +31,11 @@ export class UiGraphProvider implements GraphProvider {
   // слоем, и сторис `shared` — отказ сборки поставщика, до проверки
   // архитектуры.
   private readonly frontLayers: UiLayers;
-  // Раскладка — после слоёв: каналы проверены, слоты кода берут их имена.
-  private readonly docsKinds: readonly GraphDocsKind[];
+  private docsKinds: readonly GraphDocsKind[] | undefined;
 
   constructor(private readonly spec: UiGraphSpec) {
     UiGraphProvider.verifyStoryNames(spec.set);
     this.frontLayers = new UiLayers(spec.set, spec.channels);
-    this.docsKinds = new UiDocs(spec.channels).kinds();
   }
 
   kinds(): GraphKinds {
@@ -67,7 +65,22 @@ export class UiGraphProvider implements GraphProvider {
 
   /** Раскладка видов ядра UI для `docs gen` (D-UI-155, D-UI-156); раскладка — в `UiDocs`. */
   docs(): readonly GraphDocsKind[] {
+    this.docsKinds ??= new UiDocs(
+      this.spec.channels,
+      UiGraphProvider.suppliedOf(this.spec.set),
+    ).kinds();
     return this.docsKinds;
+  }
+
+  // Не в конструкторе: повтор `id` обязан стать отказом `contribute`, а `UiIds`
+  // бросил бы раньше.
+  private static suppliedOf(set: AnyUiSetDef): ReadonlySet<string> {
+    const ids = new UiIds(set);
+    return new Set(
+      set.modules
+        .filter((module) => module.suppliedBy !== undefined)
+        .map((module) => ids.module(module)),
+    );
   }
 
   // Папка сторис — `<модуль>/<сторис>/`, рядом с `<модуль>/shared/` общих

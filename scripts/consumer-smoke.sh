@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Проверка установки dmg-ui глазами потребителя: пустой проект, установка по
 # спецификатору, состав `node_modules/dmg-ui` (поставка деревом выпуска,
-# D-UI-170), импорт пятнадцати входов и сверка их с `exports`, запуск и tsc;
+# D-UI-170), импорт шестнадцати входов и сверка их с `exports`, запуск и tsc;
 # поставщик `dmg-ui` в `providers`: `dmg-core gen` видит его шесть видов.
 # Сеть и ssh нужны, поэтому в `bun run check` скрипт не входит.
 #
@@ -85,6 +85,7 @@ JSON
 
 cat >smoke.ts <<'TS'
 import * as core from 'dmg-ui';
+import * as agent from 'dmg-ui/agent';
 import * as graph from 'dmg-ui/graph';
 import * as server from 'dmg-ui/server';
 import * as testing from 'dmg-ui/testing';
@@ -102,6 +103,7 @@ import * as webUiTesting from 'dmg-ui/web-ui/testing';
 
 const entries: Record<string, object> = {
   'dmg-ui': core,
+  'dmg-ui/agent': agent,
   'dmg-ui/graph': graph,
   'dmg-ui/server': server,
   'dmg-ui/testing': testing,

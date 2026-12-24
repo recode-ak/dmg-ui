@@ -12,7 +12,7 @@ const graph = new ExampleUiState().graph();
 const codeOf = (
   id: string,
   channels = EXAMPLE_CHANNELS,
-): { paths: readonly string[]; code: RecordingCode } => {
+): { paths: readonly string[] | undefined; code: RecordingCode } => {
   const code = new RecordingCode();
   const paths = new UiCode(channels).of(UiGraphSketch.nodeOf(graph, id), code);
   return { paths, code };
@@ -125,5 +125,36 @@ describe('UiCode: слоты кода по виду узла', () => {
     const { code } = codeOf('exampleUi/todo/taskList', []);
 
     expect(code.queries.map((q) => q.suffix)).toEqual(['screen', 'scode']);
+  });
+});
+
+describe('UiCode: модуль из пакета — файлов в проекте нет', () => {
+  const supplied = new Set(['exampleUi/todo']);
+  const of = (id: string) => {
+    const code = new RecordingCode();
+    const paths = new UiCode(EXAMPLE_CHANNELS, supplied).of(
+      UiGraphSketch.nodeOf(graph, id),
+      code,
+    );
+    return { paths, code };
+  };
+
+  test.each([
+    'exampleUi/todo',
+    'exampleUi/todo/taskList',
+    'exampleUi/todo/finishTasks',
+    'exampleUi/todo/taskAssigned',
+  ])('%s — не ищем: undefined и ни одного запроса', (id) => {
+    const { paths, code } = of(id);
+
+    expect(paths).toBeUndefined();
+    expect(code.queries).toEqual([]);
+  });
+
+  test('соседний модуль без отметки — как прежде', () => {
+    const id = 'exampleUi/users/userCard';
+
+    expect(of(id).paths).toEqual(codeOf(id).paths);
+    expect(of(id).code.queries).toEqual(codeOf(id).code.queries);
   });
 });

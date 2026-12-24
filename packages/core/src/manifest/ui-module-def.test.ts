@@ -85,3 +85,23 @@ describe('UiModuleDef — места и вклады', () => {
     expect(bare.normalize()).not.toHaveProperty('plugs');
   });
 });
+
+describe('UiModuleDef — модуль из пакета', () => {
+  const spec = {
+    name: 'agent',
+    label: 'Агент',
+    description: 'Модуль из пакета.',
+    screens: [TaskListScreenDef],
+    stories: [],
+  } as const;
+
+  test('отметка пакета доходит до формы; без неё ключа нет', () => {
+    const supplied = UiModuleDef.define({ ...spec, suppliedBy: 'dmg-ui' });
+    const own = UiModuleDef.define(spec);
+
+    expect(supplied.suppliedBy).toBe('dmg-ui');
+    expect(supplied.normalize()).toMatchObject({ suppliedBy: 'dmg-ui' });
+    expect(own.suppliedBy).toBeUndefined();
+    expect('suppliedBy' in own.normalize()).toBe(false);
+  });
+});

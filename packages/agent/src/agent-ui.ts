@@ -1,0 +1,211 @@
+import { CoreErrors, F } from 'dmg-core';
+import {
+  type AnyAgentManifest,
+  AskUcDef,
+  EndTalkUcDef,
+  GetAnswerUcDef,
+} from 'dmg-core/agent';
+import {
+  CodeLoader,
+  CodeLoaders,
+  ScreenDef,
+  StoryDef,
+  UiModuleDef,
+} from 'dmg-ui';
+import * as v from 'valibot';
+import { AGENT_TEXTS } from './agent-ui.const';
+import type {
+  AgentActionSpecs,
+  AgentPlaceSpec,
+  AgentTexts,
+  AgentUiSpec,
+} from './agent-ui.types';
+
+const PACKAGE = 'dmg-ui';
+
+const until = v.optional(F.timestamp('до которого агент не отвечает'));
+
+const say = <const T extends string>(value: T, description: string) =>
+  v.pipe(v.literal(value), v.description(description));
+
+const answer = GetAnswerUcDef.output.entries.answer.wrapped;
+
+const outcome = v.picklist([
+  'dayLimit',
+  'monthLimit',
+  'failed',
+  'paused',
+  'changed',
+]);
+
+const params = v.strictObject({
+  fresh: v.optional(
+    v.pipe(v.boolean(), v.description('Начать разговор заново')),
+  ),
+  outcome: v.optional(
+    v.pipe(outcome, v.description('Чем кончился вопрос без ответа')),
+  ),
+  until,
+});
+
+const data = v.variant('say', [
+  v.object({ say: say('invitation', 'Приглашение спросить') }),
+  v.object({ say: say('answer', 'Ответ агента'), answer }),
+  v.object({ say: say('dayLimit', 'Вопросы на сегодня кончились') }),
+  v.object({
+    say: say('monthLimit', 'Исчерпан месячный предел расхода'),
+    until,
+  }),
+  v.object({ say: say('failed', 'Ответить не получилось') }),
+  v.object({ say: say('paused', 'Агент приостановлен'), until }),
+  v.object({ say: say('changed', 'Разговор изменился') }),
+]);
+
+const example = <const P, const D>(
+  label: string,
+  data: D,
+  params: P = {} as P,
+) => ({ label, description: `${label}.`, params, data });
+
+const EXAMPLES = {
+  invitation: example('Приглашение', { say: 'invitation' }),
+  answer: example('Ответ', {
+    say: 'answer',
+    answer: { text: 'За ноябрь — двенадцать задач.' },
+  }),
+  dayLimit: example('Дневной предел', { say: 'dayLimit' }),
+  monthLimit: example('Месячный предел', { say: 'monthLimit' }),
+  failed: example('Неудача', { say: 'failed' }),
+  paused: example('Перерыв', { say: 'paused' }),
+  changed: example('Разговор изменился', { say: 'changed' }),
+};
+
+/** Имя действия перехода к месту `key`. */
+export const placeAction = (key: string) =>
+  `to${key.charAt(0).toUpperCase()}${key.slice(1)}` as const;
+
+const agentScreen = (
+  places: readonly (readonly [string, AgentPlaceSpec])[],
+) => {
+  const actions: AgentActionSpecs = {
+    ask: {
+      label: 'Спросить',
+      description: 'Задаёт агенту вопрос.',
+      uc: AskUcDef,
+      fields: [{ name: 'text', meaning: { label: 'Вопрос' } }],
+    },
+    ...Object.fromEntries(
+      places.map(([key, place]) => [
+        placeAction(key),
+        {
+          label: place.label,
+          description: `Переход по ответу агента: ${place.label}.`,
+          to: () => [place.address().screen],
+        },
+      ]),
+    ),
+    finish: {
+      label: 'Выйти',
+      description: 'Заканчивает разговор.',
+      uc: EndTalkUcDef,
+      back: true,
+    },
+  };
+  return ScreenDef.define({
+    name: 'agent',
+    label: 'Агент',
+    description: 'Разговор с агентом: вопрос своими словами и ответ.',
+    params,
+    reads: [GetAnswerUcDef],
+    data,
+    talk: { end: 'finish' },
+    primary: 'ask',
+    actions,
+    exits: {
+      finished: { label: 'Разговор окончен', note: false },
+    },
+    catches: [CoreErrors.VERSION_CONFLICT],
+    examples: EXAMPLES,
+  });
+};
+
+/** Def экрана разговора. */
+export type AgentScreenDef = ReturnType<typeof agentScreen>;
+
+const askAgentStory = (
+  screen: AgentScreenDef,
+  places: readonly (readonly [string, AgentPlaceSpec])[],
+) =>
+  StoryDef.define({
+    name: 'askAgent',
+    label: 'Спросить агента',
+    description: 'Пользователь спрашивает приложение своими словами.',
+    callers: ['user'],
+    goal: 'чтобы узнать о своём деле своими словами',
+    start: screen,
+    screens: [screen],
+    leads: () => [...new Set(places.map(([, place]) => place.story()))],
+    outcomes: {
+      finished: {
+        label: 'Разговор окончен',
+        description: 'Пользователь вышел из разговора.',
+        exits: [screen.exits.finished],
+        after: 'home',
+      },
+    },
+  });
+
+/**
+ * Разговор с агентом в приложении: экран, сторис, UI-модуль и вход. Файлов
+ * модуля в проекте нет (`suppliedBy`); код — `agentCodes`, представление —
+ * `agentChatViews`.
+ * @see ./agent-ui.test.ts
+ */
+export class AgentUi {
+  readonly screen: AgentScreenDef;
+  readonly story;
+  readonly module;
+  readonly entry;
+  readonly places: Readonly<Record<string, AgentPlaceSpec>>;
+  readonly texts: AgentTexts;
+
+  private constructor(
+    places: Readonly<Record<string, AgentPlaceSpec>>,
+    texts: AgentTexts,
+  ) {
+    const list = Object.entries(places);
+    this.places = places;
+    this.texts = texts;
+    this.screen = agentScreen(list);
+    this.story = askAgentStory(this.screen, list);
+    this.module = UiModuleDef.define({
+      name: 'agent',
+      label: 'Агент',
+      description: 'Разговор с агентом приложения.',
+      suppliedBy: PACKAGE,
+      screens: [this.screen],
+      stories: [this.story],
+    });
+    this.entry = {
+      label: 'Спросить агента',
+      description: 'Новый разговор с агентом.',
+      address: this.screen.at({ fresh: true }),
+      text: true,
+    } as const;
+  }
+
+  static define<const M extends AnyAgentManifest>(
+    spec: AgentUiSpec<M>,
+  ): AgentUi {
+    return new AgentUi(spec.places, { ...AGENT_TEXTS, ...spec.texts });
+  }
+}
+
+/** Реестр кода UI-модуля агента; код экрана грузится при первом открытии. */
+export const agentCodes = (ui: AgentUi): CodeLoaders =>
+  CodeLoaders.of(ui.module, [
+    CodeLoader.screen(ui.screen, async () => {
+      const { AgentScreenCode } = await import('./agent.scode');
+      return new AgentScreenCode(ui);
+    }),
+  ]);

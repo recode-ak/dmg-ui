@@ -95,7 +95,12 @@ export class UiNodes {
 
   private moduleNode(module: AnyUiModuleDef): GraphNodeInput {
     const id = this.ids.module(module);
-    const props: UiModuleProps = { section: this.sections.section(id) };
+    const props: UiModuleProps = {
+      section: this.sections.section(id),
+      ...(module.suppliedBy === undefined
+        ? {}
+        : { suppliedBy: module.suppliedBy }),
+    };
     return {
       kind: UI_NODE_KINDS.module,
       id,
