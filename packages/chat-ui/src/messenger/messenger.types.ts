@@ -226,6 +226,8 @@ export type MessengerPort = {
    * сообщение слишком старое) — значение, ответ собеседнику она не меняет.
    */
   erase?(peer: string, handle: MessageHandle): Promise<Delivery<void>>;
+  /** Показать собеседнику, что ответ готовится; гаснет сам. Члена нет — мессенджер не умеет. Не бросает. */
+  busy?(peer: string): Promise<Delivery<void>>;
   /** Операции сообщества; нет — мессенджер их не исполняет. */
   readonly community?: CommunityPort;
 };
@@ -237,7 +239,8 @@ export type MessengerOperation =
   | 'retire'
   | 'answer'
   | 'notify'
-  | 'erase';
+  | 'erase'
+  | 'busy';
 
 /** Имя лимита возможностей. */
 export type LimitName =

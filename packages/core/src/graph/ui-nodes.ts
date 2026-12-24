@@ -95,7 +95,12 @@ export class UiNodes {
 
   private moduleNode(module: AnyUiModuleDef): GraphNodeInput {
     const id = this.ids.module(module);
-    const props: UiModuleProps = { section: this.sections.section(id) };
+    const props: UiModuleProps = {
+      section: this.sections.section(id),
+      ...(module.suppliedBy === undefined
+        ? {}
+        : { suppliedBy: module.suppliedBy }),
+    };
     return {
       kind: UI_NODE_KINDS.module,
       id,
@@ -146,6 +151,7 @@ export class UiNodes {
         : { state: toJsonSchema(screen.state) }),
       data: toJsonSchema(screen.data),
       ...(screen.primary === undefined ? {} : { primary: screen.primary }),
+      ...(screen.talk === undefined ? {} : { talk: screen.talk }),
       locals: Object.values<ScreenLocal>(screen.locals).map((local) =>
         UiNodes.localProps(local),
       ),
@@ -305,6 +311,7 @@ export class UiNodes {
         description: entry.description,
         screen: this.ids.target(entry.address.screen),
         params: entry.address.params,
+        ...(entry.text === undefined ? {} : { text: entry.text }),
       })),
     };
     return {

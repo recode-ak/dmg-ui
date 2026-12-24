@@ -24,6 +24,7 @@
   },
   "exports": {
     ".": "./packages/core/src/index.ts",
+    "./agent": "./packages/agent/src/index.ts",
     "./chat-ui": "./packages/chat-ui/src/index.ts",
     "./chat-ui/testing": "./packages/chat-ui/testing/index.ts",
     "./dmg-core": "./packages/gen/src/index.ts",

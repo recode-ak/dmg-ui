@@ -45,6 +45,8 @@ export class TelegramMessenger implements MessengerPort {
   readonly capabilities: MessengerCapabilities = TELEGRAM_CAPABILITIES;
   /** Операции группы: на том же порту; в `Communities` идёт мимо стража. */
   readonly community: CommunityPort;
+  /** Есть, только если у порта Bot API есть `sendChatAction`. */
+  declare readonly busy?: MessengerPort['busy'];
   private readonly api: BotApi;
   private readonly log: TelegramLog;
   private readonly caller: BotApiCaller;
@@ -59,6 +61,10 @@ export class TelegramMessenger implements MessengerPort {
       log: this.log,
       now: spec.now ?? Date.now,
     });
+    if (spec.api.sendChatAction !== undefined) {
+      const send = spec.api.sendChatAction.bind(spec.api);
+      this.busy = (peer) => this.typing(peer, send);
+    }
   }
 
   /** Инициатива не меняет способ: Telegram пишет первым после первого входящего, это сверяет беседа. */
@@ -216,6 +222,24 @@ export class TelegramMessenger implements MessengerPort {
       () => this.api.deleteMessage({ chat_id: chat, message_id: message }),
       'leftNotice',
     );
+  }
+
+  /**
+   * «Печатает…» в личном чате (`sendChatAction`). Собеседник не целое
+   * положительное — `rejected` и `error`, без вызова API. Не бросает.
+   */
+  private async typing(
+    peer: string,
+    send: NonNullable<BotApi['sendChatAction']>,
+  ): Promise<Delivery<void>> {
+    const chat = this.target('busy', peer);
+    if (chat === undefined) return REJECTED;
+    const outcome = await this.caller.call(
+      'sendChatAction',
+      () => send({ chat_id: chat, action: 'typing' }),
+      'busy',
+    );
+    return TelegramMessenger.settled(outcome);
   }
 
   private async deliver(

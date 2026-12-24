@@ -44,6 +44,11 @@ type InputParts = {
    * как нажатие кнопки: `true`; иначе `false`.
    */
   readonly insteadOfBack: (trace: Trace) => Promise<boolean>;
+  /**
+   * Действие конца разговора живого экрана доступно — беседа исполнила его,
+   * как нажатие кнопки: `true`; иначе `false`.
+   */
+  readonly endTalk: (trace: Trace) => Promise<boolean>;
 };
 
 /**
@@ -170,6 +175,26 @@ export class ConversationInput {
   async text(text: string, trace: Trace): Promise<boolean> {
     const live = this.active();
     if (live !== undefined) return this.answer(live, text, trace);
+    return this.toPrimary(text, trace, true);
+  }
+
+  /**
+   * Текст входа с текстом — основному действию только что открытого экрана:
+   * отложенный черновик той же цели заменяется без вопроса о продолжении.
+   */
+  async entry(text: string, trace: Trace): Promise<void> {
+    await this.toPrimary(text, trace, false);
+  }
+
+  /**
+   * Свободный текст без живого мастера; `resumes` — предложить продолжить
+   * отложенный черновик той же цели.
+   */
+  private async toPrimary(
+    text: string,
+    trace: Trace,
+    resumes: boolean,
+  ): Promise<boolean> {
     const primary = this.primary();
     const action = primary?.action;
     if (action?.availability.kind === 'disabled') {
@@ -187,7 +212,7 @@ export class ConversationInput {
     }
     const { view, on, target } = primary;
     const parked = this.restore();
-    if (this.offers(parked, on.serial, view.address, target)) {
+    if (resumes && this.offers(parked, on.serial, view.address, target)) {
       await this.offer(parked);
       return false;
     }
@@ -316,10 +341,15 @@ export class ConversationInput {
     await this.act(parked, entry.act, trace);
   }
 
-  /** Сигнал `cancel` и кнопка «❌ Отмена»: пусто — сразу, иначе подтверждение. */
-  async cancel(): Promise<void> {
+  /**
+   * Сигнал `cancel` и кнопка «❌ Отмена»: пусто — сразу, иначе подтверждение.
+   * Без мастера — конец разговора, если экран его объявил и он доступен,
+   * иначе вид заново.
+   */
+  async cancel(trace: Trace): Promise<void> {
     const wizard = this.active();
     if (wizard === undefined) {
+      if (await this.parts.endTalk(trace)) return;
       await this.parts.screens.show();
       return;
     }
@@ -473,7 +503,7 @@ export class ConversationInput {
         await this.parts.run(wizard, trace);
         return;
       case 'cancel':
-        await this.cancel();
+        await this.cancel(trace);
         return;
       case 'cancelYes':
         this.wizard = undefined;

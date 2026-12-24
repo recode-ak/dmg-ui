@@ -1027,3 +1027,27 @@ describe('MemoryMessenger — удаление сообщения собесед
     ]);
   });
 });
+
+describe('MemoryMessenger — «ответ готовится»', () => {
+  const busying = () =>
+    new MemoryMessenger({
+      capabilities: MemoryMessenger.editing().capabilities,
+      busy: true,
+    });
+
+  test('без busy в сборке — члена busy нет', () => {
+    expect(MemoryMessenger.editing().busy).toBeUndefined();
+    expect(MemoryMessenger.windowed(() => T0).busy).toBeUndefined();
+  });
+
+  test('busy — ok, собеседник в busied, журнал пуст; заданный сбой достаётся следующей операции', async () => {
+    const port = busying();
+    port.failNext('blocked');
+
+    expect(await port.busy?.(A)).toEqual(ok());
+
+    expect(port.busied).toEqual([A]);
+    expect(port.journal).toEqual([]);
+    expect((await port.show(A, message('привет'))).ok).toBe(false);
+  });
+});

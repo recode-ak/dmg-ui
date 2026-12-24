@@ -5,7 +5,7 @@ import {
   testUuid,
   useTempDir,
 } from 'dmg-core/testing';
-import { ExampleApp } from 'dmg-core/testing/example';
+import { ExampleApp, type ExampleUser } from 'dmg-core/testing/example';
 import type { CommunitySignal } from 'dmg-ui/chat-ui';
 import {
   type ConversationSignal,
@@ -18,7 +18,7 @@ import {
   exampleCodes,
   exampleDialogViews,
 } from 'dmg-ui/example';
-import { ApiAppDispatch, UiServer } from 'dmg-ui/server';
+import { ApiAppDispatch, type UcDispatch, UiServer } from 'dmg-ui/server';
 import { MemoryUiObserver } from 'dmg-ui/testing';
 import { T0 } from 'dmg-ui/testing/fixtures';
 import { MemoryBotApi, TestUpdates } from '../../testing';
@@ -35,6 +35,7 @@ const ME = 7350001234;
 /** id самого бота (`getMe`): нужен приёму для отсева эха, в сценах личного чата не участвует. */
 const BOT = 7350007777;
 const A = testUuid(1);
+const B = testUuid(2);
 const tmp = useTempDir('dmg-ui-telegram-updates-');
 /** Точки входа проекта: `/start`, `/tasks` и меню — на вход `start`, ссылка `abc` — на `assigned`. */
 const ENTRY_POINTS = [
@@ -447,21 +448,33 @@ describe('TelegramUpdates — вход, которого нет в таблиц�
   /** Узел бесед учебного приложения и приём апдейтов на одном подставном порту. */
   const node = (
     entryPoints: readonly (typeof ENTRY_POINTS)[number][] = ENTRY_POINTS,
+    gate?: Promise<void>,
   ) => {
     const api = new MemoryBotApi();
     const bus = new AwaitingBus();
     const logger = new MemoryLogger();
     const example = new ExampleApp(
-      { mode: 'test', dataDir: tmp().path, users: [A] },
+      { mode: 'test', dataDir: tmp().path, users: [A, B] },
       { bus, logger, clock: () => T0 },
     );
+    const inner = new ApiAppDispatch(example.api);
+    // Первый вызов UC ждёт `gate`: долгая обработка одного человека.
+    let held = gate;
+    const dispatch: UcDispatch<ExampleUser> = {
+      dispatch: async (request) => {
+        const wait = held;
+        held = undefined;
+        await wait;
+        return inner.dispatch(request);
+      },
+    };
     const messenger = new TelegramMessenger({ api, logger });
     const conversations = new Conversations({
       app: ExampleDialogUiAppDef,
       codes: exampleCodes({}, ExampleDialogUiAppDef),
       server: new UiServer({
         set: ExampleUiSetDef,
-        dispatch: new ApiAppDispatch(example.api),
+        dispatch,
         context: { bus, logger },
       }),
       views: exampleDialogViews(ExampleDialogUiAppDef),
@@ -469,7 +482,8 @@ describe('TelegramUpdates — вход, которого нет в таблиц�
       messenger,
       store: new MemoryConversationStore(),
       logger,
-      people: async (sender) => (sender === String(ME) ? A : undefined),
+      people: async (sender) =>
+        sender === String(ME) ? A : sender === String(OTHER) ? B : undefined,
       peers: async (uuid) => (uuid === A ? String(ME) : undefined),
       callers: example.callers,
       places: {
@@ -488,10 +502,32 @@ describe('TelegramUpdates — вход, которого нет в таблиц�
       await updates.receive(new TestUpdates().text(ME, command));
       await conversations.settled();
     };
-    return { api, conversations, say };
+    return { api, conversations, updates, say };
   };
 
   const NO_ENTRY = 'Такого входа нет.';
+
+  test('два сообщения одного человека без ожидания — ответы по порядку; другой отвечен, пока первый ждёт', async () => {
+    const gate = Promise.withResolvers<void>();
+    const { api, conversations, updates } = node(ENTRY_POINTS, gate.promise);
+    const builder = new TestUpdates();
+
+    const first = updates.receive(builder.text(ME, '/tasks'));
+    const second = updates.receive(builder.text(ME, '/nope'));
+    await updates.receive(builder.text(OTHER, '/nope'));
+
+    expect(api.chat(OTHER).map((line) => line.text)).toEqual([NO_ENTRY]);
+    expect(api.chat(ME)).toEqual([]);
+
+    gate.resolve();
+    await Promise.all([first, second]);
+    await conversations.close();
+
+    const lines = api.chat(ME).map((line) => line.text);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).not.toBe(NO_ENTRY);
+    expect(lines[1]).toBe(NO_ENTRY);
+  });
 
   test('/nope — имени нет в таблице: беседа отвечает «Такого входа нет.» одним сообщением', async () => {
     const { api, conversations, say } = node();
@@ -591,6 +627,23 @@ describe('TelegramUpdates — сообщество', () => {
     expect(signals).toEqual([]);
     expect(api.journal).toEqual([]);
     expect(logger.records).toEqual([]);
+  });
+
+  test('вступление и выход одной группы без ожидания — в communities по порядку, в том же ходе', async () => {
+    const gate = Promise.withResolvers<void>();
+    const kinds: string[] = [];
+    const { updates } = withCommunities(async (signal) => {
+      kinds.push(signal.kind);
+      await gate.promise;
+    });
+    const builder = new TestUpdates();
+
+    const joined = updates.receive(builder.joined(GROUP, NEWBIE, ADMIN));
+    const left = updates.receive(builder.left(GROUP, NEWBIE, ADMIN));
+
+    expect(kinds).toEqual(['joined', 'left']);
+    gate.resolve();
+    await Promise.all([joined, left]);
   });
 
   test('my_chat_member не про бота проекта — сигнала нет, один error без id', async () => {

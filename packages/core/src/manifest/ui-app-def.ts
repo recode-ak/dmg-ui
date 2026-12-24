@@ -52,6 +52,7 @@ export class UiAppDef<N extends string = string> extends Def<N> {
         description: e.description,
         screen: e.address.screen.name,
         params: e.address.params,
+        ...(e.text === undefined ? {} : { text: e.text }),
       })),
     };
   }

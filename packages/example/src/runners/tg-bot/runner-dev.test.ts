@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { type MemoryLogger, TempDir } from 'dmg-core/testing';
-import { type BotChatLine, TelegramWorld } from 'dmg-ui/tg-bot/testing';
+import { AwaitingBus, MemoryLogger, TempDir } from 'dmg-core/testing';
+import {
+  type BotChatLine,
+  MemoryBotApi,
+  TelegramWorld,
+  TestUpdates,
+} from 'dmg-ui/tg-bot/testing';
 import { RunnerBot } from './runner-bot';
 import { RunnerDev } from './runner-dev';
 import type { RunnerDevAssembly } from './runner-dev.types';
@@ -136,5 +141,84 @@ describe('RunnerDev — персоны и часы учебного бота', (
         },
       ],
     );
+  });
+});
+
+// Опрос не ждёт обработку, а разбор персонами асинхронен: порядок апдейтов
+// держит dev-режим.
+describe('RunnerDev — порядок приёма', () => {
+  /** Приёмник dev-режима над узлом, который держит обработку до `release`. */
+  const connected = () => {
+    const bus = new AwaitingBus();
+    const data = TempDir.create('runner-dev-order-');
+    const { dev } = RunnerDev.assemble({
+      bus,
+      logger: new MemoryLogger(),
+      dataDir: data.path,
+      dev: DEV,
+    });
+    const gate = Promise.withResolvers<void>();
+    const three = Promise.withResolvers<void>();
+    const taken: number[] = [];
+    const api = new MemoryBotApi();
+    const { target } = dev.connect(api, () => ({
+      receive: async (update: unknown) => {
+        taken.push((update as { update_id: number }).update_id);
+        if (taken.length === 3) three.resolve();
+        await gate.promise;
+      },
+    }));
+    return {
+      api,
+      target,
+      taken,
+      reached: three.promise,
+      release: () => {
+        gate.resolve();
+        data.dispose();
+      },
+    };
+  };
+
+  test('текст, нажатие, /clock, текст без ожидания — узлу по порядку, не дожидаясь его', async () => {
+    const { api, target, taken, reached, release } = connected();
+    const updates = new TestUpdates();
+    const sent = [
+      updates.text(DEV, 'раз'),
+      updates.press(DEV, 'два', 1),
+      updates.text(DEV, '/clock +1h'),
+      updates.text(DEV, 'три'),
+    ];
+
+    const handled = sent.map((update) => target.receive(update));
+    await reached;
+
+    expect(taken).toEqual([1, 2, 4]);
+    release();
+    await Promise.all(handled);
+    expect(api.chat(DEV).map((line) => line.text)).toEqual([
+      expect.stringContaining('Часы: сдвиг +1 ч'),
+    ]);
+  });
+
+  test('разбор отклонён — приём отклонён, следующие апдейты идут узлу', async () => {
+    const { target, taken, reached, release } = connected();
+    const updates = new TestUpdates();
+    const broken = {
+      get message(): never {
+        throw new TypeError('чужой объект');
+      },
+    };
+
+    const failed = target.receive(broken);
+    const handled = [1, 2, 3].map((n) =>
+      target.receive(updates.text(DEV, `${n}`)),
+    );
+
+    await expect(failed).rejects.toThrow('чужой объект');
+    await reached;
+    expect(taken).toEqual([1, 2, 3]);
+    release();
+    await Promise.all(handled);
   });
 });

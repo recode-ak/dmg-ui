@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { AttachmentKind, CommunitySignalKind } from 'dmg-ui/chat-ui';
+import { UNKNOWN_ENTRY } from '../entries/telegram-entries.const';
 import { TelegramSignals } from './telegram-signals';
 import { TELEGRAM_ALLOWED_UPDATES } from './telegram-updates.const';
 
@@ -1517,10 +1518,16 @@ describe('TelegramSignals — /start <код ссылки>', () => {
     expect(outcome).toStrictEqual(entered('start'));
   });
 
-  test('код у другой команды не работает: /tasks <код> → вход точки без param', () => {
+  test('код у другой команды не работает: /tasks <код> → вход точки без param, остаток — text', () => {
     const of = withTable([START, point('assigned', 'command', 'tasks')]);
 
-    expect(of(command(`/tasks ${CODE}`))).toStrictEqual(entered('assigned'));
+    const outcome = of(command(`/tasks ${CODE}`));
+
+    // Остаток команды — текст входа, а не код ссылки: `param` нет.
+    expect(outcome).toStrictEqual({
+      kind: 'signal',
+      signal: { ...HEAD, kind: 'enter', entry: 'assigned', text: CODE },
+    });
   });
 });
 
@@ -1567,4 +1574,42 @@ describe('TelegramSignals — апдейт никогда не даёт open', (
       expect(JSON.stringify(outcome)).not.toContain('"kind":"open"');
     },
   );
+});
+
+// Остаток команды входа идёт в `text` сигнала `enter` (читает вход с
+// `text: true`); у `/start` и неизвестной команды его нет.
+describe('TelegramSignals — текст после команды', () => {
+  const asking = new TelegramSignals({
+    entryPoints: [
+      { entry: 'start', via: 'command', key: 'start' },
+      { entry: 'ask', via: 'command', key: 'ask' },
+    ],
+    bot: 7350007777,
+  });
+  const enterOf = (text: string) => asking.of(command(text));
+  const enter = (entry: string, extra: Record<string, unknown> = {}) => ({
+    kind: 'signal' as const,
+    signal: { ...HEAD, kind: 'enter' as const, entry, ...extra },
+  });
+
+  test('/имя текст → text', () => {
+    expect(enterOf('/ask сколько задач')).toStrictEqual(
+      enter('ask', { text: 'сколько задач' }),
+    );
+  });
+
+  test('/имя@бот с пробелами вокруг текста → text обрезан', () => {
+    expect(enterOf('/ask@example_bot  текст ')).toStrictEqual(
+      enter('ask', { text: 'текст' }),
+    );
+  });
+
+  test.each(['/ask', '/ask   '])('«%s» — ключа text нет', (text) => {
+    expect(enterOf(text)).toStrictEqual(enter('ask'));
+  });
+
+  test('/start с не-кодом и неизвестная команда с текстом — ключа text нет', () => {
+    expect(enterOf('/start abc')).toStrictEqual(enter('start'));
+    expect(enterOf('/nope текст')).toStrictEqual(enter(UNKNOWN_ENTRY));
+  });
 });

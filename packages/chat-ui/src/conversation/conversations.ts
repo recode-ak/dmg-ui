@@ -26,6 +26,7 @@ import { LegacySnapshot } from './conversation-legacy';
 import { ConversationLog } from './conversation-log';
 import { ConversationSnapshotSchema } from './conversation-snapshot';
 import { HelpSections } from './help-sections';
+import type { Arrival } from './late-presses';
 import { PeerQueues } from './peer-queues';
 import { RefEpochs } from './ref-epochs';
 
@@ -127,9 +128,12 @@ export class Conversations<U extends Identified>
         await this.answer(signal);
         return;
       }
+      // Отметка прихода — до очереди: в ней сигнал ждёт идущий ответ.
+      const arrival = this.hosted.get(signal.peer)?.conversation.arrive(signal);
       try {
-        await this.lines.run(signal.peer, () => this.handle(signal));
+        await this.lines.run(signal.peer, () => this.handle(signal, arrival));
       } finally {
+        arrival?.answered();
         await this.unload(signal.peer);
       }
     } catch (error) {
@@ -187,7 +191,10 @@ export class Conversations<U extends Identified>
   }
 
   /** Личность, беседа, исполнение и снимок — в очереди собеседника. */
-  private async handle(signal: ConversationSignal): Promise<void> {
+  private async handle(
+    signal: ConversationSignal,
+    arrival: Arrival | undefined,
+  ): Promise<void> {
     let hosted: Hosted | undefined;
     try {
       hosted = await this.admit(signal);
@@ -200,7 +207,7 @@ export class Conversations<U extends Identified>
     if (hosted === undefined) return;
     let accepted = true;
     try {
-      accepted = await hosted.conversation.receive(signal);
+      accepted = await hosted.conversation.receive(signal, arrival);
     } catch (error) {
       // Дефект беседы: отсев и состояние в памяти всё равно идут в снимок.
       this.log.defect({ kind: signal.kind }, error);
@@ -332,6 +339,7 @@ export class Conversations<U extends Identified>
         ...(this.spec.texts === undefined ? {} : { texts: this.spec.texts }),
         ...(this.spec.links === undefined ? {} : { links: this.spec.links }),
         ...(this.spec.start === undefined ? {} : { start: this.spec.start }),
+        ...(this.spec.after === undefined ? {} : { after: this.spec.after }),
       },
       snapshot,
     );
@@ -354,23 +362,30 @@ export class Conversations<U extends Identified>
     }
   }
 
-  /** Бесед в памяти больше предела — давние нетронутые выгружаются; `current` — нет. */
+  /**
+   * Бесед в памяти больше предела — давние нетронутые выгружаются; `current` —
+   * нет. Занятую (в очереди собеседника идёт работа) не выбирают, чтобы не
+   * ждать чужой ответ: предел на это время превышен, лишнюю выгрузит
+   * следующий отработавший.
+   */
   private async unload(current: string): Promise<void> {
     const excess = this.hosted.size - this.limit;
     if (excess <= 0) return;
     const victims = [...this.hosted]
-      .filter(([peer]) => peer !== current)
+      .filter(([peer]) => peer !== current && !this.lines.busy(peer))
       .slice(0, excess);
     await Promise.all(
       victims.map(([peer, hosted]) => this.evict(peer, hosted)),
     );
   }
 
-  /** В очереди собеседника: дождаться беседы, сохранить снимок, закрыть. */
+  /**
+   * Убрать из памяти сразу, затем в очереди собеседника дождаться беседы,
+   * сохранить снимок и закрыть: его следующий сигнал встанет за записью.
+   */
   private evict(peer: string, hosted: Hosted): Promise<void> {
+    this.hosted.delete(peer);
     return this.lines.run(peer, async () => {
-      if (this.hosted.get(peer) !== hosted) return;
-      this.hosted.delete(peer);
       await hosted.conversation.settled();
       await this.save(peer, hosted.conversation);
       hosted.close();

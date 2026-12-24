@@ -28,6 +28,8 @@ const LAYOUT: UiNamesLayout = {
     'acceptance',
     'browser',
     'checks',
+    'packages/agent/src',
+    'packages/agent/testing',
     'packages/core/src',
     'packages/core/testing',
     'packages/chat-ui/src',

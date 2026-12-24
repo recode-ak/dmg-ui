@@ -11,6 +11,8 @@ export type EntrySpec = {
   readonly description: string;
   /** Адрес строится в манифесте: `MenuScreenDef.at({})`. */
   readonly address: Address;
+  /** Текст после имени входа идёт основному действию экрана; у того одно поле, не секрет (UI-52). */
+  readonly text?: true;
 };
 
 /** Спека приложения UI: набор, канал, сторис, уведомления и входы. */
@@ -33,6 +35,8 @@ export type AnyUiAppDef = {
 export type NormalizedEntry = DefTexts & {
   readonly screen: string;
   readonly params: unknown;
+  /** Вход принимает текст (UI-52); у прочих входов ключа нет. */
+  readonly text?: true;
 };
 
 /** Сериализуемая форма приложения UI; ссылки — именами. */

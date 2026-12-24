@@ -11,7 +11,7 @@ export class UiCodedDocs implements GraphDocsKind {
     private readonly codes: UiCode,
   ) {}
 
-  code(node: GraphNode, lookup: GraphDocsCode): readonly string[] {
+  code(node: GraphNode, lookup: GraphDocsCode): readonly string[] | undefined {
     return this.codes.of(node, lookup);
   }
 }

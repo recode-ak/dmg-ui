@@ -30,6 +30,8 @@ import {
   ExampleStubUiAppDef,
 } from '../../testing/ui-app.fixture';
 import { ArchReport, UiScene } from '../../testing/ui-arch';
+import { EXAMPLE_CHANNELS, RecordingCode } from '../../testing/ui-code.fixture';
+import { UiGraphSketch } from '../../testing/ui-docs.fixture';
 import { UiIds } from '../address/ui-ids';
 import { type AnyScreenDef, ScreenDef } from '../manifest/screen-def';
 import { StoryTree } from '../manifest/story-tree';
@@ -1551,5 +1553,66 @@ describe('UiGraphProvider: имена модулей и каналов прот�
       });
 
     expect(build).not.toThrow();
+  });
+});
+
+describe('UiGraphProvider: модуль из пакета', () => {
+  const sceneOf = (suppliedBy?: string) => {
+    const screen = UiScene.screen('talk');
+    const story = UiScene.story('speak', [screen]);
+    const set = UiSetDef.define({
+      name: 'miniUi',
+      label: 'Набор',
+      description: 'Набор с модулем из пакета.',
+      app: ExampleAppDef,
+      modules: [
+        UiModuleDef.define({
+          name: 'agent',
+          label: 'Агент',
+          description: 'Модуль сцены.',
+          screens: [screen],
+          stories: [story],
+          ...(suppliedBy === undefined ? {} : { suppliedBy }),
+        }),
+      ],
+    });
+    const provider = new UiGraphProvider({
+      set,
+      apps: [],
+      channels: EXAMPLE_CHANNELS,
+    });
+    const arch = { ...UiScene.appOf(set, []), providers: [provider] };
+    return { provider, build: () => new AppGraph(arch).build() };
+  };
+  const IDS = ['miniUi/agent', 'miniUi/agent/talk', 'miniUi/agent/speak'];
+  const codes = (suppliedBy?: string) => {
+    const { provider, build } = sceneOf(suppliedBy);
+    const graph = build();
+    const code = new RecordingCode();
+    return IDS.map((id) => {
+      const node = UiGraphSketch.nodeOf(graph, id);
+      const kind = provider.docs().find((k) => k.kind === node.kind);
+      return kind?.code?.(node, code);
+    });
+  };
+
+  test('отметка — свойство узла модуля; без неё ключа нет', () => {
+    const marked = sceneOf('dmg-ui').build().node('miniUi/agent')?.props;
+    const own = sceneOf().build().node('miniUi/agent')?.props;
+
+    expect(marked).toMatchObject({ suppliedBy: 'dmg-ui' });
+    expect(Object.keys(own ?? {})).toEqual(['section']);
+  });
+
+  test('пустая отметка — граф не собран', () => {
+    expect(sceneOf('').build).toThrow('at suppliedBy');
+  });
+
+  test('код модуля, экрана и сторис не ищется', () => {
+    expect(codes('dmg-ui')).toEqual([undefined, undefined, undefined]);
+  });
+
+  test('без отметки пути ищутся как прежде', () => {
+    for (const paths of codes()) expect(paths?.length).toBeGreaterThan(0);
   });
 });

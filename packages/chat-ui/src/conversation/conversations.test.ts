@@ -137,6 +137,7 @@ type NodeOptions = {
   readonly callers?: ConversationsSpec<ExampleUser>['callers'];
   readonly epochs?: () => string;
   readonly texts?: ConversationTextOverrides;
+  readonly after?: ConversationsSpec<ExampleUser>['after'];
 };
 
 const world = () => {
@@ -193,6 +194,7 @@ const world = () => {
       ...(options.limit === undefined ? {} : { limit: options.limit }),
       epochs: options.epochs ?? epochs,
       ...(options.texts === undefined ? {} : { texts: options.texts }),
+      ...(options.after === undefined ? {} : { after: options.after }),
     });
     return { conversations, messenger, logger };
   };
@@ -817,6 +819,36 @@ describe('Conversations — независимость, лог и settled', () =
     expect(lastText(node.messenger, WHO_B.peer)).toContain('Мои задачи');
     expect(whileHeld).toEqual([]);
     expect(answered(node.messenger)).toEqual(['p-a']);
+  });
+
+  test('конец обработки у прихода сигнала зовётся ровно раз: отметил узел или беседа', async () => {
+    const w = world();
+    const node = w.node();
+    const ends: number[] = [];
+    const real = Conversation.prototype.arrive;
+    const spy = spyOn(Conversation.prototype, 'arrive').mockImplementation(
+      function (this: Conversation, signal) {
+        const arrival = real.call(this, signal);
+        const at = ends.push(0) - 1;
+        return {
+          late: arrival.late,
+          answered: () => {
+            ends[at] = (ends[at] ?? 0) + 1;
+            arrival.answered();
+          },
+        };
+      },
+    );
+    try {
+      // Первый сигнал отмечает сама беседа, следующие — узел.
+      await node.conversations.receive(w.signals.enter('start'));
+      await node.conversations.receive(w.signals.enter('start'));
+      await node.conversations.receive(w.signals.enter('start'));
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(ends).toEqual([1, 1, 1]);
   });
 
   test('в лог не идут данные собеседника', async () => {
@@ -1597,6 +1629,42 @@ describe('Conversations — уведомления: отказы и выгруз
     for (const mark of ['mark-z3', A, 'Сыр']) expect(log).not.toContain(mark);
   });
 
+  test('сверх предела занятую беседу не выгружают: доставка чужому не ждёт, после ответа — выгружают', async () => {
+    const w = world();
+    const node = w.node({ limit: 1, peers: async (uuid) => `peer-${uuid}` });
+    await node.conversations.deliver(assigned(A, 'e-0'));
+    const busy = { peer: `peer-${A}`, sender: WHO_A.sender };
+    const held = w.gate.hold('listTasks');
+    const answering = node.conversations.receive(
+      w.signals.enter('start', busy),
+    );
+    await held.reached;
+    const close = spyOn(Conversation.prototype, 'close');
+    try {
+      const delivered = Promise.all([
+        node.conversations.deliver(assigned(B, 'e-1')),
+        node.conversations.deliver(assigned(testUuid(20), 'e-2')),
+      ]);
+      // Без ответа A доставки не должны стоять.
+      const first = await Promise.race([delivered, Bun.sleep(200)]);
+      // Тот, кому доставляют, сам из памяти не уходит: эпоха ссылок та же.
+      const last = `peer-${testUuid(20)}`;
+      const epoch = epochOfNotice(node.messenger, last);
+      await node.conversations.deliver(assigned(testUuid(20), 'e-3'));
+      expect(epochOfNotice(node.messenger, last)).toBe(epoch);
+      held.release();
+      await answering;
+
+      expect(first).toEqual(['delivered', 'delivered']);
+      // Бесед было три: в памяти осталась одна.
+      expect(close).toHaveBeenCalledTimes(2);
+      expect(epoch).toBeDefined();
+    } finally {
+      close.mockRestore();
+    }
+    expect((await snapshotOf(w.store, `peer-${A}`)).screen).toBeDefined();
+  });
+
   test('порт notify бросает — deliver не бросает, error, снимок не записан, беседа выгружена', async () => {
     const w = world();
     const spy = spied(w.store);
@@ -1968,5 +2036,29 @@ describe('Conversations — тексты устаревшей кнопки', () 
     await node.conversations.receive(w.signals.press(old, 'p-closed'));
 
     expect(JSON.stringify(node.logger.records)).not.toContain('Закрыт-лог-a3');
+  });
+});
+
+describe('Conversations — «ответ готовится»', () => {
+  test('after узла получает беседа; busy — собеседнику сигнала через страж лимитов', async () => {
+    const { node, signals } = world();
+    const messenger = new MemoryMessenger({
+      capabilities: MemoryMessenger.editing().capabilities,
+      busy: true,
+    });
+    const delays: number[] = [];
+    const { conversations } = node({
+      messenger,
+      after: (ms, run) => {
+        delays.push(ms);
+        if (ms === 1000) run();
+        return () => {};
+      },
+    });
+
+    await conversations.receive(signals.enter('start'));
+
+    expect(delays).toEqual([1000, 4000]);
+    expect(messenger.busied).toEqual([WHO_A.peer]);
   });
 });

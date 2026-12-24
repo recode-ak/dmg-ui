@@ -78,6 +78,8 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
   readonly actions: ScreenActions<S>;
   readonly locals: ScreenLocals<S>;
   readonly primary: string | undefined;
+  /** Экран-разговор: действие, которым он заканчивается (UI-53). */
+  readonly talk: { readonly end: string } | undefined;
   readonly exits: ScreenExits<S>;
   /** Заметки действий экрана (D-UI-175). */
   readonly notes: ScreenNotes<S>;
@@ -107,6 +109,7 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
       (name, l) => new ScreenLocal(name, l),
     ) as ScreenLocals<S>;
     this.primary = spec.primary;
+    this.talk = spec.talk;
     this.exits = ScreenDef.group(
       spec.exits,
       (name, e) => new ScreenExit(this, name, e),
@@ -230,6 +233,7 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
       ),
       locals: Object.values<ScreenLocal>(this.locals).map((l) => l.normalize()),
       primary: this.primary,
+      ...(this.talk === undefined ? {} : { talk: this.talk }),
       exits: Object.values<ScreenExit>(this.exits).map((e) => e.normalize()),
       ...DeclaredNote.normalized(this.notes),
       refresh: this.refresh.map((r) => r.normalize()),

@@ -5,6 +5,7 @@ import {
   AddressCodec,
   type AnyUiAppDef,
   type InstanceJson,
+  type InstanceView,
   type LocalView,
   type ScreenInstance,
   UiIds,
@@ -31,6 +32,7 @@ import type {
   ConversationSpec,
   RefEntry,
 } from './conversation.types';
+import { ConversationBusy } from './conversation-busy';
 import { ConversationHelp } from './conversation-help';
 import { ConversationInput } from './conversation-input';
 import { ConversationLog } from './conversation-log';
@@ -43,6 +45,7 @@ import { ConversationReplies } from './conversation-replies';
 import { ConversationScreens } from './conversation-screens';
 import { HelpSections } from './help-sections';
 import type { HelpSection } from './help-sections.types';
+import { type Arrival, type LatePress, LatePresses } from './late-presses';
 import { OptionLayout } from './option-layout';
 import { RefTable } from './ref-table';
 import { ScreenLinks } from './screen-links';
@@ -85,6 +88,9 @@ export class Conversation {
   private readonly help: ConversationHelp;
   private readonly screenLinks: ScreenLinks;
   private readonly composer: ScreenComposer;
+  private readonly busy: ConversationBusy;
+  private readonly late: LatePresses;
+  private readonly ids: UiIds;
   private closed = false;
 
   /** Возможности не годятся (`options.max < 3`, `options.ref < 16`) или нет входа home — бросок. */
@@ -98,6 +104,12 @@ export class Conversation {
       spec.logger,
       spec.messenger.capabilities.name,
     );
+    this.busy = new ConversationBusy({
+      messenger: spec.messenger,
+      peer: spec.peer,
+      log: this.log,
+      ...(spec.after === undefined ? {} : { after: spec.after }),
+    });
     this.replies = new ConversationReplies(
       spec.views,
       this.refs,
@@ -115,16 +127,22 @@ export class Conversation {
       spec.messenger.capabilities,
     );
     this.composer = composer;
+    this.ids = new UiIds(spec.app.set);
     this.output = new ConversationOutput(
       {
         messenger: spec.messenger,
         peer: spec.peer,
         replies: this.replies,
         log: this.log,
+        talking: () => {
+          const screen = this.screens.current()?.instance.view().screen;
+          return this.talks(screen) ? screen : undefined;
+        },
         ...(spec.texts === undefined ? {} : { texts: spec.texts }),
       },
       snapshot?.screen,
     );
+    this.late = new LatePresses(this.refs, this.output);
     this.notices = new ConversationNotices(
       {
         messenger: spec.messenger,
@@ -151,6 +169,7 @@ export class Conversation {
         refreshed: (instance) => this.refreshed(instance),
         rebased: (serial, from, to) => this.input.rebase(serial, from, to),
         drafts: (serial) => this.input.drafts(serial),
+        talks: (screen) => this.talks(screen),
       },
       snapshot?.serial ?? 0,
       snapshot?.screen,
@@ -164,6 +183,7 @@ export class Conversation {
         run: (wizard, trace, confirmed) =>
           this.outcomes.run(wizard, trace, confirmed),
         insteadOfBack: (trace) => this.insteadOfBack(trace),
+        endTalk: (trace) => this.endTalk(trace),
       },
       snapshot?.draft,
       snapshot?.interrupted ?? false,
@@ -174,7 +194,7 @@ export class Conversation {
       output: this.output,
       composer,
       input: this.input,
-      ids: new UiIds(spec.app.set),
+      ids: this.ids,
       set: spec.app.set,
     });
     let sections: readonly HelpSection[] | undefined;
@@ -188,6 +208,7 @@ export class Conversation {
       log: this.log,
       screens: this.screens,
       input: this.input,
+      composer,
       sections: () => {
         sections ??= HelpSections.of({
           app: spec.app,
@@ -263,7 +284,7 @@ export class Conversation {
       case 'text':
         return signal.text.length;
       case 'enter':
-        return signal.param?.length ?? 0;
+        return (signal.param?.length ?? 0) + (signal.text?.length ?? 0);
       case 'open':
         try {
           return JSON.stringify(signal.address)?.length ?? 0;
@@ -275,20 +296,29 @@ export class Conversation {
     }
   }
 
+  /** Сигнал пришёл: зовётся до того, как он встанет в очередь. */
+  arrive(signal: ConversationSignal): Arrival {
+    return this.late.arrive(signal);
+  }
+
   /**
    * Сигнал в очередь; повтор id — false и ничего. На нажатие — ровно один
    * ответ, последней операцией: с текстом реакции, если она его дала; при
-   * дефекте — без текста. Дефект беседы — бросок наружу.
+   * дефекте — без текста. Дефект беседы — бросок наружу. Нажатие, пришедшее,
+   * пока готовится ответ, дожидается его (`LatePresses`): `arrival` — отметка
+   * прихода от узла, чья очередь впереди этой; без неё беседа берёт свою.
    */
-  receive(signal: ConversationSignal): Promise<boolean> {
+  receive(signal: ConversationSignal, arrival?: Arrival): Promise<boolean> {
     if (!this.seen.accept(signal.id)) return Promise.resolve(false);
+    const { late, answered } = arrival ?? this.arrive(signal);
     return this.queue.run(async () => {
       this.output.begin(signal);
       let done = false;
       try {
-        await this.handle(signal);
+        await this.busy.during(() => this.handle(signal, late));
         done = true;
       } finally {
+        if (arrival === undefined) answered();
         const reply = this.output.end(done);
         if (signal.kind === 'press') await this.answer(signal.press, reply);
       }
@@ -298,7 +328,10 @@ export class Conversation {
 
   snapshot(): ConversationSnapshot {
     const screen = this.screens.toJSON();
-    const draft = this.input.toJSON();
+    const kept = this.input.toJSON();
+    // Черновик экрана-разговора держит набранный текст — в снимок не идёт.
+    const draft =
+      kept === undefined || this.talks(kept.address.screen) ? undefined : kept;
     const notified = this.notices.toJSON();
     return {
       version: 2,
@@ -342,7 +375,10 @@ export class Conversation {
     this.screens.close();
   }
 
-  private async handle(signal: ConversationSignal): Promise<void> {
+  private async handle(
+    signal: ConversationSignal,
+    late: LatePress | undefined,
+  ): Promise<void> {
     const trace = this.spec.traces.next();
     // Экран снимка не восстановлен: вход исполняется, остальное поглощает home.
     const entering = signal.kind === 'enter' || signal.kind === 'open';
@@ -360,7 +396,7 @@ export class Conversation {
     switch (signal.kind) {
       case 'enter':
         if (!(await this.screenLinks.enter(signal.param, trace))) {
-          await this.enter(signal.entry, trace);
+          await this.enter(signal.entry, trace, signal.text?.trim());
         }
         return;
       case 'open':
@@ -370,13 +406,13 @@ export class Conversation {
         await this.text(signal, trace);
         return;
       case 'press':
-        await this.press(signal.ref, trace);
+        await this.press(signal.ref, trace, late);
         return;
       case 'attachment':
         await this.output.note(CONVERSATION_TEXTS.attachment);
         return;
       case 'cancel':
-        await this.input.cancel();
+        await this.input.cancel(trace);
         return;
       case 'back':
         await this.input.back(trace);
@@ -431,7 +467,11 @@ export class Conversation {
     signal: TextSignal,
     trace: Trace,
   ): Promise<'quote' | 'row' | 'miss' | 'secret' | 'input'> {
-    if (signal.replyTo !== undefined && !this.output.places(signal.replyTo)) {
+    if (
+      signal.replyTo !== undefined &&
+      !this.output.places(signal.replyTo) &&
+      !this.talks(this.screens.current()?.instance.view().screen)
+    ) {
       await this.output.note(CONVERSATION_TEXTS.foreignQuote);
       return 'quote';
     }
@@ -448,7 +488,16 @@ export class Conversation {
     if (!delivery.ok) this.log.undelivered('erase', delivery.error.reason);
   }
 
-  private async enter(name: string, trace: Trace): Promise<void> {
+  /**
+   * Вход приложения. Вход с текстом (`text: true`) и непустой текст — экран
+   * открыт без показа, текст получает основное действие; если после этого в
+   * место ничего не слали — вид показывается.
+   */
+  private async enter(
+    name: string,
+    trace: Trace,
+    text?: string,
+  ): Promise<void> {
     const { entries } = this.spec.app;
     // Имя входа — внешние данные: `constructor` и прочие имена прототипа — не вход.
     const entry = Object.hasOwn(entries, name) ? entries[name] : undefined;
@@ -456,7 +505,14 @@ export class Conversation {
       await this.output.note(CONVERSATION_TEXTS.noEntry);
       return;
     }
-    await this.screens.enter(entry.address, trace);
+    if (entry.text !== true || text === undefined || text === '') {
+      await this.screens.enter(entry.address, trace);
+      return;
+    }
+    await this.screens.enterUnshown(entry.address, trace);
+    const before = this.output.attempts();
+    await this.input.entry(text, trace);
+    if (this.output.attempts() === before) await this.screens.show();
   }
 
   /**
@@ -510,9 +566,27 @@ export class Conversation {
     } else await this.output.unknownRef();
   }
 
-  /** Нажатие по записи таблицы ссылок. */
-  private async press(ref: string, trace: Trace): Promise<void> {
-    const entry = this.refs.entry(ref);
+  /**
+   * Нажатие по записи таблицы ссылок. `late` — пришло, пока готовился ответ:
+   * на том же экране нажимается такая же кнопка нового вида, нет её —
+   * «Экран обновился.» и вид.
+   */
+  private async press(
+    ref: string,
+    trace: Trace,
+    late?: LatePress,
+  ): Promise<void> {
+    const live = this.screens.current()?.instance.view().screen;
+    let pressed = ref;
+    if (late !== undefined && late.screen === live) {
+      const renewed = this.late.renewed(late);
+      if (renewed === undefined) {
+        await this.screens.show(CONVERSATION_TEXTS.stale);
+        return;
+      }
+      pressed = renewed;
+    }
+    const entry = this.refs.entry(pressed);
     if (entry === undefined) {
       await this.stale(trace);
       return;
@@ -636,11 +710,32 @@ export class Conversation {
    * его кнопки (вопрос `confirm`, если объявлен): `true`. Нет живого экрана
    * или доступного действия — `false`, «Назад» идёт прежним путём.
    */
-  private async insteadOfBack(trace: Trace): Promise<boolean> {
+  private insteadOfBack(trace: Trace): Promise<boolean> {
+    return this.pressLive((view) => this.composer.backAction(view), trace);
+  }
+
+  /** Конец разговора живого экрана доступен — исполнен, как нажатие: `true`. */
+  private endTalk(trace: Trace): Promise<boolean> {
+    return this.pressLive((view) => this.composer.endAction(view), trace);
+  }
+
+  /** Экран набора с `talk`; нет экрана или неизвестный — `false`. */
+  private talks(screen: string | undefined): boolean {
+    return this.ids.findScreen(screen ?? '')?.talk !== undefined;
+  }
+
+  /**
+   * Действие живого экрана, названное `pick` по виду, — исполнено, как нажатие
+   * его кнопки: `true`; нет экрана или действия — `false`.
+   */
+  private async pressLive(
+    pick: (view: InstanceView) => string | undefined,
+    trace: Trace,
+  ): Promise<boolean> {
     const on = this.screens.current();
     if (on === undefined) return false;
     const view = on.instance.view();
-    const action = this.composer.backAction(view);
+    const action = pick(view);
     if (action === undefined) return false;
     await this.outcomes.act(
       on,

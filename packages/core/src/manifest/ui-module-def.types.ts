@@ -18,6 +18,8 @@ export type UiModuleSpec<N extends string = string> = DefSpec<N> & {
   readonly notifications?: readonly AnyNotificationDef[];
   readonly sockets?: readonly AnySocketDef[];
   readonly plugs?: readonly AnyPlugDef[];
+  /** Пакет, поставляющий модуль: файлов модуля в проекте нет. */
+  readonly suppliedBy?: string;
 };
 
 /** Любой Def UI-модуля — структурный тип публичных членов. */
@@ -36,4 +38,6 @@ export type NormalizedUiModule = DefTexts & {
   readonly sockets?: readonly string[];
   /** Вклады модуля; без вкладов ключа нет. */
   readonly plugs?: readonly string[];
+  /** Пакет модуля; у модуля проекта ключа нет. */
+  readonly suppliedBy?: string;
 };

@@ -6,6 +6,7 @@ import { CatchFieldRule } from './rules/catch-field.rule';
 import { CatchesOfUcRule } from './rules/catches-of-uc.rule';
 import { ConditionOrderRule } from './rules/condition-order.rule';
 import { DefTextSlotsRule } from './rules/def-text-slots.rule';
+import { EntryTextRule } from './rules/entry-text.rule';
 import { EventNodeCommandRule } from './rules/event-node-command.rule';
 import { ExamplePayloadRule } from './rules/example-payload.rule';
 import { ExamplesBySchemaRule } from './rules/examples-by-schema.rule';
@@ -37,6 +38,7 @@ import { StoryCallersRule } from './rules/story-callers.rule';
 import { StoryFormRule } from './rules/story-form.rule';
 import { StoryLeadsRule } from './rules/story-leads.rule';
 import { StrictParamsRule } from './rules/strict-params.rule';
+import { TalkRule } from './rules/talk.rule';
 import { TransitionOutsideAppRule } from './rules/transition-outside-app.rule';
 import { TransitionOutsideStoryRule } from './rules/transition-outside-story.rule';
 import { UnreachableScreenRule } from './rules/unreachable-screen.rule';
@@ -110,6 +112,8 @@ export class UiRules {
       new ExitAddressRule(),
       new PlugTextBranchRule(),
       new ExamplePayloadRule(this.set),
+      new EntryTextRule(),
+      new TalkRule(),
     ];
   }
 }

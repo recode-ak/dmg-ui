@@ -30,11 +30,18 @@ export class TracingBotApi implements BotApi {
   private readonly api: BotApi;
   private readonly path: string | undefined;
   private readonly logger: TracingBotApiSpec['logger'];
+  /** Есть, только если есть у обёрнутого порта. */
+  declare readonly sendChatAction?: BotApi['sendChatAction'];
 
   constructor(spec: TracingBotApiSpec) {
     this.api = spec.api;
     this.path = spec.path;
     this.logger = spec.logger;
+    if (spec.api.sendChatAction !== undefined) {
+      const send = spec.api.sendChatAction.bind(spec.api);
+      this.sendChatAction = (params) =>
+        this.traced('sendChatAction', params, () => send(params));
+    }
   }
 
   sendMessage(params: SendMessageParams): Promise<BotApiResult<unknown>> {

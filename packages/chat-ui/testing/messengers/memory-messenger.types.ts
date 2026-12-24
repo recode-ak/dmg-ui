@@ -14,6 +14,8 @@ export type MemoryMessengerSpec = {
   readonly clock?: () => number;
   /** Удаляет сообщения собеседника (член порта `erase`); нет — члена нет, как у мессенджера, который не удаляет. */
   readonly erase?: boolean;
+  /** Показывает «ответ готовится» (член порта `busy`); нет — члена нет. */
+  readonly busy?: boolean;
 };
 
 /** Операция порта — в записи недоставки. */

@@ -52,8 +52,13 @@ const TG_BOT_LIVE = 'packages/tg-bot/live';
 const TG_BOT_LIVE_PAGE = `${TG_BOT_LIVE}/page`;
 /** Пакет видов генератора: код входа `dmg-ui/dmg-core`, работает с текстом и файлами. */
 const GEN = 'packages/gen/src';
-/** Пакеты каналов: каждый файл лежит в каталоге с зоной (`src/` или `testing/`). */
+/** Разговор с агентом, вход `dmg-ui/agent`: объявление, код экрана и представление беседы. */
+const AGENT = 'packages/agent/src';
+/** Тестовый набор пакета агента. */
+const AGENT_TESTING = 'packages/agent/testing';
+/** Пакеты каналов и агента: каждый файл лежит в каталоге с зоной (`src/` или `testing/`). */
 const CHANNEL_PACKAGES = [
+  'packages/agent',
   'packages/chat-ui',
   'packages/tg-bot',
   'packages/web-ui',
@@ -81,7 +86,8 @@ export class CoreImportScanner {
    * и корня свои белые списки, клиент не знает сервер и граф, сервер не знает
    * клиент, `view/` видит только себя, граф — не `view/` и не клиент),
    * `chat-ui/src` (публичные входы ядра; относительные — внутри пакета,
-   * ARC-08; граф `graph/` — без реализаций канала), `tg-bot/src` (как
+   * ARC-08; граф `graph/` — без реализаций канала), `agent/src` (из платформы
+   * только `dmg-core` и `dmg-core/agent`), `tg-bot/src` (как
    * `chat-ui/src`, плюс `dmg-ui/chat-ui`, без внешних библиотек), `tg-bot/dev`
    * (без среды и тестовых входов, из `testing/` — разбор сдвига и люди мира),
    * `tg-bot/live` (сборка скрипта: `node:fs`, схема кейса, тексты dev-режима)
@@ -318,9 +324,21 @@ export class CoreImportScanner {
         allowedPaths: [WEB_UI_TESTING],
       },
       {
-        include: [`${EXAMPLE_UI}/`, `${FRONTEND}/*/logic/`],
+        include: [`${EXAMPLE_UI}/`],
         exclude: ['.test.ts'],
-        // Описание и код модулей — как у проекта.
+        // Описание — как у проекта, плюс набор с агентом: вход `dmg-ui/agent`
+        // и учебное приложение с агентом.
+        forbidden: exampleForbidden,
+        allowed: [
+          ...exampleAllowed,
+          'dmg-ui/agent',
+          'dmg-core/testing/example-agent',
+        ],
+      },
+      {
+        include: [`${FRONTEND}/*/logic/`],
+        exclude: ['.test.ts'],
+        // Код модулей — как у проекта.
         forbidden: exampleForbidden,
         allowed: exampleAllowed,
       },
@@ -352,6 +370,7 @@ export class CoreImportScanner {
         excludeDirs: [
           `${RUNNERS}/dialog/`,
           `${RUNNERS}/tg-bot/`,
+          `${RUNNERS}/tg-agent/`,
           `${WEB_RUNNER}/`,
         ],
         forbidden: exampleForbidden,
@@ -372,6 +391,7 @@ export class CoreImportScanner {
           'dmg-core/graph',
           'dmg-core/testing',
           'dmg-core/testing/example',
+          'dmg-core/testing/example-agent',
           'dmg-ui',
           'dmg-ui/graph',
           'dmg-ui/chat-ui',
@@ -398,6 +418,23 @@ export class CoreImportScanner {
           'grammy',
           ...tgTestingAllowed,
           'dmg-core/app',
+          'dmg-ui/tg-bot/testing',
+          'dmg-ui/tg-bot/dev',
+          'dmg-ui/tg-bot/live',
+        ],
+      },
+      {
+        include: [`${RUNNERS}/tg-agent/`],
+        exclude: ['.test.ts', ...ARCH_FILES],
+        // Бот с агентом: как `tg-bot`, но без среды и `grammy` — живого
+        // запуска у него нет; плюс агент и учебное приложение с агентом.
+        forbidden: [],
+        allowed: [
+          ...tgTestingAllowed,
+          'dmg-core/app',
+          'dmg-core/agent/app',
+          'dmg-core/testing/example-agent',
+          'dmg-ui/agent',
           'dmg-ui/tg-bot/testing',
           'dmg-ui/tg-bot/dev',
           'dmg-ui/tg-bot/live',
@@ -509,6 +546,37 @@ export class CoreImportScanner {
         forbidden,
         allowed: ['valibot', 'dmg-core', 'dmg-ui'],
         allowedPaths: [PREVIEW],
+      },
+      {
+        include: [`${AGENT}/`],
+        exclude: ['.test.ts'],
+        // Из платформы — только паспорт и Def модуля `agent`: исполнения
+        // (`dmg-core/agent/app`) экран не видит.
+        forbidden,
+        allowed: [
+          'valibot',
+          'dmg-core',
+          'dmg-core/agent',
+          'dmg-ui',
+          'dmg-ui/chat-ui',
+        ],
+        allowedPaths: [AGENT],
+      },
+      {
+        include: [`${AGENT_TESTING}/`],
+        exclude: ['.test.ts'],
+        forbidden: testingForbidden,
+        allowed: [
+          'valibot',
+          'dmg-core',
+          'dmg-core/agent',
+          'dmg-core/testing/example-agent',
+          'dmg-ui',
+          'dmg-ui/example',
+          'dmg-ui/testing/fixtures',
+        ],
+        // Набор тестов берёт сам вход агента относительно.
+        allowedPaths: [AGENT_TESTING, AGENT],
       },
       {
         include: [`${CHAT_UI}/`],

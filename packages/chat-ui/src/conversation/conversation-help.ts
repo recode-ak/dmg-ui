@@ -3,6 +3,7 @@ import { type AnyUiAppDef, ScreenHelp } from 'dmg-ui';
 import type { Message } from '../message/message.types';
 import type { MessengerPort } from '../messenger/messenger.types';
 import { HelpText } from '../view/help-text';
+import type { ScreenComposer } from '../view/screen-composer';
 import type { HelpEntry } from './conversation.types';
 import type { ConversationInput } from './conversation-input';
 import type { ConversationLog } from './conversation-log';
@@ -27,6 +28,8 @@ type HelpParts = {
   readonly log: ConversationLog;
   readonly screens: ConversationScreens;
   readonly input: ConversationInput;
+  /** Команда прерывания разговора в листе справки. */
+  readonly composer: ScreenComposer;
   /** Разделы справки о беседе: строятся при первой справке. */
   readonly sections: () => readonly HelpSection[];
   readonly texts: UnrevisedHelpTexts;
@@ -85,18 +88,20 @@ export class ConversationHelp {
 
   /** Оглавление или раздел по нынешнему состоянию беседы: живой экран и мастер — на момент вызова. */
   private message(open: HelpSectionKey | 'index'): Message {
-    const { screens, input, replies, texts } = this.parts;
+    const { screens, input, replies, composer, texts } = this.parts;
     const live = screens.current();
+    const wizard = input.active() !== undefined;
+    const view = live?.instance.view();
     const body =
-      live === undefined
+      view === undefined
         ? HelpText.general(this.sheet.general())
-        : HelpText.of(this.sheet.of(live.instance.view()));
+        : HelpText.of(composer.talkHelp(this.sheet.of(view), view, wizard));
     return replies.help({
       body,
       sections: this.parts.sections(),
       open,
       live: live !== undefined,
-      wizard: input.active() !== undefined,
+      wizard,
       texts,
     });
   }

@@ -65,7 +65,7 @@ const SEND: SendMessageParams = {
   link_preview_options: { is_disabled: true },
 };
 
-/** Двенадцать методов порта: имя, вызов и параметры. */
+/** Методы порта: имя, вызов и параметры. */
 const METHODS: readonly {
   readonly method: BotApiMethod;
   readonly params: object;
@@ -196,6 +196,12 @@ const METHODS: readonly {
     method: 'deleteMessage',
     params: { chat_id: -1001, message_id: 9 },
     call: (api) => api.deleteMessage({ chat_id: -1001, message_id: 9 }),
+  },
+  {
+    method: 'sendChatAction',
+    params: { chat_id: CHAT, action: 'typing' },
+    call: async (api) =>
+      api.sendChatAction?.({ chat_id: CHAT, action: 'typing' }),
   },
 ];
 

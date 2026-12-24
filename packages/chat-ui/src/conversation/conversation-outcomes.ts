@@ -136,13 +136,15 @@ export class ConversationOutcomes {
    * ведущая к действию-ссылке Def (вариант, показанный до подъёма, D-UI-168), —
    * «Эта кнопка устарела.» без исполнителя: ссылку исполнить нельзя. Ревизия
    * проверяется раньше — при сменившемся виде ответит исполнитель
-   * («Экран обновился.»).
+   * («Экран обновился.»). `repeated` — вопрос разговора уже повторён после
+   * `stale`, второго повтора нет.
    */
   async act(
     on: OnScreen,
     target: ActTarget,
     trace: Trace,
     wizard?: Wizard,
+    repeated = false,
   ): Promise<void> {
     if (
       target.revision === on.instance.view().revision &&
@@ -168,7 +170,7 @@ export class ConversationOutcomes {
         : { expectedVersion: target.expectedVersion }),
       trace: trace.toJSON(),
     });
-    await this.settle(on, target, outcome, trace, wizard);
+    await this.settle(on, target, outcome, trace, wizard, repeated);
   }
 
   /** Локальное действие живого экрана; `wizard` — мастер собранного входа. */
@@ -248,6 +250,7 @@ export class ConversationOutcomes {
     outcome: ActionOutcome,
     trace: Trace,
     wizard: Wizard | undefined,
+    repeated: boolean,
   ): Promise<void> {
     const { screens, replies, output } = this.parts;
     const { instance } = on;
@@ -295,11 +298,18 @@ export class ConversationOutcomes {
           ),
         );
         return;
-      case 'rejected':
-        await this.rejected(outcome.issues, wizard);
+      case 'rejected': {
+        // Замечание без поля разговору спросить нечем — вид с ним.
+        const forgets =
+          wizard !== undefined &&
+          this.forgets(instance, wizard) &&
+          outcome.issues.every((issue) => issue.field === undefined);
+        if (forgets) this.drop(wizard);
+        await this.rejected(outcome.issues, forgets ? undefined : wizard);
         return;
+      }
       case 'refused':
-        if (wizard !== undefined) {
+        if (wizard !== undefined && !this.forgets(instance, wizard)) {
           await this.refused(
             instance.view(),
             target,
@@ -309,6 +319,7 @@ export class ConversationOutcomes {
           );
           return;
         }
+        this.drop(wizard);
         // Конфликт версий без мастера — тот же путь, что с мастером:
         // перечитать экран, иначе повтор несёт ту же устаревшую версию
         // записи и снова получает отказ (D-UI-136).
@@ -324,16 +335,31 @@ export class ConversationOutcomes {
         return;
       case 'stale':
         if (wizard !== undefined) {
-          await this.conflict('action', target.action, trace, wizard);
-          return;
+          if (!this.forgets(instance, wizard)) {
+            await this.conflict('action', target.action, trace, wizard);
+            return;
+          }
+          // Действие не вызвано: вопрос разговора — ещё раз на свежем виде.
+          if (!repeated) {
+            const { revision } = instance.view();
+            await this.act(on, { ...target, revision }, trace, wizard, true);
+            return;
+          }
         }
         this.drop(wizard);
         await screens.show(CONVERSATION_TEXTS.stale);
         return;
-      case 'unavailable':
+      case 'unavailable': {
+        const forgets = wizard !== undefined && this.forgets(instance, wizard);
         this.drop(wizard);
+        // Разговор: вопрос отправлен без шага — отвечает вид, а не реакция.
+        if (forgets) {
+          await screens.show(CONVERSATION_TEXTS.unavailable);
+          return;
+        }
         await this.unavailable(outcome.reason, target.confirmed);
         return;
+      }
       default:
         ConversationOutcomes.unknown(outcome);
     }
@@ -457,6 +483,16 @@ export class ConversationOutcomes {
     await this.parts.screens.show(
       issues[0]?.text ?? CONVERSATION_TEXTS.unavailable,
     );
+  }
+
+  /**
+   * Отказанный ввод не держать: у экрана-разговора действие с одним полем
+   * слушает дальше — следующий текст новый вопрос, а введённое человек видит
+   * в своей переписке.
+   */
+  private forgets(instance: ScreenInstance, wizard: Wizard): boolean {
+    const def = this.parts.ids.findScreen(instance.view().screen);
+    return def?.talk !== undefined && wizard.form().fields().length === 1;
   }
 
   /** Мастер собранного входа больше не нужен: исход исполнен или отброшен. */
