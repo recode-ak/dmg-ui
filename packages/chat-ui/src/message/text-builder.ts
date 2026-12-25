@@ -1,3 +1,4 @@
+import { MarkedText } from 'dmg-ui/text';
 import {
   INLINE_STYLES,
   LINE_BREAK,
@@ -47,6 +48,18 @@ export class TextBuilder {
 
   strike(text: string | NestedText): this {
     return this.styled('strike', text);
+  }
+
+  /** Строка с лёгким markdown (`dmg-ui/text`) — с оформлением. */
+  marked(source: string): this {
+    const fragments = MarkedText.parse(source);
+    const first = fragments[0];
+    const last = fragments.at(-1);
+    if (first === undefined || last === undefined) return this;
+    if (this.isBlock(first)) this.startBlock();
+    for (const fragment of fragments) this.add(fragment);
+    if (this.isBlock(last)) this.afterBlock = !last.text.endsWith(LINE_BREAK);
+    return this;
   }
 
   /** Строчный код: внешние строчные стили на него не действуют, ссылки нет. */
@@ -134,6 +147,11 @@ export class TextBuilder {
     this.startBlock();
     for (const fragment of content) this.add(fragment);
     this.afterBlock = !last.text.endsWith(LINE_BREAK);
+  }
+
+  /** Фрагмент цитаты или блока кода стоит на целых строках. */
+  private isBlock({ styles }: TextFragment): boolean {
+    return styles.includes('quote') || styles.includes('codeBlock');
   }
 
   /** Блок начинается с новой строки; в начале текста перевода нет. */

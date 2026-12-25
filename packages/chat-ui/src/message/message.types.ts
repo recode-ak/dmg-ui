@@ -1,17 +1,9 @@
+import type { TextStyle } from 'dmg-ui/text';
+
 /** Вид сообщения (D-UI-35). Объявлены все пять; общая часть показывает только `text`. */
 export type MessageKind = 'text' | 'image' | 'audio' | 'video' | 'document';
 
-/**
- * Стиль фрагмента — пересечение мессенджеров. `code` сочетается только с `quote`;
- * `codeBlock` — ни с чем и без ссылки; `codeBlock` и `quote` занимают целые строки.
- */
-export type TextStyle =
-  | 'bold'
-  | 'italic'
-  | 'strike'
-  | 'code'
-  | 'codeBlock'
-  | 'quote';
+export type { TextStyle };
 
 /**
  * Акцент варианта (D-UI-66) — важность, не цвет: основное, положительное,

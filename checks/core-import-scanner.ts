@@ -592,6 +592,8 @@ export class CoreImportScanner {
           'dmg-ui',
           'dmg-ui/server',
           'dmg-ui/graph',
+          // Строка с оформлением — разбор ядра (D-UI-230).
+          'dmg-ui/text',
         ],
         allowedPaths: [CHAT_UI],
       },

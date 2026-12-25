@@ -1,3 +1,4 @@
+import { TEXT_STYLES } from 'dmg-ui/text';
 import type {
   Accent,
   MessageKind,
@@ -14,15 +15,7 @@ export const MESSAGE_KINDS = [
   'document',
 ] as const satisfies readonly MessageKind[];
 
-/** Стили в каноническом порядке: в нём стили лежат во фрагменте. */
-export const TEXT_STYLES = [
-  'bold',
-  'italic',
-  'strike',
-  'code',
-  'codeBlock',
-  'quote',
-] as const satisfies readonly TextStyle[];
+export { TEXT_STYLES };
 
 /** Строчные стили: на строчный код и блок кода снаружи не действуют. */
 export const INLINE_STYLES: readonly TextStyle[] = ['bold', 'italic', 'strike'];
