@@ -438,6 +438,7 @@ describe('Conversation — секрет удаляется из переписк
     await s.say('abc', { handle: HANDLE });
 
     expect(s.inputs).toEqual([]);
+    expect(s.seen().at(-1)).toBe('Символов должно быть не меньше 4');
     expect(s.erased()).toEqual([{ op: 'erased', peer: PEER, handle: HANDLE }]);
   });
 

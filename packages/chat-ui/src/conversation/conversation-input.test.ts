@@ -135,6 +135,14 @@ const TermScreenDef = ScreenDef.define({
       }),
     },
     week: { label: 'Через неделю', description: 'Срок — неделя.' },
+    memo: {
+      label: 'Памятка',
+      description: 'Второе действие с вводом: его черновик ждёт рядом.',
+      input: v.object({
+        head: v.pipe(v.string(), v.description('Заголовок')),
+        body: v.pipe(v.string(), v.description('Текст')),
+      }),
+    },
   },
 });
 
@@ -229,6 +237,12 @@ class TermCode extends ScreenCode<typeof TermScreenDef> {
     week: {
       done: () => {
         this.calls.pressed.push('week');
+        return TermScreenDef.at({});
+      },
+    },
+    memo: {
+      done: ({ input }) => {
+        this.calls.inputs.push(input);
         return TermScreenDef.at({});
       },
     },
@@ -889,6 +903,22 @@ describe('Conversation — отказ проверки первого текст
         .slice(before)
         .map((entry) => ('message' in entry ? text(entry as Shown) : entry.op)),
     ).toEqual(['Срок — не длиннее 5 знаков', 'Срок — не длиннее 5 знаков']);
+  });
+
+  test('отвергнут текст на вопросе о черновике другого действия — черновик цел, «Продолжить ввод» работает', async () => {
+    const { messenger, conversation, signals, say } = await onTerm();
+    await conversation.receive(signals.press(refOf(messenger, 'Памятка')));
+    await say('раз');
+    await conversation.receive(signals.enter('term'));
+    await conversation.receive(signals.press(refOf(messenger, 'Памятка')));
+    const resume = refOf(messenger, 'Продолжить ввод');
+
+    await say('через месяц');
+    const refused = shownText(messenger);
+    await conversation.receive(signals.press(resume));
+
+    expect(refused).toBe('Срок — не длиннее 5 знаков');
+    expect(cursorOf(conversation)).toBe('body');
   });
 
   test('вход с отвергнутым текстом — экран ещё не показан: замечание вместе с видом', async () => {

@@ -224,25 +224,27 @@ export class ConversationInput {
       return false;
     }
     this.wizard = wizard;
-    return this.first(wizard, text, trace);
+    return this.first(wizard, text, trace, resumes ? parked : undefined);
   }
 
   /**
    * Первый текст нового мастера основного действия. Проверка поля отказала —
    * принятого ввода нет, и мастер не нужен: замечание — ответом на текст,
    * экран с его действиями и «Назад» не меняется (D-UI-229), отмены нечего
-   * подтверждать (R-45, «Без тупиков»). Следующий текст начнёт мастер заново.
-   * Иначе — как ответ живому мастеру.
+   * подтверждать (R-45, «Без тупиков»). Следующий текст начнёт мастер заново;
+   * черновик `parked`, отложенный до текста, остаётся: в чате может стоять
+   * вопрос о нём. Иначе — как ответ живому мастеру.
    */
   private async first(
     wizard: Wizard,
     text: string,
     trace: Trace,
+    parked: Wizard | undefined,
   ): Promise<boolean> {
     const secret = ConversationInput.onSecret(wizard);
     const move = wizard.answer(text);
     if (move.kind === 'refused' && wizard.cursor().kind === 'field') {
-      this.wizard = undefined;
+      this.wizard = parked;
       await this.parts.screens.decline(move.reason);
       return secret;
     }
