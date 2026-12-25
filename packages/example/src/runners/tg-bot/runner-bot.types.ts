@@ -37,8 +37,6 @@ export type RunnerBotSpec = {
   readonly bot: number;
   /** Имя бота (`getMe`, D-UI-127): из него — ссылки на экран `t.me/<имя>?start=<код>`. */
   readonly username: string;
-  /** Пояс людей; нет — пояс момента из карточки задачи. */
-  readonly timeZone?: string;
   /** Наблюдатель уведомлений и бесед; нет — дефекты бесед только в журнал. */
   readonly observer?: UiObserver;
   /** Счётчики беседы; нет — случайные. */
