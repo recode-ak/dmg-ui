@@ -91,12 +91,18 @@ export class ConversationLog {
     });
   }
 
-  /** Дефект беседы на сигнале, проактивном показе, уведомлении, «ответ готовится» или в приёмнике выхода: имя ошибки без её текста. */
+  /** Дефект беседы на сигнале, проактивном показе, уведомлении, «ответ готовится», чтении субъекта справки или в приёмнике выхода: имя ошибки без её текста. */
   defect(
     cause:
       | { readonly kind: ConversationSignal['kind'] }
       | {
-          readonly operation: 'refresh' | 'notify' | 'exit' | 'unload' | 'busy';
+          readonly operation:
+            | 'refresh'
+            | 'notify'
+            | 'exit'
+            | 'unload'
+            | 'busy'
+            | 'help';
         },
     error: unknown,
   ): void {

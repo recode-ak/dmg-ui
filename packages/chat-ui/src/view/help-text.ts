@@ -17,12 +17,6 @@ export class HelpText {
     return new HelpText(sheet).text();
   }
 
-  /** Справка без живого экрана; пустой лист — «справки пока нет». */
-  static general(sheet: HelpSheet): string {
-    const empty = sheet.items.length === 0 && sheet.leads.length === 0;
-    return empty ? HELP_TEXTS.nothing : HelpText.of(sheet);
-  }
-
   private text(): string {
     const { sheet } = this;
     const head = [`${HELP_TEXTS.title}: ${sheet.title}`];

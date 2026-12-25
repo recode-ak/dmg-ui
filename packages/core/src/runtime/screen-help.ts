@@ -1,7 +1,6 @@
 import { UiIds } from '../address/ui-ids';
 import type { AnyScreenDef } from '../manifest/screen-def.types';
 import { StoryDoors } from '../manifest/story-doors';
-import { StoryTree } from '../manifest/story-tree';
 import type { AnyUiAppDef } from '../manifest/ui-app-def.types';
 import type { ActionView, InstanceView, LocalView } from './outcome.types';
 import type { HelpItem, HelpSheet } from './screen-help.types';
@@ -13,9 +12,8 @@ export type { HelpItem, HelpSheet } from './screen-help.types';
  * Справка по экрану строится только из вида экземпляра: субъекта и Policy не
  * принимает, скрытого и отрезанного составом в виде нет — значит, нет и в
  * справке; отключённое несёт причину из вида. Подписи — из Def, текст —
- * только `hint` (`description` и `goal` — для программиста). Общая справка
- * (без живого экрана) — корни приложения без объявленного `access`: доступ
- * сторис ядро не вычисляет (DEBT-UI-53).
+ * только `hint` (`description` и `goal` — для программиста). Рассказ о
+ * приложении — карточки модулей (`HelpCards`).
  *
  * @see screen-help.test.ts
  */
@@ -62,21 +60,6 @@ export class ScreenHelp {
       items,
       leads,
     };
-  }
-
-  /** Общий лист: подпись приложения и его корни без `access`. */
-  general(): HelpSheet {
-    const leads = StoryTree.of(this.app)
-      .roots()
-      .filter((root) => root.access === undefined)
-      .map(
-        (root): HelpItem => ({
-          name: root.name,
-          label: root.label,
-          ...(root.hint === undefined ? {} : { hint: root.hint }),
-        }),
-      );
-    return { title: this.app.label, items: [], leads };
   }
 
   /** Доступная дверь в сторис приложения. */

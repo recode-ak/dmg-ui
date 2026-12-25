@@ -13,7 +13,7 @@ import { StartWorkStoryDef } from './start-work/start-work.story';
 
 /**
  * UI-модуль задач: меню и три экрана, четыре сторис, два уведомления и
- * раздел задач в профиле (вклад в место модуля профиля).
+ * раздел задач в профиле (вклад в место модуля профиля) и карточка справки.
  */
 export const TodoUiModuleDef = UiModuleDef.define({
   name: 'todo',
@@ -33,4 +33,14 @@ export const TodoUiModuleDef = UiModuleDef.define({
   ],
   notifications: [TaskAssignedNotificationDef, TaskCompletedNotificationDef],
   plugs: [TasksSectionPlugDef],
+  help: {
+    assigned: {
+      label: 'Поручения',
+      text: 'Задачи, которые тебе поручили другие, — в «Назначенные мне».\nТам же их и выполняют.',
+      open: {
+        label: 'Назначенные мне',
+        address: () => AssignedTasksScreenDef.at({}),
+      },
+    },
+  },
 });

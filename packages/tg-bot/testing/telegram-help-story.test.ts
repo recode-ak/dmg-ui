@@ -18,7 +18,6 @@ import {
   AppCodeLoaders,
   CodeLoader,
   CodeLoaders,
-  DefText,
   ScreenCode,
   ScreenDef,
   StoryDef,
@@ -31,7 +30,7 @@ import {
   ChatViews,
   Conversations,
   DIALOG_CHANNEL,
-  HELP_SECTION_TEXTS,
+  HELP_CARD_TEXTS,
   MemoryConversationStore,
   ScreenPresenter,
 } from 'dmg-ui/chat-ui';
@@ -51,12 +50,7 @@ import {
 } from 'dmg-ui/server';
 import { MemoryUiObserver } from 'dmg-ui/testing';
 import { T0 } from 'dmg-ui/testing/fixtures';
-import {
-  TELEGRAM_CAPABILITIES,
-  TelegramEntryTable,
-  TelegramMessenger,
-  TelegramUpdates,
-} from 'dmg-ui/tg-bot';
+import { TelegramMessenger, TelegramUpdates } from 'dmg-ui/tg-bot';
 import * as v from 'valibot';
 import {
   type BotApiCall,
@@ -66,14 +60,14 @@ import {
 } from '.';
 
 // `/help` на Telegram: сигнал `help` беседы приходит командой личного чата;
-// справка — одно новое сообщение с кнопками разделов (`sendMessage`), ни
-// правок, ни ухода прежнего сообщения; ядро не вызывается. Раздел — правка
-// того же сообщения (`editMessageText`); команда входа — из таблицы точек
-// входа (`TelegramEntryTable.start`).
-// Мир — учебное приложение: апдейты идут через `TelegramUpdates` на
-// подставном порту Bot API. Длинная справка — на своём наборе с огромной
-// подсказкой экрана. Содержание справки (скрытое, отключённое, подсказки
-// дверей) проверяют беседа (`conversation-help.test.ts`) и приёмка.
+// справка — одно новое сообщение (`sendMessage`), ни правок, ни ухода
+// прежнего; ядро не вызывается. Меню учебного приложения — не вход home,
+// поэтому там справка экрана; «Как работать с ботом» и листание карточек —
+// правка того же сообщения (`editMessageText`). Мир — учебное приложение:
+// апдейты идут через `TelegramUpdates` на подставном порту Bot API. Длинная
+// справка — на своём наборе с огромной подсказкой экрана. Содержание справки
+// (скрытое, отключённое, право карточки) проверяют беседа
+// (`conversation-help.test.ts`) и приёмка.
 
 const A = testUuid(1);
 const CHAT_A = 7350001234;
@@ -104,21 +98,32 @@ const LongScreenDef = ScreenDef.define({
     stay: { label: 'Остаться', description: 'Остаётся на экране.' },
   },
 });
+/** Вход home: на нём справка — карточки, поэтому длинный экран — другой вход. */
+const HomeScreenDef = ScreenDef.define({
+  name: 'home',
+  label: 'Начало',
+  description: 'Экран входа home.',
+  reads: [],
+  data: v.object({}),
+  actions: {
+    stay: { label: 'Остаться', description: 'Остаётся на экране.' },
+  },
+});
 const LongStoryDef = StoryDef.define({
   name: 'longStory',
   label: 'Длинная',
   description: 'Сторис с длинным экраном.',
   callers: ['user'],
   goal: 'чтобы проверить предел текста',
-  start: LongScreenDef,
-  screens: [LongScreenDef],
+  start: HomeScreenDef,
+  screens: [HomeScreenDef, LongScreenDef],
   outcomes: {},
 });
 const LongUiModuleDef = UiModuleDef.define({
   name: 'long',
   label: 'Длинный',
-  description: 'Один экран.',
-  screens: [LongScreenDef],
+  description: 'Два экрана.',
+  screens: [HomeScreenDef, LongScreenDef],
   stories: [LongStoryDef],
 });
 
@@ -138,6 +143,11 @@ const LongAppDef = UiAppDef.define({
   stories: [LongStoryDef],
   entries: {
     start: {
+      label: 'Начало',
+      description: 'Экран входа home.',
+      address: HomeScreenDef.at({}),
+    },
+    menu: {
       label: 'Длинный',
       description: 'Длинный экран.',
       address: LongScreenDef.at({}),
@@ -148,6 +158,16 @@ const LongAppDef = UiAppDef.define({
 class LongCode extends ScreenCode<typeof LongScreenDef> {
   override readonly actions: Partial<ActionSteps<typeof LongScreenDef>> = {
     stay: { done: () => LongScreenDef.at({}) },
+  };
+
+  override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    return ok({});
+  }
+}
+
+class HomeCode extends ScreenCode<typeof HomeScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof HomeScreenDef>> = {
+    stay: { done: () => HomeScreenDef.at({}) },
   };
 
   override async load(): Promise<Result<Record<string, never>, DomainError>> {
@@ -175,11 +195,13 @@ const LONG: Kit = {
   set: LongSetDef,
   codes: AppCodeLoaders.of(LongAppDef, [
     CodeLoaders.of(LongUiModuleDef, [
+      CodeLoader.screen(HomeScreenDef, async () => new HomeCode()),
       CodeLoader.screen(LongScreenDef, async () => new LongCode()),
     ]),
   ]),
   views: AppChatViews.of(LongAppDef, [
     ChatViews.of(LongUiModuleDef, [
+      ScreenPresenter.for(HomeScreenDef, () => 'Начало'),
       ScreenPresenter.for(LongScreenDef, () => 'Длинный'),
     ]),
   ]),
@@ -242,7 +264,6 @@ const world = (kit: Kit = EXAMPLE) => {
       epoch += 1;
       return `e${String(epoch).padStart(4, '0')}`;
     },
-    start: new TelegramEntryTable(ENTRY_POINTS).start(),
   });
   const telegram = new TelegramUpdates({
     conversations,
@@ -309,7 +330,7 @@ const world = (kit: Kit = EXAMPLE) => {
 };
 
 describe('Telegram — /help на живом экране', () => {
-  test('справка — ровно один sendMessage с кнопками разделов и «Вернуться»; правок нет; сообщение меню не тронуто; UC не вызван', async () => {
+  test('справка — ровно один sendMessage с «Как работать с ботом» и «Вернуться»; правок нет; сообщение меню не тронуто; UC не вызван', async () => {
     const w = world();
     await w.a.say('/menu');
     await w.settle();
@@ -325,12 +346,10 @@ describe('Telegram — /help на живом экране', () => {
     expect(edits(after)).toEqual([]);
     const help = w.a.last();
     const labels = help.keyboard.flat().map((button) => button.text);
-    expect(labels).toContain(HELP_SECTION_TEXTS.commands.label);
-    expect(labels.at(-1)).toBe(HELP_SECTION_TEXTS.resume);
+    expect(labels).toEqual([HELP_CARD_TEXTS.label, HELP_CARD_TEXTS.resume]);
     const lines = linesOf(help);
     expect(lines).toContain(`Справка: ${MainMenuScreenDef.label}`);
     expect(lines).toContain(MainMenuScreenDef.hint!);
-    expect(lines.at(-1)).toBe(HELP_SECTION_TEXTS.heading);
     expect(
       lines.some((line) => line.includes(FollowAssignedStoryDef.hint!)),
     ).toBe(true);
@@ -338,42 +357,53 @@ describe('Telegram — /help на живом экране', () => {
     expect(w.calls).toHaveLength(calls);
   });
 
-  test('раздел «Команды» — правка того же сообщения: слова команд Telegram и /start с подписью его входа', async () => {
+  test('карточки — правка того же сообщения: «Как работать с ботом» со словами команд Telegram, «След.» — карточка модуля', async () => {
     const w = world();
     await w.a.say('/menu');
     await w.settle();
     await w.a.say('/help');
     await w.settle();
-    const help = w.a.last();
+    const { message_id } = w.a.last();
     const from = w.api.journal.length;
 
-    await w.a.press(HELP_SECTION_TEXTS.commands.label);
+    await w.a.press(HELP_CARD_TEXTS.label);
     await w.settle();
 
+    expect(w.a.last().message_id).toBe(message_id);
+    const lines = linesOf(w.a.last());
+    expect(lines[0]).toBe(`${HELP_CARD_TEXTS.label} · 1 из 2`);
+    expect(lines.at(-1)).toBe('/help — помощь, /cancel — бросить ввод.');
+
+    await w.a.press('След. ▶️');
+    await w.settle();
+
+    expect(w.a.last().message_id).toBe(message_id);
+    expect(linesOf(w.a.last())[0]).toBe('Поручения · 2 из 2');
     const after = w.api.journal.slice(from);
     expect(sends(after)).toEqual([]);
-    expect(edits(after)).toHaveLength(1);
-    const line = w.api
-      .chat(CHAT_A)
-      .find((one) => one.message_id === help.message_id);
-    const lines = linesOf(line!);
-    const T = HELP_SECTION_TEXTS.commands;
-    const words = TELEGRAM_CAPABILITIES.commands!;
-    expect(lines[0]).toBe(T.label);
-    expect(lines).toContain(DefText.fill(T.help, { command: words.help }));
-    expect(lines).toContain(
-      DefText.fill(T.start, {
-        command: '/start',
-        entry: ExampleDialogUiAppDef.entries.start!.label,
-      }),
-    );
+    expect(edits(after)).toHaveLength(2);
+  });
+
+  test('вход home и нет живого экрана — сразу карточки', async () => {
+    const w = world();
+    await w.a.say('/help');
+    await w.settle();
+    const title = `${HELP_CARD_TEXTS.label} · 1 из 2`;
+    expect(linesOf(w.a.last())[0]).toBe(title);
+
+    await w.a.say('/start');
+    await w.settle();
+    await w.a.say('/help');
+    await w.settle();
+
+    expect(linesOf(w.a.last())[0]).toBe(title);
   });
 });
 
 describe('Telegram — /help: предел текста и недоставка', () => {
   test('длинная справка — одно сообщение не длиннее 4096 знаков, начало справки сохранено', async () => {
     const w = world(LONG);
-    await w.a.say('/start');
+    await w.a.say('/menu');
     await w.settle();
     const from = w.api.journal.length;
 

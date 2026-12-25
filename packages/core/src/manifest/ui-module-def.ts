@@ -1,4 +1,5 @@
 import { Def } from 'dmg-core';
+import type { HelpCardSpec } from './help-cards.types';
 import type { AnyNotificationDef } from './notification-def.types';
 import type { AnyPlugDef } from './plug-def.types';
 import type { AnyScreenDef } from './screen-def.types';
@@ -23,6 +24,8 @@ export class UiModuleDef<N extends string = string> extends Def<N> {
   readonly notifications: readonly AnyNotificationDef[];
   readonly sockets: readonly AnySocketDef[];
   readonly plugs: readonly AnyPlugDef[];
+  /** Карточки справки о модуле; сверяет и собирает `HelpCards`. */
+  readonly help: Readonly<Record<string, HelpCardSpec>>;
   /** Пакет, поставляющий модуль: файлов модуля в проекте нет. */
   readonly suppliedBy: string | undefined;
 
@@ -33,6 +36,7 @@ export class UiModuleDef<N extends string = string> extends Def<N> {
     this.notifications = spec.notifications ?? [];
     this.sockets = spec.sockets ?? [];
     this.plugs = spec.plugs ?? [];
+    this.help = spec.help ?? {};
     this.suppliedBy = spec.suppliedBy;
   }
 
@@ -54,6 +58,9 @@ export class UiModuleDef<N extends string = string> extends Def<N> {
       ...(this.plugs.length === 0
         ? {}
         : { plugs: this.plugs.map((p) => p.name) }),
+      ...(Object.keys(this.help).length === 0
+        ? {}
+        : { help: Object.keys(this.help) }),
       ...(this.suppliedBy === undefined ? {} : { suppliedBy: this.suppliedBy }),
     };
   }
