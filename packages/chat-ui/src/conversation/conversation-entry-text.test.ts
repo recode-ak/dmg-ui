@@ -27,7 +27,7 @@ import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { ScreenPresenter } from '../view/screen-presenter';
 import { Conversation } from './conversation';
-import { MAX_SIGNAL_TEXT } from './conversation.const';
+import { CONVERSATION_TEXTS, MAX_SIGNAL_TEXT } from './conversation.const';
 import type { ConversationSnapshot } from './conversation.types';
 
 // Вход с текстом (`text: true`): текст после имени входа получает основное
@@ -452,6 +452,41 @@ describe('Conversation — вход с текстом', () => {
     expect(labelsOf(asked)).toEqual(['Да', 'Нет']);
     expect(sent).toBe(1);
     expect(s.world.asked).toEqual([QUESTION]);
+  });
+
+  test('шаг потерял мастера, его кнопки мертвы: следующий ответ — вместе с видом', async () => {
+    const s = sceneOf();
+    await s.enter('plain');
+    await s.press('Спросить');
+    s.world.ask = 'disabled';
+    await s.text(QUESTION);
+    const before = s.count();
+    expect(textOf(lastMessage(s.messenger))).toBe(
+      CONVERSATION_TEXTS.unavailable,
+    );
+
+    await s.text('7');
+
+    expect(s.count()).toBe(before + 1);
+    expect(textOf(lastMessage(s.messenger))).toStartWith(
+      `${CONVERSATION_TEXTS.noNumber(7)}\n\nЗадайте вопрос`,
+    );
+    expect(labelsOf(lastMessage(s.messenger))).toContain('1');
+  });
+
+  test('мастер сброшен до первого шага, вид стоит в чате: следующий ответ — заметкой', async () => {
+    const s = sceneOf();
+    await s.enter('plain');
+    s.world.lockOnSend = true;
+    await s.text(QUESTION);
+    const before = s.count();
+
+    await s.text('7');
+
+    expect(s.count()).toBe(before + 1);
+    expect(textOf(lastMessage(s.messenger))).toBe(
+      CONVERSATION_TEXTS.noNumber(7),
+    );
   });
 
   test('текст длиннее MAX_SIGNAL_TEXT — сигнал отвергнут', () => {

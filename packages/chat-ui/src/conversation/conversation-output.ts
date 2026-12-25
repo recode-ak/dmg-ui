@@ -54,6 +54,12 @@ export class ConversationOutput {
   private shownTalk: string | undefined;
   /** Сколько раз в место шёл показ — вид или шаг, дошедший или нет. */
   private attempted = 0;
+  /**
+   * Что стоит в чате последним показом места: вид живого экрана или его шаг.
+   * Показ не дошёл, экран открыт без показа или шаг потерял мастера — ничего.
+   * В снимок не идёт: после подъёма место с сообщениями считается шагом.
+   */
+  private standing: 'view' | 'step' | undefined;
   /** Ждёт показа с текстом экрана-разговора — его сообщение не для снимка. */
   private quoted = false;
   /** Сигнал собеседника не нажатие: положение сбивается до первого показа или с концом сигнала. */
@@ -72,6 +78,7 @@ export class ConversationOutput {
     this.history = screen?.history;
     this.owner = screen?.history === undefined ? undefined : screen.serial;
     this.latest = screen?.latest === true;
+    this.standing = this.handles.length > 0 ? 'step' : undefined;
   }
 
   /** Начало сигнала: `press` — ссылка нажатого и сбор текста ответа; иное сбивает положение. */
@@ -106,6 +113,7 @@ export class ConversationOutput {
       this.history === undefined ||
       (this.owner === screen && this.history === history);
     if (!(await this.place(messages, kept, send))) return false;
+    this.standing = 'view';
     this.history = history;
     this.owner = history === undefined ? undefined : screen;
     return true;
@@ -114,6 +122,7 @@ export class ConversationOutput {
   /** Шаг живого экрана (вопрос поля, подтверждение) в место; ключа истории нет. */
   async step(message: Message): Promise<void> {
     if (!(await this.place([message], this.history === undefined))) return;
+    this.standing = 'step';
     this.history = undefined;
     this.owner = undefined;
   }
@@ -185,6 +194,16 @@ export class ConversationOutput {
     return this.attempted;
   }
 
+  /** Живой экран стоит в чате: ответ о нём можно дать отдельным сообщением. */
+  stands(): boolean {
+    return this.standing !== undefined;
+  }
+
+  /** Живого экрана в чате больше нет; `step` — только если там стоит шаг. */
+  lapse(only?: 'step'): void {
+    if (only === undefined || this.standing === only) this.standing = undefined;
+  }
+
   /** Сообщение `handle` — в живом месте: вид экрана или его шаг (вопрос поля, подтверждение). */
   places(handle: MessageHandle): boolean {
     return this.handles.includes(handle);
@@ -230,6 +249,7 @@ export class ConversationOutput {
     const messages = all.filter((m) => !ConversationOutput.blank(m));
     if (messages.length === 0) return false;
     this.attempted += 1;
+    this.lapse();
     const targets = kept && this.latest ? this.targets(messages) : undefined;
     const placed =
       targets === undefined

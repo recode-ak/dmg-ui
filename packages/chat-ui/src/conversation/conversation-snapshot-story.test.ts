@@ -62,8 +62,12 @@ const reactionsOf = (entries: readonly MessengerEntry[]): string[] =>
     return entry.op === 'sent' ? [PlainText.of(entry.message.text)] : [];
   });
 
-/** Ответ на текст, которого экран не ждёт, — первым абзацем вида (D-UI-225). */
-const UNREAD = expect.stringContaining(`${CONVERSATION_TEXTS.noText}\n\n`);
+/** Ответ на текст, которого экран не ждёт, — заметкой (D-UI-228). */
+const UNREAD = CONVERSATION_TEXTS.noText;
+/** Черновик сброшен: в чате его мёртвый шаг — ответ вместе с видом. */
+const UNREAD_WITH_VIEW = expect.stringContaining(
+  `${CONVERSATION_TEXTS.noTextBare}\n\n`,
+);
 
 const world = () => {
   const bus = new AwaitingBus();
@@ -209,7 +213,7 @@ const brokenForm = (form: unknown): LegacySnapshotJson => ({
 /** Первый сигнал беседы со снимком прежней версии: фраза о прерванном вводе и обычный ответ — дальше проверки идут без неё. */
 const consumeLegacy = async (n: Node) => {
   const reaction = await n.react(() => n.text('х'));
-  expect(reaction).toEqual([WIZARD_TEXTS.legacy, UNREAD]);
+  expect(reaction).toEqual([WIZARD_TEXTS.legacy, UNREAD_WITH_VIEW]);
 };
 
 describe('Снимок версии 2 — круг посреди шагов и перезапуск узла (сценарий 32)', () => {
@@ -290,7 +294,7 @@ describe('Снимок версии 1 из прода — читается, че
     const first = await n.react(() => n.text('х'));
     const second = await n.react(() => n.text('у'));
 
-    expect(first).toEqual([WIZARD_TEXTS.legacy, UNREAD]);
+    expect(first).toEqual([WIZARD_TEXTS.legacy, UNREAD_WITH_VIEW]);
     expect(second).toEqual([UNREAD]);
     expect(n.logger.records).toEqual([]);
   });
@@ -440,7 +444,7 @@ describe('Снимок формата до версии 2 (тоже `version: 1`
     const second = await n.react(() => n.text('у'));
     const third = await n.react(() => n.pressRef(LEGACY_REFS.wizard));
 
-    expect(first).toEqual([WIZARD_TEXTS.legacy, UNREAD]);
+    expect(first).toEqual([WIZARD_TEXTS.legacy, UNREAD_WITH_VIEW]);
     expect(second).toEqual([UNREAD]);
     expect(third).toEqual([CONVERSATION_TEXTS.unavailable]);
     const saved = await w.saved();
@@ -508,7 +512,7 @@ describe('Снимок не по схеме — беседа заново; че�
       const first = await n.react(() => n.text('х'));
       const second = await n.react(() => n.text('у'));
 
-      expect(first).toEqual([WIZARD_TEXTS.legacy, UNREAD]);
+      expect(first).toEqual([WIZARD_TEXTS.legacy, UNREAD_WITH_VIEW]);
       expect(second).toEqual([UNREAD]);
       expect(n.logger.records).toEqual([]);
       const saved = await w.saved();
@@ -744,7 +748,7 @@ describe('Признак секрета: Def сменился между зап�
       const first = await n.react(() => n.text(PLAIN));
       const second = await n.react(() => n.text('у'));
 
-      expect(first).toEqual([WIZARD_TEXTS.legacy, UNREAD]);
+      expect(first).toEqual([WIZARD_TEXTS.legacy, UNREAD_WITH_VIEW]);
       expect(second).toEqual([UNREAD]);
       expect(await w.saved()).not.toHaveProperty('draft');
       expect(JSON.stringify(await w.raw())).not.toContain(PLAIN);

@@ -28,8 +28,8 @@ import { Conversation } from './conversation';
 import { CONVERSATION_TEXTS } from './conversation.const';
 
 // Свободный текст при недоступном основном действии: отключённое —
-// причина, скрытое и отсутствующее — «Текст я здесь не разбираю…», то и
-// другое вместе с видом (D-UI-225); в вариантах
+// причина, скрытое и отсутствующее — «Сообщение не принято…», то и
+// другое отдельным сообщением (D-UI-228); в вариантах
 // отключённое — только помеченное `🚫`, скрытое — ни обычного, ни помеченного;
 // смена субъекта между показами — следующий показ с новым ответом.
 
@@ -227,30 +227,30 @@ describe('Conversation — свободный текст при недоступ
 
     await s.say('Хлеб');
 
-    expect(s.text()).toBe(`${REASON}\n\nВорота`);
-    expect(s.labels()).toContain('🚫 Заполнить');
+    expect(s.text()).toBe(REASON);
+    expect(s.labels()).toEqual([]);
     expect(s.acted()).toBe(0);
   });
 
-  test('основное скрыто — текст не разбирается, вид с ответом', async () => {
+  test('основное скрыто — текст не принят, ответ заметкой', async () => {
     const s = sceneOf('hidden');
     s.holder.subject = user(testUuid(3), true);
     await s.enter('start');
 
     await s.say('Хлеб');
 
-    expect(s.text()).toBe(`${CONVERSATION_TEXTS.noText}\n\nВорота`);
+    expect(s.text()).toBe(CONVERSATION_TEXTS.noText);
     expect(s.text()).not.toContain(REASON);
     expect(s.acted()).toBe(0);
   });
 
-  test('основного действия у экрана нет — текст не разбирается, вид с ответом', async () => {
+  test('основного действия у экрана нет — текст не принят, ответ заметкой', async () => {
     const s = sceneOf('open');
     await s.enter('plain');
 
     await s.say('Хлеб');
 
-    expect(s.text()).toBe(`${CONVERSATION_TEXTS.noText}\n\nПростой`);
+    expect(s.text()).toBe(CONVERSATION_TEXTS.noText);
   });
 
   test('основное доступно — текст заполняет поле: беседа идёт по шагам', async () => {

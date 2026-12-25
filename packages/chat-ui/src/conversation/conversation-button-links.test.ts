@@ -334,10 +334,7 @@ describe('Conversation — сообщение только со ссылкой',
 
     await s.say('Привет');
 
-    expect(PlainText.of(s.last().message.text)).toBe(
-      `${CONVERSATION_TEXTS.noText}\n\nТолько ссылка`,
-    );
-    expect(s.last().message.links).toEqual([JOIN]);
+    expect(PlainText.of(s.last().message.text)).toBe(CONVERSATION_TEXTS.noText);
   });
 
   test('смена места: прежнее сообщение только со ссылкой уходит (retire), ссылка пропадает', async () => {

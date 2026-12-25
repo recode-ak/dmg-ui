@@ -684,7 +684,7 @@ describe('Conversation — снимок не хранит разговор', () 
     s.world.outcome = 'note';
     await s.enter('talk', QUESTION);
 
-    await s.text('что-то ещё');
+    await s.cancel();
 
     expect(s.screen()).toBe(MENU);
     expectNoTalk(s);

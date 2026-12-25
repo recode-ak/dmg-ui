@@ -27,8 +27,8 @@ import { VIEW_TEXTS } from '../view/view.const';
 import { Conversation } from './conversation';
 import { CONVERSATION_TEXTS } from './conversation.const';
 
-// Текст, которого экран не ждёт (D-UI-225): ответ и живой экран с кнопками
-// одним сообщением, кнопки прежнего сняты, ничего не исполнено.
+// Текст, которого экран не ждёт (D-UI-228): короткий ответ отдельным
+// сообщением, экран выше не тронут, его кнопки работают, ничего не исполнено.
 
 /** Основного действия нет; «Стереть» — с подтверждением. */
 const HallScreenDef = ScreenDef.define({
@@ -269,8 +269,11 @@ const sceneOf = () => {
       conversation.receive({ ...head(), kind: 'enter', entry: name }),
     say: (text: string) =>
       conversation.receive({ ...head(), kind: 'text', text }),
+    failNext: () => messenger.failNext('unavailable'),
+    /** Нажатие кнопки последнего сообщения, где она есть и не снята. */
     press: (label: string) => {
-      const ref = last().options.find((o) => o.label === label)?.ref;
+      const line = lines().findLast((l) => l.labels.includes(label));
+      const ref = line?.options.find((o) => o.label === label)?.ref;
       if (ref === undefined) throw new Error(`нет варианта «${label}»`);
       const at = head();
       return conversation.receive({
@@ -284,26 +287,26 @@ const sceneOf = () => {
   };
 };
 
-const answered = (view: string) => `${CONVERSATION_TEXTS.noText}\n\n${view}`;
-
 describe('Conversation — текст, которого экран не ждёт', () => {
   test.each([
-    ['start', 'Прихожая', 'Пинг', 'основного действия нет'],
-    ['gate', 'Ворота', 'Постучать', 'основное скрыто'],
-    ['bell', 'Звонок', 'Позвонить', 'основное без полей'],
+    ['start', 'Пинг', 'основного действия нет'],
+    ['gate', 'Постучать', 'основное скрыто'],
+    ['bell', 'Позвонить', 'основное без полей'],
   ])(
-    '%s: %s, %s — %s: ответ и экран с кнопками одним сообщением',
-    async (name, view, label) => {
+    '%s, %s — %s: ответ отдельным сообщением, экран не тронут, кнопка работает',
+    async (name, label) => {
       const s = sceneOf();
       await s.enter(name);
-      const labels = s.last().labels;
+      const screen = s.lines();
 
       await s.say('Привет');
 
-      expect(s.lines()).toHaveLength(2);
-      expect(s.last().text).toBe(answered(view));
-      expect(s.last().labels).toEqual(labels);
-      expect(s.lines()[0]?.labels).toEqual([]);
+      expect(s.lines().slice(0, -1)).toEqual(screen);
+      expect(s.last()).toEqual({
+        text: CONVERSATION_TEXTS.noText,
+        labels: [],
+        options: [],
+      });
       expect(s.acted()).toBe(0);
 
       await s.press(label);
@@ -312,46 +315,54 @@ describe('Conversation — текст, которого экран не ждёт
     },
   );
 
-  test('два текста подряд — ответ в сообщении один раз, кнопки только у последнего', async () => {
+  test('два текста подряд — два ответа, экран один и работает', async () => {
     const s = sceneOf();
     await s.enter('start');
+    const screen = s.lines();
 
     await s.say('Раз');
     await s.say('Два');
 
-    expect(s.lines().map((line) => line.labels.length > 0)).toEqual([
-      false,
-      false,
-      true,
-    ]);
-    expect(s.last().text).toBe(answered('Прихожая'));
+    expect(s.lines().slice(0, 1)).toEqual(screen);
+    expect(
+      s
+        .lines()
+        .slice(1)
+        .map((line) => line.text),
+    ).toEqual([CONVERSATION_TEXTS.noText, CONVERSATION_TEXTS.noText]);
+
+    await s.press('Пинг');
+
+    expect(s.acted()).toBe(1);
   });
 
-  test('текст на вопросе подтверждения — экран с ответом, действие не исполнено', async () => {
+  test('текст на вопросе подтверждения — вопрос цел, «Да» следом исполняет', async () => {
     const s = sceneOf();
     await s.enter('start');
     await s.press('Стереть');
-    const asked = s.acted();
+    const asked = s.last();
+    const before = s.acted();
 
     await s.say('да');
 
-    expect(s.last().text).toBe(answered('Прихожая'));
-    expect(s.last().labels).toContain('Стереть');
-    expect(s.acted()).toBe(asked);
+    expect(s.lines().at(-2)).toEqual(asked);
+    expect(s.last().text).toBe(CONVERSATION_TEXTS.noText);
+    expect(s.acted()).toBe(before);
+
+    await s.press('Да');
+
+    expect(s.acted()).toBe(before + 1);
   });
 
-  test('вид в отказе загрузки — показан заново без слов о тексте, «Повторить» на месте', async () => {
+  test('вид в отказе загрузки — ответ заметкой, «Повторить» остаётся выше', async () => {
     const s = sceneOf();
     await s.enter('down');
-    const refused = s.last().text;
-    const labels = s.last().labels;
 
     await s.say('Привет');
 
-    expect(labels).toContain(VIEW_TEXTS.retry);
     expect(s.lines()).toHaveLength(2);
-    expect(s.last().text).toBe(refused);
-    expect(s.last().labels).toEqual(labels);
+    expect(s.lines()[0]?.labels).toContain(VIEW_TEXTS.retry);
+    expect(s.last().text).toBe(CONVERSATION_TEXTS.noText);
   });
 
   test('у экрана вовсе нет кнопок — ответ не зовёт нажать кнопку', async () => {
@@ -361,6 +372,23 @@ describe('Conversation — текст, которого экран не ждёт
     await s.say('Привет');
 
     expect(s.last().labels).toEqual([]);
-    expect(s.last().text).toBe(`${CONVERSATION_TEXTS.noTextBare}\n\nПустота`);
+    expect(s.last().text).toBe(CONVERSATION_TEXTS.noTextBare);
+  });
+
+  test('экран не дошёл — текст приносит его с ответом первым абзацем, следующий текст — заметка', async () => {
+    const s = sceneOf();
+    s.failNext();
+    await s.enter('start');
+    expect(s.lines()).toEqual([]);
+
+    await s.say('Привет');
+
+    expect(s.lines()).toHaveLength(1);
+    expect(s.last().text).toBe(`${CONVERSATION_TEXTS.noTextBare}\n\nПрихожая`);
+    expect(s.last().labels).toContain('Пинг');
+
+    await s.say('Привет');
+
+    expect(s.last().text).toBe(CONVERSATION_TEXTS.noText);
   });
 });
