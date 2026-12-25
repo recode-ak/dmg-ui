@@ -6,7 +6,6 @@ type Entity = {
   readonly offset: number;
   readonly length: number;
   readonly url?: unknown;
-  readonly language?: unknown;
 };
 
 /** Переводимая сущность в пределах текста: стиль или ссылка. */
@@ -15,7 +14,6 @@ type Range = {
   readonly end: number;
   readonly style?: MarkedFragment['styles'][number];
   readonly link?: string;
-  readonly language?: string;
 };
 
 /** Стиль по типу сущности; прочие типы — слова. */
@@ -31,7 +29,7 @@ const STYLES: Readonly<Record<string, Range['style']>> = {
 
 /** Сущность → отрезок внутри текста; непереводимая или пустая — `undefined`. */
 const rangeOf = (text: string, entity: Entity): Range | undefined => {
-  const { type, offset, length, url, language } = entity;
+  const { type, offset, length, url } = entity;
   const start = Math.max(offset, 0);
   const end = Math.min(offset + length, text.length);
   if (end <= start) return undefined;
@@ -39,10 +37,7 @@ const rangeOf = (text: string, entity: Entity): Range | undefined => {
     return typeof url === 'string' ? { start, end, link: url } : undefined;
   }
   const style = Object.hasOwn(STYLES, type) ? STYLES[type] : undefined;
-  if (style === undefined) return undefined;
-  return style === 'codeBlock' && typeof language === 'string'
-    ? { start, end, style, language }
-    : { start, end, style };
+  return style === undefined ? undefined : { start, end, style };
 };
 
 /**
@@ -73,7 +68,6 @@ export const TelegramMarked = {
       .filter((range) => range !== undefined);
     if (ranges.length === 0) return undefined;
     // Весь текст одним блоком кода — это сама строка с разметкой, дословно.
-    // `language` — слово, набранное сразу за кавычками: первая строка текста.
     const [block, second] = ranges.filter((r) => r.style === 'codeBlock');
     if (
       block !== undefined &&
@@ -81,8 +75,7 @@ export const TelegramMarked = {
       text.slice(0, block.start).trim() === '' &&
       text.slice(block.end).trim() === ''
     ) {
-      const content = text.slice(block.start, block.end);
-      return block.language ? `${block.language}\n${content}` : content;
+      return text.slice(block.start, block.end);
     }
     const cuts = cutsOf(text.length, ranges);
     const fragments: MarkedFragment[] = cuts.slice(1).map((end, i) => {

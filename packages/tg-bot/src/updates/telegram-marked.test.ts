@@ -12,7 +12,7 @@ type Entity = {
   readonly offset: number;
   readonly length: number;
   readonly url?: unknown;
-  readonly language?: unknown;
+  readonly language?: string;
 };
 
 /** Сущность типа `type` на первом вхождении `part` в `text`. */
@@ -112,28 +112,20 @@ describe('TelegramMarked — сущности', () => {
 });
 
 describe('TelegramMarked — весь текст блоком', () => {
-  const source = '**а** [б](https://a.kz)\n```\nв\n```';
-  const whole = { type: 'pre', offset: 0, length: source.length };
-
-  test('без language: содержимое дословно', () => {
-    expect(of(source, whole)).toBe(source);
-  });
-
-  test.each(['Kaspi', 'Каспи'])(
-    'language %j — слово за кавычками, первая строка текста',
+  test.each([undefined, 'markdown'])(
+    'язык %j: содержимое дословно',
     (language) => {
-      expect(of('Магазин', { ...whole, length: 7, language })).toBe(
-        `${language}\nМагазин`,
-      );
+      const source = '**а** [б](https://a.kz)\n```\nв\n```';
+      expect(
+        of(source, {
+          type: 'pre',
+          offset: 0,
+          length: source.length,
+          ...(language === undefined ? {} : { language }),
+        }),
+      ).toBe(source);
     },
   );
-
-  test('блок с language среди слов — язык отбрасывается', () => {
-    const text = 'x\nб';
-    expect(of(text, on(text, 'pre', 'x', { language: 'Каспи' }))).toBe(
-      '```\nx\n```\nб',
-    );
-  });
 
   test('пробелы по краям вне блока не мешают', () => {
     const text = '\n  *а*  \n';
@@ -236,35 +228,6 @@ describe('TelegramSignals — marked сигнала text', () => {
     ).toStrictEqual({
       kind: 'signal',
       signal: { ...head, kind: 'text', text: 'а б', marked: 'а **б**' },
-    });
-  });
-
-  test('апдейт живого клиента: слово за кавычками не теряется', () => {
-    expect(
-      signals.of(
-        update('Магазин', [
-          { offset: 0, length: 7, type: 'pre', language: 'Каспи' },
-        ]),
-      ),
-    ).toStrictEqual({
-      kind: 'signal',
-      signal: {
-        ...head,
-        kind: 'text',
-        text: 'Магазин',
-        marked: 'Каспи\nМагазин',
-      },
-    });
-  });
-
-  test('language странного типа апдейт не отвергает и не читается', () => {
-    expect(
-      signals.of(
-        update('а', [{ type: 'pre', offset: 0, length: 1, language: 7 }]),
-      ),
-    ).toStrictEqual({
-      kind: 'signal',
-      signal: { ...head, kind: 'text', text: 'а', marked: 'а' },
     });
   });
 

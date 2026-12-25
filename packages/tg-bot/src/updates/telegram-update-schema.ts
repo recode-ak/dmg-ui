@@ -23,8 +23,6 @@ const EntitySchema = v.looseObject({
   length: v.pipe(v.number(), v.integer()),
   // Адрес `text_link`; не строка — без адреса, апдейт не отвергается.
   url: v.fallback(v.optional(v.string()), undefined),
-  // Слово за кавычками `pre`; не строка — без него, апдейт не отвергается.
-  language: v.fallback(v.optional(v.string()), undefined),
 });
 
 /**
