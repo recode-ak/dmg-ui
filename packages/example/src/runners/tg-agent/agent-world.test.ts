@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
-import { join } from 'node:path';
-import { Trace } from 'dmg-core';
 import { AgentModuleDef } from 'dmg-core/agent';
-import type { AgentLimits } from 'dmg-core/agent/app';
 import {
   ScriptedAgentModel,
   type ScriptedReply,
@@ -15,58 +12,32 @@ import { agentWorld } from './agent-world';
 // Сквозной тест бота с агентом на мире Telegram: модель поддельная, поэтому
 // здесь путь человека, а не содержание ответов.
 
-/** Начало приглашения, неудачи и отказа конфликта — тексты `dmg-ui/agent`. */
-const INVITATION = 'Спроси своими словами';
-const FAILED = 'Сейчас ответить не получилось.';
+/** Конфликт и неудача — тексты `dmg-ui/agent`. */
 const CHANGED =
   'Ответ не пришёл: прежний разговор закончился, пока агент думал. Спроси ещё раз.';
-const TOO_LONG = 'Символов должно быть не больше 2000';
 const HOME = 'Мои задачи';
-const DAY_LIMIT =
-  'На сегодня вопросы агенту закончились, завтра можно снова. Остальное в боте работает как обычно.';
-/** 23:00 10 марта и у людей, и в поясе пределов. */
-const LATE_EVENING = Date.UTC(2026, 2, 10, 18);
-const HOUR = 3_600_000;
-const MINUTE = 60_000;
-const MONTH_LIMIT =
-  'В этом месяце вопросы агенту закончились, с 1 января можно снова. Остальное в боте работает как обычно.';
 const FAILED_TEXT =
-  'Сейчас ответить не получилось. Попробуй ещё раз чуть позже: этот вопрос в счёт не пошёл. Остальное в боте работает как обычно.';
-const PAUSED =
-  'Ответить пока не получается. Попробуй через час, эти вопросы в счёт не пошли. Остальное в боте работает как обычно.';
-/** Перерыв с 18:05 по поясу людей кончается в 19:05. */
-const PAUSED_AGAIN =
-  'Ответить пока не получается. Попробуй после 19:05, эти вопросы в счёт не пошли. Остальное в боте работает как обычно.';
-/** 18:05 24 декабря и у людей, и в поясе пределов. */
-const EVENING = Date.UTC(2026, 11, 24, 13, 5);
-const DAY = 24 * HOUR;
-const FORGOTTEN = 'Прежних сообщений разговора у тебя нет.';
+  'Сейчас ответить не получилось. Попробуй ещё раз чуть позже. Остальное в боте работает как обычно.';
 
 /** Сообщение под вопросом исхода: весь текст и одна кнопка. */
 const outcomeOf = (value: string) => ({ text: value, buttons: ['Выйти'] });
 
-/** Часы мира вперёд на `ms`. */
-const later = (world: World, ms: number) =>
-  world.core.setNow(world.core.now() + ms);
 /** Чужой аккаунт вне списка бота. */
 const STRANGER = 7350006666;
 
 const text = (value: string): ScriptedReply => ({
   kind: 'text',
   text: value,
-  cost: 1,
 });
-const failed: ScriptedReply = { kind: 'failed', reason: 'http_500', cost: 1 };
+const failed: ScriptedReply = { kind: 'failed', reason: 'http_500' };
 const offer: ScriptedReply = {
   kind: 'calls',
   calls: [{ id: '1', tool: 'offer_place', input: { place: 'tasks' } }],
-  cost: 1,
 };
 
 const list: ScriptedReply = {
   kind: 'calls',
   calls: [{ id: '1', tool: 'todo__listTasks', input: {} }],
-  cost: 1,
 };
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -76,24 +47,11 @@ afterEach(async () => {
 });
 
 async function bot(...replies: ScriptedReply[]) {
-  return limitedBot(undefined, ...replies);
-}
-
-/** Бот с пределами расхода `limits` и часами, которые переводит тест. */
-async function limitedBot(
-  limits: Partial<AgentLimits> | undefined,
-  ...replies: ScriptedReply[]
-) {
   const model = new ScriptedAgentModel(...replies);
-  const { world, dir } = await agentWorld(
-    model,
-    [],
-    limits && { perMonth: 1000, timeZone: 'Asia/Almaty', ...limits },
-  );
+  const { world } = await agentWorld(model);
   cleanups.push(() => world.cleanup());
   return {
     world,
-    dir,
     model,
     anna: world.person('anna'),
     boris: world.person('boris'),
@@ -136,7 +94,7 @@ const endedMeanwhile =
       testTrace(),
     );
     if (!done.ok) throw new Error(done.error.code);
-    return { kind: 'text', text: 'Поздно.', cost: 1 };
+    return { kind: 'text', text: 'Поздно.' };
   };
 
 /** Ответы инструментов, которые модель получила запросом `n`. */
@@ -223,6 +181,31 @@ describe('бот с агентом: спросить', () => {
     await anna.say('/agent много');
 
     expect(anna.last().text).toHaveLength(4096);
+  });
+
+  test('ссылка, @имя, /команда и разметка в ответе — как есть, без разметки', async () => {
+    const answer =
+      'См. https://example.com/a?b=1&c=2 и [тут](http://x.test), @someone, /start, a@b.kz, <b>не жирный</b> & *не курсив* _x_';
+    const { world, anna } = await bot(text(answer));
+
+    await anna.say('/agent где читать');
+
+    expect(chat(anna)).toEqual([outcomeOf(answer)]);
+    const [sent] = world.telegram.journal.flatMap((call) =>
+      call.method === 'sendMessage' ? [call.params] : [],
+    );
+    expect(sent).toMatchObject({ text: answer });
+    expect(sent).not.toHaveProperty('parse_mode');
+    expect(sent).not.toHaveProperty('entities');
+  });
+
+  test('отказ подключения модели обычным текстом виден как ответ', async () => {
+    const { anna } = await bot(text('Первый.'), text('На сегодня хватит.'));
+    await anna.say('/agent раз');
+
+    await anna.say('два');
+
+    expect(tail(anna)).toEqual(outcomeOf('На сегодня хватит.'));
   });
 });
 
@@ -356,7 +339,7 @@ const held = (answer: string) => {
   const script: ScriptedReply = async () => {
     reached.resolve();
     await open.promise;
-    return { kind: 'text', text: answer, cost: 1 };
+    return { kind: 'text', text: answer };
   };
   return { script, reached: reached.promise, release: () => open.resolve() };
 };
@@ -458,7 +441,7 @@ describe('бот с агентом: неудачи', () => {
     await anna.say('/agent раз');
     await anna.say('два');
     await anna.say('три');
-    expect(anna.last().text).toStartWith(FAILED);
+    expect(anna.last().text).toBe(FAILED_TEXT);
     expect(anna.labels()).toEqual(['Выйти']);
     await anna.say('четыре');
 
@@ -466,32 +449,6 @@ describe('бот с агентом: неудачи', () => {
     expect(model.requests.map((request) => request.messages.length)).toEqual([
       1, 3, 5, 5,
     ]);
-  });
-
-  test('вопрос длиннее 2000 после ответа — отказ, прежний ответ, агент слушает', async () => {
-    const { model, anna } = await bot(text('Первый.'), text('Второй.'));
-    await anna.say('/agent раз');
-
-    await anna.say('я'.repeat(2001));
-
-    expect(model.requests).toHaveLength(1);
-    expect(anna.last().text).toContain(TOO_LONG);
-    expect(anna.last().text).toContain('Первый.');
-    expect(anna.labels()).toEqual(['Выйти']);
-    await anna.say('два');
-    expect(tail(anna)).toEqual({ text: 'Второй.', buttons: ['Выйти'] });
-  });
-
-  test('/agent с вопросом длиннее 2000 — отказ и приглашение, агент слушает', async () => {
-    const { model, anna } = await bot(text('Первый.'));
-
-    await anna.say(`/agent ${'я'.repeat(2001)}`);
-
-    expect(model.requests).toHaveLength(0);
-    expect(anna.last().text).toContain(TOO_LONG);
-    expect(anna.last().text).toContain(INVITATION);
-    await anna.say('раз');
-    expect(tail(anna)).toEqual({ text: 'Первый.', buttons: ['Выйти'] });
   });
 
   test('разговор изменился, пока шёл ответ, — просьба спросить ещё раз', async () => {
@@ -509,174 +466,17 @@ describe('бот с агентом: неудачи', () => {
   });
 });
 
-describe('бот с агентом: пределы', () => {
-  test('дневной предел: отказ без модели, после полуночи разговор продолжен', async () => {
-    const { world, model, anna, boris } = await limitedBot(
-      { perDay: 2 },
-      text('Первый.'),
-      text('Второй.'),
-      text('Борису.'),
-      text('Третий.'),
-    );
-    world.core.setNow(LATE_EVENING);
-
+describe('бот с агентом: «Выйти» после исхода', () => {
+  test('неудачи — начало бота', async () => {
+    const { world, anna } = await bot(failed);
     await anna.say('/agent раз');
-    await anna.say('два');
-    await anna.say('три');
-    expect(tail(anna)).toEqual(outcomeOf(DAY_LIMIT));
-    expect(model.requests).toHaveLength(2);
+    expect(tail(anna)).toEqual(outcomeOf(FAILED_TEXT));
 
-    await anna.say('ещё');
-    expect(tail(anna)).toEqual(outcomeOf(DAY_LIMIT));
-    expect(model.requests).toHaveLength(2);
-
-    await boris.say('/agent вопрос');
-    expect(tail(boris)).toEqual(outcomeOf('Борису.'));
-
-    later(world, 2 * HOUR);
-    await anna.say('четыре');
-
-    expect(tail(anna)).toEqual(outcomeOf('Третий.'));
-    expect(asked(model, 3)).toEqual([
-      { role: 'user', text: 'раз' },
-      { role: 'agent', text: 'Первый.' },
-      { role: 'user', text: 'два' },
-      { role: 'agent', text: 'Второй.' },
-      { role: 'user', text: 'четыре' },
-    ]);
-  });
-
-  test('при дневном пределе /start открывает задачи', async () => {
-    const { world, anna } = await limitedBot({ perDay: 1 }, text('Первый.'));
-    world.core.setNow(LATE_EVENING);
-    await anna.say('/agent раз');
-    await anna.say('два');
-    expect(tail(anna)).toEqual(outcomeOf(DAY_LIMIT));
-
-    await anna.say('/start');
+    await anna.press('Выйти');
 
     expect(title(anna)).toBe(HOME);
+    expect(await remembered(world)).toEqual({});
   });
-
-  test('/agent с вопросом при пределе — без приглашения, назавтра разговор с начала', async () => {
-    const { world, model, anna } = await limitedBot(
-      { perDay: 1 },
-      text('Первый.'),
-      text('Третий.'),
-    );
-    world.core.setNow(LATE_EVENING);
-    await anna.say('/agent раз');
-
-    await anna.say('/agent два');
-
-    expect(tail(anna)).toEqual(outcomeOf(DAY_LIMIT));
-    expect(JSON.stringify(chat(anna))).not.toContain(INVITATION);
-    expect(model.requests).toHaveLength(1);
-
-    later(world, 2 * HOUR);
-    await anna.say('три');
-
-    expect(asked(model, 1)).toEqual([{ role: 'user', text: 'три' }]);
-  });
-
-  test('месячный предел общий: после вопроса Анны отказ Борису — «с 1 января»', async () => {
-    const { world, model, anna, boris } = await limitedBot(
-      { perMonth: 1 },
-      text('Первый.'),
-    );
-    world.core.setNow(EVENING);
-    await anna.say('/agent раз');
-
-    await boris.say('/agent два');
-
-    expect(tail(boris)).toEqual(outcomeOf(MONTH_LIMIT));
-    expect(model.requests).toHaveLength(1);
-  });
-
-  test('пояс человека свой: срок — его время и дата', async () => {
-    const model = new ScriptedAgentModel(text('Первый.'));
-    const { world } = await agentWorld(
-      model,
-      [],
-      { perMonth: 1, timeZone: 'Asia/Almaty' },
-      'Europe/Moscow',
-    );
-    cleanups.push(() => world.cleanup());
-    const anna = world.person('anna');
-    world.core.setNow(EVENING);
-    await anna.say('/agent раз');
-
-    await anna.say('два');
-
-    expect(tail(anna)).toEqual(
-      outcomeOf(
-        'В этом месяце вопросы агенту закончились, 31 декабря после 22:00 по твоему времени можно снова. Остальное в боте работает как обычно.',
-      ),
-    );
-  });
-
-  test('три неудачи — перерыв на час, задачи в это время открываются', async () => {
-    const { world, model, anna } = await bot(
-      failed,
-      failed,
-      failed,
-      text('Ожил.'),
-    );
-    world.core.setNow(EVENING);
-
-    await anna.say('/agent раз');
-    expect(tail(anna)).toEqual(outcomeOf(FAILED_TEXT));
-    await anna.say('два');
-    expect(tail(anna)).toEqual(outcomeOf(FAILED_TEXT));
-    await anna.say('три');
-    expect(tail(anna)).toEqual(outcomeOf(PAUSED));
-
-    later(world, HOUR / 3);
-    await anna.say('четыре');
-    expect(tail(anna)).toEqual(outcomeOf(PAUSED_AGAIN));
-    expect(model.requests).toHaveLength(3);
-
-    await anna.say('/assigned');
-    expect(anna.last().text).not.toContain('Ответить пока не получается');
-    expect(anna.labels()).not.toContain('Выйти');
-
-    later(world, (2 * HOUR) / 3);
-    await anna.say('/agent пять');
-    expect(tail(anna)).toEqual(outcomeOf('Ожил.'));
-  });
-});
-
-describe('бот с агентом: «Выйти» после исхода', () => {
-  type Outcome = readonly [
-    name: string,
-    limits: Partial<AgentLimits> | undefined,
-    replies: readonly ScriptedReply[],
-    questions: number,
-    shown: string,
-  ];
-  const outcomes: readonly Outcome[] = [
-    ['дневного предела', { perDay: 1 }, [text('Да.')], 2, DAY_LIMIT],
-    ['месячного предела', { perMonth: 1 }, [text('Да.')], 2, MONTH_LIMIT],
-    ['неудачи', undefined, [failed], 1, FAILED_TEXT],
-    ['объявления перерыва', undefined, [failed, failed, failed], 3, PAUSED],
-    ['вопроса в перерыв', undefined, [failed, failed, failed], 4, PAUSED_AGAIN],
-  ];
-
-  test.each(outcomes)(
-    '%s — начало бота',
-    async (_, limits, replies, questions, shown) => {
-      const { world, anna } = await limitedBot(limits, ...replies);
-      world.core.setNow(EVENING);
-      await anna.say('/agent раз');
-      for (let n = 1; n < questions; n++) await anna.say('ещё');
-      expect(tail(anna)).toEqual(outcomeOf(shown));
-
-      await anna.press('Выйти');
-
-      expect(title(anna)).toBe(HOME);
-      expect(await remembered(world)).toEqual({});
-    },
-  );
 
   test('конфликта — начало бота', async () => {
     let world!: World;
@@ -688,91 +488,6 @@ describe('бот с агентом: «Выйти» после исхода', () 
 
     await anna.press('Выйти');
 
-    expect(title(anna)).toBe(HOME);
-  });
-});
-
-/** Прогон задания забывания: сколько разговоров стёрто. */
-async function forgetTalks(world: World) {
-  const [job] = AgentModuleDef.jobs;
-  if (job === undefined) throw new Error('нет задания забывания');
-  const done = await world.core.app.example.api.runJob(
-    AgentModuleDef,
-    job,
-    Trace.forJob(job),
-  );
-  if (!done.ok) throw new Error(done.error.code);
-  return done.value;
-}
-
-describe('бот с агентом: забывание через сутки', () => {
-  test.each([
-    ['без задания', async () => {}],
-    [
-      'после задания',
-      async (world: World) => {
-        expect(await forgetTalks(world)).toMatchObject({ processed: 1 });
-      },
-    ],
-  ])(
-    '%s — модель получает один вопрос и строку о забытом разговоре',
-    async (_, sweep) => {
-      const { world, model, anna } = await bot(
-        offer,
-        text('Вот они.'),
-        text('Не помню.'),
-      );
-      world.core.setNow(EVENING);
-      await anna.say('/agent где мои задачи');
-
-      later(world, DAY);
-      await sweep(world);
-      await anna.say('а ещё?');
-
-      expect(asked(model, 2)).toEqual([{ role: 'user', text: 'а ещё?' }]);
-      expect(model.requests[2]?.system).toContain(FORGOTTEN);
-      expect(tail(anna)).toEqual(outcomeOf('Не помню.'));
-    },
-  );
-
-  test('/start и снова /agent через сутки — приглашение', async () => {
-    const { world, anna } = await bot(text('Первый.'));
-    world.core.setNow(EVENING);
-    await anna.say('/agent раз');
-    later(world, DAY);
-
-    await anna.say('/start');
-    await anna.say('/agent');
-
-    expect(anna.last().text).toStartWith(INVITATION);
-    expect(anna.labels()).toEqual(['Выйти']);
-  });
-
-  test('«Назад» из места через сутки — приглашение, а не старый ответ', async () => {
-    const { world, anna } = await bot(offer, text('Вот они.'));
-    world.core.setNow(EVENING);
-    await anna.say('/agent где мои задачи');
-    await anna.press(HOME);
-    later(world, DAY);
-
-    await anna.press('Назад');
-
-    expect(anna.last().text).toStartWith(INVITATION);
-    expect(anna.labels()).toEqual(['Выйти']);
-  });
-});
-
-describe('бот с агентом: битый файл «Вопросов»', () => {
-  test('вопрос — «Внутренняя ошибка», модель не зовётся, /start работает', async () => {
-    const { dir, model, anna } = await bot();
-    await Bun.write(join(dir.path, 'agent-questions.json'), '[{}]');
-
-    await anna.say('/agent раз');
-
-    expect(anna.last().text).toContain('Внутренняя ошибка');
-    expect(model.requests).toHaveLength(0);
-
-    await anna.say('/start');
     expect(title(anna)).toBe(HOME);
   });
 });
@@ -828,17 +543,12 @@ describe('бот с агентом: доступ и следы', () => {
   test('ни вопроса, ни ответа нет в снимках бесед, записях наблюдателя и логах', async () => {
     const QUESTION = 'приметный-вопрос-человека';
     const ANSWER = 'приметный-ответ-агента';
-    const { world, anna, boris } = await limitedBot(
-      { perDay: 2, perMonth: 6 },
+    const { world, anna } = await bot(
       offer,
       text(ANSWER),
-      failed,
-      failed,
-      failed,
       text(ANSWER),
-      text(ANSWER),
+      failed,
     );
-    world.core.setNow(LATE_EVENING - 12 * HOUR);
     const snapshots: string[] = [];
     const { store } = world.core.app;
     const save = store.save.bind(store);
@@ -851,26 +561,14 @@ describe('бот с агентом: доступ и следы', () => {
     await anna.press(HOME);
     await anna.press('Назад');
     await anna.say('/help');
-    later(world, MINUTE);
     await anna.say(`${QUESTION} снова`);
     await anna.say('/assigned');
     await anna.say(`/agent`);
     await anna.press('Выйти');
 
-    // Дальше — вопрос под каждым исходом.
-    const ended = async (question: string, shown: string) => {
-      later(world, MINUTE);
-      await anna.say(question);
-      expect(tail(anna)).toEqual(outcomeOf(shown));
-    };
-    await ended(`/agent ${QUESTION}`, FAILED_TEXT);
-    await ended(QUESTION, PAUSED);
-    await ended(QUESTION, expect.stringContaining('Попробуй после'));
-    later(world, HOUR);
-    await anna.say(QUESTION);
-    await ended(QUESTION, DAY_LIMIT);
-    await boris.say(`/agent ${QUESTION}`);
-    await ended(QUESTION, expect.stringContaining('с 1 апреля можно снова'));
+    // Дальше — вопрос с неудачей.
+    await anna.say(`/agent ${QUESTION}`);
+    expect(tail(anna)).toEqual(outcomeOf(FAILED_TEXT));
 
     const dumps = [snapshots, world.observer.records, world.core.logs] as const;
     for (const dump of dumps) {

@@ -17,22 +17,21 @@ export type AgentPlacesOf<P> = [keyof P] extends [never]
   ? Readonly<Record<string, never>>
   : { readonly [K in keyof P]: AgentPlaceSpec };
 
-/**
- * Тексты экрана. Функции получают срок словами пояса человека: `when` — с
- * предлогом, «с 1 января» или «31 декабря после 22:00 по твоему времени»;
- * `after` — «19:05».
- */
+/** Тексты разговора: сообщения и подписи. */
 export type AgentTexts = {
   readonly invitation: string;
-  /** Дневной предел: «завтра» — по поясу пределов. */
-  readonly dayLimit: string;
-  readonly monthLimit: (when: string) => string;
   readonly failed: string;
-  /** Перерыв после третьей неудачи: «через час». */
-  readonly paused: string;
-  /** Вопрос во время перерыва. */
-  readonly pausedAgain: (after: string) => string;
   readonly changed: string;
+  /** Название экрана и UI-модуля. */
+  readonly title: string;
+  readonly ask: string;
+  /** Строка справки к «Спросить»: кнопки у него нет. */
+  readonly askHint: string;
+  readonly exit: string;
+  /** Подпись входа и сторис. */
+  readonly entry: string;
+  /** Выход экрана и исход сторис. */
+  readonly finished: string;
 };
 
 export type AgentUiSpec<M extends AnyAgentManifest> = {
@@ -49,7 +48,6 @@ type ActionTexts = {
   readonly description: string;
 };
 
-/** `hint` — строка справки: кнопки «Спросить» у беседы нет. */
 type AskTexts = ActionTexts & { readonly hint: string };
 
 export type AgentActionSpecs = {

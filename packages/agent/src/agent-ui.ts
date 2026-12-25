@@ -1,4 +1,4 @@
-import { CoreErrors, F } from 'dmg-core';
+import { CoreErrors } from 'dmg-core';
 import {
   type AnyAgentManifest,
   AskUcDef,
@@ -23,25 +23,12 @@ import type {
 
 const PACKAGE = 'dmg-ui';
 
-const until = F.timestamp('до которого агент не отвечает');
-
-/** Отличает вопрос во время перерыва от неудачи, которая его начала. */
-const again = v.optional(
-  v.pipe(v.literal(true), v.description('Перерыв уже шёл')),
-);
-
 const say = <const T extends string>(value: T, description: string) =>
   v.pipe(v.literal(value), v.description(description));
 
 const answer = GetAnswerUcDef.output.entries.answer.wrapped;
 
-const outcome = v.picklist([
-  'dayLimit',
-  'monthLimit',
-  'failed',
-  'paused',
-  'changed',
-]);
+const outcome = v.picklist(['failed', 'changed']);
 
 const params = v.strictObject({
   fresh: v.optional(
@@ -50,20 +37,12 @@ const params = v.strictObject({
   outcome: v.optional(
     v.pipe(outcome, v.description('Чем кончился вопрос без ответа')),
   ),
-  until: v.optional(until),
-  again,
 });
 
 const data = v.variant('say', [
   v.object({ say: say('invitation', 'Приглашение спросить') }),
   v.object({ say: say('answer', 'Ответ агента'), answer }),
-  v.object({ say: say('dayLimit', 'Вопросы на сегодня кончились') }),
-  v.object({
-    say: say('monthLimit', 'Вопросы на этот месяц кончились'),
-    until,
-  }),
   v.object({ say: say('failed', 'Ответить не получилось') }),
-  v.object({ say: say('paused', 'Агент приостановлен'), until, again }),
   v.object({ say: say('changed', 'Разговор изменился') }),
 ]);
 
@@ -72,10 +51,6 @@ const example = <const P, const D>(
   data: D,
   params: P = {} as P,
 ) => ({ label, description: `${label}.`, params, data });
-
-// Сроки примеров: полночь 1 декабря и 13:00 20 ноября 2026 в `Asia/Oral`.
-const MONTH_UNTIL = Date.UTC(2026, 10, 30, 19);
-const PAUSE_UNTIL = Date.UTC(2026, 10, 20, 8);
 
 /** Пример ответа называет первое место: кнопка места видна в альбоме. */
 const examplesOf = (place: string | undefined) => ({
@@ -87,18 +62,7 @@ const examplesOf = (place: string | undefined) => ({
       ...(place === undefined ? {} : { place }),
     },
   }),
-  dayLimit: example('Дневной предел', { say: 'dayLimit' }),
-  monthLimit: example('Месячный предел', {
-    say: 'monthLimit',
-    until: MONTH_UNTIL,
-  }),
   failed: example('Неудача', { say: 'failed' }),
-  paused: example('Перерыв', { say: 'paused', until: PAUSE_UNTIL }),
-  pausedAgain: example('Вопрос во время перерыва', {
-    say: 'paused',
-    until: PAUSE_UNTIL,
-    again: true,
-  }),
   changed: example('Разговор изменился', { say: 'changed' }),
 });
 
@@ -108,12 +72,13 @@ export const placeAction = (key: string) =>
 
 const agentScreen = (
   places: readonly (readonly [string, AgentPlaceSpec])[],
+  texts: AgentTexts,
 ) => {
   const actions: AgentActionSpecs = {
     ask: {
-      label: 'Спросить',
+      label: texts.ask,
       description: 'Задаёт агенту вопрос.',
-      hint: 'напиши вопрос сообщением',
+      hint: texts.askHint,
       uc: AskUcDef,
       fields: [{ name: 'text', meaning: { label: 'Вопрос' } }],
     },
@@ -128,7 +93,7 @@ const agentScreen = (
       ]),
     ),
     finish: {
-      label: 'Выйти',
+      label: texts.exit,
       description: 'Заканчивает разговор.',
       uc: EndTalkUcDef,
       back: true,
@@ -136,7 +101,7 @@ const agentScreen = (
   };
   return ScreenDef.define({
     name: 'agent',
-    label: 'Агент',
+    label: texts.title,
     description: 'Разговор с агентом: вопрос своими словами и ответ.',
     params,
     reads: [GetAnswerUcDef],
@@ -145,7 +110,7 @@ const agentScreen = (
     primary: 'ask',
     actions,
     exits: {
-      finished: { label: 'Разговор окончен', note: false },
+      finished: { label: texts.finished, note: false },
     },
     catches: [CoreErrors.VERSION_CONFLICT],
     examples: examplesOf(places[0]?.[0]),
@@ -158,10 +123,11 @@ export type AgentScreenDef = ReturnType<typeof agentScreen>;
 const askAgentStory = (
   screen: AgentScreenDef,
   places: readonly (readonly [string, AgentPlaceSpec])[],
+  texts: AgentTexts,
 ) =>
   StoryDef.define({
     name: 'askAgent',
-    label: 'Спросить агента',
+    label: texts.entry,
     description: 'Пользователь спрашивает приложение своими словами.',
     callers: ['user'],
     goal: 'чтобы узнать о своём деле своими словами',
@@ -170,7 +136,7 @@ const askAgentStory = (
     leads: () => [...new Set(places.map(([, place]) => place.story()))],
     outcomes: {
       finished: {
-        label: 'Разговор окончен',
+        label: texts.finished,
         description: 'Пользователь вышел из разговора.',
         exits: [screen.exits.finished],
         after: 'home',
@@ -199,18 +165,18 @@ export class AgentUi {
     const list = Object.entries(places);
     this.places = places;
     this.texts = texts;
-    this.screen = agentScreen(list);
-    this.story = askAgentStory(this.screen, list);
+    this.screen = agentScreen(list, texts);
+    this.story = askAgentStory(this.screen, list, texts);
     this.module = UiModuleDef.define({
       name: 'agent',
-      label: 'Агент',
+      label: texts.title,
       description: 'Разговор с агентом приложения.',
       suppliedBy: PACKAGE,
       screens: [this.screen],
       stories: [this.story],
     });
     this.entry = {
-      label: 'Спросить агента',
+      label: texts.entry,
       description: 'Новый разговор с агентом.',
       address: this.screen.at({ fresh: true }),
       text: true,
@@ -246,25 +212,11 @@ export class AgentUi {
     }
   }
 
-  /**
-   * Текст функцией на образце срока: пустой или бросок у человека оставил бы
-   * сообщение без слов или молчащий бот.
-   */
-  private static tried(name: string, text: (words: string) => unknown) {
-    try {
-      return text(name === 'monthLimit' ? 'с 1 января' : '19:05');
-    } catch (cause) {
-      throw new Error(`AgentUi: текст ${name} бросает`, { cause });
-    }
-  }
-
   /** Умолчания поверх них — тексты продукта; `undefined` умолчания не стирает. */
   private static textsOf(own: Partial<AgentTexts> = {}): AgentTexts {
     const given = Object.entries(own).filter(([, text]) => text !== undefined);
     for (const [name, text] of given) {
-      const shown: unknown =
-        typeof text === 'function' ? AgentUi.tried(name, text) : text;
-      if (typeof shown !== 'string' || shown.trim() === '') {
+      if (typeof text !== 'string' || text.trim() === '') {
         throw new Error(`AgentUi: пустой текст ${name}`);
       }
     }
