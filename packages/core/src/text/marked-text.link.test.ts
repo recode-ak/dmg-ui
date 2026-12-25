@@ -293,6 +293,12 @@ describe('MarkedText.typed — ссылка', () => {
     expect(MarkedText.words(MarkedText.typed([plain('5\\*6')]))).toBe('5*6');
   });
 
+  test('уже экранированная скобка в подписи косых не показывает', () => {
+    const source = MarkedText.typed([linked('\\[u7\\]')]);
+
+    expect(parse(source)).toEqual([linked('[u7]')]);
+  });
+
   test.each([
     ['жирной ссылкой', [plain('а\\'), linked('б', 'bold')]],
     ['кодом с ` в начале', [plain('а\\'), plain('`x', 'code')]],

@@ -74,18 +74,20 @@ const writeLine = ({ chars, quotedEdge }: Line, typed: boolean): string => {
   /** Тильда без соседней тильды: не набранный знак, а слово. */
   const lone = (i: number) =>
     chars[i - 1]?.c !== '~' && chars[i + 1]?.c !== '~';
+  /** Нечётный ряд набранных косых в конце: он снял бы следующий знак. */
+  let odd = false;
   /**
    * В набранном сверх кода — только скобки в подписи ссылки и одиночная `~`
-   * при зачёркнутом: со знаками `~~` она дала бы ряд из трёх.
+   * при зачёркнутом: со знаками `~~` она дала бы ряд из трёх. Знак, который
+   * человек уже экранировал, второй раз не экранируется.
    */
   const escaped = (char: Char, i: number): boolean => {
     if (!typed || char.literal) return reserved(char, i);
+    if (odd) return false;
     if (char.link !== undefined && '[]'.includes(char.c)) return true;
     return char.c === '~' && struck && lone(i);
   };
   let out = '';
-  /** Нечётный ряд набранных косых в конце: он снял бы следующий знак. */
-  let odd = false;
   /** Знак самой записи. */
   const put = (sign: string) => {
     if (sign === '') return;

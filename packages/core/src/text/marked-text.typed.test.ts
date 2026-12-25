@@ -95,6 +95,24 @@ describe('MarkedText.typed — то, что сломало бы поставле
     },
   );
 
+  test('уже экранированная ~ под зачёркнутым второй раз не экранируется', () => {
+    expect(typed(f('\\~500 тг', 'strike'))).toBe('~~\\~500 тг~~');
+  });
+
+  test('чётный ряд косых перед ~ её не экранирует — запись добавляет свою', () => {
+    expect(typed(f('\\\\~5', 'strike'))).toBe('~~\\\\\\~5~~');
+  });
+
+  test('правка без блока не копит косые: запись → клиент снял ~~ → typed', () => {
+    const first = MarkedText.write([f('~500 тг', 'strike')]);
+    let source = first;
+    for (let round = 0; round < 3; round++) {
+      // Клиент превращает набранные ~~…~~ в свою сущность зачёркнутого.
+      source = typed(f(source.slice(2, -2), 'strike'));
+    }
+    expect(source).toBe(first);
+  });
+
   test('~ без зачёркнутого и набранные ~~ — как есть', () => {
     expect(typed(f('~5 км, ~~а~~'))).toBe('~5 км, ~~а~~');
     expect(typed(f('~~а~~ и '), f('б', 'strike'))).toBe('~~а~~ и ~~б~~');
