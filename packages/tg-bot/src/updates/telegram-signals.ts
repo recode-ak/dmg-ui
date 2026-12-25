@@ -12,6 +12,7 @@ import {
 } from '../entries/telegram-entries.const';
 import { TelegramEntryTable } from '../entries/telegram-entry-table';
 import { TelegramCommunitySignals } from './telegram-community-signals';
+import { TelegramMarked } from './telegram-marked';
 import { PressIdSchema, TelegramUpdateSchema } from './telegram-update-schema';
 import {
   ATTACHMENT_FIELDS,
@@ -143,11 +144,13 @@ export class TelegramSignals {
     const head = TelegramSignals.head(id, chat.id);
     if (message.text !== undefined) {
       const reply = TelegramSignals.quoted(message);
+      const marked = TelegramMarked.of(message.text, message.entities);
       return TelegramSignals.signal(
         this.command(head, message) ?? {
           ...head,
           kind: 'text',
           text: message.text,
+          ...(marked === undefined ? {} : { marked }),
           ...(reply === undefined ? {} : { replyTo: String(reply) }),
           ...(message.message_id === undefined
             ? {}

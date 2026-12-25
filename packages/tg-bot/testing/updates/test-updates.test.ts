@@ -120,4 +120,16 @@ describe('TestUpdates — форма апдейтов группы', () => {
       from: { id: A },
     });
   });
+
+  test('text с сущностями — они в апдейте, команда — вместе с ними', () => {
+    const updates = new TestUpdates();
+    const bold = { type: 'bold', offset: 0, length: 1 };
+
+    expect(updates.text(A, 'а', [bold]).message.entities).toEqual([bold]);
+    expect(updates.text(A, '/start а', [bold]).message.entities).toEqual([
+      { type: 'bot_command', offset: 0, length: 6 },
+      bold,
+    ]);
+    expect(updates.text(A, 'а').message).not.toHaveProperty('entities');
+  });
 });

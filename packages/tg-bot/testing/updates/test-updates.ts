@@ -8,6 +8,7 @@ import type {
   TestMyChatMemberUpdate,
   TestPressUpdate,
   TestPrivateChat,
+  TestTextEntity,
   TestTextUpdate,
   TestUser,
 } from './test-updates.types';
@@ -23,8 +24,13 @@ export class TestUpdates {
   private updateId = 0;
   private readonly messageIds = new Map<number, number>();
 
-  /** Текст человека `user` в личном чате с ботом. */
-  text(user: number, text: string): TestTextUpdate {
+  /** Текст человека `user` в личном чате с ботом; `entities` — его оформление. */
+  text(
+    user: number,
+    text: string,
+    entities: readonly TestTextEntity[] = [],
+  ): TestTextUpdate {
+    const all = [...(TestUpdates.command(text).entities ?? []), ...entities];
     return {
       update_id: this.next(),
       message: {
@@ -33,7 +39,7 @@ export class TestUpdates {
         chat: TestUpdates.chat(user),
         from: TestUpdates.user(user),
         text,
-        ...TestUpdates.command(text),
+        ...(all.length === 0 ? {} : { entities: all }),
       },
     };
   }
@@ -143,7 +149,7 @@ export class TestUpdates {
 
   /** Сущность `bot_command` на первое слово текста, если он начинается с `/`. */
   private static command(text: string): {
-    readonly entities?: TestTextUpdate['message']['entities'];
+    readonly entities?: TestGroupTextUpdate['message']['entities'];
   } {
     if (!text.startsWith('/')) return {};
     const length = text.split(' ')[0]?.length ?? text.length;

@@ -637,6 +637,8 @@ export class CoreImportScanner {
           'dmg-ui/server',
           'dmg-ui/graph',
           'dmg-ui/chat-ui',
+          // Оформление входящего текста — запись ядра (D-UI-231).
+          'dmg-ui/text',
         ],
         allowedPaths: [TG_BOT],
       },

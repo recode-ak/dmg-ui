@@ -4,6 +4,7 @@ import type {
 } from '../bot-api/memory-bot-api.types';
 import { ChatLabel } from '../case/chat-label';
 import { ChatStepLabel } from '../case/chat-step-label';
+import type { TestTextEntity } from '../updates/test-updates.types';
 import type {
   TelegramPersonData,
   TelegramPersonHost,
@@ -48,10 +49,10 @@ export class TelegramPerson<P extends TelegramPersonData> {
     return `${this.data.name} (${this.key})`;
   }
 
-  /** Текст или команда в личный чат с ботом. */
-  async say(text: string): Promise<void> {
+  /** Текст или команда в личный чат с ботом; `entities` — его оформление. */
+  async say(text: string, entities?: readonly TestTextEntity[]): Promise<void> {
     await this.world.act(ChatStepLabel.say(this.data.name, text), () =>
-      this.world.updates.text(this.data.telegram, text),
+      this.world.updates.text(this.data.telegram, text, entities),
     );
   }
 
