@@ -1,5 +1,4 @@
 import type { Choice, InputForm } from 'dmg-ui';
-import { MarkedText } from 'dmg-ui/text';
 import type { WizardEntry } from './wizard.types';
 
 /** Строка номера варианта: только цифры. */
@@ -7,6 +6,14 @@ const NUMBER = /^[0-9]+$/;
 
 /** Разделители набора: пробел, запятая, точка с запятой. */
 const SEPARATORS = /[\s,;]+/;
+
+const FENCE = '```';
+
+/** Всё сообщение от тройных кавычек до тройных кавычек; внутри — группа. */
+const FENCED = /^```([\s\S]*)```$/;
+
+/** Строка открывающих кавычек без текста: пустая или с одним словом языка. */
+const LANGUAGE_LINE = /^(?:[A-Za-z][\w+#.-]*)?[ \t\r]*\n/;
 
 const ENTERED: WizardEntry = { kind: 'entered' };
 const UNCLEAR: WizardEntry = { kind: 'unclear' };
@@ -35,20 +42,27 @@ export class WizardAnswer {
     if (choices !== undefined) return this.single(name, text, choices);
     this.form.enter(
       name,
-      field.marked === true ? (marked ?? WizardAnswer.unfenced(text)) : text,
+      field.marked === true
+        ? (marked ?? WizardAnswer.unfenced(text, field.value))
+        : text,
     );
     return ENTERED;
   }
 
   /**
    * Сообщение целиком в тройных кавычках, набранных знаками, — его содержимое
-   * (D-UI-231): так человек присылает обратно прежний текст.
+   * (D-UI-231): так человек присылает обратно прежний текст. Слова за
+   * открывающими кавычками — язык, только когда это одно латинское слово на
+   * своей строке. Кавычки внутри бывают у прежнего текста (`prior`) с блоком
+   * кода, обёрнутого ещё раз; иначе это несколько кусков кода — как набрано.
    */
-  private static unfenced(text: string): string {
-    const [only, ...rest] = MarkedText.parse(text);
-    return rest.length === 0 && only?.styles.includes('codeBlock')
-      ? only.text
-      : text;
+  private static unfenced(text: string, prior: unknown): string {
+    const whole = FENCED.exec(text.trim())?.[1];
+    if (whole === undefined) return text;
+    const nested = typeof prior === 'string' && prior.includes(FENCE);
+    if (whole.includes(FENCE) && !nested) return text;
+    const body = whole.replace(LANGUAGE_LINE, '').replace(/\r?\n$/, '');
+    return body.trim() === '' ? text : body;
   }
 
   /** Одиночный выбор: точная подпись, затем номер; иначе — не понято. */

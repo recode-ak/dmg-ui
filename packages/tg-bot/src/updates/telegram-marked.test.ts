@@ -166,6 +166,21 @@ describe('TelegramMarked — переводить нечего', () => {
     },
   );
 
+  test.each(['bold', 'text_link'])(
+    '%s нулевой длины — переводить нечего',
+    (type) => {
+      expect(
+        of('а б', { type, offset: 2, length: 0, url: 'https://a.kz' }),
+      ).toBeUndefined();
+    },
+  );
+
+  test('слова перед блоком кода в конце не теряются', () => {
+    const text = 'слова\nкод';
+
+    expect(of(text, on(text, 'pre', 'код'))).toBe('слова\n```\nкод\n```');
+  });
+
   test('прочая сущность рядом с переводимой — слова', () => {
     expect(of('а б', on('а б', 'underline', 'а'), on('а б', 'bold', 'б'))).toBe(
       'а **б**',
@@ -214,6 +229,19 @@ describe('TelegramSignals — marked сигнала text', () => {
       kind: 'signal',
       signal: { ...head, kind: 'text', text: 'а б', marked: 'а **б**' },
     });
+  });
+
+  test('команда с жирным внутри остаётся командой', () => {
+    const text = '/start а';
+
+    expect(
+      signals.of(
+        update(text, [
+          { type: 'bot_command', offset: 0, length: 6 },
+          on(text, 'bold', 'а'),
+        ]),
+      ),
+    ).toMatchObject({ kind: 'signal', signal: { kind: 'enter' } });
   });
 
   test('обычный текст — ключа marked нет', () => {

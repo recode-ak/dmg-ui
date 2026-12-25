@@ -87,7 +87,7 @@ export class FieldInput {
     max: number | undefined,
   ): string | undefined {
     const text = FieldInput.length(min, max);
-    return text === undefined || max === undefined || !this.marked
+    return max === undefined || !this.marked
       ? text
       : `${text} вместе с оформлением`;
   }

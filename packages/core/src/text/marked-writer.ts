@@ -58,8 +58,9 @@ const writeLine = ({ chars, quotedEdge }: Line, typed: boolean): string => {
       ? quotedEdge
       : chars.some((char) => char.styles.includes('quote'));
   const at = marks(chars);
-  const strikes =
-    raw.includes('~~') || chars.some((char) => char.styles.includes('strike'));
+  /** Запись поставит здесь знаки `~~`. */
+  const struck = chars.some((char) => char.styles.includes('strike'));
+  const strikes = struck || raw.includes('~~');
   const brackets = raw.includes('](');
   // Пробел после решёток: знаки за ним в записанной строке сделали бы её заголовком.
   const heading = /^#{1,6}\s/.test(raw);
@@ -70,11 +71,18 @@ const writeLine = ({ chars, quotedEdge }: Line, typed: boolean): string => {
     (c === '~' && strikes) ||
     ((c === '[' || c === ']') && (brackets || link !== undefined)) ||
     (i === 0 && (c === '>' || (c === '#' && heading)));
-  /** В набранном сверх кода — только скобки и косая в подписи ссылки. */
-  const escaped = (char: Char, i: number): boolean =>
-    !typed || char.literal
-      ? reserved(char, i)
-      : char.link !== undefined && '[]\\'.includes(char.c);
+  /** Тильда без соседней тильды: не набранный знак, а слово. */
+  const lone = (i: number) =>
+    chars[i - 1]?.c !== '~' && chars[i + 1]?.c !== '~';
+  /**
+   * В набранном сверх кода — только скобки в подписи ссылки и одиночная `~`
+   * при зачёркнутом: со знаками `~~` она дала бы ряд из трёх.
+   */
+  const escaped = (char: Char, i: number): boolean => {
+    if (!typed || char.literal) return reserved(char, i);
+    if (char.link !== undefined && '[]'.includes(char.c)) return true;
+    return char.c === '~' && struck && lone(i);
+  };
   let out = '';
   /** Нечётный ряд набранных косых в конце: он снял бы следующий знак. */
   let odd = false;

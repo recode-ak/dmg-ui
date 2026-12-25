@@ -184,7 +184,7 @@ export const MarkedAppDef = UiAppDef.define({
 /** Длиннее — вид текст не показывает: он не влез бы в сообщение. */
 const SHOWN_MAX = 1000;
 
-const chatViews = () =>
+const chatViews = (history?: 'address') =>
   ChatViews.of(MarkedUiModuleDef, [
     ScreenPresenter.of(CompanyScreenDef, {
       render: ({ data }, kit) => {
@@ -196,11 +196,13 @@ const chatViews = () =>
         );
       },
       choices: { open: 'numbers' },
+      ...(history === undefined ? {} : { history }),
     }),
   ]);
 
-export const markedViews = () =>
-  AppChatViews.ofSet(MarkedSetDef, [chatViews()]);
+/** `history` — вид со следом в истории. */
+export const markedViews = (history?: 'address') =>
+  AppChatViews.ofSet(MarkedSetDef, [chatViews(history)]);
 
 const codeLoaders = (world: MarkedWorld) =>
   CodeLoaders.of(MarkedUiModuleDef, [

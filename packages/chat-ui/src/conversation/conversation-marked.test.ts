@@ -37,6 +37,7 @@ const sceneOf = (
     readonly world?: MarkedWorld;
     readonly messenger?: MemoryMessenger;
     readonly snapshot?: ConversationSnapshot;
+    readonly history?: 'address';
   } = {},
 ) => {
   const messenger = options.messenger ?? MemoryMessenger.editing();
@@ -55,7 +56,7 @@ const sceneOf = (
         requests += 1;
         return `r-${requests}`;
       }),
-      views: markedViews(),
+      views: markedViews(options.history),
       messenger,
       logger: new MemoryLogger(),
       peer: PEER,
@@ -201,6 +202,45 @@ describe('Conversation — ввод с оформлением', () => {
     ]);
   });
 
+  test.each([
+    ['```Мы делаем сайты\nи ботов```', 'Мы делаем сайты\nи ботов'],
+    ['```Мы делаем сайты и ботов```', 'Мы делаем сайты и ботов'],
+    ['```Kaspi```', 'Kaspi'],
+    ['```500\nтенге```', '500\nтенге'],
+    ['```js  \nx\n```', 'x'],
+    ['```\nа\n\nб\n```', 'а\n\nб'],
+  ])('кавычки знаками %j — содержимое %j', async (sent, about) => {
+    const { s } = await opened('Описание');
+
+    await s.text(sent);
+
+    expect(s.world.calls).toEqual([{ action: 'about', input: { about } }]);
+  });
+
+  test.each([
+    '```\nа\n```\nзатем\n```\nб\n```',
+    '```а``` и ```б```',
+    '```\n```',
+    'а ```б```',
+  ])('не одни кавычки на всё сообщение %j — как есть', async (sent) => {
+    const { s } = await opened('Описание');
+
+    await s.text(sent);
+
+    expect(s.world.calls).toEqual([
+      { action: 'about', input: { about: sent } },
+    ]);
+  });
+
+  test('прежний текст с блоком кода внутри, обёрнутый ещё раз, цел', async () => {
+    const source = 'Вступление\n\n```\nкод\n```\nКонец';
+    const { s } = await opened('Описание', markedWorld(source));
+
+    await s.text(`\`\`\`\n${source}\n\`\`\``);
+
+    expect(s.world.about).toBe(source);
+  });
+
   test('marked есть — блок кода в нём остаётся', async () => {
     const { s } = await opened('Описание');
 
@@ -278,6 +318,39 @@ describe('Conversation — правка текста с оформлением',
     expect(s.body()).not.toContain(markedLong);
   });
 
+  test('значение из одних пробелов — пустое: вопрос прежний', async () => {
+    const empty = await opened('Описание', markedWorld(''));
+    const { s, from } = await opened('Описание', markedWorld('  \n '));
+
+    expect(s.since(from)).toHaveLength(1);
+    expect(s.body()).toBe(empty.s.body());
+  });
+
+  test('предел блока — сообщения без кнопок, а не с кнопками', async () => {
+    const { capabilities } = MemoryMessenger.editing();
+    const messenger = new MemoryMessenger({
+      capabilities: {
+        ...capabilities,
+        textWithOptions: { max: 1200, unit: 'utf16' },
+      },
+    });
+    const world = markedWorld('а'.repeat(1500));
+    const { s, from } = await opened('Описание', world, messenger);
+
+    expect(s.since(from)).toHaveLength(2);
+    expect(s.body()).toContain(markedAbove);
+  });
+
+  test('шаг после вида со следом в истории: след из места снят', async () => {
+    const s = sceneOf({ history: 'address' });
+    await s.enter();
+    expect(s.conversation.snapshot().screen?.history).toBeDefined();
+
+    await s.press('Описание');
+
+    expect(s.conversation.snapshot().screen?.history).toBeUndefined();
+  });
+
   test('ответ цитатой на блок прежнего текста — не чужой', async () => {
     const { s } = await opened('Описание', markedWorld(PRIOR));
     const handle = s.shown().at(-2)?.handle;
@@ -334,6 +407,8 @@ describe('Conversation — правка текста с оформлением',
     await s.press(next);
     expect(s.since(from).map((m) => m.text)[0]).toEqual(block(PRIOR));
     expect(s.since(from)).toHaveLength(2);
+    expect(s.body()).toContain(markedAbove);
+    expect(s.body()).not.toContain('Сейчас');
 
     from = s.mark();
     await s.press(prev);
@@ -346,6 +421,18 @@ describe('Conversation — правка текста с оформлением',
     from = s.mark();
     await s.press(next);
     expect(s.since(from)).toHaveLength(2);
+  });
+
+  test('мастер из нескольких полей: длинный прежний текст', async () => {
+    const world = markedWorld('а'.repeat(4097), 'Имя');
+    const { s } = await opened('Страница', world);
+
+    const from = s.mark();
+    await s.press(next);
+
+    expect(s.since(from)).toHaveLength(1);
+    expect(s.body()).toContain(markedLong);
+    expect(s.body()).not.toContain('Сейчас');
   });
 
   test('итог показывает слова без знаков', async () => {

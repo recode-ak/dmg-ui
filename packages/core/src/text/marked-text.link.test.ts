@@ -286,6 +286,22 @@ describe('MarkedText.typed — ссылка', () => {
     expect(parse(source)).toEqual(parse(MarkedText.write(fragments)));
   });
 
+  test('набранный «знак буквально» в подписи — как вне ссылки', () => {
+    const source = MarkedText.typed([linked('5\\*6')]);
+
+    expect(parse(source)).toEqual([linked('5*6')]);
+    expect(MarkedText.words(MarkedText.typed([plain('5\\*6')]))).toBe('5*6');
+  });
+
+  test.each([
+    ['жирной ссылкой', [plain('а\\'), linked('б', 'bold')]],
+    ['кодом с ` в начале', [plain('а\\'), plain('`x', 'code')]],
+  ])('косая перед %s: знак записи не снят', (_, fragments) => {
+    const source = MarkedText.typed(fragments);
+
+    expect(parse(source)).toEqual(parse(MarkedText.write(fragments)));
+  });
+
   test.each(['а]б', 'а[б', 'а](б', 'а\\', 'а\\б', '[u7]'])(
     'подпись ссылки %j остаётся ссылкой',
     (label) => {
@@ -320,6 +336,7 @@ const PLAIN_PIECES = [
   ')',
   '|',
   ':',
+  '~',
   '😀',
 ];
 
@@ -360,6 +377,14 @@ describe('MarkedText.typed — круг', () => {
             : { text, styles },
         );
       }
+      // Две тильды подряд — уже набранный знак, а не слова.
+      if (
+        fragments
+          .map((one) => one.text)
+          .join('')
+          .includes('~~')
+      )
+        continue;
       seen.add(JSON.stringify(fragments));
       const expected = MarkedText.words(MarkedText.write(fragments));
       if (MarkedText.words(MarkedText.typed(fragments)) !== expected) {

@@ -78,6 +78,28 @@ describe('MarkedText.typed — то, что сломало бы поставле
     expect(MarkedText.words(typed(...fragments))).toBe('a`b*');
   });
 
+  test.each([
+    [
+      [f('Было '), f('~500 тг', 'strike'), f(', стало 400')],
+      'Было ~~\\~500 тг~~, стало 400',
+    ],
+    [[f('а~'), f('б', 'strike')], 'а\\~~~б~~'],
+    [[f('а', 'strike'), f('~б')], '~~а~~\\~б'],
+  ])(
+    'одиночная ~ рядом с зачёркнутым не склеивается с его знаками',
+    (fragments, source) => {
+      expect(typed(...fragments)).toBe(source);
+      expect(MarkedText.parse(source)).toEqual(
+        MarkedText.parse(MarkedText.write(fragments)),
+      );
+    },
+  );
+
+  test('~ без зачёркнутого и набранные ~~ — как есть', () => {
+    expect(typed(f('~5 км, ~~а~~'))).toBe('~5 км, ~~а~~');
+    expect(typed(f('~~а~~ и '), f('б', 'strike'))).toBe('~~а~~ и ~~б~~');
+  });
+
   test('блок кода с тройными кавычками — словами, как у write', () => {
     const fragments = [f('a ``` *b*', 'codeBlock')];
     expect(typed(...fragments)).toBe(MarkedText.write(fragments));
