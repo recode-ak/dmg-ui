@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { MessagePreview, PlainText } from 'dmg-ui/chat-ui';
 import { ChatExamples, ExampleLimits } from 'dmg-ui/chat-ui/testing';
 import { TELEGRAM_CAPABILITIES } from 'dmg-ui/tg-bot';
 import { ExampleUiSetDef } from '../../platform/ui';
@@ -25,5 +26,21 @@ describe('сборка представлений Telegram учебного пр
         TELEGRAM_CAPABILITIES,
       ),
     ).toEqual([]);
+  });
+
+  // Текстом справки владеет снимок: правка слов видна ревью.
+  test('все карточки справки, как их увидит человек', () => {
+    const { cards } = new MessagePreview(
+      exampleTelegramViews(ExampleDialogUiAppDef),
+      TELEGRAM_CAPABILITIES,
+    ).help({ app: ExampleDialogUiAppDef });
+
+    expect(
+      cards.map(({ key, message }) => ({
+        key,
+        text: PlainText.of(message.text),
+        buttons: message.options.map((option) => option.label),
+      })),
+    ).toMatchSnapshot();
   });
 });

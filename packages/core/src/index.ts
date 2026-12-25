@@ -42,6 +42,12 @@ export type {
 export { DataPath } from './manifest/data-path';
 export { DefText } from './manifest/def-text';
 export { type ExitTarget, ExitTargets } from './manifest/exit-targets';
+export {
+  type AppHelpCard,
+  type HelpCardRule,
+  type HelpCardSpec,
+  HelpCards,
+} from './manifest/help-cards';
 export type { NormalizedSchema } from './manifest/normalized.types';
 export { NotificationAction } from './manifest/notification-action';
 export {

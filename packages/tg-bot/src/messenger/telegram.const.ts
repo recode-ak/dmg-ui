@@ -25,8 +25,7 @@ export const TELEGRAM_LIMITS = {
  * UTF-16; `invite` не объявлена (CH-03 запретит такую реакцию). Кнопки-ссылки —
  * предел длины адреса 2048: документацией Bot API не подтверждён, допущение
  * как число кнопок в ряду (D-UI-142). Слова команд — зарезервированные
- * команды беседы (`RESERVED_COMMANDS`) с `/`; команду входа даёт таблица
- * точек входа (`TelegramEntryTable.start`).
+ * команды беседы (`RESERVED_COMMANDS`) с `/`.
  */
 export const TELEGRAM_CAPABILITIES: MessengerCapabilities = {
   name: 'telegram',

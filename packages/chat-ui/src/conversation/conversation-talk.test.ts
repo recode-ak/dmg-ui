@@ -795,8 +795,8 @@ describe('Справка живого экрана-разговора', () => {
     const help = preview.help({ app: TalkAppDef, view });
     const wizard = preview.help({ app: TalkAppDef, view, wizard: true });
 
-    expect(textOf(help.index)).toContain(LINE);
-    expect(textOf(wizard.index)).not.toContain(LINE);
+    expect(textOf(help.screen!)).toContain(LINE);
+    expect(textOf(wizard.screen!)).not.toContain(LINE);
   });
 
   test('при мастере строки нет', async () => {

@@ -4,8 +4,9 @@ import type { Timestamp } from 'dmg-core';
 import { JobSchedulePlanner } from 'dmg-core/app';
 import { type TempDir, testUuid } from 'dmg-core/testing';
 import { ExampleAppDef, TaskPolicy } from 'dmg-core/testing/example';
-import { HELP_SECTION_TEXTS } from 'dmg-ui/chat-ui';
+import { HELP_CARD_TEXTS } from 'dmg-ui/chat-ui';
 import {
+  AssignedTasksScreenDef,
   TaskAssignedNotificationDef,
   TaskListScreenDef,
   UserCardScreenDef,
@@ -481,7 +482,7 @@ describe('RunnerBot — что показывает пример: отключё
     expect(anna.answer()).toBe(NO_TASKS);
   });
 
-  test('/help: одно сообщение «Справка: Мои задачи …», правок нет; меню команд — start, menu, assigned без help', async () => {
+  test('/help в «Мои задачи» (вход home): одно сообщение — карточка «Как работать с ботом», правок нет; меню команд — start, menu, assigned без help', async () => {
     const anna = world.person('anna');
     await anna.say('/start');
     const journal = world.telegram.journal.length;
@@ -490,7 +491,7 @@ describe('RunnerBot — что показывает пример: отключё
 
     const after = world.telegram.journal.slice(journal);
     expect(after.map((call) => call.method)).toEqual(['sendMessage']);
-    expect(anna.last().text).toStartWith(`Справка: ${TaskListScreenDef.label}`);
+    expect(anna.last().text).toStartWith(`${HELP_CARD_TEXTS.label} · 1 из 2`);
     const published = world.telegram.journal.flatMap((call) =>
       call.method === 'setMyCommands' ? call.params.commands : [],
     );
@@ -501,7 +502,7 @@ describe('RunnerBot — что показывает пример: отключё
     ]);
   });
 
-  test('кнопка «❓ Справка» списка — как /help: одно новое сообщение «Справка: Мои задачи» с разделами и «Вернуться», правок нет; «Вернуться» — список заново (D-UI-196)', async () => {
+  test('кнопка «❓ Справка» списка — как /help: одно новое сообщение с карточкой и «Вернуться», правок нет; «Вернуться» — список заново (D-UI-196, D-UI-233)', async () => {
     const anna = world.person('anna');
     await anna.say('/start');
     const journal = world.telegram.journal.length;
@@ -514,18 +515,34 @@ describe('RunnerBot — что показывает пример: отключё
       'answerCallbackQuery',
     ]);
     const pressed = anna.last();
-    expect(pressed.text).toStartWith(`Справка: ${TaskListScreenDef.label}`);
+    expect(pressed.text).toStartWith(`${HELP_CARD_TEXTS.label} · 1 из 2`);
     await anna.say('/help');
     const signalled = anna.last();
     expect(pressed.text).toBe(signalled.text);
     const texts = (line: typeof pressed) =>
       line.keyboard.flat().map((button) => button.text);
     expect(texts(pressed)).toEqual(texts(signalled));
-    expect(texts(pressed)).toContain(HELP_SECTION_TEXTS.resume);
+    expect(texts(pressed)).toContain(HELP_CARD_TEXTS.resume);
 
-    await anna.press(HELP_SECTION_TEXTS.resume);
+    await anna.press(HELP_CARD_TEXTS.resume);
 
     expect(shownText().split('\n')[0]).toBe(TaskListScreenDef.label);
+  });
+
+  test('карточка модуля «Поручения»: «След.» правит то же сообщение, кнопка к делу открывает «Назначенные мне» (D-UI-233)', async () => {
+    const anna = world.person('anna');
+    await anna.say('/start');
+    await anna.say('/help');
+    const { message_id } = anna.last();
+
+    await anna.press('След. ▶️');
+
+    expect(anna.last().message_id).toBe(message_id);
+    expect(anna.last().text).toStartWith('Поручения · 2 из 2');
+
+    await anna.press(AssignedTasksScreenDef.label);
+
+    expect(anna.place().text).toStartWith(AssignedTasksScreenDef.label);
   });
 
   test('«К списку» вместо «Назад» в карточке: автокнопки нет, нажатие возвращает список', async () => {

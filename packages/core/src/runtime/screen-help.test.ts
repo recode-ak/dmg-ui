@@ -302,99 +302,6 @@ describe('ScreenHelp.of: текст — только hint', () => {
     expect(sheet.leads.map((item) => item.name)).toEqual(['go']);
     expect(sheet.items.map((item) => item.name)).toEqual(['stay', 'pick']);
   });
-
-  test('и в общем листе приложения', () => {
-    const text = JSON.stringify(marked.general());
-
-    for (const marker of MARKERS) expect(text).not.toContain(marker);
-  });
-});
-
-describe('ScreenHelp.general: корни приложения без access', () => {
-  const fresh = (
-    name: string,
-    over: Parameters<typeof UiScene.story>[2] = {},
-  ) => UiScene.story(name, [UiScene.screen(`${name}Screen`)], over);
-
-  const sceneOf = (stories: ReturnType<typeof fresh>[]) =>
-    new UiScene({
-      screens: stories.flatMap((story) => [...story.screens]),
-      stories,
-    });
-
-  test('учебное приложение: корень startWork — в leads с подписью и подсказкой, items пуст', () => {
-    expect(help.general()).toStrictEqual({
-      title: ExampleMenuStubUiAppDef.label,
-      items: [],
-      leads: [
-        {
-          name: 'startWork',
-          label: StartWorkStoryDef.label,
-          hint: StartWorkStoryDef.hint!,
-        },
-      ],
-    });
-  });
-
-  test('заголовок — подпись приложения', () => {
-    expect(help.general().title).toBe(ExampleMenuStubUiAppDef.label);
-    expect(new ScreenHelp(sceneOf([fresh('solo')]).app).general().title).toBe(
-      'Минимальное приложение',
-    );
-  });
-
-  test('корни по порядку приложения; без hint — ключа нет', () => {
-    const first = fresh('first', { hint: 'Первая' });
-    const second = fresh('second');
-    const third = fresh('third', { hint: 'Третья' });
-
-    const sheet = new ScreenHelp(sceneOf([first, second, third]).app).general();
-
-    expect(sheet.leads).toStrictEqual([
-      { name: 'first', label: first.label, hint: 'Первая' },
-      { name: 'second', label: second.label },
-      { name: 'third', label: third.label, hint: 'Третья' },
-    ]);
-  });
-
-  test('корень с access не назван, корень без него — назван', () => {
-    const closed = fresh('closed', {
-      hint: 'Закрытая',
-      access: TaskPolicy.rules.canManage,
-    });
-    const open = fresh('open', { hint: 'Открытая' });
-
-    const sheet = new ScreenHelp(sceneOf([closed, open]).app).general();
-
-    expect(sheet.leads.map((item) => item.name)).toEqual(['open']);
-  });
-
-  test('не корни — сторис, на которые ведёт связь: потомок в лист не попадает', () => {
-    const child = fresh('child', { hint: 'Потомок' });
-    const parent = fresh('parent', { leads: () => [child] });
-
-    const sheet = new ScreenHelp(sceneOf([parent, child]).app).general();
-
-    expect(sheet.leads.map((item) => item.name)).toEqual(['parent']);
-  });
-
-  test('все корни закрыты access — leads пуст', () => {
-    const closed = fresh('closed', { access: TaskPolicy.rules.canManage });
-
-    const sheet = new ScreenHelp(sceneOf([closed]).app).general();
-
-    expect(sheet.leads).toEqual([]);
-    expect(sheet.items).toEqual([]);
-  });
-
-  test('в приложении нет сторис — leads пуст', () => {
-    const scene = new UiScene({
-      screens: [UiScene.screen('alone')],
-      stories: [],
-    });
-
-    expect(new ScreenHelp(scene.app).general().leads).toEqual([]);
-  });
 });
 
 describe('ScreenHelp: лист ничего не меняет', () => {
@@ -428,7 +335,6 @@ describe('ScreenHelp: лист ничего не меняет', () => {
     );
 
     expect(JSON.parse(JSON.stringify(sheet))).toEqual(sheet);
-    expect(JSON.parse(JSON.stringify(help.general()))).toEqual(help.general());
   });
 });
 

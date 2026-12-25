@@ -87,6 +87,7 @@ describe('PackageManifest', () => {
         'FieldDate',
         'FieldDescription',
         'FieldInput',
+        'HelpCards',
         'InputForm',
         'ModuleRegistries',
         'NotificationAction',

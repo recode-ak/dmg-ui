@@ -22,11 +22,8 @@ import type {
 import type { AppChatViews } from '../view/app-chat-views';
 import type { WizardAct, WizardJson } from '../wizard/wizard.types';
 import type { ConversationStore } from './conversation-store.types';
-import type {
-  ConversationStart,
-  HelpSectionKey,
-  HelpTexts,
-} from './help-sections.types';
+import type { OLD_HELP_SECTIONS } from './help-deck.const';
+import type { HelpTexts } from './help-deck.types';
 
 // Данные беседы — простые объекты JSON, классы работают над ними: сигналы
 // мессенджера, записи таблицы ссылок, снимок беседы; спеки беседы и узла
@@ -253,21 +250,26 @@ export type RefEntry =
     }
   | { readonly ref: string; readonly kind: 'home'; readonly label: string }
   /**
-   * Кнопка справки о беседе: раздел, оглавление («К справке») или «Вернуться»
-   * к делу. `message` — дошедшее сообщение справки (как у `notice`,
-   * D-UI-150): раздел и оглавление правят его на месте; ключа нет до
-   * доставки.
+   * Кнопка справки: карточка `card`, справка по месту (`index` без `card` и
+   * `message` — кнопка вида) или «Вернуться» к делу. `message` — дошедшее
+   * сообщение справки (как у `notice`, D-UI-150): карточка правит его на
+   * месте; ключа нет до доставки. `card` — отдельным ключом, а не целью:
+   * прежняя версия пакета принимает такой снимок (D-UI-233).
    */
   | {
       readonly ref: string;
       readonly kind: 'help';
       readonly to: HelpTarget;
+      readonly card?: string;
       readonly label: string;
       readonly message?: NoticeMessage;
     };
 
-/** Куда ведёт кнопка справки: раздел, оглавление или «Вернуться». */
-export type HelpTarget = HelpSectionKey | 'index' | 'resume';
+/** Куда ведёт кнопка справки: справка, «Вернуться» или раздел прежней версии (`OLD_HELP_SECTIONS`). */
+export type HelpTarget =
+  | 'index'
+  | 'resume'
+  | (typeof OLD_HELP_SECTIONS)[number];
 
 /** Запись кнопки справки о беседе. */
 export type HelpEntry = Extract<RefEntry, { readonly kind: 'help' }>;
@@ -387,6 +389,7 @@ export type RefTarget =
   | {
       readonly kind: 'help';
       readonly to: HelpTarget;
+      readonly card?: string;
       readonly label: string;
     };
 
@@ -567,8 +570,6 @@ export type ConversationSpec = {
   readonly texts?: ConversationTextOverrides;
   /** Ссылки на экран; нет — `/link` отвечает «Ссылки здесь не выдаются.», `enter.param` не читается. */
   readonly links?: ConversationLinks;
-  /** Команда входа для справки о беседе; нет — справка её не называет. */
-  readonly start?: ConversationStart;
 };
 
 /** Узел бесед одного приложения мессенджера. */
@@ -603,11 +604,4 @@ export type ConversationsSpec<U extends Identified> = {
   readonly texts?: ConversationTextOverrides;
   /** Ссылки на экран (D-UI-127): `/link` и вход по коду; нет — ссылки не выдаются, `enter.param` не читается. */
   readonly links?: ConversationLinks;
-  /**
-   * Команда входа «в начало» мессенджера — для справки о беседе: слово
-   * команды и вход, на который она ведёт. Передаёт проект (строит её таблица
-   * точек входа пакета мессенджера из точек проекта); нет — справка команду
-   * входа не называет.
-   */
-  readonly start?: ConversationStart;
 };

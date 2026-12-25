@@ -17,6 +17,7 @@ describe('UiModuleDef', () => {
       stories: ['planTasks', 'finishTasks', 'followAssigned', 'startWork'],
       notifications: ['taskAssigned', 'taskCompleted'],
       plugs: ['tasksSection'],
+      help: ['assigned'],
     });
   });
 

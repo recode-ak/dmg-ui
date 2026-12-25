@@ -1,5 +1,5 @@
-import type { ChatEntryPointSpec, ConversationStart } from 'dmg-ui/chat-ui';
-import { START_COMMAND, TELEGRAM_VIA } from './telegram-entries.const';
+import type { ChatEntryPointSpec } from 'dmg-ui/chat-ui';
+import { TELEGRAM_VIA } from './telegram-entries.const';
 
 /**
  * Таблица точек входа Telegram (D-UI-64): по имени команды и по параметру
@@ -32,17 +32,6 @@ export class TelegramEntryTable {
   /** Вход точки `command`/`menu` с этим именем команды. */
   command(name: string): string | undefined {
     return this.commands.get(name);
-  }
-
-  /**
-   * Команда входа для справки беседы (`ConversationsSpec.start`): `/start` и
-   * вход его точки `command`/`menu`; такой точки нет — `undefined`.
-   */
-  start(): ConversationStart | undefined {
-    const entry = this.command(START_COMMAND);
-    return entry === undefined
-      ? undefined
-      : { command: `/${START_COMMAND}`, entry };
   }
 
   /** Вход точки `link` с этим параметром ссылки. */

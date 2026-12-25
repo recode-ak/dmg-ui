@@ -168,36 +168,3 @@ describe('HelpText.of: формат', () => {
     expect(text).not.toContain('completeSelected');
   });
 });
-
-describe('HelpText.general: справка без живого экрана', () => {
-  test('есть корни — тот же формат: заголовок приложения и «Куда можно пойти»', () => {
-    const text = HelpText.general(
-      sheet({
-        title: 'Учебное приложение',
-        leads: [
-          {
-            name: 'a',
-            label: 'Начать работу',
-            hint: 'Выбери, с чего начать',
-          },
-        ],
-      }),
-    );
-
-    expect(text).toBe(
-      [
-        'Справка: Учебное приложение',
-        '',
-        'Куда можно пойти:',
-        '• Начать работу — Выбери, с чего начать',
-      ].join('\n'),
-    );
-  });
-
-  test('корней нет — «Справки пока нет.»', () => {
-    const text = HelpText.general(sheet({ title: 'Учебное приложение' }));
-
-    expect(text).toBe(HELP_TEXTS.nothing);
-    expect(HELP_TEXTS.nothing).toBe('Справки пока нет.');
-  });
-});

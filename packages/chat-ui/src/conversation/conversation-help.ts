@@ -4,17 +4,15 @@ import type { Message } from '../message/message.types';
 import type { MessengerPort } from '../messenger/messenger.types';
 import { HelpText } from '../view/help-text';
 import type { ScreenComposer } from '../view/screen-composer';
-import type { HelpEntry } from './conversation.types';
+import type { ConversationContexts, HelpEntry } from './conversation.types';
 import type { ConversationInput } from './conversation-input';
 import type { ConversationLog } from './conversation-log';
 import type { ConversationOutput } from './conversation-output';
 import type { ConversationReplies } from './conversation-replies';
 import type { ConversationScreens } from './conversation-screens';
-import type {
-  HelpSection,
-  HelpSectionKey,
-  UnrevisedHelpTexts,
-} from './help-sections.types';
+import type { HelpDeck } from './help-deck';
+import { PLATFORM_CARD } from './help-deck.const';
+import type { UnrevisedHelpTexts } from './help-deck.types';
 import type { RefTable } from './ref-table';
 
 /** Части беседы, на которых работает справка. */
@@ -30,18 +28,25 @@ type HelpParts = {
   readonly input: ConversationInput;
   /** Команда прерывания разговора в листе справки. */
   readonly composer: ScreenComposer;
-  /** Разделы справки о беседе: строятся при первой справке. */
-  readonly sections: () => readonly HelpSection[];
+  /** Субъект собеседника — для карточек с правом. */
+  readonly contexts: ConversationContexts;
+  /** `id` экрана входа home: там справка — карточки. */
+  readonly home: string;
+  /** Карточки: строятся при первой справке. */
+  readonly deck: () => HelpDeck;
   readonly texts: UnrevisedHelpTexts;
 };
 
 /**
- * Справка беседы (D-UI-107): сообщение вне места — справка живого экрана
- * (без него — общая) с кнопками разделов справки о беседе. Раздел и «К
- * справке» правят то же сообщение (как действие уведомления, D-UI-150), без
- * правки у мессенджера — новым сообщением; «Вернуться» — к делу: вопрос
- * поля живого мастера, вид живого экрана, без экрана — вход home. Живой
- * экран, черновик и путь справка не меняет; положение места сбивает.
+ * Справка беседы (D-UI-107, D-UI-233) — сообщение вне места, одно из двух. В
+ * главном меню (экран входа home без начатого ввода) и без живого экрана —
+ * карточки: первая — платформы, за ней карточки UI-модулей, открытые
+ * собеседнику. На другом экране и посреди ввода — только справка этого
+ * экрана с кнопкой к карточке платформы. Карточка правит то же сообщение (как
+ * действие уведомления, D-UI-150), без правки у мессенджера — новым
+ * сообщением; «Вернуться» — к делу: вопрос поля живого мастера, вид живого
+ * экрана, без экрана — вход home. Живой экран, черновик и путь справка не
+ * меняет; положение места сбивает.
  *
  * @see conversation-help.test.ts
  */
@@ -52,23 +57,72 @@ export class ConversationHelp {
     this.sheet = new ScreenHelp(parts.app);
   }
 
-  /** Сигнал справки: оглавление новым сообщением; не дошло — его ссылок в таблице нет. */
-  async show(): Promise<void> {
-    await this.aside(this.message('index'));
+  /** Сигнал справки: новым сообщением; не дошло — его ссылок в таблице нет. */
+  async show(trace: Trace): Promise<void> {
+    const { screens, input, replies, composer, texts, home } = this.parts;
+    const view = screens.current()?.instance.view();
+    const wizard = input.active() !== undefined;
+    if (view === undefined || (view.screen === home && !wizard)) {
+      await this.aside(await this.card(PLATFORM_CARD, trace));
+      return;
+    }
+    const sheet = composer.talkHelp(this.sheet.of(view), view, wizard);
+    await this.aside(
+      replies.screenHelp(
+        HelpText.of(sheet),
+        this.parts.deck().platform,
+        texts.resume,
+      ),
+    );
   }
 
-  /** Нажатие кнопки справки. Раздела нет у беседы (снимок другой версии) — «кнопка устарела». */
+  /**
+   * Нажатие кнопки справки. Кнопка вида без карточки — как сигнал; раздел и
+   * оглавление справки прежней версии — первая карточка.
+   */
   async press(entry: HelpEntry, trace: Trace): Promise<void> {
-    const { to } = entry;
-    if (to === 'resume') {
+    if (entry.to === 'resume') {
       await this.resume(trace);
       return;
     }
-    if (to !== 'index' && !this.parts.sections().some((s) => s.key === to)) {
-      await this.parts.output.unknownRef();
+    const ofView = entry.to === 'index' && entry.message === undefined;
+    if (ofView && entry.card === undefined) {
+      await this.show(trace);
       return;
     }
-    await this.replace(entry, this.message(to));
+    await this.replace(
+      entry,
+      await this.card(entry.card ?? PLATFORM_CARD, trace),
+    );
+  }
+
+  /** Карточка `key` среди открытых собеседнику сейчас; закрыта или её нет — первая. */
+  private async card(key: string, trace: Trace): Promise<Message> {
+    const { replies, screens, texts } = this.parts;
+    const deck = this.parts.deck();
+    const cards = deck.visible(
+      deck.guarded() ? await this.subject(trace) : undefined,
+    );
+    return replies.helpCard({
+      cards,
+      at: Math.max(
+        cards.findIndex((card) => card.key === key),
+        0,
+      ),
+      live: screens.current() !== undefined,
+      resume: texts.resume,
+    });
+  }
+
+  /** Субъект собеседника; чтение бросило — субъекта нет: карточка платформы приходит всё равно. */
+  private async subject(trace: Trace): Promise<unknown> {
+    const { contexts, log } = this.parts;
+    try {
+      return (await contexts.context(trace)).subject;
+    } catch (error) {
+      log.defect({ operation: 'help' }, error);
+      return undefined;
+    }
   }
 
   /** «Вернуться»: мастер — вопрос заново, живой экран — вид заново последним, иначе — вход home. */
@@ -84,26 +138,6 @@ export class ConversationHelp {
       return;
     }
     await screens.home(trace);
-  }
-
-  /** Оглавление или раздел по нынешнему состоянию беседы: живой экран и мастер — на момент вызова. */
-  private message(open: HelpSectionKey | 'index'): Message {
-    const { screens, input, replies, composer, texts } = this.parts;
-    const live = screens.current();
-    const wizard = input.active() !== undefined;
-    const view = live?.instance.view();
-    const body =
-      view === undefined
-        ? HelpText.general(this.sheet.general())
-        : HelpText.of(composer.talkHelp(this.sheet.of(view), view, wizard));
-    return replies.help({
-      body,
-      sections: this.parts.sections(),
-      open,
-      live: live !== undefined,
-      wizard,
-      texts,
-    });
   }
 
   /**

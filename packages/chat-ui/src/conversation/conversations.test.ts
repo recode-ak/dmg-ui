@@ -52,7 +52,7 @@ import type {
 import { ConversationSnapshotSchema } from './conversation-snapshot';
 import type { ConversationStore } from './conversation-store.types';
 import { Conversations } from './conversations';
-import type { HelpTexts } from './help-sections.types';
+import type { HelpTexts } from './help-deck.types';
 import { MemoryConversationStore } from './memory-conversation-store';
 
 // Узел бесед одного приложения мессенджера: личность отправителя, снимок в
@@ -1234,25 +1234,21 @@ describe('Conversations — хранилище и сборка', () => {
     const help = (texts: HelpTexts) => ({ texts: { help: texts } });
 
     expect(() =>
-      w.node(
-        help({ ...P, buttons: { ...P.buttons, back: '«{bakc}» — {back}' } }),
-      ),
-    ).toThrow(/Conversations.*справк.*buttons\.back.*\{bakc\}/);
-    expect(() =>
-      w.node(help({ ...P, buttons: { ...P.buttons, last: 'Жми {back}.' } })),
-    ).toThrow(/Conversations.*справк.*buttons\.last.*\{back\}/);
-    expect(() =>
-      w.node(
-        help({
-          ...P,
-          commands: { ...P.commands, help: '{command} {entry} — справка.' },
-        }),
-      ),
-    ).toThrow(/Conversations.*справк.*commands\.help.*\{entry\}/);
-    expect(() => w.node(help({ ...P, heading: 'Умею {more}:' }))).toThrow(
-      /Conversations.*справк.*heading.*\{more\}/,
+      w.node(help({ ...P, input: '«{cancle}» — {cancel}' })),
+    ).toThrow(/Conversations.*справк.*input.*\{cancle\}/);
+    expect(() => w.node(help({ ...P, buttons: 'Жми {help}.' }))).toThrow(
+      /Conversations.*справк.*buttons.*\{help\}/,
     );
     expect(() => w.node(help(P))).not.toThrow();
+  });
+
+  test('сборка: карточка справки длиннее сообщения мессенджера — бросок с ключом карточки', () => {
+    const w = world();
+    const help = { ...PRODUCT_HELP_TEXTS, buttons: 'я'.repeat(100_000) };
+
+    expect(() => w.node({ texts: { help } })).toThrow(
+      /Conversations: карточки справки длиннее .*platform/,
+    );
   });
 
   test('сборка: загрузчики кода другого приложения — бросок конструктора с именами приложений', () => {

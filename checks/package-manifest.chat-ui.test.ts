@@ -30,7 +30,7 @@ const CHAT_UI = [
   'Conversations',
   'DIALOG_CHANNEL',
   'DialogRenderer',
-  'HELP_SECTION_TEXTS',
+  'HELP_CARD_TEXTS',
   'LINK_CODE',
   'LimitedMessenger',
   'MemoryConversationStore',

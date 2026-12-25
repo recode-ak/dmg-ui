@@ -6,7 +6,7 @@ import { AppGraph } from 'dmg-core/graph';
 import { useTempDir } from 'dmg-core/testing';
 import { ExampleAppDef } from 'dmg-core/testing/example';
 import { FORM_TEXTS, type HelpSheet, ScreenHelp } from 'dmg-ui';
-import { HELP_SECTION_TEXTS, ScreenComposer } from 'dmg-ui/chat-ui';
+import { HELP_CARD_TEXTS, ScreenComposer } from 'dmg-ui/chat-ui';
 import {
   ASSIGNED_ID,
   ExampleDialogUiAppDef,
@@ -1239,7 +1239,7 @@ describe('сценарий 7 — справка по живому экрану: 
 
   test.each([
     ['меню', 'menu', '/menu'],
-    ['«Мои задачи»', 'start', '/'],
+    ['«Назначенные мне»', 'assigned', '/assigned'],
   ])(
     '%s: лист справки на одном виде равен для приложений обоих каналов одного состава; текст беседы называет те же подписи, подсказки и причины',
     async (_, entry, route) => {
@@ -1278,6 +1278,9 @@ describe('сценарий 7 — справка по живому экрану: 
     const w = worldOf('help-list-reasons');
     const a = w.person(A);
     await a.enter('start');
+
+    // «Мои задачи» — вход home: справка экрана там — посреди ввода.
+    await a.press(listActions.create.label);
 
     await a.help();
 
@@ -1330,8 +1333,8 @@ describe('сценарий 7 — справка по живому экрану: 
     w.deputies.add(A);
     const a = w.person(A);
     const tab = await w.tab(A);
-    await tab.client.route('/');
-    await a.enter('start');
+    await tab.client.route('/assigned');
+    await a.enter('assigned');
 
     await a.help();
 
@@ -1340,10 +1343,10 @@ describe('сценарий 7 — справка по живому экрану: 
       (item) => item.disabled === READ_ONLY_TEXT,
     );
     expect(reasons.map((item) => item.name)).toEqual(
-      expect.arrayContaining(['create', 'completeSelected']),
+      expect.arrayContaining(['completeSelected']),
     );
     expect(a.text()).toContain(
-      `• ${listActions.create.label} (недоступно: ${READ_ONLY_TEXT})`,
+      `• ${listActions.completeSelected.label} (недоступно: ${READ_ONLY_TEXT})`,
     );
     expectText(a.text(), sheet);
   });
@@ -1365,7 +1368,7 @@ describe('сценарий 7 — справка по живому экрану: 
     expect(f.text()).toContain(`• ${CARD} — ${ViewUserStoryDef.hint}`);
   });
 
-  test('/help не вызывает UC и не меняет экран: вызовы и записи действий прежние; справка — с кнопками разделов, «Вернуться» — те же подписи и текст экрана, кнопки живы', async () => {
+  test('/help не вызывает UC и не меняет экран: вызовы и записи действий прежние; «Вернуться» — те же подписи и текст экрана, кнопки живы', async () => {
     const w = worldOf('help-untouched');
     await w.ownTask();
     const a = w.person(A);
@@ -1382,8 +1385,8 @@ describe('сценарий 7 — справка по живому экрану: 
     expect(w.observer.records.filter((r) => r.kind === 'acted')).toHaveLength(
       acted,
     );
-    expect(a.labels().at(-1)).toBe(HELP_SECTION_TEXTS.resume);
-    await a.press(HELP_SECTION_TEXTS.resume);
+    expect(a.labels().at(-1)).toBe(HELP_CARD_TEXTS.resume);
+    await a.press(HELP_CARD_TEXTS.resume);
     expect(w.calls).toEqual(calls);
     expect(a.labels()).toEqual(labels);
     expect(a.liveText()).toBe(live);

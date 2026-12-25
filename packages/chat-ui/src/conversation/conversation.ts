@@ -19,7 +19,7 @@ import { ScreenComposer } from '../view/screen-composer';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import {
   CONVERSATION_TEXTS,
-  HELP_SECTION_TEXTS,
+  HELP_CARD_TEXTS,
   MAX_PEER_LENGTH,
   MAX_REF_LENGTH,
   MAX_SIGNAL_ID,
@@ -43,8 +43,7 @@ import { ConversationPath } from './conversation-path';
 import { ConversationQueue } from './conversation-queue';
 import { ConversationReplies } from './conversation-replies';
 import { ConversationScreens } from './conversation-screens';
-import { HelpSections } from './help-sections';
-import type { HelpSection } from './help-sections.types';
+import { HelpDeck } from './help-deck';
 import { type Arrival, type LatePress, LatePresses } from './late-presses';
 import { OptionLayout } from './option-layout';
 import { RefTable } from './ref-table';
@@ -64,7 +63,7 @@ type TextSignal = Extract<ConversationSignal, { readonly kind: 'text' }>;
  * собирает черновик, исходы ядра — по таблице политик (гайд
  * `channel-package.md`), «Назад» — по пути переходов беседы или действием
  * вместо «Назад» живого экрана, справка —
- * сообщением по виду живого экрана с разделами справки о беседе
+ * карточками или по виду живого экрана
  * (`ConversationHelp`); ссылка на экран, вход по коду и по адресу
  * проекта — `ScreenLinks` (D-UI-127).
  *
@@ -97,6 +96,8 @@ export class Conversation {
   constructor(spec: ConversationSpec, snapshot?: ConversationSnapshot) {
     Conversation.assertFits(spec.app, spec.home, spec.messenger.capabilities);
     this.spec = spec;
+    this.ids = new UiIds(spec.app.set);
+    const home = this.homeScreen();
     this.refs = new RefTable(spec.epochs(), snapshot?.refs);
     this.seen = new SeenIds(snapshot?.seen);
     this.path = new ConversationPath(snapshot?.path);
@@ -114,6 +115,7 @@ export class Conversation {
       spec.views,
       this.refs,
       new OptionLayout(spec.messenger.capabilities.options.max),
+      home,
     );
     this.wizardReplies = new WizardReplies(
       this.replies,
@@ -127,7 +129,6 @@ export class Conversation {
       spec.messenger.capabilities,
     );
     this.composer = composer;
-    this.ids = new UiIds(spec.app.set);
     this.output = new ConversationOutput(
       {
         messenger: spec.messenger,
@@ -197,7 +198,7 @@ export class Conversation {
       ids: this.ids,
       set: spec.app.set,
     });
-    let sections: readonly HelpSection[] | undefined;
+    let deck: HelpDeck | undefined;
     this.help = new ConversationHelp({
       app: spec.app,
       messenger: spec.messenger,
@@ -209,18 +210,17 @@ export class Conversation {
       screens: this.screens,
       input: this.input,
       composer,
-      sections: () => {
-        sections ??= HelpSections.of({
+      contexts: spec.contexts,
+      home,
+      deck: () => {
+        deck ??= HelpDeck.of({
           app: spec.app,
-          views: spec.views,
           capabilities: spec.messenger.capabilities,
-          links: spec.links !== undefined,
-          ...(spec.start === undefined ? {} : { start: spec.start }),
           ...(spec.texts?.help === undefined ? {} : { texts: spec.texts.help }),
         });
-        return sections;
+        return deck;
       },
-      texts: spec.texts?.help ?? HELP_SECTION_TEXTS,
+      texts: spec.texts?.help ?? HELP_CARD_TEXTS,
     });
     this.screenLinks = new ScreenLinks({
       ...(spec.links === undefined ? {} : { links: spec.links }),
@@ -229,6 +229,14 @@ export class Conversation {
       log: this.log,
       codec,
     });
+  }
+
+  /** `id` экрана входа home — главное меню: там справка — карточки. */
+  private homeScreen(): string {
+    const { app, home } = this.spec;
+    const entry = app.entries[home];
+    if (entry === undefined) throw new Error(`Conversation: нет входа ${home}`);
+    return this.ids.screen(entry.address.screen);
   }
 
   /** Сборка беседы с этими приложением, входом home и возможностями; не годится — бросок. */
@@ -418,7 +426,7 @@ export class Conversation {
         await this.input.back(trace);
         return;
       case 'help':
-        await this.help.show();
+        await this.help.show(trace);
         return;
       case 'link':
         await this.screenLinks.issue();

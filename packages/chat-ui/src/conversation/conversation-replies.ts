@@ -21,16 +21,18 @@ import type { AppChatViews } from '../view/app-chat-views';
 import { type ComposedScreen, ScreenComposer } from '../view/screen-composer';
 import { VIEW_TEXTS } from '../view/view.const';
 import type { ViewOption } from '../view/view.types';
+import { WIZARD_ROWS, WIZARD_TEXTS } from '../wizard/wizard.const';
 import { CONVERSATION_TEXTS, NOTICE_ACTIONS_ROW } from './conversation.const';
 import type {
   ChoiceValue,
-  HelpTarget,
   Layout,
   RefIssuer,
   RefTarget,
   Serial,
 } from './conversation.types';
-import type { HelpPage, HelpSection } from './help-sections.types';
+import { HelpDeck } from './help-deck';
+import { PLATFORM_CARD } from './help-deck.const';
+import type { DeckCard, HelpCardPage } from './help-deck.types';
 import type { OptionLayout } from './option-layout';
 import type { RefTable } from './ref-table';
 
@@ -71,6 +73,8 @@ export class ConversationReplies implements RefIssuer {
     views: AppChatViews,
     private readonly refs: RefTable,
     private readonly layout: OptionLayout,
+    /** `id` экрана входа home; нет — кнопка справки любого экрана — о нём. */
+    private readonly home?: string,
   ) {
     this.ids = new UiIds(views.set);
   }
@@ -206,45 +210,56 @@ export class ConversationReplies implements RefIssuer {
     ]);
   }
 
-  /**
-   * Сообщение справки о беседе: оглавление — текст справки экрана и
-   * заголовок, кнопки разделов; раздел — подпись и строки, «К справке» и
-   * прочие разделы. Последняя кнопка — «Вернуться» (без живого экрана — «В
-   * начало»); посреди ввода «Ввод и отмена» — первым. Кнопок больше предела
-   * мессенджера — разделы режутся с конца, служебные остаются.
-   */
-  help(page: HelpPage): Message {
-    const { texts } = page;
-    const sections = page.wizard
-      ? ConversationReplies.inputFirst(page.sections)
-      : page.sections;
-    const open = sections.find((section) => section.key === page.open);
-    const others = sections.filter((section) => section.key !== page.open);
-    const room = this.layout.room(open === undefined ? 1 : 2);
-    const button = (label: string, to: HelpTarget) =>
-      this.option(label, { kind: 'help', to, label });
-    const index = open === undefined ? [] : [button(texts.index, 'index')];
-    const listed = others
-      .slice(0, room)
-      .map((section) => button(section.label, section.key));
-    const last = page.live
-      ? button(texts.resume, 'resume')
-      : this.option(VIEW_TEXTS.home, { kind: 'home', label: VIEW_TEXTS.home });
-    const text =
-      open === undefined
-        ? ConversationReplies.join([page.body, texts.heading])
-        : [open.label, ...open.lines.map((line) => line.text)].join('\n');
-    return this.text(text, [...index, ...listed, last]);
+  /** Справка живого экрана: текст `body`, кнопка к карточке платформы `about` и «Вернуться». */
+  screenHelp(body: string, about: DeckCard, resume: string): Message {
+    return this.text(body, [
+      this.cardButton(about.label, about),
+      this.resumeButton(true, resume),
+    ]);
   }
 
-  /** Разделы, «Ввод и отмена» — первым; прочие — в прежнем порядке. */
-  private static inputFirst(
-    sections: readonly HelpSection[],
-  ): readonly HelpSection[] {
-    return [
-      ...sections.filter((section) => section.key === 'input'),
-      ...sections.filter((section) => section.key !== 'input'),
-    ];
+  /**
+   * Карточка справки: название со счётом и рассказ; кнопки — к делу, «Пред.» и
+   * «След.» рядом, последняя — «Вернуться» (без живого экрана — «В начало»).
+   * Кнопок больше предела мессенджера — уступает кнопка к делу.
+   */
+  helpCard({ cards, at, live, resume }: HelpCardPage): Message {
+    const card = cards[at];
+    if (card === undefined) {
+      throw new Error(`ConversationReplies: карточки справки ${at} нет`);
+    }
+    const nav = [
+      { label: WIZARD_TEXTS.prev, to: cards[at - 1] },
+      { label: WIZARD_TEXTS.next, to: cards[at + 1] },
+    ].flatMap(({ label, to }) => (to === undefined ? [] : [{ label, to }]));
+    const { open } = card;
+    const lead =
+      open === undefined || this.layout.room(nav.length + 1) === 0
+        ? []
+        : [this.option(open.label, { kind: 'open', ...open })];
+    return this.text(HelpDeck.text(card, at + 1, cards.length), [
+      ...lead,
+      ...nav.map(({ label, to }) => ({
+        ...this.cardButton(label, to),
+        row: WIZARD_ROWS.nav,
+      })),
+      this.resumeButton(live, resume),
+    ]);
+  }
+
+  private cardButton(label: string, card: DeckCard): MessageOption {
+    return this.option(label, {
+      kind: 'help',
+      to: 'index',
+      card: card.key,
+      label,
+    });
+  }
+
+  private resumeButton(live: boolean, resume: string): MessageOption {
+    return live
+      ? this.option(resume, { kind: 'help', to: 'resume', label: resume })
+      : this.option(VIEW_TEXTS.home, { kind: 'home', label: VIEW_TEXTS.home });
   }
 
   /** Заметка без вариантов. */
@@ -372,7 +387,13 @@ export class ConversationReplies implements RefIssuer {
       case 'back':
         return { kind: 'back', screen, label: option.label };
       case 'help':
-        return { kind: 'help', to: 'index', label: option.label };
+        // Кнопка вида экрана home открывает карточки и позже, с любого экрана.
+        return {
+          kind: 'help',
+          to: 'index',
+          ...(view.screen === this.home ? { card: PLATFORM_CARD } : {}),
+          label: option.label,
+        };
       default: {
         const unknownKind: never = option;
         throw new Error(
