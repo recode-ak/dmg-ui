@@ -481,14 +481,26 @@ export type ConversationContexts = {
 };
 
 /**
+ * Ответ на текст, которого экран не ждёт: `above` — экран с кнопками стоит
+ * выше; `bare` — нажать выше нечего (экран без кнопок) или ответ идёт
+ * первым абзацем вида, кнопки — под ним.
+ */
+export type NoTextTexts = {
+  readonly above: string;
+  readonly bare: string;
+};
+
+/**
  * Замена текстов беседы собеседнику: `closed` — кнопка ушедшего экрана,
- * `unknownRef` — ссылки нет в таблице беседы; `help` — тексты справки о
- * беседе своим голосом, полным набором (`HelpTexts`). Только текст
+ * `unknownRef` — ссылки нет в таблице беседы; `noText` — ответ на текст,
+ * которого экран не ждёт (D-UI-228), оба случая вместе; `help` — тексты
+ * справки о беседе своим голосом, полным набором (`HelpTexts`). Только текст
  * собеседнику: записи лога остаются прежними.
  */
 export type ConversationTextOverrides = {
   readonly closed?: string;
   readonly unknownRef?: string;
+  readonly noText?: NoTextTexts;
   readonly help?: HelpTexts;
 };
 

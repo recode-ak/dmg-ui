@@ -38,6 +38,7 @@ export type {
   DraftJson,
   LinkStore,
   LiveScreenJson,
+  NoTextTexts,
   RefEntry,
   SignalHead,
   WizardPreviewMessage,

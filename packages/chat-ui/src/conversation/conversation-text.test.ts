@@ -26,6 +26,7 @@ import { ScreenPresenter } from '../view/screen-presenter';
 import { VIEW_TEXTS } from '../view/view.const';
 import { Conversation } from './conversation';
 import { CONVERSATION_TEXTS } from './conversation.const';
+import type { ConversationTextOverrides } from './conversation.types';
 
 // Текст, которого экран не ждёт (D-UI-228): короткий ответ отдельным
 // сообщением, экран выше не тронут, его кнопки работают, ничего не исполнено.
@@ -210,7 +211,7 @@ const views = AppChatViews.ofSet(RoomsSetDef, [
 
 const PEER = 'peer-a';
 
-const sceneOf = () => {
+const sceneOf = (texts?: ConversationTextOverrides) => {
   const messenger = MemoryMessenger.editing();
   const kit = new RuntimeKit(
     AppCodeLoaders.ofSet(RoomsSetDef, [
@@ -241,6 +242,7 @@ const sceneOf = () => {
     peer: PEER,
     person: testUuid(1),
     home: 'start',
+    ...(texts === undefined ? {} : { texts }),
     epochs: () => {
       epochs += 1;
       return `ep${String(epochs).padStart(3, '0')}`;
@@ -411,5 +413,40 @@ describe('Conversation — текст, которого экран не ждёт
 
     expect(s.last().text).toStartWith(`${CONVERSATION_TEXTS.noTextBare}\n\n`);
     expect(s.last().labels).toContain('Позвонить');
+  });
+
+  test('без своих слов продукта — тексты пакета дословно', () => {
+    expect(CONVERSATION_TEXTS.noText).toBe(
+      'Сейчас я не жду текста, поэтому сообщение не принято — его никто не прочтёт. Выбери кнопку выше.',
+    );
+    expect(CONVERSATION_TEXTS.noTextBare).toBe(
+      'Сейчас я не жду текста, поэтому сообщение не принято — его никто не прочтёт.',
+    );
+  });
+
+  test('слова продукта (`texts.noText`): под экраном с кнопками — `above`, без кнопок и над видом — `bare`', async () => {
+    const s = sceneOf({
+      noText: { above: 'Кнопки выше-a1', bare: 'Не читаем-a1' },
+    });
+    await s.enter('start');
+    await s.say('Привет');
+    expect(s.last().text).toBe('Кнопки выше-a1');
+
+    await s.enter('void');
+    await s.say('Привет');
+    expect(s.last().text).toBe('Не читаем-a1');
+
+    await s.unsent(() => s.enter('bell'));
+    await s.say('Привет');
+    expect(s.last().text).toBe('Не читаем-a1\n\nЗвонок');
+  });
+
+  test('заменена только устаревшая кнопка — ответ на текст пакета', async () => {
+    const s = sceneOf({ closed: 'Закрыт-a2' });
+    await s.enter('start');
+
+    await s.say('Привет');
+
+    expect(s.last().text).toBe(CONVERSATION_TEXTS.noText);
   });
 });

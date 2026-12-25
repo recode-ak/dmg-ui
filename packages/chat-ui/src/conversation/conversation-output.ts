@@ -176,6 +176,14 @@ export class ConversationOutput {
     return this.parts.texts?.unknownRef ?? CONVERSATION_TEXTS.unknownRef;
   }
 
+  /** Ответ на текст, которого экран не ждёт, — приложения или пакета; `above` — выше есть что нажать. */
+  noText(above: boolean): string {
+    const own = this.parts.texts?.noText;
+    return above
+      ? (own?.above ?? CONVERSATION_TEXTS.noText)
+      : (own?.bare ?? CONVERSATION_TEXTS.noTextBare);
+  }
+
   /** Следующий показ несёт перед видом текст экрана-разговора. */
   quote(): void {
     this.quoted = true;

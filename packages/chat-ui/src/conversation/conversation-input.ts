@@ -171,7 +171,7 @@ export class ConversationInput {
   /**
    * Свободный текст: живому мастеру; без мастера — основному действию
    * экрана, если у него есть поля. Иначе текст не принят: заметкой — причина
-   * отключённого основного или «Сообщение не принято…», экран не меняется
+   * отключённого основного или «Сейчас я не жду текста…», экран не меняется
    * (D-UI-228). `true` — текст ушёл полю-секрету мастера (живого или нового).
    */
   async text(text: string, trace: Trace): Promise<boolean> {
@@ -257,9 +257,7 @@ export class ConversationInput {
   private async unread(): Promise<void> {
     const { screens, output } = this.parts;
     await screens.decline(
-      output.stands() && screens.pressable()
-        ? CONVERSATION_TEXTS.noText
-        : CONVERSATION_TEXTS.noTextBare,
+      output.noText(output.stands() && screens.pressable()),
     );
   }
 
