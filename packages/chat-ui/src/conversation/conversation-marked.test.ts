@@ -219,6 +219,15 @@ describe('Conversation — ввод с оформлением', () => {
     expect(s.world.calls).toEqual([{ action: 'about', input: { about: 'а' } }]);
   });
 
+  test('marked ровно по пределу сигнала читается', async () => {
+    const { s } = await opened('Кратко');
+
+    // Читается — значит отказ по длине поля; сам text «а» прошёл бы.
+    await s.text('а', 'б'.repeat(MAX_SIGNAL_TEXT));
+
+    expect(s.world.calls).toEqual([]);
+  });
+
   test('набранный номер строки берётся по text, а не по marked', async () => {
     const s = sceneOf();
     await s.enter();
@@ -286,6 +295,9 @@ describe('Conversation — правка текста с оформлением',
     const { s, from } = await opened('Описание', markedWorld(source));
 
     expect(s.since(from)).toHaveLength(fits ? 2 : 1);
+    // Длинный блок и не пробуется: ни отказа мессенджера, ни обрезки.
+    const ops = s.messenger.journal.slice(from).map((entry) => entry.op);
+    expect(ops).not.toContain('undelivered');
     expect(s.body()).toContain(fits ? markedAbove : markedLong);
     expect(s.body()).not.toContain('ааа');
   });
@@ -427,8 +439,13 @@ describe('Conversation — справка «Как оформить»', () => {
     const { s } = await opened('Описание', markedWorld(PRIOR));
     const draft = s.draft();
 
+    const from = s.mark();
+
     await s.press(format);
 
+    // Вопрос на месте и с кнопками: памятка — отдельным сообщением.
+    const ops = s.messenger.journal.slice(from).map((entry) => entry.op);
+    expect(ops).toEqual(['sent', 'answered']);
     expect(s.draft()).toEqual(draft);
     await s.text('новое');
     expect(s.world.about).toBe('новое');
