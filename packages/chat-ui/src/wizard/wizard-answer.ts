@@ -53,16 +53,24 @@ export class WizardAnswer {
    * Сообщение целиком в тройных кавычках, набранных знаками, — его содержимое
    * (D-UI-231): так человек присылает обратно прежний текст. Слова за
    * открывающими кавычками — язык, только когда это одно латинское слово на
-   * своей строке. Кавычки внутри бывают у прежнего текста (`prior`) с блоком
-   * кода, обёрнутого ещё раз; иначе это несколько кусков кода — как набрано.
+   * своей строке. Внешние кавычки снимаются, когда внутренних столько же,
+   * сколько в прежнем значении (`prior`), или внутренних нет, а прежнее само
+   * не обёрнуто целиком; иначе это куски кода — как набрано.
    */
   private static unfenced(text: string, prior: unknown): string {
     const whole = FENCED.exec(text.trim())?.[1];
     if (whole === undefined) return text;
-    const nested = typeof prior === 'string' && prior.includes(FENCE);
-    if (whole.includes(FENCE) && !nested) return text;
+    const before = typeof prior === 'string' ? prior.trim() : '';
+    const inner = WizardAnswer.fences(whole);
+    const bare = inner === 0 && !FENCED.test(before);
+    if (!bare && inner !== WizardAnswer.fences(before)) return text;
     const body = whole.replace(LANGUAGE_LINE, '').replace(/\r?\n$/, '');
     return body.trim() === '' ? text : body;
+  }
+
+  /** Сколько раз в строке тройные кавычки. */
+  private static fences(source: string): number {
+    return source.split(FENCE).length - 1;
   }
 
   /** Одиночный выбор: точная подпись, затем номер; иначе — не понято. */

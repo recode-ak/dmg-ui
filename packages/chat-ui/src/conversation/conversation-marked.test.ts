@@ -241,6 +241,27 @@ describe('Conversation — ввод с оформлением', () => {
     expect(s.world.about).toBe(source);
   });
 
+  const TWO = '```\nа\n```\nзатем\n```\nб\n```';
+  const ONE = '```\nx\n```';
+  const INNER = 'Вступление\n```\nкод\n```';
+  const wrap = (source: string) => `\`\`\`\n${source}\n\`\`\``;
+
+  test.each([
+    ['«блок, слова, блок» без обёртки — целиком', TWO, TWO, TWO],
+    ['«блок, слова, блок» в обёртке — без внешних', TWO, wrap(TWO), TWO],
+    ['блок убран, обёртка есть — без неё', INNER, wrap('Новый'), 'Новый'],
+    ['прежний — один блок, прислан как был — целиком', ONE, ONE, ONE],
+    ['прежний — один блок, в обёртке — без внешних', ONE, wrap(ONE), ONE],
+    ['прежнего нет, обёртка — без неё', '', wrap('Новый'), 'Новый'],
+    ['прежнего нет, два блока — целиком', '', TWO, TWO],
+  ])('кавычки и прежнее значение: %s', async (_, prior, sent, about) => {
+    const { s } = await opened('Описание', markedWorld(prior));
+
+    await s.text(sent);
+
+    expect(s.world.calls).toEqual([{ action: 'about', input: { about } }]);
+  });
+
   test('marked есть — блок кода в нём остаётся', async () => {
     const { s } = await opened('Описание');
 
