@@ -57,6 +57,7 @@ bun add valibot @valibot/to-json-schema \
 | `dmg-ui/agent` | разговор с агентом `dmg-core/agent` одним объявлением `AgentUi.define`: UI-модуль, сторис, вход и экран; реестры кода `agentCodes` и представлений беседы `agentChatViews` | [agent.md](docs/guides/agent.md) |
 | `dmg-ui/graph` | поставщик графа `UiGraphProvider`, виды узлов и рёбер, префикс правил, раскладка состояния (`docs()`) | [Каталог правил](docs/reference/rules.md) |
 | `dmg-ui/server` | `UiServer`, `UiSession`, уведомитель `UiNotifier`, наблюдатель в лог `LoggedUiObserver`, привязки к `ApiApp` и `ModuleApi`, контекст рендера | [Пакет канала](docs/guides/channel-package.md) |
+| `dmg-ui/text` | строка с лёгким markdown `MarkedText`: разбор, запись, экранирование простой строки, видимые слова; без каналов | [Строка с оформлением](docs/guides/marked-text.md) |
 | `dmg-ui/testing` | помощник рендера примеров `ExamplePreview`, наблюдатель `MemoryUiObserver`, получатели уведомления по манифесту `NotificationRecipients`, подставное чтение `ReadStub`, реестр кода чужого модуля `ForeignCodes`, проверка имён файлов UI `UiFileNames` | [Структура и именование UI](docs/reference/naming-check.md#7-проверка) |
 | `dmg-ui/testing/fixtures` | девять помощников тестов ядра для пакетов каналов | [Пакет канала](docs/guides/channel-package.md) |
 | `dmg-ui/example` | учебный проект: описание, код и представления модулей, сборки реестров, приложения UI и сборки `arch:check` оболочек (`ExampleDialogArch`, `ExampleWebArch`) | [Слои фронта](docs/concepts/frontend-layers.md) |
