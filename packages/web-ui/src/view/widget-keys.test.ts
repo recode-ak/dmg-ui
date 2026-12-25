@@ -152,6 +152,11 @@ describe('WidgetKeys.of — ключ виджета по привязке пол
       field('string', { long: true, optional: true }),
       'textarea',
     ],
+    [
+      'текст с оформлением без long',
+      field('string', { marked: true }),
+      'textarea',
+    ],
     ['строка', field('string'), 'text'],
     [
       'строка с пределами длины',
