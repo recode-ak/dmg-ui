@@ -2,7 +2,7 @@
 
 Новое сверху. Поднимаешься через несколько версий — читай разделы от новой до своей. «Ломает: D-UI-n» — шаги в решении (`docs/decisions.md` пакета): разделы «Что сломано» и «Подъём».
 
-## [Готовится]
+## [0.62.0] — 2026-12-26
 
 **Ломает:** D-UI-233 — вид справки меняется у каждого бота; форма `ConversationsSpec.texts.help`, `HELP_SECTION_TEXTS`, `ConversationsSpec.start`, `TelegramEntryTable.start()`, `MessagePreview.help`, `ScreenHelp.general()`.
 
