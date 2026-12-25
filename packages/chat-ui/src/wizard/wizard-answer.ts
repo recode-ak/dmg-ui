@@ -12,8 +12,8 @@ const FENCE = '```';
 /** Всё сообщение от тройных кавычек до тройных кавычек; внутри — группа. */
 const FENCED = /^```([\s\S]*)```$/;
 
-/** Строка открывающих кавычек без текста: пустая или с одним словом языка. */
-const LANGUAGE_LINE = /^(?:[A-Za-z][\w+#.-]*)?[ \t\r]*\n/;
+/** Пустая строка открывающих кавычек. */
+const EMPTY_LINE = /^[ \t\r]*\n/;
 
 const ENTERED: WizardEntry = { kind: 'entered' };
 const UNCLEAR: WizardEntry = { kind: 'unclear' };
@@ -52,8 +52,8 @@ export class WizardAnswer {
   /**
    * Сообщение целиком в тройных кавычках, набранных знаками, — его содержимое
    * (D-UI-231): так человек присылает обратно прежний текст. Слова за
-   * открывающими кавычками — язык, только когда это одно латинское слово на
-   * своей строке. Внешние кавычки снимаются, когда внутренних столько же,
+   * открывающими кавычками — всегда первая строка текста: языка здесь нет.
+   * Внешние кавычки снимаются, когда внутренних столько же,
    * сколько в прежнем значении (`prior`), или внутренних нет, а прежнее само
    * не обёрнуто целиком; иначе это куски кода — как набрано.
    */
@@ -64,7 +64,7 @@ export class WizardAnswer {
     const inner = WizardAnswer.fences(whole);
     const bare = inner === 0 && !FENCED.test(before);
     if (!bare && inner !== WizardAnswer.fences(before)) return text;
-    const body = whole.replace(LANGUAGE_LINE, '').replace(/\r?\n$/, '');
+    const body = whole.replace(EMPTY_LINE, '').replace(/\r?\n$/, '');
     return body.trim() === '' ? text : body;
   }
 
