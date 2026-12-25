@@ -229,10 +229,10 @@ export class ConversationInput {
 
   /**
    * Первый текст нового мастера основного действия. Проверка поля отказала —
-   * принятого ввода нет, и мастер не нужен: вид экрана с замечанием сверху,
-   * его действия и «Назад» на месте, отмены нечего подтверждать (R-45,
-   * «Без тупиков»). Следующий текст начнёт мастер заново. Иначе — как ответ
-   * живому мастеру.
+   * принятого ввода нет, и мастер не нужен: замечание — ответом на текст,
+   * экран с его действиями и «Назад» не меняется (D-UI-229), отмены нечего
+   * подтверждать (R-45, «Без тупиков»). Следующий текст начнёт мастер заново.
+   * Иначе — как ответ живому мастеру.
    */
   private async first(
     wizard: Wizard,
@@ -243,7 +243,7 @@ export class ConversationInput {
     const move = wizard.answer(text);
     if (move.kind === 'refused' && wizard.cursor().kind === 'field') {
       this.wizard = undefined;
-      await this.parts.screens.show(move.reason);
+      await this.parts.screens.decline(move.reason);
       return secret;
     }
     await this.walk(wizard, move, trace);

@@ -306,6 +306,7 @@ const InputAppDef = UiAppDef.define({
       label: 'Срок',
       description: 'Свой срок сообщением.',
       address: TermScreenDef.at({}),
+      text: true,
     },
     remind: {
       label: 'Напоминание',
@@ -383,10 +384,11 @@ const worldOf = () => {
       return { id: `s-${ids}`, peer, sender: `sender-${peer}` };
     };
     const signals = {
-      enter: (entry: string): ConversationSignal => ({
+      enter: (entry: string, text?: string): ConversationSignal => ({
         ...head(),
         kind: 'enter',
         entry,
+        ...(text === undefined ? {} : { text }),
       }),
       text: (text: string): ConversationSignal => ({
         ...head(),
@@ -842,29 +844,62 @@ describe('Conversation — отказ проверки первого текст
     return { w, messenger, conversation, signals, say };
   };
 
-  test('отвергнут первый текст — вид экрана с замечанием: действия экрана на месте, «Отмены» нет, мастера нет', async () => {
+  test('отвергнут первый текст — одно сообщение с замечанием, экран не тронут, мастера нет (D-UI-229)', async () => {
     const { w, messenger, conversation, say } = await onTerm();
-    const view = labels(lastShown(messenger));
+    const before = messenger.journal.length;
 
     await say('через месяц');
 
-    expect(shownText(messenger)).toBe('Срок — не длиннее 5 знаков\n\nСрок');
-    expect(labels(lastShown(messenger))).toEqual(view);
-    expect(labels(lastShown(messenger))).toContain('Через неделю');
-    expect(labels(lastShown(messenger))).not.toContain(cancel);
+    const after = messenger.journal.slice(before);
+    expect(after.map((entry) => entry.op)).toEqual(['sent']);
+    expect(shownText(messenger)).toBe('Срок — не длиннее 5 знаков');
+    expect(labels(lastShown(messenger))).toEqual([]);
     expect(cursorOf(conversation)).toBeUndefined();
     expect(w.calls.inputs).toEqual([]);
   });
 
-  test('после отказа — действие экрана нажимается сразу; /cancel без подтверждения', async () => {
+  test('после отказа — кнопка экрана выше нажимается сразу', async () => {
     const { w, messenger, conversation, signals, say } = await onTerm();
+    const week = refOf(messenger, 'Через неделю');
+    await say('через месяц');
+
+    await conversation.receive(signals.press(week));
+
+    expect(w.calls.pressed).toEqual(['week']);
+  });
+
+  test('после отказа /cancel — вид без подтверждения', async () => {
+    const { messenger, conversation, signals, say } = await onTerm();
     await say('через месяц');
 
     await conversation.receive(signals.cancel());
-    expect(shownText(messenger)).toBe('Срок');
-    await conversation.receive(signals.press(refOf(messenger, 'Через неделю')));
 
-    expect(w.calls.pressed).toEqual(['week']);
+    expect(shownText(messenger)).toBe('Срок');
+  });
+
+  test('два неверных текста — два замечания, экран показан один раз', async () => {
+    const { messenger, say } = await onTerm();
+    const before = messenger.journal.length;
+
+    await say('через месяц');
+    await say('через год');
+
+    expect(
+      messenger.journal
+        .slice(before)
+        .map((entry) => ('message' in entry ? text(entry as Shown) : entry.op)),
+    ).toEqual(['Срок — не длиннее 5 знаков', 'Срок — не длиннее 5 знаков']);
+  });
+
+  test('вход с отвергнутым текстом — экран ещё не показан: замечание вместе с видом', async () => {
+    const w = worldOf();
+    const messenger = MemoryMessenger.editing();
+    const { conversation, signals } = w.conversationOf({ messenger });
+
+    await conversation.receive(signals.enter('term', 'через месяц'));
+
+    expect(shownText(messenger)).toBe('Срок — не длиннее 5 знаков\n\nСрок');
+    expect(labels(lastShown(messenger))).toContain('Через неделю');
   });
 
   test('после отказа верный текст — мастер заново: срок принят, шаг причины', async () => {
@@ -889,7 +924,7 @@ describe('Conversation — отказ проверки первого текст
     expect(w.calls.inputs).toEqual([]);
   });
 
-  test('одно поле: отвергнут текст — вид экрана с замечанием, «Не напоминать» на месте; верный текст исполняет действие сразу', async () => {
+  test('одно поле: отвергнут текст — замечание отдельным сообщением; верный текст исполняет действие сразу', async () => {
     const w = worldOf();
     const messenger = MemoryMessenger.editing();
     const { conversation, signals } = w.conversationOf({ messenger });
@@ -897,12 +932,9 @@ describe('Conversation — отказ проверки первого текст
 
     await conversation.receive(signals.text('через месяц'));
     const refused = shownText(messenger);
-    const options = labels(lastShown(messenger));
     await conversation.receive(signals.text('5дн'));
 
-    expect(refused).toBe('Срок — не длиннее 5 знаков\n\nНапоминание');
-    expect(options).toContain('Не напоминать');
-    expect(options).not.toContain(cancel);
+    expect(refused).toBe('Срок — не длиннее 5 знаков');
     expect(w.calls.inputs).toEqual([{ term: '5дн' }]);
   });
 });
