@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { type DomainError, ok, type Result, Trace } from 'dmg-core';
+import { type DomainError, err, ok, type Result, Trace } from 'dmg-core';
 import {
   AwaitingBus,
   MemoryLogger,
@@ -1513,5 +1513,33 @@ describe('Conversation — основное действие с полем и о
     expect(textOf(lastLine(s.messenger).message)).toBe(
       CONVERSATION_TEXTS.noText,
     );
+  });
+
+  test('вид из частей дошёл без последней, где кнопки, — текст приносит его заново с ответом', async () => {
+    const s = sceneOf({ messenger: editingMessenger() });
+    const { messenger } = s;
+    const { show } = messenger;
+    let shows = 0;
+    messenger.show = async (...args) => {
+      shows += 1;
+      return shows === 2
+        ? err({ reason: 'unavailable' })
+        : show.apply(messenger, args);
+    };
+    await s.enter('multi');
+    const before = messenger.chat(PEER).length;
+    expect(before).toBe(1);
+
+    await s.text('Хлеб');
+
+    const texts = messenger.chat(PEER).map((line) => textOf(line.message));
+    expect(texts.slice(before)).toEqual([
+      `${CONVERSATION_TEXTS.noTextBare}\n\nЧасть 1 из 2`,
+      'Часть 2 из 2',
+    ]);
+
+    await s.text('Хлеб');
+
+    expect(messenger.chat(PEER)).toHaveLength(before + 3);
   });
 });

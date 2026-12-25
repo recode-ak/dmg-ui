@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { type DomainError, ok, type Result } from 'dmg-core';
+import { type DomainError, err, ok, type Result } from 'dmg-core';
 import { MemoryLogger, testUuid } from 'dmg-core/testing';
 import { ExampleAppDef } from 'dmg-core/testing/example';
 import {
@@ -270,6 +270,15 @@ const sceneOf = () => {
     say: (text: string) =>
       conversation.receive({ ...head(), kind: 'text', text }),
     failNext: () => messenger.failNext('unavailable'),
+    /** Пока идёт `work`, ни правка, ни новое сообщение не доходят. */
+    unsent: async (work: () => Promise<unknown>) => {
+      const { show, update } = messenger;
+      messenger.show = async () => err({ reason: 'unavailable' });
+      messenger.update = async () => err({ reason: 'unavailable' });
+      await work();
+      messenger.show = show;
+      messenger.update = update;
+    },
     /** Нажатие кнопки последнего сообщения, где она есть и не снята. */
     press: (label: string) => {
       const line = lines().findLast((l) => l.labels.includes(label));
@@ -390,5 +399,17 @@ describe('Conversation — текст, которого экран не ждёт
     await s.say('Привет');
 
     expect(s.last().text).toBe(CONVERSATION_TEXTS.noText);
+  });
+
+  test('экран не дошёл поверх другого — в чате прежний: текст приносит новый с ответом', async () => {
+    const s = sceneOf();
+    await s.enter('start');
+    await s.unsent(() => s.enter('bell'));
+    expect(s.lines()).toHaveLength(1);
+
+    await s.say('Привет');
+
+    expect(s.last().text).toStartWith(`${CONVERSATION_TEXTS.noTextBare}\n\n`);
+    expect(s.last().labels).toContain('Позвонить');
   });
 });

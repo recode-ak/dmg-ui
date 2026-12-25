@@ -606,6 +606,21 @@ describe('Conversation — снимок не хранит разговор', () 
     await s.text(QUESTION);
   };
 
+  test('перезапуск на шаге мастера: шаг в чате мёртв — текст приносит вид с ответом', async () => {
+    const before = sceneOf();
+    await drafting(before);
+    const s = sceneOf({
+      messenger: before.messenger,
+      world: before.world,
+      snapshot: before.conversation.snapshot(),
+    });
+
+    await s.text('Привет');
+
+    expect(s.lastText()).toStartWith(`${CONVERSATION_TEXTS.noTextBare}\n\n`);
+    expect(labelsOf(s.last())).toContain('Два поля');
+  });
+
   test('черновик с вопросом не пишется', async () => {
     const s = sceneOf();
 

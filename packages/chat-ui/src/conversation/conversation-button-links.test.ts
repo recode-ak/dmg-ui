@@ -335,6 +335,10 @@ describe('Conversation — сообщение только со ссылкой',
     await s.say('Привет');
 
     expect(PlainText.of(s.last().message.text)).toBe(CONVERSATION_TEXTS.noText);
+    const [screen, ...rest] = s.messenger.chat(PEER);
+    expect(rest).toHaveLength(1);
+    expect(screen?.message.links).toEqual([JOIN]);
+    expect(screen?.retired).toBe(false);
   });
 
   test('смена места: прежнее сообщение только со ссылкой уходит (retire), ссылка пропадает', async () => {

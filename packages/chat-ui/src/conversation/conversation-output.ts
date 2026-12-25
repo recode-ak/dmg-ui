@@ -56,8 +56,11 @@ export class ConversationOutput {
   private attempted = 0;
   /**
    * Что стоит в чате последним показом места: вид живого экрана или его шаг.
-   * Показ не дошёл, экран открыт без показа или шаг потерял мастера — ничего.
-   * В снимок не идёт: после подъёма место с сообщениями считается шагом.
+   * Показ не дошёл до последнего сообщения (кнопки — в нём), экран открыт
+   * без показа или шаг потерял мастера — ничего. В снимок не идёт: после
+   * подъёма место с записанным сообщением считается шагом. У экрана-разговора
+   * сообщения в снимке нет, как и черновика, — его место может быть мёртвым
+   * шагом, поэтому не стоит.
    */
   private standing: 'view' | 'step' | undefined;
   /** Ждёт показа с текстом экрана-разговора — его сообщение не для снимка. */
@@ -78,7 +81,7 @@ export class ConversationOutput {
     this.history = screen?.history;
     this.owner = screen?.history === undefined ? undefined : screen.serial;
     this.latest = screen?.latest === true;
-    this.standing = this.handles.length > 0 ? 'step' : undefined;
+    this.standing = this.message === undefined ? undefined : 'step';
   }
 
   /** Начало сигнала: `press` — ссылка нажатого и сбор текста ответа; иное сбивает положение. */
@@ -112,8 +115,7 @@ export class ConversationOutput {
     const kept =
       this.history === undefined ||
       (this.owner === screen && this.history === history);
-    if (!(await this.place(messages, kept, send))) return false;
-    this.standing = 'view';
+    if (!(await this.place('view', messages, kept, send))) return false;
     this.history = history;
     this.owner = history === undefined ? undefined : screen;
     return true;
@@ -121,8 +123,8 @@ export class ConversationOutput {
 
   /** Шаг живого экрана (вопрос поля, подтверждение) в место; ключа истории нет. */
   async step(message: Message): Promise<void> {
-    if (!(await this.place([message], this.history === undefined))) return;
-    this.standing = 'step';
+    const kept = this.history === undefined;
+    if (!(await this.place('step', [message], kept))) return;
     this.history = undefined;
     this.owner = undefined;
   }
@@ -241,6 +243,7 @@ export class ConversationOutput {
    * вернёт варианты. Пустые в порт не уходят. Место сменилось — true.
    */
   private async place(
+    as: 'view' | 'step',
     all: readonly Message[],
     kept: boolean,
     send?: SendOptions,
@@ -258,6 +261,7 @@ export class ConversationOutput {
     if (placed === undefined || placed.length === 0) return false;
     this.handles = placed.map((p) => p.handle);
     this.message = placed.at(-1)?.message;
+    if (this.message === messages.at(-1)) this.standing = as;
     this.latest = true;
     this.shownTalk = this.parts.talking();
     this.talk = this.quoted || this.shownTalk !== undefined;

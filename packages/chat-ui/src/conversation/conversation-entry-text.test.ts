@@ -412,6 +412,36 @@ describe('Conversation — вход с текстом', () => {
     expect(textOf(lastMessage(s.messenger))).toStartWith('Пока занят');
   });
 
+  test('основное отключено, в чате прежний экран — причина с видом нового, а не под прежним', async () => {
+    const s = sceneOf();
+    await s.enter('start');
+    s.world.ask = 'disabled';
+
+    await s.enter('ask', QUESTION);
+
+    expect(s.count()).toBe(2);
+    expect(textOf(lastMessage(s.messenger))).toStartWith(
+      'Пока занят\n\nЗадайте вопрос',
+    );
+  });
+
+  test('снимок экрана без сообщений — в чате его нет: ответ вместе с видом', async () => {
+    const before = sceneOf();
+    before.messenger.failNext('unavailable');
+    await before.enter('plain');
+    const s = sceneOf({
+      messenger: before.messenger,
+      world: before.world,
+      snapshot: before.conversation.snapshot(),
+    });
+
+    await s.text('7');
+
+    expect(textOf(lastMessage(s.messenger))).toStartWith(
+      `${CONVERSATION_TEXTS.noNumber(7)}\n\nЗадайте вопрос`,
+    );
+  });
+
   test('отправка отказала заметкой — заметка и вид', async () => {
     const s = sceneOf();
     s.world.lockOnSend = true;
