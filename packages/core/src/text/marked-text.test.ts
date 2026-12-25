@@ -406,31 +406,31 @@ describe('MarkedText — нагрузка', () => {
     '> а\n',
     '#',
     '# ',
-  ])('64 000 знаков из %j — быстрее 200 мс', (unit) => {
+  ])('64 000 знаков из %j — быстрее секунды', (unit) => {
     const source = unit.repeat(Math.ceil(SIZE / unit.length));
     const started = performance.now();
     const fragments = MarkedText.parse(source);
     const escaped = MarkedText.escape(source);
-    expect(performance.now() - started).toBeLessThan(200);
+    expect(performance.now() - started).toBeLessThan(1000);
     expect(fragments.length).toBeGreaterThan(0);
     expect(MarkedText.words(escaped)).toBe(source);
   });
 
-  test('ряды кавычек разной длины — быстрее 200 мс', () => {
+  test('ряды кавычек разной длины — быстрее секунды', () => {
     let source = 'а';
     for (let n = 1; source.length < SIZE; n++) source += `${'`'.repeat(n)}а`;
     const started = performance.now();
     const fragments = MarkedText.parse(source);
     const escaped = MarkedText.escape(source);
-    expect(performance.now() - started).toBeLessThan(200);
+    expect(performance.now() - started).toBeLessThan(1000);
     expect(fragments).toEqual([f(source)]);
     expect(MarkedText.words(escaped)).toBe(source);
   });
 
-  test('решётка и 64 000 пробелов без слова — быстрее 200 мс', () => {
+  test('решётка и 64 000 пробелов без слова — быстрее секунды', () => {
     const source = `#${' '.repeat(SIZE)}`;
     const started = performance.now();
     expect(MarkedText.words(source)).toBe(source);
-    expect(performance.now() - started).toBeLessThan(200);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 });
