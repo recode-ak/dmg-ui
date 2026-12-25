@@ -27,7 +27,7 @@ type OutputParts = {
   readonly log: ConversationLog;
   /** Id живого экрана-разговора (`talk`): показанное им в снимок не идёт. */
   readonly talking: () => string | undefined;
-  /** Замена текстов устаревшей кнопки собеседнику. */
+  /** Слова приложения: устаревшая кнопка, непринятый текст. */
   readonly texts?: ConversationTextOverrides;
 };
 

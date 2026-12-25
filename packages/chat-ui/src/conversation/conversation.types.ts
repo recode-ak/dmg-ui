@@ -592,7 +592,7 @@ export type ConversationsSpec<U extends Identified> = {
   readonly requestIds?: () => string;
   /** Эпохи ссылок; по умолчанию — случайные. */
   readonly epochs?: () => string;
-  /** Замена текстов устаревшей кнопки собеседнику (D-UI-92); нет — «Эта кнопка устарела.». */
+  /** Свои слова в ответах собеседнику: устаревшая кнопка (D-UI-92), непринятый текст `noText` (D-UI-228), справка `help`; нет — тексты пакета. */
   readonly texts?: ConversationTextOverrides;
   /** Ссылки на экран (D-UI-127): `/link` и вход по коду; нет — ссылки не выдаются, `enter.param` не читается. */
   readonly links?: ConversationLinks;
