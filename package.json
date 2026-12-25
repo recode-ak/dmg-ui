@@ -33,6 +33,7 @@
     "./server": "./packages/core/src/server/index.ts",
     "./testing": "./packages/core/testing/index.ts",
     "./testing/fixtures": "./packages/core/testing/fixtures.ts",
+    "./text": "./packages/core/src/text/index.ts",
     "./tg-bot": "./packages/tg-bot/src/index.ts",
     "./tg-bot/dev": "./packages/tg-bot/dev/index.ts",
     "./tg-bot/live": "./packages/tg-bot/live/index.ts",

@@ -9,7 +9,7 @@ const manifest = () => PackageManifest.read(ROOT);
 
 describe('PackageManifest', () => {
   describe('корневой package.json', () => {
-    it('ключи exports — вход, agent, chat-ui (и его testing), dmg-core (виды gen), example, graph, server, testing (и fixtures), tg-bot (его dev, live и testing), web-ui (и его testing)', () => {
+    it('ключи exports — вход, agent, chat-ui (и его testing), dmg-core (виды gen), example, graph, server, testing (и fixtures), text, tg-bot (его dev, live и testing), web-ui (и его testing)', () => {
       expect(Object.keys(manifest().exports()).sort()).toEqual([
         '.',
         './agent',
@@ -21,6 +21,7 @@ describe('PackageManifest', () => {
         './server',
         './testing',
         './testing/fixtures',
+        './text',
         './tg-bot',
         './tg-bot/dev',
         './tg-bot/live',

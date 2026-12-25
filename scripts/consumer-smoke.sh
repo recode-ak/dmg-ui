@@ -89,6 +89,7 @@ import * as agent from 'dmg-ui/agent';
 import * as graph from 'dmg-ui/graph';
 import * as server from 'dmg-ui/server';
 import * as testing from 'dmg-ui/testing';
+import * as text from 'dmg-ui/text';
 import * as fixtures from 'dmg-ui/testing/fixtures';
 import * as chatUi from 'dmg-ui/chat-ui';
 import * as chatUiTesting from 'dmg-ui/chat-ui/testing';
@@ -107,6 +108,7 @@ const entries: Record<string, object> = {
   'dmg-ui/graph': graph,
   'dmg-ui/server': server,
   'dmg-ui/testing': testing,
+  'dmg-ui/text': text,
   'dmg-ui/testing/fixtures': fixtures,
   'dmg-ui/chat-ui': chatUi,
   'dmg-ui/chat-ui/testing': chatUiTesting,

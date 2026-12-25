@@ -113,6 +113,8 @@ export class ChannelWordScanner {
   protected static readonly EXEMPT: readonly string[] = [
     'packages/core/src/address/external-url.ts',
     'packages/core/src/address/external-url.test.ts',
+    // Тест ссылок `dmg-ui/text`: адреса — его данные (D-UI-230).
+    'packages/core/src/text/marked-text.link.test.ts',
   ];
 
   /**
@@ -128,6 +130,16 @@ export class ChannelWordScanner {
     {
       path: 'packages/core/src/index.ts',
       line: "export { ExternalUrl } from './address/external-url';",
+    },
+    // Адрес ссылки `dmg-ui/text` приходит и от собеседника: мера — та же
+    // проверка ядра, и назвать её можно только по имени (D-UI-230).
+    {
+      path: 'packages/core/src/text/marked-link.ts',
+      line: "import { ExternalUrl } from '../address/external-url';",
+    },
+    {
+      path: 'packages/core/src/text/marked-link.ts',
+      line: 'return ExternalUrl.isSafe(address);',
     },
   ];
 
