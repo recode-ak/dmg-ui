@@ -343,6 +343,8 @@ const sceneOf = (options: {
   readonly limited?: boolean;
   /** Приёмник выходов принимает выход. */
   readonly exits?: boolean;
+  /** Вход home: по умолчанию — `start`. */
+  readonly home?: string;
   /** Чтение субъекта: по умолчанию — субъект сцены. */
   readonly context?: () => Promise<RenderContext>;
   readonly snapshot?: ConversationSnapshot;
@@ -385,7 +387,7 @@ const sceneOf = (options: {
       logger,
       peer: PEER,
       person: A,
-      home: 'start',
+      home: options.home ?? 'start',
       epochs: () => {
         epochs += 1;
         return `ep${String(epochs).padStart(3, '0')}`;
@@ -644,6 +646,9 @@ describe.each(MESSENGERS)('Conversation — справка (%s)', (_, make) => {
 
     expect(s.messenger.chat(PEER)).toHaveLength(from);
     expect(s.logger.records.some((r) => r.level === 'warn')).toBe(true);
+    expect(
+      s.conversation.snapshot().refs.filter((e) => e.kind === 'help'),
+    ).toEqual([]);
     const logged = JSON.stringify(s.logger.records);
     expect(logged).not.toContain('Справка');
     expect(logged).not.toContain(DocsScreenDef.hint!);
@@ -674,7 +679,11 @@ class ResendingMessenger extends MemoryMessenger {
     super({ capabilities: MemoryMessenger.editing().capabilities });
   }
 
+  /** Сколько раз просили правку. */
+  updates = 0;
+
   override async update(peer: string, _handle: string, message: Message) {
+    this.updates += 1;
     const shown = await this.show(peer, message);
     if (!shown.ok) return shown;
     return ok({ handle: shown.value, edited: false });
@@ -833,6 +842,44 @@ describe.each(MESSENGERS)('Conversation — карточки справки (%s)
 
     expect(s.conversation.screen()?.address.screen).toBe('helpUi/help/docs');
     expect(s.world.calls).toEqual([]);
+
+    await s.enter('desk');
+    await s.press(DeskScreenDef.actions.fill.label);
+
+    expect(labels(s)).toContain(WIZARD_TEXTS.resume);
+  });
+
+  test('вход home с начатым вводом: /help — справка экрана; кнопка из меню — карточки', async () => {
+    const s = sceneOf({
+      messenger: make(),
+      home: 'desk',
+      views: helpButtonViews(),
+    });
+    await s.enter('desk');
+    const button = s.refOf(HELP_BUTTON);
+    await s.press(DeskScreenDef.actions.fill.label);
+
+    await s.help();
+    expect(title(s)).toBe(`Справка: ${DeskScreenDef.label}`);
+
+    await s.pressRef(button);
+    expect(title(s)).toBe(`${T.label} · 1 из 2`);
+  });
+
+  test('«Пред.» и «След.» — одним рядом', async () => {
+    const s = sceneOf({ messenger: make(), subject: user(true) });
+    await s.help();
+    await s.press(NEXT);
+
+    const rows = s.messenger
+      .chat(PEER)
+      .at(-1)!
+      .message.options.filter((o) => o.label === PREV || o.label === NEXT)
+      .map((o) => o.row);
+
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toBeDefined();
+    expect(rows[0]).toBe(rows[1]);
   });
 
   test('«Вернуться» в меню — вид экрана заново последним сообщением; экран прежний', async () => {
@@ -1122,6 +1169,24 @@ describe('Conversation — карточка правкой того же соо�
     expect(s.since(mark)).toEqual([
       expect.objectContaining({ op: 'answered', text: 'Эта кнопка устарела.' }),
     ]);
+  });
+});
+
+describe('Conversation — карточка пришла новым сообщением', () => {
+  test('место сбито: следующий вид экрана — новым сообщением, а не правкой прежнего', async () => {
+    const messenger = new ResendingMessenger();
+    const s = sceneOf({ messenger });
+    await s.enter('start');
+    await s.help();
+    const next = s.refOf(NEXT);
+    await s.press(T.resume);
+    const tick = s.refOf(HubScreenDef.locals.tick.label);
+    await s.pressRef(next);
+    const { updates } = messenger;
+
+    await s.pressRef(tick);
+
+    expect(messenger.updates).toBe(updates);
   });
 });
 

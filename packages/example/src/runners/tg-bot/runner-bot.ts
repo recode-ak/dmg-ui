@@ -80,7 +80,6 @@ export class RunnerBot {
         store: app.links,
         url: TelegramLinks.url(spec.username),
       },
-      // Команда входа для справки о беседе — из таблицы точек входа.
       ...spec.ids,
     });
     this.telegram = new TelegramUpdates({

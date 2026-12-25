@@ -83,9 +83,12 @@ export class HelpDeck {
     return this.product.guarded();
   }
 
-  /** Карточки, открытые субъекту; карточка платформы — всегда и первой. */
-  visible(subject: unknown): readonly DeckCard[] {
-    return this.with(this.product.visible(subject));
+  /** Карточки, открытые субъекту; карточка платформы — всегда и первой. Правило бросило — в `broken`. */
+  visible(
+    subject: unknown,
+    broken: (error: unknown) => void,
+  ): readonly DeckCard[] {
+    return this.with(this.product.visible(subject, broken));
   }
 
   /** Все карточки, и те, что с правом. */

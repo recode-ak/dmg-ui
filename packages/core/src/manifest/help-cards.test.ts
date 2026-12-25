@@ -60,6 +60,10 @@ const appOf = (options: {
   readonly agent?: Help;
   readonly hidden?: Help;
   readonly closed?: boolean;
+  /** Имя модуля `agent`, если другое. */
+  readonly agentName?: string;
+  /** Ещё одна сторис без права со стартом на экране агента. */
+  readonly second?: boolean;
 }) => {
   const schoolStory = story('schoolStory', School);
   const agentStory = story(
@@ -68,6 +72,8 @@ const appOf = (options: {
     [Agent, AgentLog],
     options.closed,
   );
+  const openStory = story('openStory', Agent);
+  const more = options.second === true ? [openStory] : [];
   const hiddenStory = story('hiddenStory', Hidden);
   const moduleOf = (
     name: string,
@@ -95,11 +101,16 @@ const appOf = (options: {
       modules: [
         moduleOf('school', [School], [schoolStory], options.school),
         moduleOf('hidden', [Hidden], [hiddenStory], options.hidden),
-        moduleOf('agent', [Agent, AgentLog], [agentStory], options.agent),
+        moduleOf(
+          options.agentName ?? 'agent',
+          [Agent, AgentLog],
+          [agentStory, ...more],
+          options.agent,
+        ),
       ],
     }),
     channel: 'test',
-    stories: [agentStory, schoolStory],
+    stories: [agentStory, ...more, schoolStory],
     entries: {
       start: {
         label: 'Старт',
@@ -167,12 +178,41 @@ describe('HelpCards: право', () => {
     }),
   );
   const seen = (subject?: Subject) =>
-    cards.visible(subject).map((one) => one.label);
+    cards
+      .visible(subject, (error) => {
+        throw error;
+      })
+      .map((one) => one.label);
 
   test('право есть — видна; нет права или субъекта — нет', () => {
     expect(seen(mentor)).toEqual(['Всем', 'Ментору']);
     expect(seen(student)).toEqual(['Всем']);
     expect(seen()).toEqual(['Всем']);
+  });
+
+  test('правило бросило — карточка закрыта, прочие видны, ошибка отдана', () => {
+    const boom = new Error('правило сломано');
+    const broken = Rule.of<Subject, unknown>({
+      name: 'broken',
+      label: 'Сломано',
+      denyMessage: 'Нет.',
+      check: () => {
+        throw boom;
+      },
+    });
+    const errors: unknown[] = [];
+
+    const seenCards = HelpCards.of(
+      appOf({
+        school: {
+          bad: card('Сломана', { access: broken }),
+          open: card('Всем'),
+        },
+      }),
+    ).visible(mentor, (error) => errors.push(error));
+
+    expect(seenCards.map((one) => one.label)).toEqual(['Всем']);
+    expect(errors).toEqual([boom]);
   });
 
   test('guarded — есть ли карточка с правом', () => {
@@ -216,8 +256,42 @@ describe('HelpCards: ошибка объявления — бросок с мо�
       card('Мимо', { open: { label: 'Туда', address: () => Hidden.at({}) } }),
       /school.*one.*hidden/,
     ],
+    [
+      'адрес не собрался',
+      card('Мимо', {
+        open: {
+          label: 'Туда',
+          address: () => {
+            throw new Error('плохой адрес');
+          },
+        },
+      }),
+      /school.*one.*плохой адрес/,
+    ],
   ])('%s', (_, one, message) => {
     expect(make(one)).toThrow(message);
+  });
+
+  test('повтор ключа — два модуля с одним именем: бросок с ключом', () => {
+    expect(() =>
+      HelpCards.of(
+        appOf({
+          school: { one: card('Раз') },
+          agent: { one: card('Два') },
+          agentName: 'school',
+        }),
+      ),
+    ).toThrow(/school\.one.*дважды/);
+  });
+
+  test('экран открывают две сторис, право — у одной: права карточке не нужно', () => {
+    const open = card('Агент', { open: toAgent });
+
+    expect(() =>
+      HelpCards.of(
+        appOf({ school: { one: open }, closed: true, second: true }),
+      ),
+    ).not.toThrow();
   });
 
   test('переход на старт сторис с правом: без права у карточки — бросок, с правом — нет', () => {

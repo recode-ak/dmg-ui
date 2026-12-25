@@ -23,7 +23,10 @@ const COMMANDED: MessengerCapabilities = {
 };
 const INPUT = `Прошу что-то ввести — ответь сообщением. «${WIZARD_TEXTS.cancel}» — бросить ввод.`;
 
-const plain = () => UiScene.screen('hub');
+const plain = () =>
+  UiScene.screen('hub', {
+    actions: { go: { label: 'Дальше', description: 'Без поля.' } },
+  });
 const withField = () =>
   UiScene.screen('desk', {
     actions: {

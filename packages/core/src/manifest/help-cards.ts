@@ -1,3 +1,4 @@
+import type { Address } from '../address/address';
 import type { AppHelpCard, HelpCardSpec } from './help-cards.types';
 import type { AnyUiAppDef } from './ui-app-def.types';
 
@@ -23,13 +24,17 @@ export class HelpCards {
     const present = app.set.modules.filter((module) =>
       module.stories.some((story) => app.stories.includes(story)),
     );
-    return new HelpCards(
-      present.flatMap((module) =>
-        Object.entries(module.help).map(([name, spec]) =>
-          HelpCards.card(app, module.name, name, spec),
-        ),
+    const cards = present.flatMap((module) =>
+      Object.entries(module.help).map(([name, spec]) =>
+        HelpCards.card(app, module.name, name, spec),
       ),
     );
+    const keys = cards.map((card) => card.key);
+    const twice = keys.find((key, i) => keys.indexOf(key) !== i);
+    if (twice !== undefined) {
+      throw new Error(`HelpCards: карточка ${twice} объявлена дважды`);
+    }
+    return new HelpCards(cards);
   }
 
   /** Есть ли карточка с правом: нет — субъект не нужен. */
@@ -37,15 +42,25 @@ export class HelpCards {
     return this.all.some((card) => card.access !== undefined);
   }
 
-  /** Карточки, открытые субъекту; субъекта нет — без карточек с правом. */
-  visible(subject: unknown): readonly AppHelpCard[] {
-    return this.all.filter(
-      ({ access }) =>
-        access === undefined ||
+  /**
+   * Карточки, открытые субъекту; субъекта нет — без карточек с правом. Правило
+   * бросило — карточка закрыта, ошибка — в `broken`: прочие карточки видны.
+   */
+  visible(
+    subject: unknown,
+    broken: (error: unknown) => void,
+  ): readonly AppHelpCard[] {
+    return this.all.filter(({ access }) => {
+      if (access === undefined) return true;
+      if (subject === undefined) return false;
+      try {
         // Субъект — тот же объект, что получает Policy: тип стёрт в Def, как у `AnyRule`.
-        (subject !== undefined &&
-          access.evaluate(subject as never, undefined).allowed),
-    );
+        return access.evaluate(subject as never, undefined).allowed;
+      } catch (error) {
+        broken(error);
+        return false;
+      }
+    });
   }
 
   private static card(
@@ -70,7 +85,7 @@ export class HelpCards {
     };
     if (open === undefined) return card;
     if (open.label.trim() === '') defect('пустая подпись перехода');
-    const address = open.address();
+    const address = HelpCards.address(open.address, defect);
     const { screen } = address;
     if (!app.stories.some((story) => story.screens.includes(screen))) {
       defect(`экрана ${screen.name} нет в сторис приложения ${app.name}`);
@@ -86,5 +101,17 @@ export class HelpCards {
       );
     }
     return { ...card, open: { label: open.label, address } };
+  }
+
+  /** Адрес перехода; thunk бросил — ошибка с именами модуля и карточки. */
+  private static address(
+    make: () => Address,
+    defect: (reason: string) => never,
+  ): Address {
+    try {
+      return make();
+    } catch (error) {
+      return defect(`адрес перехода не собран: ${String(error)}`);
+    }
   }
 }

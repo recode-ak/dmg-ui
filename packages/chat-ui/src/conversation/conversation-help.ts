@@ -85,8 +85,8 @@ export class ConversationHelp {
       await this.resume(trace);
       return;
     }
-    const ofView = entry.to === 'index' && entry.message === undefined;
-    if (ofView && entry.card === undefined) {
+    // Без сообщения справки — кнопка вида, а не самой справки.
+    if (entry.message === undefined && entry.card === undefined) {
       await this.show(trace);
       return;
     }
@@ -98,10 +98,11 @@ export class ConversationHelp {
 
   /** Карточка `key` среди открытых собеседнику сейчас; закрыта или её нет — первая. */
   private async card(key: string, trace: Trace): Promise<Message> {
-    const { replies, screens, texts } = this.parts;
+    const { replies, screens, texts, log } = this.parts;
     const deck = this.parts.deck();
     const cards = deck.visible(
       deck.guarded() ? await this.subject(trace) : undefined,
+      (error) => log.defect({ operation: 'help' }, error),
     );
     return replies.helpCard({
       cards,
