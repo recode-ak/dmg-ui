@@ -80,6 +80,8 @@ export const FORM_FIELD = v.object({
   layout: v.optional(v.literal('row')),
   /** Признак длинного текста: показ ввода решает канал. */
   long: v.optional(v.literal(true)),
+  /** Текст с оформлением: перевод в разметку и показ решает канал. */
+  marked: v.optional(v.literal(true)),
   /** Подпись пропуска необязательного поля: показ решает канал. */
   skip: v.optional(LABEL),
   /** Условие из метаданных поля; неразбираемое — ключа нет. */

@@ -174,10 +174,10 @@ export class ConversationInput {
    * отключённого основного или «Сейчас я не жду текста…», экран не меняется
    * (D-UI-228). `true` — текст ушёл полю-секрету мастера (живого или нового).
    */
-  async text(text: string, trace: Trace): Promise<boolean> {
+  async text(text: string, trace: Trace, marked?: string): Promise<boolean> {
     const live = this.active();
-    if (live !== undefined) return this.answer(live, text, trace);
-    return this.toPrimary(text, trace, true);
+    if (live !== undefined) return this.answer(live, text, trace, marked);
+    return this.toPrimary(text, trace, true, marked);
   }
 
   /**
@@ -196,6 +196,7 @@ export class ConversationInput {
     text: string,
     trace: Trace,
     resumes: boolean,
+    marked?: string,
   ): Promise<boolean> {
     const primary = this.primary();
     const action = primary?.action;
@@ -224,7 +225,8 @@ export class ConversationInput {
       return false;
     }
     this.wizard = wizard;
-    return this.first(wizard, text, trace, resumes ? parked : undefined);
+    const kept = resumes ? parked : undefined;
+    return this.first(wizard, text, trace, kept, marked);
   }
 
   /**
@@ -240,9 +242,10 @@ export class ConversationInput {
     text: string,
     trace: Trace,
     parked: Wizard | undefined,
+    marked: string | undefined,
   ): Promise<boolean> {
     const secret = ConversationInput.onSecret(wizard);
-    const move = wizard.answer(text);
+    const move = wizard.answer(text, marked);
     if (move.kind === 'refused' && wizard.cursor().kind === 'field') {
       this.wizard = parked;
       await this.parts.screens.decline(move.reason);
@@ -458,9 +461,10 @@ export class ConversationInput {
     wizard: Wizard,
     text: string,
     trace: Trace,
+    marked: string | undefined,
   ): Promise<boolean> {
     const secret = ConversationInput.onSecret(wizard);
-    const move = wizard.answer(text);
+    const move = wizard.answer(text, marked);
     if (move.kind === 'refused') {
       // На итоге текст ничего не отправляет — подсказка реакцией; иначе
       // замечание схемы уже в форме и шаг покажет его первой строкой.
@@ -516,6 +520,10 @@ export class ConversationInput {
         return;
       case 'restart':
         await this.restart(wizard);
+        return;
+      // Памятка — вне места: мастер, шаг и черновик прежние.
+      case 'format':
+        await this.parts.output.aside(this.parts.replies.memo());
         return;
       default: {
         const unknownAct: never = act;
@@ -600,9 +608,10 @@ export class ConversationInput {
     const view = this.view();
     if (view === undefined) return;
     this.parts.forms.bind(view);
-    await this.parts.output.step(
-      this.parts.replies.step(wizard, view.context, note),
-    );
+    const { replies, output } = this.parts;
+    const question = replies.step(wizard, view.context, note);
+    const prior = replies.prior(wizard);
+    await output.step(...(prior === undefined ? [] : [prior]), question);
   }
 
   /** Новый мастер цели на экране `view`; схемы входа нет — `undefined`. */

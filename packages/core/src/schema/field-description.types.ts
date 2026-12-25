@@ -50,6 +50,8 @@ export type FieldShape = {
   readonly layout?: FieldLayout;
   /** Признак длинного текста из метаданных; читается только у вида `string`. */
   readonly long?: true;
+  /** Текст с оформлением (`fieldMarked`); читается только у вида `string` без секрета. */
+  readonly marked?: true;
   /**
    * Подпись скрыта в вопросе единственного поля (`fieldShow({ label: false })`,
    * D-UI-160): вопрос задаёт подсказка; шаг, итог, замечания и web держат её.

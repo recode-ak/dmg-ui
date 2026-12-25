@@ -76,6 +76,15 @@ export type TestCommandEntity = {
   readonly length: number;
 };
 
+/** Сущность оформления текста: тип Bot API, смещение и длина в UTF-16. */
+export type TestTextEntity = {
+  readonly type: string;
+  readonly offset: number;
+  readonly length: number;
+  readonly url?: string;
+  readonly language?: string;
+};
+
 /** Апдейт с текстом личного чата. */
 export type TestTextUpdate = {
   readonly update_id: number;
@@ -85,7 +94,7 @@ export type TestTextUpdate = {
     readonly chat: TestPrivateChat;
     readonly from: TestUser;
     readonly text: string;
-    readonly entities?: readonly TestCommandEntity[];
+    readonly entities?: readonly TestTextEntity[];
   };
 };
 

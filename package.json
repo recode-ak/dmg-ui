@@ -1,6 +1,6 @@
 {
   "name": "dmg-ui",
-  "version": "0.60.1",
+  "version": "0.61.0",
   "description": "Ядро UI на манифестах поверх dmg-core: сторис, экран, уведомление; каналы — отдельные подпути.",
   "license": "MIT",
   "author": "Nur",
@@ -33,6 +33,7 @@
     "./server": "./packages/core/src/server/index.ts",
     "./testing": "./packages/core/testing/index.ts",
     "./testing/fixtures": "./packages/core/testing/fixtures.ts",
+    "./text": "./packages/core/src/text/index.ts",
     "./tg-bot": "./packages/tg-bot/src/index.ts",
     "./tg-bot/dev": "./packages/tg-bot/dev/index.ts",
     "./tg-bot/live": "./packages/tg-bot/live/index.ts",
@@ -41,7 +42,7 @@
     "./web-ui/testing": "./packages/web-ui/testing/index.ts"
   },
   "peerDependencies": {
-    "dmg-core": ">=0.32.0 <0.33.0",
+    "dmg-core": ">=0.33.0 <0.34.0",
     "valibot": "^1.5.0"
   },
   "scripts": {
@@ -66,7 +67,7 @@
     "@biomejs/biome": "2.5.13",
     "@types/bun": "latest",
     "@valibot/to-json-schema": "^1.8.0",
-    "dmg-core": "git+ssh://git@github.com/recode-ak/dmg-core.git#v0.32.0",
+    "dmg-core": "git+ssh://git@github.com/recode-ak/dmg-core.git#v0.33.0",
     "grammy": "1.46.0",
     "typescript": "^7.0.2",
     "valibot": "^1.5.0"

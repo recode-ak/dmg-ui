@@ -21,6 +21,8 @@ const EntitySchema = v.looseObject({
   type: v.string(),
   offset: v.pipe(v.number(), v.integer()),
   length: v.pipe(v.number(), v.integer()),
+  // Адрес `text_link`; не строка — без адреса, апдейт не отвергается.
+  url: v.fallback(v.optional(v.string()), undefined),
 });
 
 /**

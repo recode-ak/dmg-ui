@@ -351,9 +351,11 @@ describe('сообщество на Telegram — очередь', () => {
     const release = api.holdOn('banChatMember');
 
     bus.publish(envelope(TaskEvents.assigned, 'e-1', TASK1));
+    // Придержан именно ban A: порядок событий до очереди не обещан.
+    await api.reached(() => calls(api, GROUP1).length === 1);
     bus.publish(envelope(TaskEvents.assigned, 'e-2', TASK2));
     bus.publish(envelope(TaskEvents.assigned, 'e-3', TASK3));
-    // Первый ban группы 1 придержан, группа 2 прошла целиком.
+    // Группа 2 прошла целиком, пока ban A придержан.
     await api.reached(() => calls(api, GROUP2).length === 2);
 
     release();

@@ -1,6 +1,7 @@
 import { FieldDate } from '../schema/field-date';
 import { FieldDescription } from '../schema/field-description';
 import type { Place } from '../screen/action-context.types';
+import { MarkedText } from '../text/marked-text';
 import { FORM_TEXTS } from './input-form.const';
 import type { FormField, SummaryRow } from './input-form.types';
 
@@ -35,7 +36,7 @@ export class FormSummary {
   /**
    * Значение для человека: подписи выбранных вариантов через запятую, подпись
    * варианта, «Да»/«Нет», дата в зоне места, «задано»/«не задано» у секрета.
-   * Значения нет — `undefined`: подстановку решает вызывающий, итог ставит
+   * У текста с оформлением — видимые слова. Значения нет — `undefined`: подстановку решает вызывающий, итог ставит
    * `FORM_TEXTS.empty`.
    */
   static valueOf(field: FormField, place: Place): string | undefined {
@@ -57,6 +58,7 @@ export class FormSummary {
     if (field.kind === 'date' && field.format !== undefined) {
       return FieldDate.of(field.format, place.timeZone).show(String(value));
     }
+    if (field.marked === true) return MarkedText.words(String(value));
     return String(value);
   }
 

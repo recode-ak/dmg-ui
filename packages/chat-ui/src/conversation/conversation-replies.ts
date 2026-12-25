@@ -179,9 +179,10 @@ export class ConversationReplies implements RefIssuer {
    * `Введи|Выбери: …`, подсказка, затем пример и пределы — по строке;
    * `note` — замечание перед ним через пустую строку. Скрытая подпись
    * (`labelHidden`) снимает строку вопроса, если есть подсказка: вопрос
-   * задаёт она; без подсказки строка остаётся — пустого вопроса нет.
+   * задаёт она; без подсказки строка остаётся — пустого вопроса нет. `prior` —
+   * слова о прежнем тексте поля с оформлением, последним абзацем.
    */
-  static field(field: FormField, note?: string): string {
+  static field(field: FormField, note?: string, prior?: string): string {
     const ask = field.choices === undefined ? 'Введи' : 'Выбери';
     const limits = new FieldInput(field).limitsText();
     const facts = [
@@ -201,6 +202,7 @@ export class ConversationReplies implements RefIssuer {
       asked,
       field.hint,
       facts.join('\n'),
+      prior,
     ]);
   }
 

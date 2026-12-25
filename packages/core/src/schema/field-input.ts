@@ -13,10 +13,12 @@ const NUMBER_PATTERN = /^[+-]?\d+(\.\d+)?$/;
 export class FieldInput {
   private readonly kind: FieldKind;
   private readonly limits: FieldLimits | undefined;
+  private readonly marked: boolean;
 
   constructor(spec: FieldInputSpec) {
     this.kind = spec.kind;
     this.limits = spec.limits;
+    this.marked = spec.marked === true;
   }
 
   /**
@@ -48,7 +50,7 @@ export class FieldInput {
     const parts = [
       FieldInput.range(limits.min, limits.max),
       limits.integer ? 'целое' : undefined,
-      FieldInput.length(limits.minLength, limits.maxLength),
+      this.length(limits.minLength, limits.maxLength),
     ].filter((part) => part !== undefined);
     return parts.length === 0 ? undefined : parts.join(', ');
   }
@@ -77,6 +79,17 @@ export class FieldInput {
     if (max === undefined) return `от ${min}`;
     if (min === undefined) return `до ${max}`;
     return `от ${min} до ${max}`;
+  }
+
+  /** Длина строки; верхний предел оформленного текста считает и знаки. */
+  private length(
+    min: number | undefined,
+    max: number | undefined,
+  ): string | undefined {
+    const text = FieldInput.length(min, max);
+    return max === undefined || !this.marked
+      ? text
+      : `${text} вместе с оформлением`;
   }
 
   /** Длина строки словами; нет границ — `undefined`. */

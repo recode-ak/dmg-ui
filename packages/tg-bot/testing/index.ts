@@ -32,6 +32,7 @@ export type {
   TestJoinRequestUpdate,
   TestMyChatMemberUpdate,
   TestPressUpdate,
+  TestTextEntity,
   TestTextUpdate,
 } from './updates/test-updates.types';
 export type { TelegramPerson } from './world/telegram-person';
