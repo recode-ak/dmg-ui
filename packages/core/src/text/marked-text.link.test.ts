@@ -261,3 +261,112 @@ describe('MarkedText — круг на случайных текстах', () =>
     rounds > 5000 ? 600_000 : 5000,
   );
 });
+
+const linked = (text: string, ...styles: TextStyle[]): MarkedFragment => ({
+  text,
+  styles,
+  link: A,
+});
+const plain = (text: string, ...styles: TextStyle[]): MarkedFragment => ({
+  text,
+  styles,
+});
+
+describe('MarkedText.typed — ссылка', () => {
+  test.each([
+    ['косая перед ссылкой', [plain('а\\'), linked('б')]],
+    ['косая перед кодом', [plain('а\\'), plain('б', 'code')]],
+    ['косая в конце подписи', [linked('а\\'), plain(' б')]],
+  ])('%s — слова и куски те же, что у write', (_, fragments) => {
+    const source = MarkedText.typed(fragments);
+
+    expect(MarkedText.words(source)).toBe(
+      fragments.map((fragment) => fragment.text).join(''),
+    );
+    expect(parse(source)).toEqual(parse(MarkedText.write(fragments)));
+  });
+
+  test.each(['а]б', 'а[б', 'а](б', 'а\\', 'а\\б', '[u7]'])(
+    'подпись ссылки %j остаётся ссылкой',
+    (label) => {
+      expect(parse(MarkedText.typed([linked(label)]))).toEqual([linked(label)]);
+    },
+  );
+
+  test('знаки выделения в подписи ссылки — разметка', () => {
+    expect(MarkedText.typed([linked('*а*')])).toBe(`[*а*](${A})`);
+  });
+
+  test('код под ссылкой — слова, знаки в нём не разметка', () => {
+    const fragments = [linked('*а*', 'code')];
+
+    expect(MarkedText.typed(fragments)).toBe(MarkedText.write(fragments));
+    expect(MarkedText.words(MarkedText.typed(fragments))).toBe('*а*');
+  });
+});
+
+/** Куски без знаков разметки. */
+const PLAIN_PIECES = [
+  'а',
+  'b',
+  '1',
+  ' ',
+  ' ',
+  '\n',
+  '.',
+  '_',
+  '-',
+  '(',
+  ')',
+  '|',
+  ':',
+  '😀',
+];
+
+const PLAIN_STYLES: readonly TextStyle[][] = [
+  [],
+  ['bold'],
+  ['italic'],
+  ['strike'],
+  ['bold', 'italic'],
+  ['code'],
+  ['quote'],
+  ['codeBlock'],
+];
+
+describe('MarkedText.typed — круг', () => {
+  test('words(typed(f)) равно words от текста без оформления', () => {
+    let state = 17;
+    /** mulberry32: период 2^32. */
+    const next = (below: number) => {
+      state = (state + 0x6d2b79f5) | 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((((t ^ (t >>> 14)) >>> 0) / 4294967296) * below) | 0;
+    };
+    const seen = new Set<string>();
+    const broken: string[] = [];
+    for (let round = 0; round < 5000; round++) {
+      const fragments: MarkedFragment[] = [];
+      for (let n = 1 + next(5); n > 0; n--) {
+        let text = '';
+        for (let m = 1 + next(6); m > 0; m--) {
+          text += PLAIN_PIECES[next(PLAIN_PIECES.length)];
+        }
+        const styles = PLAIN_STYLES[next(PLAIN_STYLES.length)] ?? [];
+        fragments.push(
+          next(5) === 0 && !styles.includes('codeBlock')
+            ? linked(text, ...styles)
+            : { text, styles },
+        );
+      }
+      seen.add(JSON.stringify(fragments));
+      const expected = MarkedText.words(MarkedText.write(fragments));
+      if (MarkedText.words(MarkedText.typed(fragments)) !== expected) {
+        broken.push(JSON.stringify(fragments));
+      }
+    }
+    expect(broken.slice(0, 5)).toEqual([]);
+    expect(seen.size).toBeGreaterThan(4500);
+  });
+});

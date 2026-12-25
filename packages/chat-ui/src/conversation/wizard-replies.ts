@@ -15,6 +15,7 @@ import type { MessengerCapabilities } from '../messenger/messenger.types';
 import { VIEW_TEXTS } from '../view/view.const';
 import type { Wizard } from '../wizard/wizard';
 import {
+  MEMO_SAMPLES,
   NAV_ROW,
   STRIP_ELLIPSIS,
   STRIP_ICONS,
@@ -56,7 +57,14 @@ type Fitted = {
 };
 
 /** Порядок навигации на экране: «Очистить» перед «Отменой». */
-const ORDER: readonly WizardAct[] = ['prev', 'next', 'send', 'clear', 'cancel'];
+const ORDER: readonly WizardAct[] = [
+  'prev',
+  'next',
+  'send',
+  'clear',
+  'cancel',
+  'format',
+];
 
 /** Пределы обрезки значения: в шаге и в строке итога. */
 const STEP_VALUE_LIMIT = 120;
@@ -103,6 +111,57 @@ export class WizardReplies {
       return this.single(wizard, field, note);
     }
     return this.wide(wizard, field, place, note);
+  }
+
+  /**
+   * Сообщение перед вопросом поля с оформлением: прежний текст блоком кода со
+   * знаками, чтобы скопировать и прислать обратно (D-UI-231). Нет поля, метки
+   * или значения, и значение длиннее сообщения — `undefined`: обрезанный
+   * текст основой не служит.
+   */
+  prior(wizard: Wizard): Message | undefined {
+    const cursor = wizard.cursor();
+    if (cursor.kind !== 'field') return undefined;
+    const value = WizardReplies.priorText(wizard.form().field(cursor.name));
+    if (value === undefined || !this.sendable(value)) return undefined;
+    const text = new TextBuilder().codeBlock(value).build();
+    return { kind: 'text', text, options: [] };
+  }
+
+  /** Памятка «Как оформить»: знаки строчным кодом — и как их увидят люди. */
+  memo(): Message {
+    const text = new TextBuilder()
+      .bold(WIZARD_TEXTS.memoTitle)
+      .paragraph()
+      .text(WIZARD_TEXTS.memoLead);
+    for (const sample of MEMO_SAMPLES) {
+      text.line().code(sample).text(' — ').marked(sample);
+    }
+    text.paragraph().text(WIZARD_TEXTS.memoEdit);
+    return { kind: 'text', text: text.build(), options: [] };
+  }
+
+  /** Что сказано в вопросе о прежнем тексте; прежнего текста нет — `undefined`. */
+  private priorLine(field: FormField): string | undefined {
+    const value = WizardReplies.priorText(field);
+    if (value === undefined) return undefined;
+    return this.sendable(value)
+      ? WIZARD_TEXTS.markedAbove
+      : WIZARD_TEXTS.markedLong;
+  }
+
+  /** Прежний текст поля с оформлением: непустая строка значения. */
+  private static priorText(field: FormField): string | undefined {
+    const { marked, value } = field;
+    return marked === true && typeof value === 'string' && value.trim() !== ''
+      ? value
+      : undefined;
+  }
+
+  /** Текст влезает в одно сообщение без кнопок. */
+  private sendable(value: string): boolean {
+    const { max, unit } = this.capabilities.text;
+    return new TextLength(unit).ofString(value) <= max;
   }
 
   /** Подтверждение отмены: «Отменить» с опасным акцентом и «Продолжить ввод». */
@@ -161,6 +220,7 @@ export class WizardReplies {
       (value === undefined || value === '')
         ? WIZARD_TEXTS.unset
         : value;
+    const prior = this.priorLine(field);
     const fitted = this.ladder(
       field.choices?.length ?? 0,
       this.fieldNav(wizard, field),
@@ -175,19 +235,20 @@ export class WizardReplies {
       note,
       this.issue(wizard, field),
       WizardReplies.stepText(wizard, field),
-      WizardReplies.copyable(
-        field,
-        WizardReplies.labeled(
-          WIZARD_TEXTS.current,
-          current === undefined
-            ? undefined
-            : this.clip(
-                WizardReplies.oneLine(current),
-                STEP_VALUE_LIMIT,
-                'grapheme',
-              ),
+      prior ??
+        WizardReplies.copyable(
+          field,
+          WizardReplies.labeled(
+            WIZARD_TEXTS.current,
+            current === undefined
+              ? undefined
+              : this.clip(
+                  WizardReplies.oneLine(current),
+                  STEP_VALUE_LIMIT,
+                  'grapheme',
+                ),
+          ),
         ),
-      ),
       editing
         ? undefined
         : WizardReplies.labeled(WIZARD_TEXTS.hint, field.hint),
@@ -242,6 +303,7 @@ export class WizardReplies {
           ]
         : []),
       { act: 'cancel', label: WIZARD_TEXTS.cancel },
+      ...WizardReplies.formatNav(field),
     ];
     const fitted = this.ladder(items, nav);
     const slice = ConversationReplies.slice(
@@ -253,6 +315,7 @@ export class WizardReplies {
     const ask = ConversationReplies.field(
       field,
       this.issue(wizard, field) ?? note,
+      this.priorLine(field),
     );
     const lines = [
       ask,
@@ -337,7 +400,15 @@ export class WizardReplies {
             },
           ]
         : []),
+      ...WizardReplies.formatNav(field),
     ];
+  }
+
+  /** «Как оформить» — у поля с оформлением, последней: лесенка снимает её первой. */
+  private static formatNav(field: FormField): readonly NavButton[] {
+    return field.marked === true
+      ? [{ act: 'format', label: WIZARD_TEXTS.format }]
+      : [];
   }
 
   /**

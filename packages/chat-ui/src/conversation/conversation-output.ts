@@ -121,10 +121,13 @@ export class ConversationOutput {
     return true;
   }
 
-  /** Шаг живого экрана (вопрос поля, подтверждение) в место; ключа истории нет. */
-  async step(message: Message): Promise<void> {
+  /**
+   * Шаг живого экрана (вопрос поля, подтверждение) в место; ключа истории нет.
+   * Сообщений несколько, когда перед вопросом идёт прежний текст поля.
+   */
+  async step(...messages: readonly Message[]): Promise<void> {
     const kept = this.history === undefined;
-    if (!(await this.place('step', [message], kept))) return;
+    if (!(await this.place('step', messages, kept))) return;
     this.history = undefined;
     this.owner = undefined;
   }

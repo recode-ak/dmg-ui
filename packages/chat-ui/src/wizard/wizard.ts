@@ -169,11 +169,15 @@ export class Wizard {
     };
   }
 
-  /** Текст текущему полю; на итоге — подсказка отправить. */
-  answer(text: string): WizardMove {
+  /** Текст текущему полю (`marked` — он же с оформлением); на итоге — подсказка отправить. */
+  answer(text: string, marked?: string): WizardMove {
     const cursor = this.cursor();
     if (cursor.kind !== 'field') return Wizard.refused(WIZARD_TEXTS.sendHint);
-    const entry = new WizardAnswer(this.ownedForm).apply(cursor.name, text);
+    const entry = new WizardAnswer(this.ownedForm).apply(
+      cursor.name,
+      text,
+      marked,
+    );
     if (entry.kind === 'unclear') return UNCLEAR;
     return this.accepted(cursor.name);
   }

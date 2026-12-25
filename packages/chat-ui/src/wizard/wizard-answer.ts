@@ -1,4 +1,5 @@
 import type { Choice, InputForm } from 'dmg-ui';
+import { MarkedText } from 'dmg-ui/text';
 import type { WizardEntry } from './wizard.types';
 
 /** Строка номера варианта: только цифры. */
@@ -13,23 +14,41 @@ const UNCLEAR: WizardEntry = { kind: 'unclear' };
 /**
  * Разбор текста человека полю: у одиночного выбора — подпись, затем номер
  * `1…n` (подпись важнее номера), у набора — токены номерами или подписями,
- * у скаляра — строка как есть. Значение приводит и проверяет ядро формы
+ * у скаляра — строка как есть, у поля с оформлением (`marked`) — строка с
+ * markdown. Значение приводит и проверяет ядро формы
  * (`InputForm.enter`); непонятное до формы не доходит — поле ждёт.
  * @see wizard-answer.test.ts
  */
 export class WizardAnswer {
   constructor(private readonly form: InputForm) {}
 
-  /** Текст полю `name`: принято ядром или не понято каналом. */
-  apply(name: string, text: string): WizardEntry {
+  /**
+   * Текст полю `name`: принято ядром или не понято каналом. `marked` — тот же
+   * текст с оформлением мессенджера; берёт его только поле с меткой.
+   */
+  apply(name: string, text: string, marked?: string): WizardEntry {
     const field = this.form.field(name);
     if (field.kind === 'choices') {
       return this.set(name, text, field.choices ?? []);
     }
     const choices = field.choices;
     if (choices !== undefined) return this.single(name, text, choices);
-    this.form.enter(name, text);
+    this.form.enter(
+      name,
+      field.marked === true ? (marked ?? WizardAnswer.unfenced(text)) : text,
+    );
     return ENTERED;
+  }
+
+  /**
+   * Сообщение целиком в тройных кавычках, набранных знаками, — его содержимое
+   * (D-UI-231): так человек присылает обратно прежний текст.
+   */
+  private static unfenced(text: string): string {
+    const [only, ...rest] = MarkedText.parse(text);
+    return rest.length === 0 && only?.styles.includes('codeBlock')
+      ? only.text
+      : text;
   }
 
   /** Одиночный выбор: точная подпись, затем номер; иначе — не понято. */

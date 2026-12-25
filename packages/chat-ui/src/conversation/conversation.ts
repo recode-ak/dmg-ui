@@ -477,7 +477,13 @@ export class Conversation {
     }
     const typed = await this.typed(signal.text, trace);
     if (typed !== undefined) return typed;
-    return (await this.input.text(signal.text, trace)) ? 'secret' : 'input';
+    // Сверх предела сигнала оформление не читается, сам текст — прежний.
+    const marked =
+      signal.marked !== undefined && signal.marked.length <= MAX_SIGNAL_TEXT
+        ? signal.marked
+        : undefined;
+    const secret = await this.input.text(signal.text, trace, marked);
+    return secret ? 'secret' : 'input';
   }
 
   /** Сообщение собеседника — на удаление; нет handle или `erase` — ничего; недоставка — в лог, ответ прежний. */

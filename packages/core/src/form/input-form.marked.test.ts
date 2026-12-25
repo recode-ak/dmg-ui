@@ -40,14 +40,14 @@ describe('InputForm — признак оформления', () => {
 
   test('значение для человека и строка итога — видимые слова', () => {
     const form = formOf(card);
-    form.enter('about', '**Сайты** и [боты](https://a.kz)');
+    form.enter('about', '**Сайты** и ~~лавки~~');
     form.enter('title', '**как есть**');
 
-    expect(form.valueText('about', place)).toBe('Сайты и боты');
+    expect(form.valueText('about', place)).toBe('Сайты и лавки');
     expect(form.valueText('title', place)).toBe('**как есть**');
     expect(form.summary(place).map((row) => row.text)).toEqual([
       'Название: **как есть**',
-      'Описание: Сайты и боты',
+      'Описание: Сайты и лавки',
     ]);
   });
 });

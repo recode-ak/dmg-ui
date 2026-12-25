@@ -138,6 +138,7 @@ export const RefEntrySchema: v.GenericSchema<unknown, RefEntry> = v.variant(
         'cancelNo',
         'resume',
         'restart',
+        'format',
       ]),
       label: Label,
     }),
