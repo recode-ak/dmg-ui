@@ -27,7 +27,7 @@ type OutputParts = {
   readonly log: ConversationLog;
   /** Id живого экрана-разговора (`talk`): показанное им в снимок не идёт. */
   readonly talking: () => string | undefined;
-  /** Замена текстов устаревшей кнопки собеседнику. */
+  /** Слова приложения: устаревшая кнопка, непринятый текст. */
   readonly texts?: ConversationTextOverrides;
 };
 
@@ -54,6 +54,15 @@ export class ConversationOutput {
   private shownTalk: string | undefined;
   /** Сколько раз в место шёл показ — вид или шаг, дошедший или нет. */
   private attempted = 0;
+  /**
+   * Что стоит в чате последним показом места: вид живого экрана или его шаг.
+   * Показ не дошёл до последнего сообщения (кнопки — в нём), экран открыт
+   * без показа или шаг потерял мастера — ничего. В снимок не идёт: после
+   * подъёма место с записанным сообщением считается шагом. У экрана-разговора
+   * сообщения в снимке нет, как и черновика, — его место может быть мёртвым
+   * шагом, поэтому не стоит.
+   */
+  private standing: 'view' | 'step' | undefined;
   /** Ждёт показа с текстом экрана-разговора — его сообщение не для снимка. */
   private quoted = false;
   /** Сигнал собеседника не нажатие: положение сбивается до первого показа или с концом сигнала. */
@@ -72,6 +81,7 @@ export class ConversationOutput {
     this.history = screen?.history;
     this.owner = screen?.history === undefined ? undefined : screen.serial;
     this.latest = screen?.latest === true;
+    this.standing = this.message === undefined ? undefined : 'step';
   }
 
   /** Начало сигнала: `press` — ссылка нажатого и сбор текста ответа; иное сбивает положение. */
@@ -105,7 +115,7 @@ export class ConversationOutput {
     const kept =
       this.history === undefined ||
       (this.owner === screen && this.history === history);
-    if (!(await this.place(messages, kept, send))) return false;
+    if (!(await this.place('view', messages, kept, send))) return false;
     this.history = history;
     this.owner = history === undefined ? undefined : screen;
     return true;
@@ -113,7 +123,8 @@ export class ConversationOutput {
 
   /** Шаг живого экрана (вопрос поля, подтверждение) в место; ключа истории нет. */
   async step(message: Message): Promise<void> {
-    if (!(await this.place([message], this.history === undefined))) return;
+    const kept = this.history === undefined;
+    if (!(await this.place('step', [message], kept))) return;
     this.history = undefined;
     this.owner = undefined;
   }
@@ -165,6 +176,14 @@ export class ConversationOutput {
     return this.parts.texts?.unknownRef ?? CONVERSATION_TEXTS.unknownRef;
   }
 
+  /** Ответ на текст, которого экран не ждёт, — приложения или пакета; `above` — выше есть что нажать. */
+  noText(above: boolean): string {
+    const own = this.parts.texts?.noText;
+    return above
+      ? (own?.above ?? CONVERSATION_TEXTS.noText)
+      : (own?.bare ?? CONVERSATION_TEXTS.noTextBare);
+  }
+
   /** Следующий показ несёт перед видом текст экрана-разговора. */
   quote(): void {
     this.quoted = true;
@@ -183,6 +202,16 @@ export class ConversationOutput {
   /** Счётчик показов в место: не вырос — разбор сигнала туда ничего не слал. */
   attempts(): number {
     return this.attempted;
+  }
+
+  /** Живой экран стоит в чате: ответ о нём можно дать отдельным сообщением. */
+  stands(): boolean {
+    return this.standing !== undefined;
+  }
+
+  /** Живого экрана в чате больше нет; `step` — только если там стоит шаг. */
+  lapse(only?: 'step'): void {
+    if (only === undefined || this.standing === only) this.standing = undefined;
   }
 
   /** Сообщение `handle` — в живом месте: вид экрана или его шаг (вопрос поля, подтверждение). */
@@ -222,6 +251,7 @@ export class ConversationOutput {
    * вернёт варианты. Пустые в порт не уходят. Место сменилось — true.
    */
   private async place(
+    as: 'view' | 'step',
     all: readonly Message[],
     kept: boolean,
     send?: SendOptions,
@@ -230,6 +260,7 @@ export class ConversationOutput {
     const messages = all.filter((m) => !ConversationOutput.blank(m));
     if (messages.length === 0) return false;
     this.attempted += 1;
+    this.lapse();
     const targets = kept && this.latest ? this.targets(messages) : undefined;
     const placed =
       targets === undefined
@@ -238,6 +269,7 @@ export class ConversationOutput {
     if (placed === undefined || placed.length === 0) return false;
     this.handles = placed.map((p) => p.handle);
     this.message = placed.at(-1)?.message;
+    if (this.message === messages.at(-1)) this.standing = as;
     this.latest = true;
     this.shownTalk = this.parts.talking();
     this.talk = this.quoted || this.shownTalk !== undefined;

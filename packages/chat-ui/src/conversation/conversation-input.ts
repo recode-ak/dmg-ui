@@ -136,7 +136,10 @@ export class ConversationInput {
     const dropped = this.pending !== undefined && this.restore() === undefined;
     const interrupted = this.interrupted;
     this.interrupted = false;
-    return dropped || interrupted;
+    if (!dropped && !interrupted) return false;
+    // В чате мог остаться шаг сброшенного мастера — его кнопки мертвы.
+    this.parts.output.lapse('step');
+    return true;
   }
 
   /**
@@ -167,10 +170,9 @@ export class ConversationInput {
 
   /**
    * Свободный текст: живому мастеру; без мастера — основному действию
-   * экрана, если у него есть поля. Иначе текст не принят: вид экрана с
-   * кнопками заново, первым абзацем — причина отключённого основного или
-   * «Текст я здесь не разбираю…» (D-UI-225). `true` — текст ушёл
-   * полю-секрету мастера (живого или нового).
+   * экрана, если у него есть поля. Иначе текст не принят: заметкой — причина
+   * отключённого основного или «Сейчас я не жду текста…», экран не меняется
+   * (D-UI-228). `true` — текст ушёл полю-секрету мастера (живого или нового).
    */
   async text(text: string, trace: Trace): Promise<boolean> {
     const live = this.active();
@@ -198,7 +200,7 @@ export class ConversationInput {
     const primary = this.primary();
     const action = primary?.action;
     if (action?.availability.kind === 'disabled') {
-      await this.parts.screens.show(action.availability.text);
+      await this.parts.screens.decline(action.availability.text);
       return false;
     }
     if (
@@ -249,19 +251,13 @@ export class ConversationInput {
   }
 
   /**
-   * Текст не принят: вид экрана заново с ответом; кнопку зовёт, только если
-   * она есть. Вид в отказе — без ответа: говорить надо о сбое, не о тексте.
+   * Текст не принят. «Кнопку выше» зовёт, только если она выше есть: экран
+   * стоит в чате и под ним есть что нажать.
    */
   private async unread(): Promise<void> {
-    const { screens } = this.parts;
-    if (this.view()?.status === 'refused') {
-      await screens.show();
-      return;
-    }
-    await screens.show(
-      screens.pressable()
-        ? CONVERSATION_TEXTS.noText
-        : CONVERSATION_TEXTS.noTextBare,
+    const { screens, output } = this.parts;
+    await screens.decline(
+      output.noText(output.stands() && screens.pressable()),
     );
   }
 
@@ -389,6 +385,7 @@ export class ConversationInput {
   drop(): void {
     this.pending = undefined;
     this.wizard = undefined;
+    this.parts.output.lapse('step');
   }
 
   /**

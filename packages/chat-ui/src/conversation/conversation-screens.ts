@@ -282,6 +282,7 @@ export class ConversationScreens {
     this.parts.path.reset();
     const instance = await this.start(address, trace);
     this.replace(instance);
+    this.parts.output.lapse();
     const live = this.live;
     if (live === undefined) return;
     const view = instance.view();
@@ -343,6 +344,16 @@ export class ConversationScreens {
     if (view === undefined) return false;
     const last = this.compose(view).messages.at(-1);
     return (last?.options.length ?? 0) + (last?.links?.length ?? 0) > 0;
+  }
+
+  /**
+   * Ответ на текст, который экран не принял (D-UI-228): экран стоит в чате —
+   * заметкой, сам он не меняется; иначе — вид с ответом первым абзацем.
+   */
+  async decline(answer: string): Promise<void> {
+    const { output } = this.parts;
+    if (output.stands()) await output.note(answer);
+    else await this.show(answer);
   }
 
   /** Вид живого экрана в живое место; `lead` — заметка перед видом. */

@@ -481,14 +481,26 @@ export type ConversationContexts = {
 };
 
 /**
+ * Ответ на текст, которого экран не ждёт: `above` — экран с кнопками стоит
+ * выше; `bare` — нажать выше нечего (экран без кнопок) или ответ идёт
+ * первым абзацем вида, кнопки — под ним.
+ */
+export type NoTextTexts = {
+  readonly above: string;
+  readonly bare: string;
+};
+
+/**
  * Замена текстов беседы собеседнику: `closed` — кнопка ушедшего экрана,
- * `unknownRef` — ссылки нет в таблице беседы; `help` — тексты справки о
- * беседе своим голосом, полным набором (`HelpTexts`). Только текст
+ * `unknownRef` — ссылки нет в таблице беседы; `noText` — ответ на текст,
+ * которого экран не ждёт (D-UI-228), оба случая вместе; `help` — тексты
+ * справки о беседе своим голосом, полным набором (`HelpTexts`). Только текст
  * собеседнику: записи лога остаются прежними.
  */
 export type ConversationTextOverrides = {
   readonly closed?: string;
   readonly unknownRef?: string;
+  readonly noText?: NoTextTexts;
   readonly help?: HelpTexts;
 };
 
@@ -580,7 +592,7 @@ export type ConversationsSpec<U extends Identified> = {
   readonly requestIds?: () => string;
   /** Эпохи ссылок; по умолчанию — случайные. */
   readonly epochs?: () => string;
-  /** Замена текстов устаревшей кнопки собеседнику (D-UI-92); нет — «Эта кнопка устарела.». */
+  /** Свои слова в ответах собеседнику: устаревшая кнопка (D-UI-92), непринятый текст `noText` (D-UI-228), справка `help`; нет — тексты пакета. */
   readonly texts?: ConversationTextOverrides;
   /** Ссылки на экран (D-UI-127): `/link` и вход по коду; нет — ссылки не выдаются, `enter.param` не читается. */
   readonly links?: ConversationLinks;
