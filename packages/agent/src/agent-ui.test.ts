@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { type AnyAppDef, AppDef, toJsonSchema } from 'dmg-core';
+import { type AnyAppDef, AppDef } from 'dmg-core';
 import { AgentManifest } from 'dmg-core/agent';
 import { AgentExampleAppDef } from 'dmg-core/testing/example-agent';
 import { UiAppDef, UiSetDef } from 'dmg-ui';
@@ -123,29 +123,8 @@ describe('AgentUi: что объявлено', () => {
       (example) => (example.data as { readonly say: string }).say,
     );
 
-    expect(shown).toEqual([
-      'invitation',
-      'answer',
-      'dayLimit',
-      'monthLimit',
-      'failed',
-      'paused',
-      'paused',
-      'changed',
-    ]);
+    expect(shown).toEqual(['invitation', 'answer', 'failed', 'changed']);
     for (const { label } of examples) expect(label).toMatch(/\S/);
-  });
-
-  test('примеры пределов и перерыва несут срок', () => {
-    const { monthLimit, paused, pausedAgain } = AgentExampleUi.screen.examples;
-
-    expect([monthLimit, paused, pausedAgain].map((e) => e?.data)).toStrictEqual(
-      [
-        { say: 'monthLimit', until: expect.any(Number) },
-        { say: 'paused', until: expect.any(Number) },
-        { say: 'paused', until: expect.any(Number), again: true },
-      ],
-    );
   });
 
   test('пример ответа показывает кнопку первого места, без мест — без неё', () => {
@@ -160,12 +139,6 @@ describe('AgentUi: что объявлено', () => {
       say: 'answer',
       answer: { text: 'За ноябрь — двенадцать задач.' },
     });
-  });
-
-  test('месячный предел описан словами о месяце', () => {
-    const json = JSON.stringify(toJsonSchema(AgentExampleUi.screen.data));
-
-    expect(json).toContain('Вопросы на этот месяц кончились');
   });
 
   test('описание без мест — действия только спросить и выйти', () => {
@@ -205,6 +178,33 @@ describe('AgentUi: тексты продукта', () => {
   const defineWith = (texts: Partial<AgentTexts>) =>
     AgentUi.define({ agent: NoPlaces, places: {}, texts });
 
+  test('подписи продукта — у экрана, модуля, сторис и входа', () => {
+    const ui = defineWith({
+      title: 'Помощник',
+      ask: 'Задать',
+      askHint: 'пиши сюда',
+      exit: 'Хватит',
+      entry: 'Спросить помощника',
+      finished: 'Поговорили',
+    });
+
+    expect([ui.screen.label, ui.module.label]).toEqual([
+      'Помощник',
+      'Помощник',
+    ]);
+    expect(ui.screen.actions.ask).toMatchObject({
+      label: 'Задать',
+      hint: 'пиши сюда',
+    });
+    expect(ui.screen.actions.finish?.label).toBe('Хватит');
+    expect([ui.entry.label, ui.story.label]).toEqual([
+      'Спросить помощника',
+      'Спросить помощника',
+    ]);
+    expect(ui.screen.exits.finished.label).toBe('Поговорили');
+    expect(ui.story.outcomes.finished?.label).toBe('Поговорили');
+  });
+
   test('undefined не стирает умолчание', () => {
     const ui = defineWith({ failed: undefined, invitation: 'Спроси.' });
 
@@ -215,57 +215,16 @@ describe('AgentUi: тексты продукта', () => {
     ['invitation', ''],
     ['failed', '  '],
     ['changed', '\n'],
+    ['title', ''],
+    ['ask', ''],
+    ['askHint', ' '],
+    ['exit', ''],
+    ['entry', ''],
+    ['finished', ''],
   ] as const)('пустой %s — отказ с именем текста', (name, text) => {
     expect(() => defineWith({ [name]: text })).toThrow(
       `AgentUi: пустой текст ${name}`,
     );
-  });
-});
-
-describe('AgentUi: тексты функциями', () => {
-  const defineWith = (texts: Partial<AgentTexts>) =>
-    AgentUi.define({ agent: NoPlaces, places: {}, texts });
-
-  test.each(['monthLimit', 'pausedAgain'] as const)(
-    '%s вернула пустое или не строку — отказ с именем текста',
-    (name) => {
-      for (const given of ['', '  ', undefined, 5]) {
-        const text = () => given as string;
-
-        expect(() => defineWith({ [name]: text })).toThrow(
-          `AgentUi: пустой текст ${name}`,
-        );
-      }
-    },
-  );
-
-  test.each(['monthLimit', 'pausedAgain'] as const)(
-    '%s бросает — отказ с именем текста и причиной',
-    (name) => {
-      const cause = new Error('нет перевода');
-      const text = () => {
-        throw cause;
-      };
-
-      expect(() => defineWith({ [name]: text })).toThrow(
-        expect.objectContaining({
-          message: `AgentUi: текст ${name} бросает`,
-          cause,
-        }),
-      );
-    },
-  );
-
-  test('функция пробуется на сроке того вида, что придёт с экрана', () => {
-    const given: string[] = [];
-    const seen = (word: string) => {
-      given.push(word);
-      return word;
-    };
-
-    defineWith({ monthLimit: seen, pausedAgain: seen });
-
-    expect(given).toEqual(['с 1 января', '19:05']);
   });
 });
 
@@ -326,13 +285,8 @@ describe('AgentUi: неверное объявление', () => {
       const spec = { agent: NoPlaces, places: {} } as const;
       AgentUi.define({
         ...spec,
-        // @ts-expect-error: срок подставляет функция, а не строка
-        texts: { monthLimit: 'В январе.' },
-      });
-      AgentUi.define({
-        ...spec,
-        // @ts-expect-error: срок подставляет функция, а не строка
-        texts: { pausedAgain: 'Позже.' },
+        // @ts-expect-error: текст — строка
+        texts: { failed: () => 'Не вышло.' },
       });
       AgentUi.define({
         ...spec,

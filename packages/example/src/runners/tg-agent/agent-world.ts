@@ -1,4 +1,4 @@
-import type { AgentLimits, AgentModel } from 'dmg-core/agent/app';
+import type { AgentModel } from 'dmg-core/agent/app';
 import { TempDir, testUuid } from 'dmg-core/testing';
 import type { ChatEntryPointSpec } from 'dmg-ui/chat-ui';
 import { TELEGRAM_VIA } from 'dmg-ui/tg-bot';
@@ -18,14 +18,11 @@ export const AGENT_ENTRY_POINTS = [
 
 /**
  * Мир учебного бота с агентом, как `runnerWorld`: модель подаёт тест,
- * `outsiders` — люди, которых бот знает, а приложение нет, `limits` —
- * пределы расхода вместо своих у приложения, `timeZone` — пояс людей.
+ * `outsiders` — люди, которых бот знает, а приложение нет.
  */
 export const agentWorld = async (
   model: AgentModel,
   outsiders: readonly (keyof typeof RUNNER_PERSONS)[] = [],
-  limits?: AgentLimits,
-  timeZone?: string,
 ) => {
   const dir = TempDir.create('agent-bot-');
   const keys = Object.keys(RUNNER_PERSONS) as (keyof typeof RUNNER_PERSONS)[];
@@ -34,7 +31,6 @@ export const agentWorld = async (
       new AgentApp({
         ...ports,
         model,
-        ...(limits === undefined ? {} : { limits }),
         dataDir: dir.path,
         users: keys.map((key) => testUuid(key)),
         outsiders: outsiders.map((key) => testUuid(key)),
@@ -49,7 +45,6 @@ export const agentWorld = async (
         username: RUNNER_BOT.username,
         observer,
         ids,
-        ...(timeZone === undefined ? {} : { timeZone }),
         ui: {
           app: ExampleAgentUiAppDef,
           codes: exampleAgentCodes(),

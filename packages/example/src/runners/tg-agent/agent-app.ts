@@ -1,4 +1,4 @@
-import type { AgentLimits, AgentModel } from 'dmg-core/agent/app';
+import type { AgentModel } from 'dmg-core/agent/app';
 import { type Clock, systemClock } from 'dmg-core/app';
 import { AgentExampleApp } from 'dmg-core/testing/example-agent';
 import { MemoryConversationStore, MemoryLinkStore } from 'dmg-ui/chat-ui';
@@ -7,14 +7,12 @@ import type { RunnerAppSpec } from '../tg-bot/runner-app.types';
 import { TelegramPeople } from '../tg-bot/telegram-people';
 
 /**
- * Сборка примера с агентом: порты `RunnerApp`, модель агента, `outsiders` —
- * uuid людей, которых бот знает, а приложение нет, и пределы расхода (без
- * них — свои у приложения).
+ * Сборка примера с агентом: порты `RunnerApp`, модель агента и `outsiders` —
+ * uuid людей, которых бот знает, а приложение нет.
  */
 export type AgentAppSpec = RunnerAppSpec & {
   readonly model: AgentModel;
   readonly outsiders?: readonly string[];
-  readonly limits?: AgentLimits;
 };
 
 /**
@@ -31,7 +29,7 @@ export class AgentApp {
   readonly clock: Clock;
 
   constructor(spec: AgentAppSpec) {
-    const { bus, logger, users, outsiders = [], limits } = spec;
+    const { bus, logger, users, outsiders = [] } = spec;
     this.bus = bus;
     this.logger = logger;
     this.clock = spec.clock ?? systemClock;
@@ -42,13 +40,7 @@ export class AgentApp {
         dataDir: spec.dataDir,
         users: users.filter((uuid) => !outsiders.includes(uuid)),
       },
-      {
-        bus,
-        logger,
-        clock: this.clock,
-        model: spec.model,
-        ...(limits === undefined ? {} : { limits }),
-      },
+      { bus, logger, clock: this.clock, model: spec.model },
     );
   }
 

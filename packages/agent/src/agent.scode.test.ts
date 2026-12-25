@@ -22,7 +22,6 @@ type Params = Parameters<typeof screen.at>[0];
 
 const SCREEN_ID = new UiIds(agentSetOf(AgentExampleUi)).screen(screen);
 const LIST_ID = new UiIds(agentSetOf(AgentExampleUi)).screen(TaskListScreenDef);
-const UNTIL = 1_800_000_000_000;
 
 /** Экран по параметрам поверх ответа `getAnswer`. */
 const openAgent = async (params: Params, reply: Reply = answered()) => {
@@ -59,7 +58,7 @@ describe('экран agent: что показывает при открытии'
     expect(agent.view().data).toEqual({ say: 'invitation' });
   });
 
-  test.each(['dayLimit', 'failed', 'changed'] as const)(
+  test.each(['failed', 'changed'] as const)(
     'исход %s из параметров — он, а не ответ',
     async (outcome) => {
       const { agent } = await openAgent(
@@ -68,41 +67,6 @@ describe('экран agent: что показывает при открытии'
       );
 
       expect(agent.view().data).toEqual({ say: outcome });
-    },
-  );
-
-  test.each(['monthLimit', 'paused'] as const)(
-    'исход %s со сроком — он, срок доходит до данных',
-    async (outcome) => {
-      const { agent } = await openAgent(
-        { outcome, until: UNTIL, fresh: true },
-        answered('Три задачи'),
-      );
-
-      expect(agent.view().data).toEqual({ say: outcome, until: UNTIL });
-    },
-  );
-
-  test('перерыв уже шёл — это доходит до данных', async () => {
-    const { agent } = await openAgent({
-      outcome: 'paused',
-      until: UNTIL,
-      again: true,
-    });
-
-    expect(agent.view().data).toEqual({
-      say: 'paused',
-      until: UNTIL,
-      again: true,
-    });
-  });
-
-  test.each(['monthLimit', 'paused'] as const)(
-    'исход %s без срока в адресе — неудача',
-    async (outcome) => {
-      const { agent } = await openAgent({ outcome }, answered('Три задачи'));
-
-      expect(agent.view().data).toEqual({ say: 'failed' });
     },
   );
 });
@@ -152,26 +116,20 @@ describe('экран agent: вопрос', () => {
     expect(await ask(agent)).toEqual(moved({}));
   });
 
-  test.each([
-    { outcome: 'monthLimit', until: UNTIL },
-    { outcome: 'paused', until: UNTIL },
-    { outcome: 'paused', until: UNTIL, again: true },
-    { outcome: 'dayLimit' },
-    { outcome: 'failed' },
-  ] as const)('$outcome — параметры те же', async (output) => {
+  test('failed — он в параметрах', async () => {
     const { kit, agent } = await openAgent({ fresh: true });
-    kit.ucs.answer(AskUcDef, ok(output));
+    kit.ucs.answer(AskUcDef, ok({ outcome: 'failed' }));
 
-    expect(await ask(agent)).toEqual(moved(output));
+    expect(await ask(agent)).toEqual(moved({ outcome: 'failed' }));
   });
 
-  test('после дневного предела следующий вопрос — без fresh', async () => {
+  test('после неудачи следующий вопрос — без fresh', async () => {
     const { kit, agent } = await openAgent({ fresh: true });
-    kit.ucs.answer(AskUcDef, ok({ outcome: 'dayLimit' }));
+    kit.ucs.answer(AskUcDef, ok({ outcome: 'failed' }));
     await ask(agent);
 
     const again = await kit.runtime.open(
-      screen.at({ outcome: 'dayLimit' }),
+      screen.at({ outcome: 'failed' }),
       RuntimeKit.options(),
     );
     await ask(again, 'а теперь');

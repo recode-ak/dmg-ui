@@ -13,21 +13,6 @@ import { type AgentScreenDef, type AgentUi, placeAction } from './agent-ui';
 
 type Screen = AgentScreenDef;
 
-type Params = LoadContext<Screen>['params'];
-
-/** Исход без ответа; предел месяца и перерыв без срока — неудача. */
-const outcomeData = (
-  outcome: NonNullable<Params['outcome']>,
-  { until, again }: Params,
-): DataOf<Screen> => {
-  if (outcome !== 'monthLimit' && outcome !== 'paused') {
-    return { say: outcome };
-  }
-  if (until === undefined) return { say: 'failed' };
-  if (outcome === 'monthLimit') return { say: outcome, until };
-  return { say: outcome, until, ...(again === undefined ? {} : { again }) };
-};
-
 /** Код экрана разговора: что показать решают параметры и последний ответ. */
 export class AgentScreenCode extends ScreenCode<Screen> {
   override readonly actions: Partial<ActionSteps<Screen>>;
@@ -56,10 +41,8 @@ export class AgentScreenCode extends ScreenCode<Screen> {
           text: input.text,
           fresh: params.fresh === true,
         }),
-        done: (_, output) =>
-          output.outcome === 'answered'
-            ? screen.at({})
-            : screen.at({ ...output }),
+        done: (_, { outcome }) =>
+          screen.at(outcome === 'answered' ? {} : { outcome }),
         caught: ({ params }) =>
           screen.at({
             outcome: 'changed',
@@ -81,7 +64,7 @@ export class AgentScreenCode extends ScreenCode<Screen> {
     const reply = await read(GetAnswerUcDef, {});
     if (!reply.ok) return err(reply.error);
     const { outcome, fresh } = params;
-    if (outcome !== undefined) return ok(outcomeData(outcome, params));
+    if (outcome !== undefined) return ok({ say: outcome });
     const { answer } = reply.value;
     if (fresh === true || answer === undefined) {
       return ok({ say: 'invitation' });
