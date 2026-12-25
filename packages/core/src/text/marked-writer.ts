@@ -1,4 +1,3 @@
-import { mergeFragments } from './marked-fragments';
 import { MarkedLink } from './marked-link';
 import type { MarkedFragment, TextStyle } from './marked-text.types';
 
@@ -90,8 +89,7 @@ const writeLine = ({ chars, quotedEdge }: Line): string => {
 };
 
 /**
- * Фрагмент к записи: блок кода — без прочего оформления, чтобы соседние
- * склеились; с тройными кавычками внутри он закрылся бы раньше — пишется
+ * Фрагмент к записи: блок кода — без прочего оформления; с тройными кавычками внутри он закрылся бы раньше — пишется
  * словами. Небезопасный адрес снимается, скобки адреса — процентами.
  */
 const prepare = ({ text, styles, link }: MarkedFragment): MarkedFragment => {
@@ -109,7 +107,7 @@ const prepare = ({ text, styles, link }: MarkedFragment): MarkedFragment => {
 /** Фрагменты → строка с лёгким markdown; блок кода встаёт на свои строки. */
 export const writeMarked = (fragments: readonly MarkedFragment[]): string => {
   const out: string[] = [];
-  const open = (quotedEdge = false): Line => ({ chars: [], quotedEdge });
+  const open = (): Line => ({ chars: [], quotedEdge: false });
   let line = open();
   /** Последним записан блок кода: его строка кончена. */
   let afterBlock = false;
@@ -117,7 +115,9 @@ export const writeMarked = (fragments: readonly MarkedFragment[]): string => {
     out.push(writeLine(line));
     line = open();
   };
-  for (const { text, styles, link } of mergeFragments(fragments.map(prepare))) {
+  // Соседние блоки кода не склеиваются: на стыке вышли бы тройные кавычки.
+  for (const { text, styles, link } of fragments.map(prepare)) {
+    if (text === '') continue;
     if (styles.includes('codeBlock')) {
       if (line.chars.length > 0) flush();
       out.push(`\`\`\`\n${text}\n\`\`\``);

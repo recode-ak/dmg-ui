@@ -46,7 +46,8 @@ describe('MarkedText.parse — знаки в строке', () => {
   });
 
   test('соседи с одним форматом склеены', () => {
-    expect(parse('**а****б**').length).toBe(1);
+    expect(parse('# а **б**')).toEqual([f('а б', 'bold')]);
+    expect(parse('**а****б**')).toEqual([f('а****б', 'bold')]);
     expect(parse('**а** **б**')).toEqual([
       f('а', 'bold'),
       f(' '),
@@ -106,6 +107,34 @@ describe('MarkedText.parse — знаки в строке', () => {
     expect(parse('\\# не заголовок')).toEqual([f('# не заголовок')]);
   });
 
+  test.each(['5* и 6*', '**а **', '** а**', '~~а ~~', '*а *'])(
+    'рядом с знаком пробел — пары нет: %j',
+    asWritten,
+  );
+
+  test('из `***` без полной пары лишние знаки остаются словами', () => {
+    expect(parse('***а**')).toEqual([f('*'), f('а', 'bold')]);
+    expect(parse('***а*')).toEqual([f('**'), f('а', 'italic')]);
+    expect(parse('***а* б**')).toEqual([
+      f('а', 'bold', 'italic'),
+      f(' б', 'bold'),
+    ]);
+  });
+
+  test.each([
+    ['```npm i```', 'npm i'],
+    ['``код``', 'код'],
+    ['`` а`б ``', ' а`б '],
+    ['`а``б`', 'а``б'],
+  ])('ряд кавычек закрывает ряд той же длины: %j', (source, code) => {
+    expect(parse(source)).toEqual([f(code, 'code')]);
+  });
+
+  test.each(['``а`', '`а``', '```а``', '```npm i'])(
+    'ряд кавычек без пары — как написано: %j',
+    asWritten,
+  );
+
   test('пустая строка — нет фрагментов', () => {
     expect(parse('')).toEqual([]);
     expect(MarkedText.words('')).toBe('');
@@ -118,6 +147,12 @@ describe('MarkedText.parse — целые строки', () => {
       f('раз\nдва', 'quote'),
       f('\nтри'),
     ]);
+  });
+
+  test('пробел после «>» необязателен — как в markdown', () => {
+    expect(parse('>5 лет опыта')).toEqual([f('5 лет опыта', 'quote')]);
+    expect(MarkedText.words(MarkedText.escape('>5 лет'))).toBe('>5 лет');
+    expect(parse(MarkedText.escape('>5 лет'))).toEqual([f('>5 лет')]);
   });
 
   test('пустая строка внутри цитаты — «>»', () => {
@@ -162,6 +197,14 @@ describe('MarkedText.parse — целые строки', () => {
     expect(parse('```\nа```')).toEqual([f('а', 'codeBlock')]);
   });
 
+  test('отступ перед кавычками и пробелы после них', () => {
+    expect(parse('  ```ts \n  а\n  ```  \nб')).toEqual([
+      f('  а', 'codeBlock'),
+      f('\nб'),
+    ]);
+    expect(parse('```\nа ```  ')).toEqual([f('а', 'codeBlock')]);
+  });
+
   test('два блока подряд', () => {
     expect(parse('```\nа\n```\n```\nб\n```')).toEqual([
       f('а', 'codeBlock'),
@@ -200,6 +243,23 @@ describe('MarkedText.write', () => {
 
   test('цитата с пустой строкой', () => {
     circle([f('а\n\nб', 'quote')], '> а\n>\n> б');
+  });
+
+  test('пустая строка на краю цитаты', () => {
+    circle([f('\nб', 'quote')], '>\n> б');
+    circle([f('а\n', 'quote')], '> а\n>');
+  });
+
+  test('соседние блоки кода не склеиваются и слов не теряют', () => {
+    const source = MarkedText.write([
+      f('а``', 'codeBlock'),
+      f('`б', 'codeBlock'),
+    ]);
+    expect(parse(source)).toEqual([
+      f('а``', 'codeBlock'),
+      f('\n'),
+      f('`б', 'codeBlock'),
+    ]);
   });
 
   test('блок кода между строками', () => {
@@ -278,6 +338,39 @@ const PIECES = [
 ];
 
 describe('MarkedText.escape', () => {
+  test.each([
+    ['~~', '~~', '~x', ['strike']],
+    ['~~', '~~', 'x~', ['strike']],
+    ['**', '**', 'а*', ['bold']],
+    ['*', '*', '*а', ['italic']],
+  ] as const)('вставка внутри %s…%s: %j', (open, close, value, styles) => {
+    expect(parse(`${open}${MarkedText.escape(value)}${close}`)).toEqual([
+      f(value, ...styles),
+    ]);
+  });
+
+  test('вставка в строку любого места остаётся словами', () => {
+    const next = random(11);
+    const broken: string[] = [];
+    for (let round = 0; round < 5000; round++) {
+      let text = 'а';
+      for (let n = next(8); n > 0; n--) {
+        text += PIECES[next(PIECES.length)];
+      }
+      // Внутри знаков значение — без переводов строк и пробелов по краям.
+      const value = `${text.replaceAll('\n', ' ')}б`;
+      const inside = MarkedText.escape(value);
+      for (const [source, expected] of [
+        [`**${inside}**`, value],
+        [`~~${inside}~~`, value],
+        [`до ${inside} после`, `до ${value} после`],
+      ] as const) {
+        if (MarkedText.words(source) !== expected) broken.push(source);
+      }
+    }
+    expect(broken.slice(0, 5)).toEqual([]);
+  });
+
   test('words(escape(s)) равно s на случайных строках со знаками разметки', () => {
     const next = random(7);
     const seen = new Set<string>();
@@ -320,6 +413,17 @@ describe('MarkedText — нагрузка', () => {
     const escaped = MarkedText.escape(source);
     expect(performance.now() - started).toBeLessThan(200);
     expect(fragments.length).toBeGreaterThan(0);
+    expect(MarkedText.words(escaped)).toBe(source);
+  });
+
+  test('ряды кавычек разной длины — быстрее 200 мс', () => {
+    let source = 'а';
+    for (let n = 1; source.length < SIZE; n++) source += `${'`'.repeat(n)}а`;
+    const started = performance.now();
+    const fragments = MarkedText.parse(source);
+    const escaped = MarkedText.escape(source);
+    expect(performance.now() - started).toBeLessThan(200);
+    expect(fragments).toEqual([f(source)]);
     expect(MarkedText.words(escaped)).toBe(source);
   });
 

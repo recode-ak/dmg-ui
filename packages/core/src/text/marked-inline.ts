@@ -40,13 +40,36 @@ const stylesOfRun = (sign: string, length: number): readonly Toggle[] => {
 };
 
 /**
+ * Закрывающий ряд кавычек: ближайший после `from` той же длины. Ряды строки
+ * размечаются один раз, спрашивают по возрастанию `from` — проход линейный.
+ */
+const codeCloser = (line: string) => {
+  let runs: Map<number, { at: number[]; next: number }> | undefined;
+  return (length: number, from: number): number | undefined => {
+    if (runs === undefined) {
+      runs = new Map();
+      for (const { 0: run, index } of line.matchAll(/`+/g)) {
+        const same = runs.get(run.length);
+        if (same === undefined) {
+          runs.set(run.length, { at: [index], next: 0 });
+        } else same.at.push(index);
+      }
+    }
+    const same = runs.get(length);
+    if (same === undefined) return undefined;
+    while ((same.at[same.next] ?? from) < from) same.next++;
+    return same.at[same.next];
+  };
+};
+
+/**
  * Строка без перевода строки → куски слов и знаки выделения; один проход.
- * `link` — адрес, когда строка — подпись ссылки: края подписи для знаков не
- * пробел, ссылка в ссылке не разбирается, код — слова.
+ * `link` — адрес, когда строка — подпись ссылки: ссылка в ссылке не
+ * разбирается, код — слова. Край строки и подписи для знаков — пробел.
  */
 const tokenize = (line: string, out: Token[], link?: string): void => {
   const at = link === undefined ? {} : { link };
-  const edge = link === undefined ? ' ' : 'x';
+  const closer = codeCloser(line);
   const words = (text: string, code = false) => out.push({ text, code, ...at });
   let i = 0;
   while (i < line.length) {
@@ -63,12 +86,18 @@ const tokenize = (line: string, out: Token[], link?: string): void => {
       continue;
     }
     if (sign === '`') {
-      const end = line.indexOf('`', i + 1);
-      if (end > i + 1) {
-        words(line.slice(i + 1, end), link === undefined);
-        i = end + 1;
-        continue;
+      let end = i + 1;
+      while (line[end] === '`') end++;
+      const length = end - i;
+      const close = closer(length, end);
+      if (close === undefined) {
+        words(line.slice(i, end));
+        i = end;
+      } else {
+        words(line.slice(end, close), link === undefined);
+        i = close + length;
       }
+      continue;
     }
     if (sign === '[' && link === undefined) {
       LINK.lastIndex = i;
@@ -95,8 +124,8 @@ const tokenize = (line: string, out: Token[], link?: string): void => {
         out.push({
           raw,
           styles,
-          canOpen: /\S/.test(line[end] ?? edge),
-          canClose: /\S/.test(line[i - 1] ?? edge),
+          canOpen: /\S/.test(line[end] ?? ' '),
+          canClose: /\S/.test(line[i - 1] ?? ' '),
           paired: new Set(),
           ...at,
         });

@@ -38,6 +38,12 @@ describe('TextBuilder.marked', () => {
     ]);
   });
 
+  test('блок с пустой строкой в конце не добавляет лишнего перевода', () => {
+    expect(
+      PlainText.of(new TextBuilder().marked('```\nа\n\n```').text('б').build()),
+    ).toBe('а\nб');
+  });
+
   test('строка без блоков продолжает соседнюю', () => {
     expect(
       new TextBuilder().text('а ').marked('**б**').text(' в').build(),
