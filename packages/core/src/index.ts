@@ -275,6 +275,7 @@ export {
   fieldLayout,
 } from './schema/field-layout';
 export { FIELD_LONG_KEY, fieldLong } from './schema/field-long';
+export { FIELD_MARKED_KEY, fieldMarked } from './schema/field-marked';
 export {
   FIELD_SHOW_KEY,
   type FieldShown,

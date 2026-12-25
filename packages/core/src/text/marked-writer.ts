@@ -9,6 +9,8 @@ type Char = {
   readonly c: string;
   readonly styles: readonly TextStyle[];
   readonly link?: string;
+  /** Знаки — слова при любой записи: код и блок, записанный словами. */
+  readonly literal: boolean;
 };
 
 /** Набираемая строка: знаки и цитата на переводах по её краям. */
@@ -45,8 +47,11 @@ const marks = (chars: readonly Char[]): string[] => {
   return at;
 };
 
-/** Одна строка: знаки, экранирование, ссылки и код; цитата — по знакам и краям. */
-const writeLine = ({ chars, quotedEdge }: Line): string => {
+/**
+ * Одна строка: знаки, экранирование, ссылки и код; цитата — по знакам и краям.
+ * `typed` — набранное человеком: его знаки в словах остаются разметкой.
+ */
+const writeLine = ({ chars, quotedEdge }: Line, typed: boolean): string => {
   const raw = chars.map((char) => char.c).join('');
   const quoted =
     chars.length === 0
@@ -58,32 +63,56 @@ const writeLine = ({ chars, quotedEdge }: Line): string => {
   const brackets = raw.includes('](');
   // Пробел после решёток: знаки за ним в записанной строке сделали бы её заголовком.
   const heading = /^#{1,6}\s/.test(raw);
-  const escaped = ({ c, link }: Char, i: number): boolean =>
+  const reserved = ({ c, link }: Char, i: number): boolean =>
     c === '\\' ||
     c === '`' ||
     c === '*' ||
     (c === '~' && strikes) ||
     ((c === '[' || c === ']') && (brackets || link !== undefined)) ||
     (i === 0 && (c === '>' || (c === '#' && heading)));
+  /** В набранном сверх кода — только скобки и косая в подписи ссылки. */
+  const escaped = (char: Char, i: number): boolean =>
+    !typed || char.literal
+      ? reserved(char, i)
+      : char.link !== undefined && '[]\\'.includes(char.c);
   let out = '';
+  /** Нечётный ряд набранных косых в конце: он снял бы следующий знак. */
+  let odd = false;
+  /** Знак самой записи. */
+  const put = (sign: string) => {
+    if (sign === '') return;
+    if (odd) out += '\\';
+    out += sign;
+    odd = false;
+  };
+  /** Кавычка после кода: внутри него косая ничего не снимает. */
+  const endCode = () => {
+    out += '`';
+    odd = false;
+  };
   for (let i = 0; i < chars.length; i++) {
     const char = chars[i] as Char;
     const prev = chars[i - 1];
     const code = isCode(char);
-    if (isCode(prev) && !code) out += '`';
+    if (isCode(prev) && !code) endCode();
     if (prev?.link !== undefined && prev.link !== char.link) {
-      out += `](${prev.link})`;
+      put(`](${prev.link})`);
     }
-    out += at[i];
-    if (char.link !== undefined && prev?.link !== char.link) out += '[';
-    if (code && !isCode(prev)) out += '`';
-    if (!code && escaped(char, i)) out += '\\';
-    out += char.c;
+    put(at[i] ?? '');
+    if (char.link !== undefined && prev?.link !== char.link) put('[');
+    if (code && !isCode(prev)) put('`');
+    if (!code && escaped(char, i)) {
+      put('\\');
+      out += char.c;
+    } else {
+      out += char.c;
+      odd = char.c === '\\' && !odd;
+    }
   }
   const last = chars.at(-1);
-  if (isCode(last)) out += '`';
-  if (last?.link !== undefined) out += `](${last.link})`;
-  out += at[chars.length];
+  if (isCode(last)) endCode();
+  if (last?.link !== undefined) put(`](${last.link})`);
+  put(at[chars.length] ?? '');
   if (!quoted) return out;
   return out === '' ? '>' : `> ${out}`;
 };
@@ -92,31 +121,43 @@ const writeLine = ({ chars, quotedEdge }: Line): string => {
  * Фрагмент к записи: блок кода — без прочего оформления; с тройными кавычками внутри он закрылся бы раньше — пишется
  * словами. Небезопасный адрес снимается, скобки адреса — процентами.
  */
-const prepare = ({ text, styles, link }: MarkedFragment): MarkedFragment => {
+const prepare = ({
+  text,
+  styles,
+  link,
+}: MarkedFragment): MarkedFragment & { readonly literal: boolean } => {
   if (styles.includes('codeBlock')) {
-    return { text, styles: text.includes('```') ? [] : ['codeBlock'] };
+    const literal = text.includes('```');
+    return { text, styles: literal ? [] : ['codeBlock'], literal };
   }
-  if (link === undefined || !MarkedLink.isSafe(link)) return { text, styles };
+  const literal = styles.includes('code');
+  if (link === undefined || !MarkedLink.isSafe(link)) {
+    return { text, styles, literal };
+  }
   return {
     text,
     styles,
+    literal,
     link: link.replaceAll('(', '%28').replaceAll(')', '%29'),
   };
 };
 
 /** Фрагменты → строка с лёгким markdown; блок кода встаёт на свои строки. */
-export const writeMarked = (fragments: readonly MarkedFragment[]): string => {
+export const writeMarked = (
+  fragments: readonly MarkedFragment[],
+  typed = false,
+): string => {
   const out: string[] = [];
   const open = (): Line => ({ chars: [], quotedEdge: false });
   let line = open();
   /** Последним записан блок кода: его строка кончена. */
   let afterBlock = false;
   const flush = () => {
-    out.push(writeLine(line));
+    out.push(writeLine(line, typed));
     line = open();
   };
   // Соседние блоки кода не склеиваются: на стыке вышли бы тройные кавычки.
-  for (const { text, styles, link } of fragments.map(prepare)) {
+  for (const { text, styles, link, literal } of fragments.map(prepare)) {
     if (text === '') continue;
     if (styles.includes('codeBlock')) {
       if (line.chars.length > 0) flush();
@@ -129,7 +170,7 @@ export const writeMarked = (fragments: readonly MarkedFragment[]): string => {
     const quote = styles.includes('quote');
     for (const c of text.split('')) {
       if (c !== '\n') {
-        line.chars.push({ c, styles, ...at });
+        line.chars.push({ c, styles, literal, ...at });
         afterBlock = false;
       } else if (afterBlock) {
         afterBlock = false;

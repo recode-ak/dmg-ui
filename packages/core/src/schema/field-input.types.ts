@@ -4,4 +4,6 @@ import type { FieldKind, FieldLimits } from './field-description.types';
 export type FieldInputSpec = {
   readonly kind: FieldKind;
   readonly limits?: FieldLimits;
+  /** Значение с оформлением: знаки разметки входят в длину. */
+  readonly marked?: true;
 };

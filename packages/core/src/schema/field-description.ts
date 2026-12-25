@@ -18,6 +18,7 @@ import type {
 } from './field-description.types';
 import { FIELD_LAYOUT_KEY, type FieldLayout } from './field-layout';
 import { FIELD_LONG_KEY } from './field-long';
+import { FIELD_MARKED_KEY } from './field-marked';
 import { FIELD_SKIP_KEY } from './field-skip';
 import { FIELD_WHEN_KEY, FIELD_WHEN_OPTIONAL_KEY } from './field-when';
 
@@ -86,6 +87,8 @@ export class FieldDescription {
     const visibility = this.visibility();
     const layout = kind === 'choice' ? this.layout() : undefined;
     const long = kind === 'string' ? this.long() : undefined;
+    const secret = FieldDescription.secret(this.entry);
+    const marked = kind === 'string' && !secret ? this.marked() : undefined;
     const skip = this.optional ? this.skip() : undefined;
     return {
       name: this.name,
@@ -96,10 +99,11 @@ export class FieldDescription {
       ...(example === undefined ? {} : { example }),
       ...(limits === undefined ? {} : { limits }),
       ...(options === undefined ? {} : { options }),
-      ...(FieldDescription.secret(this.entry) ? { secret: true as const } : {}),
+      ...(secret ? { secret: true as const } : {}),
       ...(format === undefined ? {} : { format }),
       ...(layout === undefined ? {} : { layout }),
       ...(long === undefined ? {} : { long }),
+      ...(marked === undefined ? {} : { marked }),
       ...(skip === undefined ? {} : { skip }),
       ...(visibility === undefined ? {} : { when: visibility.when }),
       ...(visibility?.optional === true ? { whenOptional: true as const } : {}),
@@ -186,6 +190,14 @@ export class FieldDescription {
   private long(): true | undefined {
     for (const layer of this.layers()) {
       if (v.getMetadata(layer)[FIELD_LONG_KEY] === true) return true;
+    }
+    return undefined;
+  }
+
+  /** Текст с оформлением из метаданных; читается только у строки. */
+  private marked(): true | undefined {
+    for (const layer of this.layers()) {
+      if (v.getMetadata(layer)[FIELD_MARKED_KEY] === true) return true;
     }
     return undefined;
   }
