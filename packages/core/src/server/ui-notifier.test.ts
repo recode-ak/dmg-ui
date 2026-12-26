@@ -140,6 +140,8 @@ type Setup = {
   readonly transport?: StubTransport;
   /** Событие вместо `assigned`. */
   readonly envelope?: ReturnType<typeof envelopeOf>;
+  /** Событие другого приложения: приходит через `EventBus.deliver` (D-177 ядра). */
+  readonly foreign?: boolean;
 };
 
 /** Порт доставки с исходом канала поверх записывающей заглушки. */
@@ -181,7 +183,9 @@ const notify = async (over: Setup = {}) => {
     observer,
     context: { bus, logger },
   }).start();
-  bus.publish(over.envelope ?? assigned);
+  const envelope = over.envelope ?? assigned;
+  if (over.foreign) await bus.deliver(envelope);
+  else bus.publish(envelope);
   await bus.delivered();
   return { logger, transport, delivery, observer };
 };
@@ -210,6 +214,13 @@ describe('UiNotifier — получатели из payload', () => {
         trace: eventTrace,
       },
     ]);
+  });
+
+  test('событие другого приложения — та же доставка: читатель шины зовёт подписчиков через deliver', async () => {
+    const [own, foreign] = [await notify(), await notify({ foreign: true })];
+
+    expect(foreign.delivery.delivered).toHaveLength(1);
+    expect(foreign.delivery.delivered).toEqual(own.delivery.delivered);
   });
 
   test('read идёт от Caller получателя и со следом события', async () => {

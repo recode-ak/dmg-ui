@@ -269,12 +269,13 @@ class CountingBus extends AwaitingBus {
   override subscribe<D extends AnyEventDef>(
     def: D,
     handler: (envelope: EnvelopeOf<D>) => Promise<void>,
+    as?: 'reaction',
   ): () => void {
     this.subscriptions.set(
       def.name,
       (this.subscriptions.get(def.name) ?? 0) + 1,
     );
-    return super.subscribe(def, handler);
+    return super.subscribe(def, handler, as);
   }
 }
 
