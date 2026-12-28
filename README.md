@@ -80,11 +80,11 @@ bun add valibot @valibot/to-json-schema \
 - [`packages/tg-bot/`](packages/tg-bot/testing/telegram-story.test.ts) — канал Telegram: сторис на подставном порте Bot API, мир сквозного теста бота, dev-режим и панель живого прогона; подробно — гайды [Пакет мессенджера](docs/guides/messenger-package.md) и [Telegram](docs/guides/telegram.md).
 - [`packages/web-ui/src/`](packages/web-ui/src/server/page-host.ts) — страничный канал: несколько областей, между клиентом и сервером только JSON; подключение — гайд [Web-канал](docs/guides/web-channel.md).
 
-Оба канала проводят одну и ту же сторис при общем коде экранов; так проверяется нейтральность ядра ([D-UI-31](docs/decisions.md)). Сквозная проверка лежит на уровне монорепо, в [`acceptance/`](acceptance/channels-story.test.ts): один файл, семь сценариев на двух каналах и общем мире (`acceptance/support/`), плюс проверки нейтральности и состава; `tg-bot` проверяется своими тестами ([D-UI-102](docs/decisions.md)).
+Оба канала проводят одну и ту же сторис при общем коде экранов; так проверяется нейтральность ядра ([D-UI-31](docs/decisions.md)). Сквозная проверка лежит на уровне монорепо, в `acceptance/channels-story.test.ts`: один файл, семь сценариев на двух каналах и общем мире (`acceptance/support/`), плюс проверки нейтральности и состава; `tg-bot` проверяется своими тестами ([D-UI-102](docs/decisions.md)).
 
 ## Документы
 
-Вход — [`llms.txt`](llms.txt): оглавление документации и процесс продукта на слое UI. Агентам: процесс — [`docs/product/index.md`](docs/product/index.md), навык слоя — [`docs/guides/index.md`](docs/guides/index.md). Команде пакета — [`AGENTS.md`](AGENTS.md) (в репо; в поставку не входит).
+Вход — [`llms.txt`](llms.txt): оглавление документации и процесс продукта на слое UI. Агентам: процесс — [`docs/product/index.md`](docs/product/index.md), навык слоя — [`docs/guides/index.md`](docs/guides/index.md). Команде пакета — `AGENTS.md` (в репо; в поставку не входит).
 
 ## Разработка пакета
 
