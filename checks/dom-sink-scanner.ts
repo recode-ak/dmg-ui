@@ -24,6 +24,7 @@ export class DomSinkScanner {
     'packages/example/src/runners/web/',
     'packages/example/src/frontend/',
     'packages/web-ui/src/client/',
+    'packages/web-svelte/src/',
     'packages/tg-bot/live/',
   ];
 

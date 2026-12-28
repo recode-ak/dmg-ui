@@ -9,7 +9,7 @@ const manifest = () => PackageManifest.read(ROOT);
 
 describe('PackageManifest', () => {
   describe('корневой package.json', () => {
-    it('ключи exports — вход, agent, chat-ui (и его testing), dmg-core (виды gen), example, graph, server, testing (и fixtures), text, tg-bot (его dev, live и testing), web-ui (и его testing)', () => {
+    it('ключи exports — вход, agent, chat-ui (и его testing), dmg-core (виды gen), example, graph, server, testing (и fixtures), text, tg-bot (его dev, live и testing), web-svelte, web-ui (и его testing)', () => {
       expect(Object.keys(manifest().exports()).sort()).toEqual([
         '.',
         './agent',
@@ -26,12 +26,13 @@ describe('PackageManifest', () => {
         './tg-bot/dev',
         './tg-bot/live',
         './tg-bot/testing',
+        './web-svelte',
         './web-ui',
         './web-ui/testing',
       ]);
     });
 
-    it('smoke-скрипт импортирует каждый вход из exports и ничего лишнего', () => {
+    it('smoke-скрипт импортирует каждый вход из exports, кроме web-svelte, и ничего лишнего', () => {
       const script = readFileSync(
         join(ROOT, 'scripts/consumer-smoke.sh'),
         'utf8',
@@ -41,7 +42,12 @@ describe('PackageManifest', () => {
       ]
         .map((match) => match[1])
         .sort();
+      // `./web-svelte` — файлы `.svelte`: голый Bun скрипта их не исполняет,
+      // без сборщика с компилятором вход не импортировать; `svelte` у
+      // потребителя к тому же необязательна. Установку проверяет сборка
+      // web-приложения продуктом.
       const declared = Object.keys(manifest().exports())
+        .filter((key) => key !== './web-svelte')
         .map((key) => (key === '.' ? 'dmg-ui' : `dmg-ui/${key.slice(2)}`))
         .sort();
 

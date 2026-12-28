@@ -364,3 +364,29 @@ describe('CoreImportScanner — модуль страницы (web-ui/src/module
     expect(scan(text, VIEW)).toHaveLength(1);
   });
 });
+
+describe('CoreImportScanner — адаптер Svelte (web-svelte/src/)', () => {
+  const file = 'packages/web-svelte/src/svelte-module.ts';
+
+  it('разрешены svelte, вход dmg-ui/web-ui, соседи и компоненты пакета', () => {
+    const text = [
+      "import { mount } from 'svelte';",
+      "import type { ModuleCode } from 'dmg-ui/web-ui';",
+      "import Frame from './Frame.svelte';",
+    ].join('\n');
+
+    expect(scan(text, file)).toEqual([]);
+  });
+
+  it('прочие входы, ядро и относительный путь в чужой пакет — нарушение', () => {
+    for (const specifier of [
+      'dmg-ui',
+      'dmg-ui/server',
+      'dmg-core',
+      'react',
+      '../../web-ui/src/module/module-slot',
+    ]) {
+      expect(scan(`import { a } from '${specifier}';`, file)).toHaveLength(1);
+    }
+  });
+});

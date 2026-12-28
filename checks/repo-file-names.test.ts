@@ -41,6 +41,7 @@ const LAYOUT: UiNamesLayout = {
     'packages/tg-bot/testing',
     'packages/web-ui/src',
     'packages/web-ui/testing',
+    'packages/web-svelte/src',
   ],
   tests: ['packages', 'acceptance', 'checks', 'browser'],
 };

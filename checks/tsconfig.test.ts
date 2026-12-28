@@ -23,6 +23,10 @@ const options = (): { lib?: string[]; types?: string[] } =>
 
 const WEB_RUNNER = 'packages/example/src/runners/web';
 const EXAMPLE_WEB = `${WEB_RUNNER}/tsconfig.json`;
+/** Программа web-приложения с DOM и файлами Svelte. */
+const WEB_APP = 'packages/example/src/runners/web-app/tsconfig.json';
+/** Адаптер Svelte: типы DOM и `.svelte` — только в программе web-приложения. */
+const WEB_SVELTE = 'packages/web-svelte/src';
 /** Код вкладки панели живого прогона (D-UI-214): своя программа с DOM. */
 const LIVE_PAGE = 'packages/tg-bot/live/page';
 
@@ -56,11 +60,50 @@ describe('tsconfig.json раннера web — программа клиента
     expect(include.filter((path) => path.includes('server'))).toEqual([]);
   });
 
-  it('корневая программа исключает клиент раннера web и код вкладки панели живого прогона', () => {
+  it('корневая программа исключает клиент раннера web, код вкладки панели живого прогона и web-svelte', () => {
     expect(config('tsconfig.json').exclude).toEqual([
       `${WEB_RUNNER}/client`,
       LIVE_PAGE,
+      WEB_SVELTE,
     ]);
+  });
+});
+
+describe('tsconfig.json web-приложения — программа с DOM и Svelte', () => {
+  const app = () =>
+    config(WEB_APP) as Config & {
+      compilerOptions?: { jsx?: string };
+      contentMappers?: { package: string }[];
+    };
+
+  it('lib с DOM, типы svelte, jsx и разбор файлов .svelte', () => {
+    expect(app().compilerOptions?.lib).toEqual([
+      'ESNext',
+      'DOM',
+      'DOM.Iterable',
+    ]);
+    expect(app().compilerOptions?.types).toEqual(['bun', 'node', 'svelte']);
+    expect(app().compilerOptions?.jsx).toBe('react-jsx');
+    expect(app().contentMappers?.map((mapper) => mapper.package)).toEqual([
+      '@sveltejs/ts-content-mapper',
+    ]);
+  });
+
+  it('include берёт web-svelte, exclude пуст', () => {
+    expect(app().include).toContain('../../../../web-svelte/src');
+    expect(app().exclude).toEqual([]);
+  });
+
+  it('tslint проверяет программу с запуском разбора .svelte', () => {
+    const scripts = (
+      JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
+        scripts: Record<string, string>;
+      }
+    ).scripts;
+
+    expect(scripts.tslint).toContain(
+      `tsc --noEmit --runExternalCode -p ${WEB_APP}`,
+    );
   });
 });
 

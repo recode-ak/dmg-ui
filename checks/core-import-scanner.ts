@@ -58,12 +58,15 @@ const GEN = 'packages/gen/src';
 const AGENT = 'packages/agent/src';
 /** Тестовый набор пакета агента. */
 const AGENT_TESTING = 'packages/agent/testing';
+/** Адаптер Svelte для модулей страницы, вход `dmg-ui/web-svelte`. */
+const WEB_SVELTE = 'packages/web-svelte/src';
 /** Пакеты каналов и агента: каждый файл лежит в каталоге с зоной (`src/` или `testing/`). */
 const CHANNEL_PACKAGES = [
   'packages/agent',
   'packages/chat-ui',
   'packages/tg-bot',
   'packages/web-ui',
+  'packages/web-svelte',
 ];
 const CHANNEL_DIRS = ['src', 'testing'];
 /** Каталоги сверх `CHANNEL_DIRS` у одного пакета: свои зоны. */
@@ -262,6 +265,14 @@ export class CoreImportScanner {
         forbidden,
         allowed: ['valibot', 'dmg-core', 'dmg-ui'],
         allowedPaths: [PAGE_MODULE, PAGE_CLIENT, PAGE_VIEW, PAGE_URL],
+      },
+      {
+        include: [`${WEB_SVELTE}/`],
+        exclude: ['.test.ts'],
+        forbidden,
+        // Правила адаптера — в `.ts`; договор модуля берётся входом канала.
+        allowed: ['svelte', 'dmg-ui/web-ui'],
+        allowedPaths: [WEB_SVELTE],
       },
       {
         include: [`${PAGE_SERVER}/`],

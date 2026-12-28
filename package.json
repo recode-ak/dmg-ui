@@ -39,7 +39,8 @@
     "./tg-bot/live": "./packages/tg-bot/live/index.ts",
     "./tg-bot/testing": "./packages/tg-bot/testing/index.ts",
     "./web-ui": "./packages/web-ui/src/index.ts",
-    "./web-ui/testing": "./packages/web-ui/testing/index.ts"
+    "./web-ui/testing": "./packages/web-ui/testing/index.ts",
+    "./web-svelte": "./packages/web-svelte/src/index.ts"
   },
   "peerDependencies": {
     "dmg-core": ">=0.34.0 <0.35.0",
@@ -56,7 +57,7 @@
     "test:notified": "rm -rf node_modules/.cache/dmg-ui-notified && DMG_UI_NOTIFIED_DIR=node_modules/.cache/dmg-ui-notified bun test --parallel=2 --no-isolate && bun packages/example/src/runners/tg-bot/runner-coverage.ts node_modules/.cache/dmg-ui-notified",
     "lint": "biome check .",
     "format": "biome check . --write",
-    "tslint": "tsc --noEmit && tsc --noEmit -p packages/example/src/runners/web/tsconfig.json && tsc --noEmit -p packages/tg-bot/live/page/tsconfig.json",
+    "tslint": "tsc --noEmit && tsc --noEmit -p packages/example/src/runners/web/tsconfig.json && tsc --noEmit -p packages/tg-bot/live/page/tsconfig.json && tsc --noEmit --runExternalCode -p packages/example/src/runners/web-app/tsconfig.json",
     "example:tg": "bun packages/example/src/runners/tg-bot/main.ts",
     "example:tg:probe": "bun packages/example/src/runners/tg-bot/probe.ts",
     "example:tg:walk": "bun packages/example/src/runners/tg-bot/runner-walk.ts",

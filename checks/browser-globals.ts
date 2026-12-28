@@ -16,7 +16,7 @@ const KEY = (names: string) => `\\[\\s*['"\`](?:${names})['"\`]\\s*\\]`;
 /**
  * Глобалы браузера и среды: API браузера, которых не видит `tsc`, вне
  * адаптеров клиента и DOM-клиента учебного проекта; `Bun`, `process`, `Buffer`,
- * `require` в `web-ui/src` и в коде вкладки панели живого прогона. Голое
+ * `require` в `web-ui/src`, `web-svelte/src` и в коде вкладки панели живого прогона. Голое
  * имя ловит и ключ `globalThis['…']`, и деструктуризацию; член (`globalThis.x`)
  * — отдельной альтернативой. Не ловит: `globalThis?.x`, `(globalThis as any).x`,
  * алиасы, вычисляемые ключи. Строка и комментарий с именем — нарушение.
@@ -46,6 +46,7 @@ export class BrowserGlobalScanner {
    */
   protected static readonly ENV_ZONES = [
     'packages/web-ui/src/',
+    'packages/web-svelte/src/',
     'packages/tg-bot/live/page/',
     'packages/tg-bot/testing/case/chat-label.ts',
     'packages/tg-bot/testing/case/chat-step-label.ts',

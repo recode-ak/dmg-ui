@@ -18,6 +18,7 @@
   "include": ["packages", "checks", "acceptance", "browser"],
   "exclude": [
     "packages/example/src/runners/web/client",
-    "packages/tg-bot/live/page"
+    "packages/tg-bot/live/page",
+    "packages/web-svelte/src"
   ]
 }
