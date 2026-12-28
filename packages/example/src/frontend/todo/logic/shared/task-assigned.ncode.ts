@@ -28,6 +28,7 @@ export class TaskAssignedNotificationCode extends NotificationCode<Note> {
     if (!listed.ok) return listed;
     const note = new TaskNote(payload);
     const titled = note.titleIn(listed.value);
+    // Поручение сняли раньше доставки: звать уже не на что.
     if (titled === undefined) return ok(undefined);
     return ok({ ...titled, taskUrl: TaskPage.url(note.taskId) });
   }

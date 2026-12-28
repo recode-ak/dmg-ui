@@ -123,7 +123,7 @@ describe('ReadStub', () => {
       await new TaskAssignedNotificationCode().load(
         stub.notificationContext({ payload, place }),
       ),
-    ).toEqual(TaskErrors.NOT_FOUND.err({ taskId: TASK_A }));
+    ).toEqual(ok(undefined));
     expect(stub.calls).toEqual([{ uc: 'listAssignedTasks', input: {} }]);
   });
 

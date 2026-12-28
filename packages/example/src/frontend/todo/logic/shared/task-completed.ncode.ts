@@ -1,5 +1,5 @@
 import { ok } from 'dmg-core';
-import { ListAssignedTasksUcDef } from 'dmg-core/testing/example';
+import { ListAssignedTasksUcDef, TaskErrors } from 'dmg-core/testing/example';
 import {
   type Address,
   NotificationCode,
@@ -21,7 +21,14 @@ export class TaskCompletedNotificationCode extends NotificationCode<Note> {
   override async load({ payload, read }: NotificationLoadContext<Note>) {
     const listed = await read(ListAssignedTasksUcDef, {});
     if (!listed.ok) return listed;
-    return ok(new TaskNote(payload).titleIn(listed.value));
+    const note = new TaskNote(payload);
+    const titled = note.titleIn(listed.value);
+    // Выполненную задачу могли сразу убрать в архив: писать есть о чём, но
+    // название не прочитать — отказ, а не «не нужно».
+    if (titled === undefined) {
+      return TaskErrors.NOT_FOUND.err({ taskId: note.taskId });
+    }
+    return ok(titled);
   }
 
   override links(): readonly Address[] {

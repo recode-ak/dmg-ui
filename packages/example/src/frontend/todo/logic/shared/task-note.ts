@@ -12,7 +12,7 @@ export class TaskNote {
     this.taskId = payload.taskId;
   }
 
-  /** Данные уведомления; задачи среди поручений уже нет — `undefined`, писать не о чем (D-UI-235). */
+  /** Данные уведомления; задачи среди поручений нет — `undefined`: «не нужно» это или отказ, решает код уведомления (D-UI-235). */
   titleIn(tasks: readonly AssignedTask[]): { title: string } | undefined {
     const task = tasks.find((row) => row.uuid === this.taskId);
     return task && { title: task.title };
