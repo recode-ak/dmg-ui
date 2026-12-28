@@ -42,4 +42,62 @@
 
 ## Сдача
 
-Пишет исполнитель.
+**Статус:** готово; гейт — за менеджером.
+
+**Сделано.**
+
+- (а) `CatchFormSpec` `{ error, form: true }` (взаимные `never` с `field`), `ScreenDef.catchForms`, `catchForms` в нормализации, `props.form` ребра `catches`, `ScreenAction.hasForm`, `RefusalText.keepsForm`; `ActionRun` не зовёт `caught` для кода на форме у действия с формой. UI-39 и UI-53.
+- (б) `ScreenCode.afterPlug?`, тип `AfterPlugContext`, `ScreenUnit.afterPlug` (ответ без сверки); сверка — `ActionRun.redirected`.
+- Экспорт: `CatchFormSpec`, `AfterPlugContext`.
+- Документы: D-UI-235 (два раздела и заголовок), `story-screen-notification.md`, `service-module.md`, `reference/rules.md` (UI-39, UI-53), `channel-package.md`.
+
+**Отступления:**
+
+- Вне «Границ»: `graph/ui-props.ts` (строгая схема свойств ребра `catches` отвергла бы `form`), `graph/ui-kinds.ts` (описание ребра).
+- Тесты — в новых файлах рядом, а не в `screen-instance.plugs/plug-variants/form.test.ts` и `conversation-wizard-outcomes.test.ts`: своя сцена, общие фикстуры (кнопки экранов) не менялись — `screen-instance.catch-forms.test.ts`, `screen-instance.after-plug.test.ts`, `conversation-wizard-form-refusal.test.ts`.
+- Случаи 4–5 написаны после кода ядра; красные проверены поломкой (ниже).
+- Название UI-39 в каталоге — «Отказу на поле или на форме есть куда лечь».
+- Сверх списка брифа — строка `refused` в `channel-package.md`.
+
+**Проверки.**
+
+- `bun test packages/core/src packages/chat-ui/src/conversation/conversation-wizard-form-refusal.test.ts checks/` — 3706 pass, 0 fail.
+- `bun test` `conversation-wizard-outcomes.test.ts` (вместе с ядром) — зелёный.
+- `bunx biome check` по своим файлам — чисто.
+- `bunx dmg-core docs --check` — нарушений нет (74 документа).
+- `tsc` (в том числе `@ts-expect-error` в `screen-def.test.ts`), `bun run check`, `browser`, мутации — не запущено: запускает менеджер.
+
+**Чем падали красные тесты.**
+
+| Тест | Падение до кода |
+|---|---|
+| `screen-def.test.ts`, «catches на форме»: `catchForms` и нормализация | `catchForms` — `undefined` |
+| `refusal-text.test.ts`, «отказ на форме» (2) | `form.keepsForm is not a function` |
+| `catch-forms`: одно поле, несколько полей | `exited` вместо `refused`: позван `caught` |
+| `catch-field.rule.test.ts` (5 нарушений), `talk.rule.test.ts` (1), `ui-graph-provider.test.ts` (1) | строк правила нет, у ребра свойства `{}` |
+| `after-plug`: другие параметры | `stayed` вместо `moved` |
+| `after-plug`: бросок, не адрес, чужой экран | записей `defect` 0 вместо 1 |
+| `conversation-wizard-form-refusal` (2), поломка: в `ActionRun` признак формы заменён на `false` | мастер закрыт выходом «Закрыто»; кнопки «Пред.» нет |
+
+Зелёные и до кода (характеризация): действие без полей и строки, вариант вклада со своей заметкой, `afterPlug` с теми же параметрами, `undefined`, без метода, «не зовётся».
+
+Случай 3 — прежние тесты `catches с полем` и без поля. Случай 5: `REQUEST_CONFLICT` `input`, `executed`, `in_progress` — `conversation-wizard-outcomes.test.ts`, «Мастер — запрос уже принят»; не дублировано.
+
+**Поиск по документам.** `git grep -n "catches" -- docs llms.txt`: в `llms.txt` — нет; правлены листы из «Сделано»; оставлены без правок `channel-package-view.md` и `messenger-package.md` (тексты отказов и действия уведомления — не меняются), `story-screen-notification-run.md`, `frontend-tasks-form.md` (пример поля — верен), прежние решения и `roadmap/discussion.md`. `covers:` и `docs:impact` в `dmg-ui` нет (`docs/roadmap/discussion.md`) — список по `git grep` и «Что куда писать».
+
+**Крайние случаи и лишние тесты.** Случаи брифа закрыты все; лишних не вижу: `refusal-text` держит признак, `catch-forms` — проводку в исполнителе.
+
+**Гейт** (менеджер): `bun run check` — 0, 10397 тестов, `tsc` чисто. `browser`: первый прогон 132 из 133, упал `history-calibration` (сверка порядка событий Chrome, наш код не зовёт); ещё пять прогонов подряд — 133 из 133: гонка теста, в хвосты. Мутации: с явными `--tests` (для `action-run.ts` команда тестов по имени не нашла) выжили 4: два по делу — тест «у своего действия не зовётся» не ловил переход с заметкой, поправлен; один — случай UI-39 «кода без привязки, действие без полей», добавлен; один показал лишнюю проверку `'to' in transition` — убрана.
+
+**Пробелы:** страничный канал на коде с `form` запуском не проверялся; чтением — `page-form-model.ts:198`: отказ без поля форму не снимает, текст встаёт замечанием области.
+
+**Сомнения.**
+
+- Страница (`web-ui`, не трогалась): как она показывает отказ на форме с `caught: true` без поля — не сверено.
+- Адрес своего экрана, собранный в обход `Def.at`, `ActionRun` по схеме `params` не сверяет — как и у `done`; цена сверки — повторный разбор параметров.
+
+**Хвосты.**
+
+- `CHANGELOG.md`, «Готовится», не правил: шаг «Итог» работы.
+- `story-screen-notification.md` — 150 строк из 150: следующее дополнение потребует деления.
+- Во время фазы в копии шли чужие коммиты Ф1 (`f521ae3`, `18877fe`); пересечений с правками Ф2 нет.

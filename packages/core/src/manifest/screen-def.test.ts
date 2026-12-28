@@ -448,3 +448,57 @@ describe('ScreenDef — catches с полем (D-UI-135)', () => {
     expect(() => screen(catches)).toThrow('TASK_TOO_MANY_OPEN');
   });
 });
+
+describe('ScreenDef — catches на форме (D-UI-235)', () => {
+  const screen = (catches: ScreenSpec['catches']) =>
+    ScreenDef.define({
+      name: 'form',
+      label: 'Форма',
+      description: 'Экран с перехваченными ошибками.',
+      reads: [],
+      data: v.object({}),
+      catches,
+    });
+  const mixed = screen([
+    TaskErrors.ALREADY_DONE,
+    { error: TaskErrors.TOO_MANY_OPEN, form: true },
+  ]);
+
+  test('запись с form: код — в catches вместе с прочими и в catchForms, поля нет', () => {
+    expect(mixed.catches.map((error) => error.code)).toEqual([
+      'TASK_ALREADY_DONE',
+      'TASK_TOO_MANY_OPEN',
+    ]);
+    expect([...mixed.catchForms]).toEqual(['TASK_TOO_MANY_OPEN']);
+    expect(mixed.catchFields).toEqual({});
+  });
+
+  test('нормализованная форма: catchForms — ключ только если есть такие коды', () => {
+    expect(mixed.normalize()).toMatchObject({
+      catchForms: ['TASK_TOO_MANY_OPEN'],
+    });
+    expect(screen([TaskErrors.ALREADY_DONE]).normalize()).not.toHaveProperty(
+      'catchForms',
+    );
+  });
+
+  test('код с полем и на форме — бросок ScreenDef.define', () => {
+    expect(() =>
+      screen([
+        { error: TaskErrors.TOO_MANY_OPEN, field: 'title' },
+        { error: TaskErrors.TOO_MANY_OPEN, form: true },
+      ]),
+    ).toThrow('TASK_TOO_MANY_OPEN');
+  });
+
+  test('form вместе с field и form: false — отказ типов', () => {
+    const rejected = () => {
+      // @ts-expect-error: код лежит или на поле, или на форме.
+      screen([{ error: TaskErrors.TOO_MANY_OPEN, field: 'a', form: true }]);
+      // @ts-expect-error: form — только true.
+      screen([{ error: TaskErrors.TOO_MANY_OPEN, form: false }]);
+    };
+
+    expect(rejected).toBeFunction();
+  });
+});

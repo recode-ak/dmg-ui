@@ -28,6 +28,7 @@ export type {
   ActionSpec,
   AnyScreenDef,
   CatchFieldSpec,
+  CatchFormSpec,
   CatchSpec,
   DataOf,
   EmptyParams,
@@ -87,6 +88,8 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
   readonly catches: readonly AnyErrorDef[];
   /** Код ошибки → поле входа действия, к которому ложится отказ. */
   readonly catchFields: Readonly<Record<string, string>>;
+  /** Коды отказа, остающиеся на форме действия (D-UI-235). */
+  readonly catchForms: ReadonlySet<string>;
   /** Места вкладов других модулей; вклады собирает набор. */
   readonly sockets: readonly SocketAtSpec[];
   readonly examples: Readonly<Record<string, ScreenExampleSpec>>;
@@ -122,6 +125,7 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
     const catches = ScreenDef.catchesOf(spec.catches, spec.name);
     this.catches = catches.codes;
     this.catchFields = catches.fields;
+    this.catchForms = catches.forms;
     this.sockets = SocketAt.checked(spec.sockets, `Экран ${spec.name}`);
     this.examples = spec.examples ?? {};
   }
@@ -131,8 +135,9 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
   }
 
   /**
-   * Коды `catches` и привязки к полям; код, объявленный дважды, — ошибка
-   * автора манифеста (бросок): один отказ не может лечь на два поля.
+   * Коды `catches`, привязки к полям и коды на форме; код, объявленный
+   * дважды, — ошибка автора манифеста (бросок): один отказ не может лечь в
+   * два места.
    */
   private static catchesOf(
     specs: readonly CatchSpec[] | undefined,
@@ -140,9 +145,11 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
   ): {
     readonly codes: readonly AnyErrorDef[];
     readonly fields: Readonly<Record<string, string>>;
+    readonly forms: ReadonlySet<string>;
   } {
     const codes: AnyErrorDef[] = [];
     const fields: Record<string, string> = {};
+    const forms = new Set<string>();
     const seen = new Set<string>();
     for (const spec of specs ?? []) {
       const error = 'error' in spec ? spec.error : spec;
@@ -153,9 +160,11 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
       }
       seen.add(error.code);
       codes.push(error);
-      if ('error' in spec) fields[error.code] = spec.field;
+      if (!('error' in spec)) continue;
+      if (spec.form === true) forms.add(error.code);
+      else fields[error.code] = spec.field;
     }
-    return { codes, fields };
+    return { codes, fields, forms };
   }
 
   /**
@@ -241,6 +250,9 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
       ...(Object.keys(this.catchFields).length === 0
         ? {}
         : { catchFields: this.catchFields }),
+      ...(this.catchForms.size === 0
+        ? {}
+        : { catchForms: [...this.catchForms] }),
       ...SocketAt.normalized(this.sockets),
       examples: Object.keys(this.examples),
     };

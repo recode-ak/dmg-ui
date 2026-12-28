@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { CompleteTasksUcDef } from 'dmg-core/testing/example';
+import { CoreErrors } from 'dmg-core';
+import { DomainIds } from 'dmg-core/graph';
+import { CompleteTasksUcDef, ExampleAppDef } from 'dmg-core/testing/example';
 import * as v from 'valibot';
 import { UiScene } from '../../../testing/ui-arch';
 import type { ActionSpec, ScreenSpec } from '../../manifest/screen-def';
@@ -11,6 +13,9 @@ import type { ActionSpec, ScreenSpec } from '../../manifest/screen-def';
 const RULE = 'UI-53';
 const SCREEN = 'miniUi/todo/a';
 const END = `${SCREEN}/stop`;
+const DOMAIN_UNAVAILABLE = new DomainIds(ExampleAppDef).error(
+  CoreErrors.SERVICE_UNAVAILABLE,
+);
 
 const described = <S extends v.GenericSchema>(schema: S) =>
   v.pipe(schema, v.description('Поле'));
@@ -144,5 +149,27 @@ describe('UI-53: экран-разговор', () => {
     ).toEqual([
       `${RULE}: действие miniUi/todo/probe/reply: вход разговора не подтверждают: до ответа он лежит в снимке`,
     ]);
+  });
+
+  test('нарушение: код catches с form — отказ на форме', () => {
+    expect(
+      lines(
+        { ask: asking, stop: action() },
+        {
+          catches: [{ error: CoreErrors.SERVICE_UNAVAILABLE, form: true }],
+        },
+      ),
+    ).toEqual([
+      `${RULE}: экран ${SCREEN}: отказ ${DOMAIN_UNAVAILABLE} на форме разговору не положен: введённое разговора канал не хранит`,
+    ]);
+  });
+
+  test('без нарушений: код catches без form', () => {
+    expect(
+      lines(
+        { ask: asking, stop: action() },
+        { catches: [CoreErrors.SERVICE_UNAVAILABLE] },
+      ),
+    ).toEqual([]);
   });
 });

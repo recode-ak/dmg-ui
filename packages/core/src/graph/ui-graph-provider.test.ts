@@ -883,6 +883,24 @@ describe('UiGraphProvider: рёбра', () => {
     expect(propsOf(TaskErrors.ALREADY_DONE)).toEqual({});
   });
 
+  test('catches с form — props { form: true } только у ребра кода на форме', () => {
+    const screen = UiScene.screen('a', {
+      catches: [
+        TaskErrors.ALREADY_DONE,
+        { error: TaskErrors.TOO_MANY_OPEN, form: true },
+      ],
+    });
+    const scene = new UiScene({ screens: [screen] });
+    const built = new AppGraph(scene.arch()).build();
+    const edges = built.outgoing('miniUi/todo/a', 'catches');
+    const domain = new DomainIds(ExampleAppDef);
+    const propsOf = (error: AnyErrorDef) =>
+      edges.find((edge) => edge.to === domain.error(error))?.props;
+
+    expect(propsOf(TaskErrors.TOO_MANY_OPEN)).toEqual({ form: true });
+    expect(propsOf(TaskErrors.ALREADY_DONE)).toEqual({});
+  });
+
   test('несколько входов на один экран — одно ребро entry, имена — в props приложения', () => {
     const screen = UiScene.screen('a');
     const scene = new UiScene({

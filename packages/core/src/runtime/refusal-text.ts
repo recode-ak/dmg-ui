@@ -12,23 +12,33 @@ import type { Refusal } from './outcome.types';
  * главная строка `ErrorText` (поля валидации человеку не идут, DEBT-3
  * `dmg-core`). Привязка кода к полю даёт `field`, если такое поле есть у
  * входа действия: канал кладёт замечание на поле, а не показывает отказ
- * экраном.
+ * экраном. Код на форме (D-UI-235) поля не даёт: где он остаётся, спрашивает
+ * исполнитель (`keepsForm`).
  */
 export class RefusalText {
   private readonly codes: ReadonlySet<string>;
   private readonly fields: Readonly<Record<string, string>>;
 
+  private readonly forms: ReadonlySet<string>;
+
   constructor(
     catches: readonly AnyErrorDef[],
     catchFields: Readonly<Record<string, string>> = {},
+    catchForms: ReadonlySet<string> = new Set(),
   ) {
     this.codes = new Set(catches.map((def) => def.code));
     this.fields = catchFields;
+    this.forms = catchForms;
   }
 
   /** У экрана свой ответ на этот код. */
   catches(code: string): boolean {
     return this.codes.has(code);
+  }
+
+  /** Отказ с этим кодом остаётся на форме действия, у которого она есть. */
+  keepsForm(code: string): boolean {
+    return this.forms.has(code);
   }
 
   /**

@@ -19,6 +19,7 @@ import { CodeDefect } from '../screen/code-defect';
 import type { ScreenCode } from '../screen/screen-code';
 import type {
   ActionEditing,
+  AfterPlugContext,
   AvailabilityContext,
   LoadContext,
   PlugsPort,
@@ -93,6 +94,7 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
   private readonly plugs: readonly PlugUnit[];
   private readonly plugRefusals: ReadonlyMap<string, RefusalText>;
   private readonly steps: ReadonlyMap<string, ErasedStep>;
+  private readonly after: ((ctx: AfterPlugContext<D>) => unknown) | undefined;
   private readonly loader: (
     ctx: LoadContext<D>,
   ) => Promise<Result<DataOf<D>, DomainError>>;
@@ -109,13 +111,18 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
     this.def = def;
     this.actions = binding?.actions ?? def.actions;
     this.plugs = binding?.plugs ?? [];
-    this.refusals = new RefusalText(def.catches, def.catchFields);
+    this.refusals = new RefusalText(
+      def.catches,
+      def.catchFields,
+      def.catchForms,
+    );
     this.logic = new ScreenLogic(def, code, this.actions);
     const load = code.load;
     if (load === undefined) {
       throw new CodeDefect(`Экран ${def.name}: код экрана не задал load`);
     }
     this.loader = (ctx) => load.call(code, ctx);
+    this.after = code.afterPlug?.bind(code);
     // Шаги зовёт только экземпляр этого юнита с `ErasedStepContext`,
     // собранным по схемам экрана и действия; по имени-строке TS этой связи
     // не выводит.
@@ -179,6 +186,16 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
       throw new CodeDefect(`Экран ${this.def.name}: нет действия ${name}`);
     }
     return step;
+  }
+
+  /**
+   * Что назвал `afterPlug` кода экрана по кадру до решения вклада; метода нет
+   * — `undefined`. Ответ не сверен, бросок — наружу.
+   */
+  afterPlug(frame: ScreenFrame, context: ActionContext): unknown {
+    const { data } = this.typed(frame);
+    const params = this.typedParams(frame.params);
+    return this.after?.({ params, data, context });
   }
 
   /**

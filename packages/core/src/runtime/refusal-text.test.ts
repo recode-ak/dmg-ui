@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { CoreErrors } from 'dmg-core';
+import { TaskErrors } from 'dmg-core/testing/example';
 import type { Refusal } from './outcome.types';
 import { RefusalText } from './refusal-text';
 
@@ -55,5 +56,26 @@ describe('RefusalText.spent — запрос уже исполнен', () => {
     };
 
     expect(RefusalText.spent(other)).toBe(false);
+  });
+});
+
+describe('RefusalText — отказ на форме (D-UI-235)', () => {
+  const form = new RefusalText(
+    [TaskErrors.ARCHIVED, TaskErrors.ALREADY_DONE],
+    {},
+    new Set([TaskErrors.ARCHIVED.code]),
+  );
+
+  test('код на форме: свой ответ экрана есть, поля нет', () => {
+    const refusal = form.of(TaskErrors.ARCHIVED.make(), ['title']);
+
+    expect(refusal.caught).toBe(true);
+    expect(refusal).not.toHaveProperty('field');
+    expect(form.keepsForm(refusal.code)).toBe(true);
+  });
+
+  test('прочий код из catches и код вне catches — не на форме', () => {
+    expect(form.keepsForm(TaskErrors.ALREADY_DONE.code)).toBe(false);
+    expect(form.keepsForm(CoreErrors.UNAUTHORIZED.code)).toBe(false);
   });
 });

@@ -1,4 +1,6 @@
 import { type AnyUseCaseDef, F } from 'dmg-core';
+import { Address } from '../address/address';
+import { PlugAction } from '../manifest/plug-action';
 import type { ScreenAction } from '../manifest/screen-action';
 import { SchemaCheck } from '../schema/schema-check';
 import { CodeDefect } from '../screen/code-defect';
@@ -130,8 +132,9 @@ export class ActionRun {
 
   /**
    * Вызов UC действия и шаг по ответу: `done`, `caught` или отказ. Код с
-   * полем остаётся на форме: уйти по переходу и показать замечание у поля
-   * сразу нельзя, поэтому `step.caught` для него не зовётся (D-UI-135).
+   * полем и код на форме остаются на ней: уйти по переходу и показать
+   * замечание у формы сразу нельзя, поэтому `step.caught` для них не зовётся
+   * (D-UI-135, D-UI-235); код на форме у действия без формы — как обычный.
    * Свой ли код — по `catches` действия: у варианта вклада — варианта, у
    * своего действия — экрана (`refusalsOf`).
    */
@@ -150,18 +153,52 @@ export class ActionRun {
     const wire = await ucs.call(calls.of(uc, input, request.trace));
     const result = uc.restoreResult(wire);
     this.stage = result.ok ? 'done' : 'caught';
-    if (result.ok) return { transition: step.done(ctx, result.value) };
-    const refusal = unit
-      .refusalsOf(action.name)
-      .of(result.error, ActionRun.fieldsOf(action));
-    if (
-      refusal.field === undefined &&
-      refusal.caught &&
-      step.caught !== undefined
-    ) {
+    if (result.ok) {
+      const transition = step.done(ctx, result.value);
+      return { transition: this.redirected(action, ctx, transition) };
+    }
+    const refusals = unit.refusalsOf(action.name);
+    const refusal = refusals.of(result.error, ActionRun.fieldsOf(action));
+    const onForm =
+      refusal.field !== undefined ||
+      (action.hasForm && refusals.keepsForm(refusal.code));
+    if (!onForm && refusal.caught && step.caught !== undefined) {
       return { transition: step.caught(ctx, result.error) };
     }
     return { refusal };
+  }
+
+  /**
+   * Переход после успеха решения вклада: адрес от `afterPlug` экрана вместо
+   * прежнего, заметка вклада остаётся (D-UI-235). Бросок, не адрес и чужой
+   * экран — запись `defect` и прежний переход: UC уже исполнен, его успех не
+   * становится отказом.
+   */
+  private redirected(
+    action: ScreenAction,
+    ctx: ErasedStepContext,
+    transition: Transition,
+  ): Transition {
+    if (!(action instanceof PlugAction)) return transition;
+    const { unit, actionNode, request, records } = this.spec;
+    try {
+      const to = unit.afterPlug(ctx, ctx.context);
+      if (to === undefined) return transition;
+      if (!(to instanceof Address) || to.screen !== unit.def) {
+        throw new CodeDefect(
+          `${this.where}: afterPlug вернул не адрес своего экрана`,
+        );
+      }
+      return { ...transition, to };
+    } catch (cause) {
+      records.defect(
+        actionNode,
+        request.trace,
+        cause,
+        `${this.where}: afterPlug`,
+      );
+      return transition;
+    }
   }
 
   /** Проверка перехода по манифесту; необъявленное — бросок (дефект в `run`). */

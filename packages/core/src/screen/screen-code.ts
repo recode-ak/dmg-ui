@@ -1,4 +1,5 @@
 import type { DomainError, Result } from 'dmg-core';
+import type { Address } from '../address/address';
 import type {
   AnyScreenDef,
   DataOf,
@@ -7,6 +8,7 @@ import type {
 import type {
   ActionEditing,
   ActionSteps,
+  AfterPlugContext,
   AvailabilityFns,
   FieldChoices,
   FieldValues,
@@ -18,6 +20,7 @@ export type {
   ActionEditing,
   ActionStep,
   ActionSteps,
+  AfterPlugContext,
   AvailabilityContext,
   AvailabilityFn,
   AvailabilityFns,
@@ -73,6 +76,14 @@ export abstract class ScreenCode<D extends AnyScreenDef, S = unknown> {
    * экрана.
    */
   initialState?(data: DataOf<D>): StateOf<D>;
+
+  /**
+   * Свой следующий адрес после успеха UC варианта-решения вклада (D-UI-235);
+   * `data` — кадр до решения. `undefined` или метода нет — экран остаётся с
+   * прежним адресом. Бросок, не адрес и чужой экран — дефект, успех решения
+   * остаётся успехом.
+   */
+  afterPlug?(ctx: AfterPlugContext<D, S>): Address | undefined;
 
   /** Варианты полей входа действия по данным; без метода — вариантов нет. */
   choices?(name: string, data: DataOf<D>, state: StateOf<D>): FieldChoices;
