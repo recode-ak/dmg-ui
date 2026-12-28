@@ -9,13 +9,24 @@ import type {
  * Зоны конфигурации `NM-01`: к какой зоне относится путь файла, какие зоны пусты, где
  * проверяется тест рядом и где в описании лежит пара. Шаблон `{m}` — один сегмент пути,
  * имя UI-модуля. Пересекающиеся зоны разбираются по порядку: описание, kit, оболочки,
- * код модуля, каналы модуля, прочее.
+ * код модуля, каналы модуля, прочее. У раскладки «модуль одной папкой» зона одна —
+ * каталог модуля — и дополнительные каталоги тестов.
  */
 export class UiNamesZones {
   private readonly zones: readonly UiNamesZone[];
   private readonly ui: string;
+  /** Каталог модуля раскладки «модуль одной папкой»; у прежней раскладки его нет. */
+  readonly module?: string;
 
   constructor(layout: UiNamesLayout) {
+    const tests = (layout.tests ?? []).map((dir) => this.zone('tests', dir));
+    if (layout.module !== undefined) {
+      const zone = this.zone('module', layout.module);
+      this.module = zone.template;
+      this.ui = '';
+      this.zones = [zone, ...tests];
+      return;
+    }
     this.ui = this.trim(layout.ui);
     this.zones = [
       this.zone('ui', layout.ui),
@@ -24,7 +35,7 @@ export class UiNamesZones {
       this.zone('logic', layout.logic),
       ...layout.channels.map((template) => this.zone('channel', template)),
       ...(layout.others ?? []).map((dir) => this.zone('other', dir)),
-      ...(layout.tests ?? []).map((dir) => this.zone('tests', dir)),
+      ...tests,
     ];
   }
 
@@ -67,7 +78,7 @@ export class UiNamesZones {
     const parts = trimmed.split('{m}');
     if (parts.length !== (templated ? 2 : 1)) {
       throw new Error(
-        `UiNamesLayout: «${template}» — ${templated ? 'в шаблоне logic и channels нужен ровно один {m}' : '{m} допустим только в logic и channels'}`,
+        `UiNamesLayout: «${template}» — ${this.misplaced(field, templated)}`,
       );
     }
     const source = parts.map((part) => this.escape(part)).join('([^/]+)');
@@ -76,6 +87,14 @@ export class UiNamesZones {
       template: trimmed,
       pattern: new RegExp(`^${source}/(.+)$`),
     };
+  }
+
+  /** Что не так с `{m}` в шаблоне поля. */
+  private misplaced(field: UiZoneField, templated: boolean): string {
+    if (templated) return 'в шаблоне logic и channels нужен ровно один {m}';
+    return field === 'module'
+      ? '{m} в module не нужен: каталог один'
+      : '{m} допустим только в logic и channels';
   }
 
   private match(zone: UiNamesZone, path: string): UiZoneHit | undefined {

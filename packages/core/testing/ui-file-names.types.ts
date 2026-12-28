@@ -8,12 +8,34 @@ export type UiNamesViolation = {
   readonly text: string;
 };
 
+/** Раскладка проекта для `NM-01`: деревья описания и реализаций или модуль одной папкой. */
+export type UiNamesLayout = UiNamesTreeLayout | UiNamesModuleLayout;
+
+/**
+ * Модуль одной папкой (пакет с UI-модулем): описание, код и каналы — одним деревом.
+ * В корне — `<m>.ui-module.ts`, реестры каналов и сокеты, в папках первого уровня —
+ * сторис, экраны, уведомления и их пары, глубже — только тесты и фикстуры.
+ */
+export type UiNamesModuleLayout = {
+  /** Каталог модуля от корня проекта, без `{m}`. */
+  readonly module: string;
+  /** Дополнительные каталоги, где проверяется только тест рядом. */
+  readonly tests?: readonly string[];
+  readonly ui?: never;
+  readonly logic?: never;
+  readonly channels?: never;
+  readonly kits?: never;
+  readonly shells?: never;
+  readonly others?: never;
+};
+
 /**
  * Зоны проверки — каталоги от корня проекта; файл вне всех зон не проверяется, зона
  * без файлов — нарушение. `logic` и `channels` — шаблоны с одним `{m}` (имя UI-модуля,
  * один сегмент пути), остальные поля — каталоги без шаблона.
  */
-export type UiNamesLayout = {
+export type UiNamesTreeLayout = {
+  readonly module?: never;
   /** Корень описания: `.set` и помощники в корне, `<m>/<m>.ui-module.ts`, папки сторис `<m>/<сторис>/` и `<m>/shared/`. */
   readonly ui: string;
   /** Код модуля, шаблон с `{m}`: `.scode` и `.ncode` — парой экрану и уведомлению описания по тому же пути. */
@@ -34,7 +56,7 @@ export type UiNamesLayout = {
 export type UiKindZone = 'ui' | 'logic' | 'channel' | 'shell';
 
 /** Поле конфигурации, к которому относится зона. */
-export type UiZoneField = UiKindZone | 'kit' | 'other' | 'tests';
+export type UiZoneField = UiKindZone | 'kit' | 'other' | 'tests' | 'module';
 
 /** Вид файла UI из словаря `NM-01`: суффикс, зона, ожидаемое имя и объявление. */
 export type UiFileKind = {
@@ -84,6 +106,16 @@ export type UiFilePath = {
   readonly base: string;
   readonly name: string;
   readonly suffix: string | undefined;
+};
+
+/** Проверка места файла: своя у каждой раскладки. */
+export type UiPlaceCheck = {
+  /** Что не так с местом файла; `undefined` — на месте. */
+  problem(
+    file: UiFilePath,
+    kind: UiFileKind | undefined,
+    hit: UiZoneHit,
+  ): string | undefined;
 };
 
 /** Зона, где проверяется место файла. */

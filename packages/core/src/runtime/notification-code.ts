@@ -24,10 +24,15 @@ export type {
  * копировать payload.
  */
 export abstract class NotificationCode<D extends AnyNotificationDef> {
-  /** Данные уведомления; отказ чтения — `err`, доставки не будет. */
+  /**
+   * Данные уведомления; отказ чтения — `err`, доставки не будет.
+   * `ok(undefined)` — «не нужно»: писать не о чем (D-UI-235) — доставки нет,
+   * предупреждения нет, у наблюдателя запись `skipped`. `null` «не нужно» не
+   * значит: это данные, и по схеме они проверяются как обычные.
+   */
   abstract load(
     ctx: NotificationLoadContext<D>,
-  ): Promise<Result<NotificationDataOf<D>, DomainError>>;
+  ): Promise<Result<NotificationDataOf<D> | undefined, DomainError>>;
 
   /** Адреса экранов для перехода из уведомления; без метода — нет. */
   links?(

@@ -7,16 +7,18 @@ import type {
   UiNamesLayout,
   UiNamesSource,
   UiNamesViolation,
+  UiPlaceCheck,
 } from './ui-file-names.types';
 import { UiFilePlace } from './ui-file-place';
+import { UiModuleFolderPlace } from './ui-module-folder-place';
 import { UiNamesZones } from './ui-names-zones';
 import { UiScreenStories } from './ui-screen-stories';
 import { UiTestPlace } from './ui-test-place';
 
 /**
  * Проверка имён файлов UI по `naming.md` (правило `NM-01`, D-UI-112, D-UI-119): суффикс ↔
- * вид объявления, имя `<Имя><Вид>`, место в зоне (`UiFilePlace`), тест рядом, один вид
- * на файл. Диск не читает: файлы со своими путями даёт вызывающий, поэтому класс годится
+ * вид объявления, имя `<Имя><Вид>`, место в зоне (`UiFilePlace`, у модуля одной папкой —
+ * `UiModuleFolderPlace`), тест рядом, один вид на файл. Диск не читает: файлы со своими путями даёт вызывающий, поэтому класс годится
  * и для тестов потребителя, и для сборки клиента, которая берёт `dmg-ui/testing`.
  */
 export class UiFileNames {
@@ -30,7 +32,8 @@ export class UiFileNames {
   }
 
   /**
-   * Нарушения `NM-01` в файлах зон: сначала пустые зоны, затем по файлу в порядке входа.
+   * Нарушения `NM-01` в файлах зон: сначала пустые зоны и модуль без описания, затем по
+   * файлу в порядке входа.
    * Файл вне всех зон, `*.fixture.ts`, `*.test-kit.ts` и `*.browser.test.ts` не проверяются.
    */
   check(files: readonly UiNamesSource[]): UiNamesViolation[] {
@@ -41,11 +44,16 @@ export class UiFileNames {
       text: `NM-01 зона: в «${zone}» нет файлов — путь устарел?`,
     }));
     const tests = new UiTestPlace(this.namesByDir(files));
-    const place = new UiFilePlace(
-      this.zones,
-      new Set(paths),
-      new UiScreenStories(files, this.zones),
-    );
+    const { module } = this.zones;
+    let place: UiPlaceCheck;
+    if (module === undefined) {
+      const stories = new UiScreenStories(files, this.zones);
+      place = new UiFilePlace(this.zones, new Set(paths), stories);
+    } else {
+      const folder = new UiModuleFolderPlace(module, paths);
+      found.push(...folder.missing());
+      place = folder;
+    }
     for (const file of files) {
       const path = this.split(file.path);
       if (!path.base.endsWith('.test.ts')) {
@@ -92,7 +100,7 @@ export class UiFileNames {
   private checkSource(
     path: UiFilePath,
     source: string,
-    place: UiFilePlace,
+    place: UiPlaceCheck,
   ): UiNamesViolation[] {
     if (/\.(fixture|test-kit)\.ts$/.test(path.base)) return [];
     const hit = this.zones.find(path.path);

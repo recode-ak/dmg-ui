@@ -23,6 +23,8 @@ export { type ReadCall, ReadStub, type ShowCall } from './read-stub';
 export { UiFileNames } from './ui-file-names';
 export type {
   UiNamesLayout,
+  UiNamesModuleLayout,
   UiNamesSource,
+  UiNamesTreeLayout,
   UiNamesViolation,
 } from './ui-file-names.types';

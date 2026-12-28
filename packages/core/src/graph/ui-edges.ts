@@ -237,13 +237,19 @@ export class UiEdges {
     };
   }
 
-  /** Ребро `catches`; у кода с полем — `props.field`, иначе свойств нет. */
+  /**
+   * Ребро `catches`; у кода с полем — `props.field`, у кода на форме —
+   * `props.form`, иначе свойств нет.
+   */
   private catchEdge(
     from: string,
     screen: AnyScreenDef,
     error: AnyErrorDef,
   ): GraphEdgeInput {
     const edge = this.error(from, error);
+    if (screen.catchForms.has(error.code)) {
+      return { ...edge, props: { form: true } };
+    }
     const field = screen.catchFields[error.code];
     return field === undefined ? edge : { ...edge, props: { field } };
   }

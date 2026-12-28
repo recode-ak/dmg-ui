@@ -97,6 +97,17 @@ export class ScreenAction<
     }
   }
 
+  /**
+   * У действия есть форма: оно не действие строки и во входе есть хотя бы
+   * одно поле; на ней остаётся отказ `catches` с `form` (D-UI-235).
+   */
+  get hasForm(): boolean {
+    return (
+      this.row === undefined &&
+      Object.keys(this.input?.entries ?? {}).length > 0
+    );
+  }
+
   /** Экраны, куда ведёт действие, кроме своего: переход на свой экран разрешён неявно; раскрывает thunk `to`. */
   targets(): readonly AnyScreenDef[] {
     return this.to?.() ?? [];

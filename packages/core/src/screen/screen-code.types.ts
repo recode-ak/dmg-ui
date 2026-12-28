@@ -127,6 +127,16 @@ export type AvailabilityContext<D extends AnyScreenDef, S = unknown> = {
   readonly context: ActionContext<S>;
 };
 
+/**
+ * Вход `afterPlug`: параметры адреса, данные кадра до решения и контекст кода
+ * (место и субъект).
+ */
+export type AfterPlugContext<D extends AnyScreenDef, S = unknown> = {
+  readonly params: ParamsOf<D>;
+  readonly data: DataOf<D>;
+  readonly context: ActionContext<S>;
+};
+
 /** Функция доступности действия или локального действия. */
 export type AvailabilityFn<D extends AnyScreenDef, S = unknown> = (
   ctx: AvailabilityContext<D, S>,

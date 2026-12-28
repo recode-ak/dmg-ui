@@ -8,7 +8,7 @@ export const UI_PROVIDER = 'dmg-ui';
  * Версия поставщика; равна `version` пакета (тест сверяет): импорт
  * `package.json` из `src` запрещён проверкой направлений.
  */
-export const UI_VERSION = '0.63.0';
+export const UI_VERSION = '0.64.0';
 
 /** Префикс правил графа ядра UI: у каждого пакета канала свой. */
 export const UI_RULE_PREFIX = 'UI';
@@ -199,7 +199,7 @@ export const UI_KINDS: GraphKinds = {
       kind: UI_EDGE_KINDS.catches,
       label: 'Перехватывает ошибку',
       description:
-        'У экрана, варианта вклада или действия уведомления свой ответ на код отказа; привязка к полю — в свойствах.',
+        'У экрана, варианта вклада или действия уведомления свой ответ на код отказа; привязка к полю или форме — в свойствах.',
       props: UI_PROPS.catchField,
       impact: 'depends',
     },

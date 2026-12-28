@@ -390,12 +390,19 @@ export class UiGraphReader {
 
   /** Поле привязки ребра `catches`; ребра нет или свойств нет — `undefined`. */
   catchField(from: string, to: string): string | undefined {
+    return this.catchProps(from, to)?.field;
+  }
+
+  /** Ребро `catches` — отказ на форме (D-UI-235). */
+  catchForm(from: string, to: string): boolean {
+    return this.catchProps(from, to)?.form === true;
+  }
+
+  private catchProps(from: string, to: string) {
     const edge = this.graph
       .outgoing(from, UI_EDGE_KINDS.catches)
       .find((e) => e.to === to);
-    return edge
-      ? UiGraphReader.parse(UI_PROPS.catchField, edge)?.field
-      : undefined;
+    return edge ? UiGraphReader.parse(UI_PROPS.catchField, edge) : undefined;
   }
 
   private appIncludes(appId: string, kind: string): string[] {

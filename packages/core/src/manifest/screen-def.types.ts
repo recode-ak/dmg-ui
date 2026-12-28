@@ -170,10 +170,21 @@ export type ScreenExampleSpec = ItemTexts & {
 export type CatchFieldSpec = {
   readonly error: AnyErrorDef;
   readonly field: string;
+  readonly form?: never;
 };
 
-/** Элемент `catches` экрана: код или код с полем. */
-export type CatchSpec = AnyErrorDef | CatchFieldSpec;
+/**
+ * Перехваченная ошибка на форме: у действия с формой отказ остаётся на ней,
+ * введённое цело, а `caught` кода экрана не зовётся (D-UI-235).
+ */
+export type CatchFormSpec = {
+  readonly error: AnyErrorDef;
+  readonly form: true;
+  readonly field?: never;
+};
+
+/** Элемент `catches` экрана: код, код с полем или код на форме. */
+export type CatchSpec = AnyErrorDef | CatchFieldSpec | CatchFormSpec;
 
 /** Спека экрана. Без `params` — пустой объект, без `state` — состояния нет. */
 export type ScreenSpec = DefSpec &
@@ -197,7 +208,10 @@ export type ScreenSpec = DefSpec &
     /** Заметки действий экрана (D-UI-175). */
     readonly notes?: Readonly<Record<string, NoteSpec>>;
     readonly refresh?: readonly RefreshSpec[];
-    /** Коды отказа, у которых на экране свой ответ; код с `field` — отказ на поле. */
+    /**
+     * Коды отказа, у которых на экране свой ответ; код с `field` — отказ на
+     * поле, с `form` — на форме.
+     */
     readonly catches?: readonly CatchSpec[];
     /** Места вкладов других модулей на экране. */
     readonly sockets?: readonly SocketAtSpec[];
@@ -362,6 +376,8 @@ export type NormalizedScreen = DefTexts &
     readonly catches: readonly string[];
     /** Код ошибки → поле входа; без привязок ключа нет. */
     readonly catchFields?: Readonly<Record<string, string>>;
+    /** Коды на форме (D-UI-235); без них ключа нет. */
+    readonly catchForms?: readonly string[];
     /** Места вкладов: место — именем; без мест ключа нет. */
     readonly sockets?: readonly NormalizedSocketAt[];
     /** Имена примеров. */

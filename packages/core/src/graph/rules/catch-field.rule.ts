@@ -10,6 +10,7 @@ import { UI_EDGE_KINDS } from '../ui-kinds';
  * есть во входе действия с этой ошибкой — иначе отказ некуда положить и
  * человек его не исправит. Для ошибки вне домена (базовая ошибка ядра)
  * хватает любого действия экрана с UC: объявить её вправе каждый UC.
+ * Для кода на форме (D-UI-235) так же нужно действие с формой и этим UC.
  */
 export class CatchFieldRule implements GraphRule {
   readonly id = 'UI-39';
@@ -22,17 +23,26 @@ export class CatchFieldRule implements GraphRule {
       const actions = reader.actionsOf(node.id);
       for (const error of reader.targets(node.id, UI_EDGE_KINDS.catches)) {
         const field = reader.catchField(node.id, error);
-        if (field === undefined) continue;
+        const onForm = reader.catchForm(node.id, error);
+        if (field === undefined && !onForm) continue;
         const names = CatchFieldRule.inputFields(
           reader,
-          actions,
+          onForm
+            ? actions.filter(({ props }) => props.row === undefined)
+            : actions,
           error,
           external.has(error),
         );
-        if (names.has(field)) continue;
-        found.push(
-          `экран ${node.id} привязывает ошибку ${error} к полю ${field}, которого нет во входе действий с этой ошибкой`,
-        );
+        if (field === undefined) {
+          if (names.size > 0) continue;
+          found.push(
+            `экран ${node.id} оставляет ошибку ${error} на форме, а действия с формой и этой ошибкой нет`,
+          );
+        } else if (!names.has(field)) {
+          found.push(
+            `экран ${node.id} привязывает ошибку ${error} к полю ${field}, которого нет во входе действий с этой ошибкой`,
+          );
+        }
       }
     }
     return found;

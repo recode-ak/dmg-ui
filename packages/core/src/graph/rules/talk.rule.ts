@@ -1,12 +1,15 @@
 import type { Graph, GraphRule } from 'dmg-core/graph';
 import { UiGraphReader } from '../ui-graph-reader';
+import { UI_EDGE_KINDS } from '../ui-kinds';
 
 /**
  * UI-53: экран-разговор (`talk`). Конец разговора — действие самого экрана,
  * его исполняет просьба прервать: без строки (`row`), ввода и ссылки. Вход
  * действий такого экрана не подтверждают (действие строки и вариант вклада —
  * тоже действия, строку это не касается): пока человек не ответил, вход
- * лежит в снимке. У действия строки нарушение о конце одно — о строке.
+ * лежит в снимке. Коду `catches` с `form` (D-UI-235) здесь не место: отказ
+ * на форме держит введённое. У действия строки нарушение о конце одно — о
+ * строке.
  * @see ../../../../../docs/reference/rules.md
  */
 export class TalkRule implements GraphRule {
@@ -18,6 +21,12 @@ export class TalkRule implements GraphRule {
     for (const { node, props } of reader.screens()) {
       const { talk } = props;
       if (talk === undefined) continue;
+      for (const error of reader.targets(node.id, UI_EDGE_KINDS.catches)) {
+        if (!reader.catchForm(node.id, error)) continue;
+        found.push(
+          `экран ${node.id}: отказ ${error} на форме разговору не положен: введённое разговора канал не хранит`,
+        );
+      }
       const id = `${node.id}/${talk.end}`;
       const end = reader.actionsOf(node.id).find((item) => item.node.id === id);
       if (end === undefined) {
