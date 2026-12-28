@@ -2,7 +2,7 @@
 
 ## Саммари
 
-Три фазы, независимые по файлам: рантайм уведомления; рантайм действия и вклада; проверка имён. Пакет `chat-ui` не правится: шаг «Итог» есть. Выпуск — отдельной работой и отдельным «да».
+Три фазы, независимые по файлам: рантайм уведомления; рантайм действия и вклада; проверка имён. Код `chat-ui` не правится: шаг «Итог» есть, добавлен только тест. Выпуск — этой же работой после итога, отдельным «да» Нурболата.
 
 ## Расхождения
 
@@ -12,9 +12,9 @@
 
 ## Устройство
 
-- **Ф1.** `notification-code.ts` — тип `load`: `Result<NotificationDataOf<D> | undefined, DomainError>`. `ui-notifier.ts` — `loaded` отдаёт «не нужно» до сверки схемой; `notifyRecipient` и `notifyPlace` пишут `skipped` и не доставляют. Лог — ничего. Покрытие (`write-notified-nodes.ts`) `skipped` не считает.
+- **Ф1.** `notification-code.ts` — тип `load`: `Result<NotificationDataOf<D> | undefined, DomainError>`. `ui-notifier.ts` — `loaded` отдаёт «не нужно» до сверки схемой; `notifyRecipient` и `notifyPlace` пишут `skipped` и не доставляют. Лог — ничего. Покрытие (`write-notified-nodes.ts`) `skipped` не считает. Образец: `task-assigned.ncode.ts` — «не нужно», когда задачи нет; `task-completed.ncode.ts` — отказ, как был: писать есть о чём.
 - **Ф2.** `CatchSpec` — третья форма `{ error, form: true }` (`screen-def.types.ts`, `screen-def.ts` `catchesOf`, нормализация и ребро `catches` графа — рядом с `catchFields`). `RefusalText` и `action-run.ts` `call` — у действия с формой такой код отдаёт отказ без `field` мимо `step.caught`; `caught` в отказе прежний: по нему канал берёт свой текст экрана. Форма есть, если у действия нет `row` и во входе есть поле. Вклады — без изменений. `screen-code.ts` — `afterPlug?(ctx: { params, data, context }): Address | undefined` — только после успеха; адрес сверяет и дефект пишет `ActionRun`, образец `notification-actions.ts` `note`. Правила графа — в UI-39 и UI-53, новых ID нет.
-- **Ф3.** `ui-file-names.types.ts` — `UiNamesLayout | UiNamesModuleLayout` (`{ module, tests? }`). Корень: один `<m>.ui-module.ts`, `.views`, `.socket`, файлы без вида. Ниже — один уровень папок: `.story`, `.screen`, `.notification`, `.plug`, `.socket`; `.scode`, `.ncode`, `.pcode`, `.view` — парой в той же папке. `.set` и виды оболочки — нарушение. Тест рядом, имя, один вид на файл — общие. `<m>` — имя файла (`tasks`), а не `name` модуля (`polisTasks`). Папка сторис именем не сверяется, правило «экран у своей сторис или в `shared/`» здесь не действует.
+- **Ф3.** `ui-file-names.types.ts` — `UiNamesLayout = UiNamesTreeLayout | UiNamesModuleLayout` (`{ module, tests? }`); место — `ui-module-folder-place.ts`. Корень: один `<m>.ui-module.ts`, `.views`, `.socket`, файлы без вида. Ниже — один уровень папок: `.story`, `.screen`, `.notification`, `.plug`, `.socket`; `.scode`, `.ncode`, `.pcode`, `.view` — парой в той же папке. `.set` и виды оболочки — нарушение. Тест рядом, имя, один вид на файл — общие. `<m>` — имя файла (`tasks`), а не `name` модуля (`polisTasks`). Папка сторис именем не сверяется, правило «экран у своей сторис или в `shared/`» здесь не действует.
 
 ## Фазы
 
@@ -28,7 +28,7 @@
 
 ## Решено без человека
 
-- Одна запись решения на работу: D-UI-235; «Что сломано» — для выпуска.
+- Одна запись решения на работу: D-UI-235; «Что сломано» и «Подъём» — в ней же, для выпуска.
 
 ## Вердикты
 
