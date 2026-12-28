@@ -69,7 +69,9 @@ export class UiModuleFolderPlace implements UiPlaceCheck {
     }
     const [first = ''] = hit.rest;
     if (hit.rest.length > 2) {
-      return `место: папка глубже одного уровня — ожидается ${this.dir}/${first}/${file.base}`;
+      const rootOnly = kind && UI_MODULE_ROOT_ONLY_KINDS.includes(kind.suffix);
+      const home = rootOnly ? this.dir : `${this.dir}/${first}`;
+      return `место: папка глубже одного уровня — ожидается ${home}/${file.base}`;
     }
     if (!kind) return undefined;
     return hit.rest.length === 1

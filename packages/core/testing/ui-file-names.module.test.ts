@@ -230,6 +230,15 @@ describe('UiFileNames (NM-01) — модуль одной папкой: глуб
   });
 
   it.each([
+    ['extra.ui-module.ts', define('UiModuleDef', 'ExtraUiModuleDef')],
+    ['extra.views.ts', 'export const extraViews = {};\n'],
+  ])('«%s» глубже первого уровня — ожидается сразу в корне', (base, text) => {
+    expect(lines(plus(at(`list/parts/${base}`, text)))).toEqual([
+      `${MOD}/list/parts/${base} NM-01 место: папка глубже одного уровня — ожидается ${MOD}/${base}`,
+    ]);
+  });
+
+  it.each([
     ['set', 'набор UI продукта', define('UiSetDef', 'ShopSetDef')],
     ['ui-app', 'вид оболочки', define('UiAppDef', 'ShopUiAppDef')],
     ['graph', 'вид оболочки', 'export const ShopGraph = {};\n'],
@@ -309,7 +318,7 @@ describe('UiFileNames (NM-01) — модуль одной папкой: общи
 describe('UiFileNames (NM-01) — модуль одной папкой: конфигурация', () => {
   it('«{m}» в module — исключение конструктора', () => {
     expect(() => new UiFileNames({ module: 'src/{m}-ui' })).toThrow(
-      '«src/{m}-ui» — {m} допустим только в logic и channels',
+      '«src/{m}-ui» — {m} в module не нужен: каталог один',
     );
   });
 

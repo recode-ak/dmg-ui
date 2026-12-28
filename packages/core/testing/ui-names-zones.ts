@@ -78,7 +78,7 @@ export class UiNamesZones {
     const parts = trimmed.split('{m}');
     if (parts.length !== (templated ? 2 : 1)) {
       throw new Error(
-        `UiNamesLayout: «${template}» — ${templated ? 'в шаблоне logic и channels нужен ровно один {m}' : '{m} допустим только в logic и channels'}`,
+        `UiNamesLayout: «${template}» — ${this.misplaced(field, templated)}`,
       );
     }
     const source = parts.map((part) => this.escape(part)).join('([^/]+)');
@@ -87,6 +87,14 @@ export class UiNamesZones {
       template: trimmed,
       pattern: new RegExp(`^${source}/(.+)$`),
     };
+  }
+
+  /** Что не так с `{m}` в шаблоне поля. */
+  private misplaced(field: UiZoneField, templated: boolean): string {
+    if (templated) return 'в шаблоне logic и channels нужен ровно один {m}';
+    return field === 'module'
+      ? '{m} в module не нужен: каталог один'
+      : '{m} допустим только в logic и channels';
   }
 
   private match(zone: UiNamesZone, path: string): UiZoneHit | undefined {
