@@ -1,10 +1,10 @@
 import { type PageAdmission, PageGate, PageSockets } from 'dmg-ui/web-ui';
 import { EXAMPLE_PEOPLE } from '../common/example-people.const';
 import { WEB_COOKIE, WEB_PATHS } from '../common/web.const';
-import { ClientBundle } from './client-bundle';
 import { PageShell } from './page-shell';
 import { PeopleTokens } from './people-tokens';
 import { RunnerWeb } from './runner-web';
+import { PAGES_PRODUCT } from './web-product';
 import {
   BIND_HOST,
   COOKIE_ATTRIBUTES,
@@ -13,10 +13,11 @@ import {
   ORIGIN_HOSTS,
   SERVER_LOGS,
   SOCKET_OPTIONS,
-  STYLES_FILE,
 } from './web-server.const';
 import type {
   WebAssets,
+  WebChunk,
+  WebProduct,
   WebServerHandle,
   WebServerSpec,
 } from './web-server.types';
@@ -32,7 +33,13 @@ import type {
  */
 export class WebServer {
   /** Сборка клиента и стили: один раз на процесс, до первого `Bun.serve`. */
-  private static assets: Promise<WebAssets> | undefined;
+  private static readonly assets = new Map<
+    WebProduct['assets'],
+    Promise<WebAssets>
+  >();
+
+  /** Сколько раз пропуск просил кусок «через раз». */
+  private readonly asked = new Map<string, number>();
 
   private gate: PageGate | undefined;
   private server: Bun.Server<PageAdmission> | undefined;
@@ -43,38 +50,39 @@ export class WebServer {
     private readonly web: RunnerWeb,
     private readonly tokens: PeopleTokens,
     private readonly assetsOf: WebAssets,
+    private readonly product: WebProduct,
   ) {}
 
   /** Запускает сервер; порт занят или сборка нарушает границы — бросок. */
   static async start(spec: WebServerSpec): Promise<WebServerHandle> {
     const tokens = await PeopleTokens.open(spec.dataDir, spec.uid);
-    const assets = await WebServer.loadAssets(spec);
+    const product = spec.product ?? PAGES_PRODUCT;
+    const assets = await WebServer.loadAssets(spec, product);
     const web = RunnerWeb.assemble({
+      product,
       dataDir: spec.dataDir,
       tokens: (token) => tokens.personOf(token),
       logger: spec.logger,
       delayMs: spec.delayMs,
       ...(spec.wait === undefined ? {} : { wait: spec.wait }),
     });
-    return new WebServer(spec, web, tokens, assets).listen();
+    return new WebServer(spec, web, tokens, assets, product).listen();
   }
 
-  private static loadAssets(spec: WebServerSpec): Promise<WebAssets> {
-    WebServer.assets ??= WebServer.build().catch((error) => {
-      WebServer.assets = undefined;
-      spec.logger.error(LOG_SOURCE, SERVER_LOGS.assets);
-      throw error;
-    });
-    return WebServer.assets;
-  }
-
-  private static async build(): Promise<WebAssets> {
-    const bundle = await ClientBundle.build();
-    const found = ClientBundle.violations(bundle);
-    if (found.length > 0) {
-      throw new Error(`Сборка клиента нарушает границы: ${found.join('; ')}`);
+  private static loadAssets(
+    spec: WebServerSpec,
+    { assets }: WebProduct,
+  ): Promise<WebAssets> {
+    let built = WebServer.assets.get(assets);
+    if (built === undefined) {
+      built = assets().catch((error) => {
+        WebServer.assets.delete(assets);
+        spec.logger.error(LOG_SOURCE, SERVER_LOGS.assets);
+        throw error;
+      });
+      WebServer.assets.set(assets, built);
     }
-    return { code: bundle.code, styles: await Bun.file(STYLES_FILE).text() };
+    return built;
   }
 
   private listen(): WebServerHandle {
@@ -137,8 +145,24 @@ export class WebServer {
       return WebServer.asset(this.assetsOf.styles, 'text/css');
     }
     if (pathname === '/favicon.ico') return WebServer.status(204);
+    const chunk = this.assetsOf.chunks?.find(
+      ({ path }) => pathname === `/${path}`,
+    );
+    if (chunk !== undefined) return this.chunk(request, chunk);
     if (pathname.startsWith('/_')) return WebServer.status(404);
     return this.page(request);
+  }
+
+  /** Кусок сборки; «через раз» — 503 на каждый нечётный запрос пропуска. */
+  private chunk(request: Request, chunk: WebChunk): Response {
+    const token = WebServer.cookie(request.headers.get('cookie'));
+    if (chunk.flaky && token !== undefined && this.tokens.keyOf(token)) {
+      const key = `${token} ${chunk.path}`;
+      const before = this.asked.get(key) ?? 0;
+      this.asked.set(key, before + 1);
+      if (before % 2 === 0) return WebServer.status(503);
+    }
+    return WebServer.asset(chunk.code, 'text/javascript');
   }
 
   /** Сокет: ворота решают по источнику и cookie; `data` — только их ответ. */
@@ -189,6 +213,7 @@ export class WebServer {
     const { html, headers } = PageShell.render({
       person,
       port: this.server?.port ?? this.spec.port,
+      routes: this.product.links,
     });
     return new Response(html, { status: 200, headers });
   }

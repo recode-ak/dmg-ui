@@ -30,7 +30,7 @@ export class PageShell {
 
   protected app(person: ExamplePerson): string {
     const others = EXAMPLE_PEOPLE.filter(({ key }) => key !== person.key);
-    const links = examplePagesRoutes
+    const links = (this.spec.routes ?? examplePagesRoutes)
       .filter((route) => route.visible)
       .map(
         (route) =>

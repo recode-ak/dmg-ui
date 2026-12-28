@@ -2,14 +2,12 @@ import { InProcEventBus } from 'dmg-core/app';
 import { ExampleApp, type ExampleUser } from 'dmg-core/testing/example';
 import { ApiAppDispatch, UiNotifier, UiServer } from 'dmg-ui/server';
 import { PageHost } from 'dmg-ui/web-ui';
-import { ExampleUiSetDef } from '../../../platform/ui';
-import { exampleCodes } from '../../example-codes';
 import { EXAMPLE_PEOPLE } from '../common/example-people.const';
-import { ExamplePagesUiAppDef } from '../example-pages.ui-app';
 import { exampleSubjectWire } from '../example-subject.wire';
 import { DelayedDispatch } from './delayed-dispatch';
 import { PLACES } from './runner-web.const';
 import type { RunnerWebSpec } from './runner-web.types';
+import { PAGES_PRODUCT } from './web-product';
 
 /**
  * Сборка примера без сети: учебное приложение над каталогом данных, сервер
@@ -27,6 +25,7 @@ export class RunnerWeb {
 
   static assemble(spec: RunnerWebSpec): RunnerWeb {
     const { logger } = spec;
+    const { app, codes } = spec.product ?? PAGES_PRODUCT;
     const context = { bus: new InProcEventBus(logger), logger };
     const example = new ExampleApp(
       {
@@ -43,12 +42,12 @@ export class RunnerWeb {
       ...(spec.wait === undefined ? {} : { wait: spec.wait }),
     });
     const server = new UiServer({
-      set: ExampleUiSetDef,
+      set: app.set,
       dispatch: delayed,
       context,
     });
     const host = new PageHost({
-      app: ExamplePagesUiAppDef,
+      app,
       server,
       tokens: spec.tokens,
       callers: example.callers,
@@ -58,8 +57,8 @@ export class RunnerWeb {
     });
     // Уведомитель берёт обычный вызов: задержка касается только действий человека.
     const notifier = new UiNotifier({
-      app: ExamplePagesUiAppDef,
-      codes: exampleCodes({}, ExamplePagesUiAppDef),
+      app,
+      codes: codes(app),
       dispatch,
       people: PLACES,
       callers: example.callers,

@@ -1,4 +1,5 @@
-import type { PageLogger } from 'dmg-ui/web-ui';
+import type { AnyUiAppDef, AppCodeLoaders } from 'dmg-ui';
+import type { PageLogger, PageRouteDef } from 'dmg-ui/web-ui';
 
 /** Запуск сервера примера: порт (0 — свободный), каталог данных, задержка, лог и порт ожидания. */
 export type WebServerSpec = {
@@ -10,6 +11,19 @@ export type WebServerSpec = {
   readonly uid?: number;
   /** Порт ожидания «медленного сервера»; по умолчанию настоящее. */
   readonly wait?: (ms: number) => Promise<void>;
+  /** Что отдаёт и исполняет сервер; по умолчанию — раннер web на страницах. */
+  readonly product?: WebProduct;
+};
+
+/** Приложение сервера: то, чем один раннер отличается от другого. */
+export type WebProduct = {
+  readonly app: AnyUiAppDef;
+  /** Код приложения — для уведомителя. */
+  readonly codes: (app: AnyUiAppDef) => AppCodeLoaders;
+  /** Видимые из них — меню в шапке страницы; своё меню у клиента — пусто. */
+  readonly links: readonly PageRouteDef[];
+  /** Сборка клиента; одна на процесс для одной и той же функции. */
+  readonly assets: () => Promise<WebAssets>;
 };
 
 /** Запущенный сервер: порт, разрешённые источники и остановка. */
@@ -24,4 +38,16 @@ export type WebServerHandle = {
 export type WebAssets = {
   readonly code: string;
   readonly styles: string;
+  /** Куски сборки кроме входного. */
+  readonly chunks?: readonly WebChunk[];
+};
+
+export type WebChunk = {
+  /** Имя файла: отдаётся по `/<имя>`. */
+  readonly path: string;
+  readonly code: string;
+  /** Исходный файл, ради которого кусок выделен; у общего куска нет. */
+  readonly entryPoint?: string;
+  /** Отдаётся через раз — учебный отказ загрузки. */
+  readonly flaky: boolean;
 };
