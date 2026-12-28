@@ -85,9 +85,9 @@ describe('GuideTaskChecker — строки «Проверено:» сценар
     ]);
   });
 
-  it('строка «Проверено:» без ссылок — нарушение', () => {
+  it('строка «Проверено:» без ссылки и пути — нарушение', () => {
     expect(texts(scenario('Проверено: потом'))).toEqual([
-      '5: «Проверено:» без ссылки на тест',
+      '5: «Проверено:» без ссылки или пути к тесту',
     ]);
   });
 
@@ -133,6 +133,132 @@ describe('GuideTaskChecker — строки «Проверено:» сценар
   it('заголовки без номера сценарием не считаются', () => {
     const text = `## Раздел\n\n### Без номера\n\n${scenario(`Проверено: ${LIVE}`)}`;
     expect(checkGuide(text)).toEqual([]);
+  });
+});
+
+describe('GuideTaskChecker — путь кодом от корня репо', () => {
+  const CODE = '`acceptance/a.test.ts` — «сценарий 1»';
+  const proof = (rest: string) => scenario(`Проверено: ${rest}`);
+
+  it('живой путь и найденный фрагмент — без нарушений', () => {
+    expect(checkGuide(proof(CODE))).toEqual([]);
+  });
+
+  it('путь и ссылка в одной строке: каждый фрагмент ищется в своём файле', () => {
+    const rest = `${CODE}; [screen.ts](../../src/screen.ts) — «Удалить»; \`src/screen.ts\` — «Закрыть», «выбор»`;
+    expect(texts(proof(rest))).toEqual([
+      '5: ../../src/screen.ts: фрагмент «Удалить» не найден',
+      '5: src/screen.ts: фрагмент «выбор» не найден',
+    ]);
+  });
+
+  it('файла по пути нет — нарушение', () => {
+    expect(texts(proof('`acceptance/none.test.ts` — «сценарий 1»'))).toEqual([
+      '5: acceptance/none.test.ts: файл не найден',
+    ]);
+  });
+
+  it('путь без фрагмента и с пустым фрагментом — нарушения', () => {
+    expect(texts(proof('`acceptance/a.test.ts`'))).toEqual([
+      '5: acceptance/a.test.ts: нет фрагмента в кавычках',
+    ]);
+    expect(texts(proof('`acceptance/a.test.ts` — «  »'))).toEqual([
+      '5: acceptance/a.test.ts: пустой фрагмент',
+    ]);
+  });
+
+  it('путь выше корня и абсолютный — вне репо', () => {
+    expect(texts(proof('`../outside.test.ts` — «x»'))).toEqual([
+      '5: ../outside.test.ts: путь вне репо',
+    ]);
+    expect(texts(proof('`/etc/outside.ts` — «x»'))).toEqual([
+      '5: /etc/outside.ts: путь вне репо',
+    ]);
+  });
+
+  it('путь считается от корня репо, а не от каталога гайда', () => {
+    expect(texts(proof('`../../acceptance/a.test.ts` — «сценарий 1»'))).toEqual(
+      ['5: ../../acceptance/a.test.ts: путь вне репо'],
+    );
+  });
+
+  it('код внутри фрагмента — часть фрагмента, а не путь', () => {
+    const files = {
+      'acceptance/a.test.ts': '// `liveWalk` и `src/none.ts`\n',
+    };
+    const rest = '`acceptance/a.test.ts` — «`liveWalk`», «`src/none.ts`»';
+    expect(checkGuide(proof(rest), files)).toEqual([]);
+  });
+
+  it.each([
+    'liveWalk',
+    'liveWalk(case)',
+    'client.close',
+    '/menu',
+    'bun test a/b.ts',
+  ])('код «%s» в строке — не путь', (code) => {
+    expect(texts(proof(`\`${code}\` — «сценарий 1»`))).toEqual([
+      '5: «Проверено:» без ссылки или пути к тесту',
+    ]);
+    expect(checkGuide(proof(`${CODE} (\`${code}\`)`))).toEqual([]);
+  });
+
+  it.each([
+    'none.test.ts',
+    'acceptance/a.test.ts:12',
+    'acceptance/a.test.ts:3-7',
+    'acceptance/a.test.ts ',
+    'acceptance/support/',
+    'scripts/none',
+    'docs/NONE.MD',
+    'browser/*.test.ts',
+    'packages/<имя>/index.ts',
+  ])('код «%s» похож на файл, но не той формы — нарушение', (code) => {
+    const bad = `5: ${code}: не та форма файла — путь от корня репо с расширением, без «:строка», каталога и шаблона`;
+    expect(texts(proof(`\`${code}\` — «сценарий 1»`))).toEqual([bad]);
+    expect(texts(proof(`${CODE}; \`${code}\` — «сценарий 1»`))).toEqual([bad]);
+    expect(texts(proof(`${CODE} (\`${code}\`)`))).toEqual([bad]);
+  });
+
+  it('фрагмент раньше первого файла — нарушение', () => {
+    expect(texts(proof(`«выбор»; ${CODE}`))).toEqual([
+      '5: фрагмент «выбор» стоит раньше файла',
+    ]);
+    expect(texts(proof(`«выбор» — ${LIVE}`))).toEqual([
+      '5: фрагмент «выбор» стоит раньше файла',
+    ]);
+  });
+
+  // Сдвинутые пары кода прятали путь, а его фрагмент искался в предыдущем файле.
+  it.each([
+    `${CODE}; \` \`acceptance/none.test.ts\` — «выбор»`,
+    `${CODE}; \`\`acceptance/none.test.ts\`\` — «выбор»`,
+  ])('апострофы кода не парные или двойные — нарушение: %s', (rest) => {
+    expect(texts(proof(rest))).toEqual([
+      '5: апострофы кода не парные или двойные',
+    ]);
+  });
+
+  it.each([
+    `«см. \`acceptance/none.test.ts\` — «нет такого»; ${CODE}`,
+    `${CODE}, «выбор`,
+    `${CODE}» и ещё`,
+  ])('незакрытая или лишняя кавычка — нарушение: %s', (rest) => {
+    expect(texts(proof(rest))).toEqual(['5: кавычки «» не парные']);
+  });
+
+  it('кавычки внутри фрагмента — не нарушение', () => {
+    const files = { 'acceptance/a.test.ts': '// ««Назад» с карточки»' };
+    const rest = '`acceptance/a.test.ts` — ««Назад» с карточки»';
+    expect(checkGuide(proof(rest), files)).toEqual([]);
+  });
+
+  it('ячейка таблицы с путём проверяется так же', () => {
+    const head = '| Задача | Состояние | Проверено |\n|---|---|---|\n';
+    const text = `${proof(CODE)}\n${head}| выбор | есть | Проверено: \`acceptance/a.test.ts\` — «сценарий 7» |\n`;
+    expect(texts(text)).toEqual([
+      '9: acceptance/a.test.ts: фрагмент «сценарий 7» не найден',
+    ]);
   });
 });
 

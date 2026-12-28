@@ -254,7 +254,7 @@
 - **Триггер:** первый живой прогон бота продукта панелью с темой в личке — сверить апдейт корня темы и закрепить его фикстурой.
 
 ### DEBT-UI-77: удаление секрета в Telegram не проверено живым прогоном
-- **Место:** `packages/example/src/runners/tg-bot/checklist.md` (Ж10), `packages/tg-bot/src/telegram-messenger.ts` (`erase` → `deleteMessage`).
+- **Место:** `packages/example/src/runners/tg-bot/checklist.md` (Ж10), `packages/tg-bot/src/messenger/telegram-messenger.ts` (`erase` → `deleteMessage`).
 - **Суть:** путь апдейт → беседа → `deleteMessage` закреплён сквозным тестом на `MemoryBotApi`; ответ живого API (права в личке, тексты отказов «can't be deleted», «not found») не сверен. Расхождение — секрет остаётся в чате или лишние записи `warn` (D-UI-180, DEBT-UI-65).
 - **Триггер:** первый живой прогон бота продукта панелью с полем-секретом — пройти удаление секрета (Ж10 примера) и сверить отказы с `TelegramMessenger.erase`.
 

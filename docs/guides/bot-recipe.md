@@ -19,7 +19,7 @@ export const CALL_PERSONS = {
 
 - **Образец** — бот «Позвать» в репо `dmg-ui` (в пакет не входит, код — в блоках ниже): `acceptance/support/recipe-bot.ts` (сборка и узел), `recipe-case.ts`, `recipe-runner.ts`. Их держит тест, строки блоков листа сверяются с файлами по порядку (`GuideTaskChecker`).
 
-Проверено: [bot-recipe-story.test.ts](../../acceptance/bot-recipe-story.test.ts) — «кейс проходит», «dev-аккаунт играет Анну», «боевой бот с dev-аккаунтом не стартует», «liveWalk(case)», «ChatCase: шаг 1, wait: лишнее поле», «нет в persons»
+Проверено: `acceptance/bot-recipe-story.test.ts` — «кейс проходит», «dev-аккаунт играет Анну», «боевой бот с dev-аккаунтом не стартует», «liveWalk(case)», «ChatCase: шаг 1, wait: лишнее поле», «нет в persons»
 
 ## 2. Свой кейс
 

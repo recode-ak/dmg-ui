@@ -48,7 +48,7 @@ openAssignee: ({ data, subject }) =>
 
 **Страница.** Те же действия ссылками и кнопками области; роль приходит с соединением, смена роли — новое соединение (D-UI-99).
 
-Проверено: [channels-story.test.ts](../../acceptance/channels-story.test.ts) — «сценарий 6», «вход menu даёт», «смена роли между показами»
+Проверено: `acceptance/channels-story.test.ts` — «сценарий 6», «вход menu даёт», «смена роли между показами»
 
 Решения: D-UI-94, D-UI-96, D-UI-98.
 
@@ -90,7 +90,7 @@ completeSelected: ({ data, state, subject }) =>
 
 **Страница.** Форма «Выполнить выбранные» — `available: false` с причиной «Отметь открытые задачи» до отметки строки галочкой и доступна после; у исполнителя-не-владельца формы нет. Подтверждение — «Подтвердить».
 
-Проверено: [channels-story.test.ts](../../acceptance/channels-story.test.ts) — «сценарий 1», «помечено, после — обычное», «администратор выбрал поручение», «через код экрана»
+Проверено: `acceptance/channels-story.test.ts` — «сценарий 1», «помечено, после — обычное», «администратор выбрал поручение», «через код экрана»
 
 Решения: D-UI-29, D-UI-79, D-UI-98.
 
@@ -123,6 +123,6 @@ create: ({ data }) =>
 
 **Страница.** Кнопка серая и стоит на месте, как обычная отключённая; причина — в подсказке при наведении и описанием для скринридера (D-UI-115); Tab достигает её, Enter и пробел ничего не отправляют; форма «Создать» при пределе — `available: false` с причиной, отправка — `unavailable` (D-UI-106). Скрытого на странице просто нет.
 
-Проверено: [channels-story.test.ts](../../acceptance/channels-story.test.ts) — «сценарий 4», «предел открытых», «возврат доступности»; [telegram-disabled-story.test.ts](../../packages/tg-bot/testing/telegram-disabled-story.test.ts) — «нажатие — ровно один answerCallbackQuery», «причина длиннее 200»; [example-web-disabled.browser.test.ts](../../browser/example-web-disabled.browser.test.ts) — «Enter и пробел на кнопке с причиной»
+Проверено: `acceptance/channels-story.test.ts` — «сценарий 4», «предел открытых», «возврат доступности»; [telegram-disabled-story.test.ts](../../packages/tg-bot/testing/telegram-disabled-story.test.ts) — «нажатие — ровно один answerCallbackQuery», «причина длиннее 200»; `browser/example-web-disabled.browser.test.ts` — «Enter и пробел на кнопке с причиной»
 
 Решения: D-UI-98, D-UI-105, D-UI-106.
