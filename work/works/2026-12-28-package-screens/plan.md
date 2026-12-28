@@ -13,8 +13,8 @@
 ## Устройство
 
 - **Ф1.** `notification-code.ts` — тип `load`: `Result<NotificationDataOf<D> | undefined, DomainError>`. `ui-notifier.ts` — `loaded` отдаёт «не нужно» до сверки схемой; `notifyRecipient` и `notifyPlace` пишут `skipped` и не доставляют. Лог — ничего. Покрытие (`write-notified-nodes.ts`) `skipped` не считает.
-- **Ф2.** `action-run.ts` `call` — у действия с полями код `SERVICE_UNAVAILABLE` отдаёт отказ без `field` мимо `step.caught`; `caught` в отказе прежний: по нему канал берёт свой текст экрана. Варианты вкладов с полями — тем же путём. `screen-code.ts` — `afterPlug?(ctx: { params, data, context }): Address`; `screen-unit.ts` `plugStep.done` берёт адрес от него, без него — прежний.
-- **Ф3.** `ui-file-names.types.ts` — `UiNamesLayout | UiNamesModuleLayout` (`{ module, tests? }`). Корень: один `<m>.ui-module.ts`, `.views`, `.socket`, файлы без вида. Ниже — один уровень папок: `.story`, `.screen`, `.notification`, `.plug`, `.socket`; `.scode`, `.ncode`, `.pcode`, `.view` — парой в той же папке. `.set` и виды оболочки — нарушение. Тест рядом, имя, один вид на файл — общие.
+- **Ф2.** `CatchSpec` — третья форма `{ error, form: true }` (`screen-def.types.ts`, `screen-def.ts` `catchesOf`, нормализация и ребро `catches` графа — рядом с `catchFields`). `RefusalText` и `action-run.ts` `call` — у действия с формой такой код отдаёт отказ без `field` мимо `step.caught`; `caught` в отказе прежний: по нему канал берёт свой текст экрана. Форма есть, если у входа есть поле сверх данных строкой. Вклады — без изменений. `screen-code.ts` — `afterPlug?(ctx: { params, data, context, outcome }): Address`; `screen-unit.ts` `plugStep` — адрес от него в `done` и `caught`; дефект — записью, образец `notification-actions.ts` `note`.
+- **Ф3.** `ui-file-names.types.ts` — `UiNamesLayout | UiNamesModuleLayout` (`{ module, tests? }`). Корень: один `<m>.ui-module.ts`, `.views`, `.socket`, файлы без вида. Ниже — один уровень папок: `.story`, `.screen`, `.notification`, `.plug`, `.socket`; `.scode`, `.ncode`, `.pcode`, `.view` — парой в той же папке. `.set` и виды оболочки — нарушение. Тест рядом, имя, один вид на файл — общие. `<m>` — имя файла (`tasks`), а не `name` модуля (`polisTasks`). Папка сторис именем не сверяется, правило «экран у своей сторис или в `shared/`» здесь не действует.
 
 ## Фазы
 
@@ -32,4 +32,4 @@
 
 ## Вердикты
 
-Проверка плана — отдельной комнатой.
+`reviews/plan.md`: Ф1 и Ф3 — можно начинать после правок критериев (внесены); Ф2 — после сверки возразивших и ответа человека.
