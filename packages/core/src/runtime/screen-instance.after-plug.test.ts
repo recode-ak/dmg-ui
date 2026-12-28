@@ -244,7 +244,7 @@ describe('ScreenCode.afterPlug — адрес после решения вкла
     kit.ucs.answer(CompleteTasksUcDef, ok({}));
     expect(
       await instance.act({ action: 'again', revision: 2, trace }),
-    ).toMatchObject({ kind: 'stayed', note: 'Сделано само' });
+    ).toMatchObject({ kind: 'stayed', note: 'Сделано' });
     expect(
       await instance.act({ action: 'moves.open', revision: 3, trace }),
     ).toMatchObject({ kind: 'moved' });
