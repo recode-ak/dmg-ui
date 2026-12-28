@@ -35,6 +35,8 @@ const TITLE = '.region-main input[name="title"]';
 const CREATE_SUBMIT = '.region-main button[data-focus-key="submit:create"]';
 const ROWS = '.region-main .rows li';
 const CAUGHT_FLAG = '__screenCaught';
+/** Код на форме в сборке: `true` сборщик вправе записать как `!0`. */
+const FORM_CATCH = /SERVICE_UNAVAILABLE,\s*form:\s*(?:true|!0)/;
 
 /**
  * Ответ UC на проводе и его текст человеку. Литералом: каталог ошибок лежит в
@@ -99,7 +101,7 @@ const sampleAssets = async (): Promise<WebAssets> => {
   }
   const bundle = await ClientBundle.build({ entry: CLIENT_ENTRY, files });
   // Без подмены тест был бы зелёным вхолостую: незнакомый код тоже остаётся на форме.
-  if (!bundle.code.includes(CAUGHT_FLAG)) {
+  if (!bundle.code.includes(CAUGHT_FLAG) || !FORM_CATCH.test(bundle.code)) {
     throw new Error('образец не попал в сборку клиента');
   }
   return { code: bundle.code, styles: await Bun.file(STYLES_FILE).text() };

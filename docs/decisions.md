@@ -1527,7 +1527,7 @@ UI-26 смотрит и `data` экрана: схема теперь в граф
 2. **`NotificationCode.load`** отдаёт `Result<NotificationDataOf<D> | undefined, DomainError>`: кто зовёт `load` через `NotificationCode<D>` и читает значение, его сужает. Свой код уведомления с прежним типом возврата собирается без правок.
 3. **Тихо: `ok(undefined)` из `load`** собирается, если тип возврата не объявлен, — раньше это была ошибка `tsc`. Данные, которые потерялись по дороге, теперь значат «не нужно»: уведомление не уйдёт без предупреждения. Схема `data`, допускающая `undefined` целиком, такое значение больше не доставляет.
 4. **`CatchSpec`** — объединение из трёх, у `CatchFieldSpec` добавлено `form?: never`: кто читает `field` после `'error' in spec`, получает `string | undefined`.
-5. **`UiNamesLayout`** — объединение: кто читает его поля (`layout.ui`), сужает или берёт `UiNamesTreeLayout`. Литерал с аннотацией `UiNamesLayout` собирается без правок, новых нарушений `NM-01` у деревьев нет.
+5. **`UiNamesLayout`** — объединение: кто читает его поля (`layout.ui`), сужает или берёт `UiNamesTreeLayout`; `interface … extends UiNamesLayout` не соберётся (TS2312) — наследуй `UiNamesTreeLayout`. Литерал с аннотацией `UiNamesLayout` собирается без правок, новых нарушений `NM-01` у деревьев нет.
 6. **Новые обязательные поля** `ScreenDef.catchForms` и `ScreenAction.hasForm` — только для того, кто собирает эти объекты руками, а не через `ScreenDef.define`.
 
 *Подъём.*
