@@ -229,6 +229,16 @@ describe('GuideTaskChecker — путь кодом от корня репо', ()
     ]);
   });
 
+  // Сдвинутые пары кода прятали путь, а его фрагмент искался в предыдущем файле.
+  it.each([
+    `${CODE}; \` \`acceptance/none.test.ts\` — «выбор»`,
+    `${CODE}; \`\`acceptance/none.test.ts\`\` — «выбор»`,
+  ])('апострофы кода не парные или двойные — нарушение: %s', (rest) => {
+    expect(texts(proof(rest))).toEqual([
+      '5: апострофы кода не парные или двойные',
+    ]);
+  });
+
   it.each([
     `«см. \`acceptance/none.test.ts\` — «нет такого»; ${CODE}`,
     `${CODE}, «выбор`,

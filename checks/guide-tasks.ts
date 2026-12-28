@@ -120,6 +120,9 @@ export class GuideTaskChecker {
   protected proof(guide: SourceFile, text: string, line: number): Violation[] {
     const at = (what: string) => this.at(guide, line, what);
     if (!this.paired(text)) return [at('кавычки «» не парные')];
+    if (!this.ticked(text)) {
+      return [at('апострофы кода не парные или двойные')];
+    }
     const { targets, misshapen, orphans } = this.parse(guide, text);
     const found = misshapen.map((code) =>
       at(
@@ -161,6 +164,11 @@ export class GuideTaskChecker {
       if (char === '»' && --depth < 0) return false;
     }
     return depth === 0;
+  }
+
+  /** Апострофы кода — чётное число и по одному: иначе пары сдвигаются и путь пропадает. */
+  protected ticked(text: string): boolean {
+    return text.split('`').length % 2 === 1 && !text.includes('``');
   }
 
   /**
