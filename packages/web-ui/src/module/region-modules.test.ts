@@ -39,6 +39,8 @@ const given = (address: AddressJson): ModuleGiven => ({
 /** Узел — пустой объект; модули пишут журнал. */
 const setup = () => {
   const log: string[] = [];
+  /** Модули, чей показ сейчас бросает. */
+  const broken = new Set<string>();
   const entry = (name: string): ModuleEntry<object> => ({
     passport: {
       contract: 1,
@@ -51,6 +53,7 @@ const setup = () => {
       contract: 1,
       show: (_node, first) => {
         log.push(`show ${name} ${first.at.kind === 'page' && first.at.href}`);
+        if (broken.has(name)) throw new Error(`бросок показа ${name}`);
         return {
           update: (next) => {
             log.push(
@@ -75,7 +78,7 @@ const setup = () => {
         limitMs: 10_000,
         go: () => {},
         faults: (_module, error) => {
-          throw error;
+          if (broken.size === 0) throw error;
         },
       },
     );
@@ -88,7 +91,7 @@ const setup = () => {
     });
     return { slot, stop: modules.start() };
   };
-  return { log, regions, attach };
+  return { log, broken, regions, attach };
 };
 
 const turns = async () => {
@@ -158,6 +161,29 @@ describe('RegionModules', () => {
       await turns();
       expect(main.slot.get()).toEqual({ status: 'shown', module: 'todo' });
     }
+  });
+
+  test('после crashed: то же данное молчит, новый адрес раздела показывает заново', async () => {
+    const t = setup();
+    const main = t.attach('main');
+    t.broken.add('todo');
+    t.regions.main.set(state('ready', LIST));
+    await turns();
+    t.broken.clear();
+
+    t.regions.main.set(state('ready', LIST));
+    await turns();
+    expect(main.slot.get()).toEqual({
+      status: 'failed',
+      module: 'todo',
+      reason: 'crashed',
+    });
+    expect(t.log).toEqual([`show todo ${href(LIST)}`, 'close main']);
+
+    t.regions.main.set(state('ready', NEXT));
+    await turns();
+    expect(main.slot.get()).toEqual({ status: 'shown', module: 'todo' });
+    expect(t.log.at(-1)).toBe(`show todo ${href(NEXT)}`);
   });
 
   test('остановка: место пусто, область больше не слушается', async () => {

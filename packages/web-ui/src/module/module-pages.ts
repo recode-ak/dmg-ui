@@ -54,7 +54,9 @@ class RegionPage {
         : this.client.confirm(this.region),
     open: (address) => this.client.openLink(address),
     close: () => {
-      if (this.region !== 'main') this.client.close(this.region);
+      if (this.region === 'main') return;
+      if (this.foreign(this.client.source(this.region).get())) return;
+      this.client.close(this.region);
     },
   };
 
@@ -93,12 +95,17 @@ class RegionPage {
     return state.view?.revision;
   }
 
+  /** Состояние области — экран другого модуля. */
+  private foreign(state: PageViewState): boolean {
+    // `id` экрана — `<набор>/<модуль>/<экран>`.
+    const screen = state.address?.screen;
+    return screen !== undefined && screen.split('/')[1] !== this.module.name;
+  }
+
   private show(state: PageViewState, again = false): void {
     if (state === this.last && !again) return;
     this.last = state;
-    const screen = state.address?.screen;
-    // `id` экрана — `<набор>/<модуль>/<экран>`.
-    if (screen !== undefined && screen.split('/')[1] !== this.module.name) {
+    if (this.foreign(state)) {
       this.forms.forget();
       this.cell.set(FOREIGN);
       return;

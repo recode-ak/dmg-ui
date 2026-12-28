@@ -226,4 +226,27 @@ describe('ModulePage', () => {
     pages.at('side').close();
     expect(client.region('side').status).toBe('empty');
   });
+
+  test('close закрывает только свою область: чужой экран остаётся', async () => {
+    const { client, page } = await setup();
+    await page.open({ screen: ASSIGNED_ID, params: {} });
+    const def = ExampleUiSetDef.modules.find((m) => m.name === 'profile');
+    if (def === undefined) throw new Error('нет модуля profile');
+    const alien = new ModulePages(client, def, { set: ExampleUiSetDef });
+
+    alien.at('side').close();
+
+    expect(client.region('side').address?.screen).toBe(ASSIGNED_ID);
+  });
+
+  test('close свой экран без вида — во время загрузки — тоже закрывает', async () => {
+    const { client, pages, page } = await setup();
+    const opened = page.open({ screen: ASSIGNED_ID, params: {} });
+    expect(client.region('side').status).toBe('loading');
+
+    pages.at('side').close();
+
+    expect(client.region('side').status).toBe('empty');
+    await opened;
+  });
 });

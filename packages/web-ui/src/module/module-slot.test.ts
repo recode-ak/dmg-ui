@@ -330,6 +330,39 @@ describe('ModuleSlot', () => {
     expect(t.faults).toHaveLength(1);
   });
 
+  test('новое данное после crashed — показ заново следующей попыткой', async () => {
+    const t = await shown(setup());
+    t.todo.hosts[0]?.failed(new Error('сломался'));
+
+    t.slot.put(t.todo.entry, given('/assigned'));
+
+    expect(t.slot.get()).toEqual({ status: 'loading', module: 'todo' });
+    expect(t.todo.loads).toEqual([0, 1]);
+    await t.todo.arrive();
+    expect(t.slot.get()).toEqual({ status: 'shown', module: 'todo' });
+    expect(t.todo.updates.at(-1)).toEqual(given('/assigned'));
+  });
+
+  test('новое данное после unavailable и outdated — отказ остаётся, загрузки нет', async () => {
+    const unavailable = setup();
+    unavailable.slot.put(unavailable.todo.entry, given('/'));
+    await unavailable.todo.refuse();
+    const outdated = setup();
+    outdated.todo.contract = 2;
+    outdated.slot.put(outdated.todo.entry, given('/'));
+    await outdated.todo.arrive();
+
+    for (const [t, reason] of [
+      [unavailable, 'unavailable'],
+      [outdated, 'outdated'],
+    ] as const) {
+      t.slot.put(t.todo.entry, given('/assigned'));
+
+      expect(t.slot.get()).toEqual(failed(reason));
+      expect(t.todo.loads).toEqual([0]);
+    }
+  });
+
   test('retry вне failed — без действия; опоздавший код после crashed не показывается', async () => {
     const t = setup();
     t.slot.retry();

@@ -65,19 +65,29 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
     return this.state.subscribe(listener);
   }
 
-  /** Тот же модуль — новое данное в тот же узел; другой — прежний убран, новый грузится. */
+  /**
+   * Тот же модуль — новое данное в тот же узел, после `crashed` — показ заново;
+   * другой — прежний убран, новый грузится.
+   */
   put(entry: ModuleEntry<Target>, given: ModuleGiven): void {
     const current = this.session;
     if (current?.entry.passport.name === entry.passport.name) {
       current.entry = entry;
       current.given = given;
-      this.update(current);
+      // Упавший показ не на что обновить: новое данное — показ заново.
+      if (this.crashed()) this.retry();
+      else this.update(current);
       return;
     }
     if (current !== undefined) this.end(current);
     const session = { entry, given, attempt: 0 };
     this.session = session;
     this.load(session);
+  }
+
+  private crashed(): boolean {
+    const state = this.get();
+    return state.status === 'failed' && state.reason === 'crashed';
   }
 
   /** Из `failed` — загрузка и показ заново следующей попыткой. */

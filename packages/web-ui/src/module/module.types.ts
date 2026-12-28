@@ -107,6 +107,9 @@ export type ModulePage = {
   press(button: PageRowButton): Promise<ActionOutcome | undefined>;
   confirm(): Promise<ActionOutcome | undefined>;
   open(address: AddressJson): Promise<void>;
-  /** Закрыть свою область; `main` не закрывается. */
+  /**
+   * Закрыть свою область; `main` и область, занятая другим модулем, не
+   * закрываются.
+   */
   close(): void;
 };
