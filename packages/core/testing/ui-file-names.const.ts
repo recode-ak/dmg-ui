@@ -122,3 +122,14 @@ export const UI_ZONE_WORDS: Readonly<Record<UiPlaceZone, UiZoneWords>> = {
   shell: { of: 'оболочки', at: 'в оболочке' },
   kit: { of: 'kit', at: 'в kit' },
 };
+
+/** Модуль одной папкой: виды, чьё место — только корень модуля, и виды, которых нет в папках. */
+export const UI_MODULE_ROOT_KINDS: readonly string[] = [
+  'ui-module',
+  'views',
+  'socket',
+];
+export const UI_MODULE_ROOT_ONLY_KINDS: readonly string[] = [
+  'ui-module',
+  'views',
+];

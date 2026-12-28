@@ -28,10 +28,11 @@ export class UiFilePlace {
     kind: UiFileKind | undefined,
     hit: UiZoneHit,
   ): string | undefined {
-    if (hit.field === 'other' || hit.field === 'tests') return undefined;
-    if (kind && kind.zone !== hit.field) {
-      return this.foreign(kind, hit.field);
+    const { field } = hit;
+    if (field === 'other' || field === 'tests' || field === 'module') {
+      return undefined;
     }
+    if (kind && kind.zone !== field) return this.foreign(kind, field);
     if (hit.field === 'ui') return this.inUi(file, kind, hit.rest);
     if (hit.field === 'logic' || hit.field === 'channel') {
       return this.inModule(file, kind, hit);
