@@ -18,7 +18,7 @@ const TRACE: TraceJson = {
   correlationId: 'r-1',
 };
 
-/** Записи наблюдателя: два доставленных (одно дважды, одно — место), недошедшие человеку и месту, открытие экрана. */
+/** Записи наблюдателя: два доставленных (одно дважды, одно — место), недошедшие и «не нужно» человеку и месту, открытие экрана. */
 const RECORDS: readonly UiRecord[] = [
   {
     kind: 'notified',
@@ -57,6 +57,20 @@ const RECORDS: readonly UiRecord[] = [
     eventId: 'e-5',
     repeat: false,
   },
+  {
+    kind: 'skipped',
+    node: 'app/m/e',
+    trace: TRACE,
+    recipient: 'u',
+    eventId: 'e-6',
+  },
+  {
+    kind: 'skipped',
+    node: 'app/m/f',
+    trace: TRACE,
+    to: 'place',
+    eventId: 'e-7',
+  },
   { kind: 'opened', node: 'app/m/screen', trace: TRACE, revision: 1 },
 ];
 
@@ -67,7 +81,7 @@ const files = (dir: string): unknown[] =>
     .map((name) => JSON.parse(readFileSync(join(dir, name), 'utf8')));
 
 describe('writeNotifiedNodes — запись доставленных узлов', () => {
-  test('уборка мира с переменной окружения — файл в каталоге: id узлов записей notified, без повторов, по порядку; недошедшее не в счёт', async () => {
+  test('уборка мира с переменной окружения — файл в каталоге: id узлов записей notified, без повторов, по порядку; недошедшее и «не нужно» не в счёт', async () => {
     const dir = join(tmp().path, 'вложенный');
     const before = process.env[NOTIFIED_DIR_ENV];
     process.env[NOTIFIED_DIR_ENV] = dir;

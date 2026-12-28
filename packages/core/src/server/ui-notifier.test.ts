@@ -21,6 +21,7 @@ import {
   OWNER,
   TASK_A,
   TaskAssignedNotificationCode,
+  type TaskAssignedNotificationDef,
   TaskCardScreenDef,
 } from 'dmg-ui/example';
 import { MemoryUiObserver } from '../../testing/memory-ui-observer';
@@ -41,7 +42,10 @@ import type { AnyNotificationDef } from '../manifest/notification-def';
 import type { AnyUiAppDef } from '../manifest/ui-app-def';
 import { AppCodeLoaders } from '../runtime/app-code-loaders';
 import { CodeLoader, CodeLoaders } from '../runtime/code-loaders';
-import { NotificationCode } from '../runtime/notification-code';
+import {
+  NotificationCode,
+  type NotificationLoadContext,
+} from '../runtime/notification-code';
 import { ModuleApiDispatch } from './module-api-dispatch';
 import type {
   DeliveryOutcome,
@@ -439,6 +443,112 @@ describe('UiNotifier — дефекты, сбои и записи', () => {
         repeat: false,
       }),
     );
+  });
+});
+
+/** Писать не о чем: считает вызовы `links`. */
+class Silent extends NotificationCode<typeof TaskAssignedNotificationDef> {
+  linked = 0;
+
+  override async load() {
+    return ok(undefined);
+  }
+
+  override links() {
+    this.linked += 1;
+    return [];
+  }
+}
+
+/** Писать не о чем получателю, чья зона — `Zone/silent`. */
+class SilentForZone extends NotificationCode<AnyNotificationDef> {
+  override async load({ place }: NotificationLoadContext<AnyNotificationDef>) {
+    return ok(place?.timeZone === 'Zone/silent' ? undefined : {});
+  }
+}
+
+describe('UiNotifier — уведомление «не нужно»', () => {
+  const silent = (code: Silent) =>
+    notify({
+      codes: exampleCodes({ assignedNote: code }, ExampleStubUiAppDef),
+    });
+
+  test('ok(undefined) — доставки нет, одна запись skipped с получателем и eventId, лог пуст', async () => {
+    const { delivery, observer, logger } = await silent(new Silent());
+
+    expect(delivery.delivered).toEqual([]);
+    expect(observer.records).toEqual([
+      {
+        kind: 'skipped',
+        node: N_ID,
+        trace: eventTrace,
+        recipient: ASSIGNEE,
+        eventId: 'e-1',
+      },
+    ]);
+    expect(logger.records).toEqual([]);
+  });
+
+  test('«не нужно» — links кода не зовётся', async () => {
+    const code = new Silent();
+
+    await silent(code);
+
+    expect(code.linked).toBe(0);
+  });
+
+  test('одному из двух получателей «не нужно» — второму доставлено', async () => {
+    const codes = AppCodeLoaders.of(ownerScene.app, [
+      CodeLoaders.of(ownerScene.module, [
+        CodeLoader.notification(
+          ownerNotification,
+          async () => new SilentForZone(),
+        ),
+      ]),
+    ]);
+    const people: PersonPlaces = {
+      place: async (uuid) => ({
+        locale: 'ru-RU',
+        timeZone: uuid === OWNER ? 'Zone/silent' : 'Zone/loud',
+      }),
+    };
+
+    const { delivery, observer } = await notify({
+      app: ownerScene.app,
+      codes,
+      people,
+      answers: { getTask: ok([{ ownerId: OWNER }, { ownerId: ASSIGNEE }]) },
+    });
+
+    expect(delivery.delivered).toMatchObject([{ recipient: ASSIGNEE }]);
+    expect(observer.records).toHaveLength(2);
+    expect(observer.records).toContainEqual(
+      expect.objectContaining({ kind: 'skipped', recipient: OWNER }),
+    );
+    expect(observer.records).toContainEqual(
+      expect.objectContaining({ kind: 'notified', recipient: ASSIGNEE }),
+    );
+  });
+
+  test('ok(null) — не «не нужно», а дефект: данные не по схеме', async () => {
+    class Null extends NotificationCode<AnyNotificationDef> {
+      override async load() {
+        return ok(null);
+      }
+    }
+
+    const { delivery, observer } = await notify({
+      codes: AppCodeLoaders.of(ownerScene.app, [
+        CodeLoaders.of(ownerScene.module, [
+          CodeLoader.notification(ownerNotification, async () => new Null()),
+        ]),
+      ]),
+      app: ownerScene.app,
+      answers: { getTask: ok({ ownerId: OWNER }) },
+    });
+
+    expect(delivery.delivered).toEqual([]);
+    expect(observer.kinds()).toEqual(['defect']);
   });
 });
 

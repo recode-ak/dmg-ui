@@ -39,6 +39,21 @@ export type UiRecord = {
       readonly eventId: string;
     }
   /**
+   * Код уведомления решил, что писать не о чем (D-UI-235): `load` отдал
+   * `ok(undefined)`, канал не звали.
+   */
+  | {
+      readonly kind: 'skipped';
+      readonly recipient: string;
+      readonly eventId: string;
+    }
+  /** «Не нужно» месту (D-UI-235): одна запись на событие, адреса нет (ERR-07). */
+  | {
+      readonly kind: 'skipped';
+      readonly to: 'place';
+      readonly eventId: string;
+    }
+  /**
    * Уведомление человеку не дошло (D-UI-211): канал отказал, получателя нет
    * в канале, бросок — `repeat: false`; повтор по событию, уже
    * доставленному, — `repeat: true`.

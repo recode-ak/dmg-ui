@@ -43,6 +43,9 @@ type LoadedNotification = {
   readonly data: unknown;
 };
 
+/** Код уведомления ответил «не нужно» (D-UI-235) — в отличие от отказа и дефекта, где значения нет. */
+const SKIPPED = 'skipped';
+
 /** Сколько получателей одного события идут одновременно. */
 const MAX_PARALLEL_RECIPIENTS = 4;
 
@@ -54,7 +57,9 @@ const MAX_PARALLEL_RECIPIENTS = 4;
  * данные от `SystemCaller` приложения, а не от человека, и уходит в порт
  * `places` без ссылок. Получатели одного события идут одновременно, не больше
  * `MAX_PARALLEL_RECIPIENTS`, и начинают в порядке списка; порядок записей
- * наблюдателя держится только у одного получателя. Места — по очереди. В записях наблюдателя значений нет; в лог payload не
+ * наблюдателя держится только у одного получателя. Места — по очереди.
+ * «Не нужно» от кода (D-UI-235) — только запись `skipped`: получателю — своя,
+ * местам — одна на событие. В записях наблюдателя значений нет; в лог payload не
  * идёт, но `logger.error` несёт `message` чужого броска (как подписка
  * событий платформы).
  */
@@ -194,7 +199,9 @@ export class UiNotifier<U extends Identified> {
     const built = await this.guard(event, () =>
       this.build(event, recipient, actions, place),
     );
-    if (built !== undefined) await this.deliver(event, built);
+    if (built === SKIPPED) {
+      this.skipped(event, { recipient });
+    } else if (built !== undefined) await this.deliver(event, built);
   }
 
   /** Уведомление в место: данные от системы, по доставке на каждое место. */
@@ -203,6 +210,10 @@ export class UiNotifier<U extends Identified> {
     if (places === undefined || places.length === 0) return;
     const built = await this.guard(event, () => this.buildPlace(event));
     if (built === undefined) return;
+    if (built === SKIPPED) {
+      this.skipped(event, { to: 'place' });
+      return;
+    }
     for (const place of places) await this.deliverPlace(event, built, place);
   }
 
@@ -272,7 +283,7 @@ export class UiNotifier<U extends Identified> {
     recipient: string,
     actions: readonly NotificationActionInput[],
     place: Place,
-  ): Promise<Result<DeliveredNotification, DomainError>> {
+  ): Promise<Result<DeliveredNotification | typeof SKIPPED, DomainError>> {
     const { def, node, envelope, json } = event;
     // Внутренний путь: причина вызова — `eventId` события, след — его
     // настоящий след, а не собранный по причине.
@@ -282,6 +293,7 @@ export class UiNotifier<U extends Identified> {
       place,
     );
     if (!loaded.ok) return loaded;
+    if (loaded.value === SKIPPED) return ok(SKIPPED);
     const links = NotificationTargets.links(
       def,
       loaded.value.code.links?.(loaded.value.data, envelope.payload) ?? [],
@@ -336,10 +348,12 @@ export class UiNotifier<U extends Identified> {
    */
   private async buildPlace(
     event: NotifyEvent,
-  ): Promise<Result<PlaceData, DomainError>> {
+  ): Promise<Result<PlaceData | typeof SKIPPED, DomainError>> {
     const caller = this.placeCaller(event.def);
     const loaded = await this.loaded(event, async () => ok(caller));
-    return loaded.ok ? ok({ data: loaded.value.data }) : loaded;
+    if (!loaded.ok) return loaded;
+    if (loaded.value === SKIPPED) return ok(SKIPPED);
+    return ok({ data: loaded.value.data });
   }
 
   /** Вызывающий-место: система от имени приложения UI, своего `uuid` нет. */
@@ -360,7 +374,7 @@ export class UiNotifier<U extends Identified> {
     { def, envelope, trace, json }: NotifyEvent,
     resolve: () => Promise<Result<Caller<U>, DomainError>>,
     place?: Place,
-  ): Promise<Result<LoadedNotification, DomainError>> {
+  ): Promise<Result<LoadedNotification | typeof SKIPPED, DomainError>> {
     const code = await this.spec.codes.notification(def);
     const ucs: UcPort = {
       call: (call) => this.calls.call(call, { trace: () => trace, resolve }),
@@ -392,6 +406,8 @@ export class UiNotifier<U extends Identified> {
       ...(place === undefined ? {} : { place }),
     });
     if (!result.ok) return result;
+    // До сверки схемой: «не нужно» — не данные, `null` — данные (D-UI-235).
+    if (result.value === undefined) return ok(SKIPPED);
     const data = new SchemaCheck(def.data).run(result.value);
     if (!data.ok) {
       const fields = [...new Set(data.error.flatMap((i) => i.field ?? []))];
@@ -400,6 +416,20 @@ export class UiNotifier<U extends Identified> {
       );
     }
     return ok({ code, data: data.value });
+  }
+
+  /** «Не нужно» (D-UI-235): только запись наблюдателя, лога нет. */
+  private skipped(
+    event: NotifyEvent,
+    target: { readonly recipient: string } | { readonly to: 'place' },
+  ): void {
+    this.spec.observer.record({
+      kind: 'skipped',
+      node: event.node,
+      trace: event.json,
+      ...target,
+      eventId: event.envelope.eventId,
+    });
   }
 
   /**

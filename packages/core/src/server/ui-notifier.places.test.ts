@@ -558,6 +558,33 @@ describe('UiNotifier — уведомление в место: исход дос
   });
 });
 
+describe('UiNotifier — уведомление в место: «не нужно»', () => {
+  test('ok(undefined) при двух местах — доставок нет, одна запись skipped без адреса места, лог пуст', async () => {
+    class Silent extends NotificationCode<AnyNotificationDef> {
+      override async load() {
+        return ok(undefined);
+      }
+    }
+
+    const { places, observer, logger } = await notify({
+      placeCode: new Silent(),
+      rows: ok([...PLACES, { community: COMMUNITY, topic: 'other-topic' }]),
+    });
+
+    expect(places?.delivered).toEqual([]);
+    expect(observer.records).toEqual([
+      {
+        kind: 'skipped',
+        node: NODE,
+        trace: eventTrace,
+        to: 'place',
+        eventId: 'e-1',
+      },
+    ]);
+    expect(logger.records).toEqual([]);
+  });
+});
+
 describe('UiNotifier — уведомление в место: записи наблюдателя без адреса', () => {
   test('успешная доставка — адреса места, данных и payload в записях наблюдателя и лога нет', async () => {
     const { observer, logger, places } = await notify();
