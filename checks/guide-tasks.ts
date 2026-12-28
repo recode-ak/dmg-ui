@@ -6,18 +6,25 @@ import type { Violation } from './violation.types';
 /** Блок кода гайда: номер первой строки содержимого и строки без ограждения. */
 type Block = { line: number; lines: string[] };
 
+/** Файл строки «Проверено:»: как написан, путь от корня репо и фрагменты после него. */
+type Target = { shown: string; path: string; fragments: string[] };
+
 /**
  * Проверка гайда «Задачи фронта»: каждое утверждение опирается на живой тест или код.
- * Строка `Проверено: [файл](путь) — «фрагмент»` — файл есть, фрагмент найден подстрокой
- * по всему тексту файла (в том числе в комментариях; «сценарий 1» найдётся и в «сценарий 10»);
+ * Строка `Проверено: <файл> — «фрагмент»` — файл есть, фрагмент найден подстрокой
+ * по всему тексту файла (в том числе в комментариях; «сценарий 1» найдётся и в «сценарий 10»).
+ * Файл — ссылка (путь от листа; для того, что едет в поставку) или путь кодом от корня репо
+ * (для того, что не едет): код без пробелов и шаблонов (`<имя>`, `*`, `{a,b}`) с `/` и расширением;
+ * прочий код строки и код внутри фрагмента путём не считаются;
  * у сценария (`### N.`) такая строка обязательна, у строки таблицы со столбцами «Состояние»
  * и «Проверено» — при состоянии «есть». Блок кода начинается `// из: путь`, его строки —
  * подпоследовательность строк файла образца.
  */
 export class GuideTaskChecker {
   protected static readonly PROOF = /^\s*(?:[-*]\s+)?Проверено:/;
-  protected static readonly LINK = /\[[^\]]*\]\(([^)\s]+)\)/g;
-  protected static readonly QUOTE = /«([^»]+)»/g;
+  /** Фрагмент, ссылка или путь кодом — по порядку: что внутри фрагмента, путём не считается. */
+  protected static readonly TOKEN =
+    /«([^»]*)»|\[[^\]]*\]\(([^)\s]+)\)|`([^`\s<>*{}]*\/[^`\s<>*{}]*\.[a-z0-9]+)`/g;
   protected static readonly FROM = /^\/\/ из:\s*(\S+)\s*$/;
   protected static readonly SCENARIO = /^###\s+\d+\./;
   protected static readonly HEADING = /^#{1,3}\s/;
@@ -100,37 +107,45 @@ export class GuideTaskChecker {
       .map((cell) => cell.trim());
   }
 
-  /** Пары «ссылка + фрагмент» строки `Проверено:`: файл есть, фрагмент — подстрока файла. */
+  /** Пары «файл + фрагмент» строки `Проверено:`: файл есть, фрагмент — подстрока файла. */
   protected proof(guide: SourceFile, text: string, line: number): Violation[] {
-    const links = [...text.matchAll(GuideTaskChecker.LINK)];
-    if (links.length === 0) {
-      return [this.at(guide, line, '«Проверено:» без ссылки на тест')];
+    const targets = this.targets(guide, text);
+    if (targets.length === 0) {
+      return [this.at(guide, line, '«Проверено:» без ссылки или пути к тесту')];
     }
-    return links.flatMap((link, i) => {
-      const href = link[1] ?? '';
-      const from = (link.index ?? 0) + link[0].length;
-      const rest = text.slice(from, links[i + 1]?.index ?? text.length);
-      const fragments = [...rest.matchAll(GuideTaskChecker.QUOTE)].map(
-        (quote) => quote[1] ?? '',
-      );
-      const path = posix.normalize(posix.join(posix.dirname(guide.path), href));
-      if (this.outside(path)) {
-        return [this.at(guide, line, `${href}: путь вне репо`)];
-      }
+    return targets.flatMap(({ shown, path, fragments }) => {
+      const fail = (what: string) => this.at(guide, line, `${shown}: ${what}`);
+      if (this.outside(path)) return [fail('путь вне репо')];
       const file = TextTree.file(this.root, path);
-      if (!file) return [this.at(guide, line, `${href}: файл не найден`)];
-      if (fragments.length === 0) {
-        return [this.at(guide, line, `${href}: нет фрагмента в кавычках`)];
-      }
+      if (!file) return [fail('файл не найден')];
+      if (fragments.length === 0) return [fail('нет фрагмента в кавычках')];
       return fragments.flatMap((fragment) => {
-        if (fragment.trim() === '') {
-          return [this.at(guide, line, `${href}: пустой фрагмент`)];
-        }
+        if (fragment.trim() === '') return [fail('пустой фрагмент')];
         return file.text.includes(fragment)
           ? []
-          : [this.at(guide, line, `${href}: фрагмент «${fragment}» не найден`)];
+          : [fail(`фрагмент «${fragment}» не найден`)];
       });
     });
+  }
+
+  /** Файлы строки `Проверено:`, каждый — со своими фрагментами до следующего файла. */
+  protected targets(guide: SourceFile, text: string): Target[] {
+    const found: Target[] = [];
+    for (const token of text.matchAll(GuideTaskChecker.TOKEN)) {
+      const [, fragment, href, code] = token;
+      if (fragment !== undefined) {
+        found.at(-1)?.fragments.push(fragment);
+        continue;
+      }
+      const shown = href ?? code ?? '';
+      const from = href === undefined ? '.' : posix.dirname(guide.path);
+      // Абсолютный путь `join` сделал бы путём от корня репо.
+      const path = shown.startsWith('/')
+        ? shown
+        : posix.normalize(posix.join(from, shown));
+      found.push({ shown, path, fragments: [] });
+    }
+    return found;
   }
 
   /** Блок кода: первая строка `// из: путь`, остальные — по порядку из файла образца. */
