@@ -17,7 +17,7 @@
 | `checks/track-references.test.ts` | в README, `AGENTS.md`, `llms.txt`, `docs/` (кроме обсуждения — очереди с историей пунктов) нет локальных номеров процесса и ссылок на внешние репо; слова артефактов процесса ядра — только в листах процесса (`docs/product/`, `docs/guides/layer-*.md`) |
 | `checks/rule-catalog.test.ts` | правила `UI`, `PG`, `CH`, `TG`, `NM` в коде и в [каталоге правил](./reference/rules.md) совпадают |
 
-Из листа поставки на файл вне поставки (тесты, `acceptance/`, `browser/`, `checks/`, `AGENTS.md`, `RELEASING.md`) — не ссылка, а путь кодом от корня репо: `` `acceptance/channels-story.test.ts` `` (D-185 `dmg-core`: ссылка у потребителя битая, `docs:check` красный). То, что едет, — ссылкой.
+Из листа поставки на файл вне поставки (тесты `packages/`, кроме тестов `packages/example/` и `*-story.test.ts` прямо в `testing/` пакета, — эти едут; `acceptance/`, `browser/`, `checks/`, `AGENTS.md`, `RELEASING.md`) — не ссылка, а путь кодом от корня репо: `` `acceptance/channels-story.test.ts` `` (D-185 `dmg-core`: ссылка у потребителя битая, `docs:check` красный). То, что едет, — ссылкой.
 
 Новая серия реестра — строкой в список `REGISTRIES` теста дерева; новый лист «Задач фронта» — в его список листов; новый префикс правил — в `RULE_PREFIXES` ([граф канала](./guides/channel-package-view.md#5-представление-показ-и-граф), п. 3).
 
