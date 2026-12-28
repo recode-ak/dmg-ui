@@ -1,6 +1,3 @@
-import { type DomainError, ok, type Result } from 'dmg-core';
-import { TaskErrors } from 'dmg-core/testing/example';
-
 // Общая часть кода двух уведомлений о задаче: `taskId` из payload и
 // название задачи среди поручений получателя.
 
@@ -15,13 +12,9 @@ export class TaskNote {
     this.taskId = payload.taskId;
   }
 
-  /** Данные уведомления; задачи нет среди поручений — `TASK_NOT_FOUND`, доставки нет. */
-  titleIn(
-    tasks: readonly AssignedTask[],
-  ): Result<{ title: string }, DomainError> {
+  /** Данные уведомления; задачи среди поручений уже нет — `undefined`, писать не о чем (D-UI-235). */
+  titleIn(tasks: readonly AssignedTask[]): { title: string } | undefined {
     const task = tasks.find((row) => row.uuid === this.taskId);
-    return task === undefined
-      ? TaskErrors.NOT_FOUND.err({ taskId: this.taskId })
-      : ok({ title: task.title });
+    return task && { title: task.title };
   }
 }

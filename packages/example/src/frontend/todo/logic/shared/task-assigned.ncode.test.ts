@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { ok } from 'dmg-core';
-import { ListAssignedTasksUcDef, TaskErrors } from 'dmg-core/testing/example';
+import { ListAssignedTasksUcDef } from 'dmg-core/testing/example';
 import type { NotificationPayloadOf } from 'dmg-ui';
 import { ReadStub } from 'dmg-ui/testing';
 import {
@@ -51,14 +51,14 @@ describe('TaskAssignedNotificationCode', () => {
     expect(stub.calls).toEqual([{ uc: 'listAssignedTasks', input: {} }]);
   });
 
-  test('задачи нет среди поручений — TASK_NOT_FOUND, доставки нет', async () => {
+  test('задачи среди поручений уже нет — «не нужно»', async () => {
     const stub = new ReadStub().answer(ListAssignedTasksUcDef, ok([]));
 
     const loaded = await new TaskAssignedNotificationCode().load(
       stub.notificationContext({ payload, place: PLACE }),
     );
 
-    expect(loaded).toEqual(TaskErrors.NOT_FOUND.err({ taskId: TASK_A }));
+    expect(loaded).toEqual(ok(undefined));
   });
 });
 

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   CoreErrors,
   ErrorDef,
+  err,
   ok,
   type SerializedResult,
   SystemCaller,
@@ -237,19 +238,26 @@ describe('UiNotifier — получатели из payload', () => {
     expect(read?.trace.toJSON()).toEqual(eventTrace);
   });
 
-  test('задачи нет среди поручений получателя — TASK_NOT_FOUND, доставки нет', async () => {
-    const { delivery, observer } = await notify({
-      answers: { listAssignedTasks: ok([]) },
+  test('чтение данных отказало — запись refused и logger.warn, доставки нет', async () => {
+    const denied = CoreErrors.ACCESS_DENIED.make({
+      rule: 'canRead',
+      denyMessage: 'нельзя',
+    });
+    const { delivery, observer, logger } = await notify({
+      answers: { listAssignedTasks: err(ErrorDef.serialize(denied)) },
     });
 
     expect(delivery.delivered).toEqual([]);
-    expect(observer.records).toContainEqual(
+    expect(observer.records).toEqual([
       expect.objectContaining({
         kind: 'refused',
         node: N_ID,
-        code: 'TASK_NOT_FOUND',
+        code: 'ACCESS_DENIED',
       }),
-    );
+    ]);
+    expect(logger.records).toEqual([
+      expect.objectContaining({ level: 'warn' }),
+    ]);
   });
 
   test('отказ резолвера получателя — доставки нет, запись refused', async () => {

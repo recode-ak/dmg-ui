@@ -1,3 +1,4 @@
+import { ok } from 'dmg-core';
 import { ListAssignedTasksUcDef } from 'dmg-core/testing/example';
 import {
   type Address,
@@ -20,7 +21,7 @@ export class TaskCompletedNotificationCode extends NotificationCode<Note> {
   override async load({ payload, read }: NotificationLoadContext<Note>) {
     const listed = await read(ListAssignedTasksUcDef, {});
     if (!listed.ok) return listed;
-    return new TaskNote(payload).titleIn(listed.value);
+    return ok(new TaskNote(payload).titleIn(listed.value));
   }
 
   override links(): readonly Address[] {
