@@ -30,6 +30,8 @@ const PAGE_GRAPH = `${PAGE}/graph`;
 const PAGE_VIEW = `${PAGE}/view`;
 /** Кодек адреса страничного канала: строка на входе и выходе, никого из канала не видит. */
 const PAGE_URL = `${PAGE}/url`;
+/** Модуль страницы: договор, место и связка с клиентом; без DOM и сервера. */
+const PAGE_MODULE = `${PAGE}/module`;
 /** Помощник рендера примеров: от канала и сервера не зависит. */
 const PREVIEW = 'packages/core/testing/preview';
 /** Пакет диалогового канала: код входа `dmg-ui/chat-ui`. */
@@ -255,6 +257,13 @@ export class CoreImportScanner {
         allowedPaths: [PAGE_URL],
       },
       {
+        include: [`${PAGE_MODULE}/`],
+        exclude: ['.test.ts'],
+        forbidden,
+        allowed: ['valibot', 'dmg-core', 'dmg-ui'],
+        allowedPaths: [PAGE_MODULE, PAGE_CLIENT, PAGE_VIEW, PAGE_URL],
+      },
+      {
         include: [`${PAGE_SERVER}/`],
         exclude: ['.test.ts'],
         forbidden,
@@ -289,6 +298,7 @@ export class CoreImportScanner {
           `${PAGE_WIRE}/`,
           `${PAGE_GRAPH}/`,
           `${PAGE_URL}/`,
+          `${PAGE_MODULE}/`,
         ],
         forbidden,
         allowed: [

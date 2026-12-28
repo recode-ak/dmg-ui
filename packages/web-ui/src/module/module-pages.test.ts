@@ -1,0 +1,229 @@
+import { describe, expect, test } from 'bun:test';
+import { ok, type SerializedResult } from 'dmg-core';
+import { testUuid } from 'dmg-core/testing';
+import {
+  ASSIGNED_ID,
+  ExamplePagesUiAppDef,
+  ExampleUiSetDef,
+  exampleCodes,
+  examplePagesRoutes,
+  LIST_ID,
+  TASK_A,
+} from 'dmg-ui/example';
+import { MemoryUiObserver } from 'dmg-ui/testing';
+import { ManualPageClock } from '../../testing';
+import { PageClient } from '../client/page-client';
+import type { PageForm } from '../view/page-form.types';
+import type { ClientMessage, ServerMessage } from '../wire/page-messages.types';
+import type { ClientEnd } from '../wire/page-wire.types';
+import type { ModuleRegion } from './module.types';
+import { ModulePages } from './module-pages';
+
+const SUBJECT_ID = testUuid(1);
+const AT = Date.UTC(2026, 0, 1);
+const TASKS = [
+  {
+    uuid: TASK_A,
+    createdAt: AT,
+    updatedAt: AT,
+    version: 1,
+    ownerId: SUBJECT_ID,
+    title: 'Хлеб',
+    status: 'open',
+  },
+];
+
+/** Конец провода клиента: на вызов UC отвечает готовым ответом микрозадачей. */
+class StubEnd implements ClientEnd {
+  readonly context = {
+    locale: 'ru-RU',
+    timeZone: 'Asia/Oral',
+    delegate: false,
+    readOnly: false,
+    subject: { uuid: SUBJECT_ID, roles: [] },
+  };
+  readonly calls: string[] = [];
+  private readonly handlers: ((message: ServerMessage) => void)[] = [];
+  private readonly answers: Readonly<Record<string, SerializedResult>> = {
+    listTasks: ok(TASKS),
+    listAssignedTasks: ok([]),
+    createTask: ok({ taskId: TASK_A }),
+    getUser: ok({ userId: SUBJECT_ID, active: true }),
+    completeTask: ok({ taskId: TASK_A }),
+    completeTasks: ok({ completed: 1 }),
+  };
+
+  onMessage(handler: (message: ServerMessage) => void): void {
+    this.handlers.push(handler);
+  }
+
+  onBreak(): void {}
+
+  close(): void {}
+
+  send(message: ClientMessage): void {
+    if (message.kind !== 'call') return;
+    this.calls.push(message.call.uc);
+    const result = this.answers[message.call.uc];
+    if (result === undefined) {
+      throw new Error(`StubEnd: нет ответа на ${message.call.uc}`);
+    }
+    Promise.resolve().then(() => {
+      for (const handler of this.handlers) {
+        handler({ kind: 'result', id: message.id, result });
+      }
+    });
+  }
+}
+
+const setup = async (module = 'todo') => {
+  const end = new StubEnd();
+  let requests = 0;
+  const client = new PageClient({
+    app: ExamplePagesUiAppDef,
+    codes: exampleCodes({}, ExamplePagesUiAppDef),
+    routes: examplePagesRoutes,
+    end,
+    observer: new MemoryUiObserver(),
+    clock: new ManualPageClock(),
+    reviveSubject: () => ({ uuid: SUBJECT_ID, hasRole: () => false }),
+    requestIds: () => `r-${++requests}`,
+  });
+  const def = ExampleUiSetDef.modules.find((m) => m.name === module);
+  if (def === undefined) throw new Error(`нет модуля ${module}`);
+  const pages = new ModulePages(client, def, { set: ExampleUiSetDef });
+  const page = pages.at('main');
+  const log: ModuleRegion[] = [];
+  page.source.subscribe((value) => log.push(value));
+  await client.route('/');
+  return { client, end, pages, page, log };
+};
+
+const formOf = (region: ModuleRegion, name: string): PageForm => {
+  const form = region.forms.forms.find((f) => f.name === name);
+  if (form === undefined) throw new Error(`нет формы ${name}`);
+  return form;
+};
+
+const titleOf = (region: ModuleRegion) =>
+  formOf(region, 'create').form?.field('title');
+
+describe('ModulePages', () => {
+  test('на область — одна ModulePage', async () => {
+    const { pages, page } = await setup();
+
+    expect(pages.at('main')).toBe(page);
+    expect(pages.at('side')).not.toBe(page);
+  });
+});
+
+describe('ModulePage', () => {
+  test('своя область: состояние и формы; один объект состояния — один набор форм', async () => {
+    const { client, page, log } = await setup();
+    const value = page.source.get();
+
+    expect(value.state).toBe(client.region('main'));
+    expect(value.state.address?.screen).toBe(LIST_ID);
+    expect(formOf(value, 'create').form).toBeDefined();
+    expect(page.source.get()).toBe(value);
+    expect(log.at(-1)).toBe(value);
+    expect(log.map((entry) => entry.state.status)).toEqual([
+      'empty',
+      'loading',
+      'ready',
+    ]);
+  });
+
+  test('экран другого модуля в источник не попадает, действия из него не идут', async () => {
+    const { client, page, end, log } = await setup();
+    const todo = page.source.get();
+    const create = formOf(todo, 'create');
+
+    await client.route('/profile/profileSummary');
+    const calls = end.calls.length;
+
+    expect(client.region('main').status).toBe('ready');
+    expect(page.source.get().state).toStrictEqual({
+      status: 'empty',
+      refreshing: false,
+      issues: [],
+    });
+    expect(page.source.get().forms.forms).toEqual([]);
+    expect(
+      log.every(
+        (entry) =>
+          entry.state.address === undefined ||
+          entry.state.address.screen === LIST_ID,
+      ),
+    ).toBe(true);
+    expect(await page.send(create)).toBeUndefined();
+    expect(await page.confirm()).toBeUndefined();
+    expect(
+      await page.press({
+        action: 'complete',
+        label: '',
+        input: { taskId: TASK_A },
+        available: true,
+      }),
+    ).toBeUndefined();
+    expect(end.calls).toHaveLength(calls);
+  });
+
+  test('незаполненная форма не отправляется; заполненная уходит клиенту', async () => {
+    const { page, end } = await setup();
+    const form = formOf(page.source.get(), 'create');
+
+    form.form?.enter('title', '');
+    expect(await page.send(form)).toBeUndefined();
+    expect(end.calls).toEqual(['listTasks']);
+
+    form.form?.enter('title', 'Молоко');
+    const outcome = await page.send(form);
+
+    expect(outcome?.kind).toBe('exited');
+    expect(end.calls).toContain('createTask');
+    expect(formOf(page.source.get(), 'create').form).not.toBe(form.form);
+    expect(titleOf(page.source.get())?.value).toBe('Новая задача');
+  });
+
+  test('после отправки форма чистая, и источник оповещён без события клиента', async () => {
+    const { client, page, log } = await setup();
+    const form = formOf(page.source.get(), 'toggle');
+    form.form?.enter('taskId', TASK_A);
+
+    expect((await page.send(form))?.kind).toBe('changed');
+
+    const after = page.source.get();
+    expect(after.state).toBe(client.region('main'));
+    expect(formOf(after, 'toggle').form).not.toBe(form.form);
+    expect(formOf(after, 'toggle').form?.field('taskId').value).toBeUndefined();
+    expect(log.at(-1)).toBe(after);
+  });
+
+  test('send локальной формы зовёт local; press, действие без полей и confirm идут клиенту', async () => {
+    const { client, pages, page, end } = await setup();
+    const local = formOf(page.source.get(), 'toggle');
+    local.form?.enter('taskId', TASK_A);
+
+    expect((await page.send(local))?.kind).toBe('changed');
+    expect(end.calls).toEqual(['listTasks']);
+
+    const many = formOf(page.source.get(), 'completeSelected');
+    expect((await page.send(many))?.kind).toBe('confirm');
+    expect((await page.confirm())?.kind).toBe('stayed');
+    expect(end.calls).toContain('completeTasks');
+
+    const row = page.source
+      .get()
+      .forms.rows[0]?.rows[0]?.find((button) => button.action === 'complete');
+    if (row === undefined) throw new Error('нет кнопки строки');
+    expect((await page.press(row))?.kind).toBe('stayed');
+    expect(end.calls).toContain('completeTask');
+
+    await page.open({ screen: ASSIGNED_ID, params: {} });
+    // Куда открыть, решает размещение приложения: назначенные — в соседней.
+    expect(client.region('side').address?.screen).toBe(ASSIGNED_ID);
+    pages.at('side').close();
+    expect(client.region('side').status).toBe('empty');
+  });
+});

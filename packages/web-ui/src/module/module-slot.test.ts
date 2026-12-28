@@ -1,0 +1,372 @@
+import { describe, expect, test } from 'bun:test';
+import { ManualPageClock } from '../../testing';
+import type {
+  ModuleCode,
+  ModuleEntry,
+  ModuleGiven,
+  ModuleHost,
+  Shown,
+  SlotState,
+} from './module.types';
+import { ModuleSlot } from './module-slot';
+
+/** Узел места в тесте: простой объект, DOM не нужен. */
+type Node = { readonly id: number; open: boolean };
+
+const given = (href: string): ModuleGiven => ({
+  app: {
+    locale: 'ru-RU',
+    timeZone: 'Asia/Oral',
+    theme: 'light',
+    link: 'online',
+    readOnly: false,
+  },
+  at: { kind: 'page', region: 'main', href },
+});
+
+/** Модуль-подставка: журнал вызовов в общий список, бросок по просьбе. */
+class FakeModule {
+  readonly loads: number[] = [];
+  readonly hosts: ModuleHost[] = [];
+  readonly updates: ModuleGiven[] = [];
+  removes = 0;
+  contract = 1;
+  throws: 'show' | 'update' | 'remove' | undefined;
+  rejects: 'remove' | undefined;
+  ready: Promise<void> | undefined;
+  private gates: PromiseWithResolvers<ModuleCode<Node>>[] = [];
+
+  constructor(
+    readonly name: string,
+    private readonly log: string[],
+  ) {}
+
+  get entry(): ModuleEntry<Node> {
+    return {
+      passport: {
+        contract: 1,
+        name: this.name,
+        label: this.name,
+        routes: [],
+        menu: [],
+      },
+      load: (attempt) => {
+        this.loads.push(attempt);
+        this.log.push(`load ${this.name}`);
+        const gate = Promise.withResolvers<ModuleCode<Node>>();
+        this.gates.push(gate);
+        return gate.promise;
+      },
+    };
+  }
+
+  /** Код загрузки номер `index` приехал. */
+  async arrive(index = this.gates.length - 1): Promise<void> {
+    this.gates[index]?.resolve(this.code());
+    await turns();
+  }
+
+  async refuse(index = this.gates.length - 1): Promise<void> {
+    this.gates[index]?.reject(new Error(`код ${this.name} не приехал`));
+    await turns();
+  }
+
+  private code(): ModuleCode<Node> {
+    return {
+      contract: this.contract,
+      show: (node, first, host): Shown => {
+        if (this.throws === 'show') throw new Error('бросок показа');
+        this.log.push(`show ${this.name} ${node.id}`);
+        this.hosts.push(host);
+        this.updates.push(first);
+        return {
+          update: (next) => {
+            if (this.throws === 'update') throw new Error('бросок update');
+            this.updates.push(next);
+          },
+          remove: () => {
+            this.removes += 1;
+            this.log.push(`remove ${this.name}`);
+            if (this.throws === 'remove') throw new Error('бросок remove');
+            if (this.rejects === 'remove') {
+              return Promise.reject(new Error('отказ remove'));
+            }
+          },
+          ...(this.ready === undefined ? {} : { ready: this.ready }),
+        };
+      },
+    };
+  }
+}
+
+const turns = async () => {
+  for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+};
+
+const setup = () => {
+  const log: string[] = [];
+  const nodes: Node[] = [];
+  const clock = new ManualPageClock();
+  const faults: [string, string][] = [];
+  const went: string[] = [];
+  const slot = new ModuleSlot<Node>(
+    {
+      open: () => {
+        const node = { id: nodes.length + 1, open: true };
+        nodes.push(node);
+        log.push(`open ${node.id}`);
+        return node;
+      },
+      close: (node) => {
+        node.open = false;
+        log.push(`close ${node.id}`);
+      },
+    },
+    {
+      clock,
+      limitMs: 10_000,
+      go: (href) => went.push(href),
+      faults: (module, error) =>
+        faults.push([module, (error as Error).message]),
+    },
+  );
+  const todo = new FakeModule('todo', log);
+  const users = new FakeModule('users', log);
+  return { slot, todo, users, log, nodes, clock, faults, went };
+};
+
+const shown = async (t: ReturnType<typeof setup>) => {
+  t.slot.put(t.todo.entry, given('/'));
+  await t.todo.arrive();
+  return t;
+};
+
+const failed = (
+  reason: 'unavailable' | 'outdated' | 'crashed',
+  module = 'todo',
+): SlotState => ({ status: 'failed', module, reason });
+
+describe('ModuleSlot', () => {
+  test('put грузит и показывает; второй put того же модуля — update, узел тот же', async () => {
+    const t = setup();
+    const states: string[] = [];
+    t.slot.subscribe((state) => states.push(state.status));
+
+    t.slot.put(t.todo.entry, given('/'));
+    expect(t.slot.get()).toEqual({ status: 'loading', module: 'todo' });
+    await t.todo.arrive();
+    t.slot.put(t.todo.entry, given('/assigned'));
+
+    expect(t.slot.get()).toEqual({ status: 'shown', module: 'todo' });
+    expect(states).toEqual(['empty', 'loading', 'shown']);
+    expect(t.todo.loads).toEqual([0]);
+    expect(t.nodes).toHaveLength(1);
+    expect(t.todo.updates).toEqual([given('/'), given('/assigned')]);
+  });
+
+  test('put во время загрузки: показ получает последнее данное', async () => {
+    const t = setup();
+    t.slot.put(t.todo.entry, given('/'));
+    t.slot.put(t.todo.entry, given('/assigned'));
+    await t.todo.arrive();
+
+    expect(t.todo.loads).toEqual([0]);
+    expect(t.todo.updates).toEqual([given('/assigned')]);
+  });
+
+  test('host.go уходит в go места, id у каждого показа свой', async () => {
+    const t = await shown(setup());
+    t.todo.hosts[0]?.go('/menu');
+    t.slot.put(t.users.entry, given('/users'));
+    await t.users.arrive();
+
+    expect(t.went).toEqual(['/menu']);
+    expect(t.todo.hosts[0]?.id).not.toBe(t.users.hosts[0]?.id);
+  });
+
+  test('другой модуль: прежний узел снят до загрузки нового, remove позван один раз', async () => {
+    const t = await shown(setup());
+    t.log.length = 0;
+
+    t.slot.put(t.users.entry, given('/users'));
+
+    expect(t.log).toEqual(['close 1', 'load users']);
+    await t.users.arrive();
+    t.slot.clear();
+    await turns();
+    expect(t.todo.removes).toBe(1);
+    expect(t.slot.get()).toEqual({ status: 'empty' });
+  });
+
+  test('опоздавшая загрузка прежнего модуля не показывается', async () => {
+    const t = setup();
+    t.slot.put(t.todo.entry, given('/'));
+    t.slot.put(t.users.entry, given('/users'));
+    await t.todo.arrive();
+
+    expect(t.nodes).toHaveLength(0);
+    expect(t.slot.get()).toEqual({ status: 'loading', module: 'users' });
+    await t.users.arrive();
+    expect(t.slot.get()).toEqual({ status: 'shown', module: 'users' });
+  });
+
+  test('10 с прошло — unavailable; код приехал позже — показан', async () => {
+    const t = setup();
+    t.slot.put(t.todo.entry, given('/'));
+    t.clock.advance(9_999);
+    expect(t.slot.get()).toEqual({ status: 'loading', module: 'todo' });
+    t.clock.advance(1);
+
+    expect(t.slot.get()).toEqual(failed('unavailable'));
+    expect(t.faults).toHaveLength(1);
+    await t.todo.arrive();
+    expect(t.slot.get()).toEqual({ status: 'shown', module: 'todo' });
+  });
+
+  test('ready не наступил за 10 с от начала — unavailable, узел снят', async () => {
+    const t = setup();
+    t.todo.ready = new Promise(() => {});
+    t.slot.put(t.todo.entry, given('/'));
+    t.clock.advance(6_000);
+    await t.todo.arrive();
+    expect(t.slot.get()).toEqual({ status: 'loading', module: 'todo' });
+    t.clock.advance(4_000);
+    await turns();
+
+    expect(t.slot.get()).toEqual(failed('unavailable'));
+    expect(t.nodes[0]?.open).toBe(false);
+    expect(t.todo.removes).toBe(1);
+    expect(t.clock.pending()).toEqual([]);
+  });
+
+  test('ready наступил — shown, срок снят; ready отклонён — crashed', async () => {
+    const t = setup();
+    const gate = Promise.withResolvers<void>();
+    t.todo.ready = gate.promise;
+    await shown(t);
+    gate.resolve();
+    await turns();
+    expect(t.slot.get()).toEqual({ status: 'shown', module: 'todo' });
+    expect(t.clock.pending()).toEqual([]);
+
+    const broken = Promise.withResolvers<void>();
+    t.users.ready = broken.promise;
+    t.slot.put(t.users.entry, given('/users'));
+    await t.users.arrive();
+    broken.reject(new Error('рамка молчит'));
+    await turns();
+    expect(t.slot.get()).toEqual(failed('crashed', 'users'));
+  });
+
+  test('load отклонён или бросил — unavailable; незнакомый contract — outdated', async () => {
+    const t = setup();
+    t.slot.put(t.todo.entry, given('/'));
+    await t.todo.refuse();
+    expect(t.slot.get()).toEqual(failed('unavailable'));
+    expect(t.faults).toEqual([['todo', 'код todo не приехал']]);
+
+    t.users.contract = 2;
+    t.slot.put(t.users.entry, given('/users'));
+    await t.users.arrive();
+    expect(t.slot.get()).toEqual(failed('outdated', 'users'));
+    expect(t.nodes).toHaveLength(0);
+
+    t.slot.put(
+      {
+        ...t.todo.entry,
+        load: () => {
+          throw new Error('бросок load');
+        },
+      },
+      given('/'),
+    );
+    await turns();
+    expect(t.slot.get()).toEqual(failed('unavailable'));
+    expect(t.clock.pending()).toEqual([]);
+  });
+
+  test('бросок в show — crashed, узел снят, ошибка в faults', async () => {
+    const t = setup();
+    t.todo.throws = 'show';
+    await shown(t);
+
+    expect(t.slot.get()).toEqual(failed('crashed'));
+    expect(t.nodes[0]?.open).toBe(false);
+    expect(t.faults).toEqual([['todo', 'бросок показа']]);
+  });
+
+  test('бросок в update — crashed, узел снят, ошибка в faults', async () => {
+    const t = await shown(setup());
+    t.todo.throws = 'update';
+    t.slot.put(t.todo.entry, given('/assigned'));
+    await turns();
+
+    expect(t.slot.get()).toEqual(failed('crashed'));
+    expect(t.nodes[0]?.open).toBe(false);
+    expect(t.todo.removes).toBe(1);
+    expect(t.faults).toEqual([['todo', 'бросок update']]);
+  });
+
+  test('host.failed — crashed, узел снят, ошибка в faults', async () => {
+    const t = await shown(setup());
+    t.todo.hosts[0]?.failed(new Error('я сломался'));
+    await turns();
+
+    expect(t.slot.get()).toEqual(failed('crashed'));
+    expect(t.nodes[0]?.open).toBe(false);
+    expect(t.todo.removes).toBe(1);
+    expect(t.faults).toEqual([['todo', 'я сломался']]);
+  });
+
+  test('retry после crashed зовёт load(1); host.failed от снятого показа не действует', async () => {
+    const t = await shown(setup());
+    t.todo.hosts[0]?.failed(new Error('я сломался'));
+    t.slot.retry();
+    await t.todo.arrive();
+    t.todo.hosts[0]?.failed(new Error('поздно'));
+
+    expect(t.todo.loads).toEqual([0, 1]);
+    expect(t.slot.get()).toEqual({ status: 'shown', module: 'todo' });
+    expect(t.faults).toHaveLength(1);
+  });
+
+  test('retry вне failed — без действия; опоздавший код после crashed не показывается', async () => {
+    const t = setup();
+    t.slot.retry();
+    t.slot.put(t.todo.entry, given('/'));
+    t.slot.retry();
+    expect(t.todo.loads).toEqual([0]);
+
+    t.clock.advance(10_000);
+    t.slot.retry();
+    await t.todo.arrive(1);
+    t.todo.hosts[0]?.failed(new Error('я сломался'));
+    await t.todo.arrive(0);
+
+    expect(t.slot.get()).toEqual(failed('crashed'));
+    expect(t.nodes).toHaveLength(1);
+  });
+
+  test('опоздавший отказ прежней попытки не роняет новую', async () => {
+    const t = setup();
+    t.slot.put(t.todo.entry, given('/'));
+    t.clock.advance(10_000);
+    t.slot.retry();
+    await t.todo.refuse(0);
+
+    expect(t.slot.get()).toEqual({ status: 'loading', module: 'todo' });
+  });
+
+  for (const how of ['throws', 'rejects'] as const) {
+    test(`remove ${how === 'throws' ? 'бросил' : 'отклонён'} — в faults, новый модуль показан`, async () => {
+      const t = await shown(setup());
+      t.todo[how] = 'remove';
+      t.slot.put(t.users.entry, given('/users'));
+      await t.users.arrive();
+
+      expect(t.slot.get()).toEqual({ status: 'shown', module: 'users' });
+      expect(t.faults).toHaveLength(1);
+      expect(t.faults[0]?.[0]).toBe('todo');
+    });
+  }
+});

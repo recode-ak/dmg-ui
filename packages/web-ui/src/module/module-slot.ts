@@ -1,0 +1,237 @@
+import type { PageClock } from '../client/page-clock.types';
+import { ViewCell } from '../client/view-cell';
+import type { ViewSource } from '../view/view-source.types';
+import { MODULE_CONTRACT } from './module.const';
+import type {
+  ModuleCode,
+  ModuleEntry,
+  ModuleGiven,
+  ModuleHolder,
+  ModuleHost,
+  Shown,
+  SlotState,
+} from './module.types';
+
+/** Чем место пользуется: часы, срок показа, переход и журнал сбоев. */
+export type ModuleSlotSpec = {
+  readonly clock: PageClock;
+  /** Сколько ждать от начала загрузки до показа, мс. */
+  readonly limitMs: number;
+  go(href: string): void;
+  faults(module: string, error: unknown): void;
+};
+
+type Failure = Extract<SlotState, { status: 'failed' }>['reason'];
+
+/** Показ в своём узле; `shown` нет, пока идёт `show`. */
+type View<Target> = { readonly node: Target; shown?: Shown };
+
+/** Один модуль в месте: от `put` до смены модуля или `clear`. */
+type Session<Target> = {
+  entry: ModuleEntry<Target>;
+  given: ModuleGiven;
+  attempt: number;
+  view?: View<Target>;
+  /** Отмена срока показа. */
+  cancel?: () => void;
+};
+
+const EMPTY: SlotState = { status: 'empty' };
+
+/**
+ * Место под один модуль: загрузка, показ, обновление, отказ и уборка. Код,
+ * приехавший после срока, показывается сам; после смены модуля — нет. Узел
+ * снимается раньше, чем модуль убирает своё, и уборки никто не ждёт.
+ * @see ./module-slot.test.ts
+ */
+export class ModuleSlot<Target> implements ViewSource<SlotState> {
+  /** Номер показа на все места вкладки: `ModuleHost.id`. */
+  private static shows = 0;
+  private readonly state = new ViewCell<SlotState>(EMPTY, (error) =>
+    this.spec.faults(this.session?.entry.passport.name ?? '', error),
+  );
+  private session: Session<Target> | undefined;
+
+  constructor(
+    private readonly holder: ModuleHolder<Target>,
+    private readonly spec: ModuleSlotSpec,
+  ) {}
+
+  get(): SlotState {
+    return this.state.get();
+  }
+
+  subscribe(listener: (state: SlotState) => void): () => void {
+    return this.state.subscribe(listener);
+  }
+
+  /** Тот же модуль — новое данное в тот же узел; другой — прежний убран, новый грузится. */
+  put(entry: ModuleEntry<Target>, given: ModuleGiven): void {
+    const current = this.session;
+    if (current?.entry.passport.name === entry.passport.name) {
+      current.entry = entry;
+      current.given = given;
+      this.update(current);
+      return;
+    }
+    if (current !== undefined) this.end(current);
+    const session = { entry, given, attempt: 0 };
+    this.session = session;
+    this.load(session);
+  }
+
+  /** Из `failed` — загрузка и показ заново следующей попыткой. */
+  retry(): void {
+    const session = this.session;
+    if (session === undefined || this.get().status !== 'failed') return;
+    session.attempt += 1;
+    this.load(session);
+  }
+
+  clear(): void {
+    const session = this.session;
+    this.session = undefined;
+    if (session !== undefined) this.end(session);
+    this.state.set(EMPTY);
+  }
+
+  private load(session: Session<Target>): void {
+    const { attempt } = session;
+    const code = new Promise<ModuleCode<Target>>((resolve) => {
+      resolve(session.entry.load(attempt));
+    });
+    this.wait(session);
+    code.then(
+      (loaded) => this.arrived(session, loaded),
+      (error) => {
+        if (this.session !== session || session.attempt !== attempt) return;
+        if (this.get().status !== 'loading' || session.view !== undefined)
+          return;
+        this.fail(session, 'unavailable', error);
+      },
+    );
+  }
+
+  /** Состояние `loading` со сроком показа от этого мига. */
+  private wait(session: Session<Target>): void {
+    session.cancel?.();
+    session.cancel = this.spec.clock.after(this.spec.limitMs, () => {
+      this.drop(session);
+      this.fail(
+        session,
+        'unavailable',
+        new Error(`модуль не показан за ${this.spec.limitMs} мс`),
+      );
+    });
+    this.state.set({ status: 'loading', module: session.entry.passport.name });
+  }
+
+  /** Код любой попытки годится, пока место ждёт его: грузится или не дождалось. */
+  private arrived(session: Session<Target>, code: ModuleCode<Target>): void {
+    if (this.session !== session || session.view !== undefined) return;
+    const state = this.get();
+    const late = state.status === 'failed' && state.reason === 'unavailable';
+    if (state.status !== 'loading' && !late) return;
+    if (code.contract !== MODULE_CONTRACT || typeof code.show !== 'function') {
+      this.fail(
+        session,
+        'outdated',
+        new Error(`незнакомый договор модуля: ${code.contract}`),
+      );
+      return;
+    }
+    if (late) this.wait(session);
+    this.show(session, code);
+  }
+
+  private show(session: Session<Target>, code: ModuleCode<Target>): void {
+    let view: View<Target> | undefined;
+    ModuleSlot.shows += 1;
+    const host: ModuleHost = {
+      id: `module-${ModuleSlot.shows}`,
+      go: (href) => this.spec.go(href),
+      failed: (error) => {
+        if (view !== undefined && session.view === view) {
+          this.crash(session, error);
+        }
+      },
+    };
+    let shown: Shown;
+    try {
+      view = { node: this.holder.open() };
+      session.view = view;
+      shown = code.show(view.node, session.given, host);
+    } catch (error) {
+      this.crash(session, error);
+      return;
+    }
+    // Место сняло показ, пока модуль показывался: `host.failed` или `clear`.
+    if (session.view !== view) {
+      this.remove(session, shown);
+      return;
+    }
+    view.shown = shown;
+    const done = () => {
+      if (session.view !== view) return;
+      session.cancel?.();
+      this.state.set({ status: 'shown', module: session.entry.passport.name });
+    };
+    if (shown.ready === undefined) {
+      done();
+      return;
+    }
+    shown.ready.then(done, (error) => {
+      if (session.view === view) this.crash(session, error);
+    });
+  }
+
+  private update(session: Session<Target>): void {
+    try {
+      session.view?.shown?.update(session.given);
+    } catch (error) {
+      this.crash(session, error);
+    }
+  }
+
+  private crash(session: Session<Target>, error: unknown): void {
+    this.drop(session);
+    this.fail(session, 'crashed', error);
+  }
+
+  private fail(
+    session: Session<Target>,
+    reason: Failure,
+    error: unknown,
+  ): void {
+    session.cancel?.();
+    const module = session.entry.passport.name;
+    this.spec.faults(module, error);
+    this.state.set({ status: 'failed', module, reason });
+  }
+
+  private end(session: Session<Target>): void {
+    session.cancel?.();
+    this.drop(session);
+  }
+
+  /** Узел снят сразу, модуль убирает своё следом. */
+  private drop(session: Session<Target>): void {
+    const { view } = session;
+    if (view === undefined) return;
+    delete session.view;
+    try {
+      this.holder.close(view.node);
+    } catch (error) {
+      this.spec.faults(session.entry.passport.name, error);
+    }
+    if (view.shown !== undefined) this.remove(session, view.shown);
+  }
+
+  /** `remove` — следующим ходом: модуль мог сам позвать `host.failed`. Сбой соседей не касается. */
+  private remove(session: Session<Target>, shown: Shown): void {
+    const module = session.entry.passport.name;
+    Promise.resolve()
+      .then(() => shown.remove())
+      .catch((error) => this.spec.faults(module, error));
+  }
+}

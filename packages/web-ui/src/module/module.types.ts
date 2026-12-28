@@ -1,0 +1,112 @@
+import type { ActionOutcome, AddressJson, LocalOutcome } from 'dmg-ui';
+import type { PageRegionName } from '../client/page-client.types';
+import type {
+  PageForm,
+  PageFormSet,
+  PageRowButton,
+} from '../view/page-form.types';
+import type { PageViewState } from '../view/page-view-state.types';
+import type { ViewSource } from '../view/view-source.types';
+
+/** Паспорт модуля — чистый JSON: всё, что нужно каркасу до кода модуля. */
+export type ModulePassport = {
+  /** Номер договора, под который собран код. */
+  readonly contract: number;
+  /** Имя модуля, он же первый сегмент адреса. */
+  readonly name: string;
+  /** Имя для людей. */
+  readonly label: string;
+  /** Короткие адреса вида `/programs/:id`. */
+  readonly routes: readonly string[];
+  readonly menu: readonly {
+    readonly label: string;
+    readonly href: string;
+    readonly icon?: string;
+  }[];
+};
+
+/** Что модуль знает о приложении. Чистый JSON; любая смена — новое значение. */
+export type AppGiven = {
+  readonly locale: string;
+  readonly timeZone: string;
+  readonly theme: 'light' | 'dark';
+  readonly link: 'online' | 'offline' | 'signed-out';
+  readonly readOnly: boolean;
+  /** Только своему модулю. */
+  readonly own?: { readonly subject?: unknown; readonly delegate: boolean };
+};
+
+/** Неизменяемый снимок того, что дано модулю: только копируемые данные. */
+export type ModuleGiven<D = unknown> = {
+  readonly app: AppGiven;
+  readonly at:
+    | {
+        readonly kind: 'page';
+        readonly region: PageRegionName;
+        readonly href: string;
+      }
+    | { readonly kind: 'place'; readonly place: string; readonly data: D };
+};
+
+/** Что каркас даёт одному показу модуля. */
+export type ModuleHost = {
+  /** Свой у каждого показа: приставка для `id` в разметке. */
+  readonly id: string;
+  go(href: string): void;
+  /** «Я сломался»: каркас уберёт модуль и покажет отказ. */
+  failed(error: unknown): void;
+};
+
+/** Показанный модуль. */
+export type Shown = {
+  update(given: ModuleGiven): void;
+  remove(): void | Promise<void>;
+  /** До него место в `loading`; нет поля — показан сразу. */
+  readonly ready?: Promise<void>;
+};
+
+/** Код модуля. `Target` — узел, в котором он живёт; `show` синхронный. */
+export type ModuleCode<Target> = {
+  readonly contract: number;
+  show(target: Target, given: ModuleGiven, host: ModuleHost): Shown;
+};
+
+/** Модуль для каркаса: паспорт есть сразу, код — по требованию. */
+export type ModuleEntry<Target> = {
+  readonly passport: ModulePassport;
+  load(attempt: number): Promise<ModuleCode<Target>>;
+};
+
+/** Каркас создаёт и снимает узел модуля: место о странице ничего не знает. */
+export type ModuleHolder<Target> = {
+  open(): Target;
+  close(target: Target): void;
+};
+
+/** Состояния места — единственный перечень. */
+export type SlotState =
+  | { readonly status: 'empty' }
+  | { readonly status: 'loading' | 'shown'; readonly module: string }
+  | {
+      readonly status: 'failed';
+      readonly module: string;
+      readonly reason: 'unavailable' | 'outdated' | 'crashed';
+    };
+
+/** Что модуль видит в своей области: состояние и его формы. */
+export type ModuleRegion = {
+  readonly state: PageViewState;
+  readonly forms: PageFormSet;
+};
+
+/** Модуль и `PageClient`: только своя область и действия над ней. */
+export type ModulePage = {
+  readonly source: ViewSource<ModuleRegion>;
+  /** `undefined` — форма не готова или область занята не этим модулем. */
+  send(form: PageForm): Promise<ActionOutcome | LocalOutcome | undefined>;
+  press(button: PageRowButton): Promise<ActionOutcome | undefined>;
+  confirm(): Promise<ActionOutcome | undefined>;
+  open(address: AddressJson): Promise<void>;
+  /** Закрыть свою область; `main` не закрывается. */
+  close(): void;
+};

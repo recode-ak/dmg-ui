@@ -327,3 +327,40 @@ describe('CoreImportScanner — привязка примера (packages/web-ui
     });
   }
 });
+
+describe('CoreImportScanner — модуль страницы (web-ui/src/module/)', () => {
+  const MODULE = `${PAGE}/module/module-slot.ts`;
+
+  it('разрешены valibot, dmg-core, dmg-ui, соседи, клиент, представления и url/', () => {
+    const text = [
+      "import * as v from 'valibot';",
+      "import { Trace } from 'dmg-core';",
+      "import { UiCompleteness } from 'dmg-ui';",
+      "import { a } from './module.const';",
+      "import { ViewCell } from '../client/view-cell';",
+      "import { PageFormModel } from '../view/page-form-model';",
+      "import { PagePath } from '../url/page-path';",
+    ].join('\n');
+
+    expect(scan(text, MODULE)).toEqual([]);
+  });
+
+  it('сервер, провод, граф, серверный вход ядра и чужие пакеты — нарушения', () => {
+    for (const text of [
+      "import { PageHost } from '../server/page-host';",
+      "import { PageWire } from '../wire/page-wire';",
+      "import { a } from '../graph/page-graph-provider';",
+      "import { a } from 'dmg-ui/server';",
+      "import { a } from 'some-lib';",
+    ]) {
+      expect(scan(text, MODULE)).toHaveLength(1);
+    }
+  });
+
+  it('клиент и представления модуль не видят', () => {
+    const text = "import { ModuleSlot } from '../module/module-slot';";
+
+    expect(scan(text, CLIENT)).toHaveLength(1);
+    expect(scan(text, VIEW)).toHaveLength(1);
+  });
+});

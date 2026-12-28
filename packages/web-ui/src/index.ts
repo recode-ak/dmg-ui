@@ -1,4 +1,8 @@
-// Страничный канал `dmg-ui/web-ui`. Половины разделены границей JSON — клиент
+// Страничный канал `dmg-ui/web-ui`. Модуль страницы — часть со своим кодом
+// (`module/`): паспорт, договор `show`/`update`/`remove`, место `ModuleSlot`,
+// связка с областью клиента `RegionModules` и `ModulePages`. Узел модуля —
+// параметр типа: DOM в пакете нет.
+// Половины разделены границей JSON — клиент
 // (`client/`) видит только конец провода, сервер (`server/`) — только строки
 // клиента; представления (`view/`) видят только источник состояния и цель
 // показа. Провод — в памяти (`PageWire`) или на сокете: мост сокета сервера
@@ -56,6 +60,25 @@ export {
   PageGraphProvider,
   type PageGraphSpec,
 } from './graph/page-graph-provider';
+export { MODULE_CONTRACT } from './module/module.const';
+export type {
+  AppGiven,
+  ModuleCode,
+  ModuleEntry,
+  ModuleGiven,
+  ModuleHolder,
+  ModuleHost,
+  ModulePage,
+  ModulePassport,
+  ModuleRegion,
+  Shown,
+  SlotState,
+} from './module/module.types';
+export { ModulePages, type ModulePagesSpec } from './module/module-pages';
+export { ModulePassports } from './module/module-passports';
+export { ModuleSlot, type ModuleSlotSpec } from './module/module-slot';
+export { ModuleView, ModuleViews } from './module/module-views';
+export { RegionModules, type RegionModulesSpec } from './module/region-modules';
 export { PAGE_CHANNEL } from './page-channel.const';
 export { PageGate } from './server/page-gate';
 export {
