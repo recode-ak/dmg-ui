@@ -11,7 +11,7 @@
 | Проверка | Что ловит |
 |---|---|
 | `docs:check` (`dmg-core docs --check`) | дерево от [llms.txt](../llms.txt): вид и бюджет, подписи, битые ссылки и якоря, форма реестров, ссылки на ID |
-| `checks/docs-tree.test.ts` | каждая серия реестра находится `docs show`; каждый `.md` репо входит в дерево (сирот нет) |
+| `checks/docs-tree.test.ts` | каждая серия реестра находится `docs show`; каждый `.md` репо входит в дерево (сирот нет), кроме `AGENTS.md` и `RELEASING.md` вне поставки — у них сверяются ссылки |
 | `checks/shipped-paths.test.ts` | пути кодом в `packages/`, `acceptance/`, `browser/`, `checks/` листов поставки (кроме истории решений) ведут на то, что есть |
 | `checks/guide-tasks.test.ts` | строки «Проверено:» и блоки `// из:` листов [Задач фронта](./guides/frontend-tasks.md) и [рецепта бота продукта](./guides/bot-recipe.md) живы |
 | `checks/track-references.test.ts` | в README, `AGENTS.md`, `llms.txt`, `docs/` (кроме обсуждения — очереди с историей пунктов) нет локальных номеров процесса и ссылок на внешние репо; слова артефактов процесса ядра — только в листах процесса (`docs/product/`, `docs/guides/layer-*.md`) |

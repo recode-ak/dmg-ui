@@ -153,9 +153,9 @@ describe('GuideTaskChecker — путь кодом от корня репо', ()
   });
 
   it('файла по пути нет — нарушение', () => {
-    expect(
-      texts(proof('`acceptance/none.test.ts` — «сценарий 1»')),
-    ).toEqual(['5: acceptance/none.test.ts: файл не найден']);
+    expect(texts(proof('`acceptance/none.test.ts` — «сценарий 1»'))).toEqual([
+      '5: acceptance/none.test.ts: файл не найден',
+    ]);
   });
 
   it('путь без фрагмента и с пустым фрагментом — нарушения', () => {
@@ -177,9 +177,9 @@ describe('GuideTaskChecker — путь кодом от корня репо', ()
   });
 
   it('путь считается от корня репо, а не от каталога гайда', () => {
-    expect(
-      texts(proof('`../../acceptance/a.test.ts` — «сценарий 1»')),
-    ).toEqual(['5: ../../acceptance/a.test.ts: путь вне репо']);
+    expect(texts(proof('`../../acceptance/a.test.ts` — «сценарий 1»'))).toEqual(
+      ['5: ../../acceptance/a.test.ts: путь вне репо'],
+    );
   });
 
   it('код внутри фрагмента — часть фрагмента, а не путь', () => {

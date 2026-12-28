@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dir, '..');
@@ -21,6 +21,12 @@ const REGISTRIES: Record<string, string> = {
   'DEBT-UI': 'docs/roadmap/debt.md',
   'DISC-UI': 'docs/roadmap/discussion.md',
 };
+
+/**
+ * Листы команды пакета вне поставки: ссылка на них из поставляемого листа —
+ * DOC-04 (D-185 ядра), поэтому дерево от `llms.txt` до них не доходит.
+ */
+const REPO_ONLY = ['AGENTS.md', 'RELEASING.md'];
 
 /** Первый живой ID серии в её файле: заголовок записи `### ID` или строка таблицы `| ID`. */
 const liveId = (series: string, path: string): string | undefined => {
@@ -66,15 +72,28 @@ describe('дерево документов репо', () => {
   });
 
   // Документ вне дерева от llms.txt остался бы без проверки ссылок, подписей и бюджета.
-  it('каждый .md репо входит в дерево docs --check (вместе с llms.txt)', () => {
+  it('каждый .md репо, кроме листов вне поставки, входит в дерево docs --check (вместе с llms.txt)', () => {
     // Предусловие: число документов печатается только без нарушений.
     const checked = run('docs', '--check');
     expect(checked.stderr.toString()).toBe('');
     const total = /документов — (\d+)/.exec(checked.stdout.toString())?.[1];
-    const files = [...markdownFiles(), 'llms.txt'].sort();
+    const files = [...markdownFiles(), 'llms.txt']
+      .filter((path) => !REPO_ONLY.includes(path))
+      .sort();
     expect({ total: Number(total), files }).toEqual({
       total: files.length,
       files,
     });
+  });
+
+  it('ссылки листов вне поставки ведут на файлы репо', () => {
+    const broken = REPO_ONLY.flatMap((leaf) => {
+      const text = readFileSync(join(ROOT, leaf), 'utf8');
+      return [...text.matchAll(/\]\(([^)#\s:]+)(?:#[^)]*)?\)/g)]
+        .map((link) => link[1] ?? '')
+        .filter((href) => !existsSync(join(ROOT, href)))
+        .map((href) => `${leaf}: ${href}`);
+    });
+    expect(broken).toEqual([]);
   });
 });
