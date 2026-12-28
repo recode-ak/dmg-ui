@@ -86,6 +86,21 @@ describe('дерево документов репо', () => {
     });
   });
 
+  it('ID листов вне поставки — записи реестров: docs show находит каждый', () => {
+    const ids = REPO_ONLY.flatMap(
+      (leaf) =>
+        readFileSync(join(ROOT, leaf), 'utf8').match(
+          /\b(?:D|ARC|DOC|ERR|UI|PG|CH|TG|NM|D-UI|GR-UI|DEBT-UI|DISC-UI)-\d+\b/g,
+        ) ?? [],
+    );
+    expect(ids.length).toBeGreaterThan(0);
+    const shown = run('docs', 'show', '--titles', ...new Set(ids));
+    expect({
+      lost: shown.stderr.toString(),
+      exitCode: shown.exitCode,
+    }).toEqual({ lost: '', exitCode: 0 });
+  });
+
   it('ссылки листов вне поставки ведут на файлы репо', () => {
     const broken = REPO_ONLY.flatMap((leaf) => {
       const text = readFileSync(join(ROOT, leaf), 'utf8');

@@ -9,13 +9,18 @@ type Block = { line: number; lines: string[] };
 /** Файл строки «Проверено:»: как написан, путь от корня репо и фрагменты после него. */
 type Target = { shown: string; path: string; fragments: string[] };
 
+/** Разбор строки «Проверено:». */
+type Proof = { targets: Target[]; misshapen: string[]; orphans: string[] };
+
 /**
  * Проверка гайда «Задачи фронта»: каждое утверждение опирается на живой тест или код.
  * Строка `Проверено: <файл> — «фрагмент»` — файл есть, фрагмент найден подстрокой
  * по всему тексту файла (в том числе в комментариях; «сценарий 1» найдётся и в «сценарий 10»).
  * Файл — ссылка (путь от листа; для того, что едет в поставку) или путь кодом от корня репо
  * (для того, что не едет): код без пробелов и шаблонов (`<имя>`, `*`, `{a,b}`) с `/` и расширением;
- * прочий код строки и код внутри фрагмента путём не считаются;
+ * прочий код строки и код внутри фрагмента путём не считаются. Молча ничего не пропускается:
+ * код, похожий на файл (расширение, в том числе с `:строка`, или корень репо в начале), но не этой
+ * формы, фрагмент раньше первого файла и непарные «» — нарушения;
  * у сценария (`### N.`) такая строка обязательна, у строки таблицы со столбцами «Состояние»
  * и «Проверено» — при состоянии «есть». Блок кода начинается `// из: путь`, его строки —
  * подпоследовательность строк файла образца.
@@ -24,7 +29,11 @@ export class GuideTaskChecker {
   protected static readonly PROOF = /^\s*(?:[-*]\s+)?Проверено:/;
   /** Фрагмент, ссылка или путь кодом — по порядку: что внутри фрагмента, путём не считается. */
   protected static readonly TOKEN =
-    /«([^»]*)»|\[[^\]]*\]\(([^)\s]+)\)|`([^`\s<>*{}]*\/[^`\s<>*{}]*\.[a-z0-9]+)`/g;
+    /«([^»]*)»|\[[^\]]*\]\(([^)\s]+)\)|`([^`]*)`/g;
+  protected static readonly PATH = /^[^\s<>*{}]*\/[^\s<>*{}]*\.[a-z0-9]+$/;
+  /** Код, похожий на файл: расширение (и с `:строка`) или корень репо в начале; команда — нет. */
+  protected static readonly FILE_LIKE =
+    /^(?:(?:packages|acceptance|browser|checks|scripts|docs)\/\S*|\S+\.(?:tsx?|md|json|sh)(?::\d+(?:-\d+)?)?)$/i;
   protected static readonly FROM = /^\/\/ из:\s*(\S+)\s*$/;
   protected static readonly SCENARIO = /^###\s+\d+\./;
   protected static readonly HEADING = /^#{1,3}\s/;
@@ -109,43 +118,81 @@ export class GuideTaskChecker {
 
   /** Пары «файл + фрагмент» строки `Проверено:`: файл есть, фрагмент — подстрока файла. */
   protected proof(guide: SourceFile, text: string, line: number): Violation[] {
-    const targets = this.targets(guide, text);
-    if (targets.length === 0) {
-      return [this.at(guide, line, '«Проверено:» без ссылки или пути к тесту')];
+    const at = (what: string) => this.at(guide, line, what);
+    if (!this.paired(text)) return [at('кавычки «» не парные')];
+    const { targets, misshapen, orphans } = this.parse(guide, text);
+    const found = misshapen.map((code) =>
+      at(
+        `${code}: не та форма файла — путь от корня репо с расширением, без «:строка», каталога и шаблона`,
+      ),
+    );
+    if (misshapen.length === 0) {
+      if (targets.length === 0) {
+        return [at('«Проверено:» без ссылки или пути к тесту')];
+      }
+      found.push(
+        ...orphans.map((orphan) =>
+          at(`фрагмент «${orphan}» стоит раньше файла`),
+        ),
+      );
     }
-    return targets.flatMap(({ shown, path, fragments }) => {
-      const fail = (what: string) => this.at(guide, line, `${shown}: ${what}`);
-      if (this.outside(path)) return [fail('путь вне репо')];
-      const file = TextTree.file(this.root, path);
-      if (!file) return [fail('файл не найден')];
-      if (fragments.length === 0) return [fail('нет фрагмента в кавычках')];
-      return fragments.flatMap((fragment) => {
-        if (fragment.trim() === '') return [fail('пустой фрагмент')];
-        return file.text.includes(fragment)
-          ? []
-          : [fail(`фрагмент «${fragment}» не найден`)];
-      });
-    });
+    return found.concat(
+      targets.flatMap(({ shown, path, fragments }) => {
+        const fail = (what: string) => at(`${shown}: ${what}`);
+        if (this.outside(path)) return [fail('путь вне репо')];
+        const file = TextTree.file(this.root, path);
+        if (!file) return [fail('файл не найден')];
+        if (fragments.length === 0) return [fail('нет фрагмента в кавычках')];
+        return fragments.flatMap((fragment) => {
+          if (fragment.trim() === '') return [fail('пустой фрагмент')];
+          return file.text.includes(fragment)
+            ? []
+            : [fail(`фрагмент «${fragment}» не найден`)];
+        });
+      }),
+    );
   }
 
-  /** Файлы строки `Проверено:`, каждый — со своими фрагментами до следующего файла. */
-  protected targets(guide: SourceFile, text: string): Target[] {
-    const found: Target[] = [];
+  /** Каждая «»» закрывает свою ««», и открытых не остаётся; вложенность допустима. */
+  protected paired(text: string): boolean {
+    let depth = 0;
+    for (const char of text) {
+      if (char === '«') depth++;
+      if (char === '»' && --depth < 0) return false;
+    }
+    return depth === 0;
+  }
+
+  /**
+   * Файлы строки `Проверено:`, каждый — со своими фрагментами до следующего файла;
+   * отдельно — код не той формы и фрагменты без файла.
+   */
+  protected parse(guide: SourceFile, text: string): Proof {
+    const proof: Proof = { targets: [], misshapen: [], orphans: [] };
     for (const token of text.matchAll(GuideTaskChecker.TOKEN)) {
       const [, fragment, href, code] = token;
       if (fragment !== undefined) {
-        found.at(-1)?.fragments.push(fragment);
-        continue;
+        const target = proof.targets.at(-1);
+        (target?.fragments ?? proof.orphans).push(fragment);
+      } else if (href !== undefined) {
+        proof.targets.push(this.target(href, posix.dirname(guide.path)));
+      } else if (code !== undefined) {
+        if (GuideTaskChecker.PATH.test(code)) {
+          proof.targets.push(this.target(code, '.'));
+        } else if (GuideTaskChecker.FILE_LIKE.test(code.trim())) {
+          proof.misshapen.push(code);
+        }
       }
-      const shown = href ?? code ?? '';
-      const from = href === undefined ? '.' : posix.dirname(guide.path);
-      // Абсолютный путь `join` сделал бы путём от корня репо.
-      const path = shown.startsWith('/')
-        ? shown
-        : posix.normalize(posix.join(from, shown));
-      found.push({ shown, path, fragments: [] });
     }
-    return found;
+    return proof;
+  }
+
+  protected target(shown: string, from: string): Target {
+    // Абсолютный путь `join` сделал бы путём от корня репо.
+    const path = shown.startsWith('/')
+      ? shown
+      : posix.normalize(posix.join(from, shown));
+    return { shown, path, fragments: [] };
   }
 
   /** Блок кода: первая строка `// из: путь`, остальные — по порядку из файла образца. */

@@ -192,17 +192,55 @@ describe('GuideTaskChecker — путь кодом от корня репо', ()
 
   it.each([
     'liveWalk',
+    'liveWalk(case)',
     'client.close',
     '/menu',
-    'acceptance/support/',
-    'browser/*.test.ts',
-    'packages/<имя>/index.ts',
     'bun test a/b.ts',
   ])('код «%s» в строке — не путь', (code) => {
     expect(texts(proof(`\`${code}\` — «сценарий 1»`))).toEqual([
       '5: «Проверено:» без ссылки или пути к тесту',
     ]);
     expect(checkGuide(proof(`${CODE} (\`${code}\`)`))).toEqual([]);
+  });
+
+  it.each([
+    'none.test.ts',
+    'acceptance/a.test.ts:12',
+    'acceptance/a.test.ts:3-7',
+    'acceptance/a.test.ts ',
+    'acceptance/support/',
+    'scripts/none',
+    'docs/NONE.MD',
+    'browser/*.test.ts',
+    'packages/<имя>/index.ts',
+  ])('код «%s» похож на файл, но не той формы — нарушение', (code) => {
+    const bad = `5: ${code}: не та форма файла — путь от корня репо с расширением, без «:строка», каталога и шаблона`;
+    expect(texts(proof(`\`${code}\` — «сценарий 1»`))).toEqual([bad]);
+    expect(texts(proof(`${CODE}; \`${code}\` — «сценарий 1»`))).toEqual([bad]);
+    expect(texts(proof(`${CODE} (\`${code}\`)`))).toEqual([bad]);
+  });
+
+  it('фрагмент раньше первого файла — нарушение', () => {
+    expect(texts(proof(`«выбор»; ${CODE}`))).toEqual([
+      '5: фрагмент «выбор» стоит раньше файла',
+    ]);
+    expect(texts(proof(`«выбор» — ${LIVE}`))).toEqual([
+      '5: фрагмент «выбор» стоит раньше файла',
+    ]);
+  });
+
+  it.each([
+    `«см. \`acceptance/none.test.ts\` — «нет такого»; ${CODE}`,
+    `${CODE}, «выбор`,
+    `${CODE}» и ещё`,
+  ])('незакрытая или лишняя кавычка — нарушение: %s', (rest) => {
+    expect(texts(proof(rest))).toEqual(['5: кавычки «» не парные']);
+  });
+
+  it('кавычки внутри фрагмента — не нарушение', () => {
+    const files = { 'acceptance/a.test.ts': '// ««Назад» с карточки»' };
+    const rest = '`acceptance/a.test.ts` — ««Назад» с карточки»';
+    expect(checkGuide(proof(rest), files)).toEqual([]);
   });
 
   it('ячейка таблицы с путём проверяется так же', () => {

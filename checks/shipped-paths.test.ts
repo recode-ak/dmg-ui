@@ -56,14 +56,14 @@ describe('ShippedPathChecker', () => {
 });
 
 describe('поставляемые листы репо', () => {
-  /** История: запись называет файл, каким он был на своей версии. */
-  const HISTORY = new Set(['docs/decisions.md']);
+  /** История (решения, журнал выпусков): запись называет файл, каким он был на своей версии. */
+  const HISTORY = new Set(['docs/decisions.md', 'CHANGELOG.md']);
 
   it('пути кодом в packages/, acceptance/, browser/, checks/ ведут на то, что есть', () => {
     const leaves = [
       ...TextTree.read(ROOT, 'docs', ['.md']),
       ...TextTree.read(ROOT, 'packages', ['.md']),
-      ...['README.md', 'llms.txt'].flatMap(
+      ...['README.md', 'llms.txt', 'CHANGELOG.md'].flatMap(
         (path) => TextTree.file(ROOT, path) ?? [],
       ),
     ].filter((leaf) => !HISTORY.has(leaf.path));
