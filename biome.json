@@ -16,6 +16,9 @@
     "enabled": true,
     "rules": {
       "preset": "recommended"
+    },
+    "domains": {
+      "react": "none"
     }
   },
   "javascript": {
@@ -32,6 +35,14 @@
     }
   },
   "overrides": [
+    {
+      "includes": ["**/*.tsx"],
+      "linter": {
+        "domains": {
+          "react": "recommended"
+        }
+      }
+    },
     {
       "includes": ["**/*.test.ts"],
       "linter": {

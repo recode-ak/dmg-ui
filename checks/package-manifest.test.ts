@@ -174,11 +174,20 @@ describe('PackageManifest', () => {
       expect(manifest().dependencies()).toEqual([]);
     });
 
-    it('peerDependencies — ровно dmg-core и valibot', () => {
+    it('peerDependencies — ровно dmg-core, svelte и valibot', () => {
       expect([...manifest().peerDependencies()].sort()).toEqual([
         'dmg-core',
+        'svelte',
         'valibot',
       ]);
+    });
+
+    it('необязательна только svelte: продукт без неё ставит пакет без предупреждения', () => {
+      const { peerDependenciesMeta } = JSON.parse(
+        readFileSync(join(ROOT, 'package.json'), 'utf8'),
+      ) as { peerDependenciesMeta?: unknown };
+
+      expect(peerDependenciesMeta).toEqual({ svelte: { optional: true } });
     });
   });
 

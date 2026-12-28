@@ -43,7 +43,13 @@
   },
   "peerDependencies": {
     "dmg-core": ">=0.34.0 <0.35.0",
+    "svelte": "^5.63.0",
     "valibot": "^1.5.0"
+  },
+  "peerDependenciesMeta": {
+    "svelte": {
+      "optional": true
+    }
   },
   "scripts": {
     "test": "bun test --parallel=2 --no-isolate",
@@ -65,11 +71,17 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.13",
+    "@sveltejs/ts-content-mapper": "^0.2.2",
     "@types/bun": "latest",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@valibot/to-json-schema": "^1.8.0",
     "dmg-core": "git+ssh://git@github.com/recode-ak/dmg-core.git#v0.34.0",
     "grammy": "1.46.0",
-    "typescript": "^7.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "svelte": "^5.63.0",
+    "typescript": "^7.1.2",
     "valibot": "^1.5.0"
   }
 }
