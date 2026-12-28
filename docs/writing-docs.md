@@ -11,10 +11,13 @@
 | Проверка | Что ловит |
 |---|---|
 | `docs:check` (`dmg-core docs --check`) | дерево от [llms.txt](../llms.txt): вид и бюджет, подписи, битые ссылки и якоря, форма реестров, ссылки на ID |
-| `checks/docs-tree.test.ts` | каждая серия реестра находится `docs show`; каждый `.md` репо входит в дерево (сирот нет) |
+| `checks/docs-tree.test.ts` | каждая серия реестра находится `docs show`; каждый `.md` репо входит в дерево (сирот нет), кроме `AGENTS.md` и `RELEASING.md` вне поставки — у них сверяются ссылки и ID |
+| `checks/shipped-paths.test.ts` | пути кодом в `packages/`, `acceptance/`, `browser/`, `checks/` листов поставки (кроме истории: `docs/decisions.md` и `CHANGELOG.md`) ведут на то, что есть |
 | `checks/guide-tasks.test.ts` | строки «Проверено:» и блоки `// из:` листов [Задач фронта](./guides/frontend-tasks.md) и [рецепта бота продукта](./guides/bot-recipe.md) живы |
 | `checks/track-references.test.ts` | в README, `AGENTS.md`, `llms.txt`, `docs/` (кроме обсуждения — очереди с историей пунктов) нет локальных номеров процесса и ссылок на внешние репо; слова артефактов процесса ядра — только в листах процесса (`docs/product/`, `docs/guides/layer-*.md`) |
 | `checks/rule-catalog.test.ts` | правила `UI`, `PG`, `CH`, `TG`, `NM` в коде и в [каталоге правил](./reference/rules.md) совпадают |
+
+Из листа поставки на файл вне поставки (тесты `packages/`, кроме тестов `packages/example/` и `*-story.test.ts` прямо в `testing/` пакета, — эти едут; `acceptance/`, `browser/`, `checks/`, `AGENTS.md`, `RELEASING.md`) — не ссылка, а путь кодом от корня репо: `` `acceptance/channels-story.test.ts` `` (D-185 `dmg-core`: ссылка у потребителя битая, `docs:check` красный). То, что едет, — ссылкой.
 
 Новая серия реестра — строкой в список `REGISTRIES` теста дерева; новый лист «Задач фронта» — в его список листов; новый префикс правил — в `RULE_PREFIXES` ([граф канала](./guides/channel-package-view.md#5-представление-показ-и-граф), п. 3).
 

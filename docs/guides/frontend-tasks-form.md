@@ -73,7 +73,7 @@ export const LABELS_SCHEMA = F.meaning(
 
 **Страница.** Форма целиком; полей больше шести — шаговый режим: «Шаг 1/6», пока «Почему срочно» скрыто, и «Шаг 1/7» после выбора «Высокий»; чипы шагов, «Дальше» с причиной неготового шага, «Назад». Готовность — по снимку формы (`snapshot.ready`), отправка не шлёт вход, пока форма не готова. Отказ схемы — замечание у поля, введённое цело; отказ домена с полем — текст у поля без заметки области; `editing` видна в виде действия и в отправке формы.
 
-Проверено: [channels-story.test.ts](../../acceptance/channels-story.test.ts) — «сценарий 8», «шага причины нет», «третья — 🚫», «в итог не попадает», «Ничего не изменилось», «без явной версии само несёт версию вида», «после конфликта карточка перечитана»; [telegram-form-story.test.ts](../../packages/tg-bot/testing/telegram-form-story.test.ts) — «условный шаг и шкала», «одна строка клавиатуры», «журнал логгера без введённого», «заметка о свежих данных»; [example-web-widgets.browser.test.ts](../../browser/example-web-widgets.browser.test.ts) — «шаги и чипы», «счёт «…/7» при «Высокий»», «задача в списке, форма новая»
+Проверено: `acceptance/channels-story.test.ts` — «сценарий 8», «шага причины нет», «третья — 🚫», «в итог не попадает», «Ничего не изменилось», «без явной версии само несёт версию вида», «после конфликта карточка перечитана»; [telegram-form-story.test.ts](../../packages/tg-bot/testing/telegram-form-story.test.ts) — «условный шаг и шкала», «одна строка клавиатуры», «журнал логгера без введённого», «заметка о свежих данных»; `browser/example-web-widgets.browser.test.ts` — «шаги и чипы», «счёт «…/7» при «Высокий»», «задача в списке, форма новая»
 
 Решения: D-UI-135, D-UI-136, D-UI-138, D-UI-139, D-UI-151.
 
@@ -105,7 +105,7 @@ export const ACCESS_CODE_SCHEMA = v.optional(
 
 **Страница.** `type="password"` с `autocomplete="new-password"`: значение не пишется ни в `value`, ни в атрибуты, ни в `data-*`, после пересборки формы поле пустое, а введённая строка не встречается в разметке. Отказ с `refusal.field` — текст у поля, заметки области нет; при обрыве связи — заметка «Связь прервалась…». Enter в поле не отправляет форму нативно: адрес и страница прежние.
 
-Проверено: [channels-story.test.ts](../../acceptance/channels-story.test.ts) — «секрет: введённый код не показан в итоге», «refusal.field = title и caught», «секрет, пока не введён, во входе не идёт»; [telegram-form-story.test.ts](../../packages/tg-bot/testing/telegram-form-story.test.ts) — «код доступа текстом: сообщение человека удалено»; [example-web-widgets.browser.test.ts](../../browser/example-web-widgets.browser.test.ts) — «password с new-password», «нативной отправки нет»
+Проверено: `acceptance/channels-story.test.ts` — «секрет: введённый код не показан в итоге», «refusal.field = title и caught», «секрет, пока не введён, во входе не идёт»; [telegram-form-story.test.ts](../../packages/tg-bot/testing/telegram-form-story.test.ts) — «код доступа текстом: сообщение человека удалено»; `browser/example-web-widgets.browser.test.ts` — «password с new-password», «нативной отправки нет»
 
 Решения: D-UI-101, D-UI-135, D-UI-139.
 
