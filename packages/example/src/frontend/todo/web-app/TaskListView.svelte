@@ -59,6 +59,13 @@ $effect(() => {
   if (planIssues) memory.step = 'plan';
 });
 
+// Отмеченных не осталось — спрашивать не о чем. Пока «Да» в пути, сеанс
+// вопрос не отдаёт.
+$effect(() => {
+  const about = model.confirm?.yes.name;
+  if (about === 'completeSelected' && marked.length === 0) session.decline();
+});
+
 // Собрать шаг больше не из чего — он брошен и сам потом не откроется. Пока
 // стоит вопрос, действий в модели нет: это не повод.
 $effect(() => {

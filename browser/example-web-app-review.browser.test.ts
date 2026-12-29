@@ -331,6 +331,60 @@ describe('«Записать в задачи»', () => {
   );
 });
 
+const QUESTION = `${MAIN} [data-question]`;
+
+/** Две задачи, отмечена первая, вопрос задан. */
+const asked = async (page: BrowserPage) => {
+  await add(page, 'Первая', 1);
+  await add(page, 'Вторая', 2);
+  await click(page, '[data-open="several"]');
+  await click(page, '.app-pick input');
+  await page.waitUntil(
+    `document.querySelector('${form('completeSelected')} button').textContent.includes('1')`,
+  );
+  await click(page, 'form[data-form="completeSelected"] button');
+  await page.waitFor(QUESTION);
+};
+
+describe('вопрос о нескольких', () => {
+  test(
+    'отмеченных не осталось — вопрос снимается сам',
+    async () => {
+      const { fixture, browser, page } = await started();
+      await asked(page);
+
+      const other = await browser.newPage();
+      await other.goto(fixture.origin);
+      await other.waitFor(DEAL);
+      await other.click(DEAL);
+
+      await page.waitUntil(`document.querySelector('${QUESTION}') === null`);
+      expect(await heading(page)).toBe('Вторая');
+    },
+    SECONDS,
+  );
+
+  test(
+    'пока «Да» в пути, вопрос стоит; ответ пришёл — задача сделана, шаг закрыт',
+    async () => {
+      const { page } = await started({ delayMs: 800 });
+      await asked(page);
+
+      await page.click(`${QUESTION} .dmg-go`);
+
+      await Bun.sleep(300);
+      expect(
+        await page.evaluate<string | null>(
+          `document.querySelector('${QUESTION} .dmg-go')?.getAttribute('aria-busy') ?? null`,
+        ),
+      ).toBe('true');
+      await page.waitUntil(`${DONE_TASKS} === 1`);
+      expect(await heading(page)).toBe('Вторая');
+    },
+    SECONDS,
+  );
+});
+
 describe('связь моргнула, пока печатаешь', () => {
   test(
     '«Новая задача»: весь текст в поле, фокус на месте',
