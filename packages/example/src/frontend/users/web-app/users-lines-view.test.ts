@@ -4,9 +4,10 @@ import type { ModulePage, ModuleRegion, PageForm } from 'dmg-ui/web-ui';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as v from 'valibot';
+import { ScreenSession } from '../../web-app-kit/screen-session';
 import { UsersView } from './UsersView';
 
-const markup = (over: object = {}): string => {
+const pageOf = (over: object = {}): ModulePage => {
   const form = InputForm.of(
     v.object({ title: v.pipe(v.string(), v.minLength(3)) }),
     {
@@ -49,11 +50,14 @@ const markup = (over: object = {}): string => {
       rows: [],
     },
   } as unknown as ModuleRegion;
-  const page = {
+  return {
     source: { get: () => region, subscribe: () => () => {} },
+    confirm: () => new Promise(() => {}),
   } as unknown as ModulePage;
-  return renderToStaticMarkup(createElement(UsersView, { page } as never));
 };
+
+const markup = (over: object = {}, page = pageOf(over)): string =>
+  renderToStaticMarkup(createElement(UsersView, { page } as never));
 
 describe('UsersView — разметка React', () => {
   it('причина и замечания связаны с кнопкой и полем', () => {
@@ -79,5 +83,32 @@ describe('UsersView — разметка React', () => {
     expect(markup({ note: 'заметка', check: true, refreshing: true })).toMatch(
       /<button[^>]*aria-disabled="true"[^>]*>Проверить</,
     );
+  });
+
+  it('заметка — в своей рамке ответа; замечание поля — словами под полем', () => {
+    const html = markup({ note: 'заметка' });
+
+    expect(html).toContain(
+      '<p class="dmg-note" role="status" tabindex="-1" data-answer="">заметка</p>',
+    );
+    expect(html).toMatch(
+      /<span id="f-r-1:title-issues"><span class="dmg-note" data-kind="wrong">[^<]+<\/span>/,
+    );
+  });
+
+  it('вопрос: «Отмена» рядом с «Да»; пока «Да» в пути, не нажать', () => {
+    const over = {
+      address: { screen: 'set/mod/list', params: {} },
+      confirm: { action: 'remove', label: 'Убрать?', description: '' },
+    };
+    const page = pageOf(over);
+    const no = (html: string) =>
+      /<button[^>]*>Отмена<\/button>/.exec(html)?.[0];
+
+    expect(no(markup(over, page))).toBe(
+      '<button type="button" class="dmg-alt">Отмена</button>',
+    );
+    void ScreenSession.of(page).confirm();
+    expect(no(markup(over, page))).toContain('aria-disabled="true"');
   });
 });
