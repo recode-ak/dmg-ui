@@ -61,21 +61,43 @@ describe('recordTask', () => {
     });
   });
 
-  test('ключ занят другим входом — забыт: следующая отправка с новым', async () => {
-    const spent: Outcome = {
+  test.each(['input', 'executed'])(
+    'REQUEST_CONFLICT %s — ключ забыт: следующая отправка с новым',
+    async (reason) => {
+      const spent: Outcome = {
+        kind: 'refused',
+        requestId: 'r-1',
+        refusal: {
+          code: CoreErrors.REQUEST_CONFLICT.code,
+          reason,
+          text: 'Ключ занят',
+          caught: false,
+        },
+      };
+
+      expect(await recordTask(client(spent), PENDING, PENDING)).toEqual({
+        done: false,
+        note: 'Ключ занят',
+      });
+    },
+  );
+
+  test('REQUEST_CONFLICT in_progress — ключ остаётся: первая команда ещё идёт', async () => {
+    const running: Outcome = {
       kind: 'refused',
       requestId: 'r-1',
       refusal: {
         code: CoreErrors.REQUEST_CONFLICT.code,
-        reason: 'input',
-        text: 'Ключ занят',
+        reason: 'in_progress',
+        text: 'Ещё идёт',
         caught: false,
       },
     };
 
-    expect(await recordTask(client(spent), PENDING, PENDING)).toEqual({
+    expect(await recordTask(client(running), PENDING, undefined)).toEqual({
       done: false,
-      note: 'Ключ занят',
+      note: 'Ещё идёт',
+      pending: PENDING,
     });
   });
 

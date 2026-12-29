@@ -43,13 +43,11 @@ export const recordTask = async (
     case 'done':
       return { done: true };
     case 'refused':
-      // Ключ занят другим входом — с ним откажет и повтор. `createTask`
-      // внешних сервисов не зовёт, поэтому «записано ли» здесь перед повтором
-      // не проверяется; операции, которая зовёт, такая проверка нужна.
-      if (
-        RefusalText.spent(outcome.refusal) &&
-        outcome.refusal.reason === 'input'
-      ) {
+      // Ключ израсходован: другим входом (`input`) или уже исполненной
+      // командой (`executed`). `createTask` внешних сервисов не зовёт, поэтому
+      // «записано ли» здесь перед повтором не проверяется; операции, которая
+      // зовёт, такая проверка нужна.
+      if (RefusalText.spent(outcome.refusal)) {
         return { done: false, note: outcome.refusal.text };
       }
       // Отказ мог заменить ответ уже после записи: повтор — с тем же ключом.
