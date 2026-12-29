@@ -3579,10 +3579,34 @@ describe('PageClient — отказы формы: поле и конфликт �
     expect(client.region('main').note).not.toBe(FORM_TEXTS.conflict);
   });
 
-  test('REQUEST_CONFLICT с reason input: заметка с текстом отказа, область не перечитывается', async () => {
+  test('REQUEST_CONFLICT с reason input: область перечитана, заметка — прошлая отправка могла записаться', async () => {
     const conflict = CoreErrors.REQUEST_CONFLICT.make({
       requestId: 'draft-5',
       reason: 'input',
+    });
+    const end = answered().answer(
+      'createTask',
+      err(ErrorDef.serialize(conflict)),
+    );
+    const { client } = await listed(end);
+    const log = journal(client, 'main');
+
+    const outcome = await client.submit('main', 'create', { title: 'Хлеб' });
+
+    expect(outcome).toMatchObject({
+      kind: 'refused',
+      refusal: { code: CoreErrors.REQUEST_CONFLICT.code, reason: 'input' },
+    });
+    expect(end.names().filter((name) => name === 'listTasks')).toHaveLength(2);
+    expect(refreshPeriods(log)).toBe(1);
+    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
+    expect(client.region('main').view?.status).toBe('ready');
+  });
+
+  test('REQUEST_CONFLICT с reason executed: заметка с текстом отказа, область не перечитывается', async () => {
+    const conflict = CoreErrors.REQUEST_CONFLICT.make({
+      requestId: 'draft-5',
+      reason: 'executed',
     });
     const end = answered().answer(
       'createTask',
@@ -3594,7 +3618,7 @@ describe('PageClient — отказы формы: поле и конфликт �
 
     expect(outcome).toMatchObject({
       kind: 'refused',
-      refusal: { code: CoreErrors.REQUEST_CONFLICT.code, reason: 'input' },
+      refusal: { code: CoreErrors.REQUEST_CONFLICT.code, reason: 'executed' },
     });
     expect(client.region('main').note).toBe(ErrorText.of(conflict).summary);
     expect(end.names().filter((name) => name === 'listTasks')).toHaveLength(1);

@@ -10,6 +10,7 @@ import {
   type InstanceView,
   type LocalOutcome,
   type OpenOptions,
+  RefusalText,
   type RenderContext,
   type ScreenInstance,
   ScreenRuntime,
@@ -639,6 +640,16 @@ export class PageClient {
         // перечитывание по новому соединению.
         if (this.regions.behind(region)) {
           this.regions.mark(region, { note: PAGE_NOTES.interrupted });
+          return;
+        }
+        // Ключ занят другим входом: прошлая отправка могла записаться, а
+        // набранное остаётся в форме — человек сверяется со свежими данными.
+        if (
+          RefusalText.spent(outcome.refusal) &&
+          outcome.refusal.reason === 'input'
+        ) {
+          await this.resync(region);
+          this.regions.mark(region, { note: PAGE_NOTES.unconfirmed });
           return;
         }
         // Отказ привязан к полю, и вызов из формы: его текст покажет форма у поля.

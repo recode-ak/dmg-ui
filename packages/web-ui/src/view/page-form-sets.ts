@@ -30,7 +30,11 @@ const NONE: PageFormSet = { forms: [], links: [], rows: [] };
 
 /** Живая форма области, её шаги и снимок вида, по которому она построена. */
 type Live = {
-  readonly form: InputForm;
+  /** Сменяется только там, где секрет надо ввести заново (`renew`). */
+  form: InputForm;
+  /** Схема входа и условия формы — поднять её заново из `toJSON()`. */
+  readonly input: InputSchema;
+  readonly spec: { readonly timeZone: string };
   stepper: FormStepper | undefined;
   /** `JSON` полей и режима правки: те же — форма не трогается, другие — `rebase`. */
   fields: string;
@@ -45,6 +49,13 @@ type Draft = { readonly key: string; readonly input: InputSchema };
 
 /** Наблюдение за живой формой с создания и до забытия; ответ — отписка. */
 type Watch = (form: InputForm) => () => void;
+
+/**
+ * Что сделать с формами отправки по её исходу: `done` — запрос исполнен
+ * сейчас, остаётся дописанное после отправки; `spent` — исполнен раньше,
+ * повторять нечего; `unsent` — этот вход сервер не взял, набранное остаётся.
+ */
+type Fate = 'done' | 'spent' | 'unsent';
 
 /** Голова формы: что берётся из Def и вида до создания живой формы. */
 type PageHead = Pick<
@@ -186,8 +197,10 @@ export class PageFormSets {
   /**
    * Применить исход действия к форме (таблица политик в гайде
    * `channel-package.md`): исполненное и локальное изменение забывают форму,
-   * отказ схемы и отказ поля ложатся замечаниями, конфликт входа — забывает,
-   * конфликт версий и прочие — форма цела.
+   * отказ схемы и отказ поля ложатся замечаниями; уже исполненный запрос
+   * (`RefusalText.spent`) — забывает, кроме конфликта входа (`input`): там
+   * набранное не ушло и остаётся под новым ключом запроса; конфликт версий и
+   * прочие — форма цела.
    */
   settle(page: PageForm, outcome: ActionOutcome | LocalOutcome): void {
     switch (outcome.kind) {
@@ -195,7 +208,7 @@ export class PageFormSets {
       case 'moved':
       case 'exited':
       case 'changed':
-        this.drop(page, true);
+        this.drop(page, 'done');
         return;
       case 'rejected':
         page.form?.reject({ issues: outcome.issues });
@@ -233,7 +246,8 @@ export class PageFormSets {
     if (refusal.code === CoreErrors.VERSION_CONFLICT.code) return;
     // Запрос уже исполнен (другим входом или ранее): повторять его нечего.
     if (RefusalText.spent(refusal)) {
-      this.drop(page, false);
+      // Внутри `spent`: новая причина по умолчанию форму сбрасывает.
+      this.drop(page, refusal.reason === 'input' ? 'unsent' : 'spent');
       return;
     }
     if (refusal.field === undefined) return;
@@ -309,6 +323,8 @@ export class PageFormSets {
       const form = restored ?? InputForm.of(input, spec);
       const created: Live = {
         form,
+        input,
+        spec: { timeZone: zone },
         stepper: this.stepperOf(form, fields),
         fields: json,
         stop: undefined,
@@ -361,20 +377,21 @@ export class PageFormSets {
   /**
    * Исход отправки формы страницы: форма забыта, следующая — новая, с новым
    * ключом черновика; копия той же отправки, поднятая из записи после ухода и
-   * возврата, забывается с ней. `executed` — запрос исполнен сейчас: набранное
-   * после отправки остаётся в той же форме под новым ключом запроса. Форма, у
-   * которой ключ уже другой, к этому исходу не относится. Только здесь
-   * стирается запись.
+   * возврата, забывается с ней. Набранное, которое исход не забирает (`Fate`),
+   * остаётся под новым ключом запроса. Форма, у которой ключ уже другой, к
+   * этому исходу не относится. Только здесь стирается запись.
    */
-  private drop(page: PageForm, executed: boolean): void {
+  private drop(page: PageForm, fate: Fate): void {
     const { form } = page;
     if (form === undefined) return;
     const remembered = PageFormSent.of(form);
     const sent = remembered ?? form.toJSON();
     for (const [key, live] of this.forms) {
       if (live.form.toJSON().requestId !== sent.requestId) continue;
-      if (
-        executed &&
+      if (fate === 'unsent') {
+        this.renew(live, sent.secrets ?? []);
+      } else if (
+        fate === 'done' &&
         remembered !== undefined &&
         this.typedSince(live.form, remembered, live.form === form)
       ) {
@@ -390,8 +407,13 @@ export class PageFormSets {
       sent,
       draft.input,
       new Set(form.fields().map((field) => field.name)),
-      this.requestIds ?? (() => crypto.randomUUID()),
+      () => this.newRequestId(),
+      fate === 'unsent',
     );
+  }
+
+  private newRequestId(): string {
+    return this.requestIds?.() ?? crypto.randomUUID();
   }
 
   /**
@@ -411,17 +433,42 @@ export class PageFormSets {
     );
   }
 
-  /** Та же форма под новым ключом запроса; поля на экране не пересоздаются. */
-  private renew(live: Live): void {
+  /**
+   * Тот же черновик под новым ключом запроса; `key` прежний — поля на экране не
+   * пересоздаются. Сервер не получил секреты (`lost` — отправленные, и
+   * введённые после) — форма поднимается заново и просит ввести их: ядро
+   * помнит это только из черновика, и экземпляр формы сменяется.
+   */
+  private renew(live: Live, lost?: readonly string[]): void {
     const shown = PageFormSets.keyOf(live);
     live.stop?.();
-    PageFormSent.renew(live.form);
+    const json = live.form.toJSON();
+    const secrets =
+      lost === undefined
+        ? []
+        : [...new Set([...lost, ...(json.secrets ?? [])])];
+    if (secrets.length === 0) PageFormSent.renew(live.form);
+    else this.reenter(live, { ...json, secrets });
     live.alias = { requestId: live.form.toJSON().requestId, key: shown };
     live.stop = this.follow(live.form);
     const draft = this.drafted.get(live.form);
     if (draft !== undefined) {
       this.drafts?.keep(draft.key, live.form, draft.input);
     }
+  }
+
+  private reenter(live: Live, json: FormJson): void {
+    const requestIds = () => this.newRequestId();
+    const form = InputForm.fromJson(
+      { ...json, requestId: requestIds() },
+      live.input,
+      { ...live.spec, requestIds },
+    );
+    if (!form.ok) throw new Error('Форма: свой черновик не разобрался');
+    const draft = this.drafted.get(live.form);
+    if (draft !== undefined) this.drafted.set(form.value, draft);
+    live.form = form.value;
+    live.stepper &&= FormStepper.of(form.value);
   }
 
   private remove(key: string): void {

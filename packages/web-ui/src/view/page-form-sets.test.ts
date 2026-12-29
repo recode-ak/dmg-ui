@@ -933,26 +933,23 @@ describe('PageFormSets.settle — исход действия и форма', ()
     expect(liveOf(fresh).field('about').value).toBe('свежее');
   });
 
-  test.each(['input', 'executed'])(
-    'REQUEST_CONFLICT с reason %s — запрос уже исполнен: форма забыта',
-    async (reason) => {
-      const { m, state, page } = await typed();
+  test('REQUEST_CONFLICT с reason executed — запрос уже исполнен: форма забыта', async () => {
+    const { m, state, page } = await typed();
 
-      m.settle(page, {
-        kind: 'refused',
-        refusal: {
-          code: CoreErrors.REQUEST_CONFLICT.code,
-          text: 'Запрос уже принят',
-          caught: false,
-          reason,
-        },
-      });
+    m.settle(page, {
+      kind: 'refused',
+      refusal: {
+        code: CoreErrors.REQUEST_CONFLICT.code,
+        text: 'Запрос уже принят',
+        caught: false,
+        reason: 'executed',
+      },
+    });
 
-      const next = formOf(m, state, 'create');
-      expect(liveOf(next)).not.toBe(liveOf(page));
-      expect(requestIdOf(next)).not.toBe(requestIdOf(page));
-    },
-  );
+    const next = formOf(m, state, 'create');
+    expect(liveOf(next)).not.toBe(liveOf(page));
+    expect(requestIdOf(next)).not.toBe(requestIdOf(page));
+  });
 });
 
 describe('PageFormSets.of — ссылки вида (D-UI-168)', () => {

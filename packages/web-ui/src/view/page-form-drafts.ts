@@ -126,6 +126,8 @@ export class PageFormDrafts {
    * Запрос `sent` исполнен или отвергнут как исполненный — его запись
    * стирается. Набранное после отправки (дописано до ответа, в том числе в
    * копии после ухода и возврата) остаётся под новым ключом запроса.
+   * `unsent` — сервер этот вход не взял: запись остаётся целиком, с именами
+   * секретов.
    */
   settled(
     key: string,
@@ -133,19 +135,24 @@ export class PageFormDrafts {
     input: InputSchema,
     names: ReadonlySet<string>,
     requestId: () => string,
+    unsent = false,
   ): void {
     const record = this.record(key);
     if (record === undefined || record.requestId !== sent.requestId) return;
     const saved = PageFormDrafts.excerptOf(sent, input);
     if (
+      !unsent &&
       PageFormSent.typed(record, names) === PageFormSent.typed(saved, names)
     ) {
       this.drafts.store.remove(key);
       return;
     }
+    const secrets = unsent
+      ? [...new Set([...(record.secrets ?? []), ...(saved.secrets ?? [])])]
+      : record.secrets;
     this.drafts.store.write(
       key,
-      JSON.stringify({ ...record, requestId: requestId() }),
+      JSON.stringify({ ...record, secrets, requestId: requestId() }),
     );
   }
 

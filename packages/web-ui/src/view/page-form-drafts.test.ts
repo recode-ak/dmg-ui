@@ -1,11 +1,12 @@
-import { describe, expect, test } from 'bun:test';
-import { F } from 'dmg-core';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { CoreErrors, F } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
 import {
   type ActionField,
   type ActionOutcome,
   InputForm,
   type InputSchema,
+  RefusalText,
 } from 'dmg-ui';
 import { ExampleUiSetDef } from 'dmg-ui/example';
 import { RuntimeKit } from 'dmg-ui/testing/fixtures';
@@ -722,5 +723,229 @@ describe('выжимка черновика', () => {
 
     expect(form?.field('title').value).toBe('Оплата');
     expect(form?.field('card').value).toBe('начальная-карта');
+  });
+});
+
+const conflict = (reason: string): ActionOutcome => ({
+  kind: 'refused',
+  refusal: {
+    code: CoreErrors.REQUEST_CONFLICT.code,
+    text: 'Запрос уже принят',
+    caught: false,
+    reason,
+  },
+});
+
+const requestIdOf = (page: PageForm) => liveOf(page).toJSON().requestId;
+
+/** Набранное формы в миг отправки — как перед `settle` у `ModulePage`. */
+const settleAs = (
+  sets: PageFormSets,
+  page: PageForm,
+  json: ReturnType<InputForm['toJSON']>,
+  outcome: ActionOutcome,
+) => {
+  PageFormSent.remember(liveOf(page), json);
+  sets.settle(page, outcome);
+};
+
+describe('конфликт входа: прошлая отправка могла записаться', () => {
+  test('та же форма и key, текст цел, requestId новый у формы и записи', async () => {
+    const { state, sets, records, reload } = await setup();
+    const first = sets();
+    const page = createOf(first, state);
+    liveOf(page).enter('title', 'Хлеб');
+    const sent = requestIdOf(page);
+    send(page);
+
+    first.settle(page, conflict('input'));
+
+    const after = createOf(first, state);
+    expect(after.form).toBe(liveOf(page));
+    expect(after.key).toBe(page.key);
+    expect(titleOf(after)).toBe('Хлеб');
+    expect(requestIdOf(after)).not.toBe(sent);
+    const [record = ''] = records.values();
+    expect(JSON.parse(record).requestId).toBe(requestIdOf(after));
+    const restored = createOf(reload(), state);
+    expect(titleOf(restored)).toBe('Хлеб');
+    expect(requestIdOf(restored)).toBe(requestIdOf(after));
+  });
+
+  test('без запомненной отправки набранное тоже остаётся', async () => {
+    const { state, sets } = await setup();
+    const first = sets();
+    const page = createOf(first, state);
+    liveOf(page).enter('title', 'Хлеб');
+    const sent = requestIdOf(page);
+
+    first.settle(page, conflict('input'));
+
+    expect(titleOf(createOf(first, state))).toBe('Хлеб');
+    expect(requestIdOf(createOf(first, state))).not.toBe(sent);
+  });
+
+  test('копия после ухода и возврата получает новый ключ', async () => {
+    const { state, sets } = await setup();
+    const first = sets();
+    const page = createOf(first, state);
+    liveOf(page).enter('title', 'Хлеб');
+    const sent = requestIdOf(page);
+    send(page);
+    createOf(first, elsewhere(state));
+    const copy = createOf(first, state);
+    expect(requestIdOf(copy)).toBe(sent);
+
+    first.settle(page, conflict('input'));
+
+    expect(titleOf(createOf(first, state))).toBe('Хлеб');
+    expect(requestIdOf(createOf(first, state))).not.toBe(sent);
+  });
+
+  test('запись без живой формы: новый ключ, текст цел', async () => {
+    const { state, sets, records } = await setup();
+    const first = sets();
+    const page = createOf(first, state);
+    liveOf(page).enter('title', 'Хлеб');
+    const sent = requestIdOf(page);
+    send(page);
+    first.of(away(state, 'loading'));
+
+    first.settle(page, conflict('input'));
+
+    const [record = ''] = records.values();
+    expect(JSON.parse(record)).toMatchObject({ values: { title: 'Хлеб' } });
+    expect(JSON.parse(record).requestId).not.toBe(sent);
+  });
+
+  test.each(['stayed раньше', 'input раньше'])(
+    'двойная отправка с правкой, %s: текст цел, ключ новый',
+    async (order) => {
+      const { state, sets } = await setup();
+      const first = sets();
+      const page = createOf(first, state);
+      liveOf(page).enter('title', 'Хлеб');
+      const one = liveOf(page).toJSON();
+      liveOf(page).enter('title', 'Хлеб и молоко');
+      const two = liveOf(page).toJSON();
+      const done = () =>
+        settleAs(first, page, one, { kind: 'stayed', revision: 2 });
+      const refused = () => settleAs(first, page, two, conflict('input'));
+
+      for (const step of order === 'stayed раньше'
+        ? [done, refused]
+        : [refused, done]) {
+        step();
+      }
+
+      const after = createOf(first, state);
+      expect(after.form).toBe(liveOf(page));
+      expect(after.key).toBe(page.key);
+      expect(titleOf(after)).toBe('Хлеб и молоко');
+      expect(requestIdOf(after)).not.toBe(one.requestId);
+    },
+  );
+
+  test.each(['executed', 'revoked'])(
+    'прочая причина внутри spent (%s) — форма сброшена',
+    async (reason) => {
+      const spent = spyOn(RefusalText, 'spent').mockReturnValue(true);
+      try {
+        const { state, sets, records } = await setup();
+        const first = sets();
+        const page = createOf(first, state);
+        liveOf(page).enter('title', 'Хлеб');
+        send(page);
+
+        first.settle(page, conflict(reason));
+
+        expect(records.size).toBe(0);
+        expect(createOf(first, state).form).not.toBe(page.form);
+      } finally {
+        spent.mockRestore();
+      }
+    },
+  );
+
+  test('форма правки: версия — та, что пришла до исхода, иначе прежняя', async () => {
+    const { state, sets } = await setup();
+    const first = sets();
+    const page = createOf(first, editingAt(state, 1));
+    liveOf(page).enter('title', 'Хлеб');
+    send(page);
+    first.settle(page, conflict('input'));
+    expect(liveOf(page).toJSON().editing).toEqual({ version: 1 });
+
+    createOf(first, editingAt(state, 2));
+    send(page);
+    first.settle(page, conflict('input'));
+
+    const sent = liveOf(page).submit();
+    expect(sent.ok && sent.value.expectedVersion).toBe(2);
+  });
+
+  /** Карточка задачи: у `edit` есть секрет — код доступа. */
+  const card = async () => {
+    const { spec, records } = await setup();
+    const view = (await new RuntimeKit().openCard()).view();
+    const state: PageViewState = {
+      status: view.status,
+      address: view.address,
+      view,
+      refreshing: false,
+      issues: [],
+    };
+    const sets = new PageFormSets(ExampleUiSetDef, spec);
+    const edit = () => {
+      const found = sets.of(state).forms.find((f) => f.name === 'edit');
+      if (found === undefined) throw new Error('нет формы edit');
+      return found;
+    };
+    return { state, sets, edit, records };
+  };
+
+  test('секрет: форма просит ввести его заново, key прежний', async () => {
+    const { sets, edit, records } = await card();
+    const page = edit();
+    liveOf(page).enter('title', 'Хлеб');
+    liveOf(page).enter('accessCode', 'код-1');
+    const sent = requestIdOf(page);
+    send(page);
+
+    sets.settle(page, conflict('input'));
+
+    const after = edit();
+    expect(after.key).toBe(page.key);
+    expect(titleOf(after)).toBe('Хлеб');
+    expect(requestIdOf(after)).not.toBe(sent);
+    expect(liveOf(after).submit().ok).toBe(false);
+    const [record = ''] = records.values();
+    expect(JSON.parse(record)).toMatchObject({
+      requestId: requestIdOf(after),
+      secrets: ['accessCode'],
+    });
+
+    liveOf(after).enter('accessCode', 'код-2');
+    expect(liveOf(after).submit().ok).toBe(true);
+    // Замена экземпляра не отрывает ни черновик, ни следующий исход.
+    liveOf(after).enter('title', 'Молоко');
+    expect([...records.values()][0]).toContain('Молоко');
+    send(after);
+    sets.settle(after, { kind: 'stayed', revision: 2 });
+    expect(records.size).toBe(0);
+  });
+
+  test('секрет: копия без живой формы хранит имя', async () => {
+    const { sets, edit, records, state } = await card();
+    const page = edit();
+    liveOf(page).enter('accessCode', 'код-1');
+    send(page);
+    sets.of(away(state, 'loading'));
+
+    sets.settle(page, conflict('input'));
+
+    const [record = ''] = records.values();
+    expect(JSON.parse(record).secrets).toEqual(['accessCode']);
+    expect(JSON.parse(record).requestId).not.toBe(requestIdOf(page));
   });
 });
