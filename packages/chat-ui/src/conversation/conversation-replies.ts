@@ -3,9 +3,12 @@ import {
   type AnyScreenDef,
   DefText,
   FieldInput,
+  FORM_TEXTS,
   type FormField,
   type InstanceView,
   type NotificationPress,
+  type Refusal,
+  RefusalText,
   UiIds,
 } from 'dmg-ui';
 import type { NotificationOutlink } from 'dmg-ui/server';
@@ -176,6 +179,25 @@ export class ConversationReplies implements RefIssuer {
     return actions !== undefined && Object.hasOwn(actions, name)
       ? actions[name]
       : undefined;
+  }
+
+  /**
+   * Отказ отправки словами: дело могло исполниться — человек это читает и
+   * знает, как проверить. `cancel` — подпись отмены живого мастера: экран
+   * покажет она; мастера нет — проверять нечем, кроме как самому.
+   */
+  static outcome(refusal: Refusal, cancel?: string): string {
+    if (!RefusalText.mayHaveRun(refusal) || refusal.reason === 'executed') {
+      return refusal.text;
+    }
+    if (refusal.reason === 'input') return FORM_TEXTS.superseded;
+    const check =
+      cancel === undefined
+        ? FORM_TEXTS.check
+        : CONVERSATION_TEXTS.checkByCancel(cancel);
+    return refusal.reason === 'in_progress'
+      ? `${FORM_TEXTS.stillRunning} ${check}`
+      : `${refusal.text}. ${FORM_TEXTS.unsure} ${check}`;
   }
 
   /**

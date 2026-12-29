@@ -59,6 +59,44 @@ describe('RefusalText.spent — запрос уже исполнен', () => {
   });
 });
 
+describe('RefusalText.mayHaveRun — дело могло исполниться', () => {
+  test.each<Reason>(['input', 'in_progress', 'executed'])(
+    'REQUEST_CONFLICT с причиной %s — да',
+    (reason) => {
+      expect(RefusalText.mayHaveRun(conflict(reason))).toBe(true);
+    },
+  );
+
+  test.each([
+    [
+      'SERVICE_UNAVAILABLE',
+      CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+    ],
+    ['SERVER_INTERNAL', CoreErrors.SERVER_INTERNAL.make()],
+  ])('%s — да', (_code, error) => {
+    expect(RefusalText.mayHaveRun(text.of(error))).toBe(true);
+  });
+
+  test.each([
+    [
+      'ACCESS_DENIED',
+      CoreErrors.ACCESS_DENIED.make({ rule: 'isOwner', denyMessage: 'Нет' }),
+    ],
+    [
+      'SERVICE_REFUSED',
+      CoreErrors.SERVICE_REFUSED.make({ service: 'tasks', code: 'X' }),
+    ],
+    ['OUTPUT_VALIDATION', CoreErrors.OUTPUT_VALIDATION.make({ issues: [] })],
+    [
+      'VERSION_CONFLICT',
+      CoreErrors.VERSION_CONFLICT.make({ aggregate: 'task', uuid: 'u-1' }),
+    ],
+    ['доменный отказ', TaskErrors.ARCHIVED.make()],
+  ])('%s — нет', (_code, error) => {
+    expect(RefusalText.mayHaveRun(text.of(error))).toBe(false);
+  });
+});
+
 describe('RefusalText — отказ на форме (D-UI-235)', () => {
   const form = new RefusalText(
     [TaskErrors.ARCHIVED, TaskErrors.ALREADY_DONE],

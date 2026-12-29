@@ -355,11 +355,27 @@ export class ConversationInput {
       return;
     }
     if (!wizard.touched()) {
-      this.wizard = undefined;
-      await this.parts.screens.show(CONVERSATION_TEXTS.cancelled);
+      await this.dropCancelled();
       return;
     }
-    await this.parts.output.step(this.parts.replies.cancelConfirm(wizard));
+    const doubted = this.parts.screens.doubted();
+    await this.parts.output.step(
+      this.parts.replies.cancelConfirm(wizard, doubted),
+    );
+  }
+
+  /**
+   * Мастер бросают: вид заново. Отправленное могло записаться — ввод
+   * «закрыт», а не «отменён».
+   */
+  private async dropCancelled(): Promise<void> {
+    const { screens } = this.parts;
+    this.wizard = undefined;
+    await screens.show(
+      screens.doubted()
+        ? CONVERSATION_TEXTS.inputClosed
+        : CONVERSATION_TEXTS.cancelled,
+    );
   }
 
   /**
@@ -509,8 +525,7 @@ export class ConversationInput {
         await this.cancel(trace);
         return;
       case 'cancelYes':
-        this.wizard = undefined;
-        await this.parts.screens.show(CONVERSATION_TEXTS.cancelled);
+        await this.dropCancelled();
         return;
       case 'cancelNo':
         await this.ask(wizard);

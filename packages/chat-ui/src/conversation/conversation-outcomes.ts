@@ -13,11 +13,12 @@ import {
 } from 'dmg-ui';
 import type { ScreenComposer } from '../view/screen-composer';
 import type { Wizard } from '../wizard/wizard';
+import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { CONVERSATION_TEXTS } from './conversation.const';
 import type { Serial } from './conversation.types';
 import type { ConversationInput } from './conversation-input';
 import type { ConversationOutput } from './conversation-output';
-import type { ConversationReplies } from './conversation-replies';
+import { ConversationReplies } from './conversation-replies';
 import type { ConversationScreens } from './conversation-screens';
 
 /** Живой экран, на котором исполняется действие. */
@@ -309,6 +310,7 @@ export class ConversationOutcomes {
         return;
       }
       case 'refused':
+        if (RefusalText.mayHaveRun(outcome.refusal)) screens.doubt(trace);
         if (wizard !== undefined && !this.forgets(instance, wizard)) {
           await this.refused(
             instance.view(),
@@ -329,9 +331,7 @@ export class ConversationOutcomes {
             return;
           }
         }
-        await screens.show(
-          this.parts.composer.refusal(instance.view(), outcome.refusal),
-        );
+        await screens.show(this.said(instance.view(), outcome.refusal));
         return;
       case 'stale':
         if (wizard !== undefined) {
@@ -385,12 +385,29 @@ export class ConversationOutcomes {
     }
     if (RefusalText.spent(refusal)) {
       this.drop(wizard);
-      await this.parts.screens.show(this.parts.composer.refusal(view, refusal));
+      await this.parts.screens.show(this.said(view, refusal));
       return;
     }
+    const cancel = WIZARD_TEXTS.cancel;
     await this.parts.input.rejected(wizard, {
-      issues: [this.issueOf(view, refusal)],
+      issues: [
+        {
+          ...this.issueOf(view, refusal),
+          text: this.said(view, refusal, cancel),
+        },
+      ],
     });
+  }
+
+  /**
+   * Отказ отправки словами: свой текст экрана главнее, иначе — с тем, что
+   * известно об исходе; `cancel` — подпись отмены живого мастера.
+   */
+  private said(view: InstanceView, refusal: Refusal, cancel?: string): string {
+    const text = this.parts.composer.refusal(view, refusal);
+    return text === refusal.text
+      ? ConversationReplies.outcome(refusal, cancel)
+      : text;
   }
 
   /**

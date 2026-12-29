@@ -36,6 +36,12 @@ type LiveScreen = {
   shown: string;
   page: number;
   seen?: { readonly composed: string; readonly revision: number };
+  /**
+   * След отправки, после отказа которой дело могло исполниться: перед
+   * следующим показом экран читается заново. Новое чтение — новый `live`,
+   * в снимок не идёт.
+   */
+  doubt?: Trace;
 };
 
 /** Показанное живого экрана: отпечаток и страница вариантов. */
@@ -356,10 +362,27 @@ export class ConversationScreens {
     else await this.show(answer);
   }
 
-  /** Вид живого экрана в живое место; `lead` — заметка перед видом. */
+  /** Отказ отправки, при котором дело могло исполниться: показанное под сомнением. */
+  doubt(trace: Trace): void {
+    if (this.live !== undefined) this.live.doubt = trace;
+  }
+
+  /** Живой экран под сомнением: после отказа отправки он ещё не перечитан. */
+  doubted(): boolean {
+    return this.live?.doubt !== undefined;
+  }
+
+  /**
+   * Вид живого экрана в живое место; `lead` — заметка перед видом. Экран под
+   * сомнением сначала читается заново: прежние данные свежими не подаются.
+   */
   async show(lead?: string, send?: SendOptions): Promise<void> {
     const live = this.live;
     if (live === undefined) return;
+    if (live.doubt !== undefined) {
+      await this.reread(live.doubt, lead, send);
+      return;
+    }
     const view = live.instance.view();
     const composed = this.compose(view);
     const messages = this.parts.replies.screen(
@@ -459,6 +482,26 @@ export class ConversationScreens {
     this.attach(restored, live.serial, { shown, page: live.page });
     this.parts.rebased(live.serial, from, view.revision);
     return view;
+  }
+
+  /**
+   * Перечитывание экрана под сомнением и его вид; экран не восстановлен —
+   * вход «в начало». Чтение бросило — заметка `lead` всё равно сказана.
+   */
+  private async reread(
+    doubt: Trace,
+    lead?: string,
+    send?: SendOptions,
+  ): Promise<void> {
+    let view: InstanceView | undefined;
+    try {
+      view = await this.renewed(doubt);
+    } catch (error) {
+      if (lead !== undefined) await this.parts.output.note(lead);
+      throw error;
+    }
+    if (view === undefined) await this.home(doubt, lead);
+    else await this.show(lead, send);
   }
 
   /** Для снимка беседы: живой экран или ещё не поднятый экран снимка; место — от живого места. */

@@ -164,15 +164,18 @@ export class WizardReplies {
     return new TextLength(unit).ofString(value) <= max;
   }
 
-  /** Подтверждение отмены: «Отменить» с опасным акцентом и «Продолжить ввод». */
-  cancelConfirm(wizard: Wizard): Message {
+  /**
+   * Подтверждение отмены: «Отменить» с опасным акцентом и «Продолжить ввод».
+   * `doubted` — отправленное могло записаться: закрытие ввода его не отменит.
+   */
+  cancelConfirm(wizard: Wizard, doubted = false): Message {
     const at = WizardReplies.at(wizard);
     return this.message(
-      WIZARD_TEXTS.cancelConfirm,
+      doubted ? WIZARD_TEXTS.closeConfirm : WIZARD_TEXTS.cancelConfirm,
       this.withRows(wizard, at, [
         {
           act: 'cancelYes',
-          label: WIZARD_TEXTS.cancelYes,
+          label: doubted ? WIZARD_TEXTS.closeYes : WIZARD_TEXTS.cancelYes,
           accent: DANGER,
         },
         { act: 'cancelNo', label: WIZARD_TEXTS.resume },
