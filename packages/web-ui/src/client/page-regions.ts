@@ -75,6 +75,12 @@ export class PageRegions {
     return this.slot(name).behind;
   }
 
+  /** Область уже читается: по сигналу или восстановлением. */
+  refreshing(name: PageRegionName): boolean {
+    const { refresh, resync } = this.slot(name);
+    return refresh !== undefined || resync !== undefined;
+  }
+
   /** Отметки области; каждая новая — другой объект. */
   marks(name: PageRegionName): RegionMarks {
     return this.slot(name).marks;

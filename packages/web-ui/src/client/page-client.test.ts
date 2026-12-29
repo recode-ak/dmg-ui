@@ -8143,4 +8143,32 @@ describe('PageClient — слова о неизвестном исходе не 
       expect(marksOf(client)).toEqual(NOTHING);
     });
   });
+
+  test('«Проверить», пока область перечитывается по новым правам, её чтения не отбирает', async () => {
+    const end = answered().answer(
+      'createTask',
+      err(
+        ErrorDef.serialize(
+          CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+        ),
+      ),
+    );
+    const { client } = await listed(end);
+    await client.submit('main', 'create', { title: 'Яйца' });
+    end.answer('listTasks', forbidden).hold('listTasks');
+    const applying = end.deliver({
+      kind: 'context',
+      context: { ...CONTEXT, subject: { uuid: SUBJECT_ID, roles: ['admin'] } },
+    });
+    await end.flush();
+    end.answer('listTasks', ok(TASKS));
+
+    const checking = client.check('main');
+    await end.flush();
+    end.release('listTasks');
+    await Promise.all([applying, checking]);
+
+    expect(client.region('main').status).toBe('refused');
+    expect(end.names().filter((name) => name === 'listTasks')).toHaveLength(2);
+  });
 });

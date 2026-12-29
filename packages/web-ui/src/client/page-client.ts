@@ -543,15 +543,17 @@ export class PageClient {
    * Прочиталась — свежий экран с «Обновлено»; сервис не ответил — прежний
    * экран и набранное на месте, в заметке — почему. Признак остаётся:
    * прочитанное не говорит «не записалось». Второе нажатие, пока идёт чтение, —
-   * то же чтение; без признака и без связи — ничего.
+   * то же чтение; без признака и пока область перечитывается без нажатия —
+   * ничего.
    */
   async check(region: PageRegionName): Promise<void> {
     const instance = this.regions.instance(region);
     if (instance === undefined) return;
     const running = this.checks.get(instance);
     if (running !== undefined) return running;
+    // Идущее перечитывание не отбирать: по новым правам прочитанное важнее.
     const { check } = this.regions.marks(region);
-    if (check === undefined || this.regions.behind(region)) return;
+    if (check === undefined || this.regions.refreshing(region)) return;
     const done = this.probe(region, check, { pressed: true }).finally(() =>
       this.checks.delete(instance),
     );
