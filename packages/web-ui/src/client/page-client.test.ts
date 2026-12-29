@@ -3505,6 +3505,9 @@ const RewriteScreenDef = ScreenDef.define({
       confirm: { label: 'Переписать?', description: 'Название сменится.' },
     },
   },
+  exits: {
+    done: { label: 'Готово', description: 'Во вход приложения.', note: false },
+  },
 });
 
 /** `readable: false` — чтение экрана не отвечает. */
@@ -3523,6 +3526,8 @@ class RegisteredCode extends ScreenCode<typeof RegisteredScreenDef> {
 class RewriteCode extends ScreenCode<typeof RewriteScreenDef> {
   /** Регистрация уводит на отдельный экран. */
   leaves = false;
+  /** Регистрация выходит из сторис — без подписи выхода. */
+  quits = false;
   /** Названия, с которыми действие дошло до шага `done`. */
   readonly written: string[] = [];
   /** Версии правки, дошедшие до шага `done`: `undefined` — сверки не просили. */
@@ -3549,8 +3554,12 @@ class RewriteCode extends ScreenCode<typeof RewriteScreenDef> {
       },
     },
     register: {
-      done: () =>
-        this.leaves ? RegisteredScreenDef.at({}) : RewriteScreenDef.at({}),
+      done: () => {
+        if (this.quits) return RewriteScreenDef.exits.done.with();
+        return this.leaves
+          ? RegisteredScreenDef.at({})
+          : RewriteScreenDef.at({});
+      },
     },
   };
 
@@ -8521,8 +8530,8 @@ describe('PageClient — слова области: события не зати
 
   describe('4: срок чтения вышел, а за это время пришёл отказ', () => {
     test.each([
-      { name: 'после «Проверить»', first: silence, left: UNSURE },
-      { name: 'после input', first: taken, left: FORM_TEXTS.superseded },
+      { name: 'после «Проверить»', first: silence },
+      { name: 'после input', first: taken },
     ])('$name: отказ на месте', async ({ first }) => {
       const { client, end, clock } = await creating(first);
       end.answer('completeTask', forbidden);
@@ -8542,9 +8551,9 @@ describe('PageClient — слова области: события не зати
       end.release('listTasks');
       await reading;
 
-      expect(client.region('main').check).toBe(true);
-      expect(client.region('main').note).toStartWith(DENIED);
-      expect(client.region('main').note).toContain('Проверить не удалось. ');
+      expect(said(client)).toEqual(
+        words(`${DENIED} ${PAGE_NOTES.unchecked}. ${EARLIER}`, true),
+      );
     });
   });
 
@@ -9626,6 +9635,59 @@ describe('PageClient — слова области: события не зати
       await working;
 
       expect(said(client, 'side')).toEqual(words(SAID, true));
+    });
+  });
+
+  describe('слова, которые держали только перебор и чтение кода', () => {
+    test('выход без подписи на непрочитанный экран — «выполнено» сказано', async () => {
+      const { client, end, code } = await rewriting();
+      end.answer('createTask', ok({ taskId: TASK_A }));
+      code.quits = true;
+      code.unreadable = true;
+
+      const outcome = await client.submit('main', 'register', {
+        title: 'Хлеб',
+      });
+
+      expect(outcome.kind).toBe('exited');
+      expect(said(client)).toEqual(words(PAGE_NOTES.unread));
+    });
+
+    test('подпись выхода «назад» переживает обрыв и перечитывание', async () => {
+      const { client, end } = await stepped();
+      await client.submit('main', 'close', {});
+      await end.flush();
+      const { note } = client.region('main');
+      expect(note).toBeDefined();
+
+      end.drop();
+      await client.attach(nextEnd());
+
+      expect(said(client)).toEqual(words(note));
+    });
+
+    test('смена прав: пока ждали действие, ушли с экрана — новый экран лишний раз не читается', async () => {
+      const { client, end } = await listed(
+        answered().answer('completeTask', ok({})),
+      );
+      end.hold('listTasks');
+      end.emit({ kind: 'context', context: CONTEXT });
+      await end.flush();
+      end.hold('completeTask');
+      const sending = complete(client);
+      await end.flush();
+      end.release('listTasks');
+      await end.flush();
+      await client.route('/assigned');
+
+      end.release('completeTask');
+      await sending;
+      await end.flush();
+
+      // `listTasks` после действия — чтение ядра на прежнем экземпляре.
+      expect(
+        end.names().filter((name) => name === 'listAssignedTasks'),
+      ).toHaveLength(1);
     });
   });
 });

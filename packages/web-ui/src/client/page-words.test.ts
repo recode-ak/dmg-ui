@@ -38,7 +38,7 @@ const CUT: PageSaid = {
   doubt: { key: 'первое', check: unconfirmed },
 };
 const DENIED = lasting('Нет доступа');
-const PASSING: PageSaid = { note: PAGE_NOTES.unavailable };
+const PASSING: PageSaid = { note: PAGE_NOTES.unavailable, passing: true };
 
 /** Сказано в 10. */
 const of = (said: PageSaid) => PageWords.of(said, 10);
@@ -112,6 +112,37 @@ describe('PageWords — что становится со словом', () => {
     expect(words.refused(20).note).toBe(no as string);
   });
 
+  test('не прочитан, а потом прочитан — то, что говорит повтор', () => {
+    expect(of(DONE_UNREAD).unread(20).read(30).note).toBe(done);
+  });
+
+  test('конфликт показан, затем обрыв — слова «без связи» не возвращаются', () => {
+    expect(of(CONFLICT).read(20).broken(30).note).toBe(conflict);
+  });
+
+  test('чтение прервано — сказано сейчас, следующее чтение говорит своё', () => {
+    const kept = of(CONFLICT).kept(20);
+    expect(kept.note).toBe(PAGE_NOTES.unsaved);
+    expect(kept.read(30).note).toBe(conflict);
+  });
+
+  test('вопрос и устаревание — сказанные последними', () => {
+    const question = (label: string): PageSaid => ({
+      confirm: { action: 'a', label, input: {}, revision: 1 } as never,
+    });
+    const asked = of(question('Первый?')).say({
+      ...question('Второй?'),
+      at: 20,
+    });
+    expect(asked.confirm?.label).toBe('Второй?');
+    const stale = of({ note: 'а', stale: 'offline' }).say({
+      at: 20,
+      note: 'б',
+      stale: 'revision',
+    });
+    expect(stale.stale).toBe('revision');
+  });
+
   test('чтение снимает вопрос и устаревание, замечания остаются', () => {
     const issues = [{ field: 'title', text: 'Пусто' }];
     expect(of({ issues }).read(20).issues).toEqual(issues);
@@ -164,6 +195,15 @@ describe('PageWords — что снимает жест', () => {
   test('то же снова могло записаться — слова одни, последние', () => {
     const again = of(SILENT).settled({ at: 15, key: 'первое' }, TAKEN, 20);
     expect(again.note).toBe(superseded);
+  });
+
+  test('то же снова молчит — о нём всё целиком, а не «отправленное раньше»', () => {
+    const again = of(SILENT).settled(
+      { at: 15, key: 'первое' },
+      silent('первое'),
+      20,
+    );
+    expect(again.note).toBe(SILENT.note);
   });
 
   test('«эта не записана, а прошлая могла» поверх сомнения с другим входом — целиком', () => {
