@@ -128,6 +128,12 @@ export class WebAppClient {
         theme: 'light',
         link: 'online',
         readOnly: false,
+        own: {
+          delegate: end.context.delegate,
+          ...(end.context.subject === undefined
+            ? {}
+            : { subject: end.context.subject }),
+        },
       },
       fault,
     });

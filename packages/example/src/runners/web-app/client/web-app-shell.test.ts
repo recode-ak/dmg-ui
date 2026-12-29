@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { CoreErrors } from 'dmg-core';
 import { AddressCodec, type AddressJson } from 'dmg-ui';
 import type { PageViewState } from 'dmg-ui/web-ui';
 import { TaskListScreenDef, UserCardScreenDef } from '../../../platform/ui';
@@ -8,7 +9,7 @@ import { WebAppShell } from './web-app-shell';
 const EMPTY: PageViewState = { status: 'empty', refreshing: false, issues: [] };
 const json = new AddressCodec(ExampleWebAppUiAppDef.set);
 
-const shell = () => {
+const shell = (subject?: unknown) => {
   const calls: unknown[] = [];
   const states = new Map<string, PageViewState>();
   const listeners = new Map<string, (state: PageViewState) => void>();
@@ -37,6 +38,7 @@ const shell = () => {
       theme: 'light',
       link: 'online',
       readOnly: false,
+      own: { delegate: false, ...(subject === undefined ? {} : { subject }) },
     },
     fault: () => calls.push(['fault']),
   });
@@ -148,5 +150,42 @@ describe('WebAppShell — каркас страницы', () => {
     made.close('main');
 
     expect(calls).toEqual([['close', 'side']]);
+  });
+});
+
+describe('WebAppShell — закрытый экран', () => {
+  const refused = (code: string): PageViewState => ({
+    status: 'refused',
+    refreshing: false,
+    issues: [],
+    view: {
+      status: 'refused',
+      refusal: { code, text: 'Отказ домена', caught: false },
+    } as PageViewState['view'],
+  });
+  const note = (made: WebAppShell) => made.bars()[0]?.note;
+
+  it('гостю на UNAUTHORIZED — «Войди, чтобы открыть»', () => {
+    const { made, change } = shell();
+
+    change('main', refused(CoreErrors.UNAUTHORIZED.code));
+
+    expect(note(made)).toBe('Войди, чтобы открыть');
+  });
+
+  it('вошедшему — текст отказа', () => {
+    const { made, change } = shell({ uuid: 'u-1' });
+
+    change('main', refused(CoreErrors.UNAUTHORIZED.code));
+
+    expect(note(made)).toBe('Отказ домена');
+  });
+
+  it('гостю на другой отказ — его текст', () => {
+    const { made, change } = shell();
+
+    change('main', refused(CoreErrors.ACCESS_DENIED.code));
+
+    expect(note(made)).toBe('Отказ домена');
   });
 });

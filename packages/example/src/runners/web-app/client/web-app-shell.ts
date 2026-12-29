@@ -1,3 +1,4 @@
+import { CoreErrors } from 'dmg-core';
 import { AddressCodec, type AddressJson } from 'dmg-ui';
 import {
   type AppGiven,
@@ -31,6 +32,8 @@ export type WebAppShellSpec = {
 };
 
 const REGIONS: readonly PageRegionName[] = ['main', 'side', 'modal'];
+
+const CLOSED = 'Войди, чтобы открыть';
 
 /** Правила каркаса: переходы, данное модулям, полосы областей. */
 export class WebAppShell {
@@ -109,7 +112,15 @@ export class WebAppShell {
       region,
       open: state.status !== 'empty',
       closable: region !== 'main',
-      note: gone ? (state.note ?? state.view?.refusal?.text) : undefined,
+      note: gone ? this.note(state) : undefined,
     };
+  }
+
+  /** Почему показывать нечего; гостю на закрытое — не отказ домена, а что делать. */
+  private note(state: PageViewState): string | undefined {
+    const { refusal } = state.view ?? {};
+    const guest = this.spec.app.own?.subject === undefined;
+    if (guest && refusal?.code === CoreErrors.UNAUTHORIZED.code) return CLOSED;
+    return state.note ?? refusal?.text;
   }
 }
