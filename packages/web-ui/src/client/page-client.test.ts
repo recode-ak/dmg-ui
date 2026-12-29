@@ -9379,4 +9379,20 @@ describe('PageClient — слова области: события не зати
 
     expect(said(client)).toEqual(words(`${DONE}. ${SAID}`, true));
   });
+
+  test('«Проверить» не удалось, потом обрыв: о самой отправке сказано один раз', async () => {
+    const end = answered()
+      .answer('completeTask', silence)
+      .answer('createTask', taken);
+    const { client } = await listed(end);
+    await complete(client);
+    end.answer('listTasks', silence);
+    await create(client);
+    const before = said(client).note;
+    expect(before).toStartWith('Проверить не удалось: ');
+
+    end.drop();
+
+    expect(said(client)).toEqual(words(before));
+  });
 });

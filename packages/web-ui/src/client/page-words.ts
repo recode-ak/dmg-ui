@@ -164,7 +164,9 @@ export class PageWords {
       if (w.doubt === undefined || w.at > since) return w;
       const { checked: _, ...doubt } = w.doubt;
       const note = `${PAGE_NOTES.unchecked}${reason}. ${own ?? doubt.check}`;
-      return { ...w, note, next: note, doubt };
+      // Свой текст «без связи» повторил бы то, что уже сказано здесь.
+      const { offline: _o, ...rest } = w;
+      return { ...rest, note, next: note, doubt };
     });
   }
 
