@@ -1,5 +1,5 @@
 // Порчи разбора и записи для spoil.preload.ts: имя → файл `packages/core/src/text`, образец, замена.
-// Все — квадратичные по длине строки; прочие тесты разбора под ними зелёные; образец обязан найтись ровно один раз.
+// Все, кроме `slow`, — квадратичные по длине строки; прочие тесты разбора под ними зелёные; образец обязан найтись ровно один раз.
 export type Spoil = readonly [file: string, from: string, to: string];
 
 export const SPOILS: Readonly<Record<string, readonly Spoil[]>> = {
@@ -73,6 +73,15 @@ export const SPOILS: Readonly<Record<string, readonly Spoil[]>> = {
   ],
   // Пробелы после решёток — двумя повторами подряд.
   spaces: [['marked-line.const.ts', '\\s+(?=\\S)/', '\\s+\\s*(?=\\S)/']],
+  // Не квадратичная, а постоянный множитель на коротких строках: разбор повторён 80 раз. «Нагрузка» его не видит,
+  // ловит только «круг на случайных текстах».
+  slow: [
+    [
+      'marked-parser.ts',
+      '  return mergeFragments(out);',
+      '  if (source.length < 2000) {\n    for (let again = 0; again < 80; again++) {\n      for (const line of lines) parseLine(line, QUOTE_LINE.exec(line)?.[0]);\n    }\n  }\n  return mergeFragments(out);',
+    ],
+  ],
   // Запись: чётность косых — счётом назад от каждого знака.
   odd: [
     [

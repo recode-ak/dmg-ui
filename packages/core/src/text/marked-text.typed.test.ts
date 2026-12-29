@@ -130,11 +130,13 @@ describe('MarkedText.typed — то, что сломало бы поставле
 });
 
 describe('MarkedText.typed — нагрузка', () => {
-  test('длинный ряд косых и много знаков — быстрее секунды', () => {
+  test('длинный ряд косых и много знаков — меньше секунды работы', () => {
     const fragments: MarkedFragment[] = [f('\\'.repeat(64_001))];
     for (let i = 0; i < 4000; i++) fragments.push(f('а\\\\\\', 'bold'), f(' '));
-    const started = performance.now();
+    // Процессорное время своего потока: соседи по машине его почти не растят.
+    const started = process.threadCpuUsage();
     MarkedText.typed(fragments);
-    expect(performance.now() - started).toBeLessThan(1000);
+    const { user, system } = process.threadCpuUsage(started);
+    expect((user + system) / 1000).toBeLessThan(1000);
   });
 });

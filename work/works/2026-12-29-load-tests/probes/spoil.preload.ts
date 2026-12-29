@@ -26,7 +26,7 @@ plugin({
     }
     if (process.env.OLD !== '1') return;
     build.onLoad(
-      { filter: /src\/text\/marked-text(\.typed)?\.test\.ts$/ },
+      { filter: /src\/text\/marked-text(\.typed|\.link)?\.test\.ts$/ },
       ({ path }) => {
         const file = path.slice(path.indexOf('packages/'));
         const { stdout } = Bun.spawnSync(['git', 'show', `20315fb3:${file}`], {
