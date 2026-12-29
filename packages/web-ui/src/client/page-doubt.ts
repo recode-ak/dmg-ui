@@ -34,6 +34,12 @@ export const doubted = (
   }
 };
 
+/** Отметки, когда экран всё менялся и срок проверки вышел: причины нет. */
+export const outrun = (check: string): Doubt => ({
+  note: `${PAGE_NOTES.unchecked}. ${check}`,
+  check,
+});
+
 /** Отметки, когда проверить не удалось: `why` — отказ чтения, если он был. */
 export const unchecked = (check: string, why?: string): Doubt => {
   const reason = (why ?? PAGE_NOTES.failed).replace(/[.!?…]$/, '');

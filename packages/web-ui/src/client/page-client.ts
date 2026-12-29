@@ -64,7 +64,7 @@ import type {
   SubmitMeta,
 } from './page-client.types';
 import type { PageClock } from './page-clock.types';
-import { doubted, unchecked } from './page-doubt';
+import { doubted, outrun, unchecked } from './page-doubt';
 import { PageHistory } from './page-history';
 import type { PageHistoryEntry } from './page-history.types';
 import { PageHistoryRecord } from './page-history-record';
@@ -1275,10 +1275,14 @@ export class PageClient {
         }
         const moved =
           JSON.stringify(instance.snapshot()) !== JSON.stringify(snapshot);
-        if (moved && !wait.over) {
+        // Прочитанное до этих перемен показать нельзя: выбор пропал бы.
+        // Отказ приложения выбора не бережёт — он встаёт вместо экрана.
+        if (moved && refusal === undefined) {
           restored.close();
           if (this.regions.instance(region) !== instance) return;
-          continue;
+          if (!wait.over) continue;
+          this.regions.resyncAborted(region, ticket, outrun(doubt));
+          return;
         }
         const kept = this.regions.remarks(region);
         const next = !same

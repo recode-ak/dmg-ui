@@ -75,6 +75,7 @@ import {
   PAGE_DEFECTS,
   PAGE_FAULTS,
   PAGE_NOTES,
+  RENEW_WAIT_MS,
   SEEN_TTL_MS,
 } from './page-client.const';
 import type {
@@ -7968,39 +7969,39 @@ describe('PageClient — слова о неизвестном исходе не 
     test.each([
       { name: 'экран прочитан', read: ok(TASKS), status: 'ready' },
       { name: 'снова отказ', read: silence, status: 'refused' },
-    ] as const)('с «Проверить» → повтор, $name: сомнение и кнопка на месте', async ({
-      read,
-      status,
-    }) => {
-      const { client, end } = await dropped();
-      end.answer('listTasks', read);
+    ] as const)(
+      'с «Проверить» → повтор, $name: сомнение и кнопка на месте',
+      async ({ read, status }) => {
+        const { client, end } = await dropped();
+        end.answer('listTasks', read);
 
-      await client.retry('main');
+        await client.retry('main');
 
-      expect(client.region('main')).toMatchObject({ status, ...DOUBT });
-    });
+        expect(client.region('main')).toMatchObject({ status, ...DOUBT });
+      },
+    );
 
     test.each([
       { name: 'экран прочитан', read: ok(TASKS), status: 'ready' },
       { name: 'снова отказ', read: silence, status: 'refused' },
-    ] as const)('«показать не удалось» → повтор, $name: «Действие выполнено»', async ({
-      read,
-      status,
-    }) => {
-      const { client, end } = await listed(answered());
-      await client.submit('main', 'open', { taskId: TASK_B });
-      end.answer('listTasks', silence);
-      await client.submit('side', 'assign', { assigneeId: testUuid(2) });
-      end.answer('listTasks', read);
+    ] as const)(
+      '«показать не удалось» → повтор, $name: «Действие выполнено»',
+      async ({ read, status }) => {
+        const { client, end } = await listed(answered());
+        await client.submit('main', 'open', { taskId: TASK_B });
+        end.answer('listTasks', silence);
+        await client.submit('side', 'assign', { assigneeId: testUuid(2) });
+        end.answer('listTasks', read);
 
-      await client.retry('side');
+        await client.retry('side');
 
-      expect(client.region('side').status).toBe(status);
-      expect(marksOf(client, 'side')).toEqual({
-        note: 'Действие выполнено',
-        check: undefined,
-      });
-    });
+        expect(client.region('side').status).toBe(status);
+        expect(marksOf(client, 'side')).toEqual({
+          note: 'Действие выполнено',
+          check: undefined,
+        });
+      },
+    );
 
     test('«показать не удалось» переживает обрыв и новое чтение без ответа', async () => {
       const { client, end } = await listed(answered());
@@ -8098,29 +8099,28 @@ describe('PageClient — слова о неизвестном исходе не 
         words: { note: FORM_TEXTS.conflict, check: undefined },
         arrived: true,
       },
-    ])('обещанное при обрыве ($name): чтение не ответило — слова стоят, и после повтора тоже', async ({
-      answer,
-      words,
-      arrived,
-    }) => {
-      const end = answered().answer('createTask', answer).hold('createTask');
-      const { client } = await listed(end);
-      const sending = client.submit('main', 'create', { title: 'Яйца' });
-      await end.flush();
-      if (arrived) end.release('createTask');
-      end.drop();
-      await sending;
-      const next = nextEnd().answer('listTasks', silence);
+    ])(
+      'обещанное при обрыве ($name): чтение не ответило — слова стоят, и после повтора тоже',
+      async ({ answer, words, arrived }) => {
+        const end = answered().answer('createTask', answer).hold('createTask');
+        const { client } = await listed(end);
+        const sending = client.submit('main', 'create', { title: 'Яйца' });
+        await end.flush();
+        if (arrived) end.release('createTask');
+        end.drop();
+        await sending;
+        const next = nextEnd().answer('listTasks', silence);
 
-      await client.attach(next);
+        await client.attach(next);
 
-      expect(client.region('main').status).toBe('refused');
-      expect(marksOf(client)).toEqual(words);
-      next.answer('listTasks', ok(TASKS));
-      await client.retry('main');
-      expect(client.region('main').status).toBe('ready');
-      expect(marksOf(client)).toEqual(words);
-    });
+        expect(client.region('main').status).toBe('refused');
+        expect(marksOf(client)).toEqual(words);
+        next.answer('listTasks', ok(TASKS));
+        await client.retry('main');
+        expect(client.region('main').status).toBe('ready');
+        expect(marksOf(client)).toEqual(words);
+      },
+    );
 
     test('восстановление не удалось — код не приехал: сомнение не теряется', async () => {
       const { codes, broken } = breakable();
@@ -8170,5 +8170,34 @@ describe('PageClient — слова о неизвестном исходе не 
 
     expect(client.region('main').status).toBe('refused');
     expect(end.names().filter((name) => name === 'listTasks')).toHaveLength(2);
+  });
+
+  test('экран всё меняется, а срок проверки вышел: прежний экран с выбором и «Проверить не удалось»', async () => {
+    const end = answered().answer(
+      'createTask',
+      err(
+        ErrorDef.serialize(
+          CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+        ),
+      ),
+    );
+    const { client, clock } = await listed(end);
+    await client.submit('main', 'create', { title: 'Яйца' });
+    end.hold('listTasks');
+    const checking = client.check('main');
+    await end.flush();
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    clock.advance(RENEW_WAIT_MS);
+
+    end.release('listTasks');
+    await checking;
+
+    const { view, note, check, refreshing } = client.region('main');
+    expect(view?.state).toEqual({ selected: [TASK_A] });
+    expect([note, check, refreshing]).toEqual([
+      `Проверить не удалось. ${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`,
+      true,
+      false,
+    ]);
   });
 });
