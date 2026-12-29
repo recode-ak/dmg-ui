@@ -1,4 +1,13 @@
-import { CoreErrors, err, ok, type Result } from 'dmg-core';
+import {
+  type AnyUseCaseDef,
+  CoreErrors,
+  err,
+  type InputOf,
+  type OutputOf,
+  ok,
+  type Result,
+  type SerializedResult,
+} from 'dmg-core';
 import {
   type ActionOutcome,
   type Address,
@@ -41,6 +50,7 @@ import {
 } from './page-client.const';
 import type {
   DeferredOpen,
+  PageCallOutcome,
   PageClientSpec,
   PageClosableRegion,
   PageInboxEntry,
@@ -62,6 +72,7 @@ import { PageTraces } from './page-traces';
 import { WirePorts } from './wire-ports';
 
 export type {
+  PageCallOutcome,
   PageClientSpec,
   PageClosableRegion,
   PageInboxEntry,
@@ -215,6 +226,48 @@ export class PageClient {
     });
     this.listen(spec.end);
     this.history = this.recorded(spec);
+  }
+
+  /**
+   * Вызов операции приложения не из показанного экрана (D-UI-238). Сам не
+   * повторяет (D-UI-74); после `done` области не перечитываются. Операции нет
+   * в приложении, вход не по схеме провода или длиннее предела, сервер не
+   * принял строку — дефект, отказ промиса.
+   */
+  async call<U extends AnyUseCaseDef>(
+    uc: U,
+    input: InputOf<U>,
+    meta?: { readonly requestId?: string },
+  ): Promise<PageCallOutcome<U>> {
+    const module = this.spec.app.set.app.modules.find((m) =>
+      m.useCases.includes(uc),
+    );
+    if (module === undefined) {
+      throw new Error(
+        `PageClient: операции ${uc.name} нет в приложении ${this.spec.app.name}`,
+      );
+    }
+    const end = this.ports.current;
+    if (end === undefined) return { kind: 'unsent' };
+    const requestId = this.traces.requestId(meta?.requestId);
+    let serialized: SerializedResult;
+    try {
+      serialized = await this.ports.call({
+        module: module.name,
+        uc: uc.name,
+        input,
+        requestId,
+      });
+    } catch (error) {
+      // Конец сменился или пропал — ответа не будет; на живом конце отказ
+      // порта — дефект.
+      if (this.ports.current !== end) return { kind: 'unknown', requestId };
+      throw error;
+    }
+    const result = uc.restoreResult(serialized);
+    return result.ok
+      ? { kind: 'done', value: result.value as OutputOf<U> }
+      : { kind: 'refused', refusal: new RefusalText([]).of(result.error) };
   }
 
   /**

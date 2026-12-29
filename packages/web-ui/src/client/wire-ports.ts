@@ -37,6 +37,11 @@ export class WirePorts implements UcPort, RefreshPort {
     this.attach(end);
   }
 
+  /** Конец, на который уйдёт следующий вызов; без связи — `undefined`. */
+  get current(): ClientEnd | undefined {
+    return this.end;
+  }
+
   /**
    * Новый конец провода. Живой прежний снимается как оборванный: его
    * ожидающие вызовы отказаны, подписки забыты. Обрыв прежнего конца после

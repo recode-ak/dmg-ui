@@ -1,4 +1,9 @@
-import type { ReviveSubject, SerializedResult } from 'dmg-core';
+import type {
+  AnyUseCaseDef,
+  OutputOf,
+  ReviveSubject,
+  SerializedResult,
+} from 'dmg-core';
 import type {
   Address,
   AddressJson,
@@ -7,6 +12,7 @@ import type {
   AppCodeLoaders,
   FieldIssue,
   RefreshSignal,
+  Refusal,
   ScreenInstance,
   UiFault,
   UiIds,
@@ -85,6 +91,20 @@ export type PageClientSpec = {
    */
   readonly reviveSubject?: ReviveSubject<unknown>;
 };
+
+/**
+ * Исход `PageClient.call` (D-UI-238). `refused` не всегда значит «не записано»:
+ * ответ длиннее предела провода заменяется отказом уже после исполнения, и
+ * при отказах вида `internal` повторять нужно с тем же ключом.
+ */
+export type PageCallOutcome<U extends AnyUseCaseDef> =
+  | { readonly kind: 'done'; readonly value: OutputOf<U> }
+  /** Ответ сервера с отказом. */
+  | { readonly kind: 'refused'; readonly refusal: Refusal }
+  /** Связи нет: на сервер не ушло. */
+  | { readonly kind: 'unsent' }
+  /** Связь оборвалась после отправки; ключ — для повтора с тем же входом. */
+  | { readonly kind: 'unknown'; readonly requestId: string };
 
 /**
  * Что отправка знает про повтор и версию записи: `requestId` формы (черновик

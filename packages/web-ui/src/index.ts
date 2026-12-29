@@ -31,6 +31,7 @@ export type { PageBrowserStorageWindow } from './client/page-browser-drafts.type
 export { PageBrowserHistory } from './client/page-browser-history';
 export { PageBrowserSocket } from './client/page-browser-socket';
 export {
+  type PageCallOutcome,
   PageClient,
   type PageClientSpec,
   type PageInboxEntry,

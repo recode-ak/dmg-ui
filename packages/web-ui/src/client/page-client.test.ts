@@ -6423,3 +6423,108 @@ describe('одна запись на нажатие', () => {
     expect(repeat[0]?.requestId).not.toBe(done('completeTask')[0]?.requestId);
   });
 });
+
+describe('PageClient.call (D-UI-238)', () => {
+  const create = () => tab(new StubEnd().answer('createTask', ok({ id: 'x' })));
+
+  test('ответ сервера — done со значением; на проводе — модуль операции и ключ запроса', async () => {
+    const t = create();
+
+    const outcome = await t.client.call(CreateTaskUcDef, { title: 'Хлеб' });
+
+    expect(outcome).toMatchObject({ kind: 'done', value: { id: 'x' } });
+    expect(t.end.calls()).toEqual([
+      {
+        module: 'todo',
+        uc: 'createTask',
+        input: { title: 'Хлеб' },
+        requestId: 'r-1',
+      },
+    ]);
+  });
+
+  test('отказ сервера — refused с текстом', async () => {
+    const t = tab(
+      new StubEnd().answer('createTask', err(ErrorDef.serialize(denied))),
+    );
+
+    const outcome = await t.client.call(CreateTaskUcDef, { title: 'Хлеб' });
+
+    expect(outcome).toMatchObject({
+      kind: 'refused',
+      refusal: { code: CoreErrors.ACCESS_DENIED.code },
+    });
+  });
+
+  test('без связи — unsent: на провод не ушло', async () => {
+    const t = create();
+    t.end.drop();
+
+    const outcome = await t.client.call(CreateTaskUcDef, { title: 'Хлеб' });
+
+    expect(outcome).toEqual({ kind: 'unsent' });
+    expect(t.end.sent).toEqual([]);
+    expect(t.end.afterBreak).toEqual([]);
+  });
+
+  test('обрыв после отправки — unknown с ключом, повторной отправки нет', async () => {
+    const t = tab(
+      new StubEnd().answer('createTask', ok({})).hold('createTask'),
+    );
+
+    const pending = t.client.call(CreateTaskUcDef, { title: 'Хлеб' });
+    t.end.drop();
+    const outcome = await pending;
+
+    expect(outcome).toEqual({ kind: 'unknown', requestId: 'r-1' });
+    expect(t.end.calls()).toHaveLength(1);
+    expect(t.end.afterBreak).toEqual([]);
+  });
+
+  test('новый конец при вызове в пути — unknown; на новый конец вызов не уходит', async () => {
+    const t = tab(
+      new StubEnd().answer('createTask', ok({})).hold('createTask'),
+    );
+    const next = new StubEnd();
+
+    const pending = t.client.call(CreateTaskUcDef, { title: 'Хлеб' });
+    await t.client.attach(next);
+    const outcome = await pending;
+
+    expect(outcome).toEqual({ kind: 'unknown', requestId: 'r-1' });
+    expect(next.calls()).toEqual([]);
+  });
+
+  test('заданный ключ уходит на провод', async () => {
+    const t = create();
+
+    await t.client.call(
+      CreateTaskUcDef,
+      { title: 'Хлеб' },
+      { requestId: 'k-7' },
+    );
+
+    expect(t.end.calls()).toMatchObject([{ requestId: 'k-7' }]);
+  });
+
+  test('операции нет в приложении — бросок, сообщений нет', async () => {
+    const t = create();
+    const foreign: typeof CreateTaskUcDef = Object.create(CreateTaskUcDef);
+
+    const call = t.client.call(foreign, { title: 'Хлеб' });
+
+    await expect(call).rejects.toThrow('createTask');
+    expect(t.end.sent).toEqual([]);
+  });
+
+  test('вход не по схеме провода — отказ промиса: это дефект, не исход', async () => {
+    const t = create();
+
+    const call = t.client.call(CreateTaskUcDef, {
+      title: 'x'.repeat(100_000),
+    });
+
+    await expect(call).rejects.toThrow('длиннее');
+    expect(t.end.sent).toEqual([]);
+  });
+});
