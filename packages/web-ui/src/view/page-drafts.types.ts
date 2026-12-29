@@ -7,6 +7,8 @@ export type DraftStore = {
   read(key: string): string | undefined;
   write(key: string, text: string): void;
   remove(key: string): void;
+  /** Ключи записей пакета — с приставкой `dmg:`; чужие не отдаются. */
+  keys(): readonly string[];
 };
 
 /** Черновики набранного: хранилище и то, чьи они. */

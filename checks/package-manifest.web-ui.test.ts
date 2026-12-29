@@ -104,6 +104,7 @@ const WEB_UI = [
   'ServerMessage',
   'WidgetKeys',
   'WidgetRegistry',
+  'adoptDrafts',
 ];
 
 describe('вход dmg-ui/web-ui', () => {

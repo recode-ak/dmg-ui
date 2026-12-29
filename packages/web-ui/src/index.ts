@@ -112,6 +112,7 @@ export {
   PageUrls,
   type PageUrlsSpec,
 } from './url/page-urls';
+export { adoptDrafts } from './view/adopt-drafts';
 export { AppPageViews } from './view/app-page-views';
 export { FormStepper } from './view/form-stepper';
 export type { StepChip } from './view/form-stepper.types';

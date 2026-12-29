@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { adoptDrafts } from '../view/adopt-drafts';
 import { PageBrowserDrafts } from './page-browser-drafts';
 import type { PageBrowserStorageWindow } from './page-browser-drafts.types';
 
@@ -12,6 +13,14 @@ const storage = () => {
   };
   const window: PageBrowserStorageWindow = {
     sessionStorage: {
+      get length() {
+        check();
+        return records.size;
+      },
+      key: (index) => {
+        check();
+        return [...records.keys()][index] ?? null;
+      },
       getItem: (key) => {
         check();
         return records.get(key) ?? null;
@@ -31,6 +40,25 @@ const storage = () => {
 };
 
 describe('PageBrowserDrafts', () => {
+  test('keys — только записи пакета, в том числе прежней страницы', () => {
+    const { window, records } = storage();
+    records.set('чужое', '1');
+    records.set('dmg:draft:a|x', '1');
+
+    expect(new PageBrowserDrafts(window).keys()).toEqual(['dmg:draft:a|x']);
+  });
+
+  test('keys при броске хранилища — копия в памяти, без броска', () => {
+    const { window, state } = storage();
+    const drafts = new PageBrowserDrafts(window);
+    drafts.write('dmg:kept:a|m', '["n"]');
+    state.broken = true;
+
+    expect(drafts.keys()).toEqual(['dmg:kept:a|m']);
+    adoptDrafts(drafts, 'a', 'b');
+    expect(drafts.read('dmg:kept:b|m')).toBe('["n"]');
+  });
+
   test('пишет, читает и стирает в хранилище окна', () => {
     const { window, records } = storage();
     const drafts = new PageBrowserDrafts(window);

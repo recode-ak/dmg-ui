@@ -24,6 +24,14 @@ export class PageBrowserDrafts implements DraftStore {
     return !this.failed;
   }
 
+  keys(): readonly string[] {
+    const found = this.stored((storage) =>
+      Array.from({ length: storage.length }, (_, i) => storage.key(i) ?? ''),
+    );
+    if (found === undefined) return this.memory.keys();
+    return found.filter((key) => key.startsWith('dmg:'));
+  }
+
   read(key: string): string | undefined {
     const found = this.stored((storage) => storage.getItem(key));
     if (this.failed) return this.memory.read(key);

@@ -32,6 +32,7 @@ const storage = () => {
   const records = new Map<string, string>();
   const store: DraftStore = {
     lasting: false,
+    keys: () => memory.keys(),
     read: (key) => memory.read(key),
     write: (key, text) => {
       memory.write(key, text);
