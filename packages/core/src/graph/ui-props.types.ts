@@ -151,6 +151,8 @@ export type UiScreenProps = {
   /** Заметки экрана (D-UI-175); без заметок ключа нет. */
   readonly notes?: readonly UiNoteProps[];
   readonly examples: readonly string[];
+  /** Почему экран сам не обновляется; без отказа ключа нет. */
+  readonly refreshNever?: string;
 };
 
 /** `props` узла `action`. */
@@ -217,6 +219,8 @@ export type UiPlugProps = {
   readonly data: NormalizedSchema;
   /** Имена примеров вклада (D-UI-205). */
   readonly examples: readonly string[];
+  /** Почему вклад сам не обновляется; без отказа ключа нет. */
+  readonly refreshNever?: string;
 };
 
 /** `props` ребра `hosts`: путь в `data` экрана к показу вклада или списку показов. */

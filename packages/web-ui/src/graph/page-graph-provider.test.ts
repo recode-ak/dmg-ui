@@ -157,7 +157,7 @@ describe('PageGraphProvider: узлы', () => {
     expect(provider.version).toBe(PACKAGE_VERSION);
   });
 
-  test('правила поставщика — PG-01…PG-08 по порядку', () => {
+  test('правила поставщика — PG-01…PG-09 по порядку', () => {
     const provider = new PageGraphProvider({
       apps: [
         {
@@ -176,6 +176,7 @@ describe('PageGraphProvider: узлы', () => {
       'PG-06',
       'PG-07',
       'PG-08',
+      'PG-09',
     ]);
   });
 });

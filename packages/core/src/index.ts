@@ -130,6 +130,7 @@ export {
   type NoteSpec,
   type ParamsOf,
   type ParamsSchemaOf,
+  type RefreshDeclSpec,
   type RefreshSpec,
   type RowSpec,
   type ScreenActions,

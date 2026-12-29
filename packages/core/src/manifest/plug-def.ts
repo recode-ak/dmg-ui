@@ -55,6 +55,8 @@ export class PlugDef<const S extends PlugSpec = PlugSpec> extends Def<
   readonly examples: Readonly<Record<string, PlugExampleSpec>>;
   /** События, по которым перечитывается экран с вкладом; нет — пусто. */
   readonly refresh: readonly RefreshOn[];
+  /** Почему вклад сам не обновляется (`refresh: { never }`); без отказа — нет. */
+  readonly refreshNever: string | undefined;
 
   constructor(spec: S) {
     super(spec);
@@ -64,7 +66,9 @@ export class PlugDef<const S extends PlugSpec = PlugSpec> extends Def<
     this.data = spec.data;
     this.templates = spec.texts;
     this.examples = spec.examples ?? {};
-    this.refresh = (spec.refresh ?? []).map((r) => new RefreshOn(r));
+    const declared = RefreshOn.declared(spec.refresh, `Вклад ${spec.name}`);
+    this.refresh = declared.refresh;
+    this.refreshNever = declared.refreshNever;
     PlugDef.checkTexts(spec);
     const variants: Record<string, PlugAction> = {};
     for (const [name, variant] of Object.entries(spec.variants)) {
@@ -190,6 +194,9 @@ export class PlugDef<const S extends PlugSpec = PlugSpec> extends Def<
       ...(this.refresh.length === 0
         ? {}
         : { refresh: this.refresh.map((r) => r.normalize()) }),
+      ...(this.refreshNever === undefined
+        ? {}
+        : { refreshNever: this.refreshNever }),
     };
   }
 }

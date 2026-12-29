@@ -1,5 +1,5 @@
 import { F } from 'dmg-core';
-import { GetUserUcDef } from 'dmg-core/testing/example';
+import { GetUserUcDef, UserEvents } from 'dmg-core/testing/example';
 import { PlugShow, ScreenDef } from 'dmg-ui';
 import * as v from 'valibot';
 import { ProfileSectionSocketDef } from './profile-section.socket';
@@ -40,6 +40,8 @@ export const ProfileSummaryScreenDef = ScreenDef.define({
       description: 'Пользователь закрыл профиль.',
     },
   },
+  // Адрес без параметров: своё удаление человек узнаёт по субъекту.
+  refresh: [{ event: UserEvents.removed, subject: 'userId' }],
   examples: {
     active: {
       label: 'Активная учётная запись',
