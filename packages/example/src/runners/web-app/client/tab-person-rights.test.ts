@@ -7,13 +7,6 @@ import {
   useTempDir,
 } from 'dmg-core/testing';
 import { ExampleApp, type ExampleUser } from 'dmg-core/testing/example';
-import {
-  ExamplePagesUiAppDef,
-  ExampleUiSetDef,
-  exampleCodes,
-  examplePagesRoutes,
-  exampleSubjectWire,
-} from 'dmg-ui/example';
 import { ApiAppDispatch, UiServer } from 'dmg-ui/server';
 import { MemoryUiObserver } from 'dmg-ui/testing';
 import { T0 } from 'dmg-ui/testing/fixtures';
@@ -26,6 +19,11 @@ import {
   type ServerLink,
 } from 'dmg-ui/web-ui';
 import { ManualPageClock } from 'dmg-ui/web-ui/testing';
+import { ExampleUiSetDef } from '../../../platform/ui';
+import { exampleCodes } from '../../example-codes';
+import { examplePagesRoutes } from '../../web/example-pages.routes';
+import { ExamplePagesUiAppDef } from '../../web/example-pages.ui-app';
+import { exampleSubjectWire } from '../../web/example-subject.wire';
 import { TabPerson } from './tab-person';
 
 // Права после сбоя их пересчёта (D-UI-239) — вся цепочка: настоящие
