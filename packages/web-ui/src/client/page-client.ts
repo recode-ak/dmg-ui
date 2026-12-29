@@ -723,7 +723,6 @@ export class PageClient {
         if (outcome.refusal.code === CoreErrors.VERSION_CONFLICT.code) {
           await this.reconcile(
             region,
-            act.instance,
             PAGE_NOTES.conflictOffline,
             FORM_TEXTS.conflict,
           );
@@ -743,7 +742,6 @@ export class PageClient {
         ) {
           await this.reconcile(
             region,
-            act.instance,
             PAGE_NOTES.unconfirmed,
             PAGE_NOTES.unconfirmed,
           );
@@ -776,27 +774,16 @@ export class PageClient {
   }
 
   /**
-   * Область перечитывается, затем заметка о причине — порядок важен, замена
-   * области сбрасывает отметки. Связь пропала раньше — `offline` сразу, а
-   * `fresh` — после перечитывания по новой (D-UI-241).
+   * Область перечитывается с заметкой о причине. Заметка обещана до
+   * перечитывания: переход и отказ чтения её отменяют (D-UI-241).
    */
   private async reconcile(
     region: PageRegionName,
-    instance: ScreenInstance,
     offline: string,
     fresh: string,
   ): Promise<void> {
+    this.regions.owe(region, offline, fresh);
     await this.resync(region);
-    const current = this.regions.instance(region);
-    if (!this.regions.behind(region)) {
-      this.regions.mark(region, { note: fresh });
-    } else if (current === instance) {
-      this.regions.owe(region, offline, fresh);
-    } else if (current !== undefined) {
-      // Уже перечитана, и связь пропала снова.
-      this.regions.mark(region, { note: fresh });
-    }
-    // Пусто без связи — ждёт другой экран: заметка не о нём.
   }
 
   /**

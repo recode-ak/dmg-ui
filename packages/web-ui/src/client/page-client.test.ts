@@ -2322,6 +2322,108 @@ describe('PageClient — обрыв и переподключение', () => {
     expect(client.region('main').note).toBeUndefined();
   });
 
+  const causes = [
+    {
+      cause: 'конфликта версий',
+      error: stale,
+      offlineNote: PAGE_NOTES.conflictOffline,
+      fresh: FORM_TEXTS.conflict,
+    },
+    {
+      cause: 'input',
+      error: taken,
+      offlineNote: PAGE_NOTES.unconfirmed,
+      fresh: PAGE_NOTES.unconfirmed,
+    },
+  ];
+
+  /**
+   * Отправка с отказом `error` на связи; следующее чтение списка удержано,
+   * ответом на него будет `read`.
+   */
+  const rereading = async (error: DomainError, read?: Answer) => {
+    const end = answered().answer('createTask', err(ErrorDef.serialize(error)));
+    const t = await listed(end);
+    if (read !== undefined) end.answer('listTasks', read);
+    end.hold('listTasks');
+    const sending = t.client.submit('main', 'create', { title: 'Хлеб' });
+    await end.flush();
+    return { ...t, sending };
+  };
+
+  /** Отказ в чтении вместо списка. */
+  const forbidden = err(ErrorDef.serialize(denied));
+
+  describe.each(causes)(
+    'заметка о перечитывании после $cause',
+    ({ error, offlineNote, fresh }) => {
+      /** Виден отказ чтения, о причине перечитывания — ничего. */
+      const expectRefusalOnly = (client: PageClient) => {
+        expect(client.region('main').status).toBe('refused');
+        expect(client.region('main').note).toBeUndefined();
+      };
+
+      /** Открыт другой экран, заметки прежнего на нём нет. */
+      const expectElsewhere = (client: PageClient) => {
+        expect(client.region('main').address).toEqual(ASSIGNED);
+        expect(client.region('main').note).toBeUndefined();
+      };
+
+      test('чтение на связи вернуло отказ — только отказ', async () => {
+        const { client, end, sending } = await rereading(error, forbidden);
+
+        end.release('listTasks');
+        await sending;
+
+        expectRefusalOnly(client);
+      });
+
+      test('обрыв, чтение по новой связи вернуло отказ — только отказ', async () => {
+        const { client } = await unread(error);
+
+        await client.attach(nextEnd().answer('listTasks', forbidden));
+
+        expectRefusalOnly(client);
+      });
+
+      test('переход во время чтения на связи — заметки нет', async () => {
+        const { client, end, sending } = await rereading(error);
+
+        await client.route('/assigned');
+        end.release('listTasks');
+        await sending;
+
+        expectElsewhere(client);
+      });
+
+      test('переход во время чтения, затем обрыв — заметки нет', async () => {
+        const { client, end, sending } = await rereading(error);
+
+        await client.route('/assigned');
+        end.drop();
+        await sending;
+
+        expectElsewhere(client);
+        await client.attach(nextEnd());
+        expectElsewhere(client);
+      });
+
+      test('второй обрыв до конца перечитывания: текст «без связи», после следующей связи — обычный', async () => {
+        const { client } = await unread(error);
+        const second = nextEnd().hold('listTasks');
+        const attaching = client.attach(second);
+        await second.flush();
+
+        second.drop();
+        await attaching;
+
+        expect(client.region('main').note).toBe(offlineNote);
+        await expectReread(client);
+        expect(client.region('main').note).toBe(fresh);
+      });
+    },
+  );
+
   test('команда в пути → смена прав → обрыв: context нового соединения применён', async () => {
     const end = answered().hold('createTask');
     const { client } = await listed(end);
