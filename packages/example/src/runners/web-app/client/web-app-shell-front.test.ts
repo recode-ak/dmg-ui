@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { CoreErrors, ErrorDef, err, type SerializedResult } from 'dmg-core';
 import { useTempDir } from 'dmg-core/testing';
 import { AddressCodec } from 'dmg-ui';
 import { type PageClient, PageWire } from 'dmg-ui/web-ui';
@@ -6,15 +7,22 @@ import { MemoryPageHistory } from 'dmg-ui/web-ui/testing';
 import {
   AssignedTasksScreenDef,
   ExampleUiSetDef,
+  TaskCardScreenDef,
   UserCardScreenDef,
 } from '../../../platform/ui';
 import { exampleCodes } from '../../example-codes';
 import { ExamplePagesUiAppDef } from '../../web/example-pages.ui-app';
 import {
+  type DispatchWrap,
+  type ExampleTab,
   exampleWorld,
+  flush,
   openTab,
+  personOf,
   settle,
   TOKEN_ANNA,
+  TOKEN_BORIS,
+  taskIdOf,
 } from '../../web/testing/example-world';
 import { WebAppShell } from './web-app-shell';
 
@@ -193,8 +201,7 @@ describe('«Повторить» — на настоящем клиенте', ()
     expect(history.current().url).toBe('/');
   });
 
-  // Запись истории здесь прибавляется: место пустого корня пусто, и
-  // `PageHistory` видит смену места. «Назад» с неё — на тот же адрес.
+  // Повтор — не шаг истории и при пустом корне (D-UI-249).
   it('корень: первый же адрес не открылся — «Повторить» открывает его', async () => {
     const world = exampleWorld(tmp().path);
     const path = '/users/userCard?userId=00000000-0000-4000-8000-000000000001';
@@ -209,12 +216,13 @@ describe('«Повторить» — на настоящем клиенте', ()
     await settle(world, tab);
     expect(shell.bars()[0]?.place).toEqual({ kind: 'failed' });
 
+    const records = history.entries().length;
+
     await shell.retry('main');
     await settle(world, tab);
-    expect(shell.bars()[0]?.place).toEqual({ kind: 'shown' });
 
-    await history.back();
-    await settle(world, tab);
+    expect(shell.bars()[0]?.place).toEqual({ kind: 'shown' });
+    expect(history.entries()).toHaveLength(records);
     expect(history.current().url).toBe(path);
   });
 
@@ -225,5 +233,177 @@ describe('«Повторить» — на настоящем клиенте', ()
     await shell.retry('modal');
 
     expect(history.entries()).toHaveLength(records);
+  });
+});
+
+/** Бэкенд вызова: `uc` отвечает подменой, пока `stub` её отдаёт. */
+const stubbed = (
+  uc: string,
+  stub: () => Promise<SerializedResult | undefined>,
+): DispatchWrap => {
+  return (inner) => ({
+    dispatch: async (request) => {
+      const answer = request.uc.name === uc ? await stub() : undefined;
+      return answer ?? inner.dispatch(request);
+    },
+  });
+};
+
+const shellOver = (tab: ExampleTab) =>
+  new WebAppShell({
+    client: tab.client,
+    entries: [],
+    theme: { get: () => 'light', subscribe: () => () => {} },
+    fault: () => {},
+    now: Date.now,
+  });
+
+describe('экран не прочитан — на настоящем клиенте (D-UI-249)', () => {
+  const userId = '00000000-0000-4000-8000-000000000001';
+  const path = `/users/userCard?userId=${userId}`;
+
+  it('чтение молчит: «Повторить» показывает карточку там же, где ждали', async () => {
+    let calls = 0;
+    const silent = Promise.withResolvers<undefined>();
+    const world = exampleWorld(
+      tmp().path,
+      stubbed('getUser', async () => {
+        calls += 1;
+        return calls === 1 ? silent.promise : undefined;
+      }),
+    );
+    const history = new MemoryPageHistory(path);
+    // Размещение — в `side`: ссылкой экран открылся бы там.
+    const tab = await openTab(world, TOKEN_ANNA, 'f', undefined, {
+      history,
+      placements: [{ screen: UserCardScreenDef, region: 'side' }],
+    });
+    const shell = shellOver(tab);
+    const routing = tab.client.route(path);
+    await flush();
+    expect(tab.client.region('main').status).toBe('loading');
+    const records = history.entries().length;
+
+    await shell.retry('main');
+    silent.resolve(undefined);
+    await routing;
+    await settle(world, tab);
+
+    expect(shell.bars()[0]?.place).toEqual({ kind: 'shown' });
+    expect(tab.client.region('side').status).toBe('empty');
+    expect(history.entries()).toHaveLength(records);
+  });
+
+  it('сервис не ответил: отказ с «Повторить», повтор показывает экран', async () => {
+    let lost = true;
+    const world = exampleWorld(
+      tmp().path,
+      stubbed('getUser', async () => {
+        if (!lost) return undefined;
+        lost = false;
+        return err(
+          ErrorDef.serialize(
+            CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'users' }),
+          ),
+        );
+      }),
+    );
+    const tab = await openTab(world, TOKEN_ANNA, 'f', undefined, {
+      history: new MemoryPageHistory(path),
+    });
+    const shell = shellOver(tab);
+    await tab.client.route(path);
+    await settle(world, tab);
+    expect(shell.bars()[0]?.place).toMatchObject({
+      kind: 'refused',
+      retry: true,
+    });
+
+    await shell.retry('main');
+    await settle(world, tab);
+
+    expect(shell.bars()[0]?.place).toEqual({ kind: 'shown' });
+  });
+
+  it('`_side=zzz` после открытой и закрытой карточки — «такой страницы нет»', async () => {
+    const { world, tab, shell } = await opened();
+    shell.close('side');
+
+    await tab.client.route('/?_side=zzz');
+    await settle(world, tab);
+
+    expect(shell.bars()[1]).toMatchObject({
+      open: true,
+      front: true,
+      place: { kind: 'absent' },
+    });
+  });
+
+  it('неразборчивый адрес в готовой `side` не закрывает её молча', async () => {
+    const { world, tab, shell } = await opened();
+
+    await tab.client.route('/?_side=zzz');
+    await settle(world, tab);
+
+    expect(shell.bars()[1]).toMatchObject({
+      open: true,
+      front: true,
+      place: { kind: 'absent' },
+    });
+  });
+
+  it('выход экрана во время перечитывания — не сбой: панель закрыта', async () => {
+    let gate: PromiseWithResolvers<undefined> | undefined;
+    const world = exampleWorld(
+      tmp().path,
+      stubbed('listAssignedTasks', async () => gate?.promise),
+    );
+    const tab = await openTab(world, TOKEN_ANNA, 'f', undefined, {
+      placements: [{ screen: AssignedTasksScreenDef, region: 'side' }],
+    });
+    const shell = shellOver(tab);
+    await tab.client.route('/');
+    await tab.client.openLink(card);
+    await settle(world, tab);
+
+    // Борис назначает Анне задачу: сигнал перечитывает поручения.
+    const boris = await openTab(world, TOKEN_BORIS, 'b');
+    await boris.client.route('/');
+    const assign = async (title: string) => {
+      await boris.client.submit('main', 'create', { title });
+      await boris.client.openLink(
+        new AddressCodec(ExampleUiSetDef).encode(
+          TaskCardScreenDef.at({ taskId: taskIdOf(boris, title) }),
+        ),
+      );
+      await boris.client.submit('side', 'assign', {
+        assigneeId: personOf('anna').uuid,
+      });
+      await flush();
+    };
+    gate = Promise.withResolvers<undefined>();
+    await assign('Хлеб');
+    // Нажатие по виду, который перечитывание вот-вот принесёт, — в очереди
+    // между ним и вторым: выход приходит, пока область ещё перечитывается.
+    const next = (tab.client.region('side').view?.revision ?? 0) + 1;
+    const closing = tab.client.submit('side', 'close', {}, next);
+    await assign('Молоко');
+    const before: boolean[] = [];
+    let refreshing = false;
+    tab.client.source('side').subscribe((state) => {
+      if (state.status === 'empty') before.push(refreshing);
+      refreshing = state.refreshing;
+    });
+    refreshing = tab.client.region('side').refreshing;
+    gate.resolve(undefined);
+    expect((await closing).kind).toBe('exited');
+    await settle(world, tab, boris);
+
+    // Пуста она стала раз — с заметкой выхода и во время перечитывания.
+    expect(before).toEqual([true]);
+    expect(shell.bars()[1]).toMatchObject({
+      open: false,
+      place: { kind: 'closed' },
+    });
   });
 });

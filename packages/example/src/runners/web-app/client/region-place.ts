@@ -18,6 +18,8 @@ export type RegionPlace =
       /** Отказ — заголовком: заметка об исходе прежнего действия его не заменяет. */
       readonly text: string;
       readonly note?: string;
+      /** Чтение не ответило: рядом «Повторить». */
+      readonly retry?: true;
     };
 
 /**
@@ -27,14 +29,10 @@ export type RegionPlace =
 export const regionPlace = (
   region: PageRegionName,
   state: PageViewState,
-  /**
-   * `known` — у области уже был адрес; `left` — показанный экран ушёл с
-   * заметкой: это не сбой.
-   */
+  /** `left` — показанный экран ушёл с заметкой: это не сбой. */
   about: {
     readonly link: AppGiven['link'];
     readonly guest: boolean;
-    readonly known: boolean;
     readonly left: boolean;
   },
 ): RegionPlace => {
@@ -55,10 +53,12 @@ export const regionPlace = (
       kind: 'refused',
       text,
       ...(note === undefined || note === text ? {} : { note }),
+      ...(state.failed ? { retry: true } : {}),
     };
   }
+  if (status === 'empty' && state.failed) return { kind: 'failed' };
   if (status === 'empty' && note !== undefined && !about.left) {
-    return { kind: about.known ? 'failed' : 'absent' };
+    return { kind: 'absent' };
   }
   // `main` пуста без заметки — только до первого адреса.
   if (status === 'empty' && region !== 'main') return { kind: 'closed' };

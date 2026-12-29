@@ -75,6 +75,9 @@ const shell = (subject?: unknown) => {
       openLink: async (address: AddressJson) => {
         calls.push(['openLink', address]);
       },
+      retry: async (region) => {
+        calls.push(['retry', region]);
+      },
       close: (region) => calls.push(['close', region]),
       session: () => link.source,
       source: (region) => ({
@@ -109,10 +112,8 @@ const shell = (subject?: unknown) => {
 describe('WebAppShell — каркас страницы', () => {
   it('«Повторить» без связи не открывает: ждёт связи', async () => {
     const { made, calls, link, change } = shell();
-    const address = json.encode(TaskListScreenDef.at({ page: 0 }));
     made.watch(() => {});
-    change('main', { ...EMPTY, status: 'loading', address });
-    change('main', { ...EMPTY, note: 'Не вышло' });
+    change('main', { ...EMPTY, note: 'Не вышло', failed: true });
 
     link.set({ link: 'offline' });
     await made.retry('main');
@@ -120,7 +121,7 @@ describe('WebAppShell — каркас страницы', () => {
 
     link.set({ link: 'online' });
     await made.retry('main');
-    expect(calls).toEqual([['openLink', address]]);
+    expect(calls).toEqual([['retry', 'main']]);
   });
 
   it('переход по адресу раздела без размещения — шаг страницы', async () => {
@@ -154,6 +155,7 @@ describe('WebAppShell — каркас страницы', () => {
       client: {
         route: () => Promise.reject(new Error('нет кода')),
         openLink: async () => {},
+        retry: async () => {},
         close: () => {},
         session: () => session().source,
         source: () => ({ get: () => EMPTY, subscribe: () => () => {} }),
@@ -235,12 +237,10 @@ describe('WebAppShell — каркас страницы', () => {
     stop();
   });
 
-  it('был адрес — отказ открытия «не открылось», а не «нет такой»', () => {
+  it('экран не открылся — «не открылось», а не «нет такой»', () => {
     const { made, change } = shell();
-    const address = json.encode(TaskListScreenDef.at({ page: 1 }));
 
-    change('side', { ...EMPTY, status: 'loading', address });
-    change('side', { ...EMPTY, note: 'Экран недоступен' });
+    change('side', { ...EMPTY, note: 'Экран недоступен', failed: true });
 
     expect(made.bars()[1]?.place).toEqual({ kind: 'failed' });
   });
@@ -420,7 +420,7 @@ describe('WebAppShell — соседняя область со словом вм
     const { made, change } = withMain();
 
     change('side', { ...EMPTY, status: 'loading', address: list });
-    change('side', noted);
+    change('side', { ...noted, failed: true });
 
     expect(side(made)).toEqual(['failed', true, true]);
   });
@@ -478,7 +478,7 @@ describe('WebAppShell — соседний экран завершился с з
       address: list,
       refreshing: true,
     });
-    change('side', done);
+    change('side', { ...done, failed: true });
 
     expect(side(made)).toEqual(['failed', true, true]);
   });
@@ -488,19 +488,33 @@ describe('WebAppShell — соседний экран завершился с з
     change('side', done);
 
     change('side', loading);
-    change('side', done);
+    change('side', { ...done, failed: true });
 
     expect(side(made)).toEqual(['failed', true, true]);
   });
 
-  it('после «Закрыть» неразборчивый адрес — «нет такой» или «не открылось», а не пусто', () => {
+  it('выход во время перечитывания — не сбой: панель закрыта', () => {
+    const { made, change } = shownSide();
+    change('side', {
+      ...EMPTY,
+      status: 'ready',
+      address: list,
+      refreshing: true,
+    });
+
+    change('side', done);
+
+    expect(side(made)).toEqual(['closed', false, false]);
+  });
+
+  it('после «Закрыть» неразборчивый адрес — «нет такой», а не пусто', () => {
     const { made, change } = shownSide();
     change('side', done);
     change('side', EMPTY);
 
     change('side', done);
 
-    expect(side(made)).toEqual(['failed', true, true]);
+    expect(side(made)).toEqual(['absent', true, true]);
   });
 });
 

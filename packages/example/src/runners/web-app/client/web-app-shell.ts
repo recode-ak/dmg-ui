@@ -51,7 +51,7 @@ export const faultLine = (module?: string): string =>
 export type WebAppShellSpec = {
   readonly client: Pick<
     PageClient,
-    'route' | 'openLink' | 'close' | 'source' | 'session'
+    'route' | 'openLink' | 'retry' | 'close' | 'source' | 'session'
   >;
   readonly entries: readonly ModuleEntry<HTMLElement>[];
   /** Часы страницы, мс. */
@@ -102,8 +102,6 @@ export class WebAppShell {
   private front: PageRegionName = 'main';
   /** Когда пропала связь — «19:05»; есть связь — пусто. */
   private since: string | undefined;
-  /** У области уже был адрес: отказ открытия — «не открылось», не «нет такой». */
-  private readonly addresses = new Map<PageRegionName, AddressJson>();
   private shown = false;
   /** Соседние области, экран в которых был показан и ушёл с заметкой. */
   private readonly left = new Set<PageRegionName>();
@@ -160,9 +158,6 @@ export class WebAppShell {
   private track(region: PageRegionName): void {
     let before: PageViewState | undefined;
     this.spec.client.source(region).subscribe((state) => {
-      if (state.address !== undefined) {
-        this.addresses.set(region, state.address);
-      }
       if (region === 'main' && state.status === 'ready') this.shown = true;
       this.trackLeft(region, before, state);
       if (region === 'modal') {
@@ -184,9 +179,8 @@ export class WebAppShell {
   }
 
   /**
-   * Пусто с заметкой сразу после показанного экрана — он завершился; после
-   * загрузки или перечитывания (`refreshing`) — не открылся. Показанный —
-   * и отказ, но не прерванное обрывом чтение.
+   * Пусто с заметкой сразу после показанного экрана — он завершился, если
+   * область не говорит, что экран не открылся (`failed`). Показанный — и отказ.
    */
   private trackLeft(
     region: PageRegionName,
@@ -199,9 +193,7 @@ export class WebAppShell {
       return;
     }
     const shown = before?.status === 'ready' || before?.status === 'refused';
-    if (shown && !before.refreshing && before.stale !== 'offline') {
-      this.left.add(region);
-    }
+    if (shown && !state.failed) this.left.add(region);
   }
 
   /**
@@ -306,15 +298,11 @@ export class WebAppShell {
     }
   };
 
-  /**
-   * «Повторить»: последний адрес области открывается заново. `client.retry`
-   * берёт адрес у живого экрана, а у отказавшей области его нет.
-   */
+  /** «Повторить»: последний адрес области открывается заново в ней же. */
   readonly retry = async (region: PageRegionName): Promise<void> => {
-    const address = this.addresses.get(region);
-    if (address === undefined || this.app.get().link === 'offline') return;
+    if (this.app.get().link === 'offline') return;
     try {
-      await this.spec.client.openLink(address);
+      await this.spec.client.retry(region);
     } catch {
       this.spec.fault();
     }
@@ -380,7 +368,6 @@ export class WebAppShell {
     const place = regionPlace(region, state, {
       link: app.link,
       guest: app.own?.subject === undefined,
-      known: this.addresses.has(region),
       left: this.left.has(region),
     });
     return {

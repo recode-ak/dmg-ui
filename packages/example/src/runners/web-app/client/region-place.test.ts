@@ -29,7 +29,6 @@ type About = Parameters<typeof regionPlace>[2];
 const about = (over: Partial<About> = {}): About => ({
   link: 'online',
   guest: false,
-  known: false,
   left: false,
   ...over,
 });
@@ -81,14 +80,14 @@ const ROWS: readonly [
     { kind: 'signIn' },
   ],
   [
-    'пусто с заметкой, адрес был',
+    'экран не открылся',
     'main',
-    noted,
-    about({ known: true }),
+    { ...noted, failed: true },
+    about(),
     { kind: 'failed' },
   ],
   [
-    'пусто с заметкой, адреса не было',
+    'пусто с заметкой: такой страницы нет',
     'main',
     noted,
     about(),
@@ -147,7 +146,7 @@ const ROWS: readonly [
     'соседний экран ушёл с заметкой — это не сбой',
     'side',
     noted,
-    about({ known: true, left: true }),
+    about({ left: true }),
     { kind: 'closed' },
   ],
   [
@@ -163,6 +162,20 @@ const ROWS: readonly [
     { ...refused(CoreErrors.ACCESS_DENIED.code), note: 'Отказ домена' },
     about(),
     { kind: 'refused', text: 'Отказ домена' },
+  ],
+  [
+    'чтение не ответило — отказ и «Повторить»',
+    'main',
+    { ...refused(CoreErrors.SERVER_INTERNAL.code), failed: true },
+    about(),
+    { kind: 'refused', text: 'Отказ домена', retry: true },
+  ],
+  [
+    'чтение прервано обрывом и с failed — ждём связи, а не «не открылось»',
+    'main',
+    { ...cut, failed: true },
+    about({ link: 'offline' }),
+    { kind: 'waiting' },
   ],
   ['side пуста без заметки', 'side', state(), about(), { kind: 'closed' }],
   ['modal пуста без заметки', 'modal', state(), about(), { kind: 'closed' }],

@@ -521,9 +521,13 @@ export class PageClient {
     );
   }
 
-  /** «Повторить»: тот же адрес области открывается заново. */
+  /**
+   * «Повторить»: последний адрес области открывается заново в ней же, даже
+   * если экран так и не показан (D-UI-249). Не шаг истории. Закрытой области
+   * повторять нечего.
+   */
   async retry(region: PageRegionName): Promise<void> {
-    const address = this.regions.instance(region)?.view().address;
+    const address = this.regions.last(region);
     if (address !== undefined) await this.openJson(region, address);
   }
 
@@ -929,7 +933,7 @@ export class PageClient {
       const region = regions[name];
       if (region === undefined) continue;
       if (region.ok) work.push(this.open(name, region.value));
-      else this.clear(name, { note: PAGE_NOTES.notFound });
+      else this.missing(name);
     }
     const settled = await Promise.allSettled(work);
     for (const result of settled) {
@@ -945,7 +949,7 @@ export class PageClient {
   ): Promise<void> {
     const address = this.codec.decode(json);
     if (!address.ok) {
-      this.clear(region, { note: PAGE_NOTES.notFound });
+      this.missing(region);
       return;
     }
     await this.open(region, address.value, marks);
@@ -1067,7 +1071,7 @@ export class PageClient {
       for (const name of PAGE_REGIONS) {
         const named = name === PAGE_ROOT_REGION ? ok(main) : regions[name];
         if (named !== undefined && !named.ok) {
-          this.clear(name, { note: PAGE_NOTES.notFound });
+          this.missing(name);
           continue;
         }
         const target = named?.value ?? this.slotAddress(slots[name]);
@@ -1269,6 +1273,16 @@ export class PageClient {
     const deferred = this.deferred.get(region);
     this.deferred.delete(region);
     deferred?.resolve();
+  }
+
+  /**
+   * Неразборчивый адрес: прежний экран закрывается, потом встаёт «такой
+   * страницы нет». Одной публикацией это не отличить от выхода экрана с
+   * заметкой, и каркас закрыл бы область молча.
+   */
+  private missing(region: PageRegionName): void {
+    this.clear(region);
+    this.regions.mark(region, { note: PAGE_NOTES.notFound });
   }
 
   /** Область пуста с отметками; отложенный переход в неё вытеснен. */

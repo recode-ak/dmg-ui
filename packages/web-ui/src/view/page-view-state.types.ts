@@ -29,6 +29,11 @@ export type PageViewState = {
   readonly issues: readonly FieldIssue[];
   readonly confirm?: PageConfirm;
   readonly expected?: true;
+  /**
+   * Экран не прочитан, и `retry` откроет тот же адрес: у `empty` — экран не
+   * открылся, у `refused` — чтение не ответило (D-UI-249).
+   */
+  readonly failed?: true;
 };
 
 /**

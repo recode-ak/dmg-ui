@@ -250,9 +250,22 @@ $effect(() =>
               {#if place.note !== undefined}
                 <p class="dmg-note" role="status">{place.note}</p>
               {/if}
+              {#if place.retry}
+                <div>
+                  <button
+                    type="button"
+                    class="dmg-go"
+                    aria-disabled={notice.link === 'offline'}
+                    onclick={() => shell.retry(bar.region)}
+                    >{SHELL_WORDS.retry}</button
+                  >
+                </div>
+              {/if}
               {#if bar.region === 'main' && current !== '/'}
                 <div>
-                  <a class="dmg-go" href="/">{SHELL_WORDS.tasks}</a>
+                  <a class={place.retry ? 'dmg-alt' : 'dmg-go'} href="/"
+                    >{SHELL_WORDS.tasks}</a
+                  >
                 </div>
               {/if}
             </div>

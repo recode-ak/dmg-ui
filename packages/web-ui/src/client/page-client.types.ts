@@ -168,6 +168,11 @@ export type RegionSlot = {
   marks: RegionMarks;
   /** Заметка о причине перечитывания, пока оно не кончилось (D-UI-241). */
   owed: { readonly offline: string; readonly fresh: string } | undefined;
+  /**
+   * Адрес последнего открытия — для «Повторить» (D-UI-249). Отказ открытия
+   * и перечитывания его не трогает, очистка области забывает.
+   */
+  last: AddressJson | undefined;
   /** Адрес открытия, ждущего экземпляра; есть — область в `loading`. */
   loading: AddressJson | undefined;
   /** Жетон последнего начатого открытия или очистки. */

@@ -57,6 +57,28 @@ function spoil<T extends { title: string }>(task: T): T {
 const DRAFT = `${region('main')} section form input[name="title"]`;
 const DRAFT_SEND = `${region('main')} section form:has(input[name="title"]) button[type="submit"]`;
 
+const USER_CARD = join(
+  import.meta.dir,
+  '../packages/example/src/frontend/users/logic/view-user/user-card.scode.ts',
+);
+
+/** Карточка пользователя, первое чтение которой не отвечает. */
+const silentOnce = async () => {
+  const source = await Bun.file(USER_CARD).text();
+  const read = 'const user = await read(';
+  if (!source.includes(read)) throw new Error('код карточки читает иначе');
+  return {
+    [USER_CARD]: source.replace(
+      read,
+      `if (!Reflect.get(globalThis, 'asked')) {
+      Reflect.set(globalThis, 'asked', true);
+      await new Promise(() => {});
+    }
+    ${read}`,
+    ),
+  };
+};
+
 /** Задача из списка задач; ждёт, пока она появится в нём. */
 const create = async (page: BrowserPage, title: string) => {
   await page.waitFor(TITLE);
@@ -441,6 +463,30 @@ describe('web-приложение в Chrome', () => {
         await page.goto(`${fixture.origin}${path}`);
         await page.waitFor(shown('main', screen));
       }
+    },
+    SECONDS,
+  );
+});
+
+describe('web-приложение: экран не прочитан (D-UI-249)', () => {
+  test(
+    '«Повторить» на `/user` без ответа: карточка в main, записей истории не прибавилось',
+    async () => {
+      const { fixture, page } = await started({ files: await silentOnce() });
+      await fixture.open(page, '/user');
+      const retry = `${region('main')} .dmg-wait button`;
+      await page.waitFor(retry);
+      const records = await page.evaluate<number>('history.length');
+
+      await page.click(retry);
+
+      await page.waitFor(shown('main', 'userCard'));
+      expect(await page.evaluate<number>('history.length')).toBe(records);
+      expect(
+        await page.evaluate<boolean>(
+          `document.querySelector('${region('side')} section[data-screen]') === null`,
+        ),
+      ).toBe(true);
     },
     SECONDS,
   );

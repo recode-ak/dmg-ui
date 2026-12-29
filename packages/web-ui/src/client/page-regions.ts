@@ -14,6 +14,7 @@ import type {
   RegionSlot,
 } from './page-client.types';
 import type { PagePlacements } from './page-placements';
+import { unanswered } from './page-unanswered';
 
 /**
  * Области страницы по перечню `PAGE_REGIONS` и политика переходов: куда
@@ -52,6 +53,11 @@ export class PageRegions {
     return this.slot(name).instance;
   }
 
+  /** Адрес последнего открытия области; очищенной — нет. */
+  last(name: PageRegionName): AddressJson | undefined {
+    return this.slot(name).last;
+  }
+
   /** Связь есть: новые данные областей читаются по текущему соединению. */
   get connected(): boolean {
     return this.online;
@@ -87,6 +93,7 @@ export class PageRegions {
     this.release(slot);
     slot.marks = marks;
     slot.loading = address;
+    slot.last = address;
     slot.ticket = this.ticket();
     slot.behind = !this.online;
     this.publish(slot);
@@ -236,6 +243,7 @@ export class PageRegions {
   clear(name: PageRegionName, marks: RegionMarks = {}): void {
     const slot = this.slot(name);
     this.release(slot);
+    slot.last = undefined;
     slot.marks = marks;
     slot.ticket = this.ticket();
     this.publish(slot);
@@ -377,8 +385,15 @@ export class PageRegions {
     if (view !== undefined) {
       switch (view.status) {
         case 'ready':
-        case 'refused':
           return { status: view.status, address: view.address, view, ...marks };
+        case 'refused': {
+          const lost =
+            view.refusal !== undefined && unanswered(view.refusal)
+              ? { failed: true as const }
+              : {};
+          const { status, address } = view;
+          return { status, address, view, ...marks, ...lost };
+        }
         default:
           return PageRegions.unknown(view.status);
       }
@@ -386,7 +401,11 @@ export class PageRegions {
     if (slot.loading !== undefined) {
       return { status: 'loading', address: slot.loading, ...marks };
     }
-    return { status: 'empty', ...marks };
+    return {
+      status: 'empty',
+      ...marks,
+      ...(slot.last === undefined ? {} : { failed: true }),
+    };
   }
 
   private static empty(
@@ -402,6 +421,7 @@ export class PageRegions {
       unlisten: undefined,
       marks: {},
       owed: undefined,
+      last: undefined,
       loading: undefined,
       ticket: 0,
       refresh: undefined,

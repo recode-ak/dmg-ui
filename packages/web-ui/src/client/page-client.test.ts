@@ -1350,6 +1350,7 @@ describe('PageClient — состояния области: отказ откр�
     refreshing: false,
     note: PAGE_NOTES.failed,
     issues: [],
+    failed: true,
   };
 
   test('код экрана не загрузился: loading → empty с заметкой, route отказал; следующий route открывает экран', async () => {
@@ -1697,6 +1698,7 @@ describe('PageClient — обрыв и переподключение', () => {
     refreshing: false,
     note: PAGE_NOTES.failed,
     issues: [],
+    failed: true,
   };
 
   test('обрыв: у готовой main — stale offline, вид прежний; у пустой side пометки нет', async () => {
@@ -5608,6 +5610,7 @@ describe('PageClient — переход по записи вытеснен де�
     expect(t.client.region('main')).toEqual({
       ...EMPTY_REGION,
       note: PAGE_NOTES.failed,
+      failed: true,
     });
     expect(t.faults).toEqual([]);
   });
@@ -7032,5 +7035,226 @@ describe('PageClient.call (D-UI-238)', () => {
 
     await expect(call).rejects.toThrow('длиннее');
     expect(t.end.sent).toEqual([]);
+  });
+});
+
+// D-UI-249: «Повторить» открывает последний адрес области в ней же — и когда
+// экран так и не показан. Шагом истории повтор не бывает.
+describe('PageClient.retry — экран так и не показан', () => {
+  /** Поручения в `main` по URL: ссылкой они открываются в `side`. */
+  const unopened = async () => {
+    const { codes, broken } = breakable();
+    const history = new MemoryPageHistory('/assigned');
+    const t = tab(answered(), codes, undefined, history);
+    broken.add('assignedTasks');
+    await expect(t.client.boot()).rejects.toThrow('не загрузился');
+    return { ...t, broken, history };
+  };
+
+  test('код не приехал: признак failed; повтор — в той же области, не по размещению', async () => {
+    const { client, broken, history } = await unopened();
+    expect(client.region('main')).toMatchObject({
+      status: 'empty',
+      failed: true,
+    });
+    broken.clear();
+
+    await client.retry('main');
+
+    expect(client.region('main')).toMatchObject({
+      status: 'ready',
+      address: ASSIGNED,
+    });
+    expect(client.region('main').failed).toBeUndefined();
+    expect(client.region('side')).toEqual(EMPTY_REGION);
+    expect(urlsOf(history)).toEqual(['/assigned']);
+    expect(history.pushes).toBe(0);
+  });
+
+  test('код не приехал и второй раз: промис отклонён, повторить можно снова', async () => {
+    const { client, broken } = await unopened();
+
+    await expect(client.retry('main')).rejects.toThrow('не загрузился');
+    expect(client.region('main').failed).toBe(true);
+    broken.clear();
+    await client.retry('main');
+
+    expect(client.region('main').status).toBe('ready');
+  });
+
+  test('чтение без ответа: повтор читает заново, поздний ответ прежнего не показан и подписка снята', async () => {
+    const end = answered().hold('listTasks');
+    const history = new MemoryPageHistory('/');
+    const { client } = tab(end, undefined, undefined, history);
+    const booting = client.boot();
+    await end.flush();
+    const [first] = end.watches();
+
+    const retrying = client.retry('main');
+    await end.flush();
+    expect(client.region('main').status).toBe('loading');
+    expect(end.names()).toEqual(['listTasks', 'listTasks']);
+    end.release('listTasks');
+    await Promise.all([booting, retrying]);
+
+    expect(client.region('main').status).toBe('ready');
+    expect(end.unwatches()).toEqual([first as string]);
+    expect(history.pushes).toBe(0);
+  });
+
+  test('прежняя загрузка отказала позже повтора — готовый экран на месте', async () => {
+    const codes = exampleCodes({}, ExamplePagesUiAppDef);
+    const screen = codes.screen.bind(codes);
+    const gate = Promise.withResolvers<never>();
+    let loads = 0;
+    codes.screen = (def) => {
+      loads += 1;
+      return loads === 1 ? gate.promise : screen(def);
+    };
+    const { client } = tab(answered(), codes);
+    const routing = client.route('/');
+
+    await client.retry('main');
+    gate.reject(new Error('поздно'));
+    await expect(routing).rejects.toThrow('поздно');
+
+    expect(client.region('main').status).toBe('ready');
+    expect(client.region('main').note).toBeUndefined();
+  });
+
+  test('повтор после зависшей первой загрузки: следующий переход даёт запись истории', async () => {
+    const end = answered().hold('listTasks');
+    const history = new MemoryPageHistory('/');
+    const { client } = tab(end, undefined, undefined, history);
+    void client.boot();
+    await end.flush();
+    end.release('listTasks');
+    end.answer('listTasks', ok(TASKS));
+    await client.retry('main');
+
+    await client.route('/assigned');
+
+    expect(urlsOf(history)).toEqual(['/', '/assigned']);
+    expect(regionsAt(history, 0)).toEqual(['main']);
+  });
+
+  test('панель не открылась: повтор в ней, запись истории та же', async () => {
+    const { codes, broken } = breakable();
+    const history = new MemoryPageHistory('/');
+    const { client } = tab(answered(), codes, undefined, history);
+    await client.boot();
+    broken.add('assignedTasks');
+    await expect(client.openLink(ASSIGNED)).rejects.toThrow();
+    const pushes = history.pushes;
+    broken.clear();
+
+    await client.retry('side');
+
+    expect(client.region('side').address).toEqual(ASSIGNED);
+    expect(history.pushes).toBe(pushes);
+    expect(urlsOf(history)).toEqual(['/', sideUrl('/assigned')]);
+  });
+
+  test('закрытая область и испорченная ссылка: повторять нечего, признака нет', async () => {
+    const { client, end } = await listed(answered());
+    await client.openLink(ASSIGNED);
+    client.close('side');
+    const calls = end.calls().length;
+
+    await client.retry('side');
+    expect(client.region('side')).toEqual(EMPTY_REGION);
+
+    await client.openLink(ASSIGNED);
+    await client.openLink({ screen: 'нет/такого', params: {} });
+    await client.retry('side');
+
+    expect(client.region('side')).toEqual({
+      ...EMPTY_REGION,
+      note: PAGE_NOTES.notFound,
+    });
+    expect(end.calls().length).toBe(calls + 1);
+  });
+
+  const silent = CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' });
+  const unanswered = [
+    { name: 'сервис не ответил', error: silent },
+    { name: 'сбой на сервере', error: CoreErrors.SERVER_INTERNAL.make() },
+  ];
+
+  test.each(unanswered)(
+    'чтение не ответило ($name): отказ с failed, повтор читает заново',
+    async ({ error }) => {
+      const end = answered().answer(
+        'listTasks',
+        err(ErrorDef.serialize(error)),
+      );
+      const { client } = tab(end);
+      await client.route('/');
+      expect(client.region('main')).toMatchObject({
+        status: 'refused',
+        failed: true,
+      });
+      end.answer('listTasks', ok(TASKS));
+
+      await client.retry('main');
+
+      expect(client.region('main').status).toBe('ready');
+      expect(client.region('main').failed).toBeUndefined();
+    },
+  );
+
+  test('сигнал, а сервис молчит: отказ вместо экрана с failed', async () => {
+    const { client, end } = await listed(answered());
+    end.answer('listTasks', err(ErrorDef.serialize(silent)));
+
+    await end.deliver(signalOf(watchOf(end, LIST_ID), 'e-1'));
+
+    expect(client.region('main')).toMatchObject({
+      status: 'refused',
+      failed: true,
+    });
+  });
+
+  test('отказ в доступе — это ответ: failed нет', async () => {
+    const end = answered().answer('listTasks', err(ErrorDef.serialize(denied)));
+    const { client } = tab(end);
+
+    await client.route('/');
+
+    expect(client.region('main').status).toBe('refused');
+    expect(client.region('main').failed).toBeUndefined();
+  });
+
+  // Прежний экран закрывается отдельной публикацией: иначе «нет такой» на
+  // месте готового экрана неотличимо от его выхода с заметкой.
+  test('неразборчивый адрес в готовую область: сначала пуста, потом заметка', async () => {
+    const { client } = await listed(answered());
+    await client.openLink(ASSIGNED);
+    const log = journal(client, 'side');
+
+    await client.openLink({ screen: 'нет/такого', params: {} });
+
+    expect(log.map((state) => [state.status, state.note])).toEqual([
+      ['ready', undefined],
+      ['empty', undefined],
+      ['empty', PAGE_NOTES.notFound],
+    ]);
+    expect(client.region('side').failed).toBeUndefined();
+  });
+
+  test('без связи повтор ждёт соединения', async () => {
+    const { client, end, broken } = await unopened();
+    broken.clear();
+    end.drop();
+
+    const retrying = client.retry('main');
+    expect(client.region('main')).toMatchObject({
+      status: 'loading',
+      stale: 'offline',
+    });
+    await client.attach(nextEnd());
+    await retrying;
+
+    expect(client.region('main').status).toBe('ready');
   });
 });
