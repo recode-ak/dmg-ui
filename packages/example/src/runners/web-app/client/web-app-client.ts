@@ -1,3 +1,4 @@
+import type { AppCodeLoaders } from 'dmg-ui';
 import {
   ModulePassports,
   PageBrowserHistory,
@@ -8,6 +9,7 @@ import {
 } from 'dmg-ui/web-ui';
 import { mount } from 'svelte';
 import { LinkClick } from '../../../frontend/web-kit/link-click';
+import { CLIENT_TEXTS } from '../../web/client/client-texts.const';
 import { exampleSubjectWire } from '../../web/example-subject.wire';
 import { StepPlace } from '../../web/view/step-place';
 import { exampleWebAppPlacements } from '../example-web-app.placements';
@@ -17,6 +19,7 @@ import { webAppCodes } from '../web-app-codes';
 import Shell from './Shell.svelte';
 import { webAppEntries } from './web-app-entries';
 import { WebAppShell } from './web-app-shell';
+import { loadAppCodes, startWebApp } from './web-app-start';
 
 /** Что странице даёт среда: окно и адрес читает один `main.ts`. */
 export type WebAppClientEnv = {
@@ -48,12 +51,28 @@ export class WebAppClient {
     env.browser.addEventListener('pageshow', (event) => {
       if (event.persisted) env.reload();
     });
-    const end = await reconnector.connect().catch(() => undefined);
-    if (end === undefined) return;
+    const codes = webAppCodes(ExampleWebAppUiAppDef);
+    await startWebApp({
+      connect: () => reconnector.connect(),
+      load: () => loadAppCodes(ExampleWebAppUiAppDef, codes),
+      ready: (end) => this.open(reconnector, end, codes),
+      failed: () => {
+        reconnector.close();
+        this.failed();
+      },
+    });
+  }
+
+  private async open(
+    reconnector: PageReconnector,
+    end: Awaited<ReturnType<PageReconnector['connect']>>,
+    codes: AppCodeLoaders,
+  ): Promise<void> {
+    const { env } = this;
     const fault = () => env.log(FAULT);
     const client = new PageClient({
       app: ExampleWebAppUiAppDef,
-      codes: webAppCodes(ExampleWebAppUiAppDef),
+      codes,
       routes: exampleWebAppRoutes,
       end,
       placements: exampleWebAppPlacements,
@@ -83,6 +102,19 @@ export class WebAppClient {
     mount(Shell, { target: env.root, props: { shell, passports } });
     this.links(shell);
     await client.boot().catch(fault);
+  }
+
+  /** Страница не запустилась: фиксированный текст и «Обновить». */
+  private failed(): void {
+    const { env } = this;
+    env.log(FAULT);
+    const text = env.root.ownerDocument.createElement('p');
+    text.textContent = CLIENT_TEXTS.failed;
+    const button = env.root.ownerDocument.createElement('button');
+    button.type = 'button';
+    button.textContent = CLIENT_TEXTS.reload;
+    button.onclick = () => env.reload();
+    env.root.replaceChildren(text, button);
   }
 
   /** Щелчок по ссылке страницы — переход внутри неё по правилу `LinkClick`. */

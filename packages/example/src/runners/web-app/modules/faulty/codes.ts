@@ -1,9 +1,12 @@
 import { CodeLoader, CodeLoaders } from 'dmg-ui';
 import { FaultyScreenDef, FaultyUiModuleDef } from '../../../../platform/ui';
-import { FaultyScreenCode } from './shared/faulty.scode';
 
-/** Код экрана учебного раздела `faulty` — во входном куске, вид — в своём. */
+/** Код экрана учебного раздела `faulty` и вид — в своих кусках. */
 export const faultyCodes = (): CodeLoaders =>
   CodeLoaders.of(FaultyUiModuleDef, [
-    CodeLoader.screen(FaultyScreenDef, async () => new FaultyScreenCode()),
+    CodeLoader.screen(
+      FaultyScreenDef,
+      async () =>
+        new (await import('./shared/faulty.scode')).FaultyScreenCode(),
+    ),
   ]);

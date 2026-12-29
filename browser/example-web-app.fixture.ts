@@ -10,6 +10,12 @@ import {
 } from '../packages/example/src/runners/web-app/server/web-app-product';
 import type { BrowserPage } from './browser-page';
 
+/** Подмены сборки клиента. */
+export type ExampleWebAppSetup = {
+  readonly files?: Readonly<Record<string, string>>;
+  readonly flaky?: string;
+};
+
 /** Сервер web-приложения учебного проекта на свободном порту. */
 export class ExampleWebAppFixture {
   private constructor(
@@ -19,13 +25,24 @@ export class ExampleWebAppFixture {
 
   /**
    * `dataDir` — каталог данных (в тестах временный); `files` — подмена
-   * исходников клиента по пути.
+   * исходников клиента по пути, `flaky` — вход куска, отдаваемого через раз.
    */
   static async start(
     dataDir: string,
-    files?: Readonly<Record<string, string>>,
+    { files, flaky }: ExampleWebAppSetup = {},
   ): Promise<ExampleWebAppFixture> {
-    const assets = await webAppAssets(files);
+    const built = await webAppAssets(files);
+    const assets =
+      flaky === undefined
+        ? built
+        : {
+            ...built,
+            chunks: built.chunks?.map((chunk) =>
+              chunk.entryPoint?.endsWith(flaky)
+                ? { ...chunk, flaky: true }
+                : chunk,
+            ),
+          };
     const server = await WebServer.start({
       port: 0,
       dataDir,

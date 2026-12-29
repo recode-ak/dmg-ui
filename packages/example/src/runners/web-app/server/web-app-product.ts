@@ -7,8 +7,8 @@ import { SvelteBuild } from './svelte-build';
 
 const ENTRY = resolve(import.meta.dir, '../client/main.ts');
 
-/** Кусок этого раздела отдаётся через раз: показать отказ загрузки. */
-const FLAKY_SOURCE = 'runners/web-app/modules/missing/';
+/** Кусок вида этого раздела отдаётся через раз: показать отказ загрузки. */
+const FLAKY_SOURCE = 'runners/web-app/modules/missing/index.ts';
 
 /**
  * Клиент web-приложения: входной кусок, куски разделов и стили компонентов.

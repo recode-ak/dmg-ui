@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { useTempDir } from 'dmg-core/testing';
+import { CLIENT_TEXTS } from '../packages/example/src/runners/web/client/client-texts.const';
 import { Browser } from './browser';
 import type { BrowserPage } from './browser-page';
 import { setValue } from './example-web.probes';
-import { ExampleWebAppFixture } from './example-web-app.fixture';
+import {
+  ExampleWebAppFixture,
+  type ExampleWebAppSetup,
+} from './example-web-app.fixture';
 import {
   failure,
   follow,
@@ -25,8 +29,8 @@ afterEach(async () => {
   await Promise.all(stops.splice(0).map((stop) => stop()));
 });
 
-const started = async (files?: Readonly<Record<string, string>>) => {
-  const fixture = await ExampleWebAppFixture.start(tmp().path, files);
+const started = async (setup?: ExampleWebAppSetup) => {
+  const fixture = await ExampleWebAppFixture.start(tmp().path, setup);
   stops.push(() => fixture.stop());
   const browser = await Browser.launch();
   stops.push(() => browser.close());
@@ -224,7 +228,9 @@ describe('web-приложение в Chrome', () => {
   test(
     'вид бросил на новых данных: отказ на месте раздела',
     async () => {
-      const { fixture, page } = await started(await breakingOn('Плохая'));
+      const { fixture, page } = await started({
+        files: await breakingOn('Плохая'),
+      });
       await fixture.open(page);
       await page.waitFor(TITLE);
       await setValue(page, TITLE, 'Плохая');
@@ -284,6 +290,64 @@ describe('web-приложение в Chrome', () => {
       expect(await page.evaluate<boolean>(`window.before === true`)).toBe(
         false,
       );
+    },
+    SECONDS,
+  );
+
+  test(
+    'после старта разделы просят только куски видов',
+    async () => {
+      const { fixture, page } = await started();
+      await fixture.open(page);
+      await page.waitFor(shown('main', 'taskList'));
+      const code = (fixture.assets.chunks ?? [])
+        .filter(({ entryPoint }) => /\.[spn]code\.ts$/.test(entryPoint ?? ''))
+        .map(({ path }) => `/${path}`);
+      const atStart = await scripts(page);
+      expect(code.length).toBeGreaterThan(8);
+      expect(atStart).toEqual(expect.arrayContaining(code));
+
+      for (const [path, screen] of [
+        ['/user', 'userCard'],
+        ['/profile', 'profileSummary'],
+        ['/missing', 'missing'],
+      ] as const) {
+        await follow(page, path);
+        if (screen === 'missing') {
+          await page.waitFor(failure('main', 'unavailable'));
+        } else await page.waitFor(`[data-screen$="${screen}"]`);
+      }
+
+      const later = (await scripts(page)).filter(
+        (path) => !atStart.includes(path),
+      );
+      expect(later).toContain(
+        fixture.chunkOf('frontend/users/web-app/index.ts'),
+      );
+      expect(later.filter((path) => code.includes(path))).toEqual([]);
+    },
+    SECONDS,
+  );
+
+  test(
+    'код экрана не приехал при старте: отказ и «Обновить»',
+    async () => {
+      const { fixture, page } = await started({
+        flaky: 'todo/logic/shared/task-list.scode.ts',
+      });
+      await fixture.open(page);
+      await page.waitUntil(
+        `document.body.innerText.includes('${CLIENT_TEXTS.failed}')`,
+      );
+      expect(
+        await page.evaluate<number>(
+          `document.querySelectorAll('[data-region]').length`,
+        ),
+      ).toBe(0);
+
+      await page.clickToLoad('body > button');
+
+      await page.waitFor(shown('main', 'taskList'));
     },
     SECONDS,
   );

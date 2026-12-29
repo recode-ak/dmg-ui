@@ -1,12 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  CoreErrors,
-  ErrorDef,
-  err,
-  type OutputOf,
-  ok,
-  type SerializedResult,
-} from 'dmg-core';
+import { CoreErrors, ErrorDef, err, ok } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
 import {
   CompleteTasksUcDef,
@@ -50,7 +43,7 @@ const tasksOf = (view: { readonly data?: unknown }) =>
 
 /** Профиль владельца с ответом `listTasks` — `listed`. */
 const profileWith = async (
-  listed: SerializedResult<OutputOf<typeof ListTasksUcDef>>,
+  listed: Parameters<RuntimeKit['ucs']['answer']>[1],
 ) => {
   const kit = new RuntimeKit();
   kit.ucs.answer(GetUserUcDef, ok({ userId: OWNER, active: true }));
