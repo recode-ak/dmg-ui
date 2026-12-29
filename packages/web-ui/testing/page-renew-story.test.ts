@@ -36,13 +36,20 @@ import { ManualPageClock } from './manual-page-clock';
 const A = testUuid(1);
 const tmp = useTempDir('dmg-ui-page-renew-');
 
-/** Прокрутить провод и файловые операции, пока не выполнится условие. */
+/** Сколько ждать условия: запас на нагруженную машину. */
+const UNTIL_MS = 5_000;
+
+/**
+ * Прокрутить провод и файловые операции, пока не выполнится условие. Предел —
+ * по времени, а не по числу ходов: чтение файла под нагрузкой занимает тысячи
+ * ходов цикла.
+ */
 const until = async (done: () => boolean): Promise<void> => {
-  for (let turn = 0; turn < 500; turn += 1) {
-    if (done()) return;
+  const deadline = performance.now() + UNTIL_MS;
+  while (!done()) {
+    if (performance.now() > deadline) throw new Error('условие не наступило');
     await new Promise((resolve) => setImmediate(resolve));
   }
-  throw new Error('условие не наступило');
 };
 
 /** Прокрутить всё, что может пройти без помощи теста. */
@@ -332,6 +339,7 @@ describe('PageClient: права сменились', () => {
     await until(() => w.count('createTask') === 1);
     w.rights.admin = true;
     await t.renewed();
+    await until(() => t.clock.pending().includes(RENEW_WAIT_MS));
     t.clock.advance(RENEW_WAIT_MS - 1);
     await drain();
     expect(rolesOf(t.client.session().get())).toEqual([]);
