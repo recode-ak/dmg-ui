@@ -33,7 +33,9 @@ type Screen = {
   readonly name: string;
   /** Подмены клиента (без него страница остаётся заготовкой) и задержка. */
   readonly setup?: ExampleWebAppSetup;
-  ready(page: BrowserPage): Promise<void>;
+  /** Без входа: снимает гость. */
+  readonly guest?: true;
+  ready(page: BrowserPage, fixture: ExampleWebAppFixture): Promise<void>;
 };
 
 const form = (name: string) => `${region('main')} form[data-form="${name}"]`;
@@ -66,6 +68,36 @@ const seeded = async (page: BrowserPage) => {
   await page.waitUntil(
     `document.querySelectorAll('${region('main')} section li .app-acts').length === 1`,
   );
+};
+
+/** Дольше срока полосы «Нет связи». */
+const STRIP_MS = 3_500;
+
+/** Сервер выключен, полоса о связи уже видна. */
+const cut = async (page: BrowserPage, fixture: ExampleWebAppFixture) => {
+  await seeded(page);
+  await fixture.halt();
+  await page.waitFor('[data-notice="offline"]');
+  await Bun.sleep(STRIP_MS);
+};
+
+/** Следующая страница списка, ответ на которую задержан: на месте очертания. */
+const paging = async (page: BrowserPage) => {
+  await seeded(page);
+  await setValue(page, TITLE, 'Полить цветы');
+  await page.click(CREATE);
+  await page.waitUntil(`${ROWS} === 2`);
+  await setValue(page, TITLE, 'Вынести мусор');
+  await page.click(CREATE);
+  await Bun.sleep(WORD_MS);
+  await page.evaluate(`(() => {
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (data) {
+      setTimeout(() => send.call(this, data), 60_000);
+    };
+  })()`);
+  await page.clickText('Дальше', region('main'));
+  await Bun.sleep(WORD_MS);
 };
 
 const SCREENS: readonly Screen[] = [
@@ -109,6 +141,30 @@ const SCREENS: readonly Screen[] = [
       await Bun.sleep(LATE_MS);
     },
   },
+  { name: 'offline', ready: cut },
+  {
+    name: 'waiting',
+    ready: async (page, fixture) => {
+      await cut(page, fixture);
+      await follow(page, '/profile');
+      await Bun.sleep(WORD_MS);
+    },
+  },
+  { name: 'wait', ready: paging },
+  {
+    name: 'failed',
+    setup: { flaky: 'todo/logic/shared/task-list.scode.ts' },
+    // Кусок отдаётся через раз: первый заход сделал вход, этот — третий.
+    ready: async (page, fixture) => {
+      await page.goto(`${fixture.origin}/`);
+      await page.waitFor('body > button');
+    },
+  },
+  {
+    name: 'guest',
+    guest: true,
+    ready: () => Bun.sleep(WORD_MS),
+  },
   {
     name: 'start',
     setup: { files: { [MAIN]: 'export {};' } },
@@ -140,7 +196,7 @@ const faults: string[] = [];
 let taken = 0;
 const browser = await Browser.launch();
 try {
-  for (const { name, setup, ready } of SCREENS) {
+  for (const { name, setup, guest, ready } of SCREENS) {
     for (const size of WIDTHS) {
       for (const theme of THEMES) {
         // Свой мир на каждый снимок: задачи прошлого в него не попадают.
@@ -149,11 +205,11 @@ try {
         try {
           const page = await browser.newPage();
           // Без клиента входить нечем: заготовку видит и гость.
-          if (setup?.files === undefined) await fixture.open(page);
+          if (setup?.files === undefined && !guest) await fixture.open(page);
           // Окно — после входа: вход ставит своё.
           await page.view({ ...size, theme });
           await page.goto(`${fixture.origin}/`);
-          await ready(page);
+          await ready(page, fixture);
           const shot = `${name}-${size.width}-${theme}`;
           await page.shot(join(out, `${shot}.png`));
           taken += 1;
