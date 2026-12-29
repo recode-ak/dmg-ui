@@ -416,3 +416,51 @@ describe('ModulePage.confirm', () => {
     expect(titleOf(page.source.get())?.issues).toEqual(['Занято']);
   });
 });
+
+describe('ModulePage — шаговая форма', () => {
+  test('incomplete: степпер уже на поле с замечанием', async () => {
+    const { client } = await setup();
+    const state = client.region('main');
+    const { view } = state;
+    if (view === undefined) throw new Error('нет вида');
+    const long: PageViewState = {
+      ...state,
+      view: {
+        ...view,
+        actions: view.actions.map((action) =>
+          action.name === 'create'
+            ? {
+                ...action,
+                fields: [
+                  ...(action.fields ?? []),
+                  {
+                    name: 'note',
+                    label: 'Заметка',
+                    kind: 'string',
+                    optional: true,
+                  },
+                ],
+              }
+            : action,
+        ),
+      },
+    };
+    const page = new ModulePages(
+      { source: () => new ViewCell(long) } as unknown as PageClient,
+      TodoUiModuleDef,
+      { set: ExampleUiSetDef, faults: () => {}, stepAfter: 1 },
+    ).of(inRegion('main'));
+    const seen: (string | undefined)[] = [];
+    page.source.subscribe((value) =>
+      seen.push(formOf(value, 'create').stepper?.current()),
+    );
+    const form = formOf(page.source.get(), 'create');
+    form.stepper?.go('note');
+    form.form?.enter('title', '');
+    const before = seen.length;
+
+    expect(await page.send(form)).toEqual({ kind: 'incomplete' });
+
+    expect(seen.slice(before)).toEqual(['title']);
+  });
+});

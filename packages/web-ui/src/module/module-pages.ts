@@ -116,7 +116,10 @@ class RegionPage {
   private submit(form: PageForm) {
     this.held = true;
     try {
-      return form.form?.submit();
+      const submission = form.form?.submit();
+      // Замечание может быть не на текущем шаге — человек должен его увидеть.
+      if (submission !== undefined && !submission.ok) form.stepper?.toIssue();
+      return submission;
     } finally {
       this.held = false;
       this.cell.set(this.values.get());
