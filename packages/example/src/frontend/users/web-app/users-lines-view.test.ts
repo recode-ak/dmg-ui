@@ -119,6 +119,7 @@ describe('UsersView — разметка React', () => {
     expect(no(markup(over, page))).toBe(
       '<button type="button" class="dmg-alt">Отмена</button>',
     );
+    expect(markup(over, page)).toContain('<p class="dmg-part">Убрать?</p>');
     void ScreenSession.of(page).confirm();
     expect(no(markup(over, page))).toContain('aria-disabled="true"');
   });

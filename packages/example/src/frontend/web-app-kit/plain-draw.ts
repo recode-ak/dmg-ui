@@ -316,7 +316,7 @@ const confirm = (model: ScreenModel, page: ScreenActions): Part[] => {
         attr(element, 'aria-label', label);
       },
       children: [
-        text('confirm', 'p', label),
+        text('confirm', 'p', label, { class: 'dmg-part' }),
         text('confirm-about', 'p', description, { class: 'dmg-sub' }),
         box('confirm-acts', 'div', 'dmg-acts', [
           button('yes', {

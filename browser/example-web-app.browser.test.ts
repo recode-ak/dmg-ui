@@ -308,6 +308,32 @@ describe('web-приложение в Chrome', () => {
       })()`);
       await page.insertText('Набираю');
 
+      // Действие без вопроса, нажатое из кода, — перерисовка с формой на месте:
+      // занятость приходит и уходит, поле и фокус те же.
+      await page.evaluate(`(() => {
+        const main = document.querySelector('${region('main')}');
+        document.querySelector('${DRAFT}').mark = 'тот же';
+        window.busied = 0;
+        new MutationObserver((records) => {
+          window.busied += records.filter((record) => record.target.getAttribute('aria-busy') === 'true').length;
+        }).observe(main, { subtree: true, attributeFilter: ['aria-busy'] });
+        [...main.querySelectorAll('button')].find((item) => item.textContent.trim() === 'Карточка').click();
+      })()`);
+      await page.waitFor(shown('side', 'userCard'));
+      await page.waitUntil(
+        `window.busied > 0 && document.querySelector('${region('main')} [aria-busy="true"]') === null`,
+      );
+      expect(
+        await page.evaluate<unknown[]>(`(() => {
+          const input = document.querySelector('${DRAFT}');
+          return [input.value, input.mark, document.activeElement === input];
+        })()`),
+      ).toEqual(['Набираю', 'тот же', true]);
+      await page.click(`${region('side')} [data-close]`);
+      await page.waitUntil(
+        `document.querySelector('${region('side')} [data-close]') === null`,
+      );
+
       // Вопрос подтверждения формы убирает; «Отмена» возвращает их с
       // набранным, а фокус — на кнопку, что спросила.
       await page.clickText('Выполнить все');

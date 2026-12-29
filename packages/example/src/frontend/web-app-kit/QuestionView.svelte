@@ -20,7 +20,7 @@ const {
   role="group"
   aria-label={question.label}
 >
-  <p>{question.label}</p>
+  <p class="dmg-part">{question.label}</p>
   <p class="dmg-sub">{question.description}</p>
   <div class="dmg-acts">
     <button

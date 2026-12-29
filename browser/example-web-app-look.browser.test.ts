@@ -398,6 +398,62 @@ describe('вид web-приложения в Chrome', () => {
   );
 
   test(
+    '360 и текст 200 %: «Выполнить» в кнопке — в одну строку',
+    async () => {
+      const { page } = await started();
+      await page.view({ width: 360, height: 740, theme: 'light' });
+      await page.evaluate(`(() => {
+        document.documentElement.style.fontSize = '200%';
+        const acts = document.createElement('div');
+        acts.className = 'dmg-acts';
+        acts.innerHTML = '<button type="button" class="dmg-go"><span class="dmg-label">Выполнить</span></button><button type="button" class="dmg-even"><span class="dmg-label">Выполнить</span></button>';
+        document.querySelector('${region('main')} section[data-screen]').append(acts);
+      })()`);
+
+      // Строк у надписи — столько, сколько разных верхов у кусков текста.
+      const lines = await page.evaluate<number[]>(
+        `[...document.querySelectorAll('${region('main')} .dmg-acts .dmg-label')].slice(-2).map((label) => {
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+        })`,
+      );
+      expect(lines).toEqual([1, 1]);
+    },
+    SECONDS,
+  );
+
+  test(
+    'длинное название переносится, действие строки остаётся справа',
+    async () => {
+      const { page } = await started();
+      // Строка с отметкой и действием — своя: ширины решает только расстановка.
+      await page.evaluate(`(() => {
+        const list = document.createElement('ul');
+        list.className = 'dmg-rows';
+        list.id = 'long';
+        list.innerHTML = '<li><div class="app-pick"><label class="dmg-pick"><input type="checkbox"></label><p></p></div><div class="app-acts"><button type="button" class="dmg-alt">Выполнить</button></div></li>';
+        list.querySelector('p').textContent = 'Записаться к врачу и узнать, какие анализы сдать заранее, чтобы не ходить дважды';
+        document.querySelector('${region('main')} section[data-screen]').append(list);
+      })()`);
+      const beside = () =>
+        page.evaluate<boolean>(`(() => {
+          const pick = document.querySelector('#long .app-pick').getBoundingClientRect();
+          const acts = document.querySelector('#long .app-acts').getBoundingClientRect();
+          return acts.left >= pick.right && acts.top < pick.bottom;
+        })()`);
+
+      await page.view({ width: 1280, height: 800, theme: 'light' });
+      expect(await beside()).toBe(true);
+
+      // Телефон — действие под названием.
+      await page.view({ width: 390, height: 800, theme: 'light' });
+      expect(await beside()).toBe(false);
+    },
+    SECONDS,
+  );
+
+  test(
     'рамки у заголовка, заметки и вопроса нет, у кнопки и поля кольцо на месте',
     async () => {
       const { page } = await started();

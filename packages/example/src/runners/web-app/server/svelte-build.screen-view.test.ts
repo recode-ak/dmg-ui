@@ -145,6 +145,7 @@ describe('ScreenView — разметка Svelte', () => {
     const asked = markup(over, page);
     expect(no(asked)).toContain('class="dmg-alt"');
     expect(no(asked)).not.toContain('aria-disabled');
+    expect(asked).toContain(`<p class="dmg-part">${QUESTION.label}</p>`);
 
     void view.ScreenSession.of(page).confirm();
     expect(no(markup(over, page))).toContain('aria-disabled="true"');

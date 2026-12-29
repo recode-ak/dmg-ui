@@ -349,6 +349,8 @@ describe('drawScreen — разметка без фреймворка', () => {
       'aria-label': 'Выполнить выбранные задачи?',
     });
     expect(question?.all('button')).toHaveLength(2);
+    // Надпись вопроса — заголовок раздела: от пояснения её видно.
+    expect(question?.all('p')[0]?.attributes.class).toBe('dmg-part');
     expect(t.one('h1').attributes.tabindex).toBe('-1');
     expect(
       t.root.all('p').filter((found) => 'data-answer' in found.attributes),

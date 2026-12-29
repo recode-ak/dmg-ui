@@ -187,7 +187,7 @@ export const UsersView = ({ page }: ReactViewProps) => {
               role="group"
               aria-label={model.confirm.label}
             >
-              <p>{model.confirm.label}</p>
+              <p className="dmg-part">{model.confirm.label}</p>
               <p className="dmg-sub">{model.confirm.description}</p>
               <div className="dmg-acts">
                 <button

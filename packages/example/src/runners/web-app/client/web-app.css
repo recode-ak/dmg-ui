@@ -440,6 +440,13 @@ body {
   gap: 0.5rem;
   min-inline-size: 0;
 }
+/*
+ * Длинное название переносится, а не сгоняет действие под себя: строка берёт
+ * остаток от 16rem. Уже 40rem действия и так своей строкой.
+ */
+.dmg-rows > li > .app-pick {
+  flex: 1 1 16rem;
+}
 .app-pick .dmg-pick {
   min-inline-size: var(--dmg-tap);
 }

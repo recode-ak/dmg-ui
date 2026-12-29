@@ -137,6 +137,21 @@
   cursor: pointer;
 }
 
+/*
+ * Крупный текст в узкой области: слово в кнопке и строке списка не рвётся
+ * посередине. Ниже самих кнопок: выше их поля взяли бы верх.
+ */
+@container (width < 16rem) {
+  .dmg-go,
+  .dmg-even {
+    padding-inline: 0.5rem;
+    hyphens: auto;
+  }
+  .dmg-rows {
+    hyphens: auto;
+  }
+}
+
 /* Второе действие и ссылка: надпись с чертой. */
 .dmg-alt {
   display: inline-flex;
