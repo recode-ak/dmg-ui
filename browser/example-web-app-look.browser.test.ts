@@ -163,6 +163,42 @@ describe('вид web-приложения в Chrome', () => {
   );
 
   test(
+    'ссылка с видом главной кнопки — кнопка: высота, без черты; занятая — надписи друг на друге',
+    async () => {
+      const { fixture, page } = await started();
+      // Ответ на создание не приходит.
+      await page.evaluate(`(() => {
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function (data) {
+          if (JSON.parse(data).call?.uc !== 'createTask') send.call(this, data);
+        };
+      })()`);
+      await page.click(SEND);
+      await page.waitFor(`${SEND}[aria-busy="true"]`);
+      const tops = await page.evaluate<number[]>(
+        `[...document.querySelectorAll('${SEND} > span')].map((span) => span.getBoundingClientRect().top)`,
+      );
+      expect(tops).toHaveLength(2);
+      expect(tops[0]).toBe(tops[1] ?? Number.NaN);
+
+      await page.goto(
+        `${fixture.origin}/todo/taskCard?taskId=00000000-0000-4000-8000-0000000000ff`,
+      );
+      const link = `${region('main')} a.dmg-go`;
+      await page.waitFor(link);
+      const seen = await page.evaluate<{ height: number; line: string }>(
+        `({
+          height: document.querySelector('${link}').getBoundingClientRect().height,
+          line: getComputedStyle(document.querySelector('${link}')).textDecorationLine,
+        })`,
+      );
+      expect(seen.height).toBeGreaterThanOrEqual(44);
+      expect(seen.line).toBe('none');
+    },
+    SECONDS,
+  );
+
+  test(
     'отметка пробелом не уводит фокус; отметки во время ответа доходят обе',
     async () => {
       const { page } = await started();

@@ -68,6 +68,11 @@
 
 /* Главное действие экрана: одно. */
 .dmg-go {
+  /* Ссылка с этим классом выглядит и нажимается кнопкой. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
   box-sizing: border-box;
   min-block-size: 4rem;
   min-inline-size: var(--dmg-tap);
@@ -85,6 +90,11 @@
 
 /* Равный выбор: «Отправить» не главной формы. */
 .dmg-even {
+  /* Ссылка с этим классом выглядит и нажимается кнопкой. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
   box-sizing: border-box;
   min-block-size: 3.5rem;
   min-inline-size: var(--dmg-tap);
