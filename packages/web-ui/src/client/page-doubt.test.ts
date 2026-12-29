@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { CoreErrors, type DomainError } from 'dmg-core';
 import { FORM_TEXTS, RefusalText } from 'dmg-ui';
-import { doubted, unchecked } from './page-doubt';
+import { doubted } from './page-doubt';
+import { PageWords } from './page-words';
 
 const { unsure, check, stillRunning, superseded } = FORM_TEXTS;
 const texts = new RefusalText([]);
@@ -13,9 +14,9 @@ const silent = refusal(CoreErrors.SERVICE_UNAVAILABLE.make({ service: 's' }));
 describe('doubted — слова, когда действие могло записаться', () => {
   test('сервис не ответил: текст отказа, сомнение и где проверить', () => {
     const words = `${unsure} ${check}`;
-    expect(doubted(silent, false)).toEqual({
+    expect(doubted(silent, false)).toMatchObject({
       note: `${silent.text}. ${words}`,
-      check: words,
+      doubt: { check: words },
     });
   });
 
@@ -38,17 +39,19 @@ describe('doubted — слова, когда действие могло зап�
 });
 
 describe('unchecked — проверить не удалось', () => {
+  const words = PageWords.of(doubted(conflict('input'), false), 1);
+
   test('причина и те же слова; повтор текст не копит', () => {
-    const once = unchecked(superseded, 'Сервис молчит.');
+    const once = words.unchecked(2, 3, 'Сервис молчит.');
     expect(once.note).toBe(
       `Проверить не удалось: Сервис молчит. ${superseded}`,
     );
-    expect(unchecked(once.check, 'Сервис молчит')).toEqual(once);
+    expect(once.unchecked(4, 5, 'Сервис молчит').note).toBe(once.note);
   });
 
-  test('причины нет — «Экран недоступен»', () => {
-    expect(unchecked(superseded).note).toBe(
-      `Проверить не удалось: Экран недоступен. ${superseded}`,
+  test('вышел срок — причины нет', () => {
+    expect(words.unchecked(2, 3).note).toBe(
+      `Проверить не удалось. ${superseded}`,
     );
   });
 });

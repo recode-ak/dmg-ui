@@ -324,7 +324,7 @@ describe('PageClient: права сменились', () => {
     expect(rolesOf(t.client.session().get())).toEqual(['admin']);
   });
 
-  test('команда без ответа 10 с: права сменены, исход достаётся только вызвавшему', async () => {
+  test('команда без ответа 10 с: права сменены, исход встаёт, когда придёт', async () => {
     const w = world();
     const t = await tab(w);
     w.hold('createTask');
@@ -347,7 +347,7 @@ describe('PageClient: права сменились', () => {
     w.release('createTask');
     expect(await creating).toMatchObject({ kind: 'exited' });
     await t.wire.settled();
-    expect(t.main().note).toBe(PAGE_NOTES.pending);
+    expect(t.main().note).toBe('Задача создана');
   });
 
   test('действие, начатое во время перечитывания, не теряет исход', async () => {

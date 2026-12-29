@@ -6,22 +6,16 @@ import { ViewCell } from '../view/view-cell';
 import type { ViewSource } from '../view/view-source.types';
 import { PAGE_NOTES, PAGE_REGIONS } from './page-client.const';
 import type {
-  OwedMarks,
   PageRegionName,
   PageSlotJson,
   PageSnapshot,
   PendingConfirm,
-  RegionMarks,
   RegionSlot,
 } from './page-client.types';
 import type { PagePlacements } from './page-placements';
 import { unanswered } from './page-unanswered';
-
-/** Действие могло записаться, а экран с тех пор не прочитан. */
-const UNCONFIRMED = {
-  note: PAGE_NOTES.unconfirmed,
-  check: PAGE_NOTES.unconfirmed,
-} as const;
+import { PageWords } from './page-words';
+import type { PageGesture, PageSaid } from './page-words.types';
 
 /**
  * Области страницы по перечню `PAGE_REGIONS` и политика переходов: куда
@@ -81,14 +75,48 @@ export class PageRegions {
     return refresh !== undefined || resync !== undefined;
   }
 
-  /** Отметки области; каждая новая — другой объект. */
-  marks(name: PageRegionName): RegionMarks {
-    return this.slot(name).marks;
+  /** Время жеста: сказанное позже него он не снимает. */
+  now(): number {
+    return this.ticket();
+  }
+
+  /** Открытие, которым живёт область: перечитывание его не меняет. */
+  visit(name: PageRegionName): number {
+    return this.slot(name).visit;
+  }
+
+  /** Нажато действие на экземпляре области; время нажатия. */
+  press(name: PageRegionName, instance: ScreenInstance): number {
+    const at = this.ticket();
+    this.slot(name).press = { at, instance };
+    return at;
+  }
+
+  /**
+   * После `since` человек начал здесь новое: область открыли или закрыли, или
+   * нажали действие на другом экземпляре. Действия того же экземпляра идут
+   * очередью и сменить его экран друг другу не мешают.
+   */
+  occupied(
+    name: PageRegionName,
+    since: number,
+    instance: ScreenInstance,
+  ): boolean {
+    const { visit, press } = this.slot(name);
+    if (visit > since) return true;
+    return (
+      press !== undefined && press.at > since && press.instance !== instance
+    );
+  }
+
+  /** Область говорит о непроверенном действии (D-UI-248). */
+  doubted(name: PageRegionName): boolean {
+    return this.slot(name).words.doubted;
   }
 
   /** Ожидающее подтверждение области. */
   pending(name: PageRegionName): PendingConfirm | undefined {
-    return this.slot(name).marks.confirm;
+    return this.slot(name).words.confirm;
   }
 
   /** Куда ведёт исход `moved` на экран `screen` из области (без `from` — ссылка). */
@@ -100,20 +128,23 @@ export class PageRegions {
 
   /**
    * Начало открытия, синхронно: прежний экземпляр закрыт, область в
-   * `loading` с адресом и отметками. Возвращает жетон для `place`.
+   * `loading` с адресом и словами. Возвращает жетон для `place`.
    */
   opening(
     name: PageRegionName,
     address: AddressJson,
-    marks: RegionMarks = {},
+    said?: PageSaid | PageWords,
   ): number {
     const slot = this.slot(name);
     this.release(slot);
-    slot.marks = marks;
+    slot.ticket = this.ticket();
+    slot.visit = slot.ticket;
     slot.loading = address;
     slot.last = address;
-    slot.ticket = this.ticket();
     slot.behind = !this.online;
+    const words =
+      said instanceof PageWords ? said : PageWords.of(said, slot.ticket);
+    slot.words = slot.behind ? words.broken(slot.ticket) : words;
     this.publish(slot);
     return slot.ticket;
   }
@@ -138,25 +169,18 @@ export class PageRegions {
     slot.instance = instance;
     slot.unlisten = instance.onChange(() => this.changed(slot));
     slot.behind = behind || !this.online;
+    this.heard(slot);
     this.publish(slot);
   }
 
   /**
-   * Открытие с жетоном отказало: область всё ещё грузится им — пуста с
-   * отметками; вставшая или занятая другим открытием — не тронута. Сомнение
-   * и «выполнено», взятые повтором, сильнее `marks`: экран так и не прочитан.
+   * Открытие с жетоном отказало: область всё ещё грузится им — пуста;
+   * вставшая или занятая другим открытием — не тронута.
    */
-  failed(
-    name: PageRegionName,
-    ticket: number | undefined,
-    marks: RegionMarks,
-  ): void {
+  failed(name: PageRegionName, ticket: number | undefined): void {
     const slot = this.slot(name);
     if (ticket === undefined || slot.ticket !== ticket) return;
-    if (slot.loading === undefined) return;
-    this.release(slot);
-    if (PageRegions.lasting(slot.marks) === undefined) slot.marks = marks;
-    this.publish(slot);
+    if (slot.loading !== undefined) this.drop(slot);
   }
 
   /**
@@ -172,116 +196,57 @@ export class PageRegions {
   }
 
   /**
-   * Восстановленный экземпляр встаёт на место прежнего: прежний закрыт,
-   * отметки заменены на `marks` (по умолчанию сняты), обещанные `owe` отметки
-   * встают поверх прочитанного вида и отказа чтения без ответа, не отказа
-   * приложения. Чтение без ответа сомнения и «выполнено» не забывает
-   * (D-UI-249). Жетон не последний (переход во время восстановления) —
-   * восстановленный закрыт, область не тронута.
+   * Восстановленный экземпляр встаёт на место прежнего: прежний закрыт, слова
+   * — по прочитанному, затем `after`. Жетон не последний (переход во время
+   * восстановления) — восстановленный закрыт, область не тронута.
    */
   replace(
     name: PageRegionName,
     ticket: number,
     instance: ScreenInstance,
-    marks: RegionMarks = {},
+    after: (words: PageWords) => PageWords = (words) => words,
   ): void {
     const slot = this.slot(name);
     if (slot.ticket !== ticket) {
       instance.close();
       return;
     }
-    const view = instance.view();
-    const lost = PageRegions.lost(view);
-    const said =
-      slot.owed !== undefined && (lost || view.status === 'ready')
-        ? slot.owed.fresh
-        : lost
-          ? (PageRegions.lasting(marks) ?? PageRegions.lasting(slot.marks))
-          : undefined;
     this.release(slot);
-    slot.marks = said === undefined ? marks : { ...marks, ...said };
     slot.instance = instance;
     slot.unlisten = instance.onChange(() => this.changed(slot));
     slot.behind = !this.online;
+    this.heard(slot, ticket);
+    slot.words = after(slot.words);
     this.publish(slot);
-  }
-
-  /**
-   * Заметка о причине перечитывания: `fresh` встанет с прочитанным видом,
-   * `offline` — пока область без связи. Открытие, очистка и отказ чтения её
-   * отменяют.
-   */
-  owe(name: PageRegionName, offline: string, fresh: OwedMarks): void {
-    const slot = this.slot(name);
-    slot.owed = { offline, fresh };
-    if (slot.behind) this.mark(name, { note: offline });
-  }
-
-  /**
-   * Что сохраняет «Повторить» (D-UI-249): обещанное перечитыванию — как есть;
-   * сомнение и «выполнено»; свою заметку отказавшего или ещё грузящегося
-   * экрана. Заметка пустой области — текст сбоя, он не переносится.
-   */
-  retained(name: PageRegionName): RegionMarks {
-    const slot = this.slot(name);
-    if (slot.owed !== undefined) return slot.owed.fresh;
-    const view = slot.instance?.view();
-    const { note, check } = slot.marks;
-    // Отказ чтения без ответа уже говорит нужными словами.
-    if (check !== undefined && view !== undefined && PageRegions.lost(view)) {
-      return { ...(note === undefined ? {} : { note }), check };
-    }
-    const lasting = PageRegions.lasting(slot.marks);
-    if (lasting !== undefined) {
-      return lasting.note === PAGE_NOTES.unread
-        ? { note: PAGE_NOTES.done }
-        : lasting;
-    }
-    const own = view?.status === 'refused' || slot.loading !== undefined;
-    return own && note !== undefined ? { note } : {};
-  }
-
-  /** Заметка с признаком проверки и замечания — то, что переживает смену прав. */
-  remarks(name: PageRegionName): RegionMarks {
-    const { note, check, issues } = this.slot(name).marks;
-    return {
-      ...(note === undefined ? {} : { note }),
-      ...(check === undefined ? {} : { check }),
-      ...(issues === undefined ? {} : { issues }),
-    };
   }
 
   /**
    * Прочитанное восстановлением с жетоном не показывается: прежний экземпляр
-   * на месте. Без `marks` — связь пропала, перечитает следующее соединение;
-   * с ними — перечитывать больше не будут, обещанное `owe` забыто.
+   * на месте, слова — по `after`.
    */
   resyncAborted(
     name: PageRegionName,
     ticket: number,
-    marks?: RegionMarks,
+    after: (words: PageWords) => PageWords = (words) => words,
   ): void {
     const slot = this.slot(name);
     if (slot.ticket !== ticket) return;
     slot.resync = undefined;
-    if (marks !== undefined) {
-      slot.marks = marks;
-      slot.owed = undefined;
-    }
+    const words = after(slot.words);
+    // Другого чтения этому слову не будет; без связи ждущих слов не бывает.
+    slot.words = words.kept(this.ticket());
     this.publish(slot);
   }
 
-  /**
-   * Восстановление с жетоном не удалось: область всё ещё его — пуста с
-   * отметками; сомнение и «выполнено» сильнее `marks`.
-   */
-  resyncFailed(name: PageRegionName, ticket: number, marks: RegionMarks): void {
+  /** Вопрос задан после `since`. */
+  asked(name: PageRegionName, since: number): boolean {
+    return this.slot(name).words.asked(since);
+  }
+
+  /** Восстановление с жетоном не удалось: область всё ещё его — пуста. */
+  resyncFailed(name: PageRegionName, ticket: number): void {
     const slot = this.slot(name);
-    if (slot.ticket !== ticket) return;
-    const lasting = PageRegions.lasting(slot.owed?.fresh ?? slot.marks);
-    this.release(slot);
-    slot.marks = lasting ?? marks;
-    this.publish(slot);
+    if (slot.ticket === ticket) this.drop(slot);
   }
 
   /** Связь пропала: каждая непустая область помечена до перечитывания. */
@@ -289,17 +254,12 @@ export class PageRegions {
     this.online = false;
     for (const name of PAGE_REGIONS) {
       const slot = this.slot(name);
-      if (slot.instance === undefined && slot.loading === undefined) continue;
-      slot.behind = true;
-      // Непроверенное действие переживает обрыв: область перечитает `attach`,
-      // и проверять останется глазами (D-UI-248).
-      const { check, note } = slot.marks;
-      if (check !== undefined && note !== undefined) {
-        const { unconfirmed } = PAGE_NOTES;
-        const fresh = { note: unconfirmed, check: unconfirmed };
-        slot.owed ??= { offline: note, fresh };
+      if (slot.instance === undefined && slot.loading === undefined) {
+        this.unchecked(slot);
+        continue;
       }
-      if (slot.owed !== undefined) slot.marks = { note: slot.owed.offline };
+      slot.behind = true;
+      slot.words = slot.words.broken(this.ticket());
       this.publish(slot);
     }
   }
@@ -307,23 +267,42 @@ export class PageRegions {
   /** Связь есть; пометки областей снимает их перечитывание или открытие. */
   connect(): void {
     this.online = true;
+    for (const name of PAGE_REGIONS) {
+      const slot = this.slot(name);
+      if (slot.instance !== undefined || slot.loading !== undefined) continue;
+      this.unchecked(slot);
+    }
   }
 
-  /** Область пуста: экземпляр закрыт, идущее открытие отменено, остаются отметки. */
-  clear(name: PageRegionName, marks: RegionMarks = {}): void {
+  /** Область пуста: экземпляр закрыт, идущее открытие отменено, остаются слова. */
+  clear(name: PageRegionName, said?: PageSaid): void {
     const slot = this.slot(name);
     this.release(slot);
     slot.last = undefined;
-    slot.marks = marks;
     slot.ticket = this.ticket();
+    slot.visit = slot.ticket;
+    slot.words = PageWords.of(said, slot.ticket);
     this.publish(slot);
   }
 
-  /** Отметки области после сигнала — заменяют прежние целиком. */
-  mark(name: PageRegionName, marks: RegionMarks): void {
-    const slot = this.slot(name);
-    slot.marks = marks;
-    this.publish(slot);
+  /** Исход действия, начатого в `gesture`, и что о нём сказать. */
+  settled(name: PageRegionName, gesture: PageGesture, said?: PageSaid): void {
+    this.speak(name, (words, now) => words.settled(gesture, said, now));
+  }
+
+  /** Исход выбора, сделанного в `at`. */
+  chosen(name: PageRegionName, at: number, said?: PageSaid): void {
+    this.speak(name, (words, now) => words.chosen({ at }, said, now));
+  }
+
+  /** Слова не о жесте. */
+  say(name: PageRegionName, said: PageSaid): void {
+    this.speak(name, (words, now) => words.say({ ...said, at: now }));
+  }
+
+  /** Слова области для «Повторить» (D-UI-249). */
+  reopened(name: PageRegionName): PageWords {
+    return this.slot(name).words.reopened(this.ticket());
   }
 
   /**
@@ -376,12 +355,30 @@ export class PageRegions {
   private changed(slot: RegionSlot): void {
     const view = slot.instance?.view();
     if (view?.status !== 'ready') slot.refresh = undefined;
-    // Экран снят чтением без ответа: «проверь, прежде чем повторить» рядом с
-    // «Повторить» не годится. Без связи это не отказ — виден прежний вид.
-    const { check } = slot.marks;
-    if (check !== undefined && !slot.behind && view && PageRegions.lost(view)) {
-      slot.marks = { ...slot.marks, ...UNCONFIRMED };
-    }
+    if (view?.status === 'refused' && !slot.behind) this.heard(slot);
+    this.publish(slot);
+  }
+
+  private speak(
+    name: PageRegionName,
+    say: (words: PageWords, now: number) => PageWords,
+  ): void {
+    const slot = this.slot(name);
+    const now = this.ticket();
+    const words = say(slot.words, now);
+    slot.words = slot.behind ? words.broken(now) : words;
+    this.publish(slot);
+  }
+
+  /** Экрана нет: слова прежние, а сказать больше нечего — что не открылся. */
+  private drop(slot: RegionSlot): void {
+    this.release(slot);
+    const now = this.ticket();
+    const words = slot.words.unread(now);
+    slot.words =
+      words.note === undefined
+        ? words.say({ at: now, passing: true, note: PAGE_NOTES.failed })
+        : words;
     this.publish(slot);
   }
 
@@ -395,11 +392,16 @@ export class PageRegions {
     slot.resync = undefined;
     slot.behind = false;
     slot.held = undefined;
-    slot.owed = undefined;
+  }
+
+  /** Пустую область связь меняет только «Проверить»: есть сомнение — сказать. */
+  private unchecked(slot: RegionSlot): void {
+    if (slot.words.doubted) this.publish(slot);
   }
 
   private publish(slot: RegionSlot): void {
-    slot.cell.set(PageRegions.stateOf(slot, PageRegions.shown(slot)));
+    const view = PageRegions.shown(slot);
+    slot.cell.set(PageRegions.stateOf(slot, view, this.online));
   }
 
   private ticket(): number {
@@ -431,13 +433,14 @@ export class PageRegions {
       : false;
   }
 
-  /** Что не забывает чтение без ответа: сомнение и «выполнено». */
-  private static lasting(marks: RegionMarks): RegionMarks | undefined {
-    const { check, note } = marks;
-    if (check !== undefined) return UNCONFIRMED;
-    return note === PAGE_NOTES.unread || note === PAGE_NOTES.done
-      ? { note }
-      : undefined;
+  /** Слова — по прочитанному; отказ приложения — ответ на начатое в `since`. */
+  private heard(slot: RegionSlot, since?: number): void {
+    const view = slot.instance?.view();
+    if (view === undefined) return;
+    const now = this.ticket();
+    if (view.status === 'ready') slot.words = slot.words.read(now);
+    else if (PageRegions.lost(view)) slot.words = slot.words.unread(now);
+    else slot.words = slot.words.refused(now, since);
   }
 
   /**
@@ -462,16 +465,17 @@ export class PageRegions {
   private static stateOf(
     slot: RegionSlot,
     view: InstanceView | undefined,
+    online: boolean,
   ): PageViewState {
-    const { note, check, issues = [], confirm } = slot.marks;
+    const { note, doubted, issues, confirm } = slot.words;
     const empty = slot.instance === undefined && slot.loading === undefined;
-    const stale = slot.behind && !empty ? 'offline' : slot.marks.stale;
+    const stale = slot.behind && !empty ? 'offline' : slot.words.stale;
     const marks = {
       refreshing: slot.refresh !== undefined || slot.resync !== undefined,
       ...(stale === undefined ? {} : { stale }),
       ...(note === undefined ? {} : { note }),
       // Без связи проверять нечем (D-UI-248).
-      ...(check === undefined || slot.behind ? {} : { check: true as const }),
+      ...(doubted && !slot.behind && online ? { check: true as const } : {}),
       issues,
       ...(confirm === undefined
         ? {}
@@ -513,8 +517,9 @@ export class PageRegions {
       cell,
       instance: undefined,
       unlisten: undefined,
-      marks: {},
-      owed: undefined,
+      words: PageWords.NONE,
+      visit: 0,
+      press: undefined,
       last: undefined,
       loading: undefined,
       ticket: 0,

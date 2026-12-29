@@ -187,6 +187,11 @@ class StubEnd implements ClientEnd {
     this.held.get(uc)?.shift()?.();
   }
 
+  /** Отдаёт только последний удержанный ответ: чтения отвечают не по порядку. */
+  releaseLast(uc: string): void {
+    this.held.get(uc)?.pop()?.();
+  }
+
   onMessage(handler: (message: ServerMsg) => Promise<void> | void): void {
     this.handlers.push(handler);
   }
@@ -297,6 +302,9 @@ const tab = (
   const text = new PageText(client, examplePagesViews());
   return { client, end, observer, faults, text, clock };
 };
+
+/** Отказ второго действия рядом с сомнением о первом. */
+const DENIED_EARLIER = `${ErrorText.of(denied).summary} ${PAGE_NOTES.earlier}`;
 
 /** Вкладка со списком в `main`. */
 const listed = async (end?: StubEnd) => {
@@ -2096,7 +2104,7 @@ describe('PageClient — обрыв и переподключение', () => {
     expect(client.region('main').note).toBeUndefined();
   });
 
-  test('следующее действие заменяет «могла записаться» своим исходом', async () => {
+  test('следующее действие «могла записаться» не снимает: видны оба', async () => {
     const { client } = await interrupted();
     const next = nextEnd().answer(
       'createTask',
@@ -2107,7 +2115,7 @@ describe('PageClient — обрыв и переподключение', () => {
 
     await client.submit('main', 'create', { title: 'Яйца' });
 
-    expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
+    expect(client.region('main').note).toBe(DENIED_EARLIER);
   });
 
   /** Ответ с отказом `error` пришёл, связь пропала до разбора исхода. */
@@ -2178,7 +2186,7 @@ describe('PageClient — обрыв и переподключение', () => {
     });
   });
 
-  test('отказ при живой связи не обещан перечитыванию: после позднего обрыва не всплывает', async () => {
+  test('показанный отказ остаётся и после обрыва с перечитыванием', async () => {
     const end = answered().answer(
       'createTask',
       err(ErrorDef.serialize(denied)),
@@ -2190,7 +2198,7 @@ describe('PageClient — обрыв и переподключение', () => {
     end.drop();
     await client.attach(nextEnd());
 
-    expect(client.region('main').note).toBeUndefined();
+    expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
   });
 
   test('attach при живом конце — прежний закрыт, обрыв один раз; экземпляры перечитаны по новому', async () => {
@@ -2480,16 +2488,14 @@ describe('PageClient — обрыв и переподключение', () => {
     expect(client.region('main').note).toBe(FORM_TEXTS.conflict);
   });
 
-  // Отказ пришёл при связи — его слова уже на экране; обрыв посреди чтения
-  // оставляет их, а после соединения проверять остаётся глазами.
-  test('обрыв раньше перечитывания после input: слова отказа остаются; потом «могла записаться»', async () => {
+  test('обрыв раньше перечитывания после input: слова — «когда вернётся связь», потом прежние', async () => {
     const { client, view } = await unread(taken);
 
     expectKept(client, view);
-    expect(client.region('main').note).toBe(FORM_TEXTS.superseded);
+    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmedOffline);
     await expectReread(client);
     expect(client.region('main')).toMatchObject({
-      note: PAGE_NOTES.unconfirmed,
+      note: FORM_TEXTS.superseded,
       check: true,
     });
   });
@@ -2520,21 +2526,14 @@ describe('PageClient — обрыв и переподключение', () => {
       error: stale,
       offlineNote: PAGE_NOTES.conflictOffline,
       fresh: FORM_TEXTS.conflict,
-      cut: {
-        offline: PAGE_NOTES.conflictOffline,
-        fresh: FORM_TEXTS.conflict,
-      },
+      refused: PAGE_NOTES.unsaved,
     },
     {
       cause: 'input',
       error: taken,
       offlineNote: PAGE_NOTES.unconfirmedOffline,
       fresh: FORM_TEXTS.superseded,
-      // Отказ разобран при связи, обрыв — позже: слова «без связи» не было.
-      cut: {
-        offline: FORM_TEXTS.superseded,
-        fresh: PAGE_NOTES.unconfirmed,
-      },
+      refused: undefined,
     },
   ];
 
@@ -2557,11 +2556,12 @@ describe('PageClient — обрыв и переподключение', () => {
 
   describe.each(causes)(
     'заметка о перечитывании после $cause',
-    ({ error, offlineNote, fresh, cut }) => {
-      /** Виден отказ чтения, о причине перечитывания — ничего. */
-      const expectRefusalOnly = (client: PageClient) => {
+    ({ error, offlineNote, fresh, refused }) => {
+      /** Вместо экрана — отказ: «свежие подставлены» не пишется, сомнения нет. */
+      const expectRefusal = (client: PageClient) => {
         expect(client.region('main').status).toBe('refused');
-        expect(client.region('main').note).toBeUndefined();
+        expect(client.region('main').note).toBe(refused);
+        expect(client.region('main').check).toBeUndefined();
       };
 
       /** Открыт другой экран, заметки прежнего на нём нет. */
@@ -2579,21 +2579,21 @@ describe('PageClient — обрыв и переподключение', () => {
         expect(client.region('main').note).toBe(fresh);
       });
 
-      test('чтение на связи вернуло отказ — только отказ', async () => {
+      test('чтение на связи вернуло отказ — о свежих данных ни слова', async () => {
         const { client, end, sending } = await rereading(error, forbidden);
 
         end.release('listTasks');
         await sending;
 
-        expectRefusalOnly(client);
+        expectRefusal(client);
       });
 
-      test('обрыв, чтение по новой связи вернуло отказ — только отказ', async () => {
+      test('обрыв, чтение по новой связи вернуло отказ — о свежих данных ни слова', async () => {
         const { client } = await unread(error);
 
         await client.attach(nextEnd().answer('listTasks', forbidden));
 
-        expectRefusalOnly(client);
+        expectRefusal(client);
       });
 
       test('переход во время чтения на связи — заметки нет', async () => {
@@ -2627,9 +2627,9 @@ describe('PageClient — обрыв и переподключение', () => {
         second.drop();
         await attaching;
 
-        expect(client.region('main').note).toBe(cut.offline);
+        expect(client.region('main').note).toBe(offlineNote);
         await expectReread(client);
-        expect(client.region('main').note).toBe(cut.fresh);
+        expect(client.region('main').note).toBe(fresh);
       });
     },
   );
@@ -3452,6 +3452,16 @@ describe('PageClient — сборка с размещением', () => {
 // (`issues` с полем: данные для текстового канала; введённое живёт в форме
 // ядра), подтверждение — свойство действия и идёт исходом `confirm`.
 
+/** Куда уводит регистрация, если форма так решила: отдельный экран без данных. */
+const RegisteredScreenDef = ScreenDef.define({
+  name: 'registered',
+  label: 'Записано',
+  description: 'Экран после регистрации.',
+  reads: [],
+  data: v.object({}),
+  catches: [CoreErrors.SERVICE_UNAVAILABLE],
+});
+
 /**
  * Форма с подтверждением и полем с проверкой: учебный пример такого действия
  * не имеет. `rename` — то же без подтверждения; `register` — вызов UC, отказ
@@ -3480,6 +3490,7 @@ const RewriteScreenDef = ScreenDef.define({
         title: v.pipe(v.string(), v.description('Название задачи')),
       }),
       uc: CreateTaskUcDef,
+      to: () => [RewriteScreenDef, RegisteredScreenDef],
     },
     rewrite: {
       label: 'Переписать',
@@ -3496,7 +3507,22 @@ const RewriteScreenDef = ScreenDef.define({
   },
 });
 
+/** `readable: false` — чтение экрана не отвечает. */
+class RegisteredCode extends ScreenCode<typeof RegisteredScreenDef> {
+  constructor(private readonly given: { readonly readable: boolean }) {
+    super();
+  }
+
+  override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    return this.given.readable
+      ? ok({})
+      : err(CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'forms' }));
+  }
+}
+
 class RewriteCode extends ScreenCode<typeof RewriteScreenDef> {
+  /** Регистрация уводит на отдельный экран. */
+  leaves = false;
   /** Названия, с которыми действие дошло до шага `done`. */
   readonly written: string[] = [];
   /** Версии правки, дошедшие до шага `done`: `undefined` — сверки не просили. */
@@ -3522,7 +3548,10 @@ class RewriteCode extends ScreenCode<typeof RewriteScreenDef> {
         return RewriteScreenDef.at({});
       },
     },
-    register: { done: () => RewriteScreenDef.at({}) },
+    register: {
+      done: () =>
+        this.leaves ? RegisteredScreenDef.at({}) : RewriteScreenDef.at({}),
+    },
   };
 
   override async load(): Promise<Result<Record<string, never>, DomainError>> {
@@ -3537,7 +3566,7 @@ const RewriteUiModuleDef = UiModuleDef.define({
   name: 'forms',
   label: 'Формы',
   description: 'Одна форма.',
-  screens: [RewriteScreenDef],
+  screens: [RewriteScreenDef, RegisteredScreenDef],
   stories: [],
 });
 
@@ -3565,24 +3594,39 @@ const RewriteAppDef = UiAppDef.define({
   },
 });
 
-/** Вкладка формы с подтверждением: форма открыта в `main`. */
-const rewriting = async () => {
+/**
+ * Вкладка формы с подтверждением: форма открыта в `main`. `registered.broken`
+ * — код экрана регистрации не загружается.
+ */
+const rewriting = async (placements: readonly PagePlacement[] = []) => {
   const code = new RewriteCode();
+  const registered: {
+    readable: boolean;
+    broken: boolean;
+    loading?: Promise<void>;
+  } = { readable: true, broken: false };
   const end = new StubEnd();
+  const clock = new ManualPageClock();
   const client = new PageClient({
     app: RewriteAppDef,
     codes: AppCodeLoaders.of(RewriteAppDef, [
       CodeLoaders.of(RewriteUiModuleDef, [
         CodeLoader.screen(RewriteScreenDef, async () => code),
+        CodeLoader.screen(RegisteredScreenDef, async () => {
+          await registered.loading;
+          if (registered.broken) throw new Error('код не загрузился');
+          return new RegisteredCode(registered);
+        }),
       ]),
     ]),
     routes: [],
     end,
     observer: new MemoryUiObserver(),
-    clock: new ManualPageClock(),
+    clock,
+    placements,
   });
   await client.route('/forms/rewrite');
-  return { client, end, code };
+  return { client, end, code, registered, clock };
 };
 
 /** Подставная цель жеста: помнит последнее состояние области и «роняет» на неё значение варианта. */
@@ -7490,8 +7534,8 @@ describe('PageClient.check — действие могло записаться'
     end.release('createTask');
     await again;
 
-    expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
-    expect(client.region('main').check).toBeUndefined();
+    expect(client.region('main').note).toBe(DENIED_EARLIER);
+    expect(client.region('main').check).toBe(true);
   });
 
   test('выбор во время чтения цел: экран прочитан ещё раз', async () => {
@@ -7507,10 +7551,10 @@ describe('PageClient.check — действие могло записаться'
     const { view, note, check } = client.region('main');
     expect(view?.state).toEqual({ selected: [TASK_A] });
     expect(JSON.stringify(view?.data)).toContain('Яйца');
-    expect([note, check]).toEqual([undefined, undefined]);
+    expect([note, check]).toEqual([PAGE_NOTES.checked, true]);
   });
 
-  test('действие во время чтения после input: обещанная заметка забыта и после обрыва не всплывает', async () => {
+  test('действие во время чтения после input: видны оба, и после обрыва тоже', async () => {
     const { client, end } = await doubtful();
     end.answer('createTask', err(ErrorDef.serialize(conflict('input'))));
     end.hold('listTasks');
@@ -7524,16 +7568,16 @@ describe('PageClient.check — действие могло записаться'
     await sending;
     end.release('createTask');
     await again;
-    expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
+    expect(client.region('main').note).toBe(DENIED_EARLIER);
 
     end.drop();
     await client.attach(nextEnd());
 
-    expect(client.region('main').note).toBeUndefined();
-    expect(client.region('main').check).toBeUndefined();
+    expect(client.region('main').note).toBe(DENIED_EARLIER);
+    expect(client.region('main').check).toBe(true);
   });
 
-  test('выбор снял заметку, а чтение не ответило — заметка не возвращается', async () => {
+  test('выбор во время чтения сомнения не снимает: чтение не ответило — «Проверить не удалось»', async () => {
     const { client, end } = await doubtful();
     end.answer('listTasks', silence).hold('listTasks');
     const checking = client.check('main');
@@ -7545,7 +7589,7 @@ describe('PageClient.check — действие могло записаться'
     const state = client.region('main');
     expect(state).toMatchObject({ status: 'ready', refreshing: false });
     expect(state.view?.state).toEqual({ selected: [TASK_A] });
-    expect([state.note, state.check]).toEqual([undefined, undefined]);
+    expect([state.note, state.check]).toEqual([FAILED, true]);
   });
 
   test('текст отказа у поля формы: в заметке — только сомнение, и есть что проверить', async () => {
@@ -7591,18 +7635,21 @@ describe('PageClient.check — действие могло записаться'
     expect(end.unwatches()).toHaveLength(2);
   });
 
-  test('следующее действие, вопрос и выбор снимают признак вместе с заметкой', async () => {
-    const { client } = await doubtful();
+  test('следующее действие, вопрос и выбор сомнения не снимают; удачный повтор того же — снимает', async () => {
+    const { client, end } = await doubtful();
     await client.local('main', 'toggle', { taskId: TASK_A });
-    expect(client.region('main').check).toBeUndefined();
+    expect(client.region('main')).toMatchObject({ note: SAID, check: true });
 
-    await client.submit('main', 'create', { title: 'Яйца' });
-    expect(client.region('main').check).toBe(true);
     const asked = await client.submit('main', 'completeSelected', {});
-
     expect(asked.kind).toBe('confirm');
+    expect(client.region('main')).toMatchObject({
+      note: PAGE_NOTES.earlier,
+      check: true,
+    });
+
+    end.answer('createTask', ok({ taskId: TASK_A }));
+    await client.submit('main', 'create', { title: 'Яйца' });
     expect(client.region('main').check).toBeUndefined();
-    expect(client.region('main').note).toBeUndefined();
   });
 
   test('сигнал перечитывания заметку и признак не трогает', async () => {
@@ -7850,7 +7897,7 @@ describe('PageClient — слова о неизвестном исходе не 
   const conflicted = err(ErrorDef.serialize(taken));
   const forbidden = err(ErrorDef.serialize(denied));
 
-  test('первое вернулось с input, второе в пути: отказ второго показан', async () => {
+  test('первое вернулось с input, второе в пути: видны оба', async () => {
     const end = answered()
       .answer('createTask', conflicted)
       .hold('createTask')
@@ -7870,8 +7917,10 @@ describe('PageClient — слова о неизвестном исходе не 
     end.release('completeTask');
     await Promise.all([first, second]);
 
-    expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
-    expect(client.region('main').check).toBeUndefined();
+    expect(client.region('main').note).toBe(
+      `${ErrorText.of(denied).summary} ${FORM_TEXTS.superseded}`,
+    );
+    expect(client.region('main').check).toBe(true);
   });
 
   /** Ключ занят другим входом; перечитывание списка удержано. */
@@ -7897,11 +7946,11 @@ describe('PageClient — слова о неизвестном исходе не 
     end.release('listTasks');
     await sending;
 
-    expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
-    expect(client.region('main').check).toBeUndefined();
+    expect(client.region('main').note).toBe(DENIED_EARLIER);
+    expect(client.region('main').check).toBe(true);
   });
 
-  test('выбор во время перечитывания после input снимает заметку насовсем', async () => {
+  test('выбор во время перечитывания после input сомнения не снимает', async () => {
     const { client, end, sending } = await takenReading();
     await client.local('main', 'toggle', { taskId: TASK_A });
 
@@ -7909,7 +7958,7 @@ describe('PageClient — слова о неизвестном исходе не 
     await sending;
 
     const { note, check, view } = client.region('main');
-    expect([note, check]).toEqual([undefined, undefined]);
+    expect([note, check]).toEqual([FORM_TEXTS.superseded, true]);
     expect(view?.state).toEqual({ selected: [TASK_A] });
   });
 
@@ -8101,7 +8150,7 @@ describe('PageClient — слова о неизвестном исходе не 
       {
         name: 'конфликт версий перед обрывом',
         answer: err(ErrorDef.serialize(stale)),
-        words: { note: FORM_TEXTS.conflict, check: undefined },
+        words: { note: PAGE_NOTES.unsaved, check: undefined },
         arrived: true,
       },
     ])(
@@ -8231,7 +8280,7 @@ describe('PageClient — слова о неизвестном исходе не 
     expect(client.region('main').refreshing).toBe(false);
   });
 
-  test('обрыв между удачным действием и перечитыванием — «показать не удалось» не пишется', async () => {
+  test('обрыв между удачным действием и перечитыванием — «Действие выполнено»', async () => {
     const end = answered().answer('completeTask', ok({}));
     const { client } = await listed(end);
     end.hold('listTasks');
@@ -8250,7 +8299,7 @@ describe('PageClient — слова о неизвестном исходе не 
       status: 'ready',
       stale: 'offline',
     });
-    expect(client.region('main').note).toBeUndefined();
+    expect(client.region('main').note).toBe(PAGE_NOTES.done);
   });
 
   test('выбор, вставший за перечитыванием, ложится на прочитанный проверкой экран, а не пишет «Экран закрыт»', async () => {
@@ -8280,7 +8329,7 @@ describe('PageClient — слова о неизвестном исходе не 
 
     expect(outcome).toEqual({ kind: 'changed' });
     expect(client.region('main').view?.state).toEqual({ selected: [TASK_A] });
-    expect(client.region('main').note).toBeUndefined();
+    expect(client.region('main').note).toBe(PAGE_NOTES.checked);
   });
 
   test('выбор, переживший свой экран, на другом «Экран закрыт» не пишет', async () => {
@@ -8297,5 +8346,1100 @@ describe('PageClient — слова о неизвестном исходе не 
     expect(await choosing).toEqual({ kind: 'unavailable', reason: 'closed' });
     expect(client.region('main').note).toBeUndefined();
     expect(client.region('main').address?.screen).toBe(ASSIGNED.screen);
+  });
+});
+
+// Область говорит, чем кончилось каждое действие: слова одного события не
+// снимают сказанного о другом (D-UI-241, D-UI-248, D-UI-249).
+describe('PageClient — слова области: события не затирают друг друга', () => {
+  const silent = CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' });
+  const silence = err(ErrorDef.serialize(silent));
+  const forbidden = err(ErrorDef.serialize(denied));
+  const outdated = err(
+    ErrorDef.serialize(
+      CoreErrors.VERSION_CONFLICT.make({ aggregate: 'task', uuid: TASK_A }),
+    ),
+  );
+  const taken = err(
+    ErrorDef.serialize(
+      CoreErrors.REQUEST_CONFLICT.make({
+        requestId: 'draft-5',
+        reason: 'input',
+      }),
+    ),
+  );
+  const DENIED = ErrorText.of(denied).summary;
+  const UNSURE = `${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`;
+  const SAID = `${ErrorText.of(silent).summary}. ${UNSURE}`;
+  const EARLIER =
+    'Отправленное раньше могло записаться. Проверь, прежде чем отправлять ещё раз.';
+  const UNSAVED = 'Не записано: данные изменились';
+  const DONE = 'Действие выполнено';
+  const said = (client: PageClient, region: PageRegionName = 'main') => {
+    const { note, check } = client.region(region);
+    return { note, check };
+  };
+  const words = (note: string | undefined, check?: true) => ({ note, check });
+
+  const create = (client: PageClient, title = 'Хлеб') =>
+    client.submit('main', 'create', { title });
+  const complete = (client: PageClient) =>
+    client.submitInput(
+      'main',
+      'complete',
+      { taskId: TASK_A },
+      client.region('main').view?.revision ?? 0,
+    );
+  const toggle = (client: PageClient) =>
+    client.local('main', 'toggle', { taskId: TASK_A });
+  const signal = (end: StubEnd) =>
+    end.deliver(signalOf(watchOf(end, LIST_ID), 'e-1'));
+
+  /** «Создать» отвечает `answer`; список открыт. */
+  const creating = async (answer: Answer) =>
+    listed(answered().answer('createTask', answer));
+
+  describe('1: выбор и второе действие, начатые до ответа на первое', () => {
+    /** «Создать» в пути, отметка и «Выполнить» — в очереди за ним. */
+    const queued = async (first: Answer, second: Answer) => {
+      const end = answered()
+        .answer('createTask', first)
+        .hold('createTask')
+        .answer('completeTask', second);
+      const { client } = await listed(end);
+      const work = [create(client), toggle(client), complete(client)];
+      await end.flush();
+      end.release('createTask');
+      await Promise.all(work);
+      return client;
+    };
+
+    test('сомнение о первом остаётся: второе удалось', async () => {
+      expect(said(await queued(silence, ok({})))).toEqual(words(EARLIER, true));
+    });
+
+    test('сомнение и отказ второго — вместе', async () => {
+      expect(said(await queued(silence, forbidden))).toEqual(
+        words(`${DENIED} ${EARLIER}`, true),
+      );
+    });
+
+    test('отказ первого остаётся: второе удалось', async () => {
+      expect(said(await queued(forbidden, ok({})))).toEqual(words(DENIED));
+    });
+
+    test('оба могли записаться — слова одни, кнопка есть', async () => {
+      expect(said(await queued(silence, silence))).toEqual(
+        words(EARLIER, true),
+      );
+    });
+
+    test('вопрос второго отказа первого не снимает', async () => {
+      const end = answered().answer('createTask', forbidden).hold('createTask');
+      const { client } = await listed(end);
+      await toggle(client);
+      const work = [
+        create(client),
+        client.submit('main', 'completeSelected', {}),
+      ];
+      await end.flush();
+      end.release('createTask');
+      await Promise.all(work);
+
+      expect(client.region('main').confirm).toBeDefined();
+      expect(said(client)).toEqual(words(DENIED));
+    });
+
+    test('следующее нажатие увиденный отказ снимает', async () => {
+      const client = await queued(forbidden, ok({}));
+
+      await toggle(client);
+
+      expect(said(client)).toEqual(words(undefined));
+    });
+  });
+
+  describe('2: выполнено, а экран не прочитан; в очереди — ещё одно', () => {
+    const unread = async (next: (client: PageClient) => Promise<unknown>) => {
+      const end = answered()
+        .answer('completeTask', ok({}))
+        .hold('completeTask');
+      const { client } = await listed(end);
+      const work = [complete(client), next(client)];
+      await end.flush();
+      end.answer('listTasks', silence);
+      end.release('completeTask');
+      await Promise.all(work);
+      expect(client.region('main').status).toBe('refused');
+      return client;
+    };
+
+    test('выбор: «Действие выполнено» остаётся', async () => {
+      expect(said(await unread(toggle))).toEqual(words(PAGE_NOTES.unread));
+    });
+
+    test('второе действие: видно, что первое выполнено, а оно — нет', async () => {
+      expect(said(await unread((client) => create(client)))).toEqual(
+        words(`${PAGE_NOTES.unread}. Следующее действие не выполнено`),
+      );
+    });
+
+    test('экран снят сигналом: сомнение и «Проверить» выбором не стёрты', async () => {
+      const { client, end } = await creating(silence);
+      await create(client);
+      end.answer('listTasks', silence).hold('listTasks');
+      const reading = signal(end);
+      await end.flush();
+      const choosing = toggle(client);
+      end.release('listTasks');
+      await Promise.all([reading, choosing]);
+
+      expect(client.region('main').status).toBe('refused');
+      expect(said(client)).toMatchObject({ check: true });
+      expect(said(client).note).toContain(PAGE_NOTES.unconfirmed);
+    });
+  });
+
+  test('3: отметка, поставленная на новом экране, старой не снимается', async () => {
+    const { client, end } = await creating(silence);
+    await create(client);
+    end.hold('listTasks');
+    const checking = client.check('main');
+    await end.flush();
+    end.emit(signalOf(watchOf(end, LIST_ID), 'e-1'));
+    await end.flush();
+    const old = toggle(client);
+    end.releaseFirst('listTasks');
+    await checking;
+    await toggle(client);
+
+    end.release('listTasks');
+    await old;
+
+    expect(client.region('main').view?.state).toEqual({ selected: [TASK_A] });
+  });
+
+  describe('4: срок чтения вышел, а за это время пришёл отказ', () => {
+    test.each([
+      { name: 'после «Проверить»', first: silence, left: UNSURE },
+      { name: 'после input', first: taken, left: FORM_TEXTS.superseded },
+    ])('$name: отказ на месте', async ({ first }) => {
+      const { client, end, clock } = await creating(first);
+      end.answer('completeTask', forbidden);
+      let reading: Promise<unknown>;
+      if (first === silence) {
+        await create(client);
+        end.hold('listTasks');
+        reading = client.check('main');
+      } else {
+        end.hold('listTasks');
+        reading = create(client);
+      }
+      await end.flush();
+      await toggle(client);
+      await complete(client);
+      clock.advance(RENEW_WAIT_MS);
+      end.release('listTasks');
+      await reading;
+
+      expect(client.region('main').check).toBe(true);
+      expect(client.region('main').note).toStartWith(DENIED);
+      expect(client.region('main').note).toContain('Проверить не удалось. ');
+    });
+  });
+
+  describe('5: обрыв', () => {
+    test('экран снят → «Повторить» → обрыв, код не приехал: сомнение есть', async () => {
+      const codes = exampleCodes({}, ExamplePagesUiAppDef);
+      const end = answered().answer('createTask', silence);
+      const { client } = tab(end, codes);
+      await client.route('/');
+      await create(client);
+      end.answer('listTasks', silence);
+      await signal(end);
+      const code = Promise.withResolvers<never>();
+      codes.screen = () => code.promise;
+      const retrying = client.retry('main');
+      end.drop();
+      code.reject(new Error('код не загрузился'));
+      await expect(retrying).rejects.toThrow('не загрузился');
+
+      expect(client.region('main').status).toBe('empty');
+      expect(said(client)).toEqual(words(PAGE_NOTES.unconfirmed));
+
+      // Без связи проверять нечем и у пустой области; со связью — есть.
+      await client.attach(nextEnd());
+      expect(said(client)).toEqual(words(PAGE_NOTES.unconfirmed, true));
+    });
+
+    test('экран не открылся, потом обрыв: у пустой области «Проверить» снята', async () => {
+      const codes = exampleCodes({}, ExamplePagesUiAppDef);
+      const end = answered().answer('createTask', silence);
+      const { client } = tab(end, codes);
+      await client.route('/');
+      await create(client);
+      end.answer('listTasks', silence);
+      await signal(end);
+      codes.screen = () => Promise.reject(new Error('код не загрузился'));
+      await expect(client.retry('main')).rejects.toThrow('не загрузился');
+      expect(client.region('main').status).toBe('empty');
+      expect(said(client).check).toBe(true);
+
+      end.drop();
+
+      expect(said(client)).toEqual(words(PAGE_NOTES.unconfirmed));
+    });
+
+    test('обрыв, пока грузится код цели: «выполнено» видно', async () => {
+      const { client, end, code, registered } = await rewriting();
+      code.leaves = true;
+      end.answer('createTask', ok({ taskId: TASK_A }));
+      const loading = Promise.withResolvers<void>();
+      registered.loading = loading.promise;
+      const sending = client.submit('main', 'register', { title: 'Хлеб' });
+      await end.flush();
+      expect(said(client, 'side')).toEqual(words(undefined));
+
+      end.drop();
+
+      expect(said(client, 'side')).toEqual(words(DONE));
+      loading.resolve();
+      await sending;
+    });
+
+    test('обрыв следом за ответом: переход без связи говорит «выполнено»', async () => {
+      const { client, end, code, registered } = await rewriting();
+      code.leaves = true;
+      end.answer('createTask', ok({ taskId: TASK_A })).hold('createTask');
+      const loading = Promise.withResolvers<void>();
+      registered.loading = loading.promise;
+      const sending = client.submit('main', 'register', { title: 'Хлеб' });
+      await end.flush();
+
+      end.release('createTask');
+      end.drop();
+      await end.flush();
+
+      expect(client.region('side').status).toBe('loading');
+      expect(said(client, 'side')).toEqual(words(DONE));
+      // Экран открыт и прочитан по новой связи — говорить уже не о чем.
+      loading.resolve();
+      await client.attach(nextEnd());
+      await sending;
+
+      expect(client.region('side').status).toBe('ready');
+      expect(said(client, 'side')).toEqual(words(undefined));
+    });
+
+    /** «Выполнить» удалось, обрыв посреди чтения после него. */
+    const cut = async () => {
+      const end = answered().answer('completeTask', ok({}));
+      const { client } = await listed(end);
+      end.hold('listTasks');
+      const sending = complete(client);
+      await end.flush();
+      end.drop();
+      await sending;
+      return client;
+    };
+
+    test('выполнено: видно без связи и после неё', async () => {
+      const client = await cut();
+      expect(client.region('main').stale).toBe('offline');
+      expect(said(client)).toEqual(words(DONE));
+
+      await client.attach(nextEnd());
+
+      expect(client.region('main').status).toBe('ready');
+      expect(said(client)).toEqual(words(DONE));
+    });
+
+    test('выполнено: экран не прочитан, потом «Повторить»', async () => {
+      const client = await cut();
+      const next = nextEnd().answer('listTasks', silence);
+      await client.attach(next);
+      expect(said(client)).toEqual(words(PAGE_NOTES.unread));
+      next.answer('listTasks', ok(TASKS));
+
+      await client.retry('main');
+
+      expect(client.region('main').status).toBe('ready');
+      expect(said(client)).toEqual(words(DONE));
+    });
+  });
+
+  describe('6: конфликт версий', () => {
+    /** Конфликт первого; второе ушло, пока читается; ответ второго — `second`. */
+    const during = async (second: Answer) => {
+      const t = await creating(outdated);
+      const { client, end } = t;
+      end.answer('completeTask', second).hold('listTasks');
+      const first = create(client);
+      await end.flush();
+      return { ...t, first };
+    };
+
+    test('второе в пути дольше чтения: его сомнение видно рядом', async () => {
+      const { client, end, first } = await during(silence);
+      end.hold('completeTask');
+      const next = complete(client);
+      await end.flush();
+      end.release('listTasks');
+      await first;
+      end.release('completeTask');
+      await next;
+
+      expect(said(client)).toEqual(
+        words(`${FORM_TEXTS.conflict}. ${SAID}`, true),
+      );
+    });
+
+    test('отказ, показанный во время чтения, не затёрт', async () => {
+      const { client, end, first } = await during(forbidden);
+      await complete(client);
+      expect(said(client).note).toContain(DENIED);
+      end.release('listTasks');
+      await first;
+
+      expect(said(client).note).toContain(DENIED);
+      expect(said(client).note).toContain(FORM_TEXTS.conflict);
+    });
+
+    test('выбор во время чтения цел', async () => {
+      const { client, end, first } = await during(ok({}));
+      await toggle(client);
+      end.release('listTasks');
+      await first;
+
+      expect(client.region('main').view?.state).toEqual({ selected: [TASK_A] });
+    });
+
+    test('обрыв: и «не записано», и сомнение второго', async () => {
+      const { client, end, first } = await during(silence);
+      end.hold('completeTask');
+      const next = complete(client);
+      await end.flush();
+      end.drop();
+      await Promise.all([first, next]);
+      expect(said(client).note).toContain(PAGE_NOTES.conflictOffline);
+      expect(said(client).note).toContain(PAGE_NOTES.interrupted);
+
+      await client.attach(nextEnd());
+
+      expect(said(client).note).toContain(FORM_TEXTS.conflict);
+      expect(said(client).note).toContain(PAGE_NOTES.unconfirmed);
+      expect(said(client).check).toBe(true);
+    });
+
+    test.each([
+      { name: 'сервис молчит', read: silence },
+      { name: 'нет доступа', read: forbidden },
+    ])(
+      'К1: $name — «Не записано», и после «Повторить» тоже',
+      async ({ read }) => {
+        const { client, end } = await creating(outdated);
+        end.answer('listTasks', read);
+        await create(client);
+        expect(client.region('main').status).toBe('refused');
+        expect(said(client)).toEqual(words(UNSAVED));
+        end.answer('listTasks', ok(TASKS));
+
+        await client.retry('main');
+
+        expect(client.region('main').status).toBe('ready');
+        expect(said(client)).toEqual(words(UNSAVED));
+      },
+    );
+  });
+
+  describe('7: показанный отказ и обрыв', () => {
+    test('отказ остаётся и после соединения', async () => {
+      const { client, end } = await creating(forbidden);
+      await create(client);
+      end.drop();
+      await client.attach(nextEnd());
+
+      expect(client.region('main').status).toBe('ready');
+      expect(said(client)).toEqual(words(DENIED));
+    });
+
+    test('отказанный экран и молчащее соединение — слова на месте', async () => {
+      const { client, end } = await creating(forbidden);
+      await create(client);
+      end.answer('listTasks', silence);
+      await signal(end);
+      end.drop();
+      await client.attach(nextEnd().answer('listTasks', silence));
+
+      expect(client.region('main').status).toBe('refused');
+      expect(said(client)).toEqual(words(DENIED));
+    });
+  });
+
+  describe('9: действие увело на экран, который не прочитался', () => {
+    test('«выполнено» видно, после «Повторить» тоже', async () => {
+      const { client, end, code, registered } = await rewriting();
+      end.answer('createTask', ok({ taskId: TASK_A }));
+      code.leaves = true;
+      registered.readable = false;
+      const outcome = await client.submit('main', 'register', {
+        title: 'Хлеб',
+      });
+      expect(outcome.kind).toBe('moved');
+      expect(client.region('side').status).toBe('refused');
+      expect(said(client, 'side')).toEqual(words(PAGE_NOTES.unread));
+      registered.readable = true;
+
+      await client.retry('side');
+
+      expect(said(client, 'side')).toEqual(words(DONE));
+    });
+
+    test('прочитался — слов нет', async () => {
+      const { client, end, code } = await rewriting();
+      end.answer('createTask', ok({ taskId: TASK_A }));
+      code.leaves = true;
+      await client.submit('main', 'register', { title: 'Хлеб' });
+
+      expect(said(client, 'side')).toEqual(words(undefined));
+    });
+  });
+
+  describe('границы: что не должно меняться', () => {
+    /** Второе нажатие «Проверить», пока идёт чтение, и ответ на это чтение. */
+    const checking = async () => {
+      const t = await creating(silence);
+      await create(t.client);
+      t.end.hold('listTasks');
+      const done = t.client.check('main');
+      await t.end.flush();
+      return { ...t, done };
+    };
+    const reads = (end: StubEnd) =>
+      end.names().filter((name) => name === 'listTasks').length;
+
+    test('то же действие удалось — сомнения нет', async () => {
+      const { client, end } = await creating(silence);
+      await create(client);
+      end.answer('createTask', ok({ taskId: TASK_A }));
+
+      await create(client);
+
+      expect(said(client)).toEqual(words('Задача создана'));
+    });
+
+    test('то же действие удалось, экран на месте — сомнения нет', async () => {
+      const { client, end } = await listed(
+        answered().answer('completeTask', silence),
+      );
+      await complete(client);
+      expect(client.region('main').check).toBe(true);
+      end.answer('completeTask', ok({}));
+
+      await complete(client);
+
+      expect(said(client)).toEqual(words(undefined));
+    });
+
+    test('повтор ответил «уже выполнено» — сомнения нет', async () => {
+      const { client, end } = await creating(silence);
+      await create(client);
+      const executed = CoreErrors.REQUEST_CONFLICT.make({
+        requestId: 'draft-5',
+        reason: 'executed',
+      });
+      end.answer('createTask', err(ErrorDef.serialize(executed)));
+
+      await create(client);
+
+      expect(said(client)).toEqual(words(ErrorText.of(executed).summary));
+    });
+
+    test('повтор увёл в соседнюю область — сомнения в этой нет', async () => {
+      const { client, end, code } = await rewriting();
+      const register = () =>
+        client.submit('main', 'register', { title: 'Хлеб' });
+      end.answer('createTask', silence);
+      await register();
+      expect(client.region('main').check).toBe(true);
+      end.answer('createTask', ok({ taskId: TASK_A }));
+      code.leaves = true;
+
+      await register();
+
+      expect(said(client)).toEqual(words(undefined));
+    });
+
+    test('«Проверить» снимает увиденный отказ, и когда чтение не ответило', async () => {
+      const { client, end } = await creating(silence);
+      end.answer('completeTask', forbidden);
+      await create(client);
+      await complete(client);
+      expect(said(client).note).toBe(`${DENIED} ${EARLIER}`);
+      end.answer('listTasks', silence);
+
+      await client.check('main');
+
+      expect(said(client).note).toStartWith('Проверить не удалось: ');
+      expect(said(client).check).toBe(true);
+    });
+
+    test('выбор во время «Проверить», а доступа больше нет — отказ на месте экрана', async () => {
+      const { client, end } = await creating(silence);
+      await create(client);
+      end.answer('listTasks', forbidden).hold('listTasks');
+      const done = client.check('main');
+      await end.flush();
+      await toggle(client);
+      const before = reads(end);
+      end.release('listTasks');
+      await done;
+
+      expect(client.region('main').status).toBe('refused');
+      expect(reads(end)).toBe(before);
+    });
+
+    test('ушёл с экрана во время «Проверить» — новый экран лишний раз не читается', async () => {
+      const { client, end, done } = await checking();
+      await toggle(client);
+      const leaving = client.route('/');
+      await end.flush();
+      const before = reads(end);
+      end.release('listTasks');
+      await Promise.all([done, leaving]);
+      await end.flush();
+
+      expect(reads(end)).toBe(before);
+    });
+
+    test('сомнение, возникшее во время чтения, отказом этого чтения не закрыто', async () => {
+      const { client, end } = await creating(silence);
+      await create(client);
+      end.answer('listTasks', forbidden).hold('listTasks');
+      const done = client.check('main');
+      await end.flush();
+      end.answer('completeTask', silence);
+      await complete(client);
+      end.release('listTasks');
+      await done;
+
+      expect(client.region('main').status).toBe('refused');
+      expect(client.region('main').check).toBe(true);
+    });
+
+    test('экран читается по сигналу — «Проверить» второго чтения не начинает', async () => {
+      const { client, end } = await creating(silence);
+      await create(client);
+      end.hold('listTasks');
+      const reading = signal(end);
+      await end.flush();
+      const before = reads(end);
+
+      await client.check('main');
+
+      expect(reads(end)).toBe(before);
+      end.release('listTasks');
+      await reading;
+    });
+
+    test('обрыв посреди чтения по сигналу — замечания на месте', async () => {
+      const { client, end } = await listed(answered());
+      await create(client, '');
+      const { issues } = client.region('main');
+      expect(issues).not.toEqual([]);
+      end.hold('listTasks');
+      signal(end);
+      await end.flush();
+
+      end.drop();
+      await end.flush();
+
+      expect(client.region('main').issues).toEqual(issues);
+    });
+
+    test('неначатое нажатие без связи не остаётся рядом с исходом', async () => {
+      const { client, end } = await creating(silence);
+      end.hold('createTask');
+      const sending = create(client);
+      await end.flush();
+      end.drop();
+      await complete(client);
+      await sending;
+
+      expect(said(client).note).toBe(PAGE_NOTES.interrupted);
+    });
+
+    /** Смена прав, чтение по новым ждёт начатые действия весь срок. */
+    const renewing = async (t: Awaited<ReturnType<typeof listed>>) => {
+      t.end.emit({ kind: 'context', context: CONTEXT });
+      await t.end.flush();
+      t.clock.advance(RENEW_WAIT_MS);
+      await t.end.flush();
+    };
+
+    test('экран прочитан, не дождавшись действия: исход доходит и сменяет «виден позже»', async () => {
+      const t = await listed(answered().answer('completeTask', ok({})));
+      const { client, end } = t;
+      end.hold('completeTask');
+      const sending = complete(client);
+      await end.flush();
+      await renewing(t);
+      expect(said(client)).toEqual(words(PAGE_NOTES.pending));
+
+      end.release('completeTask');
+      await sending;
+
+      expect(said(client)).toEqual(words(DONE));
+    });
+
+    test('действие ждало чтения, а экран заменён — «Данные обновились», не «Экран закрыт»', async () => {
+      const t = await listed(answered().answer('completeTask', ok({})));
+      const { client, end } = t;
+      end.hold('listTasks');
+      const reading = signal(end);
+      await end.flush();
+      const sending = complete(client);
+      await renewing(t);
+      end.releaseLast('listTasks');
+      await end.flush();
+      end.release('listTasks');
+      await Promise.all([reading, sending]);
+
+      expect(end.names()).not.toContain('completeTask');
+      expect(client.region('main')).toMatchObject({
+        note: PAGE_NOTES.stale,
+        stale: 'revision',
+      });
+    });
+  });
+
+  describe('«Проверить» и чтения (ревью черновика: Р1–Р3)', () => {
+    const reads = (end: StubEnd) =>
+      end.names().filter((name) => name === 'listTasks').length;
+
+    test('Р1: вопрос, заданный до «Проверить», чтению не мешает и снимается', async () => {
+      const { client, end } = await creating(silence);
+      await create(client);
+      await toggle(client);
+      await client.submit('main', 'completeSelected', {});
+      expect(client.region('main').confirm).toBeDefined();
+      const before = reads(end);
+
+      await client.check('main');
+
+      expect(reads(end)).toBe(before + 1);
+      expect(client.region('main').confirm).toBeUndefined();
+      expect(said(client)).toEqual(words(PAGE_NOTES.checked, true));
+    });
+
+    test('Р2: чтение после конфликта вытеснено, а новое не показано — «не записано» сказано', async () => {
+      const { client, end } = await creating(outdated);
+      end.answer('completeTask', taken).hold('listTasks');
+      const first = create(client);
+      await end.flush();
+      const second = complete(client);
+      await end.flush();
+      end.release('listTasks');
+      await Promise.all([first, second]);
+
+      expect(said(client).note).toContain(UNSAVED);
+      expect(said(client).note).toContain(FORM_TEXTS.superseded);
+    });
+
+    test('Р2: удача без заметки, чтение прервано следующим действием — «показать не удалось» нет', async () => {
+      const { client, end } = await creating(silence);
+      await create(client);
+      end.answer('completeTask', ok({})).hold('listTasks');
+      const checking = client.check('main');
+      await end.flush();
+      const next = complete(client);
+      await end.flush();
+      end.release('listTasks');
+      await Promise.all([checking, next]);
+
+      expect(said(client).note).not.toContain(PAGE_NOTES.unread);
+    });
+
+    test('Р3: два сомнения и чтение без ответа — «Проверить не удалось» один раз', async () => {
+      const { client, end } = await creating(silence);
+      await create(client);
+      end.answer('createTask', taken);
+      await create(client, 'Соль');
+      expect(said(client)).toEqual(words(FORM_TEXTS.superseded, true));
+      end.answer('listTasks', silence);
+
+      await client.check('main');
+
+      expect(said(client)).toEqual(
+        words(
+          `${PAGE_NOTES.unchecked}: ${ErrorText.of(silent).summary.replace(/\.$/, '')}. ${FORM_TEXTS.superseded}`,
+          true,
+        ),
+      );
+    });
+  });
+
+  describe('поздний переход не сменяет начатого после нажатия (Р4, находка 10)', () => {
+    const REWRITE = { screen: 'rewriteUi/forms/rewrite', params: {} };
+    const REGISTERED = { screen: 'rewriteUi/forms/registered', params: {} };
+    const inMain: PagePlacement = {
+      screen: RegisteredScreenDef,
+      region: 'main',
+    };
+    const inSide: PagePlacement = {
+      screen: RegisteredScreenDef,
+      region: 'side',
+    };
+
+    /** Новые права: чтение не дождалось действия, экземпляры областей новые. */
+    const renewed = async (end: StubEnd, clock: ManualPageClock) => {
+      end.emit({ kind: 'context', context: CONTEXT });
+      await end.flush();
+      clock.advance(RENEW_WAIT_MS);
+      await end.flush();
+    };
+
+    const rewrite = (client: PageClient, region: PageRegionName) =>
+      client.submit(region, 'rewrite', { title: 'Соль' });
+
+    /**
+     * «Зарегистрировать» из `from` в пути; цель — экран регистрации по
+     * `placements`.
+     */
+    const registering = async (
+      placements: readonly PagePlacement[],
+      from: PageRegionName = 'main',
+    ) => {
+      const t = await rewriting([
+        { screen: RewriteScreenDef, region: from },
+        ...placements,
+      ]);
+      if (from !== 'main') await t.client.openLink(REWRITE);
+      t.code.leaves = true;
+      t.end.answer('createTask', ok({ taskId: TASK_A })).hold('createTask');
+      const sending = t.client.submit(from, 'register', { title: 'Хлеб' });
+      await t.end.flush();
+      const answer = async () => {
+        t.end.release('createTask');
+        await sending;
+      };
+      return { ...t, answer };
+    };
+
+    const screenIn = (client: PageClient, region: PageRegionName) =>
+      client.region(region).address?.screen;
+
+    test('в ту же область: на ней нажато другое — экран на месте, «выполнено» видно', async () => {
+      const { client, end, clock, answer } = await registering([inMain]);
+      await renewed(end, clock);
+      await rewrite(client, 'main');
+
+      await answer();
+
+      expect(screenIn(client, 'main')).toBe(REWRITE.screen);
+      expect(client.region('main').confirm).toBeDefined();
+      expect(said(client)).toEqual(words(DONE));
+    });
+
+    test.each([
+      {
+        name: 'открыта',
+        act: (client: PageClient) => client.openLink(REGISTERED),
+        left: REGISTERED.screen,
+      },
+      {
+        name: 'закрыта',
+        act: async (client: PageClient) => {
+          await client.openLink(REGISTERED);
+          client.close('side');
+        },
+        left: undefined,
+      },
+    ])('в другую: цель $name после нажатия — не тронута', async (row) => {
+      const { client, answer } = await registering([inSide]);
+      await row.act(client);
+      const side = journal(client, 'side');
+
+      await answer();
+
+      expect(side).toHaveLength(1);
+      expect(screenIn(client, 'side')).toBe(row.left);
+      expect(screenIn(client, 'main')).toBe(REWRITE.screen);
+      expect(said(client)).toEqual(words(DONE));
+    });
+
+    test('из side в main: в main нажато другое — main цел, слова у side', async () => {
+      const { client, answer } = await registering([inMain], 'side');
+      await rewrite(client, 'main');
+
+      await answer();
+
+      expect(screenIn(client, 'main')).toBe(REWRITE.screen);
+      expect(client.region('main').confirm).toBeDefined();
+      expect(screenIn(client, 'side')).toBe(REWRITE.screen);
+      expect(said(client, 'side')).toEqual(words(DONE));
+    });
+
+    test('из окна в main, открытую после нажатия: окно не закрыто', async () => {
+      const { client, answer } = await registering([inMain], 'modal');
+      await client.route('/forms/rewrite');
+
+      await answer();
+
+      expect(screenIn(client, 'main')).toBe(REWRITE.screen);
+      expect(said(client, 'modal')).toEqual(words(DONE));
+    });
+
+    test('в другую: цель не трогали — переход прежний, окно закрыто', async () => {
+      const { client, answer } = await registering([inMain], 'modal');
+
+      await answer();
+
+      expect(screenIn(client, 'main')).toBe(REGISTERED.screen);
+      expect(client.region('modal').status).toBe('empty');
+    });
+
+    test('в другую: нажато в области действия — цель открыта, область не закрыта', async () => {
+      const { client, end, clock, answer } = await registering(
+        [inSide],
+        'modal',
+      );
+      await renewed(end, clock);
+      await rewrite(client, 'modal');
+
+      await answer();
+
+      expect(screenIn(client, 'side')).toBe(REGISTERED.screen);
+      expect(client.region('modal').confirm).toBeDefined();
+    });
+
+    test('второе нажатие на том же экземпляре переходу не мешает', async () => {
+      const { client, answer } = await registering([inMain]);
+      const next = rewrite(client, 'main');
+
+      await answer();
+      await next;
+
+      expect(screenIn(client, 'main')).toBe(REGISTERED.screen);
+    });
+
+    /** «Создать» в пути: его выход ведёт `main` на вход `start`. */
+    const leaving = async () => {
+      const t = await listed(
+        answered().answer('completeTask', forbidden).hold('createTask'),
+      );
+      const sending = create(t.client);
+      await t.end.flush();
+      const answer = async () => {
+        t.end.release('createTask');
+        await sending;
+      };
+      return { ...t, answer };
+    };
+
+    test('выход: в области нажато другое — экран на месте, слова выхода рядом', async () => {
+      const { client, end, clock, answer } = await leaving();
+      await renewed(end, clock);
+      await complete(client);
+      const main = journal(client, 'main');
+
+      await answer();
+
+      expect(statuses(main)).not.toContain('loading');
+      expect(said(client)).toEqual(words(`${DENIED} Задача создана`));
+    });
+
+    test('выход: выбор на новом экземпляре не считается', async () => {
+      const { client, end, clock, answer } = await leaving();
+      await renewed(end, clock);
+      await toggle(client);
+      const main = journal(client, 'main');
+
+      await answer();
+
+      expect(statuses(main)).toContain('loading');
+    });
+
+    /** Меню в окне над «Назначенные мне»; «Закрыть» ведёт корень на `start`. */
+    const closingMenu = async () => {
+      const t = tab(answered(), undefined, [
+        { screen: MainMenuScreenDef, region: 'modal' },
+      ]);
+      await t.client.route('/assigned');
+      await t.client.openLink({ screen: MENU_ID, params: {} });
+      return t;
+    };
+
+    test.each([
+      {
+        name: 'открыт',
+        act: (client: PageClient) => client.route('/assigned'),
+      },
+      {
+        name: 'занят действием',
+        act: (client: PageClient) =>
+          client.submit('main', 'completeSelected', {}),
+      },
+    ])(
+      'выход из окна с адресом в корне, корень $name после нажатия',
+      async (row) => {
+        const { client, end } = await closingMenu();
+        const closing = client.submit('modal', 'close', {});
+        const pressing = row.act(client);
+
+        await Promise.all([closing, pressing]);
+        await end.flush();
+
+        expect(screenIn(client, 'main')).toBe(ASSIGNED_ID);
+        expect(client.region('modal').status).toBe('empty');
+        expect(said(client, 'modal')).toEqual(words('Работа закончена'));
+      },
+    );
+
+    test('выход из окна: окно открыли заново, пока грузился корень, — не закрыто', async () => {
+      const { client, end } = await closingMenu();
+      end.hold('listTasks');
+      const closing = client.submit('modal', 'close', {});
+      await end.flush();
+      await client.openLink({ screen: MENU_ID, params: {} });
+
+      end.release('listTasks');
+      await closing;
+
+      expect(screenIn(client, 'main')).toBe(LIST_ID);
+      expect(screenIn(client, 'modal')).toBe(MENU_ID);
+    });
+
+    /** Список корнем, позади есть своя запись, рядом — «Назначенные мне». */
+    const returnable = async () => {
+      const t = await booted(new MemoryPageHistory('/assigned'));
+      await t.client.route(SIDE_ASSIGNED_URL);
+      return t;
+    };
+    const SIDE_ASSIGNED_URL = `/?_side=${encodeURIComponent('/assigned')}`;
+
+    test('«назад» из корня: слой сменили после нажатия — он остаётся', async () => {
+      const { client, end } = await returnable();
+      const closing = client.submit('main', 'close', {});
+      const opening = client.openLink(CARD_LINK);
+
+      await Promise.all([closing, opening]);
+      await end.flush();
+
+      expect(screenIn(client, 'side')).toBe(CARD_ID);
+      expect(screenIn(client, 'main')).toBe(LIST_ID);
+    });
+
+    test('«назад» из корня: слоя не трогали — движение назад', async () => {
+      const { client, end, history } = await returnable();
+
+      await client.submit('main', 'close', {});
+      await end.flush();
+
+      expect(history.position).toBe(0);
+      expect(screenIn(client, 'main')).toBe(ASSIGNED_ID);
+    });
+  });
+
+  test('Р5: цель не загрузилась — «могло записаться» у прежней области не осталось', async () => {
+    const { client, end, code, registered } = await rewriting();
+    const register = () => client.submit('main', 'register', { title: 'Хлеб' });
+    end.answer('createTask', silence);
+    await register();
+    expect(client.region('main').check).toBe(true);
+    end.answer('createTask', ok({ taskId: TASK_A }));
+    code.leaves = true;
+    registered.broken = true;
+
+    await expect(register()).rejects.toThrow('не загрузился');
+
+    expect(said(client, 'side')).toEqual(words(PAGE_NOTES.unread));
+    expect(said(client)).toEqual(words(undefined));
+  });
+
+  test('Р6: удача прежней отправки не снимает сомнение об отправленной после неё', async () => {
+    const end = answered().answer('completeTask', ok({}));
+    const { client, clock } = await listed(end);
+    end.hold('completeTask');
+    const first = complete(client);
+    await end.flush();
+    end.emit({ kind: 'context', context: CONTEXT });
+    await end.flush();
+    clock.advance(RENEW_WAIT_MS);
+    await end.flush();
+    end.answer('completeTask', silence);
+    const second = complete(client);
+    await end.flush();
+    end.releaseLast('completeTask');
+    await second;
+    expect(client.region('main').check).toBe(true);
+
+    end.release('completeTask');
+    await first;
+
+    expect(said(client)).toEqual(words(`${DONE}. ${SAID}`, true));
+  });
+
+  test('«Проверить» не удалось, потом обрыв: о самой отправке сказано один раз', async () => {
+    const end = answered()
+      .answer('completeTask', silence)
+      .answer('createTask', taken);
+    const { client } = await listed(end);
+    await complete(client);
+    end.answer('listTasks', silence);
+    await create(client);
+    const before = said(client).note;
+    expect(before).toStartWith('Проверить не удалось: ');
+
+    end.drop();
+
+    expect(said(client)).toEqual(words(before));
+  });
+
+  test('Р4: экран остался — удачный повтор всё равно закрывает сомнение', async () => {
+    const { client, end, code, clock } = await rewriting([
+      { screen: RegisteredScreenDef, region: 'main' },
+    ]);
+    const register = () => client.submit('main', 'register', { title: 'Хлеб' });
+    end.answer('createTask', silence);
+    await register();
+    code.leaves = true;
+    end.answer('createTask', ok({ taskId: TASK_A })).hold('createTask');
+    const sending = register();
+    await end.flush();
+    end.emit({ kind: 'context', context: CONTEXT });
+    await end.flush();
+    clock.advance(RENEW_WAIT_MS);
+    await end.flush();
+    await client.submit('main', 'rewrite', { title: 'Соль' });
+
+    end.release('createTask');
+    await sending;
+
+    expect(client.region('main').address?.screen).toBe(
+      'rewriteUi/forms/rewrite',
+    );
+    expect(said(client)).toEqual(words(DONE));
+  });
+
+  test('«Экран недоступен» пустой области уступает пришедшему исходу', async () => {
+    const codes = exampleCodes({}, ExamplePagesUiAppDef);
+    const end = answered().answer('completeTask', ok({}));
+    const { client, clock } = tab(end, codes);
+    await client.route('/');
+    end.hold('completeTask');
+    const sending = complete(client);
+    await end.flush();
+    codes.screen = () => Promise.reject(new Error('код не загрузился'));
+    end.emit({ kind: 'context', context: CONTEXT });
+    await end.flush();
+    clock.advance(RENEW_WAIT_MS);
+    await end.flush();
+    expect(said(client)).toEqual(words(PAGE_NOTES.failed));
+
+    end.release('completeTask');
+    await sending;
+
+    expect(said(client)).toEqual(words(DONE));
   });
 });

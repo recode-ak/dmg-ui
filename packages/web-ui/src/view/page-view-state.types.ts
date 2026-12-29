@@ -3,7 +3,11 @@ import type { AddressJson, FieldIssue, InstanceView } from 'dmg-ui';
 /** Статус области: пуста, грузится, вид готов, вид отказа. */
 export type PageViewStatus = 'empty' | 'loading' | 'ready' | 'refused';
 
-/** Почему вид помечен устаревшим: исход `stale` или нет соединения. */
+/**
+ * Почему вид помечен устаревшим: исход `stale` или нет соединения. `revision`
+ * снимают следующий жест человека, перечитывание и открытие; `offline` —
+ * перечитывание по новому соединению.
+ */
 export type PageStaleReason = 'revision' | 'offline';
 
 /** Ожидающее подтверждение области — то, что видит пользователь. */
@@ -18,7 +22,8 @@ export type PageConfirm = {
  * `empty`; `view` есть ровно у `ready` и `refused`, и `view.status` равен
  * `status`. `refreshing` — идёт перечитывание по сигналу, вид прежний.
  * `check` — действие могло записаться: рядом с `note` нужна кнопка, её нажатие —
- * `PageClient.check` (D-UI-248). `failed` — у `empty` и `refused`: экран не
+ * `PageClient.check` (D-UI-248); `note` при этом может начинаться словами о
+ * другом, более новом действии. `failed` — у `empty` и `refused`: экран не
  * прочитан, `PageClient.retry` откроет тот же адрес (D-UI-249).
  * `expected` — данные вида — ожидаемый итог действия, ответа ещё нет (D-UI-84).
  */
@@ -31,7 +36,7 @@ export type PageViewState = {
   readonly note?: string;
   readonly issues: readonly FieldIssue[];
   readonly confirm?: PageConfirm;
-  /** Действие могло записаться: `check` читает экран заново (D-UI-248). */
+  /** Есть непроверенное действие: `check` читает экран заново (D-UI-248). */
   readonly check?: true;
   readonly expected?: true;
   /**

@@ -9,6 +9,7 @@ import {
   faultLine,
   retryToHeading,
   WebAppShell,
+  type WebAppShellSpec,
 } from './web-app-shell';
 
 const EMPTY: PageViewState = { status: 'empty', refreshing: false, issues: [] };
@@ -64,7 +65,10 @@ const themes = () => {
   };
 };
 
-const shell = (subject?: unknown) => {
+const shell = (
+  subject?: unknown,
+  client: Partial<WebAppShellSpec['client']> = {},
+) => {
   const link = session(subject);
   const theme = themes();
   const calls: unknown[] = [];
@@ -94,6 +98,7 @@ const shell = (subject?: unknown) => {
           return () => heard.delete(listener);
         },
       }),
+      ...client,
     },
     entries: [],
     theme: theme.source,
@@ -127,6 +132,31 @@ describe('WebAppShell — каркас страницы', () => {
     link.set({ link: 'online' });
     await made.retry('main');
     expect(calls).toEqual([['retry', 'main']]);
+  });
+
+  it('«Повторить» отвечает, осталась ли область на том же экране', async () => {
+    const at = (page: number): PageViewState => ({
+      ...EMPTY,
+      status: 'loading',
+      address: json.encode(TaskListScreenDef.at({ page })),
+    });
+    let state: PageViewState = EMPTY;
+    let ends: PageViewState = EMPTY;
+    const { made } = shell(undefined, {
+      retry: async () => {
+        state = at(0);
+        await Promise.resolve();
+        state = ends;
+      },
+      source: () => ({ get: () => state, subscribe: () => () => {} }),
+    });
+
+    ends = at(0);
+    expect(await made.retry('main')).toBe(true);
+    ends = at(1);
+    expect(await made.retry('main')).toBe(false);
+    ends = EMPTY;
+    expect(await made.retry('main')).toBe(true);
   });
 
   it('переход по адресу раздела без размещения — шаг страницы', async () => {
@@ -714,6 +744,7 @@ describe('retryToHeading — «Повторить» на месте област
   const pressed = async (
     focused: 'body' | 'button' | 'nothing',
     drawnAt = 1,
+    stayed = true,
   ) => {
     const calls: string[] = [];
     const body = {};
@@ -738,7 +769,12 @@ describe('retryToHeading — «Повторить» на месте област
       ownerDocument: page,
     } as unknown as Element;
     await retryToHeading(
-      { retry: async (region) => void calls.push(`retry ${region}`) },
+      {
+        retry: async (region) => {
+          calls.push(`retry ${region}`);
+          return stayed;
+        },
+      },
       'side',
       from,
       async () => {
@@ -762,6 +798,12 @@ describe('retryToHeading — «Повторить» на месте област
       'retry side',
       'focus h1',
     ]);
+  });
+
+  it('ушёл на другой экран, пока старое чтение ждало, — фокус не трогают', async () => {
+    const { calls, frames } = await pressed('body', 1, false);
+    expect(calls).toEqual(['retry side']);
+    expect(frames).toBe(0);
   });
 
   it('фокус не пропал — его не трогают', async () => {
