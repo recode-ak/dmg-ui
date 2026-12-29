@@ -6,11 +6,11 @@ import {
 } from 'dmg-core/testing/example';
 import {
   Availability,
+  type PlugAnswer,
   type PlugAvailabilityFns,
   PlugCode,
   type PlugCommands,
   type PlugLoadContext,
-  type PlugLoaded,
 } from 'dmg-ui';
 import type { TasksSectionPlugDef } from '../../../../platform/ui';
 
@@ -18,7 +18,7 @@ type Section = typeof TasksSectionPlugDef;
 
 /**
  * Код раздела задач в профиле: открытые задачи владельца профиля; нет
- * открытых — раздела нет (дело ушло), отказ чтения — бросок (дефект).
+ * открытых — раздела нет (дело ушло), отказ чтения — отказ вклада.
  * «Выполнить все» отправляет открытые задачи показа; «Добавить задачу»
  * доступна по правилу предела открытых (`withinOpenLimit`, как создание в
  * списке) над задачами показа.
@@ -40,16 +40,12 @@ export class TasksSectionPlugCode extends PlugCode<Section, ExampleUser> {
   override async load({
     given,
     read,
-  }: PlugLoadContext<Section, ExampleUser>): Promise<
-    PlugLoaded<Section> | undefined
-  > {
+  }: PlugLoadContext<Section, ExampleUser>): Promise<PlugAnswer<Section>> {
     const listed = await read(ListTasksUcDef, {});
     // Дело ушло — пустой итог: `listTasks` не объявляет `TASK_NOT_FOUND`.
-    // Любой отказ чтения — дефект кода вклада: сервис не откроется, а не
-    // покажет профиль без раздела молча.
-    if (!listed.ok) {
-      throw new Error(`tasksSection: отказ чтения ${listed.error.code}`);
-    }
+    // Отказ чтения — отказ вклада: профиль ответит им же, а не покажет себя
+    // без раздела молча.
+    if (!listed.ok) return listed;
     const owned = listed.value.filter(
       (task) => task.ownerId === given.userId && task.status === 'open',
     );

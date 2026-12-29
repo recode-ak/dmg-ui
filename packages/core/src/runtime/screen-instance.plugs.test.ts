@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { type DomainError, ErrorDef, err, ok } from 'dmg-core';
+import { CoreErrors, type DomainError, ErrorDef, err, ok } from 'dmg-core';
 import {
   CompleteTasksUcDef,
   CreateTaskUcDef,
@@ -19,7 +19,13 @@ import {
 } from '../../testing/ui-plug.fixture';
 import { RuntimeKit, requestTrace } from '../../testing/ui-runtime.fixture';
 import type { DataOf } from '../manifest/screen-def.types';
-import type { PlugLoadContext, PlugLoaded } from '../screen/plug-code';
+import {
+  type PlugAnswer,
+  PlugCode,
+  type PlugLoadContext,
+  type PlugLoaded,
+} from '../screen/plug-code';
+import { PlugRefused } from '../screen/plug-refused';
 import type { ActionSteps, LoadContext } from '../screen/screen-code';
 
 // Вклад в место экрана сервиса: показ в данных сервиса, варианты — действия
@@ -360,5 +366,207 @@ describe('Вклад в место экрана — дефекты', () => {
       await summary.act({ action: 'close', revision: 1, trace }),
     ).toMatchObject({ kind: 'refused', refusal: { code: 'SERVER_INTERNAL' } });
     expect(defectOf(kit)?.text).toContain('заметка не своего вклада');
+  });
+});
+
+describe('Вклад в место экрана — отказ чтения (D-UI-247)', () => {
+  /** Вклад, ответивший отказом чтения. */
+  const refusing = (error: DomainError) =>
+    new (class extends PlugCode<Tasks> {
+      override async load(): Promise<PlugAnswer<Tasks>> {
+        return err(error);
+      }
+    })();
+  /** Вклад со сломанным кодом. */
+  const broken = () =>
+    new TasksWith(async () => {
+      throw new Error('сломанный вклад');
+    });
+
+  /** Хозяин, который переживает отказ вклада: сводка без раздела. */
+  const tolerant = (seen: string[] = []) =>
+    new SummaryWith(async ({ plugs }) => {
+      try {
+        const show = await plugs.show(SectionSocketDef, 'tasks', {
+          owner: SECTION_OWNER,
+        });
+        return { sections: show === undefined ? [] : [show] };
+      } catch (fault) {
+        if (!(fault instanceof PlugRefused)) throw fault;
+        seen.push(fault.error.code);
+        return { sections: [] };
+      }
+    });
+
+  /** Записи об отказе и дефекте. */
+  const failuresOf = (kit: RuntimeKit) =>
+    kit.observer.records.filter(
+      (entry) => entry.kind === 'refused' || entry.kind === 'defect',
+    );
+
+  test('хозяин ничего не сделал — экран отвечает этим отказом, в наблюдателе refused, не defect', async () => {
+    const kit = new RuntimeKit(
+      plugSceneCodes({
+        tasks: refusing(
+          CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'todo' }),
+        ),
+      }),
+    );
+
+    expect((await openSummary(kit)).view()).toMatchObject({
+      status: 'refused',
+      refusal: { code: 'SERVICE_UNAVAILABLE', caught: false },
+    });
+    expect(failuresOf(kit)).toEqual([
+      expect.objectContaining({
+        kind: 'refused',
+        code: 'SERVICE_UNAVAILABLE',
+        caught: false,
+        plug: 'tasks',
+      }),
+    ]);
+  });
+
+  test('в записи — имя вклада и код, payload отказа нет', async () => {
+    const kit = new RuntimeKit(
+      plugSceneCodes({
+        tasks: refusing(TaskErrors.NOT_FOUND.make({ taskId: TASK_A })),
+      }),
+    );
+
+    await openSummary(kit);
+
+    const [record] = failuresOf(kit);
+    expect(Object.keys(record ?? {}).sort()).toEqual([
+      'caught',
+      'code',
+      'instance',
+      'kind',
+      'node',
+      'plug',
+      'trace',
+    ]);
+    expect(JSON.stringify(record)).not.toContain(TASK_A);
+  });
+
+  test('отказ чтения самого экрана — запись без plug', async () => {
+    class OwnRefusal extends SummaryScreenCode {
+      override async load() {
+        return err(CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'todo' }));
+      }
+    }
+    const kit = new RuntimeKit(plugSceneCodes({ summary: new OwnRefusal() }));
+
+    await openSummary(kit);
+
+    const [record] = failuresOf(kit);
+    expect(record?.kind).toBe('refused');
+    expect(record).not.toHaveProperty('plug');
+  });
+
+  test('действие удалось, вклад при перечитывании отказал — stayed с заметкой, вид refused, два чтения, подписка снята', async () => {
+    const reading = new (class extends PlugCode<Tasks> {
+      override readonly commands = new TasksPlugCode().commands;
+
+      override async load({
+        read,
+      }: PlugLoadContext<Tasks>): Promise<PlugAnswer<Tasks>> {
+        const listed = await read(ListTasksUcDef, {});
+        if (!listed.ok) return listed;
+        const ids = listed.value
+          .filter((task) => task.status === 'open')
+          .map((task) => task.uuid);
+        return { data: { open: ids.length, ids }, take: { count: ids.length } };
+      }
+    })();
+    const kit = new RuntimeKit(plugSceneCodes({ tasks: reading }));
+    kit.ucs.answer(CompleteTasksUcDef, () => {
+      kit.ucs.answer(
+        ListTasksUcDef,
+        wire(CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'todo' })),
+      );
+      return ok({});
+    });
+    const summary = await openSummary(kit);
+    expect(kit.refresh.watching()).toHaveLength(1);
+
+    const outcome = await summary.act(COMPLETE_ALL);
+
+    expect(outcome).toEqual({
+      kind: 'stayed',
+      revision: 2,
+      note: 'Выполнено задач: 1',
+    });
+    expect(summary.view()).toMatchObject({
+      status: 'refused',
+      refusal: { code: 'SERVICE_UNAVAILABLE' },
+    });
+    expect(
+      kit.ucs.names().filter((name) => name === ListTasksUcDef.name),
+    ).toHaveLength(2);
+    expect(kit.refresh.watching()).toEqual([]);
+    expect(failuresOf(kit)).toEqual([
+      expect.objectContaining({ kind: 'refused', plug: 'tasks' }),
+    ]);
+  });
+
+  test('код из catches хозяина — отказ caught', async () => {
+    const kit = new RuntimeKit(
+      plugSceneCodes({
+        tasks: refusing(TaskErrors.NOT_FOUND.make({ taskId: TASK_A })),
+      }),
+    );
+
+    expect((await openSummary(kit)).view()).toMatchObject({
+      status: 'refused',
+      refusal: { code: TaskErrors.NOT_FOUND.code, caught: true },
+    });
+  });
+
+  test('хозяин поймал PlugRefused — экран готов без раздела, записей об отказе и дефекте нет', async () => {
+    const seen: string[] = [];
+    const kit = new RuntimeKit(
+      plugSceneCodes({
+        summary: tolerant(seen),
+        tasks: refusing(
+          CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'todo' }),
+        ),
+      }),
+    );
+
+    const view = (await openSummary(kit)).view();
+
+    expect(view.status).toBe('ready');
+    expect(view.data).toEqual({ sections: [] });
+    expect(seen).toEqual(['SERVICE_UNAVAILABLE']);
+    expect(failuresOf(kit)).toEqual([]);
+  });
+
+  test.each([
+    ['хозяин ничего не сделал', undefined],
+    ['хозяин ловит PlugRefused', tolerant()],
+  ])('бросок вклада остаётся дефектом — %s', async (_, summary) => {
+    const kit = new RuntimeKit(
+      plugSceneCodes({
+        ...(summary === undefined ? {} : { summary }),
+        tasks: broken(),
+      }),
+    );
+
+    expect((await openSummary(kit)).view()).toMatchObject({
+      status: 'refused',
+      refusal: { code: 'SERVER_INTERNAL' },
+    });
+    expect(failuresOf(kit).map((entry) => entry.kind)).toEqual(['defect']);
+    expect(defectOf(kit)?.text).toContain('загрузка: бросок Error');
+  });
+
+  test('«дела нет» — раздела нет, записей об отказе и дефекте нет', async () => {
+    const kit = new RuntimeKit(
+      plugSceneCodes({ tasks: new TasksWith(async () => undefined) }),
+    );
+
+    expect((await openSummary(kit)).view().data).toEqual({ sections: [] });
+    expect(failuresOf(kit)).toEqual([]);
   });
 });

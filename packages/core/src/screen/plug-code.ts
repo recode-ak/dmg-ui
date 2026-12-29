@@ -1,12 +1,12 @@
 import type { AnyPlugDef } from '../manifest/plug-def.types';
 import type {
+  PlugAnswer,
   PlugAvailabilityFns,
   PlugChoicesFns,
   PlugCommands,
   PlugDefaultsFns,
   PlugGoes,
   PlugLoadContext,
-  PlugLoaded,
 } from './plug-code.types';
 
 export type {
@@ -14,6 +14,7 @@ export type {
   ErasedGo,
   ErasedViewFn,
   GivenOf,
+  PlugAnswer,
   PlugAvailabilityFns,
   PlugChoicesFns,
   PlugCommandContext,
@@ -62,11 +63,12 @@ export abstract class PlugCode<P extends AnyPlugDef, S = unknown> {
   readonly defaults: Partial<PlugDefaultsFns<P, S>> = {};
 
   /**
-   * Данные показа; дела нет (ожидаемый отказ чтения «нет такого» или пустой
-   * итог) — `undefined`. Прочий отказ чтения — бросок: это дефект, загрузка
-   * экрана сервиса откажет целиком, а не покажет его без вклада молча.
-   * Хозяин места (`ctx.host`) сужает вход: на экране есть контекст
-   * личности, в уведомлении — нет.
+   * Данные показа; дела нет (пустой итог, ожидаемые «нет такого» и «не
+   * этому») — `undefined`. Прочий отказ чтения — вернуть `err` (D-UI-247):
+   * `plugs.show` бросит `PlugRefused`, и хозяин, который его не поймал,
+   * ответит этим отказом. Бросок самого `load` — дефект кода вклада. Хозяин
+   * места (`ctx.host`) сужает вход: на экране есть контекст личности, в
+   * уведомлении — нет.
    */
-  abstract load(ctx: PlugLoadContext<P, S>): Promise<PlugLoaded<P> | undefined>;
+  abstract load(ctx: PlugLoadContext<P, S>): Promise<PlugAnswer<P>>;
 }

@@ -17,6 +17,7 @@ import type {
   PlugGoContext,
   PlugViewContext,
 } from '../screen/plug-code.types';
+import { PlugRefused } from '../screen/plug-refused';
 import type { FieldChoices, FieldValues } from '../screen/screen-code.types';
 import { DeclaredReads } from './declared-reads';
 import { ExampleCheck } from './example-check';
@@ -219,7 +220,10 @@ export class PlugUnit {
     return { where, parts };
   }
 
-  /** Загрузка кода вклада и сверка `given`, данных и `take` со схемами. */
+  /**
+   * Загрузка кода вклада и сверка `given`, данных и `take` со схемами;
+   * отказ чтения — бросок `PlugRefused` (D-UI-247).
+   */
   private async loaded(
     given: unknown,
     io: PlugIo,
@@ -238,6 +242,7 @@ export class PlugUnit {
       read: reads.read,
     });
     if (loaded === undefined) return undefined;
+    if ('error' in loaded) throw new PlugRefused(def.name, loaded.error);
     const data = this.checkedValue(def.data, loaded.data, 'данные');
     const take = def.socket.take;
     return {

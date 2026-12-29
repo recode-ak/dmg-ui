@@ -204,7 +204,7 @@ describe('раздел задач в профиле', () => {
   });
 });
 
-describe('раздел задач в профиле — дела нет или чтение сломано', () => {
+describe('раздел задач в профиле — дела нет или чтение отказало', () => {
   test('дело ушло: открытых задач владельца нет — раздела нет, профиль открыт', async () => {
     const { profile } = await profileWith(
       ok([taskState({ uuid: TASK_A, title: 'Хлеб', status: 'done' })]),
@@ -214,14 +214,28 @@ describe('раздел задач в профиле — дела нет или �
     expect(tasksOf(profile.view())).toBeUndefined();
   });
 
-  test('отказ чтения — дефект: профиль не открыт', async () => {
-    const { profile } = await profileWith(
-      err(ErrorDef.serialize(CoreErrors.SERVER_INTERNAL.make())),
+  test('отказ чтения — отказ профиля с кодом чтения: в наблюдателе refused, не defect', async () => {
+    const { kit, profile } = await profileWith(
+      err(
+        ErrorDef.serialize(
+          CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'todo' }),
+        ),
+      ),
     );
 
     expect(profile.view()).toMatchObject({
       status: 'refused',
-      refusal: { code: 'SERVER_INTERNAL' },
+      refusal: { code: 'SERVICE_UNAVAILABLE' },
     });
+    expect(
+      kit.observer.records.filter(
+        (entry) => entry.kind === 'refused' || entry.kind === 'defect',
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        kind: 'refused',
+        code: 'SERVICE_UNAVAILABLE',
+      }),
+    ]);
   });
 });

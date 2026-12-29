@@ -99,6 +99,7 @@ describe('PackageManifest', () => {
         'PlugAction',
         'PlugCode',
         'PlugDef',
+        'PlugRefused',
         'PlugShow',
         'RefreshOn',
         'RefusalText',
