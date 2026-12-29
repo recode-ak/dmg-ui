@@ -436,6 +436,74 @@ describe('WebAppShell — соседняя область со словом вм
   });
 });
 
+describe('WebAppShell — соседний экран завершился с заметкой', () => {
+  const list = json.encode(TaskListScreenDef.at({ page: 0 }));
+  const done: PageViewState = { ...EMPTY, note: 'Готово' };
+  const loading: PageViewState = {
+    ...EMPTY,
+    status: 'loading',
+    address: list,
+  };
+  const side = (made: WebAppShell) => {
+    const bar = made.bars()[1];
+    return [bar?.place.kind, bar?.open, bar?.front];
+  };
+  const shownSide = (status: 'ready' | 'refused' = 'ready') => {
+    const made = shell();
+    made.change('main', loading);
+    made.change('main', { ...EMPTY, status: 'ready', address: list });
+    made.change('side', loading);
+    made.change('side', { ...EMPTY, status, address: list });
+    return made;
+  };
+
+  it.each(['ready', 'refused'] as const)(
+    'после показанного (%s) — закрыта, впереди main, и повтор заметки тоже',
+    (status) => {
+      const { made, change } = shownSide(status);
+
+      change('side', done);
+      expect(side(made)).toEqual(['closed', false, false]);
+      change('side', { ...done });
+      expect(side(made)).toEqual(['closed', false, false]);
+    },
+  );
+
+  it('перечитывание показанного не вышло — «не открылось», а не закрыта', () => {
+    const { made, change } = shownSide();
+
+    change('side', {
+      ...EMPTY,
+      status: 'ready',
+      address: list,
+      refreshing: true,
+    });
+    change('side', done);
+
+    expect(side(made)).toEqual(['failed', true, true]);
+  });
+
+  it('открыта снова и не открылась — «не открылось»', () => {
+    const { made, change } = shownSide();
+    change('side', done);
+
+    change('side', loading);
+    change('side', done);
+
+    expect(side(made)).toEqual(['failed', true, true]);
+  });
+
+  it('после «Закрыть» неразборчивый адрес — «нет такой» или «не открылось», а не пусто', () => {
+    const { made, change } = shownSide();
+    change('side', done);
+    change('side', EMPTY);
+
+    change('side', done);
+
+    expect(side(made)).toEqual(['failed', true, true]);
+  });
+});
+
 describe('WebAppShell — закрытый экран', () => {
   const refused = (code: string): PageViewState => ({
     status: 'refused',

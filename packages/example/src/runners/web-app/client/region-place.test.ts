@@ -30,6 +30,7 @@ const about = (over: Partial<About> = {}): About => ({
   link: 'online',
   guest: false,
   known: false,
+  left: false,
   ...over,
 });
 
@@ -141,6 +142,13 @@ const ROWS: readonly [
     refused(CoreErrors.SERVER_INTERNAL.code),
     about(),
     { kind: 'refused', text: 'Отказ домена' },
+  ],
+  [
+    'соседний экран ушёл с заметкой — это не сбой',
+    'side',
+    noted,
+    about({ known: true, left: true }),
+    { kind: 'closed' },
   ],
   ['side пуста без заметки', 'side', state(), about(), { kind: 'closed' }],
   ['modal пуста без заметки', 'modal', state(), about(), { kind: 'closed' }],

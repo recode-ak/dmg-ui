@@ -84,6 +84,8 @@ export class WebAppShell {
   /** У области уже был адрес: отказ открытия — «не открылось», не «нет такой». */
   private readonly addresses = new Map<PageRegionName, AddressJson>();
   private shown = false;
+  /** Соседние области, экран в которых был показан и ушёл с заметкой. */
+  private readonly left = new Set<PageRegionName>();
   /** Кто ждёт перемен самого каркаса: конец входа и новый выпуск. */
   private readonly own = new Set<() => void>();
 
@@ -141,18 +143,44 @@ export class WebAppShell {
         this.addresses.set(region, state.address);
       }
       if (region === 'main' && state.status === 'ready') this.shown = true;
-      if (region === 'modal') return;
+      this.trackLeft(region, before, state);
+      if (region === 'modal') {
+        before = state;
+        return;
+      }
       if (WebAppShell.opened(before, state)) this.front = region;
       else if (region === 'side' && state.status === 'empty') {
         // Слово вместо экрана (нет такой, не открылось) тоже впереди — раз,
         // когда встало; повтор той же заметки переднюю область не меняет.
-        if (state.note === undefined) this.front = 'main';
-        else if (before?.status !== 'empty' || before.note === undefined) {
+        if (state.note === undefined || this.left.has(region)) {
+          this.front = 'main';
+        } else if (before?.status !== 'empty' || before.note === undefined) {
           this.front = region;
         }
       }
       before = state;
     });
+  }
+
+  /**
+   * Пусто с заметкой сразу после показанного экрана — он завершился; после
+   * загрузки или перечитывания (`refreshing`) — не открылся. Показанный —
+   * и отказ, но не прерванное обрывом чтение.
+   */
+  private trackLeft(
+    region: PageRegionName,
+    before: PageViewState | undefined,
+    state: PageViewState,
+  ): void {
+    if (region === 'main') return;
+    if (state.status !== 'empty' || state.note === undefined) {
+      this.left.delete(region);
+      return;
+    }
+    const shown = before?.status === 'ready' || before?.status === 'refused';
+    if (shown && !before.refreshing && before.stale !== 'offline') {
+      this.left.add(region);
+    }
   }
 
   /**
@@ -332,6 +360,7 @@ export class WebAppShell {
       link: app.link,
       guest: app.own?.subject === undefined,
       known: this.addresses.has(region),
+      left: this.left.has(region),
     });
     return {
       region,

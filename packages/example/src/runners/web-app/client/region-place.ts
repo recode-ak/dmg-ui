@@ -22,11 +22,15 @@ export type RegionPlace =
 export const regionPlace = (
   region: PageRegionName,
   state: PageViewState,
-  /** `known` — у области уже был адрес. */
+  /**
+   * `known` — у области уже был адрес; `left` — показанный экран ушёл с
+   * заметкой: это не сбой.
+   */
   about: {
     readonly link: AppGiven['link'];
     readonly guest: boolean;
     readonly known: boolean;
+    readonly left: boolean;
   },
 ): RegionPlace => {
   const { status, note, view } = state;
@@ -43,7 +47,7 @@ export const regionPlace = (
     }
     return { kind: 'refused', text: note ?? refusal?.text ?? '' };
   }
-  if (status === 'empty' && note !== undefined) {
+  if (status === 'empty' && note !== undefined && !about.left) {
     return { kind: about.known ? 'failed' : 'absent' };
   }
   // `main` пуста без заметки — только до первого адреса.
