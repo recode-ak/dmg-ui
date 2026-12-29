@@ -5,7 +5,8 @@ import type { PageBrowserStorageWindow } from './page-browser-drafts.types';
 /** `sessionStorage` поверх карты; `broken` — каждый вызов бросает. */
 const storage = () => {
   const records = new Map<string, string>();
-  const state = { broken: false };
+  // `full` — переполнение: бросает только запись.
+  const state = { broken: false, full: false };
   const check = () => {
     if (state.broken) throw new Error('QuotaExceededError');
   };
@@ -17,6 +18,7 @@ const storage = () => {
       },
       setItem: (key, value) => {
         check();
+        if (state.full) throw new Error('QuotaExceededError');
         records.set(key, value);
       },
       removeItem: (key) => {
@@ -76,6 +78,43 @@ describe('PageBrowserDrafts', () => {
 
     expect(drafts.lasting).toBe(false);
     drafts.write('a', '1');
+    expect(drafts.read('a')).toBe('1');
+  });
+
+  test('переполнение: стирание доходит до хранилища', () => {
+    const { window, records, state } = storage();
+    const drafts = new PageBrowserDrafts(window);
+    drafts.write('a', '1');
+    state.full = true;
+    drafts.write('b', '2');
+
+    drafts.remove('a');
+
+    expect(records.has('a')).toBe(false);
+  });
+
+  test('неудачная запись стирает прежнюю под этим ключом', () => {
+    const { window, records, state } = storage();
+    const drafts = new PageBrowserDrafts(window);
+    drafts.write('a', 'старое');
+    drafts.write('b', 'старое');
+    state.full = true;
+
+    drafts.write('a', 'новое');
+    drafts.write('b', 'новое');
+
+    expect(records.size).toBe(0);
+    expect(drafts.read('a')).toBe('новое');
+  });
+
+  test('прочитанное из хранилища не пропадает после отказа', () => {
+    const { window, state } = storage();
+    new PageBrowserDrafts(window).write('a', '1');
+    const drafts = new PageBrowserDrafts(window);
+    expect(drafts.read('a')).toBe('1');
+
+    state.broken = true;
+
     expect(drafts.read('a')).toBe('1');
   });
 });
