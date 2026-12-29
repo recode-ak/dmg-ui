@@ -373,7 +373,9 @@ describe('PageHost — предел гостей (D-UI-237)', () => {
   });
 
   test('вызывающий не разрешён (err) — в пределе гостей', async () => {
-    const w = guestWorld(1, async () => err(CoreErrors.UNAUTHORIZED.make()));
+    const w = guestWorld(1, async () =>
+      err(CoreErrors.UNAUTHORIZED.make({ callerKind: 'guest' })),
+    );
     await open(w, 'g1');
 
     expect(await connected(w, 'g2')).toBe(false);
