@@ -32,7 +32,12 @@ export const regionPlace = (
   const { status, note, view } = state;
   if (status === 'ready') return { kind: 'shown' };
   const { refusal } = view ?? {};
-  if (status === 'refused') {
+  // Чтение, прерванное обрывом, ядро отдаёт дефектом сервера: это не отказ
+  // приложения — область ещё не загружена и идёт в последние правила.
+  const cut =
+    state.stale === 'offline' &&
+    refusal?.code === CoreErrors.SERVER_INTERNAL.code;
+  if (status === 'refused' && !cut) {
     if (about.guest && refusal?.code === CoreErrors.UNAUTHORIZED.code) {
       return { kind: 'signIn' };
     }

@@ -18,6 +18,11 @@ const refused = (code: string): PageViewState =>
     } as PageViewState['view'],
   });
 const loading = state({ status: 'loading' });
+/** Чтение прервано обрывом: ядро отдаёт его дефектом сервера. */
+const cut: PageViewState = {
+  ...refused(CoreErrors.SERVER_INTERNAL.code),
+  stale: 'offline',
+};
 const noted = state({ note: 'Экран недоступен' });
 
 type About = Parameters<typeof regionPlace>[2];
@@ -100,6 +105,41 @@ const ROWS: readonly [
     'side',
     refused(CoreErrors.ACCESS_DENIED.code),
     about({ guest: true }),
+    { kind: 'refused', text: 'Отказ домена' },
+  ],
+  [
+    'чтение прервано, связи нет',
+    'main',
+    cut,
+    about({ link: 'offline' }),
+    { kind: 'waiting' },
+  ],
+  [
+    'чтение прервано, вход кончился',
+    'main',
+    cut,
+    about({ link: 'signed-out' }),
+    { kind: 'signIn' },
+  ],
+  [
+    'чтение прервано, связь уже есть — идёт перечитывание',
+    'side',
+    cut,
+    about(),
+    { kind: 'loading' },
+  ],
+  [
+    'прочий отказ без связи — своим текстом',
+    'main',
+    { ...refused(CoreErrors.ACCESS_DENIED.code), stale: 'offline' },
+    about({ link: 'offline' }),
+    { kind: 'refused', text: 'Отказ домена' },
+  ],
+  [
+    'SERVER_INTERNAL при связи — отказ текстом',
+    'main',
+    refused(CoreErrors.SERVER_INTERNAL.code),
+    about(),
     { kind: 'refused', text: 'Отказ домена' },
   ],
   ['side пуста без заметки', 'side', state(), about(), { kind: 'closed' }],

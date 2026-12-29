@@ -27,7 +27,10 @@ export type RegionBar = {
   /** Область впереди: на узком экране соседняя не видна. */
   readonly front: boolean;
   readonly place: RegionPlace;
-  /** `main` ещё не показана: очертания — без задержки, как в заготовке. */
+  /**
+   * Прежнего экрана в месте нет — `main` ещё не показана или чтение прервано:
+   * очертания без задержки, как в заготовке.
+   */
   readonly first: boolean;
   /** Путь экрана области; нет адреса — нет и пути. */
   readonly href: string | undefined;
@@ -320,17 +323,21 @@ export class WebAppShell {
 
   private bar(region: PageRegionName, state: PageViewState): RegionBar {
     const app = this.app.get();
+    const place = regionPlace(region, state, {
+      link: app.link,
+      guest: app.own?.subject === undefined,
+      known: this.addresses.has(region),
+    });
     return {
       region,
       open: state.status !== 'empty',
       closable: region !== 'main',
       front: region === this.front,
-      place: regionPlace(region, state, {
-        link: app.link,
-        guest: app.own?.subject === undefined,
-        known: this.addresses.has(region),
-      }),
-      first: region === 'main' && !this.shown,
+      place,
+      // Отказ в `loading` — прерванное чтение: его текст не «прежний экран».
+      first:
+        (region === 'main' && !this.shown) ||
+        (state.status === 'refused' && place.kind === 'loading'),
       href:
         state.address === undefined ? undefined : this.hrefOf(state.address),
     };

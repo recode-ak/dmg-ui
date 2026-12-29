@@ -405,6 +405,21 @@ describe('WebAppShell — закрытый экран', () => {
   });
   const place = (made: WebAppShell) => made.bars()[0]?.place;
 
+  it('прерванное чтение перечитывается — прежнего экрана в месте не было', () => {
+    const { made, change } = shell();
+    change('main', { ...EMPTY, status: 'ready' });
+
+    change('main', {
+      ...refused(CoreErrors.SERVER_INTERNAL.code),
+      stale: 'offline',
+    });
+
+    expect(made.bars()[0]).toMatchObject({
+      first: true,
+      place: { kind: 'loading' },
+    });
+  });
+
   it('гостю на UNAUTHORIZED — вход', () => {
     const { made, change } = shell();
 
