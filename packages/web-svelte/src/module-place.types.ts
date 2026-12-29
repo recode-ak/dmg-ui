@@ -3,6 +3,7 @@ import type {
   ModuleHost,
   ModuleSlot,
   PageClock,
+  PageDrafts,
 } from 'dmg-ui/web-ui';
 
 /** Что получает вид модуля: данное каркаса и хозяина показа. */
@@ -27,6 +28,8 @@ export type ModulePlaceProps = {
   go(href: string): void;
   faults(module: string, error: unknown): void;
   readonly clock?: PageClock;
+  /** Где лежит набранное модулей (`ModuleHost.keep`); нет — в памяти места. */
+  readonly drafts?: PageDrafts;
   readonly limitMs?: number;
   /** Перезагрузка страницы; по умолчанию — браузерная. */
   reload?(): void;

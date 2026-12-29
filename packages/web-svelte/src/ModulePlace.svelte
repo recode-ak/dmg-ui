@@ -12,6 +12,7 @@ const {
   connect,
   go,
   faults,
+  drafts,
   clock = new PageSystemClock(),
   limitMs = MODULE_PLACE_LIMIT_MS,
   reload = () => window.location.reload(),
@@ -31,7 +32,13 @@ const retry = () => {
 onMount(() => {
   const created = new ModuleSlot<HTMLElement>(
     childHolder(node, () => document.createElement('div')),
-    { clock, limitMs, go, faults },
+    {
+      clock,
+      limitMs,
+      go,
+      faults,
+      ...(drafts === undefined ? {} : { drafts }),
+    },
   );
   slot = created;
   const unsubscribe = created.subscribe((state) => {

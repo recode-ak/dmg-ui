@@ -11,6 +11,7 @@ const given = (href: string): ModuleGiven => ({
     readOnly: false,
   },
   at: { kind: 'page', region: 'main', href },
+  kept: {},
 });
 
 const shown = () => {
@@ -23,6 +24,7 @@ const shown = () => {
   const host: ModuleHost = {
     id: 'module-1',
     go: () => {},
+    keep: () => {},
     failed: (error) => failed.push(error),
   };
   const view = reactModule(View, { of: () => page }, (_target, options) => {

@@ -2,7 +2,7 @@ import type { AddressJson } from 'dmg-ui';
 import type { PageClient } from '../client/page-client';
 import type { PageRegionName } from '../client/page-client.types';
 import type { PageViewState } from '../view/page-view-state.types';
-import type { ModuleEntry, ModuleGiven } from './module.types';
+import type { ModuleEntry, ModuleSlotGiven } from './module.types';
 import type { ModuleSlot } from './module-slot';
 
 /** Что связывается: область клиента, место, модули и данное по адресу области. */
@@ -11,7 +11,7 @@ export type RegionModulesSpec<Target> = {
   readonly region: PageRegionName;
   readonly slot: ModuleSlot<Target>;
   readonly entries: readonly ModuleEntry<Target>[];
-  given(address: AddressJson): ModuleGiven;
+  given(address: AddressJson): ModuleSlotGiven;
 };
 
 /**

@@ -38,6 +38,7 @@ const stubPage = () => {
 const host = (failed: unknown[]): ModuleHost => ({
   id: 'module-1',
   go: () => {},
+  keep: () => {},
   failed: (error) => failed.push(error),
 });
 

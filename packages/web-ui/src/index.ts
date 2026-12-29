@@ -74,6 +74,7 @@ export type {
   ModulePassport,
   ModuleRegion,
   ModuleSendOutcome,
+  ModuleSlotGiven,
   Shown,
   SlotState,
 } from './module/module.types';

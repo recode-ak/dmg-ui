@@ -1,19 +1,21 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualPageClock } from '../../testing';
+import { PageMemoryDrafts } from '../view/page-memory-drafts';
 import type {
   ModuleCode,
   ModuleEntry,
   ModuleGiven,
   ModuleHost,
+  ModuleSlotGiven,
   Shown,
   SlotState,
 } from './module.types';
-import { ModuleSlot } from './module-slot';
+import { ModuleSlot, type ModuleSlotSpec } from './module-slot';
 
 /** Узел места в тесте: простой объект, DOM не нужен. */
 type Node = { readonly id: number; open: boolean };
 
-const given = (href: string): ModuleGiven => ({
+const given = (href: string): ModuleSlotGiven => ({
   app: {
     locale: 'ru-RU',
     timeZone: 'Asia/Oral',
@@ -23,6 +25,9 @@ const given = (href: string): ModuleGiven => ({
   },
   at: { kind: 'page', region: 'main', href },
 });
+
+/** То же данное, каким его видит модуль, ничего не сохранивший. */
+const seen = (href: string): ModuleGiven => ({ ...given(href), kept: {} });
 
 /** Модуль-подставка: журнал вызовов в общий список, бросок по просьбе. */
 class FakeModule {
@@ -106,7 +111,7 @@ const turns = async () => {
   for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
 };
 
-const setup = () => {
+const setup = (drafts?: ModuleSlotSpec['drafts']) => {
   const log: string[] = [];
   const nodes: Node[] = [];
   const clock = new ManualPageClock();
@@ -131,6 +136,7 @@ const setup = () => {
       go: (href) => went.push(href),
       faults: (module, error) =>
         faults.push([module, (error as Error).message]),
+      ...(drafts === undefined ? {} : { drafts }),
     },
   );
   const todo = new FakeModule('todo', log);
@@ -164,7 +170,7 @@ describe('ModuleSlot', () => {
     expect(states).toEqual(['empty', 'loading', 'shown']);
     expect(t.todo.loads).toEqual([0]);
     expect(t.nodes).toHaveLength(1);
-    expect(t.todo.updates).toEqual([given('/'), given('/assigned')]);
+    expect(t.todo.updates).toEqual([seen('/'), seen('/assigned')]);
   });
 
   test('put во время загрузки: показ получает последнее данное', async () => {
@@ -174,7 +180,7 @@ describe('ModuleSlot', () => {
     await t.todo.arrive();
 
     expect(t.todo.loads).toEqual([0]);
-    expect(t.todo.updates).toEqual([given('/assigned')]);
+    expect(t.todo.updates).toEqual([seen('/assigned')]);
   });
 
   test('host.go уходит в go места, id у каждого показа свой', async () => {
@@ -343,7 +349,7 @@ describe('ModuleSlot', () => {
     expect(t.todo.loads).toEqual([0, 1]);
     await t.todo.arrive();
     expect(t.slot.get()).toEqual({ status: 'shown', module: 'todo' });
-    expect(t.todo.updates.at(-1)).toEqual(given('/assigned'));
+    expect(t.todo.updates.at(-1)).toEqual(seen('/assigned'));
   });
 
   test('новое данное после unavailable и outdated — отказ остаётся, загрузки нет', async () => {
@@ -442,7 +448,7 @@ const lateGiven = async (throws: 'update' | undefined) => {
   await t.todo.arrive();
 
   if (throws === undefined) {
-    expect(t.todo.updates).toEqual([given('/'), given('/?page=1')]);
+    expect(t.todo.updates).toEqual([seen('/'), seen('/?page=1')]);
     expect(t.slot.get()).toEqual({ status: 'shown', module: 'todo' });
   } else {
     expect(t.slot.get()).toEqual(failed('crashed'));
@@ -451,3 +457,73 @@ const lateGiven = async (throws: 'update' | undefined) => {
     expect(t.todo.removes).toBe(1);
   }
 };
+
+describe('ModuleSlot — keep и kept', () => {
+  const put = async (
+    t: ReturnType<typeof setup>,
+    module: 'todo' | 'users',
+  ): Promise<void> => {
+    t.slot.put(t[module].entry, given(`/${module}`));
+    await t[module].arrive();
+  };
+
+  test('сохранённое возвращается после ухода; своя запись update не вызывает', async () => {
+    const t = await shown(setup());
+    t.todo.hosts[0]?.keep('note', 'текст');
+
+    expect(t.todo.updates).toEqual([seen('/')]);
+    await put(t, 'users');
+    await put(t, 'todo');
+
+    expect(t.todo.updates.at(-1)?.kept).toEqual({ note: 'текст' });
+  });
+
+  test('update несёт снимок, прочитанный при показе', async () => {
+    const t = await shown(setup());
+    t.todo.hosts[0]?.keep('note', 'текст');
+
+    t.slot.put(t.todo.entry, given('/assigned'));
+
+    expect(t.todo.updates.at(-1)).toEqual(seen('/assigned'));
+  });
+
+  test('undefined стирает; модуль чужой записи не видит', async () => {
+    const t = await shown(setup());
+    t.todo.hosts[0]?.keep('note', 'текст');
+    await put(t, 'users');
+    expect(t.users.updates.at(-1)?.kept).toEqual({});
+
+    await put(t, 'todo');
+    t.todo.hosts[1]?.keep('note', undefined);
+    await put(t, 'users');
+    await put(t, 'todo');
+
+    expect(t.todo.updates.at(-1)?.kept).toEqual({});
+  });
+
+  test('черновики приложения: переживают место, владелец — на миг показа', async () => {
+    let person = 'anna';
+    const drafts = { store: new PageMemoryDrafts(), owner: () => person };
+    const first = await shown(setup(drafts));
+    first.todo.hosts[0]?.keep('note', 'текст');
+
+    const second = await shown(setup(drafts));
+    expect(second.todo.updates[0]?.kept).toEqual({ note: 'текст' });
+    expect(drafts.store.read('dmg:kept:anna|todo|note')).toBe('"текст"');
+
+    person = 'bob';
+    const third = await shown(setup(drafts));
+    expect(third.todo.updates[0]?.kept).toEqual({});
+  });
+
+  test('значение не в JSON — в faults фиксированный текст, модуль жив', async () => {
+    const t = await shown(setup());
+
+    t.todo.hosts[0]?.keep('note', 1n);
+
+    expect(t.faults).toEqual([
+      ['todo', 'ModuleHost.keep: значение не сериализуется в JSON'],
+    ]);
+    expect(t.slot.get().status).toBe('shown');
+  });
+});

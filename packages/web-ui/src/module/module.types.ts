@@ -47,13 +47,29 @@ export type ModuleGiven<D = unknown> = {
         readonly href: string;
       }
     | { readonly kind: 'place'; readonly place: string; readonly data: D };
+  /**
+   * Что этот модуль сохранил `ModuleHost.keep`, по именам. Читается один раз,
+   * при показе: `update` несёт тот же снимок, своя запись его не вызывает.
+   */
+  readonly kept: { readonly [name: string]: unknown };
 };
+
+/** Что даёт место приложение: `kept` добавляет само место. */
+export type ModuleSlotGiven<D = unknown> = Omit<ModuleGiven<D>, 'kept'>;
 
 /** Что каркас даёт одному показу модуля. */
 export type ModuleHost = {
   /** Свой у каждого показа: приставка для `id` в разметке. */
   readonly id: string;
   go(href: string): void;
+  /**
+   * Запомнить набранное в своих полях: вернётся в `given.kept` при следующем
+   * показе, в том числе после перезагрузки (если место получило черновики).
+   * `undefined` — забыть. Значение — JSON. Что сюда класть, решает модуль:
+   * пароли и другие чувствительные данные не сохраняйте — каркас их не
+   * отличает.
+   */
+  keep(name: string, draft: unknown): void;
   /** «Я сломался»: каркас уберёт модуль и покажет отказ. */
   failed(error: unknown): void;
 };

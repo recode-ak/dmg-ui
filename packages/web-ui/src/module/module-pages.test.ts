@@ -47,6 +47,7 @@ const inRegion = (region: 'main' | 'side'): ModuleGiven => ({
     readOnly: false,
   },
   at: { kind: 'page', region, href: '/' },
+  kept: {},
 });
 
 /** Конец провода клиента: на вызов UC отвечает готовым ответом микрозадачей. */

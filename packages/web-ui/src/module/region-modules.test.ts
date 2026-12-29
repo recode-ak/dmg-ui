@@ -6,7 +6,7 @@ import type {
   PageViewStatus,
 } from '../view/page-view-state.types';
 import { ViewCell } from '../view/view-cell';
-import type { ModuleEntry, ModuleGiven } from './module.types';
+import type { ModuleEntry, ModuleSlotGiven } from './module.types';
 import { ModuleSlot } from './module-slot';
 import { RegionModules } from './region-modules';
 
@@ -25,7 +25,7 @@ const state = (
   ...(address === undefined ? {} : { address }),
 });
 
-const given = (address: AddressJson): ModuleGiven => ({
+const given = (address: AddressJson): ModuleSlotGiven => ({
   app: {
     locale: 'ru-RU',
     timeZone: 'Asia/Oral',

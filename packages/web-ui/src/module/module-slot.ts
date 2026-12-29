@@ -1,4 +1,6 @@
 import type { PageClock } from '../client/page-clock.types';
+import type { PageDrafts } from '../view/page-drafts.types';
+import { PageMemoryDrafts } from '../view/page-memory-drafts';
 import { ViewCell } from '../view/view-cell';
 import type { ViewSource } from '../view/view-source.types';
 import { MODULE_CONTRACT } from './module.const';
@@ -8,9 +10,11 @@ import type {
   ModuleGiven,
   ModuleHolder,
   ModuleHost,
+  ModuleSlotGiven,
   Shown,
   SlotState,
 } from './module.types';
+import { ModuleKept } from './module-kept';
 
 /** Чем место пользуется: часы, срок показа, переход и журнал сбоев. */
 export type ModuleSlotSpec = {
@@ -19,17 +23,24 @@ export type ModuleSlotSpec = {
   readonly limitMs: number;
   go(href: string): void;
   faults(module: string, error: unknown): void;
+  /** Где лежит `ModuleHost.keep`; нет — в памяти этого места. */
+  readonly drafts?: PageDrafts;
 };
 
 type Failure = Extract<SlotState, { status: 'failed' }>['reason'];
 
 /** Показ в своём узле; `shown` нет, пока идёт `show`. */
-type View<Target> = { readonly node: Target; shown?: Shown };
+type View<Target> = {
+  readonly node: Target;
+  /** Сохранённое модулем, прочитанное при этом показе. */
+  readonly kept: ModuleGiven['kept'];
+  shown?: Shown;
+};
 
 /** Один модуль в месте: от `put` до смены модуля или `clear`. */
 type Session<Target> = {
   entry: ModuleEntry<Target>;
-  given: ModuleGiven;
+  given: ModuleSlotGiven;
   attempt: number;
   view?: View<Target>;
   /** Отмена срока показа. */
@@ -51,11 +62,19 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
     this.spec.faults(this.session?.entry.passport.name ?? '', error),
   );
   private session: Session<Target> | undefined;
+  private readonly drafts: PageDrafts;
 
   constructor(
     private readonly holder: ModuleHolder<Target>,
     private readonly spec: ModuleSlotSpec,
-  ) {}
+  ) {
+    if (spec.drafts !== undefined) {
+      this.drafts = spec.drafts;
+      return;
+    }
+    const store = new PageMemoryDrafts();
+    this.drafts = { store, owner: () => '' };
+  }
 
   get(): SlotState {
     return this.state.get();
@@ -69,7 +88,7 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
    * Тот же модуль — новое данное в тот же узел, после `crashed` — показ заново;
    * другой — прежний убран, новый грузится.
    */
-  put(entry: ModuleEntry<Target>, given: ModuleGiven): void {
+  put(entry: ModuleEntry<Target>, given: ModuleSlotGiven): void {
     const current = this.session;
     if (current?.entry.passport.name === entry.passport.name) {
       current.entry = entry;
@@ -160,21 +179,36 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
   private show(session: Session<Target>, code: ModuleCode<Target>): void {
     let view: View<Target> | undefined;
     ModuleSlot.shows += 1;
-    const host: ModuleHost = {
-      id: `module-${ModuleSlot.shows}`,
-      go: (href) => this.spec.go(href),
-      failed: (error) => {
-        if (view !== undefined && session.view === view) {
-          this.crash(session, error);
-        }
-      },
-    };
+    const id = `module-${ModuleSlot.shows}`;
     let shown: Shown;
     const { given } = session;
     try {
-      view = { node: this.holder.open() };
+      const module = session.entry.passport.name;
+      const kept = new ModuleKept(
+        this.drafts.store,
+        this.drafts.owner(),
+        module,
+      );
+      const host: ModuleHost = {
+        id,
+        go: (href) => this.spec.go(href),
+        keep: (name, draft) => {
+          try {
+            kept.keep(name, draft);
+          } catch (error) {
+            this.spec.faults(module, error);
+          }
+        },
+        failed: (error) => {
+          if (view !== undefined && session.view === view) {
+            this.crash(session, error);
+          }
+        },
+      };
+      const saved = kept.all();
+      view = { node: this.holder.open(), kept: saved };
       session.view = view;
-      shown = code.show(view.node, given, host);
+      shown = code.show(view.node, { ...given, kept: saved }, host);
     } catch (error) {
       this.crash(session, error);
       return;
@@ -205,8 +239,9 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
   }
 
   private update(session: Session<Target>): void {
+    const { view, given } = session;
     try {
-      session.view?.shown?.update(session.given);
+      view?.shown?.update({ ...given, kept: view.kept });
     } catch (error) {
       this.crash(session, error);
     }

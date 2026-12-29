@@ -109,7 +109,7 @@ export class WebAppClient {
       },
       fault,
     });
-    mount(Shell, { target: env.root, props: { shell, passports } });
+    mount(Shell, { target: env.root, props: { shell, passports, drafts } });
     this.links(shell);
     await client.boot().catch(fault);
   }

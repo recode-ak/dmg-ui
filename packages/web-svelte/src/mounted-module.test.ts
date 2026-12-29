@@ -15,9 +15,15 @@ const given = (href: string): ModuleGiven => ({
     readOnly: false,
   },
   at: { kind: 'page', region: 'main', href },
+  kept: {},
 });
 
-const host: ModuleHost = { id: 'module-1', go: () => {}, failed: () => {} };
+const host: ModuleHost = {
+  id: 'module-1',
+  go: () => {},
+  keep: () => {},
+  failed: () => {},
+};
 
 const probe = () => {
   const log: unknown[] = [];

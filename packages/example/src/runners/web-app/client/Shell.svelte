@@ -1,12 +1,17 @@
 <script lang="ts">
 import { ModulePlace } from 'dmg-ui/web-svelte';
-import type { ModulePassport } from 'dmg-ui/web-ui';
+import type { ModulePassport, PageDrafts } from 'dmg-ui/web-ui';
 import type { WebAppShell } from './web-app-shell';
 
 const {
   shell,
   passports,
-}: { shell: WebAppShell; passports: readonly ModulePassport[] } = $props();
+  drafts,
+}: {
+  shell: WebAppShell;
+  passports: readonly ModulePassport[];
+  drafts: PageDrafts;
+} = $props();
 
 // svelte-ignore state_referenced_locally
 let bars = $state.raw(shell.bars());
@@ -35,6 +40,7 @@ $effect(() =>
       connect={(slot) => shell.connect(bar.region, slot)}
       go={shell.follow}
       faults={shell.fault}
+      {drafts}
     />
   </div>
 {/each}

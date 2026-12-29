@@ -2,8 +2,8 @@ import { AddressCodec, type AddressJson } from 'dmg-ui';
 import {
   type AppGiven,
   type ModuleEntry,
-  type ModuleGiven,
   type ModuleSlot,
+  type ModuleSlotGiven,
   type PageClient,
   type PageRegionName,
   PageUrls,
@@ -78,7 +78,7 @@ export class WebAppShell {
       given: (address) => this.given(region, address),
     }).start();
 
-  given(region: PageRegionName, json: AddressJson): ModuleGiven {
+  given(region: PageRegionName, json: AddressJson): ModuleSlotGiven {
     const address = this.codec.decode(json);
     const href = address.ok ? this.urls.url(address.value) : undefined;
     return {
