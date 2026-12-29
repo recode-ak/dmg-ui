@@ -463,8 +463,13 @@ export class ConversationScreens {
     await live.instance.settled();
     const fresh = live.instance.view();
     if (fresh.revision === view.revision) return 'unread';
-    if (!this.unchanged(fresh, before)) return 'changed';
-    this.move(live, view.revision, fresh.revision);
+    // Начальные значения полей важны только набранному: без черновика чужое скрытое
+    // значение жесту не помеха — ввод, открытый нажатием, берёт их из свежего вида.
+    const same = this.parts.drafts(live.serial)
+      ? this.unchanged(fresh, before)
+      : JSON.stringify(this.compose(fresh)) === before.composed;
+    if (!same) return 'changed';
+    this.move(live, view.revision, fresh);
     return 'same';
   }
 
@@ -485,12 +490,14 @@ export class ConversationScreens {
   }
 
   /** Тот же вид на новой ревизии: ссылки экрана и черновик переходят на неё. */
-  private move(live: LiveScreen, from: number, to: number): void {
+  private move(live: LiveScreen, from: number, view: InstanceView): void {
+    const to = view.revision;
     if (from === to) return;
     this.parts.refs.rebase(live.serial, from, to);
     this.parts.rebased(live.serial, from, to);
     if (live.seen?.revision === from) {
-      live.seen = { ...live.seen, revision: to };
+      // Снимок — свежий: с ним сверится ввод, начатый после.
+      live.seen = { ...this.sight(view), revision: to };
     }
   }
 
@@ -510,7 +517,10 @@ export class ConversationScreens {
         ? this.parts.output.unknownRefText()
         : note;
     // Ответ на нажатие в следующие показы не переносится.
-    const kept = said === this.parts.output.unknownRefText() ? undefined : said;
+    const answer =
+      said === CONVERSATION_TEXTS.stale ||
+      said === this.parts.output.unknownRefText();
+    const kept = answer ? undefined : said;
     const lead =
       [said, behind].filter((line) => line !== undefined).join('\n\n') ||
       undefined;
@@ -593,10 +603,9 @@ export class ConversationScreens {
     live.silenced = false;
     // Под стоящим вопросом или шагом пометки нет — снимать нечего.
     const covered = asking || (drafts && this.parts.output.stepped());
-    if (same && (live.warned !== true || covered)) {
-      this.move(live, seen.revision, view.revision);
-      return;
-    }
+    // Черновик и ссылки переходят на тот же вид, даже если он показан заново ради пометки.
+    if (same) this.move(live, seen.revision, view);
+    if (same && (live.warned !== true || covered)) return;
     const note = same ? this.carried(live) : undefined;
     await this.show(note, { initiative: true });
   }

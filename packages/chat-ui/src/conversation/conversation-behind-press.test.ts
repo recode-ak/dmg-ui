@@ -1070,3 +1070,121 @@ describe('Чужой вопрос подтверждения', () => {
     expect(s.since(from).at(-1)).toContain(BEHIND);
   });
 });
+
+describe('Жест без черновика сверяет только показ', () => {
+  test.each(['Выполнить', 'Переименовать'] as const)(
+    'скрытое значение поля другое — «%s» не теряется',
+    async (label) => {
+      const s = await sceneOf();
+      const ref = s.refOf(label);
+      await s.silence();
+      s.world.hidden = 'иное';
+      s.recover();
+
+      await s.pressRef(ref);
+
+      expect(s.body()).not.toContain(STALE);
+      expect(s.world.calls).toEqual(label === 'Выполнить' ? ['done'] : []);
+    },
+  );
+
+  test('значение, разное при каждом чтении, — кнопка исполняется', async () => {
+    const s = await sceneOf();
+    let reads = 0;
+    Object.defineProperty(s.world, 'hidden', { get: () => `${++reads}` });
+    await s.emit('e-0');
+    const ref = s.refOf('Выполнить');
+    await s.silence();
+    s.recover();
+
+    await s.pressRef(ref);
+
+    expect(s.world.calls).toEqual(['done']);
+  });
+
+  test('ввод, начатый нажатием, — со свежими значениями, и они же сверяются при отправке', async () => {
+    const s = await sceneOf();
+    const ref = s.refOf('Переименовать');
+    await s.silence();
+    s.world.hidden = 'свежее';
+    s.recover();
+
+    await s.pressRef(ref);
+    expect(s.body()).toContain('свежее');
+
+    await s.silence('e-2');
+    s.recover();
+    await s.text('Своё');
+
+    expect(s.world.calls).toEqual(['rename:Своё']);
+  });
+});
+
+describe('«Экран обновился.» — только в ответ на нажатие', () => {
+  test('пометка по инициативе после него — без этой строки и без «кнопка устарела»', async () => {
+    const s = await sceneOf();
+    const ref = s.refOf('Выполнить');
+    await s.silence();
+    s.recover('Новое');
+    await s.pressRef(ref);
+    expect(s.body()).toBe(`${STALE}\n\n${BOARD('Новое')}`);
+    const from = s.sent();
+
+    await s.silence('e-2');
+    await s.exhaust();
+
+    expect(s.since(from)).toEqual([`${BEHIND}\n\n${BOARD('Новое')}`]);
+  });
+});
+
+describe('Шаг мастера и удачный повтор — признаки', () => {
+  test('следующее обычное событие снова показывает вид поверх шага', async () => {
+    const s = await sceneOf();
+    await s.press('Переименовать');
+    await s.silence();
+    s.recover();
+    s.kit.clock.tick();
+    await s.conversation.settled();
+    const from = s.sent();
+
+    await s.emit('e-2');
+
+    expect(s.since(from)).toEqual([BOARD('Старое')]);
+  });
+
+  test('шаг открыт с вида с пометкой — удачное чтение его не затирает', async () => {
+    const s = await sceneOf();
+    await s.silence();
+    await s.exhaust();
+    await s.press('Переименовать');
+    const from = s.sent();
+    s.recover();
+
+    await s.emit('e-2');
+
+    expect(s.since(from)).toEqual([]);
+    await s.text('Своё');
+    expect(s.world.calls).toEqual(['rename:Своё']);
+  });
+});
+
+test('черновик под видом с пометкой: удачное чтение снимает её и переводит черновик', async () => {
+  const s = await sceneOf();
+  const old = s.refOf('Выполнить');
+  // Данные сменились — прежняя кнопка устарела.
+  s.world.locked = true;
+  await s.emit('e-0');
+  await s.silence();
+  await s.exhaust();
+  await s.press('Переименовать');
+  // Вид поверх шага: пометка стоит, ввод жив.
+  await s.pressRef(old);
+  const from = s.sent();
+  s.recover();
+
+  await s.emit('e-2');
+
+  expect(s.since(from)).toEqual([BOARD('Старое')]);
+  await s.text('Своё');
+  expect(s.world.calls).toEqual(['rename:Своё']);
+});
