@@ -83,13 +83,16 @@ export class ScreenSession {
     );
   }
 
-  /** «Отмена»: вопрос убран с экрана до следующего нажатия. */
+  /**
+   * «Отмена»: вопрос убран с экрана. Клиент держит его до ответа на следующее
+   * действие, поэтому нажатие его не возвращает: виден только заданный заново.
+   */
   decline(): void {
     this.declined = true;
     this.publish();
   }
 
-  private async act<T>(
+  private async act<T extends { readonly kind: string } | undefined>(
     available: boolean,
     name: string,
     input: unknown,
@@ -100,11 +103,14 @@ export class ScreenSession {
     if (!available || past || state.stale === 'offline' || this.busy.has(key)) {
       return undefined;
     }
-    this.declined = false;
     this.busy.add(key);
     this.publish();
     try {
-      return await call();
+      const outcome = await call();
+      if (outcome?.kind === 'confirm') {
+        this.declined = false;
+      }
+      return outcome;
     } finally {
       this.busy.delete(key);
       this.publish();
@@ -123,6 +129,7 @@ export class ScreenSession {
     const past = status === 'loading' && view === undefined && !!this.last;
     const shown = past && this.last !== undefined ? this.last : region;
     const { confirm, ...state } = shown.state;
+    if (confirm === undefined) this.declined = false;
     return {
       state: this.declined || confirm === undefined ? state : shown.state,
       forms: shown.forms,

@@ -47,10 +47,12 @@ const stubPage = (first: ModuleRegion = region('ready')) => {
   let current = first;
   const listeners = new Set<(value: ModuleRegion) => void>();
   const calls: unknown[] = [];
-  const answers: ((error?: Error) => void)[] = [];
+  const answers: ((error?: Error, outcome?: unknown) => void)[] = [];
   const answer = <T>(value: T) =>
     new Promise<T>((resolve, reject) => {
-      answers.push((error) => (error ? reject(error) : resolve(value)));
+      answers.push((error, outcome) =>
+        error ? reject(error) : resolve((outcome ?? value) as T),
+      );
     });
   const page: ModulePage = {
     source: {
@@ -84,7 +86,8 @@ const stubPage = (first: ModuleRegion = region('ready')) => {
       for (const listener of listeners) listener(current);
     },
     /** Ответить на самое давнее нажатие; с ошибкой — отказом. */
-    answer: (error?: Error) => answers.shift()?.(error),
+    answer: (error?: Error, outcome?: unknown) =>
+      answers.shift()?.(error, outcome),
   };
 };
 
@@ -222,8 +225,9 @@ describe('ScreenSession — нажатие, ждущее ответа', () => {
 });
 
 describe('ScreenSession — «Отмена»', () => {
-  it('вопрос убран, переживает повторное оповещение и возвращается с нажатием', () => {
-    const asked = region('ready', { confirm: question });
+  const asked = region('ready', { confirm: question });
+
+  it('вопрос убран и не возвращается ни с оповещением, ни с нажатием', async () => {
     const stub = stubPage(asked);
     const session = ScreenSession.of(stub.page);
 
@@ -232,7 +236,34 @@ describe('ScreenSession — «Отмена»', () => {
     stub.change({ ...asked });
     expect(session.source.get().state.confirm).toBeUndefined();
 
-    void session.press(row('1'));
+    // Клиент держит прежний вопрос, пока не ответил на следующее действие.
+    const next = session.press(row('1'));
+    expect(session.source.get().state.confirm).toBeUndefined();
+    stub.answer();
+    await next;
+    expect(session.source.get().state.confirm).toBeUndefined();
+  });
+
+  it('спросили заново — вопрос виден', async () => {
+    const stub = stubPage(asked);
+    const session = ScreenSession.of(stub.page);
+    session.decline();
+
+    const next = session.send(form);
+    stub.answer(undefined, { kind: 'confirm' });
+    await next;
+
+    expect(session.source.get().state.confirm).toEqual(question);
+  });
+
+  it('вопроса в области не стало — следующий виден', () => {
+    const stub = stubPage(asked);
+    const session = ScreenSession.of(stub.page);
+    session.decline();
+
+    stub.change(region('ready'));
+    stub.change(asked);
+
     expect(session.source.get().state.confirm).toEqual(question);
   });
 });
