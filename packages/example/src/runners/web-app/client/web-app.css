@@ -80,8 +80,8 @@ body {
   inset-block-end: 0;
   z-index: 1;
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  /* Крупный текст: пункты переносятся во второй ряд, а не режутся. */
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
   background: var(--dmg-paper);
   border-block-start: 1px solid var(--dmg-line);
   padding-block-end: env(safe-area-inset-bottom);
@@ -259,6 +259,14 @@ body > :is(.dmg-say, .dmg-sub, .dmg-go) {
   min-block-size: var(--dmg-tap);
   min-inline-size: var(--dmg-tap);
   font: inherit;
+}
+.app-body input:not([type]) {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+}
+.app-body {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
 }
 .app-body section a:not([class]) {
   display: inline-flex;

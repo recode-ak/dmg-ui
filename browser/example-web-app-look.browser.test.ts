@@ -131,4 +131,29 @@ describe('вид web-приложения в Chrome', () => {
     },
     SECONDS,
   );
+
+  test(
+    'текст вдвое крупнее на 360: ничего не обрезано, прокрутка только вниз',
+    async () => {
+      const { page } = await started();
+      await page.view({ width: 360, height: 740, theme: 'light' });
+
+      const spilled = await page.evaluate<{
+        overflow: number;
+        clipped: readonly string[];
+      }>(`(() => {
+        document.documentElement.style.fontSize = '200%';
+        const parts = '.app-menu a, .app-top summary, .app-brand, .app-faults a, button';
+        return {
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          clipped: [...document.querySelectorAll(parts)]
+            .filter((part) => part.checkVisibility() && part.scrollWidth > part.clientWidth + 1)
+            .map((part) => part.textContent.trim()),
+        };
+      })()`);
+
+      expect(spilled).toEqual({ overflow: 0, clipped: [] });
+    },
+    SECONDS,
+  );
 });
