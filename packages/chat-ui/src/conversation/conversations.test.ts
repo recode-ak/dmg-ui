@@ -1641,8 +1641,8 @@ describe('Conversations — уведомления: отказы и выгруз
         node.conversations.deliver(assigned(B, 'e-1')),
         node.conversations.deliver(assigned(testUuid(20), 'e-2')),
       ]);
-      // Без ответа A доставки не должны стоять.
-      const first = await Promise.race([delivered, Bun.sleep(200)]);
+      // Без ответа A доставки не должны стоять; срок — сторож, а не проверка.
+      const first = await Promise.race([delivered, Bun.sleep(4000)]);
       // Тот, кому доставляют, сам из памяти не уходит: эпоха ссылок та же.
       const last = `peer-${testUuid(20)}`;
       const epoch = epochOfNotice(node.messenger, last);

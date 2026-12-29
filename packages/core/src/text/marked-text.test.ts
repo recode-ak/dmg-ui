@@ -390,6 +390,14 @@ describe('MarkedText.escape', () => {
 
 describe('MarkedText — нагрузка', () => {
   const SIZE = 64_000;
+  /**
+   * Процессорное время своего потока, мс: соседи по машине его почти не
+   * растят, а разбор, растущий быстрее текста, за секунду не укладывается.
+   */
+  const spent = (since: NodeJS.CpuUsage) => {
+    const { user, system } = process.threadCpuUsage(since);
+    return (user + system) / 1000;
+  };
   test.each([
     '```x\n',
     '```',
@@ -406,31 +414,31 @@ describe('MarkedText — нагрузка', () => {
     '> а\n',
     '#',
     '# ',
-  ])('64 000 знаков из %j — быстрее секунды', (unit) => {
+  ])('64 000 знаков из %j — меньше секунды работы', (unit) => {
     const source = unit.repeat(Math.ceil(SIZE / unit.length));
-    const started = performance.now();
+    const started = process.threadCpuUsage();
     const fragments = MarkedText.parse(source);
     const escaped = MarkedText.escape(source);
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(spent(started)).toBeLessThan(1000);
     expect(fragments.length).toBeGreaterThan(0);
     expect(MarkedText.words(escaped)).toBe(source);
   });
 
-  test('ряды кавычек разной длины — быстрее секунды', () => {
+  test('ряды кавычек разной длины — меньше секунды работы', () => {
     let source = 'а';
     for (let n = 1; source.length < SIZE; n++) source += `${'`'.repeat(n)}а`;
-    const started = performance.now();
+    const started = process.threadCpuUsage();
     const fragments = MarkedText.parse(source);
     const escaped = MarkedText.escape(source);
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(spent(started)).toBeLessThan(1000);
     expect(fragments).toEqual([f(source)]);
     expect(MarkedText.words(escaped)).toBe(source);
   });
 
-  test('решётка и 64 000 пробелов без слова — быстрее секунды', () => {
+  test('решётка и 64 000 пробелов без слова — меньше секунды работы', () => {
     const source = `#${' '.repeat(SIZE)}`;
-    const started = performance.now();
+    const started = process.threadCpuUsage();
     expect(MarkedText.words(source)).toBe(source);
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(spent(started)).toBeLessThan(1000);
   });
 });

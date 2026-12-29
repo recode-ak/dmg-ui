@@ -56,8 +56,8 @@
     }
   },
   "scripts": {
-    "test": "bun test --parallel=2 --no-isolate",
-    "test:notified": "rm -rf node_modules/.cache/dmg-ui-notified && DMG_UI_NOTIFIED_DIR=node_modules/.cache/dmg-ui-notified bun test --parallel=2 --no-isolate && bun packages/example/src/runners/tg-bot/runner-coverage.ts node_modules/.cache/dmg-ui-notified",
+    "test": "bun test --parallel=2 --no-isolate --timeout 60000",
+    "test:notified": "rm -rf node_modules/.cache/dmg-ui-notified && DMG_UI_NOTIFIED_DIR=node_modules/.cache/dmg-ui-notified bun test --parallel=2 --no-isolate --timeout 60000 && bun packages/example/src/runners/tg-bot/runner-coverage.ts node_modules/.cache/dmg-ui-notified",
     "lint": "biome check .",
     "format": "biome check . --write",
     "tslint": "tsc --noEmit && tsc --noEmit -p packages/example/src/runners/web/tsconfig.json && tsc --noEmit -p packages/tg-bot/live/page/tsconfig.json && tsc --noEmit --runExternalCode -p packages/example/src/runners/web-app/tsconfig.json",

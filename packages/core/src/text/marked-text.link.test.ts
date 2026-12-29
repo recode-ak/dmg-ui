@@ -241,6 +241,7 @@ describe('MarkedText — круг на случайных текстах', () =>
       const seen = new Set<number | bigint>();
       const lost: MarkedFragment[][] = [];
       const changed: MarkedFragment[][] = [];
+      const started = process.threadCpuUsage();
       for (let round = 0; round < rounds; round++) {
         const fragments = sample(next);
         seen.add(Bun.hash(JSON.stringify(fragments)));
@@ -251,14 +252,18 @@ describe('MarkedText — круг на случайных текстах', () =>
           changed.push(fragments);
         }
       }
+      const { user, system } = process.threadCpuUsage(started);
       console.log(
         `круг: ${rounds} прогонов, разных ${seen.size}, текст потерян ${lost.length}, оформление разошлось ${changed.length}`,
       );
       expect(lost.slice(0, 3)).toEqual([]);
       expect(changed.slice(0, 3)).toEqual([]);
       expect(seen.size).toBeGreaterThanOrEqual(rounds * 0.9);
+      // Замедление разбора ловит процессорное время своего потока, а не предел
+      // теста: тот — сторож от зависания. Длинный прогон руками не сверяется.
+      if (rounds <= 5000) expect((user + system) / 1000).toBeLessThan(5000);
     },
-    rounds > 5000 ? 600_000 : 5000,
+    rounds > 5000 ? 600_000 : 60_000,
   );
 });
 
