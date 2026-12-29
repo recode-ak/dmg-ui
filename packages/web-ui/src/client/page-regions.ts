@@ -1,4 +1,9 @@
-import type { AddressJson, InstanceView, ScreenInstance } from 'dmg-ui';
+import {
+  type AddressJson,
+  type InstanceView,
+  RefusalText,
+  type ScreenInstance,
+} from 'dmg-ui';
 import { PAGE_CHANNEL } from '../page-channel.const';
 import { PageFormSent } from '../view/page-form-sent';
 import type { PageConfirm, PageViewState } from '../view/page-view-state.types';
@@ -14,7 +19,6 @@ import type {
   RegionSlot,
 } from './page-client.types';
 import type { PagePlacements } from './page-placements';
-import { unanswered } from './page-unanswered';
 import { PageWords } from './page-words';
 import type { PageGesture, PageSaid } from './page-words.types';
 
@@ -440,7 +444,7 @@ export class PageRegions {
   /** Вид — отказ чтения без ответа: экран не прочитан (D-UI-249). */
   private static lost(view: InstanceView): boolean {
     return view.status === 'refused' && view.refusal !== undefined
-      ? unanswered(view.refusal)
+      ? RefusalText.unanswered(view.refusal)
       : false;
   }
 
@@ -471,22 +475,40 @@ export class PageRegions {
 
   /**
    * Новое значение состояния по слоту: только данные JSON. `offline` — у
-   * непустой области с данными прежнего соединения, важнее `revision`.
+   * непустой области с данными прежнего соединения, важнее прочего; за ним
+   * `behind`: чтение по сигналу не ответило. Пока ядро повторяет, слов об
+   * этом нет; кончило — заметка впереди слов о действии, а «Данные
+   * обновились» рядом с ней не показывается.
    */
   private static stateOf(
     slot: RegionSlot,
     view: InstanceView | undefined,
     online: boolean,
   ): PageViewState {
-    const { note, doubted, issues, confirm } = slot.words;
+    const { doubted, issues, confirm } = slot.words;
     const empty = slot.instance === undefined && slot.loading === undefined;
-    const stale = slot.offline && !empty ? 'offline' : slot.words.stale;
+    const behind = slot.offline ? undefined : view?.behind;
+    const stale =
+      slot.offline && !empty
+        ? 'offline'
+        : behind === undefined
+          ? slot.words.stale
+          : 'behind';
+    const waiting = behind === 'waiting';
+    const note = waiting
+      ? [PAGE_NOTES.behind, slot.words.unstale.note]
+          .filter((said) => said !== undefined)
+          .join(' ')
+      : slot.words.note;
+    // Без связи проверять нечем (D-UI-248).
+    const check = doubted && !slot.offline && online;
     const marks = {
       refreshing: slot.refresh !== undefined || slot.resync !== undefined,
       ...(stale === undefined ? {} : { stale }),
       ...(note === undefined ? {} : { note }),
-      // Без связи проверять нечем (D-UI-248).
-      ...(doubted && !slot.offline && online ? { check: true as const } : {}),
+      ...(check ? { check: true as const } : {}),
+      // Есть сомнение — кнопка одна: «Проверить» читает экран заново.
+      ...(waiting && !check ? { catchUp: true as const } : {}),
       issues,
       ...(confirm === undefined
         ? {}

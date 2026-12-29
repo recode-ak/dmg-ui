@@ -4,11 +4,13 @@ import type { AddressJson, FieldIssue, InstanceView } from 'dmg-ui';
 export type PageViewStatus = 'empty' | 'loading' | 'ready' | 'refused';
 
 /**
- * Почему вид помечен устаревшим: исход `stale` или нет соединения. `revision`
- * снимают следующий жест человека, перечитывание и открытие; `offline` —
- * перечитывание по новому соединению.
+ * Почему вид помечен устаревшим: исход `stale`, нет соединения или чтение по
+ * сигналу не ответило. `revision` снимают следующий жест человека,
+ * перечитывание и открытие; `offline` — перечитывание по новому соединению;
+ * `behind` — удачное чтение (D-UI-250). Действия при `behind` живы: нажатие
+ * сначала догоняет.
  */
-export type PageStaleReason = 'revision' | 'offline';
+export type PageStaleReason = 'revision' | 'offline' | 'behind';
 
 /** Ожидающее подтверждение области — то, что видит пользователь. */
 export type PageConfirm = {
@@ -23,7 +25,9 @@ export type PageConfirm = {
  * `status`. `refreshing` — идёт перечитывание по сигналу, вид прежний.
  * `check` — действие могло записаться: рядом с `note` нужна кнопка, её нажатие —
  * `PageClient.check` (D-UI-248); `note` при этом может начинаться словами о
- * другом, более новом действии. `failed` — у `empty` и `refused`: экран не
+ * другом, более новом действии. `catchUp` — повторы чтения по сигналу
+ * кончились: нужна кнопка обновления с тем же `PageClient.check`; вместе с
+ * `check` не ставится — кнопка одна. `failed` — у `empty` и `refused`: экран не
  * прочитан, `PageClient.retry` откроет тот же адрес (D-UI-249).
  * `expected` — данные вида — ожидаемый итог действия, ответа ещё нет (D-UI-84).
  */
@@ -38,6 +42,8 @@ export type PageViewState = {
   readonly confirm?: PageConfirm;
   /** Есть непроверенное действие: `check` читает экран заново (D-UI-248). */
   readonly check?: true;
+  /** Прежние данные, и сам экран их уже не догонит (D-UI-250). */
+  readonly catchUp?: true;
   readonly expected?: true;
   /**
    * Экран не прочитан, и `retry` откроет тот же адрес: у `empty` — экран не

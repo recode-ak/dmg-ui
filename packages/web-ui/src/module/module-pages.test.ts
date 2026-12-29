@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { CoreErrors, ErrorDef, err, ok, type SerializedResult } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
+import { TaskEvents } from 'dmg-core/testing/example';
 import type { ActionOutcome, InputForm } from 'dmg-ui';
 import {
   ASSIGNED_ID,
@@ -74,8 +75,15 @@ class StubEnd implements ClientEnd {
     completeTasks: ok({ completed: 1 }),
   };
 
+  /** Подписки клиента. */
+  readonly watches: string[] = [];
+
   onMessage(handler: (message: ServerMessage) => void): void {
     this.handlers.push(handler);
+  }
+
+  emit(message: ServerMessage): void {
+    for (const handler of this.handlers) handler(message);
   }
 
   onBreak(): void {}
@@ -83,6 +91,7 @@ class StubEnd implements ClientEnd {
   close(): void {}
 
   send(message: ClientMessage): void {
+    if (message.kind === 'watch') this.watches.push(message.watch);
     if (message.kind !== 'call') return;
     this.calls.push(message.call.uc);
     if (message.call.uc === 'createTask' && 'requestId' in message.call) {
@@ -103,13 +112,14 @@ class StubEnd implements ClientEnd {
 const setup = async (module = 'todo') => {
   const end = new StubEnd();
   let requests = 0;
+  const clock = new ManualPageClock();
   const client = new PageClient({
     app: ExamplePagesUiAppDef,
     codes: exampleCodes({}, ExamplePagesUiAppDef),
     routes: examplePagesRoutes,
     end,
     observer: new MemoryUiObserver(),
-    clock: new ManualPageClock(),
+    clock,
     reviveSubject: () => ({ uuid: SUBJECT_ID, hasRole: () => false }),
     requestIds: () => `r-${++requests}`,
   });
@@ -124,7 +134,25 @@ const setup = async (module = 'todo') => {
   const log: ModuleRegion[] = [];
   page.source.subscribe((value) => log.push(value));
   await client.route('/');
-  return { client, end, pages, page, log, faults };
+  /** Сигнал перечитывания по первой подписке. */
+  const signal = () =>
+    end.emit({
+      kind: 'signal',
+      watch: end.watches[0] ?? '',
+      signal: {
+        event: TaskEvents.created.name,
+        eventId: 'e-1',
+        trace: {
+          cause: { kind: 'event', eventId: 'e-1' },
+          correlationId: 'e-1',
+        },
+      },
+    });
+  return { client, end, pages, page, log, faults, clock, signal };
+};
+
+const flush = async () => {
+  for (let turn = 0; turn < 200; turn += 1) await Promise.resolve();
 };
 
 const formOf = (region: ModuleRegion, name: string): PageForm => {
@@ -172,6 +200,30 @@ const stubbed = async () => {
   };
   return { page, calls, show, view, state, ready, faults };
 };
+
+describe('ModulePage — чтение по сигналу не ответило', () => {
+  test('повтор удался — набранное в той же форме на месте', async () => {
+    const { client, end, page, clock, signal } = await setup();
+    formOf(page.source.get(), 'create').form?.enter('title', 'Набранное');
+    end.answers.listTasks = err(
+      ErrorDef.serialize(
+        CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+      ),
+    );
+    signal();
+    await flush();
+    expect(client.region('main').stale).toBe('behind');
+    const stale = formOf(page.source.get(), 'create').form;
+
+    end.answers.listTasks = ok(TASKS);
+    clock.advance(clock.pending()[0] ?? 0);
+    await flush();
+
+    expect(client.region('main').stale).toBeUndefined();
+    expect(formOf(page.source.get(), 'create').form).toBe(stale as never);
+    expect(titleOf(page.source.get())?.value).toBe('Набранное');
+  });
+});
 
 describe('ModulePage — из какого вида форма и кнопка', () => {
   test('другая карточка: stale с нынешней ревизией, вызова нет', async () => {

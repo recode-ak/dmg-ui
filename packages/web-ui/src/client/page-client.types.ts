@@ -141,6 +141,8 @@ export type SubmitMeta = {
 export type PendingConfirm = PageConfirm & {
   readonly input: unknown;
   readonly revision: number;
+  /** Вопрос задала отправка формы: «Да» сверяется так же. */
+  readonly form?: true;
   readonly meta?: SubmitMeta;
 };
 

@@ -236,6 +236,11 @@ export class PageWords {
     return this.list.findLast((w) => w.stale !== undefined)?.stale;
   }
 
+  /** Сказанное без слов об устаревании. */
+  get unstale(): PageWords {
+    return new PageWords(this.list.filter((w) => w.stale === undefined));
+  }
+
   /** Что остаётся после жеста: сказанное позже, ещё не показанное, сомнение. */
   private after({ at }: PageGesture): PageWord[] {
     return this.list.filter(
