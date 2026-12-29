@@ -325,7 +325,7 @@ export class ScreenInstance {
       },
     );
     if (res.kind === 'refused') {
-      records.refused(node, trace, res.refusal);
+      records.refused(node, trace, res.refusal, res.plug);
       return { status: 'refused', refusal: res.refusal };
     }
     let cause: unknown;

@@ -240,7 +240,8 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
     } catch (error) {
       // Отказ вклада, который хозяин не поймал, — отказ самого экрана.
       if (error instanceof PlugRefused) {
-        return { kind: 'refused', refusal: this.refusals.of(error.error) };
+        const refusal = this.refusals.of(error.error);
+        return { kind: 'refused', refusal, plug: error.plug };
       }
       return { kind: 'defect', cause: error };
     }

@@ -92,6 +92,7 @@ describe('PlugUnit — отказ чтения вклада (D-UI-247)', () => {
 
     if (!(fault instanceof PlugRefused)) throw new Error('ждали PlugRefused');
     expect(fault.error).toBe(error);
+    expect(fault.plug).toBe('moves');
     expect(fault.name).toBe('PlugRefused');
     expect(fault.message).toBe(`Вклад moves: отказ чтения ${error.code}`);
     expect(fault.message).not.toContain(TASK_A);

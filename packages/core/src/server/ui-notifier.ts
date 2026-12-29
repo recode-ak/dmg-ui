@@ -530,7 +530,7 @@ export class UiNotifier<U extends Identified> {
       return this.accepted(event, await run());
     } catch (error) {
       if (error instanceof PlugRefused) {
-        return this.accepted<T>(event, err(error.error));
+        return this.accepted<T>(event, err(error.error), error.plug);
       }
       const text = CodeDefect.textOf(error, `уведомление ${event.def.name}`);
       this.spec.observer.record({
@@ -544,13 +544,18 @@ export class UiNotifier<U extends Identified> {
     }
   }
 
-  /** Отказ — запись `refused` и `logger.warn` с кодом. */
+  /**
+   * Отказ — запись `refused` и `logger.warn` с кодом; `plug` — имя вклада,
+   * чьё чтение отказало (D-UI-247).
+   */
   private accepted<T>(
     event: NotifyEvent,
     result: Result<T, DomainError>,
+    plug?: string,
   ): T | undefined {
     if (result.ok) return result.value;
     const { code } = result.error;
+    const source = plug === undefined ? {} : { plug };
     const { node, json, envelope } = event;
     this.spec.observer.record({
       kind: 'refused',
@@ -558,11 +563,13 @@ export class UiNotifier<U extends Identified> {
       trace: json,
       code,
       caught: false,
+      ...source,
     });
     this.spec.context.logger.warn(this.name, 'отказ уведомления', {
       notification: node,
       eventId: envelope.eventId,
       code,
+      ...source,
     });
     return undefined;
   }

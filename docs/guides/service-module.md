@@ -49,7 +49,10 @@ export const TaskKindSocketDef = SocketDef.define({
 
 Код — `<имя>.pcode.ts` в `frontend/<m>/logic`, класс от `PlugCode`, запись `CodeLoader.plug` реестра кода модуля (UI-06):
 
-- **`load({ host, given, read, context })`** отвечает одним из трёх (`PlugAnswer<P>`): `{ data, take }` — показ; `undefined` — «дела нет»; `err` — отказ чтения (`if (!listed.ok) return listed;`, D-UI-247). Ожидаемые «нет такого» и «не этому» вклад переводит в `undefined`, иначе экран хозяина закроется отказом: тому, у кого дела нет, `ACCESS_DENIED` вклада — это `undefined`. Прочий отказ верни, а не бросай: бросок — дефект кода вклада («Внутренняя ошибка» и запись `defect`), а что делает с отказом хозяин — § 5. Хозяин места `host` сужает тип: `'screen'` — с контекстом личности, `'notification'` — без него (§ 7).
+- **`load({ host, given, read, context })`** отвечает одним из трёх (`PlugAnswer<P>`); хозяин места `host` сужает тип: `'screen'` — с контекстом личности, `'notification'` — без него (§ 7):
+  - `{ data, take }` — показ;
+  - `undefined` — «дела нет», сюда же «нет такого» и «не этому» (`ACCESS_DENIED` того, у кого дела нет): вернёшь их отказом — закроется экран хозяина; молчание сервиса сюда не переводи;
+  - `err` — чтение не удалось: `if (!listed.ok) return listed;` (D-UI-247), не бросай — бросок это дефект кода вклада («Внутренняя ошибка» и запись `defect`); что делает с отказом хозяин — § 5.
 - **Карты по показу** (`data`, `given`, `context`): `commands` — вход UC решения (без записи — вход варианта), `go` — адрес перехода (у каждого перехода обязателен), `availability`, `choices`, `defaults` — как у экрана. Запись варианту, которого нет в Def или не того вида, — бросок юнита вклада.
 
 Образец — [tasks-section.pcode.ts](../../packages/example/src/frontend/todo/logic/shared/tasks-section.pcode.ts); что проверять тестом — строка «Код вклада» в [Тестах UI](../reference/testing.md). Заготовки — виды `gen socket` и `gen plug` ([виды генератора](./gen-kinds.md) § 3.5).
@@ -84,22 +87,19 @@ return ok({ cases: shows.filter((show) => show !== undefined) });
 **Отказ вклада** (D-UI-247). Хозяину, которому хватает отказа, писать нечего: непойманный `PlugRefused` из `load` экрана — отказ самого экрана, как у его чтения: судится по `catches` экрана (код там есть — `caught`, слова даёт хозяин), в наблюдателе `refused`, а не `defect`. Хозяин, который покажет остальное, ловит только его — на каждом ключе: `Promise.all` отдаёт первый бросок, и отказ одного вклада может заслонить дефект другого.
 
 ```ts
+import { PlugRefused } from 'dmg-ui';
+
 const show = (key: string) =>
   plugs.show(TaskKindSocketDef, key, { refs }).catch((fault: unknown) => {
-    if (fault instanceof PlugRefused) return undefined; // код — fault.error.code
+    if (fault instanceof PlugRefused) return 'silent' as const; // не «дела нет»: код — fault.error.code
     throw fault; // дефект
   });
 const shows = await Promise.all(plugs.keys(TaskKindSocketDef).map(show));
 ```
 
-**Пример вклада и превью на хозяине.** Сервис не знает потребителей, поэтому пример вклада пишет потребитель — `examples` у `PlugDef`: части показа `given` (по схеме места), `data` (по схеме вклада) и `take` (у места с `take`); сверяет UI-20. Превью экрана сервиса с вкладом — `ExamplePreview.screen(экран, пример, { plug, example })` на наборе продукта: показ собирается по примеру без `load`, варианты — с доступностью кода вклада, и показ ставится на путь места в пример хозяина (у списка — только этот вклад). В снимке — тексты и настоящие кнопки вариантов, их порядок и ряды (D-UI-205). Образец — снимки «Мой профиль» × примеры `tasksSection` и `accountSection` учебного проекта (`example-dialog-views.test.ts`).
+`undefined` здесь значил бы «дела нет». Скажи человеку, что часть не показана: иначе молчащий сервис выглядит как пустой список.
 
-```ts
-const text = await preview.screen(ProfileSummaryScreenDef, 'active', {
-  plug: TasksSectionPlugDef,
-  example: 'atLimit',
-});
-```
+**Пример вклада и превью на хозяине.** Сервис не знает потребителей, поэтому пример вклада пишет потребитель — `examples` у `PlugDef`: части показа `given` (по схеме места), `data` (по схеме вклада) и `take` (у места с `take`); сверяет UI-20. Превью экрана сервиса с вкладом — `ExamplePreview.screen(экран, пример, { plug, example })` на наборе продукта: показ собирается по примеру без `load`, варианты — с доступностью кода вклада, и показ ставится на путь места в пример хозяина (у списка — только этот вклад). В снимке — тексты и настоящие кнопки вариантов, их порядок и ряды (D-UI-205). Вызов — `await preview.screen(ProfileSummaryScreenDef, 'active', { plug: TasksSectionPlugDef, example: 'atLimit' })`; образец — снимки «Мой профиль» × примеры `tasksSection` и `accountSection` учебного проекта (`example-dialog-views.test.ts`).
 
 CH-01 меряет каждый пример вклада на каждом хозяине его места — экране и уведомлении — без отдельного кода в тесте лимитов: `ChatExamples.collect` берёт первый пример хозяина по схеме, где есть родитель пути места; строка нарушения называет хозяина, его пример, вклад и пример вклада. Лимиты текстов вклада держит машина, а не ревью.
 

@@ -422,7 +422,91 @@ describe('Вклад в место экрана — отказ чтения (D-U
         kind: 'refused',
         code: 'SERVICE_UNAVAILABLE',
         caught: false,
+        plug: 'tasks',
       }),
+    ]);
+  });
+
+  test('в записи — имя вклада и код, payload отказа нет', async () => {
+    const kit = new RuntimeKit(
+      plugSceneCodes({
+        tasks: refusing(TaskErrors.NOT_FOUND.make({ taskId: TASK_A })),
+      }),
+    );
+
+    await openSummary(kit);
+
+    const [record] = failuresOf(kit);
+    expect(Object.keys(record ?? {}).sort()).toEqual([
+      'caught',
+      'code',
+      'instance',
+      'kind',
+      'node',
+      'plug',
+      'trace',
+    ]);
+    expect(JSON.stringify(record)).not.toContain(TASK_A);
+  });
+
+  test('отказ чтения самого экрана — запись без plug', async () => {
+    class OwnRefusal extends SummaryScreenCode {
+      override async load() {
+        return err(CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'todo' }));
+      }
+    }
+    const kit = new RuntimeKit(plugSceneCodes({ summary: new OwnRefusal() }));
+
+    await openSummary(kit);
+
+    const [record] = failuresOf(kit);
+    expect(record?.kind).toBe('refused');
+    expect(record).not.toHaveProperty('plug');
+  });
+
+  test('действие удалось, вклад при перечитывании отказал — stayed с заметкой, вид refused, два чтения, подписка снята', async () => {
+    const reading = new (class extends PlugCode<Tasks> {
+      override readonly commands = new TasksPlugCode().commands;
+
+      override async load({
+        read,
+      }: PlugLoadContext<Tasks>): Promise<PlugAnswer<Tasks>> {
+        const listed = await read(ListTasksUcDef, {});
+        if (!listed.ok) return listed;
+        const ids = listed.value
+          .filter((task) => task.status === 'open')
+          .map((task) => task.uuid);
+        return { data: { open: ids.length, ids }, take: { count: ids.length } };
+      }
+    })();
+    const kit = new RuntimeKit(plugSceneCodes({ tasks: reading }));
+    kit.ucs.answer(CompleteTasksUcDef, () => {
+      kit.ucs.answer(
+        ListTasksUcDef,
+        wire(CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'todo' })),
+      );
+      return ok({});
+    });
+    const summary = await openSummary(kit);
+    expect(kit.refresh.watching()).toHaveLength(1);
+
+    const outcome = await summary.act(COMPLETE_ALL);
+
+    expect(outcome).toEqual({
+      kind: 'stayed',
+      revision: 2,
+      note: 'Выполнено задач: 1',
+    });
+    expect(summary.view()).toMatchObject({
+      status: 'refused',
+      refusal: { code: 'SERVICE_UNAVAILABLE' },
+    });
+    expect(
+      kit.ucs.names().filter((name) => name === ListTasksUcDef.name),
+    ).toHaveLength(2);
+    expect(kit.refresh.watching()).toEqual([]);
+    expect(failuresOf(kit)).toEqual([
+      expect.objectContaining({ kind: 'refused', plug: 'tasks' }),
     ]);
   });
 

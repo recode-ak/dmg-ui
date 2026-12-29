@@ -317,14 +317,36 @@ describe('UiNotifier — отказ чтения вклада (D-UI-247)', () =>
         kind: 'refused',
         code: 'SERVICE_UNAVAILABLE',
         caught: false,
+        plug: 'tasksCase',
       }),
     ]);
     expect(logger.records.map(({ level, meta }) => ({ level, meta }))).toEqual([
       {
         level: 'warn',
-        meta: expect.objectContaining({ code: 'SERVICE_UNAVAILABLE' }),
+        meta: expect.objectContaining({
+          code: 'SERVICE_UNAVAILABLE',
+          plug: 'tasksCase',
+        }),
       },
     ]);
+    expect(JSON.stringify([observer.records, logger.records])).not.toContain(
+      TASK_A,
+    );
+  });
+
+  test('отказ чтения самого уведомления — запись и warn без plug', async () => {
+    class OwnRefusal extends CaseOpenedCode {
+      override async load() {
+        return err(CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'todo' }));
+      }
+    }
+
+    const { observer, logger } = await deliver(new OwnRefusal());
+
+    const [record] = observer.records;
+    expect(record?.kind).toBe('refused');
+    expect(record).not.toHaveProperty('plug');
+    expect(logger.records[0]?.meta).not.toHaveProperty('plug');
   });
 
   test('хозяин поймал PlugRefused — уведомление доставлено без дела', async () => {

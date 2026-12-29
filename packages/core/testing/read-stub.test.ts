@@ -129,6 +129,7 @@ describe('ReadStub', () => {
       .catch((caught: unknown) => caught);
     if (!(fault instanceof PlugRefused)) throw new Error('ждали PlugRefused');
     expect(fault.error).toBe(error);
+    expect(fault.plug).toBe('tasks');
     expect(fault.message).toBe(`Вклад tasks: отказ чтения ${error.code}`);
     expect(stub.shown).toEqual([
       { socket: 'part', key: 'tasks', given: { refs: 'r1' } },
