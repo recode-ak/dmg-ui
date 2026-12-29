@@ -204,6 +204,45 @@ describe('Раздел профиля', () => {
     expect(lines(p.view()?.data)).toEqual([['Открытых задач: 2']]);
     expect(p.view()?.revision).toBe(before + 1);
   });
+
+  test('новые права на живой связи — после перечитывания подписок по одной', async () => {
+    const w = world();
+    const p = await profile(w);
+    const createA = await creator(w, 'tA');
+    const reads = p.view()?.revision ?? 0;
+
+    await w.host.renew(A);
+    await w.settle();
+
+    expect(p.view()?.revision).toBeGreaterThan(reads);
+    expect(standing(p.wire)).toEqual([PROFILE.screen, PLUG].sort());
+    const before = p.view()?.revision ?? 0;
+    await createA('Хлеб');
+    expect(p.view()?.revision).toBe(before + 1);
+  });
+
+  test('сервер отказал в подписке вклада (предел) — экран с разделом показан, соединение живо', async () => {
+    const w = world();
+    const t = await tab(w, 'tA');
+    // Все места, кроме одного, заняты: его берёт подписка экрана.
+    for (let n = 1; n < WATCH_LIMIT; n += 1) {
+      t.end.send({ kind: 'watch', watch: `x${n}`, address: PROFILE });
+    }
+    await t.client.openLink(PROFILE);
+    await w.settle();
+    const createA = await creator(w, 'tA');
+    const name = t.client.region('side').view === undefined ? 'main' : 'side';
+    const revision = t.client.region(name).view?.revision;
+
+    await createA('Хлеб');
+
+    // Подписки вклада у сервера нет — событие раздел не трогает.
+    expect(t.client.region(name).view?.status).toBe('ready');
+    expect(t.client.region(name).view?.revision).toBe(revision);
+    await t.client.openLink({ ...PROFILE });
+    await w.settle();
+    expect(t.client.region(name).view?.status).toBe('ready');
+  });
 });
 
 describe('watch-plug — внешний вход сервера', () => {

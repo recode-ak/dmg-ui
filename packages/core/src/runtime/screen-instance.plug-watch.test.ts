@@ -442,6 +442,29 @@ describe('Вклад отказал при перечитывании', () => {
     expect(s.watched()).toEqual([`${FIRST} {"owner":"u-2"}`]);
   });
 
+  test('given разный в каждом чтении: подписок — по одной на попытку, после удачи — одна', async () => {
+    const s = sceneOf();
+    const screen = await s.open();
+    s.kit.ucs.answer(ListTasksUcDef, SILENCE);
+    let given = 2;
+    s.host.asks = [['first', `u-${given}`]];
+    s.kit.refresh.emitPlug(FIRST, signal('e-1'));
+    await settle(screen);
+    for (;;) {
+      given += 1;
+      s.host.asks = [['first', `u-${given}`]];
+      if (!s.kit.clock.tick()) break;
+      await settle(screen);
+    }
+    // Первая загрузка, чтение по событию и три повтора.
+    expect(s.watched()).toHaveLength(5);
+
+    s.kit.ucs.answer(ListTasksUcDef, ok([]));
+    await screen.catchUp();
+
+    expect(s.watched()).toEqual([`${FIRST} {"owner":"u-${given}"}`]);
+  });
+
   test('повторы кончились — подписка жива, событие читает', async () => {
     const s = await failed(SILENCE);
     while (s.kit.clock.tick()) await settle(s.screen);
