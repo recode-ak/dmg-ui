@@ -25,11 +25,16 @@ import type { UcPort } from './ports.types';
 import { READ_ONLY_TEXT } from './screen-runtime.const';
 import type { UcCalls } from './uc-calls';
 
+/** Вклад спрошен экраном с `given` — до его чтения. */
+export type WatchPlug = (plug: AnyPlugDef, given: unknown) => void;
+
 /** Порты загрузки вклада — те же, что у загрузки экрана сервиса. */
 type PlugIo = {
   readonly calls: UcCalls;
   readonly ucs: UcPort;
   readonly trace: TraceJson;
+  /** Подписать вклад на перечитывание экрана; у уведомления нет. */
+  readonly watch?: WatchPlug;
 };
 
 /** Сверенное загрузкой вклада: `given`, данные и `take` (у места с `take`). */
@@ -231,6 +236,8 @@ export class PlugUnit {
   ): Promise<LoadedParts | undefined> {
     const { def } = this;
     const checkedGiven = this.checkedValue(def.socket.given, given, 'given');
+    // До чтения: событие посреди него даст ещё одно.
+    if (def.refresh.length > 0) io.watch?.(def, given);
     const reads = new DeclaredReads({
       owner: `Вклад ${def.name}`,
       reads: def.reads,

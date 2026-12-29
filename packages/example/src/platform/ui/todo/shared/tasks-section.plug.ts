@@ -3,6 +3,7 @@ import {
   CreateTaskUcDef,
   ListTasksUcDef,
   TaskErrors,
+  TaskEvents,
 } from 'dmg-core/testing/example';
 import { PlugDef } from 'dmg-ui';
 import * as v from 'valibot';
@@ -30,6 +31,11 @@ export const TasksSectionPlugDef = PlugDef.define({
   socket: ProfileSectionSocketDef,
   key: 'tasks',
   reads: [ListTasksUcDef],
+  // Те события, после которых меняется число открытых задач владельца.
+  refresh: [
+    { event: TaskEvents.created, params: { userId: 'ownerId' } },
+    { event: TaskEvents.completed, params: { userId: 'ownerId' } },
+  ],
   data: v.object({
     open: v.pipe(
       v.number(),

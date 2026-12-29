@@ -19,6 +19,17 @@ export type WatchMessage = {
   readonly address: AddressJson;
 };
 
+/**
+ * Клиент → сервер: подписка вклада на экране — `id` вклада и `given`, как
+ * его дал экран. Чей это экран, серверу не нужно: в сообщении его нет.
+ */
+export type WatchPlugMessage = {
+  readonly kind: 'watch-plug';
+  readonly watch: string;
+  readonly plug: string;
+  readonly given: unknown;
+};
+
 /** Клиент → сервер: снять подписку `watch`. */
 export type UnwatchMessage = {
   readonly kind: 'unwatch';
@@ -26,7 +37,11 @@ export type UnwatchMessage = {
 };
 
 /** Сообщение клиента. */
-export type ClientMessage = CallMessage | WatchMessage | UnwatchMessage;
+export type ClientMessage =
+  | CallMessage
+  | WatchMessage
+  | WatchPlugMessage
+  | UnwatchMessage;
 
 /**
  * Сервер → клиент: соединение принято; контекст рендера; смена прав —

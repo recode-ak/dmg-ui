@@ -233,6 +233,7 @@ export type {
   ViewChange,
 } from './runtime/outcome.types';
 export type {
+  PlugWatch,
   RefreshPort,
   RefreshSignal,
   UcCall,

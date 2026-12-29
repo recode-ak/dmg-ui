@@ -23,6 +23,7 @@ export class UiIds {
   private readonly ofDef = new Map<object, string>();
   private readonly screens = new Map<string, AnyScreenDef>();
   private readonly notifications = new Map<string, AnyNotificationDef>();
+  private readonly plugs = new Map<string, AnyPlugDef>();
 
   /**
    * Повтор `id` в модуле (экран, сторис, уведомление, место, вклад с одним
@@ -47,7 +48,8 @@ export class UiIds {
         this.claim(set, module, 'место', socket);
       }
       for (const plug of module.plugs) {
-        this.claim(set, module, 'вклад', plug);
+        const id = this.claim(set, module, 'вклад', plug);
+        this.plugs.set(id, plug);
       }
     }
   }
@@ -125,6 +127,11 @@ export class UiIds {
    */
   findNotification(id: string): AnyNotificationDef | undefined {
     return this.notifications.get(id);
+  }
+
+  /** Вклад набора по `id`; чужой `id` — `undefined`, не бросок. */
+  findPlug(id: string): AnyPlugDef | undefined {
+    return this.plugs.get(id);
   }
 
   private claim(

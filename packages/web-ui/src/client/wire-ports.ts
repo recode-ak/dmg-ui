@@ -1,6 +1,7 @@
 import type { SerializedResult } from 'dmg-core';
 import type {
   AddressJson,
+  PlugWatch,
   RefreshPort,
   RefreshSignal,
   UcCall,
@@ -8,7 +9,11 @@ import type {
 } from 'dmg-ui';
 import * as v from 'valibot';
 import { ClientMessage } from '../wire/page-messages';
-import type { CallMessage } from '../wire/page-messages.types';
+import type {
+  CallMessage,
+  WatchMessage,
+  WatchPlugMessage,
+} from '../wire/page-messages.types';
 import { MAX_CLIENT_TEXT } from '../wire/page-wire.const';
 import type { ClientEnd } from '../wire/page-wire.types';
 import type { PendingCall, PortMessage, PortWatch } from './page-client.types';
@@ -16,8 +21,9 @@ import type { PendingCall, PortMessage, PortWatch } from './page-client.types';
 /**
  * Порты исполнителя экранов поверх клиентского конца провода: `call` —
  * сообщение `call` и ожидание `result` (или `refused`) с тем же `id`;
- * `watch` — сообщение `watch` и сигналы по `watchId`. Подписка уходит раньше
- * `call` загрузки — провод сохраняет порядок (D-UI-33). Отвод `onSignal`
+ * `watch` и `watchPlug` — сообщения `watch` и `watch-plug` и сигналы по
+ * `watchId`. Подписка уходит раньше `call` загрузки — провод сохраняет
+ * порядок (D-UI-33). Отвод `onSignal`
  * узнаёт адрес подписки каждого сигнала — начало перечитывания для состояния
  * области. Обрыв текущего конца — «без связи» до `attach` (D-UI-74): команда
  * повторно не уходит никогда.
@@ -92,11 +98,38 @@ export class WirePorts implements UcPort, RefreshPort {
     address: AddressJson,
     listener: (signal: RefreshSignal) => void,
   ): () => void {
+    return this.subscribe({ listener, address }, (watch) => ({
+      kind: 'watch',
+      watch,
+      address,
+    }));
+  }
+
+  /**
+   * Подписка вклада: сигнал — как у экрана `host`, поэтому отвод узнаёт его
+   * адрес; на провод `host` не уходит.
+   */
+  watchPlug(
+    { host, plug, given }: PlugWatch,
+    listener: (signal: RefreshSignal) => void,
+  ): () => void {
+    return this.subscribe({ listener, address: host }, (watch) => ({
+      kind: 'watch-plug',
+      watch,
+      plug,
+      given,
+    }));
+  }
+
+  private subscribe(
+    entry: PortWatch,
+    message: (watch: string) => WatchMessage | WatchPlugMessage,
+  ): () => void {
     const end = this.end;
     if (end === undefined) return () => {};
     const watch = this.id('w');
-    this.watches.set(watch, { listener, address });
-    end.send({ kind: 'watch', watch, address });
+    this.watches.set(watch, entry);
+    end.send(message(watch));
     return () => {
       // Снятую обрывом или отказанную сервером подписку снимать на сервере
       // нечего; живая подписка — всегда на текущем конце.

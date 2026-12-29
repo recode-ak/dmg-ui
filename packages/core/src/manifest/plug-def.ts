@@ -7,6 +7,7 @@ import type {
   PlugSpec,
   PlugVariants,
 } from './plug-def.types';
+import { RefreshOn } from './refresh-on';
 import type { SocketTextSpec } from './socket-def.types';
 
 export type {
@@ -52,6 +53,8 @@ export class PlugDef<const S extends PlugSpec = PlugSpec> extends Def<
   readonly variants: PlugVariants<S>;
   /** Примеры показа вклада (D-UI-205); нет — пусто. */
   readonly examples: Readonly<Record<string, PlugExampleSpec>>;
+  /** События, по которым перечитывается экран с вкладом; нет — пусто. */
+  readonly refresh: readonly RefreshOn[];
 
   constructor(spec: S) {
     super(spec);
@@ -61,6 +64,7 @@ export class PlugDef<const S extends PlugSpec = PlugSpec> extends Def<
     this.data = spec.data;
     this.templates = spec.texts;
     this.examples = spec.examples ?? {};
+    this.refresh = (spec.refresh ?? []).map((r) => new RefreshOn(r));
     PlugDef.checkTexts(spec);
     const variants: Record<string, PlugAction> = {};
     for (const [name, variant] of Object.entries(spec.variants)) {
@@ -183,6 +187,9 @@ export class PlugDef<const S extends PlugSpec = PlugSpec> extends Def<
         a.normalize(),
       ),
       examples: Object.keys(this.examples),
+      ...(this.refresh.length === 0
+        ? {}
+        : { refresh: this.refresh.map((r) => r.normalize()) }),
     };
   }
 }

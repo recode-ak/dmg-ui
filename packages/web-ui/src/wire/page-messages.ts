@@ -85,6 +85,12 @@ export const ClientMessage: v.GenericSchema<unknown, ClientMessageType> =
       watch: PageId,
       address: Address,
     }),
+    v.strictObject({
+      kind: v.literal('watch-plug'),
+      watch: PageId,
+      plug: PageId,
+      given: v.unknown(),
+    }),
     v.strictObject({ kind: v.literal('unwatch'), watch: PageId }),
   ]);
 
