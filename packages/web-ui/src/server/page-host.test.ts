@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { DelegateCaller, ok, Trace } from 'dmg-core';
+import {
+  CoreErrors,
+  DelegateCaller,
+  err,
+  GuestCaller,
+  ok,
+  Trace,
+  UserCaller,
+} from 'dmg-core';
 import {
   AwaitingBus,
   MemoryLogger,
@@ -58,6 +66,7 @@ type WorldSpec = {
   readonly callers?: RecipientCallers<ExampleUser>;
   readonly tokens?: (token: string) => Promise<string | undefined>;
   readonly places?: PersonPlaces;
+  readonly guests?: number;
 };
 
 /** Порт места по `PLACES` с журналом запросов `(uuid, trace)`. */
@@ -93,6 +102,7 @@ const world = (spec: WorldSpec = {}) => {
     callers: spec.callers ?? example.callers,
     places: spec.places ?? places,
     logger,
+    ...(spec.guests === undefined ? {} : { guests: spec.guests }),
   });
   return { bus, logger, host, places };
 };
@@ -287,6 +297,102 @@ describe('PageHost.connect — токен и hello', () => {
     expect(pushed.of('result')).toMatchObject([
       { id: 'c1', result: { ok: false } },
     ]);
+  });
+});
+
+/** Пропуска `g1`…`g9` — гости: у каждого свой `uuid`, субъекта у вызывающего нет. */
+const guestWorld = (
+  guests: number,
+  guest: RecipientCallers<ExampleUser>['resolve'] = async () =>
+    ok(new GuestCaller<ExampleUser>()),
+) =>
+  world({
+    guests,
+    tokens: async (token) =>
+      token.startsWith('g')
+        ? testUuid(100 + Number(token[1]))
+        : TOKENS.get(token),
+    callers: {
+      resolve: async (uuid, trace) =>
+        uuid === A ? ok(new UserCaller(exampleUser(A))) : guest(uuid, trace),
+    },
+    places: {
+      place: async () => ({ locale: 'ru-RU', timeZone: 'Asia/Oral' }),
+    },
+  });
+
+const connected = async (w: World, token: string) =>
+  (await w.host.connect(token, new Pushed().push)).ok;
+
+const warns = (w: World) => w.logger.records.filter((r) => r.level === 'warn');
+
+describe('PageHost — предел гостей (D-UI-237)', () => {
+  test('гость сверх предела — refused и ничего клиенту; вошедший проходит и без subjectToWire', async () => {
+    const w = guestWorld(2);
+    await open(w, 'g1');
+    await open(w, 'g2');
+    const extra = new Pushed();
+
+    const refused = await w.host.connect('g3', extra.push);
+    await w.host.connect('g4', new Pushed().push);
+
+    expect(refused).toEqual({ ok: false, error: 'refused' });
+    expect(extra.messages).toEqual([]);
+    expect(await connected(w, 'tA')).toBe(true);
+    expect(warns(w)).toEqual([
+      expect.objectContaining({
+        source: PAGE_CHANNEL,
+        message: HOST_LOGS.guests,
+      }),
+    ]);
+  });
+
+  test('close освобождает место; после этого новое переполнение — снова warn', async () => {
+    const w = guestWorld(1);
+    const { link } = await open(w, 'g1');
+    await connected(w, 'g2');
+
+    link.close();
+    const again = await connected(w, 'g2');
+    await connected(w, 'g3');
+
+    expect(again).toBe(true);
+    expect(warns(w)).toHaveLength(2);
+  });
+
+  test('повторный close освобождает одно место', async () => {
+    const w = guestWorld(2);
+    const { link } = await open(w, 'g1');
+    await open(w, 'g2');
+
+    link.close();
+    link.close();
+
+    expect(await connected(w, 'g3')).toBe(true);
+    expect(await connected(w, 'g4')).toBe(false);
+  });
+
+  test('вызывающий не разрешён (err) — в пределе гостей', async () => {
+    const w = guestWorld(1, async () => err(CoreErrors.UNAUTHORIZED.make()));
+    await open(w, 'g1');
+
+    expect(await connected(w, 'g2')).toBe(false);
+  });
+
+  test('два соединения разом за последнее место — проходит одно', async () => {
+    const w = guestWorld(1);
+
+    const both = await Promise.all([connected(w, 'g1'), connected(w, 'g2')]);
+
+    expect(both.filter(Boolean)).toHaveLength(1);
+  });
+
+  test.each([
+    ['отрицательный', -1],
+    ['дробный', 1.5],
+    ['не число', Number.NaN],
+  ])('предел %s — бросок сборки', (_name, guests) => {
+    expect(() => guestWorld(guests)).toThrow('PageHost');
   });
 });
 

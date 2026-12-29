@@ -33,6 +33,8 @@ export type PageHostSpec<U extends Identified> = {
   /** Порт сборки: место личности — язык и часовой пояс (D-UI-41). */
   readonly places: PersonPlaces;
   readonly logger: PageLogger;
+  /** Сколько соединений без субъекта (гостей) хост держит разом; по умолчанию GUEST_LIMIT. */
+  readonly guests?: number;
   /**
    * Перевод субъекта вызывающего (у заместителя — принципал) в JSON для
    * `hello.context.subject`; клиент восстанавливает его `reviveSubject`.

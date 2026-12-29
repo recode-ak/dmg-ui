@@ -13,7 +13,7 @@ import type { PageServerPort, ServerLink } from '../wire/page-wire.types';
 import { PageConnection } from './page-connection';
 import { PageDelivery } from './page-delivery';
 import { PageOutbox } from './page-outbox';
-import { CONNECTION_LIMIT, HOST_LOGS } from './page-server.const';
+import { CONNECTION_LIMIT, GUEST_LIMIT, HOST_LOGS } from './page-server.const';
 import type { PageHostSpec } from './page-server.types';
 
 export type { PageHostSpec, PageLogger } from './page-server.types';
@@ -29,12 +29,22 @@ export type { PageHostSpec, PageLogger } from './page-server.types';
 export class PageHost<U extends Identified> implements PageServerPort {
   readonly delivery = new PageDelivery();
   private readonly contexts: RenderContexts<U>;
+  private readonly guestLimit: number;
+  private guests = 0;
+  /** Предел гостей уже в логе: следующая запись — после освободившегося места. */
+  private guestsWarned = false;
 
-  /** Приложение другого канала — ошибка сборки, бросок. */
+  /** Приложение другого канала, `guests` не целое от нуля — ошибка сборки, бросок. */
   constructor(private readonly spec: PageHostSpec<U>) {
     if (spec.app.channel !== PAGE_CHANNEL) {
       throw new Error(
         `PageHost: приложение ${spec.app.name} канала ${spec.app.channel}, а не ${PAGE_CHANNEL}`,
+      );
+    }
+    this.guestLimit = spec.guests ?? GUEST_LIMIT;
+    if (!Number.isInteger(this.guestLimit) || this.guestLimit < 0) {
+      throw new Error(
+        `PageHost: guests — целое от нуля, а не ${this.guestLimit}`,
       );
     }
     this.contexts = new RenderContexts(spec.callers, spec.places);
@@ -43,7 +53,8 @@ export class PageHost<U extends Identified> implements PageServerPort {
   /**
    * Соединение по токену; сообщения клиенту — через `PageOutbox`, строкой с
    * пределом длины (D-UI-71). Токен не по схеме или неизвестен, сбой порта
-   * личности или места, у личности уже `CONNECTION_LIMIT` соединений —
+   * личности или места, у личности уже `CONNECTION_LIMIT` соединений или у
+   * хоста — предел гостей (вызывающий без субъекта, D-UI-237) —
    * `refused`, клиенту ничего не отправлено. Контекст `hello` с переводом
    * субъекта собирается до `attach`: бросок перевода соединения не занимает.
    * После пуша `hello` — без `await`: связь отдаётся сразу.
@@ -62,6 +73,8 @@ export class PageHost<U extends Identified> implements PageServerPort {
     if (this.delivery.connections(uuid) >= CONNECTION_LIMIT) {
       return err('refused');
     }
+    let guest = context.subject === undefined;
+    if (guest && !this.admitGuest()) return err('refused');
     const outbox = new PageOutbox({
       send: push,
       logger: this.spec.logger,
@@ -80,8 +93,25 @@ export class PageHost<U extends Identified> implements PageServerPort {
       close: () => {
         this.delivery.detach(uuid, connection);
         connection.close();
+        if (!guest) return;
+        guest = false;
+        this.guests -= 1;
+        this.guestsWarned = false;
       },
     });
+  }
+
+  /** Занять место гостя; мест нет — `false` и один `warn` на переполнение. */
+  private admitGuest(): boolean {
+    if (this.guests < this.guestLimit) {
+      this.guests += 1;
+      return true;
+    }
+    if (!this.guestsWarned) {
+      this.guestsWarned = true;
+      this.spec.logger.warn(PAGE_CHANNEL, HOST_LOGS.guests);
+    }
+    return false;
   }
 
   /**
