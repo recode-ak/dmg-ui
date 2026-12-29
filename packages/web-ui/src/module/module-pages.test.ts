@@ -310,7 +310,10 @@ const confirming = async (confirmed: ActionOutcome) => {
 
 describe('ModulePage.confirm', () => {
   test('успех: форма действия чистая, ключ повтора новый', async () => {
-    const { page, form, metas } = await confirming({ kind: 'stayed' });
+    const { page, form, metas } = await confirming({
+      kind: 'stayed',
+      revision: 2,
+    });
 
     await page.confirm();
 
