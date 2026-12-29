@@ -32,11 +32,14 @@ export {
   LIST_ID,
   LIST_START,
   MainMenuScreenDef,
+  OpenFaultyStoryDef,
+  OpenMissingStoryDef,
   OWNER,
   PlanTasksStoryDef,
   ProfileSectionSocketDef,
   ProfileSummaryScreenDef,
   ProfileUiModuleDef,
+  ReadAnnouncementsStoryDef,
   StartWorkStoryDef,
   TASK_A,
   TASK_B,
@@ -73,3 +76,4 @@ export { ExamplePagesUiAppDef } from './src/runners/web/example-pages.ui-app';
 export { exampleSubjectWire } from './src/runners/web/example-subject.wire';
 export { ExampleWebArch } from './src/runners/web/example-web.arch';
 export { exampleWindowPlacements } from './src/runners/web/example-window.placements';
+export { ExampleWebAppArch } from './src/runners/web-app/example-web-app.arch';

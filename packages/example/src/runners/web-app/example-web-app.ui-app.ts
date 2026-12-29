@@ -8,9 +8,11 @@ import {
   FinishTasksStoryDef,
   FollowAssignedStoryDef,
   MissingScreenDef,
+  OpenFaultyStoryDef,
+  OpenMissingStoryDef,
   PlanTasksStoryDef,
   ProfileSummaryScreenDef,
-  StartWorkStoryDef,
+  ReadAnnouncementsStoryDef,
   TaskAssignedNotificationDef,
   TaskCompletedNotificationDef,
   TaskListScreenDef,
@@ -26,7 +28,8 @@ import { EXAMPLE_PEOPLE } from '../web/common/example-people.const';
 export const SHOWN_USER = EXAMPLE_PEOPLE[0]?.uuid ?? '';
 
 /**
- * Приложение web-приложения: те же сторис и уведомления, что у раннера web, и
+ * Приложение web-приложения: сторис и уведомления раннера web без меню «Начать
+ * работу» (его разделы — меню каркаса), сторис учебных разделов без домена и
  * вход на каждый раздел меню.
  */
 export const ExampleWebAppUiAppDef = UiAppDef.define({
@@ -36,12 +39,14 @@ export const ExampleWebAppUiAppDef = UiAppDef.define({
   set: ExampleWebAppUiSetDef,
   channel: PAGE_CHANNEL,
   stories: [
-    StartWorkStoryDef,
     PlanTasksStoryDef,
     FinishTasksStoryDef,
     FollowAssignedStoryDef,
     ViewUserStoryDef,
     CheckProfileStoryDef,
+    ReadAnnouncementsStoryDef,
+    OpenFaultyStoryDef,
+    OpenMissingStoryDef,
   ],
   notifications: [TaskAssignedNotificationDef, TaskCompletedNotificationDef],
   entries: {

@@ -1,5 +1,9 @@
 import type { AnyEventDef } from 'dmg-core';
-import type { NormalizedRefresh, RefreshSpec } from './screen-def.types';
+import type {
+  NormalizedRefresh,
+  RefreshDeclSpec,
+  RefreshSpec,
+} from './screen-def.types';
 
 /**
  * Событие перечитывания экрана: по payload события решает, какие
@@ -16,6 +20,29 @@ export class RefreshOn {
     this.params = spec.params ?? {};
     this.subject = spec.subject;
     this.any = spec.any ?? false;
+  }
+
+  /**
+   * Разбор `refresh` экрана или вклада `owner`: записи — в `refresh`, отказ —
+   * пустой `refresh` и причина в `refreshNever`. Пустая причина — бросок.
+   */
+  static declared(
+    spec: RefreshDeclSpec | undefined,
+    owner: string,
+  ): {
+    readonly refresh: readonly RefreshOn[];
+    readonly refreshNever: string | undefined;
+  } {
+    if (spec === undefined || !('never' in spec)) {
+      return {
+        refresh: (spec ?? []).map((record) => new RefreshOn(record)),
+        refreshNever: undefined,
+      };
+    }
+    if (spec.never.trim() === '') {
+      throw new Error(`${owner}: refresh.never — причина пуста`);
+    }
+    return { refresh: [], refreshNever: spec.never };
   }
 
   /**

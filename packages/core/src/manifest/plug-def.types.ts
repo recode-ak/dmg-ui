@@ -12,7 +12,7 @@ import type {
   ItemTexts,
   NormalizedAction,
   NormalizedRefresh,
-  RefreshSpec,
+  RefreshDeclSpec,
   UcOf,
 } from './screen-def.types';
 import type { AnySocketDef, VariantKind } from './socket-def.types';
@@ -133,8 +133,9 @@ export type PlugSpec = DefSpec & {
   /**
    * События, по которым экран с этим вкладом перечитывается: `params` —
    * поле `given` места → поле payload; `subject` и `any` — как у экрана.
+   * Отказ — `{ never: 'почему' }`.
    */
-  readonly refresh?: readonly RefreshSpec[];
+  readonly refresh?: RefreshDeclSpec;
 };
 
 /** Действия вариантов вклада по именам вариантов спеки. */
@@ -206,4 +207,6 @@ export type NormalizedPlug = DefTexts & {
   readonly examples: readonly string[];
   /** События перечитывания; нет — ключа нет. */
   readonly refresh?: readonly NormalizedRefresh[];
+  /** Почему вклад сам не обновляется; без отказа ключа нет. */
+  readonly refreshNever?: string;
 };

@@ -12,7 +12,7 @@ import { UsersUiModuleDef } from './users/users.ui-module';
  * домена: объявления и два, на которых виден сбой раздела.
  */
 export const ExampleWebAppUiSetDef = UiSetDef.define({
-  name: 'exampleWebApp',
+  name: 'exampleWebAppUi',
   label: 'UI учебного web-приложения',
   description: 'Набор UI-модулей web-приложения.',
   app: ExampleAppDef,

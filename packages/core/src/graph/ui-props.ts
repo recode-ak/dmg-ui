@@ -113,6 +113,8 @@ export const UI_PROPS = {
     /** Заметки экрана (D-UI-175): форма — как у выхода; без заметок ключа нет. */
     notes: v.optional(v.array(exit)),
     examples: v.array(v.string()),
+    /** Почему экран сам не обновляется; без отказа ключа нет. */
+    refreshNever: v.optional(v.string()),
   }),
   action: v.strictObject({
     hint: v.optional(v.string()),
@@ -199,6 +201,8 @@ export const UI_PROPS = {
     texts: v.record(v.string(), v.union([plugTextLine, v.array(plugTextLine)])),
     data: nested,
     examples: v.array(v.string()),
+    /** Почему вклад сам не обновляется; без отказа ключа нет. */
+    refreshNever: v.optional(v.string()),
   }),
   /**
    * Вариант вклада: поля действия, которые у варианта бывают (подсказка, вход,
