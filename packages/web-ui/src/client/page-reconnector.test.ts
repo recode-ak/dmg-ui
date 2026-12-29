@@ -101,7 +101,14 @@ const reconnector = () => {
   const failing = { count: 0 };
   const deaf = { count: 0 };
   const faults: unknown[] = [];
+  /** Что сообщено о неудачных попытках; `onFailed` — бросок по просьбе. */
+  const failures: string[] = [];
+  const onFailed: { run?: () => void } = {};
   const r = new PageReconnector({
+    failed: (failure) => {
+      failures.push(failure);
+      onFailed.run?.();
+    },
     sockets: () => {
       if (failing.count > 0) {
         failing.count -= 1;
@@ -123,7 +130,18 @@ const reconnector = () => {
     if (socket === undefined) throw new Error('сокетов ещё нет');
     return socket;
   };
-  return { r, clock, created, random, failing, deaf, faults, last };
+  return {
+    r,
+    clock,
+    created,
+    random,
+    failing,
+    deaf,
+    faults,
+    failures,
+    onFailed,
+    last,
+  };
 };
 
 type Rig = ReturnType<typeof reconnector>;
@@ -488,6 +506,90 @@ describe('PageReconnector.follow', () => {
     await flush();
 
     expect(received).toStrictEqual([SIGNAL]);
+  });
+});
+
+describe('PageReconnector — сообщает о неудачных попытках', () => {
+  test('каждая неудача — со своим видом, до паузы; удача молчит', async () => {
+    const t = reconnector();
+    void t.r.connect();
+    await flush();
+
+    t.last().closed(1006);
+    await flush();
+    expect(t.failures).toEqual(['closed']);
+    expect(t.clock.pending()).toEqual([250]);
+    t.clock.advance(250);
+    await flush();
+    t.last().closed(PAGE_CLOSE.refused);
+    await flush();
+    t.clock.advance(15_000);
+    await flush();
+    t.last().message('не hello');
+    await flush();
+    t.clock.advance(15_000);
+    await flush();
+    t.clock.advance(RECONNECT.helloMs);
+    await flush();
+    t.clock.advance(15_000);
+    await flush();
+    t.last().message(HELLO);
+    await flush();
+
+    expect(t.failures).toEqual(['closed', 'refused', 'malformed', 'timeout']);
+  });
+
+  test('обрыв живого соединения — ещё не попытка', async () => {
+    const t = reconnector();
+    const connecting = t.r.connect();
+    t.last().message(HELLO);
+    t.r.follow(await connecting, () => {});
+
+    t.last().closed(1006);
+    await flush();
+    expect(t.failures).toEqual([]);
+
+    t.clock.advance(250);
+    await flush();
+    t.last().closed(1006);
+    await flush();
+    expect(t.failures).toEqual(['closed']);
+  });
+
+  test('бросок — в faults, попытки идут; паузы прежние', async () => {
+    const t = reconnector();
+    t.onFailed.run = () => {
+      throw new Error('бросок failed');
+    };
+    void t.r.connect();
+    await flush();
+
+    t.last().closed(1006);
+    await flush();
+
+    expect(t.faults).toHaveLength(1);
+    expect(t.clock.pending()).toEqual([250]);
+    t.clock.advance(250);
+    await flush();
+    expect(t.created).toHaveLength(2);
+  });
+
+  test('после close() не зовётся; close() из failed — паузы нет', async () => {
+    const t = reconnector();
+    const connecting = soon(t.r.connect());
+    t.r.close();
+    await connecting;
+    await flush();
+    expect(t.failures).toEqual([]);
+
+    const own = reconnector();
+    own.onFailed.run = () => own.r.close();
+    const closed = soon(own.r.connect());
+    await Promise.resolve();
+    own.last().closed(1006);
+
+    expect(await closed).toBe('отклонён');
+    expect(own.clock.pending()).toEqual([]);
   });
 });
 

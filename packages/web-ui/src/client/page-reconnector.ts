@@ -113,6 +113,8 @@ export class PageReconnector {
         return result.value;
       }
       failure = result.error;
+      this.report(failure);
+      if (this.closed) return undefined;
     }
   }
 
@@ -158,6 +160,15 @@ export class PageReconnector {
         if (!finish(result) && result.ok) result.value.close();
       });
     });
+  }
+
+  /** Бросок слушателя неудач — в `faults`: попытки идут дальше. */
+  private report(failure: PageDialFailure): void {
+    try {
+      this.spec.failed?.(failure);
+    } catch (error) {
+      this.fault(error);
+    }
   }
 
   /** Бросок в порт диагностики; бросок самого порта гасится — сообщить некуда. */
