@@ -68,7 +68,7 @@ describe('PageWords — что становится со словом', () => {
     [
       'выполнено, экран читается',
       DONE_UNREAD,
-      [undefined, undefined, undefined, undefined],
+      [undefined, done, undefined, undefined],
       [unread, done, unread],
     ],
     [

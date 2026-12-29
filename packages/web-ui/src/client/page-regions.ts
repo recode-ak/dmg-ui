@@ -139,11 +139,12 @@ export class PageRegions {
     this.release(slot);
     slot.ticket = this.ticket();
     slot.visit = slot.ticket;
-    slot.words =
-      said instanceof PageWords ? said : PageWords.of(said, slot.ticket);
     slot.loading = address;
     slot.last = address;
     slot.behind = !this.online;
+    const words =
+      said instanceof PageWords ? said : PageWords.of(said, slot.ticket);
+    slot.words = slot.behind ? words.broken(slot.ticket) : words;
     this.publish(slot);
     return slot.ticket;
   }
@@ -253,7 +254,10 @@ export class PageRegions {
     this.online = false;
     for (const name of PAGE_REGIONS) {
       const slot = this.slot(name);
-      if (slot.instance === undefined && slot.loading === undefined) continue;
+      if (slot.instance === undefined && slot.loading === undefined) {
+        this.unchecked(slot);
+        continue;
+      }
       slot.behind = true;
       slot.words = slot.words.broken(this.ticket());
       this.publish(slot);
@@ -263,6 +267,11 @@ export class PageRegions {
   /** Связь есть; пометки областей снимает их перечитывание или открытие. */
   connect(): void {
     this.online = true;
+    for (const name of PAGE_REGIONS) {
+      const slot = this.slot(name);
+      if (slot.instance !== undefined || slot.loading !== undefined) continue;
+      this.unchecked(slot);
+    }
   }
 
   /** Область пуста: экземпляр закрыт, идущее открытие отменено, остаются слова. */
@@ -386,8 +395,14 @@ export class PageRegions {
     slot.held = undefined;
   }
 
+  /** Пустую область связь меняет только «Проверить»: есть сомнение — сказать. */
+  private unchecked(slot: RegionSlot): void {
+    if (slot.words.doubted) this.publish(slot);
+  }
+
   private publish(slot: RegionSlot): void {
-    slot.cell.set(PageRegions.stateOf(slot, PageRegions.shown(slot)));
+    const view = PageRegions.shown(slot);
+    slot.cell.set(PageRegions.stateOf(slot, view, this.online));
   }
 
   private ticket(): number {
@@ -451,6 +466,7 @@ export class PageRegions {
   private static stateOf(
     slot: RegionSlot,
     view: InstanceView | undefined,
+    online: boolean,
   ): PageViewState {
     const { note, doubted, issues, confirm } = slot.words;
     const empty = slot.instance === undefined && slot.loading === undefined;
@@ -460,7 +476,7 @@ export class PageRegions {
       ...(stale === undefined ? {} : { stale }),
       ...(note === undefined ? {} : { note }),
       // Без связи проверять нечем (D-UI-248).
-      ...(doubted && !slot.behind ? { check: true as const } : {}),
+      ...(doubted && !slot.behind && online ? { check: true as const } : {}),
       issues,
       ...(confirm === undefined
         ? {}

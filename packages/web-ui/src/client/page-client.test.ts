@@ -3600,7 +3600,11 @@ const RewriteAppDef = UiAppDef.define({
  */
 const rewriting = async (placements: readonly PagePlacement[] = []) => {
   const code = new RewriteCode();
-  const registered = { readable: true, broken: false };
+  const registered: {
+    readable: boolean;
+    broken: boolean;
+    loading?: Promise<void>;
+  } = { readable: true, broken: false };
   const end = new StubEnd();
   const clock = new ManualPageClock();
   const client = new PageClient({
@@ -3609,6 +3613,7 @@ const rewriting = async (placements: readonly PagePlacement[] = []) => {
       CodeLoaders.of(RewriteUiModuleDef, [
         CodeLoader.screen(RewriteScreenDef, async () => code),
         CodeLoader.screen(RegisteredScreenDef, async () => {
+          await registered.loading;
           if (registered.broken) throw new Error('код не загрузился');
           return new RegisteredCode(registered);
         }),
@@ -8560,7 +8565,70 @@ describe('PageClient — слова области: события не зати
       await expect(retrying).rejects.toThrow('не загрузился');
 
       expect(client.region('main').status).toBe('empty');
-      expect(said(client).note).toBe(PAGE_NOTES.unconfirmed);
+      expect(said(client)).toEqual(words(PAGE_NOTES.unconfirmed));
+
+      // Без связи проверять нечем и у пустой области; со связью — есть.
+      await client.attach(nextEnd());
+      expect(said(client)).toEqual(words(PAGE_NOTES.unconfirmed, true));
+    });
+
+    test('экран не открылся, потом обрыв: у пустой области «Проверить» снята', async () => {
+      const codes = exampleCodes({}, ExamplePagesUiAppDef);
+      const end = answered().answer('createTask', silence);
+      const { client } = tab(end, codes);
+      await client.route('/');
+      await create(client);
+      end.answer('listTasks', silence);
+      await signal(end);
+      codes.screen = () => Promise.reject(new Error('код не загрузился'));
+      await expect(client.retry('main')).rejects.toThrow('не загрузился');
+      expect(client.region('main').status).toBe('empty');
+      expect(said(client).check).toBe(true);
+
+      end.drop();
+
+      expect(said(client)).toEqual(words(PAGE_NOTES.unconfirmed));
+    });
+
+    test('обрыв, пока грузится код цели: «выполнено» видно', async () => {
+      const { client, end, code, registered } = await rewriting();
+      code.leaves = true;
+      end.answer('createTask', ok({ taskId: TASK_A }));
+      const loading = Promise.withResolvers<void>();
+      registered.loading = loading.promise;
+      const sending = client.submit('main', 'register', { title: 'Хлеб' });
+      await end.flush();
+      expect(said(client, 'side')).toEqual(words(undefined));
+
+      end.drop();
+
+      expect(said(client, 'side')).toEqual(words(DONE));
+      loading.resolve();
+      await sending;
+    });
+
+    test('обрыв следом за ответом: переход без связи говорит «выполнено»', async () => {
+      const { client, end, code, registered } = await rewriting();
+      code.leaves = true;
+      end.answer('createTask', ok({ taskId: TASK_A })).hold('createTask');
+      const loading = Promise.withResolvers<void>();
+      registered.loading = loading.promise;
+      const sending = client.submit('main', 'register', { title: 'Хлеб' });
+      await end.flush();
+
+      end.release('createTask');
+      end.drop();
+      await end.flush();
+
+      expect(client.region('side').status).toBe('loading');
+      expect(said(client, 'side')).toEqual(words(DONE));
+      // Экран открыт и прочитан по новой связи — говорить уже не о чем.
+      loading.resolve();
+      await client.attach(nextEnd());
+      await sending;
+
+      expect(client.region('side').status).toBe('ready');
+      expect(said(client, 'side')).toEqual(words(undefined));
     });
 
     /** «Выполнить» удалось, обрыв посреди чтения после него. */
@@ -9287,5 +9355,28 @@ describe('PageClient — слова области: события не зати
 
     expect(said(client, 'side')).toEqual(words(PAGE_NOTES.unread));
     expect(said(client)).toEqual(words(undefined));
+  });
+
+  test('Р6: удача прежней отправки не снимает сомнение об отправленной после неё', async () => {
+    const end = answered().answer('completeTask', ok({}));
+    const { client, clock } = await listed(end);
+    end.hold('completeTask');
+    const first = complete(client);
+    await end.flush();
+    end.emit({ kind: 'context', context: CONTEXT });
+    await end.flush();
+    clock.advance(RENEW_WAIT_MS);
+    await end.flush();
+    end.answer('completeTask', silence);
+    const second = complete(client);
+    await end.flush();
+    end.releaseLast('completeTask');
+    await second;
+    expect(client.region('main').check).toBe(true);
+
+    end.release('completeTask');
+    await first;
+
+    expect(said(client)).toEqual(words(`${DONE}. ${SAID}`, true));
   });
 });

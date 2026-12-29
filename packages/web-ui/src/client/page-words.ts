@@ -11,15 +11,21 @@ export const lasting = (note: string): PageSaid => ({
   lost: note,
 });
 
-/** Действие исполнено; видно, только если экран после него не прочитан. */
-export const DONE_UNREAD: PageSaid = {
+/** Что говорит об исполненном действии непрочитанный экран. */
+const EXECUTED: PageSaid = {
   lost: PAGE_NOTES.unread,
   after: PAGE_NOTES.done,
 };
 
+/** Действие исполнено; видно без связи или если экран после не прочитан. */
+export const DONE_UNREAD: PageSaid = {
+  ...EXECUTED,
+  offline: PAGE_NOTES.done,
+};
+
 /** Действие исполнено, а показан экран, прочитанный без него. */
 export const DONE: PageSaid = {
-  ...DONE_UNREAD,
+  ...EXECUTED,
   note: PAGE_NOTES.done,
   next: PAGE_NOTES.done,
 };
@@ -65,10 +71,13 @@ export class PageWords {
   settled(gesture: PageGesture, said?: PageSaid, now = 0): PageWords {
     const { key, done } = gesture;
     const again = done === true || said?.doubt !== undefined;
+    const same = (w: PageWord) => key !== undefined && w.doubt?.key === key;
+    // Отправленное после нажатия исход этого нажатия не закрывает.
+    const newer = (w: PageWord) => w.at > gesture.at;
     const rest = this.after(gesture)
-      .filter((w) => !(again && key !== undefined && w.doubt?.key === key))
+      .filter((w) => !(again && same(w) && !newer(w)))
       .map((w) =>
-        w.doubt?.unsaved && w.at > gesture.at ? w : PageWords.earlier(w),
+        newer(w) && (w.doubt?.unsaved || same(w)) ? w : PageWords.earlier(w),
       );
     const next = new PageWords(rest);
     if (said === undefined) return next;
@@ -77,8 +86,8 @@ export class PageWords {
       return next.say({ ...said, ...lasting(skipped), at: now });
     }
     const word = { ...said, at: now };
-    const same = word.doubt?.unsaved || !next.doubted;
-    return next.say(same ? word : PageWords.earlier(word));
+    const latest = word.doubt?.unsaved || !next.doubted;
+    return next.say(latest ? word : PageWords.earlier(word));
   }
 
   /** Исход выбора: сомнения не касается; о несбывшемся поверх нового молчит. */
