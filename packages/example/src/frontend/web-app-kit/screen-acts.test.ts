@@ -7,6 +7,7 @@ import {
   pickRow,
   pressRow,
   sendForm,
+  toggleChoice,
 } from './screen-acts';
 import type { PickModel } from './screen-model.types';
 
@@ -293,5 +294,27 @@ describe('pickRow — отметка строки', () => {
 
   it('повтор до ответа не уходит, флажок — как был', () => {
     expect(picked(true)).toEqual({ calls: [], box: { checked: false } });
+  });
+});
+
+describe('toggleChoice — флажок набора', () => {
+  const toggled = (blocked: string | undefined) => {
+    const calls: unknown[] = [];
+    // Флажок уже переключён браузером.
+    const box = { checked: true } as HTMLInputElement;
+    toggleChoice(
+      { onToggle: (value: unknown) => calls.push(value) } as never,
+      { label: 'б', value: 'b', chosen: false, blocked },
+      box,
+    );
+    return { calls, checked: box.checked };
+  };
+
+  it('вариант сверх предела не отмечается: флажок — как был', () => {
+    expect(toggled('Не больше одного')).toEqual({
+      calls: ['b'],
+      checked: false,
+    });
+    expect(toggled(undefined)).toEqual({ calls: ['b'], checked: true });
   });
 });

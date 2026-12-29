@@ -289,6 +289,36 @@ describe('screenModel — область глазами разметки', () =>
 
     expect([model.facts, model.items]).toEqual([[], undefined]);
   });
+
+  it('секрет читается только, пока ответ идёт; поля недоступной формы не правятся', () => {
+    const fieldOf = (over: Partial<PageForm>, busy: string[] = []) => {
+      const form = InputForm.of(v.object({ code: v.string() }), {
+        fields: [
+          {
+            name: 'code',
+            label: 'Код',
+            kind: 'string',
+            required: true,
+            secret: true,
+          } as never,
+        ],
+      });
+      const model = screenModel(
+        region([create({ form, ...over })], {}, { busy: new Set(busy) }),
+        draws(),
+      );
+      const found = model.forms[0]?.fields[0];
+      return [found?.widget, found?.readonly, found?.disabled];
+    };
+
+    expect(fieldOf({})).toEqual(['secret', false, false]);
+    expect(fieldOf({}, [ScreenSession.key(ADDRESS, 'create')])).toEqual([
+      'secret',
+      true,
+      false,
+    ]);
+    expect(fieldOf({ available: false })).toEqual(['secret', false, true]);
+  });
 });
 
 describe('screenModel — вопрос перед действием', () => {

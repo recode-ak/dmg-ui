@@ -2550,6 +2550,15 @@ describe('PageClient — обрыв и переподключение', () => {
         expect(client.region('main').note).toBeUndefined();
       };
 
+      test('пока читается при живой связи, слов «без связи» нет', async () => {
+        const { client, end, sending } = await rereading(error);
+
+        expect(client.region('main').note).not.toBe(offlineNote);
+        end.release('listTasks');
+        await sending;
+        expect(client.region('main').note).toBe(fresh);
+      });
+
       test('чтение на связи вернуло отказ — только отказ', async () => {
         const { client, end, sending } = await rereading(error, forbidden);
 

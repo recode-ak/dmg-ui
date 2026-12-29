@@ -610,6 +610,19 @@ describe('WebAppShell — полосы о связи и выпуске', () => {
     ]);
   });
 
+  it('«Данные на …» — в поясе из контекста клиента', () => {
+    const { made, link, change } = shell();
+    made.watch(() => {});
+    change('main', { status: 'ready', refreshing: false, issues: [] });
+
+    const { context } = link.source.get();
+    link.set({ context: { ...context, timeZone: 'Asia/Almaty' } });
+    link.set({ link: 'offline' });
+
+    // 19:05 UTC.
+    expect(made.notice().since).toBe('00:05');
+  });
+
   it('«Данные на …»: время берётся раз за обрыв и сменяется при новом', () => {
     const { made, link, later, change } = shell();
     made.watch(() => {});

@@ -202,6 +202,38 @@ describe('drawScreen — разметка без фреймворка', () => {
     expect(byId.get('why-s1-add')).toBe('Нельзя');
   });
 
+  it('отметка, которую страница не приняла, откатывается следующей отрисовкой', () => {
+    const t = setup();
+    const pick = {
+      label: 'Отметить: Хлеб',
+      value: 'a',
+      chosen: false,
+      idle: false,
+      busy: false,
+      field: 'taskId',
+      form: {} as PageForm,
+    };
+    const rows = [
+      {
+        key: 'a',
+        title: 'Хлеб',
+        detail: undefined,
+        open: undefined,
+        actions: [],
+        pick,
+      },
+    ];
+    const listed = model({ items: { none: '', rows }, forms: [] });
+    t.draw(listed);
+    const box = t.one('input');
+    // Человек отметил, а выбор не принят: вид прежний.
+    box.checked = true;
+
+    t.draw(listed);
+
+    expect(box.checked).toBe(false);
+  });
+
   it('набор уходит в живую форму на input', () => {
     const t = setup();
     t.draw(model({ forms: [adding([field('1', '', t.calls)])] }));
