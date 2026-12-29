@@ -8,7 +8,7 @@ import type { WebAssets } from './web-server.types';
 
 /**
  * Вход раннера, открытого без входа (D-UI-237): кто пришёл (`/_me`), пропуск
- * гостя (`/_guest`), выход и место, куда вернуть после входа и выхода.
+ * гостя (`/_guest`), смена прав (`/_rights`), выход и место, куда вернуть после входа и выхода.
  * Источник каждого `POST` сервер проверяет до вызова.
  */
 export class OpenEntry {
@@ -20,6 +20,7 @@ export class OpenEntry {
     private readonly passes: GuestPasses,
     assets: WebAssets,
     private readonly origins: () => readonly string[],
+    private readonly switchAdmin: (uuid: string) => Promise<void>,
   ) {
     const hash = new Bun.CryptoHasher('sha256');
     hash.update(assets.code);
@@ -67,6 +68,22 @@ export class OpenEntry {
               'Set-Cookie': `${WEB_COOKIE}=${this.passes.issue()}; ${COOKIE_ATTRIBUTES}; Max-Age=${GUEST_TTL_S}`,
             }),
       },
+    });
+  }
+
+  /**
+   * Учебная дыра: человек меняет право администратора сам себе, открытые
+   * вкладки узнают о нём по каналу. В продукте так нельзя — права меняет тот,
+   * кому это разрешает домен. Гостю и без пропуска — `403`; тело не читается.
+   */
+  async rights(token: string | undefined): Promise<Response> {
+    const uuid =
+      token === undefined ? undefined : await this.tokens.personOf(token);
+    if (uuid === undefined) return new Response(null, { status: 403 });
+    await this.switchAdmin(uuid);
+    return new Response(null, {
+      status: 204,
+      headers: { 'Cache-Control': 'no-store' },
     });
   }
 

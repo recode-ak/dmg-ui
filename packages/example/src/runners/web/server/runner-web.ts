@@ -22,6 +22,7 @@ export class RunnerWeb {
     readonly host: PageHost<ExampleUser>,
     private readonly delayed: DelayedDispatch<ExampleUser>,
     private readonly stopNotifier: () => void,
+    private readonly rights: ExampleCallers | undefined,
   ) {}
 
   static assemble(spec: RunnerWebSpec): RunnerWeb {
@@ -37,9 +38,8 @@ export class RunnerWeb {
       context,
     );
     const dispatch = new ApiAppDispatch(example.api);
-    const callers = open
-      ? new ExampleCallers(example.callers)
-      : example.callers;
+    const rights = open ? new ExampleCallers(example.callers) : undefined;
+    const callers = rights ?? example.callers;
     const delayed = new DelayedDispatch({
       inner: dispatch,
       delayMs: spec.delayMs,
@@ -71,7 +71,17 @@ export class RunnerWeb {
       observer: { record: () => {} },
       context,
     });
-    return new RunnerWeb(host, delayed, notifier.start());
+    return new RunnerWeb(host, delayed, notifier.start(), rights);
+  }
+
+  /**
+   * Учебное: сменить человеку право `admin` и разослать новый контекст его
+   * соединениям. Только у раннера, открытого без входа; иначе без действия.
+   */
+  async switchAdmin(uuid: string): Promise<void> {
+    if (this.rights === undefined) return;
+    this.rights.setAdmin(uuid, !this.rights.isAdmin(uuid));
+    await this.host.renew(uuid);
   }
 
   /** Отписывает уведомитель и освобождает задержанный вызов (он не исполняется); повторно — без действия. */

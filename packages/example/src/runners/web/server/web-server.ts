@@ -59,7 +59,13 @@ export class WebServer {
     passes: GuestPasses | undefined,
   ) {
     if (passes !== undefined) {
-      this.open = new OpenEntry(tokens, passes, assetsOf, () => this.origins);
+      this.open = new OpenEntry(
+        tokens,
+        passes,
+        assetsOf,
+        () => this.origins,
+        (uuid) => web.switchAdmin(uuid),
+      );
     }
   }
 
@@ -211,14 +217,14 @@ export class WebServer {
     if (pathname === WEB_PATHS.guest && request.method !== 'POST') {
       return undefined;
     }
-    if (pathname !== WEB_PATHS.guest && pathname !== WEB_PATHS.leave) {
-      return undefined;
-    }
+    const post = {
+      [WEB_PATHS.guest]: () => open.guest(token),
+      [WEB_PATHS.leave]: () => open.leave(request),
+      [WEB_PATHS.rights]: () => open.rights(token),
+    }[pathname];
+    if (post === undefined) return undefined;
     if (request.method !== 'POST') return WebServer.status(405);
-    if (this.foreign(request)) return WebServer.status(403);
-    return pathname === WEB_PATHS.guest
-      ? open.guest(token)
-      : open.leave(request);
+    return this.foreign(request) ? WebServer.status(403) : post();
   }
 
   /** Источник `POST` не из списка: ворота годны и при отказе `token` — cookie у входящего может не быть. */

@@ -22,9 +22,13 @@ export class ExampleCallers implements RecipientCallers<ExampleUser> {
     return ok(
       new UserCaller<ExampleUser>({
         uuid,
-        hasRole: (role) => role === 'admin' && this.admins.has(uuid),
+        hasRole: (role) => role === 'admin' && this.isAdmin(uuid),
       }),
     );
+  }
+
+  isAdmin(uuid: string): boolean {
+    return this.admins.has(uuid);
   }
 
   setAdmin(uuid: string, on: boolean): void {

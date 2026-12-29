@@ -130,13 +130,13 @@ describe('WebAppShell — каркас страницы', () => {
   });
 
   it('данное приложения — из связи и контекста, смена доходит', () => {
-    const { made, link } = shell({ uuid: 'u-1' });
+    const { made, link } = shell({ uuid: 'u-1', roles: [] });
     const seen: unknown[] = [];
     made.app.subscribe((app) => seen.push(app));
 
     link.set({ link: 'offline' });
 
-    const own = { delegate: false, subject: { uuid: 'u-1' } };
+    const own = { delegate: false, subject: { uuid: 'u-1', roles: [] } };
     const app = { locale: 'ru', timeZone: 'UTC', theme: 'light', own };
     expect(seen).toEqual([
       { ...app, link: 'online', readOnly: false },
@@ -199,7 +199,7 @@ describe('WebAppShell — закрытый экран', () => {
   });
 
   it('вошедшему — текст отказа', () => {
-    const { made, change } = shell({ uuid: 'u-1' });
+    const { made, change } = shell({ uuid: 'u-1', roles: [] });
 
     change('main', refused(CoreErrors.UNAUTHORIZED.code));
 
@@ -212,5 +212,26 @@ describe('WebAppShell — закрытый экран', () => {
     change('main', refused(CoreErrors.ACCESS_DENIED.code));
 
     expect(note(made)).toBe('Отказ домена');
+  });
+});
+
+describe('WebAppShell — кто смотрит меню', () => {
+  it('гость — без uuid и ролей; права из контекста доходят', () => {
+    expect(shell().made.viewer()).toEqual({ roles: [] });
+    const { made, link } = shell({ uuid: 'u-1', roles: [] });
+    const seen: unknown[] = [];
+    made.watchViewer((viewer) => seen.push(viewer));
+
+    link.set({
+      context: {
+        ...link.source.get().context,
+        subject: { uuid: 'u-1', roles: ['admin'] },
+      },
+    });
+
+    expect(seen).toEqual([
+      { uuid: 'u-1', roles: [] },
+      { uuid: 'u-1', roles: ['admin'] },
+    ]);
   });
 });

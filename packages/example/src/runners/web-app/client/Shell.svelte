@@ -4,6 +4,7 @@ import type { ModulePassport, PageDrafts } from 'dmg-ui/web-ui';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import type { ExamplePerson } from '../../web/common/example-people.types';
 import { WEB_PATHS } from '../../web/common/web.const';
+import { menuOf } from './menu-of';
 import type { WebAppShell } from './web-app-shell';
 
 const {
@@ -11,16 +12,27 @@ const {
   passports,
   drafts,
   person,
+  changeRights,
 }: {
   shell: WebAppShell;
   passports: readonly ModulePassport[];
   drafts: PageDrafts;
   /** Вошедший; нет — гость. */
   person: ExamplePerson | undefined;
+  /** Учебное: меняет право администратора себе; в продукте так нельзя. */
+  changeRights(): void;
 } = $props();
 
 // svelte-ignore state_referenced_locally
 let bars = $state.raw(shell.bars());
+// svelte-ignore state_referenced_locally
+let viewer = $state.raw(shell.viewer());
+
+$effect(() =>
+  shell.watchViewer((next) => {
+    viewer = next;
+  }),
+);
 
 $effect(() =>
   shell.watch((next) => {
@@ -39,14 +51,15 @@ $effect(() =>
     {/if}
   {/each}
   {#if person !== undefined}
+    <button type="button" data-rights onclick={changeRights}>Сменить права</button>
     <form class="example-switch" method="post" action={WEB_PATHS.leave}>
       <button type="submit">Выйти</button>
     </form>
   {/if}
 </header>
 <nav>
-  {#each passports as passport}
-    {#each passport.menu as item}<a href={item.href}>{item.label}</a>{/each}
+  {#each menuOf(passports, viewer) as item (item.href)}
+    <a href={item.href}>{item.label}</a>
   {/each}
 </nav>
 {#each bars as bar (bar.region)}

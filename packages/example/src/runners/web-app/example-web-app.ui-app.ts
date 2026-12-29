@@ -23,7 +23,7 @@ import { EXAMPLE_PEOPLE } from '../web/common/example-people.const';
  * Чья карточка открывается из меню: первый из людей раннера. Свою видит он
  * сам; остальным домен отвечает отказом — по праву «сам или администратор».
  */
-const SHOWN_USER = EXAMPLE_PEOPLE[0]?.uuid ?? '';
+export const SHOWN_USER = EXAMPLE_PEOPLE[0]?.uuid ?? '';
 
 /**
  * Приложение web-приложения: те же сторис и уведомления, что у раннера web, и

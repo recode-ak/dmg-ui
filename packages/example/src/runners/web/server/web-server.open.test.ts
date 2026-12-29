@@ -247,6 +247,76 @@ describe('WebServer с open — сокет', () => {
   });
 });
 
+describe('WebServer с open — смена прав', () => {
+  const connect = async (
+    s: Awaited<ReturnType<typeof start>>,
+    cookie: string,
+  ) => {
+    const connected = await PageSocketEnd.connect(
+      new PageBrowserSocket(
+        new WebSocket(`ws://127.0.0.1:${s.server.port}${WEB_PATHS.socket}`, {
+          headers: { Origin: s.origin, Cookie: cookie },
+        }),
+      ),
+    );
+    if (!connected.ok) throw new Error('не соединился');
+    return connected.value;
+  };
+
+  test('POST /_rights — 204 и context открытому соединению; повтор снимает право', async () => {
+    const s = await start();
+    const cookie = cookieOf(await s.ask('/_enter/boris', { method: 'POST' }));
+    const uuid = EXAMPLE_PEOPLE[1]?.uuid;
+    const end = await connect(s, cookie);
+    const inbox: Parameters<Parameters<typeof end.onMessage>[0]>[0][] = [];
+    let arrived = Promise.withResolvers<void>();
+    end.onMessage((message) => {
+      inbox.push(message);
+      arrived.resolve();
+    });
+
+    for (const roles of [['admin'], []]) {
+      arrived = Promise.withResolvers<void>();
+      const response = await s.ask('/_rights', { method: 'POST', cookie });
+      await arrived.promise;
+
+      expect(response.status).toBe(204);
+      expect(response.headers.getSetCookie()).toEqual([]);
+      expect(inbox.at(-1)).toMatchObject({
+        kind: 'context',
+        context: { subject: { uuid, roles } },
+      });
+    }
+    end.close();
+  });
+
+  test('гостю и без пропуска — 403; чужой источник — 403, права не меняет', async () => {
+    const s = await start();
+    const guest = cookieOf(await s.ask('/_guest', { method: 'POST' }));
+    const person = cookieOf(await s.ask('/_enter/boris', { method: 'POST' }));
+
+    for (const cookie of [guest, undefined]) {
+      const response = await s.ask('/_rights', { method: 'POST', cookie });
+      expect(response.status).toBe(403);
+    }
+    for (const from of ['http://evil.example', null]) {
+      const response = await s.ask('/_rights', {
+        method: 'POST',
+        cookie: person,
+        from,
+      });
+      expect(response.status).toBe(403);
+    }
+    const end = await connect(s, person);
+    expect(end.context.subject).toMatchObject({ roles: [] });
+    end.close();
+    expect((await s.ask('/_rights', { cookie: person })).status).toBe(405);
+    const text = JSON.stringify(s.logger.records);
+    expect(text).not.toContain(person.split('=')[1]);
+    expect(text).not.toContain('evil');
+  });
+});
+
 describe('WebServer без open — прежний раннер', () => {
   test('адресов гостя нет; вход ведёт на корень', async () => {
     const s = await start(CLOSED);
@@ -254,6 +324,7 @@ describe('WebServer без open — прежний раннер', () => {
     expect((await s.ask('/_me')).status).toBe(404);
     expect((await s.ask('/_guest', { method: 'POST' })).status).toBe(405);
     expect((await s.ask('/_leave', { method: 'POST' })).status).toBe(405);
+    expect((await s.ask('/_rights', { method: 'POST' })).status).toBe(405);
     const entered = await s.ask('/_enter/anna', {
       method: 'POST',
       referer: `${s.origin}/x`,

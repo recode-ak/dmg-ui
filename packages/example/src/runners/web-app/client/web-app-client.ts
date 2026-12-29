@@ -135,10 +135,20 @@ export class WebAppClient {
         passports,
         drafts,
         person: EXAMPLE_PEOPLE.find((person) => person.uuid === uuid),
+        changeRights: () => this.changeRights(fault),
       },
     });
     this.links(shell);
     await client.boot().catch(fault);
+  }
+
+  /** Новые права приходят в канал сообщением `context`, ответ пуст. */
+  private changeRights(fault: () => void): void {
+    this.env.browser
+      .fetch(WEB_PATHS.rights, { method: 'POST' })
+      .then((response) => {
+        if (!response.ok) fault();
+      }, fault);
   }
 
   /** `uuid` вошедшего из `hello`; у гостя — нет. */
