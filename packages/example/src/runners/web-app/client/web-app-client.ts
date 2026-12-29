@@ -25,6 +25,7 @@ import Shell from './Shell.svelte';
 import { SHELL_WORDS } from './shell-texts.const';
 import { TabHistory } from './tab-history';
 import { TabPerson } from './tab-person';
+import { themeSource } from './theme-source';
 import { tellUnloaded, webAppEntries } from './web-app-entries';
 import { faultLine, WebAppShell } from './web-app-shell';
 import { loadAppCodes, startWebApp } from './web-app-start';
@@ -179,6 +180,7 @@ export class WebAppClient {
         webAppEntries(client, passports, fault, drafts),
         () => void this.who(),
       ),
+      theme: themeSource(env.browser),
       fault,
     });
     this.shell = shell;

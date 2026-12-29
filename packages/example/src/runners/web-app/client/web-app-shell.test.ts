@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { CoreErrors } from 'dmg-core';
 import { AddressCodec, type AddressJson } from 'dmg-ui';
-import type { PageSession, PageViewState } from 'dmg-ui/web-ui';
+import type { AppGiven, PageSession, PageViewState } from 'dmg-ui/web-ui';
 import { TaskListScreenDef, UserCardScreenDef } from '../../../platform/ui';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { faultLine, WebAppShell } from './web-app-shell';
@@ -38,8 +38,30 @@ const session = (subject?: unknown) => {
   };
 };
 
+/** Тема системы: значение и слушатели. */
+const themes = () => {
+  let value: AppGiven['theme'] = 'light';
+  const listeners = new Set<(theme: AppGiven['theme']) => void>();
+  return {
+    source: {
+      get: () => value,
+      subscribe: (listener: (theme: AppGiven['theme']) => void) => {
+        listeners.add(listener);
+        listener(value);
+        return () => listeners.delete(listener);
+      },
+    },
+    set: (next: AppGiven['theme']) => {
+      value = next;
+      for (const listener of listeners) listener(value);
+    },
+    listeners,
+  };
+};
+
 const shell = (subject?: unknown) => {
   const link = session(subject);
+  const theme = themes();
   const calls: unknown[] = [];
   const states = new Map<string, PageViewState>();
   const listeners = new Map<string, (state: PageViewState) => void>();
@@ -63,12 +85,14 @@ const shell = (subject?: unknown) => {
       }),
     },
     entries: [],
+    theme: theme.source,
     fault: () => calls.push(['fault']),
   });
   return {
     made,
     calls,
     link,
+    theme,
     change: (region: string, state: PageViewState) => {
       states.set(region, state);
       listeners.get(region)?.(state);
@@ -113,6 +137,7 @@ describe('WebAppShell — каркас страницы', () => {
         source: () => ({ get: () => EMPTY, subscribe: () => () => {} }),
       },
       entries: [],
+      theme: themes().source,
       fault: () => calls.push('fault'),
     });
 
@@ -142,6 +167,20 @@ describe('WebAppShell — каркас страницы', () => {
       { ...app, link: 'online', readOnly: false },
       { ...app, link: 'offline', readOnly: false },
     ]);
+  });
+
+  it('смена темы системы доходит до app, отписка снимает слушателя', () => {
+    const { made, theme } = shell();
+    const seen: string[] = [];
+    const stop = made.app.subscribe((app) => seen.push(app.theme));
+
+    theme.set('dark');
+    stop();
+    theme.set('light');
+
+    expect(seen).toEqual(['light', 'dark']);
+    expect(theme.listeners.size).toBe(0);
+    expect(made.app.get().theme).toBe('light');
   });
 
   it('полоса областей: открыта ли и что сказать, когда модуля нет', () => {

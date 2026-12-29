@@ -43,6 +43,8 @@ export type WebAppShellSpec = {
     'route' | 'openLink' | 'close' | 'source' | 'session'
   >;
   readonly entries: readonly ModuleEntry<HTMLElement>[];
+  /** Тема системы. */
+  readonly theme: ViewSource<AppGiven['theme']>;
   /** Сбой перехода или модуля: только факт и имя раздела, без данных. */
   fault(module?: string): void;
 };
@@ -81,8 +83,15 @@ export class WebAppShell {
           tell();
         };
         this.own.add(own);
+        let theme = spec.theme.get();
+        const stopTheme = spec.theme.subscribe((next) => {
+          if (next === theme) return;
+          theme = next;
+          tell();
+        });
         return () => {
           stop();
+          stopTheme();
           this.own.delete(own);
         };
       },
@@ -141,13 +150,12 @@ export class WebAppShell {
     };
   }
 
-  /** Тема пока одна. */
   private appOf({ link, context }: PageSession): AppGiven {
     const { locale, timeZone, readOnly, delegate, subject } = context;
     return {
       locale,
       timeZone,
-      theme: 'light',
+      theme: this.spec.theme.get(),
       link: this.signedOut ? 'signed-out' : link,
       readOnly,
       own: { delegate, ...(subject === undefined ? {} : { subject }) },
