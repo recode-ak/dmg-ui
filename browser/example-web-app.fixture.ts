@@ -1,0 +1,53 @@
+import { MemoryLogger } from 'dmg-core/testing';
+import { WebServer } from '../packages/example/src/runners/web/server/web-server';
+import type {
+  WebAssets,
+  WebServerHandle,
+} from '../packages/example/src/runners/web/server/web-server.types';
+import { WEB_APP_PRODUCT } from '../packages/example/src/runners/web-app/server/web-app-product';
+import type { BrowserPage } from './browser-page';
+
+/** Сервер web-приложения учебного проекта на свободном порту. */
+export class ExampleWebAppFixture {
+  private constructor(
+    private readonly server: WebServerHandle,
+    readonly assets: WebAssets,
+  ) {}
+
+  /** `dataDir` — каталог данных (в тестах временный). */
+  static async start(dataDir: string): Promise<ExampleWebAppFixture> {
+    const assets = await WEB_APP_PRODUCT.assets();
+    const server = await WebServer.start({
+      port: 0,
+      dataDir,
+      delayMs: 0,
+      logger: new MemoryLogger(),
+      product: { ...WEB_APP_PRODUCT, assets: async () => assets },
+    });
+    return new ExampleWebAppFixture(server, assets);
+  }
+
+  get origin(): string {
+    return `http://127.0.0.1:${this.server.port}`;
+  }
+
+  /** Путь куска раздела по исходному файлу его входа. */
+  chunkOf(source: string): string {
+    const found = this.assets.chunks?.find((chunk) =>
+      chunk.entryPoint?.endsWith(source),
+    );
+    if (found === undefined) throw new Error(`нет куска ${source}`);
+    return `/${found.path}`;
+  }
+
+  /** Вход как человек и открытие адреса приложения. */
+  async open(page: BrowserPage, path = '/', key = 'anna'): Promise<void> {
+    await page.goto(this.origin);
+    await page.clickToLoad(`form[action="/_enter/${key}"] button`);
+    if (path !== '/') await page.goto(`${this.origin}${path}`);
+  }
+
+  stop(): Promise<void> {
+    return this.server.stop();
+  }
+}
