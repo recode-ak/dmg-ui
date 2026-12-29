@@ -1079,10 +1079,9 @@ export class PageClient {
       }
       return;
     }
-    // Движение назад вернуло бы и слои: сменённые после нажатия оно бы стёрло.
-    const layered = PAGE_REGIONS.some(
-      (name) => this.regions.visit(name) > act.gesture.at,
-    );
+    // Движение назад вернуло бы и слои: занятые новым после нажатия — сменённые
+    // или с нажатым действием — оно бы стёрло вместе со сказанным в них.
+    const layered = PAGE_REGIONS.some((name) => this.overtaken(name, act));
     if (
       target.kind === 'back' &&
       !layered &&

@@ -9562,4 +9562,70 @@ describe('PageClient — слова области: события не зати
       expect(said(client)).toEqual(words(PAGE_NOTES.unread));
     });
   });
+
+  describe('поздний «назад» не стирает сказанное в соседней области (Н4)', () => {
+    const SIDE = `/?_side=${encodeURIComponent('/assigned')}`;
+
+    /**
+     * «Закрыть» корня ждёт очереди за «Создать»; в `side` тем временем
+     * выбрали задачу и нажали «Выполнить выбранные».
+     */
+    const closing = async (work: Answer) => {
+      const end = answered()
+        .answer('listAssignedTasks', ok([stateOf(TASK_A, 'Хлеб', 'open')]))
+        .answer('completeTasks', work)
+        .answer('createTask', forbidden);
+      const t = await booted(
+        new MemoryPageHistory('/assigned'),
+        undefined,
+        end,
+      );
+      await t.client.route(SIDE);
+      await t.client.local('side', 'toggle', { taskId: TASK_A });
+      end.hold('createTask');
+      const creatingNow = create(t.client);
+      await end.flush();
+      const leaving = t.client.submit('main', 'close', {});
+      await end.flush();
+      await t.client.submit('side', 'completeSelected', {});
+      const answer = async () => {
+        end.release('createTask');
+        await Promise.all([creatingNow, leaving]);
+        await end.flush();
+      };
+      return { ...t, answer };
+    };
+
+    test('вопрос остаётся', async () => {
+      const { client, answer } = await closing(ok({}));
+
+      await answer();
+
+      expect(client.region('side').confirm).toBeDefined();
+      expect(client.region('main').address?.screen).toBe(LIST_ID);
+    });
+
+    test('сомнение остаётся', async () => {
+      const { client, answer } = await closing(silence);
+      await client.confirm('side');
+      expect(said(client, 'side')).toEqual(words(SAID, true));
+
+      await answer();
+
+      expect(said(client, 'side')).toEqual(words(SAID, true));
+    });
+
+    test('исход действия в пути доходит', async () => {
+      const { client, end, answer } = await closing(silence);
+      end.hold('completeTasks');
+      const working = client.confirm('side');
+      await end.flush();
+
+      await answer();
+      end.release('completeTasks');
+      await working;
+
+      expect(said(client, 'side')).toEqual(words(SAID, true));
+    });
+  });
 });
