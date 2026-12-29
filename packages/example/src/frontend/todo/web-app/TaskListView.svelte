@@ -167,7 +167,7 @@ const stepping = {
     const outcome = await session.send(source, value);
     if (passed(outcome)) {
       if (source.name === 'plan') {
-        create?.source.form?.enter('title', '');
+        create?.source.form?.reset();
         memory.adding = false;
       }
       memory.step = undefined;

@@ -568,3 +568,38 @@ describe('шаги и страницы', () => {
     SECONDS,
   );
 });
+
+describe('запланировано — «Новая задача» начата заново', () => {
+  test(
+    'замечание пустой отправки не остаётся рядом с «Задача создана»',
+    async () => {
+      const { page } = await started();
+      await add(page, 'Первая', 1);
+      await unfoldNew(page);
+      await click(page, 'form[data-form="create"] button[type="submit"]');
+      await page.waitFor(`${form('create')} [aria-invalid="true"]`);
+
+      await setValue(page, TITLE, 'Отпуск');
+      await click(page, '[data-open="plan"]');
+      await page.waitFor(form('plan'));
+      await page.click(`${form('plan')} input[name="labels"]`);
+      await page.click(`${form('plan')} button[type="submit"]`);
+      await page.waitUntil(`${OPEN_TASKS} === 2`);
+
+      await unfoldNew(page);
+      expect(await page.evaluate<string[]>(NOTES)).toEqual(['Задача создана']);
+      expect(
+        await page.evaluate<boolean>(
+          `document.querySelector('${form('create')} [aria-invalid="true"]') === null`,
+        ),
+      ).toBe(true);
+      expect(await fieldValue(page, TITLE)).toBe('');
+
+      // И черновик пуст: набранное не возвращается после загрузки.
+      await page.goto(await page.evaluate<string>('location.href'));
+      await page.waitFor(TITLE);
+      expect(await fieldValue(page, TITLE)).toBe('');
+    },
+    SECONDS,
+  );
+});
