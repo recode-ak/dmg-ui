@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { CoreErrors } from 'dmg-core';
 import {
   AwaitingBus,
   MemoryLogger,
@@ -127,5 +128,30 @@ describe('PageClient.call на сервере', () => {
 
     expect(again.kind).toBe('done');
     expect(await w.titles()).toEqual(['Хлеб']);
+  });
+
+  test('тот же ключ с другим входом — refused «input» и второй раз тоже; новый ключ исполняет', async () => {
+    const w = world();
+    const { client } = await w.tab();
+    const first = await client.call(
+      CreateTaskUcDef,
+      { title: 'Хлеб' },
+      { requestId: 'key-1' },
+    );
+    expect(first.kind).toBe('done');
+    const other = () =>
+      client.call(CreateTaskUcDef, { title: 'Молоко' }, { requestId: 'key-1' });
+
+    for (const outcome of [await other(), await other()]) {
+      expect(outcome).toMatchObject({
+        kind: 'refused',
+        requestId: 'key-1',
+        refusal: { code: CoreErrors.REQUEST_CONFLICT.code, reason: 'input' },
+      });
+    }
+    const fresh = await client.call(CreateTaskUcDef, { title: 'Молоко' });
+
+    expect(fresh.kind).toBe('done');
+    expect(await w.titles()).toEqual(['Хлеб', 'Молоко']);
   });
 });

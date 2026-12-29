@@ -1,4 +1,5 @@
 import { CreateTaskUcDef } from 'dmg-core/testing/example';
+import { RefusalText } from 'dmg-ui';
 import type { PageClient } from 'dmg-ui/web-ui';
 
 /** Отправка, про которую неизвестно, записана ли: повтор идёт с тем же ключом. */
@@ -29,6 +30,15 @@ export const recordTask = async (
     case 'done':
       return { done: true };
     case 'refused':
+      // Ключ занят другим входом — с ним откажет и повтор. `createTask`
+      // внешних сервисов не зовёт, поэтому «записано ли» здесь перед повтором
+      // не проверяется; операции, которая зовёт, такая проверка нужна.
+      if (
+        RefusalText.spent(outcome.refusal) &&
+        outcome.refusal.reason === 'input'
+      ) {
+        return { done: false, note: outcome.refusal.text };
+      }
       // Отказ мог заменить ответ уже после записи: повтор — с тем же ключом.
       return {
         done: false,

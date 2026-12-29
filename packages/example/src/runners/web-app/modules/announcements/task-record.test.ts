@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { CoreErrors } from 'dmg-core';
 import type { CreateTaskUcDef } from 'dmg-core/testing/example';
 import type { PageCallOutcome } from 'dmg-ui/web-ui';
 
@@ -42,6 +43,24 @@ describe('recordTask', () => {
       done: false,
       note: 'Отказ домена',
       pending: { text: 'Сбор', requestId: 'r-2' },
+    });
+  });
+
+  test('ключ занят другим входом — забыт: следующая отправка с новым', async () => {
+    const spent: Outcome = {
+      kind: 'refused',
+      requestId: 'r-1',
+      refusal: {
+        code: CoreErrors.REQUEST_CONFLICT.code,
+        reason: 'input',
+        text: 'Ключ занят',
+        caught: false,
+      },
+    };
+
+    expect(await recordTask(client(spent), 'Сбор', PENDING)).toEqual({
+      done: false,
+      note: 'Ключ занят',
     });
   });
 
