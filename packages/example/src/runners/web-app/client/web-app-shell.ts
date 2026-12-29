@@ -110,7 +110,8 @@ export const retryToHeading = async (
   // Кнопка к концу чтения уже снята: страницу и каркас взять до него.
   const app = from.closest('.app');
   const page = from.ownerDocument;
-  await shell.retry(region);
+  // Ушёл на другой экран, пока ждал, — фокус там его.
+  if (!(await shell.retry(region))) return;
   for (let frame = 0; frame < HEADING_FRAMES; frame += 1) {
     await drawn();
     // Свой фокус человека или уже взятый заголовок.
@@ -334,14 +335,23 @@ export class WebAppShell {
     }
   };
 
-  /** «Повторить»: последний адрес области открывается заново в ней же. */
-  readonly retry = async (region: PageRegionName): Promise<void> => {
-    if (this.app.get().link === 'offline') return;
+  /**
+   * «Повторить»: последний адрес области открывается заново в ней же. Ответ —
+   * область к концу чтения не ушла на другой экран.
+   */
+  readonly retry = async (region: PageRegionName): Promise<boolean> => {
+    if (this.app.get().link === 'offline') return true;
+    const { client } = this.spec;
+    const address = () => client.source(region).get().address;
+    const reading = client.retry(region);
+    const asked = JSON.stringify(address());
     try {
-      await this.spec.client.retry(region);
+      await reading;
     } catch {
       this.spec.fault();
     }
+    const now = address();
+    return now === undefined || JSON.stringify(now) === asked;
   };
 
   readonly close = (region: PageRegionName): void => {
