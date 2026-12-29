@@ -77,9 +77,29 @@ const textOf = (message: Message) => PlainText.of(message.text);
 
 const labelsOf = (message: Message) => message.options.map((o) => o.label);
 
+/** Шина, придерживающая доставку: событие записано, но до подписчиков не дошло. */
+class HeldBus extends AwaitingBus {
+  private queue: Parameters<AwaitingBus['publish']>[0][] | undefined;
+
+  hold(): void {
+    this.queue = [];
+  }
+
+  release(): void {
+    const queued = this.queue ?? [];
+    this.queue = undefined;
+    for (const envelope of queued) this.publish(envelope);
+  }
+
+  override publish(envelope: Parameters<AwaitingBus['publish']>[0]): void {
+    if (this.queue === undefined) super.publish(envelope);
+    else this.queue.push(envelope);
+  }
+}
+
 /** Приложение, сервер, узел бесед и уведомитель с записывающей доставкой. */
 const world = (messenger: MemoryMessenger) => {
-  const bus = new AwaitingBus();
+  const bus = new HeldBus();
   const context = { bus, logger: new MemoryLogger() };
   const example = new ExampleApp(
     { mode: 'test', dataDir: tmp().path, users: [A, B] },
@@ -277,6 +297,7 @@ const world = (messenger: MemoryMessenger) => {
   return {
     a: person(WHO_A),
     b: person(WHO_B),
+    bus,
     settle,
     direct,
     turns: () => turns,
@@ -490,7 +511,7 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
     if (editing) expect(w.turns()).toBe(0);
     else expect(w.turns()).toBeGreaterThan(0);
   });
-  test('раздел профиля от модуля задач: показ, «Выполнить все», заметка; гонка — заметка отказа', async () => {
+  test('раздел профиля от модуля задач: показ, «Выполнить все», заметка', async () => {
     const w = world(make());
     const { a } = w;
     const SECTION = '✅ Выполнить все';
@@ -526,15 +547,25 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
     expect(textOf(a.place())).toStartWith('✅ Выполнено задач: 2');
     expect(textOf(a.place())).not.toContain('📋 Мои задачи');
     expect(await a.everyLabel()).not.toContain(SECTION);
+  });
 
-    // Гонка: новая задача в разделе; пока A подтверждает, задачу выполнили
-    // мимо беседы — «Да» даёт заметку отказа вклада, а не отказ экрана.
+  const SECTION = '✅ Выполнить все';
+  const STALE = 'ℹ️ Часть задач уже выполнена — раздел обновлён.';
+
+  /**
+   * Профиль A с задачей «Сыр», нажато «Выполнить все», вопрос без ответа;
+   * задачу выполнили мимо беседы. `yes` — ссылка «Да» этого вопроса.
+   */
+  const confirmingDone = async (held: boolean) => {
+    const w = world(make());
+    const { a } = w;
     await a.enter('start');
     await a.say('Сыр');
     await w.settle();
     await a.enter('menu');
     await a.press('Мой профиль');
     await a.press(SECTION);
+    const yes = await a.reveal('Да');
     const session = w.direct(A);
     const listed = await session.call({
       module: 'todo',
@@ -543,23 +574,109 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
       requestId: 'r-race-list',
     });
     const open = v.parse(
-      v.array(v.object({ uuid: v.string(), status: v.string() })),
+      v.array(v.object({ uuid: v.string() })),
       listed.ok ? listed.value : [],
     );
+    if (held) w.bus.hold();
     await session.call({
       module: 'todo',
       uc: 'completeTasks',
-      input: {
-        taskIds: open.filter((t) => t.status === 'open').map((t) => t.uuid),
-      },
+      input: { taskIds: open.map((t) => t.uuid) },
       requestId: 'r-race-complete',
     });
-    await a.press('Да');
+    return { w, a, yes };
+  };
+
+  /** Вызовы `completeTasks`, дошедшие мимо и из беседы. */
+  const completions = () => records('completeTasks').map((r) => r.result.ok);
+
+  test('раздел задач выполнен мимо, событие дошло: профиль обновился сам, прежнее «Да» ничего не выполняет', async () => {
+    const { w, a, yes } = await confirmingDone(false);
+
     await w.settle();
-    expect(textOf(a.place())).toStartWith(
-      'ℹ️ Часть задач уже выполнена — раздел обновлён.',
-    );
+
     expect(textOf(a.place())).not.toContain('📋 Мои задачи');
+    await a.pressRef(yes);
+    await w.settle();
+    expect(completions()).toEqual([true]);
+    expect(textOf(a.place())).not.toContain('📋 Мои задачи');
+  });
+
+  test('раздел задач выполнен мимо, событие ещё не дошло: «Да» даёт заметку отказа вклада', async () => {
+    const { w, a, yes } = await confirmingDone(true);
+
+    await a.pressRef(yes);
+    w.bus.release();
+    await w.settle();
+
+    expect(textOf(a.place())).toStartWith(STALE);
+    expect(textOf(a.place())).not.toContain('📋 Мои задачи');
+  });
+
+  test('профиль перечитывается по событию задач владельца; чужое событие его не трогает', async () => {
+    const w = world(make());
+    const { a, b } = w;
+    await a.enter('menu');
+    await a.press('Мой профиль');
+    const create = (uuid: string, title: string) =>
+      w.direct(uuid).call({
+        module: 'todo',
+        uc: 'createTask',
+        input: { title },
+        requestId: `r-${title}`,
+      });
+    const before = a.screens().length;
+
+    await create(B, 'Чужая');
+    await w.settle();
+    expect(a.screens()).toHaveLength(before);
+
+    await create(A, 'Своя');
+    await w.settle();
+    expect(textOf(a.place())).toContain('Открытых задач: 1');
+    // Раздел без `refresh` — на месте, как был.
+    expect(textOf(a.place())).toContain('👤 Учётная запись');
+    expect(b.screens()).toEqual([]);
+  });
+
+  test('событие раздела во время ввода формы другого раздела: ввод не теряется, задача добавлена', async () => {
+    const w = world(make());
+    const { a } = w;
+    // Раздел задач есть, только пока есть открытые задачи.
+    await a.enter('start');
+    await a.say('Хлеб');
+    await w.settle();
+    await a.enter('menu');
+    await a.press('Мой профиль');
+    await a.press('➕ Добавить задачу');
+
+    await w.direct(A).call({
+      module: 'todo',
+      uc: 'createTask',
+      input: { title: 'Мимо' },
+      requestId: 'r-aside',
+    });
+    await w.settle();
+    await a.say('Сыр');
+    await w.settle();
+
+    // Первая отправка: форма обновлена, введённое осталось, UC не позван.
+    expect(records('createTask')).toHaveLength(2);
+    expect(a.chat().map((line) => textOf(line.message))).toContainEqual(
+      expect.stringContaining('Данные изменились'),
+    );
+    expect(textOf(a.place())).toContain('Сейчас: Сыр');
+
+    await a.press('След. ▶️');
+    await w.settle();
+
+    expect(records('createTask').map((r) => r.result.ok)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(textOf(a.place())).toStartWith('✅ Задача добавлена');
+    expect(textOf(a.place())).toContain('Открытых задач: 3');
   });
 
   test('разделы профиля: ввод «Добавить задачу» — заметка и раздел обновлён; переход «Карточка» — карточка владельца', async () => {
