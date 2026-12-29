@@ -34,6 +34,10 @@ type View<Target> = {
   readonly node: Target;
   /** Сохранённое модулем, прочитанное при этом показе. */
   readonly kept: ModuleGiven['kept'];
+  /** Чей это показ: `owner()` черновиков в его начале. */
+  readonly owner: string;
+  /** Снят из-за смены человека: не пишет и после возврата прежнего. */
+  retired?: true;
   shown?: Shown;
 };
 
@@ -51,7 +55,9 @@ const EMPTY: SlotState = { status: 'empty' };
 
 /**
  * Место под один модуль: загрузка, показ, обновление, отказ и уборка. Код,
- * приехавший после срока, показывается сам; после смены модуля — нет. Узел
+ * приехавший после срока, показывается сам; после смены модуля — нет. Сменился
+ * человек (`drafts.owner`) — следующий `put` показывает модуль заново с его
+ * `kept`, `keep` прежнего показа не пишет. Узел
  * снимается раньше, чем модуль убирает своё, и уборки никто не ждёт.
  * @see ./module-slot.test.ts
  */
@@ -85,8 +91,8 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
   }
 
   /**
-   * Тот же модуль — новое данное в тот же узел, после `crashed` — показ заново;
-   * другой — прежний убран, новый грузится.
+   * Тот же модуль — новое данное в тот же узел, после `crashed` и смены
+   * человека — показ заново; другой — прежний убран, новый грузится.
    */
   put(entry: ModuleEntry<Target>, given: ModuleSlotGiven): void {
     const current = this.session;
@@ -95,12 +101,24 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
       current.given = given;
       // Упавший показ не на что обновить: новое данное — показ заново.
       if (this.crashed()) this.retry();
+      else if (this.foreign(current.view)) this.reshow(current);
       else this.update(current);
       return;
     }
     if (current !== undefined) this.end(current);
     const session = { entry, given, attempt: 0 };
     this.session = session;
+    this.load(session);
+  }
+
+  /** Показ прежнего человека: набранное в нём — не нынешнего. */
+  private foreign(view: View<Target> | undefined): boolean {
+    return view !== undefined && view.owner !== this.drafts.owner();
+  }
+
+  private reshow(session: Session<Target>): void {
+    if (session.view !== undefined) session.view.retired = true;
+    this.drop(session);
     this.load(session);
   }
 
@@ -184,15 +202,14 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
     const { given } = session;
     try {
       const module = session.entry.passport.name;
-      const kept = new ModuleKept(
-        this.drafts.store,
-        this.drafts.owner(),
-        module,
-      );
+      const owner = this.drafts.owner();
+      const kept = new ModuleKept(this.drafts.store, owner, module);
       const host: ModuleHost = {
         id,
         go: (href) => this.spec.go(href),
         keep: (name, draft) => {
+          // Человек сменился — этим показом уже набирает не тот.
+          if (view?.retired || this.drafts.owner() !== owner) return;
           try {
             kept.keep(name, draft);
           } catch (error) {
@@ -206,7 +223,7 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
         },
       };
       const saved = kept.all();
-      view = { node: this.holder.open(), kept: saved };
+      view = { node: this.holder.open(), kept: saved, owner };
       session.view = view;
       shown = code.show(view.node, { ...given, kept: saved }, host);
     } catch (error) {

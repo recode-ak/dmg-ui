@@ -516,6 +516,33 @@ describe('ModuleSlot — keep и kept', () => {
     expect(third.todo.updates[0]?.kept).toEqual({});
   });
 
+  test('сменился человек при показанном разделе: показ заново с его kept', async () => {
+    let person = 'anna';
+    const drafts = { store: new PageMemoryDrafts(), owner: () => person };
+    drafts.store.write('dmg:kept:bob|todo', '["note"]');
+    drafts.store.write('dmg:kept:bob|todo|note', '"боба"');
+    const t = await shown(setup(drafts));
+    t.todo.hosts[0]?.keep('note', 'анны');
+
+    person = 'bob';
+    // До `put` показ ещё прежний: его запись никуда не идёт.
+    t.todo.hosts[0]?.keep('note', 'набрано боб');
+    await put(t, 'todo');
+    await turns();
+    t.todo.hosts[0]?.keep('note', 'поздно');
+
+    expect(t.todo.hosts).toHaveLength(2);
+    expect(t.todo.removes).toBe(1);
+    expect(t.todo.updates.at(-1)?.kept).toEqual({ note: 'боба' });
+    expect(t.slot.get()).toEqual({ status: 'shown', module: 'todo' });
+    expect(drafts.store.read('dmg:kept:anna|todo|note')).toBe('"анны"');
+    expect(drafts.store.read('dmg:kept:bob|todo|note')).toBe('"боба"');
+
+    person = 'anna';
+    t.todo.hosts[0]?.keep('note', 'из снятого показа');
+    expect(drafts.store.read('dmg:kept:anna|todo|note')).toBe('"анны"');
+  });
+
   test('значение не в JSON — в faults фиксированный текст, модуль жив', async () => {
     const t = await shown(setup());
 
