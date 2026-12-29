@@ -7,15 +7,13 @@ import {
   type InputSchema,
 } from 'dmg-ui';
 import type { DraftStore, PageDrafts } from './page-drafts.types';
+import { PageFormSent } from './page-form-sent';
 
 const SENSITIVE = new SchemaMark('sensitive');
 
 /** Что нужно, чтобы поднять форму из записи. */
 type Restore = NonNullable<Parameters<typeof InputForm.fromJson>[2]> &
   Parameters<InputForm['rebase']>[0];
-
-/** Записанное человеком: то, что сравнивают у двух записей одной формы. */
-type Typed = Pick<FormJson, 'values' | 'entered' | 'cleared' | 'secrets'>;
 
 /**
  * Черновики форм области: запись — выжимка `toJSON()` из введённого. Значение,
@@ -101,7 +99,7 @@ export class PageFormDrafts {
     /** Набранное при прошлом вызове: перечитывание вида — не ввод. */
     let last: string | undefined;
     const stop = form.subscribe(() => {
-      const typed = PageFormDrafts.typed(form.toJSON());
+      const typed = PageFormSent.typed(form.toJSON());
       const before = last;
       last = typed;
       // Первый вызов — текущее состояние: возврат черновика не переписывает.
@@ -118,21 +116,29 @@ export class PageFormDrafts {
     };
   }
 
+  /** Записать форму, если она держит ключ: вне ввода — после нового ключа запроса. */
+  keep(key: string, form: InputForm, input: InputSchema): void {
+    if (this.holders().get(key) === form) this.write(key, form, input);
+  }
+
   /**
-   * Исход забыл форму — её запись стирается. Набранное в копии этой же формы
-   * после отправки (ушёл и вернулся до ответа) остаётся под новым ключом
-   * запроса.
+   * Запрос `sent` исполнен или отвергнут как исполненный — его запись
+   * стирается. Набранное после отправки (дописано до ответа, в том числе в
+   * копии после ухода и возврата) остаётся под новым ключом запроса.
    */
   settled(
     key: string,
-    form: InputForm,
+    sent: FormJson,
     input: InputSchema,
+    names: ReadonlySet<string>,
     requestId: () => string,
   ): void {
     const record = this.record(key);
-    const sent = this.excerpt(form, input);
     if (record === undefined || record.requestId !== sent.requestId) return;
-    if (PageFormDrafts.typed(record) === PageFormDrafts.typed(sent)) {
+    const saved = PageFormDrafts.excerptOf(sent, input);
+    if (
+      PageFormSent.typed(record, names) === PageFormSent.typed(saved, names)
+    ) {
       this.drafts.store.remove(key);
       return;
     }
@@ -143,7 +149,7 @@ export class PageFormDrafts {
   }
 
   private write(key: string, form: InputForm, input: InputSchema): void {
-    const excerpt = this.excerpt(form, input);
+    const excerpt = PageFormDrafts.excerptOf(form.toJSON(), input);
     if (
       excerpt.entered.length > 0 ||
       excerpt.cleared?.length ||
@@ -177,8 +183,8 @@ export class PageFormDrafts {
     }
   }
 
-  private excerpt(form: InputForm, input: InputSchema): FormJson {
-    const json = form.toJSON();
+  /** То, что из `toJSON()` идёт в запись. */
+  static excerptOf(json: FormJson, input: InputSchema): FormJson {
     return {
       ...PageFormDrafts.filtered(json, input, json.fields),
       fields: [],
@@ -221,14 +227,5 @@ export class PageFormDrafts {
       input.entries[field.name] !== undefined &&
       !SENSITIVE.at(input, [field.name])
     );
-  }
-
-  /** Набранное одной строкой: начальные значения и порядок имён не в счёт. */
-  private static typed({ values, entered, cleared, secrets }: Typed): string {
-    return JSON.stringify([
-      [...entered].sort().map((name) => [name, values[name]]),
-      [...(cleared ?? [])].sort(),
-      [...(secrets ?? [])].sort(),
-    ]);
   }
 }

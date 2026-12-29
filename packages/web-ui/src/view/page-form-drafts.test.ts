@@ -14,6 +14,7 @@ import type { DraftStore } from './page-drafts.types';
 import type { PageForm, PageFormSpec } from './page-form.types';
 import { PageFormDrafts } from './page-form-drafts';
 import { PageFormModel } from './page-form-model';
+import { PageFormSent } from './page-form-sent';
 import { PageFormSets } from './page-form-sets';
 import { PageMemoryDrafts } from './page-memory-drafts';
 import type { PageViewState } from './page-view-state.types';
@@ -417,6 +418,129 @@ const away = (
   ...elsewhere(state),
   status,
   view: undefined,
+});
+
+/** Отправка, как у `ModulePage`: набранное в этот миг запомнено. */
+const send = (page: PageForm) => {
+  PageFormSent.remember(liveOf(page), liveOf(page).toJSON());
+};
+
+/** Вид с правкой записи версии `version`. */
+const editingAt = (state: PageViewState, version: number): PageViewState => {
+  if (state.view === undefined) throw new Error('нет вида');
+  const actions = state.view.actions.map((action) =>
+    action.name === 'create' ? { ...action, editing: { version } } : action,
+  );
+  return { ...state, view: { ...state.view, actions } };
+};
+
+describe('дописанное, пока ответ в пути', () => {
+  test('та же форма и тот же key, requestId новый, запись с дописанным', async () => {
+    const { state, sets, records } = await setup();
+    const first = sets();
+    const page = createOf(first, state);
+    liveOf(page).enter('title', 'Хлеб');
+    send(page);
+    liveOf(page).enter('title', 'Хлеб и молоко');
+
+    first.settle(page, EXITED);
+
+    const after = createOf(first, state);
+    expect(after.form).toBe(liveOf(page));
+    expect(after.key).toBe(page.key);
+    expect(titleOf(after)).toBe('Хлеб и молоко');
+    const requestId = liveOf(after).toJSON().requestId;
+    expect(requestId).not.toBe(page.key);
+    const [record = ''] = records.values();
+    expect(JSON.parse(record)).toMatchObject({
+      requestId,
+      values: { title: 'Хлеб и молоко' },
+    });
+
+    send(after);
+    first.settle(after, EXITED);
+    expect(records.size).toBe(0);
+    expect(createOf(first, state).key).not.toBe(page.key);
+  });
+
+  test('reset после этого даёт новый key', async () => {
+    const { state, sets } = await setup();
+    const first = sets();
+    const page = createOf(first, state);
+    liveOf(page).enter('title', 'Хлеб');
+    send(page);
+    liveOf(page).enter('title', 'Молоко');
+    first.settle(page, EXITED);
+
+    liveOf(page).reset();
+
+    expect(createOf(first, state).key).not.toBe(page.key);
+  });
+
+  test('повторный исход той же отправки дописанное не трогает', async () => {
+    const { state, sets, records } = await setup();
+    const first = sets();
+    const page = createOf(first, state);
+    liveOf(page).enter('title', 'Хлеб');
+    send(page);
+    liveOf(page).enter('title', 'Молоко');
+    first.settle(page, EXITED);
+    const renewed = liveOf(page).toJSON().requestId;
+
+    send({ ...page, form: InputForm.of(CARD, { fields: [] }) });
+    first.settle(page, EXITED);
+
+    expect(liveOf(page).toJSON().requestId).toBe(renewed);
+    expect(records.size).toBe(1);
+  });
+
+  test('форма ушла с экрана: запись остаётся под новым ключом', async () => {
+    const { state, sets, records } = await setup();
+    const first = sets();
+    const page = createOf(first, state);
+    liveOf(page).enter('title', 'Хлеб');
+    send(page);
+    liveOf(page).enter('title', 'Молоко');
+    first.of(away(state, 'loading'));
+
+    first.settle(page, {
+      kind: 'moved',
+      address: elsewhere(state).view!.address,
+    });
+
+    const [record = ''] = records.values();
+    expect(JSON.parse(record).requestId).not.toBe(page.key);
+    expect(titleOf(createOf(first, state))).toBe('Молоко');
+  });
+
+  test('форма ушла с экрана без дописанного — записи нет', async () => {
+    const { state, sets, records } = await setup();
+    const first = sets();
+    const page = createOf(first, state);
+    liveOf(page).enter('title', 'Хлеб');
+    send(page);
+    first.of(away(state, 'loading'));
+
+    first.settle(page, EXITED);
+
+    expect(records.size).toBe(0);
+  });
+
+  test('форма правки: после ответа — новая версия, оставленное уходит с ней', async () => {
+    const { state, sets } = await setup();
+    const first = sets();
+    const page = createOf(first, editingAt(state, 1));
+    liveOf(page).enter('title', 'Хлеб');
+    send(page);
+    liveOf(page).enter('title', 'Молоко');
+    createOf(first, editingAt(state, 2));
+
+    first.settle(page, { kind: 'stayed', revision: 2 });
+
+    expect(titleOf(createOf(first, editingAt(state, 2)))).toBe('Молоко');
+    const sent = liveOf(page).submit();
+    expect(sent.ok && sent.value.expectedVersion).toBe(2);
+  });
 });
 
 const CARD = v.object({

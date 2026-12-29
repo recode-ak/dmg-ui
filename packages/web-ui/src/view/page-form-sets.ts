@@ -4,6 +4,7 @@ import {
   type ActionField,
   type ActionOutcome,
   type AnyUiSetDef,
+  type FormJson,
   InputForm,
   type InputSchema,
   type LocalOutcome,
@@ -21,6 +22,7 @@ import type {
   PageLink,
 } from './page-form.types';
 import { PageFormDrafts } from './page-form-drafts';
+import { PageFormSent } from './page-form-sent';
 import { PageRowBlocks } from './page-row-blocks';
 import type { PageViewState } from './page-view-state.types';
 
@@ -34,6 +36,8 @@ type Live = {
   fields: string;
   /** Снять наблюдение за формой и запись черновика — когда она забыта. */
   stop: (() => void) | undefined;
+  /** Ключ разметки формы, получившей новый ключ запроса на месте. */
+  alias?: { readonly requestId: string; readonly key: string };
 };
 
 /** Где черновик живой формы и по какой схеме его писать. */
@@ -191,7 +195,7 @@ export class PageFormSets {
       case 'moved':
       case 'exited':
       case 'changed':
-        this.drop(page);
+        this.drop(page, true);
         return;
       case 'rejected':
         page.form?.reject({ issues: outcome.issues });
@@ -229,7 +233,7 @@ export class PageFormSets {
     if (refusal.code === CoreErrors.VERSION_CONFLICT.code) return;
     // Запрос уже исполнен (другим входом или ранее): повторять его нечего.
     if (RefusalText.spent(refusal)) {
-      this.drop(page);
+      this.drop(page, false);
       return;
     }
     if (refusal.field === undefined) return;
@@ -255,8 +259,7 @@ export class PageFormSets {
     return {
       kind,
       name,
-      key:
-        live === undefined ? `${kind}:${name}` : live.form.toJSON().requestId,
+      key: live === undefined ? `${kind}:${name}` : PageFormSets.keyOf(live),
       ...head,
       ...(live === undefined
         ? {}
@@ -311,7 +314,8 @@ export class PageFormSets {
         stop: undefined,
       };
       this.forms.set(key, created);
-      created.stop = this.follow(form, draft, input);
+      if (draft !== undefined) this.drafted.set(form, { key: draft, input });
+      created.stop = this.follow(form);
       return created;
     }
     if (known.fields !== json) {
@@ -327,21 +331,23 @@ export class PageFormSets {
   }
 
   /** Подписки живой формы: сначала черновик, затем наблюдатель. */
-  private follow(
-    form: InputForm,
-    key: string | undefined,
-    input: InputSchema,
-  ): () => void {
-    let stopDraft: (() => void) | undefined;
-    if (key !== undefined) {
-      this.drafted.set(form, { key, input });
-      stopDraft = this.drafts?.follow(key, form, input);
-    }
+  private follow(form: InputForm): () => void {
+    const draft = this.drafted.get(form);
+    const stopDraft =
+      draft === undefined
+        ? undefined
+        : this.drafts?.follow(draft.key, form, draft.input);
     const stopWatch = this.watch?.(form);
     return () => {
       stopDraft?.();
       stopWatch?.();
     };
+  }
+
+  /** `requestId` живой формы; после нового ключа на месте — прежний ключ. */
+  private static keyOf({ form, alias }: Live): string {
+    const { requestId } = form.toJSON();
+    return alias?.requestId === requestId ? alias.key : requestId;
   }
 
   /** Шаговый режим — от всех полей, включая скрытые: режим не мигает условным полем. */
@@ -353,26 +359,69 @@ export class PageFormSets {
   }
 
   /**
-   * Забыть форму страницы по исходу: следующая — новая, с новым ключом
-   * черновика. Только здесь стирается запись; копия той же формы, поднятая из
-   * неё после ухода и возврата, забывается вместе с ней.
+   * Исход отправки формы страницы: форма забыта, следующая — новая, с новым
+   * ключом черновика; копия той же отправки, поднятая из записи после ухода и
+   * возврата, забывается с ней. `executed` — запрос исполнен сейчас: набранное
+   * после отправки остаётся в той же форме под новым ключом запроса. Форма, у
+   * которой ключ уже другой, к этому исходу не относится. Только здесь
+   * стирается запись.
    */
-  private drop(page: PageForm): void {
+  private drop(page: PageForm, executed: boolean): void {
     const { form } = page;
     if (form === undefined) return;
-    const sent = form.toJSON().requestId;
+    const remembered = PageFormSent.of(form);
+    const sent = remembered ?? form.toJSON();
     for (const [key, live] of this.forms) {
-      if (live.form !== form && live.form.toJSON().requestId !== sent) continue;
-      this.remove(key);
+      if (live.form.toJSON().requestId !== sent.requestId) continue;
+      if (
+        executed &&
+        remembered !== undefined &&
+        this.typedSince(live.form, remembered, live.form === form)
+      ) {
+        this.renew(live);
+      } else {
+        this.remove(key);
+      }
     }
     const draft = this.drafted.get(form);
     if (draft === undefined) return;
     this.drafts?.settled(
       draft.key,
-      form,
+      sent,
       draft.input,
+      new Set(form.fields().map((field) => field.name)),
       this.requestIds ?? (() => crypto.randomUUID()),
     );
+  }
+
+  /**
+   * Набрано ли в форме не то, что отправлено. Копия поднята из записи, где
+   * помеченных значений нет, — её сравнивают с тем же, что пишется.
+   */
+  private typedSince(form: InputForm, sent: FormJson, own: boolean): boolean {
+    const draft = this.drafted.get(form);
+    const written = (json: FormJson) =>
+      own || draft === undefined
+        ? json
+        : PageFormDrafts.excerptOf(json, draft.input);
+    const names = new Set(form.fields().map((field) => field.name));
+    return (
+      PageFormSent.typed(written(form.toJSON()), names) !==
+      PageFormSent.typed(written(sent), names)
+    );
+  }
+
+  /** Та же форма под новым ключом запроса; поля на экране не пересоздаются. */
+  private renew(live: Live): void {
+    const shown = PageFormSets.keyOf(live);
+    live.stop?.();
+    PageFormSent.renew(live.form);
+    live.alias = { requestId: live.form.toJSON().requestId, key: shown };
+    live.stop = this.follow(live.form);
+    const draft = this.drafted.get(live.form);
+    if (draft !== undefined) {
+      this.drafts?.keep(draft.key, live.form, draft.input);
+    }
   }
 
   private remove(key: string): void {

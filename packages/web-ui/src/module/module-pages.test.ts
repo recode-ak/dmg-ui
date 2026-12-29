@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ok, type SerializedResult } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
-import type { ActionOutcome } from 'dmg-ui';
+import type { ActionOutcome, InputForm } from 'dmg-ui';
 import {
   ASSIGNED_ID,
   ExamplePagesUiAppDef,
@@ -415,6 +415,58 @@ describe('ModulePage.confirm', () => {
 
     expect(formOf(page.source.get(), 'create').form).toBe(form.form);
     expect(titleOf(page.source.get())?.issues).toEqual(['Занято']);
+  });
+});
+
+describe('ModulePage — дописанное, пока ответ в пути', () => {
+  const requestIdOf = (page: PageForm) => page.form?.toJSON().requestId;
+
+  test('форма создания: текст, форма и key прежние, requestId новый, следующая отправка исполняется', async () => {
+    const { page, end, log } = await setup();
+    const sent = formOf(page.source.get(), 'create');
+    sent.form?.enter('title', 'Молоко');
+    const requestId = requestIdOf(sent);
+
+    const pending = page.send(sent);
+    sent.form?.enter('title', 'Молоко и хлеб');
+    expect((await pending)?.kind).toBe('exited');
+
+    const after = formOf(page.source.get(), 'create');
+    expect(after.form).toBe(sent.form as InputForm);
+    expect(after.key).toBe(sent.key);
+    expect(titleOf(page.source.get())?.value).toBe('Молоко и хлеб');
+    expect(requestIdOf(after)).not.toBe(requestId);
+    expect(log.at(-1)).toBe(page.source.get());
+
+    expect((await page.send(after))?.kind).toBe('exited');
+    expect(end.calls.filter((uc) => uc === 'createTask')).toHaveLength(2);
+    expect(formOf(page.source.get(), 'create').key).not.toBe(sent.key);
+    expect(titleOf(page.source.get())?.value).toBe('Новая задача');
+  });
+
+  test('двойной send одной формы: один вызов, дописанное остаётся', async () => {
+    const { page, end } = await setup();
+    const sent = formOf(page.source.get(), 'create');
+    sent.form?.enter('title', 'Молоко');
+
+    const both = [page.send(sent), page.send(sent)];
+    sent.form?.enter('title', 'Хлеб');
+    await Promise.all(both);
+
+    expect(end.calls.filter((uc) => uc === 'createTask')).toHaveLength(1);
+    expect(formOf(page.source.get(), 'create').key).toBe(sent.key);
+    expect(titleOf(page.source.get())?.value).toBe('Хлеб');
+  });
+
+  test('вопрос, правка, «Да» — правка остаётся', async () => {
+    const { page, form } = await confirming({ kind: 'stayed', revision: 2 });
+    form.form?.enter('title', 'Хлеб');
+
+    await page.confirm();
+
+    const after = formOf(page.source.get(), 'create');
+    expect(after.key).toBe(form.key);
+    expect(titleOf(page.source.get())?.value).toBe('Хлеб');
   });
 });
 

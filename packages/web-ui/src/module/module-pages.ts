@@ -3,6 +3,7 @@ import type { PageClient } from '../client/page-client';
 import type { PageRegionName } from '../client/page-client.types';
 import type { PageForm, PageFormSpec } from '../view/page-form.types';
 import { PageFormModel } from '../view/page-form-model';
+import { PageFormSent } from '../view/page-form-sent';
 import type { PageViewState } from '../view/page-view-state.types';
 import { ViewCell } from '../view/view-cell';
 import type { ViewSource } from '../view/view-source.types';
@@ -91,6 +92,8 @@ class RegionPage {
       return { kind: 'incomplete' };
     }
     const value = submission?.value;
+    // Набранное в миг отправки: дописанное до ответа исход не заберёт.
+    const sent = form.form?.toJSON();
     const outcome = await this.guard(async () =>
       form.kind === 'local'
         ? this.client.local(this.region, form.name, value?.input ?? {})
@@ -109,7 +112,13 @@ class RegionPage {
                 },
           ),
     );
-    if (outcome !== undefined) this.forms.settle(form, outcome);
+    if (outcome !== undefined) {
+      // Перед самым `settle`: у каждой отправки — своё набранное.
+      if (form.form !== undefined && sent !== undefined) {
+        PageFormSent.remember(form.form, sent);
+      }
+      this.forms.settle(form, outcome);
+    }
     return outcome;
   }
 
