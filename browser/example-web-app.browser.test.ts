@@ -124,7 +124,7 @@ const lying = async () => {
 
 const REGION_PLACE = join(
   import.meta.dir,
-  '../packages/example/src/runners/web-app/client/region-place.ts',
+  '../packages/web-ui/src/module/region-place.ts',
 );
 
 /**
@@ -152,6 +152,26 @@ const unavailableOnce = async () => {
       rule,
       `  if (status === 'refused' && state.failed) return { kind: 'failed' };
 ${rule}`,
+    ),
+  };
+};
+
+const FAULT = join(
+  import.meta.dir,
+  '../packages/example/src/runners/web-app/modules/faulty/fault.ts',
+);
+
+/** Учебный вид, бросающий на двух первых показах: одного «Повторить» мало. */
+const brokenTwice = async () => {
+  const source = await Bun.file(FAULT).text();
+  const once = 'if (due && !this.fired.has(when)) {';
+  if (!source.includes(once)) throw new Error('учебный сбой написан иначе');
+  return {
+    [FAULT]: source.replace(
+      once,
+      `const broke = Number(Reflect.get(globalThis, 'broke') ?? 0);
+    if (due && broke < 2) {
+      Reflect.set(globalThis, 'broke', broke + 1);`,
     ),
   };
 };
@@ -185,19 +205,23 @@ const listed = (title: string) =>
   `[...document.querySelectorAll('${region('main')} section p, ${region('main')} .app-deal h1')].some((line) => line.textContent.includes(${JSON.stringify(title)}))`;
 
 /**
- * Фокус встал на заголовок области. Смена фокуса разметку не меняет, поэтому
- * не `waitUntil`, а взгляд каждый кадр.
+ * Фокус встал на элемент. Смена фокуса разметку не меняет, поэтому не
+ * `waitUntil`, а взгляд каждый кадр.
  */
-const headed = (page: BrowserPage, name: 'main' | 'side') =>
+const focused = (page: BrowserPage, selector: string) =>
   page.evaluate<boolean>(`new Promise((done) => {
     let frames = 0;
     const look = () => {
-      if (document.activeElement?.matches('${region(name)} h1')) done(true);
+      if (document.activeElement?.matches('${selector}')) done(true);
       else if (++frames > 300) done(false);
       else requestAnimationFrame(look);
     };
     look();
   })`);
+
+/** Фокус встал на заголовок области. */
+const headed = (page: BrowserPage, name: 'main' | 'side') =>
+  focused(page, `${region(name)} h1`);
 
 describe('web-приложение в Chrome', () => {
   test(
@@ -450,9 +474,40 @@ describe('web-приложение в Chrome', () => {
       await fixture.open(page, '/faulty');
       await page.waitFor(failure('main', 'crashed'));
 
+      // Нажатие теста фокус не переносит — ставим его, как клавиатура.
+      await page.evaluate(`document.querySelector('${RETRY}').focus()`);
       await page.click(RETRY);
 
       await page.waitFor(shown('main', 'faulty'));
+      // Кнопка пропала вместе с отказом — фокус на заголовке раздела.
+      expect(await headed(page, 'main')).toBe(true);
+    },
+    SECONDS,
+  );
+
+  test(
+    '«Повторить» и снова отказ: фокус на новой кнопке «Повторить»',
+    async () => {
+      const { fixture, page } = await started({ files: await brokenTwice() });
+      await fixture.open(page, '/faulty');
+      await page.waitFor(failure('main', 'crashed'));
+      await page.evaluate(`(() => {
+        const button = document.querySelector('${RETRY}');
+        button.mark = 'прежняя';
+        button.focus();
+      })()`);
+
+      await page.click(RETRY);
+
+      await page.waitUntil(
+        `document.querySelector('${RETRY}') !== null && document.querySelector('${RETRY}').mark === undefined`,
+      );
+      expect(await focused(page, RETRY)).toBe(true);
+
+      await page.click(RETRY);
+
+      await page.waitFor(shown('main', 'faulty'));
+      expect(await headed(page, 'main')).toBe(true);
     },
     SECONDS,
   );
@@ -474,6 +529,7 @@ describe('web-приложение в Chrome', () => {
       await page.click(RETRY);
 
       await page.waitFor(shown('main', 'faulty'));
+      expect(await headed(page, 'main')).toBe(true);
       await page.waitFor(shown('side', 'userCard'));
     },
     SECONDS,

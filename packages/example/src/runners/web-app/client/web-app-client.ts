@@ -3,6 +3,7 @@ import {
   adoptDrafts,
   type ClientEnd,
   ModulePassports,
+  ModuleShell,
   PageBrowserDrafts,
   PageBrowserSocket,
   PageClient,
@@ -22,12 +23,12 @@ import { webAppCodes } from '../web-app-codes';
 import { guardPresses } from './press-guard';
 import { ReleaseWatch } from './release-watch';
 import Shell from './Shell.svelte';
+import { faultLine } from './shell-focus';
 import { SHELL_WORDS } from './shell-texts.const';
 import { TabHistory } from './tab-history';
 import { TabPerson } from './tab-person';
 import { themeSource } from './theme-source';
 import { tellUnloaded, webAppEntries } from './web-app-entries';
-import { faultLine, WebAppShell } from './web-app-shell';
 import { loadAppCodes, startWebApp } from './web-app-start';
 import { takeGuestPass, type WhoAmI, whoAmI } from './who-am-i';
 
@@ -50,7 +51,7 @@ export class WebAppClient {
   private readonly releases: ReleaseWatch;
   /** Вкладка с открытым соединением: ей решать после неудачных попыток. */
   private tab: TabPerson | undefined;
-  private shell: WebAppShell | undefined;
+  private shell: ModuleShell<HTMLElement> | undefined;
   /** Ответ `/_me`, с которым вкладка пошла соединяться. */
   private entered: WhoAmI = { kind: 'unreachable' };
 
@@ -174,7 +175,10 @@ export class WebAppClient {
       ExampleWebAppUiAppDef,
       exampleWebAppRoutes,
     );
-    const shell = new WebAppShell({
+    const shell = new ModuleShell<HTMLElement>({
+      app: ExampleWebAppUiAppDef,
+      routes: exampleWebAppRoutes,
+      placements: exampleWebAppPlacements,
       client,
       entries: tellUnloaded(
         webAppEntries(client, passports, fault, drafts),
@@ -246,7 +250,7 @@ export class WebAppClient {
   }
 
   /** Щелчок по ссылке страницы — переход внутри неё по правилу `LinkClick`. */
-  private links(shell: WebAppShell): void {
+  private links(shell: ModuleShell<HTMLElement>): void {
     const { browser, origin } = this.env;
     browser.addEventListener('click', (event) => {
       const anchor =

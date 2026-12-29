@@ -1,5 +1,7 @@
 import { CoreErrors } from 'dmg-core';
-import type { AppGiven, PageRegionName, PageViewState } from 'dmg-ui/web-ui';
+import type { PageRegionName } from '../client/page-client.types';
+import type { PageViewState } from '../view/page-view-state.types';
+import type { AppGiven } from './module.types';
 
 /** Что стоит на месте области: вид модуля или слова каркаса вместо него. */
 export type RegionPlace =
@@ -23,7 +25,8 @@ export type RegionPlace =
     };
 
 /**
- * Состояние области → место. Правила — сверху вниз.
+ * Состояние области → место: что каркас ставит в область. Правила — сверху
+ * вниз.
  * @see ./region-place.test.ts
  */
 export const regionPlace = (

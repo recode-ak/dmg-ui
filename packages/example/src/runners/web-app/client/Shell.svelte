@@ -1,6 +1,6 @@
 <script lang="ts">
 import { ModulePlace } from 'dmg-ui/web-svelte';
-import type { ModulePassport, PageDrafts } from 'dmg-ui/web-ui';
+import type { ModulePassport, ModuleShell, PageDrafts } from 'dmg-ui/web-ui';
 import { tick } from 'svelte';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import type { ExamplePerson } from '../../web/common/example-people.types';
@@ -8,8 +8,8 @@ import { WEB_PATHS } from '../../web/common/web.const';
 import { APP_BRAND } from '../app-brand.const';
 import { MENU_ICONS } from './menu-icons.const';
 import { menuOf } from './menu-of';
+import { closeToMain, retryToHeading } from './shell-focus';
 import { SHELL_WORDS } from './shell-texts.const';
-import { closeToMain, retryToHeading, type WebAppShell } from './web-app-shell';
 
 const {
   shell,
@@ -19,7 +19,7 @@ const {
   changeRights,
   update,
 }: {
-  shell: WebAppShell;
+  shell: ModuleShell<HTMLElement>;
   passports: readonly ModulePassport[];
   drafts: PageDrafts;
   /** Вошедший; нет — гость. */

@@ -17,6 +17,7 @@ let pressed = $state(false);
 
 <section data-screen={address?.screen}>
   {fault.check(faultWhen(address?.params), pressed)}
+  <h1 class="dmg-say" tabindex="-1">Учебный раздел</h1>
   <p>Учебный раздел, вид которого ломается.</p>
   <button
     type="button"

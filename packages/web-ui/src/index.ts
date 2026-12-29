@@ -1,7 +1,8 @@
 // Страничный канал `dmg-ui/web-ui`. Модуль страницы — часть со своим кодом
 // (`module/`): паспорт, договор `show`/`update`/`remove`, место `ModuleSlot`,
-// связка с областью клиента `RegionModules` и `ModulePages`. Узел модуля —
-// параметр типа: DOM в пакете нет.
+// связка с областью клиента `RegionModules` и `ModulePages`; правила каркаса
+// страницы — `ModuleShell`, место области `regionPlace` и «Повторить» места
+// модуля `retryModule`. Узел модуля — параметр типа: DOM в пакете нет.
 // Половины разделены границей JSON — клиент
 // (`client/`) видит только конец провода, сервер (`server/`) — только строки
 // клиента; представления (`view/`) видят только источник состояния и цель
@@ -84,9 +85,17 @@ export type {
 } from './module/module.types';
 export { ModulePages, type ModulePagesSpec } from './module/module-pages';
 export { ModulePassports } from './module/module-passports';
+export { retryModule, retryStays } from './module/module-retry';
+export {
+  ModuleShell,
+  type ModuleShellSpec,
+  type PageNotice,
+  type RegionBar,
+} from './module/module-shell';
 export { ModuleSlot, type ModuleSlotSpec } from './module/module-slot';
 export { ModuleView, ModuleViews } from './module/module-views';
 export { RegionModules, type RegionModulesSpec } from './module/region-modules';
+export { type RegionPlace, regionPlace } from './module/region-place';
 export { PAGE_CHANNEL } from './page-channel.const';
 export { PageGate } from './server/page-gate';
 export {

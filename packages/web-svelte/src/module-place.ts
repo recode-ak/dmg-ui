@@ -1,25 +1,5 @@
-import type { ModuleHolder, SlotState } from 'dmg-ui/web-ui';
+import { type ModuleHolder, retryStays, type SlotState } from 'dmg-ui/web-ui';
 import type { ModulePlaceNote, ModulePlaceTexts } from './module-place.types';
-
-type Failure = Extract<SlotState, { status: 'failed' }>['reason'];
-
-/** Отказы, где перезагрузка не нужна: код есть или ещё едет. */
-const stays = (reason: Failure): boolean =>
-  reason === 'crashed' || reason === 'slow';
-
-/**
- * «Повторить» отказавшего места. Упавший модуль показывается заново: код уже
- * есть; едущий долго — ждём дальше. Иначе — перезагрузка страницы: браузер
- * помнит неудачный `import()` до неё, а новый выпуск без неё не взять.
- */
-export const retryModule = (
-  reason: Failure,
-  slot: { retry(): void },
-  reload: () => void,
-): void => {
-  if (stays(reason)) slot.retry();
-  else reload();
-};
 
 /**
  * Слова места по состоянию. «Повторить», ведущее к перезагрузке, без связи
@@ -44,7 +24,7 @@ export const placeNote = (
       return {
         text: state.reason === 'slow' ? texts.slow : texts.failed,
         retry: {
-          disabled: !stays(state.reason) && state.link !== undefined,
+          disabled: !retryStays(state.reason) && state.link !== undefined,
         },
       };
   }
@@ -62,3 +42,32 @@ export const childHolder = <Child extends { remove(): void }>(
   },
   close: (node) => node.remove(),
 });
+
+/** Сколько кадров после «Повторить» ждать, куда вернуть фокус, — около пяти секунд. */
+const FOCUS_FRAMES = 300;
+
+/**
+ * Фокус после «Повторить» без перезагрузки: кнопка исчезает вместе с отказом.
+ * Переводится, только пока человек остался на ней или на `body`, — на первую
+ * цель, что его берёт. `targets` — цели нынешнего места (заголовок модуля или
+ * новая кнопка), они рисуются не сразу, поэтому `drawn` — кадр; `undefined` —
+ * место уже показывает другое, ждать нечего.
+ */
+export const returnFocus = async (
+  page: { readonly activeElement: unknown; readonly body: unknown },
+  pressed: unknown,
+  targets: () => Iterable<{ focus(): void }> | undefined,
+  drawn: () => Promise<unknown>,
+): Promise<void> => {
+  for (let frame = 0; frame < FOCUS_FRAMES; frame += 1) {
+    await drawn();
+    const active = page.activeElement;
+    if (active !== null && active !== page.body && active !== pressed) return;
+    const found = targets();
+    if (found === undefined) return;
+    for (const target of found) {
+      target.focus();
+      if (page.activeElement === target) return;
+    }
+  }
+};

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { CoreErrors } from 'dmg-core';
-import type { PageViewState } from 'dmg-ui/web-ui';
+import type { PageViewState } from '../view/page-view-state.types';
 import { type RegionPlace, regionPlace } from './region-place';
 
 const state = (over: Partial<PageViewState> = {}): PageViewState => ({

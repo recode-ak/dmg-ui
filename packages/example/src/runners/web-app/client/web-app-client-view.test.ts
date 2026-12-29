@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
+import type { PageNotice, RegionBar, RegionPlace } from 'dmg-ui/web-ui';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import type { ExamplePerson } from '../../web/common/example-people.types';
 import { svelteRender } from '../server/svelte-render.fixture';
-import type { RegionPlace } from './region-place';
-import type { PageNotice, RegionBar } from './web-app-shell';
 
 const view = await svelteRender(resolve(import.meta.dir, 'Shell.svelte'));
 

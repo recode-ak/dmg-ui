@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { CoreErrors, ErrorDef, err, type SerializedResult } from 'dmg-core';
 import { useTempDir } from 'dmg-core/testing';
 import { AddressCodec } from 'dmg-ui';
-import { type PageClient, PageWire } from 'dmg-ui/web-ui';
+import { ModuleShell, type PageClient, PageWire } from 'dmg-ui/web-ui';
 import { MemoryPageHistory } from 'dmg-ui/web-ui/testing';
 import {
   AssignedTasksScreenDef,
@@ -24,7 +24,9 @@ import {
   TOKEN_BORIS,
   taskIdOf,
 } from '../../web/testing/example-world';
-import { WebAppShell } from './web-app-shell';
+import { exampleWebAppPlacements } from '../example-web-app.placements';
+import { exampleWebAppRoutes } from '../example-web-app.routes';
+import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 
 // «Впереди та область, экран в которой открыли последним» на настоящем
 // `PageClient`: что переход по истории открывает, а что клиент перечитывает.
@@ -35,6 +37,13 @@ const card = new AddressCodec(ExampleUiSetDef).encode(
   AssignedTasksScreenDef.at({}),
 );
 
+/** Приложение каркаса — то же, что на странице примера. */
+const PAGES = {
+  app: ExampleWebAppUiAppDef,
+  routes: exampleWebAppRoutes,
+  placements: exampleWebAppPlacements,
+};
+
 const opened = async () => {
   const world = exampleWorld(tmp().path);
   const history = new MemoryPageHistory();
@@ -42,7 +51,8 @@ const opened = async () => {
     history,
     placements: [{ screen: AssignedTasksScreenDef, region: 'side' }],
   });
-  const shell = new WebAppShell({
+  const shell = new ModuleShell<object>({
+    ...PAGES,
     client: tab.client,
     entries: [],
     theme: { get: () => 'light', subscribe: () => () => {} },
@@ -116,7 +126,8 @@ describe('неразборчивая соседняя область — на н
       history: new MemoryPageHistory(),
       placements: [],
     });
-    const shell = new WebAppShell({
+    const shell = new ModuleShell<object>({
+      ...PAGES,
       client: tab.client,
       entries: [],
       theme: { get: () => 'light', subscribe: () => () => {} },
@@ -159,7 +170,8 @@ describe('«Повторить» — на настоящем клиенте', ()
   };
 
   const shellOf = (tab: Awaited<ReturnType<typeof openTab>>) =>
-    new WebAppShell({
+    new ModuleShell<object>({
+      ...PAGES,
       client: tab.client,
       entries: [],
       theme: { get: () => 'light', subscribe: () => () => {} },
@@ -250,7 +262,8 @@ const stubbed = (
 };
 
 const shellOver = (tab: ExampleTab) =>
-  new WebAppShell({
+  new ModuleShell<object>({
+    ...PAGES,
     client: tab.client,
     entries: [],
     theme: { get: () => 'light', subscribe: () => () => {} },

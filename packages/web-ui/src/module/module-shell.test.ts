@@ -1,19 +1,65 @@
 import { describe, expect, it } from 'bun:test';
 import { CoreErrors } from 'dmg-core';
-import { AddressCodec, type AddressJson } from 'dmg-ui';
-import type { AppGiven, PageSession, PageViewState } from 'dmg-ui/web-ui';
-import { TaskListScreenDef, UserCardScreenDef } from '../../../platform/ui';
-import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
+import { type Address, AddressCodec, type AddressJson, UiAppDef } from 'dmg-ui';
 import {
-  closeToMain,
-  faultLine,
-  retryToHeading,
-  WebAppShell,
-  type WebAppShellSpec,
-} from './web-app-shell';
+  ExampleUiSetDef,
+  ProfileSummaryScreenDef,
+  TaskListScreenDef,
+  UserCardScreenDef,
+} from 'dmg-ui/example';
+import type { PageSession } from '../client/page-client.types';
+import { PAGE_CHANNEL } from '../page-channel.const';
+import { PageRouteDef } from '../url/page-route-def';
+import type { PageViewState } from '../view/page-view-state.types';
+import type { AppGiven } from './module.types';
+import { ModuleShell, type ModuleShellSpec } from './module-shell';
+
+// Приложение, маршруты и размещения собраны здесь: каркасу пример не нужен.
+
+const entry = (address: Address) => ({
+  label: 'Вход',
+  description: 'Вход тестового приложения.',
+  address,
+});
+
+const APP = UiAppDef.define({
+  name: 'shellPages',
+  label: 'Страницы каркаса',
+  description: 'Учебный набор для правил каркаса.',
+  set: ExampleUiSetDef,
+  channel: PAGE_CHANNEL,
+  stories: [],
+  entries: {
+    start: entry(TaskListScreenDef.at({ page: 0 })),
+    user: entry(
+      UserCardScreenDef.at({ userId: '00000000-0000-4000-8000-000000000001' }),
+    ),
+    profile: entry(ProfileSummaryScreenDef.at({})),
+  },
+});
+
+const route = (name: string, path: string, entryName: string) =>
+  PageRouteDef.define({
+    name,
+    label: 'Раздел',
+    description: 'Раздел тестового приложения.',
+    visible: true,
+    path,
+    entry: entryName,
+  });
+
+const SPEC = {
+  app: APP,
+  routes: [
+    route('tasks', '/', 'start'),
+    route('user', '/user', 'user'),
+    route('profile', '/profile', 'profile'),
+  ],
+  placements: [{ screen: UserCardScreenDef, region: 'side' as const }],
+};
 
 const EMPTY: PageViewState = { status: 'empty', refreshing: false, issues: [] };
-const json = new AddressCodec(ExampleWebAppUiAppDef.set);
+const json = new AddressCodec(APP.set);
 
 /** Связь и контекст клиента: значение и слушатели. */
 const session = (subject?: unknown) => {
@@ -67,7 +113,7 @@ const themes = () => {
 
 const shell = (
   subject?: unknown,
-  client: Partial<WebAppShellSpec['client']> = {},
+  client: Partial<ModuleShellSpec<object>['client']> = {},
 ) => {
   const link = session(subject);
   const theme = themes();
@@ -75,7 +121,8 @@ const shell = (
   const states = new Map<string, PageViewState>();
   const listeners = new Map<string, Set<(state: PageViewState) => void>>();
   let now = Date.UTC(2026, 11, 29, 19, 5);
-  const made = new WebAppShell({
+  const made = new ModuleShell<object>({
+    ...SPEC,
     now: () => now,
     client: {
       route: async (url: string) => {
@@ -119,7 +166,7 @@ const shell = (
   };
 };
 
-describe('WebAppShell — каркас страницы', () => {
+describe('ModuleShell — каркас страницы', () => {
   it('«Повторить» без связи не открывает: ждёт связи', async () => {
     const { made, calls, link, change } = shell();
     made.watch(() => {});
@@ -184,9 +231,38 @@ describe('WebAppShell — каркас страницы', () => {
     ]);
   });
 
+  it('размещения не заданы — всегда шаг страницы', async () => {
+    const calls: unknown[] = [];
+    const bare = new ModuleShell<object>({
+      app: SPEC.app,
+      routes: SPEC.routes,
+      client: {
+        route: async (url: string) => {
+          calls.push(['route', url]);
+        },
+        openLink: async () => {
+          calls.push(['openLink']);
+        },
+        retry: async () => {},
+        close: () => {},
+        session: () => session().source,
+        source: () => ({ get: () => EMPTY, subscribe: () => () => {} }),
+      },
+      entries: [],
+      now: () => 0,
+      theme: themes().source,
+      fault: () => calls.push(['fault']),
+    });
+
+    await bare.follow('/user');
+
+    expect(calls).toEqual([['route', '/user']]);
+  });
+
   it('отказ перехода не бросает, а попадает в журнал', async () => {
     const calls: string[] = [];
-    const made = new WebAppShell({
+    const made = new ModuleShell<object>({
+      ...SPEC,
       client: {
         route: () => Promise.reject(new Error('нет кода')),
         openLink: async () => {},
@@ -329,7 +405,7 @@ describe('WebAppShell — каркас страницы', () => {
   });
 });
 
-describe('WebAppShell — впереди та область, экран в которой открыли последним', () => {
+describe('ModuleShell — впереди та область, экран в которой открыли последним', () => {
   const list = json.encode(TaskListScreenDef.at({ page: 1 }));
   const card = json.encode(
     UserCardScreenDef.at({ userId: '00000000-0000-4000-8000-000000000001' }),
@@ -344,7 +420,7 @@ describe('WebAppShell — впереди та область, экран в ко
     status: 'ready',
     address,
   });
-  const front = (made: WebAppShell) =>
+  const front = (made: ModuleShell<object>) =>
     made.bars().find((bar) => bar.front)?.region;
 
   const beside = () => {
@@ -429,10 +505,10 @@ describe('WebAppShell — впереди та область, экран в ко
   });
 });
 
-describe('WebAppShell — соседняя область со словом вместо экрана', () => {
+describe('ModuleShell — соседняя область со словом вместо экрана', () => {
   const list = json.encode(TaskListScreenDef.at({ page: 0 }));
   const noted: PageViewState = { ...EMPTY, note: 'Страница не найдена' };
-  const side = (made: WebAppShell) => {
+  const side = (made: ModuleShell<object>) => {
     const bar = made.bars()[1];
     return [bar?.place.kind, bar?.open, bar?.front];
   };
@@ -471,7 +547,7 @@ describe('WebAppShell — соседняя область со словом вм
   });
 });
 
-describe('WebAppShell — соседний экран завершился с заметкой', () => {
+describe('ModuleShell — соседний экран завершился с заметкой', () => {
   const list = json.encode(TaskListScreenDef.at({ page: 0 }));
   const done: PageViewState = { ...EMPTY, note: 'Готово' };
   const loading: PageViewState = {
@@ -479,7 +555,7 @@ describe('WebAppShell — соседний экран завершился с з
     status: 'loading',
     address: list,
   };
-  const side = (made: WebAppShell) => {
+  const side = (made: ModuleShell<object>) => {
     const bar = made.bars()[1];
     return [bar?.place.kind, bar?.open, bar?.front];
   };
@@ -553,7 +629,7 @@ describe('WebAppShell — соседний экран завершился с з
   });
 });
 
-describe('WebAppShell — закрытый экран', () => {
+describe('ModuleShell — закрытый экран', () => {
   const refused = (code: string): PageViewState => ({
     status: 'refused',
     refreshing: false,
@@ -563,7 +639,7 @@ describe('WebAppShell — закрытый экран', () => {
       refusal: { code, text: 'Отказ домена', caught: false },
     } as PageViewState['view'],
   });
-  const place = (made: WebAppShell) => made.bars()[0]?.place;
+  const place = (made: ModuleShell<object>) => made.bars()[0]?.place;
 
   it('прерванное чтение перечитывается — прежнего экрана в месте не было', () => {
     const { made, change } = shell();
@@ -597,7 +673,7 @@ describe('WebAppShell — закрытый экран', () => {
   });
 });
 
-describe('WebAppShell — полосы о связи и выпуске', () => {
+describe('ModuleShell — полосы о связи и выпуске', () => {
   it('первый заход при обрыве: экрана нет — времени в полосе нет', () => {
     const { made, link, change } = shell();
     made.watch(() => {});
@@ -683,123 +759,5 @@ describe('WebAppShell — полосы о связи и выпуске', () => {
 
     expect(notices).toEqual([false, true]);
     expect(apps).toHaveLength(1);
-  });
-});
-
-describe('closeToMain — «Закрыть» у соседней области', () => {
-  it('закрывает и после отрисовки ставит фокус на заголовок main', async () => {
-    const calls: string[] = [];
-    const heading = { focus: () => calls.push('focus h1') };
-    const from = {
-      closest: () => ({
-        querySelectorAll: (selector: string) => {
-          calls.push(selector);
-          return [heading];
-        },
-      }),
-    } as unknown as Element;
-
-    await closeToMain(
-      { close: (region) => calls.push(`close ${region}`) },
-      'side',
-      from,
-      async () => calls.push('drawn'),
-    );
-
-    expect(calls).toEqual([
-      'close side',
-      'drawn',
-      '[data-region="main"] h1',
-      'focus h1',
-    ]);
-  });
-});
-
-describe('retryToHeading — «Повторить» на месте области', () => {
-  /**
-   * Страница после нажатия: заголовок рисуется на кадре `drawnAt`, фокус до
-   * него — на `focused`.
-   */
-  const pressed = async (
-    focused: 'body' | 'button' | 'nothing',
-    drawnAt = 1,
-    stayed = true,
-  ) => {
-    const calls: string[] = [];
-    const body = {};
-    const page = {
-      body,
-      activeElement: { body, button: {}, nothing: null }[focused],
-    };
-    let frames = 0;
-    const heading = {
-      focus: () => {
-        calls.push('focus h1');
-        page.activeElement = heading as never;
-      },
-    };
-    const from = {
-      closest: () => ({
-        querySelectorAll: (selector: string) => {
-          expect(selector).toBe('[data-region="side"] h1');
-          return frames >= drawnAt ? [heading] : [];
-        },
-      }),
-      ownerDocument: page,
-    } as unknown as Element;
-    await retryToHeading(
-      {
-        retry: async (region) => {
-          calls.push(`retry ${region}`);
-          return stayed;
-        },
-      },
-      'side',
-      from,
-      async () => {
-        frames += 1;
-      },
-    );
-    return { calls, frames };
-  };
-
-  it('кнопка пропала вместе с фокусом — после чтения он на заголовке области', async () => {
-    for (const focused of ['body', 'nothing'] as const) {
-      expect((await pressed(focused)).calls).toEqual([
-        'retry side',
-        'focus h1',
-      ]);
-    }
-  });
-
-  it('раздел рисует заголовок не сразу — его ждут', async () => {
-    expect((await pressed('body', 3)).calls).toEqual([
-      'retry side',
-      'focus h1',
-    ]);
-  });
-
-  it('ушёл на другой экран, пока старое чтение ждало, — фокус не трогают', async () => {
-    const { calls, frames } = await pressed('body', 1, false);
-    expect(calls).toEqual(['retry side']);
-    expect(frames).toBe(0);
-  });
-
-  it('фокус не пропал — его не трогают', async () => {
-    expect((await pressed('button')).calls).toEqual(['retry side']);
-  });
-
-  it('заголовка так и нет — ждать перестают', async () => {
-    const { calls, frames } = await pressed('body', Number.POSITIVE_INFINITY);
-    expect(calls).toEqual(['retry side']);
-    expect(frames).toBe(300);
-  });
-});
-
-describe('faultLine — строка журнала страницы', () => {
-  it('называет раздел, если он известен, и ничего больше', () => {
-    expect(faultLine('todo')).toBe('Сбой раздела todo');
-    expect(faultLine()).toBe('Сбой страницы');
-    expect(faultLine('')).toBe('Сбой страницы');
   });
 });

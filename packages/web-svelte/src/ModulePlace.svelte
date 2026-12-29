@@ -1,7 +1,13 @@
 <script lang="ts">
-import { ModuleSlot, PageSystemClock, type SlotState } from 'dmg-ui/web-ui';
-import { onMount } from 'svelte';
-import { childHolder, placeNote, retryModule } from './module-place';
+import {
+  ModuleSlot,
+  PageSystemClock,
+  retryModule,
+  retryStays,
+  type SlotState,
+} from 'dmg-ui/web-ui';
+import { onMount, tick } from 'svelte';
+import { childHolder, placeNote, returnFocus } from './module-place';
 import {
   MODULE_PLACE_LIMIT_MS,
   MODULE_PLACE_TEXTS,
@@ -19,13 +25,43 @@ const {
   texts = MODULE_PLACE_TEXTS,
 }: ModulePlaceProps = $props();
 
+let root: HTMLDivElement;
 let node: HTMLDivElement;
 let slot: ModuleSlot<HTMLElement> | undefined;
 let view = $state.raw<SlotState>({ status: 'empty' });
 const note = $derived(placeNote(view, texts));
 
-const retry = () => {
-  if (slot && view.status === 'failed') retryModule(view.reason, slot, reload);
+/** Повтор без перезагрузки, после которого фокус ещё не возвращён. */
+let retried: { module: string; button: EventTarget | null } | undefined;
+
+const retry = (event: MouseEvent) => {
+  if (!slot || view.status !== 'failed') return;
+  // Перезагрузка — обычная загрузка страницы: фокус после неё не наш.
+  if (retryStays(view.reason)) {
+    retried = { module: view.module, button: event.currentTarget };
+  }
+  retryModule(view.reason, slot, reload);
+};
+
+/** Кадр после отрисовки: модуль успевает нарисовать заголовок. */
+const frame = async () => {
+  await tick();
+  await new Promise(requestAnimationFrame);
+};
+
+/** Повтор кончился показом или новым отказом — вернуть фокус. */
+const settle = (state: SlotState) => {
+  if (retried === undefined) return;
+  if (state.status === 'loading' || state.status === 'waiting') return;
+  const { module, button } = retried;
+  retried = undefined;
+  // Цель — по нынешнему виду: показ может тут же кончиться новым отказом.
+  const targets = () => {
+    if (view.status === 'empty' || view.module !== module) return undefined;
+    const found = view.status === 'failed' ? '.dmg-slot button' : 'h1';
+    return root.querySelectorAll<HTMLElement>(found);
+  };
+  void returnFocus(document, button, targets, frame);
 };
 
 // Место — одно на жизнь узла; `onMount` не следит за прочитанным, поэтому
@@ -44,6 +80,7 @@ onMount(() => {
   slot = created;
   const unsubscribe = created.subscribe((state) => {
     view = state;
+    settle(state);
   });
   const disconnect = connect(created);
   return () => {
@@ -55,7 +92,7 @@ onMount(() => {
 </script>
 
 <!-- Вид — классы `dmg-ui/web-ui/parts.css`; их подключает продукт. -->
-<div data-module-status={view.status}>
+<div bind:this={root} data-module-status={view.status}>
   <div bind:this={node}></div>
   {#if view.status === 'loading'}
     <div class="dmg-wait" role="status">

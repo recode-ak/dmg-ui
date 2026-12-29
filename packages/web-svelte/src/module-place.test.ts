@@ -1,30 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { SlotState } from 'dmg-ui/web-ui';
-import { childHolder, placeNote, retryModule } from './module-place';
+import { childHolder, placeNote, returnFocus } from './module-place';
 import { MODULE_PLACE_TEXTS } from './module-place.const';
-
-describe('retryModule — «Повторить» отказавшего места', () => {
-  const press = (reason: 'unavailable' | 'outdated' | 'crashed' | 'slow') => {
-    const calls: string[] = [];
-    retryModule(reason, { retry: () => calls.push('retry') }, () =>
-      calls.push('reload'),
-    );
-    return calls;
-  };
-
-  it('упавший модуль показывается заново', () => {
-    expect(press('crashed')).toEqual(['retry']);
-  });
-
-  it('едущий долго ждём дальше, без перезагрузки', () => {
-    expect(press('slow')).toEqual(['retry']);
-  });
-
-  it('не приехавший и устаревший — перезагрузка страницы', () => {
-    expect(press('unavailable')).toEqual(['reload']);
-    expect(press('outdated')).toEqual(['reload']);
-  });
-});
 
 describe('placeNote — что место говорит и даёт ли «Повторить»', () => {
   const note = (state: SlotState) => placeNote(state, MODULE_PLACE_TEXTS);
@@ -104,5 +81,74 @@ describe('childHolder — узел модуля внутри места', () => 
 
     expect(first).not.toBe(second);
     expect(children).toEqual([second]);
+  });
+});
+
+describe('returnFocus — фокус после «Повторить»', () => {
+  const button = {};
+  /** Страница: фокус на `active`, цели появляются на кадре `drawnAt`. */
+  const after = async (
+    active: 'body' | 'nothing' | 'button' | 'elsewhere',
+    { drawnAt = 1, goneAt = Number.POSITIVE_INFINITY, hidden = 0 } = {},
+  ) => {
+    const calls: string[] = [];
+    const body = {};
+    const page = {
+      body,
+      activeElement: { body, nothing: null, button, elsewhere: {} }[
+        active
+      ] as unknown,
+    };
+    let frames = 0;
+    const targets = Array.from({ length: hidden + 1 }, (_, at) => {
+      const target = {
+        focus: () => {
+          calls.push(`focus ${at}`);
+          // Скрытое место фокуса не берёт.
+          if (at >= hidden) page.activeElement = target;
+        },
+      };
+      return target;
+    });
+    await returnFocus(
+      page,
+      button,
+      () => {
+        if (frames >= goneAt) return undefined;
+        return frames >= drawnAt ? targets : [];
+      },
+      async () => {
+        frames += 1;
+      },
+    );
+    return { calls, frames };
+  };
+
+  it('остался на исчезнувшей кнопке или на ней самой — на цель', async () => {
+    for (const active of ['body', 'nothing', 'button'] as const) {
+      expect((await after(active)).calls).toEqual(['focus 0']);
+    }
+  });
+
+  it('человек ушёл в другое место — фокус не трогают', async () => {
+    expect((await after('elsewhere')).calls).toEqual([]);
+  });
+
+  it('заголовок рисуется не сразу — его ждут; скрытый пропускают', async () => {
+    expect(await after('body', { drawnAt: 3, hidden: 1 })).toEqual({
+      calls: ['focus 0', 'focus 1'],
+      frames: 3,
+    });
+  });
+
+  it('место показало другое — ждать перестают', async () => {
+    const { calls, frames } = await after('body', { drawnAt: 9, goneAt: 2 });
+    expect([calls, frames]).toEqual([[], 2]);
+  });
+
+  it('цели так и нет — ждать перестают', async () => {
+    const never = { drawnAt: Number.POSITIVE_INFINITY };
+    const { calls, frames } = await after('body', never);
+    expect([calls, frames]).toEqual([[], 300]);
   });
 });

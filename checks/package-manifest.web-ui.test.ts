@@ -13,6 +13,7 @@ import type {
   ModulePassport,
   ModuleRegion,
   ModuleSendOutcome,
+  ModuleShellSpec,
   ModuleSlotSpec,
   PageAdmission,
   PageBrowserStorageWindow,
@@ -32,6 +33,7 @@ import type {
   PageHistoryEntry,
   PageHistoryPort,
   PageInboxEntry,
+  PageNotice,
   PagePlacement,
   PageReconnectorSpec,
   PageRegionPresenter,
@@ -46,7 +48,9 @@ import type {
   PageUrlsSpec,
   PageViewState,
   PageViewStatus,
+  RegionBar,
   RegionModulesSpec,
+  RegionPlace,
   Shown,
   SlotState,
   StepChip,
@@ -73,6 +77,7 @@ const WEB_UI = [
   'MODULE_CONTRACT',
   'ModulePages',
   'ModulePassports',
+  'ModuleShell',
   'ModuleSlot',
   'ModuleView',
   'ModuleViews',
@@ -106,6 +111,9 @@ const WEB_UI = [
   'WidgetKeys',
   'WidgetRegistry',
   'adoptDrafts',
+  'regionPlace',
+  'retryModule',
+  'retryStays',
 ];
 
 describe('вход dmg-ui/web-ui', () => {
@@ -290,4 +298,8 @@ export type WebUiModuleTypes = [
   ModuleRegion['forms'],
   RegionModulesSpec<object>['app'],
   RegionModulesSpec<object>['at'],
+  ModuleShellSpec<object>['client'],
+  RegionBar['place'],
+  PageNotice['since'],
+  RegionPlace['kind'],
 ];
