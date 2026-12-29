@@ -301,7 +301,7 @@ export type UiRefreshRecordProps = {
   readonly any: boolean;
 };
 
-/** `props` ребра `refreshedBy`: все записи экрана на одно событие. */
+/** `props` ребра `refreshedBy`: все записи экрана или вклада на одно событие. */
 export type UiRefreshedByProps = {
   readonly records: readonly UiRefreshRecordProps[];
 };

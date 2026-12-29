@@ -373,11 +373,16 @@ export class UiGraphReader {
    * варианта — общие для всех веток); события нет в графе — `undefined`.
    */
   payloadFields(eventId: string): Set<string> | undefined {
+    const payload = this.payloadSchema(eventId);
+    return payload && new Set(payload.commonFields());
+  }
+
+  /** Схема payload события; события нет в графе — `undefined`. */
+  payloadSchema(eventId: string): JsonSchemaView | undefined {
     const node = this.graph.node(eventId);
     if (node?.kind !== EVENT_KIND) return undefined;
     const view = UiGraphReader.parse(EVENT_VIEW, node);
-    if (!view) return undefined;
-    return new Set(new JsonSchemaView(view.payload).commonFields());
+    return view && new JsonSchemaView(view.payload);
   }
 
   /** Записи перечитывания ребра `refreshedBy`; свойства не по схеме — `undefined`. */
