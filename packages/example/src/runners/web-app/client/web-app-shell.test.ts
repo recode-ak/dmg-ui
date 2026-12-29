@@ -102,6 +102,22 @@ const shell = (subject?: unknown) => {
 };
 
 describe('WebAppShell — каркас страницы', () => {
+  it('«Повторить» без связи не открывает: ждёт связи', async () => {
+    const { made, calls, link, change } = shell();
+    const address = json.encode(TaskListScreenDef.at({ page: 0 }));
+    made.watch(() => {});
+    change('main', { ...EMPTY, status: 'loading', address });
+    change('main', { ...EMPTY, note: 'Не вышло' });
+
+    link.set({ link: 'offline' });
+    await made.retry('main');
+    expect(calls).toEqual([]);
+
+    link.set({ link: 'online' });
+    await made.retry('main');
+    expect(calls).toEqual([['openLink', address]]);
+  });
+
   it('переход по адресу раздела без размещения — шаг страницы', async () => {
     const { made, calls } = shell();
 

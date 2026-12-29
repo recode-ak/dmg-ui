@@ -180,7 +180,15 @@ $effect(() =>
             <div class="dmg-wait" role="status">
               <i></i><i></i><i></i>
               <p>{SHELL_WORDS.loading}</p>
-              <p class="dmg-slow">{SHELL_WORDS.slow}</p>
+              <p class="dmg-slow">
+                {SHELL_WORDS.slow}
+                <button
+                  type="button"
+                  class="dmg-alt"
+                  onclick={() => shell.retry(bar.region)}
+                  >{SHELL_WORDS.retry}</button
+                >
+              </p>
             </div>
           {:else if place.kind === 'waiting'}
             <div class="app-screen">
@@ -200,6 +208,15 @@ $effect(() =>
             <div class="app-screen">
               <h1 class="dmg-say">{SHELL_WORDS.unavailable}</h1>
               <p class="dmg-sub">{SHELL_WORDS.later}</p>
+              <div>
+                <button
+                  type="button"
+                  class="dmg-go"
+                  aria-disabled={notice.link === 'offline'}
+                  onclick={() => shell.retry(bar.region)}
+                  >{SHELL_WORDS.retry}</button
+                >
+              </div>
             </div>
           {:else if place.kind === 'absent'}
             <div class="app-screen">

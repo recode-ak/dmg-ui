@@ -220,6 +220,20 @@ export class WebAppShell {
     }
   };
 
+  /**
+   * «Повторить»: последний адрес области открывается заново. `client.retry`
+   * берёт адрес у живого экрана, а у отказавшей области его нет.
+   */
+  readonly retry = async (region: PageRegionName): Promise<void> => {
+    const address = this.addresses.get(region);
+    if (address === undefined || this.app.get().link === 'offline') return;
+    try {
+      await this.spec.client.openLink(address);
+    } catch {
+      this.spec.fault();
+    }
+  };
+
   readonly close = (region: PageRegionName): void => {
     if (region !== 'main') this.spec.client.close(region);
   };
