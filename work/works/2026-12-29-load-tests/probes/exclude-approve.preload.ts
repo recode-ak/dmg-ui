@@ -1,7 +1,8 @@
 // LATE=1 bun test --preload ./work/works/2026-12-29-load-tests/probes/hash-order.preload.ts --preload ./work/works/2026-12-29-load-tests/probes/exclude-approve.preload.ts packages/tg-bot/testing/telegram-community-story.test.ts -t 'проба порядка'
 // DISC-UI-107: два события по одному человеку в одном сообществе — «исключить», потом «принять» (и наоборот) —
 // и что уходит в порт Bot API. LATE (hash-order.preload.ts) придерживает `Sha256.hex` первого события,
-// SLOW_UC=1 — query UC первой реакции; без них — как есть. Дописывает тесты к сторис сообщества при загрузке:
+// SLOW_UC=1 — query UC первой реакции; без них — как есть. При LATE счётчик хеша один на процесс: пары гнать
+// по одной — `-t 'исключить → принять'`, затем `-t 'принять → исключить'`. Дописывает тесты к сторис сообщества при загрузке:
 // рабочее дерево не меняется.
 
 import { readFileSync } from 'node:fs';
