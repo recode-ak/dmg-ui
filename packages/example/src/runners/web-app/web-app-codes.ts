@@ -6,7 +6,11 @@ import { announcementsCodes } from './modules/announcements/codes';
 import { faultyCodes } from './modules/faulty/codes';
 import { missingCodes } from './modules/missing/codes';
 
-/** Код web-приложения — реестры модулей, которые требует приложение. */
+/**
+ * Код web-приложения — реестры модулей, которые требует приложение. Реестры
+ * импортируют классы статически; страница берёт весь этот файл одним
+ * `import()` — отдельным куском.
+ */
 export const webAppCodes = (app: AnyUiAppDef): AppCodeLoaders => {
   const required = ModuleRegistries.required(app);
   return AppCodeLoaders.of(

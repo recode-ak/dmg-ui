@@ -4,7 +4,9 @@ import {
   UserCardScreenDef,
   UsersUiModuleDef,
 } from '../../../platform/ui';
+import { AccountSectionPlugCode } from './shared/account-section.pcode';
 import type { UsersCodeOverrides } from './users-codes.types';
+import { UserCardScreenCode } from './view-user/user-card.scode';
 
 /**
  * Реестр кода модуля `users` примера: карточка и раздел профиля; `over`
@@ -14,16 +16,10 @@ export const usersCodes = (over: UsersCodeOverrides = {}): CodeLoaders =>
   CodeLoaders.of(UsersUiModuleDef, [
     CodeLoader.screen(
       UserCardScreenDef,
-      async () =>
-        over.user ??
-        new (await import('./view-user/user-card.scode')).UserCardScreenCode(),
+      async () => over.user ?? new UserCardScreenCode(),
     ),
     CodeLoader.plug(
       AccountSectionPlugDef,
-      async () =>
-        over.section ??
-        new (
-          await import('./shared/account-section.pcode')
-        ).AccountSectionPlugCode(),
+      async () => over.section ?? new AccountSectionPlugCode(),
     ),
   ]);

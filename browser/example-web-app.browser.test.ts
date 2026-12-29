@@ -64,6 +64,13 @@ const USER_CARD = join(
   '../packages/example/src/frontend/users/logic/view-user/user-card.scode.ts',
 );
 
+/** Модуль кода карточки, бросающий при исполнении верхнего уровня. */
+const brokenCode = async () => ({
+  [USER_CARD]: `${await Bun.file(USER_CARD).text()}
+if (Date.now() > 0) throw new Error('сломанный модуль кода');
+`,
+});
+
 /** Карточка пользователя, первое чтение которой не отвечает. */
 const silentOnce = async () => {
   const source = await Bun.file(USER_CARD).text();
@@ -559,21 +566,9 @@ describe('web-приложение в Chrome', () => {
       const { fixture, page } = await started();
       await fixture.open(page);
       await page.waitFor(shown('main', 'taskList'));
-      const code = (fixture.assets.chunks ?? [])
-        .filter(({ entryPoint }) => /\.[spn]code\.ts$/.test(entryPoint ?? ''))
-        .map(({ path }) => `/${path}`);
+      const code = [fixture.chunkOf('web-app/web-app-codes.ts')];
       const atStart = await scripts(page);
-      expect(code.length).toBeGreaterThan(8);
-      // Список задач страницы берёт свой код поверх общего: общий приезжает
-      // внутри него, а его собственный кусок-обёртка не нужен.
-      expect(atStart).toEqual(
-        expect.arrayContaining(
-          code.filter(
-            (path) =>
-              path !== fixture.chunkOf('todo/logic/shared/task-list.scode.ts'),
-          ),
-        ),
-      );
+      expect(atStart).toEqual(expect.arrayContaining(code));
 
       for (const [path, screen] of [
         ['/user', 'userCard'],
@@ -605,7 +600,7 @@ describe('web-приложение в Chrome', () => {
     'код экрана не приехал при старте: отказ и «Обновить»',
     async () => {
       const { fixture, page } = await started({
-        flaky: 'todo/logic/shared/task-list-page.ts',
+        flaky: 'web-app/web-app-codes.ts',
       });
       await fixture.open(page);
       await page.waitUntil(
@@ -620,6 +615,30 @@ describe('web-приложение в Chrome', () => {
       await page.clickToLoad('body > button');
 
       await page.waitFor(shown('main', 'taskList'));
+    },
+    SECONDS,
+  );
+
+  test(
+    'модуль кода бросил при загрузке: слова отказа и «Повторить», не заготовка',
+    async () => {
+      const { fixture, page } = await started({ files: await brokenCode() });
+      // Гостем: кнопки входа на странице отказа нет.
+      await page.goto(fixture.origin);
+
+      await page.waitUntil(
+        `document.body.innerText.includes('Сейчас недоступно')`,
+      );
+      expect(
+        await page.evaluate<string>(
+          `document.querySelector('body > button').textContent`,
+        ),
+      ).toBe('Повторить');
+      expect(
+        await page.evaluate<boolean>(
+          `document.body.innerText.includes('Загружаем')`,
+        ),
+      ).toBe(false);
     },
     SECONDS,
   );

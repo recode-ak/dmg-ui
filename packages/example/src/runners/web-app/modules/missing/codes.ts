@@ -1,12 +1,9 @@
 import { CodeLoader, CodeLoaders } from 'dmg-ui';
 import { MissingScreenDef, MissingUiModuleDef } from '../../../../platform/ui';
+import { MissingScreenCode } from './shared/missing.scode';
 
-/** Код экрана учебного раздела `missing` и вид — в своих кусках. */
+/** Код экрана учебного раздела `missing`. */
 export const missingCodes = (): CodeLoaders =>
   CodeLoaders.of(MissingUiModuleDef, [
-    CodeLoader.screen(
-      MissingScreenDef,
-      async () =>
-        new (await import('./shared/missing.scode')).MissingScreenCode(),
-    ),
+    CodeLoader.screen(MissingScreenDef, async () => new MissingScreenCode()),
   ]);

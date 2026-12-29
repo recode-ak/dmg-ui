@@ -123,7 +123,7 @@ export class UiNodePlan {
     ];
   }
 
-  /** Реестр кода модуля: импорты `CodeLoader` и описания, загрузчик */
+  /** Реестр кода модуля: импорты `CodeLoader`, описания и класса кода, загрузчик */
   private codeEdits(sources: UiNodeSources, folder: string): PlannedEdit[] {
     const { front } = this;
     const path = join(front.logicDir, `${front.module}-codes.ts`);
@@ -143,8 +143,16 @@ export class UiNodePlan {
       },
       {
         path,
+        marker: '// gen:imports',
+        line: this.width.importOf(
+          sources.codeName(),
+          sources.codeModule(folder),
+        ),
+      },
+      {
+        path,
         marker: '// gen:codes',
-        line: sources.loader(folder, this.indent.of(path, '// gen:codes', 4)),
+        line: sources.loader(this.indent.of(path, '// gen:codes', 4)),
       },
     ];
   }

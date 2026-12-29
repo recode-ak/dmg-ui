@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { DmgCoreCli, PackageSource } from 'dmg-core/cli';
 import { useTempDir } from 'dmg-core/testing';
@@ -249,6 +249,38 @@ describe('ui-module, story, screen, notification, socket, plug — примен�
         "export { PeopleUiModuleDef } from './people/people.ui-module';",
       ].sort(),
     );
+  }, 30_000);
+
+  it('реестр берёт код статическим импортом; повторный gen экрана импорт не удваивает', async () => {
+    const { root, gen } = await project();
+    const steps = [
+      ['ui-module', 'courses'],
+      ['story', 'courses', 'browse', 'course-list'],
+      ['screen', 'courses', 'browse', 'course-card'],
+    ];
+    for (const step of steps) {
+      expect(await gen(step)).toMatchObject({ ok: true });
+    }
+    // Файлы экрана удалены, правки реестров остались: тот же gen ещё раз.
+    for (const path of [
+      'platform/ui/src/courses/browse/course-card.screen.ts',
+      'frontend/courses/logic/src/browse/course-card.scode.ts',
+      'frontend/courses/chat/src/browse/course-card.view.ts',
+      'frontend/courses/web/src/browse/course-card.view.ts',
+    ]) {
+      await rm(join(root, path));
+    }
+    expect(
+      await gen(['screen', 'courses', 'browse', 'course-card']),
+    ).toMatchObject({ ok: true });
+
+    const codes = read(root, CODES);
+    expect(importsFrom(codes, './browse/course-card.scode')).toEqual([
+      "import { CourseCardScreenCode } from './browse/course-card.scode';",
+    ]);
+    expect(codes).toContain('async () => new CourseCardScreenCode()');
+    expect(codes.match(/new CourseCardScreenCode\(\)/g)).toHaveLength(1);
+    expect(codes).not.toContain('import(');
   }, 30_000);
 
   it('имена и раскладка файлов UI по naming.md: нарушений нет (NM-01)', async () => {
