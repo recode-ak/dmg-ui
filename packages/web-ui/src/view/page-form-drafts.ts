@@ -27,7 +27,8 @@ type Typed = Pick<FormJson, 'values' | 'entered' | 'cleared' | 'secrets'>;
  *
  * Запись держит одна живая форма на `DraftStore`: ей возвращают черновик и она
  * его пишет. Копия того же адреса (вторая область) открывается чистой, со своим
- * ключом запроса; держатель забыт — копия пишет при вводе, если записи нет.
+ * ключом запроса; держатель забыт — ключ занимает форма, в которую вводят, и
+ * пишет поверх прежней записи: сохраняется набранное последним.
  * @see ./page-form-drafts.test.ts
  */
 export class PageFormDrafts {
@@ -97,18 +98,16 @@ export class PageFormDrafts {
   follow(key: string, form: InputForm, input: InputSchema): () => void {
     const holders = this.holders();
     if (!holders.has(key)) holders.set(key, form);
-    let first = true;
+    /** Набранное при прошлом вызове: перечитывание вида — не ввод. */
+    let last: string | undefined;
     const stop = form.subscribe(() => {
+      const typed = PageFormDrafts.typed(form.toJSON());
+      const before = last;
+      last = typed;
       // Первый вызов — текущее состояние: возврат черновика не переписывает.
-      if (first) {
-        first = false;
-        return;
-      }
+      if (before === undefined) return;
       if (holders.get(key) !== form) {
-        // Ключ освободился: занять, только если прежней записи нет.
-        if (holders.has(key) || this.drafts.store.read(key) !== undefined) {
-          return;
-        }
+        if (holders.has(key) || typed === before) return;
         holders.set(key, form);
       }
       this.write(key, form, input);
@@ -224,7 +223,12 @@ export class PageFormDrafts {
     );
   }
 
+  /** Набранное одной строкой: начальные значения и порядок имён не в счёт. */
   private static typed({ values, entered, cleared, secrets }: Typed): string {
-    return JSON.stringify([values, entered, cleared, secrets]);
+    return JSON.stringify([
+      [...entered].sort().map((name) => [name, values[name]]),
+      [...(cleared ?? [])].sort(),
+      [...(secrets ?? [])].sort(),
+    ]);
   }
 }

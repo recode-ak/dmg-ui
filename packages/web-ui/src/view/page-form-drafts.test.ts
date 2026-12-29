@@ -345,7 +345,7 @@ describe('черновики формы области', () => {
     expect([...records.values()][0]).toContain('Два');
   });
 
-  test('запись прежнего держателя копия не затирает', async () => {
+  test('свободный ключ занимает форма, в которую вводят, и пишет поверх', async () => {
     const { state, sets, records } = await setup();
     const main = sets();
     const held = liveOf(createOf(main, state));
@@ -356,9 +356,67 @@ describe('черновики формы области', () => {
     main.forget();
     copy.enter('title', 'Молоко');
 
-    expect([...records.values()][0]).toContain('Хлеб');
-    expect(titleOf(createOf(main, state))).toBe('Хлеб');
+    expect([...records.values()][0]).toContain('Молоко');
+    expect(titleOf(createOf(main, state))).toBe('Новая задача');
   });
+
+  test('перечитывание копии без ввода чужую запись не переписывает', async () => {
+    const { state, sets, records } = await setup();
+    const main = sets();
+    const held = liveOf(createOf(main, state));
+    const side = sets();
+    const copy = liveOf(createOf(side, state));
+    copy.enter('title', 'Молоко');
+    held.enter('title', 'Хлеб');
+    main.forget();
+
+    copy.rebase({ fields: copy.toJSON().fields });
+
+    expect([...records.values()][0]).toContain('Хлеб');
+  });
+
+  test.each(['loading', 'refused'] as const)(
+    '%s другого адреса освобождает ключ: копия на прежнем открывает запись',
+    async (status) => {
+      const { state, sets } = await setup();
+      const main = sets();
+      liveOf(createOf(main, state)).enter('title', 'Хлеб');
+
+      main.of(away(state, status));
+
+      expect(titleOf(createOf(sets(), state))).toBe('Хлеб');
+    },
+  );
+
+  test('loading того же адреса форму не забывает', async () => {
+    const { state, sets } = await setup();
+    const main = sets();
+    const form = liveOf(createOf(main, state));
+
+    main.of({ ...state, status: 'loading', view: undefined });
+
+    expect(liveOf(createOf(main, state))).toBe(form);
+  });
+
+  test('без черновиков loading другого адреса форму не забывает', async () => {
+    const { state } = await setup();
+    const main = new PageFormSets(ExampleUiSetDef);
+    const form = liveOf(createOf(main, state));
+
+    main.of(away(state, 'loading'));
+
+    expect(liveOf(createOf(main, state))).toBe(form);
+  });
+});
+
+/** Область ждёт или отказала на другом адресе: вида для форм нет. */
+const away = (
+  state: PageViewState,
+  status: 'loading' | 'refused',
+): PageViewState => ({
+  ...elsewhere(state),
+  status,
+  view: undefined,
 });
 
 const CARD = v.object({

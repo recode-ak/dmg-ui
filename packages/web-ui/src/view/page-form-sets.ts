@@ -101,7 +101,10 @@ export class PageFormSets {
       return NONE;
     }
     const view = state.view;
-    if (state.status !== 'ready' || view === undefined) return NONE;
+    if (state.status !== 'ready' || view === undefined) {
+      this.release(state);
+      return NONE;
+    }
     const address = JSON.stringify(view.address);
     const owner = this.drafts?.owner();
     if (this.address !== address || this.owner !== owner) {
@@ -208,6 +211,17 @@ export class PageFormSets {
   forget(): void {
     for (const key of this.forms.keys()) this.remove(key);
     this.address = undefined;
+  }
+
+  /**
+   * Область уходит на другой адрес (`loading`, `refused`): с черновиками формы
+   * забыты сразу — запись цела, а ключ не держит тот, кого на экране нет. Без
+   * черновиков набранное живёт только в форме — она ждёт смены адреса.
+   */
+  private release(state: PageViewState): void {
+    if (this.drafts === undefined || this.address === undefined) return;
+    if (state.address === undefined) return;
+    if (JSON.stringify(state.address) !== this.address) this.forget();
   }
 
   private refused(page: PageForm, refusal: Refusal): void {
