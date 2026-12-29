@@ -54,18 +54,34 @@ const stubPage = (first: ModuleRegion = region('ready')) => {
         error ? reject(error) : resolve((outcome ?? value) as T),
       );
     });
+  /** Как клиент: отменённый вопрос не отдаётся, пока не спросят заново. */
+  let declined = false;
+  let confirming = false;
+  const shown = (): ModuleRegion => {
+    if (!declined) return current;
+    const { confirm: _, ...state } = current.state;
+    return { ...current, state };
+  };
+  const tell = () => {
+    for (const listener of listeners) listener(shown());
+  };
+  const asking = <T extends { readonly kind: string }>(value: Promise<T>) =>
+    value.then((outcome) => {
+      if (outcome.kind === 'confirm') declined = false;
+      return outcome;
+    });
   const page: ModulePage = {
     source: {
-      get: () => current,
+      get: shown,
       subscribe: (listener) => {
         listeners.add(listener);
-        listener(current);
+        listener(shown());
         return () => listeners.delete(listener);
       },
     },
     send: (sent) => {
       calls.push(['send', sent.name]);
-      return answer<ModuleSendOutcome>({ kind: 'stale', revision: 1 });
+      return asking(answer<ModuleSendOutcome>({ kind: 'stale', revision: 1 }));
     },
     press: (button) => {
       calls.push(['press', button.input]);
@@ -77,7 +93,18 @@ const stubPage = (first: ModuleRegion = region('ready')) => {
     },
     confirm: () => {
       calls.push(['confirm']);
-      return answer<ActionOutcome>({ kind: 'stale', revision: 1 });
+      confirming = true;
+      return answer<ActionOutcome>({ kind: 'stale', revision: 1 }).finally(
+        () => {
+          confirming = false;
+        },
+      );
+    },
+    decline: () => {
+      if (confirming) return false;
+      declined = true;
+      tell();
+      return true;
     },
     open: async () => {},
     close: () => {},
@@ -87,7 +114,8 @@ const stubPage = (first: ModuleRegion = region('ready')) => {
     calls,
     change: (next: ModuleRegion) => {
       current = next;
-      for (const listener of listeners) listener(current);
+      if (next.state.confirm === undefined) declined = false;
+      tell();
     },
     /** Ответить на самое давнее нажатие; с ошибкой — отказом. */
     answer: (error?: Error, outcome?: unknown) =>

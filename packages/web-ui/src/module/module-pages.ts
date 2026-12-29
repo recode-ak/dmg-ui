@@ -74,6 +74,7 @@ class RegionPage {
     send: (form) => this.send(form),
     press: (button) => this.press(button),
     confirm: () => this.confirm(),
+    decline: () => this.decline(),
     check: () => this.check(),
     open: (address) => this.client.openLink(address),
     close: () => {
@@ -85,7 +86,7 @@ class RegionPage {
 
   private async send(form: PageForm): Promise<ModuleSendOutcome | undefined> {
     const revision = this.revision();
-    if (revision === undefined) return undefined;
+    if (revision === undefined || !this.given(form)) return undefined;
     if (this.origin(form) === undefined) return { kind: 'stale', revision };
     const submission = this.submit(form);
     if (submission !== undefined && !submission.ok) {
@@ -139,7 +140,7 @@ class RegionPage {
     button: PageRowButton,
   ): Promise<ActionOutcome | undefined> {
     const revision = this.revision();
-    if (revision === undefined) return undefined;
+    if (revision === undefined || !this.given(button)) return undefined;
     const origin = this.origin(button);
     if (origin === undefined) return { kind: 'stale', revision };
     return this.guard(() =>
@@ -172,7 +173,21 @@ class RegionPage {
     return value;
   }
 
-  /** Вид формы или кнопки, если его адрес — нынешний; чужие и незнакомые — нет. */
+  /**
+   * Форма или кнопка отданы этой страницей. Нет — модуль передал копию или
+   * собрал сам: молчать нельзя, кнопка выглядела бы неработающей.
+   */
+  private given(item: PageForm | PageRowButton): boolean {
+    if (this.origins.has(item)) return true;
+    this.faults(
+      new Error(
+        'ModulePage: форму и кнопку из `source` передают как есть — эту страница не отдавала (копия или собрана модулем)',
+      ),
+    );
+    return false;
+  }
+
+  /** Вид формы или кнопки, если его адрес — нынешний. */
   private origin(item: PageForm | PageRowButton): Origin | undefined {
     const origin = this.origins.get(item);
     const address = JSON.stringify(this.cell.get().state.view?.address);
@@ -203,6 +218,11 @@ class RegionPage {
       this.forms.settle(form, outcome);
     }
     return outcome;
+  }
+
+  /** «Отмена»: вопрос снимает клиент; чужой области не касается. */
+  private decline(): boolean {
+    return this.revision() === undefined || this.client.decline(this.region);
   }
 
   /**

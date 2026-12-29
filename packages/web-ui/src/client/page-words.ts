@@ -222,6 +222,11 @@ export class PageWords {
     return this.list.findLast((w) => w.confirm !== undefined)?.confirm;
   }
 
+  /** «Отмена»: вопрос снят, остальное сказанное остаётся. */
+  declined(): PageWords {
+    return new PageWords(this.list.filter((w) => w.confirm === undefined));
+  }
+
   /** Вопрос задан после `since`. */
   asked(since: number): boolean {
     return this.list.some((w) => w.confirm !== undefined && w.at > since);

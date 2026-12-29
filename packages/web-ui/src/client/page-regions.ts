@@ -301,6 +301,11 @@ export class PageRegions {
     this.speak(name, (words, now) => words.chosen({ at }, said, now));
   }
 
+  /** «Отмена» вопроса области. */
+  declined(name: PageRegionName): void {
+    this.speak(name, (words) => words.declined());
+  }
+
   /** Слова не о жесте. */
   say(name: PageRegionName, said: PageSaid): void {
     this.speak(name, (words, now) => words.say({ ...said, at: now }));
