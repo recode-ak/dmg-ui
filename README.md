@@ -69,6 +69,7 @@ bun add valibot @valibot/to-json-schema \
 | `dmg-ui/tg-bot/dev` | dev-режим тестового бота: персоны мира `DevPersonas` и часы со сдвигом `DevClock`; вне прод-входа | [Бот продукта](docs/guides/bot-recipe.md) |
 | `dmg-ui/tg-bot/live` | панель живого прогона кейса в web Telegram: скрипт вкладки `liveWalk` | [Бот продукта](docs/guides/bot-recipe.md) |
 | `dmg-ui/web-ui` | страничный канал: клиент `PageClient`, сервер `PageHost`, провод в памяти `PageWire`, мост сокета `PageSockets`, ворота `PageGate`, конец сокета `PageSocketEnd` и адаптер `PageBrowserSocket`, переподключатель `PageReconnector`, поставщик графа и правила `PG-NN`, контракт представления (`ViewSource`, `PageViewState`, `PageRegionPresenter`), текстовая страница `PageText`, часы `PageSystemClock`, ворота и переподключение, история `PageBrowserHistory`, форма `PageFormModel`, реестр представлений `PageViews`, кодек адреса в URL `PageUrls`, пределы `MAX_CLIENT_TEXT` и `MAX_SERVER_TEXT` | [Web-канал](docs/guides/web-channel.md) |
+| `dmg-ui/web-ui/parts.css` | стили деталей экрана (классы `dmg-*`, переменные темы) для web-страницы; не модуль, а файл | [Web-канал](docs/guides/web-channel-parts.md) |
 | `dmg-ui/web-ui/testing` | подставные часы `ManualPageClock` и история `MemoryPageHistory` | [Web-канал](docs/guides/web-channel-checks.md#15-как-тестировать) |
 
 Полный список имён — в файлах входов; причины деления на входы — [D-UI-4](docs/decisions.md), [D-UI-34](docs/decisions.md) и [D-UI-63](docs/decisions.md).
