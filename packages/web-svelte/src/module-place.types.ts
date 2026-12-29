@@ -16,6 +16,18 @@ export type ModulePlaceTexts = {
   readonly loading: string;
   readonly failed: string;
   readonly retry: string;
+  /** Связи нет, код не запрошен. */
+  readonly waiting: string;
+  /** То же, но потому что кончился вход. */
+  readonly signedOut: string;
+  /** Код едет дольше срока. */
+  readonly slow: string;
+};
+
+/** Что место говорит человеку; `retry` — есть ли кнопка и нажимается ли. */
+export type ModulePlaceNote = {
+  readonly text: string;
+  readonly retry?: { readonly disabled: boolean };
 };
 
 /** Место модуля в разметке каркаса. */

@@ -1,7 +1,7 @@
 <script lang="ts">
 import { ModuleSlot, PageSystemClock, type SlotState } from 'dmg-ui/web-ui';
 import { onMount } from 'svelte';
-import { childHolder, retryModule } from './module-place';
+import { childHolder, placeNote, retryModule } from './module-place';
 import {
   MODULE_PLACE_LIMIT_MS,
   MODULE_PLACE_TEXTS,
@@ -22,6 +22,7 @@ const {
 let node: HTMLDivElement;
 let slot: ModuleSlot<HTMLElement> | undefined;
 let view = $state.raw<SlotState>({ status: 'empty' });
+const note = $derived(placeNote(view, texts));
 
 const retry = () => {
   if (slot && view.status === 'failed') retryModule(view.reason, slot, reload);
@@ -55,10 +56,14 @@ onMount(() => {
 
 <div data-module-status={view.status}>
   <div bind:this={node}></div>
-  {#if view.status === 'loading'}
-    <p>{texts.loading}</p>
-  {:else if view.status === 'failed'}
-    <p data-module-failure={view.reason}>{texts.failed}</p>
-    <button type="button" onclick={retry}>{texts.retry}</button>
+  {#if note}
+    <p data-module-failure={view.status === 'failed' ? view.reason : undefined}>
+      {note.text}
+    </p>
+    {#if note.retry}
+      <button type="button" disabled={note.retry.disabled} onclick={retry}>
+        {texts.retry}
+      </button>
+    {/if}
   {/if}
 </div>

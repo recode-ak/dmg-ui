@@ -8,4 +8,7 @@ export const MODULE_PLACE_TEXTS: ModulePlaceTexts = {
   loading: 'Загружаем…',
   failed: 'Раздел не открылся.',
   retry: 'Повторить',
+  waiting: 'Нет связи. Откроется, когда она появится',
+  signedOut: 'Войди, чтобы открыть',
+  slow: 'Загружаем дольше обычного',
 };

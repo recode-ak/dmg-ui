@@ -106,11 +106,23 @@ export type ModuleHolder<Target> = {
 export type SlotState =
   | { readonly status: 'empty' }
   | { readonly status: 'loading' | 'shown'; readonly module: string }
+  /** Связи нет, а кода ещё нет: он не запрошен и срок не идёт (D-UI-240). */
+  | {
+      readonly status: 'waiting';
+      readonly module: string;
+      readonly link: Unlinked;
+    }
   | {
       readonly status: 'failed';
       readonly module: string;
-      readonly reason: 'unavailable' | 'outdated' | 'crashed';
+      /** `slow` — код едет дольше срока и ещё может приехать. */
+      readonly reason: 'unavailable' | 'outdated' | 'crashed' | 'slow';
+      /** Нет ключа — связь есть: перезагружать страницу без связи нельзя. */
+      readonly link?: Unlinked;
     };
+
+/** Почему связи нет: пропала или кончился вход. */
+export type Unlinked = Exclude<AppGiven['link'], 'online'>;
 
 /** Чем кончилась отправка формы модуля. */
 export type ModuleSendOutcome =

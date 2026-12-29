@@ -13,6 +13,7 @@ import type {
   ModuleSlotGiven,
   Shown,
   SlotState,
+  Unlinked,
 } from './module.types';
 import { ModuleKept } from './module-kept';
 
@@ -54,8 +55,11 @@ type Session<Target> = {
 const EMPTY: SlotState = { status: 'empty' };
 
 /**
- * Место под один модуль: загрузка, показ, обновление, отказ и уборка. Код,
- * приехавший после срока, показывается сам; после смены модуля — нет. Сменился
+ * Место под один модуль: загрузка, показ, обновление, отказ и уборка. Без
+ * связи код не запрашивается (браузер помнит неудачный `import()` до
+ * перезагрузки), а приезжавший показывается; не приехал за срок — `slow`,
+ * приехал, а показ не готов за срок — `crashed` (D-UI-240). Код, приехавший
+ * после срока, показывается сам; после смены модуля — нет. Сменился
  * человек (`drafts.owner`) — следующий `put` показывает модуль заново с его
  * `kept`, `keep` прежнего показа не пишет. Узел
  * снимается раньше, чем модуль убирает своё, и уборки никто не ждёт.
@@ -64,6 +68,8 @@ const EMPTY: SlotState = { status: 'empty' };
 export class ModuleSlot<Target> implements ViewSource<SlotState> {
   /** Номер показа на все места вкладки: `ModuleHost.id`. */
   private static shows = 0;
+  /** Входы, чей код вкладка уже получала: им связь не нужна. */
+  private static readonly loaded = new WeakSet<object>();
   private readonly state = new ViewCell<SlotState>(EMPTY, (error) =>
     this.spec.faults(this.session?.entry.passport.name ?? '', error),
   );
@@ -104,9 +110,10 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
       current.entry = entry;
       current.given = given;
       // Упавший показ не на что обновить: новый адрес — показ заново.
-      if (this.crashed()) {
-        if (moved) this.retry();
-      } else if (this.foreign(current.view)) this.reshow(current);
+      if (this.get().status === 'waiting') this.load(current);
+      else if (this.crashed() && moved) this.retry();
+      else if (this.get().status === 'failed') this.relink(current);
+      else if (this.foreign(current.view)) this.reshow(current);
       else this.update(current);
       return;
     }
@@ -132,10 +139,18 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
     return state.status === 'failed' && state.reason === 'crashed';
   }
 
-  /** Из `failed` — загрузка и показ заново следующей попыткой. */
+  /**
+   * Из `failed` — загрузка и показ заново следующей попыткой; из `slow` —
+   * ждать то, что уже едет, новым сроком.
+   */
   retry(): void {
     const session = this.session;
-    if (session === undefined || this.get().status !== 'failed') return;
+    const state = this.get();
+    if (session === undefined || state.status !== 'failed') return;
+    if (state.reason === 'slow') {
+      this.wait(session);
+      return;
+    }
     session.attempt += 1;
     this.load(session);
   }
@@ -148,41 +163,86 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
   }
 
   private load(session: Session<Target>): void {
-    const { attempt } = session;
+    const { attempt, entry } = session;
+    const link = ModuleSlot.unlinked(session.given);
+    if (link !== undefined && !ModuleSlot.loaded.has(entry)) {
+      this.await(session, link);
+      return;
+    }
     const code = new Promise<ModuleCode<Target>>((resolve) => {
-      resolve(session.entry.load(attempt));
+      resolve(entry.load(attempt));
     });
     this.wait(session);
     code.then(
-      (loaded) => this.arrived(session, loaded),
+      (arrived) => {
+        if (ModuleSlot.known(arrived)) ModuleSlot.loaded.add(entry);
+        this.arrived(session, arrived);
+      },
       (error) => {
         if (this.session !== session || session.attempt !== attempt) return;
-        if (this.get().status !== 'loading' || session.view !== undefined)
-          return;
+        const state = this.get();
+        const pending =
+          state.status === 'loading' ||
+          (state.status === 'failed' && state.reason === 'slow');
+        if (!pending || session.view !== undefined) return;
         this.fail(session, 'unavailable', error);
       },
     );
+  }
+
+  /** Связи нет — ждём её: ни загрузки, ни срока. */
+  private await(session: Session<Target>, link: Unlinked): void {
+    session.cancel?.();
+    const state = this.get();
+    const module = session.entry.passport.name;
+    if (
+      state.status === 'waiting' &&
+      state.module === module &&
+      state.link === link
+    ) {
+      return;
+    }
+    this.state.set({ status: 'waiting', module, link });
+  }
+
+  /** Отказ на месте тот же, а связь сменилась. */
+  private relink(session: Session<Target>): void {
+    const state = this.get();
+    if (state.status !== 'failed') return;
+    const link = ModuleSlot.unlinked(session.given);
+    if (state.link === link) return;
+    const { module, reason } = state;
+    this.state.set({
+      status: 'failed',
+      module,
+      reason,
+      ...(link === undefined ? {} : { link }),
+    });
+  }
+
+  private static unlinked({ app }: ModuleSlotGiven): Unlinked | undefined {
+    return app.link === 'online' ? undefined : app.link;
   }
 
   /** Состояние `loading` со сроком показа от этого мига. */
   private wait(session: Session<Target>): void {
     session.cancel?.();
     session.cancel = this.spec.clock.after(this.spec.limitMs, () => {
-      this.drop(session);
-      this.fail(
-        session,
-        'unavailable',
-        new Error(`модуль не показан за ${this.spec.limitMs} мс`),
-      );
+      const error = new Error(`модуль не показан за ${this.spec.limitMs} мс`);
+      // Показ начат — ждать нечего, сломан модуль; нет — код ещё едет.
+      if (session.view === undefined) this.fail(session, 'slow', error);
+      else this.crash(session, error);
     });
     this.state.set({ status: 'loading', module: session.entry.passport.name });
   }
 
-  /** Код любой попытки годится, пока место ждёт его: грузится или не дождалось. */
+  /** Код любой попытки годится, пока место ждёт его: грузится, едет долго или отказано. */
   private arrived(session: Session<Target>, code: ModuleCode<Target>): void {
     if (this.session !== session || session.view !== undefined) return;
     const state = this.get();
-    const late = state.status === 'failed' && state.reason === 'unavailable';
+    const late =
+      state.status === 'failed' &&
+      (state.reason === 'slow' || state.reason === 'unavailable');
     if (state.status !== 'loading' && !late) return;
     if (!ModuleSlot.known(code)) {
       this.fail(session, 'outdated', new Error('незнакомый договор модуля'));
@@ -282,7 +342,13 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
     session.cancel?.();
     const module = session.entry.passport.name;
     this.spec.faults(module, error);
-    this.state.set({ status: 'failed', module, reason });
+    const link = ModuleSlot.unlinked(session.given);
+    this.state.set({
+      status: 'failed',
+      module,
+      reason,
+      ...(link === undefined ? {} : { link }),
+    });
   }
 
   private end(session: Session<Target>): void {

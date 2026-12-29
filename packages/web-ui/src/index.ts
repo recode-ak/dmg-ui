@@ -79,6 +79,7 @@ export type {
   ModuleSlotGiven,
   Shown,
   SlotState,
+  Unlinked,
 } from './module/module.types';
 export { ModulePages, type ModulePagesSpec } from './module/module-pages';
 export { ModulePassports } from './module/module-passports';
