@@ -506,11 +506,20 @@ export class PageClient {
   }
 
   /** Форма локального действия: новое состояние без вызова на сервер. */
-  async local(
+  local(
     region: PageRegionName,
     name: string,
     input: unknown,
-    at: number = this.regions.now(),
+  ): Promise<LocalOutcome> {
+    return this.choose(region, name, input, this.regions.now());
+  }
+
+  /** Выбор, сделанный в `at`: на заменённом экземпляре повторяется с тем же. */
+  private async choose(
+    region: PageRegionName,
+    name: string,
+    input: unknown,
+    at: number,
   ): Promise<LocalOutcome> {
     const ready = this.ready(region);
     if (ready.instance === undefined) return ready.outcome;
@@ -537,7 +546,7 @@ export class PageClient {
           const same =
             JSON.stringify(current?.snapshot().state) ===
             JSON.stringify(instance.snapshot().state);
-          return same ? this.local(region, name, input, at) : outcome;
+          return same ? this.choose(region, name, input, at) : outcome;
         }
         this.regions.chosen(region, at, {
           note: PageClient.note(outcome.reason),
