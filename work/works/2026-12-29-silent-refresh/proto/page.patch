@@ -1,0 +1,489 @@
+diff --git a/packages/core/src/runtime/screen-instance.refresh.test.ts b/packages/core/src/runtime/screen-instance.refresh.test.ts
+index e0b5a684..63d8bdb4 100644
+--- a/packages/core/src/runtime/screen-instance.refresh.test.ts
++++ b/packages/core/src/runtime/screen-instance.refresh.test.ts
+@@ -164,29 +164,6 @@ describe('ScreenInstance — подписка и загрузка', () => {
+   });
+ 
+   // DISC-UI-109, проба: молчание сервиса — тот же конец, что и «нет доступа».
+-  test('сервис промолчал на перечитывании: вид в отказе, следующий сигнал не взят', async () => {
+-    const kit = new RuntimeKit();
+-    const list = await kit.openList();
+-    const answering = kit.ucs.hold(ListTasksUcDef);
+-    const changed = nextChange(list);
+-    kit.refresh.emit(createdN(1));
+-    await Bun.sleep(0);
+-    answering(
+-      err(
+-        ErrorDef.serialize(
+-          CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+-        ),
+-      ),
+-    );
+-    await changed;
+-
+-    expect(list.view().status).toBe('refused');
+-    expect(kit.refresh.watching()).toEqual([]);
+-    await list.refresh(createdN(2));
+-    expect(list.view()).toMatchObject({ status: 'refused', revision: 2 });
+-    expect(kit.ucs.names()).toEqual(['listTasks', 'listTasks']);
+-  });
+-
+   test('сигналы во время действия — одно перечитывание со следом последнего', async () => {
+     const kit = new RuntimeKit();
+     const release = kit.ucs.hold(CompleteTaskUcDef);
+diff --git a/packages/web-ui/src/client/page-client.const.ts b/packages/web-ui/src/client/page-client.const.ts
+index 0646b9d9..b7092ec9 100644
+--- a/packages/web-ui/src/client/page-client.const.ts
++++ b/packages/web-ui/src/client/page-client.const.ts
+@@ -19,6 +19,8 @@ export const PAGE_HOME = 'start';
+ export const PAGE_NOTES = {
+   notFound: 'Страница не найдена',
+   stale: 'Данные обновились',
++  /** Сигнал был, а чтение не ответило: вид прежний. */
++  behind: 'Показаны прежние данные: обновить не удалось.',
+   unavailable: 'Действие недоступно',
+   readOnly: 'Только чтение: действие недоступно',
+   closed: 'Экран закрыт',
+diff --git a/packages/web-ui/src/client/page-client.test.ts b/packages/web-ui/src/client/page-client.test.ts
+index d7b31c7f..14aead5a 100644
+--- a/packages/web-ui/src/client/page-client.test.ts
++++ b/packages/web-ui/src/client/page-client.test.ts
+@@ -2676,7 +2676,10 @@ describe('PageClient — обрыв и переподключение', () => {
+     end.drop();
+     await end.flush();
+ 
+-    expectKept(client, view);
++    expectKept(client, {
++      ...(view as InstanceView),
++      behind: 'retrying',
++    });
+     expect(statuses(log)).not.toContain('refused');
+     await expectReread(client);
+   });
+@@ -7292,16 +7295,18 @@ describe('PageClient.retry — экран так и не показан', () =>
+     },
+   );
+ 
+-  test('сигнал, а сервис молчит: отказ вместо экрана с failed', async () => {
++  test('сигнал, а сервис молчит: экран прежний, failed нет', async () => {
+     const { client, end } = await listed(answered());
+     end.answer('listTasks', err(ErrorDef.serialize(silent)));
+ 
+     await end.deliver(signalOf(watchOf(end, LIST_ID), 'e-1'));
+ 
+     expect(client.region('main')).toMatchObject({
+-      status: 'refused',
+-      failed: true,
++      status: 'ready',
++      stale: 'behind',
++      note: PAGE_NOTES.behind,
+     });
++    expect(client.region('main').failed).toBeUndefined();
+   });
+ 
+   test('отказ в доступе — это ответ: failed нет', async () => {
+@@ -7856,12 +7861,13 @@ describe('PageClient.check — действие могло записаться'
+   });
+ });
+ 
+-// DISC-UI-109, проба: фоновое перечитывание по сигналу, на которое сервис не
+-// ответил, снимает живой экран, и сигналы его больше не возвращают.
++// DISC-UI-109: чтение по сигналу, на которое сервис не ответил, экран не
++// снимает; подписка жива, следующий сигнал возвращает свежий вид.
+ describe('PageClient — сигнал, а сервис молчит (DISC-UI-109)', () => {
+-  test('живой экран снят, следующий сигнал не берётся; возвращает «Повторить»', async () => {
++  test('живой экран на месте с заметкой, следующий сигнал его перечитывает', async () => {
+     const { client, end } = await listed(answered());
+     const watchId = watchOf(end, LIST_ID);
++    const { view } = client.region('main');
+     end.answer(
+       'listTasks',
+       err(
+@@ -7873,17 +7879,14 @@ describe('PageClient — сигнал, а сервис молчит (DISC-UI-109
+ 
+     await end.deliver(signalOf(watchId, 'e-1'));
+ 
+-    expect(client.region('main').status).toBe('refused');
+-    expect(client.region('main').view?.data).toBeUndefined();
+-    expect(end.unwatches()).toEqual([watchId]);
++    expect(client.region('main').view?.data).toEqual(view?.data);
++    expect(client.region('main').note).toBe(PAGE_NOTES.behind);
++    expect(end.unwatches()).toEqual([]);
+ 
+     end.answer('listTasks', ok(TASKS));
+     await end.deliver(signalOf(watchId, 'e-2'));
+-    expect(client.region('main').status).toBe('refused');
+-    expect(end.names()).toEqual(['listTasks', 'listTasks']);
+-
+-    await client.retry('main');
+     expect(client.region('main').status).toBe('ready');
++    expect(client.region('main').note).toBeUndefined();
+   });
+ });
+ 
+@@ -7986,11 +7989,17 @@ describe('PageClient — слова о неизвестном исходе не
+       return t;
+     };
+ 
+-    /** Экран снят сигналом, на чтение которого сервис не ответил. */
++    /** Экран снят сменой прав, на чтение которой сервис не ответил. */
+     const dropped = async () => {
+       const t = await doubtful();
+       t.end.answer('listTasks', silence);
+-      await t.end.deliver(signalOf(watchOf(t.end, LIST_ID), 'e-1'));
++      await t.end.deliver({
++        kind: 'context',
++        context: {
++          ...CONTEXT,
++          subject: { uuid: SUBJECT_ID, roles: ['admin'] },
++        },
++      });
+       return t;
+     };
+ 
+@@ -8484,7 +8493,7 @@ describe('PageClient — слова области: события не зати
+       );
+     });
+ 
+-    test('экран снят сигналом: сомнение и «Проверить» выбором не стёрты', async () => {
++    test('сигнал, чтение не ответило: сомнение и «Проверить» выбором не стёрты', async () => {
+       const { client, end } = await creating(silence);
+       await create(client);
+       end.answer('listTasks', silence).hold('listTasks');
+@@ -8494,9 +8503,9 @@ describe('PageClient — слова области: события не зати
+       end.release('listTasks');
+       await Promise.all([reading, choosing]);
+ 
+-      expect(client.region('main').status).toBe('refused');
++      expect(client.region('main').status).toBe('ready');
+       expect(said(client)).toMatchObject({ check: true });
+-      expect(said(client).note).toContain(PAGE_NOTES.unconfirmed);
++      expect(said(client).note).toContain(FORM_TEXTS.unsure);
+     });
+   });
+ 
+diff --git a/packages/web-ui/src/client/page-client.ts b/packages/web-ui/src/client/page-client.ts
+index 477035d9..55aa52e1 100644
+--- a/packages/web-ui/src/client/page-client.ts
++++ b/packages/web-ui/src/client/page-client.ts
+@@ -252,6 +252,7 @@ export class PageClient {
+       refresh: this.ports,
+       observer: spec.observer,
+       app,
++      after: (ms, run) => this.clock.after(ms, run),
+       ...(spec.faults === undefined ? {} : { faults: spec.faults }),
+     });
+     this.codec = new AddressCodec(app.set);
+@@ -570,7 +571,8 @@ export class PageClient {
+   }
+ 
+   /**
+-   * «Проверить» (D-UI-248): область с признаком `check` читается заново.
++   * «Проверить» (D-UI-248): область с признаком `check` читается заново; с
++   * пометкой `stale: 'behind'` («Обновить») — перечитывается на месте.
+    * Прочиталась — свежий экран с «Обновлено»; сервис не ответил — прежний
+    * экран и набранное на месте, в заметке — почему. Признак остаётся:
+    * прочитанное не говорит «не записалось». Второе нажатие, пока идёт чтение, —
+@@ -582,6 +584,13 @@ export class PageClient {
+     if (instance === undefined) return;
+     const running = this.checks.get(instance);
+     if (running !== undefined) return running;
++    // Сигнал не догнан, а сомнения нет: тот же экземпляр читает ещё раз.
++    const view = instance.view();
++    if (view.behind !== undefined && !this.regions.doubted(region)) {
++      const caught = instance.catchUp();
++      this.regions.signalled(view.address);
++      return caught;
++    }
+     // Идущее перечитывание не отбирать: по новым правам прочитанное важнее.
+     if (!this.regions.doubted(region) || this.regions.refreshing(region)) {
+       return;
+diff --git a/packages/web-ui/src/client/page-overlay.ts b/packages/web-ui/src/client/page-overlay.ts
+index 1e14a264..42c5f9ca 100644
+--- a/packages/web-ui/src/client/page-overlay.ts
++++ b/packages/web-ui/src/client/page-overlay.ts
+@@ -110,7 +110,7 @@ export class PageOverlay implements ViewSource<PageViewState> {
+   private static alive(entry: PageOverlayEntry, base: PageViewState): boolean {
+     return (
+       base.status === 'ready' &&
+-      base.stale === undefined &&
++      (base.stale === undefined || base.stale === 'behind') &&
+       base.view?.revision === entry.revision &&
+       entry.holds()
+     );
+diff --git a/packages/web-ui/src/client/page-regions.ts b/packages/web-ui/src/client/page-regions.ts
+index 67096e00..5848448b 100644
+--- a/packages/web-ui/src/client/page-regions.ts
++++ b/packages/web-ui/src/client/page-regions.ts
+@@ -467,9 +467,18 @@ export class PageRegions {
+     view: InstanceView | undefined,
+     online: boolean,
+   ): PageViewState {
+-    const { note, doubted, issues, confirm } = slot.words;
++    const { doubted, issues, confirm } = slot.words;
+     const empty = slot.instance === undefined && slot.loading === undefined;
+-    const stale = slot.behind && !empty ? 'offline' : slot.words.stale;
++    const missed = !slot.behind && view?.behind !== undefined;
++    const said = slot.words.note;
++    // Слова о действии — последними: у них кнопка.
++    const note = missed
++      ? [PAGE_NOTES.behind, said].filter((n) => n !== undefined).join(' ')
++      : said;
++    const stale =
++      slot.behind && !empty
++        ? 'offline'
++        : (slot.words.stale ?? (missed ? 'behind' : undefined));
+     const marks = {
+       refreshing: slot.refresh !== undefined || slot.resync !== undefined,
+       ...(stale === undefined ? {} : { stale }),
+diff --git a/packages/web-ui/src/view/page-view-state.types.ts b/packages/web-ui/src/view/page-view-state.types.ts
+index da29cbbc..c7290dfb 100644
+--- a/packages/web-ui/src/view/page-view-state.types.ts
++++ b/packages/web-ui/src/view/page-view-state.types.ts
+@@ -6,9 +6,11 @@ export type PageViewStatus = 'empty' | 'loading' | 'ready' | 'refused';
+ /**
+  * Почему вид помечен устаревшим: исход `stale` или нет соединения. `revision`
+  * снимают следующий жест человека, перечитывание и открытие; `offline` —
+- * перечитывание по новому соединению.
++ * перечитывание по новому соединению; `behind` — данные могли измениться, а
++ * чтение по сигналу не ответило: снимает удачное перечитывание, кнопка —
++ * `PageClient.check`.
+  */
+-export type PageStaleReason = 'revision' | 'offline';
++export type PageStaleReason = 'revision' | 'offline' | 'behind';
+ 
+ /** Ожидающее подтверждение области — то, что видит пользователь. */
+ export type PageConfirm = {
+diff --git a/packages/web-ui/testing/page-silent-refresh-story.test.ts b/packages/web-ui/testing/page-silent-refresh-story.test.ts
+new file mode 100644
+index 00000000..e9f7b64d
+--- /dev/null
++++ b/packages/web-ui/testing/page-silent-refresh-story.test.ts
+@@ -0,0 +1,226 @@
++import { describe, expect, test } from 'bun:test';
++import { CoreErrors, type DomainError, ErrorDef, err } from 'dmg-core';
++import {
++  AwaitingBus,
++  MemoryLogger,
++  testUuid,
++  useTempDir,
++} from 'dmg-core/testing';
++import {
++  CreateTaskUcDef,
++  ExampleApp,
++  ListTasksUcDef,
++} from 'dmg-core/testing/example';
++import {
++  ExamplePagesUiAppDef,
++  ExampleUiSetDef,
++  exampleCodes,
++  examplePagesRoutes,
++  exampleSubjectWire,
++} from 'dmg-ui/example';
++import { ApiAppDispatch, type PersonPlaces, UiServer } from 'dmg-ui/server';
++import { MemoryUiObserver } from 'dmg-ui/testing';
++import { T0 } from 'dmg-ui/testing/fixtures';
++import * as v from 'valibot';
++import { PageClient } from '../src/client/page-client';
++import { PageHost } from '../src/server/page-host';
++import { PageWire } from '../src/wire/page-wire';
++import { ManualPageClock } from './manual-page-clock';
++
++// Сигнал перечитывания, а чтение не ответило, — через провод и настоящий
++// сервер UI: прежний экран стоит с заметкой, подписка жива, вкладка догоняет
++// сама, по сигналу и по нажатию.
++
++const A = testUuid(1);
++const BEHIND = 'Показаны прежние данные: обновить не удалось.';
++const tmp = useTempDir('dmg-ui-page-silent-');
++const places: PersonPlaces = {
++  place: async () => ({ locale: 'ru-RU', timeZone: 'Asia/Oral' }),
++};
++const SILENCE = CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' });
++const DENIED = CoreErrors.ACCESS_DENIED.make({
++  rule: 'isOwner',
++  denyMessage: 'Нет',
++});
++const Listed = v.object({ tasks: v.array(v.object({ title: v.string() })) });
++
++/** Две вкладки одного человека; чтение списка можно оборвать отказом. */
++const scene = async () => {
++  const bus = new AwaitingBus();
++  const context = { bus, logger: new MemoryLogger() };
++  const example = new ExampleApp(
++    { mode: 'test', dataDir: tmp().path, users: [A] },
++    { ...context, clock: () => T0 },
++  );
++  const api = new ApiAppDispatch(example.api);
++  let failure: DomainError | undefined;
++  const server = new UiServer({
++    set: ExampleUiSetDef,
++    dispatch: {
++      dispatch: async (call: Parameters<typeof api.dispatch>[0]) =>
++        failure !== undefined && call.uc.name === ListTasksUcDef.name
++          ? err(ErrorDef.serialize(failure))
++          : api.dispatch(call),
++    },
++    context,
++  });
++  const host = new PageHost({
++    app: ExamplePagesUiAppDef,
++    server,
++    tokens: async () => A,
++    callers: example.callers,
++    places,
++    subjectToWire: exampleSubjectWire.toWire,
++    logger: context.logger,
++  });
++  let requests = 0;
++  const tab = async () => {
++    const clock = new ManualPageClock();
++    const wire = new PageWire(host);
++    const connected = await wire.connect('t');
++    if (!connected.ok) throw new Error('connect: отказ');
++    const client = new PageClient({
++      app: ExamplePagesUiAppDef,
++      codes: exampleCodes({}, ExamplePagesUiAppDef),
++      routes: examplePagesRoutes,
++      end: connected.value,
++      observer: new MemoryUiObserver(),
++      reviveSubject: exampleSubjectWire.revive,
++      clock,
++      requestIds: () => `r-${++requests}`,
++    });
++    await client.route('/');
++    await wire.settled();
++    return { wire, client, clock };
++  };
++  const first = await tab();
++  const other = await tab();
++  const rest = async () => {
++    await bus.delivered();
++    for (let turn = 0; turn < 3; turn += 1) {
++      await first.wire.settled();
++      await Bun.sleep(0);
++    }
++  };
++  const main = () => first.client.region('main');
++  return {
++    ...first,
++    rest,
++    main,
++    titles: () =>
++      v.parse(Listed, main().view?.data).tasks.map((task) => task.title),
++    fail: (error: DomainError | undefined) => {
++      failure = error;
++    },
++    /** Задача из другой вкладки: первой приходит сигнал. */
++    add: async (title: string) => {
++      await other.client.call(CreateTaskUcDef, { title });
++      await rest();
++    },
++    /** Срок ближайшего повтора вышел. */
++    tick: async () => {
++      const [ms] = first.clock.pending();
++      if (ms === undefined) return false;
++      first.clock.advance(ms);
++      await rest();
++      return true;
++    },
++  };
++};
++
++const silent = async () => {
++  const s = await scene();
++  await s.add('Первая');
++  s.fail(SILENCE);
++  await s.add('Вторая');
++  return s;
++};
++
++describe('Страница: сигнал, а чтение не ответило', () => {
++  test('экран прежний с заметкой, действия живы, перечитывание кончилось', async () => {
++    const s = await silent();
++
++    expect(s.main()).toMatchObject({
++      status: 'ready',
++      refreshing: false,
++      stale: 'behind',
++      note: BEHIND,
++    });
++    expect(s.titles()).toEqual(['Первая']);
++    expect(s.main().failed).toBeUndefined();
++  });
++
++  test('сервис поднялся, пришёл сигнал — свежие данные, заметки нет', async () => {
++    const s = await silent();
++    s.fail(undefined);
++
++    await s.add('Третья');
++
++    // Список показывает по две задачи.
++    expect(s.titles()).toEqual(['Первая', 'Вторая']);
++    expect(s.main().note).toBeUndefined();
++    expect(s.main().stale).toBeUndefined();
++  });
++
++  test('сигнала больше нет: вкладка догоняет сама', async () => {
++    const s = await silent();
++    s.fail(undefined);
++
++    await s.tick();
++
++    expect(s.titles()).toEqual(['Первая', 'Вторая']);
++    expect(s.main().note).toBeUndefined();
++  });
++
++  test('повторы кончились: заметка стоит, «Обновить» догоняет', async () => {
++    const s = await silent();
++    let ticks = 0;
++    while (await s.tick()) ticks += 1;
++    expect(ticks).toBe(3);
++    expect(s.main().note).toBe(BEHIND);
++
++    await s.client.check('main');
++    expect(s.main()).toMatchObject({ status: 'ready', note: BEHIND });
++
++    s.fail(undefined);
++    await s.client.check('main');
++    expect(s.titles()).toEqual(['Первая', 'Вторая']);
++    expect(s.main().note).toBeUndefined();
++  });
++
++  test('определённый отказ встаёт вместо экрана', async () => {
++    const s = await silent();
++    s.fail(DENIED);
++
++    await s.add('Третья');
++
++    expect(s.main()).toMatchObject({
++      status: 'refused',
++      view: { refusal: { code: 'ACCESS_DENIED' } },
++    });
++    expect(s.main().note).toBeUndefined();
++  });
++
++  test('действие на несвежем экране исполняется и догоняет', async () => {
++    const s = await silent();
++    s.fail(undefined);
++
++    const outcome = await s.client.submit('main', 'create', {
++      title: 'Своя',
++    });
++    await s.rest();
++
++    expect(outcome.kind).toBe('exited');
++    expect(s.titles()).toEqual(['Первая', 'Вторая']);
++    expect(s.main().note).toBe('Задача создана');
++  });
++
++  test('область закрыта переходом — повтора нет', async () => {
++    const s = await silent();
++
++    s.fail(undefined);
++    await s.client.route('/');
++
++    expect(s.clock.pending()).toEqual([]);
++  });
++});
