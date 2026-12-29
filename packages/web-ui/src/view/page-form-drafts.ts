@@ -15,13 +15,15 @@ type Restore = NonNullable<Parameters<typeof InputForm.fromJson>[2]> &
   Parameters<InputForm['rebase']>[0];
 
 /** Записанное человеком: то, что сравнивают у двух записей одной формы. */
-type Typed = Pick<FormJson, 'values' | 'entered' | 'cleared'>;
+type Typed = Pick<FormJson, 'values' | 'entered' | 'cleared' | 'secrets'>;
 
 /**
  * Черновики форм области: запись — выжимка `toJSON()` из введённого. Значение,
- * имя и начальное значение поля с меткой `sensitive` и секрета в неё не
- * попадают; схема поля не найдена — поле считается помеченным. Описания полей
- * и замечания не пишутся: их даёт вид. Введённого нет — записи нет.
+ * имя и начальное значение поля с меткой `sensitive` в неё не попадают, схема
+ * поля не найдена — поле считается помеченным. У секрета пишется только имя
+ * введённого: без него пустое поле после возврата значило бы «оставить как
+ * есть», а так форма просит ввести заново. Описания полей и замечания не
+ * пишутся: их даёт вид. Введённого нет — записи нет.
  *
  * Запись держит одна живая форма на `DraftStore`: ей возвращают черновик и она
  * его пишет. Копия того же адреса (вторая область) открывается чистой, со своим
@@ -137,7 +139,11 @@ export class PageFormDrafts {
 
   private write(key: string, form: InputForm, input: InputSchema): void {
     const excerpt = this.excerpt(form, input);
-    if (excerpt.entered.length > 0 || excerpt.cleared?.length) {
+    if (
+      excerpt.entered.length > 0 ||
+      excerpt.cleared?.length ||
+      excerpt.secrets?.length
+    ) {
       this.drafts.store.write(key, JSON.stringify(excerpt));
       return;
     }
@@ -173,7 +179,6 @@ export class PageFormDrafts {
       ...PageFormDrafts.filtered(json, input, json.fields),
       fields: [],
       issues: [],
-      secrets: [],
     };
   }
 
@@ -196,10 +201,15 @@ export class PageFormDrafts {
       ),
       entered,
       cleared: (json.cleared ?? []).filter((name) => open.has(name)),
+      // Имя секрета — не тайна, оно в коде экрана; меткой `sensitive` ядро
+      // помечает каждый секрет, поэтому по ней имя не отсеять.
+      secrets: (json.secrets ?? []).filter(
+        (name) => input.entries[name] !== undefined,
+      ),
     };
   }
 
-  /** Можно ли писать поле: не секрет, не `sensitive` и схема его известна. */
+  /** Можно ли писать значение поля: не секрет, не `sensitive`, схема известна. */
   private static open(input: InputSchema, field: ActionField): boolean {
     // `at` обходит и обёртки: метка на всём входе внутри `v.pipe` тоже видна.
     return (
@@ -209,7 +219,7 @@ export class PageFormDrafts {
     );
   }
 
-  private static typed({ values, entered, cleared }: Typed): string {
-    return JSON.stringify([values, entered, cleared]);
+  private static typed({ values, entered, cleared, secrets }: Typed): string {
+    return JSON.stringify([values, entered, cleared, secrets]);
   }
 }

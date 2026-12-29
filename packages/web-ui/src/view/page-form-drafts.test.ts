@@ -385,7 +385,7 @@ describe('выжимка черновика', () => {
     return { drafts, records, form };
   };
 
-  test('sensitive, секрет и поле без схемы: ни значения, ни имени, ни начального', () => {
+  test('sensitive и поле без схемы: ни имени, ни значения; у секрета — только имя', () => {
     const { records } = written();
     const text = records.get('k') ?? '';
 
@@ -395,7 +395,7 @@ describe('выжимка черновика', () => {
       fields: [],
       values: { title: 'Оплата' },
       entered: ['title'],
-      secrets: [],
+      secrets: ['password'],
       cleared: [],
       issues: [],
     });
@@ -403,7 +403,6 @@ describe('выжимка черновика', () => {
       'card',
       '4000',
       'начальная',
-      'password',
       'п4роль',
       'unknown',
       'неизвестное',
@@ -412,22 +411,55 @@ describe('выжимка черновика', () => {
     }
   });
 
-  test('помечен весь вход — записи нет', () => {
-    const { records } = written(F.sensitive(CARD));
+  // «Оставить как есть» у секрета — пустое поле: без имени в записи форма
+  // правки после возврата сохранилась бы с прежним кодом и ответила успехом.
+  test('введён только секрет: после возврата форма просит ввести его заново', () => {
+    const { store, records } = storage();
+    const input = v.object({ code: v.optional(F.secret(v.string())) });
+    const spec = {
+      fields: [
+        described('code', { secret: true, optional: true, assigned: true }),
+      ],
+      editing: { version: 1 },
+    };
+    const drafts = new PageFormDrafts({ store, owner: () => 'o' });
+    const form = InputForm.of(input, spec);
+    drafts.follow('k', form, input);
+    form.enter('code', 'новый-код');
+    expect(records.get('k')).not.toContain('новый-код');
 
-    expect(records.size).toBe(0);
+    const restored = new PageFormDrafts({
+      store: { ...store },
+      owner: () => 'o',
+    }).restore('k', input, spec);
+
+    expect(restored?.toJSON().secrets).toEqual(['code']);
+    expect(restored?.submit().ok).toBe(false);
   });
 
-  test('помечен весь вход внутри v.pipe — записи нет', () => {
-    const input = v.pipe(
-      F.sensitive(CARD),
-      v.check(() => true),
-    );
+  test.each([
+    ['схемой', F.sensitive(CARD)],
+    [
+      'внутри v.pipe',
+      v.pipe(
+        F.sensitive(CARD),
+        v.check(() => true),
+      ),
+    ],
+  ])(
+    'помечен весь вход %s — ни одного значения, только имя секрета',
+    (_name, input) => {
+      const { records } = written(input);
 
-    const { records } = written(input);
-
-    expect(records.size).toBe(0);
-  });
+      expect(JSON.parse(records.get('k') ?? '')).toMatchObject({
+        values: {},
+        entered: [],
+        secrets: ['password'],
+      });
+      expect(records.get('k')).not.toContain('Оплата');
+      expect(records.get('k')).not.toContain('4000');
+    },
+  );
 
   test('помеченное значение из старой записи в форму не возвращается', () => {
     const { store } = storage();
