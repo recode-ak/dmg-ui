@@ -14,7 +14,7 @@ export const exampleWebAppRoutes: readonly PageRouteDef[] = [
     name: 'user',
     label: 'Человек',
     description: 'Карточка пользователя.',
-    visible: true,
+    visible: false,
     path: '/user',
     entry: 'user',
   }),

@@ -2,16 +2,57 @@ import { describe, expect, it } from 'bun:test';
 import { profileViews } from './profile-lines';
 
 describe('вид «Мой профиль»', () => {
-  const shown = profileViews.find('app/profile/profileSummary')?.show(
+  const views = profileViews(() => 'Анна', { accountSection: 'card' });
+  const shown = views.find('app/profile/profileSummary')?.show(
     {
+      userId: 'u-1',
       active: true,
-      sections: [{ plug: 'tasks', texts: { title: '📋 Мои задачи' } }],
+      sections: [
+        {
+          plug: 'tasksSection',
+          texts: { title: '📋 Мои задачи', lines: ['Открытых задач: 2'] },
+          variants: [
+            { action: 'tasksSection.completeAll' },
+            { action: 'tasksSection.add' },
+          ],
+        },
+        {
+          plug: 'accountSection',
+          texts: { title: '👤 Учётная запись' },
+          variants: [
+            { action: 'accountSection.card' },
+            { action: 'accountSection.page' },
+          ],
+        },
+      ],
     },
     {},
   );
 
-  it('«Закрыть» не рисует, заголовок раздела — без эмодзи', () => {
-    expect(shown?.omit).toContain('close');
-    expect(shown?.items?.rows.map((row) => row.title)).toEqual(['Мои задачи']);
+  it('заголовок — имя, под ним состояние учётной записи', () => {
+    expect([shown?.title, shown?.below]).toEqual([
+      'Анна',
+      'Учётная запись активна',
+    ]);
+    expect(shown?.facts).toBeUndefined();
+  });
+
+  it('раздел — строкой: название без эмодзи, сведения и действия вклада', () => {
+    expect(shown?.items?.rows[0]).toEqual({
+      title: 'Мои задачи',
+      detail: 'Открытых задач: 2',
+      forms: ['tasksSection.completeAll', 'tasksSection.add'],
+    });
+  });
+
+  it('раздел, который открывают: вариант — название, ссылки не рисуются', () => {
+    expect(shown?.items?.rows[1]).toEqual({
+      title: 'Учётная запись',
+      forms: [],
+      opens: 'accountSection.card',
+    });
+    expect(shown?.omit).toEqual(
+      expect.arrayContaining(['close', 'accountSection.page']),
+    );
   });
 });

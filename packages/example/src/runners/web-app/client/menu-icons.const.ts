@@ -4,7 +4,6 @@
  */
 export const MENU_ICONS: Readonly<Record<string, string>> = {
   '/': 'm3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8',
-  '/user': 'M17 8a5 5 0 1 1-10 0 5 5 0 0 1 10 0zM20 21a8 8 0 0 0-16 0',
   '/profile':
     'M16 10h2M16 14h2M6.2 15a3 3 0 0 1 5.6 0M11 11a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z',
   '/announcements': 'm3 11 18-5v12L3 14v-3zM11.6 16.8a3 3 0 1 1-5.8-1.6',

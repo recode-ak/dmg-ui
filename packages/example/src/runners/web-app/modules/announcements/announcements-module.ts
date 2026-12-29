@@ -1,4 +1,4 @@
-// Модуль `announcements`: вид без фреймворка — список и своё поле под ним.
+// Модуль `announcements`: вид без фреймворка — список и своё поле рядом.
 
 import {
   MODULE_CONTRACT,
@@ -15,7 +15,7 @@ import {
   UNKNOWN_NOTE,
 } from './task-record';
 
-const SEND = 'Записать себе в задачи';
+const SEND = 'Записать в задачи';
 
 const signed = ({ app }: ModuleGiven) => app.own?.subject !== undefined;
 
@@ -28,17 +28,24 @@ export const announcementsModule = (
   show(target, given, host) {
     const page = pages.of(given);
     const document = target.ownerDocument;
+    const layout = document.createElement('div');
+    const main = document.createElement('div');
     const heading = document.createElement('h1');
     heading.textContent = 'Объявления';
     const list = document.createElement('ul');
+    const aside = document.createElement('div');
+    const section = document.createElement('section');
+    const part = document.createElement('h2');
+    part.textContent = 'Записать себе';
     const form = document.createElement('form');
+    const label = document.createElement('label');
+    const caption = document.createElement('span');
+    caption.textContent = 'Что не забыть';
     const field = document.createElement('textarea');
-    field.setAttribute('aria-label', 'Записать себе в задачи');
+    field.setAttribute('rows', '3');
     field.value = typeof given.kept.text === 'string' ? given.kept.text : '';
     const send = document.createElement('button');
     send.textContent = SEND;
-    const invite = document.createElement('p');
-    invite.textContent = 'Чтобы записать, войди';
     const note = document.createElement('p');
     note.setAttribute('role', 'status');
     const late = document.createElement('p');
@@ -46,14 +53,21 @@ export const announcementsModule = (
     late.setAttribute('data-kind', 'late');
     late.textContent = SCREEN_WORDS.late;
     late.hidden = true;
-    form.append(field, send, invite, note, late);
-    target.append(heading, list, form);
+    label.append(caption, field);
+    form.append(label, send, note, late);
+    section.append(part, form);
+    aside.append(section);
+    main.append(heading, list);
+    layout.append(main);
+    target.append(layout);
     target.className = 'app-screen';
+    main.className = 'app-screen';
     heading.className = 'dmg-say';
     list.className = 'dmg-rows';
-    form.className = 'dmg-field';
+    aside.className = 'app-aside';
+    part.className = 'dmg-part';
+    label.className = 'dmg-field';
     send.className = 'dmg-go';
-    invite.className = 'dmg-sub';
     note.className = 'dmg-note';
     late.className = 'dmg-note';
 
@@ -79,9 +93,15 @@ export const announcementsModule = (
       send.replaceChildren(label, wait);
     };
 
+    // Записывать некуда, пока не вошёл: у гостя формы на странице нет.
     const offer = (next: ModuleGiven) => {
-      send.hidden = !signed(next);
-      invite.hidden = signed(next);
+      if (!signed(next)) {
+        aside.remove();
+        layout.className = '';
+        return;
+      }
+      layout.append(aside);
+      layout.className = 'app-beside';
     };
     offer(given);
 
@@ -127,7 +147,7 @@ export const announcementsModule = (
     };
     form.onsubmit = (event) => {
       event.preventDefault();
-      if (!send.hidden && !sendingNow) void record();
+      if (!sendingNow) void record();
     };
 
     const stop = page.source.subscribe(({ state }) => {

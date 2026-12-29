@@ -12,11 +12,9 @@ import {
   RegionModules,
   type ViewSource,
 } from 'dmg-ui/web-ui';
-import { exampleSubjectWire } from '../../web/example-subject.wire';
 import { exampleWebAppPlacements } from '../example-web-app.placements';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
-import type { Viewer } from './menu-of';
 import { type RegionPlace, regionPlace } from './region-place';
 
 /** Полоса над областью: закрыть и что стоит на её месте. */
@@ -281,27 +279,6 @@ export class WebAppShell {
 
   private changed(): void {
     for (const listener of this.own) listener();
-  }
-
-  /** Кто смотрит: по нему меню. */
-  viewer(): Viewer {
-    return WebAppShell.viewerOf(this.spec.client.session().get());
-  }
-
-  /** Кто смотрит — сейчас и на каждую смену связи и контекста. */
-  watchViewer(listener: (viewer: Viewer) => void): () => void {
-    return this.spec.client
-      .session()
-      .subscribe((session) => listener(WebAppShell.viewerOf(session)));
-  }
-
-  private static viewerOf({ context }: PageSession): Viewer {
-    if (context.subject === undefined) return { roles: [] };
-    const subject = exampleSubjectWire.revive(context.subject);
-    return {
-      uuid: subject.uuid,
-      roles: subject.hasRole('admin') ? ['admin'] : [],
-    };
   }
 
   private appOf({ link, context }: PageSession): AppGiven {

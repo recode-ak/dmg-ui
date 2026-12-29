@@ -9,6 +9,7 @@ import {
   DONE_TASKS,
   follow,
   OPEN_TASKS,
+  openByAddress,
   region,
   shown,
   unfoldNew,
@@ -566,7 +567,7 @@ describe('вид web-приложения в Chrome', () => {
       expect(await columns()).toBe(1);
 
       await page.view({ width: 1280, height: 800, theme: 'light' });
-      await follow(page, '/user');
+      await openByAddress(page, '/user');
       await page.waitFor(shown('side', 'userCard'));
       expect(await columns()).toBe(1);
     },
@@ -577,7 +578,7 @@ describe('вид web-приложения в Chrome', () => {
     'цветная кнопка — у области впереди, в другой она контуром и нажимается',
     async () => {
       const { page } = await started();
-      await follow(page, '/user');
+      await openByAddress(page, '/user');
       await page.waitFor(shown('side', 'userCard'));
       // У карточки человека кнопок нет: кладём по одной в обе области.
       await page.evaluate(`(() => {

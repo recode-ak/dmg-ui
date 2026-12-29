@@ -35,6 +35,7 @@ const layout = $derived(screenLayout(model));
     <div class="app-screen">
       {#if model.before !== undefined}<p class="dmg-sub">{model.before}</p>{/if}
       {#if model.title !== undefined}<h1 class="dmg-say" tabindex="-1">{model.title}</h1>{/if}
+      {#if model.below !== undefined}<p class="dmg-sub">{model.below}</p>{/if}
       {#if model.hint !== undefined}<p class="dmg-sub">{model.hint}</p>{/if}
       <ScreenNotes {model} {session} />
       {#if model.confirm !== undefined}

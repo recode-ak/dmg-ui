@@ -596,3 +596,45 @@ describe('screenModel — пока стоит вопрос', () => {
     });
   });
 });
+
+describe('screenModel — действия экрана в строке (вклад раздела)', () => {
+  const show: ScreenShow = {
+    below: 'под заголовком',
+    items: {
+      list: 'sections',
+      none: '',
+      rows: [
+        { title: 'Дела', forms: ['all', 'add', 'full'] },
+        { title: 'Запись', opens: 'card' },
+      ],
+    },
+    omit: ['page'],
+  };
+  const found = region([
+    action('all'),
+    action('add', { form: titleForm() }),
+    action('full', { available: false, reason: 'На пределе' }),
+    action('card'),
+    action('other'),
+  ]);
+  const links = [
+    { name: 'page', label: 'Страница', link: 'https://example.org/a' },
+    { name: 'site', label: 'Сайт', link: 'https://example.org/b' },
+  ];
+  const model = screenModel(
+    { ...found, forms: { ...found.forms, links } },
+    draws(show),
+  );
+  const [things, account] = model.items?.rows ?? [];
+
+  it('стоят в своей строке, с полями — первыми; недоступного нет', () => {
+    expect(things?.forms?.map((form) => form.name)).toEqual(['add', 'all']);
+    expect(account?.opens?.name).toBe('card');
+  });
+
+  it('внизу экрана их нет; ссылка из `omit` не рисуется', () => {
+    expect(model.forms.map((form) => form.name)).toEqual(['other']);
+    expect(model.links.map((link) => link.label)).toEqual(['Сайт']);
+    expect(model.below).toBe('под заголовком');
+  });
+});

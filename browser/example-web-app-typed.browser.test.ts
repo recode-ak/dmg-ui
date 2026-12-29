@@ -166,7 +166,7 @@ describe('набранное в web-приложении', () => {
     async () => {
       const { fixture, page } = await started();
       await follow(page, '/profile');
-      const about = `${region('main')} details`;
+      const about = `${region('main')} [data-about]:not([hidden])`;
       await page.waitFor(about);
       await page.click(`${about} summary`);
       await page.waitFor(`${about}[open]`);

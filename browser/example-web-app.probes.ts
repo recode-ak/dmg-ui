@@ -42,3 +42,16 @@ export const unfoldNew = (page: BrowserPage) =>
   page.evaluate(
     `document.querySelector('${region('main')} .app-new:not([open]) > summary')?.click()`,
   );
+
+/** Переход по адресу без пункта меню: ссылкой, добавленной на страницу. */
+export const openByAddress = async (page: BrowserPage, path: string) => {
+  // Каркас уже отрисован: без него ссылка увела бы браузер целиком.
+  await page.waitFor('.app-menu a');
+  await page.evaluate(`(() => {
+    const link = document.createElement('a');
+    link.href = ${JSON.stringify(path)};
+    document.body.append(link);
+    link.click();
+    link.remove();
+  })()`);
+};

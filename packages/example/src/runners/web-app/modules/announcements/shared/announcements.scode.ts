@@ -5,8 +5,9 @@ import { AnnouncementsScreenDef } from '../../../../../platform/ui';
 type Screen = typeof AnnouncementsScreenDef;
 
 const ITEMS = [
-  'Объявления читают все',
-  'Чтобы записать своё в задачи, нужно войти',
+  'Открытых задач может быть не больше трёх: закончи одну и заводи следующую',
+  'Выполненная задача в работу не возвращается',
+  'Объявления можно читать и без входа',
 ];
 
 export class AnnouncementsScreenCode extends ScreenCode<Screen> {

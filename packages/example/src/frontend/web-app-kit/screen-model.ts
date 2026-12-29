@@ -182,6 +182,7 @@ const itemsOf = (
   pick: PageForm | undefined,
   at: Pressed,
   asked: boolean,
+  forms: ReadonlyMap<string, FormModel>,
 ): ItemsModel => ({
   none: items.none,
   rows: items.rows.map((item, place): ItemModel => {
@@ -205,7 +206,17 @@ const itemsOf = (
             form: pick,
             field: items.pick.field,
           };
+    // Недоступное с причиной в строке не стоит.
+    const own = (item.forms ?? [])
+      .flatMap((name) => forms.get(name) ?? [])
+      .filter((form) => form.place !== 'none')
+      .toSorted(
+        (a, b) => Number(b.fields.length > 0) - Number(a.fields.length > 0),
+      );
+    const opens = item.opens === undefined ? undefined : forms.get(item.opens);
     return {
+      ...(own.length === 0 ? {} : { forms: own }),
+      ...(opens === undefined ? {} : { opens }),
       key: item.pick?.value ?? `${place}:${item.title}`,
       title: item.title,
       detail: item.detail,
@@ -288,6 +299,25 @@ export const screenModel = (
   const pick = forms.forms.find(
     (form) => form.kind === 'local' && form.name === items?.pick?.form,
   );
+  // Действия строки нажимают кнопками строк, отметку — в самой строке.
+  const own = forms.forms
+    .filter(
+      (form) =>
+        !asked && form.row !== true && form !== pick && !omit.has(form.name),
+    )
+    .map((form) =>
+      formModel(
+        form.name === show.main && form.available
+          ? { ...form, primary: true }
+          : form,
+        at,
+        region.scope,
+      ),
+    );
+  // Названные в строке стоят там и больше нигде.
+  const inRows = new Set(
+    items?.rows.flatMap((row) => [...(row.forms ?? []), row.opens]),
+  );
   const drawn =
     items === undefined
       ? undefined
@@ -297,12 +327,8 @@ export const screenModel = (
           pick,
           at,
           asked,
+          new Map(own.map((form) => [form.name, form])),
         );
-  // Действия строки нажимают кнопками строк, отметку — в самой строке.
-  const own = forms.forms.filter(
-    (form) =>
-      !asked && form.row !== true && form !== pick && !omit.has(form.name),
-  );
   const note = state.note ?? state.view?.refusal?.text;
   const title = show.title ?? draw?.title;
   return {
@@ -311,6 +337,7 @@ export const screenModel = (
     params: state.address?.params,
     title: title === undefined ? undefined : pageLabel(title),
     before: show.before,
+    below: show.below,
     hint: state.view?.hint,
     note: note === undefined ? undefined : pageLabel(note),
     check: state.check ? { idle: region.past || state.refreshing } : undefined,
@@ -319,23 +346,17 @@ export const screenModel = (
     facts: show.facts ?? [],
     items: drawn,
     forms: weighed(
-      own.map((form) =>
-        formModel(
-          form.name === show.main && form.available
-            ? { ...form, primary: true }
-            : form,
-          at,
-          region.scope,
-        ),
-      ),
+      own.filter((form) => !inRows.has(form.name)),
       drawn,
     ),
     rows: blocks
       .filter((block) => block.list !== items?.list)
       .flatMap((block) => block.rows)
       .filter((row) => row.length > 0),
-    links: (asked ? [] : forms.links).flatMap(({ label, link }) =>
-      ExternalUrl.isSafe(link) ? [{ label: pageLabel(label), href: link }] : [],
+    links: (asked ? [] : forms.links).flatMap(({ name, label, link }) =>
+      !omit.has(name) && ExternalUrl.isSafe(link)
+        ? [{ label: pageLabel(label), href: link }]
+        : [],
     ),
   };
 };

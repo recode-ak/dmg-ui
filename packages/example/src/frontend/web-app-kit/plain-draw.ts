@@ -251,6 +251,34 @@ const form = (model: FormModel, page: ScreenActions): Part => {
   };
 };
 
+/** Свёрнутая форма: замечание раскрывает, закрывает только человек. */
+const fold = (
+  model: FormModel,
+  page: ScreenActions,
+  className = 'dmg-fold',
+  summary = '',
+): Part => ({
+  key: `fold:${model.name}`,
+  tag: 'details',
+  apply: (element) => {
+    attr(element, 'class', className);
+    if (model.open) (element as HTMLDetailsElement).open = true;
+  },
+  children: [
+    text(
+      'summary',
+      'summary',
+      model.button.label,
+      summary === '' ? {} : { class: summary },
+    ),
+    form(model, page),
+  ],
+});
+
+/** В строке свёрнутая форма — надписью с чертой, как соседние действия. */
+const unfolding = (model: FormModel, page: ScreenActions): Part =>
+  fold(model, page, 'app-add', 'dmg-alt');
+
 const item = (row: ItemModel, page: ScreenActions): Part => {
   const { pick, open, detail, actions } = row;
   const busy =
@@ -277,21 +305,31 @@ const item = (row: ItemModel, page: ScreenActions): Part => {
             ]),
           ]),
       box('name', 'p', '', [
-        open === undefined
-          ? text('title', 'span', row.title)
-          : rowButton(open, page),
+        row.opens !== undefined
+          ? form(
+              {
+                ...row.opens,
+                button: { ...row.opens.button, label: row.title },
+              },
+              page,
+            )
+          : open === undefined
+            ? text('title', 'span', row.title)
+            : rowButton(open, page),
         ...(detail === undefined ? [] : [text('detail', 'small', detail)]),
       ]),
     ]),
-    ...(actions.length === 0
+    ...(actions.length === 0 && row.forms === undefined
       ? []
       : [
-          box(
-            'acts',
-            'div',
-            'app-acts',
-            actions.map((action) => rowButton(action, page)),
-          ),
+          box('acts', 'div', 'app-acts', [
+            ...actions.map((action) => rowButton(action, page)),
+            ...(row.forms ?? []).map((found) =>
+              found.fields.length === 0
+                ? form(found, page)
+                : unfolding(found, page),
+            ),
+          ]),
         ]),
     ...late('row', busy),
   ]);
@@ -372,17 +410,6 @@ const items = (model: ScreenModel, page: ScreenActions): Part[] => {
   return none === '' ? [] : [text('none', 'p', none, { class: 'dmg-sub' })];
 };
 
-/** Свёрнутая форма: замечание раскрывает, закрывает только человек. */
-const fold = (model: FormModel, page: ScreenActions): Part => ({
-  key: `fold:${model.name}`,
-  tag: 'details',
-  apply: (element) => {
-    attr(element, 'class', 'dmg-fold');
-    if (model.open) (element as HTMLDetailsElement).open = true;
-  },
-  children: [text('summary', 'summary', model.button.label), form(model, page)],
-});
-
 const link = ({ label, href }: ScreenModel['links'][number]): Part => ({
   key: `link:${href}`,
   tag: 'a',
@@ -410,6 +437,9 @@ const parts = (model: ScreenModel, page: ScreenActions): Part[] => {
             tabindex: '-1',
           }),
         ]),
+    ...(model.below === undefined
+      ? []
+      : [text('below', 'p', model.below, { class: 'dmg-sub' })]),
     ...(model.hint === undefined
       ? []
       : [text('hint', 'p', model.hint, { class: 'dmg-sub' })]),

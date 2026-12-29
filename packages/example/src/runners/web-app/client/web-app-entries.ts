@@ -41,12 +41,19 @@ const MODULES: readonly (readonly [AnyUiModuleDef, Code])[] = [
   [
     UsersUiModuleDef,
     async (pages) =>
-      (await import('../../../frontend/users/web-app')).usersModule(pages),
+      (await import('../../../frontend/users/web-app')).usersModule(
+        pages,
+        nameOf,
+      ),
   ],
   [
     ProfileUiModuleDef,
     async (pages) =>
-      (await import('../../../frontend/profile/web-app')).profileModule(pages),
+      (await import('../../../frontend/profile/web-app')).profileModule(
+        pages,
+        nameOf,
+        { accountSection: 'card' },
+      ),
   ],
   [
     AnnouncementsUiModuleDef,

@@ -11,6 +11,7 @@ import {
 import {
   failure,
   follow,
+  openByAddress,
   RETRY,
   region,
   scripts,
@@ -217,7 +218,7 @@ describe('web-приложение в Chrome', () => {
         }).observe(document.querySelector('${region('side')}'), { subtree: true, attributes: true, childList: true });
       })()`);
 
-      await follow(page, '/user');
+      await openByAddress(page, '/user');
 
       await page.waitFor(shown('side', 'userCard'));
       await page.waitFor(shown('main', 'taskList'));
@@ -248,18 +249,18 @@ describe('web-приложение в Chrome', () => {
           `document.querySelector('${region(name)}').checkVisibility()`,
         );
 
-      await follow(page, '/user');
+      await openByAddress(page, '/user');
       await page.waitFor(shown('side', 'userCard'));
       expect(await visible('main')).toBe(false);
 
       await follow(page, '/profile');
       await page.waitFor(shown('main', 'profileSummary'));
       await page.waitUntil(
-        `[...document.querySelectorAll('${region('main')} section h1')].some((part) => part.textContent === 'Мой профиль' && part.checkVisibility())`,
+        `[...document.querySelectorAll('${region('main')} section h1')].some((part) => part.textContent === 'Анна' && part.checkVisibility())`,
       );
       expect(await visible('side')).toBe(false);
 
-      await follow(page, '/user');
+      await openByAddress(page, '/user');
       await page.waitFor(shown('side', 'userCard'));
       expect(await visible('side')).toBe(true);
 
@@ -327,7 +328,7 @@ describe('web-приложение в Chrome', () => {
         new MutationObserver((records) => {
           window.busied += records.filter((record) => record.target.getAttribute('aria-busy') === 'true').length;
         }).observe(main, { subtree: true, attributeFilter: ['aria-busy'] });
-        [...main.querySelectorAll('button')].find((item) => item.textContent.trim() === 'Карточка').click();
+        [...main.querySelectorAll('button')].find((item) => item.textContent.trim() === 'Учётная запись').click();
       })()`);
       await page.waitFor(shown('side', 'userCard'));
       await page.waitUntil(
@@ -407,7 +408,7 @@ describe('web-приложение в Chrome', () => {
       const { fixture, page } = await started();
       await fixture.open(page);
       await page.waitFor(shown('main', 'taskList'));
-      await follow(page, '/user');
+      await openByAddress(page, '/user');
       await page.waitFor(shown('side', 'userCard'));
 
       await follow(page, '/faulty');
@@ -462,7 +463,7 @@ describe('web-приложение в Chrome', () => {
       const { fixture, page } = await started();
       await fixture.open(page, '/faulty-later');
       await page.waitFor(shown('main', 'faulty'));
-      await follow(page, '/user');
+      await openByAddress(page, '/user');
       await page.waitFor(shown('side', 'userCard'));
 
       await page.click(`${region('main')} button[data-break]`);
@@ -523,7 +524,7 @@ describe('web-приложение в Chrome', () => {
         ['/profile', 'profileSummary'],
         ['/missing', 'missing'],
       ] as const) {
-        await follow(page, path);
+        await openByAddress(page, path);
         if (screen === 'missing') {
           await page.waitFor(failure('main', 'unavailable'));
           // Отказ места — деталями пакета: слово и «Повторить» рядом.
@@ -636,27 +637,16 @@ describe('web-приложение: экран не прочитан (D-UI-249)'
 
 describe('web-приложение: кнопки каркаса на месте области', () => {
   test(
-    '«Войти» раскрывает блок человека и ставит фокус, «Повторить» открывает экран',
+    'вход на месте раздела; «Повторить» открывает экран',
     async () => {
       const { fixture, page } = await started({
         files: await unavailableOnce(),
       });
       await fixture.open(page, '/', null);
-      const enter = `${region('main')} [data-place="signIn"] button`;
-      await page.waitFor(enter);
-      await page.evaluate(
-        `void (document.querySelector('.app-me').open = false)`,
-      );
+      await page.waitFor(`${region('main')} [data-place="signIn"] button`);
 
-      await page.click(enter);
-
-      expect(
-        await page.evaluate<boolean>(
-          `document.querySelector('.app-me').open && document.activeElement.matches('[data-enter]')`,
-        ),
-      ).toBe(true);
       await page.clickToLoad('form[action="/_enter/anna"] button');
-      await follow(page, '/user');
+      await openByAddress(page, '/user');
       const retry = `${region('side')} [data-place="failed"] button`;
       await page.waitFor(retry);
 
@@ -723,7 +713,7 @@ describe('web-приложение без связи', () => {
       await fixture.halt();
       await page.waitFor('[data-notice="offline"]');
 
-      await follow(page, '/user');
+      await openByAddress(page, '/user');
 
       await page.waitFor(`${region('side')} [data-module-status="waiting"]`);
       expect(await scripts(page)).not.toContain(users);
@@ -744,22 +734,27 @@ describe('web-приложение гостю', () => {
     `document.body.textContent.includes(${JSON.stringify(part)})`;
 
   test(
-    '«Объявления» читаются без входа; набранное переходит вошедшему и записывается в задачи',
+    '«Объявления» читаются без входа; вошедший записывает в задачи',
     async () => {
       const { fixture, page } = await started();
       await fixture.open(page, '/', null);
       await page.waitUntil(text('Войди, чтобы открыть'));
 
       await page.goto(`${fixture.origin}/announcements`);
-      await page.waitUntil(text('Объявления читают все'));
-      await page.waitUntil(text('Чтобы записать, войди'));
-      await setValue(page, FIELD, 'Набрано гостем');
+      await page.waitUntil(text('Объявления можно читать и без входа'));
+      expect(
+        await page.evaluate<boolean>(
+          `document.querySelector('${FIELD}') === null`,
+        ),
+      ).toBe(true);
 
       await page.clickToLoad('form[action="/_enter/anna"] button');
 
-      await page.waitUntil(
-        `location.pathname === '/announcements' && document.querySelector('${FIELD}')?.value === 'Набрано гостем'`,
+      await page.waitFor(FIELD);
+      expect(await page.evaluate<string>('location.pathname')).toBe(
+        '/announcements',
       );
+      await setValue(page, FIELD, 'Набрано');
       await page.click(RECORD);
       await page.waitUntil(text('Записано — смотри в «Задачах»'));
       expect(
@@ -767,14 +762,13 @@ describe('web-приложение гостю', () => {
       ).toBe('');
 
       await follow(page, '/');
-      await page.waitUntil(listed('Набрано гостем'));
+      await page.waitUntil(listed('Набрано'));
     },
     SECONDS,
   );
 });
 
 describe('web-приложение: права и человек на открытой странице', () => {
-  const MENU_CARD = `document.querySelector('nav a[href="/user"]')`;
   const REFUSAL =
     'Карточку пользователя видит сам пользователь или администратор';
   const sideSays = (part: string) =>
@@ -786,21 +780,14 @@ describe('web-приложение: права и человек на откры
     })()`);
 
   test(
-    'права посреди ввода: карточка и пункт меню появились и ушли, поле то же',
+    'права посреди ввода: карточка появилась и ушла, поле то же',
     async () => {
       const { fixture, browser, page } = await started();
       await fixture.open(page, '/', 'boris');
       await page.waitFor(TITLE);
-      // Пункта «Человек» у Бориса нет — адрес открывает ссылка на странице.
-      await page.evaluate(`(() => {
-        const link = document.createElement('a');
-        link.href = '/user';
-        document.body.append(link);
-        link.click();
-        link.remove();
-      })()`);
+      // Пункта в меню нет — адрес открывает ссылка на странице.
+      await openByAddress(page, '/user');
       await page.waitUntil(sideSays(REFUSAL));
-      expect(await page.evaluate<boolean>(`${MENU_CARD} === null`)).toBe(true);
       await page.evaluate(`(() => {
         const input = document.querySelector('${TITLE}');
         input.focus();
@@ -817,13 +804,11 @@ describe('web-приложение: права и человек на откры
       await other.click('button[data-rights]');
 
       await page.waitFor(shown('side', 'userCard'));
-      await page.waitUntil(`${MENU_CARD} !== null`);
       expect(await field(page)).toEqual(kept);
 
       await other.click('button[data-rights]');
 
       await page.waitUntil(sideSays(REFUSAL));
-      await page.waitUntil(`${MENU_CARD} === null`);
       expect(await field(page)).toEqual(kept);
     },
     SECONDS,

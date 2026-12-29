@@ -33,13 +33,14 @@ const {
 // svelte-ignore state_referenced_locally
 let bars = $state.raw(shell.bars());
 // svelte-ignore state_referenced_locally
-let viewer = $state.raw(shell.viewer());
-// svelte-ignore state_referenced_locally
 let notice = $state.raw(shell.notice());
 let account: HTMLDetailsElement;
 
 const signedOut = $derived(notice.link === 'signed-out');
-const menu = $derived(menuOf(passports, viewer));
+const menu = $derived(menuOf(passports));
+/** Имя пункта меню, ведущего по адресу. */
+const menuName = (href: string | undefined) =>
+  menu.main.find((item) => item.href === href?.split('?')[0])?.label;
 /** Путь `main` без строки запроса: по нему отмечен пункт меню. */
 const current = $derived(
   bars.find((bar) => bar.region === 'main')?.href?.split('?')[0],
@@ -56,17 +57,23 @@ const toEnter = () => {
   (own ?? account.querySelector<HTMLButtonElement>('[data-enter]'))?.focus();
 };
 
+/** Лист под именем лежит поверх экрана: Escape и щелчок мимо его убирают. */
+const closeOnEscape = (event: KeyboardEvent) => {
+  if (event.key !== 'Escape' || !account.open) return;
+  account.open = false;
+  account.querySelector('summary')?.focus();
+};
+
+/** На спуске, до обработчиков: «Войти» мимо листа раскрывает его следом. */
+const closeOutside = (event: MouseEvent) => {
+  if (!account.contains(event.target as Node)) account.open = false;
+};
+
 /** Кадр после отрисовки каркаса: разделы успевают нарисоваться. */
 const frame = async () => {
   await tick();
   await new Promise(requestAnimationFrame);
 };
-
-$effect(() =>
-  shell.watchViewer((next) => {
-    viewer = next;
-  }),
-);
 
 $effect(() =>
   shell.watchNotice((next) => {
@@ -80,6 +87,23 @@ $effect(() =>
   }),
 );
 </script>
+
+<svelte:window onkeydown={closeOnEscape} onclickcapture={closeOutside} />
+
+{#snippet enter(other: ExamplePerson, look: 'dmg-alt' | 'dmg-even')}
+  <form method="post" action="{WEB_PATHS.enter}{other.key}">
+    <button
+      type="submit"
+      class={look}
+      data-enter={other.key}
+      disabled={notice.link === 'offline'}
+    >
+      {person === undefined
+        ? `${SHELL_WORDS.iam} ${other.name}`
+        : `${SHELL_WORDS.enter}: ${other.name}`}
+    </button>
+  </form>
+{/snippet}
 
 <div class="app">
   <header class="app-top">
@@ -109,18 +133,7 @@ $effect(() =>
       <div>
         {#each EXAMPLE_PEOPLE as other (other.key)}
           {#if signedOut || other.key !== person?.key}
-            <form method="post" action="{WEB_PATHS.enter}{other.key}">
-              <button
-                type="submit"
-                class="dmg-alt"
-                data-enter={other.key}
-                disabled={notice.link === 'offline'}
-              >
-                {person === undefined
-                  ? `${SHELL_WORDS.iam} ${other.name}`
-                  : `${SHELL_WORDS.enter}: ${other.name}`}
-              </button>
-            </form>
+            {@render enter(other, 'dmg-alt')}
           {/if}
         {/each}
         {#if person !== undefined && !signedOut}
@@ -225,12 +238,16 @@ $effect(() =>
               <p class="dmg-sub">{SHELL_WORDS.opens}</p>
             </div>
           {:else if place.kind === 'signIn'}
+            {@const name = menuName(bar.href)}
             <div class="app-screen">
+              {#if name !== undefined}<p class="dmg-sub">{name}</p>{/if}
               <h1 class="dmg-say" tabindex="-1">{SHELL_WORDS.signIn}</h1>
-              <div>
-                <button type="button" class="dmg-go" onclick={toEnter}
-                  >{SHELL_WORDS.enter}</button
-                >
+              <p class="dmg-sub">{SHELL_WORDS.demo}</p>
+              <!-- Равный выбор: ни одна не главная. -->
+              <div class="dmg-acts">
+                {#each EXAMPLE_PEOPLE as other (other.key)}
+                  {@render enter(other, 'dmg-even')}
+                {/each}
               </div>
             </div>
           {:else if place.kind === 'failed'}

@@ -18,6 +18,8 @@ export const SCREEN_WORDS = {
   account: 'Учётная запись',
   active: 'Активна',
   off: 'Выключена',
-  userId: 'Номер',
+  accountActive: 'Учётная запись активна',
+  accountOff: 'Учётная запись выключена',
+  supportNumber: 'Номер для поддержки',
   section: 'Раздел',
 } as const;

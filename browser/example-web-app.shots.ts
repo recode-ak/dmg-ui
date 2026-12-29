@@ -1,4 +1,5 @@
-// Снимки экранов web-приложения: `bun browser/example-web-app.shots.ts <каталог>`.
+// Снимки экранов web-приложения:
+// `bun browser/example-web-app.shots.ts <каталог> [имена экранов через запятую]`.
 // Падает на прокрутке вбок и на области нажатия меньше 44 px.
 
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -16,6 +17,7 @@ import {
   DONE_TASKS,
   follow,
   OPEN_TASKS,
+  openByAddress,
   region,
   shown,
   unfoldNew,
@@ -23,6 +25,9 @@ import {
 
 const WIDTHS = [
   { width: 360, height: 740 },
+  // Тот же телефон с текстом вдвое крупнее.
+  { width: 360, height: 740, large: true },
+  { width: 390, height: 844 },
   { width: 768, height: 1024 },
   { width: 1280, height: 800 },
 ] as const;
@@ -113,13 +118,28 @@ const paging = async (page: BrowserPage) => {
   await Bun.sleep(WORD_MS);
 };
 
+/** Профиль с разделом задач: две открытые. */
+const profile = async (page: BrowserPage) => {
+  await list(page);
+  for (const [at, title] of TITLES.entries()) await add(page, title, at + 1);
+  await follow(page, '/profile');
+  await page.waitFor(`${region('main')} .dmg-rows > li`);
+};
+
+const news = async (page: BrowserPage) => {
+  await follow(page, '/announcements');
+  await page.waitUntil(
+    `document.querySelector('${region('main')} li') !== null`,
+  );
+};
+
 const SCREENS: readonly Screen[] = [
   { name: 'list', ready: seeded },
   {
     name: 'card',
     ready: async (page) => {
       await seeded(page);
-      await follow(page, '/user');
+      await openByAddress(page, '/user');
       await page.waitFor(shown('side', 'userCard'));
     },
   },
@@ -177,6 +197,26 @@ const SCREENS: readonly Screen[] = [
     guest: true,
     ready: () => Bun.sleep(WORD_MS),
   },
+  { name: 'news', ready: news },
+  { name: 'newsguest', guest: true, ready: news },
+  { name: 'profile', ready: profile },
+  {
+    name: 'user',
+    ready: async (page) => {
+      await profile(page);
+      await page.click(
+        `${region('main')} form[data-form="accountSection.card"] button`,
+      );
+      await page.waitFor(shown('side', 'userCard'));
+    },
+  },
+  {
+    name: 'me',
+    ready: async (page) => {
+      await seeded(page);
+      await page.click('.app-me > summary');
+    },
+  },
   {
     name: 'start',
     setup: { files: { [MAIN]: 'export {};' } },
@@ -200,7 +240,7 @@ const FAULTS = `(() => {
   return found;
 })()`;
 
-const [out] = process.argv.slice(2);
+const [out, only] = process.argv.slice(2);
 if (out === undefined) throw new Error('Нужен каталог снимков');
 await mkdir(out, { recursive: true });
 
@@ -208,7 +248,9 @@ const faults: string[] = [];
 let taken = 0;
 const browser = await Browser.launch();
 try {
-  for (const { name, setup, guest, ready } of SCREENS) {
+  const names = only?.split(',');
+  const screens = SCREENS.filter(({ name }) => names?.includes(name) ?? true);
+  for (const { name, setup, guest, ready } of screens) {
     for (const size of WIDTHS) {
       for (const theme of THEMES) {
         // Свой мир на каждый снимок: задачи прошлого в него не попадают.
@@ -219,10 +261,16 @@ try {
           // Без клиента входить нечем: заготовку видит и гость.
           if (setup?.files === undefined && !guest) await fixture.open(page);
           // Окно — после входа: вход ставит своё.
-          await page.view({ ...size, theme });
+          await page.view({ width: size.width, height: size.height, theme });
           await page.goto(`${fixture.origin}/`);
           await ready(page, fixture);
-          const shot = `${name}-${size.width}-${theme}`;
+          const large = 'large' in size;
+          if (large) {
+            await page.evaluate(
+              `void (document.documentElement.style.fontSize = '200%')`,
+            );
+          }
+          const shot = `${name}-${size.width}${large ? 'x2' : ''}-${theme}`;
           await page.shot(join(out, `${shot}.png`));
           taken += 1;
           for (const fault of await page.evaluate<string[]>(FAULTS)) {

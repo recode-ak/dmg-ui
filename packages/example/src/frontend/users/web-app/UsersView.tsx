@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import type { ReactViewProps } from '../../web-app-kit/react-module';
 import {
   checkScreen,
@@ -22,8 +22,6 @@ import { SCREEN_WORDS } from '../../web-app-kit/screen-texts.const';
 import { drawsOf } from '../../web-app-kit/screen-views';
 import { usersViews } from './users-lines';
 
-const draws = drawsOf(usersViews);
-
 /** Надпись кнопки; пока ответ идёт — поверх неё «Отправляем». */
 const label = ({ label: text, busy }: ButtonModel) =>
   busy ? (
@@ -45,7 +43,11 @@ const late = (busy: boolean) =>
 /** React отрисовывает замечания следующей задачей. */
 const drawn = () => new Promise((resolve) => setTimeout(resolve));
 
-export const UsersView = ({ page }: ReactViewProps) => {
+export const UsersView = ({
+  page,
+  nameOf,
+}: ReactViewProps & { nameOf: (uuid: string) => string }) => {
+  const draws = useMemo(() => drawsOf(usersViews(nameOf)), [nameOf]);
   const session = ScreenSession.of(page);
   const region = useSyncExternalStore(
     session.source.subscribe,
@@ -155,6 +157,9 @@ export const UsersView = ({ page }: ReactViewProps) => {
               {model.title}
             </h1>
           )}
+          {model.below !== undefined && (
+            <p className="dmg-sub">{model.below}</p>
+          )}
           {model.hint !== undefined && <p className="dmg-sub">{model.hint}</p>}
           {model.note !== undefined && (
             <p className="dmg-note" role="status" tabIndex={-1} data-answer="">
@@ -235,14 +240,16 @@ export const UsersView = ({ page }: ReactViewProps) => {
               {late(row.some((button) => button.busy))}
             </div>
           ))}
-          {layout.actions.length > 0 && (
-            <div className={layout.acts}>{layout.actions.map(formOf)}</div>
+          {(layout.actions.length > 0 || model.links.length > 0) && (
+            <div className={layout.acts}>
+              {layout.actions.map(formOf)}
+              {model.links.map((link) => (
+                <a key={link.href} className="dmg-alt" href={link.href}>
+                  {link.label}
+                </a>
+              ))}
+            </div>
           )}
-          {model.links.map((link) => (
-            <a key={link.href} className="dmg-alt" href={link.href}>
-              {link.label}
-            </a>
-          ))}
           {!layout.beside && folded}
         </div>
         {layout.beside && <div className="app-aside">{folded}</div>}

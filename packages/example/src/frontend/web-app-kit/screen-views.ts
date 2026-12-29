@@ -8,11 +8,13 @@ export type ScreenShow = {
   readonly title?: string;
   /** Строка над заголовком. */
   readonly before?: string;
+  /** Строка под заголовком. */
+  readonly below?: string;
   readonly facts?: readonly { readonly label: string; readonly text: string }[];
   readonly items?: ScreenItems;
   /** Действие без полей, которое на этом экране главное, пока доступно. */
   readonly main?: string;
-  /** Имена действий, которых страница не рисует: у неё есть своё. */
+  /** Имена действий и ссылок, которых страница не рисует. */
   readonly omit?: readonly string[];
 };
 
@@ -32,6 +34,10 @@ export type ScreenItem = {
   readonly detail?: string;
   /** Какие действия строки показать; нет — все. */
   readonly actions?: readonly string[];
+  /** Действия экрана, стоящие в этой строке; рисует `drawScreen`. */
+  readonly forms?: readonly string[];
+  /** Действие экрана, которым строку открывают: оно и есть название. */
+  readonly opens?: string;
   readonly pick?: { readonly value: string; readonly chosen: boolean };
 };
 

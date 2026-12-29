@@ -499,6 +499,18 @@ body {
 .dmg-field small.dmg-sub {
   font-size: 1rem;
 }
+/* Свёрнутая форма в строке: надпись рядом с действиями, раскрытая — во всю строку. */
+.app-add[open],
+.dmg-rows .app-acts:has(> .app-add[open]) {
+  flex-basis: 100%;
+}
+.app-add[open] > form {
+  padding-block: 0.5rem 1rem;
+}
+/* Название, которым открывают: кнопка своей формы. */
+.dmg-rows p > form > .dmg-alt {
+  font-weight: 600;
+}
 .app-number {
   margin: 0;
   padding-block: 0.5rem;

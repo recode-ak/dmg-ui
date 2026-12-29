@@ -597,27 +597,6 @@ describe('WebAppShell — закрытый экран', () => {
   });
 });
 
-describe('WebAppShell — кто смотрит меню', () => {
-  it('гость — без uuid и ролей; права из контекста доходят', () => {
-    expect(shell().made.viewer()).toEqual({ roles: [] });
-    const { made, link } = shell({ uuid: 'u-1', roles: [] });
-    const seen: unknown[] = [];
-    made.watchViewer((viewer) => seen.push(viewer));
-
-    link.set({
-      context: {
-        ...link.source.get().context,
-        subject: { uuid: 'u-1', roles: ['admin'] },
-      },
-    });
-
-    expect(seen).toEqual([
-      { uuid: 'u-1', roles: [] },
-      { uuid: 'u-1', roles: ['admin'] },
-    ]);
-  });
-});
-
 describe('WebAppShell — полосы о связи и выпуске', () => {
   it('первый заход при обрыве: экрана нет — времени в полосе нет', () => {
     const { made, link, change } = shell();

@@ -22,10 +22,28 @@ class FakeNode {
   disabled = false;
   oninput: (() => void) | null = null;
   onsubmit: ((event: { preventDefault(): void }) => void) | null = null;
-  readonly ownerDocument = { createElement: () => new FakeNode() };
+  readonly ownerDocument = {
+    createElement: (tag: string) => new FakeNode(tag),
+  };
+  private parent: FakeNode | undefined;
+  constructor(readonly tag = 'div') {}
 
   append(...nodes: FakeNode[]): void {
+    for (const node of nodes) node.parent = this;
     this.children.push(...nodes);
+  }
+  remove(): void {
+    const siblings = this.parent?.children ?? [];
+    const at = siblings.indexOf(this);
+    if (at >= 0) siblings.splice(at, 1);
+  }
+  /** Первый потомок с этим тегом, в порядке разметки. */
+  find(tag: string): FakeNode | undefined {
+    for (const child of this.children) {
+      const found = child.tag === tag ? child : child.find(tag);
+      if (found !== undefined) return found;
+    }
+    return undefined;
   }
   replaceChildren(): void {}
   private readonly attributes = new Map<string, string>();
@@ -105,7 +123,7 @@ const tab = () => {
     load: async () => module,
   };
 
-  const show = async () => {
+  const show = async (given: ModuleSlotGiven = GIVEN) => {
     const nodes: FakeNode[] = [];
     const slot = new ModuleSlot<HTMLElement>(
       {
@@ -126,24 +144,38 @@ const tab = () => {
         drafts,
       },
     );
-    slot.put(entry, GIVEN);
+    slot.put(entry, given);
     await turns();
-    const [heading, , form] = nodes[0]?.children ?? [];
-    const [field, send, , note] = form?.children ?? [];
-    if (!heading || !form || !field || !send || !note) {
-      throw new Error('модуль не показан');
-    }
+    const root = nodes[0];
+    const heading = root?.find('h1');
+    const form = root?.find('form');
+    const field = root?.find('textarea');
+    const send = root?.find('button');
+    const note = root?.find('p');
+    if (!root || !heading) throw new Error('модуль не показан');
+    // У гостя формы нет: тест, которому она нужна, споткнётся на первом же шаге.
+    const shown = <T>(node: T | undefined): T => {
+      if (node === undefined) throw new Error('формы нет');
+      return node;
+    };
     return {
+      root,
       heading,
-      field,
-      send,
-      note,
+      get field() {
+        return shown(field);
+      },
+      get send() {
+        return shown(send);
+      },
+      get note() {
+        return shown(note);
+      },
       type: (text: string) => {
-        field.value = text;
-        field.oninput?.();
+        shown(field).value = text;
+        shown(field).oninput?.();
       },
       press: async () => {
-        form.onsubmit?.({ preventDefault: () => {} });
+        shown(form).onsubmit?.({ preventDefault: () => {} });
         await turns();
       },
       leave: async () => {
@@ -250,5 +282,29 @@ describe('announcementsModule — заголовок', () => {
       textContent: 'Объявления',
       className: 'dmg-say',
     });
+  });
+});
+
+describe('announcementsModule — форма', () => {
+  const GUEST: ModuleSlotGiven = {
+    ...GIVEN,
+    app: { ...GIVEN.app, own: { delegate: false } },
+  };
+
+  test('у поля видимая подпись, раздел назван делом', async () => {
+    const { root } = await tab().show();
+
+    expect(root.find('h2')?.textContent).toBe('Записать себе');
+    expect(root.find('label')?.find('span')?.textContent).toBe('Что не забыть');
+    expect(root.find('button')?.textContent).toBe('Записать в задачи');
+  });
+
+  test('у гостя формы нет и войти ему тут не предлагают', async () => {
+    const { root } = await tab().show(GUEST);
+
+    expect([root.find('form'), root.find('h2')]).toEqual([
+      undefined,
+      undefined,
+    ]);
   });
 });

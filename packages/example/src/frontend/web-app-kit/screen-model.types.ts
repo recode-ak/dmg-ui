@@ -74,6 +74,10 @@ export type ItemModel = {
   readonly open: RowButtonModel | undefined;
   readonly actions: readonly RowButtonModel[];
   readonly pick: PickModel | undefined;
+  /** Действия экрана в строке; с полями — первыми. */
+  readonly forms?: readonly FormModel[];
+  /** Название — кнопка этой формы. */
+  readonly opens?: FormModel;
 };
 
 export type ItemsModel = {
@@ -97,6 +101,8 @@ export type ScreenModel = {
   readonly title: string | undefined;
   /** Строка над заголовком. */
   readonly before: string | undefined;
+  /** Строка под заголовком. */
+  readonly below: string | undefined;
   readonly hint: string | undefined;
   readonly note: string | undefined;
   /** «Проверить» рядом с заметкой (D-UI-248); нечего проверять — нет. */

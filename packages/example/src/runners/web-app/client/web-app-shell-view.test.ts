@@ -26,7 +26,6 @@ const markup = (
     .render({
       shell: {
         bars: () => [bar],
-        viewer: () => ({ roles: [] }),
         notice: () => ({ link: 'online', outdated: false, ...notice }),
       },
       passports: [],
@@ -51,10 +50,16 @@ describe('Shell — слова каркаса на месте области', (
     ).toContain('aria-disabled="true"');
   });
 
-  it('«Войди, чтобы открыть» — с «Войти» на месте области', () => {
+  it('«Войди, чтобы открыть» — формы входа под заголовком, равные', () => {
     const html = markup({ kind: 'signIn' });
+    const place = html.slice(html.indexOf('data-place="signIn"'));
 
-    expect(buttons(html, 'Войти').join()).toContain('class="dmg-go"');
+    expect(place).toContain('Вход учебный, без пароля');
+    for (const key of ['anna', 'boris']) {
+      expect(place).toContain(`action="/_enter/${key}"`);
+    }
+    expect(place.match(/class="dmg-even"/g)).toHaveLength(2);
+    expect(place).not.toContain('class="dmg-go"');
   });
 
   it('«Вход закончился» — полоса с «Войти»', () => {

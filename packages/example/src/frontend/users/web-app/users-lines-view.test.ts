@@ -57,16 +57,27 @@ const pageOf = (over: object = {}): ModulePage => {
   } as unknown as ModulePage;
 };
 
+const nameOf = () => 'Анна';
+
 const markup = (over: object = {}, page = pageOf(over)): string =>
-  renderToStaticMarkup(createElement(UsersView, { page } as never));
+  renderToStaticMarkup(createElement(UsersView, { page, nameOf } as never));
 
 describe('вид карточки пользователя', () => {
-  it('«Закрыть» не рисует: это кнопка каркаса', () => {
-    const shown = usersViews
-      .find('app/users/userCard')
-      ?.show({ userId: 'u', active: true }, {});
+  const shown = usersViews(nameOf)
+    .find('app/users/userCard')
+    ?.show({ userId: 'u-1', active: true }, {});
 
+  it('«Закрыть» не рисует: это кнопка каркаса', () => {
     expect(shown?.omit).toContain('close');
+  });
+
+  it('«Учётная запись», имя и состояние; номера нет', () => {
+    expect(shown).toMatchObject({
+      before: 'Учётная запись',
+      title: 'Анна',
+      below: 'Активна',
+    });
+    expect(shown?.facts).toBeUndefined();
   });
 });
 

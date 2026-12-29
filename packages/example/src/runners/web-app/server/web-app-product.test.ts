@@ -99,7 +99,7 @@ describe('WEB_APP_PRODUCT — гость по сокету', () => {
     const listed = await tab.client.call(ListTasksUcDef, {});
 
     expect(tab.client.region('main').view?.data).toMatchObject({
-      items: expect.arrayContaining(['Объявления читают все']),
+      items: expect.arrayContaining(['Объявления можно читать и без входа']),
     });
     const unauthorized = {
       kind: 'refused',
