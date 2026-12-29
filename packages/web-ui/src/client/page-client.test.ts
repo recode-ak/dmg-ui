@@ -2053,15 +2053,17 @@ describe('PageClient — обрыв и переподключение', () => {
     codes.screen = async (def) => {
       const unit = await load(def);
       const step = unit.step.bind(unit);
-      unit.step = (name) =>
-        name !== 'next'
-          ? step(name)
-          : {
-              done: () => {
-                end.drop();
-                throw new Error('шаг «Дальше» не вышел');
+      Object.assign(unit, {
+        step: (name: string) =>
+          name !== 'next'
+            ? step(name)
+            : {
+                done: () => {
+                  end.drop();
+                  throw new Error('шаг «Дальше» не вышел');
+                },
               },
-            };
+      });
       return unit;
     };
     const { client } = tab(end, codes);
