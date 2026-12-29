@@ -10,6 +10,7 @@ import {
 import {
   DEAL,
   DONE_TASKS,
+  DONE_TITLES,
   follow,
   OPEN_TASKS,
   openByAddress,
@@ -464,4 +465,106 @@ describe('отступы как в эскизе', () => {
       },
       SECONDS,
     );
+});
+
+const SEVERAL = `${MAIN} [data-open="several"]`;
+const BOXES = `[...document.querySelectorAll('${MAIN} .app-pick input')]`;
+const H1_TEXT = `document.querySelector('${HEADING}')?.textContent.trim()`;
+
+describe('шаги и страницы', () => {
+  test(
+    'замечание, пришедшее после «Отмены», открывает шаг — иначе его не увидеть',
+    async () => {
+      const { page } = await started();
+      await add(page, 'Хлеб', 1);
+      await unfoldNew(page);
+      await setValue(page, TITLE, 'Полить цветы');
+      await page.click(`${MAIN} [data-open="plan"]`);
+      await page.waitFor(PLAN_TITLE);
+      // Оба нажатия — в один такт: «Отмена» раньше, чем готово замечание.
+      expect(
+        await page.evaluate<string>(`(() => {
+          document.querySelector('${form('plan')} button[type="submit"]').click();
+          document.querySelector('${CANCEL}').click();
+          return String(document.querySelectorAll('[aria-invalid="true"]').length);
+        })()`),
+      ).toBe('0');
+
+      await page.waitFor(`${form('plan')} [aria-invalid="true"]`);
+    },
+    SECONDS,
+  );
+
+  test(
+    '«Сделано» дальше десяти: «Дальше» — вторая страница под своим заголовком, «Предыдущая страница» возвращает',
+    async () => {
+      const { page } = await started();
+      for (let done = 1; done <= 11; done += 1) {
+        await add(page, `Дело ${done}`, 1);
+        await page.click(DEAL);
+        await page.waitUntil(`${OPEN_TASKS} === 0`);
+      }
+      await page.waitUntil(`${DONE_TITLES}.includes('Дело 11')`);
+      await page.clickText('Дальше', MAIN);
+
+      await page.waitUntil(`${H1_TEXT} === 'Сделано'`);
+      expect(await page.evaluate<number>(DONE_TASKS)).toBe(1);
+
+      await page.clickText('Предыдущая страница', MAIN);
+      await page.waitUntil(`${H1_TEXT} === 'Что нужно сделать?'`);
+      expect(await page.evaluate<number>(DONE_TASKS)).toBe(10);
+    },
+    SECONDS,
+  );
+
+  test(
+    'после «Да» шаг закрыт, хотя открытых осталось две',
+    async () => {
+      const { page } = await started();
+      await add(page, 'Первая', 1);
+      await add(page, 'Вторая', 2);
+      await add(page, 'Третья', 3);
+      await page.click(SEVERAL);
+      await page.waitFor(`${MAIN} .app-pick input`);
+      await page.evaluate(`${BOXES}[0].click()`);
+      await page.waitUntil(`${BOXES}[0].checked`);
+      await page.click(`${form('completeSelected')} button`);
+      await page.waitFor(`${MAIN} [data-question]`);
+
+      await page.click(`${MAIN} [data-question] .dmg-go`);
+
+      await page.waitUntil(`${DONE_TASKS} === 1`);
+      expect(await heading(page)).toBe('Вторая');
+    },
+    SECONDS,
+  );
+
+  test(
+    'открытой осталась одна — шаг «Выполнить несколько» закрывается',
+    async () => {
+      const { fixture, browser, page } = await started();
+      await add(page, 'Первая', 1);
+      await add(page, 'Вторая', 2);
+      await page.click(SEVERAL);
+      await page.waitFor(`${MAIN} .app-pick input`);
+
+      // То же дело выполнено в соседней вкладке.
+      const other = await browser.newPage();
+      await other.goto(`${fixture.origin}/`);
+      await other.waitFor(DEAL);
+      await other.click(`${MAIN} [data-open="several"]`);
+      await other.waitFor(`${MAIN} [data-screen] .dmg-acts > .dmg-alt`);
+      await other.click(CANCEL);
+      await other.waitFor(DEAL);
+      await other.click(DEAL);
+
+      await page.waitUntil(`${H1_TEXT} === 'Вторая'`);
+      expect(
+        await page.evaluate<boolean>(
+          `document.querySelector('${MAIN} .app-pick input') === null && document.querySelector('${SEVERAL}') === null`,
+        ),
+      ).toBe(true);
+    },
+    SECONDS,
+  );
 });
