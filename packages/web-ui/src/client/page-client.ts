@@ -728,10 +728,14 @@ export class PageClient {
           );
           return;
         }
-        // Отказ из-за обрыва — не ошибка сервера: результат покажет
-        // перечитывание по новому соединению.
-        if (this.regions.behind(region)) {
-          this.regions.mark(region, { note: PAGE_NOTES.interrupted });
+        // Обрыв от отказа отличает код: прерванный вызов ядро отдаёт как
+        // `SERVER_INTERNAL`, прочее прислал сервер. Пришедший от самого
+        // сервера перед обрывом о записи тоже не говорит (D-UI-244).
+        if (
+          this.regions.behind(region) &&
+          outcome.refusal.code === CoreErrors.SERVER_INTERNAL.code
+        ) {
+          this.interrupted(region, act);
           return;
         }
         // Ключ занят другим входом: прошлая отправка могла записаться, а
@@ -756,7 +760,7 @@ export class PageClient {
           this.regions.mark(region, {});
           return;
         }
-        this.regions.mark(region, { note: outcome.refusal.text });
+        this.refused(region, outcome.refusal.text);
         return;
       case 'stale':
         // Вид уже на перечитанных данных — форма заново по нему.
@@ -774,6 +778,34 @@ export class PageClient {
   }
 
   /**
+   * Ответа нет из-за обрыва. Действие с командой могло записаться — после
+   * перечитывания заметка об этом; у действия без команды записывать нечего.
+   * Варианты вкладов — тоже действия набора; имени в наборе нет — считается,
+   * что команда есть: лишнее предупреждение безопаснее молчания.
+   */
+  private interrupted(region: PageRegionName, act: Act): void {
+    const def = this.ids.findScreen(act.instance.view().screen);
+    const entry =
+      def === undefined
+        ? undefined
+        : this.spec.app.set.actionsOf(def)[act.action];
+    if (entry !== undefined && entry.uc === undefined) {
+      this.regions.mark(region, { note: PAGE_NOTES.interrupted });
+      return;
+    }
+    this.regions.owe(region, PAGE_NOTES.interrupted, PAGE_NOTES.unconfirmed);
+  }
+
+  /**
+   * Текст отказа заметкой области. Связь уже пропала — заметка переживает
+   * перечитывание: сервер успел ответить.
+   */
+  private refused(region: PageRegionName, text: string): void {
+    if (this.regions.behind(region)) this.regions.owe(region, text, text);
+    else this.regions.mark(region, { note: text });
+  }
+
+  /**
    * Область перечитывается с заметкой о причине. Заметка обещана до
    * перечитывания: переход и отказ чтения её отменяют (D-UI-241).
    */
@@ -783,7 +815,8 @@ export class PageClient {
     fresh: string,
   ): Promise<void> {
     this.regions.owe(region, offline, fresh);
-    await this.resync(region);
+    // Без связи читать нечем: область перечитает `attach`.
+    if (this.regions.connected) await this.resync(region);
   }
 
   /**

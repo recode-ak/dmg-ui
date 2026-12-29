@@ -2006,6 +2006,155 @@ describe('PageClient — обрыв и переподключение', () => {
     );
   });
 
+  /** Создание задачи ушло, ответа нет: связь пропала раньше него. */
+  const interrupted = async () => {
+    const end = answered().hold('createTask');
+    const t = await listed(end);
+    const creating = t.client.submit('main', 'create', { title: 'Хлеб' });
+    await end.flush();
+    end.drop();
+    await creating;
+    return t;
+  };
+
+  test('обрыв в ожидании у действия с командой: после перечитывания — «могла записаться»', async () => {
+    const { client } = await interrupted();
+
+    expect(client.region('main').note).toBe(PAGE_NOTES.interrupted);
+    await client.attach(nextEnd());
+
+    expect(client.region('main').stale).toBeUndefined();
+    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
+  });
+
+  test('обрыв в ожидании у варианта вклада с командой: «могла записаться», без броска', async () => {
+    const user = ok({ userId: SUBJECT_ID, active: true });
+    const end = answered().answer('getUser', user).hold('createTask');
+    const { client } = tab(end);
+    await client.route('/profile/profileSummary');
+    const adding = client.submit('main', 'tasksSection.add', {
+      title: 'Хлеб',
+    });
+    await end.flush();
+
+    end.drop();
+    expect(await adding).toMatchObject({ kind: 'refused' });
+    expect(client.region('main').note).toBe(PAGE_NOTES.interrupted);
+    await client.attach(nextEnd().answer('getUser', user));
+
+    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
+  });
+
+  test('обрыв у действия без команды: после перечитывания заметки нет', async () => {
+    const end = answered();
+    const codes = exampleCodes({}, ExamplePagesUiAppDef);
+    const load = codes.screen.bind(codes);
+    // Шаг «Дальше» обрывает связь и бросает: записывать ему нечего.
+    codes.screen = async (def) => {
+      const unit = await load(def);
+      const step = unit.step.bind(unit);
+      unit.step = (name) =>
+        name !== 'next'
+          ? step(name)
+          : {
+              done: () => {
+                end.drop();
+                throw new Error('шаг «Дальше» не вышел');
+              },
+            };
+      return unit;
+    };
+    const { client } = tab(end, codes);
+    await client.route('/');
+
+    const outcome = await client.submit('main', 'next', {});
+
+    expect(outcome).toMatchObject({ kind: 'refused' });
+    expect(client.region('main').note).toBe(PAGE_NOTES.interrupted);
+    await client.attach(nextEnd());
+    expect(client.region('main').note).toBeUndefined();
+  });
+
+  test('ушёл на другой экран без связи: заметки о записи нет', async () => {
+    const { client } = await interrupted();
+
+    const routing = client.route('/assigned');
+    await client.attach(nextEnd());
+    await routing;
+
+    expect(client.region('main').address).toEqual(ASSIGNED);
+    expect(client.region('main').note).toBeUndefined();
+  });
+
+  test('следующее действие заменяет «могла записаться» своим исходом', async () => {
+    const { client } = await interrupted();
+    const next = nextEnd().answer(
+      'createTask',
+      err(ErrorDef.serialize(denied)),
+    );
+    await client.attach(next);
+    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
+
+    await client.submit('main', 'create', { title: 'Яйца' });
+
+    expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
+  });
+
+  /** Ответ с отказом `error` пришёл, связь пропала до разбора исхода. */
+  const answeredThenBroken = async (error: DomainError) => {
+    const end = answered()
+      .answer('createTask', err(ErrorDef.serialize(error)))
+      .hold('createTask');
+    const t = await listed(end);
+    const sending = t.client.submit('main', 'create', { title: 'Хлеб' });
+    await end.flush();
+    end.release('createTask');
+    end.drop();
+    await sending;
+    return t;
+  };
+
+  const arrived = [
+    {
+      name: 'отказ приложения остаётся своим текстом',
+      error: denied,
+      offlineNote: ErrorText.of(denied).summary,
+      fresh: ErrorText.of(denied).summary,
+    },
+    {
+      name: 'ключ занят другим входом — «могла записаться»',
+      error: CoreErrors.REQUEST_CONFLICT.make({
+        requestId: 'draft-5',
+        reason: 'input',
+      }),
+      offlineNote: PAGE_NOTES.unconfirmedOffline,
+      fresh: PAGE_NOTES.unconfirmed,
+    },
+    {
+      name: 'SERVER_INTERNAL от сервера о записи не говорит — ветка обрыва',
+      error: CoreErrors.SERVER_INTERNAL.make(),
+      offlineNote: PAGE_NOTES.interrupted,
+      fresh: PAGE_NOTES.unconfirmed,
+    },
+  ];
+
+  test.each(arrived)(
+    'отказ пришёл, и связь пропала: $name',
+    async ({ error, offlineNote, fresh }) => {
+      const { client, faults } = await answeredThenBroken(error);
+
+      expect(client.region('main')).toMatchObject({
+        status: 'ready',
+        stale: offline,
+        note: offlineNote,
+      });
+      await client.attach(nextEnd());
+
+      expect(client.region('main').note).toBe(fresh);
+      expect(faults).toEqual([]);
+    },
+  );
+
   test('attach при живом конце — прежний закрыт, обрыв один раз; экземпляры перечитаны по новому', async () => {
     const { client, end } = await listed();
     const end2 = nextEnd();
