@@ -114,14 +114,17 @@ describe('PageClient.call на сервере', () => {
   test('ответ длиннее предела — refused, хотя записано; повтор с тем же ключом не пишет', async () => {
     const w = world();
     const { client } = await w.tab();
-    const meta = { requestId: 'k-1' };
 
     w.inflate.on = true;
-    const over = await client.call(CreateTaskUcDef, { title: 'Хлеб' }, meta);
+    const over = await client.call(CreateTaskUcDef, { title: 'Хлеб' });
     w.inflate.on = false;
-    const again = await client.call(CreateTaskUcDef, { title: 'Хлеб' }, meta);
+    if (over.kind !== 'refused') throw new Error(`исход: ${over.kind}`);
+    const again = await client.call(
+      CreateTaskUcDef,
+      { title: 'Хлеб' },
+      { requestId: over.requestId },
+    );
 
-    expect(over.kind).toBe('refused');
     expect(again.kind).toBe('done');
     expect(await w.titles()).toEqual(['Хлеб']);
   });

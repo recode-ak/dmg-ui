@@ -267,7 +267,11 @@ export class PageClient {
     const result = uc.restoreResult(serialized);
     return result.ok
       ? { kind: 'done', value: result.value as OutputOf<U> }
-      : { kind: 'refused', refusal: new RefusalText([]).of(result.error) };
+      : {
+          kind: 'refused',
+          refusal: new RefusalText([]).of(result.error),
+          requestId,
+        };
   }
 
   /**

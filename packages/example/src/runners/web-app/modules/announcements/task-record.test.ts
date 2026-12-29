@@ -19,15 +19,11 @@ const client = (outcome: Outcome) => {
   };
 };
 
-const refused = (reason?: string): Outcome => ({
+const refused: Outcome = {
   kind: 'refused',
-  refusal: {
-    code: 'X',
-    text: 'Отказ домена',
-    caught: false,
-    ...(reason === undefined ? {} : { reason }),
-  },
-});
+  requestId: 'r-2',
+  refusal: { code: 'X', text: 'Отказ домена', caught: false },
+};
 
 const PENDING = { text: 'Сбор', requestId: 'r-1' };
 
@@ -41,17 +37,12 @@ describe('recordTask', () => {
     expect(made.calls).toEqual([[{ title: 'Сбор' }, undefined]]);
   });
 
-  test('refused — текст отказа, ключ забыт', async () => {
-    expect(await recordTask(client(refused()), 'Сбор', PENDING)).toEqual({
+  test('refused — текст отказа, ключ отправки запоминается', async () => {
+    expect(await recordTask(client(refused), 'Сбор', undefined)).toEqual({
       done: false,
       note: 'Отказ домена',
+      pending: { text: 'Сбор', requestId: 'r-2' },
     });
-  });
-
-  test('refused «запрос ещё идёт» — ключ остаётся', async () => {
-    expect(
-      await recordTask(client(refused('in_progress')), 'Сбор', PENDING),
-    ).toEqual({ done: false, note: 'Отказ домена', pending: PENDING });
   });
 
   test('unsent — «Нет связи», прежний ключ остаётся', async () => {

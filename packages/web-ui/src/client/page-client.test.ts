@@ -6443,6 +6443,21 @@ describe('PageClient.call (D-UI-238)', () => {
     ]);
   });
 
+  test('refused несёт ключ, с которым ушёл вызов: свой и заданный', async () => {
+    const t = tab(
+      new StubEnd().answer('createTask', err(ErrorDef.serialize(denied))),
+    );
+    const input = { title: 'Хлеб' };
+
+    const own = await t.client.call(CreateTaskUcDef, input);
+    const given = await t.client.call(CreateTaskUcDef, input, {
+      requestId: 'k-1',
+    });
+
+    expect(own).toMatchObject({ kind: 'refused', requestId: 'r-1' });
+    expect(given).toMatchObject({ kind: 'refused', requestId: 'k-1' });
+  });
+
   test('отказ сервера — refused с текстом', async () => {
     const t = tab(
       new StubEnd().answer('createTask', err(ErrorDef.serialize(denied))),

@@ -29,11 +29,11 @@ export const recordTask = async (
     case 'done':
       return { done: true };
     case 'refused':
+      // Отказ мог заменить ответ уже после записи: повтор — с тем же ключом.
       return {
         done: false,
         note: outcome.refusal.text,
-        // Первая отправка ещё идёт: новый ключ записал бы вторую задачу.
-        ...(outcome.refusal.reason === 'in_progress' ? kept : {}),
+        pending: { text, requestId: outcome.requestId },
       };
     case 'unsent':
       return { done: false, note: 'Нет связи, не отправлено', ...kept };

@@ -93,14 +93,18 @@ export type PageClientSpec = {
 };
 
 /**
- * Исход `PageClient.call` (D-UI-238). `refused` не всегда значит «не записано»:
- * ответ длиннее предела провода заменяется отказом уже после исполнения, и
- * при отказах вида `internal` повторять нужно с тем же ключом.
+ * Исход `PageClient.call` (D-UI-238). `refused` не значит «не записано»: ответ
+ * длиннее предела провода заменяется отказом уже после исполнения. До `done`
+ * тот же вход повторяют с тем же ключом: ключ отказа ядро освобождает.
  */
 export type PageCallOutcome<U extends AnyUseCaseDef> =
   | { readonly kind: 'done'; readonly value: OutputOf<U> }
-  /** Ответ сервера с отказом. */
-  | { readonly kind: 'refused'; readonly refusal: Refusal }
+  /** Ответ сервера с отказом; ключ — тот, с которым ушёл вызов. */
+  | {
+      readonly kind: 'refused';
+      readonly refusal: Refusal;
+      readonly requestId: string;
+    }
   /** Связи нет: на сервер не ушло. */
   | { readonly kind: 'unsent' }
   /** Связь оборвалась после отправки; ключ — для повтора с тем же входом. */
