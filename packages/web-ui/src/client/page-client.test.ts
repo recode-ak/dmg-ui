@@ -7906,4 +7906,241 @@ describe('PageClient — слова о неизвестном исходе не 
     expect([note, check]).toEqual([undefined, undefined]);
     expect(view?.state).toEqual({ selected: [TASK_A] });
   });
+
+  // D-UI-249: что «Повторить» сохраняет — по строке на случай.
+  describe('«Повторить» после чтения без ответа', () => {
+    const silent = CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' });
+    const silence = err(ErrorDef.serialize(silent));
+    const stale = CoreErrors.VERSION_CONFLICT.make({
+      aggregate: 'task',
+      uuid: TASK_A,
+    });
+    const DOUBT = { note: PAGE_NOTES.unconfirmed, check: true } as const;
+    const marksOf = (client: PageClient, region: PageRegionName = 'main') => {
+      const { note, check } = client.region(region);
+      return { note, check };
+    };
+    const NOTHING = { note: undefined, check: undefined };
+
+    /** Задача создавалась, сервис промолчал: заметка с «Проверить». */
+    const doubtful = async (codes?: ReturnType<typeof breakable>['codes']) => {
+      const end = answered().answer('createTask', silence);
+      const t = tab(end, codes);
+      await t.client.route('/');
+      await t.client.submit('main', 'create', { title: 'Яйца' });
+      return t;
+    };
+
+    /** Экран снят сигналом, на чтение которого сервис не ответил. */
+    const dropped = async () => {
+      const t = await doubtful();
+      t.end.answer('listTasks', silence);
+      await t.end.deliver(signalOf(watchOf(t.end, LIST_ID), 'e-1'));
+      return t;
+    };
+
+    test('экран с «Проверить» снят неответившим чтением: «могла записаться», а не «прежде чем повторить»', async () => {
+      const { client } = await dropped();
+
+      expect(client.region('main')).toMatchObject({
+        status: 'refused',
+        failed: true,
+        ...DOUBT,
+      });
+    });
+
+    test('то же — когда экран снят перечитыванием по новым правам', async () => {
+      const { client, end } = await doubtful();
+      end.answer('listTasks', silence);
+
+      await end.deliver({
+        kind: 'context',
+        context: {
+          ...CONTEXT,
+          subject: { uuid: SUBJECT_ID, roles: ['admin'] },
+        },
+      });
+
+      expect(client.region('main').status).toBe('refused');
+      expect(marksOf(client)).toEqual(DOUBT);
+    });
+
+    test.each([
+      { name: 'экран прочитан', read: ok(TASKS), status: 'ready' },
+      { name: 'снова отказ', read: silence, status: 'refused' },
+    ] as const)('с «Проверить» → повтор, $name: сомнение и кнопка на месте', async ({
+      read,
+      status,
+    }) => {
+      const { client, end } = await dropped();
+      end.answer('listTasks', read);
+
+      await client.retry('main');
+
+      expect(client.region('main')).toMatchObject({ status, ...DOUBT });
+    });
+
+    test.each([
+      { name: 'экран прочитан', read: ok(TASKS), status: 'ready' },
+      { name: 'снова отказ', read: silence, status: 'refused' },
+    ] as const)('«показать не удалось» → повтор, $name: «Действие выполнено»', async ({
+      read,
+      status,
+    }) => {
+      const { client, end } = await listed(answered());
+      await client.submit('main', 'open', { taskId: TASK_B });
+      end.answer('listTasks', silence);
+      await client.submit('side', 'assign', { assigneeId: testUuid(2) });
+      end.answer('listTasks', read);
+
+      await client.retry('side');
+
+      expect(client.region('side').status).toBe(status);
+      expect(marksOf(client, 'side')).toEqual({
+        note: 'Действие выполнено',
+        check: undefined,
+      });
+    });
+
+    test('«показать не удалось» переживает обрыв и новое чтение без ответа', async () => {
+      const { client, end } = await listed(answered());
+      await client.submit('main', 'open', { taskId: TASK_B });
+      end.answer('listTasks', silence);
+      await client.submit('side', 'assign', { assigneeId: testUuid(2) });
+
+      end.drop();
+      await client.attach(nextEnd().answer('listTasks', silence));
+
+      expect(client.region('side')).toMatchObject({
+        status: 'refused',
+        note: PAGE_NOTES.unread,
+      });
+    });
+
+    test('своя заметка отказавшего экрана после повтора остаётся', async () => {
+      const end = answered().answer('createTask', forbidden);
+      const { client } = await listed(end);
+      await client.submit('main', 'create', { title: 'Яйца' });
+      end.answer('listTasks', silence);
+      await end.deliver(signalOf(watchOf(end, LIST_ID), 'e-1'));
+      end.answer('listTasks', ok(TASKS));
+
+      await client.retry('main');
+
+      expect(client.region('main')).toMatchObject({
+        status: 'ready',
+        note: ErrorText.of(denied).summary,
+      });
+    });
+
+    test('экран не открылся: после повтора заметки нет — там стоял текст сбоя', async () => {
+      const { codes, broken } = breakable();
+      const { client } = tab(answered(), codes);
+      broken.add('taskList');
+      await expect(client.route('/')).rejects.toThrow('не загрузился');
+      broken.clear();
+
+      await client.retry('main');
+
+      expect(client.region('main').status).toBe('ready');
+      expect(marksOf(client)).toEqual(NOTHING);
+    });
+
+    test('повтор, а код не приехал: сомнение ждёт следующего повтора', async () => {
+      const { codes, broken } = breakable();
+      const { client, end } = await doubtful(codes);
+      end.answer('listTasks', silence);
+      await end.deliver(signalOf(watchOf(end, LIST_ID), 'e-1'));
+      broken.add('taskList');
+      await expect(client.retry('main')).rejects.toThrow('не загрузился');
+      expect(client.region('main')).toMatchObject({
+        status: 'empty',
+        failed: true,
+      });
+      broken.clear();
+      end.answer('listTasks', ok(TASKS));
+
+      await client.retry('main');
+
+      expect(client.region('main').status).toBe('ready');
+      expect(marksOf(client)).toEqual(DOUBT);
+    });
+
+    test('повтор без связи: кнопки нет, после соединения — «могла записаться» и «Проверить»', async () => {
+      const { client, end } = await dropped();
+      end.drop();
+
+      const retrying = client.retry('main');
+      expect(client.region('main').status).toBe('loading');
+      expect(client.region('main').check).toBeUndefined();
+      await client.attach(nextEnd());
+      await retrying;
+
+      expect(marksOf(client)).toEqual(DOUBT);
+    });
+
+    test.each([
+      {
+        name: 'прерванное обрывом действие',
+        answer: ok(TASKS),
+        words: DOUBT,
+        arrived: false,
+      },
+      {
+        name: 'input перед обрывом',
+        answer: conflicted,
+        words: { note: FORM_TEXTS.superseded, check: true },
+        arrived: true,
+      },
+      {
+        name: 'конфликт версий перед обрывом',
+        answer: err(ErrorDef.serialize(stale)),
+        words: { note: FORM_TEXTS.conflict, check: undefined },
+        arrived: true,
+      },
+    ])('обещанное при обрыве ($name): чтение не ответило — слова стоят, и после повтора тоже', async ({
+      answer,
+      words,
+      arrived,
+    }) => {
+      const end = answered().answer('createTask', answer).hold('createTask');
+      const { client } = await listed(end);
+      const sending = client.submit('main', 'create', { title: 'Яйца' });
+      await end.flush();
+      if (arrived) end.release('createTask');
+      end.drop();
+      await sending;
+      const next = nextEnd().answer('listTasks', silence);
+
+      await client.attach(next);
+
+      expect(client.region('main').status).toBe('refused');
+      expect(marksOf(client)).toEqual(words);
+      next.answer('listTasks', ok(TASKS));
+      await client.retry('main');
+      expect(client.region('main').status).toBe('ready');
+      expect(marksOf(client)).toEqual(words);
+    });
+
+    test('восстановление не удалось — код не приехал: сомнение не теряется', async () => {
+      const { codes, broken } = breakable();
+      const { client } = await doubtful(codes);
+      broken.add('taskList');
+
+      await client.attach(nextEnd());
+
+      expect(client.region('main').status).toBe('empty');
+      expect(marksOf(client)).toEqual(DOUBT);
+    });
+
+    test('чтение по новой связи отказало определённо — это ответ, без сомнения', async () => {
+      const { client, end } = await doubtful();
+      end.drop();
+
+      await client.attach(nextEnd().answer('listTasks', forbidden));
+
+      expect(client.region('main').status).toBe('refused');
+      expect(marksOf(client)).toEqual(NOTHING);
+    });
+  });
 });

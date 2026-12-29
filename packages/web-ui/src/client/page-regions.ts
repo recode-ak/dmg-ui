@@ -17,6 +17,12 @@ import type {
 import type { PagePlacements } from './page-placements';
 import { unanswered } from './page-unanswered';
 
+/** Действие могло записаться, а экран с тех пор не прочитан. */
+const UNCONFIRMED = {
+  note: PAGE_NOTES.unconfirmed,
+  check: PAGE_NOTES.unconfirmed,
+} as const;
+
 /**
  * Области страницы по перечню `PAGE_REGIONS` и политика переходов: куда
  * открыть экран, решает `PagePlacements`. В области — один живой
@@ -131,7 +137,8 @@ export class PageRegions {
 
   /**
    * Открытие с жетоном отказало: область всё ещё грузится им — пуста с
-   * отметками; вставшая или занятая другим открытием — не тронута.
+   * отметками; вставшая или занятая другим открытием — не тронута. Сомнение
+   * и «выполнено», взятые повтором, сильнее `marks`: экран так и не прочитан.
    */
   failed(
     name: PageRegionName,
@@ -142,7 +149,7 @@ export class PageRegions {
     if (ticket === undefined || slot.ticket !== ticket) return;
     if (slot.loading === undefined) return;
     this.release(slot);
-    slot.marks = marks;
+    if (PageRegions.lasting(slot.marks) === undefined) slot.marks = marks;
     this.publish(slot);
   }
 
@@ -161,9 +168,10 @@ export class PageRegions {
   /**
    * Восстановленный экземпляр встаёт на место прежнего: прежний закрыт,
    * отметки заменены на `marks` (по умолчанию сняты), обещанные `owe` отметки
-   * встают поверх прочитанного вида, не отказа. Жетон не последний
-   * (переход во время восстановления) — восстановленный закрыт, область не
-   * тронута.
+   * встают поверх прочитанного вида и отказа чтения без ответа, не отказа
+   * приложения. Чтение без ответа сомнения и «выполнено» не забывает
+   * (D-UI-249). Жетон не последний (переход во время восстановления) —
+   * восстановленный закрыт, область не тронута.
    */
   replace(
     name: PageRegionName,
@@ -176,12 +184,16 @@ export class PageRegions {
       instance.close();
       return;
     }
-    const { owed } = slot;
+    const view = instance.view();
+    const lost = PageRegions.lost(view);
+    const said =
+      slot.owed !== undefined && (lost || view.status === 'ready')
+        ? slot.owed.fresh
+        : lost
+          ? (PageRegions.lasting(marks) ?? PageRegions.lasting(slot.marks))
+          : undefined;
     this.release(slot);
-    slot.marks =
-      owed === undefined || instance.view().status !== 'ready'
-        ? marks
-        : { ...marks, ...owed.fresh };
+    slot.marks = said === undefined ? marks : { ...marks, ...said };
     slot.instance = instance;
     slot.unlisten = instance.onChange(() => this.changed(slot));
     slot.behind = !this.online;
@@ -197,6 +209,30 @@ export class PageRegions {
     const slot = this.slot(name);
     slot.owed = { offline, fresh };
     if (slot.behind) this.mark(name, { note: offline });
+  }
+
+  /**
+   * Что сохраняет «Повторить» (D-UI-249): обещанное перечитыванию — как есть;
+   * сомнение и «выполнено»; свою заметку отказавшего или ещё грузящегося
+   * экрана. Заметка пустой области — текст сбоя, он не переносится.
+   */
+  retained(name: PageRegionName): RegionMarks {
+    const slot = this.slot(name);
+    if (slot.owed !== undefined) return slot.owed.fresh;
+    const view = slot.instance?.view();
+    const { note, check } = slot.marks;
+    // Отказ чтения без ответа уже говорит нужными словами.
+    if (check !== undefined && view !== undefined && PageRegions.lost(view)) {
+      return { ...(note === undefined ? {} : { note }), check };
+    }
+    const lasting = PageRegions.lasting(slot.marks);
+    if (lasting !== undefined) {
+      return lasting.note === PAGE_NOTES.unread
+        ? { note: PAGE_NOTES.done }
+        : lasting;
+    }
+    const own = view?.status === 'refused' || slot.loading !== undefined;
+    return own && note !== undefined ? { note } : {};
   }
 
   /** Заметка с признаком проверки и замечания — то, что переживает смену прав. */
@@ -229,12 +265,16 @@ export class PageRegions {
     this.publish(slot);
   }
 
-  /** Восстановление с жетоном не удалось: область всё ещё его — пуста с отметками. */
+  /**
+   * Восстановление с жетоном не удалось: область всё ещё его — пуста с
+   * отметками; сомнение и «выполнено» сильнее `marks`.
+   */
   resyncFailed(name: PageRegionName, ticket: number, marks: RegionMarks): void {
     const slot = this.slot(name);
     if (slot.ticket !== ticket) return;
+    const lasting = PageRegions.lasting(slot.owed?.fresh ?? slot.marks);
     this.release(slot);
-    slot.marks = marks;
+    slot.marks = lasting ?? marks;
     this.publish(slot);
   }
 
@@ -328,7 +368,14 @@ export class PageRegions {
 
   /** Вид экземпляра изменился; не `ready` — перечитывания больше не будет. */
   private changed(slot: RegionSlot): void {
-    if (slot.instance?.view().status !== 'ready') slot.refresh = undefined;
+    const view = slot.instance?.view();
+    if (view?.status !== 'ready') slot.refresh = undefined;
+    // Экран снят чтением без ответа: «проверь, прежде чем повторить» рядом с
+    // «Повторить» не годится. Без связи это не отказ — виден прежний вид.
+    const { check } = slot.marks;
+    if (check !== undefined && !slot.behind && view && PageRegions.lost(view)) {
+      slot.marks = { ...slot.marks, ...UNCONFIRMED };
+    }
     this.publish(slot);
   }
 
@@ -371,6 +418,22 @@ export class PageRegions {
     return confirm;
   }
 
+  /** Вид — отказ чтения без ответа: экран не прочитан (D-UI-249). */
+  private static lost(view: InstanceView): boolean {
+    return view.status === 'refused' && view.refusal !== undefined
+      ? unanswered(view.refusal)
+      : false;
+  }
+
+  /** Что не забывает чтение без ответа: сомнение и «выполнено». */
+  private static lasting(marks: RegionMarks): RegionMarks | undefined {
+    const { check, note } = marks;
+    if (check !== undefined) return UNCONFIRMED;
+    return note === PAGE_NOTES.unread || note === PAGE_NOTES.done
+      ? { note }
+      : undefined;
+  }
+
   /**
    * Вид экземпляра для области. Ядро перечитывает экран на месте, и обрыв
    * посреди чтения оставляет тот же экземпляр в отказе — не ответе сервера:
@@ -401,7 +464,8 @@ export class PageRegions {
       refreshing: slot.refresh !== undefined || slot.resync !== undefined,
       ...(stale === undefined ? {} : { stale }),
       ...(note === undefined ? {} : { note }),
-      ...(check === undefined ? {} : { check: true as const }),
+      // Без связи проверять нечем (D-UI-248).
+      ...(check === undefined || slot.behind ? {} : { check: true as const }),
       issues,
       ...(confirm === undefined
         ? {}
@@ -412,12 +476,11 @@ export class PageRegions {
         case 'ready':
           return { status: view.status, address: view.address, view, ...marks };
         case 'refused': {
-          const lost =
-            view.refusal !== undefined && unanswered(view.refusal)
-              ? { failed: true as const }
-              : {};
+          const failed = PageRegions.lost(view)
+            ? { failed: true as const }
+            : {};
           const { status, address } = view;
-          return { status, address, view, ...marks, ...lost };
+          return { status, address, view, ...marks, ...failed };
         }
         default:
           return PageRegions.unknown(view.status);

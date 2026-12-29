@@ -528,12 +528,14 @@ export class PageClient {
 
   /**
    * «Повторить»: последний адрес области открывается заново в ней же, даже
-   * если экран так и не показан (D-UI-249). Не шаг истории. Закрытой области
-   * повторять нечего.
+   * если экран так и не показан (D-UI-249). Слова о неизвестном исходе и
+   * «выполнено» переживают повтор. Не шаг истории. Закрытой области повторять
+   * нечего.
    */
   async retry(region: PageRegionName): Promise<void> {
     const address = this.regions.last(region);
-    if (address !== undefined) await this.openJson(region, address);
+    if (address === undefined) return;
+    await this.openJson(region, address, this.regions.retained(region));
   }
 
   /**
