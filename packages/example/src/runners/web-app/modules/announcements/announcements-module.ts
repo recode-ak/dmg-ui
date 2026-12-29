@@ -28,6 +28,8 @@ export const announcementsModule = (
   show(target, given, host) {
     const page = pages.of(given);
     const document = target.ownerDocument;
+    const heading = document.createElement('h1');
+    heading.textContent = 'Объявления';
     const list = document.createElement('ul');
     const form = document.createElement('form');
     const field = document.createElement('textarea');
@@ -45,8 +47,9 @@ export const announcementsModule = (
     late.textContent = SCREEN_WORDS.late;
     late.hidden = true;
     form.append(field, send, invite, note, late);
-    target.append(list, form);
+    target.append(heading, list, form);
     target.className = 'app-screen';
+    heading.className = 'dmg-say';
     list.className = 'dmg-rows';
     form.className = 'dmg-field';
     send.className = 'dmg-go';

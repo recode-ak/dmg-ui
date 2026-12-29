@@ -16,6 +16,7 @@ import { announcementsModule } from './announcements-module';
 class FakeNode {
   readonly children: FakeNode[] = [];
   textContent = '';
+  className = '';
   value = '';
   hidden = false;
   disabled = false;
@@ -127,10 +128,12 @@ const tab = () => {
     );
     slot.put(entry, GIVEN);
     await turns();
-    const form = nodes[0]?.children[1];
+    const [heading, , form] = nodes[0]?.children ?? [];
     const [field, send, , note] = form?.children ?? [];
-    if (!form || !field || !send || !note) throw new Error('модуль не показан');
+    if (!heading || !field || !send || !note)
+      throw new Error('модуль не показан');
     return {
+      heading,
       field,
       send,
       note,
@@ -235,5 +238,16 @@ describe('модуль «Объявления» — ключ отправки', 
     expect(page.field.value).toBe('Хлеб и молоко');
     await page.leave();
     expect((await t.show()).field.value).toBe('Хлеб и молоко');
+  });
+});
+
+describe('announcementsModule — заголовок', () => {
+  test('у экрана есть свой заголовок первым', async () => {
+    const { heading } = await tab().show();
+
+    expect(heading).toMatchObject({
+      textContent: 'Объявления',
+      className: 'dmg-say',
+    });
   });
 });
