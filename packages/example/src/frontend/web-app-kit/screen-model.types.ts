@@ -105,8 +105,13 @@ export type ScreenModel = {
   readonly below: string | undefined;
   readonly hint: string | undefined;
   readonly note: string | undefined;
-  /** «Проверить» рядом с заметкой (D-UI-248); нечего проверять — нет. */
-  readonly check: { readonly idle: boolean } | undefined;
+  /**
+   * Кнопка рядом с заметкой: «Проверить» (D-UI-248), а на прежних данных —
+   * «Обновить» своей подписью (D-UI-250); ни то, ни другое — нет.
+   */
+  readonly check:
+    | { readonly idle: boolean; readonly label?: string }
+    | undefined;
   readonly issues: readonly string[];
   readonly confirm: ConfirmModel | undefined;
   readonly facts: NonNullable<ScreenShow['facts']>;

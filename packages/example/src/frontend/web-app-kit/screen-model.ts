@@ -70,6 +70,13 @@ const pressed = ({ state, past, busy }: SessionRegion): Pressed => {
   };
 };
 
+/** Кнопка у заметки: есть сомнение — «Проверить», иначе «Обновить». */
+const offered = ({ state, past }: SessionRegion): ScreenModel['check'] => {
+  if (!state.check && !state.catchUp) return undefined;
+  const idle = past || state.refreshing;
+  return state.check ? { idle } : { idle, label: SCREEN_WORDS.update };
+};
+
 const actionButton = (
   key: string,
   name: string,
@@ -349,7 +356,7 @@ export const screenModel = (
     below: show.below,
     hint: state.view?.hint,
     note: note === undefined ? undefined : pageLabel(note),
-    check: state.check ? { idle: region.past || state.refreshing } : undefined,
+    check: offered(region),
     issues: state.issues.map((issue) => pageLabel(issue.text)),
     confirm,
     facts: show.facts ?? [],

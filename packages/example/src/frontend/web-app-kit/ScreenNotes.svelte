@@ -20,7 +20,7 @@ const { model, session }: { model: ScreenModel; session: ScreenSession } =
     class="dmg-alt"
     aria-disabled={model.check.idle ? 'true' : undefined}
     onclick={(event) => checkScreen(session, event.currentTarget, tick)}
-    >{SCREEN_WORDS.check}</button
+    >{model.check.label ?? SCREEN_WORDS.check}</button
   >
 {/if}
 {#each model.issues as issue}

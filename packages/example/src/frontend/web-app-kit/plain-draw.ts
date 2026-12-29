@@ -458,7 +458,7 @@ const parts = (model: ScreenModel, page: ScreenActions): Part[] => {
       ? []
       : [
           button('check', {
-            label: SCREEN_WORDS.check,
+            label: model.check.label ?? SCREEN_WORDS.check,
             className: 'dmg-alt',
             idle: model.check.idle,
             click: (from) => void checkScreen(page, from, drawn),

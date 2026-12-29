@@ -437,6 +437,23 @@ describe('drawScreen — «Проверить» (D-UI-248)', () => {
     expect(check?.removed).toBe(0);
   });
 
+  it('своя подпись кнопки — «Обновить»', () => {
+    const t = setup();
+
+    t.draw(
+      model({
+        note: 'заметка',
+        check: { idle: false, label: 'Обновить' },
+        forms: [],
+        links: [],
+      }),
+    );
+    const [button] = t.root.all('button');
+    expect(button?.textContent).toBe('Обновить');
+    button?.onclick?.();
+    expect(t.calls).toEqual(['check']);
+  });
+
   it('без check кнопки нет', () => {
     const t = setup();
 

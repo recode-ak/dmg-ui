@@ -124,7 +124,7 @@ export const UsersView = ({
           aria-disabled={model.check.idle || undefined}
           onClick={(event) => checkScreen(session, event.currentTarget, drawn)}
         >
-          {SCREEN_WORDS.check}
+          {model.check.label ?? SCREEN_WORDS.check}
         </button>
       )}
       {model.issues.map((issue) => (
