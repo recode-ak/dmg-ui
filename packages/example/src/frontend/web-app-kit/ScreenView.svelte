@@ -4,6 +4,7 @@ import type { ModulePage } from 'dmg-ui/web-ui';
 import { tick } from 'svelte';
 import FieldView from './FieldView.svelte';
 import {
+  checkScreen,
   confirmYes,
   declineQuestion,
   pickRow,
@@ -108,6 +109,15 @@ const folded = $derived(model.forms.filter((f) => f.place === 'folded'));
     <p class="dmg-note" role="status" tabindex="-1" data-answer>
       {model.note}
     </p>
+  {/if}
+  {#if model.check !== undefined}
+    <button
+      type="button"
+      class="dmg-alt"
+      aria-disabled={model.check.idle ? 'true' : undefined}
+      onclick={(event) => checkScreen(session, event.currentTarget, tick)}
+      >{SCREEN_WORDS.check}</button
+    >
   {/if}
   {#each model.issues as issue}
     <p class="dmg-note" tabindex="-1" data-answer>{issue}</p>

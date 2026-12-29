@@ -333,3 +333,20 @@ describe('screenModel — отметка, ждущая ответа', () => {
     expect(bread?.pick).toMatchObject({ busy: true, idle: false });
   });
 });
+
+describe('screenModel — «Проверить» (D-UI-248)', () => {
+  const at = (
+    over: Partial<SessionRegion['state']>,
+    more: Partial<SessionRegion> = {},
+  ) => screenModel(region([], over, more), draws()).check;
+
+  it('есть, пока у состояния есть check; без него — нет', () => {
+    expect(at({ note: 'заметка' })).toBeUndefined();
+    expect(at({ note: 'заметка', check: true })).toEqual({ idle: false });
+  });
+
+  it('пока читается и на прежнем экране — не нажать', () => {
+    expect(at({ check: true, refreshing: true })).toEqual({ idle: true });
+    expect(at({ check: true }, { past: true })).toEqual({ idle: true });
+  });
+});

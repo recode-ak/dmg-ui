@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { ReactViewProps } from '../../web-app-kit/react-module';
 import {
+  checkScreen,
   confirmYes,
   declineQuestion,
   pressRow,
@@ -78,6 +79,16 @@ export const UsersView = ({ page }: ReactViewProps) => {
         <p className="dmg-note" role="status" tabIndex={-1} data-answer="">
           {model.note}
         </p>
+      )}
+      {model.check !== undefined && (
+        <button
+          type="button"
+          className="dmg-alt"
+          aria-disabled={model.check.idle || undefined}
+          onClick={(event) => checkScreen(session, event.currentTarget, drawn)}
+        >
+          {SCREEN_WORDS.check}
+        </button>
       )}
       {model.issues.map((issue) => (
         <p key={issue} className="dmg-note" tabIndex={-1} data-answer="">

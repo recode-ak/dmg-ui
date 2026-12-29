@@ -87,6 +87,17 @@ export const pressRow = async (
   await reveal(session, outcome, area, from, drawn);
 };
 
+/** «Проверить»: кнопка остаётся и держит фокус; исчезла — фокус на ответ. */
+export const checkScreen = async (
+  session: Pick<ScreenSession, 'check'>,
+  from: HTMLElement,
+  drawn: () => Promise<unknown>,
+): Promise<void> => {
+  const area = areaOf(from);
+  const outcome = await session.check();
+  await reveal(session, outcome, area, null, drawn);
+};
+
 /** «Да» вопросу. */
 export const confirmYes = async (
   session: Pick<ScreenSession, 'confirm'>,

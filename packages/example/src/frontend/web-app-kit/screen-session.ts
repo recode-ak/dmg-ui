@@ -93,6 +93,18 @@ export class ScreenSession {
   }
 
   /**
+   * «Проверить» (D-UI-248). Пока читается и на прежнем экране — ничего;
+   * повтор, пока идёт чтение, гасит сама страница. Кнопка после проверки
+   * остаётся, поэтому нажатие не занимает ключа.
+   */
+  async check(): Promise<{ readonly kind: 'changed' } | undefined> {
+    const { past, state } = this.value;
+    if (!state.check || past || state.refreshing) return undefined;
+    await this.page.check();
+    return { kind: 'changed' };
+  }
+
+  /**
    * «Отмена»: вопрос убран с экрана. Клиент держит его до ответа на следующее
    * действие, поэтому нажатие его не возвращает: виден только заданный заново.
    * Пока «Да» в пути, отменять нечего — действие исполняется: `false`, вопрос

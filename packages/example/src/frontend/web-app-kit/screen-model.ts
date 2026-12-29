@@ -201,6 +201,7 @@ export const screenModel = (
     title: draw?.title,
     hint: state.view?.hint,
     note: state.note ?? state.view?.refusal?.text,
+    check: state.check ? { idle: region.past || state.refreshing } : undefined,
     issues: state.issues.map((issue) => issue.text),
     confirm: confirmOf(region, at),
     facts: show.facts ?? [],

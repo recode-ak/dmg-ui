@@ -316,3 +316,30 @@ describe('ScreenSession — значение источника', () => {
     expect(seen).toEqual([source.get()]);
   });
 });
+
+describe('ScreenSession.check — «Проверить» (D-UI-248)', () => {
+  it('зовёт check страницы и отдаёт исход для фокуса', async () => {
+    const stub = stubPage(region('ready', { check: true }));
+
+    const done = ScreenSession.of(stub.page).check();
+    stub.answer();
+
+    expect(await done).toEqual({ kind: 'changed' });
+    expect(stub.calls).toEqual([['check']]);
+  });
+
+  it('без признака, пока читается и на прежнем экране — не уходит', async () => {
+    const plain = stubPage();
+    await ScreenSession.of(plain.page).check();
+    const reading = stubPage(
+      region('ready', { check: true, refreshing: true }),
+    );
+    await ScreenSession.of(reading.page).check();
+    const past = stubPage(region('ready', { check: true }));
+    const session = ScreenSession.of(past.page);
+    past.change(region('loading'));
+    await session.check();
+
+    expect([plain.calls, reading.calls, past.calls]).toEqual([[], [], []]);
+  });
+});

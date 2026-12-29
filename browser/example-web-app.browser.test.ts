@@ -79,6 +79,41 @@ const silentOnce = async () => {
   };
 };
 
+const TASK_LIST = join(
+  import.meta.dir,
+  '../packages/example/src/frontend/todo/logic/shared/task-list.scode.ts',
+);
+
+/**
+ * Список задач, у которого по `window.down` «Создать» падает, а чтение не
+ * отвечает: сервис лежит, и записалось ли, неизвестно.
+ */
+const lying = async () => {
+  const source = await Bun.file(TASK_LIST).text();
+  const spots = ['    create: {\n', '    const listed = await read('];
+  const [action = '', load = ''] = spots;
+  if (spots.some((spot) => !source.includes(spot))) {
+    throw new Error('код списка задач написан иначе');
+  }
+  const down = `Reflect.get(globalThis, 'down')`;
+  return {
+    [TASK_LIST]: `import { CoreErrors, err } from 'dmg-core';\n${source
+      .replace(
+        action,
+        `${action}      command: ({ input }) => {
+        if (${down}) throw new Error('сервис лежит');
+        return { title: input.title };
+      },\n`,
+      )
+      .replace(
+        load,
+        `    if (${down}) {
+      return err(CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }));
+    }\n${load}`,
+      )}`,
+  };
+};
+
 /** Задача из списка задач; ждёт, пока она появится в нём. */
 const create = async (page: BrowserPage, title: string) => {
   await page.waitFor(TITLE);
@@ -487,6 +522,48 @@ describe('web-приложение: экран не прочитан (D-UI-249)'
           `document.querySelector('${region('side')} section[data-screen]') === null`,
         ),
       ).toBe(true);
+    },
+    SECONDS,
+  );
+});
+
+describe('web-приложение: действие могло записаться (D-UI-248)', () => {
+  test(
+    '«Проверить»: сервис лежит — прежний экран и причина, ожил — «Обновлено»; кнопка и фокус на месте',
+    async () => {
+      const { fixture, page } = await started({ files: await lying() });
+      await fixture.open(page);
+      await create(page, 'Первая');
+      const note = `${region('main')} [data-answer]`;
+      const check = `${region('main')} [data-answer] + button`;
+      const said = `document.querySelector('${note}')?.textContent.trim() ?? ''`;
+      await page.evaluate('void (window.down = true)');
+      await setValue(page, TITLE, 'Вторая');
+      await page.click(SEND);
+      await page.waitFor(check);
+      expect(await page.evaluate<string>(said)).toContain(
+        'Записалось ли, неизвестно',
+      );
+
+      await page.click(check);
+
+      await page.waitUntil(`(${said}).startsWith('Проверить не удалось')`);
+      expect(await page.evaluate<boolean>(listed('Первая'))).toBe(true);
+      expect(
+        await page.evaluate<string>(`document.querySelector('${TITLE}').value`),
+      ).toBe('Вторая');
+
+      await page.evaluate('void (window.down = false)');
+      // Нажатие теста фокус не переносит — ставим его, как мышь и клавиатура.
+      await page.evaluate(`document.querySelector('${check}').focus()`);
+      await page.click(check);
+
+      await page.waitUntil(`(${said}).startsWith('Обновлено')`);
+      expect(
+        await page.evaluate<string>(
+          'document.activeElement?.textContent.trim()',
+        ),
+      ).toBe('Проверить');
     },
     SECONDS,
   );

@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import * as v from 'valibot';
 import { UsersView } from './UsersView';
 
-const markup = (): string => {
+const markup = (over: object = {}): string => {
   const form = InputForm.of(
     v.object({ title: v.pipe(v.string(), v.minLength(3)) }),
     {
@@ -24,7 +24,13 @@ const markup = (): string => {
   form.bind('title').onInput('а');
   form.bind('title').onBlur();
   const region = {
-    state: { status: 'ready', view: {}, refreshing: false, issues: [] },
+    state: {
+      status: 'ready',
+      view: {},
+      refreshing: false,
+      issues: [],
+      ...over,
+    },
     forms: {
       forms: [
         {
@@ -63,5 +69,15 @@ describe('UsersView — разметка React', () => {
     expect(html).toContain(`id="${issues}"`);
     // Замечание не входит в имя поля: подпись названа отдельно.
     expect(html).toContain('aria-labelledby="f-r-1:title-label"');
+  });
+
+  it('«Проверить» — сразу после заметки, вне её (D-UI-248)', () => {
+    expect(markup({ note: 'заметка' })).not.toContain('Проверить');
+    expect(markup({ note: 'заметка', check: true })).toMatch(
+      /заметка<\/p><button type="button" class="dmg-alt">Проверить<\/button>/,
+    );
+    expect(markup({ note: 'заметка', check: true, refreshing: true })).toMatch(
+      /<button[^>]*aria-disabled="true"[^>]*>Проверить</,
+    );
   });
 });

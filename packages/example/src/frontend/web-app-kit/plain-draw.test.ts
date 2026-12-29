@@ -144,6 +144,10 @@ const setup = () => {
     press: async (item: PageRowButton) => calls.push(`press ${item.action}`),
     confirm: async () => calls.push('confirm'),
     decline: () => calls.push('decline'),
+    check: async () => {
+      calls.push('check');
+      return undefined;
+    },
   } as unknown as ScreenActions;
   const draw = (next: ScreenModel) =>
     drawScreen(root as unknown as HTMLElement, next, page);
@@ -316,5 +320,36 @@ describe('drawScreen — разметка без фреймворка', () => {
     expect(
       t.root.all('p').filter((found) => 'data-answer' in found.attributes),
     ).toHaveLength(2);
+  });
+});
+
+describe('drawScreen — «Проверить» (D-UI-248)', () => {
+  it('кнопка сразу после заметки, вне role="status", и переживает обновление', () => {
+    const t = setup();
+    const next = (idle: boolean) =>
+      model({ note: 'заметка', check: { idle }, forms: [], links: [] });
+
+    t.draw(next(false));
+    const [section] = t.root.childNodes;
+    const [note, check] = section?.childNodes ?? [];
+    expect(note?.attributes.role).toBe('status');
+    expect(note?.textContent).toBe('заметка');
+    expect(check?.textContent).toBe('Проверить');
+    expect(check?.attributes['aria-disabled']).toBeUndefined();
+    check?.onclick?.();
+    expect(t.calls).toEqual(['check']);
+
+    t.draw(next(true));
+    expect(section?.childNodes[1]).toBe(check as never);
+    expect(check?.attributes['aria-disabled']).toBe('true');
+    expect(check?.removed).toBe(0);
+  });
+
+  it('без check кнопки нет', () => {
+    const t = setup();
+
+    t.draw(model({ note: 'заметка', forms: [], links: [] }));
+
+    expect(t.root.all('button')).toEqual([]);
   });
 });

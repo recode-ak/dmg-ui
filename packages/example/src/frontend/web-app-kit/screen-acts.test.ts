@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { ModuleSendOutcome, PageForm, PageRowButton } from 'dmg-ui/web-ui';
 import {
+  checkScreen,
   confirmYes,
   declineQuestion,
   pickRow,
@@ -157,6 +158,30 @@ describe('ответ на нажатие — виден', () => {
     );
 
     expect(page.calls).toEqual([]);
+  });
+});
+
+describe('«Проверить» (D-UI-248)', () => {
+  const checked = async () => ({ kind: 'changed' }) as const;
+
+  it('кнопка осталась — фокус на ней, заметка в окне', async () => {
+    const page = area('[data-answer]');
+
+    await checkScreen({ check: checked }, page.node('проверить'), page.drawn);
+
+    expect(page.calls).toEqual([
+      'drawn',
+      'scroll [data-answer] {"block":"nearest"}',
+    ]);
+  });
+
+  it('кнопка исчезла вместе с экраном — фокус на ответ', async () => {
+    const page = area('[data-answer]');
+    page.drop('body');
+
+    await checkScreen({ check: checked }, page.node('проверить'), page.drawn);
+
+    expect(page.calls).toContain('focus [data-answer]');
   });
 });
 

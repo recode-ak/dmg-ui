@@ -2,6 +2,7 @@
 export const SCREEN_WORDS = {
   yes: 'Да',
   no: 'Отмена',
+  check: 'Проверить',
   sending: 'Отправляем',
   late: 'Ответа пока нет, ждём',
   choose: '— выбери —',

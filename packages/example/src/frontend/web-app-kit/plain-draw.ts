@@ -1,4 +1,5 @@
 import {
+  checkScreen,
   confirmYes,
   declineQuestion,
   pickRow,
@@ -18,7 +19,7 @@ import { SCREEN_WORDS } from './screen-texts.const';
 /** Действия области, нажимаемые из разметки. */
 export type ScreenActions = Pick<
   ScreenSession,
-  'send' | 'press' | 'confirm' | 'decline'
+  'send' | 'press' | 'confirm' | 'decline' | 'check'
 >;
 
 /** Что должно стоять на странице: узел с тем же ключом переживает обновление. */
@@ -401,6 +402,16 @@ const parts = (model: ScreenModel, page: ScreenActions): Part[] => {
             role: 'status',
             tabindex: '-1',
             'data-answer': '',
+          }),
+        ]),
+    ...(model.check === undefined
+      ? []
+      : [
+          button('check', {
+            label: SCREEN_WORDS.check,
+            className: 'dmg-alt',
+            idle: model.check.idle,
+            click: (from) => void checkScreen(page, from, drawn),
           }),
         ]),
     ...model.issues.map((issue, index) =>
