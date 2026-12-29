@@ -207,6 +207,21 @@ describe('WebServer с open — вход и выход возвращают на
   });
 });
 
+describe('WebServer с open — страница', () => {
+  test('всем один HTML: скрипт клиента, без имён и форм', async () => {
+    const s = await start();
+    const person = cookieOf(await s.ask('/_enter/anna', { method: 'POST' }));
+
+    const anonymous = await (await s.ask('/announcements')).text();
+    const anna = await (await s.ask('/', { cookie: person })).text();
+
+    expect(anonymous).toBe(anna);
+    expect(anonymous).toContain(`src="${WEB_PATHS.app}"`);
+    expect(anonymous).not.toContain('<form');
+    expect(anonymous).not.toContain('Анна');
+  });
+});
+
 describe('WebServer с open — сокет', () => {
   test('пропуск гостя открывает соединение: hello без субъекта; мусор — отказ', async () => {
     const s = await start();

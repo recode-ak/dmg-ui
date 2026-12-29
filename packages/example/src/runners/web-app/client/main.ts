@@ -11,8 +11,6 @@ void new WebAppClient({
   browser: window,
   root: document.body,
   origin: location.origin,
-  locale: navigator.language,
-  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   connect: () => new WebSocket(socketUrl),
   reload: () => location.reload(),
   log: (text) => console.error(text),

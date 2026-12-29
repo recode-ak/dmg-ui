@@ -1,5 +1,6 @@
 import type { AppCodeLoaders } from 'dmg-ui';
 import {
+  type ClientEnd,
   ModulePassports,
   PageBrowserDrafts,
   PageBrowserHistory,
@@ -11,6 +12,8 @@ import {
 import { mount } from 'svelte';
 import { LinkClick } from '../../../frontend/web-kit/link-click';
 import { CLIENT_TEXTS } from '../../web/client/client-texts.const';
+import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
+import { WEB_PATHS } from '../../web/common/web.const';
 import { exampleSubjectWire } from '../../web/example-subject.wire';
 import { StepPlace } from '../../web/view/step-place';
 import { exampleWebAppPlacements } from '../example-web-app.placements';
@@ -21,14 +24,13 @@ import Shell from './Shell.svelte';
 import { webAppEntries } from './web-app-entries';
 import { WebAppShell } from './web-app-shell';
 import { loadAppCodes, startWebApp } from './web-app-start';
+import { whoAmI } from './who-am-i';
 
 /** Что странице даёт среда: окно и адрес читает один `main.ts`. */
 export type WebAppClientEnv = {
   readonly browser: Window;
   readonly root: HTMLElement;
   readonly origin: string;
-  readonly locale: string;
-  readonly timeZone: string;
   connect(): WebSocket;
   reload(): void;
   /** Строка консоли — только фиксированный текст. */
@@ -36,6 +38,9 @@ export type WebAppClientEnv = {
 };
 
 const FAULT = 'Сбой страницы';
+
+/** Владелец черновиков гостя: субъекта у него нет. */
+const GUEST_OWNER = 'guest';
 
 /** Привязка web-приложения к браузеру: сокет, клиент, каркас, ссылки. */
 export class WebAppClient {
@@ -54,7 +59,10 @@ export class WebAppClient {
     });
     const codes = webAppCodes(ExampleWebAppUiAppDef);
     await startWebApp({
-      connect: () => reconnector.connect(),
+      connect: async () => {
+        await this.admit();
+        return reconnector.connect();
+      },
       load: () => loadAppCodes(ExampleWebAppUiAppDef, codes),
       ready: (end) => this.open(reconnector, end, codes),
       failed: () => {
@@ -64,9 +72,22 @@ export class WebAppClient {
     });
   }
 
+  /** До соединения нужен пропуск: нет никакого — взять гостевой. */
+  private async admit(): Promise<void> {
+    const { browser } = this.env;
+    const me = await whoAmI({
+      fetch: (url) => browser.fetch(url),
+      clock: new PageSystemClock(),
+    });
+    if (me.kind !== 'answer') throw new Error(`/_me: ${me.kind}`);
+    if (me.who !== 'none') return;
+    const issued = await browser.fetch(WEB_PATHS.guest, { method: 'POST' });
+    if (!issued.ok) throw new Error('пропуск гостя не выдан');
+  }
+
   private async open(
     reconnector: PageReconnector,
-    end: Awaited<ReturnType<PageReconnector['connect']>>,
+    end: ClientEnd,
     codes: AppCodeLoaders,
   ): Promise<void> {
     const { env } = this;
@@ -91,8 +112,9 @@ export class WebAppClient {
     // Черновик — человека из пропуска: другой в той же вкладке его не видит.
     const drafts = {
       store: new PageBrowserDrafts(env.browser),
-      owner: () => exampleSubjectWire.revive(current.context.subject).uuid,
+      owner: () => WebAppClient.uuidOf(current) ?? GUEST_OWNER,
     };
+    const uuid = WebAppClient.uuidOf(end);
     const passports = ModulePassports.of(
       ExampleWebAppUiAppDef,
       exampleWebAppRoutes,
@@ -101,17 +123,32 @@ export class WebAppClient {
       client,
       entries: webAppEntries(client, passports, fault, drafts),
       app: {
-        locale: env.locale,
-        timeZone: env.timeZone,
+        locale: end.context.locale,
+        timeZone: end.context.timeZone,
         theme: 'light',
         link: 'online',
         readOnly: false,
       },
       fault,
     });
-    mount(Shell, { target: env.root, props: { shell, passports, drafts } });
+    mount(Shell, {
+      target: env.root,
+      props: {
+        shell,
+        passports,
+        drafts,
+        person: EXAMPLE_PEOPLE.find((person) => person.uuid === uuid),
+      },
+    });
     this.links(shell);
     await client.boot().catch(fault);
+  }
+
+  /** `uuid` вошедшего из `hello`; у гостя — нет. */
+  private static uuidOf({ context }: ClientEnd): string | undefined {
+    return context.subject === undefined
+      ? undefined
+      : exampleSubjectWire.revive(context.subject).uuid;
   }
 
   /** Страница не запустилась: фиксированный текст и «Обновить». */

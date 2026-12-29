@@ -21,11 +21,19 @@ export class PageShell {
   }
 
   protected page(): PageShellPage {
-    const { person, port } = this.spec;
+    const { person, port, open } = this.spec;
     return {
-      html: person === undefined ? this.choice() : this.app(person),
+      html: open
+        ? this.document(SHELL_TEXTS.title, this.script())
+        : person === undefined
+          ? this.choice()
+          : this.app(person),
       headers: this.headers(port),
     };
+  }
+
+  protected script(): string {
+    return `<script type="module" src="${WEB_PATHS.app}"></script>`;
   }
 
   protected app(person: ExamplePerson): string {
@@ -49,7 +57,7 @@ export class PageShell {
       `<nav class="example-nav">${links}</nav>`,
       switches,
       '</header>',
-      `<script type="module" src="${WEB_PATHS.app}"></script>`,
+      this.script(),
     ].join('\n');
     return this.document(SHELL_TEXTS.title, body);
   }

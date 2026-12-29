@@ -254,7 +254,10 @@ export class WebServer {
     });
   }
 
-  /** Страница на любой путь: приложение с годным пропуском, иначе «Кто ты?»; клиент разбирает адрес сам. */
+  /**
+   * Страница на любой путь: приложение с годным пропуском, иначе «Кто ты?»; у
+   * раннера без входа — одна всем. Клиент разбирает адрес сам.
+   */
   private page(request: Request): Response {
     const key = this.tokens.keyOf(
       WebServer.cookie(request.headers.get('cookie')) ?? '',
@@ -264,6 +267,7 @@ export class WebServer {
       person,
       port: this.server?.port ?? this.spec.port,
       routes: this.product.links,
+      open: this.open !== undefined,
     });
     return new Response(html, { status: 200, headers });
   }

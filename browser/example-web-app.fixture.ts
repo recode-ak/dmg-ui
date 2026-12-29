@@ -68,11 +68,19 @@ export class ExampleWebAppFixture {
     return `/${found.path}`;
   }
 
-  /** Вход как человек и открытие адреса приложения. */
-  async open(page: BrowserPage, path = '/', key = 'anna'): Promise<void> {
+  /** Вход как человек формой шапки и открытие адреса приложения; `key: null` — остаться гостем. */
+  async open(
+    page: BrowserPage,
+    path = '/',
+    key: string | null = 'anna',
+  ): Promise<void> {
     await page.goto(this.origin);
-    await page.clickToLoad(`form[action="/_enter/${key}"] button`);
-    if (path !== '/') await page.goto(`${this.origin}${path}`);
+    if (key !== null) {
+      await page.clickToLoad(`form[action="/_enter/${key}"] button`);
+    }
+    if (path !== '/' || key === null) {
+      await page.goto(`${this.origin}${path}`);
+    }
   }
 
   stop(): Promise<void> {
