@@ -773,8 +773,12 @@ export class PageClient {
         ) {
           const { superseded } = FORM_TEXTS;
           const doubt = { note: superseded, check: superseded };
-          this.regions.owe(region, PAGE_NOTES.unconfirmedOffline, doubt);
-          if (this.regions.connected) {
+          // При связи заметка не обещается перечитыванию: обещанная затёрла бы
+          // исход действия, начатого, пока область читается. Обрыв посреди
+          // чтения закроет `disconnect`.
+          if (!this.regions.connected) {
+            this.regions.owe(region, PAGE_NOTES.unconfirmedOffline, doubt);
+          } else {
             this.regions.mark(region, doubt);
             // Своё действие ещё числится начатым: его исход и разбирается.
             const own = this.running(

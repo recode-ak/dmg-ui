@@ -2474,13 +2474,18 @@ describe('PageClient — обрыв и переподключение', () => {
     expect(client.region('main').note).toBe(FORM_TEXTS.conflict);
   });
 
-  test('обрыв раньше перечитывания после input: без связи — проверь, когда вернётся; потом «могла записаться»', async () => {
+  // Отказ пришёл при связи — его слова уже на экране; обрыв посреди чтения
+  // оставляет их, а после соединения проверять остаётся глазами.
+  test('обрыв раньше перечитывания после input: слова отказа остаются; потом «могла записаться»', async () => {
     const { client, view } = await unread(taken);
 
     expectKept(client, view);
-    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmedOffline);
-    await expectReread(client);
     expect(client.region('main').note).toBe(FORM_TEXTS.superseded);
+    await expectReread(client);
+    expect(client.region('main')).toMatchObject({
+      note: PAGE_NOTES.unconfirmed,
+      check: true,
+    });
   });
 
   test('нажатие без связи не отменяет заметку после перечитывания', async () => {
@@ -2509,12 +2514,21 @@ describe('PageClient — обрыв и переподключение', () => {
       error: stale,
       offlineNote: PAGE_NOTES.conflictOffline,
       fresh: FORM_TEXTS.conflict,
+      cut: {
+        offline: PAGE_NOTES.conflictOffline,
+        fresh: FORM_TEXTS.conflict,
+      },
     },
     {
       cause: 'input',
       error: taken,
       offlineNote: PAGE_NOTES.unconfirmedOffline,
       fresh: FORM_TEXTS.superseded,
+      // Отказ разобран при связи, обрыв — позже: слова «без связи» не было.
+      cut: {
+        offline: FORM_TEXTS.superseded,
+        fresh: PAGE_NOTES.unconfirmed,
+      },
     },
   ];
 
@@ -2537,7 +2551,7 @@ describe('PageClient — обрыв и переподключение', () => {
 
   describe.each(causes)(
     'заметка о перечитывании после $cause',
-    ({ error, offlineNote, fresh }) => {
+    ({ error, offlineNote, fresh, cut }) => {
       /** Виден отказ чтения, о причине перечитывания — ничего. */
       const expectRefusalOnly = (client: PageClient) => {
         expect(client.region('main').status).toBe('refused');
@@ -2607,9 +2621,9 @@ describe('PageClient — обрыв и переподключение', () => {
         second.drop();
         await attaching;
 
-        expect(client.region('main').note).toBe(offlineNote);
+        expect(client.region('main').note).toBe(cut.offline);
         await expectReread(client);
-        expect(client.region('main').note).toBe(fresh);
+        expect(client.region('main').note).toBe(cut.fresh);
       });
     },
   );
@@ -7852,5 +7866,44 @@ describe('PageClient — слова о неизвестном исходе не 
 
     expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
     expect(client.region('main').check).toBeUndefined();
+  });
+
+  /** Ключ занят другим входом; перечитывание списка удержано. */
+  const takenReading = async () => {
+    const end = answered().answer('createTask', conflicted);
+    const t = await listed(end);
+    end.hold('listTasks');
+    const sending = t.client.submit('main', 'create', { title: 'Хлеб' });
+    await end.flush();
+    return { ...t, sending };
+  };
+
+  test('отказ нового действия во время перечитывания после input заметкой о старом не затирается', async () => {
+    const { client, end, sending } = await takenReading();
+    end.answer('completeTask', forbidden);
+    await client.submitInput(
+      'main',
+      'complete',
+      { taskId: TASK_A },
+      client.region('main').view?.revision ?? 0,
+    );
+
+    end.release('listTasks');
+    await sending;
+
+    expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
+    expect(client.region('main').check).toBeUndefined();
+  });
+
+  test('выбор во время перечитывания после input снимает заметку насовсем', async () => {
+    const { client, end, sending } = await takenReading();
+    await client.local('main', 'toggle', { taskId: TASK_A });
+
+    end.release('listTasks');
+    await sending;
+
+    const { note, check, view } = client.region('main');
+    expect([note, check]).toEqual([undefined, undefined]);
+    expect(view?.state).toEqual({ selected: [TASK_A] });
   });
 });
