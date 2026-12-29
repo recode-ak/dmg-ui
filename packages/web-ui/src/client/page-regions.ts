@@ -147,7 +147,8 @@ export class PageRegions {
 
   /**
    * Восстановленный экземпляр встаёт на место прежнего: прежний закрыт,
-   * отметки заменены на `marks` (по умолчанию сняты). Жетон не последний
+   * отметки заменены на `marks` (по умолчанию сняты), обещанная `owe` заметка
+   * встаёт поверх. Жетон не последний
    * (переход во время восстановления) — восстановленный закрыт, область не
    * тронута.
    */
@@ -162,12 +163,22 @@ export class PageRegions {
       instance.close();
       return;
     }
+    const { owed } = slot;
     this.release(slot);
-    slot.marks = marks;
+    slot.marks = owed === undefined ? marks : { ...marks, note: owed };
     slot.instance = instance;
     slot.unlisten = instance.onChange(() => this.changed(slot));
     slot.behind = !this.online;
     this.publish(slot);
+  }
+
+  /**
+   * Заметка `now`, пока область не перечитана, и `after` — после: переживает
+   * отметки без связи, открытие и очистка её отменяют.
+   */
+  owe(name: PageRegionName, now: string, after: string): void {
+    this.slot(name).owed = after;
+    this.mark(name, { note: now });
   }
 
   /** Заметка и замечания области — то, что переживает смену прав. */
@@ -293,6 +304,7 @@ export class PageRegions {
     slot.resync = undefined;
     slot.behind = false;
     slot.held = undefined;
+    slot.owed = undefined;
   }
 
   private publish(slot: RegionSlot): void {
@@ -383,6 +395,7 @@ export class PageRegions {
       instance: undefined,
       unlisten: undefined,
       marks: {},
+      owed: undefined,
       loading: undefined,
       ticket: 0,
       refresh: undefined,

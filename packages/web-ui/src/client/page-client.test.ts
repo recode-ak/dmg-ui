@@ -2262,48 +2262,64 @@ describe('PageClient — обрыв и переподключение', () => {
     await expectReread(client);
   });
 
-  test('обрыв посреди восстановления после конфликта версий: прежний вид, не отказ', async () => {
-    const conflict = CoreErrors.VERSION_CONFLICT.make({
-      aggregate: 'task',
-      uuid: TASK_A,
-    });
-    const end = answered().answer(
-      'createTask',
-      err(ErrorDef.serialize(conflict)),
-    );
-    const { client } = await listed(end);
-    const view = client.region('main').view;
+  /** Отправка с отказом `error`, обрыв раньше перечитывания области. */
+  const unread = async (error: DomainError) => {
+    const end = answered().answer('createTask', err(ErrorDef.serialize(error)));
+    const t = await listed(end);
+    const view = t.client.region('main').view;
     end.hold('listTasks');
-    const sending = client.submit('main', 'create', { title: 'Хлеб' });
+    const sending = t.client.submit('main', 'create', { title: 'Хлеб' });
     await end.flush();
-
     end.drop();
     await sending;
+    return { ...t, view };
+  };
+
+  const stale = CoreErrors.VERSION_CONFLICT.make({
+    aggregate: 'task',
+    uuid: TASK_A,
+  });
+  const taken = CoreErrors.REQUEST_CONFLICT.make({
+    requestId: 'draft-5',
+    reason: 'input',
+  });
+
+  test('обрыв посреди восстановления после конфликта версий: свежие — когда вернётся связь, потом «подставлены»', async () => {
+    const { client, view } = await unread(stale);
 
     expectKept(client, view);
+    expect(client.region('main').note).toBe(PAGE_NOTES.conflictOffline);
+    await expectReread(client);
     expect(client.region('main').note).toBe(FORM_TEXTS.conflict);
   });
 
-  test('обрыв раньше перечитывания после input: прежний вид и «могла записаться»', async () => {
-    const conflict = CoreErrors.REQUEST_CONFLICT.make({
-      requestId: 'draft-5',
-      reason: 'input',
-    });
-    const end = answered().answer(
-      'createTask',
-      err(ErrorDef.serialize(conflict)),
-    );
-    const { client } = await listed(end);
-    const view = client.region('main').view;
-    end.hold('listTasks');
-    const sending = client.submit('main', 'create', { title: 'Хлеб' });
-    await end.flush();
-
-    end.drop();
-    await sending;
+  test('обрыв раньше перечитывания после input: «могла записаться» — и без связи, и после перечитывания', async () => {
+    const { client, view } = await unread(taken);
 
     expectKept(client, view);
     expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
+    await expectReread(client);
+    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
+  });
+
+  test('нажатие без связи не отменяет заметку после перечитывания', async () => {
+    const { client } = await unread(stale);
+
+    await client.submit('main', 'create', { title: 'Хлеб' });
+    await expectReread(client);
+
+    expect(client.region('main').note).toBe(FORM_TEXTS.conflict);
+  });
+
+  test('переход на другой экран без связи заметку конфликта отменяет', async () => {
+    const { client } = await unread(stale);
+
+    const routing = client.route('/assigned');
+    await client.attach(nextEnd());
+    await routing;
+
+    expect(client.region('main').address).toEqual(ASSIGNED);
+    expect(client.region('main').note).toBeUndefined();
   });
 
   test('обрыв при перечитывании по сигналу: прежний вид; attach перечитывает', async () => {

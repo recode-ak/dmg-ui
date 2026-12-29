@@ -166,6 +166,8 @@ export type RegionSlot = {
   instance: ScreenInstance | undefined;
   unlisten: (() => void) | undefined;
   marks: RegionMarks;
+  /** Заметка, которая встанет, когда область перечитают (D-UI-241). */
+  owed: string | undefined;
   /** Адрес открытия, ждущего экземпляра; есть — область в `loading`. */
   loading: AddressJson | undefined;
   /** Жетон последнего начатого открытия или очистки. */

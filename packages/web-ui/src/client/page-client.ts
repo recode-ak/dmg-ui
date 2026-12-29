@@ -719,10 +719,14 @@ export class PageClient {
         return;
       case 'refused':
         // Конфликт версий: область перечитывается, затем заметка о свежих
-        // данных — порядок важен, замена области сбрасывает отметки.
+        // данных.
         if (outcome.refusal.code === CoreErrors.VERSION_CONFLICT.code) {
-          await this.resync(region);
-          this.regions.mark(region, { note: FORM_TEXTS.conflict });
+          await this.reconcile(
+            region,
+            act.instance,
+            PAGE_NOTES.conflictOffline,
+            FORM_TEXTS.conflict,
+          );
           return;
         }
         // Отказ из-за обрыва — не ошибка сервера: результат покажет
@@ -737,8 +741,12 @@ export class PageClient {
           RefusalText.spent(outcome.refusal) &&
           outcome.refusal.reason === 'input'
         ) {
-          await this.resync(region);
-          this.regions.mark(region, { note: PAGE_NOTES.unconfirmed });
+          await this.reconcile(
+            region,
+            act.instance,
+            PAGE_NOTES.unconfirmed,
+            PAGE_NOTES.unconfirmed,
+          );
           return;
         }
         // Отказ привязан к полю, и вызов из формы: его текст покажет форма у поля.
@@ -765,6 +773,30 @@ export class PageClient {
       default:
         PageClient.unknown(outcome);
     }
+  }
+
+  /**
+   * Область перечитывается, затем заметка о причине — порядок важен, замена
+   * области сбрасывает отметки. Связь пропала раньше — `offline` сразу, а
+   * `fresh` — после перечитывания по новой (D-UI-241).
+   */
+  private async reconcile(
+    region: PageRegionName,
+    instance: ScreenInstance,
+    offline: string,
+    fresh: string,
+  ): Promise<void> {
+    await this.resync(region);
+    const current = this.regions.instance(region);
+    if (!this.regions.behind(region)) {
+      this.regions.mark(region, { note: fresh });
+    } else if (current === instance) {
+      this.regions.owe(region, offline, fresh);
+    } else if (current !== undefined) {
+      // Уже перечитана, и связь пропала снова.
+      this.regions.mark(region, { note: fresh });
+    }
+    // Пусто без связи — ждёт другой экран: заметка не о нём.
   }
 
   /**
