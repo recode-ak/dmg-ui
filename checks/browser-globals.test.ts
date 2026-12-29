@@ -66,6 +66,17 @@ describe('BrowserGlobalScanner — глобалы браузера вне кли
   });
 });
 
+describe('BrowserGlobalScanner — клиент web-приложения', () => {
+  const APP = 'packages/example/src/runners/web-app';
+
+  it('клиенту браузер разрешён, соседям по раннеру и модулям — нет', () => {
+    expect(scan('new WebSocket(u);', `${APP}/client/main.ts`)).toEqual([]);
+    for (const path of [`${APP}/server/x.ts`, `${APP}/modules/x.ts`]) {
+      expect(scan('new WebSocket(u);', path)).toHaveLength(1);
+    }
+  });
+});
+
 describe('BrowserGlobalScanner — раннер web учебного проекта вне клиента', () => {
   // Разрешение сужено до `runners/web/client/` учебного проекта: серверу и
   // DOM-помощникам глобалы браузера не нужны, зона должна краснеть.

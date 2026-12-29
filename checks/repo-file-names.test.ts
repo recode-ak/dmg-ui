@@ -21,8 +21,13 @@ const LAYOUT: UiNamesLayout = {
     `${PROJECT}/frontend/{m}/chat`,
     `${PROJECT}/frontend/{m}/telegram`,
     `${PROJECT}/frontend/{m}/web`,
+    `${PROJECT}/frontend/{m}/web-app`,
   ],
-  kits: [`${PROJECT}/frontend/telegram-kit`, `${PROJECT}/frontend/web-kit`],
+  kits: [
+    `${PROJECT}/frontend/telegram-kit`,
+    `${PROJECT}/frontend/web-kit`,
+    `${PROJECT}/frontend/web-app-kit`,
+  ],
   shells: [`${PROJECT}/runners`],
   others: [
     'acceptance',
@@ -46,6 +51,18 @@ const LAYOUT: UiNamesLayout = {
   tests: ['packages', 'acceptance', 'checks', 'browser'],
 };
 
+/**
+ * Учебные модули web-приложения без домена живут в раннере: каталог
+ * `frontend/<m>` требует модуля в наборе графа (ARC-13), а их в нём нет.
+ * Правило то же — своей раскладкой, где код модуля здесь.
+ */
+const TEACHING = `${PROJECT}/runners/web-app/modules`;
+const TEACHING_LAYOUT: UiNamesLayout = {
+  ui: LAYOUT.ui,
+  logic: `${TEACHING}/{m}`,
+  channels: [],
+};
+
 const format = (found: readonly Violation[]) =>
   found.map((v) => `${v.file}:${v.line} ${v.text}`);
 
@@ -61,7 +78,16 @@ describe('имена файлов UI в репо (NM-01)', () => {
       for (const f of SourceTree.read(ROOT, dir)) files.set(f.path, f);
     }
 
-    const found = new UiFileNames(LAYOUT).check([...files.values()]);
+    const all = [...files.values()];
+    const teaching = (path: string) => path.startsWith(`${TEACHING}/`);
+    const found = [
+      ...new UiFileNames(LAYOUT).check(all.filter((f) => !teaching(f.path))),
+      ...new UiFileNames(TEACHING_LAYOUT).check(
+        all.filter(
+          (f) => teaching(f.path) || f.path.startsWith(`${LAYOUT.ui}/`),
+        ),
+      ),
+    ];
 
     expect(format(found)).toEqual([]);
   });

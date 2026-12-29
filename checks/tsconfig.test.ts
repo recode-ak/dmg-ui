@@ -27,6 +27,13 @@ const EXAMPLE_WEB = `${WEB_RUNNER}/tsconfig.json`;
 const WEB_APP = 'packages/example/src/runners/web-app/tsconfig.json';
 /** Адаптер Svelte: типы DOM и `.svelte` — только в программе web-приложения. */
 const WEB_SVELTE = 'packages/web-svelte/src';
+/** Браузерная часть web-приложения: клиент, общее видов и виды модулей. */
+const APP_BROWSER = [
+  'packages/example/src/runners/web-app/client',
+  'packages/example/src/runners/web-app/modules',
+  'packages/example/src/frontend/web-app-kit',
+  'packages/example/src/frontend/*/web-app',
+];
 /** Код вкладки панели живого прогона (D-UI-214): своя программа с DOM. */
 const LIVE_PAGE = 'packages/tg-bot/live/page';
 
@@ -65,6 +72,7 @@ describe('tsconfig.json раннера web — программа клиента
       `${WEB_RUNNER}/client`,
       LIVE_PAGE,
       WEB_SVELTE,
+      ...APP_BROWSER,
     ]);
   });
 });
@@ -89,8 +97,14 @@ describe('tsconfig.json web-приложения — программа с DOM �
     ]);
   });
 
-  it('include берёт web-svelte, exclude пуст', () => {
-    expect(app().include).toContain('../../../../web-svelte/src');
+  it('include берёт web-svelte, клиент и виды модулей, exclude пуст', () => {
+    expect(app().include).toEqual([
+      '../../../../web-svelte/src',
+      'client',
+      'modules',
+      '../../frontend/web-app-kit',
+      '../../frontend/*/web-app',
+    ]);
     expect(app().exclude).toEqual([]);
   });
 

@@ -3,6 +3,11 @@
 
 export { exampleSubject } from './example-subject';
 export { ExampleUiSetDef } from './example-ui.set';
+export { ExampleWebAppUiSetDef } from './example-web-app-ui.set';
+export { FaultyUiModuleDef } from './faulty/faulty.ui-module';
+export { FaultyScreenDef } from './faulty/shared/faulty.screen';
+export { MissingUiModuleDef } from './missing/missing.ui-module';
+export { MissingScreenDef } from './missing/shared/missing.screen';
 export { CheckProfileStoryDef } from './profile/check-profile/check-profile.story';
 export { ProfileSectionSocketDef } from './profile/check-profile/profile-section.socket';
 export { ProfileSummaryScreenDef } from './profile/check-profile/profile-summary.screen';

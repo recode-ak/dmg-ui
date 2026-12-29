@@ -1,0 +1,114 @@
+import {
+  ModulePassports,
+  PageBrowserHistory,
+  PageBrowserSocket,
+  PageClient,
+  PageReconnector,
+  PageSystemClock,
+} from 'dmg-ui/web-ui';
+import { mount } from 'svelte';
+import { LinkClick } from '../../../frontend/web-kit/link-click';
+import { exampleSubjectWire } from '../../web/example-subject.wire';
+import { StepPlace } from '../../web/view/step-place';
+import { exampleWebAppPlacements } from '../example-web-app.placements';
+import { exampleWebAppRoutes } from '../example-web-app.routes';
+import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
+import { webAppCodes } from '../web-app-codes';
+import Shell from './Shell.svelte';
+import { webAppEntries } from './web-app-entries';
+import { WebAppShell } from './web-app-shell';
+
+/** Что странице даёт среда: окно и адрес читает один `main.ts`. */
+export type WebAppClientEnv = {
+  readonly browser: Window;
+  readonly root: HTMLElement;
+  readonly origin: string;
+  readonly locale: string;
+  readonly timeZone: string;
+  connect(): WebSocket;
+  reload(): void;
+  /** Строка консоли — только фиксированный текст. */
+  log(text: string): void;
+};
+
+const FAULT = 'Сбой страницы';
+
+/** Привязка web-приложения к браузеру: сокет, клиент, каркас, ссылки. */
+export class WebAppClient {
+  constructor(private readonly env: WebAppClientEnv) {}
+
+  async start(): Promise<void> {
+    const { env } = this;
+    const reconnector = new PageReconnector({
+      sockets: () => new PageBrowserSocket(env.connect()),
+      clock: new PageSystemClock(),
+    });
+    env.browser.addEventListener('pagehide', () => reconnector.close());
+    // Страница из кэша «Назад»: сокет закрыт навсегда — загрузить заново.
+    env.browser.addEventListener('pageshow', (event) => {
+      if (event.persisted) env.reload();
+    });
+    const end = await reconnector.connect().catch(() => undefined);
+    if (end === undefined) return;
+    const fault = () => env.log(FAULT);
+    const client = new PageClient({
+      app: ExampleWebAppUiAppDef,
+      codes: webAppCodes(ExampleWebAppUiAppDef),
+      routes: exampleWebAppRoutes,
+      end,
+      placements: exampleWebAppPlacements,
+      observer: { record: () => {} },
+      faults: fault,
+      history: new PageBrowserHistory(env.browser),
+      stepPlace: StepPlace.key,
+      reviveSubject: exampleSubjectWire.revive,
+    });
+    reconnector.follow(end, (next) => client.attach(next));
+    const passports = ModulePassports.of(
+      ExampleWebAppUiAppDef,
+      exampleWebAppRoutes,
+    );
+    const shell = new WebAppShell({
+      client,
+      entries: webAppEntries(client, passports),
+      app: {
+        locale: env.locale,
+        timeZone: env.timeZone,
+        theme: 'light',
+        link: 'online',
+        readOnly: false,
+      },
+      fault,
+    });
+    mount(Shell, { target: env.root, props: { shell, passports } });
+    this.links(shell);
+    await client.boot().catch(fault);
+  }
+
+  /** Щелчок по ссылке страницы — переход внутри неё по правилу `LinkClick`. */
+  private links(shell: WebAppShell): void {
+    const { browser, origin } = this.env;
+    browser.addEventListener('click', (event) => {
+      const anchor =
+        event.target instanceof Element ? event.target.closest('a') : null;
+      if (anchor === null) return;
+      const path = LinkClick.target(
+        {
+          href: anchor.getAttribute('href') ?? undefined,
+          button: event.button,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          shiftKey: event.shiftKey,
+          altKey: event.altKey,
+          defaultPrevented: event.defaultPrevented,
+          target: anchor.getAttribute('target') ?? undefined,
+          download: anchor.hasAttribute('download'),
+        },
+        origin,
+      );
+      if (path === undefined) return;
+      event.preventDefault();
+      void shell.follow(path);
+    });
+  }
+}

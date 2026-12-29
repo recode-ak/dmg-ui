@@ -40,17 +40,6 @@ export class ModuleViews<V> {
     );
   }
 
-  /** Вид экрана модуля; экран вне модуля — бросок программисту. */
-  screen(def: AnyScreenDef): V {
-    const view = this.views.get(def);
-    if (view === undefined) {
-      throw new Error(
-        `ModuleViews: экран ${def.name} вне модуля ${this.module.name}`,
-      );
-    }
-    return view;
-  }
-
   /** Вид по `id` экрана из вида области; чужой `id` — `undefined`. */
   find(id: string): V | undefined {
     const [, module, name] = id.split('/');

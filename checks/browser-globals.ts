@@ -28,6 +28,8 @@ export class BrowserGlobalScanner {
   /** DOM-клиент раннера web учебного проекта: DOM и сокет — его работа. */
   protected static readonly BROWSER_ALLOWED = [
     'packages/example/src/runners/web/client/',
+    // Клиент web-приложения: окно, адрес и сокет читает он.
+    'packages/example/src/runners/web-app/client/',
     // Панель живого прогона — код вкладки web Telegram (D-UI-214).
     'packages/tg-bot/live/page/',
   ];

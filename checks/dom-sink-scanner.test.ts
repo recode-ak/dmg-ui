@@ -105,6 +105,17 @@ describe('DomSinkScanner — адрес и переход: href, src, location, 
     }
   });
 
+  it('второе место сборки ссылки — разметка модуля без фреймворка', () => {
+    const line = 'anchor.href = link.href;';
+    const front = 'packages/example/src/frontend';
+
+    expect(scan(line, `${front}/web-app-kit/plain-draw.ts`)).toEqual([]);
+    expect(scan(line, `${front}/web-kit/plain-draw.ts`)).toHaveLength(1);
+    expect(
+      scan('el.innerHTML = x;', `${front}/web-app-kit/plain-draw.ts`),
+    ).toHaveLength(1);
+  });
+
   it('адрес не приёмник там, где это не присваивание и не переход', () => {
     for (const clean of [
       'const href = props.link?.href;',

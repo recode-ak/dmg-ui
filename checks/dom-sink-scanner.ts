@@ -57,21 +57,22 @@ export class DomSinkScanner {
   );
 
   /**
-   * Единственное место сборки элементов страницы — полный путь от корня
-   * репо: адрес здесь проверяет `ExternalUrl`. По концу пути исключение не
-   * годится: файл с тем же именем в другом каталоге — не это место.
+   * Места сборки элементов со ссылкой — полные пути от корня репо: адрес
+   * здесь проверяет `ExternalUrl`. По концу пути исключение не годится: файл
+   * с тем же именем в другом каталоге — не это место.
    */
-  protected static readonly ADDRESS_HOME =
-    'packages/example/src/runners/web/client/dom-element.ts';
+  protected static readonly ADDRESS_HOMES: readonly string[] = [
+    'packages/example/src/runners/web/client/dom-element.ts',
+    'packages/example/src/frontend/web-app-kit/plain-draw.ts',
+  ];
 
   scan(files: SourceFile[]): Violation[] {
     const found: Violation[] = [];
     for (const file of files) {
       if (!DomSinkScanner.inZone(file.path)) continue;
-      const patterns =
-        file.path === DomSinkScanner.ADDRESS_HOME
-          ? [DomSinkScanner.SINKS]
-          : [DomSinkScanner.SINKS, DomSinkScanner.ADDRESS_SINKS];
+      const patterns = DomSinkScanner.ADDRESS_HOMES.includes(file.path)
+        ? [DomSinkScanner.SINKS]
+        : [DomSinkScanner.SINKS, DomSinkScanner.ADDRESS_SINKS];
       file.lines().forEach((text, index) => {
         for (const pattern of patterns) {
           for (const match of text.matchAll(pattern)) {

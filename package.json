@@ -63,6 +63,7 @@
     "example:tg:walk": "bun packages/example/src/runners/tg-bot/runner-walk.ts",
     "example:tg:live": "bun packages/example/src/runners/tg-bot/runner-live.ts",
     "example:web": "bun packages/example/src/runners/web/server/main.ts",
+    "example:web-app": "bun packages/example/src/runners/web-app/server/main.ts",
     "smoke": "bash scripts/consumer-smoke.sh",
     "smoke:release": "bash scripts/release-smoke.sh",
     "browser": "bun browser/run.ts",

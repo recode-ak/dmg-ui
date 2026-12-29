@@ -11,6 +11,12 @@
       "include": ["../../../../**/*"]
     }
   ],
-  "include": ["../../../../web-svelte/src"],
+  "include": [
+    "../../../../web-svelte/src",
+    "client",
+    "modules",
+    "../../frontend/web-app-kit",
+    "../../frontend/*/web-app"
+  ],
   "exclude": []
 }

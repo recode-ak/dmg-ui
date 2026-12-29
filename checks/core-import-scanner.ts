@@ -16,6 +16,8 @@ const FRONTEND = `${EXAMPLE}/frontend`;
 const RUNNERS = `${EXAMPLE}/runners`;
 /** Раннер `web`: оболочка в корне и четыре каталога, у каждого своя зона. */
 const WEB_RUNNER = `${RUNNERS}/web`;
+/** Раннер web-приложения: виды на трёх технологиях. */
+const APP_RUNNER = `${RUNNERS}/web-app`;
 /** Файлы `ArchApp` раннеров: вход графа, сборка проверки и общие места двух графов. */
 const ARCH_FILES = ['.arch.ts', '.graph.ts', '-arch.const.ts'];
 /** Пакет страничного канала: код входа `dmg-ui/web-ui`, подкаталоги разделены границей JSON. */
@@ -195,7 +197,52 @@ export class CoreImportScanner {
       `${RUNNERS}/dialog`,
       `${RUNNERS}/tg-bot`,
     ];
+    // Web-приложение: в сборку кусками едут виды модулей, их общее и раннер.
+    const appAllowed = [
+      ...browserAllowed,
+      'dmg-ui/web-svelte',
+      'svelte',
+      'react',
+      'react-dom/client',
+    ];
+    const foreignToApp = [
+      ...foreignToWeb,
+      `${RUNNERS}/web/server`,
+      `${RUNNERS}/web/testing`,
+      `${APP_RUNNER}/server`,
+    ];
     return new CoreImportScanner([
+      {
+        include: [`${FRONTEND}/*/web-app/`, `${FRONTEND}/web-app-kit/`],
+        exclude: ['.test.ts'],
+        forbidden: browserForbidden,
+        allowed: appAllowed,
+        forbiddenPaths: foreignToApp,
+      },
+      {
+        include: [`${APP_RUNNER}/`],
+        exclude: ['.test.ts', ...ARCH_FILES],
+        excludeDirs: [`${APP_RUNNER}/server/`],
+        forbidden: browserForbidden,
+        allowed: appAllowed,
+        forbiddenPaths: foreignToApp,
+      },
+      {
+        include: [`${APP_RUNNER}/server/`],
+        exclude: ['.test.ts'],
+        // Сборка клиента: среда и компилятор `.svelte`; клиент — только путём
+        // входа сборки, импортом сервер его не видит.
+        forbidden: [],
+        allowed: [
+          'node:*',
+          'bun:*',
+          'dmg-core/app',
+          'dmg-ui',
+          'dmg-ui/web-ui',
+          'svelte/compiler',
+        ],
+        forbiddenPaths: [`${APP_RUNNER}/client`],
+      },
       {
         include: ['packages/core/src/'],
         exclude: ['.test.ts'],
@@ -393,6 +440,7 @@ export class CoreImportScanner {
           `${RUNNERS}/tg-bot/`,
           `${RUNNERS}/tg-agent/`,
           `${WEB_RUNNER}/`,
+          `${APP_RUNNER}/`,
         ],
         forbidden: exampleForbidden,
         allowed: exampleAllowed,
@@ -739,10 +787,11 @@ export class CoreImportScanner {
         exclude: [],
         // Клиент DevTools и сценарии: среда, `bun:test`, тестовый вход `dmg-core`
         // и публичные входы пакета; сторонних библиотек нет. Из учебного проекта —
-        // только сервер раннера web (клиент — код для DOM), код пакетов — по именам входов.
+        // только серверы раннеров web и web-app (клиент — код для DOM), код пакетов — по
+        // именам входов.
         forbidden: [],
         allowed: ['node:*', 'bun:*', 'dmg-core/testing', 'dmg-ui/*'],
-        allowedPaths: [BROWSER, `${WEB_RUNNER}/server`],
+        allowedPaths: [BROWSER, `${WEB_RUNNER}/server`, `${APP_RUNNER}/server`],
       },
       {
         include: [`${ACCEPTANCE}/`],

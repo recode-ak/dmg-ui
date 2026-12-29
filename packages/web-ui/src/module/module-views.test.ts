@@ -20,10 +20,10 @@ const views = [
 ];
 
 describe('ModuleViews', () => {
-  test('вид — по Def экрана и по id экрана из вида', () => {
+  test('вид — по id экрана из вида области', () => {
     const registry = ModuleViews.of(todo, views);
 
-    expect(registry.screen(TaskCardScreenDef)).toBe('card');
+    expect(registry.find('exampleUi/todo/taskCard')).toBe('card');
     expect(registry.find('exampleUi/todo/taskList')).toBe('list');
     expect(registry.find('exampleUi/profile/taskList')).toBeUndefined();
     expect(registry.find('exampleUi/todo/nope')).toBeUndefined();
@@ -45,11 +45,5 @@ describe('ModuleViews', () => {
         ModuleView.for(TaskListScreenDef, 'again'),
       ]),
     ).toThrow('два для taskList');
-  });
-
-  test('экран вне модуля по Def — бросок программисту', () => {
-    expect(() =>
-      ModuleViews.of(todo, views).screen(ProfileSummaryScreenDef),
-    ).toThrow('profileSummary');
   });
 });
