@@ -39,8 +39,8 @@
 
 ```sh
 bun add valibot @valibot/to-json-schema \
-  git+ssh://git@github.com/recode-ak/dmg-core.git#v0.34.0 \
-  git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.64.0
+  git+ssh://git@github.com/recode-ak/dmg-core.git#v0.34.6 \
+  git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.64.1
 ```
 
 Почему одной. `dmg-core` у `dmg-ui` — peer-зависимость, а Bun ищет peer в реестре npm и получает 404. Если `dmg-core` назван в той же команде, Bun берёт его из git и peer удовлетворён. `@valibot/to-json-schema` — peer самого `dmg-core`.
@@ -80,11 +80,11 @@ bun add valibot @valibot/to-json-schema \
 - [`packages/tg-bot/`](packages/tg-bot/testing/telegram-story.test.ts) — канал Telegram: сторис на подставном порте Bot API, мир сквозного теста бота, dev-режим и панель живого прогона; подробно — гайды [Пакет мессенджера](docs/guides/messenger-package.md) и [Telegram](docs/guides/telegram.md).
 - [`packages/web-ui/src/`](packages/web-ui/src/server/page-host.ts) — страничный канал: несколько областей, между клиентом и сервером только JSON; подключение — гайд [Web-канал](docs/guides/web-channel.md).
 
-Оба канала проводят одну и ту же сторис при общем коде экранов; так проверяется нейтральность ядра ([D-UI-31](docs/decisions.md)). Сквозная проверка лежит на уровне монорепо, в [`acceptance/`](acceptance/channels-story.test.ts): один файл, семь сценариев на двух каналах и общем мире (`acceptance/support/`), плюс проверки нейтральности и состава; `tg-bot` проверяется своими тестами ([D-UI-102](docs/decisions.md)).
+Оба канала проводят одну и ту же сторис при общем коде экранов; так проверяется нейтральность ядра ([D-UI-31](docs/decisions.md)). Сквозная проверка лежит на уровне монорепо, в `acceptance/channels-story.test.ts`: один файл, семь сценариев на двух каналах и общем мире (`acceptance/support/`), плюс проверки нейтральности и состава; `tg-bot` проверяется своими тестами ([D-UI-102](docs/decisions.md)).
 
 ## Документы
 
-Вход — [`llms.txt`](llms.txt): оглавление документации и процесс продукта на слое UI. Агентам: процесс — [`docs/product/index.md`](docs/product/index.md), навык слоя — [`docs/guides/index.md`](docs/guides/index.md). Команде пакета — [`AGENTS.md`](AGENTS.md) (в репо; в поставку не входит).
+Вход — [`llms.txt`](llms.txt): оглавление документации и процесс продукта на слое UI. Агентам: процесс — [`docs/product/index.md`](docs/product/index.md), навык слоя — [`docs/guides/index.md`](docs/guides/index.md). Команде пакета — `AGENTS.md` (в репо; в поставку не входит).
 
 ## Разработка пакета
 
@@ -103,7 +103,7 @@ bun run check
 
 ## Статус
 
-Версия `0.64.0` не замораживает контракт между ядром и каналами: пока его определяют мессенджеры и страничный канал. Что в страничном канале не проверено без фреймворка — [D-UI-89](docs/decisions.md). Что дал выпуск и какой из них ломает — [CHANGELOG.md](CHANGELOG.md); шаги слома — решение по ID из строки «Ломает» в [decisions.md](docs/decisions.md), разделы «Что сломано» и «Подъём»; выпуски до `0.31.0` — перечнем в [D-UI-167](docs/decisions.md). Контракт правится релизом с записью в [decisions.md](docs/decisions.md) ([D-UI-5](docs/decisions.md)). Открытое — в [debt.md](docs/roadmap/debt.md).
+Версия `0.64.1` не замораживает контракт между ядром и каналами: пока его определяют мессенджеры и страничный канал. Что в страничном канале не проверено без фреймворка — [D-UI-89](docs/decisions.md). Что дал выпуск и какой из них ломает — [CHANGELOG.md](CHANGELOG.md); шаги слома — решение по ID из строки «Ломает» в [decisions.md](docs/decisions.md), разделы «Что сломано» и «Подъём»; выпуски до `0.31.0` — перечнем в [D-UI-167](docs/decisions.md). Контракт правится релизом с записью в [decisions.md](docs/decisions.md) ([D-UI-5](docs/decisions.md)). Открытое — в [debt.md](docs/roadmap/debt.md).
 
 ## Лицензия
 

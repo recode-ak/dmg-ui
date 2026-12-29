@@ -36,7 +36,7 @@ stories: [
 
 **Страница.** Действие `openAssignee` есть; карточка открывается в боковой панели, список в основной области не пропадает и перечитывается по событию назначения; «Закрыть» или «Назад» браузера закрывает панель, положение истории прежнее.
 
-Проверено: [channels-story.test.ts](../../acceptance/channels-story.test.ts) — «сценарий 2», «сценарий 3», «возврат с карточки исполнителя: список поручений перечитан», «карточка в side»
+Проверено: `acceptance/channels-story.test.ts` — «сценарий 2», «сценарий 3», «возврат с карточки исполнителя: список поручений перечитан», «карточка в side»
 
 Решения: D-UI-94, D-UI-95, D-UI-96.
 
@@ -61,7 +61,7 @@ tasks: {
 
 **Страница.** «Назад» — «Назад» браузера: шаг истории при уходе вглубь, замена при листании («Дальше» записей не прибавляет); открытие панели и окна — запись с пометкой `over`, «Назад» закрывает слой и не уходит со страницы (D-UI-97, D-UI-104).
 
-Проверено: [channels-story.test.ts](../../acceptance/channels-story.test.ts) — «сценарий 2», «сценарий 6», «в конце; три», «листание — замена записи истории»; [telegram-back-story.test.ts](../../packages/tg-bot/testing/telegram-back-story.test.ts) — «нажатие правит то же сообщение — меню», «/back в карточке»; [conversation-back-action.test.ts](../../packages/chat-ui/src/conversation/conversation-back-action.test.ts) — «путь как у нажатия»; [example-web-back.browser.test.ts](../../browser/example-web-back.browser.test.ts) — «запись не добавляется; ещё»
+Проверено: `acceptance/channels-story.test.ts` — «сценарий 2», «сценарий 6», «в конце; три», «листание — замена записи истории»; [telegram-back-story.test.ts](../../packages/tg-bot/testing/telegram-back-story.test.ts) — «нажатие правит то же сообщение — меню», «/back в карточке»; `packages/chat-ui/src/conversation/conversation-back-action.test.ts` — «путь как у нажатия»; `browser/example-web-back.browser.test.ts` — «запись не добавляется; ещё»
 
 Решения: D-UI-53, D-UI-97, D-UI-104, D-UI-108.
 
@@ -84,6 +84,6 @@ export const exampleWindowPlacements: readonly PagePlacement[] = [
 
 **Страница.** Поверх страницы окно, фон затемнён, фокус внутри; запись истории на открытие окна (`over`), назначение и выполнение внутри окна — замены, а не шаги. «Закрыть» и «К списку» закрывают окно движением назад; «Назад» браузера при открытом окне тоже закрывает его, следующий «Назад» — меню.
 
-Проверено: [channels-story.test.ts](../../acceptance/channels-story.test.ts) — «сценарий 6», «закрытие окна client.close», «при открытом окне закрывает его»; [example-web-back.browser.test.ts](../../browser/example-web-back.browser.test.ts) — «после закрытия окна кнопкой»
+Проверено: `acceptance/channels-story.test.ts` — «сценарий 6», «закрытие окна client.close», «при открытом окне закрывает его»; `browser/example-web-back.browser.test.ts` — «после закрытия окна кнопкой»
 
 Решения: D-UI-78, D-UI-81, D-UI-97.

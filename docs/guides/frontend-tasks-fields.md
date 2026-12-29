@@ -56,7 +56,7 @@ assign: {
 
 **Страница.** Поле числа — `type=number`, `min=1`, `max=99`, `step=1` из пределов схемы, подсказка связана с полем; булево в карточке задачи — чекбокс «Срочно» с подсказкой, дата — поле даты «Когда»; отказ схемы — замечание у поля, форма и введённое остались.
 
-Проверено: [channels-story.test.ts](../../acceptance/channels-story.test.ts) — «сценарий 5», «поле part: вид», «вопрос с подсказкой, примером и пределами»; [telegram-fields-story.test.ts](../../packages/tg-bot/testing/telegram-fields-story.test.ts) — «вопрос: подпись и подсказка»; [example-web-fields.browser.test.ts](../../browser/example-web-fields.browser.test.ts) — «type=number, min=1, max=99, step=1»; [action-fields.test.ts](../../packages/core/src/manifest/action-fields.test.ts) — «список имён — форма из этих полей в порядке списка», «правка hint не стирает label и example», «смысл своей схемы главнее поля UC», «без метки — бросок с именем поля»
+Проверено: `acceptance/channels-story.test.ts` — «сценарий 5», «поле part: вид», «вопрос с подсказкой, примером и пределами»; [telegram-fields-story.test.ts](../../packages/tg-bot/testing/telegram-fields-story.test.ts) — «вопрос: подпись и подсказка»; `browser/example-web-fields.browser.test.ts` — «type=number, min=1, max=99, step=1»; `packages/core/src/manifest/action-fields.test.ts` — «список имён — форма из этих полей в порядке списка», «правка hint не стирает label и example», «смысл своей схемы главнее поля UC», «без метки — бросок с именем поля»
 
 Решения: D-UI-100, D-UI-106, D-UI-136, D-UI-151.
 
@@ -125,7 +125,7 @@ jumpTo: {
 
 **Страница.** Карточек на странице нет. Кнопка «Справка» у заголовка области: достижима Tab, `aria-expanded` — `false`, затем по Enter блок под заголовком с разделами «Что можно сделать» и «Куда можно пойти».
 
-Проверено: [channels-story.test.ts](../../acceptance/channels-story.test.ts) — «сценарий 7», «справка показывает подсказку сторис followAssigned»; [help-cards.test.ts](../../packages/core/src/manifest/help-cards.test.ts) — «HelpCards»; [help-deck.test.ts](../../packages/chat-ui/src/conversation/help-deck.test.ts) — «карточка платформы», «длина карточки»; [conversation-help.test.ts](../../packages/chat-ui/src/conversation/conversation-help.test.ts) — «карточки справки», «карточка с правом», «кнопка справки экрана», «правка не дошла», «снимок прежней версии», «слот не своей строки»; [conversations.test.ts](../../packages/chat-ui/src/conversation/conversations.test.ts) — «слот не своей строки», «карточка справки длиннее сообщения»; [telegram-help-story.test.ts](../../packages/tg-bot/testing/telegram-help-story.test.ts) — «справка — ровно один sendMessage», «карточки — правка того же сообщения», «длинная справка»; [example-web-help.browser.test.ts](../../browser/example-web-help.browser.test.ts) — «справка области на странице в Chrome»; [runner-bot.test.ts](../../packages/example/src/runners/tg-bot/runner-bot.test.ts) — «карточка модуля «Поручения»», «кнопка «❓ Справка» списка — как /help»
+Проверено: `acceptance/channels-story.test.ts` — «сценарий 7», «справка показывает подсказку сторис followAssigned»; `packages/core/src/manifest/help-cards.test.ts` — «HelpCards»; `packages/chat-ui/src/conversation/help-deck.test.ts` — «карточка платформы», «длина карточки»; `packages/chat-ui/src/conversation/conversation-help.test.ts` — «карточки справки», «карточка с правом», «кнопка справки экрана», «правка не дошла», «снимок прежней версии», «слот не своей строки»; `packages/chat-ui/src/conversation/conversations.test.ts` — «слот не своей строки», «карточка справки длиннее сообщения»; [telegram-help-story.test.ts](../../packages/tg-bot/testing/telegram-help-story.test.ts) — «справка — ровно один sendMessage», «карточки — правка того же сообщения», «длинная справка»; `browser/example-web-help.browser.test.ts` — «справка области на странице в Chrome»; [runner-bot.test.ts](../../packages/example/src/runners/tg-bot/runner-bot.test.ts) — «карточка модуля «Поручения»», «кнопка «❓ Справка» списка — как /help»
 
 Решения: D-UI-107, D-UI-191, D-UI-196, D-UI-233.
 
@@ -139,7 +139,7 @@ jumpTo: {
 
 **Страница.** Новое соединение исполнителя, ставшего администратором, — форма выполнения доступна; вкладки того же адреса, не перезагруженные, остаются прежним человеком до обрыва связи.
 
-Проверено: [channels-story.test.ts](../../acceptance/channels-story.test.ts) — «смена роли: новое соединение исполнителя», «смена роли между показами»
+Проверено: `acceptance/channels-story.test.ts` — «смена роли: новое соединение исполнителя», «смена роли между показами»
 
 Решения: D-UI-88, D-UI-99, D-UI-109.
 

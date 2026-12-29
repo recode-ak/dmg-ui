@@ -134,7 +134,7 @@
 ### DISC-UI-21. `MessageIssuer` для сборки сообщений мастера
 - **Откуда:** трек формы, срез мастера: у беседы и у мастера две сборки `Message`, 2026-12-02.
 - **Суть:** `WizardReplies` собирает `Message` сам (`TextBuilder.of`), рядом лежит `ConversationReplies`, который делает то же для экранов и уведомлений. Поведение от этого не страдает, но формат `Message` правится в двух местах, и третье место сборки (например страница) повторит разбор.
-- **Сейчас:** `packages/chat-ui/src/wizard/wizard-replies.ts` и `packages/chat-ui/src/conversation/` — два сборщика; общий у них только `Message`.
+- **Сейчас:** `packages/chat-ui/src/conversation/wizard-replies.ts` и `packages/chat-ui/src/conversation/` — два сборщика; общий у них только `Message`.
 - **Открыто:** общий выдаватель `MessageIssuer` (текст, варианты, ряды) для беседы и мастера. Триггер — третье место сборки или правка формата `Message`.
 
 ### DISC-UI-24. `CommunityTopics.owns(community, topic)` вместо разбора handle у потребителя
