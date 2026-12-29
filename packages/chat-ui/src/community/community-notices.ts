@@ -5,8 +5,7 @@ import type {
 } from 'dmg-ui/server';
 import { SeenIds } from '../conversation/seen-ids';
 import { Sha256 } from '../conversation/sha256';
-import type { Message } from '../message/message.types';
-import { TextBuilder } from '../message/text-builder';
+import type { FormattedText, Message } from '../message/message.types';
 import { MessageFit } from '../messenger/message-fit';
 import type { CommunityPort } from '../messenger/messenger.types';
 import { MAX_PLACE_NOTICES } from './community.const';
@@ -113,16 +112,16 @@ export class CommunityNotices implements PlaceDelivery {
     notification: DeliveredPlaceNotification,
   ): Message | undefined {
     const { notification: node, data } = notification;
-    let text: string;
+    let text: FormattedText;
     try {
-      text = this.views.notification(node).text(data);
+      text = this.views.notification(node).formatted(data);
     } catch (error) {
       this.log.failed(node, 'presentation', error);
       return undefined;
     }
     const fitted = this.fit.message({
       kind: 'text',
-      text: TextBuilder.of(text),
+      text,
       options: [],
     });
     for (const cut of fitted.cuts) this.log.trimmed(node, cut.limit);

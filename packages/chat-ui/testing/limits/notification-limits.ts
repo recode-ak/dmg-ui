@@ -1,7 +1,7 @@
 import {
+  type FormattedText,
   type LimitCut,
   type MessengerCapabilities,
-  TextBuilder,
   TextLength,
 } from 'dmg-ui/chat-ui';
 import { ExampleFit } from './example-fit';
@@ -14,7 +14,7 @@ import type {
 
 /**
  * Мера уведомления для CH-01 — как его строит беседа (`notice`): текст
- * представления строкой, варианты-действия с подписью из Def, затем по
+ * представления (меряются видимые слова), варианты-действия с подписью из Def, затем по
  * варианту на ссылку со своей подписью из `links` или подписью экрана-цели;
  * кнопки-ссылки (D-UI-168) — с
  * подписью из Def и адресом из данных примера, у мессенджера без
@@ -32,7 +32,7 @@ export class NotificationLimits {
 
   /** Нарушения уведомления с действиями и ссылками — без текста и данных. */
   check(
-    text: string,
+    text: FormattedText,
     links: readonly NoticeLink[],
     actions: readonly NoticeButton[] = [],
     outlinks: readonly NoticeOutlink[] = [],
@@ -43,11 +43,17 @@ export class NotificationLimits {
     const shown =
       buttons || outlinks.length === 0
         ? text
-        : `${text}\n\n${outlinks.map(({ label }) => label).join('\n')}`;
+        : [
+            ...text,
+            {
+              text: `\n\n${outlinks.map(({ label }) => label).join('\n')}`,
+              styles: [],
+            },
+          ];
     const message = this.fit
       .cuts({
         kind: 'text',
-        text: TextBuilder.of(shown),
+        text: shown,
         options: [...actions, ...links].map(({ label }) => ({
           ref: STUB_REF,
           label,

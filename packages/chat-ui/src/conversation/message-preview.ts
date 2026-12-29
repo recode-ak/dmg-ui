@@ -69,7 +69,7 @@ export class MessagePreview {
   notification(preview: NotificationPreview): Message {
     const text = this.views
       .notification(preview.notification)
-      .text(preview.data);
+      .formatted(preview.data);
     const message = this.replies().notice(
       preview.notification,
       text,

@@ -14,20 +14,25 @@ import {
   exampleDialogViews,
   TASK_A,
   TaskAssignedNotificationDef,
+  TodoUiModuleDef,
 } from 'dmg-ui/example';
 import type { DeliveredNotification } from 'dmg-ui/server';
 import { RuntimeKit, T0, testRenderContext } from 'dmg-ui/testing/fixtures';
 import { MemoryMessenger, type MessengerEntry } from '../../testing';
 import { DialogTraces } from '../dialog/dialog-traces';
-import type { Message } from '../message/message.types';
+import type { FormattedText, Message } from '../message/message.types';
 import { PlainText } from '../message/plain-text';
+import { TextBuilder } from '../message/text-builder';
 import { LimitedMessenger } from '../messenger/limited-messenger';
 import type {
   Delivery,
   MessageHandle,
   MessengerCapabilities,
 } from '../messenger/messenger.types';
+import { AppChatViews } from '../view/app-chat-views';
+import { NotificationPresenter } from '../view/notification-presenter';
 import { VIEW_TEXTS } from '../view/view.const';
+import type { NotificationRender } from '../view/view.types';
 import { Conversation } from './conversation';
 import {
   CONVERSATION_TEXTS,
@@ -138,6 +143,8 @@ const sceneOf = (
     readonly snapshot?: ConversationSnapshot;
     /** Сборка кода вместо учебной: подмена кода уведомления. */
     readonly codes?: AppCodeLoaders;
+    /** Представления вместо учебных: подмена вида уведомления. */
+    readonly views?: AppChatViews;
   } = {},
 ) => {
   const clock = { now: T0 };
@@ -157,7 +164,7 @@ const sceneOf = (
         requests += 1;
         return `r-${requests}`;
       }),
-      views: exampleDialogViews(ExampleDialogUiAppDef),
+      views: options.views ?? exampleDialogViews(ExampleDialogUiAppDef),
       messenger: new LimitedMessenger({ port: messenger, logger }),
       logger,
       peer: PEER,
@@ -1343,3 +1350,127 @@ describe('уведомление беседы — кнопка-ссылка (D-U
     expect(edit?.message).not.toHaveProperty('links');
   });
 });
+
+/** Учебная сборка бесед с другим представлением уведомления «назначена задача». */
+const assignedViews = (
+  render: NotificationRender<typeof TaskAssignedNotificationDef>,
+): AppChatViews =>
+  AppChatViews.of(
+    ExampleDialogUiAppDef,
+    exampleDialogViews(ExampleDialogUiAppDef)
+      .registries()
+      .map((views) =>
+        views.module === TodoUiModuleDef
+          ? views.over([
+              NotificationPresenter.for(TaskAssignedNotificationDef, render),
+            ])
+          : views,
+      ),
+  );
+
+/** Вид с жирным значением последним: за ним дописывается ссылка. */
+const boldTail = assignedViews(({ title }) =>
+  new TextBuilder().text('Задача: ').bold(title).build(),
+);
+const BOLD_TAIL: FormattedText = [
+  { text: 'Задача: ', styles: [] },
+  { text: 'Сыр', styles: ['bold'] },
+];
+
+describe.each(MESSENGERS)(
+  'уведомление беседы с оформлением (%s)',
+  (_, make) => {
+    test('оформление вида доходит фрагментами; разметка из данных — знаками', async () => {
+      const title = '**x** <b>y</b> [z](https://example.org)';
+      const s = sceneOf(make, {
+        views: assignedViews((data) =>
+          new TextBuilder().bold('Задача:').text(' ').text(data.title).build(),
+        ),
+      });
+      await s.enter('start');
+
+      await s.notify(assigned('e-1', { data: { title } }));
+
+      expect(notices(s.messenger)[0]?.message.text).toStrictEqual([
+        { text: 'Задача:', styles: ['bold'] },
+        { text: ` ${title}`, styles: [] },
+      ]);
+    });
+
+    test('вид строкой — один фрагмент без стилей', async () => {
+      const s = sceneOf(make);
+      await s.enter('start');
+
+      await s.notify(assigned('e-1'));
+
+      expect(notices(s.messenger)[0]?.message.text).toStrictEqual(
+        TextBuilder.of('Тебе назначена задача: Сыр'),
+      );
+    });
+
+    test('ссылка после жирного хвоста — кнопкой, а без кнопок-ссылок абзацем без стиля хвоста', async () => {
+      const s = sceneOf(make, { views: boldTail });
+      await s.enter('start');
+
+      await s.notify(assigned('e-1', { outlinks: [details()] }));
+
+      const message = notices(s.messenger)[0]?.message;
+      if (s.messenger.capabilities.links === undefined) {
+        expect(message?.text).toStrictEqual([
+          ...BOLD_TAIL,
+          { text: '\n\n', styles: [] },
+          { text: DETAILS_LABEL, styles: [], link: TASK_LINK },
+        ]);
+        expect(message).not.toHaveProperty('links');
+      } else {
+        expect(message?.text).toStrictEqual(BOLD_TAIL);
+        expect(message?.links).toEqual([
+          { label: DETAILS_LABEL, url: TASK_LINK },
+        ]);
+      }
+    });
+
+    test('длиннее лимита — обрезано по видимым словам, «…» в стиле обрезанного, один warn', async () => {
+      const s = sceneOf(make, {
+        views: assignedViews(({ title }) =>
+          new TextBuilder().bold(title).build(),
+        ),
+      });
+      await s.enter('start');
+      const { max } = s.messenger.capabilities.textWithOptions;
+
+      await s.notify(
+        assigned('e-1', { data: { title: 'я'.repeat(max + 100) } }),
+      );
+
+      expect(notices(s.messenger)[0]?.message.text).toStrictEqual([
+        { text: `${'я'.repeat(max - 1)}…`, styles: ['bold'] },
+      ]);
+      expect(s.logger.records).toMatchObject([
+        {
+          level: 'warn',
+          meta: { operation: 'notify', limit: 'textWithOptions' },
+        },
+      ]);
+    });
+
+    test('после действия сообщение заменяет текст исхода — без стилей', async () => {
+      const s = sceneOf(make, { views: boldTail });
+      s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+      await s.enter('start');
+      await s.notify(assigned('e-1', { actions: [COMPLETE] }));
+      const mark = s.messenger.journal.length;
+
+      await s.pressRef(actionRef(s));
+
+      const said = s.messenger.journal
+        .slice(mark)
+        .flatMap((entry) =>
+          entry.op === 'edited' || entry.op === 'sent' ? [entry.message] : [],
+        );
+      expect(said.map((message) => message.text)).toStrictEqual([
+        TextBuilder.of(COMPLETE_SHOWN),
+      ]);
+    });
+  },
+);
