@@ -2293,11 +2293,11 @@ describe('PageClient — обрыв и переподключение', () => {
     expect(client.region('main').note).toBe(FORM_TEXTS.conflict);
   });
 
-  test('обрыв раньше перечитывания после input: «могла записаться» — и без связи, и после перечитывания', async () => {
+  test('обрыв раньше перечитывания после input: без связи — проверь, когда вернётся; потом «могла записаться»', async () => {
     const { client, view } = await unread(taken);
 
     expectKept(client, view);
-    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
+    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmedOffline);
     await expectReread(client);
     expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
   });
@@ -2332,7 +2332,7 @@ describe('PageClient — обрыв и переподключение', () => {
     {
       cause: 'input',
       error: taken,
-      offlineNote: PAGE_NOTES.unconfirmed,
+      offlineNote: PAGE_NOTES.unconfirmedOffline,
       fresh: PAGE_NOTES.unconfirmed,
     },
   ];

@@ -742,7 +742,7 @@ export class PageClient {
         ) {
           await this.reconcile(
             region,
-            PAGE_NOTES.unconfirmed,
+            PAGE_NOTES.unconfirmedOffline,
             PAGE_NOTES.unconfirmed,
           );
           return;
