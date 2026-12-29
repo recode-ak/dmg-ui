@@ -101,6 +101,7 @@ const WEB_UI = [
   'PageViews',
   'PageWire',
   'RegionModules',
+  'RepeatPress',
   'ServerMessage',
   'WidgetKeys',
   'WidgetRegistry',

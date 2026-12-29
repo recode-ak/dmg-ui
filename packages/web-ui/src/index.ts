@@ -24,7 +24,8 @@
 // не выходят. Жест показывает ожидаемый итог до ответа — функция
 // представления `PageExpected` (D-UI-84). Областей три — основная, соседняя и модальная
 // (`PageRegionName`): куда открыть переход, объявляет приложение страниц
-// (`PagePlacement`).
+// (`PagePlacement`). Лишнее нажатие (второй щелчок подряд, повтор зажатого
+// Enter) называет `RepeatPress`; гасит его каркас.
 
 export { PageBrowserDrafts } from './client/page-browser-drafts';
 export type { PageBrowserStorageWindow } from './client/page-browser-drafts.types';
@@ -152,6 +153,7 @@ export {
   type PageScreenRender,
   PageViews,
 } from './view/page-views';
+export { type PressFacts, RepeatPress } from './view/repeat-press';
 export type { ViewSource } from './view/view-source.types';
 export { WidgetKeys } from './view/widget-keys';
 export { WidgetRegistry } from './view/widget-registry';
