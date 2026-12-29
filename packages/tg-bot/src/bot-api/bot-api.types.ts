@@ -76,6 +76,8 @@ export type SendMessageParams = {
   readonly link_preview_options?: LinkPreviewOptions;
   /** Тема форума (D-UI-140): `message_thread_id`; нет — сообщение в общий чат. */
   readonly message_thread_id?: number;
+  /** Сообщение без звука уведомления. */
+  readonly disable_notification?: boolean;
 };
 
 /** Правка текста; без `reply_markup` Bot API снимает клавиатуру. */
