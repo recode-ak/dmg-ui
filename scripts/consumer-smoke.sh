@@ -2,7 +2,9 @@
 # Проверка установки dmg-ui глазами потребителя: пустой проект, установка по
 # спецификатору, состав `node_modules/dmg-ui` (поставка деревом выпуска,
 # D-UI-170), импорт шестнадцати входов и сверка их с `exports`, запуск и tsc;
-# поставщик `dmg-ui` в `providers`: `dmg-core gen` видит его шесть видов.
+# поставщик `dmg-ui` в `providers`: `dmg-core gen` видит его шесть видов;
+# страница на Svelte по разделу «Установка» гайда web-modules.md: tsc с content
+# mapper проходит на верной пропе и называет неверную в своём `.svelte`.
 # Сеть и ssh нужны, поэтому в `bun run check` скрипт не входит.
 #
 #   bun run smoke git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.3.0
@@ -199,4 +201,63 @@ echo "smoke: bun run"
 bun run smoke.ts
 echo "smoke: tsc --noEmit"
 bunx tsc --noEmit
+
+echo "smoke: tsc --noEmit --runExternalCode (Svelte)"
+# После проверок без Svelte: продукту без него ни `svelte`, ни mapper не нужны.
+bun add svelte >/dev/null
+bun add -d @sveltejs/ts-content-mapper >/dev/null
+mkdir page
+# Настройка из гайда; у mapper без `include` — иначе файлы пакета не покрыты.
+cat >tsconfig.page.json <<'JSON'
+{
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "types": ["bun"]
+  },
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
+  "include": ["page"]
+}
+JSON
+cat >page/Badge.svelte <<'SVELTE'
+<script lang="ts">
+  let { count }: { count: number } = $props();
+</script>
+
+<p>{count}</p>
+SVELTE
+cat >page/View.svelte <<'SVELTE'
+<script lang="ts">
+  import Badge from './Badge.svelte';
+</script>
+
+<Badge count={1} />
+SVELTE
+cat >page/module.ts <<'TS'
+import { svelteModule } from 'dmg-ui/web-svelte';
+import View from './View.svelte';
+
+export const pageModule = svelteModule(View);
+TS
+bunx tsc -p tsconfig.page.json --noEmit --runExternalCode
+
+# Проверка должна уметь падать: строка в числовую пропу своего `.svelte`.
+sed -i 's|<Badge count={1} />|<Badge count="one" />|' page/View.svelte
+if wrong="$(bunx tsc -p tsconfig.page.json --noEmit --runExternalCode 2>&1 </dev/null)"; then
+  echo "smoke: tsc пропустил неверную пропу в page/View.svelte" >&2
+  exit 1
+fi
+# Место — имя пропы (строка 5, колонка 8), и других ошибок нет.
+EXPECTED_ERROR="page/View.svelte(5,8): error TS2322: Type 'string' is not assignable to type 'number'."
+if [ "$wrong" != "$EXPECTED_ERROR" ]; then
+  echo "smoke: ждали только ошибку о пропе count: $EXPECTED_ERROR" >&2
+  echo "$wrong" >&2
+  exit 1
+fi
 echo "smoke: ok"
