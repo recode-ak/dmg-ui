@@ -216,6 +216,17 @@ export class ConversationOutput {
     return this.standing !== undefined;
   }
 
+  /** В чате стоит шаг живого экрана (вопрос поля, подтверждение). */
+  stepped(): boolean {
+    return this.standing === 'step';
+  }
+
+  /** Следующий показ того же места — правка: место последнее и канал правит. */
+  inPlace(): boolean {
+    const { capabilities } = this.parts.messenger;
+    return this.latest && this.handles.length > 0 && capabilities.edit;
+  }
+
   /** Живого экрана в чате больше нет; `step` — только если там стоит шаг. */
   lapse(only?: 'step'): void {
     if (only === undefined || this.standing === only) this.standing = undefined;

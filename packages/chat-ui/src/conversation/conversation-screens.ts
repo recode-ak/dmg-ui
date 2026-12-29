@@ -24,6 +24,9 @@ import type { ConversationReplies } from './conversation-replies';
 import type { RefTable } from './ref-table';
 import { ScreenFingerprint } from './screen-fingerprint';
 
+/** Показанный вид и начальные значения полей ввода — строками для сверки. */
+type Sight = { readonly composed: string; readonly inputs: string };
+
 /**
  * Живой экран беседы: номер, экземпляр ядра, отпечаток показанного, страница
  * вариантов; в памяти — показ целиком (с отключёнными вариантами, которых в
@@ -36,7 +39,7 @@ type LiveScreen = {
   readonly unlisten: () => void;
   shown: string;
   page: number;
-  seen?: { readonly composed: string; readonly revision: number };
+  seen?: Sight & { readonly revision: number };
   /**
    * След отправки, после отказа которой дело могло исполниться: перед
    * следующим показом экран читается заново. Новое чтение — новый `live`,
@@ -45,6 +48,8 @@ type LiveScreen = {
   doubt?: Trace;
   /** Показанный вид несёт пометку «данные могли устареть»: свежий её снимет. */
   warned?: boolean;
+  /** Чтение по сигналу молчало, и свежий вид с тех пор не показан. */
+  silenced?: boolean;
   /** Заметка перед последним показанным видом (без пометки): показ по инициативе её не стирает. */
   note?: string;
 };
@@ -407,23 +412,86 @@ export class ConversationScreens {
     const live = this.live;
     const view = live?.instance.view();
     if (live === undefined || view?.behind === undefined) return revision;
-    const before = live.seen?.composed ?? JSON.stringify(this.compose(view));
-    await live.instance.catchUp();
-    const fresh = live.instance.view();
-    if (fresh.behind !== undefined) return revision;
-    if (
-      fresh.status !== 'ready' ||
-      JSON.stringify(this.compose(fresh)) !== before
-    ) {
+    const outcome = await this.caughtUp(live);
+    if (outcome === 'changed') {
       await this.show(CONVERSATION_TEXTS.stale);
       return undefined;
     }
-    this.parts.refs.rebase(live.serial, view.revision, fresh.revision);
-    this.parts.rebased(live.serial, view.revision, fresh.revision);
-    if (live.seen?.revision === view.revision) {
-      live.seen = { ...live.seen, revision: fresh.revision };
+    return outcome === 'same' && revision === view.revision
+      ? live.instance.view().revision
+      : revision;
+  }
+
+  /**
+   * Перед отправкой набранного: несвежий вид догоняется. Вид стал другим —
+   * ответит исполнитель по прежней ревизии; вместо экрана встал отказ —
+   * показ и `false`.
+   */
+  async ahead(): Promise<boolean> {
+    const live = this.live;
+    if (live?.instance.view().behind === undefined) return true;
+    await this.caughtUp(live);
+    if (live.instance.view().status === 'ready') return true;
+    await this.show(CONVERSATION_TEXTS.stale);
+    return false;
+  }
+
+  /**
+   * Свободный текст основному действию: на разговоре вопрос уходит на свежем
+   * виде, на прочем экране это жест по показанному (`actual`). `false` — не
+   * отправлять.
+   */
+  async typed(): Promise<boolean> {
+    const view = this.live?.instance.view();
+    if (view === undefined) return true;
+    return this.parts.talks(view.screen)
+      ? this.ahead()
+      : (await this.actual(view.revision)) !== undefined;
+  }
+
+  /**
+   * Догнать несвежий вид вместе с чтением по сигналу, пришедшему во время
+   * него: не прочитано; прочитано то же — показ и начальные значения полей,
+   * ссылки и черновик переведены на новую ревизию; прочитано другое.
+   */
+  private async caughtUp(
+    live: LiveScreen,
+  ): Promise<'unread' | 'same' | 'changed'> {
+    const view = live.instance.view();
+    const before = live.seen ?? this.sight(view);
+    await live.instance.catchUp();
+    await live.instance.settled();
+    const fresh = live.instance.view();
+    if (fresh.revision === view.revision) return 'unread';
+    if (!this.unchanged(fresh, before)) return 'changed';
+    this.move(live, view.revision, fresh.revision);
+    return 'same';
+  }
+
+  /** Что человек видит и с чем открывает ввод: показ и начальные значения полей. */
+  private sight(view: InstanceView): Sight {
+    return {
+      composed: JSON.stringify(this.compose(view)),
+      inputs: JSON.stringify([
+        view.actions.map(({ fields, editing }) => [fields, editing]),
+        view.locals.map(({ fields }) => fields),
+      ]),
+    };
+  }
+
+  private unchanged(view: InstanceView, seen: Sight): boolean {
+    const now = this.sight(view);
+    return now.composed === seen.composed && now.inputs === seen.inputs;
+  }
+
+  /** Тот же вид на новой ревизии: ссылки экрана и черновик переходят на неё. */
+  private move(live: LiveScreen, from: number, to: number): void {
+    if (from === to) return;
+    this.parts.refs.rebase(live.serial, from, to);
+    this.parts.rebased(live.serial, from, to);
+    if (live.seen?.revision === from) {
+      live.seen = { ...live.seen, revision: to };
     }
-    return revision === view.revision ? fresh.revision : revision;
   }
 
   /** Вид экземпляра в живое место как есть, без чтения. */
@@ -441,6 +509,8 @@ export class ConversationScreens {
       behind !== undefined && note === CONVERSATION_TEXTS.stale
         ? this.parts.output.unknownRefText()
         : note;
+    // Ответ на нажатие в следующие показы не переносится.
+    const kept = said === this.parts.output.unknownRefText() ? undefined : said;
     const lead =
       [said, behind].filter((line) => line !== undefined).join('\n\n') ||
       undefined;
@@ -452,6 +522,7 @@ export class ConversationScreens {
       live.page,
     );
     live.shown = await ScreenFingerprint.of(composed.messages);
+    live.silenced = behind !== undefined;
     // Показ целиком — только доставленный: недоставку исправит следующее
     // перечитывание и с прежним видом.
     live.seen = undefined;
@@ -463,11 +534,8 @@ export class ConversationScreens {
     );
     if (delivered) {
       live.warned = behind !== undefined;
-      live.note = said;
-      live.seen = {
-        composed: JSON.stringify(composed),
-        revision: view.revision,
-      };
+      live.note = kept;
+      live.seen = { ...this.sight(view), revision: view.revision };
     }
   }
 
@@ -500,10 +568,11 @@ export class ConversationScreens {
     const drafts = this.parts.drafts(live.serial);
     const asking = this.asking();
     if (view.behind !== undefined) {
+      live.silenced = true;
       const silent =
         view.behind === 'retrying' || live.warned === true || drafts || asking;
       if (!silent) {
-        await this.display(live, live.note, {
+        await this.display(live, this.carried(live), {
           initiative: true,
           silent: true,
         });
@@ -513,20 +582,28 @@ export class ConversationScreens {
     const seen = live.seen;
     // Жест уже догнал этот вид (`actual`): шаг, открытый им, не затирается.
     if (seen?.revision === view.revision && (drafts || asking)) return;
+    // Черновик молча переходит на новую ревизию только за удачным повтором:
+    // иначе свежие значения сверяет мастер по показу (D-UI-136). Без
+    // черновика начальные значения полей никому не нужны: сверяется показ.
     const same =
       seen !== undefined &&
-      !drafts &&
-      JSON.stringify(this.compose(view)) === seen.composed;
-    if (same && (live.warned !== true || asking)) {
-      // Черновика над экраном нет (`drafts`): переводить нужно только ссылки.
-      if (seen.revision !== view.revision) {
-        this.parts.refs.rebase(live.serial, seen.revision, view.revision);
-        live.seen = { ...seen, revision: view.revision };
-      }
-      live.warned = false;
+      (drafts
+        ? live.silenced === true && this.unchanged(view, seen)
+        : JSON.stringify(this.compose(view)) === seen.composed);
+    live.silenced = false;
+    // Под стоящим вопросом или шагом пометки нет — снимать нечего.
+    const covered = asking || (drafts && this.parts.output.stepped());
+    if (same && (live.warned !== true || covered)) {
+      this.move(live, seen.revision, view.revision);
       return;
     }
-    await this.show(same ? live.note : undefined, { initiative: true });
+    const note = same ? this.carried(live) : undefined;
+    await this.show(note, { initiative: true });
+  }
+
+  /** Прежняя заметка в показе по инициативе — только правкой: новым сообщением она прозвучала бы снова. */
+  private carried(live: LiveScreen): string | undefined {
+    return this.parts.output.inPlace() ? live.note : undefined;
   }
 
   /**
@@ -535,9 +612,10 @@ export class ConversationScreens {
    * подъёма. Шаг мастера знает `drafts`.
    */
   private asking(): boolean {
-    return this.parts.output
-      .refs()
-      .some((ref) => this.parts.refs.entry(ref)?.kind === 'confirm');
+    return this.parts.output.refs().some((ref) => {
+      const entry = this.parts.refs.entry(ref);
+      return entry?.kind === 'confirm' && entry.screen === this.live?.serial;
+    });
   }
 
   /** Снимок экземпляра живого экрана. */

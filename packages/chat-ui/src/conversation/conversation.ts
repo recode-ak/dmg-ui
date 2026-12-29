@@ -621,7 +621,10 @@ export class Conversation {
     // Отключённый вариант ничего не меняет: ни мастер, ни экземпляр (D-UI-105).
     if (entry.kind === 'disabled') {
       const on = await this.screens.onScreen(entry.screen);
-      if (on !== undefined) await this.outcomes.disabled(on, entry.name);
+      if (on === undefined) return;
+      const { revision } = on.instance.view();
+      if ((await this.screens.actual(revision)) === undefined) return;
+      await this.outcomes.disabled(on, entry.name);
       return;
     }
     if (
