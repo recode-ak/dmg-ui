@@ -500,6 +500,19 @@ export class PageClient {
     if (ready.instance === undefined) return ready.outcome;
     const { instance } = ready;
     const outcome = await instance.local({ name, input });
+    const current = this.regions.instance(region);
+    if (
+      outcome.kind === 'unavailable' &&
+      outcome.reason === 'closed' &&
+      current !== instance
+    ) {
+      // Пока выбор ждал очереди, экземпляр сменили. Тот же экран прочитан
+      // заново — выбор ложится на него; на другом говорить о нём нечего.
+      const same =
+        JSON.stringify(current?.snapshot().address) ===
+        JSON.stringify(instance.snapshot().address);
+      return same ? this.local(region, name, input) : outcome;
+    }
     switch (outcome.kind) {
       case 'changed':
         this.regions.mark(region, {});

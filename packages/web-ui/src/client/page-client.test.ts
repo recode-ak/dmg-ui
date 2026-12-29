@@ -182,6 +182,11 @@ class StubEnd implements ClientEnd {
     for (const reply of queue) reply();
   }
 
+  /** Отдаёт только первый удержанный ответ на `uc`; остальные ждут дальше. */
+  releaseFirst(uc: string): void {
+    this.held.get(uc)?.shift()?.();
+  }
+
   onMessage(handler: (message: ServerMsg) => Promise<void> | void): void {
     this.handlers.push(handler);
   }
@@ -8246,5 +8251,51 @@ describe('PageClient — слова о неизвестном исходе не 
       stale: 'offline',
     });
     expect(client.region('main').note).toBeUndefined();
+  });
+
+  test('выбор, вставший за перечитыванием, ложится на прочитанный проверкой экран, а не пишет «Экран закрыт»', async () => {
+    const end = answered().answer(
+      'createTask',
+      err(
+        ErrorDef.serialize(
+          CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+        ),
+      ),
+    );
+    const { client } = await listed(end);
+    await client.submit('main', 'create', { title: 'Яйца' });
+    end.hold('listTasks');
+    const checking = client.check('main');
+    await end.flush();
+    end.emit(signalOf(watchOf(end, LIST_ID), 'e-1'));
+    await end.flush();
+    const choosing = client.local('main', 'toggle', { taskId: TASK_A });
+    await end.flush();
+
+    // Проверка прочитана раньше, чем перечитывание, за которым стоит выбор.
+    end.releaseFirst('listTasks');
+    await checking;
+    end.release('listTasks');
+    const outcome = await choosing;
+
+    expect(outcome).toEqual({ kind: 'changed' });
+    expect(client.region('main').view?.state).toEqual({ selected: [TASK_A] });
+    expect(client.region('main').note).toBeUndefined();
+  });
+
+  test('выбор, переживший свой экран, на другом «Экран закрыт» не пишет', async () => {
+    const end = answered();
+    const { client } = await listed(end);
+    end.hold('listTasks');
+    end.emit(signalOf(watchOf(end, LIST_ID), 'e-1'));
+    await end.flush();
+    const choosing = client.local('main', 'toggle', { taskId: TASK_A });
+
+    await client.route('/assigned');
+    end.release('listTasks');
+
+    expect(await choosing).toEqual({ kind: 'unavailable', reason: 'closed' });
+    expect(client.region('main').note).toBeUndefined();
+    expect(client.region('main').address?.screen).toBe(ASSIGNED.screen);
   });
 });
