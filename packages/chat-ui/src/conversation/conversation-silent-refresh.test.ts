@@ -270,6 +270,19 @@ describe('Сигнал, а чтение не ответило — беседа',
     expect(next.body()).toBe(FRESH);
   });
 
+  test('после подъёма сервис замолчал на сигнале — пометка приходит без жеста', async () => {
+    const first = sceneOf();
+    await first.enter();
+    const s = sceneOf(first.messenger, first.conversation.snapshot());
+    // Сигнал собеседника без показа: экран поднят, а в чате — прежний вид.
+    await s.pressRef('nosuchref');
+    s.world.failure = SILENCE;
+    await s.emit('e-1');
+    await s.exhaust();
+
+    expect(s.body()).toBe(`${BEHIND}\n\n${OLD}`);
+  });
+
   test('беседа закрыта, пока ждёт повтора, — повтора нет', async () => {
     const s = await silent();
 

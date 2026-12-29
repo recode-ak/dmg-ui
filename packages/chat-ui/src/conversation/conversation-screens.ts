@@ -498,7 +498,7 @@ export class ConversationScreens {
     if (live?.instance !== instance) return;
     const view = instance.view();
     const drafts = this.parts.drafts(live.serial);
-    const asking = this.parts.output.asking();
+    const asking = this.asking();
     if (view.behind !== undefined) {
       const silent =
         view.behind === 'retrying' || live.warned === true || drafts || asking;
@@ -527,6 +527,17 @@ export class ConversationScreens {
       return;
     }
     await this.show(same ? live.note : undefined, { initiative: true });
+  }
+
+  /**
+   * В живом месте стоит вопрос подтверждения: у него есть ссылка «Да/Нет».
+   * Судим по ссылкам сообщения, а не по памяти процесса — верно и после
+   * подъёма. Шаг мастера знает `drafts`.
+   */
+  private asking(): boolean {
+    return this.parts.output
+      .refs()
+      .some((ref) => this.parts.refs.entry(ref)?.kind === 'confirm');
   }
 
   /** Снимок экземпляра живого экрана. */
