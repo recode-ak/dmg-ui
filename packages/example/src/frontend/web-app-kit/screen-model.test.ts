@@ -98,6 +98,7 @@ const region = (
   },
   past: false,
   busy: new Set(),
+  scope: 's1',
   ...more,
 });
 
@@ -123,6 +124,14 @@ describe('screenModel — область глазами разметки', () =>
     expect(model.links.map((link) => link.href)).toEqual([
       'https://example.org/a',
     ]);
+  });
+
+  it('id причины — свой у каждой области: тот же экран стоит дважды', () => {
+    const why = (scope: string) =>
+      screenModel(region([create()], {}, { scope }), draws()).forms[0]?.whyId;
+
+    expect(why('s1')).toBe('why-s1-create');
+    expect(why('s2')).toBe('why-s2-create');
   });
 
   it('кнопка с названием встаёт на место названия; выполненная — без «Выполнить»', () => {

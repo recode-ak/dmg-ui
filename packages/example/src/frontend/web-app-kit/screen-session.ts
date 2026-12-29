@@ -14,6 +14,8 @@ export type SessionRegion = ModuleRegion & {
   readonly past: boolean;
   /** Ключи нажатий, ждущих ответа (`ScreenSession.key`). */
   readonly busy: ReadonlySet<string>;
+  /** Отличает область в `id` разметки: тот же экран может стоять дважды. */
+  readonly scope: string;
 };
 
 /**
@@ -42,6 +44,9 @@ export class ScreenSession {
     return JSON.stringify([address ?? null, name, input ?? null]);
   }
 
+  private static made = 0;
+
+  private readonly scope = `s${++ScreenSession.made}`;
   /** Последний вид с данными — пока грузится следующий. */
   private last: ModuleRegion | undefined;
   private readonly busy = new Set<string>();
@@ -149,6 +154,7 @@ export class ScreenSession {
       forms: shown.forms,
       past,
       busy: new Set(this.busy),
+      scope: this.scope,
     };
   }
 }

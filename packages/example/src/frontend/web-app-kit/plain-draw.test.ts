@@ -114,6 +114,7 @@ const adding = (fields: FieldModel[], busy = false): FormModel => ({
   name: 'add',
   place: 'primary',
   button: { ...button('add'), label: 'Добавить', idle: busy, busy },
+  whyId: 'why-s0-add',
   fields,
   open: false,
   source: {} as PageForm,
@@ -169,6 +170,32 @@ describe('drawScreen — разметка без фреймворка', () => {
     expect(no()).toBeUndefined();
     t.draw(model({ confirm: confirm(true), forms: [] }));
     expect(no()).toBe('true');
+  });
+
+  it('причина и замечания связаны с кнопкой и полем', () => {
+    const { root, draw } = setup();
+    const form = adding([{ ...field('r-1:title'), issues: ['Заполни'] }]);
+
+    draw(
+      model({
+        forms: [
+          {
+            ...form,
+            whyId: 'why-s1-add',
+            button: { ...form.button, why: 'Нельзя' },
+          },
+        ],
+      }),
+    );
+
+    const [input] = root.all('input');
+    const [submit] = root.all('button');
+    const byId = new Map(
+      root.all('p').map((found) => [found.attributes.id, found.textContent]),
+    );
+    expect(byId.get(input?.attributes['aria-describedby'])).toBe('Заполни');
+    expect(submit?.attributes['aria-describedby']).toBe('why-s1-add');
+    expect(byId.get('why-s1-add')).toBe('Нельзя');
   });
 
   it('набор уходит в живую форму на input', () => {

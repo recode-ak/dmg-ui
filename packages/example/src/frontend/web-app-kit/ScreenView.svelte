@@ -92,10 +92,10 @@ const folded = $derived(model.forms.filter((f) => f.place === 'folded'));
       {@render submit(
         item.button,
         kind,
-        item.button.why === undefined ? undefined : `why-${item.name}`,
+        item.button.why === undefined ? undefined : item.whyId,
       )}
       {#if item.button.why !== undefined}
-        <p class="dmg-sub" id="why-{item.name}">{item.button.why}</p>
+        <p class="dmg-sub" id={item.whyId}>{item.button.why}</p>
       {/if}
     {/if}
   </form>

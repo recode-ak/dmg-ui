@@ -84,11 +84,12 @@ const fieldsOf = (source: PageForm, press: Press): FieldModel[] => {
     });
 };
 
-const formModel = (source: PageForm, at: Pressed): FormModel => {
+const formModel = (source: PageForm, at: Pressed, scope: string): FormModel => {
   const press = at(source.name);
   const fields = fieldsOf(source, press);
   return {
     name: source.name,
+    whyId: `why-${scope}-${source.name}`,
     place: source.primary
       ? 'primary'
       : fields.length === 0
@@ -217,7 +218,7 @@ export const screenModel = (
       .filter(
         (form) => form.row !== true && form !== pick && !omit.has(form.name),
       )
-      .map((form) => formModel(form, at)),
+      .map((form) => formModel(form, at, region.scope)),
     rows: blocks
       .filter((block) => block.list !== items?.list)
       .flatMap((block) => block.rows),

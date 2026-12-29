@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'bun:test';
+import { InputForm } from 'dmg-ui';
+import type { ModulePage, ModuleRegion, PageForm } from 'dmg-ui/web-ui';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import * as v from 'valibot';
+import { UsersView } from './UsersView';
+
+const markup = (): string => {
+  const form = InputForm.of(
+    v.object({ title: v.pipe(v.string(), v.minLength(3)) }),
+    {
+      fields: [
+        {
+          name: 'title',
+          label: 'Название',
+          kind: 'string',
+          required: true,
+          secret: false,
+        } as never,
+      ],
+    },
+  );
+  form.bind('title').onInput('а');
+  form.bind('title').onBlur();
+  const region = {
+    state: { status: 'ready', view: {}, refreshing: false, issues: [] },
+    forms: {
+      forms: [
+        {
+          kind: 'action',
+          name: 'create',
+          key: 'r-1',
+          label: 'Создать',
+          description: '',
+          primary: true,
+          available: false,
+          reason: 'Нельзя',
+          form,
+        } as unknown as PageForm,
+      ],
+      links: [],
+      rows: [],
+    },
+  } as unknown as ModuleRegion;
+  const page = {
+    source: { get: () => region, subscribe: () => () => {} },
+  } as unknown as ModulePage;
+  return renderToStaticMarkup(createElement(UsersView, { page } as never));
+};
+
+describe('UsersView — разметка React', () => {
+  it('причина и замечания связаны с кнопкой и полем', () => {
+    const html = markup();
+    const found = (pattern: RegExp) => pattern.exec(html)?.[1];
+
+    const why = found(/<button[^>]*aria-describedby="([^"]+)"/);
+    expect(why).toMatch(/^why-.+-create$/);
+    expect(html).toContain(`id="${why}">Нельзя<`);
+
+    const issues = found(/<input[^>]*aria-describedby="([^"]+)"/);
+    expect(issues).toBe('f-r-1:title-issues');
+    expect(html).toContain(`id="${issues}"`);
+    // Замечание не входит в имя поля: подпись названа отдельно.
+    expect(html).toContain('aria-labelledby="f-r-1:title-label"');
+  });
+});

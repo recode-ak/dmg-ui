@@ -44,6 +44,7 @@ export const UsersView = ({ page }: ReactViewProps) => {
   const region = useSyncExternalStore(
     session.source.subscribe,
     session.source.get,
+    session.source.get,
   );
   const model = screenModel(region, draws);
   const rowButton = (button: RowButtonModel) =>
@@ -148,19 +149,27 @@ export const UsersView = ({ page }: ReactViewProps) => {
         >
           {form.fields.map((field) => (
             <label key={field.key} className="dmg-field">
-              <span>{field.label}</span>
+              <span id={`f-${field.key}-label`}>{field.label}</span>
               <input
                 name={field.name}
+                aria-labelledby={`f-${field.key}-label`}
+                aria-describedby={
+                  field.issues.length > 0 ? `f-${field.key}-issues` : undefined
+                }
                 defaultValue={field.value}
                 disabled={field.disabled}
                 aria-invalid={field.issues.length > 0 || undefined}
                 onChange={(event) => field.binding.onInput(event.target.value)}
               />
-              {field.issues.map((issue) => (
-                <span key={issue} className="dmg-note" data-kind="wrong">
-                  {issue}
+              {field.issues.length > 0 && (
+                <span id={`f-${field.key}-issues`}>
+                  {field.issues.map((issue) => (
+                    <span key={issue} className="dmg-note" data-kind="wrong">
+                      {issue}
+                    </span>
+                  ))}
                 </span>
-              ))}
+              )}
             </label>
           ))}
           {form.fields.length === 0 && form.button.why !== undefined ? (
@@ -174,12 +183,17 @@ export const UsersView = ({ page }: ReactViewProps) => {
                 className={form.place === 'primary' ? 'dmg-go' : 'dmg-alt'}
                 aria-disabled={form.button.idle || undefined}
                 aria-busy={form.button.busy || undefined}
+                aria-describedby={
+                  form.button.why === undefined ? undefined : form.whyId
+                }
               >
                 {label(form.button)}
               </button>
               {late(form.button.busy)}
               {form.button.why !== undefined && (
-                <p className="dmg-sub">{form.button.why}</p>
+                <p className="dmg-sub" id={form.whyId}>
+                  {form.button.why}
+                </p>
               )}
             </>
           )}

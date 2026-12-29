@@ -101,6 +101,8 @@ type Press = {
   readonly idle: boolean;
   readonly busy?: boolean;
   readonly type?: 'submit';
+  /** `id` причины, почему нельзя. */
+  readonly describedBy?: string;
   readonly click?: (from: HTMLElement) => void;
 };
 
@@ -137,6 +139,7 @@ const button = (key: string, press: Press): Part => ({
     found.type = press.type ?? 'button';
     attr(found, 'class', press.className);
     attr(found, 'aria-disabled', press.idle ? 'true' : undefined);
+    attr(found, 'aria-describedby', press.describedBy);
     const { click } = press;
     found.onclick = click === undefined ? null : () => click(found);
   },
@@ -158,39 +161,55 @@ const rowButton = (item: RowButtonModel, page: ScreenActions): Part =>
       });
 
 /** Разметка без фреймворка знает только текстовое поле. */
-const field = (model: FieldModel): Part[] => [
-  box(`field:${model.key}`, 'label', 'dmg-field', [
-    text('label', 'span', model.label),
-    ...(model.hint === undefined
-      ? []
-      : [text('hint', 'small', model.hint, { class: 'dmg-sub' })]),
-    {
-      key: 'input',
-      tag: 'input',
-      apply: (element) => {
-        const input = element as HTMLInputElement;
-        input.name = model.name;
-        // Набранное человеком значение по умолчанию не заменяет.
-        if (input.defaultValue !== model.value) {
-          input.defaultValue = model.value;
-        }
-        input.disabled = model.disabled;
-        attr(
-          input,
-          'aria-invalid',
-          model.issues.length > 0 ? 'true' : undefined,
-        );
-        input.oninput = () => model.binding.onInput(input.value);
+const field = (model: FieldModel): Part[] => {
+  const id = `f-${model.key}`;
+  // Замечания и подсказка названы описанием, а не частью имени поля.
+  const described = [
+    ...(model.hint === undefined ? [] : [`${id}-hint`]),
+    ...model.issues.map((_, index) => `${id}-issue-${index}`),
+  ].join(' ');
+  return [
+    box(`field:${model.key}`, 'label', 'dmg-field', [
+      text('label', 'span', model.label, { id: `${id}-label` }),
+      ...(model.hint === undefined
+        ? []
+        : [
+            text('hint', 'small', model.hint, {
+              class: 'dmg-sub',
+              id: `${id}-hint`,
+            }),
+          ]),
+      {
+        key: 'input',
+        tag: 'input',
+        apply: (element) => {
+          const input = element as HTMLInputElement;
+          input.name = model.name;
+          // Набранное человеком значение по умолчанию не заменяет.
+          if (input.defaultValue !== model.value) {
+            input.defaultValue = model.value;
+          }
+          input.disabled = model.disabled;
+          attr(input, 'aria-labelledby', `${id}-label`);
+          attr(input, 'aria-describedby', described || undefined);
+          attr(
+            input,
+            'aria-invalid',
+            model.issues.length > 0 ? 'true' : undefined,
+          );
+          input.oninput = () => model.binding.onInput(input.value);
+        },
       },
-    },
-  ]),
-  ...model.issues.map((issue, index) =>
-    text(`issue:${model.key}:${index}`, 'p', issue, {
-      class: 'dmg-note',
-      'data-kind': 'wrong',
-    }),
-  ),
-];
+    ]),
+    ...model.issues.map((issue, index) =>
+      text(`issue:${model.key}:${index}`, 'p', issue, {
+        class: 'dmg-note',
+        id: `${id}-issue-${index}`,
+        'data-kind': 'wrong',
+      }),
+    ),
+  ];
+};
 
 const form = (
   model: FormModel,
@@ -199,7 +218,11 @@ const form = (
 ): Part => {
   const { why } = model.button;
   const reason = (tag: 'p' | 'small') =>
-    text('why', tag, why ?? '', { class: 'dmg-sub', 'data-why': model.name });
+    text('why', tag, why ?? '', {
+      class: 'dmg-sub',
+      id: model.whyId,
+      'data-why': model.name,
+    });
   return {
     key: `form:${model.name}`,
     tag: 'form',
@@ -221,6 +244,7 @@ const form = (
               idle: model.button.idle,
               busy: model.button.busy,
               type: 'submit',
+              describedBy: why === undefined ? undefined : model.whyId,
             }),
             ...late('submit', model.button.busy),
             ...(why === undefined ? [] : [reason('p')]),

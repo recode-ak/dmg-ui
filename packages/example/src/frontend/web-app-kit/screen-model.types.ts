@@ -42,6 +42,8 @@ export type FormModel = {
   /** Главная — раскрыта, без полей — кнопкой в ряду, прочая — свёрнута. */
   readonly place: 'primary' | 'action' | 'folded';
   readonly button: ButtonModel;
+  /** `id` причины под кнопкой. */
+  readonly whyId: string;
   readonly fields: readonly FieldModel[];
   /** Свёрнутую раскрыть: есть что прочесть у поля. */
   readonly open: boolean;
