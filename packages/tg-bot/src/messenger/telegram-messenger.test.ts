@@ -1291,3 +1291,48 @@ describe('TelegramMessenger — в узле бесед', () => {
     expect(sends(api)[0]?.text.startsWith('жжж')).toBe(true);
   });
 });
+
+describe('Отправка без звука', () => {
+  test.each([
+    [
+      'show',
+      (messenger: MessengerPort) =>
+        messenger.show(PEER, HELLO, { silent: true }),
+    ],
+    [
+      'откат правки новым сообщением',
+      (messenger: MessengerPort) =>
+        messenger.update(PEER, 'не число', HELLO, { silent: true }),
+    ],
+  ])('%s: disable_notification', async (_name, send) => {
+    const { api, messenger } = setup();
+
+    await send(messenger);
+
+    expect(sends(api).map((params) => params.disable_notification)).toEqual([
+      true,
+    ]);
+  });
+
+  test('отвергнутая правка новым сообщением: disable_notification', async () => {
+    const { api, messenger } = setup();
+    api.failNext({
+      error_code: 400,
+      description: 'Bad Request: message to edit not found',
+    });
+
+    await messenger.update(PEER, '7', HELLO, { silent: true });
+
+    expect(sends(api).map((params) => params.disable_notification)).toEqual([
+      true,
+    ]);
+  });
+
+  test('без признака поля нет', async () => {
+    const { api, messenger } = setup();
+
+    await messenger.show(PEER, HELLO, { initiative: true });
+
+    expect(sends(api).at(-1)).not.toHaveProperty('disable_notification');
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { Trace, UseCaseDef } from 'dmg-core';
+import { CoreErrors, ErrorDef, err, Trace, UseCaseDef } from 'dmg-core';
 import {
   AwaitingBus,
   MemoryLogger,
@@ -11,6 +11,7 @@ import {
   CreateTaskUcDef,
   ExampleApp,
   type ExampleUser,
+  ListTasksUcDef,
   TaskEvents,
 } from 'dmg-core/testing/example';
 import { type AnyUiAppDef, UiAppDef } from 'dmg-ui';
@@ -79,7 +80,14 @@ class GatedDispatch implements UcDispatch<ExampleUser> {
     | { readonly uc: string; readonly reached: () => void; open: Promise<void> }
     | undefined;
 
+  /** Вызовы этого UC не отвечают. */
+  private mute: string | undefined;
+
   constructor(private readonly inner: UcDispatch<ExampleUser>) {}
+
+  silent(uc: string): void {
+    this.mute = uc;
+  }
 
   /** Следующий вызов `uc` ждёт `release`; `reached` — вызов дошёл до бэкенда. */
   hold(uc: string) {
@@ -90,6 +98,13 @@ class GatedDispatch implements UcDispatch<ExampleUser> {
   }
 
   async dispatch(request: UcRequest<ExampleUser>) {
+    if (request.uc.name === this.mute) {
+      return err(
+        ErrorDef.serialize(
+          CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+        ),
+      );
+    }
     const gate = this.gate;
     if (gate !== undefined && gate.uc === request.uc.name) {
       this.gate = undefined;
@@ -2056,5 +2071,30 @@ describe('Conversations — «ответ готовится»', () => {
 
     expect(delays).toEqual([1000, 4000]);
     expect(messenger.busied).toEqual([WHO_A.peer]);
+  });
+});
+
+describe('Conversations — часы повторов экрана', () => {
+  test('after узла — часы и чтения по сигналу: тест продукта проходит повторы сам', async () => {
+    const w = world();
+    const timers: (() => void)[] = [];
+    const node = w.node({
+      after: (_ms, run) => {
+        timers.push(run);
+        return () => {};
+      },
+    });
+    await node.conversations.receive(w.signals.enter('start'));
+    w.gate.silent(ListTasksUcDef.name);
+
+    await w.create('Молоко');
+    await w.bus.delivered();
+    await node.conversations.settled();
+    for (let run = timers.shift(); run !== undefined; run = timers.shift()) {
+      run();
+      await node.conversations.settled();
+    }
+
+    expect(lastText(node.messenger)).toContain(CONVERSATION_TEXTS.behind);
   });
 });

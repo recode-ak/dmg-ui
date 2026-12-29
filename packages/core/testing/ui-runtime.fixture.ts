@@ -224,6 +224,33 @@ export const jsonPorts = (
   },
 });
 
+/** Отложенные вызовы исполнителя вручную: `tick` — срок ближайшего вышел. */
+export class StubClock {
+  private readonly entries = new Set<{ ms: number; run: () => void }>();
+
+  readonly after = (ms: number, run: () => void): (() => void) => {
+    const entry = { ms, run };
+    this.entries.add(entry);
+    return () => {
+      this.entries.delete(entry);
+    };
+  };
+
+  /** Сроки ожидающих вызовов. */
+  waiting(): number[] {
+    return [...this.entries].map((entry) => entry.ms);
+  }
+
+  /** Ближайший вызов; `false` — ждать нечего. */
+  tick(): boolean {
+    const [next] = [...this.entries].sort((a, b) => a.ms - b.ms);
+    if (next === undefined) return false;
+    this.entries.delete(next);
+    next.run();
+    return true;
+  }
+}
+
 /**
  * Исполнитель на заглушках: `listTasks` отвечает `TASKS`, остальные UC —
  * по `ucs.answer` теста. Набор и приложение — из сборки кода: сборка
@@ -234,6 +261,10 @@ export class RuntimeKit {
   readonly ucs = new StubUcPort().answer(ListTasksUcDef, ok([...TASKS]));
   readonly refresh = new StubRefreshPort();
   readonly observer = new MemoryUiObserver();
+  /** Сроки повторов чтения: сами не наступают, `tick()` — по одному. */
+  readonly clock = new StubClock();
+  /** Разброс сроков повтора: середина — сроки ровно по ряду; тест подменяет. */
+  random: () => number = () => 0.5;
   /** Сырые броски кода экрана и слушателей — точка диагностики `faults`. */
   readonly faults: UiFault[] = [];
   readonly runtime: ScreenRuntime;
@@ -249,6 +280,8 @@ export class RuntimeKit {
       ucs: this.ucs,
       refresh: this.refresh,
       observer: this.observer,
+      after: this.clock.after,
+      random: () => this.random(),
       faults: (fault) => this.faults.push(fault),
     });
     this.actions = new NotificationActions({

@@ -560,11 +560,13 @@ export class Conversation {
       await this.screens.decline(CONVERSATION_TEXTS.noNumber(hit.number));
       return 'miss';
     }
+    const revision = await this.screens.actual(view.revision);
+    if (revision === undefined) return 'row';
     await this.outcomes.act(
       on,
       {
         action: hit.action,
-        revision: view.revision,
+        revision,
         input: hit.input,
         confirmed: false,
       },
@@ -605,7 +607,7 @@ export class Conversation {
       }
       pressed = renewed;
     }
-    const entry = this.refs.entry(pressed);
+    let entry = this.refs.entry(pressed);
     if (entry === undefined) {
       await this.stale(trace);
       return;
@@ -619,8 +621,19 @@ export class Conversation {
     // Отключённый вариант ничего не меняет: ни мастер, ни экземпляр (D-UI-105).
     if (entry.kind === 'disabled') {
       const on = await this.screens.onScreen(entry.screen);
-      if (on !== undefined) await this.outcomes.disabled(on, entry.name);
+      if (on === undefined) return;
+      const { revision } = on.instance.view();
+      if ((await this.screens.actual(revision)) === undefined) return;
+      await this.outcomes.disabled(on, entry.name);
       return;
+    }
+    if (
+      Conversation.acts(entry) &&
+      entry.screen === this.screens.current()?.serial
+    ) {
+      const revision = await this.screens.actual(entry.revision);
+      if (revision === undefined) return;
+      entry = { ...entry, revision };
     }
     switch (entry.kind) {
       case 'action': {
@@ -756,12 +769,27 @@ export class Conversation {
     const view = on.instance.view();
     const action = pick(view);
     if (action === undefined) return false;
+    const revision = await this.screens.actual(view.revision);
+    if (revision === undefined) return true;
     await this.outcomes.act(
       on,
-      { action, revision: view.revision, input: undefined, confirmed: false },
+      { action, revision, input: undefined, confirmed: false },
       trace,
     );
     return true;
+  }
+
+  /** Запись исполняет действие по живому виду; «Нет» и шаги мастера — не жест действия. */
+  private static acts(
+    entry: RefEntry,
+  ): entry is Extract<
+    RefEntry,
+    { readonly kind: 'action' | 'row' | 'local' | 'confirm' }
+  > {
+    if (entry.kind === 'confirm') return entry.yes && entry.draft === undefined;
+    return (
+      entry.kind === 'action' || entry.kind === 'row' || entry.kind === 'local'
+    );
   }
 
   /** Поля входа действия вида; действия нет — полей нет. */

@@ -594,7 +594,10 @@ export type ConversationsSpec<U extends Identified> = {
   readonly home?: string;
   /** Бесед в памяти; по умолчанию 1000. */
   readonly limit?: number;
-  /** Отложенный вызов «ответ готовится», возвращает отмену; по умолчанию — таймер среды. */
+  /**
+   * Часы узла, возвращают отмену: «ответ готовится» и повторы чтения экрана
+   * после молчания сервиса (D-UI-250); по умолчанию — таймер среды.
+   */
   readonly after?: (ms: number, run: () => void) => () => void;
   /** Id запросов следа; по умолчанию — `crypto.randomUUID`. */
   readonly requestIds?: () => string;
