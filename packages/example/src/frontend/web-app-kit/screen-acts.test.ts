@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'bun:test';
 import type { ModuleSendOutcome, PageForm, PageRowButton } from 'dmg-ui/web-ui';
-import { confirmYes, declineQuestion, pressRow, sendForm } from './screen-acts';
+import {
+  confirmYes,
+  declineQuestion,
+  pickRow,
+  pressRow,
+  sendForm,
+} from './screen-acts';
+import type { PickModel } from './screen-model.types';
 
 const sent = async (outcome: ModuleSendOutcome | undefined) => {
   const calls: string[] = [];
@@ -150,5 +157,44 @@ describe('declineQuestion — «Отмена»', () => {
       'focus h1',
       'focus h1',
     ]);
+  });
+});
+
+describe('pickRow — отметка строки', () => {
+  const picked = (busy: boolean) => {
+    const calls: unknown[] = [];
+    const pick = {
+      value: 'a',
+      busy,
+      field: 'taskId',
+      form: { form: { enter: (...args: unknown[]) => calls.push(args) } },
+    } as unknown as PickModel;
+    // Флажок уже переключён браузером.
+    const box = { checked: true };
+    pickRow(
+      {
+        send: async (_form, value) => {
+          calls.push(['send', value]);
+          return undefined;
+        },
+      },
+      pick,
+      box,
+    );
+    return { calls, box };
+  };
+
+  it('значение — в форму и в отправку', () => {
+    expect(picked(false)).toEqual({
+      calls: [
+        ['taskId', 'a'],
+        ['send', 'a'],
+      ],
+      box: { checked: true },
+    });
+  });
+
+  it('повтор до ответа не уходит, флажок — как был', () => {
+    expect(picked(true)).toEqual({ calls: [], box: { checked: false } });
   });
 });

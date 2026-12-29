@@ -63,8 +63,12 @@ export class ScreenSession {
     },
   };
 
-  send(form: PageForm): Promise<ModuleSendOutcome | undefined> {
-    return this.act(form.available, form.name, undefined, () =>
+  /**
+   * `value` — значение отметки строки: у каждой строки своё нажатие, хотя
+   * форма отметки одна.
+   */
+  send(form: PageForm, value?: string): Promise<ModuleSendOutcome | undefined> {
+    return this.act(form.available, form.name, value, () =>
       this.page.send(form),
     );
   }

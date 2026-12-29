@@ -169,7 +169,8 @@ const folded = $derived(model.forms.filter((f) => f.place === 'folded'));
                     aria-label={pick.label}
                     checked={pick.chosen}
                     disabled={pick.idle}
-                    onchange={() => pickRow(session, pick)}
+                    onchange={(event) =>
+                      pickRow(session, pick, event.currentTarget)}
                   />
                 </label>
               {/if}

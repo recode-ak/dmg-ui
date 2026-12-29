@@ -194,6 +194,24 @@ describe('ScreenSession — нажатие, ждущее ответа', () => {
     ]);
   });
 
+  it('отметки разных строк не мешают друг другу', () => {
+    const stub = stubPage();
+    const session = ScreenSession.of(stub.page);
+
+    void session.send(form, 'a');
+    void session.send(form, 'b');
+    void session.send(form, 'a');
+
+    expect(stub.calls).toEqual([
+      ['send', 'create'],
+      ['send', 'create'],
+    ]);
+    expect([...session.source.get().busy]).toEqual([
+      ScreenSession.key(LIST, 'create', 'a'),
+      ScreenSession.key(LIST, 'create', 'b'),
+    ]);
+  });
+
   it('новая подписка после ухода видит занятое', () => {
     const stub = stubPage();
     const session = ScreenSession.of(stub.page);

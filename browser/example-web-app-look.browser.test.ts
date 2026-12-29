@@ -99,6 +99,57 @@ describe('вид web-приложения в Chrome', () => {
   );
 
   test(
+    'отметка пробелом не уводит фокус; отметки во время ответа доходят обе',
+    async () => {
+      const { page } = await started();
+      for (const open of [1, 2]) {
+        await page.click(SEND);
+        await page.waitUntil(`${LINES('Открыта')} === ${open}`);
+      }
+      const boxes = `[...document.querySelectorAll('${region('main')} .app-pick input')]`;
+      const marks = () =>
+        page.evaluate<boolean[]>(`${boxes}.map((box) => box.checked)`);
+
+      await page.evaluate(`${boxes}[0].focus()`);
+      await page.press('Space');
+      await Bun.sleep(SETTLE_MS);
+      expect(
+        await page.evaluate<boolean>(`document.activeElement === ${boxes}[0]`),
+      ).toBe(true);
+      await page.press('Space');
+      await Bun.sleep(SETTLE_MS);
+      expect(await marks()).toEqual([false, false]);
+
+      // «Выполнить» первой строки в пути: отметка ждёт его в очереди экрана.
+      await page.evaluate(`(() => {
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function (data) {
+          setTimeout(() => send.call(this, data), 1500);
+        };
+      })()`);
+      await page.click(`${region('main')} section li .app-acts button`);
+      await page.evaluate(`${boxes}[1].click()`);
+      await page.evaluate(`${boxes}[1].click()`);
+      expect(
+        await page.evaluate<boolean>(`${boxes}.some((box) => box.disabled)`),
+      ).toBe(false);
+      expect(await marks()).toEqual([false, true]);
+
+      await page.waitUntil(`${LINES('Выполнена')} === 1`);
+      // Перечитывание по событию тоже задержано: вопрос задаётся после него.
+      await Bun.sleep(3000 + SETTLE_MS);
+      // Дошла до экрана, а не осталась только на флажке: «Выполнить
+      // выбранные» берёт выбор из состояния экрана.
+      await page.click(
+        `${region('main')} form[data-form="completeSelected"] button`,
+      );
+      await page.click(`${region('main')} [data-question] .dmg-even`);
+      await page.waitUntil(`${LINES('Выполнена')} === 2`);
+    },
+    SECONDS,
+  );
+
+  test(
     'узкое и широкое окно: без прокрутки вбок, меню внизу и в шапке',
     async () => {
       const { page } = await started();

@@ -125,6 +125,7 @@ const itemsOf = (
             value: item.pick.value,
             chosen: item.pick.chosen,
             idle: at(pick.name).idle || !pick.available,
+            busy: at(pick.name, item.pick.value).busy,
             form: pick,
             field: items.pick.field,
           };

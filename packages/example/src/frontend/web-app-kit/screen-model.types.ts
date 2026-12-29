@@ -53,6 +53,8 @@ export type PickModel = {
   readonly value: string;
   readonly chosen: boolean;
   readonly idle: boolean;
+  /** Ждёт ответа на отметку этой строки. */
+  readonly busy: boolean;
   readonly form: PageForm;
   readonly field: string;
 };

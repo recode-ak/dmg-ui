@@ -246,9 +246,10 @@ const item = (row: ItemModel, page: ScreenActions): Part => {
                   const input = element as HTMLInputElement;
                   input.type = 'checkbox';
                   attr(input, 'aria-label', pick.label);
-                  input.checked = pick.chosen;
+                  // Пока ответ идёт, отмеченное человеком не откатывается.
+                  if (!pick.busy) input.checked = pick.chosen;
                   input.disabled = pick.idle;
-                  input.onchange = () => pickRow(page, pick);
+                  input.onchange = () => pickRow(page, pick, input);
                 },
               },
             ]),

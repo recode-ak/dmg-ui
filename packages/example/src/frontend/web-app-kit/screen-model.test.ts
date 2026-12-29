@@ -281,3 +281,21 @@ describe('screenModel — область глазами разметки', () =>
     expect([model.facts, model.items]).toEqual([[], undefined]);
   });
 });
+
+describe('screenModel — отметка, ждущая ответа', () => {
+  it('занята только своя строка, и флажок не гаснет', () => {
+    const toggle = action('toggle', { kind: 'local' });
+    const value = region(
+      [toggle],
+      {},
+      {
+        busy: new Set([ScreenSession.key(ADDRESS, 'toggle', 'a')]),
+        forms: { forms: [toggle], links: [], rows: [] },
+      },
+    );
+
+    const [bread] = screenModel(value, draws()).items?.rows ?? [];
+
+    expect(bread?.pick).toMatchObject({ busy: true, idle: false });
+  });
+});

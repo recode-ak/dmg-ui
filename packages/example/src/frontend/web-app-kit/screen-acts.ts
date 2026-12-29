@@ -92,13 +92,22 @@ export const declineQuestion = async (
   to?.focus();
 };
 
-/** Отметка строки: значение — в форму отметки, форма — в отправку. */
+/**
+ * Отметка строки: значение — в форму отметки, форма — в отправку. Флажок на
+ * время ответа не гаснет (иначе теряет фокус), поэтому повтор по той же строке
+ * возвращает его как был.
+ */
 export const pickRow = (
   session: Pick<ScreenSession, 'send'>,
-  { form, field, value }: PickModel,
+  { form, field, value, busy }: PickModel,
+  box: Pick<HTMLInputElement, 'checked'>,
 ): void => {
+  if (busy) {
+    box.checked = !box.checked;
+    return;
+  }
   form.form?.enter(field, value);
-  void session.send(form);
+  void session.send(form, value);
 };
 
 /**
