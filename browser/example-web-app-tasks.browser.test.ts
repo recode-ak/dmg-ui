@@ -327,4 +327,24 @@ describe('главный экран задач', () => {
     },
     SECONDS,
   );
+
+  test(
+    '360 и текст 200 %: «Потом» мельче заголовка дела',
+    async () => {
+      const { page } = await started();
+      await add(page, 'Хлеб', 1);
+      await add(page, 'Молоко', 2);
+      await page.view({ width: 360, height: 740, theme: 'light' });
+      await page.evaluate(
+        `void (document.documentElement.style.fontSize = '200%')`,
+      );
+
+      const [deal, part] = await page.evaluate<number[]>(
+        `['${MAIN} .app-deal h1', '${MAIN} .app-head .dmg-part'].map((selector) => parseFloat(getComputedStyle(document.querySelector(selector)).fontSize))`,
+      );
+
+      expect(part).toBeLessThan(deal ?? 0);
+    },
+    SECONDS,
+  );
 });

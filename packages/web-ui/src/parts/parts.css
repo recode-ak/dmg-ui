@@ -95,6 +95,15 @@
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+/* В узкой области раздел не крупнее заголовка экрана. */
+@container (width < 16rem) {
+  .dmg-part {
+    font-size: 1.125rem;
+    hyphens: auto;
+  }
 }
 
 /* Главное действие экрана: одно. */

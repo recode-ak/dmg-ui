@@ -19,6 +19,8 @@ body {
 /* Каркас. Телефон: знак и человек сверху, меню снизу. */
 .app {
   --app-gap: 1.25rem;
+  /* Шапка и меню мерят ширину приложения в своём кегле. */
+  container: app / inline-size;
   display: grid;
   grid-template: "brand me" auto "strip strip" auto "body body" 1fr "menu menu" auto / minmax(
       0,
@@ -168,6 +170,28 @@ body {
   stroke-width: 1.9;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+/* Крупный текст на телефоне: меню — одни надписи, в шапке — один знак. */
+@container app (width < 16rem) {
+  .app-menu {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .app-menu a {
+    flex: 1 1 auto;
+    min-block-size: var(--dmg-tap);
+    padding-inline: 0.25rem;
+  }
+  .app-menu svg {
+    display: none;
+  }
+  /* Название остаётся программам чтения. */
+  .app-brand > span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+  }
 }
 
 /* Тело страницы. Ширину экрана считает область: раскладка внутри зависит от неё, а не от окна. */

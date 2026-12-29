@@ -51,6 +51,7 @@ ${['narrow 240', 'side 336', 'wide 800']
   <p id="lone" class="dmg-sub">а</p>
   <h2 id="part" class="dmg-part">Потом</h2>
 </div>
+<div style="container-type: inline-size; width: 240px"><h2 id="tight-part" class="dmg-part">Потом</h2></div>
 <p id="plain">а</p>
 <div style="width: 320px"><details id="fold" class="dmg-fold"><summary id="summary">Раскрыть</summary><p>а</p></details></div>
 ${['tight 240', 'roomy 800']
@@ -177,6 +178,13 @@ describe('parts.css в Chrome', () => {
       expect(await size('lone')).toBe(plain);
 
       expect(await size('part')).toBe(24);
+      // В узкой области — мельче заголовка экрана.
+      expect(await size('tight-part')).toBe(18);
+      expect(await style(page, 'tight-part', 'hyphens')).toBe('auto');
+      expect(await style(page, 'part', 'hyphens')).toBe('manual');
+      for (const id of ['part', 'tight-part']) {
+        expect(await style(page, id, 'overflowWrap')).toBe('anywhere');
+      }
       expect(await style(page, 'tight', 'flexDirection')).toBe('column');
       expect(await style(page, 'roomy', 'flexDirection')).toBe('row');
     },

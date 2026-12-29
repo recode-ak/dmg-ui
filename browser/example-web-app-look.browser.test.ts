@@ -636,6 +636,48 @@ describe('вид web-приложения в Chrome', () => {
   );
 
   test(
+    'меню уже 16rem — одни надписи и низкое; в шапке остаётся знак, название слышно',
+    async () => {
+      const { page } = await started();
+      const chrome = () =>
+        page.evaluate<{
+          icons: number;
+          low: boolean;
+          targets: boolean;
+          name: string;
+          seen: boolean;
+        }>(`(() => {
+          const links = [...document.querySelectorAll('.app-menu a')];
+          const name = document.querySelector('.app-brand > span');
+          const box = name.getBoundingClientRect();
+          return {
+            icons: links.filter((link) => link.querySelector('svg')?.checkVisibility()).length,
+            low: document.querySelector('.app-menu').offsetHeight <= innerHeight / 4,
+            targets: links.every((link) => link.offsetHeight >= 44 && link.offsetWidth >= 44 && link.scrollWidth <= link.clientWidth),
+            name: name.textContent,
+            // Скрытое для глаз остаётся в дереве доступности: не \`display: none\`.
+            seen: getComputedStyle(name).display !== 'none' && getComputedStyle(name).visibility !== 'hidden' && box.width > 1,
+          };
+        })()`);
+      const heard = () =>
+        page.evaluate<boolean>(
+          `getComputedStyle(document.querySelector('.app-brand > span')).display !== 'none' && getComputedStyle(document.querySelector('.app-brand > span')).visibility === 'visible'`,
+        );
+      const full = { icons: 3, low: true, targets: true, name: 'Задачник' };
+
+      await page.view({ width: 360, height: 740, theme: 'light' });
+      expect(await chrome()).toEqual({ ...full, seen: true });
+
+      await page.evaluate(
+        `void (document.documentElement.style.fontSize = '200%')`,
+      );
+      expect(await chrome()).toEqual({ ...full, icons: 0, seen: false });
+      expect(await heard()).toBe(true);
+    },
+    SECONDS,
+  );
+
+  test(
     'Tab идёт по меню, затем к человеку, затем на экран; список — листом под именем',
     async () => {
       const { fixture, page } = await started();
