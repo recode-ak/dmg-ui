@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { CoreErrors, F } from 'dmg-core';
+import { F } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
 import {
   type ActionField,
@@ -67,6 +67,12 @@ const setup = async () => {
     person,
     spec,
     sets: () => new PageFormSets(ExampleUiSetDef, spec),
+    // Перезагрузка: записи те же, хранилище — новый экземпляр, ключи свободны.
+    reload: () =>
+      new PageFormSets(ExampleUiSetDef, {
+        ...spec,
+        drafts: { store: { ...store }, owner: () => person.name },
+      }),
   };
 };
 
@@ -93,14 +99,14 @@ const titleOf = (page: PageForm) => liveOf(page).field('title').value;
 const EXITED: ActionOutcome = { kind: 'exited', exit: 'created' };
 
 describe('черновики формы области', () => {
-  test('ушёл и вернулся — текст на месте, и у новой модели над тем же хранилищем', async () => {
-    const { state, sets } = await setup();
+  test('ушёл и вернулся — текст на месте, и после перезагрузки', async () => {
+    const { state, sets, reload } = await setup();
     const first = sets();
     liveOf(createOf(first, state)).enter('title', 'Хлеб');
 
     createOf(first, elsewhere(state));
     expect(titleOf(createOf(first, state))).toBe('Хлеб');
-    expect(titleOf(createOf(sets(), state))).toBe('Хлеб');
+    expect(titleOf(createOf(reload(), state))).toBe('Хлеб');
   });
 
   test('пустая и чужая область запись не стирают', async () => {
@@ -187,12 +193,12 @@ describe('черновики формы области', () => {
   });
 
   test('ключ запроса после возврата прежний', async () => {
-    const { state, sets } = await setup();
+    const { state, sets, reload } = await setup();
     const first = sets();
     const page = createOf(first, state);
     liveOf(page).enter('title', 'Хлеб');
 
-    expect(createOf(sets(), state).key).toBe(page.key);
+    expect(createOf(reload(), state).key).toBe(page.key);
   });
 
   test('возврат черновика — одно оповещение и без перезаписи', async () => {
@@ -242,17 +248,17 @@ describe('черновики формы области', () => {
     ['чужая версия формата', JSON.stringify({ form: 99 })],
     ['не тот вид значения', 'null'],
   ])('%s — форма открывается чистой, запись стёрта', async (_name, text) => {
-    const { state, sets, records, store } = await setup();
+    const { state, sets, reload, records, store } = await setup();
     liveOf(createOf(sets(), state)).enter('title', 'Хлеб');
     const [key] = records.keys();
     store.write(key ?? '', text);
 
-    expect(titleOf(createOf(sets(), state))).toBe('Новая задача');
+    expect(titleOf(createOf(reload(), state))).toBe('Новая задача');
     expect(records.size).toBe(0);
   });
 
   test('исчезнувшее поле в записи — форма открывается, поле не пишется дальше', async () => {
-    const { state, sets, records, store } = await setup();
+    const { state, sets, reload, records, store } = await setup();
     liveOf(createOf(sets(), state)).enter('title', 'Хлеб');
     const [key = '', text = ''] = [...records][0] ?? [];
     const saved = JSON.parse(text);
@@ -260,7 +266,7 @@ describe('черновики формы области', () => {
     saved.entered.push('gone');
     store.write(key, JSON.stringify(saved));
 
-    const form = liveOf(createOf(sets(), state));
+    const form = liveOf(createOf(reload(), state));
     expect(form.field('title').value).toBe('Хлеб');
     form.enter('title', 'Молоко');
 
@@ -270,8 +276,8 @@ describe('черновики формы области', () => {
 
   test('нетронутая форма того же адреса чужую запись не стирает', async () => {
     const { state, sets, records } = await setup();
-    const untouched = createOf(sets(), state);
     liveOf(createOf(sets(), state)).enter('title', 'Хлеб');
+    const untouched = createOf(sets(), state);
 
     liveOf(untouched).rebase({ fields: liveOf(untouched).toJSON().fields });
 
@@ -279,35 +285,68 @@ describe('черновики формы области', () => {
   });
 
   // Один адрес в двух областях (`/?_side=%2F`): две модели, одна запись.
-  test('две области на одном адресе: копия берёт ключ запроса первой', async () => {
+  test('две области на одном адресе: копия — чистая, со своим ключом запроса', async () => {
     const { state, sets, records } = await setup();
     const main = sets();
     const mainPage = createOf(main, state);
     liveOf(mainPage).enter('title', 'Хлеб');
+    const [record] = records.values();
     const side = sets();
     const sidePage = createOf(side, state);
-    expect(sidePage.key).toBe(mainPage.key);
+    expect(sidePage.key).not.toBe(mainPage.key);
+    expect(titleOf(sidePage)).toBe('Новая задача');
 
+    liveOf(sidePage).enter('title', 'Молоко');
+    expect([...records.values()]).toEqual([record ?? '']);
     side.settle(sidePage, EXITED);
 
-    // Первая область держит свой текст и уже исполненный ключ запроса.
     expect(titleOf(createOf(main, state))).toBe('Хлеб');
-    expect(createOf(main, state).key).toBe(sidePage.key);
+    expect([...records.values()]).toEqual([record ?? '']);
+  });
+
+  test('поправленный текст копии уходит своим ключом, а не отправленным', async () => {
+    const { state, sets } = await setup();
+    const main = sets();
+    liveOf(createOf(main, state)).enter('title', 'Хлеб');
+    const side = sets();
+    liveOf(createOf(side, state)).enter('title', 'Молоко');
+    const sent = liveOf(createOf(main, state)).toJSON().requestId;
+
+    main.settle(createOf(main, state), EXITED);
+
+    const other = createOf(side, state);
+    expect(titleOf(other)).toBe('Молоко');
+    expect(other.key).not.toBe(sent);
+  });
+
+  test('держатель забыт — ключ свободен: копия с вводом пишет свою запись', async () => {
+    const { state, sets, records } = await setup();
+    const main = sets();
+    createOf(main, state);
+    const side = sets();
+    const copy = liveOf(createOf(side, state));
+    copy.enter('title', 'Раз');
     expect(records.size).toBe(0);
-    // Поправил и отправил: сервер видит тот же ключ с другим входом, и общая
-    // таблица исходов забывает форму вместе с поправленным.
-    const edited = createOf(main, state);
-    liveOf(edited).enter('title', 'Молоко');
-    main.settle(edited, {
-      kind: 'refused',
-      refusal: {
-        code: CoreErrors.REQUEST_CONFLICT.code,
-        reason: 'input',
-        text: 'Запрос уже исполнен',
-        caught: false,
-      },
-    });
-    expect(titleOf(createOf(main, state))).toBe('Новая задача');
+
+    main.forget();
+    copy.enter('title', 'Два');
+
+    expect([...records.values()][0]).toContain('Два');
+  });
+
+  test('запись прежнего держателя копия не затирает', async () => {
+    const { state, sets, records } = await setup();
+    const main = sets();
+    const held = liveOf(createOf(main, state));
+    const side = sets();
+    const copy = liveOf(createOf(side, state));
+    held.enter('title', 'Хлеб');
+
+    main.forget();
+    copy.enter('title', 'Молоко');
+
+    expect([...records.values()][0]).toContain('Хлеб');
+    expect(titleOf(createOf(main, state))).toBe('Хлеб');
   });
 });
 

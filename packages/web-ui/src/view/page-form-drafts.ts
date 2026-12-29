@@ -6,7 +6,7 @@ import {
   InputForm,
   type InputSchema,
 } from 'dmg-ui';
-import type { PageDrafts } from './page-drafts.types';
+import type { DraftStore, PageDrafts } from './page-drafts.types';
 
 const SENSITIVE = new SchemaMark('sensitive');
 
@@ -22,9 +22,19 @@ type Typed = Pick<FormJson, 'values' | 'entered' | 'cleared'>;
  * имя и начальное значение поля с меткой `sensitive` и секрета в неё не
  * попадают; схема поля не найдена — поле считается помеченным. Описания полей
  * и замечания не пишутся: их даёт вид. Введённого нет — записи нет.
+ *
+ * Запись держит одна живая форма на `DraftStore`: ей возвращают черновик и она
+ * его пишет. Копия того же адреса (вторая область) открывается чистой, со своим
+ * ключом запроса; держатель забыт — копия пишет при вводе, если записи нет.
  * @see ./page-form-drafts.test.ts
  */
 export class PageFormDrafts {
+  /** Занятые ключи: у каждого хранилища — кто держит запись. */
+  private static readonly held = new WeakMap<
+    DraftStore,
+    Map<string, InputForm>
+  >();
+
   constructor(private readonly drafts: PageDrafts) {}
 
   owner(): string {
@@ -36,13 +46,17 @@ export class PageFormDrafts {
     return `dmg:draft:${this.owner()}|${address}|${kind}|${name}`;
   }
 
-  /** Форма из записи; записи нет или она не разбирается — `undefined`, негодная стёрта. */
+  /**
+   * Форма из записи; записи нет, её держит другая форма или она не разбирается
+   * — `undefined`, негодная стёрта.
+   */
   restore(
     key: string,
     input: InputSchema,
     spec: Restore,
   ): InputForm | undefined {
     const { store } = this.drafts;
+    if (this.holders().has(key)) return undefined;
     const text = store.read(key);
     if (text === undefined) return undefined;
     try {
@@ -68,17 +82,33 @@ export class PageFormDrafts {
     return undefined;
   }
 
-  /** Писать по каждому изменению формы; ответ — отписка. */
+  /**
+   * Занять свободный ключ и писать по каждому изменению формы; ответ — отписка,
+   * она же освобождает ключ.
+   */
   follow(key: string, form: InputForm, input: InputSchema): () => void {
+    const holders = this.holders();
+    if (!holders.has(key)) holders.set(key, form);
     let first = true;
-    return form.subscribe(() => {
+    const stop = form.subscribe(() => {
       // Первый вызов — текущее состояние: возврат черновика не переписывает.
       if (first) {
         first = false;
         return;
       }
+      if (holders.get(key) !== form) {
+        // Ключ освободился: занять, только если прежней записи нет.
+        if (holders.has(key) || this.drafts.store.read(key) !== undefined) {
+          return;
+        }
+        holders.set(key, form);
+      }
       this.write(key, form, input);
     });
+    return () => {
+      stop();
+      if (holders.get(key) === form) holders.delete(key);
+    };
   }
 
   /**
@@ -115,6 +145,16 @@ export class PageFormDrafts {
     if (this.record(key)?.requestId === excerpt.requestId) {
       this.drafts.store.remove(key);
     }
+  }
+
+  private holders(): Map<string, InputForm> {
+    const { store } = this.drafts;
+    let holders = PageFormDrafts.held.get(store);
+    if (holders === undefined) {
+      holders = new Map();
+      PageFormDrafts.held.set(store, holders);
+    }
+    return holders;
   }
 
   private record(key: string): FormJson | undefined {
