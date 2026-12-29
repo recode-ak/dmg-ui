@@ -3,7 +3,10 @@ import { useTempDir } from 'dmg-core/testing';
 import { Browser } from './browser';
 import type { BrowserPage } from './browser-page';
 import { setValue } from './example-web.probes';
-import { ExampleWebAppFixture } from './example-web-app.fixture';
+import {
+  ExampleWebAppFixture,
+  type ExampleWebAppSetup,
+} from './example-web-app.fixture';
 import {
   DEAL,
   DONE_TASKS,
@@ -24,8 +27,8 @@ afterEach(async () => {
   await Promise.all(stops.splice(0).map((stop) => stop()));
 });
 
-const started = async () => {
-  const fixture = await ExampleWebAppFixture.start(tmp().path);
+const started = async (setup: ExampleWebAppSetup = {}) => {
+  const fixture = await ExampleWebAppFixture.start(tmp().path, setup);
   stops.push(() => fixture.stop());
   const browser = await Browser.launch();
   stops.push(() => browser.close());
@@ -79,6 +82,65 @@ const TYPED = {
   offline: ['Купить хлеб', true],
   back: ['Купить хлеб и соль', true],
 };
+
+const NOTES = `[...document.querySelectorAll('${MAIN} .dmg-note')].map((note) => note.textContent.trim())`;
+const click = (page: BrowserPage, selector: string) =>
+  page.click(`${MAIN} ${selector}`);
+const CANCEL = '[data-screen] .dmg-acts > button.dmg-alt';
+
+describe('шаг не повторяет прежнюю заметку', () => {
+  test(
+    '«Задача создана» не стоит ни в «Запланировать», ни в «Выполнить несколько»',
+    async () => {
+      const { page } = await started();
+      await add(page, 'Первая', 1);
+      await add(page, 'Вторая', 2);
+      await page.waitUntil(`${NOTES}.length === 1`);
+      const [said] = await page.evaluate<string[]>(NOTES);
+
+      await click(page, '[data-open="several"]');
+      expect(await page.evaluate<string[]>(NOTES)).toEqual([]);
+      await click(page, CANCEL);
+      // Заметка о деле никуда не делась: шаг её только не показывал.
+      expect(await page.evaluate<string[]>(NOTES)).toEqual([said ?? '']);
+
+      await unfoldNew(page);
+      await click(page, '[data-open="plan"]');
+      await page.waitFor(form('plan'));
+      expect(await page.evaluate<string[]>(NOTES)).toEqual([]);
+    },
+    SECONDS,
+  );
+
+  test(
+    'сомнение остаётся и в шаге: есть «Проверить»',
+    async () => {
+      const app = await started({ delayMs: 1500 });
+      const { fixture, page } = app;
+      await add(page, 'Первая', 1);
+      await add(page, 'Вторая', 2);
+      await page.mouseClick(DEAL);
+      // Команда на сервере, ответа ещё нет.
+      await Bun.sleep(300);
+      await fixture.halt();
+      await page.waitFor(OFFLINE);
+      await fixture.resume();
+      await page.waitUntil(NO_OFFLINE, 15_000);
+      const check = `[...document.querySelectorAll('${MAIN} button')].filter((button) => button.textContent.trim() === 'Проверить').length`;
+      await page.waitUntil(`${check} === 1`);
+      const doubt = await page.evaluate<string[]>(NOTES);
+      expect(doubt).toHaveLength(1);
+
+      await unfoldNew(page);
+      await click(page, '[data-open="plan"]');
+      await page.waitFor(form('plan'));
+
+      expect(await page.evaluate<string[]>(NOTES)).toEqual(doubt);
+      expect(await page.evaluate<number>(check)).toBe(1);
+    },
+    SECONDS,
+  );
+});
 
 describe('связь моргнула, пока печатаешь', () => {
   test(

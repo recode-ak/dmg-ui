@@ -59,6 +59,17 @@ $effect(() => {
   if (planIssues) memory.step = 'plan';
 });
 
+/**
+ * Заметка, что стояла при входе в шаг: она о прежнем деле, и шаг её не
+ * показывает. Сомнение, которое можно проверить, остаётся.
+ */
+let before = $state.raw<string | undefined>();
+const said = $derived(
+  step !== undefined && model.check === undefined && model.note === before
+    ? { ...model, note: undefined }
+    : model,
+);
+
 let area: HTMLElement;
 
 const focus = async (selector: string) => {
@@ -70,6 +81,7 @@ const focus = async (selector: string) => {
 };
 
 const enter = (next: ListStep) => {
+  before = model.note;
   memory.step = next;
   void focus('h1');
 };
@@ -131,6 +143,7 @@ const folding = {
  */
 const stepping = {
   send: async (source: PageForm, value?: string) => {
+    before = undefined;
     const outcome = await session.send(source, value);
     if (passed(outcome)) {
       if (source.name === 'plan') {
@@ -142,6 +155,7 @@ const stepping = {
     return outcome;
   },
   confirm: async () => {
+    before = undefined;
     const outcome = await session.confirm();
     if (passed(outcome)) memory.step = undefined;
     return outcome;
@@ -235,7 +249,7 @@ const stepping = {
 {/snippet}
 
 <section class="app-screen" data-screen={model.screen} bind:this={area}>
-  <ScreenNotes {model} {session} />
+  <ScreenNotes model={said} {session} />
   {#if model.confirm !== undefined}
     <div class="app-screen">
       <QuestionView
