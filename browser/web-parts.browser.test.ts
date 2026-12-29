@@ -32,7 +32,34 @@ ${BUTTONS.map(
 <i id="muted" style="color: var(--dmg-muted)"></i>
 <i id="alert" style="color: var(--dmg-alert)"></i>`;
 
-const opened = async () => {
+/**
+ * Заголовки в областях разной ширины и без контейнера; пояснения у заголовка
+ * и `.dmg-sub` на других местах.
+ */
+const SIZES = `
+${['narrow 240', 'side 336', 'wide 800']
+  .map((entry) => {
+    const [name, width] = entry.split(' ');
+    return `<div style="container-type: inline-size; width: ${width}px"><h1 id="${name}" class="dmg-say">Слово</h1></div>`;
+  })
+  .join('')}
+<h1 id="free" class="dmg-say">Слово</h1>
+<div style="container-type: inline-size; width: 800px">
+  <p id="before" class="dmg-sub">а</p><h1 class="dmg-say">б</h1><p id="after" class="dmg-sub">в</p>
+  <div class="dmg-field"><span>Поле</span><small id="field-hint" class="dmg-sub">подсказка</small><input></div>
+  <button class="dmg-go" aria-disabled="true">а</button><small id="why" class="dmg-sub">причина</small>
+  <p id="lone" class="dmg-sub">а</p>
+  <h2 id="part" class="dmg-part">Потом</h2>
+</div>
+<p id="plain">а</p>
+${['tight 240', 'roomy 800']
+  .map((entry) => {
+    const [name, width] = entry.split(' ');
+    return `<div style="container-type: inline-size; width: ${width}px"><div id="${name}" class="dmg-acts"><button class="dmg-go">а</button><button class="dmg-alt">б</button></div></div>`;
+  })
+  .join('')}`;
+
+const opened = async (markup = MARKUP) => {
   const css = await Bun.file(
     Bun.fileURLToPath(import.meta.resolve('dmg-ui/web-ui/parts.css')),
   ).text();
@@ -40,7 +67,7 @@ const opened = async () => {
   stops.push(() => browser.close());
   const page = await browser.newPage();
   await page.goto(
-    `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><style>${css}</style>${MARKUP}`)}`,
+    `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><style>${css}</style>${markup}`)}`,
   );
   return page;
 };
@@ -116,6 +143,40 @@ describe('parts.css в Chrome', () => {
         motion: 'reduce',
       });
       expect(await style(page, 'outline', 'animationName')).toBe('none');
+    },
+    SECONDS,
+  );
+
+  test(
+    'размеры от области: заголовок, его пояснение, раздел и ряд действий',
+    async () => {
+      const page = await opened(SIZES);
+      await page.view({ width: 1280, height: 800, theme: 'light' });
+      const size = async (id: string) =>
+        Number.parseFloat(await style(page, id, 'fontSize'));
+
+      // 1.15rem + 5cqi в пределах 1.5rem…4rem; без контейнера — от окна.
+      expect(await size('narrow')).toBeCloseTo(30.4, 1);
+      expect(await size('side')).toBeCloseTo(35.2, 1);
+      expect(await size('wide')).toBeCloseTo(58.4, 1);
+      expect(await size('free')).toBe(64);
+      expect(await style(page, 'narrow', 'hyphens')).toBe('auto');
+      expect(await style(page, 'side', 'hyphens')).toBe('manual');
+
+      // Крупнее только пояснение у заголовка: сразу до или после него.
+      const plain = await size('plain');
+      expect(await size('before')).toBeGreaterThan(plain);
+      expect(await size('after')).toBeGreaterThan(plain);
+      // Подсказка поля и причина под кнопкой — прежнего размера `small`,
+      // пояснение не у заголовка — обычного текста.
+      const small = plain / 1.2;
+      expect(await size('field-hint')).toBeCloseTo(small, 1);
+      expect(await size('why')).toBeCloseTo(small, 1);
+      expect(await size('lone')).toBe(plain);
+
+      expect(await size('part')).toBe(24);
+      expect(await style(page, 'tight', 'flexDirection')).toBe('column');
+      expect(await style(page, 'roomy', 'flexDirection')).toBe('row');
     },
     SECONDS,
   );
