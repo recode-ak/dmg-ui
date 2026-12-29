@@ -185,7 +185,6 @@ describe('RegionModules', () => {
       status: 'failed',
       module: 'todo',
       reason: 'crashed',
-      link: 'offline',
     });
     expect(t.log).toEqual([`show todo ${href(LIST)}`, 'close main']);
 
@@ -226,6 +225,7 @@ describe('RegionModules', () => {
       status: 'failed',
       module: 'todo',
       reason: 'crashed',
+      link: 'offline',
       link: 'offline',
     });
     expect(t.log).toEqual([`show todo ${href(LIST)}`, 'close main']);
