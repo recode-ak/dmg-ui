@@ -7,13 +7,19 @@ import {
   type ModulePages,
   type PageClient,
 } from 'dmg-ui/web-ui';
-import { type Pending, recordTask } from './task-record';
+import {
+  type Pending,
+  recordTask,
+  taskSending,
+  UNKNOWN_NOTE,
+} from './task-record';
 
 const signed = ({ app }: ModuleGiven) => app.own?.subject !== undefined;
 
 export const announcementsModule = (
   pages: Pick<ModulePages, 'of'>,
   client: Pick<PageClient, 'call'>,
+  requestId: () => string = () => crypto.randomUUID(),
 ): ModuleCode<HTMLElement> => ({
   contract: MODULE_CONTRACT,
   show(target, given, host) {
@@ -42,12 +48,21 @@ export const announcementsModule = (
     field.oninput = () => host.keep('text', field.value || undefined);
 
     let pending = given.kept.pending as Pending | undefined;
+    // Ответа прошлый показ не дождался: записано ли, неизвестно.
+    if (pending !== undefined && pending.text === field.value) {
+      note.textContent = UNKNOWN_NOTE;
+    }
     const record = async () => {
       const text = field.value;
+      const before = pending;
+      const sending = taskSending(text, before, requestId);
       send.disabled = true;
       note.textContent = '';
       try {
-        const result = await recordTask(client, text, pending);
+        // Ключ сохранён до отправки: уход и перезагрузка его не теряют.
+        pending = sending;
+        host.keep('pending', pending);
+        const result = await recordTask(client, sending, before);
         pending = result.done ? undefined : result.pending;
         host.keep('pending', pending);
         if (!result.done) {

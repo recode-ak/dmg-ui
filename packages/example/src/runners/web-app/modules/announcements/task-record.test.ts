@@ -3,7 +3,7 @@ import { CoreErrors } from 'dmg-core';
 import type { CreateTaskUcDef } from 'dmg-core/testing/example';
 import type { PageCallOutcome } from 'dmg-ui/web-ui';
 
-import { recordTask } from './task-record';
+import { recordTask, taskSending } from './task-record';
 
 // Что делать с полем по исходу записи и каким ключом повторять.
 
@@ -22,27 +22,42 @@ const client = (outcome: Outcome) => {
 
 const refused: Outcome = {
   kind: 'refused',
-  requestId: 'r-2',
+  requestId: 'r-1',
   refusal: { code: 'X', text: 'Отказ домена', caught: false },
 };
 
 const PENDING = { text: 'Сбор', requestId: 'r-1' };
+const EARLIER = { text: 'Другое', requestId: 'r-0' };
+
+describe('taskSending', () => {
+  test('тот же текст — прежний ключ, другой и первый — новый', () => {
+    const fresh = () => 'r-9';
+
+    expect(taskSending('Сбор', PENDING, fresh)).toEqual(PENDING);
+    expect(taskSending('Другое', PENDING, fresh)).toEqual({
+      text: 'Другое',
+      requestId: 'r-9',
+    });
+    expect(taskSending('Сбор', undefined, fresh)).toEqual({
+      text: 'Сбор',
+      requestId: 'r-9',
+    });
+  });
+});
 
 describe('recordTask', () => {
-  test('done — поле чистить, ключ забыт', async () => {
+  test('вызов — с ключом отправки; done — поле чистить, ключ забыт', async () => {
     const made = client({ kind: 'done', value: { taskId: 'a' } });
 
-    expect(await recordTask(made, 'Сбор', undefined)).toEqual({
-      done: true,
-    });
-    expect(made.calls).toEqual([[{ title: 'Сбор' }, undefined]]);
+    expect(await recordTask(made, PENDING, EARLIER)).toEqual({ done: true });
+    expect(made.calls).toEqual([[{ title: 'Сбор' }, { requestId: 'r-1' }]]);
   });
 
-  test('refused — текст отказа, ключ отправки запоминается', async () => {
-    expect(await recordTask(client(refused), 'Сбор', undefined)).toEqual({
+  test('refused — текст отказа, ключ отправки остаётся', async () => {
+    expect(await recordTask(client(refused), PENDING, undefined)).toEqual({
       done: false,
       note: 'Отказ домена',
-      pending: { text: 'Сбор', requestId: 'r-2' },
+      pending: PENDING,
     });
   });
 
@@ -58,41 +73,34 @@ describe('recordTask', () => {
       },
     };
 
-    expect(await recordTask(client(spent), 'Сбор', PENDING)).toEqual({
+    expect(await recordTask(client(spent), PENDING, PENDING)).toEqual({
       done: false,
       note: 'Ключ занят',
     });
   });
 
-  test('unsent — «Нет связи», прежний ключ остаётся', async () => {
-    expect(
-      await recordTask(client({ kind: 'unsent' }), 'Сбор', PENDING),
-    ).toEqual({
+  test('unsent — «Нет связи», остаётся то, что было до нажатия', async () => {
+    const made = client({ kind: 'unsent' });
+    const note = 'Нет связи, не отправлено';
+
+    expect(await recordTask(made, PENDING, EARLIER)).toEqual({
       done: false,
-      note: 'Нет связи, не отправлено',
-      pending: PENDING,
+      note,
+      pending: EARLIER,
+    });
+    expect(await recordTask(made, PENDING, undefined)).toEqual({
+      done: false,
+      note,
     });
   });
 
-  test('unknown — ключ запоминается', async () => {
+  test('unknown — ключ остаётся', async () => {
     const made = client({ kind: 'unknown', requestId: 'r-1' });
 
-    expect(await recordTask(made, 'Сбор', undefined)).toEqual({
+    expect(await recordTask(made, PENDING, undefined)).toEqual({
       done: false,
       note: 'Не знаем, записано ли',
       pending: PENDING,
     });
-  });
-
-  test('повтор того же текста идёт с тем же ключом, другого — без него', async () => {
-    const made = client({ kind: 'unsent' });
-
-    await recordTask(made, 'Сбор', PENDING);
-    await recordTask(made, 'Другое', PENDING);
-
-    expect(made.calls).toEqual([
-      [{ title: 'Сбор' }, { requestId: 'r-1' }],
-      [{ title: 'Другое' }, undefined],
-    ]);
   });
 });

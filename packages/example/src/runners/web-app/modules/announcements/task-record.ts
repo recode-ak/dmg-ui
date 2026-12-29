@@ -5,27 +5,40 @@ import type { PageClient } from 'dmg-ui/web-ui';
 /** Отправка, про которую неизвестно, записана ли: повтор идёт с тем же ключом. */
 export type Pending = { readonly text: string; readonly requestId: string };
 
+export const UNKNOWN_NOTE = 'Не знаем, записано ли';
+
 export type TaskRecord =
   | { readonly done: true }
   | {
       readonly done: false;
       /** Что сказать у поля; набранное остаётся. */
       readonly note: string;
+      /** Что помнить вместо отправляемого; нет — забыть. */
       readonly pending?: Pending;
     };
 
+/**
+ * Что отправить: тот же текст — прежний ключ, другой — новый. Ключ известен до
+ * вызова, и модуль сохраняет его раньше: ответа он может не дождаться.
+ */
+export const taskSending = (
+  text: string,
+  before: Pending | undefined,
+  requestId: () => string,
+): Pending =>
+  before?.text === text ? before : { text, requestId: requestId() };
+
+/** `before` — что помнили до нажатия: не отправленное его не заменяет. */
 export const recordTask = async (
   client: Pick<PageClient, 'call'>,
-  text: string,
-  pending: Pending | undefined,
+  sending: Pending,
+  before: Pending | undefined,
 ): Promise<TaskRecord> => {
-  const same = pending?.text === text ? pending : undefined;
   const outcome = await client.call(
     CreateTaskUcDef,
-    { title: text },
-    same && { requestId: same.requestId },
+    { title: sending.text },
+    { requestId: sending.requestId },
   );
-  const kept = same === undefined ? {} : { pending: same };
   switch (outcome.kind) {
     case 'done':
       return { done: true };
@@ -40,18 +53,14 @@ export const recordTask = async (
         return { done: false, note: outcome.refusal.text };
       }
       // Отказ мог заменить ответ уже после записи: повтор — с тем же ключом.
-      return {
-        done: false,
-        note: outcome.refusal.text,
-        pending: { text, requestId: outcome.requestId },
-      };
+      return { done: false, note: outcome.refusal.text, pending: sending };
     case 'unsent':
-      return { done: false, note: 'Нет связи, не отправлено', ...kept };
-    case 'unknown':
       return {
         done: false,
-        note: 'Не знаем, записано ли',
-        pending: { text, requestId: outcome.requestId },
+        note: 'Нет связи, не отправлено',
+        ...(before === undefined ? {} : { pending: before }),
       };
+    case 'unknown':
+      return { done: false, note: UNKNOWN_NOTE, pending: sending };
   }
 };
