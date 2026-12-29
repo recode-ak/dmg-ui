@@ -19,6 +19,7 @@ import type {
   PageStaleReason,
   PageViewState,
 } from '../view/page-view-state.types';
+import type { ViewCell } from '../view/view-cell';
 import type {
   RefusedMessage,
   ResultMessage,
@@ -30,7 +31,6 @@ import type { PAGE_REGIONS, PAGE_ROOT_REGION } from './page-client.const';
 import type { PageClock } from './page-clock.types';
 import type { PageHistoryPort, PageStepPlace } from './page-history.types';
 import type { PageTraces } from './page-traces';
-import type { ViewCell } from './view-cell';
 
 /** Области страницы: основная, соседняя и модальная — по перечню `PAGE_REGIONS`. */
 export type PageRegionName = (typeof PAGE_REGIONS)[number];

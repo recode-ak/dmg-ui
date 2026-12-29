@@ -15,9 +15,9 @@ import {
 import { MemoryUiObserver } from 'dmg-ui/testing';
 import { ManualPageClock } from '../../testing';
 import { PageClient } from '../client/page-client';
-import { ViewCell } from '../client/view-cell';
 import type { PageForm } from '../view/page-form.types';
 import type { PageViewState } from '../view/page-view-state.types';
+import { ViewCell } from '../view/view-cell';
 import type { ClientMessage, ServerMessage } from '../wire/page-messages.types';
 import type { ClientEnd } from '../wire/page-wire.types';
 import type { ModuleRegion } from './module.types';

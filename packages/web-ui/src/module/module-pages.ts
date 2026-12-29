@@ -1,10 +1,10 @@
 import type { ActionOutcome, AnyUiModuleDef, AnyUiSetDef } from 'dmg-ui';
 import type { PageClient } from '../client/page-client';
 import type { PageRegionName } from '../client/page-client.types';
-import { ViewCell } from '../client/view-cell';
 import type { PageForm, PageFormSpec } from '../view/page-form.types';
 import { PageFormModel } from '../view/page-form-model';
 import type { PageViewState } from '../view/page-view-state.types';
+import { ViewCell } from '../view/view-cell';
 import type { ModulePage, ModuleRegion } from './module.types';
 
 /** Набор модуля — по нему строятся формы — и условия модели формы. */
@@ -14,17 +14,17 @@ export type ModulePagesSpec = PageFormSpec & {
   faults(error: unknown): void;
 };
 
-/** Область, занятая не этим модулем: пусто. */
-const FOREIGN: ModuleRegion = {
-  state: { status: 'empty', refreshing: false, issues: [] },
-  forms: { forms: [], links: [], rows: [] },
+/** Что модуль видит вместо экрана другого модуля: пустую область. */
+const FOREIGN: PageViewState = {
+  status: 'empty',
+  refreshing: false,
+  issues: [],
 };
 
 /** Одна область глазами одного модуля. */
 class RegionPage {
   private readonly forms: PageFormModel;
   private readonly cell: ViewCell<ModuleRegion>;
-  private last: PageViewState | undefined;
 
   constructor(
     private readonly client: PageClient,
@@ -33,10 +33,14 @@ class RegionPage {
     spec: ModulePagesSpec,
   ) {
     this.forms = new PageFormModel(spec.set, spec);
-    this.cell = new ViewCell<ModuleRegion>(FOREIGN, (error) =>
-      spec.faults(error),
-    );
-    client.source(region).subscribe((state) => this.show(state));
+    const source = client.source(region);
+    const own = this.forms.source({
+      get: () => this.own(source.get()),
+      subscribe: (listener) =>
+        source.subscribe((state) => listener(this.own(state))),
+    });
+    this.cell = new ViewCell(own.get(), (error) => spec.faults(error));
+    own.subscribe((value) => this.cell.set(value));
   }
 
   readonly page: ModulePage = {
@@ -87,7 +91,7 @@ class RegionPage {
                     : { expectedVersion: value.expectedVersion }),
                 },
           );
-    this.settle(form, outcome);
+    this.forms.settle(form, outcome);
     return outcome;
   }
 
@@ -97,17 +101,10 @@ class RegionPage {
     const { state, forms } = this.cell.get();
     const form = forms.forms.find(({ name }) => name === state.confirm?.action);
     const outcome = await this.client.confirm(this.region);
-    if (form !== undefined && outcome !== undefined) this.settle(form, outcome);
+    if (form !== undefined && outcome !== undefined) {
+      this.forms.settle(form, outcome);
+    }
     return outcome;
-  }
-
-  /** События от клиента после `settle` нет: формы пересчитываются здесь. */
-  private settle(
-    form: PageForm,
-    outcome: Parameters<PageFormModel['settle']>[1],
-  ): void {
-    this.forms.settle(form, outcome);
-    this.show(this.client.source(this.region).get(), true);
   }
 
   /** Ревизия показанного вида своего модуля; чужая или пустая область — `undefined`. */
@@ -123,15 +120,8 @@ class RegionPage {
     return screen !== undefined && screen.split('/')[1] !== this.module.name;
   }
 
-  private show(state: PageViewState, again = false): void {
-    if (state === this.last && !again) return;
-    this.last = state;
-    if (this.foreign(state)) {
-      this.forms.forget();
-      this.cell.set(FOREIGN);
-      return;
-    }
-    this.cell.set({ state, forms: this.forms.of(state) });
+  private own(state: PageViewState): PageViewState {
+    return this.foreign(state) ? FOREIGN : state;
   }
 }
 

@@ -1,5 +1,6 @@
 import type { InputForm, ItemTexts } from 'dmg-ui';
 import type { FormStepper } from './form-stepper';
+import type { PageViewState } from './page-view-state.types';
 
 /** Условия модели формы области: ключи черновиков и порог шагового режима. */
 export type PageFormSpec = {
@@ -17,6 +18,11 @@ export type PageFormSpec = {
 export type PageForm = {
   readonly kind: 'action' | 'local';
   readonly name: string;
+  /**
+   * Чья это форма: `requestId` живой формы, у действия без полей — вид и имя.
+   * Сменился — форма новая: разметка заводит поля заново.
+   */
+  readonly key: string;
   readonly label: string;
   readonly description: string;
   readonly primary: boolean;
@@ -90,4 +96,10 @@ export type PageFormSet = {
   readonly forms: readonly PageForm[];
   readonly links: readonly PageLink[];
   readonly rows: readonly PageRowBlock[];
+};
+
+/** Что видно в одной области: состояние и его формы — значение источника модели. */
+export type ModuleRegion = {
+  readonly state: PageViewState;
+  readonly forms: PageFormSet;
 };

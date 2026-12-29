@@ -60,7 +60,7 @@ import * as v from 'valibot';
 import { ManualPageClock, MemoryPageHistory } from '../../testing';
 import { examplePagesViews } from '../../testing/text-views/example-pages.views';
 import { PAGE_CHANNEL } from '../page-channel.const';
-import { PageFormModel } from '../view/page-form-model';
+import { PageFormSets } from '../view/page-form-sets';
 import type { PageViewState } from '../view/page-view-state.types';
 import type {
   ClientMessage as ClientMsg,
@@ -5852,7 +5852,7 @@ describe('PageClient — ожидаемый итог на доске', () => {
     );
     expect(client.region('main').expected).toBe(true);
     expect(rowsOf(client.region('main'))).toEqual(['done', 'open', 'done']);
-    const forms = new PageFormModel(BoardSetDef).of(client.region('main'));
+    const forms = new PageFormSets(BoardSetDef).of(client.region('main'));
     expect(forms.forms.find((form) => form.name === 'finish')?.available).toBe(
       false,
     );
@@ -6094,7 +6094,7 @@ describe('PageClient — отрезанная ветка приложения', 
 // несёт текст отказа как `reason`; доступное действие причины не имеет.
 
 const forms = (client: PageClient, set: AnyUiSetDef = ExampleUiSetDef) =>
-  new PageFormModel(set).of(client.region('main')).forms;
+  new PageFormSets(set).of(client.region('main')).forms;
 
 const formOn = (
   client: PageClient,

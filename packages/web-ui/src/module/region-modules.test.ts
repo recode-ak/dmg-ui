@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import type { AddressJson } from 'dmg-ui';
 import { ManualPageClock } from '../../testing';
-import { ViewCell } from '../client/view-cell';
 import type {
   PageViewState,
   PageViewStatus,
 } from '../view/page-view-state.types';
+import { ViewCell } from '../view/view-cell';
 import type { ModuleEntry, ModuleGiven } from './module.types';
 import { ModuleSlot } from './module-slot';
 import { RegionModules } from './region-modules';

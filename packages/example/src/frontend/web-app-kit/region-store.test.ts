@@ -32,6 +32,7 @@ const page = (form: InputForm) => {
         {
           kind: 'action',
           name: 'create',
+          key: 'r-1',
           label: 'Создать',
           description: '',
           primary: true,

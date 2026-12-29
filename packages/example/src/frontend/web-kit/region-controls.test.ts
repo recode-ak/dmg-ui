@@ -74,7 +74,15 @@ const extra = (name: string, rest: Partial<ActionField> = {}): ActionField => ({
 });
 
 const setOf = (state: PageViewState, spec?: PageFormSpec): PageFormSet =>
-  new PageFormModel(ExampleUiSetDef, spec).of(state);
+  new PageFormModel(ExampleUiSetDef, spec)
+    .source({
+      get: () => state,
+      subscribe: (listener) => {
+        listener(state);
+        return () => {};
+      },
+    })
+    .get().forms;
 
 const pageOf = (set: PageFormSet, name: string): PageForm => {
   const found = set.forms.find((form) => form.name === name);

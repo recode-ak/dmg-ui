@@ -6,11 +6,13 @@ import {
   ScreenHelp,
 } from 'dmg-ui';
 import {
+  type ModuleRegion,
   type PageForm,
   PageFormModel,
   type PageFormSet,
   type PageFormSpec,
   type PageViewState,
+  type ViewSource,
 } from 'dmg-ui/web-ui';
 import { ControlIds } from '../../../frontend/web-kit/control-ids';
 import { HelpLines } from '../../../frontend/web-kit/help-lines';
@@ -50,6 +52,13 @@ type Shown = {
 export class RegionFrame {
   private readonly views = exampleWebViews();
   private readonly forms: PageFormModel;
+  /** Состояние последнего `next` — область, над которой стоит источник форм. */
+  private state: PageViewState = {
+    status: 'empty',
+    refreshing: false,
+    issues: [],
+  };
+  private readonly source: ViewSource<ModuleRegion>;
   private readonly controls = new RegionControls(GESTURE_ACTIONS);
   private readonly freezer = new BodyFreeze();
   private readonly help: ScreenHelp;
@@ -73,6 +82,15 @@ export class RegionFrame {
   ) {
     this.help = app instanceof ScreenHelp ? app : new ScreenHelp(app);
     this.forms = new PageFormModel(this.views.set, spec);
+    // Состояния кадру отдаёт оболочка через `next`, а не подписка: источник
+    // читает последнее по `get()`.
+    this.source = this.forms.source({
+      get: () => this.state,
+      subscribe: (listener) => {
+        listener(this.state);
+        return () => {};
+      },
+    });
   }
 
   /** Форма области по имени действия из последнего кадра. */
@@ -183,7 +201,8 @@ export class RegionFrame {
 
   next(state: PageViewState): RegionModel {
     const screen = RegionFrame.screenOf(state);
-    this.pages = this.forms.of(state);
+    this.state = state;
+    this.pages = this.source.get().forms;
     const shown = this.shown(state, this.pages);
     const busy =
       state.stale === 'offline' ||

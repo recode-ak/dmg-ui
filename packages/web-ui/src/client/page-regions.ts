@@ -1,6 +1,7 @@
 import type { AddressJson, ScreenInstance } from 'dmg-ui';
 import { PAGE_CHANNEL } from '../page-channel.const';
 import type { PageViewState } from '../view/page-view-state.types';
+import { ViewCell } from '../view/view-cell';
 import type { ViewSource } from '../view/view-source.types';
 import { PAGE_REGIONS } from './page-client.const';
 import type {
@@ -12,7 +13,6 @@ import type {
   RegionSlot,
 } from './page-client.types';
 import type { PagePlacements } from './page-placements';
-import { ViewCell } from './view-cell';
 
 /**
  * Области страницы по перечню `PAGE_REGIONS` и политика переходов: куда

@@ -1,5 +1,5 @@
 import type { PageClock } from '../client/page-clock.types';
-import { ViewCell } from '../client/view-cell';
+import { ViewCell } from '../view/view-cell';
 import type { ViewSource } from '../view/view-source.types';
 import { MODULE_CONTRACT } from './module.const';
 import type {

@@ -1,6 +1,7 @@
 import type { AnyNotificationDef, UiIds, UiObserver } from 'dmg-ui';
 import * as v from 'valibot';
 import type { PageLink } from '../view/page-form.types';
+import { ViewCell } from '../view/view-cell';
 import type { ViewSource } from '../view/view-source.types';
 import type {
   NotificationMessage,
@@ -15,7 +16,6 @@ import {
 import type { PageInboxEntry, PageInboxSpec } from './page-client.types';
 import { PageSeenKeys } from './page-seen-keys';
 import type { PageTraces } from './page-traces';
-import { ViewCell } from './view-cell';
 
 /**
  * Входящие вкладки — источник вида: уведомления сервера с данными и ссылками,

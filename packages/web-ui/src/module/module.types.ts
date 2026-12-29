@@ -1,12 +1,13 @@
 import type { ActionOutcome, AddressJson, LocalOutcome } from 'dmg-ui';
 import type { PageRegionName } from '../client/page-client.types';
 import type {
+  ModuleRegion,
   PageForm,
-  PageFormSet,
   PageRowButton,
 } from '../view/page-form.types';
-import type { PageViewState } from '../view/page-view-state.types';
 import type { ViewSource } from '../view/view-source.types';
+
+export type { ModuleRegion };
 
 /** Паспорт модуля — чистый JSON: всё, что нужно каркасу до кода модуля. */
 export type ModulePassport = {
@@ -92,12 +93,6 @@ export type SlotState =
       readonly module: string;
       readonly reason: 'unavailable' | 'outdated' | 'crashed';
     };
-
-/** Что модуль видит в своей области: состояние и его формы. */
-export type ModuleRegion = {
-  readonly state: PageViewState;
-  readonly forms: PageFormSet;
-};
 
 /** Модуль и `PageClient`: только своя область и действия над ней. */
 export type ModulePage = {

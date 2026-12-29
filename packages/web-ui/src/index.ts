@@ -19,7 +19,7 @@
 // сервера сокетов: от них считаются `maxPayloadLength` и `backpressureLimit`.
 // Внутренние `WirePorts`, `PageConnection`, `PageOutbox`, `serverFrame`,
 // `PageRegions`, `PagePlacements`, `PageInbox`, `PageSeenKeys`,
-// `ViewCell`, `PageTextPresenter`, `PagePath`, `PageParams`, `PageLayoutUrls`,
+// `ViewCell`, `PageFormSets`, `PageTextPresenter`, `PagePath`, `PageParams`, `PageLayoutUrls`,
 // `PageHistory`, `PageHistoryRecord`, `PageStepKey`, `PageOverlay` наружу
 // не выходят. Жест показывает ожидаемый итог до ответа — функция
 // представления `PageExpected` (D-UI-84). Областей три — основная, соседняя и модальная

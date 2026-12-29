@@ -5,10 +5,10 @@ import type {
   PageExpected,
   PageViewState,
 } from '../view/page-view-state.types';
+import { ViewCell } from '../view/view-cell';
 import type { ViewSource } from '../view/view-source.types';
 import { PAGE_FAULTS } from './page-client.const';
 import type { PageOverlayCheck, PageOverlayEntry } from './page-overlay.types';
-import { ViewCell } from './view-cell';
 
 /**
  * Производный источник области: ожидаемые итоги действий поверх её вида

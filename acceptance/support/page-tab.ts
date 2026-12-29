@@ -1,10 +1,12 @@
 import type { ActionOutcome, LocalOutcome } from 'dmg-ui';
 import { ExampleUiSetDef } from 'dmg-ui/example';
 import {
+  type ModuleRegion,
   type PageClient,
   PageFormModel,
   type PageRegionName,
   type PageWire,
+  type ViewSource,
 } from 'dmg-ui/web-ui';
 import * as v from 'valibot';
 
@@ -20,24 +22,28 @@ const TasksData = v.object({
  */
 export class PageTab {
   /** Модель форм у каждой области своя и живёт с вкладкой: введённое и ключ черновика переживают чтение форм. */
-  private readonly models = new Map<PageRegionName, PageFormModel>();
+  private readonly models = new Map<
+    PageRegionName,
+    { model: PageFormModel; source: ViewSource<ModuleRegion> }
+  >();
 
   constructor(
     readonly client: PageClient,
     readonly wire: PageWire,
   ) {}
 
-  private model(region: PageRegionName): PageFormModel {
+  private model(region: PageRegionName) {
     const known = this.models.get(region);
     if (known !== undefined) return known;
-    const created = new PageFormModel(ExampleUiSetDef);
+    const model = new PageFormModel(ExampleUiSetDef);
+    const created = { model, source: model.source(this.client.source(region)) };
     this.models.set(region, created);
     return created;
   }
 
   /** Формы области (по умолчанию основной): `available` и причина `reason`. */
   forms(region: PageRegionName = 'main') {
-    return this.model(region).of(this.client.region(region)).forms;
+    return this.model(region).source.get().forms.forms;
   }
 
   form(name: string, region: PageRegionName = 'main') {
@@ -51,7 +57,7 @@ export class PageTab {
     region: PageRegionName = 'main',
   ): void {
     const page = this.form(name, region);
-    if (page !== undefined) this.model(region).settle(page, outcome);
+    if (page !== undefined) this.model(region).model.settle(page, outcome);
   }
 
   /** Значение варианта задачи (`uuid`) по названию из данных вида области: клиент вход не приводит. */

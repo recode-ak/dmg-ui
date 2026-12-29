@@ -5,10 +5,10 @@ import { CARD_ID, TASK_A } from 'dmg-ui/example';
 import * as v from 'valibot';
 import { PAGE_CHANNEL } from '../page-channel.const';
 import type { PageViewState } from '../view/page-view-state.types';
+import { ViewCell } from '../view/view-cell';
 import { PAGE_FAULTS } from './page-client.const';
 import { PageOverlay } from './page-overlay';
 import type { PageOverlayCheck } from './page-overlay.types';
-import { ViewCell } from './view-cell';
 
 // Наложение ожидаемого итога — производный источник поверх источника
 // области. Без живых наложений отдаёт тот же объект, что источник; с
