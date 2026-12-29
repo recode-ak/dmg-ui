@@ -76,8 +76,9 @@ export class WebAppShell {
   private released = false;
   /** Область, экран в которой открыли последним. */
   private front: PageRegionName = 'main';
-  /** У области уже был адрес: отказ открытия — «не открылось», не «нет такой». */
+  /** Когда пропала связь — «19:05»; есть связь — пусто. */
   private since: string | undefined;
+  /** У области уже был адрес: отказ открытия — «не открылось», не «нет такой». */
   private readonly addresses = new Map<PageRegionName, AddressJson>();
   private shown = false;
   /** Кто ждёт перемен самого каркаса: конец входа и новый выпуск. */

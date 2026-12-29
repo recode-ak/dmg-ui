@@ -27,13 +27,17 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 0 1rem;
+  /* Отступы — внутри высоты: в один ряд шапка той же высоты. */
+  box-sizing: border-box;
   min-block-size: 3.25rem;
-  padding-inline: 1.25rem;
+  padding: 0.25rem 1.25rem;
 }
 .app-brand {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  /* Раскрытый вход уходит вторым рядом: имя остаётся на своём месте. */
+  min-block-size: var(--dmg-tap);
   font-weight: 600;
 }
 .app-mark {
@@ -162,6 +166,7 @@ body {
 .app-question {
   display: grid;
   gap: 1.25rem;
+  outline-offset: 0.5rem;
 }
 .app-screen form {
   display: grid;

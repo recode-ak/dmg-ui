@@ -181,6 +181,43 @@ describe('вид web-приложения в Chrome', () => {
   );
 
   test(
+    'ответа нет 10 с: видна «Повторить», нажатие открывает экран',
+    async () => {
+      const { page } = await started();
+      // Сокет молчит: чтения нового экрана до сервера не доходят.
+      await page.evaluate(`(() => {
+        window.send = WebSocket.prototype.send;
+        WebSocket.prototype.send = () => {};
+      })()`);
+      await follow(page, '/profile');
+      const retry = `${region('main')} .dmg-slow button`;
+      await page.waitFor(retry);
+      const seen = () =>
+        page.evaluate<boolean>(
+          `document.querySelector('${retry}').checkVisibility({ visibilityProperty: true })`,
+        );
+      expect(await seen()).toBe(false);
+
+      // 10 с не ждём: сроки анимаций перемотаны.
+      await page.evaluate(
+        `document.querySelector('${region('main')}').getAnimations({ subtree: true }).forEach((animation) => { animation.currentTime = 10_100; })`,
+      );
+      expect(await seen()).toBe(true);
+      const { width, height } = await page.evaluate<{
+        width: number;
+        height: number;
+      }>(`document.querySelector('${retry}').getBoundingClientRect().toJSON()`);
+      expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+
+      await page.evaluate('WebSocket.prototype.send = window.send');
+      await page.mouseClick(retry);
+
+      await page.waitFor(shown('main', 'profileSummary'));
+    },
+    SECONDS,
+  );
+
+  test(
     'узкое и широкое окно: без прокрутки вбок, меню внизу и в шапке',
     async () => {
       const { page } = await started();
