@@ -1,0 +1,48 @@
+import { CoreErrors } from 'dmg-core';
+import type { AppGiven, PageRegionName, PageViewState } from 'dmg-ui/web-ui';
+
+/** Что стоит на месте области: вид модуля или слова каркаса вместо него. */
+export type RegionPlace =
+  | {
+      readonly kind:
+        | 'shown'
+        | 'loading'
+        | 'waiting'
+        | 'signIn'
+        | 'failed'
+        | 'absent'
+        | 'closed';
+    }
+  | { readonly kind: 'refused'; readonly text: string };
+
+/**
+ * Состояние области → место. Правила — сверху вниз.
+ * @see ./region-place.test.ts
+ */
+export const regionPlace = (
+  region: PageRegionName,
+  state: PageViewState,
+  /** `known` — у области уже был адрес. */
+  about: {
+    readonly link: AppGiven['link'];
+    readonly guest: boolean;
+    readonly known: boolean;
+  },
+): RegionPlace => {
+  const { status, note, view } = state;
+  if (status === 'ready') return { kind: 'shown' };
+  const { refusal } = view ?? {};
+  if (status === 'refused') {
+    if (about.guest && refusal?.code === CoreErrors.UNAUTHORIZED.code) {
+      return { kind: 'signIn' };
+    }
+    return { kind: 'refused', text: note ?? refusal?.text ?? '' };
+  }
+  if (status === 'empty' && note !== undefined) {
+    return { kind: about.known ? 'failed' : 'absent' };
+  }
+  // `main` пуста без заметки — только до первого адреса.
+  if (status === 'empty' && region !== 'main') return { kind: 'closed' };
+  if (about.link === 'signed-out') return { kind: 'signIn' };
+  return { kind: about.link === 'offline' ? 'waiting' : 'loading' };
+};

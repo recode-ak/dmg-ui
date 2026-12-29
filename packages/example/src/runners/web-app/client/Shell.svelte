@@ -152,9 +152,11 @@ $effect(() =>
     data-front={front}
   >
     {#each bars as bar (bar.region)}
+      {@const place = bar.place}
       <div
         data-region={bar.region}
-        data-empty={!bar.open && bar.note === undefined ? '' : undefined}
+        data-empty={place.kind === 'closed' ? '' : undefined}
+        data-first={bar.first ? '' : undefined}
       >
         {#if bar.closable && bar.open}
           <button
@@ -164,13 +166,62 @@ $effect(() =>
             onclick={() => shell.close(bar.region)}>{SHELL_WORDS.close}</button
           >
         {/if}
-        {#if bar.note !== undefined}<p class="dmg-sub">{bar.note}</p>{/if}
-        <ModulePlace
-          connect={(slot) => shell.connect(bar.region, slot)}
-          go={shell.follow}
-          faults={shell.fault}
-          {drafts}
-        />
+        <!-- Модуль не снимается: чужое место он переживает скрытым. -->
+        <div class="app-place" data-place={place.kind}>
+          <div class="app-shown">
+            <ModulePlace
+              connect={(slot) => shell.connect(bar.region, slot)}
+              go={shell.follow}
+              faults={shell.fault}
+              {drafts}
+            />
+          </div>
+          {#if place.kind === 'loading'}
+            <div class="dmg-wait" role="status">
+              <i></i><i></i><i></i>
+              <p>{SHELL_WORDS.loading}</p>
+              <p class="dmg-slow">{SHELL_WORDS.slow}</p>
+            </div>
+          {:else if place.kind === 'waiting'}
+            <div class="app-screen">
+              <h1 class="dmg-say">{SHELL_WORDS.offline}</h1>
+              <p class="dmg-sub">{SHELL_WORDS.opens}</p>
+            </div>
+          {:else if place.kind === 'signIn'}
+            <div class="app-screen">
+              <h1 class="dmg-say">{SHELL_WORDS.signIn}</h1>
+              <div>
+                <button type="button" class="dmg-go" onclick={toEnter}
+                  >{SHELL_WORDS.enter}</button
+                >
+              </div>
+            </div>
+          {:else if place.kind === 'failed'}
+            <div class="app-screen">
+              <h1 class="dmg-say">{SHELL_WORDS.unavailable}</h1>
+              <p class="dmg-sub">{SHELL_WORDS.later}</p>
+            </div>
+          {:else if place.kind === 'absent'}
+            <div class="app-screen">
+              <h1 class="dmg-say">{SHELL_WORDS.absent}</h1>
+              {#if bar.region === 'main'}
+                <div>
+                  <a class="dmg-go" href="/">{SHELL_WORDS.tasks}</a>
+                </div>
+              {/if}
+            </div>
+          {:else if place.kind === 'refused'}
+            <!-- В `side` уйти — «Закрыть» над местом. -->
+            <div class="app-screen">
+              <h1 class="dmg-say">{place.text}</h1>
+              {#if bar.region === 'main' && current !== '/'}
+                <div>
+                  <a class="dmg-go" href="/">{SHELL_WORDS.tasks}</a>
+                </div>
+              {/if}
+            </div>
+          {/if}
+        </div>
       </div>
     {/each}
     <nav class="app-faults" aria-label={SHELL_WORDS.faults}>

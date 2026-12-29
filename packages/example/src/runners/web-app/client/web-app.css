@@ -137,8 +137,18 @@ body {
   grid-area: 1 / 1;
   min-inline-size: 0;
 }
-.app-place[data-loading] > .app-shown {
+.app-place[data-place="loading"] > .app-shown {
   animation: dmg-gone 0s 0.3s forwards;
+}
+.app-place:not([data-place="shown"], [data-place="loading"]) > .app-shown {
+  display: none;
+}
+/* До первого показа `main` очертания стоят сразу, как в заготовке страницы. */
+[data-first] .dmg-wait {
+  animation: none;
+}
+[data-first] .app-place[data-place="loading"] > .app-shown {
+  animation-delay: 0s;
 }
 .app-screen {
   display: grid;
@@ -174,6 +184,10 @@ body {
 }
 .app-screen details > form {
   padding-block: 0.75rem 1.25rem;
+}
+.app-place > .dmg-wait,
+.app-place > .app-screen {
+  align-self: start;
 }
 .app-pick {
   display: flex;

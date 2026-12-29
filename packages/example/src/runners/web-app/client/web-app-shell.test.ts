@@ -184,7 +184,7 @@ describe('WebAppShell — каркас страницы', () => {
     expect(made.app.get().theme).toBe('light');
   });
 
-  it('полоса областей: открыта ли и что сказать, когда модуля нет', () => {
+  it('полоса областей: открыта ли и что стоит на месте', () => {
     const { made, change } = shell();
     let bars = made.bars();
     const stop = made.watch((next) => {
@@ -203,9 +203,46 @@ describe('WebAppShell — каркас страницы', () => {
       note: 'скажет сам модуль',
     });
 
-    expect(bars[0]?.note).toBe('Не найдено');
-    expect(bars[1]).toMatchObject({ open: true, note: undefined });
+    expect(bars.map((bar) => bar.place.kind)).toEqual([
+      'absent',
+      'shown',
+      'closed',
+    ]);
+    expect(bars[1]?.open).toBe(true);
     stop();
+  });
+
+  it('был адрес — отказ открытия «не открылось», а не «нет такой»', () => {
+    const { made, change } = shell();
+    const address = json.encode(TaskListScreenDef.at({ page: 1 }));
+
+    change('side', { ...EMPTY, status: 'loading', address });
+    change('side', { ...EMPTY, note: 'Экран недоступен' });
+
+    expect(made.bars()[1]?.place).toEqual({ kind: 'failed' });
+  });
+
+  it('конец входа доходит до места области', () => {
+    const { made, change } = shell();
+    change('main', { ...EMPTY, status: 'loading' });
+    const seen: (string | undefined)[] = [];
+    made.watch((bars) => seen.push(bars[0]?.place.kind));
+    seen.length = 0;
+
+    made.signOut();
+
+    expect(seen).toEqual(['signIn']);
+  });
+
+  it('очертания без задержки — пока main не показана в первый раз', () => {
+    const { made, change } = shell();
+    const first = () => made.bars().map((bar) => bar.first);
+    expect(first()).toEqual([true, false, false]);
+
+    change('main', { ...EMPTY, status: 'ready' });
+    change('main', { ...EMPTY, status: 'loading' });
+
+    expect(first()).toEqual([false, false, false]);
   });
 
   it('у области с адресом — путь его экрана, без адреса — нет', () => {
@@ -344,14 +381,14 @@ describe('WebAppShell — закрытый экран', () => {
       refusal: { code, text: 'Отказ домена', caught: false },
     } as PageViewState['view'],
   });
-  const note = (made: WebAppShell) => made.bars()[0]?.note;
+  const place = (made: WebAppShell) => made.bars()[0]?.place;
 
-  it('гостю на UNAUTHORIZED — «Войди, чтобы открыть»', () => {
+  it('гостю на UNAUTHORIZED — вход', () => {
     const { made, change } = shell();
 
     change('main', refused(CoreErrors.UNAUTHORIZED.code));
 
-    expect(note(made)).toBe('Войди, чтобы открыть');
+    expect(place(made)).toEqual({ kind: 'signIn' });
   });
 
   it('вошедшему — текст отказа', () => {
@@ -359,15 +396,7 @@ describe('WebAppShell — закрытый экран', () => {
 
     change('main', refused(CoreErrors.UNAUTHORIZED.code));
 
-    expect(note(made)).toBe('Отказ домена');
-  });
-
-  it('гостю на другой отказ — его текст', () => {
-    const { made, change } = shell();
-
-    change('main', refused(CoreErrors.ACCESS_DENIED.code));
-
-    expect(note(made)).toBe('Отказ домена');
+    expect(place(made)).toEqual({ kind: 'refused', text: 'Отказ домена' });
   });
 });
 

@@ -1,4 +1,3 @@
-import { CoreErrors } from 'dmg-core';
 import { AddressCodec, type AddressJson } from 'dmg-ui';
 import {
   type AppGiven,
@@ -18,15 +17,18 @@ import { exampleWebAppPlacements } from '../example-web-app.placements';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import type { Viewer } from './menu-of';
+import { type RegionPlace, regionPlace } from './region-place';
 
-/** Полоса над областью: закрыть и сказать, когда показывать модуль нечего. */
+/** Полоса над областью: закрыть и что стоит на её месте. */
 export type RegionBar = {
   readonly region: PageRegionName;
   readonly open: boolean;
   readonly closable: boolean;
   /** Область впереди: на узком экране соседняя не видна. */
   readonly front: boolean;
-  readonly note: string | undefined;
+  readonly place: RegionPlace;
+  /** `main` ещё не показана: очертания — без задержки, как в заготовке. */
+  readonly first: boolean;
   /** Путь экрана области; нет адреса — нет и пути. */
   readonly href: string | undefined;
 };
@@ -55,11 +57,6 @@ export type WebAppShellSpec = {
 
 const REGIONS: readonly PageRegionName[] = ['main', 'side', 'modal'];
 
-/** Соседние области, из которых на узком экране видна одна. */
-const NEIGHBOURS = ['main', 'side'] as const;
-
-const CLOSED = 'Войди, чтобы открыть';
-
 /** Правила каркаса: переходы, данное модулям, полосы областей. */
 export class WebAppShell {
   private readonly urls = new PageUrls({
@@ -75,12 +72,15 @@ export class WebAppShell {
   private released = false;
   /** Область, экран в которой открыли последним. */
   private front: PageRegionName = 'main';
+  /** У области уже был адрес: отказ открытия — «не открылось», не «нет такой». */
+  private readonly addresses = new Map<PageRegionName, AddressJson>();
+  private shown = false;
   /** Кто ждёт перемен самого каркаса: конец входа и новый выпуск. */
   private readonly own = new Set<() => void>();
 
   constructor(private readonly spec: WebAppShellSpec) {
     // Раньше слушателей полос: им — уже с новой областью впереди.
-    for (const region of NEIGHBOURS) this.track(region);
+    for (const region of REGIONS) this.track(region);
     this.app = {
       get: () => this.appOf(spec.client.session().get()),
       subscribe: (listener) => {
@@ -109,9 +109,14 @@ export class WebAppShell {
     };
   }
 
-  private track(region: (typeof NEIGHBOURS)[number]): void {
+  private track(region: PageRegionName): void {
     let before: PageViewState | undefined;
     this.spec.client.source(region).subscribe((state) => {
+      if (state.address !== undefined) {
+        this.addresses.set(region, state.address);
+      }
+      if (region === 'main' && state.status === 'ready') this.shown = true;
+      if (region === 'modal') return;
       if (WebAppShell.opened(before, state)) this.front = region;
       else if (region === 'side' && state.status === 'empty') {
         this.front = 'main';
@@ -250,34 +255,41 @@ export class WebAppShell {
     );
   }
 
-  /** Полосы на каждую смену любой области. */
+  /** Полосы на каждую смену любой области, связи и входа. */
   watch(listener: (bars: readonly RegionBar[]) => void): () => void {
+    const tell = () => listener(this.bars());
     const stops = REGIONS.map((region) =>
-      this.spec.client.source(region).subscribe(() => listener(this.bars())),
+      this.spec.client.source(region).subscribe(tell),
     );
+    let link = this.app.get().link;
+    const changed = () => {
+      if (link === this.app.get().link) return;
+      link = this.app.get().link;
+      tell();
+    };
+    stops.push(this.spec.client.session().subscribe(changed));
+    this.own.add(changed);
     return () => {
       for (const stop of stops) stop();
+      this.own.delete(changed);
     };
   }
 
   private bar(region: PageRegionName, state: PageViewState): RegionBar {
-    const gone = state.status === 'empty' || state.status === 'refused';
+    const app = this.app.get();
     return {
       region,
       open: state.status !== 'empty',
       closable: region !== 'main',
       front: region === this.front,
-      note: gone ? this.note(state) : undefined,
+      place: regionPlace(region, state, {
+        link: app.link,
+        guest: app.own?.subject === undefined,
+        known: this.addresses.has(region),
+      }),
+      first: region === 'main' && !this.shown,
       href:
         state.address === undefined ? undefined : this.hrefOf(state.address),
     };
-  }
-
-  /** Почему показывать нечего; гостю на закрытое — не отказ домена, а что делать. */
-  private note(state: PageViewState): string | undefined {
-    const { refusal } = state.view ?? {};
-    const guest = this.app.get().own?.subject === undefined;
-    if (guest && refusal?.code === CoreErrors.UNAUTHORIZED.code) return CLOSED;
-    return state.note ?? refusal?.text;
   }
 }
