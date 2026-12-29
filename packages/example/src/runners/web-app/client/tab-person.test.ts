@@ -155,6 +155,15 @@ describe('TabPerson — другой человек в той же вкладк�
     expect(own.state.closed).toBe(1);
   });
 
+  it('context без субъекта на переподключённом конце закрывает и его', () => {
+    const next = end(ANNA);
+    void tab(ANNA).made.next(next.made);
+
+    next.receive({ kind: 'context', context: context() });
+
+    expect(next.state.closed).toBe(1);
+  });
+
   it('новый конец без субъекта у того же человека второй раз не закрывается; гостю context не мешает', async () => {
     const t = tab(ANNA);
     const next = end();

@@ -431,6 +431,19 @@ describe('ModuleSlot', () => {
     expect(t.slot.get()).toEqual({ status: 'shown', module: 'todo' });
   });
 
+  test('код приехал после срока, ready завис — по новому сроку crashed', async () => {
+    const t = setup();
+    t.todo.ready = new Promise(() => {});
+    t.slot.put(t.todo.entry, given('/'));
+    t.clock.advance(10_000);
+    await t.todo.arrive();
+    expect(t.slot.get()).toEqual({ status: 'loading', module: 'todo' });
+
+    t.clock.advance(10_000);
+
+    expect(t.slot.get()).toEqual(failed('crashed'));
+  });
+
   test('slow: отказ load после срока — unavailable', async () => {
     const t = setup();
     t.slot.put(t.todo.entry, given('/'));

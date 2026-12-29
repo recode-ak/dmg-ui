@@ -209,4 +209,22 @@ describe('модуль «Объявления» — ключ отправки', 
 
     expect((await t.show()).field.value).toBe('Молоко');
   });
+
+  test('дописанное во время ответа остаётся, кнопка на время вызова погашена', async () => {
+    const t = tab();
+    const page = await t.show();
+    page.type('Хлеб');
+    await page.press();
+    expect(page.send.disabled).toBe(true);
+    await page.press();
+    page.type('Хлеб и молоко');
+
+    await t.calls[0]?.answer(DONE);
+
+    expect(t.calls).toHaveLength(1);
+    expect(page.send.disabled).toBe(false);
+    expect(page.field.value).toBe('Хлеб и молоко');
+    await page.leave();
+    expect((await t.show()).field.value).toBe('Хлеб и молоко');
+  });
 });

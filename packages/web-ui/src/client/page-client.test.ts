@@ -2322,6 +2322,39 @@ describe('PageClient — обрыв и переподключение', () => {
     expect(client.region('main').note).toBeUndefined();
   });
 
+  test('команда в пути → смена прав → обрыв: context нового соединения применён', async () => {
+    const end = answered().hold('createTask');
+    const { client } = await listed(end);
+    const sending = client.submit('main', 'create', { title: 'Хлеб' });
+    await end.flush();
+    const waiting = end.deliver(renewed);
+    await end.flush();
+    end.drop();
+    await Promise.all([waiting, sending]);
+    const next = nextEnd();
+    await client.attach(next);
+
+    await next.deliver(renewed);
+
+    expect(client.session().get().context).toEqual(renewed.context);
+    expect(next.names()).toEqual(['listTasks', 'listTasks']);
+  });
+
+  test('выбор, сделанный во время перечитывания по новым правам, цел', async () => {
+    const { client, end } = await holding();
+    const applying = end.deliver(renewed);
+    await end.flush();
+    const before = client.snapshot().main;
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    const chosen = client.snapshot().main;
+    expect(chosen).not.toEqual(before);
+
+    end.release('listTasks');
+    await applying;
+
+    expect(client.snapshot().main?.state).toEqual(chosen?.state);
+  });
+
   test('обрыв при перечитывании по сигналу: прежний вид; attach перечитывает', async () => {
     const { client, end, view } = await holding();
     const log = journal(client, 'main');
