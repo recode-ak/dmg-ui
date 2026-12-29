@@ -16,6 +16,8 @@ export type ExampleWebAppSetup = {
   readonly flaky?: string;
   /** Задержка команд на сервере, мс. */
   readonly delayMs?: number;
+  /** Сервер без файлов шрифта. */
+  readonly fontless?: true;
 };
 
 /** Сервер web-приложения учебного проекта на свободном порту. */
@@ -34,9 +36,10 @@ export class ExampleWebAppFixture {
    */
   static async start(
     dataDir: string,
-    { files, flaky, delayMs = 0 }: ExampleWebAppSetup = {},
+    { files, flaky, delayMs = 0, fontless }: ExampleWebAppSetup = {},
   ): Promise<ExampleWebAppFixture> {
-    const built = await webAppAssets(files);
+    const bundled = await webAppAssets(files);
+    const built = fontless ? { ...bundled, fonts: [] } : bundled;
     const assets =
       flaky === undefined
         ? built

@@ -109,6 +109,7 @@ export class PageShell {
         "style-src 'self'",
         `connect-src 'self' ${sockets}`,
         "img-src 'self'",
+        "font-src 'self'",
         "form-action 'self'",
         "base-uri 'none'",
         "frame-ancestors 'none'",

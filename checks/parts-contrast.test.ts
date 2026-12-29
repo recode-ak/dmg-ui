@@ -125,6 +125,7 @@ describe('контраст деталей экрана', () => {
       '--dmg-action',
       '--dmg-action-ink',
       '--dmg-action-press',
+      '--dmg-font',
       '--dmg-tone-c',
       '--dmg-tone-h',
     ]);

@@ -5,6 +5,7 @@ import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { webAppCodes } from '../web-app-codes';
 import { START_PAGE } from './start-page.const';
 import { SvelteBuild } from './svelte-build';
+import { webAppFonts } from './web-app-fonts';
 
 const ENTRY = resolve(import.meta.dir, '../client/main.ts');
 
@@ -18,8 +19,8 @@ const SHEETS = [
 const FLAKY_SOURCE = 'runners/web-app/modules/missing/index.ts';
 
 /**
- * Клиент web-приложения: входной кусок, куски разделов и стили — детали,
- * расстановка, затем компоненты.
+ * Клиент web-приложения: входной кусок, куски разделов, стили — детали,
+ * расстановка, затем компоненты — и файлы шрифта.
  * `files` подменяет исходники сборки по пути — этим пользуются тесты.
  */
 export const webAppAssets = async (
@@ -40,6 +41,7 @@ export const webAppAssets = async (
   return {
     code: bundle.code,
     styles: [...sheets, svelte.styles()].join('\n'),
+    fonts: await webAppFonts(),
     chunks: chunks.map(({ path, code, entryPoint }) => ({
       path,
       code,

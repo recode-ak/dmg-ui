@@ -6,7 +6,7 @@
 
 Вид экрана пакет даёт файлом стилей [parts.css](../../packages/web-ui/src/parts/parts.css): продукт подключает вход `dmg-ui/web-ui/parts.css` раньше своих стилей. Как собрать их в один файл — образец [web-app-product.ts](../../packages/example/src/runners/web-app/server/web-app-product.ts): путь берётся `import.meta.resolve`. Без скрипта тема следует системе: `color-scheme: light dark` в файле стилей (и в `<meta>` страницы), цвета — `light-dark()`.
 
-Своё у продукта — пять переменных: `--dmg-tone-c` и `--dmg-tone-h` (насыщенность и оттенок нейтральных), `--dmg-action`, `--dmg-action-press`, `--dmg-action-ink` (цвет главного действия). Фон страницы файл не красит: продукт берёт `--dmg-paper`. Свою тему проверь на контраст — образец `checks/parts-contrast.test.ts` в репозитории пакета.
+Своё у продукта — пять переменных: `--dmg-tone-c` и `--dmg-tone-h` (насыщенность и оттенок нейтральных), `--dmg-action`, `--dmg-action-press`, `--dmg-action-ink` (цвет главного действия). Шрифт деталей — `--dmg-font`, по умолчанию системный. Свой шрифт продукт везёт сам: файлы со своего адреса (`font-src` политики страницы), `font-display: swap`, диапазоны `unicode-range`, рядом текст лицензии; образец — Onest в [web-app.css](../../packages/example/src/runners/web-app/client/web-app.css), в поставку пакета его файлы не входят. Фон страницы файл не красит: продукт берёт `--dmg-paper`. Свою тему проверь на контраст — образец `checks/parts-contrast.test.ts` в репозитории пакета.
 
 | Класс | Деталь |
 |---|---|

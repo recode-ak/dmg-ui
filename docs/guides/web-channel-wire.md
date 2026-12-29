@@ -52,7 +52,7 @@
 
 ### 4.6. Заголовки страницы
 
-Страница отдаётся с политикой содержимого (`Content-Security-Policy`: `default-src 'none'`, скрипты и стили только свои, `connect-src` — свой источник и сокет, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` и `Cache-Control: no-store` ([page-shell.ts](../../packages/example/src/runners/web/server/page-shell.ts)). `Referrer-Policy` страницы с формой входа — **`same-origin`, не `no-referrer`**: при `no-referrer` браузер шлёт на `POST` формы `Origin: null`, и ворота отвечают `403` (проверяет `page-shell.test.ts`).
+Страница отдаётся с политикой содержимого (`Content-Security-Policy`: `default-src 'none'`, скрипты, стили, картинки и шрифты только свои, `connect-src` — свой источник и сокет, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` и `Cache-Control: no-store` ([page-shell.ts](../../packages/example/src/runners/web/server/page-shell.ts)). `Referrer-Policy` страницы с формой входа — **`same-origin`, не `no-referrer`**: при `no-referrer` браузер шлёт на `POST` формы `Origin: null`, и ворота отвечают `403` (проверяет `page-shell.test.ts`).
 
 ### 4.7. Вызов UC и что уйдёт в `dmg-core`
 

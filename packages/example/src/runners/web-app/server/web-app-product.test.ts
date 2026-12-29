@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
+import { join, resolve } from 'node:path';
 import { CoreErrors } from 'dmg-core';
 import { MemoryLogger, useTempDir } from 'dmg-core/testing';
 import { CreateTaskUcDef, ListTasksUcDef } from 'dmg-core/testing/example';
@@ -9,6 +10,7 @@ import { WebServer } from '../../web/server/web-server';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { webAppCodes } from '../web-app-codes';
+import { webAppFonts } from './web-app-fonts';
 import { WEB_APP_PRODUCT } from './web-app-product';
 
 const tmp = useTempDir('web-app-product-');
@@ -87,6 +89,59 @@ describe('WEB_APP_PRODUCT — вид страницы', () => {
     expect(body).toContain('class="dmg-wait"');
     expect(body).toContain('<a class="dmg-alt" href="">Повторить</a>');
     expect(body).not.toMatch(/<script|style=/);
+  });
+});
+
+const FONTS = resolve(import.meta.dir, '../client/fonts');
+const FACES = ['latin', 'cyrillic', 'cyrillic-ext'].map(
+  (subset) => `onest-${subset}-wght-normal.woff2`,
+);
+
+describe('WEB_APP_PRODUCT — шрифт Onest', () => {
+  it('три начертания своими адресами, с диапазонами и swap', async () => {
+    const { styles } = await WEB_APP_PRODUCT.assets();
+    const faces = styles.match(/@font-face\s*{[^}]*}/g) ?? [];
+
+    expect(faces).toHaveLength(3);
+    for (const [at, face] of faces.entries()) {
+      expect(face).toContain(`url("/_fonts/${FACES[at]}")`);
+      expect(face).toContain('font-display: swap');
+      expect(face).toMatch(/unicode-range:\s+U\+/);
+    }
+    expect(styles).toContain('--dmg-font: "Onest", system-ui, sans-serif;');
+  });
+
+  it('сервер отдаёт файлы байт в байт', async () => {
+    const server = await WebServer.start({
+      port: 0,
+      dataDir: tmp().path,
+      delayMs: 0,
+      logger: new MemoryLogger(),
+      product: WEB_APP_PRODUCT,
+    });
+    stops.push(() => server.stop());
+
+    for (const name of FACES) {
+      const sent = await fetch(`${server.origins[0]}/_fonts/${name}`);
+
+      expect(sent.status).toBe(200);
+      expect(sent.headers.get('content-type')).toBe('font/woff2');
+      expect(sent.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(new Uint8Array(await sent.arrayBuffer())).toEqual(
+        await Bun.file(join(FONTS, name)).bytes(),
+      );
+    }
+  });
+
+  it('рядом со шрифтом — текст OFL 1.1', async () => {
+    const licence = await Bun.file(join(FONTS, 'OFL.txt')).text();
+
+    expect(licence).toContain('SIL OPEN FONT LICENSE Version 1.1');
+    expect(licence).toContain('The Onest Project Authors');
+  });
+
+  it('файлов нет (в поставке пакета) — сборка без шрифтов, а не отказ', async () => {
+    expect(await webAppFonts(tmp().path)).toEqual([]);
   });
 });
 

@@ -19,6 +19,7 @@ import {
 import type {
   WebAssets,
   WebChunk,
+  WebFont,
   WebProduct,
   WebServerHandle,
   WebServerSpec,
@@ -167,6 +168,8 @@ export class WebServer {
     if (pathname === WEB_PATHS.styles) {
       return WebServer.asset(this.assetsOf.styles, 'text/css');
     }
+    const font = this.assetsOf.fonts?.find(({ path }) => pathname === path);
+    if (font !== undefined) return WebServer.font(font);
     if (pathname === '/favicon.ico') return WebServer.status(204);
     const chunk = this.assetsOf.chunks?.find(
       ({ path }) => pathname === `/${path}`,
@@ -297,6 +300,16 @@ export class WebServer {
     return new Response(text, {
       headers: {
         'Content-Type': `${type}; charset=utf-8`,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+
+  private static font({ bytes }: WebFont): Response {
+    return new Response(bytes, {
+      headers: {
+        'Content-Type': 'font/woff2',
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'no-store',
       },

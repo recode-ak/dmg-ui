@@ -176,6 +176,10 @@ describe('PageShell — заголовки', () => {
       expect(sources).toContain(`ws://127.0.0.1:${PORT}`);
     });
 
+    test(`${name}: шрифты — только свои`, () => {
+      expect(policy(page().headers).get('font-src')).toEqual(["'self'"]);
+    });
+
     test(`${name}: без unsafe-inline, unsafe-eval и подстановочного источника`, () => {
       const text = header(page().headers, 'Content-Security-Policy') ?? '';
 

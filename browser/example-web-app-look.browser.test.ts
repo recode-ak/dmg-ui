@@ -3,7 +3,10 @@ import { useTempDir } from 'dmg-core/testing';
 import { Browser } from './browser';
 import type { BrowserPage } from './browser-page';
 import { setValue } from './example-web.probes';
-import { ExampleWebAppFixture } from './example-web-app.fixture';
+import {
+  ExampleWebAppFixture,
+  type ExampleWebAppSetup,
+} from './example-web-app.fixture';
 import {
   DEAL,
   DONE_TASKS,
@@ -26,8 +29,8 @@ afterEach(async () => {
   await Promise.all(stops.splice(0).map((stop) => stop()));
 });
 
-const started = async () => {
-  const fixture = await ExampleWebAppFixture.start(tmp().path);
+const started = async (setup?: ExampleWebAppSetup) => {
+  const fixture = await ExampleWebAppFixture.start(tmp().path, setup);
   stops.push(() => fixture.stop());
   const browser = await Browser.launch();
   stops.push(() => browser.close());
@@ -673,6 +676,57 @@ describe('вид web-приложения в Chrome', () => {
       );
       expect(await chrome()).toEqual({ ...full, icons: 0, seen: false });
       expect(await heard()).toBe(true);
+    },
+    SECONDS,
+  );
+
+  test(
+    'шрифт приехал под политикой страницы; казахские буквы — только когда они есть',
+    async () => {
+      const { page } = await started();
+      // Диапазоны приехавших файлов Onest.
+      const loaded = () =>
+        page.evaluate<string[]>(
+          `document.fonts.ready.then(() => [...document.fonts].filter((face) => face.family.includes('Onest') && face.status === 'loaded').map((face) => face.unicodeRange.split(/[-,]/)[0]).sort())`,
+        );
+      expect(
+        await page.evaluate<string>(
+          `getComputedStyle(document.body).fontFamily`,
+        ),
+      ).toStartWith('Onest');
+      // Латиница и кириллица.
+      expect(await loaded()).toEqual(['U+0', 'U+301']);
+
+      // Загрузка шрифта разметку не меняет: ждать её — `fonts.ready` после
+      // раскладки с новой буквой.
+      await page.evaluate(
+        `(() => { const heading = document.querySelector('${region('main')} h1'); heading.append(' Ә'); void heading.offsetHeight; })()`,
+      );
+      expect(await loaded()).toEqual(['U+0', 'U+301', 'U+460']);
+    },
+    SECONDS,
+  );
+
+  test(
+    'без файлов шрифта страница читается шрифтом системы',
+    async () => {
+      const { page } = await started({ fontless: true });
+
+      const seen = await page.evaluate<{
+        failed: number;
+        loaded: number;
+        heading: number;
+      }>(
+        `document.fonts.ready.then(() => ({
+          failed: [...document.fonts].filter((face) => face.status === 'error').length,
+          loaded: [...document.fonts].filter((face) => face.status === 'loaded').length,
+          heading: document.querySelector('${region('main')} h1').getBoundingClientRect().height,
+        }))`,
+      );
+
+      expect(seen.failed).toBeGreaterThan(0);
+      expect(seen.loaded).toBe(0);
+      expect(seen.heading).toBeGreaterThan(0);
     },
     SECONDS,
   );

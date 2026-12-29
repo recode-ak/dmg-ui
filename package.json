@@ -13,6 +13,7 @@
     "!packages/!(example)/**/!(*-story).test.ts",
     "!packages/!(example)/*/*/**/*-story.test.ts",
     "!packages/!(example)/**/__snapshots__",
+    "!packages/example/src/runners/web-app/client/fonts",
     "docs",
     "llms.txt",
     "CHANGELOG.md"

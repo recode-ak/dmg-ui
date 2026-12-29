@@ -45,6 +45,14 @@ export type WebAssets = {
   readonly styles: string;
   /** Куски сборки кроме входного. */
   readonly chunks?: readonly WebChunk[];
+  /** Шрифты `woff2`, на которые ссылаются стили. */
+  readonly fonts?: readonly WebFont[];
+};
+
+export type WebFont = {
+  /** Путь отдачи целиком. */
+  readonly path: string;
+  readonly bytes: Uint8Array<ArrayBuffer>;
 };
 
 export type WebChunk = {
