@@ -505,6 +505,22 @@ export class PageClient {
     });
   }
 
+  /**
+   * «Отмена» вопроса области: вопроса больше нет, и «Да» на него не ответить.
+   * `false` — «Да» уже в пути: действие исполняется, вопрос на месте. Нет
+   * вопроса — `true`.
+   */
+  decline(region: PageRegionName): boolean {
+    const instance = this.regions.instance(region);
+    const pending = this.regions.pending(region);
+    if (instance === undefined || pending === undefined) return true;
+    if (this.running(instance, pending.action, pending.input, true)) {
+      return false;
+    }
+    this.regions.declined(region);
+    return true;
+  }
+
   /** Форма локального действия: новое состояние без вызова на сервер. */
   local(
     region: PageRegionName,

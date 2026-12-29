@@ -146,7 +146,10 @@ type Step =
   | {
       readonly do:
         | 'ask'
+        /** Отметить и спросить: без отметки вопроса не бывает. */
+        | 'mark-ask'
         | 'yes'
+        | 'no'
         | 'check'
         | 'signal'
         | 'retry'
@@ -237,6 +240,8 @@ const play = async (
   const seen = new WeakSet<ActionOutcome>();
   /** Исход не увёл с экрана, хотя после нажатия ничего не начато. */
   let stuck: string | undefined;
+  /** «Отмена» ответила одно, а вопрос — другое. */
+  let ignored = false;
   const settled: { run: () => void }[] = [];
   const main = () => client.region('main');
 
@@ -331,6 +336,7 @@ const play = async (
     const state = main();
     const note = state.note ?? '';
     if (stuck !== undefined) return `${where}: переход не исполнен (${stuck})`;
+    if (ignored) return `${where}: «Отмена» и вопрос расходятся`;
     const orphan = orphans.find((each) => each.at > left);
     if (orphan !== undefined) {
       return `${where}: увело прежнее действие, исход следующего пропал (${orphan.key})`;
@@ -430,6 +436,17 @@ const play = async (
         );
         return;
       }
+      case 'mark-ask': {
+        const state = main().view?.state as
+          | { selected?: readonly string[] }
+          | undefined;
+        if (!state?.selected?.length) {
+          void client.local('main', 'toggle', { taskId: TASK_A });
+        }
+        gesture = time;
+        track('all', client.submit('main', 'completeSelected', {}));
+        return;
+      }
       case 'ask':
         gesture = time;
         track('all', client.submit('main', 'completeSelected', {}));
@@ -439,6 +456,13 @@ const play = async (
         gesture = time;
         track('all', client.confirm('main'));
         return;
+      // Жестом для слов не считается: отмена не снимает ничего, кроме вопроса.
+      case 'no': {
+        if (main().confirm === undefined) return;
+        const gone = client.decline('main');
+        ignored ||= gone !== (main().confirm === undefined);
+        return;
+      }
       case 'toggle': {
         gesture = time;
         const taskId = step.of === 0 ? TASK_A : TASK_B;
@@ -597,7 +621,9 @@ const sequence = (seed: number): Step[] => {
     return {
       do: pick([
         'ask',
+        'mark-ask',
         'yes',
+        'no',
         'check',
         'check',
         'signal',

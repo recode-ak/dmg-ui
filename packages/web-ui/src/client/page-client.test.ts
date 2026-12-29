@@ -9691,3 +9691,127 @@ describe('PageClient — слова области: события не зати
     });
   });
 });
+
+describe('PageClient.decline — «Отмена» вопроса', () => {
+  /** Список с отмеченной задачей и заданным вопросом. */
+  const asked = async (end: StubEnd) => {
+    const t = await listed(end);
+    await t.client.local('main', 'toggle', { taskId: TASK_A });
+    await t.client.submit('main', 'completeSelected', {});
+    return t;
+  };
+  const completions = () =>
+    new StubEnd()
+      .answer('listTasks', ok(TASKS))
+      .answer('completeTasks', ok({}));
+
+  test('вопрос снят: «Да» после отмены — disabled, вызова нет', async () => {
+    const end = completions();
+    const { client } = await asked(end);
+
+    expect(client.decline('main')).toBe(true);
+
+    expect(client.region('main').confirm).toBeUndefined();
+    expect(await client.confirm('main')).toEqual({
+      kind: 'unavailable',
+      reason: 'disabled',
+    });
+    expect(end.names()).toEqual(['listTasks']);
+  });
+
+  test('«Да» в пути — false, вопрос на месте, действие исполнено один раз', async () => {
+    const end = completions().hold('completeTasks');
+    const { client } = await asked(end);
+    const yes = client.confirm('main');
+    await end.flush();
+
+    expect(client.decline('main')).toBe(false);
+    expect(client.region('main').confirm).toBeDefined();
+
+    end.release('completeTasks');
+    expect((await yes).kind).toBe('stayed');
+    expect(end.names().filter((uc) => uc === 'completeTasks')).toHaveLength(1);
+    expect(client.decline('main')).toBe(true);
+  });
+
+  test('сомнение рядом с вопросом остаётся: заметка и check на месте', async () => {
+    const end = completions().answer(
+      'createTask',
+      err(
+        ErrorDef.serialize(
+          CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+        ),
+      ),
+    );
+    const { client } = await listed(end);
+    await client.submit('main', 'create', { title: 'Яйца' });
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    await client.submit('main', 'completeSelected', {});
+    const { note, check, confirm } = client.region('main');
+    expect([note === undefined, check, confirm === undefined]).toEqual([
+      false,
+      true,
+      false,
+    ]);
+
+    client.decline('main');
+
+    expect(client.region('main').confirm).toBeUndefined();
+    expect(client.region('main').note).toBe(note as string);
+    expect(client.region('main').check).toBe(true);
+  });
+
+  test('спросили заново после отмены — вопрос виден', async () => {
+    const { client } = await asked(completions());
+    client.decline('main');
+
+    await client.submit('main', 'completeSelected', {});
+
+    expect(client.region('main').confirm?.action).toBe('completeSelected');
+  });
+
+  test('отменённый вопрос не держит чтение после занятого ключа', async () => {
+    const end = completions().answer(
+      'completeTask',
+      err(
+        ErrorDef.serialize(
+          CoreErrors.REQUEST_CONFLICT.make({
+            requestId: 'r-1',
+            reason: 'input',
+          }),
+        ),
+      ),
+    );
+    const { client } = await listed(end);
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    end.answer('listTasks', ok(TASKS.slice(1))).hold('listTasks');
+    const revision = client.region('main').view?.revision ?? 0;
+    const taken = client.submitInput(
+      'main',
+      'complete',
+      { taskId: TASK_B },
+      revision,
+    );
+    await end.flush();
+    expect(client.region('main').refreshing).toBe(true);
+    await client.submit('main', 'completeSelected', {});
+    client.decline('main');
+
+    end.release('listTasks');
+    await taken;
+
+    expect(JSON.stringify(client.region('main').view?.data)).not.toContain(
+      TASK_A,
+    );
+    expect(client.region('main').confirm).toBeUndefined();
+  });
+
+  test('без вопроса и в пустой области — true', async () => {
+    const { client } = await listed(completions());
+
+    expect([client.decline('main'), client.decline('side')]).toEqual([
+      true,
+      true,
+    ]);
+  });
+});

@@ -20,7 +20,7 @@ export type SessionRegion = ModuleRegion & {
 
 /**
  * Память страницы модуля между показами вида: прежний экран на время
- * загрузки, нажатия без ответа и отклонённый вопрос. Одна на `ModulePage`.
+ * загрузки и нажатия без ответа. Одна на `ModulePage`.
  * @see ./screen-session.test.ts
  */
 export class ScreenSession {
@@ -50,7 +50,6 @@ export class ScreenSession {
   /** Последний вид с данными — пока грузится следующий. */
   private last: ModuleRegion | undefined;
   private readonly busy = new Set<string>();
-  private declined = false;
   private value: SessionRegion;
   private readonly listeners = new Set<(value: SessionRegion) => void>();
 
@@ -105,25 +104,14 @@ export class ScreenSession {
   }
 
   /**
-   * «Отмена»: вопрос убран с экрана. Клиент держит его до ответа на следующее
-   * действие, поэтому нажатие его не возвращает: виден только заданный заново.
-   * Пока «Да» в пути, отменять нечего — действие исполняется: `false`, вопрос
-   * на месте.
+   * «Отмена»: вопрос снимает страница. Пока «Да» в пути, отменять нечего —
+   * действие исполняется: `false`, вопрос на месте.
    */
   decline(): boolean {
-    const { confirm, address } = this.value.state;
-    if (
-      confirm !== undefined &&
-      this.busy.has(ScreenSession.key(address, confirm.action))
-    ) {
-      return false;
-    }
-    this.declined = true;
-    this.publish();
-    return true;
+    return this.page.decline();
   }
 
-  private async act<T extends { readonly kind: string } | undefined>(
+  private async act<T>(
     available: boolean,
     name: string,
     input: unknown,
@@ -137,11 +125,7 @@ export class ScreenSession {
     this.busy.add(key);
     this.publish();
     try {
-      const outcome = await call();
-      if (outcome?.kind === 'confirm') {
-        this.declined = false;
-      }
-      return outcome;
+      return await call();
     } finally {
       this.busy.delete(key);
       this.publish();
@@ -159,10 +143,8 @@ export class ScreenSession {
     else if (view !== undefined) this.last = region;
     const past = status === 'loading' && view === undefined && !!this.last;
     const shown = past && this.last !== undefined ? this.last : region;
-    const { confirm, ...state } = shown.state;
-    if (confirm === undefined) this.declined = false;
     return {
-      state: this.declined || confirm === undefined ? state : shown.state,
+      state: shown.state,
       forms: shown.forms,
       past,
       busy: new Set(this.busy),

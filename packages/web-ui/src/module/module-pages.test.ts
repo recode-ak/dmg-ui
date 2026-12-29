@@ -160,16 +160,17 @@ const stubbed = async () => {
     return { kind: 'stayed', revision: 9 };
   };
   const stub = { source: () => state, submit: answer, submitInput: answer };
+  const faults: unknown[] = [];
   const page = new ModulePages(stub as unknown as PageClient, TodoUiModuleDef, {
     set: ExampleUiSetDef,
-    faults: () => {},
+    faults: (error) => faults.push(error),
   }).of(inRegion('main'));
   /** Тот же экран: другая ревизия или другая карточка (адрес). */
   const show = (revision: number, params = view.address.params) => {
     const address = { ...view.address, params };
     state.set({ ...ready, address, view: { ...view, address, revision } });
   };
-  return { page, calls, show, view, state, ready };
+  return { page, calls, show, view, state, ready, faults };
 };
 
 describe('ModulePage — из какого вида форма и кнопка', () => {
@@ -205,13 +206,30 @@ describe('ModulePage — из какого вида форма и кнопка',
     expect(calls[1]).toEqual(['complete', button.input, view.revision]);
   });
 
-  test('незнакомые форма и кнопка — stale', async () => {
-    const { page, calls } = await stubbed();
+  test('копия формы и кнопки — не молча: запись в faults, вызова нет', async () => {
+    const { page, end, faults } = await setup();
+    const form = formOf(page.source.get(), 'create');
+    const button = buttonOf(page.source.get(), 'complete');
+    const sent = end.calls.length;
+
+    expect(await page.send({ ...form })).toBeUndefined();
+    expect(faults).toHaveLength(1);
+    expect(await page.press({ ...button })).toBeUndefined();
+    expect(faults).toHaveLength(2);
+    expect(String(faults[0])).toContain('как есть');
+    expect(end.calls).toHaveLength(sent);
+  });
+
+  test('форма и кнопка прежнего адреса — stale, в faults пусто', async () => {
+    const { page, calls, show, faults } = await stubbed();
     const form = formOf(page.source.get(), 'create');
     const button = buttonOf(page.source.get(), 'complete');
 
-    expect((await page.send({ ...form }))?.kind).toBe('stale');
-    expect((await page.press({ ...button }))?.kind).toBe('stale');
+    show(5, { page: 7 });
+
+    expect((await page.send(form))?.kind).toBe('stale');
+    expect((await page.press(button))?.kind).toBe('stale');
+    expect(faults).toEqual([]);
     expect(calls).toEqual([]);
   });
 
@@ -670,6 +688,36 @@ describe('ModulePage — шаговая форма', () => {
     expect(await page.send(form)).toEqual({ kind: 'incomplete' });
 
     expect(seen.slice(before)).toEqual(['title']);
+  });
+});
+
+describe('ModulePage.decline — «Отмена»', () => {
+  test('своя область: вопрос снят', async () => {
+    const { client, page } = await setup();
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    await client.submit('main', 'completeSelected', {});
+
+    expect(page.decline()).toBe(true);
+
+    expect(client.region('main').confirm).toBeUndefined();
+    expect(page.source.get().state.confirm).toBeUndefined();
+  });
+
+  test('на чужом экране вопрос не снимает', async () => {
+    const { client } = await setup();
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    await client.submit('main', 'completeSelected', {});
+    const def = ExampleUiSetDef.modules.find((m) => m.name === 'profile');
+    if (def === undefined) throw new Error('нет модуля profile');
+    const alien = new ModulePages(client, def, {
+      set: ExampleUiSetDef,
+      faults: () => {},
+    });
+
+    expect(alien.of(inRegion('main')).decline()).toBe(true);
+    expect(alien.of(inRegion('side')).decline()).toBe(true);
+
+    expect(client.region('main').confirm?.action).toBe('completeSelected');
   });
 });
 
