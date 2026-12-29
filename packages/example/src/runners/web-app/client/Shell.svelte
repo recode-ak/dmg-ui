@@ -87,10 +87,25 @@ $effect(() =>
       <svg class="app-mark" viewBox="0 0 24 24" aria-hidden="true">
         <path d={APP_BRAND.mark} />
       </svg>
-      {APP_BRAND.name}
+      <span>{APP_BRAND.name}</span>
     </span>
-    <details class="app-me" bind:this={account} open={person === undefined}>
-      <summary>{SHELL_WORDS.you}: {person?.name ?? SHELL_WORDS.guest}</summary>
+    <nav class="app-menu" aria-label={SHELL_WORDS.menu}>
+      {#each menu.main as item (item.href)}
+        <a
+          href={item.href}
+          aria-current={item.href === current ? 'page' : undefined}
+        >
+          {#if MENU_ICONS[item.href] !== undefined}
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={MENU_ICONS[item.href]} />
+            </svg>
+          {/if}
+          {item.label}
+        </a>
+      {/each}
+    </nav>
+    <details class="app-me" bind:this={account}>
+      <summary>{person?.name ?? SHELL_WORDS.enter}</summary>
       <div>
         {#each EXAMPLE_PEOPLE as other (other.key)}
           {#if signedOut || other.key !== person?.key}
@@ -101,7 +116,9 @@ $effect(() =>
                 data-enter={other.key}
                 disabled={notice.link === 'offline'}
               >
-                {SHELL_WORDS.enter}: {other.name}
+                {person === undefined
+                  ? `${SHELL_WORDS.iam} ${other.name}`
+                  : `${SHELL_WORDS.enter}: ${other.name}`}
               </button>
             </form>
           {/if}
@@ -155,21 +172,6 @@ $effect(() =>
       </p>
     {/if}
   </div>
-  <nav class="app-menu" aria-label={SHELL_WORDS.menu}>
-    {#each menu.main as item (item.href)}
-      <a
-        href={item.href}
-        aria-current={item.href === current ? 'page' : undefined}
-      >
-        {#if MENU_ICONS[item.href] !== undefined}
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d={MENU_ICONS[item.href]} />
-          </svg>
-        {/if}
-        {item.label}
-      </a>
-    {/each}
-  </nav>
   <main
     class="app-body"
     data-beside={beside ? '' : undefined}
@@ -286,11 +288,13 @@ $effect(() =>
         </div>
       </div>
     {/each}
-    <nav class="app-faults" aria-label={SHELL_WORDS.faults}>
-      {SHELL_WORDS.faults}:
-      {#each menu.trial as item (item.href)}
-        <a class="dmg-alt" href={item.href}>{item.label}</a>
-      {/each}
-    </nav>
+    <details class="app-faults">
+      <summary>{SHELL_WORDS.faults}</summary>
+      <nav aria-label={SHELL_WORDS.faults}>
+        {#each menu.trial as item (item.href)}
+          <a class="dmg-alt" href={item.href}>{item.label}</a>
+        {/each}
+      </nav>
+    </details>
   </main>
 </div>

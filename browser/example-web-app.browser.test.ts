@@ -806,7 +806,7 @@ describe('web-приложение: права и человек на откры
       await page.untilLoaded(() => fixture.restart());
 
       await page.waitUntil(
-        `document.body.textContent.includes('Ты: Анна') && document.querySelector('${NOTE}') !== null`,
+        `document.querySelector('.app-me > summary')?.textContent.trim() === 'Анна' && document.querySelector('${NOTE}') !== null`,
       );
       expect(
         await page.evaluate<string>(`document.querySelector('${NOTE}').value`),

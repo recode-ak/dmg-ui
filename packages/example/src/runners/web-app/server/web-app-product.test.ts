@@ -82,7 +82,8 @@ describe('WEB_APP_PRODUCT — вид страницы', () => {
 
     expect(head).toBe('<meta name="color-scheme" content="light dark">');
     expect(body).toMatch(/<svg[^>]*aria-hidden="true"/);
-    expect(body).toContain('Задачник');
+    // Имя в `span`: при крупном тексте обрезается оно, а не ложится на соседа.
+    expect(body).toContain('<span>Задачник</span>');
     expect(body).toContain('class="dmg-wait"');
     expect(body).toContain('<a class="dmg-alt" href="">Повторить</a>');
     expect(body).not.toMatch(/<script|style=/);

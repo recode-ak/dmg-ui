@@ -19,7 +19,7 @@ export const START_PAGE = {
     '<div class="app">',
     '<header class="app-top"><span class="app-brand">',
     `<svg class="app-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="${APP_BRAND.mark}"/></svg>`,
-    `${APP_BRAND.name}</span></header>`,
+    `<span>${APP_BRAND.name}</span></span></header>`,
     `<div class="app-body">${WAIT}</div>`,
     '</div>',
   ].join(''),

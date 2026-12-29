@@ -380,7 +380,8 @@ describe('вид web-приложения в Chrome', () => {
         clipped: readonly string[];
       }>(`(() => {
         document.documentElement.style.fontSize = '200%';
-        const parts = '.app-menu a, .app-top summary, .app-brand, .app-faults a, button';
+        document.querySelector('.app-faults').open = true;
+        const parts = '.app-menu a, .app-top summary, .app-brand, .app-faults summary, .app-faults a, button';
         return {
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           clipped: [...document.querySelectorAll(parts)]
@@ -448,6 +449,149 @@ describe('вид web-приложения в Chrome', () => {
       await page.press('Enter');
       await page.waitUntil(`${LINES('Выполнена')} === 2`);
       expect(await settled()).toBe('dmg-say none');
+    },
+    SECONDS,
+  );
+
+  test(
+    'компьютер: страница 80rem по центру окна',
+    async () => {
+      const { page } = await started();
+      await page.view({ width: 1920, height: 1000, theme: 'light' });
+
+      const found = await page.evaluate<{ width: number; sides: number[] }>(
+        `(() => {
+          const { left, right, width } = document.querySelector('.app-body').getBoundingClientRect();
+          return { width, sides: [left, document.documentElement.clientWidth - right] };
+        })()`,
+      );
+
+      expect(found).toEqual({ width: 1280, sides: [320, 320] });
+    },
+    SECONDS,
+  );
+
+  test(
+    'ширину считает область: «дело и рядом» — две колонки, уже 52rem — одна',
+    async () => {
+      const { page } = await started();
+      // Экраны внутри областей раскладку ещё не берут: кладём её сами.
+      await page.evaluate(`(() => {
+        const box = document.createElement('div');
+        box.className = 'app-beside';
+        box.append(document.createElement('div'), document.createElement('div'));
+        document.querySelector('${region('main')} section[data-screen]').append(box);
+      })()`);
+      const columns = () =>
+        page.evaluate<number>(
+          `getComputedStyle(document.querySelector('.app-beside')).gridTemplateColumns.split(' ').length`,
+        );
+      expect(await columns()).toBe(2);
+
+      await page.view({ width: 768, height: 1024, theme: 'light' });
+      expect(await columns()).toBe(1);
+
+      await page.view({ width: 1280, height: 800, theme: 'light' });
+      await follow(page, '/user');
+      await page.waitFor(shown('side', 'userCard'));
+      expect(await columns()).toBe(1);
+    },
+    SECONDS,
+  );
+
+  test(
+    'цветная кнопка — у области впереди, в другой она контуром и нажимается',
+    async () => {
+      const { page } = await started();
+      await follow(page, '/user');
+      await page.waitFor(shown('side', 'userCard'));
+      // У карточки человека кнопок нет: кладём по одной в обе области.
+      await page.evaluate(`(() => {
+        for (const name of ['main', 'side']) {
+          const button = document.createElement('button');
+          button.className = 'dmg-go';
+          button.id = 'go-' + name;
+          document.querySelector('[data-region="' + name + '"]').append(button);
+        }
+      })()`);
+      const filled = (name: string) =>
+        page.evaluate<boolean>(
+          `getComputedStyle(document.getElementById('go-${name}')).backgroundColor !== 'rgba(0, 0, 0, 0)'`,
+        );
+
+      expect([await filled('main'), await filled('side')]).toEqual([
+        false,
+        true,
+      ]);
+    },
+    SECONDS,
+  );
+
+  test(
+    'телефон и крупный текст: вбок не едет, имя приложения не ложится на человека, меню у низа окна',
+    async () => {
+      const { page } = await started();
+      const layout = () =>
+        page.evaluate<{ overflow: number; overlap: boolean; below: number }>(
+          `(() => {
+            window.scrollTo(0, 100);
+            const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+            const brand = box('.app-brand');
+            const name = box('.app-brand > span');
+            const me = box('.app-me > summary');
+            return {
+              overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+              overlap: Math.max(brand.right, name.right) > me.left && name.top < me.bottom && me.top < name.bottom,
+              below: Math.round(innerHeight - box('.app-menu').bottom),
+            };
+          })()`,
+        );
+      const good = { overflow: 0, overlap: false, below: 0 };
+
+      await page.view({ width: 390, height: 640, theme: 'light' });
+      expect(await layout()).toEqual(good);
+
+      await page.view({ width: 360, height: 640, theme: 'light' });
+      await page.evaluate(
+        `void (document.documentElement.style.fontSize = '200%')`,
+      );
+      expect(await layout()).toEqual(good);
+    },
+    SECONDS,
+  );
+
+  test(
+    'Tab идёт по меню, затем к человеку, затем на экран; список — листом под именем',
+    async () => {
+      const { fixture, page } = await started();
+      await page.goto(`${fixture.origin}/`);
+      await page.waitFor(shown('main', 'taskList'));
+      const passed: string[] = [];
+      for (let step = 0; step < 10 && passed.at(-1) !== 'screen'; step += 1) {
+        await page.press('Tab');
+        const at = await page.evaluate<string>(
+          `(() => {
+            const node = document.activeElement;
+            if (node.closest('.app-menu')) return 'menu';
+            if (node.matches('.app-me > summary')) return 'person';
+            return node.closest('${region('main')}') ? 'screen' : node.tagName;
+          })()`,
+        );
+        if (at !== passed.at(-1)) passed.push(at);
+      }
+      expect(passed).toEqual(['menu', 'person', 'screen']);
+
+      // Раскрытый список экран не сдвигает и из окна не выходит.
+      await page.view({ width: 360, height: 640, theme: 'light' });
+      const top = `document.querySelector('${region('main')}').getBoundingClientRect().top`;
+      const before = await page.evaluate<number>(top);
+      await page.click('.app-me > summary');
+      const sheet = await page.evaluate<{ left: number; right: number }>(
+        `document.querySelector('.app-me > div').getBoundingClientRect().toJSON()`,
+      );
+      expect(await page.evaluate<number>(top)).toBe(before);
+      expect(sheet.left).toBeGreaterThanOrEqual(0);
+      expect(sheet.right).toBeLessThanOrEqual(360);
     },
     SECONDS,
   );

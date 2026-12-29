@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
+import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
+import type { ExamplePerson } from '../../web/common/example-people.types';
 import { svelteRender } from '../server/svelte-render.fixture';
 import type { RegionPlace } from './region-place';
 import type { PageNotice, RegionBar } from './web-app-shell';
@@ -9,6 +11,7 @@ const view = await svelteRender(resolve(import.meta.dir, 'Shell.svelte'));
 const markup = (
   place: RegionPlace,
   notice: Partial<PageNotice> = {},
+  person?: ExamplePerson,
 ): string => {
   const bar: RegionBar = {
     region: 'main',
@@ -27,6 +30,7 @@ const markup = (
         notice: () => ({ link: 'online', outdated: false, ...notice }),
       },
       passports: [],
+      person,
     })
     .replace(/<!--.*?-->/g, '')
     .replace(/\s+/g, ' ');
@@ -57,5 +61,45 @@ describe('Shell — слова каркаса на месте области', (
     const html = markup({ kind: 'shown' }, { link: 'signed-out' });
 
     expect(buttons(html, 'Войти').join()).toContain('class="dmg-alt"');
+  });
+});
+
+describe('Shell — шапка и низ страницы', () => {
+  const [anna] = EXAMPLE_PEOPLE;
+  const account = (html: string): string =>
+    html.match(/<details class="app-me[^>]*>.*?<\/details>/)?.[0] ?? '';
+
+  it('порядок: имя приложения в `span`, меню, человек — всё в `header`', () => {
+    const header =
+      markup({ kind: 'shown' }).match(/<header.*?<\/header>/)?.[0] ?? '';
+
+    expect(header).toMatch(/<span>Задачник<\/span>/);
+    const menu = header.indexOf('class="app-menu');
+    expect(menu).toBeGreaterThan(header.indexOf('class="app-brand'));
+    expect(header.indexOf('class="app-me"')).toBeGreaterThan(menu);
+  });
+
+  it('у гостя свёрнуто: «Войти», внутри «Я Анна» и «Я Борис»', () => {
+    const found = account(markup({ kind: 'shown' }));
+
+    expect(found).not.toMatch(/<details[^>]* open/);
+    expect(found).toMatch(/<summary[^>]*>Войти<\/summary>/);
+    expect(buttons(found, 'Я Анна')).toHaveLength(1);
+    expect(buttons(found, 'Я Борис')).toHaveLength(1);
+  });
+
+  it('вошедший назван именем без «Ты:», в списке — другой человек', () => {
+    const found = account(markup({ kind: 'shown' }, {}, anna));
+
+    expect(found).toMatch(/<summary[^>]*>Анна<\/summary>/);
+    expect(found).not.toContain('Ты');
+    expect(buttons(found, 'Войти: Борис')).toHaveLength(1);
+    expect(buttons(found, 'Войти: Анна')).toHaveLength(0);
+  });
+
+  it('«Учебные сбои» свёрнуты', () => {
+    expect(markup({ kind: 'shown' })).toMatch(
+      /<details class="app-faults[^>]*> ?<summary[^>]*>Учебные сбои<\/summary>/,
+    );
   });
 });
