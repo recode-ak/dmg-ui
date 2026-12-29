@@ -116,7 +116,7 @@ export class ExampleLimits {
       const outlinks = ExampleLimits.outlinks(def, data);
       return ExampleLimits.lines(
         `${area}: уведомление ${id}, ${ChatExamples.where(example)}`,
-        () => presenter.text(data),
+        () => presenter.formatted(data),
         (text) => limits.check(text, links, actions, outlinks),
       );
     });
