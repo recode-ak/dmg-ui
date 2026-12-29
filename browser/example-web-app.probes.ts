@@ -34,6 +34,9 @@ export const OPEN_TASKS = `document.querySelectorAll('${region('main')} .app-dea
 /** Строк сделанных задач. */
 export const DONE_TASKS = `[...document.querySelectorAll('${region('main')} section li small')].filter((line) => line.textContent.startsWith('Сделана')).length`;
 
+/** Названия сделанных задач. */
+export const DONE_TITLES = `[...document.querySelectorAll('${region('main')} section li p')].filter((line) => line.querySelector('small')?.textContent.startsWith('Сделана')).map((line) => [...line.childNodes].filter((node) => node.nodeName !== 'SMALL').map((node) => node.textContent).join('').trim())`;
+
 /** Раскрыть «Новую задачу», если она свёрнута. */
 export const unfoldNew = (page: BrowserPage) =>
   page.evaluate(

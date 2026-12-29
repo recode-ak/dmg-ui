@@ -101,6 +101,30 @@ const passed = (outcome: ModuleSendOutcome | undefined) =>
   outcome?.kind === 'stayed' ||
   outcome?.kind === 'exited';
 
+/** Задача создана — «Новой задаче» раскрытой стоять незачем. */
+const creating = {
+  send: async (source: PageForm, value?: string) => {
+    const outcome = await session.send(source, value);
+    if (passed(outcome)) memory.adding = false;
+    return outcome;
+  },
+};
+
+/**
+ * То же из раскрытой «Новой задачи»: фокус — на её кнопку. На пределе кнопки
+ * нет, и фокус ставит отправка формы.
+ */
+const folding = {
+  send: async (source: PageForm, value?: string) => {
+    const outcome = await creating.send(source, value);
+    if (passed(outcome)) {
+      await tick();
+      area.querySelector<HTMLElement>('.app-new > summary')?.focus();
+    }
+    return outcome;
+  },
+};
+
 /**
  * Сеанс форм шага: исполненное действие закрывает шаг. Один на отправку и на
  * вопрос — по нему «Отмена» находит кнопку, что спросила.
@@ -109,7 +133,10 @@ const stepping = {
   send: async (source: PageForm, value?: string) => {
     const outcome = await session.send(source, value);
     if (passed(outcome)) {
-      if (source.name === 'plan') create?.source.form?.enter('title', '');
+      if (source.name === 'plan') {
+        create?.source.form?.enter('title', '');
+        memory.adding = false;
+      }
       memory.step = undefined;
     }
     return outcome;
@@ -191,7 +218,7 @@ const stepping = {
         }}
       >
         <summary class="dmg-even">{TODO_WORDS.add}</summary>
-        <FormView item={{ ...create, place: 'folded' }} {session}>
+        <FormView item={{ ...create, place: 'folded' }} session={folding}>
           {@render planButton()}
         </FormView>
       </details>
@@ -308,7 +335,10 @@ const stepping = {
           {#if create.button.why !== undefined}
             {@render refused(create.button.why)}
           {:else}
-            <FormView item={{ ...create, place: 'primary' }} {session}>
+            <FormView
+              item={{ ...create, place: 'primary' }}
+              session={creating}
+            >
               {@render planButton()}
             </FormView>
           {/if}

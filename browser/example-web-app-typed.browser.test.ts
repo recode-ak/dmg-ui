@@ -7,7 +7,12 @@ import {
   ExampleWebAppFixture,
   type ExampleWebAppSetup,
 } from './example-web-app.fixture';
-import { DONE_TASKS, follow, region } from './example-web-app.probes';
+import {
+  DONE_TASKS,
+  DONE_TITLES,
+  follow,
+  region,
+} from './example-web-app.probes';
 
 // Набранное в web-приложении: уход с экрана, перезагрузка и «Назад» текст
 // не теряют; двойное нажатие — одна запись.
@@ -108,6 +113,8 @@ describe('набранное в web-приложении', () => {
       })()`);
 
       await page.waitUntil(`${DONE_TASKS} === 1`);
+      expect(await page.evaluate<string[]>(DONE_TITLES)).toEqual(['Одна']);
+      expect(await page.evaluate<number>(rows('Одна'))).toBe(1);
       expect(await page.text(`${region('main')}`)).not.toContain(
         'уже выполнена',
       );

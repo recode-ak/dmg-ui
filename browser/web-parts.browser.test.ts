@@ -157,7 +157,8 @@ describe('parts.css в Chrome', () => {
         Number.parseFloat(await style(page, id, 'fontSize'));
 
       // 1.15rem + 5cqi в пределах 1.5rem…4rem; без контейнера — от окна.
-      expect(await size('narrow')).toBeCloseTo(30.4, 1);
+      // Уже 16rem — 1.25rem.
+      expect(await size('narrow')).toBe(20);
       expect(await size('side')).toBeCloseTo(35.2, 1);
       expect(await size('wide')).toBeCloseTo(58.4, 1);
       expect(await size('free')).toBe(64);

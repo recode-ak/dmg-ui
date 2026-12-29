@@ -117,7 +117,8 @@ describe('главный экран задач', () => {
       await add(page, 'Вторая', 2);
       expect(await page.evaluate<string>(text(HEADING))).toBe('Первая');
 
-      await page.click(DEAL);
+      // Мышью, как человек: фокус с «Новой задачи» переходит на нажатое.
+      await page.mouseClick(DEAL);
 
       await page.waitUntil(`${text(HEADING)} === 'Вторая'`);
       await focusedOn(page, HEADING);
@@ -127,6 +128,30 @@ describe('главный экран задач', () => {
           `[...document.querySelectorAll('${MAIN} summary')].some((line) => line.textContent.trim() === 'Сделано: 1')`,
         ),
       ).toBe(true);
+    },
+    SECONDS,
+  );
+
+  test(
+    'создал — «Новая задача» свёрнута, фокус на ней; замечание поля оставляет форму открытой',
+    async () => {
+      const { fixture, page } = await started();
+      await add(page, 'Хлеб', 1);
+      const summary = `${MAIN} .app-new > summary`;
+      const closed = `document.querySelector('${MAIN} .app-new').open === false`;
+      // С пустого экрана формы «Новой задачи» ещё не было.
+      await add(page, 'Молоко', 2);
+
+      await focusedOn(page, summary);
+      expect(await page.evaluate<boolean>(closed)).toBe(true);
+      await page.goto(`${fixture.origin}/`);
+      await page.waitFor(summary);
+      expect(await page.evaluate<boolean>(closed)).toBe(true);
+
+      await unfoldNew(page);
+      await page.click(SEND);
+      await page.waitFor(`${TITLE}[aria-invalid="true"]`);
+      expect(await page.evaluate<boolean>(closed)).toBe(false);
     },
     SECONDS,
   );
@@ -204,6 +229,11 @@ describe('главный экран задач', () => {
 
       await page.waitUntil(`${OPEN_TASKS} === 2`);
       await page.waitFor(TITLE);
+      expect(
+        await page.evaluate<boolean>(
+          `document.querySelector('${MAIN} .app-new').open`,
+        ),
+      ).toBe(false);
       expect(
         await page.evaluate<string>(`document.querySelector('${TITLE}').value`),
       ).toBe('');
