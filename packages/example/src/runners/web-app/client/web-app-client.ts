@@ -20,6 +20,7 @@ import { exampleWebAppPlacements } from '../example-web-app.placements';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { webAppCodes } from '../web-app-codes';
+import { guardPresses } from './press-guard';
 import { ReleaseWatch } from './release-watch';
 import Shell from './Shell.svelte';
 import { TabHistory } from './tab-history';
@@ -58,6 +59,8 @@ export class WebAppClient {
 
   async start(): Promise<void> {
     const { env } = this;
+    // До каркаса и модулей: их обработчики лишнего нажатия не увидят.
+    guardPresses(env.browser);
     const reconnector = new PageReconnector({
       sockets: () => new PageBrowserSocket(env.connect()),
       clock: new PageSystemClock(),
