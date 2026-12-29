@@ -100,6 +100,36 @@ describe('впереди область — на настоящем клиент
   });
 });
 
+describe('неразборчивая соседняя область — на настоящем клиенте', () => {
+  it('`_side=zzz`: слово стоит впереди и закрывается', async () => {
+    // Вкладка открыта сразу этим адресом: соседней области ещё не было.
+    const world = exampleWorld(tmp().path);
+    const tab = await openTab(world, TOKEN_ANNA, 'f', undefined, {
+      history: new MemoryPageHistory(),
+      placements: [],
+    });
+    const shell = new WebAppShell({
+      client: tab.client,
+      entries: [],
+      theme: { get: () => 'light', subscribe: () => () => {} },
+      fault: () => {},
+      now: Date.now,
+    });
+
+    await tab.client.route('/?_side=zzz');
+    await settle(world, tab);
+    const side = () => shell.bars()[1];
+    expect(side()).toMatchObject({
+      open: true,
+      front: true,
+      place: { kind: 'absent' },
+    });
+
+    shell.close('side');
+    expect(side()).toMatchObject({ open: false, place: { kind: 'closed' } });
+  });
+});
+
 describe('«Повторить» — на настоящем клиенте', () => {
   const user = new AddressCodec(ExampleUiSetDef).encode(
     UserCardScreenDef.at({ userId: '00000000-0000-4000-8000-000000000001' }),

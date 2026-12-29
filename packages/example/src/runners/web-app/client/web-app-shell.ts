@@ -144,7 +144,12 @@ export class WebAppShell {
       if (region === 'modal') return;
       if (WebAppShell.opened(before, state)) this.front = region;
       else if (region === 'side' && state.status === 'empty') {
-        this.front = 'main';
+        // Слово вместо экрана (нет такой, не открылось) тоже впереди — раз,
+        // когда встало; повтор той же заметки переднюю область не меняет.
+        if (state.note === undefined) this.front = 'main';
+        else if (before?.status !== 'empty' || before.note === undefined) {
+          this.front = region;
+        }
       }
       before = state;
     });
@@ -330,7 +335,7 @@ export class WebAppShell {
     });
     return {
       region,
-      open: state.status !== 'empty',
+      open: place.kind !== 'closed',
       closable: region !== 'main',
       front: region === this.front,
       place,

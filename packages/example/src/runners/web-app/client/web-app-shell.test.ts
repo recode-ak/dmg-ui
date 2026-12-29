@@ -213,7 +213,8 @@ describe('WebAppShell — каркас страницы', () => {
       bars = next;
     });
     expect(bars.map((bar) => [bar.region, bar.open, bar.closable])).toEqual([
-      ['main', false, false],
+      // `main` до первого адреса — очертания: место не пусто.
+      ['main', true, false],
       ['side', false, true],
       ['modal', false, true],
     ]);
@@ -390,6 +391,48 @@ describe('WebAppShell — впереди та область, экран в ко
     change('side', loading(card));
 
     expect(seen).toEqual(['side']);
+  });
+});
+
+describe('WebAppShell — соседняя область со словом вместо экрана', () => {
+  const list = json.encode(TaskListScreenDef.at({ page: 0 }));
+  const noted: PageViewState = { ...EMPTY, note: 'Страница не найдена' };
+  const side = (made: WebAppShell) => {
+    const bar = made.bars()[1];
+    return [bar?.place.kind, bar?.open, bar?.front];
+  };
+  const withMain = () => {
+    const made = shell();
+    made.change('main', { ...EMPTY, status: 'loading', address: list });
+    made.change('main', { ...EMPTY, status: 'ready', address: list });
+    return made;
+  };
+
+  it('страницы нет — место открыто, закрывается и впереди', () => {
+    const { made, change } = withMain();
+
+    change('side', noted);
+
+    expect(side(made)).toEqual(['absent', true, true]);
+  });
+
+  it('экран не открылся — впереди side, а не скрытая за main', () => {
+    const { made, change } = withMain();
+
+    change('side', { ...EMPTY, status: 'loading', address: list });
+    change('side', noted);
+
+    expect(side(made)).toEqual(['failed', true, true]);
+  });
+
+  it('повтор той же заметки не уводит вперёд с main', () => {
+    const { made, change } = withMain();
+    change('side', noted);
+    change('main', { ...EMPTY, status: 'loading', address: list });
+
+    change('side', { ...noted });
+
+    expect(side(made)).toEqual(['absent', true, false]);
   });
 });
 
