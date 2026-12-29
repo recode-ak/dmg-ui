@@ -1,0 +1,251 @@
+import { describe, expect, it } from 'bun:test';
+import type { ActionOutcome } from 'dmg-ui';
+import type {
+  ModulePage,
+  ModuleRegion,
+  ModuleSendOutcome,
+  PageForm,
+  PageRowButton,
+} from 'dmg-ui/web-ui';
+import { ScreenSession } from './screen-session';
+
+const LIST = { screen: 'set/mod/list', params: { page: 0 } };
+const form: PageForm = {
+  kind: 'action',
+  name: 'create',
+  key: 'r-1',
+  label: 'Создать задачу',
+  description: '',
+  primary: true,
+  available: true,
+};
+const row = (id: string, available = true): PageRowButton => ({
+  action: 'complete',
+  label: 'Выполнить',
+  input: { taskId: id },
+  available,
+});
+const question = { action: 'completeSelected', label: 'Да?', description: '' };
+
+const region = (
+  status: ModuleRegion['state']['status'],
+  over: Partial<ModuleRegion['state']> = {},
+): ModuleRegion => ({
+  state: {
+    status,
+    address: LIST,
+    refreshing: false,
+    issues: [],
+    ...(status === 'ready' ? { view: { data: {} } as never } : {}),
+    ...over,
+  },
+  forms: { forms: [form], links: [], rows: [] },
+});
+
+/** Страница модуля: значение, слушатели и нажатия, ждущие ответа. */
+const stubPage = (first: ModuleRegion = region('ready')) => {
+  let current = first;
+  const listeners = new Set<(value: ModuleRegion) => void>();
+  const calls: unknown[] = [];
+  const answers: ((error?: Error) => void)[] = [];
+  const answer = <T>(value: T) =>
+    new Promise<T>((resolve, reject) => {
+      answers.push((error) => (error ? reject(error) : resolve(value)));
+    });
+  const page: ModulePage = {
+    source: {
+      get: () => current,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        listener(current);
+        return () => listeners.delete(listener);
+      },
+    },
+    send: (sent) => {
+      calls.push(['send', sent.name]);
+      return answer<ModuleSendOutcome>({ kind: 'stale', revision: 1 });
+    },
+    press: (button) => {
+      calls.push(['press', button.input]);
+      return answer<ActionOutcome>({ kind: 'stale', revision: 1 });
+    },
+    confirm: () => {
+      calls.push(['confirm']);
+      return answer<ActionOutcome>({ kind: 'stale', revision: 1 });
+    },
+    open: async () => {},
+    close: () => {},
+  };
+  return {
+    page,
+    calls,
+    change: (next: ModuleRegion) => {
+      current = next;
+      for (const listener of listeners) listener(current);
+    },
+    /** Ответить на самое давнее нажатие; с ошибкой — отказом. */
+    answer: (error?: Error) => answers.shift()?.(error),
+  };
+};
+
+describe('ScreenSession — прежний экран, пока грузится новый', () => {
+  it('ready → loading → ready: при загрузке виден прежний вид с past', () => {
+    const stub = stubPage();
+    const { source } = ScreenSession.of(stub.page);
+    const old = source.get();
+    expect(old.past).toBe(false);
+
+    stub.change(region('loading'));
+
+    expect(source.get().past).toBe(true);
+    expect(source.get().state.status).toBe('ready');
+    expect(source.get().state.view).toBe(old.state.view);
+    expect(source.get().forms).toBe(old.forms);
+
+    stub.change(region('ready'));
+    expect(source.get().past).toBe(false);
+  });
+
+  it('после чужого экрана и отказа старого не остаётся', () => {
+    for (const gone of ['empty', 'refused'] as const) {
+      const stub = stubPage();
+      const { source } = ScreenSession.of(stub.page);
+
+      stub.change(region(gone));
+      stub.change(region('loading'));
+
+      expect(source.get()).toMatchObject({
+        past: false,
+        state: { status: 'loading' },
+      });
+    }
+  });
+
+  it('пока экран прежний, действия не уходят', async () => {
+    const stub = stubPage();
+    const session = ScreenSession.of(stub.page);
+    stub.change(region('loading'));
+
+    await session.send(form);
+    await session.press(row('1'));
+
+    expect(stub.calls).toEqual([]);
+  });
+
+  it('без связи и у недоступной кнопки действия не уходят', async () => {
+    const offline = stubPage(region('ready', { stale: 'offline' }));
+    await ScreenSession.of(offline.page).send(form);
+    const live = stubPage();
+    await ScreenSession.of(live.page).press(row('1', false));
+    await ScreenSession.of(live.page).send({ ...form, available: false });
+
+    expect(offline.calls).toEqual([]);
+    expect(live.calls).toEqual([]);
+  });
+
+  it('один сеанс на страницу модуля', () => {
+    const { page } = stubPage();
+
+    expect(ScreenSession.of(page)).toBe(ScreenSession.of(page));
+  });
+});
+
+describe('ScreenSession — нажатие, ждущее ответа', () => {
+  it('повтор до ответа не уходит; после исхода ключ снят', async () => {
+    const stub = stubPage();
+    const session = ScreenSession.of(stub.page);
+    const key = ScreenSession.key(LIST, 'create');
+
+    const first = session.send(form);
+    expect(await session.send(form)).toBeUndefined();
+
+    expect(stub.calls).toEqual([['send', 'create']]);
+    expect([...session.source.get().busy]).toEqual([key]);
+    stub.answer();
+    await first;
+    expect([...session.source.get().busy]).toEqual([]);
+  });
+
+  it('после броска ключ снят тоже', async () => {
+    const stub = stubPage();
+    const session = ScreenSession.of(stub.page);
+
+    const first = session.press(row('1'));
+    stub.answer(new Error('отказ'));
+    await expect(first).rejects.toThrow('отказ');
+
+    expect([...session.source.get().busy]).toEqual([]);
+  });
+
+  it('та же строка с другим входом — свой вызов', () => {
+    const stub = stubPage();
+    const session = ScreenSession.of(stub.page);
+
+    void session.press(row('1'));
+    void session.press(row('2'));
+    void session.press(row('1'));
+
+    expect(stub.calls).toEqual([
+      ['press', { taskId: '1' }],
+      ['press', { taskId: '2' }],
+    ]);
+  });
+
+  it('новая подписка после ухода видит занятое', () => {
+    const stub = stubPage();
+    const session = ScreenSession.of(stub.page);
+    session.source.subscribe(() => {})();
+    void session.press(row('1'));
+
+    const seen: string[][] = [];
+    ScreenSession.of(stub.page).source.subscribe((value) =>
+      seen.push([...value.busy]),
+    );
+
+    expect(seen).toEqual([
+      [ScreenSession.key(LIST, 'complete', { taskId: '1' })],
+    ]);
+  });
+
+  it('«Да» занимает действие вопроса', () => {
+    const stub = stubPage(region('ready', { confirm: question }));
+    const session = ScreenSession.of(stub.page);
+
+    void session.confirm();
+    void session.confirm();
+
+    expect(stub.calls).toEqual([['confirm']]);
+    expect([...session.source.get().busy]).toEqual([
+      ScreenSession.key(LIST, 'completeSelected'),
+    ]);
+  });
+});
+
+describe('ScreenSession — «Отмена»', () => {
+  it('вопрос убран, переживает повторное оповещение и возвращается с нажатием', () => {
+    const asked = region('ready', { confirm: question });
+    const stub = stubPage(asked);
+    const session = ScreenSession.of(stub.page);
+
+    session.decline();
+    expect(session.source.get().state.confirm).toBeUndefined();
+    stub.change({ ...asked });
+    expect(session.source.get().state.confirm).toBeUndefined();
+
+    void session.press(row('1'));
+    expect(session.source.get().state.confirm).toEqual(question);
+  });
+});
+
+describe('ScreenSession — значение источника', () => {
+  it('без событий get() отдаёт тот же объект; подписчик получает его сразу', () => {
+    const { page } = stubPage();
+    const { source } = ScreenSession.of(page);
+    const seen: unknown[] = [];
+
+    source.subscribe((value) => seen.push(value));
+
+    expect(source.get()).toBe(source.get());
+    expect(seen).toEqual([source.get()]);
+  });
+});
