@@ -134,6 +134,10 @@ describe('вид web-приложения в Chrome', () => {
     async () => {
       const { page } = await started();
       await page.view({ width: 360, height: 740, theme: 'light' });
+      // Свёрнутая форма со всеми виджетами, и датой тоже.
+      await page.click(
+        `${region('main')} details:has(form[data-form="plan"]) summary`,
+      );
 
       const spilled = await page.evaluate<{
         overflow: number;

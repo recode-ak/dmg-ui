@@ -207,6 +207,8 @@
 /* Поле: подпись, подсказка, ввод, замечание. */
 .dmg-field {
   display: grid;
+  /* Колонка не шире поля: у ввода даты своя ширина, она росла бы с текстом. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.375rem;
   margin: 0;
   padding: 0;
