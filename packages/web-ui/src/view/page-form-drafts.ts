@@ -68,8 +68,14 @@ export class PageFormDrafts {
         input,
         spec.fields,
       );
+      // Режим правки и версия — только из вида: старая запись их не несёт.
+      const { editing: _, ...typed } = saved;
       const form = InputForm.fromJson(
-        { ...saved, fields: spec.fields },
+        {
+          ...typed,
+          fields: spec.fields,
+          ...(spec.editing === undefined ? {} : { editing: spec.editing }),
+        },
         input,
         spec,
       );

@@ -461,6 +461,29 @@ describe('выжимка черновика', () => {
     },
   );
 
+  test('режима правки в виде нет — из старой записи он не берётся', () => {
+    const { store } = storage();
+    const drafts = new PageFormDrafts({ store, owner: () => 'o' });
+    store.write(
+      'k',
+      JSON.stringify({
+        form: 1,
+        requestId: 'r-1',
+        editing: { version: 3 },
+        fields: [],
+        values: { title: 'Оплата' },
+        entered: ['title'],
+        cleared: [],
+        issues: [],
+      }),
+    );
+
+    const form = drafts.restore('k', CARD, { fields: CARD_FIELDS });
+
+    expect(form?.isEditing()).toBe(false);
+    expect(form?.field('title').value).toBe('Оплата');
+  });
+
   test('помеченное значение из старой записи в форму не возвращается', () => {
     const { store } = storage();
     const drafts = new PageFormDrafts({ store, owner: () => 'o' });
