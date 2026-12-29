@@ -15,7 +15,7 @@ import {
 import { MemoryUiObserver } from 'dmg-ui/testing';
 import { ManualPageClock } from '../../testing';
 import { PageClient } from '../client/page-client';
-import type { PageForm } from '../view/page-form.types';
+import type { PageForm, PageRowButton } from '../view/page-form.types';
 import type { PageViewState } from '../view/page-view-state.types';
 import { ViewCell } from '../view/view-cell';
 import type { ClientMessage, ServerMessage } from '../wire/page-messages.types';
@@ -128,6 +128,111 @@ const formOf = (region: ModuleRegion, name: string): PageForm => {
 
 const titleOf = (region: ModuleRegion) =>
   formOf(region, 'create').form?.field('title');
+
+const buttonOf = (region: ModuleRegion, action: string): PageRowButton => {
+  const button = region.forms.rows[0]?.rows[0]?.find(
+    (item) => item.action === action,
+  );
+  if (button === undefined) throw new Error(`нет кнопки ${action}`);
+  return button;
+};
+
+/**
+ * Страница поверх подставки клиента: область — ячейка с настоящим видом
+ * списка; `calls` — ревизия и вход вызова, как их получил клиент.
+ */
+const stubbed = async () => {
+  const { client } = await setup();
+  const ready = client.region('main');
+  const { view } = ready;
+  if (view === undefined) throw new Error('нет вида');
+  const state = new ViewCell<PageViewState>(ready);
+  const calls: unknown[][] = [];
+  const answer = async (...args: unknown[]): Promise<ActionOutcome> => {
+    calls.push(args.slice(1));
+    return { kind: 'stayed', revision: 9 };
+  };
+  const stub = { source: () => state, submit: answer, submitInput: answer };
+  const page = new ModulePages(stub as unknown as PageClient, TodoUiModuleDef, {
+    set: ExampleUiSetDef,
+    faults: () => {},
+  }).of(inRegion('main'));
+  /** Тот же экран: другая ревизия или другая карточка (адрес). */
+  const show = (revision: number, params = view.address.params) => {
+    const address = { ...view.address, params };
+    state.set({ ...ready, address, view: { ...view, address, revision } });
+  };
+  return { page, calls, show, view, state, ready };
+};
+
+describe('ModulePage — из какого вида форма и кнопка', () => {
+  test('другая карточка: stale с нынешней ревизией, вызова нет', async () => {
+    const { page, calls, show } = await stubbed();
+    const form = formOf(page.source.get(), 'create');
+    form.form?.enter('title', 'Хлеб');
+    const button = buttonOf(page.source.get(), 'complete');
+
+    show(5, { page: 7 });
+
+    const stale = { kind: 'stale' as const, revision: 5 };
+    expect(await page.send(form)).toEqual(stale);
+    expect(await page.press(button)).toEqual(stale);
+    expect(calls).toEqual([]);
+  });
+
+  test('тот же адрес после обновления: send — с нынешней ревизией, press — с ревизией своего вида', async () => {
+    const { page, calls, show, view } = await stubbed();
+    const form = formOf(page.source.get(), 'create');
+    form.form?.enter('title', 'Хлеб');
+    const button = buttonOf(page.source.get(), 'complete');
+
+    show(view.revision + 3);
+    await page.send(form);
+    await page.press(button);
+
+    expect(calls[0]?.slice(0, 3)).toEqual([
+      'create',
+      { title: 'Хлеб' },
+      view.revision + 3,
+    ]);
+    expect(calls[1]).toEqual(['complete', button.input, view.revision]);
+  });
+
+  test('незнакомые форма и кнопка — stale', async () => {
+    const { page, calls } = await stubbed();
+    const form = formOf(page.source.get(), 'create');
+    const button = buttonOf(page.source.get(), 'complete');
+
+    expect((await page.send({ ...form }))?.kind).toBe('stale');
+    expect((await page.press({ ...button }))?.kind).toBe('stale');
+    expect(calls).toEqual([]);
+  });
+
+  test('send несёт requestId и expectedVersion формы', async () => {
+    const { page, calls, view, state, ready } = await stubbed();
+    state.set({
+      ...ready,
+      view: {
+        ...view,
+        actions: view.actions.map((action) =>
+          action.name === 'create'
+            ? { ...action, editing: { version: 4 } }
+            : action,
+        ),
+      },
+    });
+    const form = formOf(page.source.get(), 'create');
+    form.form?.enter('title', 'Хлеб');
+    const requestId = form.form?.toJSON().requestId;
+
+    await page.send(form);
+
+    expect(calls[0]?.[3]).toEqual({
+      requestId: requestId as string,
+      expectedVersion: 4,
+    });
+  });
+});
 
 describe('ModulePages', () => {
   test('на область — одна ModulePage', async () => {
@@ -370,16 +475,10 @@ describe('ModulePage — отказ клиента', () => {
     const { page, faults } = await failing();
     const form = formOf(page.source.get(), 'create');
     form.form?.enter('title', 'Молоко');
+    const button = buttonOf(page.source.get(), 'complete');
 
     expect(await page.send(form)).toBeUndefined();
-    expect(
-      await page.press({
-        action: 'complete',
-        label: '',
-        input: { taskId: TASK_A },
-        available: true,
-      }),
-    ).toBeUndefined();
+    expect(await page.press(button)).toBeUndefined();
     expect(await page.confirm()).toBeUndefined();
 
     expect(faults).toEqual([broken, broken, broken]);

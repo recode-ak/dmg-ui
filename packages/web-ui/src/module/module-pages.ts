@@ -1,7 +1,11 @@
 import type { ActionOutcome, AnyUiModuleDef, AnyUiSetDef } from 'dmg-ui';
 import type { PageClient } from '../client/page-client';
 import type { PageRegionName } from '../client/page-client.types';
-import type { PageForm, PageFormSpec } from '../view/page-form.types';
+import type {
+  PageForm,
+  PageFormSpec,
+  PageRowButton,
+} from '../view/page-form.types';
 import { PageFormModel } from '../view/page-form-model';
 import { PageFormSent } from '../view/page-form-sent';
 import type { PageViewState } from '../view/page-view-state.types';
@@ -28,6 +32,9 @@ const FOREIGN: PageViewState = {
   issues: [],
 };
 
+/** Из какого вида отданы форма или кнопка. */
+type Origin = { readonly address: string; readonly revision: number };
+
 /** Одна область глазами одного модуля. */
 class RegionPage {
   private readonly forms: PageFormModel;
@@ -36,6 +43,8 @@ class RegionPage {
   private readonly values: ViewSource<ModuleRegion>;
   /** Идёт `submit` формы: ядро меняет её дважды, наружу — один раз. */
   private held = false;
+  /** Вид каждой отданной формы и кнопки: чужой вид действие не получит. */
+  private readonly origins = new WeakMap<PageForm | PageRowButton, Origin>();
 
   constructor(
     private readonly client: PageClient,
@@ -51,9 +60,9 @@ class RegionPage {
       subscribe: (listener) =>
         source.subscribe((state) => listener(this.own(state))),
     });
-    this.cell = new ViewCell(this.values.get(), this.faults);
+    this.cell = new ViewCell(this.remembered(this.values.get()), this.faults);
     this.values.subscribe((value) => {
-      if (!this.held) this.cell.set(value);
+      if (!this.held) this.show(value);
     });
   }
 
@@ -63,18 +72,7 @@ class RegionPage {
       subscribe: (listener) => this.cell.subscribe(listener),
     },
     send: (form) => this.send(form),
-    press: async (button) => {
-      const revision = this.revision();
-      if (revision === undefined) return undefined;
-      return this.guard(() =>
-        this.client.submitInput(
-          this.region,
-          button.action,
-          button.input,
-          revision,
-        ),
-      );
-    },
+    press: (button) => this.press(button),
     confirm: () => this.confirm(),
     open: (address) => this.client.openLink(address),
     close: () => {
@@ -87,6 +85,7 @@ class RegionPage {
   private async send(form: PageForm): Promise<ModuleSendOutcome | undefined> {
     const revision = this.revision();
     if (revision === undefined) return undefined;
+    if (this.origin(form) === undefined) return { kind: 'stale', revision };
     const submission = this.submit(form);
     if (submission !== undefined && !submission.ok) {
       return { kind: 'incomplete' };
@@ -131,8 +130,52 @@ class RegionPage {
       return submission;
     } finally {
       this.held = false;
-      this.cell.set(this.values.get());
+      this.show(this.values.get());
     }
+  }
+
+  private async press(
+    button: PageRowButton,
+  ): Promise<ActionOutcome | undefined> {
+    const revision = this.revision();
+    if (revision === undefined) return undefined;
+    const origin = this.origin(button);
+    if (origin === undefined) return { kind: 'stale', revision };
+    return this.guard(() =>
+      this.client.submitInput(
+        this.region,
+        button.action,
+        button.input,
+        origin.revision,
+      ),
+    );
+  }
+
+  private show(value: ModuleRegion): void {
+    // До оповещения: слушатель может отправить форму сразу.
+    this.cell.set(this.remembered(value));
+  }
+
+  private remembered(value: ModuleRegion): ModuleRegion {
+    const { view } = value.state;
+    if (view === undefined) return value;
+    const origin = {
+      address: JSON.stringify(view.address),
+      revision: view.revision,
+    };
+    const { forms, rows } = value.forms;
+    const buttons = rows.flatMap((block) => block.rows).flat();
+    for (const item of [...forms, ...buttons]) {
+      this.origins.set(item, origin);
+    }
+    return value;
+  }
+
+  /** Вид формы или кнопки, если его адрес — нынешний; чужие и незнакомые — нет. */
+  private origin(item: PageForm | PageRowButton): Origin | undefined {
+    const origin = this.origins.get(item);
+    const address = JSON.stringify(this.cell.get().state.view?.address);
+    return origin?.address === address ? origin : undefined;
   }
 
   /** Отказ клиента — в `faults`: у вида его ловить некому. */
