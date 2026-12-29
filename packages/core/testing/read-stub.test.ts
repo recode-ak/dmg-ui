@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { CoreErrors, ok } from 'dmg-core';
+import { CoreErrors, err, ok } from 'dmg-core';
 import {
   ListAssignedTasksUcDef,
   ListTasksUcDef,
@@ -13,6 +13,7 @@ import {
 } from 'dmg-ui/example';
 import * as v from 'valibot';
 import { SocketDef } from '../src/manifest/socket-def';
+import { PlugRefused } from '../src/screen/plug-refused';
 import type { LoadContext } from '../src/screen/screen-code.types';
 import { ReadStub } from './read-stub';
 
@@ -107,6 +108,30 @@ describe('ReadStub', () => {
       { socket: 'part', key: 'tasks', given: { refs: 'r1' } },
       { socket: 'part', key: 'gone', given: { refs: 'r1' } },
       { socket: 'part', key: 'other', given: { refs: 'r1' } },
+    ]);
+  });
+
+  test('порт вкладов с заданным отказом: бросок PlugRefused, как у порта исполнителя; given записан', async () => {
+    const socket = SocketDef.define({
+      name: 'part',
+      label: 'Раздел',
+      description: 'Место с отказом вклада.',
+      given: v.object({ refs: v.string() }),
+      texts: {},
+      variants: 'any',
+    });
+    const error = CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'todo' });
+    const stub = new ReadStub().answerShow(socket, 'tasks', err(error));
+
+    expect(stub.plugs.keys(socket)).toEqual(['tasks']);
+    const fault = await stub.plugs
+      .show(socket, 'tasks', { refs: 'r1' })
+      .catch((caught: unknown) => caught);
+    if (!(fault instanceof PlugRefused)) throw new Error('ждали PlugRefused');
+    expect(fault.error).toBe(error);
+    expect(fault.message).toBe(`Вклад tasks: отказ чтения ${error.code}`);
+    expect(stub.shown).toEqual([
+      { socket: 'part', key: 'tasks', given: { refs: 'r1' } },
     ]);
   });
 

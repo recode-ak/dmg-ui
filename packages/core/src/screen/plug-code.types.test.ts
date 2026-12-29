@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { err, ok } from 'dmg-core';
 import { ListTasksUcDef } from 'dmg-core/testing/example';
 import * as v from 'valibot';
 import {
@@ -11,10 +12,13 @@ import {
 } from '../../testing/ui-plug.fixture';
 import { PlugDef } from '../manifest/plug-def';
 import type { PlugShowOf } from '../manifest/plug-show.types';
+import { PlugCode } from './plug-code';
 import type {
+  PlugAnswer,
   PlugAvailabilityFns,
   PlugCommands,
   PlugGoes,
+  PlugLoadContext,
   PlugLoaded,
 } from './plug-code.types';
 import type { PlugsPort } from './screen-code.types';
@@ -73,6 +77,29 @@ describe('Типы вклада', () => {
     const plain: PlugLoaded<typeof PlainPlugDef> = { data: { open: 0 } };
 
     expect([withTake, noTake, badTake, plain]).toHaveLength(4);
+  });
+
+  test('PlugCode.load: отказ чтения возвращается как есть; прежняя аннотация годится (D-UI-247)', () => {
+    class Passing extends PlugCode<Tasks> {
+      override async load({
+        read,
+      }: PlugLoadContext<Tasks>): Promise<PlugAnswer<Tasks>> {
+        const listed = await read(ListTasksUcDef, {});
+        if (!listed.ok) return listed;
+        return undefined;
+      }
+    }
+    class Former extends PlugCode<Tasks> {
+      override async load(): Promise<PlugLoaded<Tasks> | undefined> {
+        return undefined;
+      }
+    }
+    // @ts-expect-error — отказ — DomainError, не строка (TST-10)
+    const text: PlugAnswer<Tasks> = err('нет ответа');
+    // @ts-expect-error — показ отдаётся без обёртки ok (TST-10)
+    const wrapped: PlugAnswer<Tasks> = ok({ data: { open: 0, ids: [] } });
+
+    expect([Passing, Former, text, wrapped]).toHaveLength(4);
   });
 
   test('PlugsPort.show: given — по схеме места', async () => {

@@ -1,3 +1,4 @@
+import type { DomainError, Err } from 'dmg-core';
 import type * as v from 'valibot';
 import type { Address } from '../address/address';
 import type { AnyPlugDef } from '../manifest/plug-def.types';
@@ -61,6 +62,15 @@ export type PlugLoaded<P extends AnyPlugDef> = {
 } & (P['socket']['take'] extends v.GenericSchema
   ? { readonly take: TakeOf<P> }
   : { readonly take?: undefined });
+
+/**
+ * Ответ загрузки вклада: данные показа, отказ чтения (`err`, D-UI-247) или
+ * `undefined` — дела нет.
+ */
+export type PlugAnswer<P extends AnyPlugDef> =
+  | PlugLoaded<P>
+  | Err<DomainError>
+  | undefined;
 
 /** Вход `command` варианта: данные показа, что дал сервис, вход варианта, контекст. */
 export type PlugCommandContext<P extends AnyPlugDef, I, S = unknown> = {
