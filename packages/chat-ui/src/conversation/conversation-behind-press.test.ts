@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import {
   CoreErrors,
   type DomainError,
-  ErrorDef,
   ErrorText,
   err,
   ok,
