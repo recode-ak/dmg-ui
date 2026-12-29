@@ -8200,4 +8200,51 @@ describe('PageClient — слова о неизвестном исходе не 
       false,
     ]);
   });
+
+  test('вопрос, заданный во время «Проверить», не пропадает: прочитанное отброшено', async () => {
+    const end = answered().answer(
+      'createTask',
+      err(
+        ErrorDef.serialize(
+          CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+        ),
+      ),
+    );
+    const { client } = await listed(end);
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    await client.submit('main', 'create', { title: 'Яйца' });
+    end.hold('listTasks');
+    const checking = client.check('main');
+    await end.flush();
+    const asked = await client.submit('main', 'completeSelected', {});
+
+    end.release('listTasks');
+    await checking;
+
+    expect(asked.kind).toBe('confirm');
+    expect(client.region('main').confirm).toBeDefined();
+    expect(client.region('main').refreshing).toBe(false);
+  });
+
+  test('обрыв между удачным действием и перечитыванием — «показать не удалось» не пишется', async () => {
+    const end = answered().answer('completeTask', ok({}));
+    const { client } = await listed(end);
+    end.hold('listTasks');
+    const sending = client.submitInput(
+      'main',
+      'complete',
+      { taskId: TASK_A },
+      client.region('main').view?.revision ?? 0,
+    );
+    await end.flush();
+
+    end.drop();
+
+    expect(await sending).toMatchObject({ kind: 'stayed' });
+    expect(client.region('main')).toMatchObject({
+      status: 'ready',
+      stale: 'offline',
+    });
+    expect(client.region('main').note).toBeUndefined();
+  });
 });
