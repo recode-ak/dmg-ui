@@ -146,13 +146,15 @@ export class PageRegions {
 
   /**
    * Восстановленный экземпляр встаёт на место прежнего: прежний закрыт,
-   * отметки сняты. Жетон не последний (переход во время восстановления) —
-   * восстановленный закрыт, область не тронута.
+   * отметки заменены на `marks` (по умолчанию сняты). Жетон не последний
+   * (переход во время восстановления) — восстановленный закрыт, область не
+   * тронута.
    */
   replace(
     name: PageRegionName,
     ticket: number,
     instance: ScreenInstance,
+    marks: RegionMarks = {},
   ): void {
     const slot = this.slot(name);
     if (slot.ticket !== ticket) {
@@ -160,11 +162,20 @@ export class PageRegions {
       return;
     }
     this.release(slot);
-    slot.marks = {};
+    slot.marks = marks;
     slot.instance = instance;
     slot.unlisten = instance.onChange(() => this.changed(slot));
     slot.behind = !this.online;
     this.publish(slot);
+  }
+
+  /** Заметка и замечания области — то, что переживает смену прав. */
+  remarks(name: PageRegionName): RegionMarks {
+    const { note, issues } = this.slot(name).marks;
+    return {
+      ...(note === undefined ? {} : { note }),
+      ...(issues === undefined ? {} : { issues }),
+    };
   }
 
   /** Восстановление с жетоном не удалось: область всё ещё его — пуста с отметками. */

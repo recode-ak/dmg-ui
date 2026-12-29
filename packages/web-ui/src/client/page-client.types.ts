@@ -27,6 +27,7 @@ import type {
 } from '../view/page-view-state.types';
 import type { ViewCell } from '../view/view-cell';
 import type {
+  HelloContext,
   RefusedMessage,
   ResultMessage,
   SignalMessage,
@@ -57,6 +58,15 @@ export type PagePlacement = {
 };
 
 /**
+ * Связь и контекст вкладки (`PageClient.session`): контекст — в форме
+ * провода; субъекта нет, когда его не восстановил `reviveSubject`.
+ */
+export type PageSession = {
+  readonly link: 'online' | 'offline';
+  readonly context: HelloContext;
+};
+
+/**
  * Сборка вкладки: приложение UI, сборка его кода, маршруты (шаблоны пути — входы
  * приложения, D-UI-76) и клиентский конец провода. `UiServer` клиенту не
  * виден — только провод; представлений клиент не берёт — текст строит цель
@@ -70,7 +80,10 @@ export type PageClientSpec = {
   /** Куда открывать переходы на экраны; без объявления — по положению. */
   readonly placements?: readonly PagePlacement[];
   readonly observer: UiObserver;
-  /** Часы срока отсева повторов; по умолчанию — `PageSystemClock`. */
+  /**
+   * Часы срока отсева повторов и ожидания действий при смене прав; по
+   * умолчанию — `PageSystemClock`.
+   */
   readonly clock?: PageClock;
   /** Id запросов следа; по умолчанию — `crypto.randomUUID`. */
   readonly requestIds?: () => string;

@@ -37,6 +37,7 @@ export {
   type PageInboxEntry,
   type PagePlacement,
   type PageRegionName,
+  type PageSession,
   type PageSlotJson,
   type PageSnapshot,
 } from './client/page-client';

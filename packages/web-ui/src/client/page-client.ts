@@ -35,8 +35,9 @@ import type {
   PageExpected,
   PageViewState,
 } from '../view/page-view-state.types';
+import { ViewCell } from '../view/view-cell';
 import type { ViewSource } from '../view/view-source.types';
-import type { ServerMessage } from '../wire/page-messages.types';
+import type { HelloContext, ServerMessage } from '../wire/page-messages.types';
 import type { ClientEnd } from '../wire/page-wire.types';
 import {
   PAGE_DEFECTS,
@@ -47,6 +48,7 @@ import {
   PAGE_REGIONS,
   PAGE_ROOT_REGION,
   PAGE_TRANSIENT_REGIONS,
+  RENEW_WAIT_MS,
 } from './page-client.const';
 import type {
   DeferredOpen,
@@ -55,10 +57,12 @@ import type {
   PageClosableRegion,
   PageInboxEntry,
   PageRegionName,
+  PageSession,
   PageSnapshot,
   RegionMarks,
   SubmitMeta,
 } from './page-client.types';
+import type { PageClock } from './page-clock.types';
 import { PageHistory } from './page-history';
 import type { PageHistoryEntry } from './page-history.types';
 import { PageHistoryRecord } from './page-history-record';
@@ -66,6 +70,7 @@ import { PageInbox } from './page-inbox';
 import { PageOverlay } from './page-overlay';
 import { PagePlacements } from './page-placements';
 import { PageRegions } from './page-regions';
+import { PageRenewWait } from './page-renew-wait';
 import { PageStepKey } from './page-step-key';
 import { PageSystemClock } from './page-system-clock';
 import { PageTraces } from './page-traces';
@@ -78,6 +83,7 @@ export type {
   PageInboxEntry,
   PagePlacement,
   PageRegionName,
+  PageSession,
   PageSlotJson,
   PageSnapshot,
 } from './page-client.types';
@@ -115,7 +121,9 @@ type Ready =
  * `submit`, `confirm`, `local`, `openLink`, `retry`; исходы — по таблице
  * политик исходов (гайд `channel-package.md`); состояние области — `source`
  * (D-UI-70). Допущения: из двух открытий в область побеждает последнее
- * начатое; контекст рендера — из `hello` текущего соединения (D-UI-33). Без
+ * начатое; контекст рендера — из `hello` текущего соединения (D-UI-33) и
+ * `context` после смены прав (D-UI-239): начатые действия дожидаются, затем
+ * области перечитываются. Без
  * связи переход ждёт соединения, действия отключены; после `attach` открытые
  * экземпляры перечитаны восстановлением из снимка (D-UI-74). С портом
  * истории переход — шаг, «Назад» и перезагрузка — путь по записи (D-UI-81).
@@ -127,8 +135,16 @@ export class PageClient {
   private readonly spec: PageClientSpec;
   /** Текущий конец провода. */
   private end: ClientEnd;
-  /** Контекст рендера текущего соединения — у новых экземпляров (`contextOf`). */
+  /** Действующий контекст рендера — у новых экземпляров (`contextOf`). */
   private context: RenderContext;
+  /** Сколько раз менялись права: открытое по прежним перечитывается. */
+  private renews = 0;
+  /** `context`, ждущий начатых действий, — ещё не применён. */
+  private renewal: { context: HelloContext; done: Promise<void> } | undefined;
+  /** Идущие ожидания действий — их прекращает обрыв. */
+  private readonly waits = new Set<PageRenewWait>();
+  private readonly clock: PageClock;
+  private readonly sessions: ViewCell<PageSession>;
   /** Переходы без связи — по одному на область, ждут `attach`. */
   private readonly deferred = new Map<PageRegionName, DeferredOpen>();
   private readonly runtime: ScreenRuntime;
@@ -189,7 +205,13 @@ export class PageClient {
       spec.requestIds ?? (() => crypto.randomUUID()),
       PAGE_CHANNEL,
     );
-    this.context = this.contextOf(spec.end);
+    const first = this.contextOf(spec.end.context);
+    this.context = first.context;
+    this.sessions = new ViewCell<PageSession>(
+      { link: 'online', context: first.wire },
+      (error) => this.fault(PAGE_CHANNEL, error),
+    );
+    this.clock = spec.clock ?? new PageSystemClock();
     this.regions = new PageRegions(
       (node, error) => this.fault(node, error),
       new PagePlacements(this.ids, spec.placements ?? []),
@@ -221,7 +243,7 @@ export class PageClient {
       ids: this.ids,
       observer: spec.observer,
       traces: this.traces,
-      clock: spec.clock ?? new PageSystemClock(),
+      clock: this.clock,
       onFault: (error) => this.fault(PAGE_CHANNEL, error),
     });
     this.listen(spec.end);
@@ -328,6 +350,14 @@ export class PageClient {
    */
   inbox(): ViewSource<readonly PageInboxEntry[]> {
     return this.notes.source;
+  }
+
+  /**
+   * Связь и действующий контекст вкладки — один источник на всю её жизнь:
+   * новое значение при обрыве, `attach` и смене прав.
+   */
+  session(): ViewSource<PageSession> {
+    return this.sessions;
   }
 
   /**
@@ -535,10 +565,12 @@ export class PageClient {
     try {
       for (const name of PAGE_REGIONS) {
         const ticket = tickets.get(name);
+        const { renews } = this;
         const restored =
           ticket === undefined ? undefined : await this.restore(slots[name]);
         if (ticket !== undefined && restored !== undefined) {
           this.regions.place(name, ticket, restored);
+          if (renews !== this.renews) await this.catchUp(name);
         } else if (name === PAGE_ROOT_REGION) {
           await this.open(name, this.start);
         } else if (ticket !== undefined) {
@@ -903,7 +935,8 @@ export class PageClient {
    * Конец сменился, пока экземпляр грузился, — экземпляр помечен, как без
    * связи, и перечитан по текущему. Сравнивается конец, чей контекст взяло
    * открытие, а не конец чтения: чтение могло уйти уже по новому, но вид и
-   * проверка действий (`readOnly`, заместитель) — с прежнего `hello`.
+   * проверка действий (`readOnly`, заместитель) — с прежнего `hello`. Права
+   * сменились на том же конце — перечитан без пометки «без связи».
    * Снимок `json` не восстановился (ревизия, адрес) — открытие по адресу.
    */
   private async load(
@@ -913,6 +946,7 @@ export class PageClient {
     json?: unknown,
   ): Promise<void> {
     const end = this.end;
+    const { renews } = this;
     let instance: ScreenInstance;
     try {
       instance =
@@ -925,13 +959,11 @@ export class PageClient {
     }
     const outdated = end !== this.end;
     this.regions.place(region, ticket, instance, outdated);
-    if (
-      outdated &&
-      this.regions.connected &&
-      this.regions.instance(region) === instance
-    ) {
-      await this.resync(region);
+    if (!this.regions.connected || this.regions.instance(region) !== instance) {
+      return;
     }
+    if (outdated) await this.resync(region);
+    else if (renews !== this.renews) await this.catchUp(region);
   }
 
   /**
@@ -1033,19 +1065,128 @@ export class PageClient {
     if (instance === undefined) return;
     const snapshot = instance.snapshot();
     const ticket = this.regions.resyncing(region);
-    let restored: ScreenInstance | undefined;
-    try {
-      restored = await this.restore(snapshot);
-    } catch {
-      // Код экрана не загрузился — как отказ открытия (D-UI-70).
-      restored = undefined;
-    }
+    const restored = await this.restoreSafely(snapshot);
     if (restored === undefined) {
-      // В диагностику — без данных: бросок мог нести снимок экземпляра.
-      this.fault(PAGE_CHANNEL, new Error(PAGE_FAULTS.resync));
       this.regions.resyncFailed(region, ticket, { note: PAGE_NOTES.failed });
     } else {
       this.regions.replace(region, ticket, restored);
+    }
+  }
+
+  /**
+   * Новые права вкладки: сначала начатые действия (до `RENEW_WAIT_MS`), потом
+   * контекст и перечитывание областей. Второй `context` во время ожидания
+   * заменяет первый, срок прежний. Обрыв отменяет смену: права придут в новом
+   * `hello`, перечитает `attach`.
+   */
+  private renew(context: HelloContext): Promise<void> {
+    if (this.renewal !== undefined) {
+      this.renewal.context = context;
+      return this.renewal.done;
+    }
+    const renewal = { context, done: Promise.resolve() };
+    this.renewal = renewal;
+    renewal.done = this.waited(async (wait) => {
+      await this.quiet(wait);
+      if (wait.broken) return;
+      this.renewal = undefined;
+      this.apply(renewal.context);
+      await Promise.all(PAGE_REGIONS.map((name) => this.reread(name, wait)));
+    });
+    return renewal.done;
+  }
+
+  /** Перечитать одну область, открытую по прежним правам. */
+  private catchUp(region: PageRegionName): Promise<void> {
+    return this.waited((wait) => this.reread(region, wait));
+  }
+
+  private async waited(
+    work: (wait: PageRenewWait) => Promise<void>,
+  ): Promise<void> {
+    const wait = new PageRenewWait(this.clock, RENEW_WAIT_MS);
+    this.waits.add(wait);
+    try {
+      await work(wait);
+    } finally {
+      wait.cancel();
+      this.waits.delete(wait);
+    }
+  }
+
+  /** Дождаться начатых действий всех областей или конца ожидания. */
+  private async quiet(wait: PageRenewWait): Promise<void> {
+    while (!wait.over) {
+      const busy = PAGE_REGIONS.flatMap((name) =>
+        this.busy(this.regions.instance(name)),
+      );
+      if (busy.length === 0) return;
+      await wait.all(busy);
+    }
+  }
+
+  private busy(instance: ScreenInstance | undefined): Promise<ActionOutcome>[] {
+    if (instance === undefined) return [];
+    return [...(this.started.get(instance)?.values() ?? [])];
+  }
+
+  private apply(wire: HelloContext): void {
+    const next = this.contextOf(wire);
+    this.context = next.context;
+    this.renews += 1;
+    this.publish(this.sessions.get().link, next.wire);
+  }
+
+  /** Новое значение `session()` — только когда что-то сменилось. */
+  private publish(
+    link: PageSession['link'],
+    context: HelloContext = this.sessions.get().context,
+  ): void {
+    const next: PageSession = { link, context };
+    if (JSON.stringify(next) !== JSON.stringify(this.sessions.get())) {
+      this.sessions.set(next);
+    }
+  }
+
+  /**
+   * Перечитывание области по новым правам: как `resync`, но заметка и
+   * замечания остаются, а вопрос подтверждения снят. Начатое во время чтения
+   * действие или смена состояния — восстановленный закрыт, чтение заново,
+   * пока не вышел срок; не дождались действия — заметка, что итог будет виден
+   * позже: его исход достанется только вызвавшему.
+   */
+  private async reread(
+    region: PageRegionName,
+    wait: PageRenewWait,
+  ): Promise<void> {
+    for (;;) {
+      const instance = this.regions.instance(region);
+      if (instance === undefined) return;
+      const end = this.end;
+      const snapshot = instance.snapshot();
+      const ticket = this.regions.resyncing(region);
+      const restored = await this.restoreSafely(snapshot);
+      if (restored === undefined) {
+        this.regions.resyncFailed(region, ticket, { note: PAGE_NOTES.failed });
+        return;
+      }
+      const alive = end === this.end && this.regions.connected;
+      const busy = this.busy(instance);
+      const moved =
+        JSON.stringify(instance.snapshot()) !== JSON.stringify(snapshot);
+      if (alive && !wait.over && (busy.length > 0 || moved)) {
+        restored.close();
+        await wait.all(busy);
+        // Переход увёл область: новый экран открыт уже по новым правам.
+        if (this.regions.instance(region) !== instance) return;
+        continue;
+      }
+      const late = this.busy(instance).length > 0;
+      this.regions.replace(region, ticket, restored, {
+        ...this.regions.remarks(region),
+        ...(late ? { note: PAGE_NOTES.pending } : {}),
+      });
+      return;
     }
   }
 
@@ -1069,9 +1210,11 @@ export class PageClient {
    */
   private bind(end: ClientEnd): void {
     this.end = end;
-    this.context = this.contextOf(end);
+    const next = this.contextOf(end.context);
+    this.context = next.context;
     this.ports.attach(end);
     this.regions.connect();
+    this.publish('online', next.wire);
     this.listen(end);
   }
 
@@ -1089,6 +1232,29 @@ export class PageClient {
   private disconnected(end: ClientEnd): void {
     if (end !== this.end || !this.regions.connected) return;
     this.regions.disconnect();
+    this.renewal = undefined;
+    for (const wait of this.waits) wait.break();
+    this.publish('offline');
+  }
+
+  /**
+   * `restore` для перечитывания: неудача — `undefined` и запись в `faults`
+   * без данных (бросок мог нести снимок экземпляра).
+   */
+  private async restoreSafely(
+    json: unknown,
+  ): Promise<ScreenInstance | undefined> {
+    let restored: ScreenInstance | undefined;
+    try {
+      restored = await this.restore(json);
+    } catch {
+      // Код экрана не загрузился — как отказ открытия (D-UI-70).
+      restored = undefined;
+    }
+    if (restored === undefined) {
+      this.fault(PAGE_CHANNEL, new Error(PAGE_FAULTS.resync));
+    }
+    return restored;
   }
 
   private async restore(json: unknown): Promise<ScreenInstance | undefined> {
@@ -1117,7 +1283,7 @@ export class PageClient {
         // Контекст пришёл при соединении; повтор вид не меняет (D-UI-33).
         return this.idle();
       case 'context':
-        return this.idle();
+        return this.renew(message.context).then(() => this.idle());
       default:
         return PageClient.unknown(message);
     }
@@ -1273,21 +1439,26 @@ export class PageClient {
   }
 
   /**
-   * Контекст рендера соединения: место и признаки из `hello`, субъект —
-   * `reviveSubject` проекта из JSON `hello` (один раз на соединение).
-   * Бросок восстановления — без субъекта и запись в `faults` фиксированным
-   * текстом: значения провода в диагностику не идут (ERR-07).
+   * Контекст с провода: место и признаки, субъект — `reviveSubject` проекта
+   * из JSON (один раз на `hello` и `context`). Бросок восстановления — без
+   * субъекта, в `wire` тоже, и запись в `faults` фиксированным текстом:
+   * значения провода в диагностику не идут (ERR-07).
    */
-  private contextOf(end: ClientEnd): RenderContext {
-    const { locale, timeZone, delegate, readOnly, subject } = end.context;
+  private contextOf(wire: HelloContext): {
+    readonly context: RenderContext;
+    readonly wire: HelloContext;
+  } {
+    const { locale, timeZone, delegate, readOnly, subject } = wire;
     const view: ViewContext = { locale, timeZone, delegate, readOnly };
     const revive = this.spec.reviveSubject;
-    if (subject === undefined || revive === undefined) return view;
+    if (subject === undefined || revive === undefined) {
+      return { context: view, wire };
+    }
     try {
-      return { ...view, subject: revive(subject) };
+      return { context: { ...view, subject: revive(subject) }, wire };
     } catch {
       this.fault(PAGE_CHANNEL, new Error(PAGE_FAULTS.subject));
-      return view;
+      return { context: view, wire: view };
     }
   }
 
