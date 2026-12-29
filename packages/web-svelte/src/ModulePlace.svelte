@@ -54,16 +54,29 @@ onMount(() => {
 });
 </script>
 
+<!-- Вид — классы `dmg-ui/web-ui/parts.css`; их подключает продукт. -->
 <div data-module-status={view.status}>
   <div bind:this={node}></div>
-  {#if note}
-    <p data-module-failure={view.status === 'failed' ? view.reason : undefined}>
-      {note.text}
-    </p>
-    {#if note.retry}
-      <button type="button" disabled={note.retry.disabled} onclick={retry}>
-        {texts.retry}
-      </button>
-    {/if}
+  {#if view.status === 'loading'}
+    <div class="dmg-wait" role="status">
+      <i></i><i></i><i></i>
+      <p>{texts.loading}</p>
+    </div>
+  {:else if note}
+    <div class="dmg-slot">
+      <p data-module-failure={view.status === 'failed' ? view.reason : undefined}>
+        {note.text}
+      </p>
+      {#if note.retry}
+        <button
+          type="button"
+          class="dmg-alt"
+          disabled={note.retry.disabled}
+          onclick={retry}
+        >
+          {texts.retry}
+        </button>
+      {/if}
+    </div>
   {/if}
 </div>

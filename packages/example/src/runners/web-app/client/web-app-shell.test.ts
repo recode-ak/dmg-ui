@@ -207,6 +207,22 @@ describe('WebAppShell — каркас страницы', () => {
     stop();
   });
 
+  it('у области с адресом — путь его экрана, без адреса — нет', () => {
+    const { made, change } = shell();
+
+    change('main', {
+      ...EMPTY,
+      status: 'loading',
+      address: json.encode(TaskListScreenDef.at({ page: 1 })),
+    });
+
+    expect(made.bars().map((bar) => bar.href)).toEqual([
+      '/?page=1',
+      undefined,
+      undefined,
+    ]);
+  });
+
   it('close закрывает только соседние области', () => {
     const { made, calls } = shell();
 

@@ -25,6 +25,8 @@ export type RegionBar = {
   readonly open: boolean;
   readonly closable: boolean;
   readonly note: string | undefined;
+  /** Путь экрана области; нет адреса — нет и пути. */
+  readonly href: string | undefined;
 };
 
 /** Полоса над страницей: связь, вход и новый выпуск. */
@@ -200,9 +202,14 @@ export class WebAppShell {
     }).start();
 
   at(region: PageRegionName, json: AddressJson): ModuleSlotGiven['at'] {
+    return { kind: 'page', region, href: this.hrefOf(json) };
+  }
+
+  /** Экран без своего адреса — `/`. */
+  private hrefOf(json: AddressJson): string {
     const address = this.codec.decode(json);
     const href = address.ok ? this.urls.url(address.value) : undefined;
-    return { kind: 'page', region, href: href ?? '/' };
+    return href ?? '/';
   }
 
   bars(): readonly RegionBar[] {
@@ -228,6 +235,8 @@ export class WebAppShell {
       open: state.status !== 'empty',
       closable: region !== 'main',
       note: gone ? this.note(state) : undefined,
+      href:
+        state.address === undefined ? undefined : this.hrefOf(state.address),
     };
   }
 

@@ -5,8 +5,8 @@ export const MODULE_PLACE_LIMIT_MS = 10_000;
 
 /** Слова места, пока продукт не дал своих. */
 export const MODULE_PLACE_TEXTS: ModulePlaceTexts = {
-  loading: 'Загружаем…',
-  failed: 'Раздел не открылся.',
+  loading: 'Загружаем',
+  failed: 'Сейчас недоступно. Попробуй позже',
   retry: 'Повторить',
   waiting: 'Нет связи. Откроется, когда она появится',
   signedOut: 'Войди, чтобы открыть',

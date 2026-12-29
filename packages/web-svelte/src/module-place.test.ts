@@ -38,6 +38,15 @@ describe('placeNote — что место говорит и даёт ли «По
     ...(link === undefined ? {} : { link }),
   });
 
+  it('загрузка и отказ — словами фазы «Вид»', () => {
+    expect(note({ status: 'loading', module: 'todo' })).toEqual({
+      text: 'Загружаем',
+    });
+    expect(note(failed('crashed'))?.text).toBe(
+      'Сейчас недоступно. Попробуй позже',
+    );
+  });
+
   it('пустое и показанное место молчит', () => {
     expect(note({ status: 'empty' })).toBeUndefined();
     expect(note({ status: 'shown', module: 'todo' })).toBeUndefined();

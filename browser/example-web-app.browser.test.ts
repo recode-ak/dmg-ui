@@ -91,7 +91,9 @@ describe('web-приложение в Chrome', () => {
       expect(await scripts(page)).not.toContain(users);
       await page.evaluate(`(() => {
         window.seen = [];
+        window.words = [];
         new MutationObserver(() => {
+          window.words.push(document.querySelector('${region('side')} .dmg-wait > p')?.textContent);
           const place = document.querySelector('${region('side')} [data-module-status]');
           window.seen.push(place?.getAttribute('data-module-status'));
         }).observe(document.querySelector('${region('side')}'), { subtree: true, attributes: true, childList: true });
@@ -103,6 +105,9 @@ describe('web-приложение в Chrome', () => {
       await page.waitFor(shown('main', 'taskList'));
       expect(await scripts(page)).toContain(users);
       expect(await page.evaluate<string[]>('window.seen')).toContain('loading');
+      expect(await page.evaluate<string[]>('window.words')).toContain(
+        'Загружаем',
+      );
 
       await page.click(`${region('side')} button[data-close]`);
 
@@ -318,6 +323,10 @@ describe('web-приложение в Chrome', () => {
         await follow(page, path);
         if (screen === 'missing') {
           await page.waitFor(failure('main', 'unavailable'));
+          // Отказ места — деталями пакета: слово и «Повторить» рядом.
+          await page.waitFor(
+            `${region('main')} .dmg-slot > [data-module-failure] + button.dmg-alt`,
+          );
         } else await page.waitFor(`[data-screen$="${screen}"]`);
       }
 
