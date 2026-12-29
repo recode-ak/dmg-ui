@@ -1,13 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
-import { lstat, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { EXAMPLE_PEOPLE } from '../common/example-people.const';
-import {
-  TOKEN_BYTES,
-  TOKEN_SHAPE,
-  TOKENS_FILE,
-  TOKENS_MODE,
-} from './people-tokens.const';
+import { TOKEN_BYTES, TOKEN_SHAPE, TOKENS_FILE } from './people-tokens.const';
+import { readPrivate, writePrivate } from './private-file';
 
 /**
  * Пропуска людей примера: по одному на человека, 32 случайных байта в
@@ -72,10 +67,7 @@ export class PeopleTokens {
   ): Promise<Map<string, string> | undefined> {
     let parsed: unknown;
     try {
-      const stat = await lstat(file);
-      if (!stat.isFile() || (stat.mode & 0o077) !== 0) return undefined;
-      if (uid !== undefined && stat.uid !== uid) return undefined;
-      parsed = JSON.parse(await readFile(file, 'utf8'));
+      parsed = JSON.parse((await readPrivate(file, uid)) ?? '');
     } catch {
       return undefined;
     }
@@ -92,15 +84,10 @@ export class PeopleTokens {
     return new Set(tokens.values()).size === tokens.size ? tokens : undefined;
   }
 
-  /** Запись с правами `0600` с первой секунды: старый файл удаляется, новый создаётся только если его нет. */
   protected static async write(
     file: string,
     tokens: ReadonlyMap<string, string>,
   ): Promise<void> {
-    await rm(file, { force: true });
-    await writeFile(file, JSON.stringify(Object.fromEntries(tokens)), {
-      mode: TOKENS_MODE,
-      flag: 'wx',
-    });
+    await writePrivate(file, JSON.stringify(Object.fromEntries(tokens)));
   }
 }

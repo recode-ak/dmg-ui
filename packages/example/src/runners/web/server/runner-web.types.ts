@@ -13,5 +13,5 @@ export type RunnerWebSpec = {
   /** Порт ожидания «медленного сервера»; по умолчанию настоящее. */
   readonly wait?: (ms: number) => Promise<void>;
   /** Приложение и его код; по умолчанию — раннер web на страницах. */
-  readonly product?: Pick<WebProduct, 'app' | 'codes'>;
+  readonly product?: Pick<WebProduct, 'app' | 'codes' | 'open'>;
 };

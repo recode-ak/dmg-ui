@@ -1,6 +1,8 @@
 import { type PageAdmission, PageGate, PageSockets } from 'dmg-ui/web-ui';
 import { EXAMPLE_PEOPLE } from '../common/example-people.const';
 import { WEB_COOKIE, WEB_PATHS } from '../common/web.const';
+import { GuestPasses } from './guest-passes';
+import { OpenEntry } from './open-entry';
 import { PageShell } from './page-shell';
 import { PeopleTokens } from './people-tokens';
 import { RunnerWeb } from './runner-web';
@@ -41,6 +43,9 @@ export class WebServer {
   /** Сколько раз пропуск просил кусок «через раз». */
   private readonly asked = new Map<string, number>();
 
+  /** Вход без пропуска — только у продукта с `open`. */
+  private readonly open: OpenEntry | undefined;
+  private origins: readonly string[] = [];
   private gate: PageGate | undefined;
   private server: Bun.Server<PageAdmission> | undefined;
   private stopping: Promise<void> | undefined;
@@ -51,22 +56,32 @@ export class WebServer {
     private readonly tokens: PeopleTokens,
     private readonly assetsOf: WebAssets,
     private readonly product: WebProduct,
-  ) {}
+    passes: GuestPasses | undefined,
+  ) {
+    if (passes !== undefined) {
+      this.open = new OpenEntry(tokens, passes, assetsOf, () => this.origins);
+    }
+  }
 
   /** Запускает сервер; порт занят или сборка нарушает границы — бросок. */
   static async start(spec: WebServerSpec): Promise<WebServerHandle> {
     const tokens = await PeopleTokens.open(spec.dataDir, spec.uid);
     const product = spec.product ?? PAGES_PRODUCT;
     const assets = await WebServer.loadAssets(spec, product);
+    const passes =
+      product.open === undefined
+        ? undefined
+        : await GuestPasses.open(spec.dataDir, spec.uid);
     const web = RunnerWeb.assemble({
       product,
       dataDir: spec.dataDir,
-      tokens: (token) => tokens.personOf(token),
+      tokens: async (token) =>
+        (await tokens.personOf(token)) ?? passes?.uuidOf(token),
       logger: spec.logger,
       delayMs: spec.delayMs,
       ...(spec.wait === undefined ? {} : { wait: spec.wait }),
     });
-    return new WebServer(spec, web, tokens, assets, product).listen();
+    return new WebServer(spec, web, tokens, assets, product, passes).listen();
   }
 
   private static loadAssets(
@@ -94,7 +109,7 @@ export class WebServer {
     const server = Bun.serve<PageAdmission>({
       hostname: BIND_HOST,
       port: spec.port,
-      // Тело запроса серверу не нужно: `POST /_enter` его не читает.
+      // Тело запроса серверу не нужно: входные `POST` его не читают.
       maxRequestBodySize: MAX_REQUEST_BODY,
       fetch: (request, bound) => this.handle(request, bound),
       error: () => {
@@ -112,6 +127,7 @@ export class WebServer {
     this.server = server;
     const port = server.port ?? spec.port;
     const origins = ORIGIN_HOSTS.map((host) => `http://${host}:${port}`);
+    this.origins = origins;
     // Ворота создаются с известным портом; до первого запроса `await` нет.
     this.gate = new PageGate({ origins, cookie: WEB_COOKIE });
     return { port, origins, stop: () => this.stop() };
@@ -134,6 +150,8 @@ export class WebServer {
     if (pathname.startsWith(WEB_PATHS.enter)) {
       return this.enter(request, pathname);
     }
+    const opened = this.open && this.entry(this.open, request, pathname);
+    if (opened !== undefined) return opened;
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return WebServer.status(405);
     }
@@ -180,25 +198,57 @@ export class WebServer {
       : WebServer.status(400);
   }
 
+  /** Адреса входа без пропуска; прочие — `undefined`. */
+  private entry(
+    open: OpenEntry,
+    request: Request,
+    pathname: string,
+  ): Response | Promise<Response> | undefined {
+    const token = WebServer.cookie(request.headers.get('cookie'));
+    if (pathname === WEB_PATHS.me) {
+      return request.method === 'GET' ? open.me(token) : WebServer.status(405);
+    }
+    // `GET /_guest` — прочий служебный адрес: читающий запрос пропуска не выдаёт.
+    if (pathname === WEB_PATHS.guest && request.method !== 'POST') {
+      return undefined;
+    }
+    if (pathname !== WEB_PATHS.guest && pathname !== WEB_PATHS.leave) {
+      return undefined;
+    }
+    if (request.method !== 'POST') return WebServer.status(405);
+    if (this.foreign(request)) return WebServer.status(403);
+    return pathname === WEB_PATHS.guest
+      ? open.guest(token)
+      : open.leave(request);
+  }
+
+  /** Источник `POST` не из списка: ворота годны и при отказе `token` — cookie у входящего может не быть. */
+  private foreign(request: Request): boolean {
+    const verdict = this.gate?.admit(request.headers);
+    if (verdict !== undefined && (verdict.ok || verdict.error !== 'origin')) {
+      return false;
+    }
+    this.spec.logger.warn(LOG_SOURCE, SERVER_LOGS.enterRefused);
+    return true;
+  }
+
   /**
-   * Вход `POST /_enter/<ключ>`: сначала источник (через ворота: годен и при
-   * отказе `token` — cookie у входящего ещё нет), потом ключ человека.
-   * Ответ — `303 /` и cookie с пропуском из каталога данных.
+   * Вход `POST /_enter/<ключ>`: сначала источник, потом ключ человека. Ответ —
+   * `303` и cookie с пропуском из каталога данных: на `/`, у раннера без
+   * входа — на место, откуда пришли.
    */
   private enter(request: Request, pathname: string): Response {
     if (request.method !== 'POST') return WebServer.status(405);
-    const verdict = this.gate?.admit(request.headers);
-    if (verdict === undefined || (!verdict.ok && verdict.error === 'origin')) {
-      this.spec.logger.warn(LOG_SOURCE, SERVER_LOGS.enterRefused);
-      return WebServer.status(403);
-    }
+    if (this.foreign(request)) return WebServer.status(403);
     const token = this.tokens.tokenOf(pathname.slice(WEB_PATHS.enter.length));
     if (token === undefined) return WebServer.status(404);
+    const cookie = `${WEB_COOKIE}=${token}; ${COOKIE_ATTRIBUTES}`;
+    if (this.open !== undefined) return this.open.back(request, cookie);
     return new Response(null, {
       status: 303,
       headers: {
         Location: '/',
-        'Set-Cookie': `${WEB_COOKIE}=${token}; ${COOKIE_ATTRIBUTES}`,
+        'Set-Cookie': cookie,
         'Cache-Control': 'no-store',
       },
     });

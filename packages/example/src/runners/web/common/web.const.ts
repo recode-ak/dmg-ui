@@ -4,6 +4,10 @@ export const WEB_PATHS = {
   styles: '/_app.css',
   socket: '/_socket',
   enter: '/_enter/',
+  /** Только у раннера, открытого без входа (`WebProduct.open`). */
+  me: '/_me',
+  guest: '/_guest',
+  leave: '/_leave',
 } as const;
 
 /** Имя cookie с пропуском человека. */

@@ -5,6 +5,7 @@ import { PageHost } from 'dmg-ui/web-ui';
 import { EXAMPLE_PEOPLE } from '../common/example-people.const';
 import { exampleSubjectWire } from '../example-subject.wire';
 import { DelayedDispatch } from './delayed-dispatch';
+import { ExampleCallers } from './example-callers';
 import { PLACES } from './runner-web.const';
 import type { RunnerWebSpec } from './runner-web.types';
 import { PAGES_PRODUCT } from './web-product';
@@ -25,7 +26,7 @@ export class RunnerWeb {
 
   static assemble(spec: RunnerWebSpec): RunnerWeb {
     const { logger } = spec;
-    const { app, codes } = spec.product ?? PAGES_PRODUCT;
+    const { app, codes, open } = spec.product ?? PAGES_PRODUCT;
     const context = { bus: new InProcEventBus(logger), logger };
     const example = new ExampleApp(
       {
@@ -35,7 +36,13 @@ export class RunnerWeb {
       },
       context,
     );
-    const dispatch = new ApiAppDispatch(example.api);
+    const own = new ApiAppDispatch(example.api);
+    const dispatch =
+      open?.dispatch(own, { ...context, dataDir: spec.dataDir }) ?? own;
+    const callers =
+      open === undefined
+        ? example.callers
+        : new ExampleCallers(example.callers);
     const delayed = new DelayedDispatch({
       inner: dispatch,
       delayMs: spec.delayMs,
@@ -50,7 +57,7 @@ export class RunnerWeb {
       app,
       server,
       tokens: spec.tokens,
-      callers: example.callers,
+      callers,
       places: PLACES,
       logger,
       subjectToWire: exampleSubjectWire.toWire,
@@ -61,7 +68,7 @@ export class RunnerWeb {
       codes: codes(app),
       dispatch,
       people: PLACES,
-      callers: example.callers,
+      callers,
       delivery: host.delivery,
       // Журнал операций серверу примера не нужен; дефект кода уведомления UiNotifier пишет в лог сам.
       observer: { record: () => {} },
