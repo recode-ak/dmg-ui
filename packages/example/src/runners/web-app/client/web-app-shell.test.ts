@@ -584,8 +584,21 @@ describe('WebAppShell — кто смотрит меню', () => {
 });
 
 describe('WebAppShell — полосы о связи и выпуске', () => {
+  it('первый заход при обрыве: экрана нет — времени в полосе нет', () => {
+    const { made, link, change } = shell();
+    made.watch(() => {});
+
+    link.set({ link: 'offline' });
+    expect(made.notice()).toEqual({ link: 'offline', outdated: false });
+
+    change('main', { ...EMPTY, note: 'Не вышло', failed: true });
+    expect(made.notice().since).toBeUndefined();
+  });
+
   it('связь клиента доходит до полосы', () => {
-    const { made, link } = shell();
+    const { made, link, change } = shell();
+    made.watch(() => {});
+    change('main', { status: 'ready', refreshing: false, issues: [] });
     const seen: unknown[] = [];
     made.watchNotice((notice) => seen.push(notice));
 
@@ -598,7 +611,9 @@ describe('WebAppShell — полосы о связи и выпуске', () => {
   });
 
   it('«Данные на …»: время берётся раз за обрыв и сменяется при новом', () => {
-    const { made, link, later } = shell();
+    const { made, link, later, change } = shell();
+    made.watch(() => {});
+    change('main', { status: 'ready', refreshing: false, issues: [] });
     const since = () => made.notice().since;
 
     link.set({ link: 'offline' });

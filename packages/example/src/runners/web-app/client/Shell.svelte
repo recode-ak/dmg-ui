@@ -122,8 +122,12 @@ $effect(() =>
   <div class="app-strips">
     {#if notice.link === 'offline'}
       <p class="dmg-strip" data-notice="offline" data-late>
-        {SHELL_WORDS.offline}. {SHELL_WORDS.dataAt}
-        {notice.since}
+        {#if notice.since === undefined}
+          {SHELL_WORDS.offline}
+        {:else}
+          {SHELL_WORDS.offline}. {SHELL_WORDS.dataAt}
+          {notice.since}
+        {/if}
       </p>
     {:else if signedOut}
       <p class="dmg-strip" data-notice="signed-out">

@@ -213,7 +213,8 @@ export class WebAppShell {
     return {
       link,
       outdated: this.released,
-      ...(link === 'offline' && this.since !== undefined
+      // Пока ни один экран не прочитан, данных нет — и времени у них тоже.
+      ...(link === 'offline' && this.shown && this.since !== undefined
         ? { since: this.since }
         : {}),
     };

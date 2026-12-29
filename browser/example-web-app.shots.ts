@@ -126,7 +126,7 @@ const SCREENS: readonly Screen[] = [
     name: 'confirm',
     ready: async (page) => {
       await seeded(page);
-      await page.click(`${region('main')} section .dmg-pick input`);
+      await page.click(`${region('main')} section .app-pick input`);
       await page.click(`${form('completeSelected')} button`);
       await page.waitFor(`${region('main')} section .dmg-even`);
     },
