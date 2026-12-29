@@ -170,6 +170,10 @@ const tab = () => {
       get note() {
         return shown(note);
       },
+      link: async (link: 'online' | 'offline') => {
+        slot.put(entry, { ...given, app: { ...given.app, link } });
+        await turns();
+      },
       type: (text: string) => {
         shown(field).value = text;
         shown(field).oninput?.();
@@ -238,6 +242,20 @@ describe('модуль «Объявления» — ключ отправки', 
     await page.press();
 
     expect(t.calls[2]?.requestId).toBe('r-1');
+  });
+
+  test('связь вернулась — «не отправлено» больше не стоит', async () => {
+    const t = tab();
+    const page = await t.show();
+    page.type('Хлеб');
+    await page.press();
+    await page.link('offline');
+    await t.calls[0]?.answer({ kind: 'unsent' });
+    expect(page.note.textContent).toBe('Нет связи, не отправлено');
+
+    await page.link('online');
+
+    expect(page.note.textContent).toBe('');
   });
 
   test('поздний ответ снятому показу не трогает набранное в новом', async () => {

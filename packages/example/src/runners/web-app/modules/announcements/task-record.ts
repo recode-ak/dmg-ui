@@ -6,6 +6,7 @@ import type { PageClient } from 'dmg-ui/web-ui';
 export type Pending = { readonly text: string; readonly requestId: string };
 
 export const UNKNOWN_NOTE = 'Не знаем, записано ли';
+export const UNSENT_NOTE = 'Нет связи, не отправлено';
 
 export type TaskRecord =
   | { readonly done: true }
@@ -56,7 +57,7 @@ export const recordTask = async (
     case 'unsent':
       return {
         done: false,
-        note: 'Нет связи, не отправлено',
+        note: UNSENT_NOTE,
         ...(before === undefined ? {} : { pending: before }),
       };
     case 'unknown':

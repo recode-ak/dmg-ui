@@ -1,5 +1,6 @@
 // Модуль `announcements`: вид без фреймворка — список и своё поле рядом.
 
+import { FORM_TEXTS } from 'dmg-ui';
 import {
   MODULE_CONTRACT,
   type ModuleCode,
@@ -13,9 +14,11 @@ import {
   recordTask,
   taskSending,
   UNKNOWN_NOTE,
+  UNSENT_NOTE,
 } from './task-record';
 
 const SEND = 'Записать в задачи';
+const LABEL = 'Что не забыть';
 
 const signed = ({ app }: ModuleGiven) => app.own?.subject !== undefined;
 
@@ -40,7 +43,7 @@ export const announcementsModule = (
     const form = document.createElement('form');
     const label = document.createElement('label');
     const caption = document.createElement('span');
-    caption.textContent = 'Что не забыть';
+    caption.textContent = LABEL;
     const field = document.createElement('textarea');
     field.setAttribute('rows', '3');
     field.value = typeof given.kept.text === 'string' ? given.kept.text : '';
@@ -71,19 +74,24 @@ export const announcementsModule = (
     note.className = 'dmg-note';
     late.className = 'dmg-note';
 
-    // Пока ответ идёт: второе нажатие не принимается, кнопка говорит об этом.
+    // Пока ответ идёт и без связи нажатие не принимается, кнопка — контуром.
     let sendingNow = false;
+    let offline = given.app.link === 'offline';
+    const hold = () => {
+      if (sendingNow || offline) send.setAttribute('aria-disabled', 'true');
+      else send.removeAttribute('aria-disabled');
+    };
+    hold();
     const busy = (now: boolean) => {
       sendingNow = now;
       late.hidden = !now;
+      hold();
       if (!now) {
         send.removeAttribute('aria-busy');
-        send.removeAttribute('aria-disabled');
         send.textContent = SEND;
         return;
       }
       send.setAttribute('aria-busy', 'true');
-      send.setAttribute('aria-disabled', 'true');
       const label = document.createElement('span');
       label.className = 'dmg-label';
       label.textContent = SEND;
@@ -106,7 +114,23 @@ export const announcementsModule = (
     };
     offer(given);
 
-    field.oninput = () => host.keep('text', field.value || undefined);
+    /** Замечание у поля — как у форм экрана. */
+    const wrong = (said: boolean) => {
+      if (said) {
+        note.textContent = `${FORM_TEXTS.required}: ${LABEL}`;
+        note.setAttribute('data-kind', 'wrong');
+        field.setAttribute('aria-invalid', 'true');
+        return;
+      }
+      if (note.getAttribute('data-kind') !== 'wrong') return;
+      note.textContent = '';
+      note.removeAttribute('data-kind');
+      field.removeAttribute('aria-invalid');
+    };
+    field.oninput = () => {
+      wrong(false);
+      host.keep('text', field.value || undefined);
+    };
 
     let pending = given.kept.pending as Pending | undefined;
     // Снятый показ не пишет: в черновиках уже набранное новым.
@@ -148,7 +172,13 @@ export const announcementsModule = (
     };
     form.onsubmit = (event) => {
       event.preventDefault();
-      if (!sendingNow) void record();
+      if (sendingNow || offline) return;
+      if (field.value.trim() === '') {
+        wrong(true);
+        field.focus();
+        return;
+      }
+      void record();
     };
 
     const stop = page.source.subscribe(({ state }) => {
@@ -165,8 +195,15 @@ export const announcementsModule = (
         }),
       );
     });
+    const update = (next: ModuleGiven) => {
+      offline = next.app.link === 'offline';
+      hold();
+      // Связь вернулась — о её отсутствии больше не говорим.
+      if (!offline && note.textContent === UNSENT_NOTE) note.textContent = '';
+      offer(next);
+    };
     return {
-      update: offer,
+      update,
       remove: () => {
         removed = true;
         stop();

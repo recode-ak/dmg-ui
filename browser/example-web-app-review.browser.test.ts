@@ -84,7 +84,7 @@ const TYPED = {
   back: ['Купить хлеб и соль', true],
 };
 
-const NOTES = `[...document.querySelectorAll('${MAIN} .dmg-note')].map((note) => note.textContent.trim())`;
+const NOTES = `[...document.querySelectorAll('${MAIN} .dmg-note')].filter((note) => note.checkVisibility()).map((note) => note.textContent.trim())`;
 const click = (page: BrowserPage, selector: string) =>
   page.click(`${MAIN} ${selector}`);
 const CANCEL = '[data-screen] .dmg-acts > button.dmg-alt';
@@ -256,6 +256,76 @@ describe('«Отмена» в «Запланировать»', () => {
       await click(page, '[data-open="plan"]');
       await page.waitFor(PLAN_TITLE);
       expect(await fieldValue(page, PLAN_TITLE)).toBe('Полить цветы');
+    },
+    SECONDS,
+  );
+});
+
+const RECORD = `${MAIN} form button`;
+/** Кнопка залита: главное действие готово. */
+const filled = (page: BrowserPage) =>
+  page.evaluate<boolean>(
+    `getComputedStyle(document.querySelector('${RECORD}')).backgroundColor !== 'rgba(0, 0, 0, 0)'`,
+  );
+const announcements = async (page: BrowserPage) => {
+  await follow(page, '/announcements');
+  await page.waitFor(`${MAIN} textarea`);
+};
+
+describe('«Записать в задачи»', () => {
+  test(
+    'без связи — контуром и не нажимается; связь вернулась — записывает',
+    async () => {
+      const { fixture, page } = await started();
+      await announcements(page);
+      await setValue(page, `${MAIN} textarea`, 'Записка');
+      expect(await filled(page)).toBe(true);
+
+      await fixture.halt();
+      await page.waitFor(OFFLINE);
+      await page.waitFor(`${RECORD}[aria-disabled="true"]`);
+      expect(await filled(page)).toBe(false);
+      await page.mouseClick(RECORD);
+      expect((await page.evaluate<string[]>(NOTES)).join('')).toBe('');
+      await fixture.resume();
+      await page.waitUntil(NO_OFFLINE, 15_000);
+
+      await page.waitUntil(
+        `!document.querySelector('${RECORD}').hasAttribute('aria-disabled')`,
+      );
+      expect(await filled(page)).toBe(true);
+      await page.mouseClick(RECORD);
+      await page.waitUntil(
+        `document.querySelector('${MAIN}').innerText.includes('Записано')`,
+      );
+    },
+    SECONDS,
+  );
+
+  test(
+    'пустое не отправляется, слова — те же, что у «Новой задачи»',
+    async () => {
+      const { page } = await started();
+      const wrong = `[...document.querySelectorAll('${MAIN} [data-kind="wrong"]')].map((note) => note.textContent.trim())`;
+      const named = (said: readonly string[]) =>
+        said.map((note) => note.split(':')[0]);
+      await page.waitFor(TITLE);
+      await click(page, 'form[data-form="create"] button[type="submit"]');
+      await page.waitFor(`${TITLE}[aria-invalid="true"]`);
+      const said = await page.evaluate<string[]>(wrong);
+      expect(said).toHaveLength(1);
+      await announcements(page);
+
+      await page.mouseClick(RECORD);
+
+      await page.waitFor(`${MAIN} textarea[aria-invalid="true"]`);
+      // Слова формы и имя своего поля.
+      const own = await page.evaluate<string[]>(wrong);
+      expect(named(own)).toEqual(named(said));
+      expect(own).toEqual(['Заполни: Что не забыть']);
+      expect(await focused(page, `${MAIN} textarea`)).toBe(true);
+      await page.insertText('Хлеб');
+      expect(await page.evaluate<string[]>(wrong)).toEqual([]);
     },
     SECONDS,
   );
