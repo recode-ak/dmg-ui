@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'bun:test';
+import type { ClientEnd, HelloContext } from 'dmg-ui/web-ui';
+import { TabPerson } from './tab-person';
+import type { WhoAmI } from './who-am-i';
+
+type Incoming = Parameters<Parameters<ClientEnd['onMessage']>[0]>[0];
+
+const ANNA = 'anna-uuid';
+const BORIS = 'boris-uuid';
+
+const context = (uuid?: string): HelloContext => ({
+  locale: 'ru',
+  timeZone: 'UTC',
+  readOnly: false,
+  delegate: false,
+  ...(uuid === undefined ? {} : { subject: { uuid, roles: [] } }),
+});
+
+const end = (uuid?: string) => {
+  const handlers: ((message: Incoming) => void)[] = [];
+  const state = { closed: 0 };
+  const made: ClientEnd = {
+    context: context(uuid),
+    send: () => {},
+    onMessage: (handler) => {
+      handlers.push(handler);
+    },
+    onBreak: () => {},
+    close: () => {
+      state.closed += 1;
+    },
+  };
+  return {
+    made,
+    state,
+    receive: (message: Incoming) => {
+      for (const handler of handlers) handler(message);
+    },
+  };
+};
+
+const me = (who: 'user' | 'guest' | 'none', uuid?: string): WhoAmI => ({
+  kind: 'answer',
+  who,
+  release: 'r',
+  ...(uuid === undefined ? {} : { uuid }),
+});
+
+const tab = (person: string | undefined) => {
+  const log: unknown[] = [];
+  const answers: ((answer: WhoAmI) => void)[] = [];
+  const made = new TabPerson({
+    person,
+    uuidOf: (e) => (e.context.subject as { uuid: string } | undefined)?.uuid,
+    who: () => {
+      log.push('who');
+      return new Promise<WhoAmI>((resolve) => answers.push(resolve));
+    },
+    attach: (next) => {
+      log.push(['attach', next.context.subject === undefined]);
+    },
+    leave: () => log.push('leave'),
+  });
+  return {
+    made,
+    log,
+    answer: async (answer: WhoAmI) => {
+      answers.shift()?.(answer);
+      for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+    },
+  };
+};
+
+describe('TabPerson — другой человек в той же вкладке', () => {
+  it('тот же человек — attach сразу, без /_me', () => {
+    const t = tab(ANNA);
+
+    void t.made.next(end(ANNA).made);
+
+    expect(t.log).toEqual([['attach', false]]);
+  });
+
+  it.each([
+    ['другой человек', ANNA, BORIS],
+    ['человек вместо гостя', undefined, ANNA],
+  ])('%s — attach не звали, уход один', (_name, person, next) => {
+    const t = tab(person);
+
+    void t.made.next(end(next).made);
+    void t.made.next(end(next).made);
+    void t.made.next(end(person).made);
+
+    expect(t.log).toEqual(['leave']);
+  });
+
+  it('гость с новым номером — тот же гость: attach', () => {
+    const t = tab(undefined);
+
+    void t.made.next(end().made);
+
+    expect(t.log).toEqual([['attach', true]]);
+  });
+
+  it.each([
+    ['тот же человек', me('user', ANNA), ['attach', true]],
+    ['другой человек', me('user', BORIS), 'leave'],
+    ['гость', me('guest', 'g-1'), 'leave'],
+    ['никто', me('none'), 'leave'],
+  ])('субъекта нет, /_me: %s', async (_name, answer, expected) => {
+    const t = tab(ANNA);
+
+    void t.made.next(end().made);
+    expect(t.log).toEqual(['who']);
+    await t.answer(answer);
+
+    expect(t.log).toEqual(['who', expected]);
+  });
+
+  it.each([['unreachable'], ['broken']] as const)(
+    '/_me %s — ни attach, ни ухода; конец закрыт, чтобы спросить на следующем',
+    async (kind) => {
+      const t = tab(ANNA);
+      const next = end();
+
+      void t.made.next(next.made);
+      await t.answer({ kind });
+
+      expect(t.log).toEqual(['who']);
+      expect(next.state.closed).toBe(1);
+    },
+  );
+
+  it('пока ждали /_me, пришёл новый конец — ответ о прежнем не действует', async () => {
+    const t = tab(ANNA);
+
+    void t.made.next(end().made);
+    void t.made.next(end(ANNA).made);
+    await t.answer(me('user', BORIS));
+
+    expect(t.log).toEqual(['who', ['attach', false]]);
+  });
+
+  it('context без субъекта во вкладке человека закрывает свой конец', () => {
+    const own = end(ANNA);
+    tab(ANNA).made.watch(own.made);
+
+    own.receive({ kind: 'context', context: context(ANNA) });
+    expect(own.state.closed).toBe(0);
+    own.receive({ kind: 'context', context: context() });
+
+    expect(own.state.closed).toBe(1);
+  });
+
+  it('новый конец без субъекта у того же человека второй раз не закрывается; гостю context не мешает', async () => {
+    const t = tab(ANNA);
+    const next = end();
+    void t.made.next(next.made);
+    await t.answer(me('user', ANNA));
+    expect(next.state.closed).toBe(0);
+
+    const guest = end();
+    tab(undefined).made.watch(guest.made);
+    guest.receive({ kind: 'context', context: context() });
+    expect(guest.state.closed).toBe(0);
+  });
+});

@@ -10,7 +10,7 @@ import {
   PageReconnector,
   PageSystemClock,
 } from 'dmg-ui/web-ui';
-import { mount } from 'svelte';
+import { mount, unmount } from 'svelte';
 import { LinkClick } from '../../../frontend/web-kit/link-click';
 import { CLIENT_TEXTS } from '../../web/client/client-texts.const';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
@@ -22,10 +22,11 @@ import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { webAppCodes } from '../web-app-codes';
 import Shell from './Shell.svelte';
+import { TabPerson } from './tab-person';
 import { webAppEntries } from './web-app-entries';
 import { WebAppShell } from './web-app-shell';
 import { loadAppCodes, startWebApp } from './web-app-start';
-import { whoAmI } from './who-am-i';
+import { type WhoAmI, whoAmI } from './who-am-i';
 
 /** Что странице даёт среда: окно и адрес читает один `main.ts`. */
 export type WebAppClientEnv = {
@@ -73,13 +74,17 @@ export class WebAppClient {
     });
   }
 
+  private who(): Promise<WhoAmI> {
+    return whoAmI({
+      fetch: (url) => this.env.browser.fetch(url),
+      clock: new PageSystemClock(),
+    });
+  }
+
   /** До соединения нужен пропуск: нет никакого — взять гостевой. */
   private async admit(): Promise<void> {
     const { browser } = this.env;
-    const me = await whoAmI({
-      fetch: (url) => browser.fetch(url),
-      clock: new PageSystemClock(),
-    });
+    const me = await this.who();
     if (me.kind !== 'answer') throw new Error(`/_me: ${me.kind}`);
     if (me.who !== 'none') return;
     const issued = await browser.fetch(WEB_PATHS.guest, { method: 'POST' });
@@ -109,16 +114,23 @@ export class WebAppClient {
       stepPlace: StepPlace.key,
       reviveSubject: exampleSubjectWire.revive,
     });
-    let current = end;
-    reconnector.follow(end, (next) => {
-      current = next;
-      client.attach(next);
+    let view: Record<string, unknown> | undefined;
+    const tab = new TabPerson({
+      person: uuid,
+      uuidOf: WebAppClient.uuidOf,
+      who: () => this.who(),
+      attach: (next) => client.attach(next),
+      // Каркас снят раньше перезагрузки: поздний ввод уже некуда.
+      leave: () => {
+        reconnector.close();
+        if (view !== undefined) unmount(view);
+        env.reload();
+      },
     });
-    // Черновик — человека из пропуска: другой в той же вкладке его не видит.
-    const drafts = {
-      store,
-      owner: () => WebAppClient.uuidOf(current) ?? GUEST_OWNER,
-    };
+    tab.watch(end);
+    reconnector.follow(end, (next) => tab.next(next));
+    // Владелец черновиков — первый человек вкладки, а не тот, чей нынешний конец.
+    const drafts = { store, owner: () => uuid ?? GUEST_OWNER };
     const passports = ModulePassports.of(
       ExampleWebAppUiAppDef,
       exampleWebAppRoutes,
@@ -128,7 +140,7 @@ export class WebAppClient {
       entries: webAppEntries(client, passports, fault, drafts),
       fault,
     });
-    mount(Shell, {
+    view = mount(Shell, {
       target: env.root,
       props: {
         shell,
@@ -151,11 +163,14 @@ export class WebAppClient {
       }, fault);
   }
 
-  /** `uuid` вошедшего из `hello`; у гостя — нет. */
+  /** `uuid` вошедшего из `hello`; у гостя и без перевода субъекта — нет. */
   private static uuidOf({ context }: ClientEnd): string | undefined {
-    return context.subject === undefined
-      ? undefined
-      : exampleSubjectWire.revive(context.subject).uuid;
+    if (context.subject === undefined) return undefined;
+    try {
+      return exampleSubjectWire.revive(context.subject).uuid;
+    } catch {
+      return undefined;
+    }
   }
 
   /** Страница не запустилась: фиксированный текст и «Обновить». */
