@@ -116,7 +116,7 @@ export class ConversationReplies implements RefIssuer {
    */
   notice(
     notification: string,
-    text: string,
+    text: FormattedText,
     links: readonly AddressJson[],
     actions: readonly NotificationPress[],
     outlinks: readonly NoticeOutlink[] = [],
@@ -145,11 +145,7 @@ export class ConversationReplies implements RefIssuer {
           : (def?.linkLabel(screen) ?? screen.label);
       return this.option(label, { kind: 'open', address, label });
     });
-    return this.message(
-      TextBuilder.of(text),
-      [...buttons, ...options],
-      external,
-    );
+    return this.message(text, [...buttons, ...options], external);
   }
 
   /** Подпись действия уведомления из Def набора. */

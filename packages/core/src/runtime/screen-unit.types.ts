@@ -33,7 +33,12 @@ export type ErasedStep = {
 /** Итог загрузки: данные и состояние, отказ UC или дефект кода с причиной (бросок). */
 export type UnitLoad =
   | { readonly kind: 'ready'; readonly data: unknown; readonly state: unknown }
-  | { readonly kind: 'refused'; readonly refusal: Refusal }
+  | {
+      readonly kind: 'refused';
+      readonly refusal: Refusal;
+      /** Имя вклада, чей отказ хозяин не поймал (D-UI-247). */
+      readonly plug?: string;
+    }
   | { readonly kind: 'defect'; readonly cause: unknown };
 
 /** Действия и локальные действия для вида экземпляра. */

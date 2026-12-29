@@ -2,6 +2,7 @@ import {
   type Caller,
   CoreErrors,
   type DomainError,
+  err,
   type Identified,
   ok,
   type Result,
@@ -21,6 +22,7 @@ import { UcCalls } from '../runtime/uc-calls';
 import { SchemaCheck } from '../schema/schema-check';
 import type { Place } from '../screen/action-context.types';
 import { CodeDefect } from '../screen/code-defect';
+import { PlugRefused } from '../screen/plug-refused';
 import { RecipientList } from './recipient-list';
 import type {
   DeliveredNotification,
@@ -516,7 +518,10 @@ export class UiNotifier<U extends Identified> {
     });
   }
 
-  /** Бросок — запись `defect` с безопасным текстом и `logger.error`. */
+  /**
+   * Бросок — запись `defect` с безопасным текстом и `logger.error`; отказ
+   * вклада, который код уведомления не поймал (`PlugRefused`), — отказ.
+   */
   private async guard<T>(
     event: NotifyEvent,
     run: () => Promise<Result<T, DomainError>>,
@@ -524,6 +529,9 @@ export class UiNotifier<U extends Identified> {
     try {
       return this.accepted(event, await run());
     } catch (error) {
+      if (error instanceof PlugRefused) {
+        return this.accepted<T>(event, err(error.error), error.plug);
+      }
       const text = CodeDefect.textOf(error, `уведомление ${event.def.name}`);
       this.spec.observer.record({
         kind: 'defect',
@@ -536,13 +544,18 @@ export class UiNotifier<U extends Identified> {
     }
   }
 
-  /** Отказ — запись `refused` и `logger.warn` с кодом. */
+  /**
+   * Отказ — запись `refused` и `logger.warn` с кодом; `plug` — имя вклада,
+   * чьё чтение отказало (D-UI-247).
+   */
   private accepted<T>(
     event: NotifyEvent,
     result: Result<T, DomainError>,
+    plug?: string,
   ): T | undefined {
     if (result.ok) return result.value;
     const { code } = result.error;
+    const source = plug === undefined ? {} : { plug };
     const { node, json, envelope } = event;
     this.spec.observer.record({
       kind: 'refused',
@@ -550,11 +563,13 @@ export class UiNotifier<U extends Identified> {
       trace: json,
       code,
       caught: false,
+      ...source,
     });
     this.spec.context.logger.warn(this.name, 'отказ уведомления', {
       notification: node,
       eventId: envelope.eventId,
       code,
+      ...source,
     });
     return undefined;
   }

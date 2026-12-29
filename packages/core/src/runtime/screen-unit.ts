@@ -16,6 +16,7 @@ import type { ActionContext } from '../screen/action-context.types';
 import type { InputRejection } from '../screen/action-input.types';
 import type { Availability } from '../screen/availability';
 import { CodeDefect } from '../screen/code-defect';
+import { PlugRefused } from '../screen/plug-refused';
 import type { ScreenCode } from '../screen/screen-code';
 import type {
   ActionEditing,
@@ -202,7 +203,8 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
    * Загрузка через объявленные `reads`, данные — по схеме, состояние —
    * `prevState` по схеме или начальное. `flags` — что решает о показах
    * вкладов исполнитель: «только чтение» вида отключает варианты-решения,
-   * отрезанные составом приложения варианты скрыты. Не бросает.
+   * отрезанные составом приложения варианты скрыты. Непойманный отказ вклада
+   * (`PlugRefused`) — отказ по `catches` экрана. Не бросает.
    */
   async load(
     params: unknown,
@@ -236,6 +238,11 @@ export class ScreenUnit<D extends AnyScreenDef = AnyScreenDef> {
       const state = this.logic.restoreState(prevState, data.value);
       return { kind: 'ready', data: data.value, state };
     } catch (error) {
+      // Отказ вклада, который хозяин не поймал, — отказ самого экрана.
+      if (error instanceof PlugRefused) {
+        const refusal = this.refusals.of(error.error);
+        return { kind: 'refused', refusal, plug: error.plug };
+      }
       return { kind: 'defect', cause: error };
     }
   }

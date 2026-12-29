@@ -60,7 +60,7 @@ export class ConversationNotices {
       JSON.stringify([n.notification, n.cause.eventId]),
     );
     if (this.seen.has(key)) return 'repeat';
-    const text = views.notification(n.notification).text(n.data);
+    const text = views.notification(n.notification).formatted(n.data);
     // Готовый `reply` (D-UI-175) едет в запись: нажатие покажет его.
     const actions = n.actions.map(({ name, input, reply }) => ({
       notification: n.notification,

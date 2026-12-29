@@ -1,5 +1,7 @@
 import type {
   AnyUseCaseDef,
+  DomainError,
+  Err,
   InputOf,
   OutputOf,
   Result,
@@ -19,6 +21,7 @@ import type {
   PlugsPort,
   ReadPort,
 } from 'dmg-ui';
+import { PlugRefused } from 'dmg-ui';
 
 /** Ответ стаба: выход или отказ UC. */
 type Answer = Result<unknown, unknown>;
@@ -48,7 +51,7 @@ export class ReadStub {
   readonly shown: ShowCall[] = [];
   /** Ключ — сам Def UC: ответ положен с типом именно этого UC. */
   private readonly answers = new Map<AnyUseCaseDef, Answer>();
-  /** Показы по месту и ключу в порядке задания; `undefined` — дела нет. */
+  /** По месту и ключу в порядке задания: показ, отказ или `undefined`. */
   private readonly shows = new Map<object, Map<string, unknown>>();
 
   answer<U extends AnyUseCaseDef>(
@@ -61,13 +64,13 @@ export class ReadStub {
 
   /**
    * Показ вклада `key` в месте `socket` для порта `plugs`, тип — показ этого
-   * места; `undefined` — ключ есть, дела нет. Порядок ключей — порядок
-   * задания, как порядок модулей набора.
+   * места; `undefined` — ключ есть, дела нет; `err` — отказ чтения вклада
+   * (D-UI-247). Порядок ключей — порядок задания, как порядок модулей набора.
    */
   answerShow<T extends AnySocketDef>(
     socket: T,
     key: string,
-    show: PlugShowOf<T> | undefined,
+    show: PlugShowOf<T> | Err<DomainError> | undefined,
   ): this {
     const keys = this.shows.get(socket) ?? new Map<string, unknown>();
     keys.set(key, show);
@@ -77,7 +80,8 @@ export class ReadStub {
 
   /**
    * Порт вкладов для `load` кода экрана и уведомления: ключи и показы из
-   * `answerShow`; ключа нет — показа нет. Сборку показа по коду вклада
+   * `answerShow`; ключа нет — показа нет; заданный отказ — бросок
+   * `PlugRefused` с ключом вместо имени вклада. Сборку показа по коду вклада
    * проверяют исполнитель экрана и уведомитель.
    */
   readonly plugs: PlugsPort = {
@@ -88,8 +92,15 @@ export class ReadStub {
       given: unknown,
     ) => {
       this.shown.push({ socket: socket.name, key, given });
-      // Показ положен `answerShow` с типом показа именно этого места.
-      return this.shows.get(socket)?.get(key) as PlugShowOf<T> | undefined;
+      // Ответ положен `answerShow` с типом этого места.
+      const answer = this.shows.get(socket)?.get(key) as
+        | PlugShowOf<T>
+        | Err<DomainError>
+        | undefined;
+      if (answer !== undefined && 'error' in answer) {
+        throw new PlugRefused(key, answer.error);
+      }
+      return answer;
     },
   };
 

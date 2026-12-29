@@ -234,9 +234,9 @@
 - **Погашает:** аудит тестов пакета; найдено ревью удаления дублей отключённого варианта беседы.
 
 ### DEBT-UI-72: представление уведомления разбирает данные `v.parse` — текст броска несёт значение
-- **Место:** `packages/chat-ui/src/view/notification-presenter.ts` (`NotificationPresenter.text`), `packages/web-ui/src/view/page-views.ts` (`PageNotePresenter.text`) — `v.parse(this.def.data, data)`; `UiNotifier.deliver` пишет `message` броска канала в `logger.error`.
+- **Место:** `packages/chat-ui/src/view/notification-presenter.ts` (`NotificationPresenter.formatted`), `packages/web-ui/src/view/page-views.ts` (`PageNotePresenter.text`) — `v.parse(this.def.data, data)`; `UiNotifier.deliver` пишет `message` броска канала в `logger.error`.
 - **Суть:** `ValiError` повторяет присланное значение (`received`), в том числе у `F.secret`/`F.sensitive` (ERR-07). Данные к этому месту уже проверены схемой в `UiNotifier`, поэтому бросок возможен только при повторном разборе выхода схемы с `transform` — сегодня таких данных у уведомлений нет. Найдено ревью D-UI-171.
-- **Триггер:** первая схема `data` уведомления с `transform` или следующая правка представления уведомления — текст через `SchemaCheck.summary`.
+- **Триггер:** первая схема `data` уведомления с `transform` — текст через `SchemaCheck.summary`.
 
 ### DEBT-UI-75: тест заморозки тела примера не видит признак управления вне `SWITCHES`
 - **Место:** `packages/example/src/runners/web/view/body-freeze.test.ts` — обход тела ищет включённое управление только по признакам из списка `SWITCHES`.

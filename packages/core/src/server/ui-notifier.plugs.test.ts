@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { type DomainError, ok, type Result } from 'dmg-core';
+import { CoreErrors, type DomainError, err, ok, type Result } from 'dmg-core';
 import { ModuleApi } from 'dmg-core/app';
 import { AwaitingBus, MemoryLogger, testUuid } from 'dmg-core/testing';
 import {
@@ -31,11 +31,12 @@ import {
   type NotificationLoadContext,
 } from '../runtime/notification-code';
 import {
+  type PlugAnswer,
   type PlugAvailabilityFns,
   PlugCode,
   type PlugLoadContext,
-  type PlugLoaded,
 } from '../screen/plug-code';
+import { PlugRefused } from '../screen/plug-refused';
 import { ModuleApiDispatch } from './module-api-dispatch';
 import { UiNotifier } from './ui-notifier';
 
@@ -129,7 +130,10 @@ class CaseOpenedCode extends NotificationCode<CaseOpened> {
   }
 }
 
-/** Код вклада: число задач владельца; `none` — дела нет. Хозяин и контекст загрузки — в `contexts`. */
+/**
+ * Код вклада: число задач владельца; `none` — дела нет, `fault` — отказ
+ * чтения или бросок. Хозяин и контекст загрузки — в `contexts`.
+ */
 class TasksCaseCode extends PlugCode<TasksCase> {
   readonly contexts: unknown[] = [];
 
@@ -139,22 +143,43 @@ class TasksCaseCode extends PlugCode<TasksCase> {
     },
   };
 
-  constructor(private readonly none = false) {
+  constructor(
+    private readonly none = false,
+    private readonly fault?: 'refusal' | 'throw',
+  ) {
     super();
   }
 
   override async load(
     ctx: PlugLoadContext<TasksCase>,
-  ): Promise<PlugLoaded<TasksCase> | undefined> {
+  ): Promise<PlugAnswer<TasksCase>> {
     const { read, host, context } = ctx;
     const place = ctx.host === 'notification' ? ctx.place : undefined;
     this.contexts.push({ host, context, place });
+    if (this.fault === 'throw') throw new Error('сломанный вклад');
+    if (this.fault === 'refusal') {
+      return err(CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'todo' }));
+    }
     const listed = await read(ListTasksUcDef, {});
     if (!listed.ok || this.none) return undefined;
     return {
       data: { open: listed.value.length },
       take: { count: listed.value.length },
     };
+  }
+}
+
+/** Код уведомления, который переживает отказ вклада. */
+class TolerantCaseCode extends CaseOpenedCode {
+  override async load(
+    ctx: NotificationLoadContext<CaseOpened>,
+  ): Promise<Result<NotificationDataOf<CaseOpened>, DomainError>> {
+    try {
+      return await super.load(ctx);
+    } catch (fault) {
+      if (!(fault instanceof PlugRefused)) throw fault;
+      return ok({ text: `Новое дело, ${fault.error.code}` });
+    }
   }
 }
 
@@ -205,7 +230,7 @@ const deliver = async (
     ),
   );
   await bus.delivered();
-  return { delivery, observer, transport, plug };
+  return { delivery, observer, transport, plug, logger };
 };
 
 describe('UiNotifier — место вклада на уведомлении', () => {
@@ -276,5 +301,89 @@ describe('UiNotifier — место вклада на уведомлении', (
     expect(record?.kind === 'defect' ? record.text : '').toContain(
       'место other не стоит на уведомлении',
     );
+  });
+});
+
+describe('UiNotifier — отказ чтения вклада (D-UI-247)', () => {
+  test('хозяин ничего не сделал — запись refused и logger.warn, доставки нет', async () => {
+    const { delivery, observer, logger } = await deliver(
+      new CaseOpenedCode(),
+      new TasksCaseCode(false, 'refusal'),
+    );
+
+    expect(delivery.delivered).toEqual([]);
+    expect(observer.records).toEqual([
+      expect.objectContaining({
+        kind: 'refused',
+        code: 'SERVICE_UNAVAILABLE',
+        caught: false,
+        plug: 'tasksCase',
+      }),
+    ]);
+    expect(logger.records.map(({ level, meta }) => ({ level, meta }))).toEqual([
+      {
+        level: 'warn',
+        meta: expect.objectContaining({
+          code: 'SERVICE_UNAVAILABLE',
+          plug: 'tasksCase',
+        }),
+      },
+    ]);
+    expect(JSON.stringify([observer.records, logger.records])).not.toContain(
+      TASK_A,
+    );
+  });
+
+  test('отказ чтения самого уведомления — запись и warn без plug', async () => {
+    class OwnRefusal extends CaseOpenedCode {
+      override async load() {
+        return err(CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'todo' }));
+      }
+    }
+
+    const { observer, logger } = await deliver(new OwnRefusal());
+
+    const [record] = observer.records;
+    expect(record?.kind).toBe('refused');
+    expect(record).not.toHaveProperty('plug');
+    expect(logger.records[0]?.meta).not.toHaveProperty('plug');
+  });
+
+  test('хозяин поймал PlugRefused — уведомление доставлено без дела', async () => {
+    const { delivery, observer } = await deliver(
+      new TolerantCaseCode(),
+      new TasksCaseCode(false, 'refusal'),
+    );
+
+    expect(delivery.delivered).toEqual([
+      expect.objectContaining({
+        data: { text: 'Новое дело, SERVICE_UNAVAILABLE' },
+      }),
+    ]);
+    expect(observer.records.map((entry) => entry.kind)).toEqual(['notified']);
+  });
+
+  test.each([
+    ['хозяин ничего не сделал', new CaseOpenedCode()],
+    ['хозяин ловит PlugRefused', new TolerantCaseCode()],
+  ])('бросок вклада остаётся дефектом — %s', async (_, code) => {
+    const { delivery, observer } = await deliver(
+      code,
+      new TasksCaseCode(false, 'throw'),
+    );
+
+    expect(delivery.delivered).toEqual([]);
+    expect(observer.records).toEqual([
+      expect.objectContaining({ kind: 'defect' }),
+    ]);
+  });
+
+  test('«дела нет» — уведомление без дела, записей об отказе и дефекте нет', async () => {
+    const { observer } = await deliver(
+      new CaseOpenedCode(),
+      new TasksCaseCode(true),
+    );
+
+    expect(observer.records.map((entry) => entry.kind)).toEqual(['notified']);
   });
 });

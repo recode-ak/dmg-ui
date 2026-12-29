@@ -1,5 +1,8 @@
 import type { AnyNotificationDef } from 'dmg-ui';
 import * as v from 'valibot';
+import type { FormattedText } from '../message/message.types';
+import { PlainText } from '../message/plain-text';
+import { TextBuilder } from '../message/text-builder';
 import type {
   AnyNotificationPresenter,
   NotificationRender,
@@ -21,8 +24,17 @@ export class NotificationPresenter<D extends AnyNotificationDef>
     return new NotificationPresenter(def, render);
   }
 
-  /** Данные пришли от сервера: проверка схемой уведомления, не приведение. */
+  /** Видимые слова (`PlainText`): что прочтёт человек, без оформления. */
   text(data: unknown): string {
-    return this.render(v.parse(this.def.data, data));
+    return PlainText.of(this.formatted(data));
+  }
+
+  /**
+   * Текст с оформлением; строка представления — буквально, без стилей.
+   * Данные пришли от сервера: проверка схемой уведомления, не приведение.
+   */
+  formatted(data: unknown): FormattedText {
+    const shown = this.render(v.parse(this.def.data, data));
+    return typeof shown === 'string' ? TextBuilder.of(shown) : shown;
   }
 }

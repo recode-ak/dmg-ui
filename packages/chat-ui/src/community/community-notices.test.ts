@@ -520,3 +520,56 @@ describe('CommunityNotices — исход доставки (D-UI-211)', () => {
     expect(await notices.deliver(placed('e-1'))).toBe('undelivered');
   });
 });
+
+describe('CommunityNotices — оформление', () => {
+  const formatted = AppChatViews.of(scene.app, [
+    ChatViews.of(scene.module, [
+      NotificationPresenter.for(PLACE_NOTE, ({ title }) =>
+        new TextBuilder().bold('Завершён:').text(' ').text(title).build(),
+      ),
+      NotificationPresenter.for(OTHER_NOTE, ({ title }) =>
+        new TextBuilder().bold(title).build(),
+      ),
+    ]),
+  ]);
+
+  const formattedWorld = async () => {
+    const messenger = MemoryMessenger.editing();
+    await messenger.community?.createTopic(GROUP, 'Поток');
+    return { ...world(messenger, undefined, formatted), messenger };
+  };
+
+  test('оформление вида уходит в тему фрагментами', async () => {
+    const { notices, messenger } = await formattedWorld();
+
+    await notices.deliver(placed('e-1'));
+
+    expect(written(messenger)).toStrictEqual([
+      {
+        kind: 'text',
+        text: [
+          { text: 'Завершён:', styles: ['bold'] },
+          { text: ` ${TITLE}`, styles: [] },
+        ],
+        options: [],
+      },
+    ]);
+  });
+
+  test('длиннее лимита — обрезано, «…» в стиле обрезанного, warn', async () => {
+    const { notices, messenger, logger } = await formattedWorld();
+    const { max } = messenger.capabilities.text;
+
+    await notices.deliver(
+      placed('e-1', {
+        notification: OTHER_NODE,
+        data: { title: 'я'.repeat(max + 100) },
+      }),
+    );
+
+    expect(written(messenger)[0]?.text).toStrictEqual([
+      { text: `${'я'.repeat(max - 1)}…`, styles: ['bold'] },
+    ]);
+    expect(logger.records).toMatchObject([{ level: 'warn' }]);
+  });
+});
