@@ -7,6 +7,23 @@ import type { ScreenSession } from './screen-session';
 const askers = new WeakMap<object, HTMLElement>();
 
 /**
+ * Спросившая кнопка: пока стоял вопрос, её убирали, и на странице она новая —
+ * находится по своему `data-ask`.
+ */
+const asked = (
+  asker: HTMLElement | undefined,
+  area: Element | null,
+): HTMLElement | undefined => {
+  if (asker === undefined || area === null) return undefined;
+  if (asker.isConnected && area.contains(asker)) return asker;
+  const key = asker.dataset.ask;
+  if (key === undefined) return undefined;
+  return [...area.querySelectorAll<HTMLElement>('[data-ask]')].find(
+    (found) => found.dataset.ask === key,
+  );
+};
+
+/**
  * Нажата эта кнопка: «Отправляем» на ней — с задержкой. Занятая без отметки
  * перерисована или показана снова — ответа уже ждут, и надпись стоит сразу
  * (стиль приложения).
@@ -119,11 +136,8 @@ export const declineQuestion = async (
   const area = areaOf(from);
   if (!session.decline()) return;
   await drawn();
-  const asker = askers.get(session);
   const to =
-    asker?.isConnected && area?.contains(asker)
-      ? asker
-      : area?.querySelector<HTMLElement>('h1');
+    asked(askers.get(session), area) ?? area?.querySelector<HTMLElement>('h1');
   to?.focus();
 };
 

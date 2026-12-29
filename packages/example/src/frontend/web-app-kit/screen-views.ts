@@ -4,6 +4,10 @@ import type { ScreenDraws } from './screen-model.types';
 
 /** Что вид экрана кладёт на страницу из его данных и состояния. */
 export type ScreenShow = {
+  /** Заголовок о деле — из данных; нет — имя экрана. */
+  readonly title?: string;
+  /** Строка над заголовком. */
+  readonly before?: string;
   readonly facts?: readonly { readonly label: string; readonly text: string }[];
   readonly items?: ScreenItems;
   /** Имена действий, которых страница не рисует: у неё есть своё. */
@@ -38,13 +42,20 @@ export type ScreenDraw = {
 export const screenShow = <D extends AnyScreenDef>(
   def: D,
   show: (data: DataOf<D>, state: StateOf<D>) => ScreenShow,
-): ModuleView<ScreenDraw> =>
-  ModuleView.for(def, {
+): ModuleView<ScreenDraw> => {
+  // «Назад» — дело браузера и каркаса: такое действие страница не рисует.
+  const backs = Object.entries(
+    def.actions as Readonly<Record<string, { readonly back?: true }>>,
+  ).flatMap(([name, action]) => (action.back ? [name] : []));
+  return ModuleView.for(def, {
     title: def.label,
     // Соответствие данных и состояния схемам экрана гарантирует ядро.
-    show: (data: unknown, state: unknown) =>
-      show(data as DataOf<D>, state as StateOf<D>),
+    show: (data: unknown, state: unknown) => {
+      const shown = show(data as DataOf<D>, state as StateOf<D>);
+      return { ...shown, omit: [...backs, ...(shown.omit ?? [])] };
+    },
   });
+};
 
 export const drawsOf =
   (views: ModuleViews<ScreenDraw>): ScreenDraws =>

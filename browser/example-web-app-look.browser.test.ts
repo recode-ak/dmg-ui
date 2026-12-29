@@ -85,7 +85,7 @@ describe('вид web-приложения в Chrome', () => {
       await countCalls(page, 'completeTask');
       const mark = () =>
         page.evaluate(
-          `[...document.querySelectorAll('${region('main')} section button')].find((button) => button.innerText.trim() === '✅ Выполнить').id = 'done'`,
+          `[...document.querySelectorAll('${region('main')} section button')].find((button) => button.innerText.trim() === 'Выполнить').id = 'done'`,
         );
       await mark();
 
@@ -150,8 +150,8 @@ describe('вид web-приложения в Chrome', () => {
         };
       })()`);
       const question = `${region('main')} [data-question]`;
-      await page.click(`${question} .dmg-even`);
-      await page.waitFor(`${question} .dmg-even[aria-busy="true"]`);
+      await page.click(`${question} .dmg-go`);
+      await page.waitFor(`${question} .dmg-go[aria-busy="true"]`);
       const no = `${question} .dmg-alt[aria-disabled="true"]`;
       await page.waitFor(no);
 
@@ -218,7 +218,7 @@ describe('вид web-приложения в Chrome', () => {
       const button = (text: string) =>
         `[...document.querySelectorAll('${region('main')} section button')].find((found) => found.innerText.trim() === '${text}')`;
 
-      await press(button('✅ Выполнить'));
+      await press(button('Выполнить'));
       await page.waitUntil(`${LINES('Выполнена')} === 1`);
       await Bun.sleep(SETTLE_MS);
       expect(['answer', 'H1 main']).toContain(await focused());
@@ -230,7 +230,9 @@ describe('вид web-приложения в Chrome', () => {
         `document.querySelector('${region('main')} form[data-form="completeSelected"] button')`,
       );
       await page.waitFor(`${region('main')} [data-question]`);
-      await press(button('Да'));
+      await press(
+        `document.querySelector('${region('main')} [data-question] .dmg-go')`,
+      );
       await page.waitUntil(`${LINES('Выполнена')} === 2`);
       await Bun.sleep(SETTLE_MS);
       expect(['answer', 'H1 main']).toContain(await focused());
@@ -291,7 +293,7 @@ describe('вид web-приложения в Chrome', () => {
       await page.click(
         `${region('main')} form[data-form="completeSelected"] button`,
       );
-      await page.click(`${region('main')} [data-question] .dmg-even`);
+      await page.click(`${region('main')} [data-question] .dmg-go`);
       await page.waitUntil(`${LINES('Выполнена')} === 2`);
     },
     SECONDS,
@@ -419,7 +421,7 @@ describe('вид web-приложения в Chrome', () => {
         );
       const BOX = `${region('main')} .app-pick input`;
       const ASK = `${form('completeSelected')} button`;
-      const YES = `${region('main')} [data-question] .dmg-even`;
+      const YES = `${region('main')} [data-question] .dmg-go`;
 
       // С клавиатуры: фокус из кода браузер обводил бы как свой; после
       // щелчка и касания — нет.
@@ -435,7 +437,7 @@ describe('вид web-приложения в Chrome', () => {
       await page.press('Enter');
       expect(await settled()).toBe('app-question none');
       await page.tabTo(YES);
-      expect(await focused()).toBe('dmg-even solid');
+      expect(await focused()).toBe('dmg-go solid');
       await page.press('Enter');
       await page.waitUntil(`${LINES('Выполнена')} === 1`);
       expect(await settled()).toBe('dmg-note none');

@@ -2,7 +2,12 @@ import { describe, expect, it } from 'bun:test';
 import { InputForm } from 'dmg-ui';
 import type { PageForm, PageRowButton } from 'dmg-ui/web-ui';
 import * as v from 'valibot';
-import { screenModel } from './screen-model';
+import {
+  formClass,
+  pageLabel,
+  screenLayout,
+  screenModel,
+} from './screen-model';
 import type { ScreenDraws } from './screen-model.types';
 import { ScreenSession, type SessionRegion } from './screen-session';
 import type { ScreenShow } from './screen-views';
@@ -138,7 +143,8 @@ describe('screenModel — область глазами разметки', () =>
     const [bread, milk] = screenModel(region([]), draws()).items?.rows ?? [];
 
     expect(bread?.open?.label).toBe('Хлеб');
-    expect(bread?.actions.map((item) => item.name)).toEqual(['complete']);
+    // Правило 1: недоступное действие строки не показывается, даже с причиной.
+    expect(bread?.actions).toEqual([]);
     expect(milk?.open?.label).toBe('Молоко');
     expect(milk?.actions).toEqual([]);
   });
@@ -218,7 +224,6 @@ describe('screenModel — область глазами разметки', () =>
     const model = screenModel(region([], {}, { busy }), draws({}));
 
     expect(model.rows.flat().map((item) => item.busy)).toEqual([
-      false,
       false,
       false,
       true,
@@ -378,5 +383,203 @@ describe('screenModel — «Проверить» (D-UI-248)', () => {
   it('пока читается и на прежнем экране — не нажать', () => {
     expect(at({ check: true, refreshing: true })).toEqual({ idle: true });
     expect(at({ check: true }, { past: true })).toEqual({ idle: true });
+  });
+});
+
+/** Действие с вопросом: выполнить или удалить. */
+const asking = (name: string, over: Partial<PageForm> = {}) =>
+  action(name, { confirm: { label: 'Точно?', description: '' }, ...over });
+
+/** Список с отметками; `chosen` — стоит ли хоть одна. */
+const picking = (chosen: boolean): ScreenShow => ({
+  items: {
+    list: 'tasks',
+    none: '',
+    pick: { form: 'toggle', field: 'taskId' },
+    rows: [{ title: 'Хлеб', pick: { value: 'a', chosen } }],
+  },
+});
+
+const toggle = action('toggle', { kind: 'local', form: titleForm() });
+
+describe('screenModel — недоступное не показываем', () => {
+  const placed = (forms: readonly PageForm[]) =>
+    screenModel(region(forms), draws()).forms.map((form) => form.place);
+
+  it('с причиной не главное — нигде; главное с причиной остаётся', () => {
+    const gone = { available: false, reason: 'Нельзя' };
+
+    expect(
+      placed([
+        action('next', gone),
+        action('plan', { ...gone, form: titleForm() }),
+        create(gone),
+      ]),
+    ).toEqual(['none', 'none', 'primary']);
+  });
+
+  it('без связи остаётся всё: причины нет', () => {
+    const model = screenModel(
+      region([action('next'), action('plan', { form: titleForm() })], {
+        stale: 'offline',
+      }),
+      draws(),
+    );
+
+    expect(model.forms.map((form) => form.place)).toEqual(['action', 'folded']);
+  });
+
+  it('действие строки с причиной не попадает и в чужие блоки', () => {
+    const names = screenModel(region([]), draws({}))
+      .rows.flat()
+      .map((item) => item.name);
+
+    expect(names).toEqual(['open', 'open', 'complete']);
+  });
+});
+
+describe('screenModel — вес действия без полей', () => {
+  const weights = (forms: readonly PageForm[], show: ScreenShow) => {
+    const model = screenModel(region(forms), draws(show));
+    return screenLayout(model).actions.map((form) => [
+      form.name,
+      formClass(form),
+    ]);
+  };
+  const next = action('next');
+
+  it('отметок нет — «Выполнить выбранные» с причиной не выходит вовсе', () => {
+    const none = asking('wipe', { available: false, reason: 'Отметь' });
+
+    expect(weights([none, next, toggle], picking(false))).toEqual([
+      ['next', 'dmg-alt'],
+    ]);
+  });
+
+  it('отметка стоит — контур и первым, прочее — черта', () => {
+    const model = screenModel(
+      region([next, asking('wipe'), asking('drop'), toggle]),
+      draws(picking(true)),
+    );
+
+    expect(screenLayout(model).actions.map((form) => formClass(form))).toEqual([
+      'dmg-even',
+      'dmg-alt',
+      'dmg-alt',
+    ]);
+    expect(screenLayout(model).actions[0]?.name).toBe('wipe');
+    expect(screenLayout(model).acts).toBe('dmg-acts');
+  });
+
+  it('действие с вопросом без отмеченного — черта', () => {
+    const facts = { facts: [{ label: 'a', text: 'b' }] };
+
+    expect(weights([asking('wipe')], facts)).toEqual([['wipe', 'dmg-alt']]);
+    expect(weights([asking('wipe'), toggle], picking(false))).toEqual([
+      ['wipe', 'dmg-alt'],
+    ]);
+    expect(screenLayout(screenModel(region([next]), draws())).acts).toBe(
+      'app-acts',
+    );
+  });
+});
+
+describe('screenModel — колонка справа', () => {
+  const plan = action('plan', { form: titleForm() });
+  const beside = (forms: readonly PageForm[], show: ScreenShow) =>
+    screenLayout(
+      screenModel(
+        region(forms, {}, { forms: { forms, links: [], rows: [] } }),
+        draws(show),
+      ),
+    );
+  const empty = { items: { list: 'tasks', none: 'Пусто', rows: [] } };
+
+  it('свёрнутая форма — справа, действие без полей — никогда', () => {
+    const layout = beside([create(), plan, action('next')], empty);
+
+    expect(layout.beside).toBe(true);
+    expect(layout.folded.map((form) => form.name)).toEqual(['plan']);
+    expect(layout.actions.map((form) => form.name)).toEqual(['next']);
+  });
+
+  it('есть строки — справа; нет ни главной, ни строк — слева', () => {
+    expect(beside([plan], picking(false)).beside).toBe(true);
+    expect(beside([plan], empty).beside).toBe(false);
+    expect(beside([create()], picking(false)).beside).toBe(false);
+  });
+});
+
+describe('screenModel — надписи страницы', () => {
+  it('pageLabel снимает эмодзи в начале, и только там', () => {
+    expect(
+      ['✅ Выполнить', '➕ Добавить', 'ℹ️ Часть', 'Итог ✅', '3 задачи'].map(
+        pageLabel,
+      ),
+    ).toEqual(['Выполнить', 'Добавить', 'Часть', 'Итог ✅', '3 задачи']);
+  });
+
+  it('эмодзи снят с кнопки и заметки, отмеченная строка по-прежнему открывается', () => {
+    const model = screenModel(
+      region([action('all', { label: '✅ Все' })], { note: '✅ Готово' }),
+      draws(),
+    );
+
+    expect([model.forms[0]?.button.label, model.note]).toEqual([
+      'Все',
+      'Готово',
+    ]);
+    expect(model.items?.rows[1]?.open?.label).toBe('Молоко');
+  });
+
+  it('отметка выбора в чужом блоке строк остаётся', () => {
+    const forms = [action('open', { kind: 'local' })];
+    const labels = screenModel(region(forms), draws({}))
+      .rows.flat()
+      .map((item) => item.label);
+
+    expect(labels).toContain('✅ Молоко');
+  });
+
+  it('заголовок и строка над ним — из данных; нет — имя экрана', () => {
+    const own = screenModel(
+      region([]),
+      draws({ title: 'Хлеб', before: 'Сейчас' }),
+    );
+    const plain = screenModel(region([]), draws());
+
+    expect([own.title, own.before]).toEqual(['Хлеб', 'Сейчас']);
+    expect([plain.title, plain.before]).toEqual(['Мои задачи', undefined]);
+  });
+});
+
+describe('screenModel — пока стоит вопрос', () => {
+  const asked = () => {
+    const forms = [
+      create(),
+      asking('complete', { label: '✅ Выполнить все' }),
+      toggle,
+    ];
+    return screenModel(
+      region(forms, {
+        confirm: { action: 'complete', label: 'Точно?', description: '' },
+      }),
+      draws(picking(true)),
+    );
+  };
+
+  it('кнопка названа действием', () => {
+    expect(asked().confirm?.yes.label).toBe('Выполнить все');
+  });
+
+  it('форм, ссылок и действий строк нет, отметки не нажать', () => {
+    const model = asked();
+
+    expect([model.forms, model.links, model.rows]).toEqual([[], [], []]);
+    expect(model.items?.rows[0]).toMatchObject({
+      open: undefined,
+      actions: [],
+      pick: { chosen: true, idle: true },
+    });
   });
 });

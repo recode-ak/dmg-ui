@@ -264,8 +264,8 @@ $effect(() =>
               {#if place.note !== undefined}
                 <p class="dmg-note" role="status">{place.note}</p>
               {/if}
-              {#if place.retry}
-                <div>
+              <div class="dmg-acts">
+                {#if place.retry}
                   <button
                     type="button"
                     class="dmg-go"
@@ -274,15 +274,13 @@ $effect(() =>
                     retryToHeading(shell, bar.region, event.currentTarget, frame)}
                     >{SHELL_WORDS.retry}</button
                   >
-                </div>
-              {/if}
-              {#if bar.region === 'main' && current !== '/'}
-                <div>
+                {/if}
+                {#if bar.region === 'main' && current !== '/'}
                   <a class={place.retry ? 'dmg-alt' : 'dmg-go'} href="/"
                     >{SHELL_WORDS.tasks}</a
                   >
-                </div>
-              {/if}
+                {/if}
+              </div>
             </div>
           {/if}
         </div>

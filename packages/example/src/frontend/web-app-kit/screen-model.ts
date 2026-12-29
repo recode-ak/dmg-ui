@@ -9,11 +9,53 @@ import type {
   ItemsModel,
   RowButtonModel,
   ScreenDraws,
+  ScreenLayout,
   ScreenModel,
 } from './screen-model.types';
 import { ScreenSession, type SessionRegion } from './screen-session';
 import { SCREEN_WORDS } from './screen-texts.const';
 import type { ScreenItems, ScreenShow } from './screen-views';
+
+/** Надпись страницы: без эмодзи в начале — они от кнопок бота. */
+export const pageLabel = (label: string): string =>
+  label.replace(/^(?:\p{Extended_Pictographic}|\uFE0F|\u200D)+\s*/u, '');
+
+/** Вид кнопки формы: главная, свёрнутая и действие по весу. */
+export const formClass = ({
+  place,
+  weight,
+}: Pick<FormModel, 'place' | 'weight'>): 'dmg-go' | 'dmg-even' | 'dmg-alt' => {
+  if (place === 'primary') return 'dmg-go';
+  return place === 'folded' ? 'dmg-even' : `dmg-${weight}`;
+};
+
+/**
+ * Что где стоит: главная форма и действия — под строками, свёрнутые — справа.
+ * Нет ни главной формы, ни строк — свёрнутые слева: справа от пустоты им не
+ * место.
+ */
+export const screenLayout = ({
+  forms,
+  items,
+  rows,
+}: Pick<ScreenModel, 'forms' | 'items' | 'rows'>): ScreenLayout => {
+  const at = (place: FormModel['place']) =>
+    forms.filter((form) => form.place === place);
+  const primary = at('primary');
+  const folded = at('folded');
+  const actions = at('action').toSorted(
+    (a, b) => Number(b.weight === 'even') - Number(a.weight === 'even'),
+  );
+  return {
+    primary,
+    actions,
+    acts: actions[0]?.weight === 'even' ? 'dmg-acts' : 'app-acts',
+    folded,
+    beside:
+      folded.length > 0 &&
+      (primary.length > 0 || (items?.rows.length ?? 0) > 0 || rows.length > 0),
+  };
+};
 
 type Press = Pick<ButtonModel, 'idle' | 'busy'>;
 
@@ -36,21 +78,46 @@ const actionButton = (
 ): ButtonModel => ({
   key,
   name,
-  label,
+  label: pageLabel(label),
   idle: press.idle || !available,
   busy: press.busy,
   why: available ? undefined : reason,
 });
 
-const rowButton = (source: PageRowButton, at: Pressed): RowButtonModel => ({
+/** `marks` — подпись строки несёт отметку выбора: её эмодзи не снимать. */
+const rowButton = (
+  source: PageRowButton,
+  at: Pressed,
+  marks: boolean,
+): RowButtonModel => ({
   ...actionButton(
     `${source.action}:${JSON.stringify(source.input)}`,
     source.action,
     source,
     at(source.action, source.input),
   ),
+  ...(marks ? { label: source.label } : {}),
   source,
 });
+
+/**
+ * Контур — одному действию без полей: оно про отмеченные строки. Признак —
+ * отметка стоит, действие доступно и спрашивает перед собой; имён действий
+ * модель не знает.
+ */
+const weighed = (
+  forms: readonly FormModel[],
+  items: ItemsModel | undefined,
+): readonly FormModel[] => {
+  if (!items?.rows.some((row) => row.pick?.chosen)) return forms;
+  const main = forms.find(
+    ({ place, source }) =>
+      place === 'action' && source.available && source.confirm !== undefined,
+  );
+  return forms.map((form) =>
+    form === main ? { ...form, weight: 'even' } : form,
+  );
+};
 
 /**
  * Замечания поля — раскрытые формой. До отправки — только «введи заново»:
@@ -84,17 +151,24 @@ const fieldsOf = (source: PageForm, press: Press): FieldModel[] => {
     });
 };
 
+/** Недоступное с причиной остаётся только у главного действия. */
+const placeOf = (
+  { primary, available, reason }: PageForm,
+  fields: readonly FieldModel[],
+): FormModel['place'] => {
+  if (primary) return 'primary';
+  if (!available && reason !== undefined) return 'none';
+  return fields.length === 0 ? 'action' : 'folded';
+};
+
 const formModel = (source: PageForm, at: Pressed, scope: string): FormModel => {
   const press = at(source.name);
   const fields = fieldsOf(source, press);
   return {
     name: source.name,
     whyId: `why-${scope}-${source.name}`,
-    place: source.primary
-      ? 'primary'
-      : fields.length === 0
-        ? 'action'
-        : 'folded',
+    place: placeOf(source, fields),
+    weight: 'alt',
     button: actionButton(source.name, source.name, source, press),
     fields,
     open: fields.some((field) => field.issues.length > 0),
@@ -107,6 +181,7 @@ const itemsOf = (
   buttons: readonly (readonly RowButtonModel[])[],
   pick: PageForm | undefined,
   at: Pressed,
+  asked: boolean,
 ): ItemsModel => ({
   none: items.none,
   rows: items.rows.map((item, place): ItemModel => {
@@ -114,9 +189,9 @@ const itemsOf = (
       (button) => item.actions?.includes(button.name) ?? true,
     );
     const open = shown.find(
-      (button) =>
-        button.label === item.title ||
-        button.label === SCREEN_WORDS.marked(item.title),
+      ({ source }) =>
+        source.label === item.title ||
+        source.label === SCREEN_WORDS.marked(item.title),
     );
     const marked =
       item.pick === undefined || pick === undefined || !items.pick
@@ -125,7 +200,7 @@ const itemsOf = (
             label: SCREEN_WORDS.pick(item.title),
             value: item.pick.value,
             chosen: item.pick.chosen,
-            idle: at(pick.name).idle || !pick.available,
+            idle: asked || at(pick.name).idle || !pick.available,
             busy: at(pick.name, item.pick.value).busy,
             form: pick,
             field: items.pick.field,
@@ -142,19 +217,25 @@ const itemsOf = (
 });
 
 const confirmOf = (
-  { state }: SessionRegion,
+  { state, forms }: SessionRegion,
   at: Pressed,
 ): ConfirmModel | undefined => {
   const { confirm } = state;
   if (confirm === undefined) return undefined;
   const press = at(confirm.action);
+  // Кнопка называет действие: подпись формы или кнопки строки.
+  const asker =
+    forms.forms.find((form) => form.name === confirm.action) ??
+    forms.rows
+      .flatMap((block) => block.rows.flat())
+      .find((button) => button.action === confirm.action);
   return {
-    label: confirm.label,
+    label: pageLabel(confirm.label),
     description: confirm.description,
     yes: {
       key: 'yes',
       name: confirm.action,
-      label: SCREEN_WORDS.yes,
+      label: asker === undefined ? SCREEN_WORDS.yes : pageLabel(asker.label),
       idle: press.idle,
       busy: press.busy,
       why: undefined,
@@ -183,48 +264,70 @@ export const screenModel = (
       : draw.show(data, state.view?.state);
   const omit = new Set(show.omit);
   const { items } = show;
+  const confirm = confirmOf(region, at);
+  // Пока стоит вопрос, других действий в области нет.
+  const asked = confirm !== undefined;
+  const locals = new Set(
+    forms.forms
+      .filter((form) => form.kind === 'local')
+      .map((form) => form.name),
+  );
   const blocks = forms.rows.map((block) => ({
     list: block.list,
     rows: block.rows.map((row) =>
       row
-        .filter((button) => !omit.has(button.action))
-        .map((button) => rowButton(button, at)),
+        .filter(
+          (button) =>
+            !asked &&
+            !omit.has(button.action) &&
+            (button.available || button.reason === undefined),
+        )
+        .map((button) => rowButton(button, at, locals.has(button.action))),
     ),
   }));
   const pick = forms.forms.find(
     (form) => form.kind === 'local' && form.name === items?.pick?.form,
   );
+  const drawn =
+    items === undefined
+      ? undefined
+      : itemsOf(
+          items,
+          blocks.find((block) => block.list === items.list)?.rows ?? [],
+          pick,
+          at,
+          asked,
+        );
+  // Действия строки нажимают кнопками строк, отметку — в самой строке.
+  const own = forms.forms.filter(
+    (form) =>
+      !asked && form.row !== true && form !== pick && !omit.has(form.name),
+  );
+  const note = state.note ?? state.view?.refusal?.text;
+  const title = show.title ?? draw?.title;
   return {
     status: state.status,
     screen,
     params: state.address?.params,
-    title: draw?.title,
+    title: title === undefined ? undefined : pageLabel(title),
+    before: show.before,
     hint: state.view?.hint,
-    note: state.note ?? state.view?.refusal?.text,
+    note: note === undefined ? undefined : pageLabel(note),
     check: state.check ? { idle: region.past || state.refreshing } : undefined,
-    issues: state.issues.map((issue) => issue.text),
-    confirm: confirmOf(region, at),
+    issues: state.issues.map((issue) => pageLabel(issue.text)),
+    confirm,
     facts: show.facts ?? [],
-    items:
-      items === undefined
-        ? undefined
-        : itemsOf(
-            items,
-            blocks.find((block) => block.list === items.list)?.rows ?? [],
-            pick,
-            at,
-          ),
-    // Действия строки нажимают кнопками строк, отметку — в самой строке.
-    forms: forms.forms
-      .filter(
-        (form) => form.row !== true && form !== pick && !omit.has(form.name),
-      )
-      .map((form) => formModel(form, at, region.scope)),
+    items: drawn,
+    forms: weighed(
+      own.map((form) => formModel(form, at, region.scope)),
+      drawn,
+    ),
     rows: blocks
       .filter((block) => block.list !== items?.list)
-      .flatMap((block) => block.rows),
-    links: forms.links.flatMap(({ label, link }) =>
-      ExternalUrl.isSafe(link) ? [{ label, href: link }] : [],
+      .flatMap((block) => block.rows)
+      .filter((row) => row.length > 0),
+    links: (asked ? [] : forms.links).flatMap(({ label, link }) =>
+      ExternalUrl.isSafe(link) ? [{ label: pageLabel(label), href: link }] : [],
     ),
   };
 };

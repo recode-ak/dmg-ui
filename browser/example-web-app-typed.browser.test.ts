@@ -102,7 +102,7 @@ describe('набранное в web-приложении', () => {
       await page.waitUntil(`${rows('Одна')} > 0`);
       expect(await page.evaluate<number>(rows('Одна'))).toBe(1);
 
-      const done = `[...document.querySelectorAll('${region('main')} button')].find((b) => b.textContent.trim().endsWith(' Выполнить'))`;
+      const done = `[...document.querySelectorAll('${region('main')} button')].find((b) => b.textContent.trim() === 'Выполнить')`;
       await page.waitUntil(done);
       await page.evaluate(`(() => {
         const button = ${done};

@@ -39,8 +39,13 @@ export type FieldModel = {
 
 export type FormModel = {
   readonly name: string;
-  /** Главная — раскрыта, без полей — кнопкой в ряду, прочая — свёрнута. */
-  readonly place: 'primary' | 'action' | 'folded';
+  /**
+   * Главная — раскрыта, без полей — кнопкой в ряду, прочая — свёрнута;
+   * недоступная с причиной, кроме главной, — нигде.
+   */
+  readonly place: 'primary' | 'action' | 'folded' | 'none';
+  /** Действие без полей: контуром или чертой. */
+  readonly weight: 'even' | 'alt';
   readonly button: ButtonModel;
   /** `id` причины под кнопкой. */
   readonly whyId: string;
@@ -90,6 +95,8 @@ export type ScreenModel = {
   readonly screen: string | undefined;
   readonly params: unknown;
   readonly title: string | undefined;
+  /** Строка над заголовком. */
+  readonly before: string | undefined;
   readonly hint: string | undefined;
   readonly note: string | undefined;
   /** «Проверить» рядом с заметкой (D-UI-248); нечего проверять — нет. */
@@ -102,6 +109,18 @@ export type ScreenModel = {
   /** Блоки строк, не занятые `items`. */
   readonly rows: readonly (readonly RowButtonModel[])[];
   readonly links: readonly { readonly label: string; readonly href: string }[];
+};
+
+/** Расстановка форм: считает `screenLayout`, разметка только выводит. */
+export type ScreenLayout = {
+  readonly primary: readonly FormModel[];
+  /** Действия без полей: контуром — первым. */
+  readonly actions: readonly FormModel[];
+  /** Класс их ряда. */
+  readonly acts: 'dmg-acts' | 'app-acts';
+  readonly folded: readonly FormModel[];
+  /** Свёрнутые — колонкой справа. */
+  readonly beside: boolean;
 };
 
 /** Вид экрана модуля по `id` экрана из вида. */

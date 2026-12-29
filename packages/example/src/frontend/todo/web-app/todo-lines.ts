@@ -9,6 +9,9 @@ import {
 import { SCREEN_WORDS } from '../../web-app-kit/screen-texts.const';
 import { type ScreenShow, screenShow } from '../../web-app-kit/screen-views';
 
+/** «Закрыть» — только у `side`, и это кнопка каркаса. */
+const CLOSE = ['close'] as const;
+
 type Row = {
   uuid: string;
   title: string;
@@ -41,6 +44,7 @@ const taskItems = (
 export const todoViews = ModuleViews.of(TodoUiModuleDef, [
   screenShow(TaskListScreenDef, ({ tasks }, { selected }) => ({
     items: taskItems(tasks, selected),
+    omit: CLOSE,
   })),
   screenShow(TaskCardScreenDef, ({ title, status }) => ({
     facts: [
@@ -53,6 +57,7 @@ export const todoViews = ModuleViews.of(TodoUiModuleDef, [
   })),
   screenShow(AssignedTasksScreenDef, ({ tasks }, { selected }) => ({
     items: taskItems(tasks, selected),
+    omit: CLOSE,
   })),
-  screenShow(MainMenuScreenDef, () => ({})),
+  screenShow(MainMenuScreenDef, () => ({ omit: CLOSE })),
 ]);

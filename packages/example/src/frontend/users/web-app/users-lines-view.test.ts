@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import * as v from 'valibot';
 import { ScreenSession } from '../../web-app-kit/screen-session';
 import { UsersView } from './UsersView';
+import { usersViews } from './users-lines';
 
 const pageOf = (over: object = {}): ModulePage => {
   const form = InputForm.of(
@@ -59,6 +60,16 @@ const pageOf = (over: object = {}): ModulePage => {
 const markup = (over: object = {}, page = pageOf(over)): string =>
   renderToStaticMarkup(createElement(UsersView, { page } as never));
 
+describe('вид карточки пользователя', () => {
+  it('«Закрыть» не рисует: это кнопка каркаса', () => {
+    const shown = usersViews
+      .find('app/users/userCard')
+      ?.show({ userId: 'u', active: true }, {});
+
+    expect(shown?.omit).toContain('close');
+  });
+});
+
 describe('UsersView — разметка React', () => {
   it('причина и замечания связаны с кнопкой и полем', () => {
     const html = markup();
@@ -110,5 +121,16 @@ describe('UsersView — разметка React', () => {
     );
     void ScreenSession.of(page).confirm();
     expect(no(markup(over, page))).toContain('aria-disabled="true"');
+  });
+
+  it('вопрос: цветная одна — кнопка действия, форм нет', () => {
+    const html = markup({
+      address: { screen: 'set/mod/list', params: {} },
+      confirm: { action: 'create', label: 'Создать?', description: '' },
+    });
+
+    expect(html.match(/class="dmg-go"/g)).toHaveLength(1);
+    expect(html).toContain('class="dmg-go">Создать</button>');
+    expect(html).not.toContain('<form');
   });
 });

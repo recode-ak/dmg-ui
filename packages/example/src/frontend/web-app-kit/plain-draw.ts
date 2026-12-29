@@ -6,6 +6,7 @@ import {
   pressRow,
   sendForm,
 } from './screen-acts';
+import { formClass, screenLayout } from './screen-model';
 import type {
   FieldModel,
   FormModel,
@@ -102,6 +103,8 @@ type Press = {
   readonly idle: boolean;
   readonly busy?: boolean;
   readonly type?: 'submit';
+  /** По нему «Отмена» находит спросившую кнопку после перерисовки. */
+  readonly ask?: string;
   /** `id` причины, почему нельзя. */
   readonly describedBy?: string;
   readonly click?: (from: HTMLElement) => void;
@@ -140,26 +143,23 @@ const button = (key: string, press: Press): Part => ({
     found.type = press.type ?? 'button';
     attr(found, 'class', press.className);
     attr(found, 'aria-disabled', press.idle ? 'true' : undefined);
+    attr(found, 'data-ask', press.ask);
     attr(found, 'aria-describedby', press.describedBy);
     const { click } = press;
     found.onclick = click === undefined ? null : () => click(found);
   },
 });
 
-/** Кнопка строки; недоступное с причиной — причиной вместо кнопки. */
+/** Кнопка строки. */
 const rowButton = (item: RowButtonModel, page: ScreenActions): Part =>
-  item.why === undefined
-    ? button(item.key, {
-        label: item.label,
-        className: 'dmg-alt',
-        idle: item.idle,
-        busy: item.busy,
-        click: (from) => void pressRow(page, item.source, from, drawn),
-      })
-    : text(`why:${item.key}`, 'small', item.why, {
-        class: 'dmg-sub',
-        'data-why': item.name,
-      });
+  button(item.key, {
+    label: item.label,
+    className: 'dmg-alt',
+    ask: item.key,
+    idle: item.idle,
+    busy: item.busy,
+    click: (from) => void pressRow(page, item.source, from, drawn),
+  });
 
 /** Разметка без фреймворка знает только текстовое поле. */
 const field = (model: FieldModel): Part[] => {
@@ -212,11 +212,7 @@ const field = (model: FieldModel): Part[] => {
   ];
 };
 
-const form = (
-  model: FormModel,
-  page: ScreenActions,
-  className: string,
-): Part => {
+const form = (model: FormModel, page: ScreenActions): Part => {
   const { why } = model.button;
   const reason = (tag: 'p' | 'small') =>
     text('why', tag, why ?? '', {
@@ -241,7 +237,8 @@ const form = (
         : [
             button('submit', {
               label: model.button.label,
-              className,
+              className: formClass(model),
+              ask: model.button.key,
               idle: model.button.idle,
               busy: model.button.busy,
               type: 'submit',
@@ -301,7 +298,7 @@ const item = (row: ItemModel, page: ScreenActions): Part => {
 };
 
 /**
- * Вопрос перед действием: «Да» и «Отмена». Свой блок — чтобы фокус и
+ * Вопрос перед действием: кнопка действия и «Отмена». Свой блок — чтобы фокус и
  * прокрутка вели к вопросу целиком.
  */
 const confirm = (model: ScreenModel, page: ScreenActions): Part[] => {
@@ -321,10 +318,10 @@ const confirm = (model: ScreenModel, page: ScreenActions): Part[] => {
       children: [
         text('confirm', 'p', label),
         text('confirm-about', 'p', description, { class: 'dmg-sub' }),
-        box('confirm-acts', 'div', 'app-acts', [
+        box('confirm-acts', 'div', 'dmg-acts', [
           button('yes', {
             label: yes.label,
-            className: 'dmg-even',
+            className: 'dmg-go',
             idle: yes.idle,
             busy: yes.busy,
             click: (from) => void confirmYes(page, from, drawn),
@@ -375,14 +372,36 @@ const items = (model: ScreenModel, page: ScreenActions): Part[] => {
   return none === '' ? [] : [text('none', 'p', none, { class: 'dmg-sub' })];
 };
 
-/** Порядок на экране — общий с видом Svelte; формы здесь не сворачиваются. */
+/** Свёрнутая форма: замечание раскрывает, закрывает только человек. */
+const fold = (model: FormModel, page: ScreenActions): Part => ({
+  key: `fold:${model.name}`,
+  tag: 'details',
+  apply: (element) => {
+    attr(element, 'class', 'dmg-fold');
+    if (model.open) (element as HTMLDetailsElement).open = true;
+  },
+  children: [text('summary', 'summary', model.button.label), form(model, page)],
+});
+
+const link = ({ label, href }: ScreenModel['links'][number]): Part => ({
+  key: `link:${href}`,
+  tag: 'a',
+  apply: (element) => {
+    const anchor = element as HTMLAnchorElement;
+    if (anchor.textContent !== label) anchor.textContent = label;
+    attr(anchor, 'class', 'dmg-alt');
+    anchor.href = href;
+  },
+});
+
+/** Порядок и колонки — общие с видом Svelte, решает `screenLayout`. */
 const parts = (model: ScreenModel, page: ScreenActions): Part[] => {
-  const placed = (place: FormModel['place'], className: string) =>
-    model.forms
-      .filter((found) => found.place === place)
-      .map((found) => form(found, page, className));
-  const actions = placed('action', 'dmg-alt');
-  return [
+  const layout = screenLayout(model);
+  const folded = layout.folded.map((found) => fold(found, page));
+  const main = [
+    ...(model.before === undefined
+      ? []
+      : [text('before', 'p', model.before, { class: 'dmg-sub' })]),
     ...(model.title === undefined
       ? []
       : [
@@ -423,7 +442,7 @@ const parts = (model: ScreenModel, page: ScreenActions): Part[] => {
     ),
     ...confirm(model, page),
     ...facts(model),
-    ...placed('primary', 'dmg-go'),
+    ...layout.primary.map((found) => form(found, page)),
     ...items(model, page),
     ...model.rows.map((row, at) =>
       box(`row:${at}`, 'div', 'app-acts', [
@@ -434,24 +453,24 @@ const parts = (model: ScreenModel, page: ScreenActions): Part[] => {
         ),
       ]),
     ),
-    ...(actions.length === 0
+    ...(layout.actions.length === 0
       ? []
-      : [box('actions', 'div', 'app-acts', actions)]),
-    ...placed('folded', 'dmg-even'),
-    ...model.links.map(
-      (link): Part => ({
-        key: `link:${link.href}`,
-        tag: 'a',
-        apply: (element) => {
-          const anchor = element as HTMLAnchorElement;
-          if (anchor.textContent !== link.label) {
-            anchor.textContent = link.label;
-          }
-          attr(anchor, 'class', 'dmg-alt');
-          anchor.href = link.href;
-        },
-      }),
-    ),
+      : [
+          box(
+            'actions',
+            'div',
+            layout.acts,
+            layout.actions.map((found) => form(found, page)),
+          ),
+        ]),
+    ...model.links.map(link),
+    ...(layout.beside ? [] : folded),
+  ];
+  return [
+    box('layout', 'div', layout.beside ? 'app-beside' : '', [
+      box('main', 'div', 'app-screen', main),
+      ...(layout.beside ? [box('aside', 'div', 'app-aside', folded)] : []),
+    ]),
   ];
 };
 

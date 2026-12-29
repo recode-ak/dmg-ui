@@ -242,6 +242,31 @@ describe('declineQuestion — «Отмена»', () => {
     expect(page.calls).toEqual([]);
   });
 
+  it('пока стоял вопрос, кнопку перерисовали — фокус на новой', async () => {
+    const calls: string[] = [];
+    const redrawn = {
+      dataset: { ask: 'complete' },
+      focus: () => calls.push('новая'),
+    };
+    const region = {
+      contains: () => false,
+      querySelectorAll: () => [redrawn],
+      querySelector: () => null,
+      ownerDocument: { activeElement: null, body: null },
+    };
+    const gone = {
+      dataset: { ask: 'complete' },
+      isConnected: false,
+      closest: () => region,
+    } as unknown as HTMLElement;
+    const asked = session();
+
+    await pressRow(asked, source, gone, async () => {});
+    await declineQuestion(asked, gone, async () => {});
+
+    expect(calls).toEqual(['новая']);
+  });
+
   it('кнопки нет — на заголовок экрана', async () => {
     const page = area('h1');
     const asked = session();

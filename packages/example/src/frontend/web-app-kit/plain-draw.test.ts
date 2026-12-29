@@ -113,6 +113,7 @@ const button = (name: string): RowButtonModel => ({
 const adding = (fields: FieldModel[], busy = false): FormModel => ({
   name: 'add',
   place: 'primary',
+  weight: 'alt',
   button: { ...button('add'), label: 'Добавить', idle: busy, busy },
   whyId: 'why-s0-add',
   fields,
@@ -355,6 +356,62 @@ describe('drawScreen — разметка без фреймворка', () => {
   });
 });
 
+const act = (
+  name: string,
+  place: FormModel['place'],
+  weight: FormModel['weight'] = 'alt',
+): FormModel => ({
+  name,
+  place,
+  weight,
+  button: button(name),
+  whyId: `why-s0-${name}`,
+  fields: [],
+  open: false,
+  source: {} as PageForm,
+});
+
+describe('drawScreen — расстановка из модели', () => {
+  const classes = (found: Element[]) =>
+    found.map((item) => item.attributes.class);
+
+  it('свёрнутая — справа строкой `.dmg-fold`, действия — по весу; `.dmg-go` одна', () => {
+    const t = setup();
+
+    t.draw(
+      model({
+        forms: [
+          adding([field('1')]),
+          act('plan', 'folded'),
+          act('next', 'action'),
+          act('wipe', 'action', 'even'),
+          act('gone', 'none'),
+        ],
+      }),
+    );
+
+    expect(classes(t.root.all('button'))).toEqual([
+      'dmg-go',
+      'dmg-even',
+      'dmg-alt',
+      'dmg-even',
+    ]);
+    expect(classes(t.root.all('details'))).toEqual(['dmg-fold']);
+    expect(
+      t.root.all('div').find((item) => item.attributes.class === 'app-aside'),
+    ).toBeDefined();
+  });
+
+  it('справа нечего — колонки нет', () => {
+    const t = setup();
+
+    t.draw(model());
+
+    expect(classes(t.root.all('div'))).not.toContain('app-aside');
+    expect(classes(t.root.all('div'))).not.toContain('app-beside');
+  });
+});
+
 describe('drawScreen — «Проверить» (D-UI-248)', () => {
   it('кнопка сразу после заметки, вне role="status", и переживает обновление', () => {
     const t = setup();
@@ -363,7 +420,8 @@ describe('drawScreen — «Проверить» (D-UI-248)', () => {
 
     t.draw(next(false));
     const [section] = t.root.childNodes;
-    const [note, check] = section?.childNodes ?? [];
+    const main = section?.childNodes[0]?.childNodes[0];
+    const [note, check] = main?.childNodes ?? [];
     expect(note?.attributes.role).toBe('status');
     expect(note?.textContent).toBe('заметка');
     expect(check?.textContent).toBe('Проверить');
@@ -372,7 +430,7 @@ describe('drawScreen — «Проверить» (D-UI-248)', () => {
     expect(t.calls).toEqual(['check']);
 
     t.draw(next(true));
-    expect(section?.childNodes[1]).toBe(check as never);
+    expect(main?.childNodes[1]).toBe(check as never);
     expect(check?.attributes['aria-disabled']).toBe('true');
     expect(check?.removed).toBe(0);
   });

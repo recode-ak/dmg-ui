@@ -427,12 +427,12 @@ body {
 .app-screen form > .dmg-alt {
   justify-self: start;
 }
-/* Пока экраны не на `.dmg-fold`: надпись свёрнутого — по ширине слова. */
-.app-screen details:not(.dmg-fold) > summary {
-  inline-size: fit-content;
+/* Действия без полей: кнопки стоят в ряду сами, их формы места не занимают. */
+.app-screen .dmg-acts > form {
+  display: contents;
 }
-.app-screen details:not(.dmg-fold) > form {
-  padding-block: 0.75rem 1.25rem;
+.dmg-acts > form > .dmg-alt {
+  align-self: center;
 }
 .app-pick {
   display: flex;

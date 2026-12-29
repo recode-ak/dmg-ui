@@ -179,7 +179,7 @@ describe('ScreenView — разметка Svelte', () => {
     );
   });
 
-  it('форма без полей и действие строки — причина словами на месте кнопки', () => {
+  it('причина словами — у главного действия; у действия строки нет ни кнопки, ни причины', () => {
     const html = markup({
       forms: [create({ form: undefined, available: false, reason: 'Нечего' })],
       rows: [
@@ -194,7 +194,24 @@ describe('ScreenView — разметка Svelte', () => {
     });
 
     expect(html).toMatch(/<small class="dmg-sub" data-why="create">Нечего</);
-    expect(html).toMatch(/<small class="dmg-sub" data-why="open">Закрыто</);
+    expect(html).not.toContain('Закрыто');
+    expect(html).not.toContain('Открыть');
+  });
+
+  it('свёрнутая — справа строкой `.dmg-fold`; `.dmg-go` в области одна', () => {
+    const folded = create({
+      name: 'plan',
+      key: 'r-3',
+      label: 'Запланировать',
+      primary: false,
+    });
+    const html = markup({ forms: [create(), folded] });
+
+    expect(html).toMatch(
+      /<div class="app-aside[^"]*"> ?<details class="dmg-fold[^"]*"> ?<summary[^>]*>Запланировать/,
+    );
+    expect(html.match(/class="dmg-go"/g)).toHaveLength(1);
+    expect(html).toMatch(/<button type="submit" class="dmg-even"/);
   });
 
   it('отметка строки без связи не нажимается', () => {

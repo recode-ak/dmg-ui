@@ -165,6 +165,10 @@ const openProfile = async (
   await create(page, 'Первая');
   await follow(page, '/profile');
   await page.waitFor(DRAFT);
+  // Форма раздела свёрнута строкой: раскрывает человек.
+  await page.click(
+    `${region('main')} section details:has(input[name="title"]) > summary`,
+  );
 };
 
 /** Есть ли в основной области строка с названием задачи. */
@@ -301,30 +305,36 @@ describe('web-приложение в Chrome', () => {
       await page.evaluate(`(() => {
         const input = document.querySelector('${DRAFT}');
         input.focus();
-        input.mark = 'тот же';
       })()`);
       await page.insertText('Набираю');
 
-      // Раздел вклада по чужой записи сам не перечитывается (сигналы — по
-      // чтениям экрана), поэтому перерисовку даёт вопрос подтверждения над
-      // формой; щелчок из кода фокус не уводит.
-      await page.clickText('✅ Выполнить все');
-      const yes = `[...document.querySelectorAll('${region('main')} section button')].find((item) => item.textContent === 'Да')`;
-      await page.waitUntil(`${yes} !== undefined`);
-      const asked = `document.activeElement === document.querySelector('${region('main')} [data-question]')`;
-      expect(await page.evaluate<boolean>(asked)).toBe(true);
+      // Вопрос подтверждения формы убирает; «Отмена» возвращает их с
+      // набранным, а фокус — на кнопку, что спросила.
+      await page.clickText('Выполнить все');
+      await page.waitFor(`${region('main')} [data-question]`);
+      expect(
+        await page.evaluate<boolean>(
+          `document.activeElement === document.querySelector('${region('main')} [data-question]') && document.querySelector('${DRAFT}') === null`,
+        ),
+      ).toBe(true);
+      await page.clickText('Отмена', `${region('main')} [data-question]`);
+      await page.waitFor(DRAFT);
+      expect(
+        await page.evaluate<string[]>(
+          `[document.querySelector('${DRAFT}').value, document.activeElement.textContent]`,
+        ),
+      ).toEqual(['Набираю', 'Выполнить все']);
 
-      // Вторая перерисовка — вопрос уходит: фокус, вернувшийся в поле, цел.
-      await page.evaluate(`document.querySelector('${DRAFT}').focus()`);
-      await page.evaluate(`${yes}.click()`);
-      await page.waitUntil(`${yes} === undefined`);
-
+      // Перерисовка с формами на месте — обрыв связи: поле то же.
+      await page.evaluate(`document.querySelector('${DRAFT}').mark = 'тот же'`);
+      await fixture.halt();
+      await page.waitFor(`${DRAFT_SEND}[aria-disabled="true"]`);
       expect(
         await page.evaluate<unknown[]>(`(() => {
           const input = document.querySelector('${DRAFT}');
-          return [input.value, input.mark, document.activeElement === input];
+          return [input.value, input.mark];
         })()`),
-      ).toEqual(['Набираю', 'тот же', true]);
+      ).toEqual(['Набираю', 'тот же']);
     },
     SECONDS,
   );
@@ -343,13 +353,14 @@ describe('web-приложение в Chrome', () => {
         await page.insertText(title);
         await submit();
         // Отправленная форма забыта: поле снова пустое.
+        // На пределе открытых задач формы больше нет.
         await page.waitUntil(
-          `document.querySelector('${DRAFT}')?.value === ''`,
+          `(document.querySelector('${DRAFT}')?.value ?? '') === ''`,
         );
       }
 
-      // Обе задачи дошли: открытых на пределе, добавить больше нельзя.
-      await page.waitFor(`${DRAFT_SEND}[aria-disabled="true"]`);
+      // Обе задачи дошли: открытых на пределе, недоступное не рисуется.
+      await page.waitUntil(`document.querySelector('${DRAFT}') === null`);
     },
     SECONDS,
   );
