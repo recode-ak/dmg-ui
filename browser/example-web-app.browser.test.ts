@@ -203,9 +203,15 @@ describe('web-приложение в Chrome', () => {
       // чтениям экрана), поэтому перерисовку даёт вопрос подтверждения над
       // формой; щелчок из кода фокус не уводит.
       await page.clickText('✅ Выполнить все');
-      await page.waitUntil(
-        `[...document.querySelectorAll('${region('main')} section button')].some((item) => item.textContent === 'Да')`,
-      );
+      const yes = `[...document.querySelectorAll('${region('main')} section button')].find((item) => item.textContent === 'Да')`;
+      await page.waitUntil(`${yes} !== undefined`);
+      const asked = `document.activeElement === document.querySelector('${region('main')} [data-question]')`;
+      expect(await page.evaluate<boolean>(asked)).toBe(true);
+
+      // Вторая перерисовка — вопрос уходит: фокус, вернувшийся в поле, цел.
+      await page.evaluate(`document.querySelector('${DRAFT}').focus()`);
+      await page.evaluate(`${yes}.click()`);
+      await page.waitUntil(`${yes} === undefined`);
 
       expect(
         await page.evaluate<unknown[]>(`(() => {

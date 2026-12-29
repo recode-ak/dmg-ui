@@ -130,8 +130,9 @@ const tab = () => {
     await turns();
     const [heading, , form] = nodes[0]?.children ?? [];
     const [field, send, , note] = form?.children ?? [];
-    if (!heading || !field || !send || !note)
+    if (!heading || !form || !field || !send || !note) {
       throw new Error('модуль не показан');
+    }
     return {
       heading,
       field,
