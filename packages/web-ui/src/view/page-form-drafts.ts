@@ -201,12 +201,11 @@ export class PageFormDrafts {
 
   /** Можно ли писать поле: не секрет, не `sensitive` и схема его известна. */
   private static open(input: InputSchema, field: ActionField): boolean {
-    const schema = input.entries[field.name];
+    // `at` обходит и обёртки: метка на всём входе внутри `v.pipe` тоже видна.
     return (
       !FieldDescription.secret(field) &&
-      !SENSITIVE.marked(input) &&
-      schema !== undefined &&
-      !SENSITIVE.contains(schema)
+      input.entries[field.name] !== undefined &&
+      !SENSITIVE.at(input, [field.name])
     );
   }
 

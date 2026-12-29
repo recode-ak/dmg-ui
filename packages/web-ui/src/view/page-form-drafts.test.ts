@@ -418,6 +418,17 @@ describe('выжимка черновика', () => {
     expect(records.size).toBe(0);
   });
 
+  test('помечен весь вход внутри v.pipe — записи нет', () => {
+    const input = v.pipe(
+      F.sensitive(CARD),
+      v.check(() => true),
+    );
+
+    const { records } = written(input);
+
+    expect(records.size).toBe(0);
+  });
+
   test('помеченное значение из старой записи в форму не возвращается', () => {
     const { store } = storage();
     const drafts = new PageFormDrafts({ store, owner: () => 'o' });
