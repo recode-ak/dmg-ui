@@ -43,6 +43,10 @@ type LiveScreen = {
    * в снимок не идёт.
    */
   doubt?: Trace;
+  /** Показанный вид несёт пометку «данные могли устареть»: свежий её снимет. */
+  warned?: boolean;
+  /** Заметка перед последним показанным видом (без пометки): показ по инициативе её не стирает. */
+  note?: string;
 };
 
 /** Показанное живого экрана: отпечаток и страница вариантов. */
@@ -376,6 +380,8 @@ export class ConversationScreens {
   /**
    * Вид живого экрана в живое место; `lead` — заметка перед видом. Экран под
    * сомнением сначала читается заново: прежние данные свежими не подаются.
+   * Не догнавший сигнал (`behind`) перечитывается на месте; не ответило и
+   * теперь — прежний вид с предупреждением.
    */
   async show(lead?: string, send?: SendOptions): Promise<void> {
     const live = this.live;
@@ -384,8 +390,60 @@ export class ConversationScreens {
       await this.reread(live.doubt, lead, send);
       return;
     }
+    if (live.instance.view().behind !== undefined) {
+      await live.instance.catchUp();
+    }
+    await this.display(live, lead, send);
+  }
+
+  /**
+   * Вид под жестом, который исполнит действие: несвежий сначала догоняется.
+   * Ответ — ревизия, с которой исполнить жест ревизии `revision`: та же, а у
+   * прежде текущей при том же виде — новая. Вид стал другим или отказ —
+   * показ «Экран обновился.» и `undefined`. Чтение не ответило — жест
+   * исполняется по прежнему виду.
+   */
+  async actual(revision: number): Promise<number | undefined> {
+    const live = this.live;
+    const view = live?.instance.view();
+    if (live === undefined || view?.behind === undefined) return revision;
+    const before = live.seen?.composed ?? JSON.stringify(this.compose(view));
+    await live.instance.catchUp();
+    const fresh = live.instance.view();
+    if (fresh.behind !== undefined) return revision;
+    if (
+      fresh.status !== 'ready' ||
+      JSON.stringify(this.compose(fresh)) !== before
+    ) {
+      await this.show(CONVERSATION_TEXTS.stale);
+      return undefined;
+    }
+    this.parts.refs.rebase(live.serial, view.revision, fresh.revision);
+    this.parts.rebased(live.serial, view.revision, fresh.revision);
+    if (live.seen?.revision === view.revision) {
+      live.seen = { ...live.seen, revision: fresh.revision };
+    }
+    return revision === view.revision ? fresh.revision : revision;
+  }
+
+  /** Вид экземпляра в живое место как есть, без чтения. */
+  private async display(
+    live: LiveScreen,
+    note?: string,
+    send?: SendOptions,
+  ): Promise<void> {
     const view = live.instance.view();
     const composed = this.compose(view);
+    const behind =
+      view.behind === undefined ? undefined : CONVERSATION_TEXTS.behind;
+    // «Экран обновился.» под пометкой противоречит ей: нажата прежняя кнопка.
+    const said =
+      behind !== undefined && note === CONVERSATION_TEXTS.stale
+        ? this.parts.output.unknownRefText()
+        : note;
+    const lead =
+      [said, behind].filter((line) => line !== undefined).join('\n\n') ||
+      undefined;
     const messages = this.parts.replies.screen(
       composed,
       view,
@@ -404,6 +462,8 @@ export class ConversationScreens {
       send,
     );
     if (delivered) {
+      live.warned = behind !== undefined;
+      live.note = said;
       live.seen = {
         composed: JSON.stringify(composed),
         revision: view.revision,
@@ -428,26 +488,45 @@ export class ConversationScreens {
    * показывается: текст перед видом (заметка экрана, отказ) и вопрос
    * подтверждения остаются, ссылки переходят на новую ревизию, как при
    * `wake` (D-UI-175). С черновиком над экраном — показ,
-   * как прежде: свежие значения формы сверяет мастер (D-UI-136).
+   * как прежде: свежие значения формы сверяет мастер (D-UI-136). Чтение не
+   * ответило: пока ядро повторяет — молчим, повторы кончились — тот же вид с
+   * пометкой, тихо, один раз и не поверх шага (мастер, подтверждение). Свежий
+   * вид с прежними данными пометку снимает, заметку перед видом оставляет.
    */
   async refreshed(instance: ScreenInstance): Promise<void> {
     const live = this.live;
     if (live?.instance !== instance) return;
     const view = instance.view();
+    const drafts = this.parts.drafts(live.serial);
+    const asking = this.parts.output.asking();
+    if (view.behind !== undefined) {
+      const silent =
+        view.behind === 'retrying' || live.warned === true || drafts || asking;
+      if (!silent) {
+        await this.display(live, live.note, {
+          initiative: true,
+          silent: true,
+        });
+      }
+      return;
+    }
     const seen = live.seen;
-    if (
+    // Жест уже догнал этот вид (`actual`): шаг, открытый им, не затирается.
+    if (seen?.revision === view.revision && (drafts || asking)) return;
+    const same =
       seen !== undefined &&
-      !this.parts.drafts(live.serial) &&
-      JSON.stringify(this.compose(view)) === seen.composed
-    ) {
+      !drafts &&
+      JSON.stringify(this.compose(view)) === seen.composed;
+    if (same && (live.warned !== true || asking)) {
       // Черновика над экраном нет (`drafts`): переводить нужно только ссылки.
       if (seen.revision !== view.revision) {
         this.parts.refs.rebase(live.serial, seen.revision, view.revision);
         live.seen = { ...seen, revision: view.revision };
       }
+      live.warned = false;
       return;
     }
-    await this.show(undefined, { initiative: true });
+    await this.show(same ? live.note : undefined, { initiative: true });
   }
 
   /** Снимок экземпляра живого экрана. */
@@ -590,7 +669,9 @@ export class ConversationScreens {
     // Проактивный показ — только на перечитывание: на `acted` и `local`
     // показ даёт сам обработчик сигнала.
     const unlisten = instance.onChange((change) => {
-      if (change.cause === 'refreshed') this.parts.refreshed(instance);
+      if (change.cause === 'refreshed' || change.cause === 'behind') {
+        this.parts.refreshed(instance);
+      }
     });
     this.live = {
       serial,

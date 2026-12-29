@@ -216,6 +216,11 @@ export class ConversationOutput {
     return this.standing !== undefined;
   }
 
+  /** В месте стоит шаг (вопрос поля, подтверждение): показ по инициативе его не затирает без нужды. */
+  asking(): boolean {
+    return this.standing === 'step';
+  }
+
   /** Живого экрана в чате больше нет; `step` — только если там стоит шаг. */
   lapse(only?: 'step'): void {
     if (only === undefined || this.standing === only) this.standing = undefined;
