@@ -1,6 +1,7 @@
 import type { AnyEventDef, Identified } from 'dmg-core';
 import { DeclaredSet } from 'dmg-core/app';
 import { AddressCodec } from '../address/address-codec';
+import { UiIds } from '../address/ui-ids';
 import type { CallerSource, UiServerSpec } from './server.types';
 import { ServerCalls } from './server-calls';
 import { UcRoutes } from './uc-routes';
@@ -14,6 +15,7 @@ export class UiServer<U extends Identified> {
   private readonly spec: UiServerSpec<U>;
   private readonly calls: ServerCalls<U>;
   private readonly codec: AddressCodec;
+  private readonly ids: UiIds;
   private readonly listens: ReadonlyMap<string, DeclaredSet<AnyEventDef>>;
   private readonly name: string;
 
@@ -33,6 +35,7 @@ export class UiServer<U extends Identified> {
       source: this.name,
     });
     this.codec = new AddressCodec(spec.set);
+    this.ids = new UiIds(spec.set);
     this.listens = new Map(
       nodes.map((node) => [node.id, new DeclaredSet(node.listens)]),
     );
@@ -43,6 +46,7 @@ export class UiServer<U extends Identified> {
     return new UiSession({
       calls: this.calls,
       codec: this.codec,
+      ids: this.ids,
       listens: this.listens,
       context: this.spec.context,
       source,

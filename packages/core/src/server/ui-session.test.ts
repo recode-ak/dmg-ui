@@ -22,6 +22,7 @@ import {
   StubTransport,
 } from '../../testing/ui-server.fixture';
 import { AddressCodec, type AddressJson } from '../address/address-codec';
+import { UiIds } from '../address/ui-ids';
 import type { RefreshSignal } from '../runtime/ports.types';
 import { ModuleApiDispatch } from './module-api-dispatch';
 import { ServerCalls } from './server-calls';
@@ -75,6 +76,7 @@ const limitedSession = (limit: number) => {
   const session = new UiSession({
     calls,
     codec: new AddressCodec(ExampleUiSetDef),
+    ids: new UiIds(ExampleUiSetDef),
     listens: new Map(),
     context: { bus, logger },
     source: new StubCallerSource(OWNER),
@@ -265,6 +267,66 @@ describe('UiSession.watch — сигнал перечитывания', () => {
     expect(() =>
       watched(session, { screen: 'exampleUi/todo/missing', params: {} }),
     ).toThrow();
+  });
+});
+
+const PLUG_ID = 'exampleUi/todo/tasksSection';
+
+describe('UiSession.watchPlug — вклад на чужом экране', () => {
+  const plugWatched = (
+    session: ReturnType<typeof setup>['session'],
+    given: unknown,
+    plug = PLUG_ID,
+  ) => {
+    const signals: RefreshSignal[] = [];
+    const off = session.watchPlug({ plug, given }, (s) => signals.push(s));
+    return { signals, off };
+  };
+
+  test('событие с полем given — обезличенный сигнал; другое значение и после отписки — нет', async () => {
+    const { bus, session } = setup();
+    const { signals, off } = plugWatched(session, { userId: OWNER });
+
+    bus.publish(created(OTHER));
+    bus.publish(created(OWNER));
+    await bus.delivered();
+    off();
+    bus.publish(created(OWNER));
+    await bus.delivered();
+
+    expect(signals).toEqual([
+      {
+        event: TaskEvents.created.name,
+        eventId: 'e-1',
+        trace: {
+          cause: { kind: 'event', eventId: 'e-1' },
+          correlationId: 'e-1',
+        },
+      },
+    ]);
+  });
+
+  test('незнакомый вклад, экран вместо вклада, given не по схеме — бросок без значений', () => {
+    const { session } = setup();
+    expect(() => plugWatched(session, {}, 'exampleUi/todo/нет')).toThrow(
+      'незнакомый вклад',
+    );
+    expect(() => plugWatched(session, {}, LIST.screen)).toThrow(
+      'незнакомый вклад',
+    );
+    expect(() => plugWatched(session, { userId: 'zq-тайна' })).toThrow(
+      /^UiSession: given вклада exampleUi\/todo\/tasksSection не по схеме места$/,
+    );
+  });
+
+  test('после close — пустая отписка, сигналов нет', async () => {
+    const { bus, session } = setup();
+    session.close();
+    const { signals, off } = plugWatched(session, { userId: OWNER });
+    bus.publish(created(OWNER));
+    await bus.delivered();
+    off();
+    expect(signals).toEqual([]);
   });
 });
 

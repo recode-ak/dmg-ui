@@ -45,6 +45,23 @@ export class JsonSchemaView {
   }
 
   /**
+   * Поле `name` — объект или массив при любом значении схемы: во всех ветках
+   * `anyOf` / `oneOf` самой схемы и поля. Вид не выводится или в ветках
+   * разный, поля где-то нет — `false`.
+   */
+  compound(name: string): boolean {
+    return JsonSchemaView.variants(this.schema).every((branch) => {
+      const field = JsonSchemaView.record(branch.properties)[name];
+      return (
+        JsonSchemaView.isRecord(field) &&
+        JsonSchemaView.variants(field).every(
+          ({ type }) => type === 'object' || type === 'array',
+        )
+      );
+    });
+  }
+
+  /**
    * Пути полей без `description`: обход `properties` и `items` рекурсивно,
    * путь — имена через точку, элемент массива — `[]`.
    */

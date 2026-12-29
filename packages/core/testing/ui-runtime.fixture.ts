@@ -12,6 +12,7 @@ import {
   type AddressJson,
   type AppCodeLoaders,
   NotificationActions,
+  type PlugWatch,
   type RefreshPort,
   type RefreshSignal,
   type RenderContext,
@@ -183,9 +184,20 @@ type Watch = {
   readonly listener: (signal: RefreshSignal) => void;
 };
 
-/** Порт перечитывания: помнит подписки, `emit` раздаёт сигнал всем. */
+type StubPlugWatch = {
+  readonly target: PlugWatch;
+  readonly listener: (signal: RefreshSignal) => void;
+};
+
+/**
+ * Порт перечитывания: помнит подписки экранов и вкладов, `emit` раздаёт
+ * сигнал всем, `emitPlug` — подпискам одного вклада.
+ */
 export class StubRefreshPort implements RefreshPort {
+  /** Подписки и отписки вкладов по порядку: `+id given`, `-id given`. */
+  readonly plugLog: string[] = [];
   private readonly watches = new Set<Watch>();
+  private readonly plugWatches = new Set<StubPlugWatch>();
 
   watch(
     address: AddressJson,
@@ -198,8 +210,34 @@ export class StubRefreshPort implements RefreshPort {
     };
   }
 
+  watchPlug(
+    target: PlugWatch,
+    listener: (signal: RefreshSignal) => void,
+  ): () => void {
+    const entry = { target, listener };
+    const text = `${target.plug} ${JSON.stringify(target.given)}`;
+    this.plugWatches.add(entry);
+    this.plugLog.push(`+${text}`);
+    return () => {
+      if (this.plugWatches.delete(entry)) this.plugLog.push(`-${text}`);
+    };
+  }
+
   emit(signal: RefreshSignal): void {
-    for (const { listener } of [...this.watches]) listener(signal);
+    const all = [...this.watches, ...this.plugWatches];
+    for (const { listener } of all) listener(signal);
+  }
+
+  /** Сигнал действующим подпискам вклада `plug`. */
+  emitPlug(plug: string, signal: RefreshSignal): void {
+    for (const { target, listener } of [...this.plugWatches]) {
+      if (target.plug === plug) listener(signal);
+    }
+  }
+
+  /** Действующие подписки вкладов. */
+  watchingPlugs(): PlugWatch[] {
+    return [...this.plugWatches].map((entry) => entry.target);
   }
 
   /** Адреса действующих подписок. */
@@ -221,6 +259,8 @@ export const jsonPorts = (
   refresh: {
     watch: (address, listener) =>
       refresh.watch(viaJson(address), (signal) => listener(viaJson(signal))),
+    watchPlug: (target, listener) =>
+      refresh.watchPlug(viaJson(target), (signal) => listener(viaJson(signal))),
   },
 });
 
