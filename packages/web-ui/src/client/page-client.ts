@@ -761,7 +761,7 @@ export class PageClient {
       case 'rejected':
         this.regions.mark(region, { issues: outcome.issues });
         return;
-      case 'refused':
+      case 'refused': {
         // Конфликт версий: область перечитывается, затем заметка о свежих
         // данных.
         if (outcome.refusal.code === CoreErrors.VERSION_CONFLICT.code) {
@@ -784,12 +784,12 @@ export class PageClient {
         }
         // Ключ занят другим входом: прошлая отправка могла записаться, а
         // набранное остаётся в форме — человек сверяется со свежими данными.
-        if (
+        const doubt =
           RefusalText.spent(outcome.refusal) &&
           outcome.refusal.reason === 'input'
-        ) {
-          const { superseded } = FORM_TEXTS;
-          const doubt = { note: superseded, check: superseded };
+            ? doubted(outcome.refusal, false)
+            : undefined;
+        if (doubt !== undefined) {
           // При связи заметка не обещается перечитыванию: обещанная затёрла бы
           // исход действия, начатого, пока область читается. Обрыв посреди
           // чтения закроет `disconnect`.
@@ -805,21 +805,21 @@ export class PageClient {
               act.confirmed,
             );
             const settled = own === undefined ? [] : [own];
-            await this.probe(region, superseded, { settled });
+            await this.probe(region, doubt.check, { settled });
           }
           return;
         }
         // Отказ привязан к полю, и вызов из формы: его текст покажет форма у поля.
         // У жеста и кнопки формы нет — текст остаётся заметкой области.
-        if (
+        this.refused(
+          region,
+          act,
+          outcome.refusal,
           outcome.refusal.field !== undefined &&
-          act.meta?.requestId !== undefined
-        ) {
-          this.refused(region, act, outcome.refusal, true);
-          return;
-        }
-        this.refused(region, act, outcome.refusal, false);
+            act.meta?.requestId !== undefined,
+        );
         return;
+      }
       case 'stale':
         // Вид уже на перечитанных данных — форма заново по нему.
         this.regions.mark(region, {
