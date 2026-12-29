@@ -4,7 +4,6 @@ import {
   type ClientEnd,
   ModulePassports,
   PageBrowserDrafts,
-  PageBrowserHistory,
   PageBrowserSocket,
   PageClient,
   PageReconnector,
@@ -22,6 +21,7 @@ import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { webAppCodes } from '../web-app-codes';
 import Shell from './Shell.svelte';
+import { TabHistory } from './tab-history';
 import { TabPerson } from './tab-person';
 import { webAppEntries } from './web-app-entries';
 import { WebAppShell } from './web-app-shell';
@@ -102,6 +102,7 @@ export class WebAppClient {
     const store = new PageBrowserDrafts(env.browser);
     // Набранное гостя — вошедшему; до клиента, пока ни одна форма не жива.
     if (uuid !== undefined) adoptDrafts(store, GUEST_OWNER, uuid);
+    const history = new TabHistory(env.browser);
     const client = new PageClient({
       app: ExampleWebAppUiAppDef,
       codes,
@@ -110,7 +111,7 @@ export class WebAppClient {
       placements: exampleWebAppPlacements,
       observer: { record: () => {} },
       faults: fault,
-      history: new PageBrowserHistory(env.browser),
+      history,
       stepPlace: StepPlace.key,
       reviveSubject: exampleSubjectWire.revive,
     });
@@ -124,6 +125,8 @@ export class WebAppClient {
       leave: () => {
         reconnector.close();
         if (view !== undefined) unmount(view);
+        // Гость, который вошёл, своё состояние сохраняет.
+        if (uuid !== undefined) history.forget();
         env.reload();
       },
     });

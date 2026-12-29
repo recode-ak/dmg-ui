@@ -506,6 +506,15 @@ describe('web-приложение: права и человек на откры
       await page.evaluate(`document.querySelector('${NOTE}').focus()`);
       await page.insertText('Объявление Бориса');
 
+      // Что уходящая страница оставит в записи истории: новая пишет уже своё.
+      await page.evaluate(`(() => {
+        const replace = history.replaceState.bind(history);
+        history.replaceState = (state, ...rest) => {
+          sessionStorage.setItem('left', String(state));
+          replace(state, ...rest);
+        };
+      })()`);
+
       const other = await browser.newPage();
       await other.goto(fixture.origin);
       await other.clickToLoad('form[action="/_enter/anna"] button');
@@ -518,6 +527,9 @@ describe('web-приложение: права и человек на откры
       expect(
         await page.evaluate<string>(`document.querySelector('${NOTE}').value`),
       ).toBe('');
+      expect(
+        await page.evaluate<string>(`sessionStorage.getItem('left')`),
+      ).toBe('null');
       await follow(page, '/');
       await page.waitFor(TITLE);
       expect(
