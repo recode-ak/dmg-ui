@@ -49,6 +49,8 @@ export class WebAppClient {
   /** Вкладка с открытым соединением: ей решать после неудачных попыток. */
   private tab: TabPerson | undefined;
   private shell: WebAppShell | undefined;
+  /** Ответ `/_me`, с которым вкладка пошла соединяться. */
+  private entered: WhoAmI = { kind: 'unreachable' };
 
   constructor(private readonly env: WebAppClientEnv) {
     this.releases = new ReleaseWatch(() => this.shell?.outdated());
@@ -97,6 +99,7 @@ export class WebAppClient {
   private async admit(): Promise<void> {
     const me = await this.who();
     if (me.kind !== 'answer') throw new Error(`/_me: ${me.kind}`);
+    this.entered = me;
     if (me.who === 'none') await this.guest();
   }
 
@@ -116,10 +119,10 @@ export class WebAppClient {
     const fault = (module?: string) => env.log(faultLine(module));
     // Ошибка клиента в `fault` не идёт: аргумент — имя раздела.
     const failed = () => fault();
-    const uuid = WebAppClient.uuidOf(end);
+    const person = TabPerson.personOf(WebAppClient.uuidOf(end), this.entered);
     const store = new PageBrowserDrafts(env.browser);
     // Набранное гостя — вошедшему; до клиента, пока ни одна форма не жива.
-    if (uuid !== undefined) adoptDrafts(store, GUEST_OWNER, uuid);
+    if (person !== undefined) adoptDrafts(store, GUEST_OWNER, person);
     const history = new TabHistory(env.browser);
     const client = new PageClient({
       app: ExampleWebAppUiAppDef,
@@ -135,7 +138,7 @@ export class WebAppClient {
     });
     let view: Record<string, unknown> | undefined;
     const tab = new TabPerson({
-      person: uuid,
+      person,
       uuidOf: WebAppClient.uuidOf,
       who: () => this.who(),
       attach: (next) => client.attach(next),
@@ -144,7 +147,7 @@ export class WebAppClient {
         reconnector.close();
         if (view !== undefined) unmount(view);
         // Гость, который вошёл, своё состояние сохраняет.
-        if (uuid !== undefined) history.forget();
+        if (person !== undefined) history.forget();
         env.reload();
       },
       guest: () => this.guest(),
@@ -155,14 +158,14 @@ export class WebAppClient {
       },
     });
     this.tab = tab;
-    tab.watch(end);
     reconnector.follow(end, (next) => {
       // После переподключения сервер мог стать новым выпуском.
       void this.who();
       return tab.next(next);
     });
+    tab.first(end);
     // Владелец черновиков — первый человек вкладки, а не тот, чей нынешний конец.
-    const drafts = { store, owner: () => uuid ?? GUEST_OWNER };
+    const drafts = { store, owner: () => person ?? GUEST_OWNER };
     const passports = ModulePassports.of(
       ExampleWebAppUiAppDef,
       exampleWebAppRoutes,
@@ -182,7 +185,7 @@ export class WebAppClient {
         shell,
         passports,
         drafts,
-        person: EXAMPLE_PEOPLE.find((person) => person.uuid === uuid),
+        person: EXAMPLE_PEOPLE.find(({ uuid }) => uuid === person),
         changeRights: () => this.changeRights(failed),
         update: () => env.reload(),
       },

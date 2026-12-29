@@ -135,8 +135,8 @@ describe('вкладка человека: права не пересчитал�
       signOut: () => {},
       leave: () => left.push('leave'),
     });
-    tab.watch(end);
     reconnector.follow(end, (next) => tab.next(next));
+    tab.first(end);
     await client.route('/');
     const before = reads;
 

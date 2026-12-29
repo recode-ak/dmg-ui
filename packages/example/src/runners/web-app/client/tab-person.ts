@@ -3,7 +3,7 @@ import type { WhoAmI } from './who-am-i';
 
 /** Чем пользуется вкладка: кто за концом и за cookie, принять конец или уйти. */
 export type TabPersonSpec = {
-  /** С кем вкладка началась; нет — гость. */
+  /** С кем вкладка началась (`TabPerson.personOf`); нет — гость. */
   readonly person: string | undefined;
   /** `uuid` субъекта из `hello`; нет субъекта или он не переведён — `undefined`. */
   uuidOf(end: ClientEnd): string | undefined;
@@ -24,7 +24,9 @@ type Verdict = 'unknown' | 'same' | 'nobody' | 'signed-out' | 'other';
  * Вкладка принадлежит первому своему человеку: набранное им не должно попасть
  * другому — ни в форме, ни в своём поле модуля. Поэтому чужой конец клиент не
  * получает, а страница перезагружается (D-UI-239). Кончившийся вход — не
- * другой человек: вкладка остаётся как есть и говорит об этом.
+ * другой человек: вкладка остаётся как есть и говорит об этом. Человек
+ * вкладки — из `hello`, а если субъекта там нет (сбой сервера) — из `/_me`:
+ * вошедший гостем не становится.
  * @see ./tab-person.test.ts
  */
 export class TabPerson {
@@ -35,6 +37,12 @@ export class TabPerson {
   private asking = false;
 
   constructor(private readonly spec: TabPersonSpec) {}
+
+  /** Человек вкладки: субъект первого `hello`, иначе вошедший по `/_me`. */
+  static personOf(hello: string | undefined, me: WhoAmI): string | undefined {
+    if (hello !== undefined) return hello;
+    return me.kind === 'answer' && me.who === 'user' ? me.uuid : undefined;
+  }
 
   /** Новый конец переподключения — до `client.attach`. */
   next(end: ClientEnd): Promise<void> | void {
@@ -52,11 +60,24 @@ export class TabPerson {
   }
 
   /**
+   * Первый конец вкладки — после `reconnector.follow`: обрыв должен быть
+   * увиден. Человек есть, а субъекта в `hello` нет — конец закрыт, один раз:
+   * новое соединение вернёт права, а если нет — его разберёт `next`.
+   */
+  first(end: ClientEnd): void {
+    if (this.spec.person !== undefined && this.spec.uuidOf(end) === undefined) {
+      end.close();
+      return;
+    }
+    this.watch(end);
+  }
+
+  /**
    * За принятым концом: `context` без субъекта во вкладке человека — выход или
    * сбой перевода; свой конец закрыт, и новый разберёт `next`. Звать после
    * `client.attach`: первые кадры получает первый подписчик.
    */
-  watch(end: ClientEnd): void {
+  private watch(end: ClientEnd): void {
     end.onMessage((message) => {
       if (
         this.spec.person !== undefined &&

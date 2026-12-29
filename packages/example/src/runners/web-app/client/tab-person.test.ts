@@ -75,6 +75,42 @@ const tab = (person: string | undefined) => {
   };
 };
 
+describe('TabPerson — кто человек вкладки и первый конец', () => {
+  it.each([
+    ['есть в hello', ANNA, me('guest', 'g-1'), ANNA],
+    ['нет в hello, /_me — вошедший', undefined, me('user', ANNA), ANNA],
+    ['гость', undefined, me('guest', 'g-1'), undefined],
+    ['никто — пропуск гостя взят следом', undefined, me('none'), undefined],
+  ])('%s', (_name, hello, answer, person) => {
+    expect(TabPerson.personOf(hello, answer)).toBe(person);
+  });
+
+  it('вошедший без субъекта в первом hello: конец закрыт; субъекта снова нет — принят', async () => {
+    const t = tab(ANNA);
+    const first = end();
+
+    t.made.first(first.made);
+    expect(first.state.closed).toBe(1);
+    const second = end();
+    void t.made.next(second.made);
+    await t.answer(me('user', ANNA));
+
+    expect(t.log).toEqual(['who', ['attach', true]]);
+    expect(second.state.closed).toBe(0);
+  });
+
+  it.each([
+    ['гостя', undefined, undefined],
+    ['с субъектом', ANNA, ANNA],
+  ])('первый конец %s остаётся', (_name, person, uuid) => {
+    const first = end(uuid);
+
+    tab(person).made.first(first.made);
+
+    expect(first.state.closed).toBe(0);
+  });
+});
+
 describe('TabPerson — другой человек в той же вкладке', () => {
   it('тот же человек — attach сразу, без /_me', () => {
     const t = tab(ANNA);
@@ -146,7 +182,7 @@ describe('TabPerson — другой человек в той же вкладк�
 
   it('context без субъекта во вкладке человека закрывает свой конец', () => {
     const own = end(ANNA);
-    tab(ANNA).made.watch(own.made);
+    tab(ANNA).made.first(own.made);
 
     own.receive({ kind: 'context', context: context(ANNA) });
     expect(own.state.closed).toBe(0);
@@ -172,7 +208,7 @@ describe('TabPerson — другой человек в той же вкладк�
     expect(next.state.closed).toBe(0);
 
     const guest = end();
-    tab(undefined).made.watch(guest.made);
+    tab(undefined).made.first(guest.made);
     guest.receive({ kind: 'context', context: context() });
     expect(guest.state.closed).toBe(0);
   });
