@@ -74,6 +74,7 @@ class RegionPage {
     send: (form) => this.send(form),
     press: (button) => this.press(button),
     confirm: () => this.confirm(),
+    check: () => this.check(),
     open: (address) => this.client.openLink(address),
     close: () => {
       if (this.region === 'main') return;
@@ -202,6 +203,12 @@ class RegionPage {
       this.forms.settle(form, outcome);
     }
     return outcome;
+  }
+
+  /** «Проверить»: область своего модуля; чужую не читает. */
+  private async check(): Promise<void> {
+    if (this.revision() === undefined) return;
+    await this.guard(() => this.client.check(this.region));
   }
 
   /** Ревизия показанного вида своего модуля; чужая или пустая область — `undefined`. */

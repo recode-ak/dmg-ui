@@ -163,6 +163,30 @@ describe('ScreenInstance — подписка и загрузка', () => {
     expect(kit.refresh.watching()).toEqual([]);
   });
 
+  // DISC-UI-109, проба: молчание сервиса — тот же конец, что и «нет доступа».
+  test('сервис промолчал на перечитывании: вид в отказе, следующий сигнал не взят', async () => {
+    const kit = new RuntimeKit();
+    const list = await kit.openList();
+    const answering = kit.ucs.hold(ListTasksUcDef);
+    const changed = nextChange(list);
+    kit.refresh.emit(createdN(1));
+    await Bun.sleep(0);
+    answering(
+      err(
+        ErrorDef.serialize(
+          CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+        ),
+      ),
+    );
+    await changed;
+
+    expect(list.view().status).toBe('refused');
+    expect(kit.refresh.watching()).toEqual([]);
+    await list.refresh(createdN(2));
+    expect(list.view()).toMatchObject({ status: 'refused', revision: 2 });
+    expect(kit.ucs.names()).toEqual(['listTasks', 'listTasks']);
+  });
+
   test('сигналы во время действия — одно перечитывание со следом последнего', async () => {
     const kit = new RuntimeKit();
     const release = kit.ucs.hold(CompleteTaskUcDef);

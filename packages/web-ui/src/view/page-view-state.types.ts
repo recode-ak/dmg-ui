@@ -17,6 +17,9 @@ export type PageConfirm = {
  * Состояние области — только данные JSON (D-UI-70). `address` нет только у
  * `empty`; `view` есть ровно у `ready` и `refused`, и `view.status` равен
  * `status`. `refreshing` — идёт перечитывание по сигналу, вид прежний.
+ * `check` — действие могло записаться: рядом с `note` нужна кнопка, её нажатие —
+ * `PageClient.check` (D-UI-248). `failed` — только у `empty`: экран не открылся,
+ * `PageClient.retry` откроет тот же адрес (D-UI-249).
  * `expected` — данные вида — ожидаемый итог действия, ответа ещё нет (D-UI-84).
  */
 export type PageViewState = {
@@ -28,6 +31,8 @@ export type PageViewState = {
   readonly note?: string;
   readonly issues: readonly FieldIssue[];
   readonly confirm?: PageConfirm;
+  /** Действие могло записаться: `check` читает экран заново (D-UI-248). */
+  readonly check?: true;
   readonly expected?: true;
   /**
    * Экран не прочитан, и `retry` откроет тот же адрес: у `empty` — экран не

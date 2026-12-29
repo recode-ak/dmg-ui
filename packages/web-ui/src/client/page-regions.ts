@@ -4,8 +4,9 @@ import { PageFormSent } from '../view/page-form-sent';
 import type { PageConfirm, PageViewState } from '../view/page-view-state.types';
 import { ViewCell } from '../view/view-cell';
 import type { ViewSource } from '../view/view-source.types';
-import { PAGE_REGIONS } from './page-client.const';
+import { PAGE_NOTES, PAGE_REGIONS } from './page-client.const';
 import type {
+  OwedMarks,
   PageRegionName,
   PageSlotJson,
   PageSnapshot,
@@ -66,6 +67,11 @@ export class PageRegions {
   /** Данные области — с прежнего соединения или ждут соединения. */
   behind(name: PageRegionName): boolean {
     return this.slot(name).behind;
+  }
+
+  /** Отметки области; каждая новая — другой объект. */
+  marks(name: PageRegionName): RegionMarks {
+    return this.slot(name).marks;
   }
 
   /** Ожидающее подтверждение области. */
@@ -154,8 +160,8 @@ export class PageRegions {
 
   /**
    * Восстановленный экземпляр встаёт на место прежнего: прежний закрыт,
-   * отметки заменены на `marks` (по умолчанию сняты), обещанная `owe` заметка
-   * встаёт поверх прочитанного вида, не отказа. Жетон не последний
+   * отметки заменены на `marks` (по умолчанию сняты), обещанные `owe` отметки
+   * встают поверх прочитанного вида, не отказа. Жетон не последний
    * (переход во время восстановления) — восстановленный закрыт, область не
    * тронута.
    */
@@ -175,7 +181,7 @@ export class PageRegions {
     slot.marks =
       owed === undefined || instance.view().status !== 'ready'
         ? marks
-        : { ...marks, note: owed.fresh };
+        : { ...marks, ...owed.fresh };
     slot.instance = instance;
     slot.unlisten = instance.onChange(() => this.changed(slot));
     slot.behind = !this.online;
@@ -187,29 +193,39 @@ export class PageRegions {
    * `offline` — пока область без связи. Открытие, очистка и отказ чтения её
    * отменяют.
    */
-  owe(name: PageRegionName, offline: string, fresh: string): void {
+  owe(name: PageRegionName, offline: string, fresh: OwedMarks): void {
     const slot = this.slot(name);
     slot.owed = { offline, fresh };
     if (slot.behind) this.mark(name, { note: offline });
   }
 
-  /** Заметка и замечания области — то, что переживает смену прав. */
+  /** Заметка с признаком проверки и замечания — то, что переживает смену прав. */
   remarks(name: PageRegionName): RegionMarks {
-    const { note, issues } = this.slot(name).marks;
+    const { note, check, issues } = this.slot(name).marks;
     return {
       ...(note === undefined ? {} : { note }),
+      ...(check === undefined ? {} : { check }),
       ...(issues === undefined ? {} : { issues }),
     };
   }
 
   /**
-   * Связь пропала посреди восстановления с жетоном: прежний экземпляр на
-   * месте, перечитает его следующее соединение.
+   * Прочитанное восстановлением с жетоном не показывается: прежний экземпляр
+   * на месте. Без `marks` — связь пропала, перечитает следующее соединение;
+   * с ними — перечитывать больше не будут, обещанное `owe` забыто.
    */
-  resyncAborted(name: PageRegionName, ticket: number): void {
+  resyncAborted(
+    name: PageRegionName,
+    ticket: number,
+    marks?: RegionMarks,
+  ): void {
     const slot = this.slot(name);
     if (slot.ticket !== ticket) return;
     slot.resync = undefined;
+    if (marks !== undefined) {
+      slot.marks = marks;
+      slot.owed = undefined;
+    }
     this.publish(slot);
   }
 
@@ -229,6 +245,14 @@ export class PageRegions {
       const slot = this.slot(name);
       if (slot.instance === undefined && slot.loading === undefined) continue;
       slot.behind = true;
+      // Непроверенное действие переживает обрыв: область перечитает `attach`,
+      // и проверять останется глазами (D-UI-248).
+      const { check, note } = slot.marks;
+      if (check !== undefined && note !== undefined) {
+        const { unconfirmed } = PAGE_NOTES;
+        const fresh = { note: unconfirmed, check: unconfirmed };
+        slot.owed ??= { offline: note, fresh };
+      }
       if (slot.owed !== undefined) slot.marks = { note: slot.owed.offline };
       this.publish(slot);
     }
@@ -370,13 +394,14 @@ export class PageRegions {
     slot: RegionSlot,
     view: InstanceView | undefined,
   ): PageViewState {
-    const { note, issues = [], confirm } = slot.marks;
+    const { note, check, issues = [], confirm } = slot.marks;
     const empty = slot.instance === undefined && slot.loading === undefined;
     const stale = slot.behind && !empty ? 'offline' : slot.marks.stale;
     const marks = {
       refreshing: slot.refresh !== undefined || slot.resync !== undefined,
       ...(stale === undefined ? {} : { stale }),
       ...(note === undefined ? {} : { note }),
+      ...(check === undefined ? {} : { check: true as const }),
       issues,
       ...(confirm === undefined
         ? {}

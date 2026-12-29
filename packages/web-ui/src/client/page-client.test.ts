@@ -2132,7 +2132,7 @@ describe('PageClient — обрыв и переподключение', () => {
         reason: 'input',
       }),
       offlineNote: PAGE_NOTES.unconfirmedOffline,
-      fresh: PAGE_NOTES.unconfirmed,
+      fresh: FORM_TEXTS.superseded,
     },
     {
       name: 'SERVER_INTERNAL от сервера о записи не говорит — ветка обрыва',
@@ -2159,14 +2159,17 @@ describe('PageClient — обрыв и переподключение', () => {
     },
   );
 
-  test('SERVER_INTERNAL при живой связи — его текст заметкой, а не ветка обрыва', async () => {
+  test('SERVER_INTERNAL при живой связи — его текст и «проверь», а не ветка обрыва', async () => {
     const error = CoreErrors.SERVER_INTERNAL.make();
     const end = answered().answer('createTask', err(ErrorDef.serialize(error)));
     const { client } = await listed(end);
 
     await client.submit('main', 'create', { title: 'Хлеб' });
 
-    expect(client.region('main').note).toBe(ErrorText.of(error).summary);
+    expect(client.region('main')).toMatchObject({
+      note: `${ErrorText.of(error).summary}. ${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`,
+      check: true,
+    });
   });
 
   test('отказ при живой связи не обещан перечитыванию: после позднего обрыва не всплывает', async () => {
@@ -2477,7 +2480,7 @@ describe('PageClient — обрыв и переподключение', () => {
     expectKept(client, view);
     expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmedOffline);
     await expectReread(client);
-    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
+    expect(client.region('main').note).toBe(FORM_TEXTS.superseded);
   });
 
   test('нажатие без связи не отменяет заметку после перечитывания', async () => {
@@ -2511,7 +2514,7 @@ describe('PageClient — обрыв и переподключение', () => {
       cause: 'input',
       error: taken,
       offlineNote: PAGE_NOTES.unconfirmedOffline,
-      fresh: PAGE_NOTES.unconfirmed,
+      fresh: FORM_TEXTS.superseded,
     },
   ];
 
@@ -3431,7 +3434,10 @@ const RewriteScreenDef = ScreenDef.define({
   description: 'Поле названия и подтверждение.',
   reads: [],
   data: v.object({}),
-  catches: [{ error: TaskErrors.TOO_MANY_OPEN, field: 'title' }],
+  catches: [
+    { error: TaskErrors.TOO_MANY_OPEN, field: 'title' },
+    { error: CoreErrors.SERVICE_UNAVAILABLE, field: 'title' },
+  ],
   actions: {
     rename: {
       label: 'Переименовать',
@@ -3466,6 +3472,10 @@ class RewriteCode extends ScreenCode<typeof RewriteScreenDef> {
   readonly written: string[] = [];
   /** Версии правки, дошедшие до шага `done`: `undefined` — сверки не просили. */
   readonly versions: (number | undefined)[] = [];
+  /** Переименование падает: дефект экрана у действия без операции. */
+  broken = false;
+  /** Следующие чтения экрана не отвечают. */
+  unreadable = false;
 
   override readonly actions: Partial<ActionSteps<typeof RewriteScreenDef>> = {
     rewrite: {
@@ -3477,6 +3487,7 @@ class RewriteCode extends ScreenCode<typeof RewriteScreenDef> {
     },
     rename: {
       done: ({ input, expectedVersion }) => {
+        if (this.broken) throw new Error('дефект экрана');
         this.written.push(input.title);
         this.versions.push(expectedVersion);
         return RewriteScreenDef.at({});
@@ -3486,6 +3497,9 @@ class RewriteCode extends ScreenCode<typeof RewriteScreenDef> {
   };
 
   override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    if (this.unreadable) {
+      return err(CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'forms' }));
+    }
     return ok({});
   }
 }
@@ -4092,7 +4106,9 @@ describe('PageClient — отказы формы: поле и конфликт �
     });
     expect(end.names().filter((name) => name === 'listTasks')).toHaveLength(2);
     expect(refreshPeriods(log)).toBe(1);
-    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
+    expect(client.region('main').note).toBe(FORM_TEXTS.superseded);
+    // Прочиталось не по нажатию: слова прежние, «Проверить» остаётся.
+    expect(client.region('main').check).toBe(true);
     expect(client.region('main').view?.status).toBe('ready');
   });
 
@@ -7255,6 +7271,542 @@ describe('PageClient.retry — экран так и не показан', () => 
     await client.attach(nextEnd());
     await retrying;
 
+    expect(client.region('main').status).toBe('ready');
+  });
+});
+
+// D-UI-248: отказ, после которого действие могло записаться. Область говорит
+// об этом и даёт проверить — мягким чтением по нажатию.
+describe('PageClient.check — действие могло записаться', () => {
+  const silent = CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' });
+  const silence = err(ErrorDef.serialize(silent));
+  const UNSURE = `${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`;
+  const SAID = `${ErrorText.of(silent).summary}. ${UNSURE}`;
+  const FAILED = `${PAGE_NOTES.unchecked}: ${ErrorText.of(silent).summary}. ${UNSURE}`;
+  const conflict = (reason: 'input' | 'executed' | 'in_progress') =>
+    CoreErrors.REQUEST_CONFLICT.make({ requestId: 'draft-5', reason });
+
+  /** Задача создавалась, ответ — `error`; дальше список читается с `next`. */
+  const doubtful = async (error: DomainError = silent) => {
+    const end = answered().answer('createTask', err(ErrorDef.serialize(error)));
+    const t = await listed(end);
+    await t.client.submit('main', 'create', { title: 'Яйца' });
+    return t;
+  };
+  const NEXT = [...TASKS, stateOf(testUuid(4), 'Яйца', 'open')];
+  const reads = (end: StubEnd) =>
+    end.names().filter((name) => name === 'listTasks').length;
+
+  test.each([
+    { name: 'сервис не ответил', error: silent, note: SAID },
+    {
+      name: 'сбой на сервере',
+      error: CoreErrors.SERVER_INTERNAL.make(),
+      note: `${ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary}. ${UNSURE}`,
+    },
+    {
+      name: 'прошлая ещё идёт',
+      error: conflict('in_progress'),
+      note: `${FORM_TEXTS.stillRunning} ${FORM_TEXTS.check}`,
+    },
+  ])('$name: слова и признак, область сама не читается', async (row) => {
+    const { client, end } = await doubtful(row.error);
+
+    expect(client.region('main')).toMatchObject({
+      status: 'ready',
+      note: row.note,
+      check: true,
+    });
+    expect(reads(end)).toBe(1);
+  });
+
+  test.each([denied, conflict('executed')])(
+    'исход известен — текст отказа, проверять нечего',
+    async (error) => {
+      const { client, end } = await doubtful(error);
+
+      expect(client.region('main').note).toBe(ErrorText.of(error).summary);
+      expect(client.region('main').check).toBeUndefined();
+      await client.check('main');
+      expect(reads(end)).toBe(1);
+    },
+  );
+
+  test('прочиталось: свежий экран, «Обновлено», признак остаётся', async () => {
+    const { client, end } = await doubtful();
+    end.answer('listTasks', ok(NEXT));
+
+    await client.check('main');
+
+    const state = client.region('main');
+    expect(state).toMatchObject({ status: 'ready', refreshing: false });
+    expect(JSON.stringify(state.view?.data)).toContain('Яйца');
+    expect(state).toMatchObject({ note: PAGE_NOTES.checked, check: true });
+    expect(end.watches()).toHaveLength(2);
+    expect(end.unwatches()).toHaveLength(1);
+    // Прочитанное не говорит «не записалось»: проверить можно ещё раз.
+    await client.check('main');
+    expect(reads(end)).toBe(3);
+  });
+
+  test('неудачная проверка после удачной — снова слова сомнения', async () => {
+    const { client, end } = await doubtful();
+    await client.check('main');
+    end.answer('listTasks', silence);
+
+    await client.check('main');
+
+    expect(client.region('main')).toMatchObject({ note: FAILED, check: true });
+  });
+
+  test('сервис молчит и при чтении: прежний экран, причина в заметке, проверить можно снова', async () => {
+    const { client, end } = await doubtful();
+    const { view } = client.region('main');
+    end.answer('listTasks', silence);
+    const log = journal(client, 'main');
+
+    await client.check('main');
+    await client.check('main');
+
+    const state = client.region('main');
+    expect(state.view).toEqual(view);
+    expect(state).toMatchObject({ note: FAILED, check: true });
+    expect(statuses(log)).toEqual(log.map(() => 'ready'));
+    // Прежний экземпляр жив: сигнал его перечитывает.
+    end.answer('listTasks', ok(NEXT));
+    await end.deliver(signalOf(watchOf(end, LIST_ID), 'e-1'));
+    expect(JSON.stringify(client.region('main').view?.data)).toContain('Яйца');
+    expect(client.region('main')).toMatchObject({ note: FAILED, check: true });
+  });
+
+  test('код экрана не приехал — прежний экран, «Экран недоступен»', async () => {
+    const { codes, broken } = breakable();
+    const end = answered().answer('createTask', silence);
+    const { client } = tab(end, codes);
+    await client.route('/');
+    await client.submit('main', 'create', { title: 'Яйца' });
+    broken.add('taskList');
+
+    await client.check('main');
+
+    expect(client.region('main')).toMatchObject({
+      status: 'ready',
+      check: true,
+      note: `${PAGE_NOTES.unchecked}: ${PAGE_NOTES.failed}. ${UNSURE}`,
+    });
+  });
+
+  // `REQUEST_CONFLICT` — из тех, после которых действие «могло записаться»,
+  // но для чтения это ответ: предикат у чтения свой.
+  test.each([
+    { name: 'нет доступа', error: denied },
+    { name: 'конфликт ключа', error: conflict('in_progress') },
+  ])(
+    'определённый отказ чтения ($name) — ответ: он вместо экрана, заметки нет',
+    async ({ error }) => {
+      const { client, end } = await doubtful();
+      end.answer('listTasks', err(ErrorDef.serialize(error)));
+
+      await client.check('main');
+
+      const state = client.region('main');
+      expect(state.status).toBe('refused');
+      expect([state.note, state.check]).toEqual([undefined, undefined]);
+      expect(state.failed).toBeUndefined();
+    },
+  );
+
+  test('сбой сервера при чтении — не ответ: прежний экран', async () => {
+    const { client, end } = await doubtful();
+    const { view } = client.region('main');
+    end.answer(
+      'listTasks',
+      err(ErrorDef.serialize(CoreErrors.SERVER_INTERNAL.make())),
+    );
+
+    await client.check('main');
+
+    expect(client.region('main').view).toEqual(view);
+    expect(client.region('main').check).toBe(true);
+  });
+
+  test('второе нажатие, пока читается, — то же чтение', async () => {
+    const { client, end } = await doubtful();
+    end.hold('listTasks');
+
+    const both = [client.check('main'), client.check('main')];
+    await end.flush();
+    expect(client.region('main')).toMatchObject({
+      refreshing: true,
+      note: SAID,
+      check: true,
+    });
+    end.release('listTasks');
+    await Promise.all(both);
+
+    expect(reads(end)).toBe(2);
+  });
+
+  test('действие, начатое во время чтения, главнее: его исход виден, прочитанное отброшено', async () => {
+    const { client, end } = await doubtful();
+    end.answer('createTask', err(ErrorDef.serialize(denied)));
+    end.hold('listTasks').hold('createTask');
+    const checking = client.check('main');
+    const again = client.submit('main', 'create', { title: 'Соль' });
+    await end.flush();
+    end.release('listTasks');
+    await checking;
+    expect(client.region('main').refreshing).toBe(false);
+
+    end.release('createTask');
+    await again;
+
+    expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
+    expect(client.region('main').check).toBeUndefined();
+  });
+
+  test('выбор во время чтения цел: экран прочитан ещё раз', async () => {
+    const { client, end } = await doubtful();
+    end.hold('listTasks');
+    const checking = client.check('main');
+    await end.flush();
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    end.answer('listTasks', ok(NEXT));
+    end.release('listTasks');
+    await checking;
+
+    const { view, note, check } = client.region('main');
+    expect(view?.state).toEqual({ selected: [TASK_A] });
+    expect(JSON.stringify(view?.data)).toContain('Яйца');
+    expect([note, check]).toEqual([undefined, undefined]);
+  });
+
+  test('действие во время чтения после input: обещанная заметка забыта и после обрыва не всплывает', async () => {
+    const { client, end } = await doubtful();
+    end.answer('createTask', err(ErrorDef.serialize(conflict('input'))));
+    end.hold('listTasks');
+    const sending = client.submit('main', 'create', { title: 'Хлеб' });
+    await end.flush();
+    end.answer('createTask', err(ErrorDef.serialize(denied)));
+    end.hold('createTask');
+    const again = client.submit('main', 'create', { title: 'Соль' });
+    await end.flush();
+    end.release('listTasks');
+    await sending;
+    end.release('createTask');
+    await again;
+    expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
+
+    end.drop();
+    await client.attach(nextEnd());
+
+    expect(client.region('main').note).toBeUndefined();
+    expect(client.region('main').check).toBeUndefined();
+  });
+
+  test('выбор снял заметку, а чтение не ответило — заметка не возвращается', async () => {
+    const { client, end } = await doubtful();
+    end.answer('listTasks', silence).hold('listTasks');
+    const checking = client.check('main');
+    await end.flush();
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    end.release('listTasks');
+    await checking;
+
+    const state = client.region('main');
+    expect(state).toMatchObject({ status: 'ready', refreshing: false });
+    expect(state.view?.state).toEqual({ selected: [TASK_A] });
+    expect([state.note, state.check]).toEqual([undefined, undefined]);
+  });
+
+  test('текст отказа у поля формы: в заметке — только сомнение, и есть что проверить', async () => {
+    const { client, end } = await rewriting();
+    end.answer('createTask', silence);
+
+    const outcome = await client.submit(
+      'main',
+      'register',
+      { title: 'Хлеб' },
+      undefined,
+      { requestId: 'draft-1' },
+    );
+
+    expect(outcome).toMatchObject({ refusal: { field: 'title' } });
+    expect(client.region('main')).toMatchObject({ note: UNSURE, check: true });
+  });
+
+  test('действие без операции упало: записывать было нечего — его текст, без признака', async () => {
+    const { client, code } = await rewriting();
+    code.broken = true;
+
+    const outcome = await client.submit('main', 'rename', { title: 'Хлеб' });
+
+    if (outcome.kind !== 'refused') throw new Error(outcome.kind);
+    expect(outcome.refusal.code).toBe(CoreErrors.SERVER_INTERNAL.code);
+    expect(client.region('main').note).toBe(outcome.refusal.text);
+    expect(client.region('main').check).toBeUndefined();
+  });
+
+  test('уход во время чтения: поздний ответ не показан, закрыт', async () => {
+    const { client, end } = await doubtful();
+    end.hold('listTasks');
+    const checking = client.check('main');
+    await end.flush();
+
+    await client.route('/assigned');
+    end.release('listTasks');
+    await checking;
+
+    expect(client.region('main').address).toEqual(ASSIGNED);
+    expect(client.region('main').note).toBeUndefined();
+    expect(end.unwatches()).toHaveLength(2);
+  });
+
+  test('следующее действие, вопрос и выбор снимают признак вместе с заметкой', async () => {
+    const { client } = await doubtful();
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    expect(client.region('main').check).toBeUndefined();
+
+    await client.submit('main', 'create', { title: 'Яйца' });
+    expect(client.region('main').check).toBe(true);
+    const asked = await client.submit('main', 'completeSelected', {});
+
+    expect(asked.kind).toBe('confirm');
+    expect(client.region('main').check).toBeUndefined();
+    expect(client.region('main').note).toBeUndefined();
+  });
+
+  test('сигнал перечитывания заметку и признак не трогает', async () => {
+    const { client, end } = await doubtful();
+
+    await end.deliver(signalOf(watchOf(end, LIST_ID), 'e-1'));
+
+    expect(client.region('main').view?.revision).toBe(2);
+    expect(client.region('main')).toMatchObject({ note: SAID, check: true });
+  });
+
+  test('смена прав: область перечитана, заметка с признаком на месте', async () => {
+    const { client, end } = await doubtful();
+
+    await end.deliver({
+      kind: 'context',
+      context: { ...CONTEXT, subject: { uuid: SUBJECT_ID, roles: ['admin'] } },
+    });
+
+    expect(reads(end)).toBe(2);
+    expect(client.region('main')).toMatchObject({ note: SAID, check: true });
+  });
+
+  test('обрыв: без связи проверять нечем, после неё — «могла записаться» и «Проверить»', async () => {
+    const { client, end } = await doubtful();
+
+    end.drop();
+    expect(client.region('main')).toMatchObject({
+      note: SAID,
+      stale: 'offline',
+    });
+    expect(client.region('main').check).toBeUndefined();
+    await client.check('main');
+    expect(reads(end)).toBe(1);
+    await client.attach(nextEnd());
+
+    expect(client.region('main')).toMatchObject({
+      note: PAGE_NOTES.unconfirmed,
+      check: true,
+    });
+  });
+
+  test('обрыв посреди проверки — то же: прежний экран, затем перечитан', async () => {
+    const { client, end } = await doubtful();
+    end.hold('listTasks');
+    const checking = client.check('main');
+    await end.flush();
+
+    end.drop();
+    await checking;
+    expect(client.region('main')).toMatchObject({
+      status: 'ready',
+      stale: 'offline',
+      refreshing: false,
+      note: SAID,
+    });
+    expect(client.region('main').check).toBeUndefined();
+    await client.attach(nextEnd());
+
+    expect(client.region('main')).toMatchObject({
+      note: PAGE_NOTES.unconfirmed,
+      check: true,
+    });
+  });
+
+  test('обрыв посреди перечитывания после обрыва: признак не теряется', async () => {
+    const { client, end } = await doubtful();
+    end.drop();
+    const second = nextEnd().hold('listTasks');
+    const attaching = client.attach(second);
+    await second.flush();
+    second.drop();
+    await attaching;
+    expect(client.region('main').check).toBeUndefined();
+
+    await client.attach(nextEnd());
+
+    expect(client.region('main')).toMatchObject({
+      note: PAGE_NOTES.unconfirmed,
+      check: true,
+    });
+  });
+
+  test('обрыв посреди действия: после перечитывания «могла записаться» и «Проверить»', async () => {
+    const end = answered().hold('createTask');
+    const { client } = await listed(end);
+    const sending = client.submit('main', 'create', { title: 'Яйца' });
+    await end.flush();
+    end.drop();
+    await sending;
+    expect(client.region('main').check).toBeUndefined();
+
+    await client.attach(nextEnd());
+
+    expect(client.region('main')).toMatchObject({
+      note: PAGE_NOTES.unconfirmed,
+      check: true,
+    });
+  });
+
+  test('исход известен до обрыва — после перечитывания проверять нечего', async () => {
+    const end = answered()
+      .answer('createTask', err(ErrorDef.serialize(denied)))
+      .hold('createTask');
+    const { client } = await listed(end);
+    const sending = client.submit('main', 'create', { title: 'Яйца' });
+    await end.flush();
+    end.release('createTask');
+    end.drop();
+    await sending;
+
+    await client.attach(nextEnd());
+
+    expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
+    expect(client.region('main').check).toBeUndefined();
+  });
+
+  test('отказ пришёл перед самым обрывом: его слова, затем «могла записаться»', async () => {
+    const end = answered().answer('createTask', silence).hold('createTask');
+    const { client } = await listed(end);
+    const sending = client.submit('main', 'create', { title: 'Яйца' });
+    await end.flush();
+    end.release('createTask');
+    end.drop();
+    await sending;
+    expect(client.region('main').note).toBe(SAID);
+
+    await client.attach(nextEnd());
+
+    expect(client.region('main')).toMatchObject({
+      note: PAGE_NOTES.unconfirmed,
+      check: true,
+    });
+  });
+
+  test('ключ занят другим входом, а сервис молчит: прежний экран и «Проверить»', async () => {
+    const end = answered().answer(
+      'createTask',
+      err(ErrorDef.serialize(conflict('input'))),
+    );
+    const { client } = await listed(end);
+    end.answer('listTasks', silence);
+
+    await client.submit('main', 'create', { title: 'Яйца' });
+
+    expect(client.region('main')).toMatchObject({
+      status: 'ready',
+      check: true,
+      note: `${PAGE_NOTES.unchecked}: ${ErrorText.of(silent).summary}. ${FORM_TEXTS.superseded}`,
+    });
+    end.answer('listTasks', ok(TASKS));
+    await client.check('main');
+    expect(client.region('main')).toMatchObject({
+      note: PAGE_NOTES.checked,
+      check: true,
+    });
+  });
+
+  test('действие удалось, а перечитать экран не вышло: отказ чтения и слова, что выполнено', async () => {
+    const { client, end } = await listed(answered());
+    await client.submit('main', 'open', { taskId: TASK_B });
+    end.answer('listTasks', silence);
+
+    const outcome = await client.submit('side', 'assign', {
+      assigneeId: testUuid(2),
+    });
+
+    expect(outcome.kind).toBe('stayed');
+    expect(client.region('side')).toMatchObject({
+      status: 'refused',
+      note: PAGE_NOTES.unread,
+    });
+    expect(client.region('side').check).toBeUndefined();
+  });
+
+  test('действие без операции удалось, а экран не перечитался — «выполнено» не пишется', async () => {
+    const { client, code } = await rewriting();
+    code.unreadable = true;
+
+    const outcome = await client.submit('main', 'rename', { title: 'Хлеб' });
+
+    expect(outcome.kind).toBe('stayed');
+    expect(client.region('main').status).toBe('refused');
+    expect(client.region('main').note).toBeUndefined();
+  });
+
+  test('ожидаемый итог снят, экран прежний, признак есть', async () => {
+    const { client, end } = await listed(answered());
+    const { view } = client.region('main');
+    end.answer('completeTask', silence);
+
+    const outcome = await client.submitInput(
+      'main',
+      'complete',
+      { taskId: TASK_A },
+      view?.revision ?? 0,
+      (shown) => shown.data,
+    );
+
+    expect(outcome.kind).toBe('refused');
+    expect(client.region('main').expected).toBeUndefined();
+    expect(client.region('main').view).toEqual(view);
+    expect(client.region('main').check).toBe(true);
+  });
+});
+
+// DISC-UI-109, проба: фоновое перечитывание по сигналу, на которое сервис не
+// ответил, снимает живой экран, и сигналы его больше не возвращают.
+describe('PageClient — сигнал, а сервис молчит (DISC-UI-109)', () => {
+  test('живой экран снят, следующий сигнал не берётся; возвращает «Повторить»', async () => {
+    const { client, end } = await listed(answered());
+    const watchId = watchOf(end, LIST_ID);
+    end.answer(
+      'listTasks',
+      err(
+        ErrorDef.serialize(
+          CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+        ),
+      ),
+    );
+
+    await end.deliver(signalOf(watchId, 'e-1'));
+
+    expect(client.region('main').status).toBe('refused');
+    expect(client.region('main').view?.data).toBeUndefined();
+    expect(end.unwatches()).toEqual([watchId]);
+
+    end.answer('listTasks', ok(TASKS));
+    await end.deliver(signalOf(watchId, 'e-2'));
+    expect(client.region('main').status).toBe('refused');
+    expect(end.names()).toEqual(['listTasks', 'listTasks']);
+
+    await client.retry('main');
     expect(client.region('main').status).toBe('ready');
   });
 });

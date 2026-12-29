@@ -19,6 +19,7 @@ import {
   type InstanceView,
   type LocalOutcome,
   type OpenOptions,
+  type Refusal,
   RefusalText,
   type RenderContext,
   type ScreenInstance,
@@ -63,6 +64,7 @@ import type {
   SubmitMeta,
 } from './page-client.types';
 import type { PageClock } from './page-clock.types';
+import { doubted, unchecked } from './page-doubt';
 import { PageHistory } from './page-history';
 import type { PageHistoryEntry } from './page-history.types';
 import { PageHistoryRecord } from './page-history-record';
@@ -74,6 +76,7 @@ import { PageRenewWait } from './page-renew-wait';
 import { PageStepKey } from './page-step-key';
 import { PageSystemClock } from './page-system-clock';
 import { PageTraces } from './page-traces';
+import { unanswered } from './page-unanswered';
 import { WirePorts } from './wire-ports';
 
 export type {
@@ -160,6 +163,8 @@ export class PageClient {
     ScreenInstance,
     Map<string, Promise<ActionOutcome>>
   >();
+  /** Идущие проверки «Проверить» по экземпляру (D-UI-248). */
+  private readonly checks = new WeakMap<ScreenInstance, Promise<void>>();
   private readonly notes: PageInbox;
   /** Адрес входа `start` — куда вкладка возвращается. */
   private readonly start: Address;
@@ -532,6 +537,27 @@ export class PageClient {
   }
 
   /**
+   * «Проверить» (D-UI-248): область с признаком `check` читается заново.
+   * Прочиталась — свежий экран с «Обновлено»; сервис не ответил — прежний
+   * экран и набранное на месте, в заметке — почему. Признак остаётся:
+   * прочитанное не говорит «не записалось». Второе нажатие, пока идёт чтение, —
+   * то же чтение; без признака и без связи — ничего.
+   */
+  async check(region: PageRegionName): Promise<void> {
+    const instance = this.regions.instance(region);
+    if (instance === undefined) return;
+    const running = this.checks.get(instance);
+    if (running !== undefined) return running;
+    const { check } = this.regions.marks(region);
+    if (check === undefined || this.regions.behind(region)) return;
+    const done = this.probe(region, check, { pressed: true }).finally(() =>
+      this.checks.delete(instance),
+    );
+    this.checks.set(instance, done);
+    return done;
+  }
+
+  /**
    * Источник состояния области — один объект на всё время жизни вкладки:
    * что видит человек, с ожидаемыми итогами поверх (D-UI-84).
    */
@@ -696,10 +722,7 @@ export class PageClient {
         return;
       case 'stayed':
         // Заметка экрана (D-UI-175) — готовый текст ядра заметкой области.
-        this.regions.mark(
-          region,
-          outcome.note === undefined ? {} : { note: outcome.note },
-        );
+        this.stayed(region, act, outcome.note);
         return;
       case 'exited':
         await this.step(() =>
@@ -748,11 +771,15 @@ export class PageClient {
           RefusalText.spent(outcome.refusal) &&
           outcome.refusal.reason === 'input'
         ) {
-          await this.reconcile(
-            region,
-            PAGE_NOTES.unconfirmedOffline,
-            PAGE_NOTES.unconfirmed,
-          );
+          const { superseded } = FORM_TEXTS;
+          const doubt = { note: superseded, check: superseded };
+          this.regions.owe(region, PAGE_NOTES.unconfirmedOffline, doubt);
+          if (this.regions.connected) {
+            this.regions.mark(region, doubt);
+            // Своё действие ещё числится начатым: его исход и разбирается.
+            const settled = this.busy(act.instance);
+            await this.probe(region, superseded, { settled });
+          }
           return;
         }
         // Отказ привязан к полю, и вызов из формы: его текст покажет форма у поля.
@@ -761,10 +788,10 @@ export class PageClient {
           outcome.refusal.field !== undefined &&
           act.meta?.requestId !== undefined
         ) {
-          this.regions.mark(region, {});
+          this.refused(region, act, outcome.refusal, true);
           return;
         }
-        this.refused(region, outcome.refusal.text);
+        this.refused(region, act, outcome.refusal, false);
         return;
       case 'stale':
         // Вид уже на перечитанных данных — форма заново по нему.
@@ -788,25 +815,65 @@ export class PageClient {
    * что команда есть: лишнее предупреждение безопаснее молчания.
    */
   private interrupted(region: PageRegionName, act: Act): void {
+    if (!this.commands(act)) {
+      this.regions.mark(region, { note: PAGE_NOTES.interrupted });
+      return;
+    }
+    const { interrupted, unconfirmed } = PAGE_NOTES;
+    const fresh = { note: unconfirmed, check: unconfirmed };
+    this.regions.owe(region, interrupted, fresh);
+  }
+
+  /** У действия есть операция: ему есть что записать. */
+  private commands(act: Act): boolean {
     const def = this.ids.findScreen(act.instance.view().screen);
     const entry =
       def === undefined
         ? undefined
         : this.spec.app.set.actionsOf(def)[act.action];
-    if (entry !== undefined && entry.uc === undefined) {
-      this.regions.mark(region, { note: PAGE_NOTES.interrupted });
-      return;
-    }
-    this.regions.owe(region, PAGE_NOTES.interrupted, PAGE_NOTES.unconfirmed);
+    return entry === undefined || entry.uc !== undefined;
   }
 
   /**
-   * Текст отказа заметкой области. Связь уже пропала — заметка переживает
-   * перечитывание: сервер успел ответить.
+   * Действие удалось. Ядро перечитало экран само, и отказ этого чтения — не
+   * отказ действия: заметка говорит, что оно выполнено (D-UI-248).
    */
-  private refused(region: PageRegionName, text: string): void {
-    if (this.regions.behind(region)) this.regions.owe(region, text, text);
-    else this.regions.mark(region, { note: text });
+  private stayed(
+    region: PageRegionName,
+    act: Act,
+    said: string | undefined,
+  ): void {
+    const unread =
+      act.instance.view().status === 'refused' &&
+      !this.regions.behind(region) &&
+      this.commands(act);
+    const note = said ?? (unread ? PAGE_NOTES.unread : undefined);
+    this.regions.mark(region, note === undefined ? {} : { note });
+  }
+
+  /**
+   * Отказ заметкой области; `atField` — его текст показала форма у поля.
+   * Действие могло записаться — заметка говорит об этом, и есть что проверить
+   * (D-UI-248). Связь уже пропала — заметка переживает перечитывание: сервер
+   * успел ответить.
+   */
+  private refused(
+    region: PageRegionName,
+    act: Act,
+    refusal: Refusal,
+    atField: boolean,
+  ): void {
+    const doubt = this.commands(act) ? doubted(refusal, atField) : undefined;
+    const note = doubt?.note ?? (atField ? undefined : refusal.text);
+    if (note === undefined) this.regions.mark(region, {});
+    else if (this.regions.behind(region)) {
+      const { unconfirmed } = PAGE_NOTES;
+      const fresh =
+        doubt === undefined
+          ? { note }
+          : { note: unconfirmed, check: unconfirmed };
+      this.regions.owe(region, note, fresh);
+    } else this.regions.mark(region, doubt ?? { note });
   }
 
   /**
@@ -818,7 +885,7 @@ export class PageClient {
     offline: string,
     fresh: string,
   ): Promise<void> {
-    this.regions.owe(region, offline, fresh);
+    this.regions.owe(region, offline, { note: fresh });
     // Без связи читать нечем: область перечитает `attach`.
     if (this.regions.connected) await this.resync(region);
   }
@@ -1131,6 +1198,86 @@ export class PageClient {
     } else {
       this.regions.replace(region, ticket, restored);
     }
+  }
+
+  /**
+   * Мягкое чтение (D-UI-248): как `resync`, но без ответа — сбой, молчание
+   * сервиса — прежний экран на месте. Определённый отказ («не найдено», «нет
+   * доступа») — ответ, он встаёт вместо экрана. Начатое за это время действие
+   * или заданный вопрос главнее: прочитанное не показывается. Экран за это
+   * время изменился — чтение заново. `doubt` — слова на случай, если не
+   * прочиталось; `pressed` — читают по нажатию «Проверить»; `settled` —
+   * действия, чей исход уже известен.
+   */
+  private probe(
+    region: PageRegionName,
+    doubt: string,
+    {
+      pressed = false,
+      settled = [],
+    }: {
+      readonly pressed?: boolean;
+      readonly settled?: readonly Promise<ActionOutcome>[];
+    },
+  ): Promise<void> {
+    return this.waited(async (wait) => {
+      const marks = this.regions.marks(region);
+      for (;;) {
+        const instance = this.regions.instance(region);
+        if (instance === undefined) return;
+        const end = this.end;
+        const snapshot = instance.snapshot();
+        const ticket = this.regions.resyncing(region);
+        const restored = await this.restoreSafely(snapshot);
+        if (this.lost(end)) {
+          this.abandon(region, ticket, restored);
+          return;
+        }
+        if (
+          this.busy(instance).some((act) => !settled.includes(act)) ||
+          this.regions.pending(region) !== undefined
+        ) {
+          restored?.close();
+          this.regions.resyncAborted(
+            region,
+            ticket,
+            this.regions.marks(region),
+          );
+          return;
+        }
+        const same = this.regions.marks(region) === marks;
+        const refusal = restored?.view().refusal;
+        if (
+          restored === undefined ||
+          (refusal !== undefined && unanswered(refusal))
+        ) {
+          restored?.close();
+          this.regions.resyncAborted(
+            region,
+            ticket,
+            same ? unchecked(doubt, refusal?.text) : this.regions.marks(region),
+          );
+          return;
+        }
+        const moved =
+          JSON.stringify(instance.snapshot()) !== JSON.stringify(snapshot);
+        if (moved && !wait.over) {
+          restored.close();
+          if (this.regions.instance(region) !== instance) return;
+          continue;
+        }
+        const kept = this.regions.remarks(region);
+        const next = !same
+          ? kept
+          : refusal !== undefined
+            ? {}
+            : pressed
+              ? { ...kept, note: PAGE_NOTES.checked, check: doubt }
+              : kept;
+        this.regions.replace(region, ticket, restored, next);
+        return;
+      }
+    });
   }
 
   /** Связь, по которой начато чтение, пропала или сменилась. */

@@ -71,6 +71,10 @@ const stubPage = (first: ModuleRegion = region('ready')) => {
       calls.push(['press', button.input]);
       return answer<ActionOutcome>({ kind: 'stale', revision: 1 });
     },
+    check: () => {
+      calls.push(['check']);
+      return answer<void>(undefined);
+    },
     confirm: () => {
       calls.push(['confirm']);
       return answer<ActionOutcome>({ kind: 'stale', revision: 1 });

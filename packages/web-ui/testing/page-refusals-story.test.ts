@@ -7,6 +7,7 @@ import {
   useTempDir,
 } from 'dmg-core/testing';
 import { CompleteTaskUcDef, ExampleApp } from 'dmg-core/testing/example';
+import { FORM_TEXTS } from 'dmg-ui';
 import {
   CARD_ID,
   ExamplePagesUiAppDef,
@@ -21,7 +22,6 @@ import { MemoryUiObserver } from 'dmg-ui/testing';
 import { T0 } from 'dmg-ui/testing/fixtures';
 import * as v from 'valibot';
 import { PageClient } from '../src/client/page-client';
-import { PAGE_NOTES } from '../src/client/page-client.const';
 import { PageText } from '../src/client/page-text';
 import { PageHost } from '../src/server/page-host';
 import { PageWire } from '../src/wire/page-wire';
@@ -256,7 +256,7 @@ describe('PageClient — отказ input, затем конфликт верс�
         kind: 'refused',
         refusal: { code: CoreErrors.REQUEST_CONFLICT.code, reason: 'input' },
       });
-      expect(side().note).toBe(PAGE_NOTES.unconfirmed);
+      expect(side().note).toBe(FORM_TEXTS.superseded);
     };
     return { side, assign, press, conflicted };
   };

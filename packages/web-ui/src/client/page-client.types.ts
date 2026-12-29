@@ -150,11 +150,22 @@ export type PendingConfirm = PageConfirm & {
 
 /** Отметки области после сигнала: заметка, замечания, подтверждение, устаревание. */
 export type RegionMarks = {
+  /**
+   * Действие могло записаться, и это не проверено (D-UI-248): слова, которые
+   * останутся в заметке, если проверить не удалось.
+   */
+  readonly check?: string;
   readonly note?: string;
   readonly issues?: readonly FieldIssue[];
   readonly confirm?: PendingConfirm;
   readonly stale?: PageStaleReason;
 };
+
+/**
+ * Что встанет на область вместе с прочитанным видом: заметка о причине
+ * перечитывания и, если действие могло записаться, признак проверки.
+ */
+export type OwedMarks = Pick<RegionMarks, 'note' | 'check'>;
 
 /**
  * Одна область: ячейка состояния, живой экземпляр и отписка его `onChange`,
@@ -167,7 +178,7 @@ export type RegionSlot = {
   unlisten: (() => void) | undefined;
   marks: RegionMarks;
   /** Заметка о причине перечитывания, пока оно не кончилось (D-UI-241). */
-  owed: { readonly offline: string; readonly fresh: string } | undefined;
+  owed: { readonly offline: string; readonly fresh: OwedMarks } | undefined;
   /**
    * Адрес последнего открытия — для «Повторить» (D-UI-249). Отказ открытия
    * и перечитывания его не трогает, очистка области забывает.

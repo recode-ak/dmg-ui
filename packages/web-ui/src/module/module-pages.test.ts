@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ok, type SerializedResult } from 'dmg-core';
+import { CoreErrors, ErrorDef, err, ok, type SerializedResult } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
 import type { ActionOutcome, InputForm } from 'dmg-ui';
 import {
@@ -63,7 +63,9 @@ class StubEnd implements ClientEnd {
   };
   readonly calls: string[] = [];
   private readonly handlers: ((message: ServerMessage) => void)[] = [];
-  private readonly answers: Readonly<Record<string, SerializedResult>> = {
+  /** Ключ повтора отправок создания. */
+  readonly keys: unknown[] = [];
+  readonly answers: Record<string, SerializedResult> = {
     listTasks: ok(TASKS),
     listAssignedTasks: ok([]),
     createTask: ok({ taskId: TASK_A }),
@@ -83,6 +85,9 @@ class StubEnd implements ClientEnd {
   send(message: ClientMessage): void {
     if (message.kind !== 'call') return;
     this.calls.push(message.call.uc);
+    if (message.call.uc === 'createTask' && 'requestId' in message.call) {
+      this.keys.push(message.call.requestId);
+    }
     const result = this.answers[message.call.uc];
     if (result === undefined) {
       throw new Error(`StubEnd: нет ответа на ${message.call.uc}`);
@@ -665,5 +670,59 @@ describe('ModulePage — шаговая форма', () => {
     expect(await page.send(form)).toEqual({ kind: 'incomplete' });
 
     expect(seen.slice(before)).toEqual(['title']);
+  });
+});
+
+describe('ModulePage.check — действие могло записаться (D-UI-248)', () => {
+  const SILENCE = err(
+    ErrorDef.serialize(
+      CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+    ),
+  );
+
+  /** Название набрано и отправлено, сервис не ответил. */
+  const doubtful = async () => {
+    const t = await setup();
+    t.end.answers.createTask = SILENCE;
+    formOf(t.page.source.get(), 'create').form?.enter('title', 'Яйца');
+    await t.page.send(formOf(t.page.source.get(), 'create'));
+    return t;
+  };
+
+  test('экран свежий, набранное цело, вторая отправка — с тем же ключом', async () => {
+    const { page, end } = await doubtful();
+    expect(page.source.get().state.check).toBe(true);
+
+    await page.check();
+
+    expect(page.source.get().state).toMatchObject({
+      check: true,
+      note: expect.stringMatching(/^Обновлено/),
+    });
+    expect(titleOf(page.source.get())?.value).toBe('Яйца');
+    await page.send(formOf(page.source.get(), 'create'));
+    expect(end.keys).toHaveLength(2);
+    expect(end.keys[1]).toBe(end.keys[0]);
+  });
+
+  test('чтение не ответило — набранное цело', async () => {
+    const { page, end } = await doubtful();
+    end.answers.listTasks = SILENCE;
+
+    await page.check();
+
+    expect(page.source.get().state.status).toBe('ready');
+    expect(page.source.get().state.check).toBe(true);
+    expect(titleOf(page.source.get())?.value).toBe('Яйца');
+  });
+
+  test('в области чужой экран — не читает', async () => {
+    const { page, end, client } = await setup('users');
+    const calls = end.calls.length;
+
+    await page.check();
+
+    expect(client.region('main').status).toBe('ready');
+    expect(end.calls).toHaveLength(calls);
   });
 });

@@ -148,6 +148,11 @@ export type ModulePage = {
   send(form: PageForm): Promise<ModuleSendOutcome | undefined>;
   press(button: PageRowButton): Promise<ActionOutcome | undefined>;
   confirm(): Promise<ActionOutcome | undefined>;
+  /**
+   * «Проверить» — кнопка рядом с заметкой, пока у состояния области есть
+   * `check` (D-UI-248).
+   */
+  check(): Promise<void>;
   open(address: AddressJson): Promise<void>;
   /**
    * Закрыть свою область; `main` и область, занятая другим модулем, не
