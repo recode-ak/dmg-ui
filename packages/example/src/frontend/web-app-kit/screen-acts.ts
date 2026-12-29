@@ -1,6 +1,24 @@
 import type { BoundChoice, FieldBinding } from 'dmg-ui';
+import type { PageForm } from 'dmg-ui/web-ui';
 import type { PickModel } from './screen-model.types';
 import type { ScreenSession } from './screen-session';
+
+/**
+ * Отправка формы экрана. Форма не готова — после отрисовки замечаний фокус в
+ * первое поле с замечанием.
+ * @see ./screen-acts.test.ts
+ */
+export const sendForm = async (
+  session: Pick<ScreenSession, 'send'>,
+  form: PageForm,
+  element: Pick<Element, 'querySelector'>,
+  drawn: () => Promise<unknown>,
+): Promise<void> => {
+  const outcome = await session.send(form);
+  if (outcome?.kind !== 'incomplete') return;
+  await drawn();
+  element.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+};
 
 /** Отметка строки: значение — в форму отметки, форма — в отправку. */
 export const pickRow = (

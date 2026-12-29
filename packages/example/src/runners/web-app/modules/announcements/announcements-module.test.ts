@@ -27,7 +27,16 @@ class FakeNode {
     this.children.push(...nodes);
   }
   replaceChildren(): void {}
-  setAttribute(): void {}
+  private readonly attributes = new Map<string, string>();
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, value);
+  }
+  removeAttribute(name: string): void {
+    this.attributes.delete(name);
+  }
+  getAttribute(name: string): string | null {
+    return this.attributes.get(name) ?? null;
+  }
 }
 
 const GIVEN: ModuleSlotGiven = {
@@ -215,14 +224,14 @@ describe('модуль «Объявления» — ключ отправки', 
     const page = await t.show();
     page.type('Хлеб');
     await page.press();
-    expect(page.send.disabled).toBe(true);
+    expect(page.send.getAttribute('aria-disabled')).toBe('true');
     await page.press();
     page.type('Хлеб и молоко');
 
     await t.calls[0]?.answer(DONE);
 
     expect(t.calls).toHaveLength(1);
-    expect(page.send.disabled).toBe(false);
+    expect(page.send.getAttribute('aria-disabled')).toBeNull();
     expect(page.field.value).toBe('Хлеб и молоко');
     await page.leave();
     expect((await t.show()).field.value).toBe('Хлеб и молоко');

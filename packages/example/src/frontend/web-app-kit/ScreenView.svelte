@@ -1,8 +1,9 @@
 <script lang="ts">
 import { sourceState } from 'dmg-ui/web-svelte';
 import type { ModulePage } from 'dmg-ui/web-ui';
+import { tick } from 'svelte';
 import FieldView from './FieldView.svelte';
-import { pickRow, unfold } from './screen-acts';
+import { pickRow, sendForm, unfold } from './screen-acts';
 import { screenModel } from './screen-model';
 import type {
   ButtonModel,
@@ -24,13 +25,30 @@ const actions = $derived(model.forms.filter((f) => f.place === 'action'));
 const folded = $derived(model.forms.filter((f) => f.place === 'folded'));
 </script>
 
+{#snippet label(button: ButtonModel)}
+  {#if button.busy}
+    <span class="dmg-label">{button.label}</span>
+    <span class="dmg-busy">{SCREEN_WORDS.sending}</span>
+  {:else}
+    {button.label}
+  {/if}
+{/snippet}
+
+{#snippet late(busy: boolean)}
+  {#if busy}
+    <p class="dmg-note" data-kind="late" role="status">{SCREEN_WORDS.late}</p>
+  {/if}
+{/snippet}
+
 {#snippet rowButton(button: RowButtonModel)}
   {#if button.why === undefined}
     <button
       type="button"
       class="dmg-alt"
       aria-disabled={button.idle ? 'true' : undefined}
-      onclick={() => session.press(button.source)}>{button.label}</button
+      aria-busy={button.busy ? 'true' : undefined}
+      onclick={() => session.press(button.source)}
+      >{@render label(button)}</button
     >
   {:else}
     <small class="dmg-sub" data-why={button.name}>{button.why}</small>
@@ -42,8 +60,10 @@ const folded = $derived(model.forms.filter((f) => f.place === 'folded'));
     type="submit"
     class={kind}
     aria-disabled={button.idle ? 'true' : undefined}
-    aria-describedby={why}>{button.label}</button
+    aria-busy={button.busy ? 'true' : undefined}
+    aria-describedby={why}>{@render label(button)}</button
   >
+  {@render late(button.busy)}
 {/snippet}
 
 {#snippet form(item: FormModel, kind: string)}
@@ -52,7 +72,7 @@ const folded = $derived(model.forms.filter((f) => f.place === 'folded'));
     novalidate
     onsubmit={(event) => {
       event.preventDefault();
-      void session.send(item.source);
+      void sendForm(session, item.source, event.currentTarget, tick);
     }}
   >
     {#each item.fields as field (field.key)}
@@ -88,12 +108,15 @@ const folded = $derived(model.forms.filter((f) => f.place === 'folded'));
         type="button"
         class="dmg-even"
         aria-disabled={model.confirm.yes.idle ? 'true' : undefined}
-        onclick={() => session.confirm()}>{model.confirm.yes.label}</button
+        aria-busy={model.confirm.yes.busy ? 'true' : undefined}
+        onclick={() => session.confirm()}
+        >{@render label(model.confirm.yes)}</button
       >
       <button type="button" class="dmg-alt" onclick={() => session.decline()}
         >{SCREEN_WORDS.no}</button
       >
     </div>
+    {@render late(model.confirm.yes.busy)}
   {/if}
   {#if model.facts.length > 0}
     <dl class="dmg-facts">
@@ -144,6 +167,9 @@ const folded = $derived(model.forms.filter((f) => f.place === 'folded'));
                 {/each}
               </div>
             {/if}
+            {@render late(
+              row.open?.busy === true || row.actions.some((b) => b.busy),
+            )}
           </li>
         {/each}
       </ul>
@@ -152,6 +178,7 @@ const folded = $derived(model.forms.filter((f) => f.place === 'folded'));
   {#each model.rows as row}
     <div class="app-acts">
       {#each row as button (button.key)}{@render rowButton(button)}{/each}
+      {@render late(row.some((button) => button.busy))}
     </div>
   {/each}
   {#if actions.length > 0}

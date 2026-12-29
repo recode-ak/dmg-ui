@@ -7,12 +7,15 @@ import {
   type ModulePages,
   type PageClient,
 } from 'dmg-ui/web-ui';
+import { SCREEN_WORDS } from '../../../../frontend/web-app-kit/screen-texts.const';
 import {
   type Pending,
   recordTask,
   taskSending,
   UNKNOWN_NOTE,
 } from './task-record';
+
+const SEND = 'Записать себе в задачи';
 
 const signed = ({ app }: ModuleGiven) => app.own?.subject !== undefined;
 
@@ -31,13 +34,47 @@ export const announcementsModule = (
     field.setAttribute('aria-label', 'Записать себе в задачи');
     field.value = typeof given.kept.text === 'string' ? given.kept.text : '';
     const send = document.createElement('button');
-    send.textContent = 'Записать себе в задачи';
+    send.textContent = SEND;
     const invite = document.createElement('p');
     invite.textContent = 'Чтобы записать, войди';
     const note = document.createElement('p');
     note.setAttribute('role', 'status');
-    form.append(field, send, invite, note);
+    const late = document.createElement('p');
+    late.setAttribute('role', 'status');
+    late.setAttribute('data-kind', 'late');
+    late.textContent = SCREEN_WORDS.late;
+    late.hidden = true;
+    form.append(field, send, invite, note, late);
     target.append(list, form);
+    target.className = 'app-screen';
+    list.className = 'dmg-rows';
+    form.className = 'dmg-field';
+    send.className = 'dmg-go';
+    invite.className = 'dmg-sub';
+    note.className = 'dmg-note';
+    late.className = 'dmg-note';
+
+    // Пока ответ идёт: второе нажатие не принимается, кнопка говорит об этом.
+    let sendingNow = false;
+    const busy = (now: boolean) => {
+      sendingNow = now;
+      late.hidden = !now;
+      if (!now) {
+        send.removeAttribute('aria-busy');
+        send.removeAttribute('aria-disabled');
+        send.textContent = SEND;
+        return;
+      }
+      send.setAttribute('aria-busy', 'true');
+      send.setAttribute('aria-disabled', 'true');
+      const label = document.createElement('span');
+      label.className = 'dmg-label';
+      label.textContent = SEND;
+      const wait = document.createElement('span');
+      wait.className = 'dmg-busy';
+      wait.textContent = SCREEN_WORDS.sending;
+      send.replaceChildren(label, wait);
+    };
 
     const offer = (next: ModuleGiven) => {
       send.hidden = !signed(next);
@@ -58,7 +95,7 @@ export const announcementsModule = (
       const text = field.value;
       const before = pending;
       const sending = taskSending(text, before, requestId);
-      send.disabled = true;
+      busy(true);
       note.textContent = '';
       try {
         // Ключ сохранён до отправки: уход и перезагрузка его не теряют.
@@ -82,12 +119,12 @@ export const announcementsModule = (
       } catch (error) {
         host.failed(error);
       } finally {
-        send.disabled = false;
+        busy(false);
       }
     };
     form.onsubmit = (event) => {
       event.preventDefault();
-      if (!send.hidden && !send.disabled) void record();
+      if (!send.hidden && !sendingNow) void record();
     };
 
     const stop = page.source.subscribe(({ state }) => {

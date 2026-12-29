@@ -14,7 +14,16 @@ class Element {
   readonly dataset: Record<string, string> = {};
   /** Сколько раз узел вынимали: вынутое поле теряет фокус. */
   removed = 0;
-  textContent = '';
+  private own = '';
+  get textContent(): string {
+    return this.childNodes.length === 0
+      ? this.own
+      : this.childNodes.map((child) => child.textContent).join('');
+  }
+  set textContent(value: string) {
+    for (const child of [...this.childNodes]) child.remove();
+    this.own = value;
+  }
   name = '';
   type = '';
   href = '';
@@ -93,10 +102,10 @@ const button = (name: string): RowButtonModel => ({
   source: { action: name } as unknown as PageRowButton,
 });
 
-const adding = (fields: FieldModel[], idle = false): FormModel => ({
+const adding = (fields: FieldModel[], busy = false): FormModel => ({
   name: 'add',
   place: 'primary',
-  button: { ...button('add'), label: 'Добавить', idle },
+  button: { ...button('add'), label: 'Добавить', idle: busy, busy },
   fields,
   open: false,
   source: {} as PageForm,
@@ -171,7 +180,7 @@ describe('drawScreen — разметка без фреймворка', () => {
     expect(t.root.all('dd').map((dd) => dd.textContent)).toEqual(['другая']);
   });
 
-  it('кнопка, ставшая занятой, остаётся тем же узлом', () => {
+  it('кнопка, ставшая занятой, остаётся тем же узлом: «Отправляем» внутри', () => {
     const t = setup();
     t.draw(model());
     const submit = t.one('button');
@@ -180,7 +189,24 @@ describe('drawScreen — разметка без фреймворка', () => {
 
     expect(t.one('button')).toBe(submit);
     expect(submit.removed).toBe(0);
-    expect(submit.attributes['aria-disabled']).toBe('true');
+    expect(submit.attributes).toMatchObject({
+      'aria-disabled': 'true',
+      'aria-busy': 'true',
+    });
+    expect(submit.childNodes.map((part) => part.textContent)).toEqual([
+      'Добавить',
+      'Отправляем',
+    ]);
+    expect(t.root.all('p').map((p) => p.textContent)).toEqual([
+      'Ответа пока нет, ждём',
+    ]);
+
+    t.draw(model());
+
+    expect(t.one('button')).toBe(submit);
+    expect([submit.textContent, submit.childNodes]).toEqual(['Добавить', []]);
+    expect(submit.attributes['aria-busy']).toBeUndefined();
+    expect(t.root.all('p')).toEqual([]);
   });
 
   it('новая живая форма — новое поле; ушедшее убрано', () => {

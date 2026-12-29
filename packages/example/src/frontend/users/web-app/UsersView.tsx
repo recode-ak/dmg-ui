@@ -1,13 +1,38 @@
 import { useSyncExternalStore } from 'react';
 import type { ReactViewProps } from '../../web-app-kit/react-module';
+import { sendForm } from '../../web-app-kit/screen-acts';
 import { screenModel } from '../../web-app-kit/screen-model';
-import type { RowButtonModel } from '../../web-app-kit/screen-model.types';
+import type {
+  ButtonModel,
+  RowButtonModel,
+} from '../../web-app-kit/screen-model.types';
 import { ScreenSession } from '../../web-app-kit/screen-session';
 import { SCREEN_WORDS } from '../../web-app-kit/screen-texts.const';
 import { drawsOf } from '../../web-app-kit/screen-views';
 import { usersViews } from './users-lines';
 
 const draws = drawsOf(usersViews);
+
+/** Надпись кнопки; пока ответ идёт — поверх неё «Отправляем». */
+const label = ({ label: text, busy }: ButtonModel) =>
+  busy ? (
+    <>
+      <span className="dmg-label">{text}</span>
+      <span className="dmg-busy">{SCREEN_WORDS.sending}</span>
+    </>
+  ) : (
+    text
+  );
+
+const late = (busy: boolean) =>
+  busy && (
+    <p className="dmg-note" data-kind="late" role="status">
+      {SCREEN_WORDS.late}
+    </p>
+  );
+
+/** React отрисовывает замечания следующей задачей. */
+const drawn = () => new Promise((resolve) => setTimeout(resolve));
 
 export const UsersView = ({ page }: ReactViewProps) => {
   const session = ScreenSession.of(page);
@@ -23,9 +48,10 @@ export const UsersView = ({ page }: ReactViewProps) => {
         type="button"
         className="dmg-alt"
         aria-disabled={button.idle || undefined}
+        aria-busy={button.busy || undefined}
         onClick={() => session.press(button.source)}
       >
-        {button.label}
+        {label(button)}
       </button>
     ) : (
       <small key={button.key} className="dmg-sub" data-why={button.name}>
@@ -55,9 +81,10 @@ export const UsersView = ({ page }: ReactViewProps) => {
               type="button"
               className="dmg-even"
               aria-disabled={model.confirm.yes.idle || undefined}
+              aria-busy={model.confirm.yes.busy || undefined}
               onClick={() => session.confirm()}
             >
-              {model.confirm.yes.label}
+              {label(model.confirm.yes)}
             </button>
             <button
               type="button"
@@ -67,6 +94,7 @@ export const UsersView = ({ page }: ReactViewProps) => {
               {SCREEN_WORDS.no}
             </button>
           </div>
+          {late(model.confirm.yes.busy)}
         </>
       )}
       {model.facts.length > 0 && (
@@ -82,6 +110,7 @@ export const UsersView = ({ page }: ReactViewProps) => {
       {model.rows.map((row) => (
         <div key={row.map((button) => button.key).join()} className="app-acts">
           {row.map(rowButton)}
+          {late(row.some((button) => button.busy))}
         </div>
       ))}
       {model.forms.map((form) => (
@@ -91,7 +120,7 @@ export const UsersView = ({ page }: ReactViewProps) => {
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            void session.send(form.source);
+            void sendForm(session, form.source, event.currentTarget, drawn);
           }}
         >
           {form.fields.map((field) => (
@@ -121,9 +150,11 @@ export const UsersView = ({ page }: ReactViewProps) => {
                 type="submit"
                 className={form.place === 'primary' ? 'dmg-go' : 'dmg-alt'}
                 aria-disabled={form.button.idle || undefined}
+                aria-busy={form.button.busy || undefined}
               >
-                {form.button.label}
+                {label(form.button)}
               </button>
+              {late(form.button.busy)}
               {form.button.why !== undefined && (
                 <p className="dmg-sub">{form.button.why}</p>
               )}

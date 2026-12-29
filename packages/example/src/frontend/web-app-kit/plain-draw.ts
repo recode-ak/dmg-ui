@@ -1,4 +1,4 @@
-import { pickRow } from './screen-acts';
+import { pickRow, sendForm } from './screen-acts';
 import type {
   FieldModel,
   FormModel,
@@ -90,17 +90,41 @@ type Press = {
   readonly label: string;
   readonly className: string;
   readonly idle: boolean;
+  readonly busy?: boolean;
   readonly type?: 'submit';
   readonly click?: () => void;
 };
+
+/** Строка под занятой кнопкой. */
+const late = (key: string, busy: boolean): Part[] =>
+  busy
+    ? [
+        text(`late:${key}`, 'p', SCREEN_WORDS.late, {
+          class: 'dmg-note',
+          'data-kind': 'late',
+          role: 'status',
+        }),
+      ]
+    : [];
 
 /** Кнопка экрана: нельзя нажать — `aria-disabled`, фокус на ней остаётся. */
 const button = (key: string, press: Press): Part => ({
   key,
   tag: 'button',
+  ...(press.busy
+    ? {
+        children: [
+          text('label', 'span', press.label, { class: 'dmg-label' }),
+          text('busy', 'span', SCREEN_WORDS.sending, { class: 'dmg-busy' }),
+        ],
+      }
+    : {}),
   apply: (element) => {
     const found = element as HTMLButtonElement;
-    if (found.textContent !== press.label) found.textContent = press.label;
+    if (!press.busy && found.textContent !== press.label) {
+      found.textContent = press.label;
+    }
+    attr(found, 'aria-busy', press.busy ? 'true' : undefined);
     found.type = press.type ?? 'button';
     attr(found, 'class', press.className);
     attr(found, 'aria-disabled', press.idle ? 'true' : undefined);
@@ -115,6 +139,7 @@ const rowButton = (item: RowButtonModel, page: ScreenActions): Part =>
         label: item.label,
         className: 'dmg-alt',
         idle: item.idle,
+        busy: item.busy,
         click: () => void page.press(item.source),
       })
     : text(`why:${item.key}`, 'small', item.why, {
@@ -172,7 +197,8 @@ const form = (
       element.dataset.form = model.name;
       element.onsubmit = (event) => {
         event.preventDefault();
-        void page.send(model.source);
+        // Замечания рисуются сразу, ждать отрисовку не нужно.
+        void sendForm(page, model.source, element, async () => {});
       };
     },
     children: [
@@ -184,8 +210,10 @@ const form = (
               label: model.button.label,
               className,
               idle: model.button.idle,
+              busy: model.button.busy,
               type: 'submit',
             }),
+            ...late('submit', model.button.busy),
             ...(why === undefined ? [] : [reason('p')]),
           ]),
     ],
@@ -194,6 +222,8 @@ const form = (
 
 const item = (row: ItemModel, page: ScreenActions): Part => {
   const { pick, open, detail, actions } = row;
+  const busy =
+    open?.busy === true || actions.some((action) => action.busy === true);
   return box(`item:${row.key}`, 'li', '', [
     box('main', 'div', 'app-pick', [
       ...(pick === undefined
@@ -231,6 +261,7 @@ const item = (row: ItemModel, page: ScreenActions): Part => {
             actions.map((action) => rowButton(action, page)),
           ),
         ]),
+    ...late('row', busy),
   ]);
 };
 
@@ -246,6 +277,7 @@ const confirm = (model: ScreenModel, page: ScreenActions): Part[] => {
         label: yes.label,
         className: 'dmg-even',
         idle: yes.idle,
+        busy: yes.busy,
         click: () => void page.confirm(),
       }),
       button('no', {
@@ -255,6 +287,7 @@ const confirm = (model: ScreenModel, page: ScreenActions): Part[] => {
         click: () => page.decline(),
       }),
     ]),
+    ...late('yes', yes.busy),
   ];
 };
 
@@ -316,12 +349,13 @@ const parts = (model: ScreenModel, page: ScreenActions): Part[] => {
     ...placed('primary', 'dmg-go'),
     ...items(model, page),
     ...model.rows.map((row, at) =>
-      box(
-        `row:${at}`,
-        'div',
-        'app-acts',
-        row.map((found) => rowButton(found, page)),
-      ),
+      box(`row:${at}`, 'div', 'app-acts', [
+        ...row.map((found) => rowButton(found, page)),
+        ...late(
+          'row',
+          row.some((found) => found.busy),
+        ),
+      ]),
     ),
     ...(actions.length === 0
       ? []
