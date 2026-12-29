@@ -105,6 +105,11 @@ const toPlan = () => {
 const cancel = async () => {
   const from = step;
   const chosen = from === 'several' ? marked.map((row) => row.pick) : [];
+  // Исправленное в шаге возвращается туда, откуда переехало.
+  if (from === 'plan') {
+    const typed = plan?.fields.find((field) => field.name === 'title');
+    create?.source.form?.enter('title', typed?.binding.text ?? '');
+  }
   memory.step = undefined;
   await focus(`[data-open="${from}"]`);
   for (const pick of chosen) if (pick !== undefined) await unmark(pick);

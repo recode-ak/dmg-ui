@@ -236,6 +236,31 @@ describe('брошенный шаг', () => {
   );
 });
 
+describe('«Отмена» в «Запланировать»', () => {
+  test(
+    'исправленное название возвращается в «Новую задачу»',
+    async () => {
+      const { page } = await started();
+      await add(page, 'Первая', 1);
+      await unfoldNew(page);
+      await setValue(page, TITLE, 'Полить');
+      await click(page, '[data-open="plan"]');
+      await page.waitFor(PLAN_TITLE);
+      await setValue(page, PLAN_TITLE, 'Полить цветы');
+
+      await click(page, CANCEL);
+
+      await page.waitFor(TITLE);
+      expect(await fieldValue(page, TITLE)).toBe('Полить цветы');
+      // И снова в шаг: набранное то же.
+      await click(page, '[data-open="plan"]');
+      await page.waitFor(PLAN_TITLE);
+      expect(await fieldValue(page, PLAN_TITLE)).toBe('Полить цветы');
+    },
+    SECONDS,
+  );
+});
+
 describe('связь моргнула, пока печатаешь', () => {
   test(
     '«Новая задача»: весь текст в поле, фокус на месте',
