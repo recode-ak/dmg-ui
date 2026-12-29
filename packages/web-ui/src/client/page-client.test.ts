@@ -9524,4 +9524,42 @@ describe('PageClient — слова области: события не зати
       expect(client.region('main').status).toBe('ready');
     });
   });
+
+  describe('код корня не загрузился — слой всё равно закрыт (Н3)', () => {
+    test('выход из окна', async () => {
+      const { codes, broken } = breakable();
+      const { client } = tab(answered(), codes, [
+        { screen: MainMenuScreenDef, region: 'modal' },
+      ]);
+      await client.route('/assigned');
+      await client.openLink({ screen: MENU_ID, params: {} });
+      broken.add(TaskListScreenDef.name);
+
+      await expect(client.submit('modal', 'close', {})).rejects.toThrow();
+
+      expect(client.region('modal').status).toBe('empty');
+      expect(said(client)).toEqual(words('Работа закончена'));
+    });
+
+    test('переход из окна', async () => {
+      const { client, end, code, registered } = await rewriting([
+        { screen: RewriteScreenDef, region: 'modal' },
+        { screen: RegisteredScreenDef, region: 'main' },
+      ]);
+      await client.openLink({
+        screen: 'rewriteUi/forms/rewrite',
+        params: {},
+      });
+      end.answer('createTask', ok({ taskId: TASK_A }));
+      code.leaves = true;
+      registered.broken = true;
+
+      await expect(
+        client.submit('modal', 'register', { title: 'Хлеб' }),
+      ).rejects.toThrow('не загрузился');
+
+      expect(client.region('modal').status).toBe('empty');
+      expect(said(client)).toEqual(words(PAGE_NOTES.unread));
+    });
+  });
 });

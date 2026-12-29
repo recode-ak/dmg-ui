@@ -999,9 +999,26 @@ export class PageClient {
     }
     // Вопрос о действии закрыт до открытия: код цели может не загрузиться.
     this.regions.settled(region, { ...act.gesture, done: true });
-    await this.openJson(target, address, this.done(act, note));
-    if (target === region || this.overtaken(region, act)) return;
-    if (PAGE_TRANSIENT_REGIONS.includes(region)) this.clear(region);
+    const opening = this.openJson(target, address, this.done(act, note));
+    const left = target !== region && PAGE_TRANSIENT_REGIONS.includes(region);
+    await (left ? this.dismiss(region, act, opening) : opening);
+  }
+
+  /**
+   * Слой, из которого ушли, закрывается, чем бы ни кончилось открытие цели:
+   * действие исполнено, форме в нём делать нечего. Начатое в нём после нажатия
+   * слой бережёт.
+   */
+  private async dismiss(
+    region: PageRegionName,
+    act: Act,
+    opening: Promise<void>,
+  ): Promise<void> {
+    try {
+      await opening;
+    } finally {
+      if (!this.overtaken(region, act)) this.clear(region);
+    }
   }
 
   /**
@@ -1057,8 +1074,8 @@ export class PageClient {
       } else if (this.overtaken(PAGE_ROOT_REGION, act)) {
         this.clear(region, this.arrived(act, note));
       } else {
-        await this.open(PAGE_ROOT_REGION, address, said);
-        if (!this.overtaken(region, act)) this.clear(region);
+        const opening = this.open(PAGE_ROOT_REGION, address, said);
+        await this.dismiss(region, act, opening);
       }
       return;
     }
