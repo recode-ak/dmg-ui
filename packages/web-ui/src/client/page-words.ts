@@ -149,15 +149,26 @@ export class PageWords {
   /** Проверить начатое до `since` не удалось; `why` — отказ чтения, если он был. */
   unchecked(since: number, now: number, why?: string): PageWords {
     const reason = why === undefined ? '' : `: ${why.replace(/[.!?…]$/, '')}`;
+    // Слова о самой отправке одни на всех: вторая причина была бы повтором.
+    const own = this.list.find((w) => w.doubt?.unsaved)?.doubt?.check;
     return this.turn(now, (w) => {
       if (w.doubt === undefined || w.at > since) return w;
       const { checked: _, ...doubt } = w.doubt;
-      const note = `${PAGE_NOTES.unchecked}${reason}. ${doubt.check}`;
+      const note = `${PAGE_NOTES.unchecked}${reason}. ${own ?? doubt.check}`;
       return { ...w, note, next: note, doubt };
     });
   }
 
-  /** Нажато «Проверить»: сообщения до нажатия сняты, вопрос остаётся. */
+  /** Прочитанное не показано, а связь есть: ждавшее чтения говорит сейчас. */
+  kept(now: number): PageWords {
+    return this.turn(now, (w) =>
+      PageWords.waits(w) && w.lost !== undefined
+        ? PageWords.plain(w, w.lost, w.next ?? w.lost)
+        : w,
+    );
+  }
+
+  /** Нажато «Проверить»: сообщения и вопрос до нажатия сняты, сомнение — нет. */
   pressed(since: number): PageWords {
     return new PageWords(
       this.list.filter((w) => w.at > since || w.doubt !== undefined),
@@ -175,8 +186,10 @@ export class PageWords {
       ...this.list.filter((w) => w.doubt === undefined),
       ...this.list.filter((w) => w.doubt !== undefined),
     ].flatMap((w) => (w.note === undefined ? [] : [w.note]));
-    // «А прошлая могла записаться» уже говорит об отправленном раньше.
-    const covered = this.list.some((w) => w.doubt?.unsaved);
+    // Другой текст сомнения уже говорит об отправленном раньше.
+    const covered = this.list.some(
+      (w) => w.doubt && w.note !== undefined && w.note !== PAGE_NOTES.earlier,
+    );
     const notes = [...new Set(said)].filter(
       (text) => !(covered && text === PAGE_NOTES.earlier),
     );
@@ -197,6 +210,11 @@ export class PageWords {
 
   get confirm(): PendingConfirm | undefined {
     return this.list.findLast((w) => w.confirm !== undefined)?.confirm;
+  }
+
+  /** Вопрос задан после `since`. */
+  asked(since: number): boolean {
+    return this.list.some((w) => w.confirm !== undefined && w.at > since);
   }
 
   get stale(): PageStaleReason | undefined {

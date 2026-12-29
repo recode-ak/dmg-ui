@@ -8939,4 +8939,70 @@ describe('PageClient — слова области: события не зати
       });
     });
   });
+
+  describe('«Проверить» и чтения (ревью черновика: Р1–Р3)', () => {
+    const reads = (end: StubEnd) =>
+      end.names().filter((name) => name === 'listTasks').length;
+
+    test('Р1: вопрос, заданный до «Проверить», чтению не мешает и снимается', async () => {
+      const { client, end } = await creating(silence);
+      await create(client);
+      await toggle(client);
+      await client.submit('main', 'completeSelected', {});
+      expect(client.region('main').confirm).toBeDefined();
+      const before = reads(end);
+
+      await client.check('main');
+
+      expect(reads(end)).toBe(before + 1);
+      expect(client.region('main').confirm).toBeUndefined();
+      expect(said(client)).toEqual(words(PAGE_NOTES.checked, true));
+    });
+
+    test('Р2: чтение после конфликта вытеснено, а новое не показано — «не записано» сказано', async () => {
+      const { client, end } = await creating(outdated);
+      end.answer('completeTask', taken).hold('listTasks');
+      const first = create(client);
+      await end.flush();
+      const second = complete(client);
+      await end.flush();
+      end.release('listTasks');
+      await Promise.all([first, second]);
+
+      expect(said(client).note).toContain(UNSAVED);
+      expect(said(client).note).toContain(FORM_TEXTS.superseded);
+    });
+
+    test('Р2: удача без заметки, чтение прервано следующим действием — «показать не удалось» нет', async () => {
+      const { client, end } = await creating(silence);
+      await create(client);
+      end.answer('completeTask', ok({})).hold('listTasks');
+      const checking = client.check('main');
+      await end.flush();
+      const next = complete(client);
+      await end.flush();
+      end.release('listTasks');
+      await Promise.all([checking, next]);
+
+      expect(said(client).note).not.toContain(PAGE_NOTES.unread);
+    });
+
+    test('Р3: два сомнения и чтение без ответа — «Проверить не удалось» один раз', async () => {
+      const { client, end } = await creating(silence);
+      await create(client);
+      end.answer('createTask', taken);
+      await create(client, 'Соль');
+      expect(said(client)).toEqual(words(FORM_TEXTS.superseded, true));
+      end.answer('listTasks', silence);
+
+      await client.check('main');
+
+      expect(said(client)).toEqual(
+        words(
+          `${PAGE_NOTES.unchecked}: ${ErrorText.of(silent).summary.replace(/\.$/, '')}. ${FORM_TEXTS.superseded}`,
+          true,
+        ),
+      );
+    });
+  });
 });

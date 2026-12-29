@@ -207,8 +207,15 @@ export class PageRegions {
     const slot = this.slot(name);
     if (slot.ticket !== ticket) return;
     slot.resync = undefined;
-    slot.words = after(slot.words);
+    const words = after(slot.words);
+    // При связи другого чтения этому слову не будет.
+    slot.words = this.online ? words.kept(this.ticket()) : words;
     this.publish(slot);
+  }
+
+  /** Вопрос задан после `since`. */
+  asked(name: PageRegionName, since: number): boolean {
+    return this.slot(name).words.asked(since);
   }
 
   /** Восстановление с жетоном не удалось: область всё ещё его — пуста. */

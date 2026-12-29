@@ -1259,7 +1259,8 @@ export class PageClient {
    * Мягкое чтение (D-UI-248): как `resync`, но без ответа — сбой, молчание
    * сервиса — прежний экран на месте. Определённый отказ («не найдено», «нет
    * доступа») — ответ, он встаёт вместо экрана. Начатое за это время действие
-   * или заданный вопрос главнее: прочитанное не показывается. Экран за это
+   * или заданный вопрос главнее: прочитанное не показывается — по нажатию
+   * только заданный после него. Экран за это
    * время изменился — чтение заново. `doubt` — слова на случай, если не
    * прочиталось; `pressed` — читают по нажатию «Проверить»; `settled` —
    * действия, чей исход уже известен.
@@ -1291,7 +1292,9 @@ export class PageClient {
         }
         if (
           this.busy(instance).some((act) => !settled.includes(act)) ||
-          this.regions.pending(region) !== undefined
+          (pressed
+            ? this.regions.asked(region, since)
+            : this.regions.pending(region) !== undefined)
         ) {
           this.abandon(region, ticket, restored);
           return;
