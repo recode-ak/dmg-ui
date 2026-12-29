@@ -184,8 +184,9 @@ body {
   gap: 0.25rem 1.5rem;
 }
 @media (width < 64rem) {
-  .app-body[data-beside] > [data-region="main"],
-  .app-body[data-beside] > .app-faults {
+  .app-body[data-beside][data-front="side"] > [data-region="main"],
+  .app-body[data-beside][data-front="side"] > .app-faults,
+  .app-body[data-beside][data-front="main"] > [data-region="side"] {
     display: none;
   }
 }

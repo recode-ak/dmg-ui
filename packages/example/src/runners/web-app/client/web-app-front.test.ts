@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'bun:test';
+import { useTempDir } from 'dmg-core/testing';
+import { AddressCodec } from 'dmg-ui';
+import { type PageClient, PageWire } from 'dmg-ui/web-ui';
+import { MemoryPageHistory } from 'dmg-ui/web-ui/testing';
+import { AssignedTasksScreenDef, ExampleUiSetDef } from '../../../platform/ui';
+import {
+  exampleWorld,
+  openTab,
+  settle,
+  TOKEN_ANNA,
+} from '../../web/testing/example-world';
+import { WebAppShell } from './web-app-shell';
+
+// «Впереди та область, экран в которой открыли последним» на настоящем
+// `PageClient`: что переход по истории открывает, а что клиент перечитывает.
+// Каркасу всё равно, какой экран в `side`: здесь это «Назначенные мне».
+
+const tmp = useTempDir('example-web-app-front-');
+const card = new AddressCodec(ExampleUiSetDef).encode(
+  AssignedTasksScreenDef.at({}),
+);
+
+const opened = async () => {
+  const world = exampleWorld(tmp().path);
+  const history = new MemoryPageHistory();
+  const tab = await openTab(world, TOKEN_ANNA, 'f', undefined, {
+    history,
+    placements: [{ screen: AssignedTasksScreenDef, region: 'side' }],
+  });
+  const shell = new WebAppShell({
+    client: tab.client,
+    entries: [],
+    theme: { get: () => 'light', subscribe: () => () => {} },
+    fault: () => {},
+  });
+  const seen: string[] = [];
+  shell.watch((bars) => {
+    const front = bars.find((bar) => bar.front)?.region;
+    if (front !== undefined && seen.at(-1) !== front) seen.push(front);
+  });
+  await tab.client.route('/');
+  await tab.client.openLink(card);
+  await settle(world, tab);
+  return { world, tab, history, shell, seen };
+};
+
+const statuses = (client: PageClient) => [
+  client.region('main').status,
+  client.region('side').status,
+];
+
+describe('впереди область — на настоящем клиенте', () => {
+  it('перечитывание после обрыва не открывает: впереди остаётся side', async () => {
+    const { world, tab, seen } = await opened();
+    const before = [...seen];
+    const loading: string[] = [];
+    for (const region of ['main', 'side'] as const) {
+      tab.client.source(region).subscribe((state) => {
+        if (state.status === 'loading' || state.refreshing) {
+          loading.push(`${region}:${state.status}`);
+        }
+      });
+    }
+
+    const again = await new PageWire(world.host).connect(TOKEN_ANNA);
+    if (!again.ok) throw new Error('нет связи');
+    await tab.client.attach(again.value);
+
+    expect(before).toEqual(['main', 'side']);
+    expect(loading).toEqual(['main:ready', 'side:ready']);
+    expect(seen).toEqual(before);
+    expect(statuses(tab.client)).toEqual(['ready', 'ready']);
+  });
+
+  it('«Назад», открывший обе области, оставляет впереди side', async () => {
+    const { world, tab, history, seen } = await opened();
+    await tab.client.route('/menu');
+    await settle(world, tab);
+    tab.client.close('side');
+    await history.settled();
+    await tab.client.route('/?page=1');
+    await settle(world, tab);
+    expect(statuses(tab.client)).toEqual(['ready', 'empty']);
+    seen.length = 0;
+
+    await history.back();
+    await history.back();
+    await settle(world, tab);
+
+    expect(statuses(tab.client)).toEqual(['ready', 'ready']);
+    expect(seen.at(-1)).toBe('side');
+  });
+});

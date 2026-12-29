@@ -44,6 +44,7 @@ const current = $derived(
   bars.find((bar) => bar.region === 'main')?.href?.split('?')[0],
 );
 const beside = $derived(bars.some((bar) => bar.closable && bar.open));
+const front = $derived(bars.find((bar) => bar.front)?.region);
 
 /** «Войти» — к формам входа в шапке: своя, если вкладка была человеком. */
 const toEnter = () => {
@@ -145,7 +146,11 @@ $effect(() =>
       </a>
     {/each}
   </nav>
-  <main class="app-body" data-beside={beside ? '' : undefined}>
+  <main
+    class="app-body"
+    data-beside={beside ? '' : undefined}
+    data-front={front}
+  >
     {#each bars as bar (bar.region)}
       <div
         data-region={bar.region}

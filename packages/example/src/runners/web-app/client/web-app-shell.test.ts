@@ -64,7 +64,7 @@ const shell = (subject?: unknown) => {
   const theme = themes();
   const calls: unknown[] = [];
   const states = new Map<string, PageViewState>();
-  const listeners = new Map<string, (state: PageViewState) => void>();
+  const listeners = new Map<string, Set<(state: PageViewState) => void>>();
   const made = new WebAppShell({
     client: {
       route: async (url: string) => {
@@ -78,9 +78,10 @@ const shell = (subject?: unknown) => {
       source: (region) => ({
         get: () => states.get(region) ?? EMPTY,
         subscribe: (listener) => {
-          listeners.set(region, listener);
+          const heard = listeners.get(region) ?? new Set();
+          listeners.set(region, heard.add(listener));
           listener(states.get(region) ?? EMPTY);
-          return () => listeners.delete(region);
+          return () => heard.delete(listener);
         },
       }),
     },
@@ -95,7 +96,7 @@ const shell = (subject?: unknown) => {
     theme,
     change: (region: string, state: PageViewState) => {
       states.set(region, state);
-      listeners.get(region)?.(state);
+      for (const listener of listeners.get(region) ?? []) listener(state);
     },
   };
 };
@@ -230,6 +231,106 @@ describe('WebAppShell — каркас страницы', () => {
     made.close('main');
 
     expect(calls).toEqual([['close', 'side']]);
+  });
+});
+
+describe('WebAppShell — впереди та область, экран в которой открыли последним', () => {
+  const list = json.encode(TaskListScreenDef.at({ page: 1 }));
+  const card = json.encode(
+    UserCardScreenDef.at({ userId: '00000000-0000-4000-8000-000000000001' }),
+  );
+  const loading = (address: AddressJson): PageViewState => ({
+    ...EMPTY,
+    status: 'loading',
+    address,
+  });
+  const ready = (address: AddressJson): PageViewState => ({
+    ...EMPTY,
+    status: 'ready',
+    address,
+  });
+  const front = (made: WebAppShell) =>
+    made.bars().find((bar) => bar.front)?.region;
+
+  const beside = () => {
+    const made = shell();
+    made.change('main', loading(list));
+    made.change('main', ready(list));
+    made.change('side', loading(card));
+    made.change('side', ready(card));
+    return made;
+  };
+
+  it('пока открыта одна main — впереди она', () => {
+    expect(front(shell().made)).toBe('main');
+  });
+
+  it('открыли экран в side — впереди side', () => {
+    expect(front(beside().made)).toBe('side');
+  });
+
+  it('другой экран открыт в main при открытой side — впереди main', () => {
+    const { made, change } = beside();
+
+    change('main', loading(json.encode(TaskListScreenDef.at({ page: 2 }))));
+
+    expect(front(made)).toBe('main');
+  });
+
+  it('тот же адрес main открыт снова — впереди main', () => {
+    const { made, change } = beside();
+
+    change('main', loading(list));
+
+    expect(front(made)).toBe('main');
+  });
+
+  it('тот же адрес main открыт снова, пока ещё грузится, — впереди main', () => {
+    const { made, change } = shell();
+    change('main', loading(list));
+    change('side', loading(card));
+
+    change('main', loading(list));
+
+    expect(front(made)).toBe('main');
+  });
+
+  it('обрыв связи посреди загрузки — не открытие: впереди та же', () => {
+    const { made, change } = shell();
+    change('main', loading(list));
+    change('side', loading(card));
+
+    change('main', { ...loading(list), stale: 'offline' });
+
+    expect(front(made)).toBe('side');
+  });
+
+  it('живое перечитывание main при открытой side — впереди остаётся side', () => {
+    const { made, change } = beside();
+
+    change('main', { ...ready(list), refreshing: true });
+    change('main', ready(list));
+
+    expect(front(made)).toBe('side');
+  });
+
+  it('side закрыли — впереди main', () => {
+    const { made, change } = beside();
+
+    change('side', EMPTY);
+
+    expect(front(made)).toBe('main');
+  });
+
+  it('перемена доходит до того, кто смотрит полосы', () => {
+    const { made, change } = shell();
+    const seen: (string | undefined)[] = [];
+    made.watch((bars) => seen.push(bars.find((bar) => bar.front)?.region));
+    seen.length = 0;
+
+    change('side', loading(card));
+
+    expect(seen).toEqual(['side']);
   });
 });
 

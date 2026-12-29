@@ -24,6 +24,8 @@ export type RegionBar = {
   readonly region: PageRegionName;
   readonly open: boolean;
   readonly closable: boolean;
+  /** Область впереди: на узком экране соседняя не видна. */
+  readonly front: boolean;
   readonly note: string | undefined;
   /** Путь экрана области; нет адреса — нет и пути. */
   readonly href: string | undefined;
@@ -53,6 +55,9 @@ export type WebAppShellSpec = {
 
 const REGIONS: readonly PageRegionName[] = ['main', 'side', 'modal'];
 
+/** Соседние области, из которых на узком экране видна одна. */
+const NEIGHBOURS = ['main', 'side'] as const;
+
 const CLOSED = 'Войди, чтобы открыть';
 
 /** Правила каркаса: переходы, данное модулям, полосы областей. */
@@ -68,10 +73,14 @@ export class WebAppShell {
 
   private signedOut = false;
   private released = false;
+  /** Область, экран в которой открыли последним. */
+  private front: PageRegionName = 'main';
   /** Кто ждёт перемен самого каркаса: конец входа и новый выпуск. */
   private readonly own = new Set<() => void>();
 
   constructor(private readonly spec: WebAppShellSpec) {
+    // Раньше слушателей полос: им — уже с новой областью впереди.
+    for (const region of NEIGHBOURS) this.track(region);
     this.app = {
       get: () => this.appOf(spec.client.session().get()),
       subscribe: (listener) => {
@@ -98,6 +107,29 @@ export class WebAppShell {
         };
       },
     };
+  }
+
+  private track(region: (typeof NEIGHBOURS)[number]): void {
+    let before: PageViewState | undefined;
+    this.spec.client.source(region).subscribe((state) => {
+      if (WebAppShell.opened(before, state)) this.front = region;
+      else if (region === 'side' && state.status === 'empty') {
+        this.front = 'main';
+      }
+      before = state;
+    });
+  }
+
+  /**
+   * Новое открытие в области: `loading` ставит только оно, в том числе того же
+   * адреса. Обрыв связи публикует ту же загрузку заново, но с пометкой.
+   */
+  private static opened(
+    before: PageViewState | undefined,
+    state: PageViewState,
+  ): boolean {
+    if (state === before || state.status !== 'loading') return false;
+    return before?.status !== 'loading' || before.stale === state.stale;
   }
 
   notice(): PageNotice {
@@ -234,6 +266,7 @@ export class WebAppShell {
       region,
       open: state.status !== 'empty',
       closable: region !== 'main',
+      front: region === this.front,
       note: gone ? this.note(state) : undefined,
       href:
         state.address === undefined ? undefined : this.hrefOf(state.address),

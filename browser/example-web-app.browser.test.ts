@@ -119,6 +119,41 @@ describe('web-приложение в Chrome', () => {
   );
 
   test(
+    'на узком экране впереди та область, экран в которой открыли последним',
+    async () => {
+      const { fixture, page } = await started();
+      await fixture.open(page);
+      await page.view({ width: 360, height: 740, theme: 'light' });
+      await page.waitFor(shown('main', 'taskList'));
+      const visible = (name: 'main' | 'side') =>
+        page.evaluate<boolean>(
+          `document.querySelector('${region(name)}').checkVisibility()`,
+        );
+
+      await follow(page, '/user');
+      await page.waitFor(shown('side', 'userCard'));
+      expect(await visible('main')).toBe(false);
+
+      await follow(page, '/profile');
+      await page.waitFor(shown('main', 'profileSummary'));
+      await page.waitUntil(
+        `[...document.querySelectorAll('${region('main')} section *')].some((part) => part.textContent === 'Учётная запись активна' && part.checkVisibility())`,
+      );
+      expect(await visible('side')).toBe(false);
+
+      await follow(page, '/user');
+      await page.waitFor(shown('side', 'userCard'));
+      expect(await visible('side')).toBe(true);
+
+      await page.click(`${region('side')} button[data-close]`);
+      await page.waitUntil(
+        `document.querySelector('${region('main')}').checkVisibility()`,
+      );
+    },
+    SECONDS,
+  );
+
+  test(
     'задача создана формой; обновление данных не теряет текст и фокус',
     async () => {
       const { fixture, browser, page } = await started();
