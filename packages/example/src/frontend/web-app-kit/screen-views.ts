@@ -10,6 +10,8 @@ export type ScreenShow = {
   readonly before?: string;
   readonly facts?: readonly { readonly label: string; readonly text: string }[];
   readonly items?: ScreenItems;
+  /** Действие без полей, которое на этом экране главное, пока доступно. */
+  readonly main?: string;
   /** Имена действий, которых страница не рисует: у неё есть своё. */
   readonly omit?: readonly string[];
 };

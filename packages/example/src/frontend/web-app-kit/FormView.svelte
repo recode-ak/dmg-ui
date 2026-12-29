@@ -1,5 +1,5 @@
 <script lang="ts">
-import { tick } from 'svelte';
+import { type Snippet, tick } from 'svelte';
 import ButtonLabel from './ButtonLabel.svelte';
 import FieldView from './FieldView.svelte';
 import LateNote from './LateNote.svelte';
@@ -8,21 +8,20 @@ import { formClass } from './screen-model';
 import type { FormModel } from './screen-model.types';
 import type { ScreenSession } from './screen-session';
 
-const { item, session }: { item: FormModel; session: ScreenSession } = $props();
+const {
+  item,
+  session,
+  children,
+}: {
+  item: FormModel;
+  session: Pick<ScreenSession, 'send'>;
+  /** Что стоит в одном ряду с кнопкой формы. */
+  children?: Snippet;
+} = $props();
 const why = $derived(item.button.why);
 </script>
 
-<form
-  data-form={item.name}
-  novalidate
-  onsubmit={(event) => {
-    event.preventDefault();
-    void sendForm(session, item.source, event.currentTarget, tick);
-  }}
->
-  {#each item.fields as field (field.key)}
-    <FieldView {field} />
-  {/each}
+{#snippet submit()}
   {#if item.fields.length === 0 && why !== undefined}
     <small class="dmg-sub" data-why={item.name}>{why}</small>
   {:else}
@@ -39,5 +38,26 @@ const why = $derived(item.button.why);
     {#if why !== undefined}
       <p class="dmg-sub" id={item.whyId}>{why}</p>
     {/if}
+  {/if}
+{/snippet}
+
+<form
+  data-form={item.name}
+  novalidate
+  onsubmit={(event) => {
+    event.preventDefault();
+    void sendForm(session, item.source, event.currentTarget, tick);
+  }}
+>
+  {#each item.fields as field (field.key)}
+    <FieldView {field} />
+  {/each}
+  {#if children === undefined}
+    {@render submit()}
+  {:else}
+    <div class="dmg-acts">
+      {@render submit()}
+      {@render children()}
+    </div>
   {/if}
 </form>

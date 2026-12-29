@@ -48,31 +48,33 @@ const common = $derived({
   <fieldset class="dmg-field" disabled={field.disabled}>
     <legend>{field.label}</legend>
     {@render hint()}
-    {#each choices as choice, index (index)}
-      <label class="dmg-pick">
-        {#if field.widget === 'checkboxes'}
-          <input
-            type="checkbox"
-            {...common}
-            checked={choice.chosen}
-            aria-disabled={choice.blocked === undefined ? undefined : 'true'}
-            title={choice.blocked}
-            onchange={(event) =>
-              toggleChoice(binding, choice, event.currentTarget)}
-          />
-        {:else}
-          <input
-            type="radio"
-            {...common}
-            name="{id}-{field.name}"
-            value={String(index)}
-            checked={choice.chosen}
-            onchange={() => binding.onInput(choice.value)}
-          />
-        {/if}
-        <span>{choice.label}</span>
-      </label>
-    {/each}
+    <div class="app-options">
+      {#each choices as choice, index (index)}
+        <label class="dmg-pick">
+          {#if field.widget === 'checkboxes'}
+            <input
+              type="checkbox"
+              {...common}
+              checked={choice.chosen}
+              aria-disabled={choice.blocked === undefined ? undefined : 'true'}
+              title={choice.blocked}
+              onchange={(event) =>
+                toggleChoice(binding, choice, event.currentTarget)}
+            />
+          {:else}
+            <input
+              type="radio"
+              {...common}
+              name="{id}-{field.name}"
+              value={String(index)}
+              checked={choice.chosen}
+              onchange={() => binding.onInput(choice.value)}
+            />
+          {/if}
+          <span>{choice.label}</span>
+        </label>
+      {/each}
+    </div>
     {@render issues()}
   </fieldset>
 {:else if field.widget === 'checkbox'}

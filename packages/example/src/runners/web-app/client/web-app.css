@@ -337,12 +337,19 @@ body {
 .app-screen form > :is(.dmg-go, .dmg-even) {
   justify-self: start;
 }
+/* Колонка рядом узкая: дело во всю её ширину. */
+[data-region="side"] .app-screen form > :is(.dmg-go, .dmg-even) {
+  justify-self: stretch;
+}
 .app-screen .dmg-field {
   max-inline-size: 36rem;
 }
 .app-screen .dmg-rows,
 .app-screen .dmg-facts {
   max-inline-size: 46rem;
+}
+.app-screen .app-aside .dmg-rows {
+  max-inline-size: none;
 }
 /* Подпись над заголовком стоит к нему ближе, чем остальное. */
 .app-screen > .dmg-sub:has(+ .dmg-say) {

@@ -15,6 +15,7 @@ import {
   region,
   scripts,
   shown,
+  unfoldNew,
 } from './example-web-app.probes';
 
 // Web-приложение в настоящем Chrome: разделы на Svelte, React и без
@@ -157,6 +158,7 @@ ${rule}`,
 /** Задача из списка задач; ждёт, пока она появится в нём. */
 const create = async (page: BrowserPage, title: string) => {
   await page.waitFor(TITLE);
+  await unfoldNew(page);
   await setValue(page, TITLE, title);
   await page.click(SEND);
   await page.waitUntil(listed(title));
@@ -179,7 +181,7 @@ const openProfile = async (
 
 /** Есть ли в основной области строка с названием задачи. */
 const listed = (title: string) =>
-  `[...document.querySelectorAll('${region('main')} section p')].some((line) => line.textContent.includes(${JSON.stringify(title)}))`;
+  `[...document.querySelectorAll('${region('main')} section p, ${region('main')} .app-deal h1')].some((line) => line.textContent.includes(${JSON.stringify(title)}))`;
 
 /**
  * Фокус встал на заголовок области. Смена фокуса разметку не меняет, поэтому
@@ -280,6 +282,7 @@ describe('web-приложение в Chrome', () => {
       await page.waitUntil(listed('Первая из формы'));
 
       await page.waitFor(TITLE);
+      await unfoldNew(page);
       await page.evaluate(`document.querySelector('${TITLE}').focus()`);
       await setValue(page, TITLE, 'Набираю');
       await page.evaluate(`(() => {
@@ -289,6 +292,7 @@ describe('web-приложение в Chrome', () => {
       const other = await browser.newPage();
       await other.goto(fixture.origin);
       await other.waitFor(TITLE);
+      await unfoldNew(other);
       await setValue(other, TITLE, 'Из соседней вкладки');
       await other.click(SEND);
 
@@ -503,7 +507,16 @@ describe('web-приложение в Chrome', () => {
         .map(({ path }) => `/${path}`);
       const atStart = await scripts(page);
       expect(code.length).toBeGreaterThan(8);
-      expect(atStart).toEqual(expect.arrayContaining(code));
+      // Список задач страницы берёт свой код поверх общего: общий приезжает
+      // внутри него, а его собственный кусок-обёртка не нужен.
+      expect(atStart).toEqual(
+        expect.arrayContaining(
+          code.filter(
+            (path) =>
+              path !== fixture.chunkOf('todo/logic/shared/task-list.scode.ts'),
+          ),
+        ),
+      );
 
       for (const [path, screen] of [
         ['/user', 'userCard'],
@@ -667,6 +680,7 @@ describe('web-приложение: действие могло записать
       const check = `${region('main')} [data-answer] + button`;
       const said = `document.querySelector('${note}')?.textContent.trim() ?? ''`;
       await page.evaluate('void (window.down = true)');
+      await unfoldNew(page);
       await setValue(page, TITLE, 'Вторая');
       await page.click(SEND);
       await page.waitFor(check);
@@ -794,7 +808,6 @@ describe('web-приложение: права и человек на откры
       })()`);
       await page.insertText('Набираю');
       const path = await page.evaluate<string>('location.pathname');
-      // Поле уже несёт значение по умолчанию: сверяется всё набранное.
       const [typed] = await field(page);
       expect(typed).toContain('Набираю');
       const kept = [typed, 'тот же', true, path];

@@ -319,7 +319,15 @@ export const screenModel = (
     facts: show.facts ?? [],
     items: drawn,
     forms: weighed(
-      own.map((form) => formModel(form, at, region.scope)),
+      own.map((form) =>
+        formModel(
+          form.name === show.main && form.available
+            ? { ...form, primary: true }
+            : form,
+          at,
+          region.scope,
+        ),
+      ),
       drawn,
     ),
     rows: blocks

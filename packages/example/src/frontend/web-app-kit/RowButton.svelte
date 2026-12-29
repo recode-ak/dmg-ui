@@ -5,13 +5,20 @@ import { pressRow } from './screen-acts';
 import type { RowButtonModel } from './screen-model.types';
 import type { ScreenSession } from './screen-session';
 
-const { button, session }: { button: RowButtonModel; session: ScreenSession } =
-  $props();
+const {
+  button,
+  session,
+  look = 'dmg-alt',
+}: {
+  button: RowButtonModel;
+  session: ScreenSession;
+  look?: 'dmg-go' | 'dmg-alt';
+} = $props();
 </script>
 
 <button
   type="button"
-  class="dmg-alt"
+  class={look}
   data-ask={button.key}
   aria-disabled={button.idle ? 'true' : undefined}
   aria-busy={button.busy ? 'true' : undefined}

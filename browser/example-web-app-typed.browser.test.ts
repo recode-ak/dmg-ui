@@ -7,7 +7,7 @@ import {
   ExampleWebAppFixture,
   type ExampleWebAppSetup,
 } from './example-web-app.fixture';
-import { follow, region } from './example-web-app.probes';
+import { DONE_TASKS, follow, region } from './example-web-app.probes';
 
 // Набранное в web-приложении: уход с экрана, перезагрузка и «Назад» текст
 // не теряют; двойное нажатие — одна запись.
@@ -56,10 +56,7 @@ const awayAndBack = async (page: BrowserPage) => {
 
 /** Сколько строк основной области называют задачу `title`. */
 const rows = (title: string) =>
-  `[...document.querySelectorAll('${region('main')} section p')].filter((line) => line.textContent.includes(${JSON.stringify(title)})).length`;
-
-/** Есть строка выполненной задачи. */
-const DONE_ROWS = `[...document.querySelectorAll('${region('main')} section li small')].some((line) => line.textContent === 'Выполнена')`;
+  `[...document.querySelectorAll('${region('main')} section p, ${region('main')} .app-deal h1')].filter((line) => line.textContent.includes(${JSON.stringify(title)})).length`;
 
 describe('набранное в web-приложении', () => {
   test(
@@ -110,7 +107,7 @@ describe('набранное в web-приложении', () => {
         button.click();
       })()`);
 
-      await page.waitUntil(DONE_ROWS);
+      await page.waitUntil(`${DONE_TASKS} === 1`);
       expect(await page.text(`${region('main')}`)).not.toContain(
         'уже выполнена',
       );

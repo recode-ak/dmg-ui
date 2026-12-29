@@ -1,5 +1,5 @@
 <script lang="ts">
-import { tick } from 'svelte';
+import { type Snippet, tick } from 'svelte';
 import ButtonLabel from './ButtonLabel.svelte';
 import LateNote from './LateNote.svelte';
 import { confirmYes, declineQuestion } from './screen-acts';
@@ -10,7 +10,16 @@ import { SCREEN_WORDS } from './screen-texts.const';
 const {
   question,
   session,
-}: { question: ConfirmModel; session: ScreenSession } = $props();
+  whole = false,
+  children,
+}: {
+  question: ConfirmModel;
+  session: Pick<ScreenSession, 'confirm' | 'decline'>;
+  /** Вопрос стоит вместо экрана: он и есть заголовок. */
+  whole?: boolean;
+  /** О чём спрашивают — перед кнопками. */
+  children?: Snippet;
+} = $props();
 </script>
 
 <div
@@ -20,8 +29,13 @@ const {
   role="group"
   aria-label={question.label}
 >
-  <p class="dmg-part">{question.label}</p>
+  {#if whole}
+    <h1 class="dmg-say">{question.label}</h1>
+  {:else}
+    <p class="dmg-part">{question.label}</p>
+  {/if}
   <p class="dmg-sub">{question.description}</p>
+  {@render children?.()}
   <div class="dmg-acts">
     <button
       type="button"

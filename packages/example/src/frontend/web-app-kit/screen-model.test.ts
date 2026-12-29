@@ -181,6 +181,19 @@ describe('screenModel — область глазами разметки', () =>
     ]);
   });
 
+  it('main: названное действие без полей — главная, недоступное им не становится', () => {
+    const place = (over: Partial<PageForm>) =>
+      screenModel(
+        region([action('complete', over)]),
+        draws({ main: 'complete' }),
+      ).forms.map((form) => form.place);
+
+    expect(place({})).toEqual(['primary']);
+    expect(place({ available: false, reason: 'Уже выполнена' })).toEqual([
+      'none',
+    ]);
+  });
+
   it('omit: действие экрана не рисуется ни формой, ни кнопкой строки', () => {
     const show = { omit: ['close', 'complete'] };
 

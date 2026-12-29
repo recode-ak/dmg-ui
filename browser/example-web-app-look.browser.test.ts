@@ -2,8 +2,17 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { useTempDir } from 'dmg-core/testing';
 import { Browser } from './browser';
 import type { BrowserPage } from './browser-page';
+import { setValue } from './example-web.probes';
 import { ExampleWebAppFixture } from './example-web-app.fixture';
-import { follow, region, shown } from './example-web-app.probes';
+import {
+  DEAL,
+  DONE_TASKS,
+  follow,
+  OPEN_TASKS,
+  region,
+  shown,
+  unfoldNew,
+} from './example-web-app.probes';
 
 // Вид web-приложения в настоящем Chrome: лишнее нажатие не повторяет
 // действие, страница не едет вбок, меню на месте.
@@ -27,7 +36,9 @@ const started = async () => {
   return { fixture, page };
 };
 
+const TITLE = `${region('main')} form[data-form="create"] input[name="title"]`;
 const SEND = `${region('main')} form[data-form="create"] button[type="submit"]`;
+const SEVERAL = `${region('main')} [data-open="several"]`;
 const DONE = '#done';
 const form = (name: string) => `${region('main')} form[data-form="${name}"]`;
 
@@ -44,9 +55,13 @@ const countCalls = (page: BrowserPage, uc: string) =>
 
 const calls = (page: BrowserPage) => page.evaluate<number>('window.calls');
 
-/** Строк задач с таким состоянием. */
-const LINES = (status: 'Открыта' | 'Выполнена') =>
-  `[...document.querySelectorAll('${region('main')} section li small')].filter((line) => line.textContent === '${status}').length`;
+/** Добавляет задачу и ждёт, пока открытых станет `open`. */
+const add = async (page: BrowserPage, open: number) => {
+  await unfoldNew(page);
+  await setValue(page, TITLE, `Задача ${open}`);
+  await page.click(SEND);
+  await page.waitUntil(`${OPEN_TASKS} === ${open}`);
+};
 
 /** Дать ответу и лишнему вызову время дойти. */
 const SETTLE_MS = 500;
@@ -57,19 +72,23 @@ describe('вид web-приложения в Chrome', () => {
     async () => {
       const { page } = await started();
       await page.waitFor(SEND);
+      await setValue(page, TITLE, 'Первая');
       await countCalls(page, 'createTask');
 
       // Двойной щелчок как у человека, затем запоздалый второй — после ответа.
       await page.mouseClick(SEND);
       await page.mouseClick(SEND, { count: 2 });
-      await page.waitUntil(`${LINES('Открыта')} === 1`);
+      await page.waitUntil(`${OPEN_TASKS} === 1`);
+      // «Новая задача» раскрыта и названа: лишний щелчок было бы чем записать.
+      await unfoldNew(page);
+      await setValue(page, TITLE, 'Вторая');
       await page.mouseClick(SEND, { count: 2 });
       await Bun.sleep(SETTLE_MS);
       expect(await calls(page)).toBe(1);
 
       await page.evaluate(`document.querySelector('${SEND}').focus()`);
       await page.hold('Enter', 5);
-      await page.waitUntil(`${LINES('Открыта')} === 2`);
+      await page.waitUntil(`${OPEN_TASKS} === 2`);
       await Bun.sleep(SETTLE_MS);
       expect(await calls(page)).toBe(2);
     },
@@ -80,18 +99,13 @@ describe('вид web-приложения в Chrome', () => {
     'второй щелчок по «✅ Выполнить» второго вызова не даёт',
     async () => {
       const { page } = await started();
-      await page.click(SEND);
-      await page.waitUntil(`${LINES('Открыта')} === 1`);
+      await add(page, 1);
       await countCalls(page, 'completeTask');
-      const mark = () =>
-        page.evaluate(
-          `[...document.querySelectorAll('${region('main')} section button')].find((button) => button.innerText.trim() === 'Выполнить').id = 'done'`,
-        );
-      await mark();
+      await page.evaluate(`document.querySelector('${DEAL}').id = 'done'`);
 
       await page.mouseClick(DONE);
       await page.mouseClick(DONE, { count: 2 });
-      await page.waitUntil(`${LINES('Выполнена')} === 1`);
+      await page.waitUntil(`${DONE_TASKS} === 1`);
       await Bun.sleep(SETTLE_MS);
 
       expect(await calls(page)).toBe(1);
@@ -103,8 +117,7 @@ describe('вид web-приложения в Chrome', () => {
     'вернулся к кнопке, ждущей ответа, — «Отправляем» сразу',
     async () => {
       const { page } = await started();
-      await page.click(SEND);
-      await page.waitUntil(`${LINES('Открыта')} === 1`);
+      await add(page, 1);
       // Ответ на «Выполнить» не приходит, остальное идёт.
       await page.evaluate(`(() => {
         const send = WebSocket.prototype.send;
@@ -112,12 +125,12 @@ describe('вид web-приложения в Chrome', () => {
           if (JSON.parse(data).call?.uc !== 'completeTask') send.call(this, data);
         };
       })()`);
-      const busy = `${region('main')} section li button[aria-busy="true"]`;
+      const busy = `${DEAL}[aria-busy="true"]`;
       const delay = () =>
         page.evaluate<string>(
           `getComputedStyle(document.querySelector('${busy} > .dmg-busy')).animationDelay`,
         );
-      await page.click(`${region('main')} section li .app-acts button`);
+      await page.click(DEAL);
       await page.waitFor(busy);
       expect(await delay()).toBe('0.3s');
 
@@ -134,8 +147,9 @@ describe('вид web-приложения в Chrome', () => {
     '«Да» в пути: «Отмену» не нажать, вопрос стоит до ответа',
     async () => {
       const { page } = await started();
-      await page.click(SEND);
-      await page.waitUntil(`${LINES('Открыта')} === 1`);
+      await add(page, 1);
+      await add(page, 2);
+      await page.click(SEVERAL);
       await page.evaluate(
         `${`[...document.querySelectorAll('${region('main')} .app-pick input')]`}[0].click()`,
       );
@@ -174,6 +188,7 @@ describe('вид web-приложения в Chrome', () => {
           if (JSON.parse(data).call?.uc !== 'createTask') send.call(this, data);
         };
       })()`);
+      await setValue(page, TITLE, 'Без ответа');
       await page.click(SEND);
       await page.waitFor(`${SEND}[aria-busy="true"]`);
       const tops = await page.evaluate<number[]>(
@@ -203,10 +218,7 @@ describe('вид web-приложения в Chrome', () => {
     'после ответа и «Закрыть» фокус не на body',
     async () => {
       const { page } = await started();
-      for (const open of [1, 2]) {
-        await page.click(SEND);
-        await page.waitUntil(`${LINES('Открыта')} === ${open}`);
-      }
+      for (const open of [1, 2, 3]) await add(page, open);
       const press = async (element: string) => {
         await page.evaluate(`${element}.focus()`);
         await page.press('Enter');
@@ -219,11 +231,12 @@ describe('вид web-приложения в Chrome', () => {
         `[...document.querySelectorAll('${region('main')} section button')].find((found) => found.innerText.trim() === '${text}')`;
 
       await press(button('Выполнить'));
-      await page.waitUntil(`${LINES('Выполнена')} === 1`);
+      await page.waitUntil(`${DONE_TASKS} === 1`);
       await Bun.sleep(SETTLE_MS);
       expect(['answer', 'H1 main']).toContain(await focused());
 
-      // Отметить оставшуюся открытой.
+      // Отметить одну из оставшихся открытыми.
+      await page.click(SEVERAL);
       await page.click(`${region('main')} .app-pick input:not(:checked)`);
       await Bun.sleep(SETTLE_MS);
       await press(
@@ -233,7 +246,7 @@ describe('вид web-приложения в Chrome', () => {
       await press(
         `document.querySelector('${region('main')} [data-question] .dmg-go')`,
       );
-      await page.waitUntil(`${LINES('Выполнена')} === 2`);
+      await page.waitUntil(`${DONE_TASKS} === 2`);
       await Bun.sleep(SETTLE_MS);
       expect(['answer', 'H1 main']).toContain(await focused());
 
@@ -252,10 +265,8 @@ describe('вид web-приложения в Chrome', () => {
     'отметка пробелом не уводит фокус; отметки во время ответа доходят обе',
     async () => {
       const { page } = await started();
-      for (const open of [1, 2]) {
-        await page.click(SEND);
-        await page.waitUntil(`${LINES('Открыта')} === ${open}`);
-      }
+      for (const open of [1, 2, 3]) await add(page, open);
+      await page.click(SEVERAL);
       const boxes = `[...document.querySelectorAll('${region('main')} .app-pick input')]`;
       const marks = () =>
         page.evaluate<boolean[]>(`${boxes}.map((box) => box.checked)`);
@@ -268,24 +279,26 @@ describe('вид web-приложения в Chrome', () => {
       ).toBe(true);
       await page.press('Space');
       await Bun.sleep(SETTLE_MS);
-      expect(await marks()).toEqual([false, false]);
+      expect(await marks()).toEqual([false, false, false]);
+      await page.click(`${region('main')} [data-screen] .dmg-acts > .dmg-alt`);
 
-      // «Выполнить» первой строки в пути: отметка ждёт его в очереди экрана.
+      // «Выполнить» дела в пути: отметка ждёт его в очереди экрана.
       await page.evaluate(`(() => {
         const send = WebSocket.prototype.send;
         WebSocket.prototype.send = function (data) {
           setTimeout(() => send.call(this, data), 1500);
         };
       })()`);
-      await page.click(`${region('main')} section li .app-acts button`);
+      await page.click(DEAL);
+      await page.click(SEVERAL);
       await page.evaluate(`${boxes}[1].click()`);
       await page.evaluate(`${boxes}[1].click()`);
       expect(
         await page.evaluate<boolean>(`${boxes}.some((box) => box.disabled)`),
       ).toBe(false);
-      expect(await marks()).toEqual([false, true]);
+      expect(await marks()).toEqual([false, true, false]);
 
-      await page.waitUntil(`${LINES('Выполнена')} === 1`);
+      await page.waitUntil(`${boxes}.length === 2`);
       // Перечитывание по событию тоже задержано: вопрос задаётся после него.
       await Bun.sleep(3000 + SETTLE_MS);
       // Дошла до экрана, а не осталась только на флажке: «Выполнить
@@ -294,7 +307,7 @@ describe('вид web-приложения в Chrome', () => {
         `${region('main')} form[data-form="completeSelected"] button`,
       );
       await page.click(`${region('main')} [data-question] .dmg-go`);
-      await page.waitUntil(`${LINES('Выполнена')} === 2`);
+      await page.waitUntil(`${DONE_TASKS} === 2`);
     },
     SECONDS,
   );
@@ -372,10 +385,10 @@ describe('вид web-приложения в Chrome', () => {
     async () => {
       const { page } = await started();
       await page.view({ width: 360, height: 740, theme: 'light' });
-      // Свёрнутая форма со всеми виджетами, и датой тоже.
-      await page.click(
-        `${region('main')} details:has(form[data-form="plan"]) summary`,
-      );
+      // Форма со всеми виджетами, и датой тоже.
+      await unfoldNew(page);
+      await page.click(`${region('main')} [data-open="plan"]`);
+      await page.waitFor(form('plan'));
 
       const spilled = await page.evaluate<{
         overflow: number;
@@ -473,20 +486,26 @@ describe('вид web-приложения в Chrome', () => {
       // Нажатие до ответа на прошлое страница не берёт.
       const answered = () =>
         page.waitUntil(
-          `${LINES('Открыта')} === 1 && document.querySelector('${region('main')} [aria-busy="true"]') === null`,
+          `${OPEN_TASKS} === 2 && document.querySelector('${region('main')} [aria-busy="true"]') === null`,
         );
       const BOX = `${region('main')} .app-pick input`;
       const ASK = `${form('completeSelected')} button`;
       const YES = `${region('main')} [data-question] .dmg-go`;
+      await add(page, 1);
+      await unfoldNew(page);
+      await setValue(page, TITLE, 'Вторая');
 
       // С клавиатуры: фокус из кода браузер обводил бы как свой; после
       // щелчка и касания — нет.
-      await page.tabTo(`${form('create')} input[name="title"]`);
+      await page.tabTo(TITLE);
       expect(await focused()).toBe(' solid');
       await page.tabTo(SEND);
       await page.press('Enter');
       await answered();
-      expect(await focused()).toBe('dmg-go solid');
+      expect(await focused()).toBe('dmg-even solid');
+      await page.tabTo(SEVERAL);
+      await page.press('Enter');
+      expect(await settled()).toBe('dmg-say none');
       await page.tabTo(BOX);
       await page.press('Space');
       await page.tabTo(ASK);
@@ -495,17 +514,14 @@ describe('вид web-приложения в Chrome', () => {
       await page.tabTo(YES);
       expect(await focused()).toBe('dmg-go solid');
       await page.press('Enter');
-      await page.waitUntil(`${LINES('Выполнена')} === 1`);
+      await page.waitUntil(`${DONE_TASKS} === 1`);
       expect(await settled()).toBe('dmg-note none');
 
-      // Заголовок: «✅ Выполнить» исчезает вместе с фокусом, заметки нет.
+      // Заголовок: «Выполнить» дела исчезает вместе с фокусом, заметки нет.
       await page.press('Tab');
-      await page.tabTo(SEND);
+      await page.tabTo(DEAL);
       await page.press('Enter');
-      await answered();
-      await page.tabTo(`${region('main')} section li .app-acts button`);
-      await page.press('Enter');
-      await page.waitUntil(`${LINES('Выполнена')} === 2`);
+      await page.waitUntil(`${DONE_TASKS} === 2`);
       expect(await settled()).toBe('dmg-say none');
     },
     SECONDS,

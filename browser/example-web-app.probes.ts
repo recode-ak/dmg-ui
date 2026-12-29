@@ -22,3 +22,20 @@ export const scripts = (page: BrowserPage) =>
 /** Щелчок по ссылке меню. */
 export const follow = (page: BrowserPage, path: string) =>
   page.click(`nav a[href="${path}"]`);
+
+// Главный экран задач: дело, «Потом», «Сделано» и свёрнутая «Новая задача».
+
+/** «Выполнить» у дела. */
+export const DEAL = `${region('main')} .app-deal .dmg-go`;
+
+/** Открытых задач на главном экране: дело и «Потом». */
+export const OPEN_TASKS = `document.querySelectorAll('${region('main')} .app-deal h1, ${region('main')} .app-head + .dmg-rows > li').length`;
+
+/** Строк сделанных задач. */
+export const DONE_TASKS = `[...document.querySelectorAll('${region('main')} section li small')].filter((line) => line.textContent.startsWith('Сделана')).length`;
+
+/** Раскрыть «Новую задачу», если она свёрнута. */
+export const unfoldNew = (page: BrowserPage) =>
+  page.evaluate(
+    `document.querySelector('${region('main')} .app-new:not([open]) > summary')?.click()`,
+  );

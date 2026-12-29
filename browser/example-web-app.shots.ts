@@ -11,7 +11,15 @@ import {
   ExampleWebAppFixture,
   type ExampleWebAppSetup,
 } from './example-web-app.fixture';
-import { follow, region, shown } from './example-web-app.probes';
+import {
+  DEAL,
+  DONE_TASKS,
+  follow,
+  OPEN_TASKS,
+  region,
+  shown,
+  unfoldNew,
+} from './example-web-app.probes';
 
 const WIDTHS = [
   { width: 360, height: 740 },
@@ -41,14 +49,13 @@ type Screen = {
 const form = (name: string) => `${region('main')} form[data-form="${name}"]`;
 const TITLE = `${form('create')} input[name="title"]`;
 const CREATE = `${form('create')} button[type="submit"]`;
-const ROWS = `document.querySelectorAll('${region('main')} section li').length`;
 
 /** Дольше срока строки «Ответа пока нет». */
 const LATE_MS = 6_000;
 
 const TITLES = [
-  'Записаться к врачу и узнать, какие анализы сдать заранее',
   'Купить хлеб',
+  'Записаться к врачу и узнать, какие анализы сдать заранее',
 ];
 
 const list = async (page: BrowserPage) => {
@@ -56,18 +63,23 @@ const list = async (page: BrowserPage) => {
   await page.waitFor(TITLE);
 };
 
-/** Две задачи: одна выполнена — в списке видны оба вида строки. */
+const add = async (page: BrowserPage, title: string, open: number) => {
+  await unfoldNew(page);
+  await setValue(page, TITLE, title);
+  await page.click(CREATE);
+  await page.waitUntil(`${OPEN_TASKS} === ${open}`);
+};
+
+const complete = async (page: BrowserPage, done: number) => {
+  await page.click(DEAL);
+  await page.waitUntil(`${DONE_TASKS} === ${done}`);
+};
+
+/** Две задачи: одна выполнена — на экране дело и «Сделано». */
 const seeded = async (page: BrowserPage) => {
   await list(page);
-  for (const [at, title] of TITLES.entries()) {
-    await setValue(page, TITLE, title);
-    await page.click(CREATE);
-    await page.waitUntil(`${ROWS} === ${at + 1}`);
-  }
-  await page.click(`${region('main')} section li:last-child .app-acts button`);
-  await page.waitUntil(
-    `document.querySelectorAll('${region('main')} section li .app-acts').length === 1`,
-  );
+  for (const [at, title] of TITLES.entries()) await add(page, title, at + 1);
+  await complete(page, 1);
 };
 
 /** Дольше срока полосы «Нет связи». */
@@ -83,12 +95,13 @@ const cut = async (page: BrowserPage, fixture: ExampleWebAppFixture) => {
 
 /** Следующая страница списка, ответ на которую задержан: на месте очертания. */
 const paging = async (page: BrowserPage) => {
-  await seeded(page);
-  await setValue(page, TITLE, 'Полить цветы');
-  await page.click(CREATE);
-  await page.waitUntil(`${ROWS} === 2`);
-  await setValue(page, TITLE, 'Вынести мусор');
-  await page.click(CREATE);
+  await list(page);
+  // Страница — десять строк: одиннадцатая задача заводит вторую.
+  for (let done = 1; done <= 11; done += 1) {
+    await add(page, `Дело ${done}`, 1);
+    await page.click(DEAL);
+    await page.waitUntil(`${OPEN_TASKS} === 0`);
+  }
   await Bun.sleep(WORD_MS);
   await page.evaluate(`(() => {
     const send = WebSocket.prototype.send;
@@ -114,21 +127,20 @@ const SCREENS: readonly Screen[] = [
     name: 'plan',
     ready: async (page) => {
       await seeded(page);
-      await page.click(
-        `${region('main')} details:has(form[data-form="plan"]) summary`,
-      );
-      await page.evaluate(
-        `document.querySelector('${form('plan')}').closest('details').scrollIntoView()`,
-      );
+      await unfoldNew(page);
+      await page.click(`${region('main')} [data-open="plan"]`);
+      await page.waitFor(form('plan'));
     },
   },
   {
     name: 'confirm',
     ready: async (page) => {
       await seeded(page);
+      await add(page, 'Полить цветы', 2);
+      await page.click(`${region('main')} [data-open="several"]`);
       await page.click(`${region('main')} section .app-pick input`);
       await page.click(`${form('completeSelected')} button`);
-      await page.waitFor(`${region('main')} section .dmg-even`);
+      await page.waitFor(`${region('main')} [data-question]`);
     },
   },
   {

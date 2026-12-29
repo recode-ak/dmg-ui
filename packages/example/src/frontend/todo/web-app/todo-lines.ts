@@ -8,6 +8,7 @@ import {
 } from '../../../platform/ui';
 import { SCREEN_WORDS } from '../../web-app-kit/screen-texts.const';
 import { type ScreenShow, screenShow } from '../../web-app-kit/screen-views';
+import { TODO_WORDS } from './todo-texts.const';
 
 /** «Закрыть» — только у `side`, и это кнопка каркаса. */
 const CLOSE = ['close'] as const;
@@ -17,6 +18,15 @@ type Row = {
   title: string;
   status: 'open' | 'done' | 'archived';
 };
+
+type PageRow = Row & {
+  createdAt: number;
+  completedAt?: number;
+  assignment?: { assigneeId: string };
+};
+
+/** Имя человека по его id — даёт приложение. */
+export type NameOf = (uuid: string) => string;
 
 /**
  * Строки задач: у выполненной — только переход на неё; отметка — у открытой,
@@ -40,24 +50,81 @@ const taskItems = (
   })),
 });
 
+/** Строка под названием на главном экране: чего ждёт задача и с каких пор. */
+const lineOf = (task: PageRow, nameOf: NameOf): string => {
+  if (task.status !== 'open') {
+    return task.completedAt === undefined
+      ? SCREEN_WORDS.done
+      : TODO_WORDS.doneAt(task.completedAt);
+  }
+  return task.assignment === undefined
+    ? TODO_WORDS.waiting(task.createdAt)
+    : TODO_WORDS.assignedTo(nameOf(task.assignment.assigneeId));
+};
+
+/**
+ * Строки главного экрана: открытую открывают и выполняют, сделанную только
+ * открывают; отметка — у открытой.
+ */
+const pageItems = (
+  tasks: readonly PageRow[],
+  selected: readonly string[],
+  nameOf: NameOf,
+): NonNullable<ScreenShow['items']> => ({
+  list: 'tasks',
+  none: '',
+  pick: { form: 'toggle', field: 'taskId' },
+  rows: tasks.map((task) => ({
+    title: task.title,
+    detail: lineOf(task, nameOf),
+    ...(task.status === 'open'
+      ? {
+          actions: ['open', 'complete'],
+          pick: { value: task.uuid, chosen: selected.includes(task.uuid) },
+        }
+      : { actions: ['open'] }),
+  })),
+});
+
+/** Сколько сделано — подпись свёрнутого списка; ничего — списка нет. */
+const doneFact = (owned: readonly Row[]): NonNullable<ScreenShow['facts']> => {
+  const count = owned.filter((task) => task.status !== 'open').length;
+  return count === 0 ? [] : [{ label: TODO_WORDS.done, text: `${count}` }];
+};
+
 /** Что показывают экраны задач: по виду на каждый экран модуля. */
-export const todoViews = ModuleViews.of(TodoUiModuleDef, [
-  screenShow(TaskListScreenDef, ({ tasks }, { selected }) => ({
-    items: taskItems(tasks, selected),
-    omit: CLOSE,
-  })),
-  screenShow(TaskCardScreenDef, ({ title, status }) => ({
-    facts: [
-      { label: SCREEN_WORDS.title, text: title },
-      {
-        label: SCREEN_WORDS.state,
-        text: SCREEN_WORDS[status],
-      },
-    ],
-  })),
-  screenShow(AssignedTasksScreenDef, ({ tasks }, { selected }) => ({
-    items: taskItems(tasks, selected),
-    omit: CLOSE,
-  })),
-  screenShow(MainMenuScreenDef, () => ({ omit: CLOSE })),
-]);
+export const todoViews = (nameOf: NameOf) =>
+  ModuleViews.of(TodoUiModuleDef, [
+    screenShow(TaskListScreenDef, ({ tasks, owned }, { selected }) => ({
+      items: pageItems(tasks, selected, nameOf),
+      facts: doneFact(owned),
+      // Переход к части по номеру человеку не нужен: есть «Дальше».
+      omit: [...CLOSE, 'jumpTo'],
+    })),
+    screenShow(
+      TaskCardScreenDef,
+      ({ title, status, createdAt, assignment }) => ({
+        title,
+        facts: [
+          { label: SCREEN_WORDS.state, text: SCREEN_WORDS[status] },
+          { label: TODO_WORDS.added, text: TODO_WORDS.day(createdAt) },
+          ...(assignment === undefined
+            ? []
+            : [
+                {
+                  label: TODO_WORDS.assigned,
+                  text: nameOf(assignment.assigneeId),
+                },
+              ]),
+        ],
+        main: 'complete',
+        // Поручить задачу учебному приложению некому: людей выбрать нечем.
+        omit: ['assign'],
+      }),
+    ),
+    screenShow(AssignedTasksScreenDef, ({ tasks }, { selected }) => ({
+      items: taskItems(tasks, selected),
+      omit: CLOSE,
+    })),
+    screenShow(MainMenuScreenDef, () => ({ omit: CLOSE })),
+  ]);

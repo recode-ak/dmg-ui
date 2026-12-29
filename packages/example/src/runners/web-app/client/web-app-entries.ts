@@ -16,6 +16,12 @@ import {
   TodoUiModuleDef,
   UsersUiModuleDef,
 } from '../../../platform/ui';
+import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
+
+/** Имя человека примера по id. */
+const nameOf = (uuid: string): string =>
+  EXAMPLE_PEOPLE.find((person) => person.uuid === uuid)?.name ??
+  'другой человек';
 
 type Code = (
   pages: ModulePages,
@@ -27,7 +33,10 @@ const MODULES: readonly (readonly [AnyUiModuleDef, Code])[] = [
   [
     TodoUiModuleDef,
     async (pages) =>
-      (await import('../../../frontend/todo/web-app')).todoModule(pages),
+      (await import('../../../frontend/todo/web-app')).todoModule(
+        pages,
+        nameOf,
+      ),
   ],
   [
     UsersUiModuleDef,
