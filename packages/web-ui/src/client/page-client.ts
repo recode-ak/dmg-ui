@@ -57,6 +57,7 @@ import type {
   PageClosableRegion,
   PageInboxEntry,
   PageRegionName,
+  PageSameScreen,
   PageSession,
   PageSnapshot,
   SubmitMeta,
@@ -559,14 +560,14 @@ export class PageClient {
 
   /**
    * «Повторить»: последний адрес области открывается заново в ней же, даже
-   * если экран так и не показан (D-UI-249). Слова о неизвестном исходе и
-   * «выполнено» переживают повтор. Не шаг истории. Закрытой области повторять
-   * нечего.
+   * если экран так и не показан (D-UI-249). Экран тот же: слова о неизвестном
+   * исходе и «выполнено» переживают повтор, а исход действия в пути доходит.
+   * Не шаг истории. Закрытой области повторять нечего.
    */
   async retry(region: PageRegionName): Promise<void> {
     const address = this.regions.last(region);
     if (address === undefined) return;
-    await this.openJson(region, address, this.regions.reopened(region));
+    await this.openJson(region, address, this.regions.sameScreen(region));
   }
 
   /**
@@ -735,7 +736,8 @@ export class PageClient {
       withdraw?.();
     }
     // Экран ушёл из области (переход, очистка) — побеждает последнее начатое:
-    // исход только вызывающему. Перечитанный — тот же экран: исход его.
+    // исход только вызывающему. Перечитанный и повторённый — тот же экран:
+    // исход его.
     if (this.regions.visit(region) === act.visit) {
       await this.settle(region, act, outcome);
     }
@@ -1112,7 +1114,7 @@ export class PageClient {
   private async openJson(
     region: PageRegionName,
     json: AddressJson,
-    said?: PageSaid | PageWords,
+    said?: PageSaid | PageSameScreen,
   ): Promise<void> {
     const address = this.codec.decode(json);
     if (!address.ok) {
@@ -1130,7 +1132,7 @@ export class PageClient {
   private open(
     region: PageRegionName,
     address: Address,
-    said?: PageSaid | PageWords,
+    said?: PageSaid | PageSameScreen,
     json?: unknown,
   ): Promise<void> {
     this.displace(region);

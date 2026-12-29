@@ -9223,6 +9223,15 @@ describe('PageClient — слова области: события не зати
       expect(screenIn(client, 'main')).toBe(REGISTERED.screen);
     });
 
+    test('«Повторить» в области действия — тот же экран: поздний переход открывает цель', async () => {
+      const { client, answer } = await registering([inMain]);
+      await client.retry('main');
+
+      await answer();
+
+      expect(screenIn(client, 'main')).toBe(REGISTERED.screen);
+    });
+
     /** «Создать» в пути: его выход ведёт `main` на вход `start`. */
     const leaving = async () => {
       const t = await listed(
@@ -9441,5 +9450,31 @@ describe('PageClient — слова области: события не зати
     await sending;
 
     expect(said(client)).toEqual(words(DONE));
+  });
+
+  describe('«Повторить» — тот же экран: исход действия в пути доходит (Н1)', () => {
+    test.each([
+      { name: 'удалось', answer: ok({}), after: words(DONE) },
+      { name: 'без ответа', answer: silence, after: words(SAID, true) },
+    ])('действие $name', async (row) => {
+      const t = await listed(answered().answer('completeTask', row.answer));
+      const { client, end, clock } = t;
+      end.hold('completeTask');
+      const sending = complete(client);
+      await end.flush();
+      end.answer('listTasks', silence);
+      end.emit({ kind: 'context', context: CONTEXT });
+      await end.flush();
+      clock.advance(RENEW_WAIT_MS);
+      await end.flush();
+      expect(client.region('main').status).toBe('refused');
+      end.answer('listTasks', ok(TASKS));
+
+      await client.retry('main');
+      end.release('completeTask');
+      await sending;
+
+      expect(said(client)).toEqual(row.after);
+    });
   });
 });
