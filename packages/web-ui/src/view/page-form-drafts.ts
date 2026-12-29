@@ -153,10 +153,9 @@ export class PageFormDrafts {
       this.drafts.store.write(key, JSON.stringify(excerpt));
       return;
     }
-    // Нетронутая форма чужой записи не стирает.
-    if (this.record(key)?.requestId === excerpt.requestId) {
-      this.drafts.store.remove(key);
-    }
+    // Пишет только держатель ключа: пустая его форма — записи нет, иначе
+    // очищенный текст вернулся бы.
+    this.drafts.store.remove(key);
   }
 
   private holders(): Map<string, InputForm> {

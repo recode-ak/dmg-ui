@@ -274,6 +274,17 @@ describe('черновики формы области', () => {
     expect(records.get(key)).not.toContain('старое');
   });
 
+  test('очищенная форма текст не возвращает: reset стирает запись', async () => {
+    const { state, sets, reload, records } = await setup();
+    const form = liveOf(createOf(sets(), state));
+    form.enter('title', 'Хлеб');
+
+    form.reset();
+
+    expect(records.size).toBe(0);
+    expect(titleOf(createOf(reload(), state))).toBe('Новая задача');
+  });
+
   test('нетронутая форма того же адреса чужую запись не стирает', async () => {
     const { state, sets, records } = await setup();
     liveOf(createOf(sets(), state)).enter('title', 'Хлеб');
