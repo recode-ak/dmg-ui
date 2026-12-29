@@ -114,6 +114,40 @@ const lying = async () => {
   };
 };
 
+const REGION_PLACE = join(
+  import.meta.dir,
+  '../packages/example/src/runners/web-app/client/region-place.ts',
+);
+
+/**
+ * Первое чтение карточки бросает, а отказ, который можно повторить, каркас
+ * ставит словами «Сейчас недоступно»: само это место приложению не вызвать.
+ */
+const unavailableOnce = async () => {
+  const source = await Bun.file(USER_CARD).text();
+  const place = await Bun.file(REGION_PLACE).text();
+  const read = 'const user = await read(';
+  const rule = "  if (status === 'refused' && !cut) {";
+  if (!source.includes(read) || !place.includes(rule)) {
+    throw new Error('код карточки или места области написан иначе');
+  }
+  return {
+    [USER_CARD]: source.replace(
+      read,
+      `if (!Reflect.get(globalThis, 'asked')) {
+      Reflect.set(globalThis, 'asked', true);
+      throw new Error('сбой чтения');
+    }
+    ${read}`,
+    ),
+    [REGION_PLACE]: place.replace(
+      rule,
+      `  if (status === 'refused' && state.failed) return { kind: 'failed' };
+${rule}`,
+    ),
+  };
+};
+
 /** Задача из списка задач; ждёт, пока она появится в нём. */
 const create = async (page: BrowserPage, title: string) => {
   await page.waitFor(TITLE);
@@ -522,6 +556,40 @@ describe('web-приложение: экран не прочитан (D-UI-249)'
           `document.querySelector('${region('side')} section[data-screen]') === null`,
         ),
       ).toBe(true);
+    },
+    SECONDS,
+  );
+});
+
+describe('web-приложение: кнопки каркаса на месте области', () => {
+  test(
+    '«Войти» раскрывает блок человека и ставит фокус, «Повторить» открывает экран',
+    async () => {
+      const { fixture, page } = await started({
+        files: await unavailableOnce(),
+      });
+      await fixture.open(page, '/', null);
+      const enter = `${region('main')} [data-place="signIn"] button`;
+      await page.waitFor(enter);
+      await page.evaluate(
+        `void (document.querySelector('.app-me').open = false)`,
+      );
+
+      await page.click(enter);
+
+      expect(
+        await page.evaluate<boolean>(
+          `document.querySelector('.app-me').open && document.activeElement.matches('[data-enter]')`,
+        ),
+      ).toBe(true);
+      await page.clickToLoad('form[action="/_enter/anna"] button');
+      await follow(page, '/user');
+      const retry = `${region('side')} [data-place="failed"] button`;
+      await page.waitFor(retry);
+
+      await page.click(retry);
+
+      await page.waitFor(shown('side', 'userCard'));
     },
     SECONDS,
   );

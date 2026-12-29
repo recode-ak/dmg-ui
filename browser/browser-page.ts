@@ -225,7 +225,7 @@ export class BrowserPage {
   }
 
   /** Окно заданного размера и тема системы (`prefers-color-scheme`). */
-  async view({ width, height, theme }: PageWindow): Promise<void> {
+  async view({ width, height, theme, motion }: PageWindow): Promise<void> {
     await this.connection.send(
       'Emulation.setDeviceMetricsOverride',
       { width, height, deviceScaleFactor: 1, mobile: false },
@@ -239,7 +239,12 @@ export class BrowserPage {
     );
     await this.connection.send(
       'Emulation.setEmulatedMedia',
-      { features: [{ name: 'prefers-color-scheme', value: theme }] },
+      {
+        features: [
+          { name: 'prefers-color-scheme', value: theme },
+          { name: 'prefers-reduced-motion', value: motion ?? 'no-preference' },
+        ],
+      },
       this.sessionId,
     );
   }

@@ -43,4 +43,6 @@ export type PageWindow = {
   readonly width: number;
   readonly height: number;
   readonly theme: 'light' | 'dark';
+  /** Система просит меньше движения (`prefers-reduced-motion`). */
+  readonly motion?: 'reduce';
 };
