@@ -12,6 +12,7 @@ import {
   DONE_TASKS,
   follow,
   OPEN_TASKS,
+  openByAddress,
   region,
   shown,
   unfoldNew,
@@ -137,6 +138,99 @@ describe('шаг не повторяет прежнюю заметку', () => {
 
       expect(await page.evaluate<string[]>(NOTES)).toEqual(doubt);
       expect(await page.evaluate<number>(check)).toBe(1);
+    },
+    SECONDS,
+  );
+});
+
+const HEADING = `${MAIN} h1`;
+const heading = (page: BrowserPage) =>
+  page.evaluate<string>(
+    `document.querySelector('${HEADING}').textContent.trim()`,
+  );
+const PLANNING = 'Запланировать задачу';
+const PLAN_TITLE = `${form('plan')} input[name="title"]`;
+
+describe('брошенный шаг', () => {
+  test(
+    '«Запланировать», ставшее недоступным, само потом не открывается',
+    async () => {
+      const { page } = await started();
+      await add(page, 'Первая', 1);
+      await add(page, 'Вторая', 2);
+      await unfoldNew(page);
+      await click(page, '[data-open="plan"]');
+      await page.waitFor(PLAN_TITLE);
+      // Третья задача — мимо этого экрана: добавлять больше нельзя.
+      await follow(page, '/announcements');
+      await page.waitFor(`${MAIN} textarea`);
+      await setValue(page, `${MAIN} textarea`, 'Третья');
+      await page.click(`${MAIN} form button`);
+      await page.waitUntil(
+        `document.querySelector('${MAIN}').innerText.includes('Записано')`,
+      );
+      await follow(page, '/');
+      await page.waitFor(`${MAIN} .app-why`);
+
+      await page.mouseClick(DEAL);
+
+      await page.waitUntil(`${DONE_TASKS} === 1`);
+      expect(await heading(page)).toBe('Вторая');
+    },
+    SECONDS,
+  );
+
+  test(
+    '«Выполнить несколько», ставшее ненужным, само потом не открывается',
+    async () => {
+      const { fixture, browser, page } = await started();
+      await add(page, 'Первая', 1);
+      await add(page, 'Вторая', 2);
+      await click(page, '[data-open="several"]');
+      const other = await browser.newPage();
+      await other.goto(fixture.origin);
+      await other.waitFor(DEAL);
+      await other.click(DEAL);
+      await page.waitUntil(`${OPEN_TASKS} === 1`);
+
+      await add(page, 'Третья', 2);
+
+      expect(await heading(page)).toBe('Вторая');
+    },
+    SECONDS,
+  );
+
+  test(
+    'обрыв и перечитывание по правам шаг не закрывают',
+    async () => {
+      const { fixture, browser, page } = await started();
+      await fixture.open(page, '/', 'boris');
+      await add(page, 'Первая', 1);
+      await openByAddress(page, '/user');
+      await page.waitUntil(
+        `document.querySelector('${SIDE}').textContent.includes('видит сам пользователь')`,
+      );
+      await unfoldNew(page);
+      await click(page, '[data-open="plan"]');
+      await page.waitFor(PLAN_TITLE);
+      await setValue(page, PLAN_TITLE, 'Набранное');
+      const kept = async () => [
+        await heading(page),
+        await fieldValue(page, PLAN_TITLE),
+      ];
+
+      await fixture.halt();
+      await page.waitFor(OFFLINE);
+      expect(await kept()).toEqual([PLANNING, 'Набранное']);
+      await fixture.resume();
+      await page.waitUntil(NO_OFFLINE, 15_000);
+
+      const other = await browser.newPage();
+      await other.goto(fixture.origin);
+      await other.click('button[data-rights]');
+      await page.waitFor(shown('side', 'userCard'));
+
+      expect(await kept()).toEqual([PLANNING, 'Набранное']);
     },
     SECONDS,
   );
