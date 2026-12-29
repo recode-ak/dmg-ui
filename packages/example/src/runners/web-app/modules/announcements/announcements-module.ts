@@ -48,6 +48,8 @@ export const announcementsModule = (
     field.oninput = () => host.keep('text', field.value || undefined);
 
     let pending = given.kept.pending as Pending | undefined;
+    // Снятый показ не пишет: в черновиках уже набранное новым.
+    let removed = false;
     // Ответа прошлый показ не дождался: записано ли, неизвестно.
     if (pending !== undefined && pending.text === field.value) {
       note.textContent = UNKNOWN_NOTE;
@@ -63,6 +65,8 @@ export const announcementsModule = (
         pending = sending;
         host.keep('pending', pending);
         const result = await recordTask(client, sending, before);
+        // Поздний исход: ключ сохранён до отправки, повтор с ним безопасен.
+        if (removed) return;
         pending = result.done ? undefined : result.pending;
         host.keep('pending', pending);
         if (!result.done) {
@@ -100,6 +104,12 @@ export const announcementsModule = (
         }),
       );
     });
-    return { update: offer, remove: stop };
+    return {
+      update: offer,
+      remove: () => {
+        removed = true;
+        stop();
+      },
+    };
   },
 });

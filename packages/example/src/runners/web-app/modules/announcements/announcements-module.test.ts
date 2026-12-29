@@ -194,4 +194,19 @@ describe('модуль «Объявления» — ключ отправки', 
 
     expect(t.calls[2]?.requestId).toBe('r-1');
   });
+
+  test('поздний ответ снятому показу не трогает набранное в новом', async () => {
+    const t = tab();
+    const first = await t.show();
+    first.type('Хлеб');
+    await first.press();
+    await first.leave();
+    const second = await t.show();
+    second.type('Молоко');
+
+    await t.calls[0]?.answer(DONE);
+    await second.leave();
+
+    expect((await t.show()).field.value).toBe('Молоко');
+  });
 });
