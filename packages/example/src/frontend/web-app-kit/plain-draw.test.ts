@@ -43,6 +43,14 @@ class Element {
     readonly ownerDocument: unknown,
   ) {}
 
+  closest(): Element | null {
+    return null;
+  }
+
+  querySelector(): Element | null {
+    return null;
+  }
+
   setAttribute(name: string, value: string): void {
     this.attributes[name] = value;
   }
@@ -234,5 +242,35 @@ describe('drawScreen — разметка без фреймворка', () => {
     t.one('form').onsubmit?.({ preventDefault: () => {} });
 
     expect(t.calls).toEqual(['press done', 'send']);
+  });
+
+  it('вопрос — своим блоком с фокусом и именем из его слов', () => {
+    const t = setup();
+    t.draw(
+      model({
+        title: 'Мои задачи',
+        note: 'Заметка',
+        issues: ['Замечание'],
+        confirm: {
+          label: 'Выполнить выбранные задачи?',
+          description: 'Нельзя вернуть.',
+          yes: button('completeSelected'),
+        },
+      }),
+    );
+
+    const [question] = t.root
+      .all('div')
+      .filter((found) => 'data-question' in found.attributes);
+    expect(question?.attributes).toMatchObject({
+      tabindex: '-1',
+      role: 'group',
+      'aria-label': 'Выполнить выбранные задачи?',
+    });
+    expect(question?.all('button')).toHaveLength(2);
+    expect(t.one('h1').attributes.tabindex).toBe('-1');
+    expect(
+      t.root.all('p').filter((found) => 'data-answer' in found.attributes),
+    ).toHaveLength(2);
   });
 });

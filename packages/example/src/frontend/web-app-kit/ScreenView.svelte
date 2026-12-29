@@ -3,7 +3,14 @@ import { sourceState } from 'dmg-ui/web-svelte';
 import type { ModulePage } from 'dmg-ui/web-ui';
 import { tick } from 'svelte';
 import FieldView from './FieldView.svelte';
-import { pickRow, sendForm, unfold } from './screen-acts';
+import {
+  confirmYes,
+  declineQuestion,
+  pickRow,
+  pressRow,
+  sendForm,
+  unfold,
+} from './screen-acts';
 import { screenModel } from './screen-model';
 import type {
   ButtonModel,
@@ -47,7 +54,8 @@ const folded = $derived(model.forms.filter((f) => f.place === 'folded'));
       class="dmg-alt"
       aria-disabled={button.idle ? 'true' : undefined}
       aria-busy={button.busy ? 'true' : undefined}
-      onclick={() => session.press(button.source)}
+      onclick={(event) =>
+        pressRow(session, button.source, event.currentTarget, tick)}
       >{@render label(button)}</button
     >
   {:else}
@@ -94,29 +102,43 @@ const folded = $derived(model.forms.filter((f) => f.place === 'folded'));
 {/snippet}
 
 <section class="app-screen" data-screen={model.screen}>
-  {#if model.title !== undefined}<h1 class="dmg-say">{model.title}</h1>{/if}
+  {#if model.title !== undefined}<h1 class="dmg-say" tabindex="-1">{model.title}</h1>{/if}
   {#if model.hint !== undefined}<p class="dmg-sub">{model.hint}</p>{/if}
   {#if model.note !== undefined}
-    <p class="dmg-note" role="status">{model.note}</p>
+    <p class="dmg-note" role="status" data-answer>{model.note}</p>
   {/if}
-  {#each model.issues as issue}<p class="dmg-note">{issue}</p>{/each}
+  {#each model.issues as issue}
+    <p class="dmg-note" data-answer>{issue}</p>
+  {/each}
   {#if model.confirm !== undefined}
-    <p>{model.confirm.label}</p>
-    <p class="dmg-sub">{model.confirm.description}</p>
-    <div class="app-acts">
-      <button
-        type="button"
-        class="dmg-even"
-        aria-disabled={model.confirm.yes.idle ? 'true' : undefined}
-        aria-busy={model.confirm.yes.busy ? 'true' : undefined}
-        onclick={() => session.confirm()}
-        >{@render label(model.confirm.yes)}</button
-      >
-      <button type="button" class="dmg-alt" onclick={() => session.decline()}
-        >{SCREEN_WORDS.no}</button
-      >
+    <div
+      class="app-question"
+      data-question
+      tabindex="-1"
+      role="group"
+      aria-label={model.confirm.label}
+    >
+      <p>{model.confirm.label}</p>
+      <p class="dmg-sub">{model.confirm.description}</p>
+      <div class="app-acts">
+        <button
+          type="button"
+          class="dmg-even"
+          aria-disabled={model.confirm.yes.idle ? 'true' : undefined}
+          aria-busy={model.confirm.yes.busy ? 'true' : undefined}
+          onclick={(event) => confirmYes(session, event.currentTarget, tick)}
+          >{@render label(model.confirm.yes)}</button
+        >
+        <button
+          type="button"
+          class="dmg-alt"
+          onclick={(event) =>
+            declineQuestion(session, event.currentTarget, tick)}
+          >{SCREEN_WORDS.no}</button
+        >
+      </div>
+      {@render late(model.confirm.yes.busy)}
     </div>
-    {@render late(model.confirm.yes.busy)}
   {/if}
   {#if model.facts.length > 0}
     <dl class="dmg-facts">

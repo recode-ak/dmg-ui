@@ -1,4 +1,10 @@
-import { pickRow, sendForm } from './screen-acts';
+import {
+  confirmYes,
+  declineQuestion,
+  pickRow,
+  pressRow,
+  sendForm,
+} from './screen-acts';
 import type {
   FieldModel,
   FormModel,
@@ -23,6 +29,9 @@ type Part = {
   /** Свойства и обработчики узла — ставятся заново на каждой отрисовке. */
   apply?(element: HTMLElement): void;
 };
+
+/** Здесь рисуют сразу, ждать отрисовку не нужно. */
+const drawn = async () => {};
 
 /** Ключи нарисованных узлов. */
 const keys = new WeakMap<Node, string>();
@@ -92,7 +101,7 @@ type Press = {
   readonly idle: boolean;
   readonly busy?: boolean;
   readonly type?: 'submit';
-  readonly click?: () => void;
+  readonly click?: (from: HTMLElement) => void;
 };
 
 /** Строка под занятой кнопкой. */
@@ -128,7 +137,8 @@ const button = (key: string, press: Press): Part => ({
     found.type = press.type ?? 'button';
     attr(found, 'class', press.className);
     attr(found, 'aria-disabled', press.idle ? 'true' : undefined);
-    found.onclick = press.click ?? null;
+    const { click } = press;
+    found.onclick = click === undefined ? null : () => click(found);
   },
 });
 
@@ -140,7 +150,7 @@ const rowButton = (item: RowButtonModel, page: ScreenActions): Part =>
         className: 'dmg-alt',
         idle: item.idle,
         busy: item.busy,
-        click: () => void page.press(item.source),
+        click: (from) => void pressRow(page, item.source, from, drawn),
       })
     : text(`why:${item.key}`, 'small', item.why, {
         class: 'dmg-sub',
@@ -197,8 +207,7 @@ const form = (
       element.dataset.form = model.name;
       element.onsubmit = (event) => {
         event.preventDefault();
-        // Замечания рисуются сразу, ждать отрисовку не нужно.
-        void sendForm(page, model.source, element, async () => {});
+        void sendForm(page, model.source, element, drawn);
       };
     },
     children: [
@@ -265,29 +274,45 @@ const item = (row: ItemModel, page: ScreenActions): Part => {
   ]);
 };
 
-/** Вопрос перед действием: «Да» и «Отмена». */
+/**
+ * Вопрос перед действием: «Да» и «Отмена». Свой блок — чтобы фокус и
+ * прокрутка вели к вопросу целиком.
+ */
 const confirm = (model: ScreenModel, page: ScreenActions): Part[] => {
   if (model.confirm === undefined) return [];
   const { label, description, yes } = model.confirm;
   return [
-    text('confirm', 'p', label),
-    text('confirm-about', 'p', description, { class: 'dmg-sub' }),
-    box('confirm-acts', 'div', 'app-acts', [
-      button('yes', {
-        label: yes.label,
-        className: 'dmg-even',
-        idle: yes.idle,
-        busy: yes.busy,
-        click: () => void page.confirm(),
-      }),
-      button('no', {
-        label: SCREEN_WORDS.no,
-        className: 'dmg-alt',
-        idle: false,
-        click: () => page.decline(),
-      }),
-    ]),
-    ...late('yes', yes.busy),
+    {
+      key: 'question',
+      tag: 'div',
+      apply: (element) => {
+        attr(element, 'class', 'app-question');
+        attr(element, 'data-question', '');
+        attr(element, 'tabindex', '-1');
+        attr(element, 'role', 'group');
+        attr(element, 'aria-label', label);
+      },
+      children: [
+        text('confirm', 'p', label),
+        text('confirm-about', 'p', description, { class: 'dmg-sub' }),
+        box('confirm-acts', 'div', 'app-acts', [
+          button('yes', {
+            label: yes.label,
+            className: 'dmg-even',
+            idle: yes.idle,
+            busy: yes.busy,
+            click: (from) => void confirmYes(page, from, drawn),
+          }),
+          button('no', {
+            label: SCREEN_WORDS.no,
+            className: 'dmg-alt',
+            idle: false,
+            click: (from) => void declineQuestion(page, from, drawn),
+          }),
+        ]),
+        ...late('yes', yes.busy),
+      ],
+    },
   ];
 };
 
@@ -334,15 +359,29 @@ const parts = (model: ScreenModel, page: ScreenActions): Part[] => {
   return [
     ...(model.title === undefined
       ? []
-      : [text('title', 'h1', model.title, { class: 'dmg-say' })]),
+      : [
+          text('title', 'h1', model.title, {
+            class: 'dmg-say',
+            tabindex: '-1',
+          }),
+        ]),
     ...(model.hint === undefined
       ? []
       : [text('hint', 'p', model.hint, { class: 'dmg-sub' })]),
     ...(model.note === undefined
       ? []
-      : [text('note', 'p', model.note, { class: 'dmg-note', role: 'status' })]),
+      : [
+          text('note', 'p', model.note, {
+            class: 'dmg-note',
+            role: 'status',
+            'data-answer': '',
+          }),
+        ]),
     ...model.issues.map((issue, index) =>
-      text(`screen-issue:${index}`, 'p', issue, { class: 'dmg-note' }),
+      text(`screen-issue:${index}`, 'p', issue, {
+        class: 'dmg-note',
+        'data-answer': '',
+      }),
     ),
     ...confirm(model, page),
     ...facts(model),

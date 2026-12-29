@@ -1,7 +1,35 @@
 import type { BoundChoice, FieldBinding } from 'dmg-ui';
-import type { PageForm } from 'dmg-ui/web-ui';
+import type { ModuleSendOutcome, PageForm, PageRowButton } from 'dmg-ui/web-ui';
 import type { PickModel } from './screen-model.types';
 import type { ScreenSession } from './screen-session';
+
+/** Кто спросил: сюда «Отмена» возвращает фокус. */
+const askers = new WeakMap<object, HTMLElement>();
+
+/** Область кнопки: переживает перерисовку экрана внутри себя. */
+const areaOf = (from: Element) => from.closest('[data-region]');
+
+/**
+ * Ответ на нажатие — в окно: вопрос получает фокус (браузер прокрутит к нему),
+ * заметка и замечание экрана только прокручиваются. Перечитывание само ничего
+ * не двигает.
+ */
+const reveal = async (
+  session: object,
+  outcome: ModuleSendOutcome | undefined,
+  area: Element | null,
+  asker: HTMLElement | null,
+  drawn: () => Promise<unknown>,
+): Promise<void> => {
+  if (outcome === undefined) return;
+  const asks = outcome.kind === 'confirm';
+  if (asks && asker !== null) askers.set(session, asker);
+  await drawn();
+  if (asks) area?.querySelector<HTMLElement>('[data-question]')?.focus();
+  else {
+    area?.querySelector('[data-answer]')?.scrollIntoView({ block: 'nearest' });
+  }
+};
 
 /**
  * Отправка формы экрана. Форма не готова — после отрисовки замечаний фокус в
@@ -11,13 +39,57 @@ import type { ScreenSession } from './screen-session';
 export const sendForm = async (
   session: Pick<ScreenSession, 'send'>,
   form: PageForm,
-  element: Pick<Element, 'querySelector'>,
+  element: Pick<Element, 'querySelector' | 'closest'>,
   drawn: () => Promise<unknown>,
 ): Promise<void> => {
+  const area = areaOf(element as Element);
   const outcome = await session.send(form);
-  if (outcome?.kind !== 'incomplete') return;
+  if (outcome?.kind !== 'incomplete') {
+    const asker = element.querySelector<HTMLElement>('button[type="submit"]');
+    return reveal(session, outcome, area, asker, drawn);
+  }
   await drawn();
   element.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+};
+
+/** Кнопка строки. */
+export const pressRow = async (
+  session: Pick<ScreenSession, 'press'>,
+  source: PageRowButton,
+  from: HTMLElement,
+  drawn: () => Promise<unknown>,
+): Promise<void> => {
+  const area = areaOf(from);
+  const outcome = await session.press(source);
+  await reveal(session, outcome, area, from, drawn);
+};
+
+/** «Да» вопросу. */
+export const confirmYes = async (
+  session: Pick<ScreenSession, 'confirm'>,
+  from: HTMLElement,
+  drawn: () => Promise<unknown>,
+): Promise<void> => {
+  const area = areaOf(from);
+  const outcome = await session.confirm();
+  await reveal(session, outcome, area, null, drawn);
+};
+
+/** «Отмена»: фокус — спросившей кнопке, а нет её — заголовку экрана. */
+export const declineQuestion = async (
+  session: Pick<ScreenSession, 'decline'>,
+  from: HTMLElement,
+  drawn: () => Promise<unknown>,
+): Promise<void> => {
+  const area = areaOf(from);
+  session.decline();
+  await drawn();
+  const asker = askers.get(session);
+  const to =
+    asker?.isConnected && area?.contains(asker)
+      ? asker
+      : area?.querySelector<HTMLElement>('h1');
+  to?.focus();
 };
 
 /** Отметка строки: значение — в форму отметки, форма — в отправку. */

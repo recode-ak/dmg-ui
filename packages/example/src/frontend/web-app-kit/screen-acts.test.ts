@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'bun:test';
-import type { ModuleSendOutcome, PageForm } from 'dmg-ui/web-ui';
-import { sendForm } from './screen-acts';
+import type { ModuleSendOutcome, PageForm, PageRowButton } from 'dmg-ui/web-ui';
+import { confirmYes, declineQuestion, pressRow, sendForm } from './screen-acts';
 
 const sent = async (outcome: ModuleSendOutcome | undefined) => {
   const calls: string[] = [];
   const element = {
+    closest: () => null,
     querySelector: (selector: string) => ({
       focus: () => calls.push(`focus ${selector}`),
     }),
@@ -28,5 +29,126 @@ describe('sendForm — отправка формы экрана', () => {
 
   it('нажатие не принято — фокус на месте', async () => {
     expect(await sent(undefined)).toEqual([]);
+  });
+});
+
+/** Область с названными узлами: что получило фокус и прокрутку. */
+const area = (...present: string[]) => {
+  const calls: string[] = [];
+  const nodes = new Map<string, unknown>();
+  const node = (name: string) => {
+    let found = nodes.get(name);
+    if (found === undefined) {
+      found = {
+        isConnected: true,
+        focus: () => calls.push(`focus ${name}`),
+        scrollIntoView: (options: unknown) =>
+          calls.push(`scroll ${name} ${JSON.stringify(options)}`),
+        closest: () => region,
+        querySelector: () => node('кнопка формы'),
+      };
+      nodes.set(name, found);
+    }
+    return found as HTMLElement;
+  };
+  const region = {
+    contains: () => true,
+    querySelector: (selector: string) =>
+      present.includes(selector) ? node(selector) : null,
+  };
+  return { calls, node, drawn: async () => calls.push('drawn') };
+};
+
+const source: PageRowButton = {
+  action: 'complete',
+  label: 'Выполнить',
+  input: {},
+  available: true,
+};
+const asks = { kind: 'confirm' } as ModuleSendOutcome as never;
+const stayed = { kind: 'stayed', revision: 2 } as const;
+
+describe('ответ на нажатие — виден', () => {
+  it('спросили — фокус на вопросе, после отрисовки', async () => {
+    const page = area('[data-question]', '[data-answer]');
+
+    await pressRow(
+      { press: async () => asks },
+      source,
+      page.node('строка'),
+      page.drawn,
+    );
+
+    expect(page.calls).toEqual(['drawn', 'focus [data-question]']);
+  });
+
+  it('заметка или замечание — в окно, фокус не трогается', async () => {
+    const page = area('[data-answer]');
+
+    await sendForm(
+      { send: async () => stayed },
+      {} as PageForm,
+      page.node('форма'),
+      page.drawn,
+    );
+    await confirmYes(
+      { confirm: async () => stayed },
+      page.node('да'),
+      page.drawn,
+    );
+
+    const shown = ['drawn', 'scroll [data-answer] {"block":"nearest"}'];
+    expect(page.calls).toEqual([...shown, ...shown]);
+  });
+
+  it('нажатие не принято — ничего не двигается', async () => {
+    const page = area('[data-question]', '[data-answer]');
+
+    await pressRow(
+      { press: async () => undefined },
+      source,
+      page.node('строка'),
+      page.drawn,
+    );
+
+    expect(page.calls).toEqual([]);
+  });
+});
+
+describe('declineQuestion — «Отмена»', () => {
+  const session = () => ({
+    press: async () => asks,
+    send: async () => asks,
+    decline: () => {},
+  });
+
+  it('фокус — на кнопку, что спросила: строки или формы', async () => {
+    const page = area('h1');
+    const row = session();
+    await pressRow(row, source, page.node('строка'), page.drawn);
+    await declineQuestion(row, page.node('отмена'), page.drawn);
+    const form = session();
+    await sendForm(form, {} as PageForm, page.node('форма'), page.drawn);
+    await declineQuestion(form, page.node('отмена'), page.drawn);
+
+    expect(page.calls.filter((call) => call.startsWith('focus'))).toEqual([
+      'focus строка',
+      'focus кнопка формы',
+    ]);
+  });
+
+  it('кнопки нет — на заголовок экрана', async () => {
+    const page = area('h1');
+    const asked = session();
+    await pressRow(asked, source, page.node('строка'), page.drawn);
+    Object.assign(page.node('строка'), { isConnected: false });
+
+    await declineQuestion(asked, page.node('отмена'), page.drawn);
+    await declineQuestion(session(), page.node('отмена'), page.drawn);
+
+    expect(page.calls.filter((call) => call.startsWith('focus'))).toEqual([
+      'focus h1',
+      'focus h1',
+    ]);
   });
 });

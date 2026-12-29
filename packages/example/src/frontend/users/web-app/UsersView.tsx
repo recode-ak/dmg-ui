@@ -1,6 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import type { ReactViewProps } from '../../web-app-kit/react-module';
-import { sendForm } from '../../web-app-kit/screen-acts';
+import {
+  confirmYes,
+  declineQuestion,
+  pressRow,
+  sendForm,
+} from '../../web-app-kit/screen-acts';
 import { screenModel } from '../../web-app-kit/screen-model';
 import type {
   ButtonModel,
@@ -49,7 +54,9 @@ export const UsersView = ({ page }: ReactViewProps) => {
         className="dmg-alt"
         aria-disabled={button.idle || undefined}
         aria-busy={button.busy || undefined}
-        onClick={() => session.press(button.source)}
+        onClick={(event) =>
+          pressRow(session, button.source, event.currentTarget, drawn)
+        }
       >
         {label(button)}
       </button>
@@ -60,20 +67,31 @@ export const UsersView = ({ page }: ReactViewProps) => {
     );
   return (
     <section className="app-screen" data-screen={model.screen}>
-      {model.title !== undefined && <h1 className="dmg-say">{model.title}</h1>}
+      {model.title !== undefined && (
+        <h1 className="dmg-say" tabIndex={-1}>
+          {model.title}
+        </h1>
+      )}
       {model.hint !== undefined && <p className="dmg-sub">{model.hint}</p>}
       {model.note !== undefined && (
-        <p className="dmg-note" role="status">
+        <p className="dmg-note" role="status" data-answer="">
           {model.note}
         </p>
       )}
       {model.issues.map((issue) => (
-        <p key={issue} className="dmg-note">
+        <p key={issue} className="dmg-note" data-answer="">
           {issue}
         </p>
       ))}
       {model.confirm !== undefined && (
-        <>
+        // biome-ignore lint/a11y/useSemanticElements: блок получает фокус целиком
+        <div
+          className="app-question"
+          data-question=""
+          tabIndex={-1}
+          role="group"
+          aria-label={model.confirm.label}
+        >
           <p>{model.confirm.label}</p>
           <p className="dmg-sub">{model.confirm.description}</p>
           <div className="app-acts">
@@ -82,20 +100,24 @@ export const UsersView = ({ page }: ReactViewProps) => {
               className="dmg-even"
               aria-disabled={model.confirm.yes.idle || undefined}
               aria-busy={model.confirm.yes.busy || undefined}
-              onClick={() => session.confirm()}
+              onClick={(event) =>
+                confirmYes(session, event.currentTarget, drawn)
+              }
             >
               {label(model.confirm.yes)}
             </button>
             <button
               type="button"
               className="dmg-alt"
-              onClick={() => session.decline()}
+              onClick={(event) =>
+                declineQuestion(session, event.currentTarget, drawn)
+              }
             >
               {SCREEN_WORDS.no}
             </button>
           </div>
           {late(model.confirm.yes.busy)}
-        </>
+        </div>
       )}
       {model.facts.length > 0 && (
         <dl className="dmg-facts">

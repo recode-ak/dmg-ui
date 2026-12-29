@@ -145,8 +145,13 @@ body {
   align-content: start;
   gap: 1.25rem;
 }
-.app-screen > p {
+.app-screen > p,
+.app-question > p {
   margin: 0;
+}
+.app-question {
+  display: grid;
+  gap: 1.25rem;
 }
 .app-screen form {
   display: grid;
