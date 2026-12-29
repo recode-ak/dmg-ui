@@ -2,16 +2,19 @@ import type { AddressJson } from 'dmg-ui';
 import type { PageClient } from '../client/page-client';
 import type { PageRegionName } from '../client/page-client.types';
 import type { PageViewState } from '../view/page-view-state.types';
-import type { ModuleEntry, ModuleSlotGiven } from './module.types';
+import type { ViewSource } from '../view/view-source.types';
+import type { AppGiven, ModuleEntry, ModuleSlotGiven } from './module.types';
 import type { ModuleSlot } from './module-slot';
 
-/** Что связывается: область клиента, место, модули и данное по адресу области. */
+/** Что связывается: область клиента, место, модули, данное приложения и адреса. */
 export type RegionModulesSpec<Target> = {
   readonly client: Pick<PageClient, 'source'>;
   readonly region: PageRegionName;
   readonly slot: ModuleSlot<Target>;
   readonly entries: readonly ModuleEntry<Target>[];
-  given(address: AddressJson): ModuleSlotGiven;
+  /** Смена значения — `update` показанному модулю, узел тот же. */
+  readonly app: ViewSource<AppGiven>;
+  at(address: AddressJson): ModuleSlotGiven['at'];
 };
 
 /**
@@ -22,23 +25,32 @@ export type RegionModulesSpec<Target> = {
 export class RegionModules<Target> {
   /** Модуль и данное, уже отданные месту. */
   private applied: string | undefined;
+  /** Последнее состояние области. */
+  private state: PageViewState | undefined;
 
   constructor(private readonly spec: RegionModulesSpec<Target>) {}
 
   /** Следить за областью; возврат — остановить и освободить место. */
   start(): () => void {
-    const stop = this.spec.client
+    const stopRegion = this.spec.client
       .source(this.spec.region)
-      .subscribe((state) => this.apply(state));
+      .subscribe((state) => {
+        this.state = state;
+        this.apply();
+      });
+    // Подписка зовёт слушателя сразу: то же данное место второй раз не получит.
+    const stopApp = this.spec.app.subscribe(() => this.apply());
     return () => {
-      stop();
+      stopRegion();
+      stopApp();
       this.clear();
     };
   }
 
-  private apply(state: PageViewState): void {
-    const { address } = state;
-    if (address === undefined || state.status === 'refused') {
+  private apply(): void {
+    const { state } = this;
+    const address = state?.address;
+    if (address === undefined || state?.status === 'refused') {
       this.clear();
       return;
     }
@@ -49,7 +61,7 @@ export class RegionModules<Target> {
       this.clear();
       return;
     }
-    const given = this.spec.given(address);
+    const given = { app: this.spec.app.get(), at: this.spec.at(address) };
     const next = JSON.stringify([entry.passport.name, given]);
     if (next === this.applied) return;
     this.applied = next;

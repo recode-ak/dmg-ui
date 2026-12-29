@@ -287,5 +287,6 @@ export type WebUiModuleTypes = [
   PageForm['key'],
   PageFormModel['source'],
   ModuleRegion['forms'],
-  RegionModulesSpec<object>['given'],
+  RegionModulesSpec<object>['app'],
+  RegionModulesSpec<object>['at'],
 ];

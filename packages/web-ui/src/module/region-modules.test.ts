@@ -6,7 +6,7 @@ import type {
   PageViewStatus,
 } from '../view/page-view-state.types';
 import { ViewCell } from '../view/view-cell';
-import type { ModuleEntry, ModuleSlotGiven } from './module.types';
+import type { AppGiven, ModuleEntry, ModuleSlotGiven } from './module.types';
 import { ModuleSlot } from './module-slot';
 import { RegionModules } from './region-modules';
 
@@ -25,20 +25,26 @@ const state = (
   ...(address === undefined ? {} : { address }),
 });
 
-const given = (address: AddressJson): ModuleSlotGiven => ({
-  app: {
-    locale: 'ru-RU',
-    timeZone: 'Asia/Oral',
-    theme: 'light',
-    link: 'online',
-    readOnly: false,
-  },
-  at: { kind: 'page', region: 'main', href: JSON.stringify(address) },
+const APP: AppGiven = {
+  locale: 'ru-RU',
+  timeZone: 'Asia/Oral',
+  theme: 'light',
+  link: 'online',
+  readOnly: false,
+};
+
+const at = (address: AddressJson): ModuleSlotGiven['at'] => ({
+  kind: 'page',
+  region: 'main',
+  href: JSON.stringify(address),
 });
 
 /** Узел — пустой объект; модули пишут журнал. */
 const setup = () => {
   const log: string[] = [];
+  /** `app` каждого `update`. */
+  const apps: AppGiven[] = [];
+  const app = new ViewCell<AppGiven>(APP);
   /** Модули, чей показ сейчас бросает. */
   const broken = new Set<string>();
   const entry = (name: string): ModuleEntry<object> => ({
@@ -59,6 +65,7 @@ const setup = () => {
             log.push(
               `update ${name} ${next.at.kind === 'page' && next.at.href}`,
             );
+            apps.push(next.app);
           },
           remove: () => {},
         };
@@ -87,11 +94,12 @@ const setup = () => {
       region,
       slot,
       entries,
-      given,
+      app,
+      at,
     });
     return { slot, stop: modules.start() };
   };
-  return { log, broken, regions, attach };
+  return { log, apps, app, broken, regions, attach };
 };
 
 const turns = async () => {
@@ -186,6 +194,56 @@ describe('RegionModules', () => {
     expect(t.log.at(-1)).toBe(`show todo ${href(NEXT)}`);
   });
 
+  test('начало — один показ; смена app — один update в тот же узел', async () => {
+    const t = setup();
+    t.regions.main.set(state('ready', LIST));
+    t.attach('main');
+    await turns();
+    expect(t.log).toEqual([`show todo ${href(LIST)}`]);
+
+    t.app.set({ ...APP, link: 'offline' });
+    t.app.set({ ...APP, link: 'offline' });
+
+    expect(t.log).toEqual([
+      `show todo ${href(LIST)}`,
+      `update todo ${href(LIST)}`,
+    ]);
+    expect(t.apps).toEqual([{ ...APP, link: 'offline' }]);
+  });
+
+  test('упавший модуль сменой app не показан заново, а сменой адреса — показан', async () => {
+    const t = setup();
+    const main = t.attach('main');
+    t.broken.add('todo');
+    t.regions.main.set(state('ready', LIST));
+    await turns();
+    t.broken.clear();
+
+    t.app.set({ ...APP, link: 'offline' });
+    await turns();
+    expect(main.slot.get()).toEqual({
+      status: 'failed',
+      module: 'todo',
+      reason: 'crashed',
+    });
+    expect(t.log).toEqual([`show todo ${href(LIST)}`, 'close main']);
+
+    t.regions.main.set(state('ready', NEXT));
+    await turns();
+    expect(main.slot.get()).toEqual({ status: 'shown', module: 'todo' });
+  });
+
+  test('пустая область на смену app модуля не ставит', async () => {
+    const t = setup();
+    const main = t.attach('main');
+
+    t.app.set({ ...APP, link: 'offline' });
+    await turns();
+
+    expect(main.slot.get()).toEqual({ status: 'empty' });
+    expect(t.log).toEqual([]);
+  });
+
   test('остановка: место пусто, область больше не слушается', async () => {
     const t = setup();
     const main = t.attach('main');
@@ -193,6 +251,7 @@ describe('RegionModules', () => {
     await turns();
     main.stop();
     t.regions.main.set(state('ready', ME));
+    t.app.set({ ...APP, link: 'offline' });
 
     expect(main.slot.get()).toEqual({ status: 'empty' });
   });

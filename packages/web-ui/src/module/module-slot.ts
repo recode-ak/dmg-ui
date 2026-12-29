@@ -91,17 +91,22 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
   }
 
   /**
-   * Тот же модуль — новое данное в тот же узел, после `crashed` и смены
-   * человека — показ заново; другой — прежний убран, новый грузится.
+   * Тот же модуль — новое данное в тот же узел, после смены человека — показ
+   * заново; после `crashed` — показ заново только при новом `at`: смена одного
+   * `app` (мигнула связь) уронила бы его ещё раз. Другой модуль — прежний
+   * убран, новый грузится.
    */
   put(entry: ModuleEntry<Target>, given: ModuleSlotGiven): void {
     const current = this.session;
     if (current?.entry.passport.name === entry.passport.name) {
+      const moved =
+        JSON.stringify(current.given.at) !== JSON.stringify(given.at);
       current.entry = entry;
       current.given = given;
-      // Упавший показ не на что обновить: новое данное — показ заново.
-      if (this.crashed()) this.retry();
-      else if (this.foreign(current.view)) this.reshow(current);
+      // Упавший показ не на что обновить: новый адрес — показ заново.
+      if (this.crashed()) {
+        if (moved) this.retry();
+      } else if (this.foreign(current.view)) this.reshow(current);
       else this.update(current);
       return;
     }

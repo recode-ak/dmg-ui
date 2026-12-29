@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { CoreErrors } from 'dmg-core';
 import { AddressCodec, type AddressJson } from 'dmg-ui';
-import type { PageViewState } from 'dmg-ui/web-ui';
+import type { PageSession, PageViewState } from 'dmg-ui/web-ui';
 import { TaskListScreenDef, UserCardScreenDef } from '../../../platform/ui';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { WebAppShell } from './web-app-shell';
@@ -9,7 +9,37 @@ import { WebAppShell } from './web-app-shell';
 const EMPTY: PageViewState = { status: 'empty', refreshing: false, issues: [] };
 const json = new AddressCodec(ExampleWebAppUiAppDef.set);
 
+/** Связь и контекст клиента: значение и слушатели. */
+const session = (subject?: unknown) => {
+  let value: PageSession = {
+    link: 'online',
+    context: {
+      locale: 'ru',
+      timeZone: 'UTC',
+      readOnly: false,
+      delegate: false,
+      ...(subject === undefined ? {} : { subject }),
+    },
+  };
+  const listeners = new Set<(session: PageSession) => void>();
+  return {
+    source: {
+      get: () => value,
+      subscribe: (listener: (session: PageSession) => void) => {
+        listeners.add(listener);
+        listener(value);
+        return () => listeners.delete(listener);
+      },
+    },
+    set: (next: Partial<PageSession>) => {
+      value = { ...value, ...next };
+      for (const listener of listeners) listener(value);
+    },
+  };
+};
+
 const shell = (subject?: unknown) => {
+  const link = session(subject);
   const calls: unknown[] = [];
   const states = new Map<string, PageViewState>();
   const listeners = new Map<string, (state: PageViewState) => void>();
@@ -22,6 +52,7 @@ const shell = (subject?: unknown) => {
         calls.push(['openLink', address]);
       },
       close: (region) => calls.push(['close', region]),
+      session: () => link.source,
       source: (region) => ({
         get: () => states.get(region) ?? EMPTY,
         subscribe: (listener) => {
@@ -32,19 +63,12 @@ const shell = (subject?: unknown) => {
       }),
     },
     entries: [],
-    app: {
-      locale: 'ru',
-      timeZone: 'UTC',
-      theme: 'light',
-      link: 'online',
-      readOnly: false,
-      own: { delegate: false, ...(subject === undefined ? {} : { subject }) },
-    },
     fault: () => calls.push(['fault']),
   });
   return {
     made,
     calls,
+    link,
     change: (region: string, state: PageViewState) => {
       states.set(region, state);
       listeners.get(region)?.(state);
@@ -85,16 +109,10 @@ describe('WebAppShell — каркас страницы', () => {
         route: () => Promise.reject(new Error('нет кода')),
         openLink: async () => {},
         close: () => {},
+        session: () => session().source,
         source: () => ({ get: () => EMPTY, subscribe: () => () => {} }),
       },
       entries: [],
-      app: {
-        locale: 'ru',
-        timeZone: 'UTC',
-        theme: 'light',
-        link: 'online',
-        readOnly: false,
-      },
       fault: () => calls.push('fault'),
     });
 
@@ -106,17 +124,24 @@ describe('WebAppShell — каркас страницы', () => {
   it('данное модуля — адрес области как URL страницы', () => {
     const { made } = shell();
 
-    const given = made.given(
-      'main',
-      json.encode(TaskListScreenDef.at({ page: 1 })),
-    );
+    const at = made.at('main', json.encode(TaskListScreenDef.at({ page: 1 })));
 
-    expect(given.at).toEqual({
-      kind: 'page',
-      region: 'main',
-      href: '/?page=1',
-    });
-    expect(given.app.locale).toBe('ru');
+    expect(at).toEqual({ kind: 'page', region: 'main', href: '/?page=1' });
+  });
+
+  it('данное приложения — из связи и контекста, смена доходит', () => {
+    const { made, link } = shell({ uuid: 'u-1' });
+    const seen: unknown[] = [];
+    made.app.subscribe((app) => seen.push(app));
+
+    link.set({ link: 'offline' });
+
+    const own = { delegate: false, subject: { uuid: 'u-1' } };
+    const app = { locale: 'ru', timeZone: 'UTC', theme: 'light', own };
+    expect(seen).toEqual([
+      { ...app, link: 'online', readOnly: false },
+      { ...app, link: 'offline', readOnly: false },
+    ]);
   });
 
   it('полоса областей: открыта ли и что сказать, когда модуля нет', () => {

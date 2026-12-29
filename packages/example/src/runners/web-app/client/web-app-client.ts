@@ -126,19 +126,6 @@ export class WebAppClient {
     const shell = new WebAppShell({
       client,
       entries: webAppEntries(client, passports, fault, drafts),
-      app: {
-        locale: end.context.locale,
-        timeZone: end.context.timeZone,
-        theme: 'light',
-        link: 'online',
-        readOnly: false,
-        own: {
-          delegate: end.context.delegate,
-          ...(end.context.subject === undefined
-            ? {}
-            : { subject: end.context.subject }),
-        },
-      },
       fault,
     });
     mount(Shell, {

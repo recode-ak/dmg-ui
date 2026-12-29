@@ -7,9 +7,11 @@ import {
   type ModuleSlotGiven,
   type PageClient,
   type PageRegionName,
+  type PageSession,
   PageUrls,
   type PageViewState,
   RegionModules,
+  type ViewSource,
 } from 'dmg-ui/web-ui';
 import { exampleWebAppPlacements } from '../example-web-app.placements';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
@@ -24,9 +26,11 @@ export type RegionBar = {
 };
 
 export type WebAppShellSpec = {
-  readonly client: Pick<PageClient, 'route' | 'openLink' | 'close' | 'source'>;
+  readonly client: Pick<
+    PageClient,
+    'route' | 'openLink' | 'close' | 'source' | 'session'
+  >;
   readonly entries: readonly ModuleEntry<HTMLElement>[];
-  readonly app: AppGiven;
   /** Сбой перехода или модуля: только факт, без данных. */
   fault(): void;
 };
@@ -43,7 +47,31 @@ export class WebAppShell {
   });
   private readonly codec = new AddressCodec(ExampleWebAppUiAppDef.set);
 
-  constructor(private readonly spec: WebAppShellSpec) {}
+  /** Данное приложения модулям — из связи и контекста клиента. */
+  readonly app: ViewSource<AppGiven>;
+
+  constructor(private readonly spec: WebAppShellSpec) {
+    this.app = {
+      get: () => WebAppShell.appOf(spec.client.session().get()),
+      subscribe: (listener) =>
+        spec.client
+          .session()
+          .subscribe((session) => listener(WebAppShell.appOf(session))),
+    };
+  }
+
+  /** Тема пока одна. */
+  private static appOf({ link, context }: PageSession): AppGiven {
+    const { locale, timeZone, readOnly, delegate, subject } = context;
+    return {
+      locale,
+      timeZone,
+      theme: 'light',
+      link,
+      readOnly,
+      own: { delegate, ...(subject === undefined ? {} : { subject }) },
+    };
+  }
 
   readonly fault = (): void => this.spec.fault();
 
@@ -78,16 +106,14 @@ export class WebAppShell {
       region,
       slot,
       entries: this.spec.entries,
-      given: (address) => this.given(region, address),
+      app: this.app,
+      at: (address) => this.at(region, address),
     }).start();
 
-  given(region: PageRegionName, json: AddressJson): ModuleSlotGiven {
+  at(region: PageRegionName, json: AddressJson): ModuleSlotGiven['at'] {
     const address = this.codec.decode(json);
     const href = address.ok ? this.urls.url(address.value) : undefined;
-    return {
-      app: this.spec.app,
-      at: { kind: 'page', region, href: href ?? '/' },
-    };
+    return { kind: 'page', region, href: href ?? '/' };
   }
 
   bars(): readonly RegionBar[] {
@@ -119,7 +145,7 @@ export class WebAppShell {
   /** Почему показывать нечего; гостю на закрытое — не отказ домена, а что делать. */
   private note(state: PageViewState): string | undefined {
     const { refusal } = state.view ?? {};
-    const guest = this.spec.app.own?.subject === undefined;
+    const guest = this.app.get().own?.subject === undefined;
     if (guest && refusal?.code === CoreErrors.UNAUTHORIZED.code) return CLOSED;
     return state.note ?? refusal?.text;
   }
