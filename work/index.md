@@ -10,6 +10,7 @@
 
 ## Ждёт выпуска
 
+- [2026-12-29-release-v0.65.0](./works/2026-12-29-release-v0.65.0/work.md) — выпуск четырёх работ ниже; разрешение Нурболата есть.
 - [2026-12-29-plug-refusal](./works/2026-12-29-plug-refusal/work.md) — вклад передаёт отказ чтения — agora R-164 (D-UI-247). Слито `71dfed4b`, `check` 10597.
 - [2026-12-29-formatted-notice](./works/2026-12-29-formatted-notice/work.md) — уведомление с оформленным текстом — agora R-160, п. 1 (D-UI-246). Слито `aa07864f`, `check` 10579 до правки листов по ревью.
 - [2026-12-29-sent-and-outcome](./works/2026-12-29-sent-and-outcome/work.md) — беседа: человек видит, что уйдёт и что вышло — agora R-167, R-119 (п. 2), R-166 (D-UI-245). Слито `a7a36dcf`, `check` 10553.
