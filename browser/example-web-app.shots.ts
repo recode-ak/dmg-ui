@@ -136,11 +136,28 @@ const news = async (page: BrowserPage) => {
 const SCREENS: readonly Screen[] = [
   { name: 'list', ready: seeded },
   {
-    name: 'card',
+    name: 'person',
     ready: async (page) => {
       await seeded(page);
       await openByAddress(page, '/user');
       await page.waitFor(shown('side', 'userCard'));
+    },
+  },
+  {
+    name: 'card',
+    ready: async (page) => {
+      await seeded(page);
+      await add(page, 'Полить цветы', 2);
+      await page.click(`${region('main')} .app-deal .dmg-acts > .dmg-alt`);
+      await page.waitFor(shown('side', 'taskCard'));
+      await page.waitFor(`${region('side')} .dmg-go`);
+    },
+  },
+  {
+    name: 'create',
+    ready: async (page) => {
+      await seeded(page);
+      await unfoldNew(page);
     },
   },
   {

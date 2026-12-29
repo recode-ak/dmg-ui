@@ -433,3 +433,35 @@ describe('карточка рядом', () => {
     SECONDS,
   );
 });
+
+/** Расстояние по вертикали от низа первого до верха второго, в пикселях. */
+const gap = (page: BrowserPage, above: string, below: string) =>
+  page.evaluate<number>(
+    `Math.round(document.querySelector('${below}').getBoundingClientRect().top - document.querySelector('${above}').getBoundingClientRect().bottom)`,
+  );
+
+describe('отступы как в эскизе', () => {
+  for (const width of [390, 1280])
+    test(
+      `${width}: карточка и «Новая задача»`,
+      async () => {
+        const { page } = await started();
+        await page.view({ width, height: 844, theme: 'light' });
+        await add(page, 'Полить цветы', 1);
+        await unfoldNew(page);
+        const field = `${form('create')} .dmg-field`;
+        expect(await gap(page, field, `${form('create')} .dmg-acts`)).toBe(16);
+        await page.click(`${MAIN} .app-deal .dmg-acts > .dmg-alt`);
+        await page.waitFor(`${SIDE} .dmg-go`);
+        const run = `${SIDE} form:has(> .dmg-go)`;
+        const first = `${SIDE} .dmg-fold:nth-of-type(1)`;
+        const second = `${SIDE} .dmg-fold:nth-of-type(2)`;
+        expect([
+          await gap(page, `${SIDE} .dmg-facts`, run),
+          await gap(page, run, first),
+          await gap(page, first, second),
+        ]).toEqual([36, 20, 0]);
+      },
+      SECONDS,
+    );
+});

@@ -457,6 +457,20 @@ body {
 .app-screen > .dmg-fold {
   max-inline-size: 46rem;
 }
+/* Отступы как в эскизе: кнопка карточки отстоит от признаков, под ней свёрнутые формы строками подряд. */
+.app-screen .dmg-facts + form {
+  margin-block-start: 1rem;
+}
+[data-region="side"] .app-beside {
+  gap: 1.25rem;
+}
+[data-region="side"] .app-beside > .app-aside {
+  gap: 0;
+}
+/* «Новая задача»: кнопка стоит к полю на шаг формы. */
+.app-new form > .dmg-acts {
+  margin-block-start: 0;
+}
 /* Раздел и тихое действие над всем его списком. */
 .app-head {
   display: flex;
