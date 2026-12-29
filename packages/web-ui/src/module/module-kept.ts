@@ -14,7 +14,7 @@ export class ModuleKept {
     owner: string,
     module: string,
   ) {
-    this.index = `dmg:kept:${owner}|${module}`;
+    this.index = `dmg:kept:${encodeURIComponent(owner)}|${module}`;
   }
 
   /** Всё сохранённое; неразборчивая запись стирается. */

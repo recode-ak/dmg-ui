@@ -37,6 +37,14 @@ describe('ModuleKept', () => {
     expect(new ModuleKept(store, 'other', 'profile').all()).toEqual({});
   });
 
+  test('`|` во владельце ключи чужих не пересекает', () => {
+    const store = new PageMemoryDrafts();
+    new ModuleKept(store, 'o|todo', 'note').keep('open', true);
+
+    expect(new ModuleKept(store, 'o', 'todo').all()).toEqual({});
+    expect(store.read('dmg:kept:o%7Ctodo|note|open')).toBe('true');
+  });
+
   test('мусор вместо значения и перечня — без броска', () => {
     const store = new PageMemoryDrafts();
     const kept = new ModuleKept(store, 'o', 'profile');

@@ -448,6 +448,17 @@ const editingAt = (state: PageViewState, version: number): PageViewState => {
   return { ...state, view: { ...state.view, actions } };
 };
 
+test('владелец в ключе черновика закодирован', () => {
+  const drafts = new PageFormDrafts({
+    store: new PageMemoryDrafts(),
+    owner: () => 'a|b',
+  });
+
+  expect(drafts.key('адрес', 'action', 'create')).toBe(
+    'dmg:draft:a%7Cb|адрес|action|create',
+  );
+});
+
 describe('дописанное, пока ответ в пути', () => {
   test('та же форма и тот же key, requestId новый, запись с дописанным', async () => {
     const { state, sets, records } = await setup();

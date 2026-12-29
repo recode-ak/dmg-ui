@@ -44,7 +44,8 @@ export class PageFormDrafts {
 
   /** Зоны времени в ключе нет: смена зоны набранного не прячет. */
   key(address: string, kind: string, name: string): string {
-    return `dmg:draft:${this.owner()}|${address}|${kind}|${name}`;
+    const owner = encodeURIComponent(this.owner());
+    return `dmg:draft:${owner}|${address}|${kind}|${name}`;
   }
 
   /**
