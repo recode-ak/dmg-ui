@@ -110,7 +110,8 @@ export class PageOverlay implements ViewSource<PageViewState> {
   private static alive(entry: PageOverlayEntry, base: PageViewState): boolean {
     return (
       base.status === 'ready' &&
-      base.stale === undefined &&
+      // Прежние данные: нажатие на них уже сходило догонять.
+      (base.stale === undefined || base.stale === 'behind') &&
       base.view?.revision === entry.revision &&
       entry.holds()
     );

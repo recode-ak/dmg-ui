@@ -157,6 +157,9 @@ type Step =
         | 'attach'
         | 'rights'
         | 'expire'
+        /** Срок ближайшего повтора чтения вышел; «Обновить». */
+        | 'tick'
+        | 'update'
         | 'route';
     };
 
@@ -367,6 +370,15 @@ const play = async (
     ) {
       return `${where}: сомнение без check «${note}»`;
     }
+    if (
+      state.catchUp &&
+      (state.check ||
+        offline ||
+        !note.startsWith(PAGE_NOTES.behind) ||
+        note.includes(PAGE_NOTES.stale))
+    ) {
+      return `${where}: «Обновить» не к месту «${note}»`;
+    }
     if (note.includes(FORM_TEXTS.conflict) && state.status === 'refused') {
       return `${where}: «свежие подставлены» на непрочитанном экране`;
     }
@@ -516,6 +528,14 @@ const play = async (
       case 'expire':
         clock.advance(RENEW_WAIT_MS);
         return;
+      case 'tick':
+        clock.advance(clock.pending()[0] ?? 0);
+        return;
+      case 'update':
+        if (!main().catchUp || main().refreshing) return;
+        gesture = time;
+        void client.check('main').catch(quiet);
+        return;
       case 'route':
         epoch += 1;
         opened = true;
@@ -612,7 +632,16 @@ const sequence = (seed: number): Step[] => {
     'running',
     'executed',
   ];
-  return Array.from({ length: 2 + next(11) }, (): Step => {
+  /** Сигнал, и чтение молчит, пока не кончатся повторы. */
+  const mute: readonly Step[] = [
+    { do: 'signal' },
+    { do: 'reply', at: 0, answer: 'silent' },
+    ...[1, 2, 3].flatMap((): Step[] => [
+      { do: 'tick' },
+      { do: 'reply', at: 0, answer: 'silent' },
+    ]),
+  ];
+  const one = (): Step => {
     const dice = next(100);
     if (dice < 40) return { do: 'reply', at: next(4), answer: pick(answers) };
     if (dice < 50) return { do: 'create', of: half() };
@@ -633,10 +662,16 @@ const sequence = (seed: number): Step[] => {
         'attach',
         'rights',
         'expire',
+        'tick',
+        'tick',
+        'update',
         'route',
       ] as const),
     };
-  });
+  };
+  return Array.from({ length: 2 + next(11) }, () =>
+    next(20) === 0 ? mute : [one()],
+  ).flat();
 };
 
 /** Короче, пока нарушение того же рода остаётся. */

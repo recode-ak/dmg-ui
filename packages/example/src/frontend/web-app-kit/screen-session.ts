@@ -92,13 +92,14 @@ export class ScreenSession {
   }
 
   /**
-   * «Проверить» (D-UI-248). Пока читается и на прежнем экране — ничего;
+   * «Проверить» (D-UI-248) и «Обновить» (D-UI-250). Пока читается и на прежнем экране — ничего;
    * повтор, пока идёт чтение, гасит сама страница. Кнопка после проверки
    * остаётся, поэтому нажатие не занимает ключа.
    */
   async check(): Promise<{ readonly kind: 'changed' } | undefined> {
     const { past, state } = this.value;
-    if (!state.check || past || state.refreshing) return undefined;
+    const offered = state.check || state.catchUp;
+    if (!offered || past || state.refreshing) return undefined;
     await this.page.check();
     return { kind: 'changed' };
   }

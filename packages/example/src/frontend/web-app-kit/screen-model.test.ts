@@ -410,6 +410,14 @@ describe('screenModel — «Проверить» (D-UI-248)', () => {
     expect(at({ note: 'заметка', check: true })).toEqual({ idle: false });
   });
 
+  it('повторы чтения кончились — кнопка «Обновить» на том же месте', () => {
+    expect(at({ note: 'заметка', catchUp: true })).toEqual({
+      idle: false,
+      label: 'Обновить',
+    });
+    expect(at({ catchUp: true, refreshing: true })?.idle).toBe(true);
+  });
+
   it('пока читается и на прежнем экране — не нажать', () => {
     expect(at({ check: true, refreshing: true })).toEqual({ idle: true });
     expect(at({ check: true }, { past: true })).toEqual({ idle: true });

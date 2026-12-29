@@ -1,4 +1,9 @@
-import type { AddressJson, InstanceView, ScreenInstance } from 'dmg-ui';
+import {
+  type AddressJson,
+  type InstanceView,
+  RefusalText,
+  type ScreenInstance,
+} from 'dmg-ui';
 import { PAGE_CHANNEL } from '../page-channel.const';
 import { PageFormSent } from '../view/page-form-sent';
 import type { PageConfirm, PageViewState } from '../view/page-view-state.types';
@@ -14,7 +19,6 @@ import type {
   RegionSlot,
 } from './page-client.types';
 import type { PagePlacements } from './page-placements';
-import { unanswered } from './page-unanswered';
 import { PageWords } from './page-words';
 import type { PageGesture, PageSaid } from './page-words.types';
 
@@ -66,8 +70,8 @@ export class PageRegions {
   }
 
   /** Данные области — с прежнего соединения или ждут соединения. */
-  behind(name: PageRegionName): boolean {
-    return this.slot(name).behind;
+  offline(name: PageRegionName): boolean {
+    return this.slot(name).offline;
   }
 
   /** Область уже читается: по сигналу или восстановлением. */
@@ -142,7 +146,7 @@ export class PageRegions {
     slot.ticket = this.ticket();
     slot.loading = address;
     slot.last = address;
-    slot.behind = !this.online;
+    slot.offline = !this.online;
     let words: PageWords;
     if (said !== undefined && 'sameScreen' in said) {
       words = said.sameScreen;
@@ -150,21 +154,21 @@ export class PageRegions {
       slot.visit = slot.ticket;
       words = PageWords.of(said, slot.ticket);
     }
-    slot.words = slot.behind ? words.broken(slot.ticket) : words;
+    slot.words = slot.offline ? words.broken(slot.ticket) : words;
     this.publish(slot);
     return slot.ticket;
   }
 
   /**
    * Экземпляр открытия в область; жетон не последний — экземпляр закрыт,
-   * область не тронута. `behind` — экземпляр открыт с контекстом прежнего
+   * область не тронута. `offline` — экземпляр открыт с контекстом прежнего
    * соединения: помечен, как без связи, до перечитывания.
    */
   place(
     name: PageRegionName,
     ticket: number,
     instance: ScreenInstance,
-    behind = false,
+    offline = false,
   ): void {
     const slot = this.slot(name);
     if (slot.ticket !== ticket) {
@@ -174,7 +178,7 @@ export class PageRegions {
     slot.loading = undefined;
     slot.instance = instance;
     slot.unlisten = instance.onChange(() => this.changed(slot));
-    slot.behind = behind || !this.online;
+    slot.offline = offline || !this.online;
     this.heard(slot);
     this.publish(slot);
   }
@@ -220,7 +224,7 @@ export class PageRegions {
     this.release(slot);
     slot.instance = instance;
     slot.unlisten = instance.onChange(() => this.changed(slot));
-    slot.behind = !this.online;
+    slot.offline = !this.online;
     this.heard(slot, ticket);
     slot.words = after(slot.words);
     this.publish(slot);
@@ -264,7 +268,7 @@ export class PageRegions {
         this.unchecked(slot);
         continue;
       }
-      slot.behind = true;
+      slot.offline = true;
       slot.words = slot.words.broken(this.ticket());
       this.publish(slot);
     }
@@ -327,7 +331,7 @@ export class PageRegions {
     for (const name of PAGE_REGIONS) {
       const slot = this.slot(name);
       const instance = slot.instance;
-      if (instance === undefined || slot.behind) continue;
+      if (instance === undefined || slot.offline) continue;
       const view = instance.view();
       if (view.status !== 'ready' || JSON.stringify(view.address) !== key) {
         continue;
@@ -366,7 +370,7 @@ export class PageRegions {
   private changed(slot: RegionSlot): void {
     const view = slot.instance?.view();
     if (view?.status !== 'ready') slot.refresh = undefined;
-    if (view?.status === 'refused' && !slot.behind) this.heard(slot);
+    if (view?.status === 'refused' && !slot.offline) this.heard(slot);
     this.publish(slot);
   }
 
@@ -377,7 +381,7 @@ export class PageRegions {
     const slot = this.slot(name);
     const now = this.ticket();
     const words = say(slot.words, now);
-    slot.words = slot.behind ? words.broken(now) : words;
+    slot.words = slot.offline ? words.broken(now) : words;
     this.publish(slot);
   }
 
@@ -401,7 +405,7 @@ export class PageRegions {
     slot.loading = undefined;
     slot.refresh = undefined;
     slot.resync = undefined;
-    slot.behind = false;
+    slot.offline = false;
     slot.held = undefined;
   }
 
@@ -440,7 +444,7 @@ export class PageRegions {
   /** Вид — отказ чтения без ответа: экран не прочитан (D-UI-249). */
   private static lost(view: InstanceView): boolean {
     return view.status === 'refused' && view.refusal !== undefined
-      ? unanswered(view.refusal)
+      ? RefusalText.unanswered(view.refusal)
       : false;
   }
 
@@ -462,7 +466,7 @@ export class PageRegions {
    */
   private static shown(slot: RegionSlot): InstanceView | undefined {
     const view = slot.instance?.view();
-    if (view?.status === 'refused' && slot.behind && slot.held !== undefined) {
+    if (view?.status === 'refused' && slot.offline && slot.held !== undefined) {
       return slot.held;
     }
     slot.held = view?.status === 'ready' ? view : undefined;
@@ -471,22 +475,40 @@ export class PageRegions {
 
   /**
    * Новое значение состояния по слоту: только данные JSON. `offline` — у
-   * непустой области с данными прежнего соединения, важнее `revision`.
+   * непустой области с данными прежнего соединения, важнее прочего; за ним
+   * `behind`: чтение по сигналу не ответило. Пока ядро повторяет, слов об
+   * этом нет; кончило — заметка впереди слов о действии, а «Данные
+   * обновились» рядом с ней не показывается.
    */
   private static stateOf(
     slot: RegionSlot,
     view: InstanceView | undefined,
     online: boolean,
   ): PageViewState {
-    const { note, doubted, issues, confirm } = slot.words;
+    const { doubted, issues, confirm } = slot.words;
     const empty = slot.instance === undefined && slot.loading === undefined;
-    const stale = slot.behind && !empty ? 'offline' : slot.words.stale;
+    const behind = slot.offline ? undefined : view?.behind;
+    const stale =
+      slot.offline && !empty
+        ? 'offline'
+        : behind === undefined
+          ? slot.words.stale
+          : 'behind';
+    const waiting = behind === 'waiting';
+    const note = waiting
+      ? [PAGE_NOTES.behind, slot.words.unstale.note]
+          .filter((said) => said !== undefined)
+          .join(' ')
+      : slot.words.note;
+    // Без связи проверять нечем (D-UI-248).
+    const check = doubted && !slot.offline && online;
     const marks = {
       refreshing: slot.refresh !== undefined || slot.resync !== undefined,
       ...(stale === undefined ? {} : { stale }),
       ...(note === undefined ? {} : { note }),
-      // Без связи проверять нечем (D-UI-248).
-      ...(doubted && !slot.behind && online ? { check: true as const } : {}),
+      ...(check ? { check: true as const } : {}),
+      // Есть сомнение — кнопка одна: «Проверить» читает экран заново.
+      ...(waiting && !check ? { catchUp: true as const } : {}),
       issues,
       ...(confirm === undefined
         ? {}
@@ -536,7 +558,7 @@ export class PageRegions {
       ticket: 0,
       refresh: undefined,
       resync: undefined,
-      behind: false,
+      offline: false,
       held: undefined,
     };
   }

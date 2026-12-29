@@ -356,6 +356,16 @@ describe('ScreenSession.check — «Проверить» (D-UI-248)', () => {
     expect(stub.calls).toEqual([['check']]);
   });
 
+  it('«Обновить» — тот же check страницы', async () => {
+    const stub = stubPage(region('ready', { catchUp: true }));
+
+    const done = ScreenSession.of(stub.page).check();
+    stub.answer();
+
+    expect(await done).toEqual({ kind: 'changed' });
+    expect(stub.calls).toEqual([['check']]);
+  });
+
   it('без признака, пока читается и на прежнем экране — не уходит', async () => {
     const plain = stubPage();
     await ScreenSession.of(plain.page).check();

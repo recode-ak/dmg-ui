@@ -72,10 +72,10 @@ import { PageOverlay } from './page-overlay';
 import { PagePlacements } from './page-placements';
 import { PageRegions } from './page-regions';
 import { PageRenewWait } from './page-renew-wait';
+import { seenSame } from './page-seen';
 import { PageStepKey } from './page-step-key';
 import { PageSystemClock } from './page-system-clock';
 import { PageTraces } from './page-traces';
-import { unanswered } from './page-unanswered';
 import {
   CONFLICT,
   DONE,
@@ -116,6 +116,8 @@ type Act = {
   readonly input: unknown;
   readonly revision: number;
   readonly confirmed: boolean;
+  /** Отправка формы: на несвежем виде сверяются и поля действия. */
+  readonly form?: true;
   /** Повтор и версия записи из формы: `requestId` в след вызова, `expectedVersion` в запрос действия. */
   readonly meta?: SubmitMeta;
   /** Ожидаемый итог: показан до ответа (D-UI-84). */
@@ -253,6 +255,8 @@ export class PageClient {
       refresh: this.ports,
       observer: spec.observer,
       app,
+      // Повторы чтения после молчания — по часам клиента (D-UI-250).
+      after: (ms, run) => this.clock.after(ms, run),
       ...(spec.faults === undefined ? {} : { faults: spec.faults }),
     });
     this.codec = new AddressCodec(app.set);
@@ -354,7 +358,7 @@ export class PageClient {
             deferred.json,
           ).then(deferred.resolve, deferred.reject),
         );
-      } else if (this.regions.behind(region)) {
+      } else if (this.regions.offline(region)) {
         work.push(this.resync(region));
       }
     }
@@ -431,6 +435,7 @@ export class PageClient {
       input,
       revision: revision ?? instance.view().revision,
       confirmed: false,
+      form: true,
       ...(meta === undefined ? {} : { meta }),
     });
   }
@@ -488,7 +493,7 @@ export class PageClient {
     }
     if (
       pending === undefined ||
-      this.regions.behind(region) ||
+      this.regions.offline(region) ||
       this.overlay(region).expecting()
     ) {
       return this.unavailable(region, 'disabled');
@@ -500,6 +505,7 @@ export class PageClient {
       input: pending.input,
       revision: pending.revision,
       confirmed: true,
+      ...(pending.form === undefined ? {} : { form: pending.form }),
       ...(pending.meta === undefined ? {} : { meta: pending.meta }),
       ...(expected === undefined ? {} : { expected }),
     });
@@ -613,6 +619,17 @@ export class PageClient {
     }
     const running = this.checks.get(instance);
     if (running !== undefined) return running;
+    const view = instance.view();
+    // Прежние данные без сомнения: догоняет сам экземпляр (D-UI-250).
+    if (
+      view.behind !== undefined &&
+      !this.regions.doubted(region) &&
+      !this.regions.offline(region)
+    ) {
+      const caught = instance.catchUp();
+      this.regions.signalled(view.address);
+      return caught.then(() => instance.settled());
+    }
     // Идущее перечитывание не отбирать: по новым правам прочитанное важнее.
     if (!this.regions.doubted(region) || this.regions.refreshing(region)) {
       return;
@@ -736,8 +753,20 @@ export class PageClient {
 
   private async perform(
     region: PageRegionName,
-    act: Act,
+    pressed: Act,
   ): Promise<ActionOutcome> {
+    let act = pressed;
+    if (pressed.instance.view().behind !== undefined) {
+      const caught = await this.caughtUp(region, pressed);
+      if ('kind' in caught) {
+        const here = this.regions.visit(region) === pressed.visit;
+        if (here && caught.kind === 'stale') {
+          await this.settle(region, pressed, caught);
+        }
+        return caught;
+      }
+      act = caught;
+    }
     // Сверка экземпляра явная: тот же адрес, открытый заново, начинает с той
     // же ревизии — по ревизии смену экземпляра не отличить.
     const withdraw =
@@ -774,6 +803,43 @@ export class PageClient {
     return outcome;
   }
 
+  /**
+   * Действие на несвежем виде сначала догоняет (D-UI-250): действие на той
+   * ревизии, на которой его слать, или исход без вызова. Чтение не ответило —
+   * как есть, исход скажет сервер. Нажатие по ревизии старее показанной не
+   * переносится: ему ответит ядро.
+   */
+  private async caughtUp(
+    region: PageRegionName,
+    act: Act,
+  ): Promise<Act | ActionOutcome> {
+    const { instance } = act;
+    const end = this.end;
+    // Увиденное — в миг нажатия: до первого ожидания.
+    const seen = instance.view();
+    const reading = instance.catchUp();
+    this.regions.signalled(seen.address);
+    await reading;
+    // Сигнал мог прийти во время чтения.
+    await instance.settled();
+    if (this.lost(end)) {
+      return this.regions.visit(region) === act.visit
+        ? this.unavailable(region, 'disabled')
+        : { kind: 'unavailable', reason: 'disabled' };
+    }
+    const fresh = instance.view();
+    // Вместо экрана встал отказ — ответит ядро.
+    if (fresh.revision === seen.revision || fresh.status !== 'ready') {
+      return act;
+    }
+    if (!seenSame(seen, fresh, act.form ? act.action : undefined)) {
+      return { kind: 'stale', revision: fresh.revision };
+    }
+    return act.revision === seen.revision
+      ? { ...act, revision: fresh.revision }
+      : act;
+  }
+
   /** Политика по исходу действия (таблица политик исходов в гайде `channel-package.md`). */
   private async settle(
     region: PageRegionName,
@@ -805,6 +871,7 @@ export class PageClient {
             description: outcome.description,
             input: act.input,
             revision: act.revision,
+            ...(act.form === undefined ? {} : { form: act.form }),
             ...(act.meta === undefined ? {} : { meta: act.meta }),
           },
         });
@@ -823,7 +890,7 @@ export class PageClient {
         // `SERVER_INTERNAL`, прочее прислал сервер. Пришедший от самого
         // сервера перед обрывом о записи тоже не говорит (D-UI-244).
         if (
-          this.regions.behind(region) &&
+          this.regions.offline(region) &&
           outcome.refusal.code === CoreErrors.SERVER_INTERNAL.code
         ) {
           this.regions.settled(
@@ -970,7 +1037,7 @@ export class PageClient {
     if (note !== undefined) {
       said = lasting(note);
     } else if ((replaced || unread) && this.commands(act)) {
-      said = replaced || this.regions.behind(region) ? DONE : UNREAD;
+      said = replaced || this.regions.offline(region) ? DONE : UNREAD;
     }
     this.regions.settled(region, gesture, said);
   }
@@ -1396,7 +1463,7 @@ export class PageClient {
         const refusal = restored?.view().refusal;
         if (
           restored === undefined ||
-          (refusal !== undefined && unanswered(refusal))
+          (refusal !== undefined && RefusalText.unanswered(refusal))
         ) {
           restored?.close();
           const why = refusal?.text ?? PAGE_NOTES.failed;
@@ -1689,7 +1756,7 @@ export class PageClient {
     if (instance === undefined) {
       return { outcome: this.unavailable(region, 'closed') };
     }
-    if (this.regions.behind(region)) {
+    if (this.regions.offline(region)) {
       return { outcome: this.unavailable(region, 'disabled') };
     }
     return { instance };
