@@ -145,6 +145,9 @@ body {
   align-content: start;
   gap: 1.25rem;
 }
+.app-screen > p {
+  margin: 0;
+}
 .app-screen form {
   display: grid;
   justify-items: start;

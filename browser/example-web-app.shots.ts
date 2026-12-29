@@ -6,8 +6,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Browser } from './browser';
 import type { BrowserPage } from './browser-page';
-import { ExampleWebAppFixture } from './example-web-app.fixture';
-import { shown } from './example-web-app.probes';
+import { setValue } from './example-web.probes';
+import {
+  ExampleWebAppFixture,
+  type ExampleWebAppSetup,
+} from './example-web-app.fixture';
+import { follow, region, shown } from './example-web-app.probes';
 
 const WIDTHS = [
   { width: 360, height: 740 },
@@ -27,19 +31,87 @@ const MAIN = resolve(
 
 type Screen = {
   readonly name: string;
-  /** Подмены клиента: страница без него остаётся заготовкой. */
-  readonly files?: Readonly<Record<string, string>>;
+  /** Подмены клиента (без него страница остаётся заготовкой) и задержка. */
+  readonly setup?: ExampleWebAppSetup;
   ready(page: BrowserPage): Promise<void>;
 };
 
+const form = (name: string) => `${region('main')} form[data-form="${name}"]`;
+const TITLE = `${form('create')} input[name="title"]`;
+const CREATE = `${form('create')} button[type="submit"]`;
+const ROWS = `document.querySelectorAll('${region('main')} section li').length`;
+
+/** Дольше срока строки «Ответа пока нет». */
+const LATE_MS = 6_000;
+
+const TITLES = [
+  'Записаться к врачу и узнать, какие анализы сдать заранее',
+  'Купить хлеб',
+];
+
+const list = async (page: BrowserPage) => {
+  await page.waitFor(shown('main', 'taskList'));
+  await page.waitFor(TITLE);
+};
+
+/** Две задачи: одна выполнена — в списке видны оба вида строки. */
+const seeded = async (page: BrowserPage) => {
+  await list(page);
+  for (const [at, title] of TITLES.entries()) {
+    await setValue(page, TITLE, title);
+    await page.click(CREATE);
+    await page.waitUntil(`${ROWS} === ${at + 1}`);
+  }
+  await page.click(`${region('main')} section li:last-child .app-acts button`);
+  await page.waitUntil(
+    `document.querySelectorAll('${region('main')} section li .app-acts').length === 1`,
+  );
+};
+
 const SCREENS: readonly Screen[] = [
+  { name: 'list', ready: seeded },
   {
-    name: 'list',
-    ready: (page) => page.waitFor(shown('main', 'taskList')),
+    name: 'card',
+    ready: async (page) => {
+      await seeded(page);
+      await follow(page, '/user');
+      await page.waitFor(shown('side', 'userCard'));
+    },
+  },
+  {
+    name: 'plan',
+    ready: async (page) => {
+      await seeded(page);
+      await page.click(
+        `${region('main')} details:has(form[data-form="plan"]) summary`,
+      );
+      await page.evaluate(
+        `document.querySelector('${form('plan')}').closest('details').scrollIntoView()`,
+      );
+    },
+  },
+  {
+    name: 'confirm',
+    ready: async (page) => {
+      await seeded(page);
+      await page.click(`${region('main')} section .dmg-pick input`);
+      await page.click(`${form('completeSelected')} button`);
+      await page.waitFor(`${region('main')} section .dmg-even`);
+    },
+  },
+  {
+    name: 'busy',
+    setup: { delayMs: 60_000 },
+    ready: async (page) => {
+      await list(page);
+      await setValue(page, TITLE, 'Забрать посылку');
+      await page.click(CREATE);
+      await Bun.sleep(LATE_MS);
+    },
   },
   {
     name: 'start',
-    files: { [MAIN]: 'export {};' },
+    setup: { files: { [MAIN]: 'export {};' } },
     ready: () => Bun.sleep(WORD_MS),
   },
 ];
@@ -68,18 +140,17 @@ const faults: string[] = [];
 let taken = 0;
 const browser = await Browser.launch();
 try {
-  for (const { name, files, ready } of SCREENS) {
-    const data = await mkdtemp(join(tmpdir(), 'example-web-app-shots-'));
-    const fixture = await ExampleWebAppFixture.start(
-      data,
-      files === undefined ? {} : { files },
-    );
-    try {
-      const page = await browser.newPage();
-      // Без клиента входить нечем: заготовку видит и гость.
-      if (files === undefined) await fixture.open(page);
-      for (const size of WIDTHS) {
-        for (const theme of THEMES) {
+  for (const { name, setup, ready } of SCREENS) {
+    for (const size of WIDTHS) {
+      for (const theme of THEMES) {
+        // Свой мир на каждый снимок: задачи прошлого в него не попадают.
+        const data = await mkdtemp(join(tmpdir(), 'example-web-app-shots-'));
+        const fixture = await ExampleWebAppFixture.start(data, setup);
+        try {
+          const page = await browser.newPage();
+          // Без клиента входить нечем: заготовку видит и гость.
+          if (setup?.files === undefined) await fixture.open(page);
+          // Окно — после входа: вход ставит своё.
           await page.view({ ...size, theme });
           await page.goto(`${fixture.origin}/`);
           await ready(page);
@@ -89,11 +160,11 @@ try {
           for (const fault of await page.evaluate<string[]>(FAULTS)) {
             faults.push(`${shot}: ${fault}`);
           }
+        } finally {
+          await fixture.stop();
+          await rm(data, { recursive: true, force: true });
         }
       }
-    } finally {
-      await fixture.stop();
-      await rm(data, { recursive: true, force: true });
     }
   }
 } finally {
