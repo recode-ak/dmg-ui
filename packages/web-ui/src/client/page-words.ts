@@ -180,7 +180,9 @@ export class PageWords {
   /** Нажато «Проверить»: сообщения и вопрос до нажатия сняты, сомнение — нет. */
   pressed(since: number): PageWords {
     return new PageWords(
-      this.list.filter((w) => w.at > since || w.doubt !== undefined),
+      this.list.filter(
+        (w) => !w.passing && (w.at > since || w.doubt !== undefined),
+      ),
     );
   }
 
@@ -234,9 +236,10 @@ export class PageWords {
   private after({ at }: PageGesture): PageWord[] {
     return this.list.filter(
       (w) =>
-        w.at > at ||
-        PageWords.waits(w) ||
-        (w.doubt !== undefined && !w.doubt.checked),
+        !w.passing &&
+        (w.at > at ||
+          PageWords.waits(w) ||
+          (w.doubt !== undefined && !w.doubt.checked)),
     );
   }
 

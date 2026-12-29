@@ -934,12 +934,13 @@ export class PageClient {
     const gesture = { ...act.gesture, done: true };
     const replaced = this.regions.instance(region) !== act.instance;
     const unread = act.instance.view().status === 'refused';
-    const said =
-      note === undefined && !replaced && !unread
-        ? undefined
-        : this.done(act, note);
-    const shown = replaced || this.regions.behind(region) ? DONE : UNREAD;
-    this.regions.settled(region, gesture, said === DONE_UNREAD ? shown : said);
+    let said: PageSaid | undefined;
+    if (note !== undefined) {
+      said = lasting(note);
+    } else if ((replaced || unread) && this.commands(act)) {
+      said = replaced || this.regions.behind(region) ? DONE : UNREAD;
+    }
+    this.regions.settled(region, gesture, said);
   }
 
   /**
@@ -1310,9 +1311,8 @@ export class PageClient {
    * доступа») — ответ, он встаёт вместо экрана. Начатое за это время действие
    * или заданный вопрос главнее: прочитанное не показывается — по нажатию
    * только заданный после него. Экран за это
-   * время изменился — чтение заново. `doubt` — слова на случай, если не
-   * прочиталось; `pressed` — читают по нажатию «Проверить»; `settled` —
-   * действия, чей исход уже известен.
+   * время изменился — чтение заново. `pressed` — читают по нажатию
+   * «Проверить»; `settled` — действия, чей исход уже известен.
    */
   private probe(
     region: PageRegionName,
@@ -1475,8 +1475,8 @@ export class PageClient {
    * Перечитывание области по новым правам: как `resync`, но заметка и
    * замечания остаются, а вопрос подтверждения снят. Начатое во время чтения
    * действие или смена состояния — восстановленный закрыт, чтение заново,
-   * пока не вышел срок; не дождались действия — заметка, что итог будет виден
-   * позже: его исход достанется только вызвавшему.
+   * пока не вышел срок; не дождались действия — мимолётная заметка, что итог
+   * будет виден позже: исход придёт словами области, пока она открыта та же.
    */
   private async reread(
     region: PageRegionName,
@@ -1509,8 +1509,11 @@ export class PageClient {
         continue;
       }
       const late = busy.some((act) => !own?.includes(act));
+      const at = this.regions.now();
       this.regions.replace(region, ticket, restored, (words) =>
-        late ? words.say({ at: 0, note: PAGE_NOTES.pending }) : words,
+        late
+          ? words.say({ at, passing: true, note: PAGE_NOTES.pending })
+          : words,
       );
       return;
     }
@@ -1700,7 +1703,8 @@ export class PageClient {
     reason: UnavailableReason,
   ): Extract<ActionOutcome, { kind: 'unavailable' }> {
     if (this.regions.state(region).status !== 'loading') {
-      this.regions.say(region, { note: PageClient.note(reason) }, true);
+      const note = PageClient.note(reason);
+      this.regions.say(region, { note, passing: true });
     }
     return { kind: 'unavailable', reason };
   }

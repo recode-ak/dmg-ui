@@ -295,11 +295,9 @@ export class PageRegions {
     this.speak(name, (words, now) => words.chosen({ at }, said, now));
   }
 
-  /** Слова не о жесте; `passing` — до первого же исхода. */
-  say(name: PageRegionName, said: PageSaid, passing = false): void {
-    this.speak(name, (words, now) =>
-      words.say({ ...said, at: passing ? 0 : now }),
-    );
+  /** Слова не о жесте. */
+  say(name: PageRegionName, said: PageSaid): void {
+    this.speak(name, (words, now) => words.say({ ...said, at: now }));
   }
 
   /** Слова области для «Повторить» (D-UI-249). */
@@ -375,10 +373,11 @@ export class PageRegions {
   /** Экрана нет: слова прежние, а сказать больше нечего — что не открылся. */
   private drop(slot: RegionSlot): void {
     this.release(slot);
-    const words = slot.words.unread(this.ticket());
+    const now = this.ticket();
+    const words = slot.words.unread(now);
     slot.words =
       words.note === undefined
-        ? words.say({ at: 0, note: PAGE_NOTES.failed })
+        ? words.say({ at: now, passing: true, note: PAGE_NOTES.failed })
         : words;
     this.publish(slot);
   }
