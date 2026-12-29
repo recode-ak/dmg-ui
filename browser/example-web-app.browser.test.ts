@@ -431,3 +431,99 @@ describe('web-приложение гостю', () => {
     SECONDS,
   );
 });
+
+describe('web-приложение: права и человек на открытой странице', () => {
+  const MENU_CARD = `document.querySelector('nav a[href="/user"]')`;
+  const REFUSAL =
+    'Карточку пользователя видит сам пользователь или администратор';
+  const sideSays = (part: string) =>
+    `document.querySelector('${region('side')}').textContent.includes(${JSON.stringify(part)})`;
+  const field = (page: BrowserPage) =>
+    page.evaluate<unknown[]>(`(() => {
+      const input = document.querySelector('${TITLE}');
+      return [input.value, input.mark, document.activeElement === input, location.pathname];
+    })()`);
+
+  test(
+    'права посреди ввода: карточка и пункт меню появились и ушли, поле то же',
+    async () => {
+      const { fixture, browser, page } = await started();
+      await fixture.open(page, '/', 'boris');
+      await page.waitFor(TITLE);
+      // Пункта «Человек» у Бориса нет — адрес открывает ссылка на странице.
+      await page.evaluate(`(() => {
+        const link = document.createElement('a');
+        link.href = '/user';
+        document.body.append(link);
+        link.click();
+        link.remove();
+      })()`);
+      await page.waitUntil(sideSays(REFUSAL));
+      expect(await page.evaluate<boolean>(`${MENU_CARD} === null`)).toBe(true);
+      await page.evaluate(`(() => {
+        const input = document.querySelector('${TITLE}');
+        input.focus();
+        input.mark = 'тот же';
+      })()`);
+      await page.insertText('Набираю');
+      const path = await page.evaluate<string>('location.pathname');
+      // Поле уже несёт значение по умолчанию: сверяется всё набранное.
+      const [typed] = await field(page);
+      expect(typed).toContain('Набираю');
+      const kept = [typed, 'тот же', true, path];
+
+      const other = await browser.newPage();
+      await other.goto(fixture.origin);
+      await other.click('button[data-rights]');
+
+      await page.waitFor(shown('side', 'userCard'));
+      await page.waitUntil(`${MENU_CARD} !== null`);
+      expect(await field(page)).toEqual(kept);
+
+      await other.click('button[data-rights]');
+
+      await page.waitUntil(sideSays(REFUSAL));
+      await page.waitUntil(`${MENU_CARD} === null`);
+      expect(await field(page)).toEqual(kept);
+    },
+    SECONDS,
+  );
+
+  test(
+    'вторая вкладка вошла другим человеком: первая перезагрузилась без набранного',
+    async () => {
+      const { fixture, browser, page } = await started();
+      const NOTE = `${region('main')} textarea`;
+      await fixture.open(page, '/', 'boris');
+      await page.waitFor(TITLE);
+      await page.evaluate(`document.querySelector('${TITLE}').focus()`);
+      await page.insertText('Задача Бориса');
+      expect(
+        await page.evaluate<string>(`document.querySelector('${TITLE}').value`),
+      ).toContain('Бориса');
+      await follow(page, '/announcements');
+      await page.waitFor(NOTE);
+      await page.evaluate(`document.querySelector('${NOTE}').focus()`);
+      await page.insertText('Объявление Бориса');
+
+      const other = await browser.newPage();
+      await other.goto(fixture.origin);
+      await other.clickToLoad('form[action="/_enter/anna"] button');
+
+      await page.untilLoaded(() => fixture.restart());
+
+      await page.waitUntil(
+        `document.body.textContent.includes('Ты: Анна') && document.querySelector('${NOTE}') !== null`,
+      );
+      expect(
+        await page.evaluate<string>(`document.querySelector('${NOTE}').value`),
+      ).toBe('');
+      await follow(page, '/');
+      await page.waitFor(TITLE);
+      expect(
+        await page.evaluate<string>(`document.querySelector('${TITLE}').value`),
+      ).not.toContain('Бориса');
+    },
+    SECONDS,
+  );
+});

@@ -236,9 +236,10 @@ export class BrowserPage {
    * Выполняет действие и ждёт загрузки страницы. Событие ждётся с момента до
    * действия, чтобы не пропустить быструю загрузку; если действие бросило,
    * висящее ожидание гасится (иначе его отказ при закрытии сокета никто не
-   * обработает), а ошибка действия идёт дальше.
+   * обработает), а ошибка действия идёт дальше. Действие может идти и мимо
+   * вкладки: перезагрузку вызвал сервер.
    */
-  private async untilLoaded(action: () => Promise<void>): Promise<void> {
+  async untilLoaded(action: () => Promise<void>): Promise<void> {
     const loaded = this.connection.once('Page.loadEventFired', this.sessionId);
     try {
       await action();

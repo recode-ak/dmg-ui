@@ -21,8 +21,9 @@ export type ExampleWebAppSetup = {
 /** Сервер web-приложения учебного проекта на свободном порту. */
 export class ExampleWebAppFixture {
   private constructor(
-    private readonly server: WebServerHandle,
+    private server: WebServerHandle,
     readonly assets: WebAssets,
+    private readonly serve: (port: number) => Promise<WebServerHandle>,
   ) {}
 
   /**
@@ -45,14 +46,26 @@ export class ExampleWebAppFixture {
                 : chunk,
             ),
           };
-    const server = await WebServer.start({
-      port: 0,
-      dataDir,
-      delayMs,
-      logger: new MemoryLogger(),
-      product: { ...WEB_APP_PRODUCT, assets: async () => assets },
-    });
-    return new ExampleWebAppFixture(server, assets);
+    const product = { ...WEB_APP_PRODUCT, assets: async () => assets };
+    const serve = (port: number) =>
+      WebServer.start({
+        port,
+        dataDir,
+        delayMs,
+        logger: new MemoryLogger(),
+        product,
+      });
+    return new ExampleWebAppFixture(await serve(0), assets, serve);
+  }
+
+  /**
+   * Сервер закрывает все соединения и поднимается на том же порту и каталоге:
+   * пропуска вкладок годны, они переподключаются сами.
+   */
+  async restart(): Promise<void> {
+    const { port } = this.server;
+    await this.server.stop();
+    this.server = await this.serve(port);
   }
 
   get origin(): string {
