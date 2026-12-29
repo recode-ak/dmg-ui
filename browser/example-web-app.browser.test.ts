@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { useTempDir } from 'dmg-core/testing';
-import { CLIENT_TEXTS } from '../packages/example/src/runners/web/client/client-texts.const';
 import { Browser } from './browser';
 import type { BrowserPage } from './browser-page';
 import { setValue } from './example-web.probes';
@@ -219,7 +218,7 @@ describe('web-приложение в Chrome', () => {
       await follow(page, '/profile');
       await page.waitFor(shown('main', 'profileSummary'));
       await follow(page, '/faulty');
-      // Новое данное после сбоя — показ заново; повод уже отыгран.
+      // Другой модуль в области и обратно — новый показ; повод уже отыгран.
       await page.waitFor(shown('main', 'faulty'));
     },
     SECONDS,
@@ -264,14 +263,18 @@ describe('web-приложение в Chrome', () => {
       const { fixture, page } = await started();
       await fixture.open(page, '/faulty-later');
       await page.waitFor(shown('main', 'faulty'));
+      await follow(page, '/user');
+      await page.waitFor(shown('side', 'userCard'));
 
       await page.click(`${region('main')} button[data-break]`);
 
       await page.waitFor(failure('main', 'crashed'));
-      await follow(page, '/profile');
-      await page.waitFor(shown('main', 'profileSummary'));
-      await follow(page, '/faulty-later');
+      await page.waitFor(shown('side', 'userCard'));
+
+      await page.click(RETRY);
+
       await page.waitFor(shown('main', 'faulty'));
+      await page.waitFor(shown('side', 'userCard'));
     },
     SECONDS,
   );
@@ -337,7 +340,7 @@ describe('web-приложение в Chrome', () => {
       });
       await fixture.open(page);
       await page.waitUntil(
-        `document.body.innerText.includes('${CLIENT_TEXTS.failed}')`,
+        `document.body.innerText.includes('Не удалось загрузить страницу')`,
       );
       expect(
         await page.evaluate<number>(

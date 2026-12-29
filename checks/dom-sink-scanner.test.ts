@@ -15,6 +15,10 @@ const ROOT = resolve(import.meta.dir, '..');
 const WEB = 'packages/example/src/runners/web';
 const EXAMPLE = `${WEB}/client/x.ts`;
 const PAGE_CLIENT = 'packages/web-ui/src/client/x.ts';
+const WEB_APP = 'packages/example/src/runners/web-app';
+const SVELTE = `${WEB_APP}/modules/faulty/X.svelte`;
+const TSX = 'packages/example/src/frontend/users/web-app/X.tsx';
+const SOURCES = ['.ts', '.tsx', '.svelte'];
 
 const scan = (text: string, path: string): Violation[] =>
   new DomSinkScanner().scan([SourceFile.of(path, text)]);
@@ -35,10 +39,21 @@ describe('DomSinkScanner — приёмники разметки и исполн
     ['eval(value);', 'eval('],
     ["const f = new Function('a', value);", 'new Function'],
     ["const href = 'javascript:alert(1)';", 'javascript:'],
+    ['<p>{@html value}</p>', '{@html'],
+    [
+      '<p dangerouslySetInnerHTML={{ __html: value }} />',
+      'dangerouslySetInnerHTML',
+    ],
   ];
 
   for (const [line, name] of sinks) {
-    for (const path of [EXAMPLE, PAGE_CLIENT]) {
+    for (const path of [
+      EXAMPLE,
+      PAGE_CLIENT,
+      `${WEB_APP}/client/x.ts`,
+      SVELTE,
+      TSX,
+    ]) {
       it(`«${line}» в ${path} — нарушение «${name}» с файлом и строкой`, () => {
         const found = scan(`const a = 1;\n${line}\n`, path);
 
@@ -176,6 +191,8 @@ describe('DomSinkScanner — зона проверки', () => {
   for (const path of [
     `${WEB}/client/x.test.ts`,
     `${WEB}/view/x.test.ts`,
+    `${WEB_APP}/client/x.test.ts`,
+    'packages/example/src/frontend/users/web-app/x.test.tsx',
     'packages/web-ui/src/client/x.test.ts',
   ]) {
     it(`тест ${path} не проверяется`, () => {
@@ -211,7 +228,7 @@ describe('DomSinkScanner — не приёмники', () => {
 describe('DomSinkScanner — реальный репо', () => {
   it('на packages — ноль нарушений', () => {
     expect(
-      new DomSinkScanner().scan(SourceTree.read(ROOT, 'packages')),
+      new DomSinkScanner().scan(SourceTree.read(ROOT, 'packages', SOURCES)),
     ).toEqual([]);
   });
 
@@ -224,6 +241,15 @@ describe('DomSinkScanner — реальный репо', () => {
       expect(SourceTree.read(ROOT, dir).length).toBeGreaterThan(0);
     });
   }
+
+  it('виды .svelte и .tsx читаются', () => {
+    const paths = SourceTree.read(ROOT, 'packages/example/src', SOURCES).map(
+      (file) => file.path,
+    );
+
+    expect(paths.some((path) => path.endsWith('.svelte'))).toBe(true);
+    expect(paths.some((path) => path.endsWith('.tsx'))).toBe(true);
+  });
 });
 
 describe('DomSinkScanner — панель живого прогона (tg-bot/live/)', () => {

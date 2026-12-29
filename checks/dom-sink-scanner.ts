@@ -9,9 +9,10 @@ const END = `(?!${NAME})`;
 /**
  * Приёмники разметки, исполнения строки и адреса (`innerHTML`, `outerHTML`,
  * `insertAdjacentHTML`, `document.write`, `createContextualFragment`,
- * `DOMParser`, `srcdoc`, `eval(`, `new Function`, `javascript:`) и адресные
+ * `DOMParser`, `srcdoc`, `eval(`, `new Function`, `javascript:`, `{@html` и
+ * `dangerouslySetInnerHTML` в видах) и адресные
  * (`setAttribute('href'` или `'src'`, `setAttributeNS`, `.href =`, `.src =`,
- * `location`, `window.open`) в раннере `web` и фронте учебного проекта, и
+ * `location`, `window.open`) в раннерах `web` и `web-app` и фронте учебного проекта, и
  * клиенте страничного пакета, панели живого прогона (D-UI-214) без `.test.ts`: строки людей попадают в DOM
  * только текстом, а адрес — только через проверку `ExternalUrl`. Не ловит
  * собранное из частей и вычисляемый ключ (имя атрибута в переменной),
@@ -22,6 +23,7 @@ const END = `(?!${NAME})`;
 export class DomSinkScanner {
   protected static readonly ZONES = [
     'packages/example/src/runners/web/',
+    'packages/example/src/runners/web-app/',
     'packages/example/src/frontend/',
     'packages/web-ui/src/client/',
     'packages/web-svelte/src/',
@@ -35,6 +37,8 @@ export class DomSinkScanner {
       `${START}eval\\(`,
       `${START}new\\s+Function${END}`,
       `${START}javascript:`,
+      `\\{@html${END}`,
+      `${START}dangerouslySetInnerHTML${END}`,
     ].join('|'),
     'gu',
   );
@@ -86,7 +90,7 @@ export class DomSinkScanner {
 
   protected static inZone(path: string): boolean {
     return (
-      !path.endsWith('.test.ts') &&
+      !/\.test\.tsx?$/.test(path) &&
       DomSinkScanner.ZONES.some((zone) => path.startsWith(zone))
     );
   }
