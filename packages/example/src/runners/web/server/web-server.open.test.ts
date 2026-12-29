@@ -21,7 +21,7 @@ const assets = async () => ({ code: 'entry', styles: '.a{}' });
 const CLOSED: WebProduct = { ...PAGES_PRODUCT, links: [], assets };
 const OPEN: WebProduct = {
   ...CLOSED,
-  open: { dispatch: (example) => example },
+  open: true,
 };
 
 const start = async (product = OPEN) => {

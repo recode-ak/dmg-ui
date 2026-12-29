@@ -1,6 +1,4 @@
-import type { ExampleUser } from 'dmg-core/testing/example';
 import type { AnyUiAppDef, AppCodeLoaders } from 'dmg-ui';
-import type { ServerContext, UcDispatch } from 'dmg-ui/server';
 import type { PageLogger, PageRouteDef } from 'dmg-ui/web-ui';
 
 /** Запуск сервера примера: порт (0 — свободный), каталог данных, задержка, лог и порт ожидания. */
@@ -26,18 +24,11 @@ export type WebProduct = {
   readonly links: readonly PageRouteDef[];
   /** Сборка клиента; одна на процесс для одной и той же функции. */
   readonly assets: () => Promise<WebAssets>;
-  /** Раннер открыт без входа: гость, одна страница на всех, свои модули. Нет — вход обязателен. */
-  readonly open?: {
-    /** Диспетчер учебного приложения → диспетчер продукта (добавить свои модули). */
-    dispatch(
-      example: UcDispatch<ExampleUser>,
-      context: OpenContext,
-    ): UcDispatch<ExampleUser>;
-  };
+  /** Раннер открыт без входа: гость и одна страница на всех. Нет — вход обязателен. */
+  readonly open?: boolean;
 };
 
 /** Из чего продукт собирает свои модули: шина и лог раннера, каталог данных. */
-export type OpenContext = ServerContext & { readonly dataDir: string };
 
 /** Запущенный сервер: порт, разрешённые источники и остановка. */
 export type WebServerHandle = {

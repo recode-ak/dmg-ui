@@ -1,6 +1,7 @@
 import { UiAppDef } from 'dmg-ui';
 import { PAGE_CHANNEL } from 'dmg-ui/web-ui';
 import {
+  AnnouncementsScreenDef,
   CheckProfileStoryDef,
   ExampleWebAppUiSetDef,
   FaultyScreenDef,
@@ -58,6 +59,11 @@ export const ExampleWebAppUiAppDef = UiAppDef.define({
       label: 'Профиль',
       description: 'Сводка своей учётной записи.',
       address: ProfileSummaryScreenDef.at({}),
+    },
+    announcements: {
+      label: 'Объявления',
+      description: 'Объявления всем; читать можно без входа.',
+      address: AnnouncementsScreenDef.at({}),
     },
     faulty: {
       label: 'Сбой при показе',

@@ -36,13 +36,10 @@ export class RunnerWeb {
       },
       context,
     );
-    const own = new ApiAppDispatch(example.api);
-    const dispatch =
-      open?.dispatch(own, { ...context, dataDir: spec.dataDir }) ?? own;
-    const callers =
-      open === undefined
-        ? example.callers
-        : new ExampleCallers(example.callers);
+    const dispatch = new ApiAppDispatch(example.api);
+    const callers = open
+      ? new ExampleCallers(example.callers)
+      : example.callers;
     const delayed = new DelayedDispatch({
       inner: dispatch,
       delayMs: spec.delayMs,

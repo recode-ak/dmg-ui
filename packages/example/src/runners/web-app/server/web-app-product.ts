@@ -46,5 +46,5 @@ export const WEB_APP_PRODUCT: WebProduct = {
   codes: webAppCodes,
   links: [],
   assets: () => webAppAssets(),
-  open: { dispatch: (example) => example },
+  open: true,
 };

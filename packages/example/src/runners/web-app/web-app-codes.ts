@@ -2,6 +2,7 @@ import { type AnyUiAppDef, AppCodeLoaders, ModuleRegistries } from 'dmg-ui';
 import { profileCodes } from '../../frontend/profile/logic';
 import { todoCodes } from '../../frontend/todo/logic';
 import { usersCodes } from '../../frontend/users/logic';
+import { announcementsCodes } from './modules/announcements/codes';
 import { faultyCodes } from './modules/faulty/codes';
 import { missingCodes } from './modules/missing/codes';
 
@@ -14,6 +15,7 @@ export const webAppCodes = (app: AnyUiAppDef): AppCodeLoaders => {
       todoCodes(),
       usersCodes(),
       profileCodes(),
+      announcementsCodes(),
       faultyCodes(),
       missingCodes(),
     ].filter(({ module }) => required.includes(module)),

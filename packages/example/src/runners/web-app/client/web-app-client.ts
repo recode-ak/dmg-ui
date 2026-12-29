@@ -1,5 +1,6 @@
 import type { AppCodeLoaders } from 'dmg-ui';
 import {
+  adoptDrafts,
   type ClientEnd,
   ModulePassports,
   PageBrowserDrafts,
@@ -92,6 +93,10 @@ export class WebAppClient {
   ): Promise<void> {
     const { env } = this;
     const fault = () => env.log(FAULT);
+    const uuid = WebAppClient.uuidOf(end);
+    const store = new PageBrowserDrafts(env.browser);
+    // Набранное гостя — вошедшему; до клиента, пока ни одна форма не жива.
+    if (uuid !== undefined) adoptDrafts(store, GUEST_OWNER, uuid);
     const client = new PageClient({
       app: ExampleWebAppUiAppDef,
       codes,
@@ -111,10 +116,9 @@ export class WebAppClient {
     });
     // Черновик — человека из пропуска: другой в той же вкладке его не видит.
     const drafts = {
-      store: new PageBrowserDrafts(env.browser),
+      store,
       owner: () => WebAppClient.uuidOf(current) ?? GUEST_OWNER,
     };
-    const uuid = WebAppClient.uuidOf(end);
     const passports = ModulePassports.of(
       ExampleWebAppUiAppDef,
       exampleWebAppRoutes,

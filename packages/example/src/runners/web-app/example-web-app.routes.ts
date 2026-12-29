@@ -27,6 +27,14 @@ export const exampleWebAppRoutes: readonly PageRouteDef[] = [
     entry: 'profile',
   }),
   PageRouteDef.define({
+    name: 'announcements',
+    label: 'Объявления',
+    description: 'Объявления всем.',
+    visible: true,
+    path: '/announcements',
+    entry: 'announcements',
+  }),
+  PageRouteDef.define({
     name: 'faulty',
     label: 'Сбой при показе',
     description: 'Раздел падает при показе.',

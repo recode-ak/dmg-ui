@@ -1,3 +1,5 @@
+export { AnnouncementsUiModuleDef } from './announcements/announcements.ui-module';
+export { AnnouncementsScreenDef } from './announcements/shared/announcements.screen';
 // Описание учебного проекта: набор UI поверх учебного приложения `dmg-core`;
 // его отдаёт вход пакета для учебного проекта (`packages/example/index.ts`).
 

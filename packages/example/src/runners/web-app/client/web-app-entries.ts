@@ -8,6 +8,7 @@ import {
   type PageDrafts,
 } from 'dmg-ui/web-ui';
 import {
+  AnnouncementsUiModuleDef,
   ExampleWebAppUiSetDef,
   FaultyUiModuleDef,
   MissingUiModuleDef,
@@ -16,7 +17,10 @@ import {
   UsersUiModuleDef,
 } from '../../../platform/ui';
 
-type Code = (pages: ModulePages) => Promise<ModuleCode<HTMLElement>>;
+type Code = (
+  pages: ModulePages,
+  client: Pick<PageClient, 'call'>,
+) => Promise<ModuleCode<HTMLElement>>;
 
 /** Код раздела — отдельным куском: `import()` с буквальным путём. */
 const MODULES: readonly (readonly [AnyUiModuleDef, Code])[] = [
@@ -34,6 +38,14 @@ const MODULES: readonly (readonly [AnyUiModuleDef, Code])[] = [
     ProfileUiModuleDef,
     async (pages) =>
       (await import('../../../frontend/profile/web-app')).profileModule(pages),
+  ],
+  [
+    AnnouncementsUiModuleDef,
+    async (pages, client) =>
+      (await import('../modules/announcements')).announcementsModule(
+        pages,
+        client,
+      ),
   ],
   [
     FaultyUiModuleDef,
@@ -63,5 +75,5 @@ export const webAppEntries = (
       faults,
       drafts,
     });
-    return { passport, load: () => code(pages) };
+    return { passport, load: () => code(pages, client) };
   });

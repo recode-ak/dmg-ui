@@ -5,7 +5,7 @@ import { ExampleWebAppUiAppDef } from './example-web-app.ui-app';
 import { webAppCodes } from './web-app-codes';
 
 describe('приложение web-приложения', () => {
-  it('паспорта пяти модулей, у каждого пункт меню', () => {
+  it('паспорта шести модулей, у каждого пункт меню', () => {
     const passports = ModulePassports.of(
       ExampleWebAppUiAppDef,
       exampleWebAppRoutes,
@@ -15,6 +15,7 @@ describe('приложение web-приложения', () => {
       'todo',
       'users',
       'profile',
+      'announcements',
       'faulty',
       'missing',
     ]);
@@ -28,6 +29,6 @@ describe('приложение web-приложения', () => {
     );
 
     for (const screen of screens) await codes.screen(screen);
-    expect(screens).toHaveLength(8);
+    expect(screens).toHaveLength(9);
   });
 });

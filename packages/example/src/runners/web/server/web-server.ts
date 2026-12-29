@@ -68,10 +68,9 @@ export class WebServer {
     const tokens = await PeopleTokens.open(spec.dataDir, spec.uid);
     const product = spec.product ?? PAGES_PRODUCT;
     const assets = await WebServer.loadAssets(spec, product);
-    const passes =
-      product.open === undefined
-        ? undefined
-        : await GuestPasses.open(spec.dataDir, spec.uid);
+    const passes = !product.open
+      ? undefined
+      : await GuestPasses.open(spec.dataDir, spec.uid);
     const web = RunnerWeb.assemble({
       product,
       dataDir: spec.dataDir,
