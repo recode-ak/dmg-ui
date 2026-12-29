@@ -1314,6 +1314,20 @@ describe('Отправка без звука', () => {
     ]);
   });
 
+  test('отвергнутая правка новым сообщением: disable_notification', async () => {
+    const { api, messenger } = setup();
+    api.failNext({
+      error_code: 400,
+      description: 'Bad Request: message to edit not found',
+    });
+
+    await messenger.update(PEER, '7', HELLO, { silent: true });
+
+    expect(sends(api).map((params) => params.disable_notification)).toEqual([
+      true,
+    ]);
+  });
+
   test('без признака поля нет', async () => {
     const { api, messenger } = setup();
 
