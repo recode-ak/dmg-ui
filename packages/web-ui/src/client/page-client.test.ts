@@ -2157,6 +2157,31 @@ describe('PageClient — обрыв и переподключение', () => {
     },
   );
 
+  test('SERVER_INTERNAL при живой связи — его текст заметкой, а не ветка обрыва', async () => {
+    const error = CoreErrors.SERVER_INTERNAL.make();
+    const end = answered().answer('createTask', err(ErrorDef.serialize(error)));
+    const { client } = await listed(end);
+
+    await client.submit('main', 'create', { title: 'Хлеб' });
+
+    expect(client.region('main').note).toBe(ErrorText.of(error).summary);
+  });
+
+  test('отказ при живой связи не обещан перечитыванию: после позднего обрыва не всплывает', async () => {
+    const end = answered().answer(
+      'createTask',
+      err(ErrorDef.serialize(denied)),
+    );
+    const { client } = await listed(end);
+    await client.submit('main', 'create', { title: 'Хлеб' });
+    expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
+
+    end.drop();
+    await client.attach(nextEnd());
+
+    expect(client.region('main').note).toBeUndefined();
+  });
+
   test('attach при живом конце — прежний закрыт, обрыв один раз; экземпляры перечитаны по новому', async () => {
     const { client, end } = await listed();
     const end2 = nextEnd();
