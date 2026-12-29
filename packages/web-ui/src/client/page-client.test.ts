@@ -6120,6 +6120,99 @@ describe('PageClient — причина отключённого действи�
   });
 });
 
+// Доска, где выполнение уводит на другой экран, пока доска открыта: после
+// `moved` ревизия прежнего экземпляра не меняется и повтор не отсекает.
+const NextScreenDef = ScreenDef.define({
+  name: 'boardNext',
+  label: 'Дальше',
+  description: 'Экран после выполнения.',
+  reads: [ListTasksUcDef],
+  data: v.object({}),
+});
+
+const MovingBoardScreenDef = ScreenDef.define({
+  name: BoardScreenDef.name,
+  label: BoardScreenDef.label,
+  description: BoardScreenDef.description,
+  reads: BoardScreenDef.reads,
+  data: BoardScreenDef.data,
+  actions: {
+    finish: { ...BoardScreenDef.actions.finish, to: () => [NextScreenDef] },
+  },
+});
+
+class MovingBoardCode extends ScreenCode<typeof MovingBoardScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof MovingBoardScreenDef>> =
+    {
+      finish: {
+        command: ({ input }) => ({ taskId: input.taskId }),
+        done: () => NextScreenDef.at({}),
+      },
+    };
+
+  override async load() {
+    return ok({ tasks: [] });
+  }
+}
+
+class NextCode extends ScreenCode<typeof NextScreenDef> {
+  override async load() {
+    return ok({});
+  }
+}
+
+const MovingBoardUiModuleDef = UiModuleDef.define({
+  name: 'tasks',
+  label: 'Задачи',
+  description: 'Доска задач с переходом.',
+  screens: [MovingBoardScreenDef, NextScreenDef],
+  stories: [],
+});
+
+const MovingBoardAppDef = UiAppDef.define({
+  name: 'movingBoardPages',
+  label: 'Доска с переходом',
+  description: 'Приложение страниц доски с переходом.',
+  set: UiSetDef.define({
+    name: 'movingBoardUi',
+    label: 'Набор доски',
+    description: 'Локальная доска с переходом после выполнения.',
+    app: ExampleAppDef,
+    modules: [MovingBoardUiModuleDef],
+  }),
+  channel: PAGE_CHANNEL,
+  stories: [],
+  entries: {
+    start: {
+      label: 'Доска',
+      description: 'Доска задач.',
+      address: MovingBoardScreenDef.at({}),
+    },
+  },
+});
+
+const movingBoard = async () => {
+  const end = completing();
+  const client = new PageClient({
+    app: MovingBoardAppDef,
+    codes: AppCodeLoaders.of(MovingBoardAppDef, [
+      CodeLoaders.of(MovingBoardUiModuleDef, [
+        CodeLoader.screen(
+          MovingBoardScreenDef,
+          async () => new MovingBoardCode(),
+        ),
+        CodeLoader.screen(NextScreenDef, async () => new NextCode()),
+      ]),
+    ]),
+    routes: [],
+    end,
+    observer: new MemoryUiObserver(),
+    clock: new ManualPageClock(),
+  });
+  await client.route('/tasks/board');
+  return { client, end };
+};
+
 describe('одна запись на нажатие', () => {
   const card = async () => {
     const end = new StubEnd()
@@ -6164,6 +6257,28 @@ describe('одна запись на нажатие', () => {
 
     await end.flush();
     expect(done('createTask')).toHaveLength(1);
+    expect(await second).toBe(await first);
+  });
+
+  test('два submitInput действия, уводящего на другой экран, — один вызов', async () => {
+    const { client, end } = await movingBoard();
+    end.hold('completeTask');
+    const revision = client.region('main').view?.revision ?? 0;
+    const press = () =>
+      client.submitInput('main', 'finish', { taskId: TASK_A }, revision);
+
+    const first = press();
+    const second = press();
+    await end.flush();
+    end.release('completeTask');
+    await end.flush();
+    end.release('completeTask');
+
+    expect(await first).toMatchObject({ kind: 'moved' });
+    await second;
+    expect(end.names().filter((name) => name === 'completeTask')).toHaveLength(
+      1,
+    );
     expect(await second).toBe(await first);
   });
 
