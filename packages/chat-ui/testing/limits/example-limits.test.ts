@@ -26,6 +26,7 @@ import {
   type MessengerCapabilities,
   NotificationPresenter,
   ScreenPresenter,
+  TextBuilder,
   type ViewOption,
 } from 'dmg-ui/chat-ui';
 import {
@@ -897,4 +898,46 @@ describe('CH-01: кнопка-ссылка уведомления (D-UI-168)', (
       `${REMIND_HEAD}текст длиннее лимита textWithOptions (${withTail} из ${withTail - 1} utf16)`,
     ]);
   });
+});
+
+describe('CH-01: уведомление с оформлением', () => {
+  const TASK = 'уведомление exampleUi/todo/taskAssigned';
+
+  const taskLines = (
+    views: AppChatViews,
+    capabilities: MessengerCapabilities,
+  ) => about(limits.check(views, capabilities), TASK);
+
+  const plain = windowed(
+    todoChatViews.over([
+      NotificationPresenter.for(
+        TaskAssignedNotificationDef,
+        ({ title }) => `Задача: ${title}`,
+      ),
+    ]),
+  );
+  const formatted = windowed(
+    todoChatViews.over([
+      NotificationPresenter.for(TaskAssignedNotificationDef, ({ title }) =>
+        new TextBuilder().bold('Задача:').text(' ').bold(title).build(),
+      ),
+    ]),
+  );
+
+  test.each([
+    ['на пределе слов', 'Задача: Хлеб'.length, 0],
+    ['на знак длиннее предела', 'Задача: Хлеб'.length - 1, 1],
+  ])(
+    '%s — замечания те же, что у строки с теми же словами',
+    (_, max, count) => {
+      const capabilities = tight({
+        textWithOptions: { max, unit: 'codePoint' },
+      });
+
+      expect(taskLines(plain, capabilities)).toHaveLength(count);
+      expect(taskLines(formatted, capabilities)).toEqual(
+        taskLines(plain, capabilities),
+      );
+    },
+  );
 });

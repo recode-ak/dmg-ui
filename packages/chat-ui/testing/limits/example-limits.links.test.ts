@@ -1,10 +1,17 @@
 import { describe, expect, test } from 'bun:test';
-import type { MessengerCapabilities } from 'dmg-ui/chat-ui';
+import {
+  AppChatViews,
+  type MessengerCapabilities,
+  NotificationPresenter,
+  TextBuilder,
+} from 'dmg-ui/chat-ui';
 import {
   ExampleUiSetDef,
   exampleCodes,
   exampleDialogViews,
   OWNER,
+  TaskAssignedNotificationDef,
+  TodoUiModuleDef,
   UserCardScreenDef,
 } from 'dmg-ui/example';
 import { ChatExamples, ExampleLimits, MemoryMessenger } from '../index';
@@ -125,4 +132,53 @@ describe('CH-01: кнопка-ссылка экрана', () => {
       expect(line).not.toContain(OWNER);
     }
   });
+});
+
+describe('CH-01: ссылка уведомления текстом после оформленного вида', () => {
+  const taskViews = (
+    render: Parameters<
+      typeof NotificationPresenter.for<typeof TaskAssignedNotificationDef>
+    >[1],
+  ) =>
+    AppChatViews.ofSet(
+      ExampleUiSetDef,
+      views
+        .registries()
+        .map((registry) =>
+          registry.module === TodoUiModuleDef
+            ? registry.over([
+                NotificationPresenter.for(TaskAssignedNotificationDef, render),
+              ])
+            : registry,
+        ),
+    );
+  const plain = taskViews(({ title }) => `Задача: ${title}`);
+  const formatted = taskViews(({ title }) =>
+    new TextBuilder().text('Задача: ').bold(title).build(),
+  );
+  const { links: _, ...bare } = EDITING;
+  const withTail =
+    `Задача: Хлеб\n\n${TaskAssignedNotificationDef.actions.details.label}`
+      .length;
+  const taskLines = (shown: AppChatViews, max: number) =>
+    limits
+      .check(shown, {
+        ...bare,
+        name: 'memory-bare',
+        textWithOptions: { max, unit: 'utf16' },
+      })
+      .filter((line) =>
+        line.includes(': уведомление exampleUi/todo/taskAssigned, '),
+      );
+
+  test.each([
+    ['на пределе', withTail, 0],
+    ['на знак длиннее предела', withTail - 1, 1],
+  ])(
+    '%s — замечания те же, что у строки с теми же словами',
+    (_, max, count) => {
+      expect(taskLines(plain, max)).toHaveLength(count);
+      expect(taskLines(formatted, max)).toEqual(taskLines(plain, max));
+    },
+  );
 });

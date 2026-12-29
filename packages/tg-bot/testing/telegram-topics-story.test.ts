@@ -1,7 +1,20 @@
 import { describe, expect, test } from 'bun:test';
-import { ok } from 'dmg-core';
+import { ok, Trace } from 'dmg-core';
 import { MemoryLogger, testUuid } from 'dmg-core/testing';
-import { CommunityTopics } from 'dmg-ui/chat-ui';
+import { TaskEvents } from 'dmg-core/testing/example';
+import {
+  AppChatViews,
+  CommunityNotices,
+  CommunityTopics,
+  NotificationPresenter,
+  TextBuilder,
+} from 'dmg-ui/chat-ui';
+import {
+  ExampleDialogUiAppDef,
+  exampleDialogViews,
+  TaskAssignedNotificationDef,
+  TodoUiModuleDef,
+} from 'dmg-ui/example';
 import { TelegramMessenger } from 'dmg-ui/tg-bot';
 import { MemoryBotApi } from '.';
 
@@ -109,5 +122,58 @@ describe('сообщество на Telegram — темы (CommunityTopics)', ()
     for (const secret of [KEY1, KEY2, GROUP1, GROUP2, 'секретное', 'яяя']) {
       expect(json).not.toContain(String(secret));
     }
+  });
+});
+
+describe('сообщество на Telegram — уведомление в тему (CommunityNotices)', () => {
+  test('оформление вида уходит в тему группы entities', async () => {
+    const { api, logger, topics } = world();
+    const created = await topics.create(KEY1, 'Поток 7');
+    if (!created.ok) throw new Error('тема не создана');
+    const views = AppChatViews.of(
+      ExampleDialogUiAppDef,
+      exampleDialogViews(ExampleDialogUiAppDef)
+        .registries()
+        .map((registry) =>
+          registry.module === TodoUiModuleDef
+            ? registry.over([
+                NotificationPresenter.for(
+                  TaskAssignedNotificationDef,
+                  ({ title }) =>
+                    new TextBuilder()
+                      .bold('Задача:')
+                      .text(' ')
+                      .text(title)
+                      .build(),
+                ),
+              ])
+            : registry,
+        ),
+    );
+    const notices = new CommunityNotices({
+      views,
+      messenger: new TelegramMessenger({ api, logger }),
+      handles: async () => String(GROUP1),
+      logger,
+    });
+
+    await notices.deliver({
+      notification: 'exampleUi/todo/taskAssigned',
+      community: KEY1,
+      topic: created.value,
+      data: { title: 'Хлеб' },
+      cause: { event: TaskEvents.assigned.name, eventId: 'e-1' },
+      trace: Trace.fromEvent({ eventId: 'e-1', correlationId: 'r-1' }).toJSON(),
+    });
+
+    expect(api.journal.at(-1)).toMatchObject({
+      method: 'sendMessage',
+      params: {
+        chat_id: GROUP1,
+        message_thread_id: 2,
+        text: 'Задача: Хлеб',
+        entities: [{ type: 'bold', offset: 0, length: 7 }],
+      },
+    });
   });
 });

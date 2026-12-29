@@ -12,13 +12,20 @@ import {
   TaskEvents,
   TodoModuleDef,
 } from 'dmg-core/testing/example';
-import { Conversations, MemoryConversationStore } from 'dmg-ui/chat-ui';
+import {
+  AppChatViews,
+  Conversations,
+  MemoryConversationStore,
+  NotificationPresenter,
+  TextBuilder,
+} from 'dmg-ui/chat-ui';
 import {
   ExampleDialogUiAppDef,
   ExampleUiSetDef,
   exampleCodes,
   exampleDialogViews,
   TaskAssignedNotificationDef,
+  TodoUiModuleDef,
 } from 'dmg-ui/example';
 import {
   ApiAppDispatch,
@@ -49,7 +56,9 @@ const places: PersonPlaces = {
 };
 
 /** Приложение, сервер и порт Bot API; один человек — A, у него задача «Хлеб». */
-const world = async () => {
+const world = async (
+  views: AppChatViews = exampleDialogViews(ExampleDialogUiAppDef),
+) => {
   const bus = new AwaitingBus();
   const logger = new MemoryLogger();
   const context = { bus, logger };
@@ -68,7 +77,7 @@ const world = async () => {
       dispatch: new ApiAppDispatch(example.api),
       context,
     }),
-    views: exampleDialogViews(ExampleDialogUiAppDef),
+    views,
     observer: new MemoryUiObserver(),
     messenger,
     store: new MemoryConversationStore(),
@@ -191,5 +200,61 @@ describe('Telegram — действие уведомления', () => {
     ]);
     expect(keyboard[0]?.[0]).toEqual({ text: 'Открыть задачу', url: link });
     expect(sent?.text).toBe('Тебе назначена задача: Хлеб');
+  });
+});
+
+/** Учебная сборка с жирной подписью в уведомлении «назначена задача». */
+const labelled = () =>
+  AppChatViews.of(
+    ExampleDialogUiAppDef,
+    exampleDialogViews(ExampleDialogUiAppDef)
+      .registries()
+      .map((views) =>
+        views.module === TodoUiModuleDef
+          ? views.over([
+              NotificationPresenter.for(
+                TaskAssignedNotificationDef,
+                ({ title }) =>
+                  new TextBuilder()
+                    .bold('Задача:')
+                    .text(' ')
+                    .text(title)
+                    .build(),
+              ),
+            ])
+          : views,
+      ),
+  );
+
+describe('Telegram — уведомление с оформлением', () => {
+  test('отправка — entities, разметка из данных буквально; после действия правка без entities', async () => {
+    const w = await world(labelled());
+    const title = '**x** <b>y</b> [z](https://example.org)';
+
+    await w.conversations.deliver({ ...w.notice, data: { title } });
+
+    const [sent] = w.api.journal.flatMap((call) =>
+      call.method === 'sendMessage' ? [call.params] : [],
+    );
+    expect(sent?.text).toBe(`Задача: ${title}`);
+    expect(sent?.entities).toEqual([{ type: 'bold', offset: 0, length: 7 }]);
+    expect(sent).not.toHaveProperty('parse_mode');
+
+    const data = sent?.reply_markup?.inline_keyboard[0]?.[0];
+    if (data === undefined || !('callback_data' in data)) {
+      throw new Error('у кнопки действия нет callback_data');
+    }
+    const line = w.api.chat(CHAT_A).at(-1);
+    if (line === undefined) throw new Error('уведомления в чате нет');
+    await w.telegram.receive(
+      w.updates.press(CHAT_A, data.callback_data, line.message_id),
+    );
+    await w.conversations.settled();
+
+    const [edit] = w.api.journal.flatMap((call) =>
+      call.method === 'editMessageText' ? [call.params] : [],
+    );
+    expect(edit).toBeDefined();
+    expect(edit).not.toHaveProperty('entities');
   });
 });
