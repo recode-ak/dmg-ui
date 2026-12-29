@@ -138,6 +138,11 @@ describe('PageWords — что снимает жест', () => {
     expect(PageWords.of(PASSING, 0).settled({ at: 1 }).note).toBeUndefined();
   });
 
+  test('мимолётное снимает и «Проверить», даже сказанное после нажатия', () => {
+    const late = of(DENIED).say({ ...PASSING, passing: true, at: 18 });
+    expect(late.pressed(15).note).toBeUndefined();
+  });
+
   test('ещё не показанное жест не снимает; показанное — следующий', () => {
     const words = of(CONFLICT).settled(seen);
     const shown = words.read(20);

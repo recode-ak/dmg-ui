@@ -233,8 +233,8 @@ export class PageRegions {
     if (slot.ticket !== ticket) return;
     slot.resync = undefined;
     const words = after(slot.words);
-    // При связи другого чтения этому слову не будет.
-    slot.words = this.online ? words.kept(this.ticket()) : words;
+    // Другого чтения этому слову не будет; без связи ждущих слов не бывает.
+    slot.words = words.kept(this.ticket());
     this.publish(slot);
   }
 

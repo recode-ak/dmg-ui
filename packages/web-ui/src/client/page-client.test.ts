@@ -9395,4 +9395,51 @@ describe('PageClient — слова области: события не зати
 
     expect(said(client)).toEqual(words(before));
   });
+
+  test('Р4: экран остался — удачный повтор всё равно закрывает сомнение', async () => {
+    const { client, end, code, clock } = await rewriting([
+      { screen: RegisteredScreenDef, region: 'main' },
+    ]);
+    const register = () => client.submit('main', 'register', { title: 'Хлеб' });
+    end.answer('createTask', silence);
+    await register();
+    code.leaves = true;
+    end.answer('createTask', ok({ taskId: TASK_A })).hold('createTask');
+    const sending = register();
+    await end.flush();
+    end.emit({ kind: 'context', context: CONTEXT });
+    await end.flush();
+    clock.advance(RENEW_WAIT_MS);
+    await end.flush();
+    await client.submit('main', 'rewrite', { title: 'Соль' });
+
+    end.release('createTask');
+    await sending;
+
+    expect(client.region('main').address?.screen).toBe(
+      'rewriteUi/forms/rewrite',
+    );
+    expect(said(client)).toEqual(words(DONE));
+  });
+
+  test('«Экран недоступен» пустой области уступает пришедшему исходу', async () => {
+    const codes = exampleCodes({}, ExamplePagesUiAppDef);
+    const end = answered().answer('completeTask', ok({}));
+    const { client, clock } = tab(end, codes);
+    await client.route('/');
+    end.hold('completeTask');
+    const sending = complete(client);
+    await end.flush();
+    codes.screen = () => Promise.reject(new Error('код не загрузился'));
+    end.emit({ kind: 'context', context: CONTEXT });
+    await end.flush();
+    clock.advance(RENEW_WAIT_MS);
+    await end.flush();
+    expect(said(client)).toEqual(words(PAGE_NOTES.failed));
+
+    end.release('completeTask');
+    await sending;
+
+    expect(said(client)).toEqual(words(DONE));
+  });
 });

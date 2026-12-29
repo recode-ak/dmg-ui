@@ -991,9 +991,7 @@ export class PageClient {
       return;
     }
     // Вопрос о действии закрыт до открытия: код цели может не загрузиться.
-    if (target !== region) {
-      this.regions.settled(region, { ...act.gesture, done: true });
-    }
+    this.regions.settled(region, { ...act.gesture, done: true });
     await this.openJson(target, address, this.done(act, note));
     if (target === region || this.overtaken(region, act)) return;
     if (PAGE_TRANSIENT_REGIONS.includes(region)) this.clear(region);
@@ -1059,8 +1057,7 @@ export class PageClient {
     }
     // Движение назад вернуло бы и слои: сменённые после нажатия оно бы стёрло.
     const layered = PAGE_REGIONS.some(
-      (name) =>
-        name !== PAGE_ROOT_REGION && this.regions.visit(name) > act.gesture.at,
+      (name) => this.regions.visit(name) > act.gesture.at,
     );
     if (
       target.kind === 'back' &&

@@ -170,7 +170,7 @@ export class PageWords {
     });
   }
 
-  /** Прочитанное не показано, а связь есть: ждавшее чтения говорит сейчас. */
+  /** Прочитанное не показано: ждавшее чтения говорит сейчас. */
   kept(now: number): PageWords {
     return this.turn(now, (w) =>
       PageWords.waits(w) && w.lost !== undefined
@@ -201,7 +201,7 @@ export class PageWords {
     ].flatMap((w) => (w.note === undefined ? [] : [w.note]));
     // Другой текст сомнения уже говорит об отправленном раньше.
     const covered = this.list.some(
-      (w) => w.doubt && w.note !== undefined && w.note !== PAGE_NOTES.earlier,
+      (w) => w.doubt && w.note !== PAGE_NOTES.earlier,
     );
     const notes = [...new Set(said)].filter(
       (text) => !(covered && text === PAGE_NOTES.earlier),
