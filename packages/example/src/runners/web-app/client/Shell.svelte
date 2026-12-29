@@ -9,7 +9,7 @@ import { APP_BRAND } from '../app-brand.const';
 import { MENU_ICONS } from './menu-icons.const';
 import { menuOf } from './menu-of';
 import { SHELL_WORDS } from './shell-texts.const';
-import { closeToMain, type WebAppShell } from './web-app-shell';
+import { closeToMain, retryToHeading, type WebAppShell } from './web-app-shell';
 
 const {
   shell,
@@ -54,6 +54,12 @@ const toEnter = () => {
     `[data-enter="${person?.key}"]`,
   );
   (own ?? account.querySelector<HTMLButtonElement>('[data-enter]'))?.focus();
+};
+
+/** Кадр после отрисовки каркаса: разделы успевают нарисоваться. */
+const frame = async () => {
+  await tick();
+  await new Promise(requestAnimationFrame);
 };
 
 $effect(() =>
@@ -205,7 +211,8 @@ $effect(() =>
                 <button
                   type="button"
                   class="dmg-alt"
-                  onclick={() => shell.retry(bar.region)}
+                  onclick={(event) =>
+                    retryToHeading(shell, bar.region, event.currentTarget, frame)}
                   >{SHELL_WORDS.retry}</button
                 >
               </p>
@@ -233,7 +240,8 @@ $effect(() =>
                   type="button"
                   class="dmg-go"
                   aria-disabled={notice.link === 'offline'}
-                  onclick={() => shell.retry(bar.region)}
+                  onclick={(event) =>
+                    retryToHeading(shell, bar.region, event.currentTarget, frame)}
                   >{SHELL_WORDS.retry}</button
                 >
               </div>
@@ -260,7 +268,8 @@ $effect(() =>
                     type="button"
                     class="dmg-go"
                     aria-disabled={notice.link === 'offline'}
-                    onclick={() => shell.retry(bar.region)}
+                    onclick={(event) =>
+                    retryToHeading(shell, bar.region, event.currentTarget, frame)}
                     >{SHELL_WORDS.retry}</button
                   >
                 </div>

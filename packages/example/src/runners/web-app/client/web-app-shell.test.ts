@@ -4,7 +4,12 @@ import { AddressCodec, type AddressJson } from 'dmg-ui';
 import type { AppGiven, PageSession, PageViewState } from 'dmg-ui/web-ui';
 import { TaskListScreenDef, UserCardScreenDef } from '../../../platform/ui';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
-import { closeToMain, faultLine, WebAppShell } from './web-app-shell';
+import {
+  closeToMain,
+  faultLine,
+  retryToHeading,
+  WebAppShell,
+} from './web-app-shell';
 
 const EMPTY: PageViewState = { status: 'empty', refreshing: false, issues: [] };
 const json = new AddressCodec(ExampleWebAppUiAppDef.set);
@@ -698,6 +703,75 @@ describe('closeToMain — «Закрыть» у соседней области'
       '[data-region="main"] h1',
       'focus h1',
     ]);
+  });
+});
+
+describe('retryToHeading — «Повторить» на месте области', () => {
+  /**
+   * Страница после нажатия: заголовок рисуется на кадре `drawnAt`, фокус до
+   * него — на `focused`.
+   */
+  const pressed = async (
+    focused: 'body' | 'button' | 'nothing',
+    drawnAt = 1,
+  ) => {
+    const calls: string[] = [];
+    const body = {};
+    const page = {
+      body,
+      activeElement: { body, button: {}, nothing: null }[focused],
+    };
+    let frames = 0;
+    const heading = {
+      focus: () => {
+        calls.push('focus h1');
+        page.activeElement = heading as never;
+      },
+    };
+    const from = {
+      closest: () => ({
+        querySelectorAll: (selector: string) => {
+          expect(selector).toBe('[data-region="side"] h1');
+          return frames >= drawnAt ? [heading] : [];
+        },
+      }),
+      ownerDocument: page,
+    } as unknown as Element;
+    await retryToHeading(
+      { retry: async (region) => void calls.push(`retry ${region}`) },
+      'side',
+      from,
+      async () => {
+        frames += 1;
+      },
+    );
+    return { calls, frames };
+  };
+
+  it('кнопка пропала вместе с фокусом — после чтения он на заголовке области', async () => {
+    for (const focused of ['body', 'nothing'] as const) {
+      expect((await pressed(focused)).calls).toEqual([
+        'retry side',
+        'focus h1',
+      ]);
+    }
+  });
+
+  it('раздел рисует заголовок не сразу — его ждут', async () => {
+    expect((await pressed('body', 3)).calls).toEqual([
+      'retry side',
+      'focus h1',
+    ]);
+  });
+
+  it('фокус не пропал — его не трогают', async () => {
+    expect((await pressed('button')).calls).toEqual(['retry side']);
+  });
+
+  it('заголовка так и нет — ждать перестают', async () => {
+    const { calls, frames } = await pressed('body', Number.POSITIVE_INFINITY);
+    expect(calls).toEqual(['retry side']);
+    expect(frames).toBe(300);
   });
 });
 

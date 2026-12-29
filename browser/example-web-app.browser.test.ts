@@ -171,6 +171,21 @@ const openProfile = async (
 const listed = (title: string) =>
   `[...document.querySelectorAll('${region('main')} section p')].some((line) => line.textContent.includes(${JSON.stringify(title)}))`;
 
+/**
+ * Фокус встал на заголовок области. Смена фокуса разметку не меняет, поэтому
+ * не `waitUntil`, а взгляд каждый кадр.
+ */
+const headed = (page: BrowserPage, name: 'main' | 'side') =>
+  page.evaluate<boolean>(`new Promise((done) => {
+    let frames = 0;
+    const look = () => {
+      if (document.activeElement?.matches('${region(name)} h1')) done(true);
+      else if (++frames > 300) done(false);
+      else requestAnimationFrame(look);
+    };
+    look();
+  })`);
+
 describe('web-приложение в Chrome', () => {
   test(
     'задачи и человек рядом; кусок users приезжает после открытия',
@@ -550,6 +565,8 @@ describe('web-приложение: экран не прочитан (D-UI-249)'
       await page.click(retry);
 
       await page.waitFor(shown('main', 'userCard'));
+      // Кнопка пропала вместе с ожиданием — фокус на заголовке области.
+      expect(await headed(page, 'main')).toBe(true);
       expect(await page.evaluate<number>('history.length')).toBe(records);
       expect(
         await page.evaluate<boolean>(
@@ -590,6 +607,7 @@ describe('web-приложение: кнопки каркаса на месте 
       await page.click(retry);
 
       await page.waitFor(shown('side', 'userCard'));
+      expect(await headed(page, 'side')).toBe(true);
     },
     SECONDS,
   );
