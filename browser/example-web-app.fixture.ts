@@ -14,6 +14,8 @@ import type { BrowserPage } from './browser-page';
 export type ExampleWebAppSetup = {
   readonly files?: Readonly<Record<string, string>>;
   readonly flaky?: string;
+  /** Задержка команд на сервере, мс. */
+  readonly delayMs?: number;
 };
 
 /** Сервер web-приложения учебного проекта на свободном порту. */
@@ -29,7 +31,7 @@ export class ExampleWebAppFixture {
    */
   static async start(
     dataDir: string,
-    { files, flaky }: ExampleWebAppSetup = {},
+    { files, flaky, delayMs = 0 }: ExampleWebAppSetup = {},
   ): Promise<ExampleWebAppFixture> {
     const built = await webAppAssets(files);
     const assets =
@@ -46,7 +48,7 @@ export class ExampleWebAppFixture {
     const server = await WebServer.start({
       port: 0,
       dataDir,
-      delayMs: 0,
+      delayMs,
       logger: new MemoryLogger(),
       product: { ...WEB_APP_PRODUCT, assets: async () => assets },
     });

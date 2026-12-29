@@ -6153,6 +6153,20 @@ describe('одна запись на нажатие', () => {
 
   // Второй вызов с тем же экземпляром ядро отсекает ревизией — это прежнее
   // поведение; здесь важно, что разный вход не получает чужой исход.
+  test('два submit действия с выходом с экрана — один вызов', async () => {
+    const { client, end, done } = await card();
+    end.hold('createTask');
+
+    const first = client.submit('main', 'create', { title: 'Хлеб' });
+    const second = client.submit('main', 'create', { title: 'Хлеб' });
+    await end.flush();
+    end.release('createTask');
+
+    await end.flush();
+    expect(done('createTask')).toHaveLength(1);
+    expect(await second).toBe(await first);
+  });
+
   test('два submitInput с разным входом — у каждого свой исход', async () => {
     const { client, end, done } = await card();
     end.hold('completeTask');
