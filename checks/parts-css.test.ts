@@ -41,3 +41,28 @@ describe('parts.css', () => {
     expect(css).not.toContain('@import');
   });
 });
+
+describe('лист примера web-app', () => {
+  const sheet = readFileSync(
+    Bun.fileURLToPath(
+      new URL(
+        '../packages/example/src/runners/web-app/client/web-app.css',
+        import.meta.url,
+      ),
+    ),
+    'utf8',
+  ).replace(/\/\*[\s\S]*?\*\//g, '');
+
+  // Договор деталей — переменные и классы: имя keyframes пакета не обещано.
+  it('берёт только свои @keyframes', () => {
+    const own = [...sheet.matchAll(/@keyframes\s+([\w-]+)/g)].map(
+      ([, name]) => name,
+    );
+    const taken = [...sheet.matchAll(/animation(?:-name)?\s*:\s*([^;}]+)/g)]
+      .flatMap(([, value = '']) => value.split(/[\s,]+/))
+      .filter((word) => /^[a-z]+-[\w-]+$/.test(word));
+
+    expect(taken.length).toBeGreaterThan(0);
+    expect(taken.filter((name) => !own.includes(name))).toEqual([]);
+  });
+});
