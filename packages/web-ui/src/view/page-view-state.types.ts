@@ -18,8 +18,8 @@ export type PageConfirm = {
  * `empty`; `view` есть ровно у `ready` и `refused`, и `view.status` равен
  * `status`. `refreshing` — идёт перечитывание по сигналу, вид прежний.
  * `check` — действие могло записаться: рядом с `note` нужна кнопка, её нажатие —
- * `PageClient.check` (D-UI-248). `failed` — только у `empty`: экран не открылся,
- * `PageClient.retry` откроет тот же адрес (D-UI-249).
+ * `PageClient.check` (D-UI-248). `failed` — у `empty` и `refused`: экран не
+ * прочитан, `PageClient.retry` откроет тот же адрес (D-UI-249).
  * `expected` — данные вида — ожидаемый итог действия, ответа ещё нет (D-UI-84).
  */
 export type PageViewState = {
