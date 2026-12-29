@@ -10,7 +10,7 @@
 
 ### 4.1. Сообщения и порядок
 
-Сообщения ([page-messages.types.ts](../../packages/web-ui/src/wire/page-messages.types.ts)): клиент → сервер `call`, `watch`, `unwatch`; сервер → клиент `hello`, `context` (раздел 12), `result`, `signal`, `watch-refused`, `notification`, `refused`. Схемы — `ClientMessage` и `ServerMessage`; строгость схем, порядок «`watch` раньше `call` загрузки», сигнал перечитывания и выход — в каркасе [Пакета канала](./channel-package-boundary.md#6-граница-json-и-провод). Провод упорядочен в каждую сторону: WebSocket такой, независимые запросы HTTP — нет, поэтому одно соединение несёт и перечитывание, и уведомления, и вызовы (D-UI-33, D-UI-71, D-UI-89).
+Сообщения ([page-messages.types.ts](../../packages/web-ui/src/wire/page-messages.types.ts)): клиент → сервер `call`, `watch`, `watch-plug` (подписка вклада: его `id` и `given`), `unwatch`; сервер → клиент `hello`, `context` (раздел 12), `result`, `signal`, `watch-refused`, `notification`, `refused`. Схемы — `ClientMessage` и `ServerMessage`; строгость схем, порядок «`watch` раньше `call` загрузки», сигнал перечитывания и выход — в каркасе [Пакета канала](./channel-package-boundary.md#6-граница-json-и-провод). Провод упорядочен в каждую сторону: WebSocket такой, независимые запросы HTTP — нет, поэтому одно соединение несёт и перечитывание, и уведомления, и вызовы (D-UI-33, D-UI-71, D-UI-89).
 
 ### 4.2. Личность: ворота, cookie, `Origin`, место
 
@@ -22,7 +22,7 @@
 
 Константы: `MAX_CLIENT_TEXT`, `MAX_SERVER_TEXT` — **публичные**, экспортируются из `dmg-ui/web-ui` ([page-wire.const.ts](../../packages/web-ui/src/wire/page-wire.const.ts)); `WATCH_LIMIT`, `CALL_LIMIT`, `CONNECTION_LIMIT` ([page-server.const.ts](../../packages/web-ui/src/server/page-server.const.ts)); `PAGE_CLOSE` в `page-wire.const.ts`, `MAX_ID` в `wire/page-messages.ts`, `MAX_LENGTH` в `packages/core/src/server/client-input.ts` (ядро).
 
-- Строка клиента — 64 Ки символов (65 536, проверяется до `JSON.parse`), строка сервера — 1 Ми символов; 16 одновременных вызовов и 64 подписки на соединение, 8 соединений на личность, идентификаторы — до 256 символов.
+- Строка клиента — 64 Ки символов (65 536, проверяется до `JSON.parse`), строка сервера — 1 Ми символов; 16 одновременных вызовов и 64 подписки на соединение (экранов и вкладов вместе), 8 соединений на личность, идентификаторы — до 256 символов.
 - Гости — общий предел на хост `PageHostSpec.guests`, по умолчанию 1000 (D-UI-237): считаются соединения, чей вызывающий без субъекта, в том числе не разрешённый `callers`; признак ставится при подключении, `renew` (раздел 12) его не меняет. Сверх предела — `refused` и `warn` раз до освободившегося места; вошедших предел не касается.
 - Мусор и превышение у клиента — `refused`, не бросок (ERR-01); `warn` без данных клиента (ERR-07), на мусор, предел вызовов и каждый вид отказа подписки — раз на соединение (`watch-refused` клиенту — на каждый кадр).
 - Строку сервера длиннее предела `PageOutbox` не отправляет: `result` заменяется отказом `SERVER_INTERNAL` с тем же `id`, уведомление отбрасывается, `warn` — раз на вид; клиент длинную строку не разбирает и рвёт соединение (D-UI-71).
