@@ -1,5 +1,6 @@
 export { AnnouncementsUiModuleDef } from './announcements/announcements.ui-module';
-export { AnnouncementsScreenDef } from './announcements/shared/announcements.screen';
+export { AnnouncementsScreenDef } from './announcements/read-announcements/announcements.screen';
+export { ReadAnnouncementsStoryDef } from './announcements/read-announcements/read-announcements.story';
 // Описание учебного проекта: набор UI поверх учебного приложения `dmg-core`;
 // его отдаёт вход пакета для учебного проекта (`packages/example/index.ts`).
 
@@ -7,9 +8,11 @@ export { exampleSubject } from './example-subject';
 export { ExampleUiSetDef } from './example-ui.set';
 export { ExampleWebAppUiSetDef } from './example-web-app-ui.set';
 export { FaultyUiModuleDef } from './faulty/faulty.ui-module';
-export { FaultyScreenDef } from './faulty/shared/faulty.screen';
+export { FaultyScreenDef } from './faulty/open-faulty/faulty.screen';
+export { OpenFaultyStoryDef } from './faulty/open-faulty/open-faulty.story';
 export { MissingUiModuleDef } from './missing/missing.ui-module';
-export { MissingScreenDef } from './missing/shared/missing.screen';
+export { MissingScreenDef } from './missing/open-missing/missing.screen';
+export { OpenMissingStoryDef } from './missing/open-missing/open-missing.story';
 export { CheckProfileStoryDef } from './profile/check-profile/check-profile.story';
 export { ProfileSectionSocketDef } from './profile/check-profile/profile-section.socket';
 export { ProfileSummaryScreenDef } from './profile/check-profile/profile-summary.screen';

@@ -3,7 +3,7 @@ import {
   AnnouncementsScreenDef,
   AnnouncementsUiModuleDef,
 } from '../../../../platform/ui';
-import { AnnouncementsScreenCode } from './shared/announcements.scode';
+import { AnnouncementsScreenCode } from './read-announcements/announcements.scode';
 
 /** Код экрана «Объявлений». */
 export const announcementsCodes = (): CodeLoaders =>
