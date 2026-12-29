@@ -1,35 +1,22 @@
 <script lang="ts">
-import type { ModuleViewProps } from 'dmg-ui/web-svelte';
-import type { StoreOf } from '../../../../frontend/web-app-kit/store-of';
+import { type ModuleViewProps, sourceState } from 'dmg-ui/web-svelte';
+import type { ModulePages } from 'dmg-ui/web-ui';
 import { type Fault, faultWhen } from './fault';
 
 const {
-  storeAt,
+  pages,
   given,
   fault,
-}: ModuleViewProps & { storeAt: StoreOf; fault: Fault } = $props();
+}: ModuleViewProps & { pages: ModulePages; fault: Fault } = $props();
 
 // svelte-ignore state_referenced_locally
-const store = storeAt(given);
-let change = $state(0);
-let changes = 0;
+const region = sourceState(pages.of(given).source);
+const address = $derived(region.current.state.address);
 let pressed = $state(false);
-
-$effect(() =>
-  store.subscribe(() => {
-    changes += 1;
-    change = changes;
-  }),
-);
-
-const model = $derived.by(() => {
-  void change;
-  return store.get();
-});
 </script>
 
-<section data-screen={model.screen}>
-  {fault.check(faultWhen(model.params), pressed)}
+<section data-screen={address?.screen}>
+  {fault.check(faultWhen(address?.params), pressed)}
   <p>Учебный раздел, вид которого ломается.</p>
   <button
     type="button"

@@ -1,24 +1,14 @@
 <script lang="ts">
-import type { RegionStore } from './region-store';
+import { sourceState } from 'dmg-ui/web-svelte';
+import type { ModulePage } from 'dmg-ui/web-ui';
+import { screenModel } from './screen-model';
+import type { ScreenLines } from './screen-model.types';
 
-const { store }: { store: RegionStore } = $props();
+const { page, lines }: { page: ModulePage; lines: ScreenLines } = $props();
 
-// Слушатель только помечает смену: модель считается в отрисовке, и бросок
-// вида на новых данных ловит рамка.
-let change = $state(0);
-let changes = 0;
-
-$effect(() =>
-  store.subscribe(() => {
-    changes += 1;
-    change = changes;
-  }),
-);
-
-const model = $derived.by(() => {
-  void change;
-  return store.get();
-});
+// svelte-ignore state_referenced_locally
+const region = sourceState(page.source);
+const model = $derived(screenModel(region.current, lines));
 </script>
 
 <section data-screen={model.screen}>
@@ -27,7 +17,7 @@ const model = $derived.by(() => {
   {#each model.lines as line}<p>{line}</p>{/each}
   {#if model.confirm !== undefined}
     <p>{model.confirm.label}</p>
-    <button type="button" onclick={store.confirm}>Да</button>
+    <button type="button" onclick={() => page.confirm()}>Да</button>
   {/if}
   {#each model.rows as row}
     <div>
@@ -35,7 +25,7 @@ const model = $derived.by(() => {
         <button
           type="button"
           disabled={!item.available}
-          onclick={() => store.press(item)}>{item.label}</button
+          onclick={() => page.press(item)}>{item.label}</button
         >
       {/each}
     </div>
@@ -45,7 +35,7 @@ const model = $derived.by(() => {
       data-form={form.name}
       onsubmit={(event) => {
         event.preventDefault();
-        void store.send(form);
+        void page.send(form.source);
       }}
     >
       {#each form.fields as field (field.key)}
@@ -54,7 +44,8 @@ const model = $derived.by(() => {
           <input
             name={field.name}
             defaultValue={field.value}
-            oninput={(event) => store.enter(field, event.currentTarget.value)}
+            oninput={(event) =>
+              field.form.enter(field.name, event.currentTarget.value)}
           />
         </label>
         {#each field.issues as issue}<p>{issue}</p>{/each}

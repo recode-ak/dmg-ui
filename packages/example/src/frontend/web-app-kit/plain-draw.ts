@@ -1,6 +1,9 @@
 import { ExternalUrl } from 'dmg-ui';
-import type { RegionStore } from './region-store';
-import type { FormModel, ScreenModel } from './region-store.types';
+import type { ModulePage } from 'dmg-ui/web-ui';
+import type { FormModel, ScreenModel } from './screen-model.types';
+
+/** Действия области, нажимаемые из разметки. */
+export type ScreenActions = Pick<ModulePage, 'send' | 'press' | 'confirm'>;
 
 /** Что должно стоять на странице: узел с тем же ключом переживает обновление. */
 type Part = {
@@ -64,14 +67,14 @@ const button = (
   },
 });
 
-const form = (model: FormModel, store: RegionStore): Part => ({
+const form = (model: FormModel, page: ScreenActions): Part => ({
   key: `form:${model.name}`,
   tag: 'form',
   apply: (element) => {
     element.dataset.form = model.name;
     element.onsubmit = (event) => {
       event.preventDefault();
-      void store.send(model);
+      void page.send(model.source);
     };
   },
   children: [
@@ -91,7 +94,7 @@ const form = (model: FormModel, store: RegionStore): Part => ({
               if (input.defaultValue !== field.value) {
                 input.defaultValue = field.value;
               }
-              input.oninput = () => store.enter(field, input.value);
+              input.oninput = () => field.form.enter(field.name, input.value);
             },
           },
         ],
@@ -115,7 +118,7 @@ const form = (model: FormModel, store: RegionStore): Part => ({
   ],
 });
 
-const parts = (model: ScreenModel, store: RegionStore): Part[] => [
+const parts = (model: ScreenModel, page: ScreenActions): Part[] => [
   ...[model.note, ...model.issues, ...model.lines]
     .filter((line) => line !== undefined)
     .map((line, index) => text(`line:${index}`, 'p', line)),
@@ -123,7 +126,7 @@ const parts = (model: ScreenModel, store: RegionStore): Part[] => [
     ? []
     : [
         text('confirm', 'p', model.confirm.label),
-        button('yes', 'Да', false, () => void store.confirm()),
+        button('yes', 'Да', false, () => void page.confirm()),
       ]),
   ...model.rows.map(
     (row, at): Part => ({
@@ -134,12 +137,12 @@ const parts = (model: ScreenModel, store: RegionStore): Part[] => [
           `${item.action}:${JSON.stringify(item.input)}`,
           item.label,
           !item.available,
-          () => void store.press(item),
+          () => void page.press(item),
         ),
       ),
     }),
   ),
-  ...model.forms.map((item) => form(item, store)),
+  ...model.forms.map((item) => form(item, page)),
   ...model.links
     .filter((link) => ExternalUrl.isSafe(link.href))
     .map(
@@ -165,7 +168,7 @@ const parts = (model: ScreenModel, store: RegionStore): Part[] => [
 export const drawScreen = (
   target: HTMLElement,
   model: ScreenModel,
-  store: RegionStore,
+  page: ScreenActions,
 ): void => {
   sync(target, [
     {
@@ -174,7 +177,7 @@ export const drawScreen = (
       apply: (element) => {
         element.dataset.screen = model.screen ?? '';
       },
-      children: parts(model, store),
+      children: parts(model, page),
     },
   ]);
 };

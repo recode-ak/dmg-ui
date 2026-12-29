@@ -3,15 +3,15 @@ import {
   type ModuleCode,
   type ModuleGiven,
   type ModuleHost,
+  type ModulePage,
+  type ModulePages,
 } from 'dmg-ui/web-ui';
 import { createElement, type FunctionComponent } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { RegionStore } from './region-store';
-import type { StoreOf } from './store-of';
 
 /** Что получает React-вид модуля. */
 export type ReactViewProps = {
-  readonly store: RegionStore;
+  readonly page: ModulePage;
   readonly given: ModuleGiven;
   readonly host: ModuleHost;
 };
@@ -33,17 +33,17 @@ export type RootOf = (
  */
 export const reactModule = (
   View: FunctionComponent<ReactViewProps>,
-  storeAt: StoreOf,
+  pages: Pick<ModulePages, 'of'>,
   rootOf: RootOf = createRoot,
 ): ModuleCode<HTMLElement> => ({
   contract: MODULE_CONTRACT,
   show(target, given, host) {
-    const store = storeAt(given);
+    const page = pages.of(given);
     const root = rootOf(target, {
       onUncaughtError: (error) => queueMicrotask(() => host.failed(error)),
     });
     const render = (next: ModuleGiven) =>
-      root.render(createElement(View, { store, given: next, host }));
+      root.render(createElement(View, { page, given: next, host }));
     render(given);
     return { update: render, remove: () => root.unmount() };
   },

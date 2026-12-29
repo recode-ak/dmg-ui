@@ -9,7 +9,7 @@ import { SourceFile } from './source-tree';
 const P = 'packages/example/src';
 const APP = `${P}/runners/web-app`;
 const VIEW = `${P}/frontend/todo/web-app/index.ts`;
-const KIT = `${P}/frontend/web-app-kit/region-store.ts`;
+const KIT = `${P}/frontend/web-app-kit/screen-model.ts`;
 const CLIENT = `${APP}/client/web-app-client.ts`;
 const MODULE = `${APP}/modules/faulty/index.ts`;
 const SHELL = `${APP}/example-web-app.routes.ts`;

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'bun:test';
-import type { PageRowButton } from 'dmg-ui/web-ui';
+import type { ModulePage, PageRowButton } from 'dmg-ui/web-ui';
 import { drawScreen } from './plain-draw';
-import type { RegionStore } from './region-store';
-import type { FieldModel, ScreenModel } from './region-store.types';
+import type { FieldModel, ScreenModel } from './screen-model.types';
 
 /** Узел разметки: ровно то, чем пользуется отрисовка. */
 class Element {
@@ -56,14 +55,18 @@ const target = () => {
   return new Element('div', document);
 };
 
-const field = (key: string, value = ''): FieldModel =>
+/** Поле с живой формой, записывающей набранное в `calls`. */
+const field = (key: string, value = '', calls: string[] = []): FieldModel =>
   ({
     key,
     name: 'title',
     label: 'Название',
     value,
     issues: [],
-    form: {},
+    form: {
+      enter: (name: string, text: string) =>
+        calls.push(`enter ${name} ${text}`),
+    },
   }) as unknown as FieldModel;
 
 const button = (action: string): PageRowButton => ({
@@ -91,14 +94,13 @@ const model = (over: Partial<ScreenModel> = {}): ScreenModel =>
 const setup = () => {
   const root = target();
   const calls: string[] = [];
-  const store = {
-    enter: (_field: unknown, text: string) => calls.push(`enter ${text}`),
-    send: () => calls.push('send'),
-    press: (item: PageRowButton) => calls.push(`press ${item.action}`),
-    confirm: () => calls.push('confirm'),
-  } as unknown as RegionStore;
+  const page = {
+    send: async () => calls.push('send'),
+    press: async (item: PageRowButton) => calls.push(`press ${item.action}`),
+    confirm: async () => calls.push('confirm'),
+  } as unknown as ModulePage;
   const draw = (next: ScreenModel) =>
-    drawScreen(root as unknown as HTMLElement, next, store);
+    drawScreen(root as unknown as HTMLElement, next, page);
   const one = (tag: string) => {
     const [found] = root.all(tag);
     if (found === undefined) throw new Error(`нет ${tag}`);
@@ -108,15 +110,26 @@ const setup = () => {
 };
 
 describe('drawScreen — разметка без фреймворка', () => {
-  it('набор уходит в форму на input', () => {
+  it('набор уходит в живую форму на input', () => {
     const t = setup();
-    t.draw(model());
+    t.draw(
+      model({
+        forms: [
+          {
+            name: 'add',
+            label: 'Добавить',
+            disabled: false,
+            fields: [field('1', '', t.calls)],
+          },
+        ] as unknown as ScreenModel['forms'],
+      }),
+    );
     const input = t.one('input');
 
     input.value = 'Молоко';
     input.oninput?.();
 
-    expect(t.calls).toEqual(['enter Молоко']);
+    expect(t.calls).toEqual(['enter title Молоко']);
   });
 
   it('обновление сохраняет поле и кнопки: меняется остальное', () => {

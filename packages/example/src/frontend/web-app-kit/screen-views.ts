@@ -1,6 +1,6 @@
 import type { AnyScreenDef, DataOf } from 'dmg-ui';
 import { ModuleView, type ModuleViews } from 'dmg-ui/web-ui';
-import type { ScreenLines } from './region-store.types';
+import type { ScreenLines } from './screen-model.types';
 
 /** Вид экрана в этих модулях — строки его данных; разметка общая на модуль. */
 export type DataLines = (data: unknown) => readonly string[];

@@ -1,8 +1,14 @@
 import { useSyncExternalStore } from 'react';
 import type { ReactViewProps } from '../../web-app-kit/react-module';
+import { screenModel } from '../../web-app-kit/screen-model';
+import { linesOf } from '../../web-app-kit/screen-views';
+import { usersViews } from './users-lines';
 
-export const UsersView = ({ store }: ReactViewProps) => {
-  const model = useSyncExternalStore(store.subscribe, store.get);
+const lines = linesOf(usersViews);
+
+export const UsersView = ({ page }: ReactViewProps) => {
+  const region = useSyncExternalStore(page.source.subscribe, page.source.get);
+  const model = screenModel(region, lines);
   return (
     <section data-screen={model.screen}>
       {model.note !== undefined && <p>{model.note}</p>}
@@ -15,7 +21,7 @@ export const UsersView = ({ store }: ReactViewProps) => {
       {model.confirm !== undefined && (
         <>
           <p>{model.confirm.label}</p>
-          <button type="button" onClick={store.confirm}>
+          <button type="button" onClick={() => page.confirm()}>
             Да
           </button>
         </>
@@ -26,7 +32,7 @@ export const UsersView = ({ store }: ReactViewProps) => {
           data-form={form.name}
           onSubmit={(event) => {
             event.preventDefault();
-            void store.send(form);
+            void page.send(form.source);
           }}
         >
           {form.fields.map((field) => (
@@ -35,7 +41,9 @@ export const UsersView = ({ store }: ReactViewProps) => {
               <input
                 name={field.name}
                 defaultValue={field.value}
-                onChange={(event) => store.enter(field, event.target.value)}
+                onChange={(event) =>
+                  field.form.enter(field.name, event.target.value)
+                }
               />
               {field.issues.join(' ')}
             </label>
