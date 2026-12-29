@@ -1217,13 +1217,36 @@ describe('Conversation — единственное поле: видно, что
     expect(s.body()).toContain(`Сейчас: ${'д'.repeat(120)}…`);
   });
 
-  test('ввод, не прошедший проверку, — без «Сейчас»: такое не уйдёт', async () => {
+  test('ввод, не прошедший проверку, — без «Сейчас» и без «Очистить»: такое не уйдёт', async () => {
     const s = await reportOf('Назвать');
 
     await s.write('д'.repeat(201));
 
     expect(s.body()).toContain('Не длиннее 200 знаков');
     expect(s.body()).not.toContain('Сейчас');
+    expect(s.labels()).toEqual([cancel]);
+  });
+
+  test('ввод из одних пробелов — в вопросе «—», на шаге «Сейчас» нет', async () => {
+    const s = await reportOf('Подписать');
+
+    await s.write('   ');
+    const sent = s.body();
+    await s.press(VIEW_TEXTS.no);
+
+    expect(sent).toBe(asked(`Подпись: ${FORM_TEXTS.empty}`));
+    expect(s.body()).not.toContain('Сейчас');
+  });
+
+  test('значение в несколько строк — одной строкой', async () => {
+    const s = await reportOf('Назвать');
+
+    await s.write('раз\nдва');
+    const sent = s.body();
+    await s.press(VIEW_TEXTS.no);
+
+    expect(sent).toBe(asked('Название: раз два'));
+    expect(s.body()).toContain('Сейчас: раз два');
   });
 
   test('второй текст при вопросе — новый вопрос говорит, что прежний заменён', async () => {
@@ -1239,6 +1262,17 @@ describe('Conversation — единственное поле: видно, что
 
     await s.press(VIEW_TEXTS.yes);
     expect(s.calls.inputs).toEqual([{ report: 'Вынес мусор' }]);
+  });
+
+  test('строка о замене — только в вопросе после замены: «Нет» и «След.» спрашивают без неё', async () => {
+    const s = await reportOf('Отчитаться');
+    await s.write('А');
+    await s.write('Б');
+    await s.press(VIEW_TEXTS.no);
+
+    await s.press(next);
+
+    expect(s.body()).toBe(asked('Отчёт: Б'));
   });
 
   test('тот же текст ещё раз — без строки о замене', async () => {
@@ -1278,6 +1312,15 @@ describe('Conversation — единственное поле: видно, что
     await s.write('1, 3');
 
     expect(s.body()).toContain('Выбрано: MON, WED');
+  });
+
+  test('все варианты кнопками — строки «Выбрано» нет: выбранное отмечено', async () => {
+    const s = await reportOf('Дни');
+
+    await s.press('MON');
+
+    expect(s.labels()).toContain('✅ MON');
+    expect(s.body()).not.toContain('Выбрано');
   });
 
   test('два поля: вопрос прежний — всё показал «Итог»', async () => {

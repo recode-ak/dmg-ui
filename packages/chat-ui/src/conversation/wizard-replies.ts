@@ -362,10 +362,23 @@ export class WizardReplies {
     if (field.choices !== undefined && layout.kind === 'all') return undefined;
     const chosen = WizardReplies.chosenText(field);
     if (chosen !== undefined) return `${chosen.label}: ${chosen.value}`;
+    const value = WizardReplies.lying(wizard, field, place);
+    if (value === undefined) return undefined;
+    return `${WIZARD_TEXTS.current}: ${this.stepValue(value)}`;
+  }
+
+  /**
+   * Что лежит в поле, словами; пустое и одни пробелы — `undefined`. Одно
+   * правило для шага и для вопроса подтверждения.
+   */
+  private static lying(
+    wizard: Wizard,
+    field: FormField,
+    place: Place,
+  ): string | undefined {
     if (WizardGate.blank(field) && field.assigned !== true) return undefined;
     const value = wizard.form().valueText(field.name, place) ?? '';
-    if (value.trim() === '') return undefined;
-    return `${WIZARD_TEXTS.current}: ${this.stepValue(value)}`;
+    return value.trim() === '' ? undefined : value;
   }
 
   /**
@@ -378,11 +391,9 @@ export class WizardReplies {
     const field = form.fields().find((item) => item.visible);
     if (field === undefined) return undefined;
     const value =
-      WizardGate.blank(field) &&
-      field.assigned !== true &&
-      field.skip !== undefined
-        ? field.skip
-        : (form.valueText(field.name, place) ?? FORM_TEXTS.empty);
+      WizardReplies.lying(wizard, field, place) ??
+      (WizardGate.blank(field) ? field.skip : undefined) ??
+      FORM_TEXTS.empty;
     return `${field.label}: ${this.stepValue(value)}`;
   }
 

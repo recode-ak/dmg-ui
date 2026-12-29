@@ -604,6 +604,29 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     },
   );
 
+  test('отказ с неизвестным исходом из catches — сообщение уведомления правится тем же текстом с фразой', async () => {
+    const s = sceneOf(make);
+    s.kit.actions.run = async () => ({
+      kind: 'refused',
+      refusal: {
+        code: CoreErrors.SERVICE_UNAVAILABLE.code,
+        text: 'Склад закрыт',
+        caught: true,
+      },
+    });
+    await s.enter('start');
+    await s.notify(assigned('e-1', { actions: [COMPLETE] }));
+    const mark = s.messenger.journal.length;
+
+    await s.pressRef(actionRef(s));
+
+    expect(
+      editsOf(s.messenger.journal.slice(mark)).map((e) => textOf(e.message)),
+    ).toEqual(
+      editing ? [`Склад закрыт. ${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`] : [],
+    );
+  });
+
   test('нажатие действия, код выбрал заметку: у мессенджера с правкой сообщение уведомления правится на месте — reply и заметка двумя строками, ни вариантов, ни ссылок, ответ на нажатие — reply; без правки сообщение не трогается, ответ — reply и заметка новым сообщением', async () => {
     const s = sceneOf(make);
     s.kit.ucs.answer(CompleteTaskUcDef, ok({}));

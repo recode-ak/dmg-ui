@@ -6,6 +6,7 @@ import {
   ExitTargets,
   type InstanceJson,
   type InstanceView,
+  RefusalText,
   type ScreenInstance,
 } from 'dmg-ui';
 import type { SendOptions } from '../messenger/messenger.types';
@@ -484,9 +485,39 @@ export class ConversationScreens {
     return view;
   }
 
+  /** Экран под сомнением прочитан заново не нами: сомнение снято. */
+  trust(): void {
+    if (this.live !== undefined) this.live.doubt = undefined;
+  }
+
+  /**
+   * Перечитывание под сомнением бросило. Мастер жив — его шаг на месте,
+   * сказана только заметка `lead`. Мастера нет — кнопок, по которым идти
+   * дальше, могло не остаться: выход, как при отказе чтения.
+   */
+  private async lost(lead: string | undefined): Promise<void> {
+    const live = this.live;
+    if (live === undefined) return;
+    if (this.parts.drafts(live.serial)) {
+      if (lead !== undefined) await this.parts.output.note(lead);
+      return;
+    }
+    const view: InstanceView = {
+      ...live.instance.view(),
+      status: 'refused',
+      refusal: new RefusalText([]).defect(),
+    };
+    live.seen = undefined;
+    await this.parts.output.view(
+      live.serial,
+      this.parts.replies.screen(this.compose(view), view, live.serial, lead, 0),
+      undefined,
+    );
+  }
+
   /**
    * Перечитывание экрана под сомнением и его вид; экран не восстановлен —
-   * вход «в начало». Чтение бросило — заметка `lead` всё равно сказана.
+   * вход «в начало». Чтение бросило — выход `lost`, бросок идёт дальше.
    */
   private async reread(
     doubt: Trace,
@@ -497,7 +528,7 @@ export class ConversationScreens {
     try {
       view = await this.renewed(doubt);
     } catch (error) {
-      if (lead !== undefined) await this.parts.output.note(lead);
+      await this.lost(lead);
       throw error;
     }
     if (view === undefined) await this.home(doubt, lead);

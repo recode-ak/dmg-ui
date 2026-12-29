@@ -263,6 +263,8 @@ export class ConversationOutcomes {
         return;
       case 'stayed':
         this.drop(wizard);
+        // Ядро после успеха перечитало экран само: читать ещё раз нечего.
+        screens.trust();
         await screens.show(outcome.note);
         return;
       case 'exited': {

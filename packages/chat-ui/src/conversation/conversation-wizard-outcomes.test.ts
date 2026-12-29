@@ -1141,19 +1141,103 @@ describe('Мастер — неизвестный исход: человек э�
     expect(s.labels()).toEqual([VIEW_TEXTS.retry, VIEW_TEXTS.home]);
   });
 
-  test('чтение бросило — сигнал падает, «Ввод закрыт.» сказано', async () => {
+  test('успех после сомнения: ядро уже перечитало — второго чтения нет, карточка свежая', async () => {
+    let succeeded = false;
+    const s = titled(() => {
+      // Следующее чтение отказало бы: до него дело дойти не должно.
+      if (succeeded) s.world.failure = UNAVAILABLE;
+    });
+    await sendRefused(s);
+    s.kit.ucs.answer(CompleteTaskUcDef, () => {
+      succeeded = true;
+      return ok({});
+    });
+
+    await s.press(send);
+
+    expect(s.body()).toBe('Запись: Свежее название');
+    expect(s.world.loads).toBe(2);
+  });
+
+  const DEFECT = ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary;
+
+  /** «Чтение бросило — выход живой»: кнопки отказа чтения и свежая карточка по «Повторить». */
+  const expectExit = async (s: Scene, lead: string) => {
+    expect(s.body()).toBe(`${lead}\n\n${DEFECT}`);
+    expect(s.labels()).toEqual([VIEW_TEXTS.retry, VIEW_TEXTS.home]);
+
+    await s.press(VIEW_TEXTS.retry);
+
+    expect(s.body()).toBe('Запись: Свежее название');
+  };
+
+  test.each(MESSENGERS)(
+    'чтение бросило при закрытии ввода — сигнал падает, выход «Повторить» и «В начало» (%s)',
+    async (_name, make) => {
+      let broken = false;
+      const s = titled(() => {
+        if (broken) throw new Error('ctx-mark-q7');
+      }, make());
+      await sendRefused(s);
+      broken = true;
+      await s.press(WIZARD_TEXTS.cancel);
+
+      await expect(s.press(WIZARD_TEXTS.closeYes)).rejects.toThrow(
+        'ctx-mark-q7',
+      );
+
+      broken = false;
+      await expectExit(s, CONVERSATION_TEXTS.inputClosed);
+    },
+  );
+
+  test.each(MESSENGERS)(
+    'чтение бросило, когда отказ снял мастера, — причина сказана, выход тот же (%s)',
+    async (_name, make) => {
+      let broken = false;
+      const s = titled(() => {
+        if (broken) throw new Error('ctx-mark-q7');
+      }, make());
+      s.kit.ucs.answer(CompleteTaskUcDef, () => {
+        broken = true;
+        s.world.record.title = 'Свежее название';
+        return err(ErrorDef.serialize(conflictOf('input')));
+      });
+      await createToSummary(s);
+
+      await expect(s.press(send)).rejects.toThrow('ctx-mark-q7');
+
+      broken = false;
+      await expectExit(s, FORM_TEXTS.superseded);
+    },
+  );
+
+  test('чтение бросило на перечитывании по сигналу при живом мастере — его шаг на месте', async () => {
     let broken = false;
     const s = titled(() => {
       if (broken) throw new Error('ctx-mark-q7');
     });
     await sendRefused(s);
     broken = true;
-    await s.press(WIZARD_TEXTS.cancel);
+
+    s.kit.refresh.emit(refreshSignal('e-doubt'));
+    await s.conversation.settled();
+
+    expect(s.labels()).toContain(send);
+    expect(s.draft()).toBeDefined();
+  });
+
+  test('экран под сомнением не восстановился — вход «в начало», ответ на закрытие сказан', async () => {
+    const s = titled();
+    await sendRefused(s);
+    s.runtime.restore = async () => err({ reason: 'malformed' });
     const from = s.messenger.journal.length;
 
-    await expect(s.press(WIZARD_TEXTS.closeYes)).rejects.toThrow('ctx-mark-q7');
+    await closeInput(s);
 
-    expect(s.reactions(from)).toContain(CONVERSATION_TEXTS.inputClosed);
+    expect(s.reactions(from)).toContain(CONVERSATION_TEXTS.notRestored);
+    expect(s.lines()[0]).toBe(CONVERSATION_TEXTS.inputClosed);
+    expect(s.draft()).toBeUndefined();
   });
 
   test.each([
