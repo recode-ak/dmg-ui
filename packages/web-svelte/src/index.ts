@@ -13,4 +13,5 @@ export type {
   ModulePlaceTexts,
   ModuleViewProps,
 } from './module-place.types';
+export { sourceState } from './source-state';
 export { svelteModule } from './svelte-module';

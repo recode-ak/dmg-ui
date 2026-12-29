@@ -5,7 +5,13 @@ import type { PageForm, PageFormSpec } from '../view/page-form.types';
 import { PageFormModel } from '../view/page-form-model';
 import type { PageViewState } from '../view/page-view-state.types';
 import { ViewCell } from '../view/view-cell';
-import type { ModulePage, ModuleRegion } from './module.types';
+import type { ViewSource } from '../view/view-source.types';
+import type {
+  ModuleGiven,
+  ModulePage,
+  ModuleRegion,
+  ModuleSendOutcome,
+} from './module.types';
 
 /** Набор модуля — по нему строятся формы — и условия модели формы. */
 export type ModulePagesSpec = PageFormSpec & {
@@ -25,6 +31,10 @@ const FOREIGN: PageViewState = {
 class RegionPage {
   private readonly forms: PageFormModel;
   private readonly cell: ViewCell<ModuleRegion>;
+  private readonly faults: (error: unknown) => void;
+  private readonly values: ViewSource<ModuleRegion>;
+  /** Идёт `submit` формы: ядро меняет её дважды, наружу — один раз. */
+  private held = false;
 
   constructor(
     private readonly client: PageClient,
@@ -34,13 +44,16 @@ class RegionPage {
   ) {
     this.forms = new PageFormModel(spec.set, spec);
     const source = client.source(region);
-    const own = this.forms.source({
+    this.faults = (error) => spec.faults(error);
+    this.values = this.forms.source({
       get: () => this.own(source.get()),
       subscribe: (listener) =>
         source.subscribe((state) => listener(this.own(state))),
     });
-    this.cell = new ViewCell(own.get(), (error) => spec.faults(error));
-    own.subscribe((value) => this.cell.set(value));
+    this.cell = new ViewCell(this.values.get(), this.faults);
+    this.values.subscribe((value) => {
+      if (!this.held) this.cell.set(value);
+    });
   }
 
   readonly page: ModulePage = {
@@ -52,11 +65,13 @@ class RegionPage {
     press: async (button) => {
       const revision = this.revision();
       if (revision === undefined) return undefined;
-      return this.client.submitInput(
-        this.region,
-        button.action,
-        button.input,
-        revision,
+      return this.guard(() =>
+        this.client.submitInput(
+          this.region,
+          button.action,
+          button.input,
+          revision,
+        ),
       );
     },
     confirm: () => this.confirm(),
@@ -68,16 +83,18 @@ class RegionPage {
     },
   };
 
-  private async send(form: PageForm) {
+  private async send(form: PageForm): Promise<ModuleSendOutcome | undefined> {
     const revision = this.revision();
     if (revision === undefined) return undefined;
-    const submission = form.form?.submit();
-    if (submission !== undefined && !submission.ok) return undefined;
+    const submission = this.submit(form);
+    if (submission !== undefined && !submission.ok) {
+      return { kind: 'incomplete' };
+    }
     const value = submission?.value;
-    const outcome =
+    const outcome = await this.guard(async () =>
       form.kind === 'local'
-        ? await this.client.local(this.region, form.name, value?.input ?? {})
-        : await this.client.submit(
+        ? this.client.local(this.region, form.name, value?.input ?? {})
+        : this.client.submit(
             this.region,
             form.name,
             value?.input ?? {},
@@ -90,9 +107,30 @@ class RegionPage {
                     ? {}
                     : { expectedVersion: value.expectedVersion }),
                 },
-          );
-    this.forms.settle(form, outcome);
+          ),
+    );
+    if (outcome !== undefined) this.forms.settle(form, outcome);
     return outcome;
+  }
+
+  private submit(form: PageForm) {
+    this.held = true;
+    try {
+      return form.form?.submit();
+    } finally {
+      this.held = false;
+      this.cell.set(this.values.get());
+    }
+  }
+
+  /** Отказ клиента — в `faults`: у вида его ловить некому. */
+  private async guard<T>(call: () => Promise<T>): Promise<T | undefined> {
+    try {
+      return await call();
+    } catch (error) {
+      this.faults(error);
+      return undefined;
+    }
   }
 
   /** «Да»: исход получает форма действия, взятая до ответа. */
@@ -100,7 +138,7 @@ class RegionPage {
     if (this.revision() === undefined) return undefined;
     const { state, forms } = this.cell.get();
     const form = forms.forms.find(({ name }) => name === state.confirm?.action);
-    const outcome = await this.client.confirm(this.region);
+    const outcome = await this.guard(() => this.client.confirm(this.region));
     if (form !== undefined && outcome !== undefined) {
       this.forms.settle(form, outcome);
     }
@@ -127,7 +165,8 @@ class RegionPage {
 
 /**
  * Модуль → `PageClient`: по странице на область. Чужих экранов модуль не
- * видит; одно состояние области — один набор форм.
+ * видит. Страницу берут по данному модулю: эти модули живут в областях, а не
+ * в местах на чужом экране.
  * @see ./module-pages.test.ts
  */
 export class ModulePages {
@@ -139,7 +178,11 @@ export class ModulePages {
     private readonly spec: ModulePagesSpec,
   ) {}
 
-  at(region: PageRegionName): ModulePage {
+  of(given: ModuleGiven): ModulePage {
+    if (given.at.kind !== 'page') {
+      throw new Error('Модуль показывается только в области страницы');
+    }
+    const { region } = given.at;
     let page = this.pages.get(region);
     if (page === undefined) {
       page = new RegionPage(this.client, this.module, region, this.spec).page;

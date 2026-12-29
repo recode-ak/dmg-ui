@@ -94,11 +94,20 @@ export type SlotState =
       readonly reason: 'unavailable' | 'outdated' | 'crashed';
     };
 
-/** Модуль и `PageClient`: только своя область и действия над ней. */
+/** Чем кончилась отправка формы модуля. */
+export type ModuleSendOutcome =
+  | ActionOutcome
+  | LocalOutcome
+  /** Форма не готова: замечания уже у полей, туда можно поставить фокус. */
+  | { readonly kind: 'incomplete' };
+
+/**
+ * Модуль и `PageClient`: только своя область и действия над ней. `undefined`
+ * — область занята не этим модулем или клиент отказал (отказ — в `faults`).
+ */
 export type ModulePage = {
   readonly source: ViewSource<ModuleRegion>;
-  /** `undefined` — форма не готова или область занята не этим модулем. */
-  send(form: PageForm): Promise<ActionOutcome | LocalOutcome | undefined>;
+  send(form: PageForm): Promise<ModuleSendOutcome | undefined>;
   press(button: PageRowButton): Promise<ActionOutcome | undefined>;
   confirm(): Promise<ActionOutcome | undefined>;
   open(address: AddressJson): Promise<void>;

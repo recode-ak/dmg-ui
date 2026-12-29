@@ -57,6 +57,29 @@ describe('PackageManifest', () => {
       }
     });
 
+    it('состав входа dmg-ui/web-svelte — место модуля, адаптер и источник значением', () => {
+      // Вход несёт `.svelte`, импортом под голым Bun его состав не снять.
+      const index = readFileSync(
+        join(ROOT, 'packages/web-svelte/src/index.ts'),
+        'utf8',
+      );
+      const names = [...index.matchAll(/^export (?:type )?\{([^}]*)\}/gm)]
+        .flatMap(([, list = '']) => list.split(','))
+        .map((item) => item.trim().replace(/^default as /, ''))
+        .filter((item) => item !== '');
+
+      expect(names.sort()).toEqual([
+        'MODULE_PLACE_LIMIT_MS',
+        'MODULE_PLACE_TEXTS',
+        'ModulePlace',
+        'ModulePlaceProps',
+        'ModulePlaceTexts',
+        'ModuleViewProps',
+        'sourceState',
+        'svelteModule',
+      ]);
+    });
+
     it('smoke-скрипт собирает скрипт панели живого прогона: liveWalk и его начало', () => {
       const script = readFileSync(
         join(ROOT, 'scripts/consumer-smoke.sh'),

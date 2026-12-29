@@ -20,7 +20,7 @@ import type { PageViewState } from '../view/page-view-state.types';
 import { ViewCell } from '../view/view-cell';
 import type { ClientMessage, ServerMessage } from '../wire/page-messages.types';
 import type { ClientEnd } from '../wire/page-wire.types';
-import type { ModuleRegion } from './module.types';
+import type { ModuleGiven, ModuleRegion } from './module.types';
 import { ModulePages } from './module-pages';
 
 const SUBJECT_ID = testUuid(1);
@@ -36,6 +36,18 @@ const TASKS = [
     status: 'open',
   },
 ];
+
+/** Данное модулю, показанному в области страницы. */
+const inRegion = (region: 'main' | 'side'): ModuleGiven => ({
+  app: {
+    locale: 'ru-RU',
+    timeZone: 'Asia/Oral',
+    theme: 'light',
+    link: 'online',
+    readOnly: false,
+  },
+  at: { kind: 'page', region, href: '/' },
+});
 
 /** Конец провода клиента: на вызов UC отвечает готовым ответом микрозадачей. */
 class StubEnd implements ClientEnd {
@@ -100,7 +112,7 @@ const setup = async (module = 'todo') => {
     set: ExampleUiSetDef,
     faults: (error) => faults.push(error),
   });
-  const page = pages.at('main');
+  const page = pages.of(inRegion('main'));
   const log: ModuleRegion[] = [];
   page.source.subscribe((value) => log.push(value));
   await client.route('/');
@@ -120,8 +132,18 @@ describe('ModulePages', () => {
   test('на область — одна ModulePage', async () => {
     const { pages, page } = await setup();
 
-    expect(pages.at('main')).toBe(page);
-    expect(pages.at('side')).not.toBe(page);
+    expect(pages.of(inRegion('main'))).toBe(page);
+    expect(pages.of(inRegion('side'))).not.toBe(page);
+  });
+
+  test('место на чужом экране — ошибка программиста', async () => {
+    const { pages } = await setup();
+    const given: ModuleGiven = {
+      ...inRegion('main'),
+      at: { kind: 'place', place: 'profile.tasks', data: {} },
+    };
+
+    expect(() => pages.of(given)).toThrow(/област/);
   });
 });
 
@@ -177,12 +199,21 @@ describe('ModulePage', () => {
     expect(end.calls).toHaveLength(calls);
   });
 
-  test('незаполненная форма не отправляется; заполненная уходит клиенту', async () => {
-    const { page, end } = await setup();
+  test('неготовая форма — incomplete и одно оповещение с замечаниями; заполненная уходит клиенту', async () => {
+    const { page, end, log } = await setup();
     const form = formOf(page.source.get(), 'create');
-
     form.form?.enter('title', '');
-    expect(await page.send(form)).toBeUndefined();
+    const before = log.length;
+
+    expect(await page.send(form)).toEqual({ kind: 'incomplete' });
+
+    expect(log).toHaveLength(before + 1);
+    expect(
+      log
+        .at(-1)
+        ?.forms.forms.find((f) => f.name === 'create')
+        ?.form?.bind('title').issues.length,
+    ).toBeGreaterThan(0);
     expect(end.calls).toEqual(['listTasks']);
 
     form.form?.enter('title', 'Молоко');
@@ -231,7 +262,7 @@ describe('ModulePage', () => {
     await page.open({ screen: ASSIGNED_ID, params: {} });
     // Куда открыть, решает размещение приложения: назначенные — в соседней.
     expect(client.region('side').address?.screen).toBe(ASSIGNED_ID);
-    pages.at('side').close();
+    pages.of(inRegion('side')).close();
     expect(client.region('side').status).toBe('empty');
   });
 
@@ -245,7 +276,7 @@ describe('ModulePage', () => {
       faults: () => {},
     });
 
-    alien.at('side').close();
+    alien.of(inRegion('side')).close();
 
     expect(client.region('side').address?.screen).toBe(ASSIGNED_ID);
   });
@@ -255,7 +286,7 @@ describe('ModulePage', () => {
     const opened = page.open({ screen: ASSIGNED_ID, params: {} });
     expect(client.region('side').status).toBe('loading');
 
-    pages.at('side').close();
+    pages.of(inRegion('side')).close();
 
     expect(client.region('side').status).toBe('empty');
     await opened;
@@ -301,12 +332,60 @@ const confirming = async (confirmed: ActionOutcome) => {
   const page = new ModulePages(stub as unknown as PageClient, TodoUiModuleDef, {
     set: ExampleUiSetDef,
     faults: () => {},
-  }).at('main');
+  }).of(inRegion('main'));
   const form = formOf(page.source.get(), 'create');
   form.form?.enter('title', 'Молоко');
   await page.send(form);
   return { page, form, metas };
 };
+
+describe('ModulePage — отказ клиента', () => {
+  const broken = new Error('клиент отказал');
+  const reject = async () => {
+    throw broken;
+  };
+  const failing = async () => {
+    const { client } = await setup();
+    const state: PageViewState = {
+      ...client.region('main'),
+      confirm: { action: 'create', label: 'Создать?', description: 'Задачу' },
+    };
+    const faults: unknown[] = [];
+    const stub = {
+      source: () => new ViewCell(state),
+      submit: reject,
+      submitInput: reject,
+      confirm: reject,
+    };
+    const page = new ModulePages(
+      stub as unknown as PageClient,
+      TodoUiModuleDef,
+      { set: ExampleUiSetDef, faults: (error) => faults.push(error) },
+    ).of(inRegion('main'));
+    return { page, faults };
+  };
+
+  test('send, press и confirm: отказ — в faults, наружу undefined', async () => {
+    const { page, faults } = await failing();
+    const form = formOf(page.source.get(), 'create');
+    form.form?.enter('title', 'Молоко');
+
+    expect(await page.send(form)).toBeUndefined();
+    expect(
+      await page.press({
+        action: 'complete',
+        label: '',
+        input: { taskId: TASK_A },
+        available: true,
+      }),
+    ).toBeUndefined();
+    expect(await page.confirm()).toBeUndefined();
+
+    expect(faults).toEqual([broken, broken, broken]);
+    // Отказ не забывает набранное.
+    expect(formOf(page.source.get(), 'create').form).toBe(form.form);
+  });
+});
 
 describe('ModulePage.confirm', () => {
   test('успех: форма действия чистая, ключ повтора новый', async () => {
