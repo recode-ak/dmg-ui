@@ -161,13 +161,22 @@ const placeOf = (
   return fields.length === 0 ? 'action' : 'folded';
 };
 
-const formModel = (source: PageForm, at: Pressed, scope: string): FormModel => {
+/**
+ * `main` — вид назвал это действие главным. Форма остаётся той же ссылкой: по
+ * ней пакет узнаёт, что отправлять.
+ */
+const formModel = (
+  source: PageForm,
+  at: Pressed,
+  scope: string,
+  main: boolean,
+): FormModel => {
   const press = at(source.name);
   const fields = fieldsOf(source, press);
   return {
     name: source.name,
     whyId: `why-${scope}-${source.name}`,
-    place: placeOf(source, fields),
+    place: main ? 'primary' : placeOf(source, fields),
     weight: 'alt',
     button: actionButton(source.name, source.name, source, press),
     fields,
@@ -307,11 +316,10 @@ export const screenModel = (
     )
     .map((form) =>
       formModel(
-        form.name === show.main && form.available
-          ? { ...form, primary: true }
-          : form,
+        form,
         at,
         region.scope,
+        form.name === show.main && form.available,
       ),
     );
   // Названные в строке стоят там и больше нигде.

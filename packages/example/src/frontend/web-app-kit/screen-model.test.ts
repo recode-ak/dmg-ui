@@ -194,6 +194,17 @@ describe('screenModel — область глазами разметки', () =>
     ]);
   });
 
+  it('форма в модели — та же ссылка: по ней пакет узнаёт, что отправлять', () => {
+    const complete = action('complete');
+
+    const [model] = screenModel(
+      region([complete]),
+      draws({ main: 'complete' }),
+    ).forms;
+
+    expect(model?.source).toBe(complete);
+  });
+
   it('omit: действие экрана не рисуется ни формой, ни кнопкой строки', () => {
     const show = { omit: ['close', 'complete'] };
 
