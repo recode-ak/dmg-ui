@@ -9477,4 +9477,51 @@ describe('PageClient — слова области: события не зати
       expect(said(client)).toEqual(row.after);
     });
   });
+
+  describe('«Проверить», а экрана нет (Н2)', () => {
+    /** Отправка без ответа, а код повтора не приехал: область пуста с `check`. */
+    const gone = async () => {
+      const codes = exampleCodes({}, ExamplePagesUiAppDef);
+      const end = answered().answer('createTask', silence);
+      const { client } = tab(end, codes);
+      await client.route('/');
+      await create(client);
+      end.answer('listTasks', silence);
+      await signal(end);
+      const screen = codes.screen;
+      codes.screen = () => Promise.reject(new Error('код не загрузился'));
+      await expect(client.retry('main')).rejects.toThrow('не загрузился');
+      expect(client.region('main')).toMatchObject({
+        status: 'empty',
+        check: true,
+      });
+      codes.screen = screen;
+      end.answer('listTasks', ok(TASKS));
+      return { client, end };
+    };
+
+    test('открывает экран заново', async () => {
+      const { client } = await gone();
+
+      await client.check('main');
+
+      expect(client.region('main').status).toBe('ready');
+      expect(said(client)).toEqual(words(PAGE_NOTES.unconfirmed, true));
+    });
+
+    test('второе нажатие, пока открывается, — ничего', async () => {
+      const { client, end } = await gone();
+      end.hold('listTasks');
+      const first = client.check('main');
+      await end.flush();
+      const before = journal(client, 'main');
+
+      await client.check('main');
+
+      expect(before).toHaveLength(1);
+      end.release('listTasks');
+      await first;
+      expect(client.region('main').status).toBe('ready');
+    });
+  });
 });

@@ -576,11 +576,16 @@ export class PageClient {
    * экран и набранное на месте, в заметке — почему. Признак остаётся:
    * прочитанное не говорит «не записалось». Второе нажатие, пока идёт чтение, —
    * то же чтение; без признака и пока область перечитывается без нажатия —
-   * ничего.
+   * ничего. Экрана нет (код повтора не приехал) — открывает его заново, как
+   * `retry`.
    */
   async check(region: PageRegionName): Promise<void> {
     const instance = this.regions.instance(region);
-    if (instance === undefined) return;
+    if (instance === undefined) {
+      const { status, check } = this.regions.state(region);
+      // Пока область грузится, экран уже открывают.
+      return status === 'empty' && check ? this.retry(region) : undefined;
+    }
     const running = this.checks.get(instance);
     if (running !== undefined) return running;
     // Идущее перечитывание не отбирать: по новым правам прочитанное важнее.
