@@ -1,4 +1,4 @@
-import type { AddressJson, ScreenInstance } from 'dmg-ui';
+import type { AddressJson, InstanceView, ScreenInstance } from 'dmg-ui';
 import { PAGE_CHANNEL } from '../page-channel.const';
 import { PageFormSent } from '../view/page-form-sent';
 import type { PageConfirm, PageViewState } from '../view/page-view-state.types';
@@ -21,7 +21,8 @@ import type { PagePlacements } from './page-placements';
  * экземпляр: открытие закрывает прежний сразу, в область встаёт экземпляр
  * последнего начатого открытия. Каждое изменение — новое значение
  * `PageViewState` в ячейке области (D-UI-70). Без связи непустая область
- * помечена `stale: 'offline'` до перечитывания (D-UI-74).
+ * помечена `stale: 'offline'` до перечитывания (D-UI-74); отказ из-за обрыва
+ * на место прежнего вида не встаёт (D-UI-241).
  */
 export class PageRegions {
   private readonly slots = new Map<PageRegionName, RegionSlot>();
@@ -178,6 +179,17 @@ export class PageRegions {
     };
   }
 
+  /**
+   * Связь пропала посреди восстановления с жетоном: прежний экземпляр на
+   * месте, перечитает его следующее соединение.
+   */
+  resyncAborted(name: PageRegionName, ticket: number): void {
+    const slot = this.slot(name);
+    if (slot.ticket !== ticket) return;
+    slot.resync = undefined;
+    this.publish(slot);
+  }
+
   /** Восстановление с жетоном не удалось: область всё ещё его — пуста с отметками. */
   resyncFailed(name: PageRegionName, ticket: number, marks: RegionMarks): void {
     const slot = this.slot(name);
@@ -280,10 +292,11 @@ export class PageRegions {
     slot.refresh = undefined;
     slot.resync = undefined;
     slot.behind = false;
+    slot.held = undefined;
   }
 
   private publish(slot: RegionSlot): void {
-    slot.cell.set(PageRegions.stateOf(slot));
+    slot.cell.set(PageRegions.stateOf(slot, PageRegions.shown(slot)));
   }
 
   private ticket(): number {
@@ -309,10 +322,28 @@ export class PageRegions {
   }
 
   /**
+   * Вид экземпляра для области. Ядро перечитывает экран на месте, и обрыв
+   * посреди чтения оставляет тот же экземпляр в отказе — не ответе сервера:
+   * пока данные области с прежнего соединения, показан последний готовый вид
+   * (D-UI-241). Отказ, пришедший при живой связи, готовый вид забывает.
+   */
+  private static shown(slot: RegionSlot): InstanceView | undefined {
+    const view = slot.instance?.view();
+    if (view?.status === 'refused' && slot.behind && slot.held !== undefined) {
+      return slot.held;
+    }
+    slot.held = view?.status === 'ready' ? view : undefined;
+    return view;
+  }
+
+  /**
    * Новое значение состояния по слоту: только данные JSON. `offline` — у
    * непустой области с данными прежнего соединения, важнее `revision`.
    */
-  private static stateOf(slot: RegionSlot): PageViewState {
+  private static stateOf(
+    slot: RegionSlot,
+    view: InstanceView | undefined,
+  ): PageViewState {
     const { note, issues = [], confirm } = slot.marks;
     const empty = slot.instance === undefined && slot.loading === undefined;
     const stale = slot.behind && !empty ? 'offline' : slot.marks.stale;
@@ -325,8 +356,7 @@ export class PageRegions {
         ? {}
         : { confirm: PageRegions.question(confirm) }),
     };
-    if (slot.instance !== undefined) {
-      const view = slot.instance.view();
+    if (view !== undefined) {
       switch (view.status) {
         case 'ready':
         case 'refused':
@@ -358,6 +388,7 @@ export class PageRegions {
       refresh: undefined,
       resync: undefined,
       behind: false,
+      held: undefined,
     };
   }
 

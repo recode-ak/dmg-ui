@@ -2212,6 +2212,170 @@ describe('PageClient — обрыв и переподключение', () => {
       address: ASSIGNED,
     });
   });
+
+  /** Права, по которым список открывается заново: другой вид контекста. */
+  const renewed = {
+    kind: 'context',
+    context: { ...CONTEXT, subject: { uuid: SUBJECT_ID, roles: ['admin'] } },
+  } as const;
+
+  /** Список открыт; следующее чтение списка удержано. */
+  const holding = async () => {
+    const t = await listed();
+    const view = t.client.region('main').view;
+    t.end.hold('listTasks');
+    return { ...t, view };
+  };
+
+  /** Обрыв посреди чтения: прежний вид на месте, «без связи», не отказ. */
+  const expectKept = (client: PageClient, view: unknown) => {
+    expect(client.region('main')).toMatchObject({
+      status: 'ready',
+      stale: offline,
+      refreshing: false,
+    });
+    expect(client.region('main').view).toStrictEqual(view as never);
+  };
+
+  /** Следующее соединение перечитывает экран. */
+  const expectReread = async (client: PageClient, next = nextEnd()) => {
+    await client.attach(next);
+    expect(client.region('main')).toMatchObject({
+      status: 'ready',
+      refreshing: false,
+    });
+    expect(client.region('main').stale).toBeUndefined();
+    expect(next.names()).toEqual(['listTasks']);
+  };
+
+  test('обрыв посреди перечитывания по новым правам: прежний вид, не отказ; attach перечитывает', async () => {
+    const { client, end, view } = await holding();
+    const log = journal(client, 'main');
+    const applying = end.deliver(renewed);
+    await end.flush();
+
+    end.drop();
+    await applying;
+
+    expectKept(client, view);
+    expect(statuses(log)).not.toContain('refused');
+    await expectReread(client);
+  });
+
+  test('обрыв посреди восстановления после конфликта версий: прежний вид, не отказ', async () => {
+    const conflict = CoreErrors.VERSION_CONFLICT.make({
+      aggregate: 'task',
+      uuid: TASK_A,
+    });
+    const end = answered().answer(
+      'createTask',
+      err(ErrorDef.serialize(conflict)),
+    );
+    const { client } = await listed(end);
+    const view = client.region('main').view;
+    end.hold('listTasks');
+    const sending = client.submit('main', 'create', { title: 'Хлеб' });
+    await end.flush();
+
+    end.drop();
+    await sending;
+
+    expectKept(client, view);
+    expect(client.region('main').note).toBe(FORM_TEXTS.conflict);
+  });
+
+  test('обрыв раньше перечитывания после input: прежний вид и «могла записаться»', async () => {
+    const conflict = CoreErrors.REQUEST_CONFLICT.make({
+      requestId: 'draft-5',
+      reason: 'input',
+    });
+    const end = answered().answer(
+      'createTask',
+      err(ErrorDef.serialize(conflict)),
+    );
+    const { client } = await listed(end);
+    const view = client.region('main').view;
+    end.hold('listTasks');
+    const sending = client.submit('main', 'create', { title: 'Хлеб' });
+    await end.flush();
+
+    end.drop();
+    await sending;
+
+    expectKept(client, view);
+    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
+  });
+
+  test('обрыв при перечитывании по сигналу: прежний вид; attach перечитывает', async () => {
+    const { client, end, view } = await holding();
+    const log = journal(client, 'main');
+    end.emit(signalOf(watchOf(end, LIST_ID), 'e-1'));
+    await end.flush();
+
+    end.drop();
+    await end.flush();
+
+    expectKept(client, view);
+    expect(statuses(log)).not.toContain('refused');
+    await expectReread(client);
+  });
+
+  test('обрыв при перечитывании после команды: прежний вид и исход команды; attach перечитывает', async () => {
+    const end = answered();
+    const { client } = await listed(end);
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    await client.submit('main', 'completeSelected', {});
+    const view = client.region('main').view;
+    const log = journal(client, 'main');
+    end.hold('listTasks');
+    const confirming = client.confirm('main');
+    await end.flush();
+
+    end.drop();
+    expect(await confirming).toMatchObject({ kind: 'stayed' });
+    await end.flush();
+
+    expect(client.region('main')).toMatchObject({
+      status: 'ready',
+      stale: offline,
+      refreshing: false,
+    });
+    expect(client.region('main').view?.data).toStrictEqual(view?.data);
+    expect(statuses(log)).not.toContain('refused');
+    await expectReread(client);
+  });
+
+  test('права сняты, обрыв посреди перечитывания: после attach — отказ', async () => {
+    const { client, end, view } = await holding();
+    const applying = end.deliver(renewed);
+    await end.flush();
+    end.drop();
+    await applying;
+    expectKept(client, view);
+
+    await client.attach(
+      nextEnd().answer('listTasks', err(ErrorDef.serialize(denied))),
+    );
+
+    expect(client.region('main')).toMatchObject({ status: 'refused' });
+    expect(client.region('main').stale).toBeUndefined();
+  });
+
+  test('отказ сервера до обрыва остаётся отказом', async () => {
+    const { client, end } = await listed();
+    end.answer('listTasks', err(ErrorDef.serialize(denied)));
+    end.emit(signalOf(watchOf(end, LIST_ID), 'e-1'));
+    await end.flush();
+    expect(client.region('main').status).toBe('refused');
+
+    end.drop();
+    await end.flush();
+
+    expect(client.region('main')).toMatchObject({
+      status: 'refused',
+      stale: offline,
+    });
+  });
 });
 
 // Три области: основная, боковая и модальная. Куда открыть переход, решает

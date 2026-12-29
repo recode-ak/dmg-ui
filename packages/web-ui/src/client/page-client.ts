@@ -1059,18 +1059,37 @@ export class PageClient {
    * Перечитывание области без события: экземпляр восстанавливается из своего
    * снимка по текущему соединению (ядро подписывается раньше чтения), прежний
    * вид виден с `refreshing`. Переход во время восстановления побеждает.
+   * Связь пропала посреди чтения — прежний экземпляр на месте (D-UI-241).
    */
   private async resync(region: PageRegionName): Promise<void> {
     const instance = this.regions.instance(region);
     if (instance === undefined) return;
+    const end = this.end;
     const snapshot = instance.snapshot();
     const ticket = this.regions.resyncing(region);
     const restored = await this.restoreSafely(snapshot);
-    if (restored === undefined) {
+    if (this.lost(end)) {
+      this.abandon(region, ticket, restored);
+    } else if (restored === undefined) {
       this.regions.resyncFailed(region, ticket, { note: PAGE_NOTES.failed });
     } else {
       this.regions.replace(region, ticket, restored);
     }
+  }
+
+  /** Связь, по которой начато чтение, пропала или сменилась. */
+  private lost(end: ClientEnd): boolean {
+    return end !== this.end || !this.regions.connected;
+  }
+
+  /** Прочитанное по пропавшей связи — не ответ сервера: не показывается. */
+  private abandon(
+    region: PageRegionName,
+    ticket: number,
+    restored: ScreenInstance | undefined,
+  ): void {
+    restored?.close();
+    this.regions.resyncAborted(region, ticket);
   }
 
   /**
@@ -1166,15 +1185,18 @@ export class PageClient {
       const snapshot = instance.snapshot();
       const ticket = this.regions.resyncing(region);
       const restored = await this.restoreSafely(snapshot);
+      if (this.lost(end)) {
+        this.abandon(region, ticket, restored);
+        return;
+      }
       if (restored === undefined) {
         this.regions.resyncFailed(region, ticket, { note: PAGE_NOTES.failed });
         return;
       }
-      const alive = end === this.end && this.regions.connected;
       const busy = this.busy(instance);
       const moved =
         JSON.stringify(instance.snapshot()) !== JSON.stringify(snapshot);
-      if (alive && !wait.over && (busy.length > 0 || moved)) {
+      if (!wait.over && (busy.length > 0 || moved)) {
         restored.close();
         await wait.all(busy);
         // Переход увёл область: новый экран открыт уже по новым правам.

@@ -11,6 +11,7 @@ import type {
   AnyUiAppDef,
   AppCodeLoaders,
   FieldIssue,
+  InstanceView,
   RefreshSignal,
   Refusal,
   ScreenInstance,
@@ -178,6 +179,8 @@ export type RegionSlot = {
    * состояние — `stale: 'offline'`, действия отключены (D-UI-74).
    */
   behind: boolean;
+  /** Последний готовый вид экземпляра — на случай отказа из-за обрыва (D-UI-241). */
+  held: InstanceView | undefined;
 };
 
 /**
