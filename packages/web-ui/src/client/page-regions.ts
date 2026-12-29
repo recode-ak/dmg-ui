@@ -78,8 +78,12 @@ export class PageRegions {
 
   /** Область уже читается: по сигналу или восстановлением. */
   refreshing(name: PageRegionName): boolean {
-    const { refresh, resync } = this.slot(name);
-    return refresh !== undefined || resync !== undefined;
+    return this.rereading(name) || this.slot(name).resync !== undefined;
+  }
+
+  /** Экземпляр области читает по сигналу. */
+  rereading(name: PageRegionName): boolean {
+    return this.slot(name).refresh !== undefined;
   }
 
   /** Время жеста: сказанное позже него он не снимает. */

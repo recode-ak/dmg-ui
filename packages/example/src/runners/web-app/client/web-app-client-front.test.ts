@@ -366,10 +366,12 @@ describe('экран не прочитан — на настоящем клие�
   });
 
   it('выход экрана во время перечитывания — не сбой: панель закрыта', async () => {
-    let gate: PromiseWithResolvers<undefined> | undefined;
+    // Очередь экрана держит ответ действия: выход встаёт за ним, а сигнал
+    // приходит уже после нажатия.
+    const answer = Promise.withResolvers<SerializedResult>();
     const world = exampleWorld(
       tmp().path,
-      stubbed('listAssignedTasks', async () => gate?.promise),
+      stubbed('completeTasks', () => answer.promise),
     );
     const tab = await openTab(world, TOKEN_ANNA, 'f', undefined, {
       placements: [{ screen: AssignedTasksScreenDef, region: 'side' }],
@@ -379,28 +381,34 @@ describe('экран не прочитан — на настоящем клие�
     await tab.client.openLink(card);
     await settle(world, tab);
 
-    // Борис назначает Анне задачу: сигнал перечитывает поручения.
+    // Назначение Анне перечитывает поручения: сигнал по их подписке.
     const boris = await openTab(world, TOKEN_BORIS, 'b');
+    const anna = await openTab(world, TOKEN_ANNA, 'a');
     await boris.client.route('/');
-    const assign = async (title: string) => {
-      await boris.client.submit('main', 'create', { title });
-      await boris.client.openLink(
+    await anna.client.route('/');
+    const assign = async (by: ExampleTab, title: string) => {
+      await by.client.submit('main', 'create', { title });
+      await by.client.openLink(
         new AddressCodec(ExampleUiSetDef).encode(
-          TaskCardScreenDef.at({ taskId: taskIdOf(boris, title) }),
+          TaskCardScreenDef.at({ taskId: taskIdOf(by, title) }),
         ),
       );
-      await boris.client.submit('side', 'assign', {
+      await by.client.submit('side', 'assign', {
         assigneeId: personOf('anna').uuid,
       });
       await flush();
     };
-    gate = Promise.withResolvers<undefined>();
-    await assign('Хлеб');
-    // Нажатие по виду, который перечитывание вот-вот принесёт, — в очереди
-    // между ним и вторым: выход приходит, пока область ещё перечитывается.
-    const next = (tab.client.region('side').view?.revision ?? 0) + 1;
-    const closing = tab.client.submit('side', 'close', {}, next);
-    await assign('Молоко');
+    // Своё поручение Анна вправе выполнить: ответ этого действия и держит
+    // очередь экрана.
+    await assign(anna, 'Хлеб');
+    await settle(world, tab, anna);
+    await tab.client.local('side', 'toggle', {
+      taskId: taskIdOf(anna, 'Хлеб'),
+    });
+    await tab.client.submit('side', 'completeSelected', {});
+    const completing = tab.client.confirm('side');
+    const closing = tab.client.submit('side', 'close', {});
+    await assign(boris, 'Молоко');
     const before: boolean[] = [];
     let refreshing = false;
     tab.client.source('side').subscribe((state) => {
@@ -408,9 +416,19 @@ describe('экран не прочитан — на настоящем клие�
       refreshing = state.refreshing;
     });
     refreshing = tab.client.region('side').refreshing;
-    gate.resolve(undefined);
+    answer.resolve(
+      err(
+        ErrorDef.serialize(
+          CoreErrors.ACCESS_DENIED.make({
+            rule: 'canManageAll',
+            denyMessage: 'Нельзя',
+          }),
+        ),
+      ),
+    );
+    expect((await completing).kind).toBe('refused');
     expect((await closing).kind).toBe('exited');
-    await settle(world, tab, boris);
+    await settle(world, tab, boris, anna);
 
     // Пуста она стала раз — с заметкой выхода и во время перечитывания.
     expect(before).toEqual([true]);

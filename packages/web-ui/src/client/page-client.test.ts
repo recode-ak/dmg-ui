@@ -5898,7 +5898,7 @@ describe('PageClient — ожидаемый итог действия', () => {
     expect(end.names()).not.toContain('completeTask');
   });
 
-  test('перечитывание раньше в очереди: итог показан вместе с refreshing; после ответа чтения — снят, исход stale', async () => {
+  test('перечитывание раньше в очереди: refreshing без итога; прочитано то же — итог показан, действие уходит', async () => {
     const { client, end, rev } = await carded();
     end.hold('listTasks');
     end.emit(signalOf(watchOf(end, CARD_ID), 'e-1'));
@@ -5911,18 +5911,18 @@ describe('PageClient — ожидаемый итог действия', () => {
       completed,
     );
 
-    expect(client.region('side')).toMatchObject({
-      expected: true,
-      refreshing: true,
-    });
-    await end.flush();
-    end.release('listTasks');
-    const outcome = await acting;
-
-    expect(outcome).toMatchObject({ kind: 'stale' });
+    expect(client.region('side').refreshing).toBe(true);
     expect(client.region('side').expected).toBeUndefined();
-    expect(client.region('side').view?.revision).toBe(rev + 1);
+    await end.flush();
     expect(end.names()).not.toContain('completeTask');
+    end.release('listTasks');
+    await end.flush();
+
+    expect(client.region('side').expected).toBe(true);
+    end.release('completeTask');
+
+    expect(await acting).toMatchObject({ kind: 'stayed' });
+    expect(client.region('side').expected).toBeUndefined();
   });
 
   test('сигнал во время ожидания: итог и refreshing вместе; после ответа — ревизия выросла, expected нет', async () => {

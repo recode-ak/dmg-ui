@@ -389,6 +389,39 @@ describe('PageClient — нажал и ушёл: действие отрабат
   });
 });
 
+describe('PageClient — нажатие во время чтения по сигналу', () => {
+  /** Чтение по сигналу в пути, и в это время нажато «Выполнить» и человек ушёл. */
+  const pressed = async (read: SerializedResult) => {
+    const t = await tab();
+    t.end.answer('listTasks', read).hold('listTasks');
+    t.end.signal();
+    await t.end.flush();
+    expect(t.client.region('main').refreshing).toBe(true);
+    const done = complete(t.client);
+    await leave(t.client);
+    await t.end.flush();
+    expect(t.end.commands()).toEqual([]);
+    t.end.release('listTasks');
+    await done;
+    await t.end.flush();
+    return t;
+  };
+
+  test('данные те же — один вызов, сказать нечего', async () => {
+    const { client, end } = await pressed(ok(TASKS));
+
+    expect(end.commands()).toEqual(['completeTask']);
+    expect(left(client)).toEqual([]);
+  });
+
+  test('данные другие — вызова нет, «данные изменились»', async () => {
+    const { client, end } = await pressed(ok(CHANGED));
+
+    expect(end.commands()).toEqual([]);
+    expect(texts(client)).toEqual([CHANGED_TEXT]);
+  });
+});
+
 describe('PageClient — нажал и ушёл: где сказано', () => {
   test('«Открыть» показывает экран со словами и снимает запись', async () => {
     const { client } = await refused();

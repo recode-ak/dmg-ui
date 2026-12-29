@@ -799,7 +799,12 @@ export class PageClient {
   ): Promise<ActionOutcome> {
     const from = { end: this.end, owner: this.owner };
     let act = pressed;
-    if (pressed.instance.view().behind !== undefined) {
+    // Нажатие во время чтения по сигналу сверяется с прочитанным: на ушедшем
+    // экране увидеть, что ревизия сменилась, и нажать снова некому.
+    if (
+      pressed.instance.view().behind !== undefined ||
+      this.regions.rereading(region)
+    ) {
       const caught = await this.caughtUp(region, pressed);
       if ('kind' in caught) {
         if (this.regions.visit(region) !== pressed.visit) {
@@ -924,7 +929,7 @@ export class PageClient {
   }
 
   /**
-   * Действие на несвежем виде сначала догоняет (D-UI-250): действие на той
+   * Действие на несвежем или читающемся виде сначала догоняет (D-UI-250): действие на той
    * ревизии, на которой его слать, или исход без вызова. Чтение не ответило —
    * как есть, исход скажет сервер. Нажатие по ревизии старее показанной не
    * переносится: ему ответит ядро.
