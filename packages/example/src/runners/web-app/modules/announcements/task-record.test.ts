@@ -26,6 +26,17 @@ const refused: Outcome = {
   refusal: { code: 'X', text: 'Отказ домена', caught: false },
 };
 
+const conflict = (reason: string): Outcome => ({
+  kind: 'refused',
+  requestId: 'r-1',
+  refusal: {
+    code: CoreErrors.REQUEST_CONFLICT.code,
+    reason,
+    text: 'Ключ занят',
+    caught: false,
+  },
+});
+
 const PENDING = { text: 'Сбор', requestId: 'r-1' };
 const EARLIER = { text: 'Другое', requestId: 'r-0' };
 
@@ -61,42 +72,24 @@ describe('recordTask', () => {
     });
   });
 
-  test.each(['input', 'executed'])(
-    'REQUEST_CONFLICT %s — ключ забыт: следующая отправка с новым',
-    async (reason) => {
-      const spent: Outcome = {
-        kind: 'refused',
-        requestId: 'r-1',
-        refusal: {
-          code: CoreErrors.REQUEST_CONFLICT.code,
-          reason,
-          text: 'Ключ занят',
-          caught: false,
-        },
-      };
+  test('REQUEST_CONFLICT input — ключ забыт: следующая отправка с новым', async () => {
+    expect(
+      await recordTask(client(conflict('input')), PENDING, PENDING),
+    ).toEqual({ done: false, note: 'Ключ занят' });
+  });
 
-      expect(await recordTask(client(spent), PENDING, PENDING)).toEqual({
-        done: false,
-        note: 'Ключ занят',
-      });
-    },
-  );
+  test('REQUEST_CONFLICT executed — уже записано: поле чистить, как после done', async () => {
+    expect(
+      await recordTask(client(conflict('executed')), PENDING, PENDING),
+    ).toEqual({ done: true });
+  });
 
   test('REQUEST_CONFLICT in_progress — ключ остаётся: первая команда ещё идёт', async () => {
-    const running: Outcome = {
-      kind: 'refused',
-      requestId: 'r-1',
-      refusal: {
-        code: CoreErrors.REQUEST_CONFLICT.code,
-        reason: 'in_progress',
-        text: 'Ещё идёт',
-        caught: false,
-      },
-    };
-
-    expect(await recordTask(client(running), PENDING, undefined)).toEqual({
+    expect(
+      await recordTask(client(conflict('in_progress')), PENDING, undefined),
+    ).toEqual({
       done: false,
-      note: 'Ещё идёт',
+      note: 'Ключ занят',
       pending: PENDING,
     });
   });
