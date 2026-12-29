@@ -71,12 +71,21 @@ type Answer = keyof typeof ANSWERS | 'ok';
 /** Конец провода: каждый вызов ждёт события `reply`. */
 class HeldEnd implements ClientEnd {
   readonly context = CONTEXT;
-  readonly calls: { readonly id: string; readonly uc: string }[] = [];
+  readonly calls: {
+    readonly id: string;
+    readonly uc: string;
+    /** Нажатие, чей это вызов, — ключ учёта сказанного. */
+    readonly key: string;
+    /** Шаг, на котором вызов ушёл. */
+    readonly from: number;
+  }[] = [];
   readonly watches = new Map<string, string>();
   sent = 0;
   broken = false;
   private readonly handlers: ((m: ServerMsg) => Promise<void> | void)[] = [];
   private readonly breaks: ((error: Error) => void)[] = [];
+
+  constructor(private readonly now: () => number) {}
 
   onMessage(handler: (m: ServerMsg) => Promise<void> | void): void {
     this.handlers.push(handler);
@@ -94,7 +103,15 @@ class HeldEnd implements ClientEnd {
     if (message.kind === 'unwatch') this.watches.delete(message.watch);
     if (message.kind !== 'call') return;
     this.sent += 1;
-    this.calls.push({ id: message.id, uc: message.call.uc });
+    const { uc, input } = message.call;
+    const { title, taskId } = input as { title?: string; taskId?: string };
+    const key =
+      uc === 'createTask'
+        ? `create ${title}`
+        : uc === 'completeTask'
+          ? `complete ${taskId === TASK_A ? 0 : 1}`
+          : 'all';
+    this.calls.push({ id: message.id, uc, key, from: this.now() });
   }
 
   close(): void {
@@ -174,7 +191,9 @@ const play = async (
   steps: readonly Step[],
   stats?: { longest: string; most: number },
 ): Promise<string | undefined> => {
-  let end = new HeldEnd();
+  let time = 0;
+  const now = () => time;
+  let end = new HeldEnd(now);
   const clock = new ManualPageClock();
   const client = new PageClient({
     app: ExamplePagesUiAppDef,
@@ -188,7 +207,6 @@ const play = async (
       hasRole: () => false,
     }),
   });
-  let time = 0;
   let epoch = 0;
   let events = 0;
   let said: Said[] = [];
@@ -203,6 +221,16 @@ const play = async (
   let left = Number.POSITIVE_INFINITY;
   let orphans: { readonly key: string; readonly at: number }[] = [];
   let opened = false;
+  /** Когда ответили «ключ занят». */
+  const takenAt = new Map<string, number>();
+  /** Когда исход того же нажатия последний раз закрывал сомнение. */
+  const closedAt = new Map<string, number>();
+  /**
+   * Когда ушло чтение с последним отказом приложения; то же — чтения, чей отказ
+   * встал вместо экрана.
+   */
+  let deniedFrom = -1;
+  let refusedFrom = -1;
   /** Когда последний раз видели «не записано». */
   let unsaved = -1;
   /** Повтор нажатия получает тот же исход: считается один раз, за первым. */
@@ -245,9 +273,14 @@ const play = async (
     const close = () => {
       said = said.filter((s) => s.what !== 'doubt' || s.key !== key);
     };
+    /** Дело сделано: сомнение о нём не нужно, в том числе ещё не отданное. */
+    const resolve = () => {
+      closedAt.set(key, time);
+      close();
+    };
     switch (outcome.kind) {
       case 'stayed':
-        close();
+        resolve();
         return;
       case 'moved':
       case 'exited':
@@ -255,7 +288,7 @@ const play = async (
         // месте, и всё сказанное о нём остаётся в силе.
         if (main().status !== 'loading') {
           if (gesture <= from.time) stuck = key;
-          close();
+          resolve();
           return;
         }
         epoch += 1;
@@ -267,12 +300,23 @@ const play = async (
           code: string;
           reason?: string;
         };
+        const taken = reason === 'input' ? takenAt.get(key) : undefined;
+        if (reason === 'input') takenAt.delete(key);
         if (code === CoreErrors.ACCESS_DENIED.code) add('denied');
         else if (code === CoreErrors.VERSION_CONFLICT.code) {
           // Исход отдан после перечитывания: слова могли показать и раньше.
           if (unsaved <= from.time) add('version');
-        } else if (reason === 'executed') close();
-        else {
+        } else if (reason === 'executed') resolve();
+        // Слова о занятом ключе сказаны ответом, а исход отдан после чтения:
+        // их уже могли закрыть исход того же нажатия или отказ чтения,
+        // начатого после них. Начатое раньше чтение закрывать не вправе
+        // (DEBT-UI-100).
+        else if (
+          taken !== undefined &&
+          (refusedFrom >= taken || (closedAt.get(key) ?? -1) > taken)
+        ) {
+          close();
+        } else {
           close();
           add('doubt', reason ?? code);
         }
@@ -322,11 +366,15 @@ const play = async (
     }
     // Отказ приложения вместо экрана — ответ: сомнение закрыто.
     if (state.status === 'refused' && !state.failed) {
+      refusedFrom = deniedFrom;
       said = said.filter((s) => s.what !== 'doubt');
     }
     // Открылся другой экран: сказанное о прежнем ушло с ним.
+    // Загрузка после «Повторить» — тот же экран, пока действие не увело.
     if (state.status !== 'loading') retrying = false;
-    else if (!retrying || note.includes(CREATED)) {
+    const another =
+      state.status === 'loading' && (!retrying || note.includes(CREATED));
+    if (another) {
       if (!opened) {
         epoch += 1;
         leaving = true;
@@ -335,7 +383,7 @@ const play = async (
       }
       said = [];
     }
-    opened = state.status === 'loading';
+    opened = another;
     said = said.filter((s) =>
       s.what === 'doubt'
         ? !(s.at < checkedFrom && gesture > checkedAt)
@@ -426,10 +474,7 @@ const play = async (
       }
       case 'retry':
         if (!main().failed) return;
-        epoch += 1;
-        left = Number.POSITIVE_INFINITY;
-        leaving = false;
-        orphans = [];
+        // Экран тот же: исход действия, начатого до повтора, ждут по-прежнему.
         retrying = true;
         void client.retry('main').catch(quiet);
         return;
@@ -438,7 +483,7 @@ const play = async (
         return;
       case 'attach':
         if (!end.broken) return;
-        end = new HeldEnd();
+        end = new HeldEnd(now);
         void client.attach(end);
         return;
       case 'rights':
@@ -461,6 +506,8 @@ const play = async (
         if (call === undefined) return;
         const read = call.uc === 'listTasks';
         const odd = !['ok', 'silent', 'denied'].includes(step.answer);
+        if (step.answer === 'input' && !read) takenAt.set(call.key, time);
+        if (step.answer === 'denied' && read) deniedFrom = call.from;
         end.reply(end.calls.indexOf(call), read && odd ? 'ok' : step.answer);
       }
     }

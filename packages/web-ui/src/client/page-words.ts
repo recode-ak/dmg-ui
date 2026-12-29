@@ -59,12 +59,9 @@ export class PageWords {
       : PageWords.NONE.say({ ...said, at });
   }
 
-  /** Сказать ещё: прежнее остаётся, тот же текст не повторяется. */
+  /** Сказать ещё: прежнее остаётся; одинаковый текст заметка покажет раз. */
   say(word: PageWord): PageWords {
-    const rest = this.list.filter(
-      (w) => w.note === undefined || w.note !== word.note || w.doubt,
-    );
-    return new PageWords([...rest, word]);
+    return new PageWords([...this.list, word]);
   }
 
   /** Исход действия: сообщения, стоявшие до нажатия, сняты. */

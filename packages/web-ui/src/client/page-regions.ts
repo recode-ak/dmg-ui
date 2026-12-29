@@ -7,6 +7,7 @@ import type { ViewSource } from '../view/view-source.types';
 import { PAGE_NOTES, PAGE_REGIONS } from './page-client.const';
 import type {
   PageRegionName,
+  PageSameScreen,
   PageSlotJson,
   PageSnapshot,
   PendingConfirm,
@@ -80,7 +81,7 @@ export class PageRegions {
     return this.ticket();
   }
 
-  /** Открытие, которым живёт область: перечитывание его не меняет. */
+  /** Открытие экрана области: перечитывание и «Повторить» его не меняют. */
   visit(name: PageRegionName): number {
     return this.slot(name).visit;
   }
@@ -129,21 +130,26 @@ export class PageRegions {
   /**
    * Начало открытия, синхронно: прежний экземпляр закрыт, область в
    * `loading` с адресом и словами. Возвращает жетон для `place`.
+   * `PageSameScreen` — тот же экран: `visit` прежний.
    */
   opening(
     name: PageRegionName,
     address: AddressJson,
-    said?: PageSaid | PageWords,
+    said?: PageSaid | PageSameScreen,
   ): number {
     const slot = this.slot(name);
     this.release(slot);
     slot.ticket = this.ticket();
-    slot.visit = slot.ticket;
     slot.loading = address;
     slot.last = address;
     slot.behind = !this.online;
-    const words =
-      said instanceof PageWords ? said : PageWords.of(said, slot.ticket);
+    let words: PageWords;
+    if (said !== undefined && 'sameScreen' in said) {
+      words = said.sameScreen;
+    } else {
+      slot.visit = slot.ticket;
+      words = PageWords.of(said, slot.ticket);
+    }
     slot.words = slot.behind ? words.broken(slot.ticket) : words;
     this.publish(slot);
     return slot.ticket;
@@ -300,9 +306,9 @@ export class PageRegions {
     this.speak(name, (words, now) => words.say({ ...said, at: now }));
   }
 
-  /** Слова области для «Повторить» (D-UI-249). */
-  reopened(name: PageRegionName): PageWords {
-    return this.slot(name).words.reopened(this.ticket());
+  /** «Повторить»: тот же экран и то, что о нём переносится (D-UI-249). */
+  sameScreen(name: PageRegionName): PageSameScreen {
+    return { sameScreen: this.slot(name).words.reopened(this.ticket()) };
   }
 
   /**

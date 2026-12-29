@@ -205,9 +205,14 @@ class RegionPage {
     return outcome;
   }
 
-  /** «Проверить»: область своего модуля; чужую не читает. */
+  /**
+   * «Проверить»: область своего модуля; чужую не читает. Пустая с `check`
+   * ничья по виду — клиент откроет в ней последний адрес.
+   */
   private async check(): Promise<void> {
-    if (this.revision() === undefined) return;
+    const { state } = this.cell.get();
+    const gone = state.status === 'empty' && state.check;
+    if (this.revision() === undefined && !gone) return;
     await this.guard(() => this.client.check(this.region));
   }
 

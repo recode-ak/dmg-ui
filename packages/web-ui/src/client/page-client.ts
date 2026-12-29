@@ -57,6 +57,7 @@ import type {
   PageClosableRegion,
   PageInboxEntry,
   PageRegionName,
+  PageSameScreen,
   PageSession,
   PageSnapshot,
   SubmitMeta,
@@ -505,11 +506,20 @@ export class PageClient {
   }
 
   /** Форма локального действия: новое состояние без вызова на сервер. */
-  async local(
+  local(
     region: PageRegionName,
     name: string,
     input: unknown,
-    at: number = this.regions.now(),
+  ): Promise<LocalOutcome> {
+    return this.choose(region, name, input, this.regions.now());
+  }
+
+  /** Выбор, сделанный в `at`: на заменённом экземпляре повторяется с тем же. */
+  private async choose(
+    region: PageRegionName,
+    name: string,
+    input: unknown,
+    at: number,
   ): Promise<LocalOutcome> {
     const ready = this.ready(region);
     if (ready.instance === undefined) return ready.outcome;
@@ -536,7 +546,7 @@ export class PageClient {
           const same =
             JSON.stringify(current?.snapshot().state) ===
             JSON.stringify(instance.snapshot().state);
-          return same ? this.local(region, name, input, at) : outcome;
+          return same ? this.choose(region, name, input, at) : outcome;
         }
         this.regions.chosen(region, at, {
           note: PageClient.note(outcome.reason),
@@ -559,14 +569,14 @@ export class PageClient {
 
   /**
    * «Повторить»: последний адрес области открывается заново в ней же, даже
-   * если экран так и не показан (D-UI-249). Слова о неизвестном исходе и
-   * «выполнено» переживают повтор. Не шаг истории. Закрытой области повторять
-   * нечего.
+   * если экран так и не показан (D-UI-249). Экран тот же: слова о неизвестном
+   * исходе и «выполнено» переживают повтор, а исход действия в пути доходит.
+   * Не шаг истории. Закрытой области повторять нечего.
    */
   async retry(region: PageRegionName): Promise<void> {
     const address = this.regions.last(region);
     if (address === undefined) return;
-    await this.openJson(region, address, this.regions.reopened(region));
+    await this.openJson(region, address, this.regions.sameScreen(region));
   }
 
   /**
@@ -575,11 +585,16 @@ export class PageClient {
    * экран и набранное на месте, в заметке — почему. Признак остаётся:
    * прочитанное не говорит «не записалось». Второе нажатие, пока идёт чтение, —
    * то же чтение; без признака и пока область перечитывается без нажатия —
-   * ничего.
+   * ничего. Экрана нет (код повтора не приехал) — открывает его заново, как
+   * `retry`.
    */
   async check(region: PageRegionName): Promise<void> {
     const instance = this.regions.instance(region);
-    if (instance === undefined) return;
+    if (instance === undefined) {
+      const { status, check } = this.regions.state(region);
+      // Пока область грузится, экран уже открывают.
+      return status === 'empty' && check ? this.retry(region) : undefined;
+    }
     const running = this.checks.get(instance);
     if (running !== undefined) return running;
     // Идущее перечитывание не отбирать: по новым правам прочитанное важнее.
@@ -735,7 +750,8 @@ export class PageClient {
       withdraw?.();
     }
     // Экран ушёл из области (переход, очистка) — побеждает последнее начатое:
-    // исход только вызывающему. Перечитанный — тот же экран: исход его.
+    // исход только вызывающему. Перечитанный и повторённый — тот же экран:
+    // исход его.
     if (this.regions.visit(region) === act.visit) {
       await this.settle(region, act, outcome);
     }
@@ -992,9 +1008,26 @@ export class PageClient {
     }
     // Вопрос о действии закрыт до открытия: код цели может не загрузиться.
     this.regions.settled(region, { ...act.gesture, done: true });
-    await this.openJson(target, address, this.done(act, note));
-    if (target === region || this.overtaken(region, act)) return;
-    if (PAGE_TRANSIENT_REGIONS.includes(region)) this.clear(region);
+    const opening = this.openJson(target, address, this.done(act, note));
+    const left = target !== region && PAGE_TRANSIENT_REGIONS.includes(region);
+    await (left ? this.dismiss(region, act, opening) : opening);
+  }
+
+  /**
+   * Слой, из которого ушли, закрывается, чем бы ни кончилось открытие цели:
+   * действие исполнено, форме в нём делать нечего. Начатое в нём после нажатия
+   * слой бережёт.
+   */
+  private async dismiss(
+    region: PageRegionName,
+    act: Act,
+    opening: Promise<void>,
+  ): Promise<void> {
+    try {
+      await opening;
+    } finally {
+      if (!this.overtaken(region, act)) this.clear(region);
+    }
   }
 
   /**
@@ -1050,15 +1083,14 @@ export class PageClient {
       } else if (this.overtaken(PAGE_ROOT_REGION, act)) {
         this.clear(region, this.arrived(act, note));
       } else {
-        await this.open(PAGE_ROOT_REGION, address, said);
-        if (!this.overtaken(region, act)) this.clear(region);
+        const opening = this.open(PAGE_ROOT_REGION, address, said);
+        await this.dismiss(region, act, opening);
       }
       return;
     }
-    // Движение назад вернуло бы и слои: сменённые после нажатия оно бы стёрло.
-    const layered = PAGE_REGIONS.some(
-      (name) => this.regions.visit(name) > act.gesture.at,
-    );
+    // Движение назад вернуло бы и слои: занятые новым после нажатия — сменённые
+    // или с нажатым действием — оно бы стёрло вместе со сказанным в них.
+    const layered = PAGE_REGIONS.some((name) => this.overtaken(name, act));
     if (
       target.kind === 'back' &&
       !layered &&
@@ -1112,7 +1144,7 @@ export class PageClient {
   private async openJson(
     region: PageRegionName,
     json: AddressJson,
-    said?: PageSaid | PageWords,
+    said?: PageSaid | PageSameScreen,
   ): Promise<void> {
     const address = this.codec.decode(json);
     if (!address.ok) {
@@ -1130,7 +1162,7 @@ export class PageClient {
   private open(
     region: PageRegionName,
     address: Address,
-    said?: PageSaid | PageWords,
+    said?: PageSaid | PageSameScreen,
     json?: unknown,
   ): Promise<void> {
     this.displace(region);
