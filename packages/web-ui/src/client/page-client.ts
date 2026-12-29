@@ -127,6 +127,11 @@ export class PageClient {
   private readonly regions: PageRegions;
   /** Что видит человек: область с ожидаемыми итогами поверх (D-UI-84). */
   private readonly overlays = new Map<PageRegionName, PageOverlay>();
+  /** Начатые действия экземпляра: действие, вход и подтверждение → промис. */
+  private readonly started = new WeakMap<
+    ScreenInstance,
+    Map<string, Promise<ActionOutcome>>
+  >();
   private readonly notes: PageInbox;
   /** Адрес входа `start` — куда вкладка возвращается. */
   private readonly start: Address;
@@ -309,6 +314,8 @@ export class PageClient {
     revision?: number,
     meta?: SubmitMeta,
   ): Promise<ActionOutcome> {
+    const running = this.pressed(region, action, input);
+    if (running !== undefined) return running;
     const ready = this.acting(region);
     if (ready.instance === undefined) return ready.outcome;
     const { instance } = ready;
@@ -337,6 +344,8 @@ export class PageClient {
     revision: number,
     expected?: PageExpected,
   ): Promise<ActionOutcome> {
+    const running = this.pressed(region, action, input);
+    if (running !== undefined) return running;
     const ready = this.acting(region);
     if (ready.instance === undefined) return ready.outcome;
     return this.act(region, {
@@ -360,6 +369,16 @@ export class PageClient {
     const instance = this.regions.instance(region);
     const pending = this.regions.pending(region);
     if (instance === undefined) return this.unavailable(region, 'closed');
+    // Раньше `disabled`: второе «Да» с ожидаемым итогом — то же нажатие.
+    if (pending !== undefined) {
+      const running = this.running(
+        instance,
+        pending.action,
+        pending.input,
+        true,
+      );
+      if (running !== undefined) return running;
+    }
     if (
       pending === undefined ||
       this.regions.behind(region) ||
@@ -477,7 +496,61 @@ export class PageClient {
     }
   }
 
-  private async act(region: PageRegionName, act: Act): Promise<ActionOutcome> {
+  /** Начатое действие того же экземпляра области с тем же входом. */
+  private pressed(
+    region: PageRegionName,
+    action: string,
+    input: unknown,
+  ): Promise<ActionOutcome> | undefined {
+    const instance = this.regions.instance(region);
+    return instance === undefined
+      ? undefined
+      : this.running(instance, action, input, false);
+  }
+
+  private running(
+    instance: ScreenInstance,
+    action: string,
+    input: unknown,
+    confirmed: boolean,
+  ): Promise<ActionOutcome> | undefined {
+    const key = PageClient.actionKey(action, input, confirmed);
+    return key === undefined ? undefined : this.started.get(instance)?.get(key);
+  }
+
+  /** Вход не в JSON (из JS) повторов не склеивает: его отклонит схема. */
+  private static actionKey(
+    action: string,
+    input: unknown,
+    confirmed: boolean,
+  ): string | undefined {
+    try {
+      return JSON.stringify([action, input, confirmed]);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Одно нажатие — одна запись: пока ответа нет, повтор получает этот промис. */
+  private act(region: PageRegionName, act: Act): Promise<ActionOutcome> {
+    const key = PageClient.actionKey(act.action, act.input, act.confirmed);
+    const done = this.perform(region, act);
+    if (key === undefined) return done;
+    let started = this.started.get(act.instance);
+    if (started === undefined) {
+      started = new Map();
+      this.started.set(act.instance, started);
+    }
+    started.set(key, done);
+    const forget = () => this.started.get(act.instance)?.delete(key);
+    done.then(forget, forget);
+    return done;
+  }
+
+  private async perform(
+    region: PageRegionName,
+    act: Act,
+  ): Promise<ActionOutcome> {
     // Сверка экземпляра явная: тот же адрес, открытый заново, начинает с той
     // же ревизии — по ревизии смену экземпляра не отличить.
     const withdraw =

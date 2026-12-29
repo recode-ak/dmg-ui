@@ -270,18 +270,17 @@ describe('Gestures.completeTask — выполнить с итогом до от
     expect(faults).toEqual([]);
   });
 
-  test('второе действие, пока ждём: unavailable disabled, вызова на сервер нет', async () => {
+  test('повтор того же действия, пока ждём: исход первого, вызов один', async () => {
     const { gate, a, g } = await opened();
     gate.hold('completeTask');
     const rev = revisionOf(a.client.region('side'));
 
     const first = g.completeTask('side', rev);
     await gate.arrived('completeTask');
-    const second = await g.completeTask('side', rev);
-
-    expect(second).toMatchObject({ kind: 'unavailable', reason: 'disabled' });
+    const second = g.completeTask('side', rev);
     gate.release('completeTask');
-    await first;
+
+    expect(await second).toBe(await first);
     expect(gate.count('completeTask')).toBe(1);
   });
 

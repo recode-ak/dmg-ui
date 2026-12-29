@@ -31,6 +31,7 @@ import {
   type LoadContext,
   ScreenCode,
   ScreenDef,
+  type UcCall,
   UiAppDef,
   type UiFault,
   UiModuleDef,
@@ -5872,7 +5873,7 @@ describe('PageClient — ожидаемый итог на доске', () => {
     expect(rowsOf(client.region('main'))).toEqual(['done', 'done', 'done']);
   });
 
-  test('подтверждение, пока итог области показан, недоступно', async () => {
+  test('второе «Да», пока первое идёт, получает его исход без нового вызова и заметки', async () => {
     const end = completing().hold('completeTasks');
     const { client } = await listed(end);
     await client.local('main', 'toggle', { taskId: TASK_A });
@@ -5883,14 +5884,13 @@ describe('PageClient — ожидаемый итог на доске', () => {
 
     const twice = client.confirm('main', finished(TASK_A));
 
-    expect(await soon(twice, end)).toBe('разрешён');
-    expect(await twice).toEqual({ kind: 'unavailable', reason: 'disabled' });
-    expect(client.region('main').note).toBe(PAGE_NOTES.unavailable);
+    expect(await soon(twice, end)).toBe('ждёт');
+    expect(client.region('main').note).toBeUndefined();
+    end.release('completeTasks');
+    expect(await twice).toBe(await confirming);
     expect(end.names().filter((name) => name === 'completeTasks')).toHaveLength(
       1,
     );
-    end.release('completeTasks');
-    await confirming;
   });
 
   test('форма области, пока итог показан, недоступна: исход сразу, вызова нет, заметка', async () => {
@@ -6117,5 +6117,139 @@ describe('PageClient — причина отключённого действи�
       available: false,
       reason: 'Открытых задач нет',
     });
+  });
+});
+
+describe('одна запись на нажатие', () => {
+  const card = async () => {
+    const end = new StubEnd()
+      .answer('listTasks', ok(TASKS))
+      .answer('completeTask', ok({}))
+      .answer('completeTasks', ok({}))
+      .answer('createTask', ok({ taskId: TASK_A }));
+    const { client } = await listed(end);
+    await client.submit('main', 'open', { taskId: TASK_A });
+    await end.flush();
+    /** Вызовы `uc` вместе с ключом запроса. */
+    const done = (uc: string, from = end) =>
+      from.calls().filter((c) => c.uc === uc) as (UcCall & {
+        readonly requestId: string;
+      })[];
+    return { client, end, done };
+  };
+
+  test('два submit с пустым входом — один вызов, исход общий', async () => {
+    const { client, end, done } = await card();
+    end.hold('completeTask');
+
+    const first = client.submit('side', 'complete', {});
+    const second = client.submit('side', 'complete', {});
+    await end.flush();
+    expect(done('completeTask')).toHaveLength(1);
+    end.release('completeTask');
+
+    expect(await second).toBe(await first);
+  });
+
+  // Второй вызов с тем же экземпляром ядро отсекает ревизией — это прежнее
+  // поведение; здесь важно, что разный вход не получает чужой исход.
+  test('два submitInput с разным входом — у каждого свой исход', async () => {
+    const { client, end, done } = await card();
+    end.hold('completeTask');
+    const { revision } = client.region('main').view ?? { revision: 0 };
+
+    const first = client.submitInput(
+      'main',
+      'complete',
+      { taskId: TASK_A },
+      revision,
+    );
+    const second = client.submitInput(
+      'main',
+      'complete',
+      { taskId: TASK_B },
+      revision,
+    );
+    await end.flush();
+
+    end.release('completeTask');
+
+    expect(await first).toMatchObject({ kind: 'stayed' });
+    expect(await second).toMatchObject({ kind: 'stale' });
+    expect(done('completeTask')).toHaveLength(1);
+  });
+
+  test('повторный submitInput с ожидаемым итогом получает исход первого, не отказ', async () => {
+    const { client, end, done } = await card();
+    end.hold('completeTask');
+    const view = client.region('main').view;
+    if (view === undefined) throw new Error('нет вида');
+    const press = () =>
+      client.submitInput(
+        'main',
+        'complete',
+        { taskId: TASK_A },
+        view.revision,
+        (shown) => shown.data,
+      );
+
+    const first = press();
+    const second = press();
+    await end.flush();
+    end.release('completeTask');
+
+    expect(done('completeTask')).toHaveLength(1);
+    expect(await second).toBe(await first);
+  });
+
+  test.each([
+    ['без ожидаемого итога', false],
+    ['с ожидаемым итогом', true],
+  ])('два confirm подряд, %s — один вызов', async (_name, expected) => {
+    const { client, end, done } = await card();
+    await client.local('main', 'toggle', { taskId: TASK_B });
+    await client.submit('main', 'completeSelected', {});
+    end.hold('completeTasks');
+    const press = () =>
+      client.confirm('main', expected ? (shown) => shown.data : undefined);
+
+    const first = press();
+    const second = press();
+    await end.flush();
+    end.release('completeTasks');
+
+    expect(await second).toBe(await first);
+    expect(done('completeTasks')).toHaveLength(1);
+  });
+
+  test('после ответа новое нажатие — новый вызов с новым ключом', async () => {
+    const { client, done } = await card();
+
+    await client.submit('side', 'complete', {});
+    await client.submit('side', 'complete', {});
+
+    const [first, second, ...rest] = done('completeTask');
+    expect(rest).toEqual([]);
+    expect(second?.requestId).not.toBe(first?.requestId);
+  });
+
+  test('после обрыва новое нажатие не получает прежний исход', async () => {
+    const { client, end, done } = await card();
+    end.hold('completeTask');
+    const first = client.submit('side', 'complete', {});
+    await end.flush();
+    end.drop();
+    const lost = await first;
+    const next = nextEnd().answer('completeTask', ok({}));
+    await client.attach(next);
+    await next.flush();
+
+    const again = await client.submit('side', 'complete', {});
+
+    expect(again).not.toBe(lost);
+    expect(done('completeTask')).toHaveLength(1);
+    const repeat = done('completeTask', next);
+    expect(repeat).toHaveLength(1);
+    expect(repeat[0]?.requestId).not.toBe(done('completeTask')[0]?.requestId);
   });
 });
