@@ -284,6 +284,14 @@ export class BrowserPage {
   }
 
   /**
+   * Печатает текст в элемент с фокусом: приходит `input`, `change` — только
+   * при уходе фокуса, как у набора с клавиатуры.
+   */
+  async insertText(text: string): Promise<void> {
+    await this.connection.send('Input.insertText', { text }, this.sessionId);
+  }
+
+  /**
    * Нажимает Tab, пока фокус не окажется на элементе по селектору, не более
    * `max` раз. Фокус уже там — без нажатий. Не дошёл — бросок с селектором и
    * числом нажатий.

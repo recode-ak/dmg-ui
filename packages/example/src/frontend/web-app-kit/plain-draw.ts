@@ -2,97 +2,179 @@ import { ExternalUrl } from 'dmg-ui';
 import type { RegionStore } from './region-store';
 import type { FormModel, ScreenModel } from './region-store.types';
 
-const node = <K extends keyof HTMLElementTagNameMap>(
-  document: Document,
-  tag: K,
-  text?: string,
-  children: readonly Node[] = [],
-): HTMLElementTagNameMap[K] => {
-  const created = document.createElement(tag);
-  if (text !== undefined) created.textContent = text;
-  created.append(...children);
-  return created;
+/** Что должно стоять на странице: узел с тем же ключом переживает обновление. */
+type Part = {
+  readonly key: string;
+  readonly tag: keyof HTMLElementTagNameMap;
+  readonly children?: readonly Part[];
+  /** Свойства и обработчики узла — ставятся заново на каждой отрисовке. */
+  apply?(element: HTMLElement): void;
 };
 
+/** Ключи нарисованных узлов. */
+const keys = new WeakMap<Node, string>();
+
+/**
+ * Приводит детей узла к перечню частей. Сначала уходят лишние, потом ставятся
+ * новые: сохранённый узел не вынимается — фокус и выделение целы.
+ */
+const sync = (parent: HTMLElement, parts: readonly Part[]): void => {
+  const wanted = new Set(parts.map((part) => part.key));
+  const kept = new Map<string, HTMLElement>();
+  for (const child of [...parent.childNodes] as HTMLElement[]) {
+    const key = keys.get(child);
+    if (key !== undefined && wanted.has(key)) kept.set(key, child);
+    else child.remove();
+  }
+  parts.forEach((part, index) => {
+    let element = kept.get(part.key);
+    if (element === undefined) {
+      element = parent.ownerDocument.createElement(part.tag);
+      keys.set(element, part.key);
+    }
+    part.apply?.(element);
+    if (part.children !== undefined) sync(element, part.children);
+    const there = parent.childNodes[index];
+    if (there !== element) parent.insertBefore(element, there ?? null);
+  });
+};
+
+const text = (key: string, tag: 'p' | 'span', content: string): Part => ({
+  key,
+  tag,
+  apply: (element) => {
+    if (element.textContent !== content) element.textContent = content;
+  },
+});
+
 const button = (
-  document: Document,
+  key: string,
   label: string,
   disabled: boolean,
   click: () => void,
-): HTMLButtonElement => {
-  const created = node(document, 'button', label);
-  created.type = 'button';
-  created.disabled = disabled;
-  created.addEventListener('click', click);
-  return created;
-};
+): Part => ({
+  key,
+  tag: 'button',
+  apply: (element) => {
+    const found = element as HTMLButtonElement;
+    if (found.textContent !== label) found.textContent = label;
+    found.type = 'button';
+    found.disabled = disabled;
+    found.onclick = click;
+  },
+});
 
-const form = (
-  document: Document,
-  model: FormModel,
-  store: RegionStore,
-): HTMLFormElement => {
-  const created = node(document, 'form');
-  created.dataset.form = model.name;
-  for (const field of model.fields) {
-    const input = node(document, 'input');
-    input.name = field.name;
-    input.defaultValue = field.value;
-    input.addEventListener('change', () => store.enter(field, input.value));
-    created.append(
-      node(document, 'label', field.label, [input]),
-      ...field.issues.map((issue) => node(document, 'p', issue)),
-    );
-  }
-  const submit = node(document, 'button', model.label);
-  submit.type = 'submit';
-  submit.disabled = model.disabled;
-  created.append(submit);
-  created.addEventListener('submit', (event) => {
-    event.preventDefault();
-    void store.send(model);
-  });
-  return created;
-};
+const form = (model: FormModel, store: RegionStore): Part => ({
+  key: `form:${model.name}`,
+  tag: 'form',
+  apply: (element) => {
+    element.dataset.form = model.name;
+    element.onsubmit = (event) => {
+      event.preventDefault();
+      void store.send(model);
+    };
+  },
+  children: [
+    ...model.fields.flatMap((field): Part[] => [
+      {
+        key: `field:${field.key}`,
+        tag: 'label',
+        children: [
+          text('label', 'span', field.label),
+          {
+            key: 'input',
+            tag: 'input',
+            apply: (element) => {
+              const input = element as HTMLInputElement;
+              input.name = field.name;
+              // Набранное человеком значение по умолчанию не заменяет.
+              if (input.defaultValue !== field.value) {
+                input.defaultValue = field.value;
+              }
+              input.oninput = () => store.enter(field, input.value);
+            },
+          },
+        ],
+      },
+      ...field.issues.map((issue, index) =>
+        text(`issue:${field.key}:${index}`, 'p', issue),
+      ),
+    ]),
+    {
+      key: 'submit',
+      tag: 'button',
+      apply: (element) => {
+        const submit = element as HTMLButtonElement;
+        if (submit.textContent !== model.label) {
+          submit.textContent = model.label;
+        }
+        submit.type = 'submit';
+        submit.disabled = model.disabled;
+      },
+    },
+  ],
+});
 
-/** Разметка модуля без фреймворка — те же части, что у видов Svelte и React. */
+const parts = (model: ScreenModel, store: RegionStore): Part[] => [
+  ...[model.note, ...model.issues, ...model.lines]
+    .filter((line) => line !== undefined)
+    .map((line, index) => text(`line:${index}`, 'p', line)),
+  ...(model.confirm === undefined
+    ? []
+    : [
+        text('confirm', 'p', model.confirm.label),
+        button('yes', 'Да', false, () => void store.confirm()),
+      ]),
+  ...model.rows.map(
+    (row, at): Part => ({
+      key: `row:${at}`,
+      tag: 'div',
+      children: row.map((item) =>
+        button(
+          `${item.action}:${JSON.stringify(item.input)}`,
+          item.label,
+          !item.available,
+          () => void store.press(item),
+        ),
+      ),
+    }),
+  ),
+  ...model.forms.map((item) => form(item, store)),
+  ...model.links
+    .filter((link) => ExternalUrl.isSafe(link.href))
+    .map(
+      (link): Part => ({
+        key: `link:${link.href}`,
+        tag: 'a',
+        apply: (element) => {
+          const anchor = element as HTMLAnchorElement;
+          if (anchor.textContent !== link.label) {
+            anchor.textContent = link.label;
+          }
+          anchor.href = link.href;
+        },
+      }),
+    ),
+];
+
+/**
+ * Разметка модуля без фреймворка — те же части, что у видов Svelte и React.
+ * Обновление правит нарисованное на месте.
+ * @see ./plain-draw.test.ts
+ */
 export const drawScreen = (
   target: HTMLElement,
   model: ScreenModel,
   store: RegionStore,
 ): void => {
-  const document = target.ownerDocument;
-  const section = node(document, 'section');
-  section.dataset.screen = model.screen ?? '';
-  for (const text of [model.note, ...model.issues, ...model.lines]) {
-    if (text !== undefined) section.append(node(document, 'p', text));
-  }
-  if (model.confirm !== undefined) {
-    section.append(
-      node(document, 'p', model.confirm.label),
-      button(document, 'Да', false, () => void store.confirm()),
-    );
-  }
-  for (const row of model.rows) {
-    section.append(
-      node(
-        document,
-        'div',
-        undefined,
-        row.map((item) =>
-          button(document, item.label, !item.available, () => {
-            void store.press(item);
-          }),
-        ),
-      ),
-    );
-  }
-  section.append(...model.forms.map((item) => form(document, item, store)));
-  for (const link of model.links) {
-    if (!ExternalUrl.isSafe(link.href)) continue;
-    const anchor = node(document, 'a', link.label);
-    anchor.href = link.href;
-    section.append(anchor);
-  }
-  target.replaceChildren(section);
+  sync(target, [
+    {
+      key: `screen:${model.screen ?? ''}`,
+      tag: 'section',
+      apply: (element) => {
+        element.dataset.screen = model.screen ?? '';
+      },
+      children: parts(model, store),
+    },
+  ]);
 };

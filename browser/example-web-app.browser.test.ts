@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { useTempDir } from 'dmg-core/testing';
 import { Browser } from './browser';
+import type { BrowserPage } from './browser-page';
 import { setValue } from './example-web.probes';
 import { ExampleWebAppFixture } from './example-web-app.fixture';
 import {
@@ -49,6 +50,28 @@ function spoil<T extends { title: string }>(task: T): T {
 }
 `,
 });
+
+const DRAFT = `${region('main')} section form input[name="title"]`;
+const DRAFT_SEND = `${region('main')} section form:has(input[name="title"]) button[type="submit"]`;
+
+/** Задача из списка задач; ждёт, пока она появится в нём. */
+const create = async (page: BrowserPage, title: string) => {
+  await page.waitFor(TITLE);
+  await setValue(page, TITLE, title);
+  await page.click(SEND);
+  await page.waitUntil(listed(title));
+};
+
+/** Профиль с разделом задач: он есть, пока у человека есть открытая задача. */
+const openProfile = async (
+  fixture: ExampleWebAppFixture,
+  page: BrowserPage,
+) => {
+  await fixture.open(page);
+  await create(page, 'Первая');
+  await follow(page, '/profile');
+  await page.waitFor(DRAFT);
+};
 
 /** Есть ли в основной области строка с названием задачи. */
 const listed = (title: string) =>
@@ -117,6 +140,61 @@ describe('web-приложение в Chrome', () => {
           return [input.value, input.mark, document.activeElement === input];
         })()`),
       ).toEqual(['Набираю', 'тот же', true]);
+    },
+    SECONDS,
+  );
+
+  test(
+    'без фреймворка: перерисовка области не теряет набранное и фокус',
+    async () => {
+      const { fixture, page } = await started();
+      await openProfile(fixture, page);
+      await page.evaluate(`(() => {
+        const input = document.querySelector('${DRAFT}');
+        input.focus();
+        input.mark = 'тот же';
+      })()`);
+      await page.insertText('Набираю');
+
+      // Раздел вклада по чужой записи сам не перечитывается (сигналы — по
+      // чтениям экрана), поэтому перерисовку даёт вопрос подтверждения над
+      // формой; щелчок из кода фокус не уводит.
+      await page.clickText('✅ Выполнить все');
+      await page.waitUntil(
+        `[...document.querySelectorAll('${region('main')} section button')].some((item) => item.textContent === 'Да')`,
+      );
+
+      expect(
+        await page.evaluate<unknown[]>(`(() => {
+          const input = document.querySelector('${DRAFT}');
+          return [input.value, input.mark, document.activeElement === input];
+        })()`),
+      ).toEqual(['Набираю', 'тот же', true]);
+    },
+    SECONDS,
+  );
+
+  test(
+    'без фреймворка: щелчок сразу после печати и Enter отправляют форму',
+    async () => {
+      const { fixture, page } = await started();
+      await openProfile(fixture, page);
+
+      for (const [title, submit] of [
+        ['Щелчком', () => page.mouseClick(DRAFT_SEND)],
+        ['Энтером', () => page.press('Enter')],
+      ] as const) {
+        await page.evaluate(`document.querySelector('${DRAFT}').focus()`);
+        await page.insertText(title);
+        await submit();
+        // Отправленная форма забыта: поле снова пустое.
+        await page.waitUntil(
+          `document.querySelector('${DRAFT}')?.value === ''`,
+        );
+      }
+
+      // Обе задачи дошли: открытых на пределе, добавить больше нельзя.
+      await page.waitFor(`${DRAFT_SEND}:disabled`);
     },
     SECONDS,
   );
