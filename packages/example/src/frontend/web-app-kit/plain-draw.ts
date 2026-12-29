@@ -1,9 +1,19 @@
-import { ExternalUrl } from 'dmg-ui';
-import type { ModulePage } from 'dmg-ui/web-ui';
-import type { FormModel, ScreenModel } from './screen-model.types';
+import { pickRow } from './screen-acts';
+import type {
+  FieldModel,
+  FormModel,
+  ItemModel,
+  RowButtonModel,
+  ScreenModel,
+} from './screen-model.types';
+import type { ScreenSession } from './screen-session';
+import { SCREEN_WORDS } from './screen-texts.const';
 
 /** Действия области, нажимаемые из разметки. */
-export type ScreenActions = Pick<ModulePage, 'send' | 'press' | 'confirm'>;
+export type ScreenActions = Pick<
+  ScreenSession,
+  'send' | 'press' | 'confirm' | 'decline'
+>;
 
 /** Что должно стоять на странице: узел с тем же ключом переживает обновление. */
 type Part = {
@@ -42,110 +52,282 @@ const sync = (parent: HTMLElement, parts: readonly Part[]): void => {
   });
 };
 
-const text = (key: string, tag: 'p' | 'span', content: string): Part => ({
+/** Атрибут ставится и снимается; пустое значение — нет атрибута. */
+const attr = (element: HTMLElement, name: string, value?: string): void => {
+  if (value === undefined) element.removeAttribute(name);
+  else element.setAttribute(name, value);
+};
+
+const text = (
+  key: string,
+  tag: keyof HTMLElementTagNameMap,
+  content: string,
+  attrs: Readonly<Record<string, string>> = {},
+): Part => ({
   key,
   tag,
   apply: (element) => {
+    for (const [name, value] of Object.entries(attrs)) {
+      attr(element, name, value);
+    }
     if (element.textContent !== content) element.textContent = content;
   },
 });
 
-const button = (
+const box = (
   key: string,
-  label: string,
-  disabled: boolean,
-  click: () => void,
+  tag: keyof HTMLElementTagNameMap,
+  className: string,
+  children: readonly Part[],
 ): Part => ({
+  key,
+  tag,
+  apply: (element) => attr(element, 'class', className || undefined),
+  children,
+});
+
+type Press = {
+  readonly label: string;
+  readonly className: string;
+  readonly idle: boolean;
+  readonly type?: 'submit';
+  readonly click?: () => void;
+};
+
+/** Кнопка экрана: нельзя нажать — `aria-disabled`, фокус на ней остаётся. */
+const button = (key: string, press: Press): Part => ({
   key,
   tag: 'button',
   apply: (element) => {
     const found = element as HTMLButtonElement;
-    if (found.textContent !== label) found.textContent = label;
-    found.type = 'button';
-    found.disabled = disabled;
-    found.onclick = click;
+    if (found.textContent !== press.label) found.textContent = press.label;
+    found.type = press.type ?? 'button';
+    attr(found, 'class', press.className);
+    attr(found, 'aria-disabled', press.idle ? 'true' : undefined);
+    found.onclick = press.click ?? null;
   },
 });
 
-const form = (model: FormModel, page: ScreenActions): Part => ({
-  key: `form:${model.name}`,
-  tag: 'form',
-  apply: (element) => {
-    element.dataset.form = model.name;
-    element.onsubmit = (event) => {
-      event.preventDefault();
-      void page.send(model.source);
-    };
-  },
-  children: [
-    ...model.fields.flatMap((field): Part[] => [
-      {
-        key: `field:${field.key}`,
-        tag: 'label',
-        children: [
-          text('label', 'span', field.label),
-          {
-            key: 'input',
-            tag: 'input',
-            apply: (element) => {
-              const input = element as HTMLInputElement;
-              input.name = field.name;
-              // Набранное человеком значение по умолчанию не заменяет.
-              if (input.defaultValue !== field.value) {
-                input.defaultValue = field.value;
-              }
-              input.oninput = () => field.form.enter(field.name, input.value);
-            },
-          },
-        ],
-      },
-      ...field.issues.map((issue, index) =>
-        text(`issue:${field.key}:${index}`, 'p', issue),
-      ),
-    ]),
+/** Кнопка строки; недоступное с причиной — причиной вместо кнопки. */
+const rowButton = (item: RowButtonModel, page: ScreenActions): Part =>
+  item.why === undefined
+    ? button(item.key, {
+        label: item.label,
+        className: 'dmg-alt',
+        idle: item.idle,
+        click: () => void page.press(item.source),
+      })
+    : text(`why:${item.key}`, 'small', item.why, {
+        class: 'dmg-sub',
+        'data-why': item.name,
+      });
+
+/** Разметка без фреймворка знает только текстовое поле. */
+const field = (model: FieldModel): Part[] => [
+  box(`field:${model.key}`, 'label', 'dmg-field', [
+    text('label', 'span', model.label),
+    ...(model.hint === undefined
+      ? []
+      : [text('hint', 'small', model.hint, { class: 'dmg-sub' })]),
     {
-      key: 'submit',
-      tag: 'button',
+      key: 'input',
+      tag: 'input',
       apply: (element) => {
-        const submit = element as HTMLButtonElement;
-        if (submit.textContent !== model.label) {
-          submit.textContent = model.label;
+        const input = element as HTMLInputElement;
+        input.name = model.name;
+        // Набранное человеком значение по умолчанию не заменяет.
+        if (input.defaultValue !== model.value) {
+          input.defaultValue = model.value;
         }
-        submit.type = 'submit';
-        submit.disabled = model.disabled;
+        input.disabled = model.disabled;
+        attr(
+          input,
+          'aria-invalid',
+          model.issues.length > 0 ? 'true' : undefined,
+        );
+        input.oninput = () => model.binding.onInput(input.value);
       },
     },
-  ],
-});
-
-const parts = (model: ScreenModel, page: ScreenActions): Part[] => [
-  ...[model.note, ...model.issues, ...model.lines]
-    .filter((line) => line !== undefined)
-    .map((line, index) => text(`line:${index}`, 'p', line)),
-  ...(model.confirm === undefined
-    ? []
-    : [
-        text('confirm', 'p', model.confirm.label),
-        button('yes', 'Да', false, () => void page.confirm()),
-      ]),
-  ...model.rows.map(
-    (row, at): Part => ({
-      key: `row:${at}`,
-      tag: 'div',
-      children: row.map((item) =>
-        button(
-          `${item.action}:${JSON.stringify(item.input)}`,
-          item.label,
-          !item.available,
-          () => void page.press(item),
-        ),
-      ),
+  ]),
+  ...model.issues.map((issue, index) =>
+    text(`issue:${model.key}:${index}`, 'p', issue, {
+      class: 'dmg-note',
+      'data-kind': 'wrong',
     }),
   ),
-  ...model.forms.map((item) => form(item, page)),
-  ...model.links
-    .filter((link) => ExternalUrl.isSafe(link.href))
-    .map(
+];
+
+const form = (
+  model: FormModel,
+  page: ScreenActions,
+  className: string,
+): Part => {
+  const { why } = model.button;
+  const reason = (tag: 'p' | 'small') =>
+    text('why', tag, why ?? '', { class: 'dmg-sub', 'data-why': model.name });
+  return {
+    key: `form:${model.name}`,
+    tag: 'form',
+    apply: (element) => {
+      element.dataset.form = model.name;
+      element.onsubmit = (event) => {
+        event.preventDefault();
+        void page.send(model.source);
+      };
+    },
+    children: [
+      ...model.fields.flatMap(field),
+      ...(model.fields.length === 0 && why !== undefined
+        ? [reason('small')]
+        : [
+            button('submit', {
+              label: model.button.label,
+              className,
+              idle: model.button.idle,
+              type: 'submit',
+            }),
+            ...(why === undefined ? [] : [reason('p')]),
+          ]),
+    ],
+  };
+};
+
+const item = (row: ItemModel, page: ScreenActions): Part => {
+  const { pick, open, detail, actions } = row;
+  return box(`item:${row.key}`, 'li', '', [
+    box('main', 'div', 'app-pick', [
+      ...(pick === undefined
+        ? []
+        : [
+            box('pick', 'label', 'dmg-pick', [
+              {
+                key: 'box',
+                tag: 'input',
+                apply: (element) => {
+                  const input = element as HTMLInputElement;
+                  input.type = 'checkbox';
+                  attr(input, 'aria-label', pick.label);
+                  input.checked = pick.chosen;
+                  input.disabled = pick.idle;
+                  input.onchange = () => pickRow(page, pick);
+                },
+              },
+            ]),
+          ]),
+      box('name', 'p', '', [
+        open === undefined
+          ? text('title', 'span', row.title)
+          : rowButton(open, page),
+        ...(detail === undefined ? [] : [text('detail', 'small', detail)]),
+      ]),
+    ]),
+    ...(actions.length === 0
+      ? []
+      : [
+          box(
+            'acts',
+            'div',
+            'app-acts',
+            actions.map((action) => rowButton(action, page)),
+          ),
+        ]),
+  ]);
+};
+
+/** Вопрос перед действием: «Да» и «Отмена». */
+const confirm = (model: ScreenModel, page: ScreenActions): Part[] => {
+  if (model.confirm === undefined) return [];
+  const { label, description, yes } = model.confirm;
+  return [
+    text('confirm', 'p', label),
+    text('confirm-about', 'p', description, { class: 'dmg-sub' }),
+    box('confirm-acts', 'div', 'app-acts', [
+      button('yes', {
+        label: yes.label,
+        className: 'dmg-even',
+        idle: yes.idle,
+        click: () => void page.confirm(),
+      }),
+      button('no', {
+        label: SCREEN_WORDS.no,
+        className: 'dmg-alt',
+        idle: false,
+        click: () => page.decline(),
+      }),
+    ]),
+  ];
+};
+
+const facts = (model: ScreenModel): Part[] =>
+  model.facts.length === 0
+    ? []
+    : [
+        box(
+          'facts',
+          'dl',
+          'dmg-facts',
+          model.facts.map((fact) =>
+            box(`fact:${fact.label}`, 'div', '', [
+              text('term', 'dt', fact.label),
+              text('text', 'dd', fact.text),
+            ]),
+          ),
+        ),
+      ];
+
+const items = (model: ScreenModel, page: ScreenActions): Part[] => {
+  if (model.items === undefined) return [];
+  const { rows, none } = model.items;
+  if (rows.length > 0) {
+    return [
+      box(
+        'items',
+        'ul',
+        'dmg-rows',
+        rows.map((row) => item(row, page)),
+      ),
+    ];
+  }
+  return none === '' ? [] : [text('none', 'p', none, { class: 'dmg-sub' })];
+};
+
+/** Порядок на экране — общий с видом Svelte; формы здесь не сворачиваются. */
+const parts = (model: ScreenModel, page: ScreenActions): Part[] => {
+  const placed = (place: FormModel['place'], className: string) =>
+    model.forms
+      .filter((found) => found.place === place)
+      .map((found) => form(found, page, className));
+  const actions = placed('action', 'dmg-alt');
+  return [
+    ...(model.title === undefined
+      ? []
+      : [text('title', 'h1', model.title, { class: 'dmg-say' })]),
+    ...(model.hint === undefined
+      ? []
+      : [text('hint', 'p', model.hint, { class: 'dmg-sub' })]),
+    ...(model.note === undefined
+      ? []
+      : [text('note', 'p', model.note, { class: 'dmg-note', role: 'status' })]),
+    ...model.issues.map((issue, index) =>
+      text(`screen-issue:${index}`, 'p', issue, { class: 'dmg-note' }),
+    ),
+    ...confirm(model, page),
+    ...facts(model),
+    ...placed('primary', 'dmg-go'),
+    ...items(model, page),
+    ...model.rows.map((row, at) =>
+      box(
+        `row:${at}`,
+        'div',
+        'app-acts',
+        row.map((found) => rowButton(found, page)),
+      ),
+    ),
+    ...(actions.length === 0
+      ? []
+      : [box('actions', 'div', 'app-acts', actions)]),
+    ...placed('folded', 'dmg-even'),
+    ...model.links.map(
       (link): Part => ({
         key: `link:${link.href}`,
         tag: 'a',
@@ -154,11 +336,13 @@ const parts = (model: ScreenModel, page: ScreenActions): Part[] => [
           if (anchor.textContent !== link.label) {
             anchor.textContent = link.label;
           }
+          attr(anchor, 'class', 'dmg-alt');
           anchor.href = link.href;
         },
       }),
     ),
-];
+  ];
+};
 
 /**
  * Разметка модуля без фреймворка — те же части, что у видов Svelte и React.
@@ -176,6 +360,7 @@ export const drawScreen = (
       tag: 'section',
       apply: (element) => {
         element.dataset.screen = model.screen ?? '';
+        attr(element, 'class', 'app-screen');
       },
       children: parts(model, page),
     },

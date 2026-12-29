@@ -5,7 +5,8 @@ import {
 } from 'dmg-ui/web-ui';
 import { drawScreen, type ScreenActions } from './plain-draw';
 import { screenModel } from './screen-model';
-import type { ScreenLines, ScreenModel } from './screen-model.types';
+import type { ScreenDraws, ScreenModel } from './screen-model.types';
+import { ScreenSession } from './screen-session';
 
 export type Draw = (
   target: HTMLElement,
@@ -19,15 +20,15 @@ export type Draw = (
  */
 export const plainModule = (
   pages: Pick<ModulePages, 'of'>,
-  lines: ScreenLines,
+  draws: ScreenDraws,
   draw: Draw = drawScreen,
 ): ModuleCode<HTMLElement> => ({
   contract: MODULE_CONTRACT,
   show(target, given, host) {
-    const page = pages.of(given);
-    const stop = page.source.subscribe((region) => {
+    const session = ScreenSession.of(pages.of(given));
+    const stop = session.source.subscribe((region) => {
       try {
-        draw(target, screenModel(region, lines), page);
+        draw(target, screenModel(region, draws), session);
       } catch (error) {
         host.failed(error);
       }

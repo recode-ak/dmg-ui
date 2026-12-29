@@ -44,16 +44,12 @@ const countCalls = (page: BrowserPage, uc: string) =>
 const calls = (page: BrowserPage) => page.evaluate<number>('window.calls');
 
 /** Строк задач с таким состоянием. */
-const LINES = (status: 'open' | 'done') =>
-  `[...document.querySelectorAll('${region('main')} section p')].filter((line) => line.textContent.includes('— ${status}')).length`;
+const LINES = (status: 'Открыта' | 'Выполнена') =>
+  `[...document.querySelectorAll('${region('main')} section li small')].filter((line) => line.textContent === '${status}').length`;
 
 /** Дать ответу и лишнему вызову время дойти. */
 const SETTLE_MS = 500;
 
-/**
- * Щелчки идут порознь и каждый — по кнопке там, где она сейчас: ответ пришёл
- * между щелчками двойного, и второй — с `detail` 2 — снова на кнопке.
- */
 describe('вид web-приложения в Chrome', () => {
   test(
     'второй щелчок и удержанный Enter на «Создать задачу» задач не добавляют',
@@ -62,15 +58,17 @@ describe('вид web-приложения в Chrome', () => {
       await page.waitFor(SEND);
       await countCalls(page, 'createTask');
 
+      // Двойной щелчок как у человека, затем запоздалый второй — после ответа.
       await page.mouseClick(SEND);
-      await page.waitUntil(`${LINES('open')} === 1`);
+      await page.mouseClick(SEND, { count: 2 });
+      await page.waitUntil(`${LINES('Открыта')} === 1`);
       await page.mouseClick(SEND, { count: 2 });
       await Bun.sleep(SETTLE_MS);
       expect(await calls(page)).toBe(1);
 
       await page.evaluate(`document.querySelector('${SEND}').focus()`);
       await page.hold('Enter', 5);
-      await page.waitUntil(`${LINES('open')} === 2`);
+      await page.waitUntil(`${LINES('Открыта')} === 2`);
       await Bun.sleep(SETTLE_MS);
       expect(await calls(page)).toBe(2);
     },
@@ -82,7 +80,7 @@ describe('вид web-приложения в Chrome', () => {
     async () => {
       const { page } = await started();
       await page.click(SEND);
-      await page.waitUntil(`${LINES('open')} === 1`);
+      await page.waitUntil(`${LINES('Открыта')} === 1`);
       await countCalls(page, 'completeTask');
       const mark = () =>
         page.evaluate(
@@ -91,9 +89,8 @@ describe('вид web-приложения в Chrome', () => {
       await mark();
 
       await page.mouseClick(DONE);
-      await page.waitUntil(`${LINES('done')} === 1`);
-      await mark();
       await page.mouseClick(DONE, { count: 2 });
+      await page.waitUntil(`${LINES('Выполнена')} === 1`);
       await Bun.sleep(SETTLE_MS);
 
       expect(await calls(page)).toBe(1);

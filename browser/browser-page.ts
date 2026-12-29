@@ -211,7 +211,7 @@ export class BrowserPage {
     const at = await this.evaluate<{ x: number; y: number }>(`(() => {
       const element = document.querySelector(${quoted});
       if (element === null) throw new Error('Нет элемента: ' + ${quoted});
-      element.scrollIntoView({ block: 'nearest' });
+      element.scrollIntoView({ block: 'center' });
       const box = element.getBoundingClientRect();
       return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     })()`);

@@ -2,8 +2,8 @@
 
 import type { ModuleCode, ModulePages } from 'dmg-ui/web-ui';
 import { plainModule } from '../../../../frontend/web-app-kit/plain-module';
-import { linesOf } from '../../../../frontend/web-app-kit/screen-views';
+import { drawsOf } from '../../../../frontend/web-app-kit/screen-views';
 import { missingViews } from './missing-lines';
 
 export const missingModule = (pages: ModulePages): ModuleCode<HTMLElement> =>
-  plainModule(pages, linesOf(missingViews));
+  plainModule(pages, drawsOf(missingViews));

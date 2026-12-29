@@ -3,11 +3,23 @@ import {
   ProfileSummaryScreenDef,
   ProfileUiModuleDef,
 } from '../../../platform/ui';
-import { screenLines } from '../../web-app-kit/screen-views';
+import { SCREEN_WORDS } from '../../web-app-kit/screen-texts.const';
+import { screenShow } from '../../web-app-kit/screen-views';
 
 export const profileViews = ModuleViews.of(ProfileUiModuleDef, [
-  screenLines(ProfileSummaryScreenDef, ({ active, sections }) => [
-    active ? 'Учётная запись активна' : 'Учётная запись выключена',
-    ...sections.map((section) => section.texts.title ?? section.plug),
-  ]),
+  screenShow(ProfileSummaryScreenDef, ({ active, sections }) => ({
+    facts: [
+      {
+        label: SCREEN_WORDS.account,
+        text: active ? SCREEN_WORDS.active : SCREEN_WORDS.off,
+      },
+    ],
+    items: {
+      list: 'sections',
+      none: '',
+      rows: sections.map((section) => ({
+        title: section.texts.title ?? section.plug,
+      })),
+    },
+  })),
 ]);

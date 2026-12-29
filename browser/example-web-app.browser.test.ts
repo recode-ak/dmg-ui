@@ -137,7 +137,7 @@ describe('web-приложение в Chrome', () => {
       await follow(page, '/profile');
       await page.waitFor(shown('main', 'profileSummary'));
       await page.waitUntil(
-        `[...document.querySelectorAll('${region('main')} section *')].some((part) => part.textContent === 'Учётная запись активна' && part.checkVisibility())`,
+        `[...document.querySelectorAll('${region('main')} section h1')].some((part) => part.textContent === 'Мой профиль' && part.checkVisibility())`,
       );
       expect(await visible('side')).toBe(false);
 
@@ -237,7 +237,7 @@ describe('web-приложение в Chrome', () => {
       }
 
       // Обе задачи дошли: открытых на пределе, добавить больше нельзя.
-      await page.waitFor(`${DRAFT_SEND}:disabled`);
+      await page.waitFor(`${DRAFT_SEND}[aria-disabled="true"]`);
     },
     SECONDS,
   );

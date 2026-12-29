@@ -255,23 +255,7 @@ body {
 body > :is(.dmg-say, .dmg-sub, .dmg-go) {
   margin: 1.25rem;
 }
-/* Разметка модулей пока без деталей: область нажатия не меньше общей. */
-.app-body :is(button:not([class]), input:not([type])) {
-  min-block-size: var(--dmg-tap);
-  min-inline-size: var(--dmg-tap);
-  font: inherit;
-}
-.app-body input:not([type]) {
-  box-sizing: border-box;
-  max-inline-size: 100%;
-}
 .app-body {
   grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
-}
-.app-body section a:not([class]) {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--dmg-tap);
-  min-inline-size: var(--dmg-tap);
 }

@@ -2,7 +2,7 @@
 
 import type { ModuleCode, ModulePages } from 'dmg-ui/web-ui';
 import { plainModule } from '../../web-app-kit/plain-module';
-import { linesOf } from '../../web-app-kit/screen-views';
+import { drawsOf } from '../../web-app-kit/screen-views';
 import { profileViews } from './profile-lines';
 
 /**
@@ -10,7 +10,7 @@ import { profileViews } from './profile-lines';
  * сам через `keep` и `kept`.
  */
 export const profileModule = (pages: ModulePages): ModuleCode<HTMLElement> => {
-  const screen = plainModule(pages, linesOf(profileViews));
+  const screen = plainModule(pages, drawsOf(profileViews));
   return {
     contract: screen.contract,
     show(target, given, host) {

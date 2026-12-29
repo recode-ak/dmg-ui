@@ -58,6 +58,9 @@ const awayAndBack = async (page: BrowserPage) => {
 const rows = (title: string) =>
   `[...document.querySelectorAll('${region('main')} section p')].filter((line) => line.textContent.includes(${JSON.stringify(title)})).length`;
 
+/** Есть строка выполненной задачи. */
+const DONE_ROWS = `[...document.querySelectorAll('${region('main')} section li small')].some((line) => line.textContent === 'Выполнена')`;
+
 describe('набранное в web-приложении', () => {
   test(
     'текст переживает уход, перезагрузку и «Назад»; создал — поле чистое',
@@ -107,7 +110,7 @@ describe('набранное в web-приложении', () => {
         button.click();
       })()`);
 
-      await page.waitUntil(`${rows('— done')} > 0`);
+      await page.waitUntil(DONE_ROWS);
       expect(await page.text(`${region('main')}`)).not.toContain(
         'уже выполнена',
       );

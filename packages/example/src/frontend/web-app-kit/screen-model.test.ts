@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'bun:test';
 import { InputForm } from 'dmg-ui';
-import type { ModuleRegion } from 'dmg-ui/web-ui';
+import type { PageForm, PageRowButton } from 'dmg-ui/web-ui';
 import * as v from 'valibot';
 import { screenModel } from './screen-model';
+import type { ScreenDraws } from './screen-model.types';
+import { ScreenSession, type SessionRegion } from './screen-session';
+import type { ScreenShow } from './screen-views';
+
+const ADDRESS = { screen: 'set/mod/list', params: { page: 0 } };
 
 const titleForm = (): InputForm =>
   InputForm.of(v.object({ title: v.pipe(v.string(), v.minLength(3)) }), {
@@ -10,6 +15,7 @@ const titleForm = (): InputForm =>
       {
         name: 'title',
         label: 'Название',
+        hint: 'Коротко',
         kind: 'string',
         required: true,
         secret: false,
@@ -17,88 +23,261 @@ const titleForm = (): InputForm =>
     ],
   });
 
-const region = (
-  form: InputForm,
-  over: Partial<ModuleRegion['state']> = {},
-  key = 'r-1',
-): ModuleRegion => {
-  const head = {
-    kind: 'action' as const,
-    label: 'Создать',
-    description: '',
-    primary: true,
-    available: true,
-  };
-  return {
-    state: {
-      status: 'ready',
-      address: { screen: 'set/mod/list', params: { page: 0 } },
-      refreshing: false,
-      issues: [],
-      ...over,
-    },
-    forms: {
-      forms: [
-        { ...head, name: 'create', key, form },
-        { ...head, name: 'done', key: 'action:done', row: true },
-      ],
-      links: [
-        { name: 'a', label: 'Свой', link: 'https://example.org/a' },
-        { name: 'b', label: 'Чужой', link: 'javascript:alert(1)' },
-      ],
-      rows: [],
-    },
-  };
+const action = (name: string, over: Partial<PageForm> = {}): PageForm => ({
+  kind: 'action',
+  name,
+  key: `action:${name}`,
+  label: name,
+  description: '',
+  primary: false,
+  available: true,
+  ...over,
+});
+
+const button = (
+  name: string,
+  label: string,
+  id: string,
+  over: Partial<PageRowButton> = {},
+): PageRowButton => ({
+  action: name,
+  label,
+  input: { taskId: id },
+  available: true,
+  ...over,
+});
+
+const ROWS = [
+  [
+    button('open', 'Хлеб', 'a'),
+    button('complete', '✅ Выполнить', 'a', {
+      available: false,
+      reason: 'Нельзя',
+    }),
+  ],
+  [button('open', '✅ Молоко', 'b'), button('complete', 'Выполнить', 'b')],
+];
+
+const SHOW: ScreenShow = {
+  facts: [{ label: 'Состояние', text: 'Открыта' }],
+  items: {
+    list: 'tasks',
+    none: 'Задач пока нет',
+    pick: { form: 'toggle', field: 'taskId' },
+    rows: [
+      { title: 'Хлеб', detail: 'Открыта', pick: { value: 'a', chosen: false } },
+      { title: 'Молоко', detail: 'Выполнена', actions: ['open'] },
+    ],
+  },
 };
 
+const draws =
+  (show: ScreenShow = SHOW): ScreenDraws =>
+  () => ({ title: 'Мои задачи', show: () => show });
+
+const region = (
+  forms: readonly PageForm[],
+  over: Partial<SessionRegion['state']> = {},
+  more: Partial<SessionRegion> = {},
+): SessionRegion => ({
+  state: {
+    status: 'ready',
+    address: ADDRESS,
+    view: { data: {}, hint: 'Подсказка' } as never,
+    refreshing: false,
+    issues: [],
+    ...over,
+  },
+  forms: {
+    forms,
+    links: [
+      { name: 'a', label: 'Свой', link: 'https://example.org/a' },
+      { name: 'b', label: 'Чужой', link: 'javascript:alert(1)' },
+    ],
+    rows: [{ list: 'tasks', rows: ROWS }],
+  },
+  past: false,
+  busy: new Set(),
+  ...more,
+});
+
+const create = (over: Partial<PageForm> = {}) =>
+  action('create', {
+    key: 'r-1',
+    primary: true,
+    form: titleForm(),
+    ...over,
+  });
+
 describe('screenModel — область глазами разметки', () => {
-  it('экран, заметка и формы; действия строки своей формы не имеют', () => {
-    const model = screenModel(
-      region(titleForm(), { note: 'заметка' }),
-      () => [],
-    );
+  it('заголовок, подсказка, заметка, факты и безопасные ссылки', () => {
+    const model = screenModel(region([], { note: 'заметка' }), draws());
 
     expect(model.screen).toBe('set/mod/list');
-    expect(model.params).toEqual({ page: 0 });
-    expect(model.note).toBe('заметка');
-    expect(model.forms.map((form) => form.name)).toEqual(['create']);
+    expect([model.title, model.hint, model.note]).toEqual([
+      'Мои задачи',
+      'Подсказка',
+      'заметка',
+    ]);
+    expect(model.facts).toEqual([{ label: 'Состояние', text: 'Открыта' }]);
+    expect(model.links.map((link) => link.href)).toEqual([
+      'https://example.org/a',
+    ]);
+  });
+
+  it('кнопка с названием встаёт на место названия; выполненная — без «Выполнить»', () => {
+    const [bread, milk] = screenModel(region([]), draws()).items?.rows ?? [];
+
+    expect(bread?.open?.label).toBe('Хлеб');
+    expect(bread?.actions.map((item) => item.name)).toEqual(['complete']);
+    expect(milk?.open?.label).toBe('Молоко');
+    expect(milk?.actions).toEqual([]);
+  });
+
+  it('блок строк списка не повторяется вторым рядом; чужой — остаётся', () => {
+    expect(screenModel(region([]), draws()).rows).toEqual([]);
+    expect(screenModel(region([]), draws({})).rows).toHaveLength(2);
+  });
+
+  it('пустой список — слово вместо него', () => {
+    const show = { items: { list: 'tasks', none: 'Пусто', rows: [] } };
+
+    expect(screenModel(region([]), draws(show)).items).toEqual({
+      none: 'Пусто',
+      rows: [],
+    });
+  });
+
+  it('формы по местам: главная, без полей и свёрнутые; отметка и действия строк — не формы', () => {
+    const forms = [
+      create(),
+      action('plan', { key: 'r-2', form: titleForm() }),
+      action('next'),
+      action('toggle', { kind: 'local', form: titleForm() }),
+      action('complete', { row: true }),
+    ];
+
+    const model = screenModel(region(forms), draws());
+
+    expect(model.forms.map((form) => [form.name, form.place])).toEqual([
+      ['create', 'primary'],
+      ['plan', 'folded'],
+      ['next', 'action'],
+    ]);
+  });
+
+  it('omit: действие экрана не рисуется ни формой, ни кнопкой строки', () => {
+    const show = { omit: ['close', 'complete'] };
+
+    const model = screenModel(region([action('close')]), draws(show));
+
+    expect(model.forms).toEqual([]);
+    expect(model.rows.flat().map((item) => item.name)).toEqual([
+      'open',
+      'open',
+    ]);
+  });
+
+  it('idle — без связи, при ожидании, при прежнем экране и при причине; причина только у последней', () => {
+    const one = (
+      over: Partial<PageForm>,
+      state: Partial<SessionRegion['state']> = {},
+      more: Partial<SessionRegion> = {},
+    ) => {
+      const model = screenModel(region([create(over)], state, more), draws());
+      const found = model.forms[0]?.button;
+      return [found?.idle, found?.busy, found?.why];
+    };
+    const busy = new Set([ScreenSession.key(ADDRESS, 'create')]);
+
+    expect(one({})).toEqual([false, false, undefined]);
+    expect(one({}, { stale: 'offline' })).toEqual([true, false, undefined]);
+    expect(one({}, {}, { busy })).toEqual([true, true, undefined]);
+    expect(one({}, {}, { past: true })).toEqual([true, false, undefined]);
+    expect(one({ available: false, reason: 'Много' })).toEqual([
+      true,
+      false,
+      'Много',
+    ]);
+  });
+
+  it('кнопка строки занята своим входом', () => {
+    const busy = new Set([
+      ScreenSession.key(ADDRESS, 'complete', { taskId: 'b' }),
+    ]);
+
+    const model = screenModel(region([], {}, { busy }), draws({}));
+
+    expect(model.rows.flat().map((item) => item.busy)).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  it('отметка строки — локальное действие с подписью по названию', () => {
+    const toggle = action('toggle', { kind: 'local', form: titleForm() });
+
+    const [bread, milk] =
+      screenModel(region([toggle]), draws()).items?.rows ?? [];
+
+    expect(bread?.pick).toMatchObject({
+      label: 'Отметить: Хлеб',
+      value: 'a',
+      chosen: false,
+      field: 'taskId',
+    });
+    expect(bread?.pick?.form).toBe(toggle);
+    expect(milk?.pick).toBeUndefined();
+  });
+
+  it('вопрос перед действием: «Да» занята ответом этого действия', () => {
+    const confirm = { action: 'wipe', label: 'Точно?', description: 'Совсем' };
+    const busy = new Set([ScreenSession.key(ADDRESS, 'wipe')]);
+
+    const model = screenModel(region([], { confirm }, { busy }), draws());
+
+    expect(model.confirm).toMatchObject({
+      label: 'Точно?',
+      description: 'Совсем',
+      yes: { label: 'Да', busy: true, idle: true },
+    });
+  });
+
+  it('поле: виджет, подсказка, значение и замечания из живой формы', () => {
+    const form = titleForm();
+    form.enter('title', 'ab');
+    form.submit();
+
+    const field = screenModel(region([create({ form })]), draws()).forms[0]
+      ?.fields[0];
+
+    expect(field).toMatchObject({
+      widget: 'text',
+      label: 'Название',
+      hint: 'Коротко',
+      value: 'ab',
+    });
+    expect(field?.issues.length).toBeGreaterThan(0);
   });
 
   it('ключ поля — от ключа формы: новая форма — новое поле', () => {
     const form = titleForm();
     const keyOf = (key: string) =>
-      screenModel(region(form, {}, key), () => []).forms[0]?.fields[0]?.key;
+      screenModel(region([create({ form, key })]), draws()).forms[0]?.fields[0]
+        ?.key;
 
     expect(keyOf('r-1')).toBe(keyOf('r-1'));
     expect(keyOf('r-2')).not.toBe(keyOf('r-1'));
   });
 
-  it('значение и замечания — из живой формы', () => {
-    const form = titleForm();
-    form.enter('title', 'ab');
-    form.submit();
+  it('без данных вида фактов и строк нет', () => {
+    const model = screenModel(
+      region([], { status: 'loading', view: undefined }),
+      draws(),
+    );
 
-    const field = screenModel(region(form), () => []).forms[0]?.fields[0];
-
-    expect(field?.value).toBe('ab');
-    expect(field?.issues.length).toBeGreaterThan(0);
-    expect(field?.form).toBe(form);
-  });
-
-  it('небезопасный адрес ссылки не становится ссылкой', () => {
-    expect(screenModel(region(titleForm()), () => []).links).toEqual([
-      { label: 'Свой', href: 'https://example.org/a' },
-    ]);
-  });
-
-  it('строки данных — от видов экрана, только у готового вида с данными', () => {
-    const lines = (screen: string, data: unknown) => [
-      `${screen} ${JSON.stringify(data)}`,
-    ];
-    expect(screenModel(region(titleForm()), lines).lines).toEqual([]);
-
-    const ready = region(titleForm(), { view: { data: { n: 1 } } as never });
-
-    expect(screenModel(ready, lines).lines).toEqual(['set/mod/list {"n":1}']);
+    expect([model.facts, model.items]).toEqual([[], undefined]);
   });
 });

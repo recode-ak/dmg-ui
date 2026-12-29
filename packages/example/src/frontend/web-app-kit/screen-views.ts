@@ -1,18 +1,52 @@
-import type { AnyScreenDef, DataOf } from 'dmg-ui';
+import type { AnyScreenDef, DataOf, StateOf } from 'dmg-ui';
 import { ModuleView, type ModuleViews } from 'dmg-ui/web-ui';
-import type { ScreenLines } from './screen-model.types';
+import type { ScreenDraws } from './screen-model.types';
 
-/** Вид экрана в этих модулях — строки его данных; разметка общая на модуль. */
-export type DataLines = (data: unknown) => readonly string[];
+/** Что вид экрана кладёт на страницу из его данных и состояния. */
+export type ScreenShow = {
+  readonly facts?: readonly { readonly label: string; readonly text: string }[];
+  readonly items?: ScreenItems;
+  /** Имена действий, которых страница не рисует: у неё есть своё. */
+  readonly omit?: readonly string[];
+};
 
-export const screenLines = <D extends AnyScreenDef>(
+export type ScreenItems = {
+  /** Список данных: по нему находится блок кнопок `PageRowBlock.list`. */
+  readonly list: string;
+  /** По месту в списке, без пропусков. */
+  readonly rows: readonly ScreenItem[];
+  /** Слово вместо пустого списка; пусто — ничего. */
+  readonly none: string;
+  /** Локальное действие отметки: отдельной формой не показывается. */
+  readonly pick?: { readonly form: string; readonly field: string };
+};
+
+export type ScreenItem = {
+  readonly title: string;
+  readonly detail?: string;
+  /** Какие действия строки показать; нет — все. */
+  readonly actions?: readonly string[];
+  readonly pick?: { readonly value: string; readonly chosen: boolean };
+};
+
+/** Вид экрана в этих модулях: заголовок и данные; разметка общая на модуль. */
+export type ScreenDraw = {
+  readonly title: string;
+  show(data: unknown, state: unknown): ScreenShow;
+};
+
+export const screenShow = <D extends AnyScreenDef>(
   def: D,
-  lines: (data: DataOf<D>) => readonly string[],
-): ModuleView<DataLines> =>
-  // Соответствие данных схеме экрана гарантирует ядро.
-  ModuleView.for(def, (data: unknown) => lines(data as DataOf<D>));
+  show: (data: DataOf<D>, state: StateOf<D>) => ScreenShow,
+): ModuleView<ScreenDraw> =>
+  ModuleView.for(def, {
+    title: def.label,
+    // Соответствие данных и состояния схемам экрана гарантирует ядро.
+    show: (data: unknown, state: unknown) =>
+      show(data as DataOf<D>, state as StateOf<D>),
+  });
 
-export const linesOf =
-  (views: ModuleViews<DataLines>): ScreenLines =>
-  (screen, data) =>
-    views.find(screen)?.(data) ?? [];
+export const drawsOf =
+  (views: ModuleViews<ScreenDraw>): ScreenDraws =>
+  (screen) =>
+    views.find(screen);

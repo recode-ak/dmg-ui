@@ -1,57 +1,173 @@
 <script lang="ts">
 import { sourceState } from 'dmg-ui/web-svelte';
 import type { ModulePage } from 'dmg-ui/web-ui';
+import FieldView from './FieldView.svelte';
+import { pickRow, unfold } from './screen-acts';
 import { screenModel } from './screen-model';
-import type { ScreenLines } from './screen-model.types';
+import type {
+  ButtonModel,
+  FormModel,
+  RowButtonModel,
+  ScreenDraws,
+} from './screen-model.types';
+import { ScreenSession } from './screen-session';
+import { SCREEN_WORDS } from './screen-texts.const';
 
-const { page, lines }: { page: ModulePage; lines: ScreenLines } = $props();
+const { page, draws }: { page: ModulePage; draws: ScreenDraws } = $props();
 
 // svelte-ignore state_referenced_locally
-const region = sourceState(page.source);
-const model = $derived(screenModel(region.current, lines));
+const session = ScreenSession.of(page);
+const region = sourceState(session.source);
+const model = $derived(screenModel(region.current, draws));
+const primary = $derived(model.forms.filter((f) => f.place === 'primary'));
+const actions = $derived(model.forms.filter((f) => f.place === 'action'));
+const folded = $derived(model.forms.filter((f) => f.place === 'folded'));
 </script>
 
-<section data-screen={model.screen}>
-  {#if model.note !== undefined}<p>{model.note}</p>{/if}
-  {#each model.issues as issue}<p>{issue}</p>{/each}
-  {#each model.lines as line}<p>{line}</p>{/each}
+{#snippet rowButton(button: RowButtonModel)}
+  {#if button.why === undefined}
+    <button
+      type="button"
+      class="dmg-alt"
+      aria-disabled={button.idle ? 'true' : undefined}
+      onclick={() => session.press(button.source)}>{button.label}</button
+    >
+  {:else}
+    <small class="dmg-sub" data-why={button.name}>{button.why}</small>
+  {/if}
+{/snippet}
+
+{#snippet submit(button: ButtonModel, kind: string, why: string | undefined)}
+  <button
+    type="submit"
+    class={kind}
+    aria-disabled={button.idle ? 'true' : undefined}
+    aria-describedby={why}>{button.label}</button
+  >
+{/snippet}
+
+{#snippet form(item: FormModel, kind: string)}
+  <form
+    data-form={item.name}
+    novalidate
+    onsubmit={(event) => {
+      event.preventDefault();
+      void session.send(item.source);
+    }}
+  >
+    {#each item.fields as field (field.key)}
+      <FieldView {field} />
+    {/each}
+    {#if item.fields.length === 0 && item.button.why !== undefined}
+      <small class="dmg-sub" data-why={item.name}>{item.button.why}</small>
+    {:else}
+      {@render submit(
+        item.button,
+        kind,
+        item.button.why === undefined ? undefined : `why-${item.name}`,
+      )}
+      {#if item.button.why !== undefined}
+        <p class="dmg-sub" id="why-{item.name}">{item.button.why}</p>
+      {/if}
+    {/if}
+  </form>
+{/snippet}
+
+<section class="app-screen" data-screen={model.screen}>
+  {#if model.title !== undefined}<h1 class="dmg-say">{model.title}</h1>{/if}
+  {#if model.hint !== undefined}<p class="dmg-sub">{model.hint}</p>{/if}
+  {#if model.note !== undefined}
+    <p class="dmg-note" role="status">{model.note}</p>
+  {/if}
+  {#each model.issues as issue}<p class="dmg-note">{issue}</p>{/each}
   {#if model.confirm !== undefined}
     <p>{model.confirm.label}</p>
-    <button type="button" onclick={() => page.confirm()}>Да</button>
+    <p class="dmg-sub">{model.confirm.description}</p>
+    <div class="app-acts">
+      <button
+        type="button"
+        class="dmg-even"
+        aria-disabled={model.confirm.yes.idle ? 'true' : undefined}
+        onclick={() => session.confirm()}>{model.confirm.yes.label}</button
+      >
+      <button type="button" class="dmg-alt" onclick={() => session.decline()}
+        >{SCREEN_WORDS.no}</button
+      >
+    </div>
+  {/if}
+  {#if model.facts.length > 0}
+    <dl class="dmg-facts">
+      {#each model.facts as fact}
+        <div>
+          <dt>{fact.label}</dt>
+          <dd>{fact.text}</dd>
+        </div>
+      {/each}
+    </dl>
+  {/if}
+  {#each primary as item (item.name)}{@render form(item, 'dmg-go')}{/each}
+  {#if model.items !== undefined}
+    {#if model.items.rows.length === 0}
+      {#if model.items.none !== ''}
+        <p class="dmg-sub">{model.items.none}</p>
+      {/if}
+    {:else}
+      <ul class="dmg-rows">
+        {#each model.items.rows as row (row.key)}
+          <li>
+            <div class="app-pick">
+              {#if row.pick !== undefined}
+                {@const pick = row.pick}
+                <label class="dmg-pick">
+                  <input
+                    type="checkbox"
+                    aria-label={pick.label}
+                    checked={pick.chosen}
+                    disabled={pick.idle}
+                    onchange={() => pickRow(session, pick)}
+                  />
+                </label>
+              {/if}
+              <p>
+                {#if row.open === undefined}
+                  {row.title}
+                {:else}
+                  {@render rowButton(row.open)}
+                {/if}
+                {#if row.detail !== undefined}<small>{row.detail}</small>{/if}
+              </p>
+            </div>
+            {#if row.actions.length > 0}
+              <div class="app-acts">
+                {#each row.actions as button (button.key)}
+                  {@render rowButton(button)}
+                {/each}
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
   {/if}
   {#each model.rows as row}
-    <div>
-      {#each row as item}
-        <button
-          type="button"
-          disabled={!item.available}
-          onclick={() => page.press(item)}>{item.label}</button
-        >
-      {/each}
+    <div class="app-acts">
+      {#each row as button (button.key)}{@render rowButton(button)}{/each}
     </div>
   {/each}
-  {#each model.forms as form (form.name)}
-    <form
-      data-form={form.name}
-      onsubmit={(event) => {
-        event.preventDefault();
-        void page.send(form.source);
-      }}
-    >
-      {#each form.fields as field (field.key)}
-        <label>
-          {field.label}
-          <input
-            name={field.name}
-            defaultValue={field.value}
-            oninput={(event) =>
-              field.form.enter(field.name, event.currentTarget.value)}
-          />
-        </label>
-        {#each field.issues as issue}<p>{issue}</p>{/each}
+  {#if actions.length > 0}
+    <div class="app-acts">
+      {#each actions as item (item.name)}
+        {@render form(item, 'dmg-alt')}
       {/each}
-      <button type="submit" disabled={form.disabled}>{form.label}</button>
-    </form>
+    </div>
+  {/if}
+  {#each folded as item (item.name)}
+    <details use:unfold={item.open}>
+      <summary class="dmg-alt">{item.button.label}</summary>
+      {@render form(item, 'dmg-even')}
+    </details>
   {/each}
-  {#each model.links as link}<a href={link.href}>{link.label}</a>{/each}
+  {#each model.links as link}
+    <a class="dmg-alt" href={link.href}>{link.label}</a>
+  {/each}
 </section>

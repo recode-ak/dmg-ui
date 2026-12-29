@@ -48,7 +48,7 @@ describe('plainModule — модуль без фреймворка', () => {
     const drawn: (string | undefined)[] = [];
     const view = plainModule(
       stub.pages,
-      () => [],
+      () => undefined,
       (_target, model) => drawn.push(model.note),
     ).show({} as HTMLElement, {} as ModuleGiven, host([]));
 
@@ -64,7 +64,7 @@ describe('plainModule — модуль без фреймворка', () => {
     const stub = stubPage();
     plainModule(
       stub.pages,
-      () => [],
+      () => undefined,
       () => {
         throw 'сломалось';
       },
