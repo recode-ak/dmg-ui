@@ -88,20 +88,21 @@ export const ClientMessage: v.GenericSchema<unknown, ClientMessageType> =
     v.strictObject({ kind: v.literal('unwatch'), watch: PageId }),
   ]);
 
+/** Контекст соединения — один у `hello` и `context`. */
+const Context = v.object({
+  locale: PageId,
+  timeZone: PageId,
+  delegate: v.boolean(),
+  readOnly: v.boolean(),
+  // Форму субъекта знает проект (`reviveSubject`), а не канал.
+  subject: v.optional(v.unknown()),
+});
+
 /** Схема сообщения сервера — граница, которую проверяет клиентский конец провода. */
 export const ServerMessage: v.GenericSchema<unknown, ServerMessageType> =
   v.variant('kind', [
-    v.strictObject({
-      kind: v.literal('hello'),
-      context: v.object({
-        locale: PageId,
-        timeZone: PageId,
-        delegate: v.boolean(),
-        readOnly: v.boolean(),
-        // Форму субъекта знает проект (`reviveSubject`), а не канал.
-        subject: v.optional(v.unknown()),
-      }),
-    }),
+    v.strictObject({ kind: v.literal('hello'), context: Context }),
+    v.strictObject({ kind: v.literal('context'), context: Context }),
     v.strictObject({ kind: v.literal('result'), id: PageId, result: Result }),
     v.strictObject({
       kind: v.literal('signal'),

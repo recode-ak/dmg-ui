@@ -156,6 +156,7 @@ export { WidgetRegistry } from './view/widget-registry';
 export { ClientMessage, ServerMessage } from './wire/page-messages';
 export type {
   CallMessage,
+  ContextMessage,
   HelloContext,
   HelloMessage,
   NotificationMessage,

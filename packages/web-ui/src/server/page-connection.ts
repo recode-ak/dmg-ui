@@ -3,6 +3,7 @@ import * as v from 'valibot';
 import { CallEnvelope, ClientMessage } from '../wire/page-messages';
 import type {
   CallMessage,
+  HelloContext,
   NotificationMessage,
   WatchMessage,
 } from '../wire/page-messages.types';
@@ -27,8 +28,27 @@ export class PageConnection<U extends Identified> implements PageRecipient {
   private readonly warned = new Set<string>();
   private calls = 0;
   private closed = false;
+  /** Контекст, который клиент получил последним. */
+  private context: HelloContext;
 
-  constructor(private readonly spec: PageConnectionSpec<U>) {}
+  constructor(private readonly spec: PageConnectionSpec<U>) {
+    this.context = spec.context;
+  }
+
+  /**
+   * Новый контекст клиенту. Без аргумента пересчёт не удался: уходит прежний
+   * без субъекта — старые права не остаются. Закрытое соединение молчит.
+   */
+  renew(context?: HelloContext): void {
+    if (this.closed) return;
+    if (context === undefined) {
+      const { subject: _, ...rest } = this.context;
+      this.context = rest;
+    } else {
+      this.context = context;
+    }
+    this.spec.push({ kind: 'context', context: this.context });
+  }
 
   /**
    * Строка клиента. Разбор и подписка — синхронно до первого `await`:

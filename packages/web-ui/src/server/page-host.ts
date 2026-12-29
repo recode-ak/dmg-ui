@@ -14,7 +14,11 @@ import { PageConnection } from './page-connection';
 import { PageDelivery } from './page-delivery';
 import { PageOutbox } from './page-outbox';
 import { CONNECTION_LIMIT, GUEST_LIMIT, HOST_LOGS } from './page-server.const';
-import type { PageHostSpec } from './page-server.types';
+import type {
+  PageContextMark,
+  PageHostSpec,
+  PageRenewal,
+} from './page-server.types';
 
 export type { PageHostSpec, PageLogger } from './page-server.types';
 
@@ -24,7 +28,7 @@ export type { PageHostSpec, PageLogger } from './page-server.types';
  * Соединение — токен → `uuid` → сессия → `PageConnection` и `hello` с
  * контекстом, место — из `PersonPlaces`. Уведомления — в `delivery`.
  * Допущения: отзыв токена открытое соединение не рвёт; признаки заместителя
- * в `hello` — на момент соединения.
+ * в контексте — на момент соединения и последнего `renew`.
  */
 export class PageHost<U extends Identified> implements PageServerPort {
   readonly delivery = new PageDelivery();
@@ -33,6 +37,12 @@ export class PageHost<U extends Identified> implements PageServerPort {
   private guests = 0;
   /** Предел гостей уже в логе: следующая запись — после освободившегося места. */
   private guestsWarned = false;
+  /** Открытые соединения по `uuid`: кому идёт `context`. */
+  private readonly connected = new Map<string, Set<PageConnection<U>>>();
+  /** Идущие `connect` по `uuid`: `renew` помечает их контекст устаревшим. */
+  private readonly connecting = new Map<string, Set<PageContextMark>>();
+  /** Идущий пересчёт `uuid`: не больше одного. */
+  private readonly renewals = new Map<string, PageRenewal>();
 
   /** Приложение другого канала, `guests` не целое от нуля — ошибка сборки, бросок. */
   constructor(private readonly spec: PageHostSpec<U>) {
@@ -66,8 +76,66 @@ export class PageHost<U extends Identified> implements PageServerPort {
     if (!v.is(PageId, token)) return err('refused');
     const uuid = await this.identify(token);
     if (uuid === undefined) return err('refused');
-    const context = await this.context(uuid);
-    if (context === undefined) return err('refused');
+    const mark: PageContextMark = { stale: false };
+    const marks = this.connecting.get(uuid) ?? new Set();
+    this.connecting.set(uuid, marks.add(mark));
+    try {
+      let context: CallerContext<U> | undefined;
+      do {
+        mark.stale = false;
+        context = await this.context(uuid, HOST_LOGS.context);
+        if (context === undefined) return err('refused');
+      } while (mark.stale);
+      // Отсюда до конца — без `await`: пометка, предел, `attach` и `hello`.
+      return this.open(uuid, context, push);
+    } finally {
+      marks.delete(mark);
+      if (marks.size === 0) this.connecting.delete(uuid);
+    }
+  }
+
+  /**
+   * Права человека сменились (D-UI-239): контекст пересчитывается и уходит
+   * всем его соединениям этого хоста сообщением `context`; место и язык
+   * пересчитываются тоже. Зови после записи новых прав; процессов несколько —
+   * в каждом. Только тот же человек: смена человека — новое соединение.
+   * Сбой пересчёта — контекст без субъекта. Второй вызов во время пересчёта
+   * повторяет его один раз. Промис — когда сообщения отправлены; не
+   * отклоняется.
+   */
+  renew(uuid: string): Promise<void> {
+    for (const mark of this.connecting.get(uuid) ?? []) mark.stale = true;
+    const running = this.renewals.get(uuid);
+    if (running !== undefined) {
+      running.again = true;
+      return running.done;
+    }
+    if (!this.connected.has(uuid)) return Promise.resolve();
+    const renewal: PageRenewal = { again: false, done: Promise.resolve() };
+    this.renewals.set(uuid, renewal);
+    renewal.done = this.resend(uuid, renewal);
+    return renewal.done;
+  }
+
+  private async resend(uuid: string, renewal: PageRenewal): Promise<void> {
+    let wired: HelloContext | undefined;
+    do {
+      renewal.again = false;
+      const context = await this.context(uuid, HOST_LOGS.renew);
+      wired = context === undefined ? undefined : this.wired(context);
+    } while (renewal.again);
+    this.renewals.delete(uuid);
+    for (const connection of this.connected.get(uuid) ?? []) {
+      connection.renew(wired);
+    }
+  }
+
+  /** Принять соединение с готовым контекстом: пределы, `attach`, `hello`. */
+  private open(
+    uuid: string,
+    context: CallerContext<U>,
+    push: (text: string) => void,
+  ): Result<ServerLink, 'refused'> {
     const hello = this.wired(context);
     // Проверка — после последнего `await`: до `attach` соединений не прибудет.
     if (this.delivery.connections(uuid) >= CONNECTION_LIMIT) {
@@ -82,16 +150,23 @@ export class PageHost<U extends Identified> implements PageServerPort {
     });
     const connection = new PageConnection({
       session: this.spec.server.session(this.source(uuid)),
+      context: hello,
       push: (message) => outbox.push(message),
       logger: this.spec.logger,
       source: PAGE_CHANNEL,
     });
     this.delivery.attach(uuid, connection);
+    const own = this.connected.get(uuid) ?? new Set();
+    this.connected.set(uuid, own.add(connection));
     outbox.push({ kind: 'hello', context: hello });
     return ok({
       receive: (raw) => connection.receive(raw),
       close: () => {
         this.delivery.detach(uuid, connection);
+        own.delete(connection);
+        if (own.size === 0 && this.connected.get(uuid) === own) {
+          this.connected.delete(uuid);
+        }
         connection.close();
         if (!guest) return;
         guest = false;
@@ -140,7 +215,7 @@ export class PageHost<U extends Identified> implements PageServerPort {
    * Контекст `hello` (D-UI-99): место и признаки; субъект — только в форме
    * `subjectToWire` проекта. Без перевода или без субъекта поля нет: объект
    * субъекта на провод не уходит. Бросок перевода — `error` без текста
-   * броска (ERR-07) и `hello` без субъекта: действия по правам код экрана
+   * броска (ERR-07) и контекст без субъекта: действия по правам код экрана
    * скроет, сервер проверяет каждый вызов сам.
    */
   private wired(context: CallerContext<U>): HelloContext {
@@ -158,9 +233,13 @@ export class PageHost<U extends Identified> implements PageServerPort {
 
   /**
    * Контекст рендера соединения — `RenderContexts` по `uuid` токена. Сбой
-   * порта места или вызывающего — `error` без текста броска и `undefined`.
+   * порта места или вызывающего — `error` с текстом `failure`, без текста
+   * броска, и `undefined`.
    */
-  private async context(uuid: string): Promise<CallerContext<U> | undefined> {
+  private async context(
+    uuid: string,
+    failure: string,
+  ): Promise<CallerContext<U> | undefined> {
     // Id запроса соединения создаёт сервер: признак `generated` честен,
     // предупреждать не о чем.
     const trace = Trace.fromRequest(
@@ -170,7 +249,7 @@ export class PageHost<U extends Identified> implements PageServerPort {
     try {
       return await this.contexts.of(uuid, trace);
     } catch {
-      this.spec.logger.error(PAGE_CHANNEL, HOST_LOGS.context);
+      this.spec.logger.error(PAGE_CHANNEL, failure);
       return undefined;
     }
   }

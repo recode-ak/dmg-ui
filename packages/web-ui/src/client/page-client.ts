@@ -1116,6 +1116,8 @@ export class PageClient {
       case 'hello':
         // Контекст пришёл при соединении; повтор вид не меняет (D-UI-33).
         return this.idle();
+      case 'context':
+        return this.idle();
       default:
         return PageClient.unknown(message);
     }

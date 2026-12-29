@@ -9,6 +9,7 @@ import type {
 } from 'dmg-ui/server';
 import type {
   ClientMessage,
+  HelloContext,
   NotificationMessage,
   RefusedMessage,
   ServerMessage,
@@ -68,9 +69,17 @@ export type PageGateSpec = {
 /** Отказ ворот: источника нет или он чужой — `origin`; нет годного пропуска — `token`. */
 export type PageGateRefusal = 'origin' | 'token';
 
+/** Пометка идущего `connect`: пока собирался контекст, права сменились. */
+export type PageContextMark = { stale: boolean };
+
+/** Идущий пересчёт прав: `again` — повторить, `done` — сообщения отправлены. */
+export type PageRenewal = { again: boolean; done: Promise<void> };
+
 /** Одно соединение: сессия личности, отправка клиенту, лог. */
 export type PageConnectionSpec<U extends Identified> = {
   readonly session: UiSession<U>;
+  /** Контекст, ушедший в `hello`. */
+  readonly context: HelloContext;
   readonly push: (message: ServerMessage) => void;
   readonly logger: PageLogger;
   /** Источник записей лога — имя страничного канала. */

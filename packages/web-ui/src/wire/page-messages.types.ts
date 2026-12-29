@@ -29,11 +29,20 @@ export type UnwatchMessage = {
 export type ClientMessage = CallMessage | WatchMessage | UnwatchMessage;
 
 /**
- * Сервер → клиент: соединение принято; контекст рендера — один раз
- * (D-UI-33). `subject` — JSON из `subjectToWire` проекта, не объект субъекта.
+ * Сервер → клиент: соединение принято; контекст рендера; смена прав —
+ * `context` (D-UI-239). `subject` — JSON из `subjectToWire` проекта, не объект субъекта.
  */
 export type HelloMessage = {
   readonly kind: 'hello';
+  readonly context: HelloContext;
+};
+
+/**
+ * Сервер → клиент: права человека пересчитаны (D-UI-239). Контекст — целиком,
+ * не разницей; клиент перечитывает с ним свои экраны.
+ */
+export type ContextMessage = {
+  readonly kind: 'context';
   readonly context: HelloContext;
 };
 
@@ -102,6 +111,7 @@ export type RefusedMessage = {
 /** Сообщение сервера. */
 export type ServerMessage =
   | HelloMessage
+  | ContextMessage
   | ResultMessage
   | SignalMessage
   | WatchRefusedMessage
