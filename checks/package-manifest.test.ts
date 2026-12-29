@@ -9,7 +9,7 @@ const manifest = () => PackageManifest.read(ROOT);
 
 describe('PackageManifest', () => {
   describe('корневой package.json', () => {
-    it('ключи exports — вход, agent, chat-ui (и его testing), dmg-core (виды gen), example, graph, server, testing (и fixtures), text, tg-bot (его dev, live и testing), web-svelte, web-ui (и его testing)', () => {
+    it('ключи exports — вход, agent, chat-ui (и его testing), dmg-core (виды gen), example, graph, server, testing (и fixtures), text, tg-bot (его dev, live и testing), web-svelte, web-ui (его parts.css и testing)', () => {
       expect(Object.keys(manifest().exports()).sort()).toEqual([
         '.',
         './agent',
@@ -28,11 +28,23 @@ describe('PackageManifest', () => {
         './tg-bot/testing',
         './web-svelte',
         './web-ui',
+        './web-ui/parts.css',
         './web-ui/testing',
       ]);
     });
 
-    it('smoke-скрипт импортирует каждый вход из exports, кроме web-svelte, и ничего лишнего', () => {
+    it('стили — вход пакета, и сборщик их не выбрасывает', () => {
+      const { sideEffects } = JSON.parse(
+        readFileSync(join(ROOT, 'package.json'), 'utf8'),
+      ) as { sideEffects?: unknown };
+
+      expect(manifest().exports()['./web-ui/parts.css']).toBe(
+        './packages/web-ui/src/parts/parts.css',
+      );
+      expect(sideEffects).toEqual(['**/*.css']);
+    });
+
+    it('smoke-скрипт импортирует каждый вход из exports, кроме web-svelte и стилей, и ничего лишнего', () => {
       const script = readFileSync(
         join(ROOT, 'scripts/consumer-smoke.sh'),
         'utf8',
@@ -45,9 +57,10 @@ describe('PackageManifest', () => {
       // `./web-svelte` — файлы `.svelte`: голый Bun скрипта их не исполняет,
       // без сборщика с компилятором вход не импортировать; `svelte` у
       // потребителя к тому же необязательна. Установку проверяет сборка
-      // web-приложения продуктом.
+      // web-приложения продуктом. Стили не импортируются вовсе: скрипт смотрит,
+      // что файл лёг в `node_modules`.
       const declared = Object.keys(manifest().exports())
-        .filter((key) => key !== './web-svelte')
+        .filter((key) => key !== './web-svelte' && !key.endsWith('.css'))
         .map((key) => (key === '.' ? 'dmg-ui' : `dmg-ui/${key.slice(2)}`))
         .sort();
 

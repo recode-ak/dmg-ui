@@ -136,7 +136,17 @@ const manifest = (await Bun.file('node_modules/dmg-ui/package.json').json()) as 
   version: string;
   exports: Record<string, unknown>;
 };
+// `./web-svelte` — файлы `.svelte`, голый Bun их не исполняет; стили не
+// импортируются: у них проверяется только, что файл установлен.
+const styles = Object.entries(manifest.exports).filter(([key]) => key.endsWith('.css'));
+for (const [key, target] of styles) {
+  if (!(await Bun.file(`node_modules/dmg-ui/${String(target).slice(2)}`).exists())) {
+    console.error(`smoke: файла входа ${key} нет в node_modules/dmg-ui`);
+    process.exit(1);
+  }
+}
 const declared = Object.keys(manifest.exports)
+  .filter((key) => key !== './web-svelte' && !key.endsWith('.css'))
   .map((key) => (key === '.' ? 'dmg-ui' : `dmg-ui/${key.slice(2)}`))
   .sort();
 const checked = Object.keys(entries).sort();

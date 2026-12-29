@@ -5,7 +5,9 @@
   "license": "MIT",
   "author": "Nur",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "files": [
     "packages",
     "!packages/!(example)/**/!(*-story).test.ts",
@@ -39,6 +41,7 @@
     "./tg-bot/live": "./packages/tg-bot/live/index.ts",
     "./tg-bot/testing": "./packages/tg-bot/testing/index.ts",
     "./web-ui": "./packages/web-ui/src/index.ts",
+    "./web-ui/parts.css": "./packages/web-ui/src/parts/parts.css",
     "./web-ui/testing": "./packages/web-ui/testing/index.ts",
     "./web-svelte": "./packages/web-svelte/src/index.ts"
   },
