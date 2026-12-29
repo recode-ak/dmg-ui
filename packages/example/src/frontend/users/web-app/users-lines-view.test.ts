@@ -8,7 +8,7 @@ import { ScreenSession } from '../../web-app-kit/screen-session';
 import { UsersView } from './UsersView';
 import { usersViews } from './users-lines';
 
-const pageOf = (over: object = {}): ModulePage => {
+const pageOf = (over: object = {}, create: object = {}): ModulePage => {
   const form = InputForm.of(
     v.object({ title: v.pipe(v.string(), v.minLength(3)) }),
     {
@@ -45,6 +45,7 @@ const pageOf = (over: object = {}): ModulePage => {
           available: false,
           reason: 'Нельзя',
           form,
+          ...create,
         } as unknown as PageForm,
       ],
       links: [],
@@ -82,19 +83,18 @@ describe('вид карточки пользователя', () => {
 });
 
 describe('UsersView — разметка React', () => {
-  it('причина и замечания связаны с кнопкой и полем', () => {
+  it('недоступное с причиной — причина на месте кнопки', () => {
     const html = markup();
-    const found = (pattern: RegExp) => pattern.exec(html)?.[1];
 
-    const why = found(/<button[^>]*aria-describedby="([^"]+)"/);
-    expect(why).toMatch(/^why-.+-create$/);
-    expect(html).toContain(`id="${why}">Нельзя<`);
+    expect(html).toContain('<small class="dmg-sub" data-why="create">Нельзя<');
+    expect(html).not.toContain('<button');
+  });
 
-    const issues = found(/<input[^>]*aria-describedby="([^"]+)"/);
-    expect(issues).toBe('f-r-1:title-issues');
-    expect(html).toContain(`id="${issues}"`);
-    // Замечание не входит в имя поля: подпись названа отдельно.
-    expect(html).toContain('aria-labelledby="f-r-1:title-label"');
+  it('полей и свёрнутых форм нет: у экранов людей их не бывает', () => {
+    // Форма с полем и не главная — в виде Svelte она свёрнута.
+    const page = pageOf({}, { primary: false, reason: undefined });
+
+    expect(markup({}, page)).not.toMatch(/<input|<details|app-aside/);
   });
 
   it('«Проверить» — сразу после заметки, вне её (D-UI-248)', () => {
@@ -107,14 +107,9 @@ describe('UsersView — разметка React', () => {
     );
   });
 
-  it('заметка — в своей рамке ответа; замечание поля — словами под полем', () => {
-    const html = markup({ note: 'заметка' });
-
-    expect(html).toContain(
+  it('заметка — в своей рамке ответа', () => {
+    expect(markup({ note: 'заметка' })).toContain(
       '<p class="dmg-note" role="status" tabindex="-1" data-answer="">заметка</p>',
-    );
-    expect(html).toMatch(
-      /<span id="f-r-1:title-issues"><span class="dmg-note" data-kind="wrong">[^<]+<\/span>/,
     );
   });
 
