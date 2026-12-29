@@ -23,6 +23,7 @@ import {
   CodeLoader,
   CodeLoaders,
   type DataOf,
+  FORM_TEXTS,
   type OpenOptions,
   type RefreshSignal,
   type RenderContext,
@@ -69,10 +70,17 @@ const MISSING = testUuid(9);
 type World = {
   count: number;
   broken: boolean;
+  /** Сколько раз читалось «Хранилище». */
+  loads: number;
   readonly calls: string[];
 };
 
-const worldOf = (): World => ({ count: 2, broken: false, calls: [] });
+const worldOf = (): World => ({
+  count: 2,
+  broken: false,
+  loads: 0,
+  calls: [],
+});
 
 /** Вход «в начало»: текст без вариантов. */
 const LobbyScreenDef = ScreenDef.define({
@@ -180,7 +188,7 @@ const VaultScreenDef = ScreenDef.define({
       uc: CompleteTaskUcDef,
     },
   },
-  catches: [TaskErrors.ALREADY_DONE],
+  catches: [TaskErrors.ALREADY_DONE, CoreErrors.SERVICE_UNAVAILABLE],
 });
 
 const Title = v.pipe(
@@ -356,6 +364,7 @@ class VaultCode extends ScreenCode<typeof VaultScreenDef> {
   }
 
   override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    this.world.loads += 1;
     return ok({});
   }
 }
@@ -534,6 +543,7 @@ const views = AppChatViews.ofSet(OutSetDef, [
     ScreenPresenter.for(LogScreenDef, ({ data }) => `Журнал: ${data?.count}`),
     ScreenPresenter.for(VaultScreenDef, () => 'Хранилище', {
       [TaskErrors.ALREADY_DONE.code]: 'Уже сделано.',
+      [CoreErrors.SERVICE_UNAVAILABLE.code]: 'Хранилище закрыто.',
     }),
     ScreenPresenter.for(FormScreenDef, () => 'Форма'),
     ScreenPresenter.for(SwitchScreenDef, ({ state }) =>
@@ -1068,6 +1078,60 @@ describe.each(MESSENGERS)(
       expect(caught).toBe('Уже сделано.\n\nХранилище');
       const archived = ErrorText.of(TaskErrors.ARCHIVED.make()).summary;
       expect(lastText(s.messenger)).toBe(`${archived}\n\nХранилище`);
+    });
+
+    test.each([
+      [
+        'SERVER_INTERNAL',
+        CoreErrors.SERVER_INTERNAL.make(),
+        `${ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary}. ${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`,
+      ],
+      [
+        'REQUEST_CONFLICT in_progress',
+        CoreErrors.REQUEST_CONFLICT.make({
+          requestId: 'r-1',
+          reason: 'in_progress',
+        }),
+        `${FORM_TEXTS.stillRunning} ${FORM_TEXTS.check}`,
+      ],
+      [
+        'REQUEST_CONFLICT input',
+        CoreErrors.REQUEST_CONFLICT.make({
+          requestId: 'r-1',
+          reason: 'input',
+        }),
+        FORM_TEXTS.superseded,
+      ],
+    ] as const)(
+      'refused без полей, %s: фраза о неизвестном исходе, экран перечитан',
+      async (_name, error, said) => {
+        const s = sceneOf({ messenger: make() });
+        await s.enter('vault');
+        s.kit.ucs.answer(CompleteTaskUcDef, err(ErrorDef.serialize(error)));
+
+        await s.press('Отправить');
+
+        expect(s.world.loads).toBe(2);
+        expect(lastText(s.messenger)).toBe(`${said}\n\nХранилище`);
+      },
+    );
+
+    test('refused: свой текст экрана главнее фразы, экран всё равно перечитан', async () => {
+      const s = sceneOf({ messenger: make() });
+      await s.enter('vault');
+      s.kit.ucs.answer(
+        CompleteTaskUcDef,
+        err(
+          ErrorDef.serialize(
+            CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+          ),
+        ),
+      );
+
+      await s.press('Отправить');
+
+      expect(s.world.loads).toBe(2);
+      expect(lastText(s.messenger)).toBe('Хранилище закрыто.\n\nХранилище');
     });
 
     test('stale — вид на новых данных с заметкой «Экран обновился.» в живом месте; действие не исполнено', async () => {

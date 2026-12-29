@@ -315,11 +315,19 @@ export type RecordData = {
   secretSet: boolean;
 };
 
-/** «Сервер» экрана «Запись»: тест меняет запись между показом и отправкой. */
-export type RecordWorld = { record: RecordData };
+/**
+ * «Сервер» экрана «Запись»: тест меняет запись между показом и отправкой.
+ * `loads` — сколько раз экран читал запись; `failure` — чтение отказывает.
+ */
+export type RecordWorld = {
+  record: RecordData;
+  loads: number;
+  failure?: DomainError;
+};
 
 /** Запись версии `EDIT_VERSION` с начальными значениями правки; секрет задан. */
 export const recordWorld = (): RecordWorld => ({
+  loads: 0,
   record: {
     version: EDIT_VERSION,
     title: EDIT_INITIAL.title,
@@ -459,7 +467,9 @@ class TaskRecordCode extends ScreenCode<Record_> {
   }
 
   override async load(): Promise<Result<DataOf<Record_>, DomainError>> {
-    const { record } = this.world;
+    const { record, failure } = this.world;
+    this.world.loads += 1;
+    if (failure !== undefined) return err(failure);
     return ok({ ...record, days: [...record.days] });
   }
 
@@ -659,12 +669,18 @@ export const RECORD_CAUGHT: CaughtTexts = {
   [TaskErrors.ALREADY_DONE.code]: 'Срок уже прошёл.',
 };
 
-const wizardChatViews = (caught: CaughtTexts) =>
+/** Текст вида «Записи»: подпись экрана; тесту перечитывания нужны данные. */
+type RecordText = (view: { readonly data?: RecordData }) => string;
+
+const wizardChatViews = (
+  caught: CaughtTexts,
+  record: RecordText = () => 'Запись',
+) =>
   ChatViews.of(WizardUiModuleDef, [
     ScreenPresenter.for(TaskRequestScreenDef, () => 'Заявка'),
     ScreenPresenter.for(TaskBoardScreenDef, () => 'Доска'),
     ScreenPresenter.for(TaskExtraScreenDef, () => 'Дополнительно'),
-    ScreenPresenter.for(TaskRecordScreenDef, () => 'Запись', caught),
+    ScreenPresenter.for(TaskRecordScreenDef, record, caught),
     ScreenPresenter.for(TaskPickScreenDef, () => 'Выбор'),
   ]);
 
@@ -672,8 +688,8 @@ const wizardChatViews = (caught: CaughtTexts) =>
  * Представления экранов набора (для `Conversation`): текст вида — подпись
  * экрана; `caught` — свои тексты отказов «Записи» (по умолчанию нет).
  */
-export const wizardViews = (caught: CaughtTexts = {}) =>
-  AppChatViews.ofSet(WizardSetDef, [wizardChatViews(caught)]);
+export const wizardViews = (caught: CaughtTexts = {}, record?: RecordText) =>
+  AppChatViews.ofSet(WizardSetDef, [wizardChatViews(caught, record)]);
 
 /** Те же представления для приложения диалога — узел бесед (`Conversations`) сверяет приложение. */
 export const wizardAppViews = () =>

@@ -198,8 +198,12 @@ export class ConversationOutput {
     | undefined {
     const screen = this.shownTalk;
     if (screen === undefined) return undefined;
-    const options = this.message?.options ?? [];
-    return { screen, refs: options.map((option) => option.ref) };
+    return { screen, refs: this.refs() };
+  }
+
+  /** Ссылки кнопок последнего сообщения места. */
+  refs(): readonly string[] {
+    return this.message?.options.map((option) => option.ref) ?? [];
   }
 
   /** Счётчик показов в место: не вырос — разбор сигнала туда ничего не слал. */

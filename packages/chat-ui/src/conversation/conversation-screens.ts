@@ -6,6 +6,7 @@ import {
   ExitTargets,
   type InstanceJson,
   type InstanceView,
+  RefusalText,
   type ScreenInstance,
 } from 'dmg-ui';
 import type { SendOptions } from '../messenger/messenger.types';
@@ -36,6 +37,12 @@ type LiveScreen = {
   shown: string;
   page: number;
   seen?: { readonly composed: string; readonly revision: number };
+  /**
+   * След отправки, после отказа которой дело могло исполниться: перед
+   * следующим показом экран читается заново. Новое чтение — новый `live`,
+   * в снимок не идёт.
+   */
+  doubt?: Trace;
 };
 
 /** Показанное живого экрана: отпечаток и страница вариантов. */
@@ -356,10 +363,27 @@ export class ConversationScreens {
     else await this.show(answer);
   }
 
-  /** Вид живого экрана в живое место; `lead` — заметка перед видом. */
+  /** Отказ отправки, при котором дело могло исполниться: показанное под сомнением. */
+  doubt(trace: Trace): void {
+    if (this.live !== undefined) this.live.doubt = trace;
+  }
+
+  /** Живой экран под сомнением: после отказа отправки он ещё не перечитан. */
+  doubted(): boolean {
+    return this.live?.doubt !== undefined;
+  }
+
+  /**
+   * Вид живого экрана в живое место; `lead` — заметка перед видом. Экран под
+   * сомнением сначала читается заново: прежние данные свежими не подаются.
+   */
   async show(lead?: string, send?: SendOptions): Promise<void> {
     const live = this.live;
     if (live === undefined) return;
+    if (live.doubt !== undefined) {
+      await this.reread(live.doubt, lead, send);
+      return;
+    }
     const view = live.instance.view();
     const composed = this.compose(view);
     const messages = this.parts.replies.screen(
@@ -459,6 +483,56 @@ export class ConversationScreens {
     this.attach(restored, live.serial, { shown, page: live.page });
     this.parts.rebased(live.serial, from, view.revision);
     return view;
+  }
+
+  /** Экран под сомнением прочитан заново не нами: сомнение снято. */
+  trust(): void {
+    if (this.live !== undefined) this.live.doubt = undefined;
+  }
+
+  /**
+   * Перечитывание под сомнением бросило. Мастер жив — его шаг на месте,
+   * сказана только заметка `lead`. Мастера нет — кнопок, по которым идти
+   * дальше, могло не остаться: выход, как при отказе чтения.
+   */
+  private async lost(lead: string | undefined): Promise<void> {
+    const live = this.live;
+    if (live === undefined) return;
+    if (this.parts.drafts(live.serial)) {
+      if (lead !== undefined) await this.parts.output.note(lead);
+      return;
+    }
+    const view: InstanceView = {
+      ...live.instance.view(),
+      status: 'refused',
+      refusal: new RefusalText([]).defect(),
+    };
+    live.seen = undefined;
+    await this.parts.output.view(
+      live.serial,
+      this.parts.replies.screen(this.compose(view), view, live.serial, lead, 0),
+      undefined,
+    );
+  }
+
+  /**
+   * Перечитывание экрана под сомнением и его вид; экран не восстановлен —
+   * вход «в начало». Чтение бросило — выход `lost`, бросок идёт дальше.
+   */
+  private async reread(
+    doubt: Trace,
+    lead?: string,
+    send?: SendOptions,
+  ): Promise<void> {
+    let view: InstanceView | undefined;
+    try {
+      view = await this.renewed(doubt);
+    } catch (error) {
+      await this.lost(lead);
+      throw error;
+    }
+    if (view === undefined) await this.home(doubt, lead);
+    else await this.show(lead, send);
   }
 
   /** Для снимка беседы: живой экран или ещё не поднятый экран снимка; место — от живого места. */

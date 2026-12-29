@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ErrorDef, ErrorText, ok, Trace } from 'dmg-core';
+import { CoreErrors, ErrorDef, ErrorText, ok, Trace } from 'dmg-core';
 import { MemoryLogger, testUuid } from 'dmg-core/testing';
 import {
   CompleteTaskUcDef,
@@ -7,7 +7,7 @@ import {
   TaskErrors,
   TaskEvents,
 } from 'dmg-core/testing/example';
-import { type AppCodeLoaders, NotificationCode } from 'dmg-ui';
+import { type AppCodeLoaders, FORM_TEXTS, NotificationCode } from 'dmg-ui';
 import {
   ExampleDialogUiAppDef,
   exampleCodes,
@@ -568,6 +568,63 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     expect(reactions(s.messenger.journal.slice(mark))).toEqual([
       ErrorText.of(error).summary,
     ]);
+  });
+
+  const unavailable = CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' });
+  const conflictOf = (reason: 'input' | 'in_progress') =>
+    CoreErrors.REQUEST_CONFLICT.make({ requestId: 'r-1', reason });
+
+  test.each([
+    [
+      'SERVICE_UNAVAILABLE',
+      unavailable,
+      `${ErrorText.of(unavailable).summary}. ${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`,
+    ],
+    [
+      'REQUEST_CONFLICT in_progress',
+      conflictOf('in_progress'),
+      `${FORM_TEXTS.stillRunning} ${FORM_TEXTS.check}`,
+    ],
+    ['REQUEST_CONFLICT input', conflictOf('input'), FORM_TEXTS.superseded],
+  ] as const)(
+    'отказ UC с неизвестным исходом, %s — ответ с фразой',
+    async (_name, error, said) => {
+      const s = sceneOf(make);
+      s.kit.ucs.answer(CompleteTaskUcDef, {
+        ok: false,
+        error: ErrorDef.serialize(error),
+      });
+      await s.enter('start');
+      await s.notify(assigned('e-1', { actions: [COMPLETE] }));
+      const mark = s.messenger.journal.length;
+
+      await s.pressRef(actionRef(s));
+
+      expect(reactions(s.messenger.journal.slice(mark))).toEqual([said]);
+    },
+  );
+
+  test('отказ с неизвестным исходом из catches — сообщение уведомления правится тем же текстом с фразой', async () => {
+    const s = sceneOf(make);
+    s.kit.actions.run = async () => ({
+      kind: 'refused',
+      refusal: {
+        code: CoreErrors.SERVICE_UNAVAILABLE.code,
+        text: 'Склад закрыт',
+        caught: true,
+      },
+    });
+    await s.enter('start');
+    await s.notify(assigned('e-1', { actions: [COMPLETE] }));
+    const mark = s.messenger.journal.length;
+
+    await s.pressRef(actionRef(s));
+
+    expect(
+      editsOf(s.messenger.journal.slice(mark)).map((e) => textOf(e.message)),
+    ).toEqual(
+      editing ? [`Склад закрыт. ${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`] : [],
+    );
   });
 
   test('нажатие действия, код выбрал заметку: у мессенджера с правкой сообщение уведомления правится на месте — reply и заметка двумя строками, ни вариантов, ни ссылок, ответ на нажатие — reply; без правки сообщение не трогается, ответ — reply и заметка новым сообщением', async () => {
