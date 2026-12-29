@@ -424,7 +424,7 @@ export class PageClient {
     if (ready.instance === undefined) return ready.outcome;
     const { instance } = ready;
     return this.act(region, {
-      ...this.begun(region, action, input),
+      ...this.begun(region, instance, action, input),
       instance,
       action,
       input,
@@ -454,7 +454,7 @@ export class PageClient {
     const ready = this.acting(region);
     if (ready.instance === undefined) return ready.outcome;
     return this.act(region, {
-      ...this.begun(region, action, input),
+      ...this.begun(region, ready.instance, action, input),
       instance: ready.instance,
       action,
       input,
@@ -493,7 +493,7 @@ export class PageClient {
       return this.unavailable(region, 'disabled');
     }
     return this.act(region, {
-      ...this.begun(region, pending.action, pending.input),
+      ...this.begun(region, instance, pending.action, pending.input),
       instance,
       action: pending.action,
       input: pending.input,
@@ -854,14 +854,39 @@ export class PageClient {
   /** Начало действия: открытие области, время нажатия и что исполняется. */
   private begun(
     region: PageRegionName,
+    instance: ScreenInstance,
     action: string,
     input: unknown,
   ): Pick<Act, 'visit' | 'gesture'> {
     const key = PageClient.actionKey(action, input, false);
     return {
       visit: this.regions.visit(region),
-      gesture: { at: this.regions.now(), key },
+      gesture: { at: this.regions.press(region, instance), key },
     };
+  }
+
+  /** После нажатия человек начал в области новое: исход её не сменяет. */
+  private overtaken(region: PageRegionName, act: Act): boolean {
+    return this.regions.occupied(region, act.gesture.at, act.instance);
+  }
+
+  /** Слова исхода, не сменившего экран: заметка, а без неё — «выполнено». */
+  private arrived(act: Act, note: string | undefined): PageSaid | undefined {
+    if (note !== undefined) return lasting(note);
+    return this.commands(act) ? DONE : undefined;
+  }
+
+  /** Переход не исполнен: экран на месте, исход сказан словами области. */
+  private kept(
+    region: PageRegionName,
+    act: Act,
+    note: string | undefined,
+  ): void {
+    this.regions.settled(
+      region,
+      { ...act.gesture, done: true },
+      this.arrived(act, note),
+    );
   }
 
   /** Своё действие ещё числится начатым: его исход и разбирается. */
@@ -949,7 +974,9 @@ export class PageClient {
 
   /**
    * Переход по исходу: цель открыта (с заметкой экрана у области цели —
-   * D-UI-175), временная область после шага закрыта, если в ней всё ещё он.
+   * D-UI-175), временная область после шага закрыта. Начатое человеком после
+   * нажатия переход не сменяет (D-UI-239): занята цель — она не открывается,
+   * занята область действия — не закрывается.
    */
   private async moved(
     region: PageRegionName,
@@ -958,10 +985,17 @@ export class PageClient {
     note: string | undefined,
   ): Promise<void> {
     const target = this.regions.target(region, address.screen);
+    if (this.overtaken(target, act)) {
+      this.kept(region, act, note);
+      return;
+    }
+    // Вопрос о действии закрыт до открытия: код цели может не загрузиться.
+    if (target !== region) {
+      this.regions.settled(region, { ...act.gesture, done: true });
+    }
     await this.openJson(target, address, this.done(act, note));
-    if (target === region || this.regions.visit(region) !== act.visit) return;
+    if (target === region || this.overtaken(region, act)) return;
     if (PAGE_TRANSIENT_REGIONS.includes(region)) this.clear(region);
-    else this.regions.settled(region, { ...act.gesture, done: true });
   }
 
   /**
@@ -989,6 +1023,10 @@ export class PageClient {
           ? exit
           : DefText.fill(spec.label, data);
     const note = filled?.trim() === '' ? undefined : filled;
+    if (this.overtaken(region, act)) {
+      this.kept(region, act, note);
+      return;
+    }
     const said = this.done(act, note);
     const target = this.targets.find(screen, exit, data);
     if (target.kind === 'back' && target.unresolved === true) {
@@ -1008,15 +1046,26 @@ export class PageClient {
             : this.start;
       // Корень уже на цели — не открывается заново: слой закрывается, как
       // при `back`; заметка — у той области, что сменилась.
-      if (address !== undefined && !this.showing(PAGE_ROOT_REGION, address)) {
-        await this.open(PAGE_ROOT_REGION, address, said);
-        this.clear(region);
-      } else {
+      if (address === undefined || this.showing(PAGE_ROOT_REGION, address)) {
         this.clear(region, note === undefined ? undefined : lasting(note));
+      } else if (this.overtaken(PAGE_ROOT_REGION, act)) {
+        this.clear(region, this.arrived(act, note));
+      } else {
+        await this.open(PAGE_ROOT_REGION, address, said);
+        if (!this.overtaken(region, act)) this.clear(region);
       }
       return;
     }
-    if (target.kind === 'back' && this.history?.returnable() === true) {
+    // Движение назад вернуло бы и слои: сменённые после нажатия оно бы стёрло.
+    const layered = PAGE_REGIONS.some(
+      (name) =>
+        name !== PAGE_ROOT_REGION && this.regions.visit(name) > act.gesture.at,
+    );
+    if (
+      target.kind === 'back' &&
+      !layered &&
+      this.history?.returnable() === true
+    ) {
       this.exitNote = note;
       if (!(await this.history.back())) this.exitNote = undefined;
       return;

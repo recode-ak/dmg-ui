@@ -85,6 +85,30 @@ export class PageRegions {
     return this.slot(name).visit;
   }
 
+  /** Нажато действие на экземпляре области; время нажатия. */
+  press(name: PageRegionName, instance: ScreenInstance): number {
+    const at = this.ticket();
+    this.slot(name).press = { at, instance };
+    return at;
+  }
+
+  /**
+   * После `since` человек начал здесь новое: область открыли или закрыли, или
+   * нажали действие на другом экземпляре. Действия того же экземпляра идут
+   * очередью и сменить его экран друг другу не мешают.
+   */
+  occupied(
+    name: PageRegionName,
+    since: number,
+    instance: ScreenInstance,
+  ): boolean {
+    const { visit, press } = this.slot(name);
+    if (visit > since) return true;
+    return (
+      press !== undefined && press.at > since && press.instance !== instance
+    );
+  }
+
   /** Область говорит о непроверенном действии (D-UI-248). */
   doubted(name: PageRegionName): boolean {
     return this.slot(name).words.doubted;
@@ -480,6 +504,7 @@ export class PageRegions {
       unlisten: undefined,
       words: PageWords.NONE,
       visit: 0,
+      press: undefined,
       last: undefined,
       loading: undefined,
       ticket: 0,

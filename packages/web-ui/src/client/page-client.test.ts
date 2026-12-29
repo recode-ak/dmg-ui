@@ -3594,29 +3594,34 @@ const RewriteAppDef = UiAppDef.define({
   },
 });
 
-/** Вкладка формы с подтверждением: форма открыта в `main`. */
-const rewriting = async () => {
+/**
+ * Вкладка формы с подтверждением: форма открыта в `main`. `registered.broken`
+ * — код экрана регистрации не загружается.
+ */
+const rewriting = async (placements: readonly PagePlacement[] = []) => {
   const code = new RewriteCode();
-  const registered = { readable: true };
+  const registered = { readable: true, broken: false };
   const end = new StubEnd();
+  const clock = new ManualPageClock();
   const client = new PageClient({
     app: RewriteAppDef,
     codes: AppCodeLoaders.of(RewriteAppDef, [
       CodeLoaders.of(RewriteUiModuleDef, [
         CodeLoader.screen(RewriteScreenDef, async () => code),
-        CodeLoader.screen(
-          RegisteredScreenDef,
-          async () => new RegisteredCode(registered),
-        ),
+        CodeLoader.screen(RegisteredScreenDef, async () => {
+          if (registered.broken) throw new Error('код не загрузился');
+          return new RegisteredCode(registered);
+        }),
       ]),
     ]),
     routes: [],
     end,
     observer: new MemoryUiObserver(),
-    clock: new ManualPageClock(),
+    clock,
+    placements,
   });
   await client.route('/forms/rewrite');
-  return { client, end, code, registered };
+  return { client, end, code, registered, clock };
 };
 
 /** Подставная цель жеста: помнит последнее состояние области и «роняет» на неё значение варианта. */
@@ -9004,5 +9009,283 @@ describe('PageClient — слова области: события не зати
         ),
       );
     });
+  });
+
+  describe('поздний переход не сменяет начатого после нажатия (Р4, находка 10)', () => {
+    const REWRITE = { screen: 'rewriteUi/forms/rewrite', params: {} };
+    const REGISTERED = { screen: 'rewriteUi/forms/registered', params: {} };
+    const inMain: PagePlacement = {
+      screen: RegisteredScreenDef,
+      region: 'main',
+    };
+    const inSide: PagePlacement = {
+      screen: RegisteredScreenDef,
+      region: 'side',
+    };
+
+    /** Новые права: чтение не дождалось действия, экземпляры областей новые. */
+    const renewed = async (end: StubEnd, clock: ManualPageClock) => {
+      end.emit({ kind: 'context', context: CONTEXT });
+      await end.flush();
+      clock.advance(RENEW_WAIT_MS);
+      await end.flush();
+    };
+
+    const rewrite = (client: PageClient, region: PageRegionName) =>
+      client.submit(region, 'rewrite', { title: 'Соль' });
+
+    /**
+     * «Зарегистрировать» из `from` в пути; цель — экран регистрации по
+     * `placements`.
+     */
+    const registering = async (
+      placements: readonly PagePlacement[],
+      from: PageRegionName = 'main',
+    ) => {
+      const t = await rewriting([
+        { screen: RewriteScreenDef, region: from },
+        ...placements,
+      ]);
+      if (from !== 'main') await t.client.openLink(REWRITE);
+      t.code.leaves = true;
+      t.end.answer('createTask', ok({ taskId: TASK_A })).hold('createTask');
+      const sending = t.client.submit(from, 'register', { title: 'Хлеб' });
+      await t.end.flush();
+      const answer = async () => {
+        t.end.release('createTask');
+        await sending;
+      };
+      return { ...t, answer };
+    };
+
+    const screenIn = (client: PageClient, region: PageRegionName) =>
+      client.region(region).address?.screen;
+
+    test('в ту же область: на ней нажато другое — экран на месте, «выполнено» видно', async () => {
+      const { client, end, clock, answer } = await registering([inMain]);
+      await renewed(end, clock);
+      await rewrite(client, 'main');
+
+      await answer();
+
+      expect(screenIn(client, 'main')).toBe(REWRITE.screen);
+      expect(client.region('main').confirm).toBeDefined();
+      expect(said(client)).toEqual(words(DONE));
+    });
+
+    test.each([
+      {
+        name: 'открыта',
+        act: (client: PageClient) => client.openLink(REGISTERED),
+        left: REGISTERED.screen,
+      },
+      {
+        name: 'закрыта',
+        act: async (client: PageClient) => {
+          await client.openLink(REGISTERED);
+          client.close('side');
+        },
+        left: undefined,
+      },
+    ])('в другую: цель $name после нажатия — не тронута', async (row) => {
+      const { client, answer } = await registering([inSide]);
+      await row.act(client);
+      const side = journal(client, 'side');
+
+      await answer();
+
+      expect(side).toHaveLength(1);
+      expect(screenIn(client, 'side')).toBe(row.left);
+      expect(screenIn(client, 'main')).toBe(REWRITE.screen);
+      expect(said(client)).toEqual(words(DONE));
+    });
+
+    test('из side в main: в main нажато другое — main цел, слова у side', async () => {
+      const { client, answer } = await registering([inMain], 'side');
+      await rewrite(client, 'main');
+
+      await answer();
+
+      expect(screenIn(client, 'main')).toBe(REWRITE.screen);
+      expect(client.region('main').confirm).toBeDefined();
+      expect(screenIn(client, 'side')).toBe(REWRITE.screen);
+      expect(said(client, 'side')).toEqual(words(DONE));
+    });
+
+    test('из окна в main, открытую после нажатия: окно не закрыто', async () => {
+      const { client, answer } = await registering([inMain], 'modal');
+      await client.route('/forms/rewrite');
+
+      await answer();
+
+      expect(screenIn(client, 'main')).toBe(REWRITE.screen);
+      expect(said(client, 'modal')).toEqual(words(DONE));
+    });
+
+    test('в другую: цель не трогали — переход прежний, окно закрыто', async () => {
+      const { client, answer } = await registering([inMain], 'modal');
+
+      await answer();
+
+      expect(screenIn(client, 'main')).toBe(REGISTERED.screen);
+      expect(client.region('modal').status).toBe('empty');
+    });
+
+    test('в другую: нажато в области действия — цель открыта, область не закрыта', async () => {
+      const { client, end, clock, answer } = await registering(
+        [inSide],
+        'modal',
+      );
+      await renewed(end, clock);
+      await rewrite(client, 'modal');
+
+      await answer();
+
+      expect(screenIn(client, 'side')).toBe(REGISTERED.screen);
+      expect(client.region('modal').confirm).toBeDefined();
+    });
+
+    test('второе нажатие на том же экземпляре переходу не мешает', async () => {
+      const { client, answer } = await registering([inMain]);
+      const next = rewrite(client, 'main');
+
+      await answer();
+      await next;
+
+      expect(screenIn(client, 'main')).toBe(REGISTERED.screen);
+    });
+
+    /** «Создать» в пути: его выход ведёт `main` на вход `start`. */
+    const leaving = async () => {
+      const t = await listed(
+        answered().answer('completeTask', forbidden).hold('createTask'),
+      );
+      const sending = create(t.client);
+      await t.end.flush();
+      const answer = async () => {
+        t.end.release('createTask');
+        await sending;
+      };
+      return { ...t, answer };
+    };
+
+    test('выход: в области нажато другое — экран на месте, слова выхода рядом', async () => {
+      const { client, end, clock, answer } = await leaving();
+      await renewed(end, clock);
+      await complete(client);
+      const main = journal(client, 'main');
+
+      await answer();
+
+      expect(statuses(main)).not.toContain('loading');
+      expect(said(client)).toEqual(words(`${DENIED} Задача создана`));
+    });
+
+    test('выход: выбор на новом экземпляре не считается', async () => {
+      const { client, end, clock, answer } = await leaving();
+      await renewed(end, clock);
+      await toggle(client);
+      const main = journal(client, 'main');
+
+      await answer();
+
+      expect(statuses(main)).toContain('loading');
+    });
+
+    /** Меню в окне над «Назначенные мне»; «Закрыть» ведёт корень на `start`. */
+    const closingMenu = async () => {
+      const t = tab(answered(), undefined, [
+        { screen: MainMenuScreenDef, region: 'modal' },
+      ]);
+      await t.client.route('/assigned');
+      await t.client.openLink({ screen: MENU_ID, params: {} });
+      return t;
+    };
+
+    test.each([
+      {
+        name: 'открыт',
+        act: (client: PageClient) => client.route('/assigned'),
+      },
+      {
+        name: 'занят действием',
+        act: (client: PageClient) =>
+          client.submit('main', 'completeSelected', {}),
+      },
+    ])(
+      'выход из окна с адресом в корне, корень $name после нажатия',
+      async (row) => {
+        const { client, end } = await closingMenu();
+        const closing = client.submit('modal', 'close', {});
+        const pressing = row.act(client);
+
+        await Promise.all([closing, pressing]);
+        await end.flush();
+
+        expect(screenIn(client, 'main')).toBe(ASSIGNED_ID);
+        expect(client.region('modal').status).toBe('empty');
+        expect(said(client, 'modal')).toEqual(words('Работа закончена'));
+      },
+    );
+
+    test('выход из окна: окно открыли заново, пока грузился корень, — не закрыто', async () => {
+      const { client, end } = await closingMenu();
+      end.hold('listTasks');
+      const closing = client.submit('modal', 'close', {});
+      await end.flush();
+      await client.openLink({ screen: MENU_ID, params: {} });
+
+      end.release('listTasks');
+      await closing;
+
+      expect(screenIn(client, 'main')).toBe(LIST_ID);
+      expect(screenIn(client, 'modal')).toBe(MENU_ID);
+    });
+
+    /** Список корнем, позади есть своя запись, рядом — «Назначенные мне». */
+    const returnable = async () => {
+      const t = await booted(new MemoryPageHistory('/assigned'));
+      await t.client.route(SIDE_ASSIGNED_URL);
+      return t;
+    };
+    const SIDE_ASSIGNED_URL = `/?_side=${encodeURIComponent('/assigned')}`;
+
+    test('«назад» из корня: слой сменили после нажатия — он остаётся', async () => {
+      const { client, end } = await returnable();
+      const closing = client.submit('main', 'close', {});
+      const opening = client.openLink(CARD_LINK);
+
+      await Promise.all([closing, opening]);
+      await end.flush();
+
+      expect(screenIn(client, 'side')).toBe(CARD_ID);
+      expect(screenIn(client, 'main')).toBe(LIST_ID);
+    });
+
+    test('«назад» из корня: слоя не трогали — движение назад', async () => {
+      const { client, end, history } = await returnable();
+
+      await client.submit('main', 'close', {});
+      await end.flush();
+
+      expect(history.position).toBe(0);
+      expect(screenIn(client, 'main')).toBe(ASSIGNED_ID);
+    });
+  });
+
+  test('Р5: цель не загрузилась — «могло записаться» у прежней области не осталось', async () => {
+    const { client, end, code, registered } = await rewriting();
+    const register = () => client.submit('main', 'register', { title: 'Хлеб' });
+    end.answer('createTask', silence);
+    await register();
+    expect(client.region('main').check).toBe(true);
+    end.answer('createTask', ok({ taskId: TASK_A }));
+    code.leaves = true;
+    registered.broken = true;
+
+    await expect(register()).rejects.toThrow('не загрузился');
+
+    expect(said(client, 'side')).toEqual(words(PAGE_NOTES.unread));
+    expect(said(client)).toEqual(words(undefined));
   });
 });
