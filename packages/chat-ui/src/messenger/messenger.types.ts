@@ -37,6 +37,8 @@ export type Delivery<T> = Result<T, Undelivered>;
 export type SendOptions = {
   /** Не ответ на сигнал собеседника, а по инициативе (перечитывание по событию). */
   readonly initiative?: boolean;
+  /** Без звука уведомления, если у канала он есть. */
+  readonly silent?: boolean;
 };
 
 /** Итог `update`: handle сообщения на экране и была ли правка на месте. */

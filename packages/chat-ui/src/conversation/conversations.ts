@@ -320,6 +320,7 @@ export class Conversations<U extends Identified>
       refresh: session,
       observer,
       app,
+      ...(this.spec.after === undefined ? {} : { after: this.spec.after }),
     });
     const conversation = new Conversation(
       {
