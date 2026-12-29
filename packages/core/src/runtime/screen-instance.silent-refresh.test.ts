@@ -321,17 +321,37 @@ describe('Сигнал, а чтение не ответило — события
     expect(s.kit.observer.kinds()).toContain('defect');
   });
 
-  test('новое событие начинает счёт повторов заново и повторяется само', async () => {
+  test('новое событие читает сразу, срок и счёт повторов прежние', async () => {
     const s = await silentScene();
     await s.tick();
-    expect(s.kit.clock.waiting()).toEqual([10_000]);
+    const before = reads(s.kit);
 
     await s.emit(2);
-    expect(s.kit.clock.waiting()).toEqual([2_000]);
-    await s.tick();
 
-    expect(s.kit.ucs.calls.at(-1)).toMatchObject({ eventId: 'e-2' });
+    expect(reads(s.kit)).toBe(before + 1);
     expect(s.kit.clock.waiting()).toEqual([10_000]);
+    await s.tick();
+    expect(s.kit.ucs.calls.at(-1)).toMatchObject({ eventId: 'e-2' });
+    expect(s.kit.clock.waiting()).toEqual([60_000]);
+  });
+
+  test('поток разных событий не откладывает «waiting»: по чтению на событие, срок один', async () => {
+    const s = await silentScene();
+    const before = reads(s.kit);
+    let events = 1;
+    while (s.list.view().behind === 'retrying' && events < 10) {
+      events += 1;
+      await s.emit(events);
+      expect(s.kit.clock.waiting()).toHaveLength(1);
+      await s.tick();
+    }
+
+    expect(s.list.view().behind).toBe('waiting');
+    expect(reads(s.kit)).toBe(before + 3 + 3);
+    expect(s.changes).toEqual([
+      { cause: 'behind', revision: 1 },
+      { cause: 'behind', revision: 1 },
+    ]);
   });
 
   test('дубль того же события не добавляет повтора и счёт не начинает', async () => {
@@ -344,17 +364,38 @@ describe('Сигнал, а чтение не ответило — события
     expect(s.changes).toEqual([{ cause: 'behind', revision: 1 }]);
   });
 
-  test('после конца повторов новое событие повторяет снова, дубль — нет', async () => {
+  test('после конца повторов событие читает сразу и оставляет «waiting»', async () => {
     const s = await silentScene();
     while (await s.tick()) {
       // повторы кончаются сами
     }
+    const before = reads(s.kit);
+    const changes = s.changes.length;
 
     await s.emit(1);
-    expect(s.kit.clock.waiting()).toEqual([]);
     await s.emit(2);
 
-    expect(s.list.view().behind).toBe('retrying');
+    expect(reads(s.kit)).toBe(before + 2);
+    expect(s.list.view().behind).toBe('waiting');
+    expect(s.kit.clock.waiting()).toEqual([]);
+    expect(s.changes).toHaveLength(changes);
+  });
+
+  test.each([
+    ['удачное чтение', ok([...TASKS])],
+    ['определённый отказ', DENIED],
+  ])('%s сбрасывает счёт молчания', async (name, answer) => {
+    const s = await silentScene();
+    await s.tick();
+    s.kit.ucs.answer(ListTasksUcDef, answer);
+    await s.emit(2);
+    expect(s.kit.clock.waiting()).toEqual([]);
+    // После отказа экран подписку снял: молчание начинается только заново.
+    if (name === 'определённый отказ') return;
+    s.kit.ucs.answer(ListTasksUcDef, SILENCE);
+
+    await s.emit(3);
+
     expect(s.kit.clock.waiting()).toEqual([2_000]);
   });
 

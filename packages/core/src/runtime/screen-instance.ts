@@ -29,6 +29,9 @@ export type {
   ScreenInstanceSpec,
 } from './screen-instance.types';
 
+/** Назначенный повтор чтения; `due` — срок вышел. */
+type Retry = { due: boolean; readonly cancel: () => void };
+
 /**
  * Экземпляр экрана одной личности (D-UI-49): данные, состояние, ревизия,
  * подписка на перечитывание. `act`, `local` и перечитывание идут по одному
@@ -57,11 +60,11 @@ export class ScreenInstance {
   private pendingRun: Promise<void> | undefined;
   /** Идущее чтение по сигналу или повтору. */
   private reading: Promise<void> | undefined;
-  /** Сигнал, чтение по которому не ответило; `cancel` — назначенного повтора, пока они есть. */
+  /** Сигнал, чтение по которому не ответило; `retry` — назначенный повтор, пока они есть. */
   private missed:
-    | { readonly signal: RefreshSignal; readonly cancel?: () => void }
+    | { readonly signal: RefreshSignal; readonly retry?: Retry }
     | undefined;
-  /** Сколько повторов по пропущенному сигналу уже вышло. */
+  /** Сколько сроков повтора вышло с начала молчания — первого неудачного чтения. */
   private repeats = 0;
 
   private constructor(
@@ -327,24 +330,32 @@ export class ScreenInstance {
     this.trace = trace;
   }
 
-  /** Чтение по сигналу не ответило: вид прежний, повтор назначен, если остался. */
+  /**
+   * Чтение по сигналу не ответило: вид прежний. Невышедший срок повтора
+   * остаётся — поток событий его не откладывает; вышел — назначен следующий,
+   * если остался.
+   */
   private miss(signal: RefreshSignal): void {
     const before = this.behind();
-    // Счёт повторов — на событие: новый сигнал начинает его заново.
-    if (this.missed?.signal.eventId !== signal.eventId) this.repeats = 0;
-    this.missed?.cancel?.();
-    const wait = this.wait();
-    this.missed =
-      wait === undefined
-        ? { signal }
-        : {
-            signal,
-            cancel: this.spec.after(wait, () => {
-              this.repeats += 1;
-              void this.catchUp();
-            }),
-          };
+    const held = this.missed?.retry;
+    const retry = held?.due === false ? held : this.retry();
+    this.missed = retry === undefined ? { signal } : { signal, retry };
     if (this.behind() !== before) this.notify(signal.trace, 'behind');
+  }
+
+  /** Очередной повтор по часам экрана; повторы кончились — `undefined`. */
+  private retry(): Retry | undefined {
+    const wait = this.wait();
+    if (wait === undefined) return undefined;
+    const retry: Retry = {
+      due: false,
+      cancel: this.spec.after(wait, () => {
+        retry.due = true;
+        this.repeats += 1;
+        void this.catchUp();
+      }),
+    };
+    return retry;
   }
 
   /** Срок очередного повтора с разбросом; повторы кончились — `undefined`. */
@@ -356,13 +367,14 @@ export class ScreenInstance {
   }
 
   private forget(): void {
-    this.missed?.cancel?.();
+    this.missed?.retry?.cancel();
     this.missed = undefined;
+    this.repeats = 0;
   }
 
   private behind(): InstanceView['behind'] {
     if (this.missed === undefined) return undefined;
-    return this.missed.cancel === undefined ? 'waiting' : 'retrying';
+    return this.missed.retry === undefined ? 'waiting' : 'retrying';
   }
 
   private stopWatch(): void {
