@@ -11,15 +11,21 @@ const {
 
 // svelte-ignore state_referenced_locally
 const store = storeAt(given);
-// svelte-ignore state_referenced_locally
-let model = $state.raw(store.get());
+let change = $state(0);
+let changes = 0;
 let pressed = $state(false);
 
 $effect(() =>
   store.subscribe(() => {
-    model = store.get();
+    changes += 1;
+    change = changes;
   }),
 );
+
+const model = $derived.by(() => {
+  void change;
+  return store.get();
+});
 </script>
 
 <section data-screen={model.screen}>

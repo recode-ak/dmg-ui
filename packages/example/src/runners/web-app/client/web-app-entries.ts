@@ -48,6 +48,7 @@ const MODULES: readonly (readonly [AnyUiModuleDef, Code])[] = [
 export const webAppEntries = (
   client: PageClient,
   passports: readonly ModulePassport[],
+  faults: (error: unknown) => void,
 ): readonly ModuleEntry<HTMLElement>[] =>
   passports.map((passport) => {
     const found = MODULES.find(([def]) => def.name === passport.name);
@@ -55,6 +56,9 @@ export const webAppEntries = (
       throw new Error(`webAppEntries: у модуля ${passport.name} нет кода`);
     }
     const [def, code] = found;
-    const pages = new ModulePages(client, def, { set: ExampleWebAppUiSetDef });
+    const pages = new ModulePages(client, def, {
+      set: ExampleWebAppUiSetDef,
+      faults,
+    });
     return { passport, load: () => code(pages) };
   });

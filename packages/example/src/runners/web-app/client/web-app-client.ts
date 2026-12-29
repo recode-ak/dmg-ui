@@ -70,7 +70,7 @@ export class WebAppClient {
     );
     const shell = new WebAppShell({
       client,
-      entries: webAppEntries(client, passports),
+      entries: webAppEntries(client, passports, fault),
       app: {
         locale: env.locale,
         timeZone: env.timeZone,

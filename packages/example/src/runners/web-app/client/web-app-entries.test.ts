@@ -12,7 +12,7 @@ const client = {} as PageClient;
 
 describe('webAppEntries — модули каркаса', () => {
   it('на каждый паспорт — вход с загрузчиком', () => {
-    const entries = webAppEntries(client, passports);
+    const entries = webAppEntries(client, passports, () => {});
 
     expect(entries.map((entry) => entry.passport)).toEqual([...passports]);
   });
@@ -22,7 +22,7 @@ describe('webAppEntries — модули каркаса', () => {
     if (first === undefined) throw new Error('нет паспортов');
 
     expect(() =>
-      webAppEntries(client, [{ ...first, name: 'unknown' }]),
+      webAppEntries(client, [{ ...first, name: 'unknown' }], () => {}),
     ).toThrow(/unknown/);
   });
 });

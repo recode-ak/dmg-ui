@@ -8,7 +8,11 @@ import type { PageViewState } from '../view/page-view-state.types';
 import type { ModulePage, ModuleRegion } from './module.types';
 
 /** Набор модуля — по нему строятся формы — и условия модели формы. */
-export type ModulePagesSpec = PageFormSpec & { readonly set: AnyUiSetDef };
+export type ModulePagesSpec = PageFormSpec & {
+  readonly set: AnyUiSetDef;
+  /** Бросок слушателя источника модуля. */
+  faults(error: unknown): void;
+};
 
 /** Область, занятая не этим модулем: пусто. */
 const FOREIGN: ModuleRegion = {
@@ -19,7 +23,7 @@ const FOREIGN: ModuleRegion = {
 /** Одна область глазами одного модуля. */
 class RegionPage {
   private readonly forms: PageFormModel;
-  private readonly cell = new ViewCell<ModuleRegion>(FOREIGN);
+  private readonly cell: ViewCell<ModuleRegion>;
   private last: PageViewState | undefined;
 
   constructor(
@@ -29,6 +33,9 @@ class RegionPage {
     spec: ModulePagesSpec,
   ) {
     this.forms = new PageFormModel(spec.set, spec);
+    this.cell = new ViewCell<ModuleRegion>(FOREIGN, (error) =>
+      spec.faults(error),
+    );
     client.source(region).subscribe((state) => this.show(state));
   }
 
@@ -48,10 +55,7 @@ class RegionPage {
         revision,
       );
     },
-    confirm: async (): Promise<ActionOutcome | undefined> =>
-      this.revision() === undefined
-        ? undefined
-        : this.client.confirm(this.region),
+    confirm: () => this.confirm(),
     open: (address) => this.client.openLink(address),
     close: () => {
       if (this.region === 'main') return;
@@ -83,10 +87,27 @@ class RegionPage {
                     : { expectedVersion: value.expectedVersion }),
                 },
           );
-    this.forms.settle(form, outcome);
-    // События от клиента после `settle` нет: формы пересчитываются здесь.
-    this.show(this.client.source(this.region).get(), true);
+    this.settle(form, outcome);
     return outcome;
+  }
+
+  /** «Да»: исход получает форма действия, взятая до ответа. */
+  private async confirm(): Promise<ActionOutcome | undefined> {
+    if (this.revision() === undefined) return undefined;
+    const { state, forms } = this.cell.get();
+    const form = forms.forms.find(({ name }) => name === state.confirm?.action);
+    const outcome = await this.client.confirm(this.region);
+    if (form !== undefined && outcome !== undefined) this.settle(form, outcome);
+    return outcome;
+  }
+
+  /** События от клиента после `settle` нет: формы пересчитываются здесь. */
+  private settle(
+    form: PageForm,
+    outcome: Parameters<PageFormModel['settle']>[1],
+  ): void {
+    this.forms.settle(form, outcome);
+    this.show(this.client.source(this.region).get(), true);
   }
 
   /** Ревизия показанного вида своего модуля; чужая или пустая область — `undefined`. */

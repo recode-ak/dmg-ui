@@ -142,16 +142,19 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
     const state = this.get();
     const late = state.status === 'failed' && state.reason === 'unavailable';
     if (state.status !== 'loading' && !late) return;
-    if (code.contract !== MODULE_CONTRACT || typeof code.show !== 'function') {
-      this.fail(
-        session,
-        'outdated',
-        new Error(`незнакомый договор модуля: ${code.contract}`),
-      );
+    if (!ModuleSlot.known(code)) {
+      this.fail(session, 'outdated', new Error('незнакомый договор модуля'));
       return;
     }
     if (late) this.wait(session);
     this.show(session, code);
+  }
+
+  /** Приехавшее — код модуля этого договора; кусок мог отдать что угодно. */
+  private static known(code: unknown): boolean {
+    if (typeof code !== 'object' || code === null) return false;
+    const { contract, show } = code as Partial<ModuleCode<never>>;
+    return contract === MODULE_CONTRACT && typeof show === 'function';
   }
 
   private show(session: Session<Target>, code: ModuleCode<Target>): void {
@@ -167,10 +170,11 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
       },
     };
     let shown: Shown;
+    const { given } = session;
     try {
       view = { node: this.holder.open() };
       session.view = view;
-      shown = code.show(view.node, session.given, host);
+      shown = code.show(view.node, given, host);
     } catch (error) {
       this.crash(session, error);
       return;
@@ -181,6 +185,11 @@ export class ModuleSlot<Target> implements ViewSource<SlotState> {
       return;
     }
     view.shown = shown;
+    // Данное сменилось из самого `show`: `update` тогда ещё не было.
+    if (session.given !== given) {
+      this.update(session);
+      if (session.view !== view) return;
+    }
     const done = () => {
       if (session.view !== view) return;
       session.cancel?.();

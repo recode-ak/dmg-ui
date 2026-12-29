@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ok, type SerializedResult } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
+import type { ActionOutcome } from 'dmg-ui';
 import {
   ASSIGNED_ID,
   ExamplePagesUiAppDef,
@@ -9,11 +10,14 @@ import {
   examplePagesRoutes,
   LIST_ID,
   TASK_A,
+  TodoUiModuleDef,
 } from 'dmg-ui/example';
 import { MemoryUiObserver } from 'dmg-ui/testing';
 import { ManualPageClock } from '../../testing';
 import { PageClient } from '../client/page-client';
+import { ViewCell } from '../client/view-cell';
 import type { PageForm } from '../view/page-form.types';
+import type { PageViewState } from '../view/page-view-state.types';
 import type { ClientMessage, ServerMessage } from '../wire/page-messages.types';
 import type { ClientEnd } from '../wire/page-wire.types';
 import type { ModuleRegion } from './module.types';
@@ -91,12 +95,16 @@ const setup = async (module = 'todo') => {
   });
   const def = ExampleUiSetDef.modules.find((m) => m.name === module);
   if (def === undefined) throw new Error(`нет модуля ${module}`);
-  const pages = new ModulePages(client, def, { set: ExampleUiSetDef });
+  const faults: unknown[] = [];
+  const pages = new ModulePages(client, def, {
+    set: ExampleUiSetDef,
+    faults: (error) => faults.push(error),
+  });
   const page = pages.at('main');
   const log: ModuleRegion[] = [];
   page.source.subscribe((value) => log.push(value));
   await client.route('/');
-  return { client, end, pages, page, log };
+  return { client, end, pages, page, log, faults };
 };
 
 const formOf = (region: ModuleRegion, name: string): PageForm => {
@@ -232,7 +240,10 @@ describe('ModulePage', () => {
     await page.open({ screen: ASSIGNED_ID, params: {} });
     const def = ExampleUiSetDef.modules.find((m) => m.name === 'profile');
     if (def === undefined) throw new Error('нет модуля profile');
-    const alien = new ModulePages(client, def, { set: ExampleUiSetDef });
+    const alien = new ModulePages(client, def, {
+      set: ExampleUiSetDef,
+      faults: () => {},
+    });
 
     alien.at('side').close();
 
@@ -248,5 +259,78 @@ describe('ModulePage', () => {
 
     expect(client.region('side').status).toBe('empty');
     await opened;
+  });
+
+  test('бросок слушателя источника уходит в faults', async () => {
+    const { page, faults } = await setup();
+    const broken = new Error('рисовальщик упал');
+
+    page.source.subscribe(() => {
+      throw broken;
+    });
+
+    expect(faults).toEqual([broken]);
+  });
+});
+
+/**
+ * Страница модуля поверх подставки клиента: область показывает подтверждение
+ * действия `create`, отправка формы просит его, «Да» отвечает `confirmed`.
+ */
+const confirming = async (confirmed: ActionOutcome) => {
+  const { client } = await setup();
+  const state: PageViewState = {
+    ...client.region('main'),
+    confirm: { action: 'create', label: 'Создать?', description: 'Задачу' },
+  };
+  const metas: (string | undefined)[] = [];
+  const stub = {
+    source: () => new ViewCell(state),
+    submit: async (
+      _region: unknown,
+      _name: unknown,
+      _input: unknown,
+      _revision: unknown,
+      meta?: { readonly requestId: string },
+    ) => {
+      metas.push(meta?.requestId);
+      return { kind: 'confirm' };
+    },
+    confirm: async () => confirmed,
+  };
+  const page = new ModulePages(stub as unknown as PageClient, TodoUiModuleDef, {
+    set: ExampleUiSetDef,
+    faults: () => {},
+  }).at('main');
+  const form = formOf(page.source.get(), 'create');
+  form.form?.enter('title', 'Молоко');
+  await page.send(form);
+  return { page, form, metas };
+};
+
+describe('ModulePage.confirm', () => {
+  test('успех: форма действия чистая, ключ повтора новый', async () => {
+    const { page, form, metas } = await confirming({ kind: 'stayed' });
+
+    await page.confirm();
+
+    const after = formOf(page.source.get(), 'create');
+    expect(after.form).not.toBe(form.form);
+    expect(titleOf(page.source.get())?.value).toBe('Новая задача');
+    await page.send(after);
+    expect(metas).toHaveLength(2);
+    expect(metas[1]).not.toBe(metas[0]);
+  });
+
+  test('отказ с полем: замечание у поля той же формы', async () => {
+    const { page, form } = await confirming({
+      kind: 'rejected',
+      issues: [{ field: 'title', text: 'Занято' }],
+    });
+
+    await page.confirm();
+
+    expect(formOf(page.source.get(), 'create').form).toBe(form.form);
+    expect(titleOf(page.source.get())?.issues).toEqual(['Занято']);
   });
 });

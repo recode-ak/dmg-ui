@@ -4,7 +4,10 @@ import type {
   WebAssets,
   WebServerHandle,
 } from '../packages/example/src/runners/web/server/web-server.types';
-import { WEB_APP_PRODUCT } from '../packages/example/src/runners/web-app/server/web-app-product';
+import {
+  WEB_APP_PRODUCT,
+  webAppAssets,
+} from '../packages/example/src/runners/web-app/server/web-app-product';
 import type { BrowserPage } from './browser-page';
 
 /** Сервер web-приложения учебного проекта на свободном порту. */
@@ -14,9 +17,15 @@ export class ExampleWebAppFixture {
     readonly assets: WebAssets,
   ) {}
 
-  /** `dataDir` — каталог данных (в тестах временный). */
-  static async start(dataDir: string): Promise<ExampleWebAppFixture> {
-    const assets = await WEB_APP_PRODUCT.assets();
+  /**
+   * `dataDir` — каталог данных (в тестах временный); `files` — подмена
+   * исходников клиента по пути.
+   */
+  static async start(
+    dataDir: string,
+    files?: Readonly<Record<string, string>>,
+  ): Promise<ExampleWebAppFixture> {
+    const assets = await webAppAssets(files);
     const server = await WebServer.start({
       port: 0,
       dataDir,

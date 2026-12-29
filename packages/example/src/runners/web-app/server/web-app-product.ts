@@ -10,11 +10,17 @@ const ENTRY = resolve(import.meta.dir, '../client/main.ts');
 /** Кусок этого раздела отдаётся через раз: показать отказ загрузки. */
 const FLAKY_SOURCE = 'runners/web-app/modules/missing/';
 
-/** Клиент web-приложения: входной кусок, куски разделов и стили компонентов. */
-const appAssets = async (): Promise<WebAssets> => {
+/**
+ * Клиент web-приложения: входной кусок, куски разделов и стили компонентов.
+ * `files` подменяет исходники сборки по пути — этим пользуются тесты.
+ */
+export const webAppAssets = async (
+  files?: Readonly<Record<string, string>>,
+): Promise<WebAssets> => {
   const svelte = new SvelteBuild();
   const bundle = await ClientBundle.build({
     entry: ENTRY,
+    ...(files === undefined ? {} : { files }),
     split: { plugins: [svelte.plugin()] },
   });
   const found = ClientBundle.violations(bundle);
@@ -39,5 +45,5 @@ export const WEB_APP_PRODUCT: WebProduct = {
   app: ExampleWebAppUiAppDef,
   codes: webAppCodes,
   links: [],
-  assets: appAssets,
+  assets: () => webAppAssets(),
 };

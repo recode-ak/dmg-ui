@@ -31,6 +31,8 @@ class FakeModule {
   readonly updates: ModuleGiven[] = [];
   removes = 0;
   contract = 1;
+  /** Зовётся из середины `show` — до того, как место узнало `update`. */
+  during: (() => void) | undefined;
   throws: 'show' | 'update' | 'remove' | undefined;
   rejects: 'remove' | undefined;
   ready: Promise<void> | undefined;
@@ -79,6 +81,7 @@ class FakeModule {
         this.log.push(`show ${this.name} ${node.id}`);
         this.hosts.push(host);
         this.updates.push(first);
+        this.during?.();
         return {
           update: (next) => {
             if (this.throws === 'update') throw new Error('бросок update');
@@ -402,4 +405,49 @@ describe('ModuleSlot', () => {
       expect(t.faults[0]?.[0]).toBe('todo');
     });
   }
+
+  test('данное, пришедшее во время show, доходит update после него', () =>
+    lateGiven(undefined));
+
+  test('бросок такого update — crashed', () => lateGiven('update'));
+
+  test.each([
+    ['undefined', undefined],
+    ['не объект', 'модуль'],
+    ['null', null],
+  ])('load вернул %s — outdated', async (_name, code) => {
+    const t = setup();
+    const entry = {
+      ...t.todo.entry,
+      load: () => Promise.resolve(code as unknown as ModuleCode<Node>),
+    };
+
+    t.slot.put(entry, given('/'));
+    await turns();
+
+    expect(t.slot.get()).toEqual(failed('outdated'));
+    expect(t.faults).toHaveLength(1);
+    expect(t.nodes).toHaveLength(0);
+  });
 });
+
+/** Из `show` пришло новое данное того же модуля: как переход из показа. */
+const lateGiven = async (throws: 'update' | undefined) => {
+  const t = setup();
+  const entry = t.todo.entry;
+  t.todo.throws = throws;
+  t.todo.during = () => t.slot.put(entry, given('/?page=1'));
+
+  t.slot.put(entry, given('/'));
+  await t.todo.arrive();
+
+  if (throws === undefined) {
+    expect(t.todo.updates).toEqual([given('/'), given('/?page=1')]);
+    expect(t.slot.get()).toEqual({ status: 'shown', module: 'todo' });
+  } else {
+    expect(t.slot.get()).toEqual(failed('crashed'));
+    expect(t.nodes[0]?.open).toBe(false);
+    await turns();
+    expect(t.todo.removes).toBe(1);
+  }
+};

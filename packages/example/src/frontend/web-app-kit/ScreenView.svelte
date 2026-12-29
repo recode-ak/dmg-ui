@@ -3,14 +3,22 @@ import type { RegionStore } from './region-store';
 
 const { store }: { store: RegionStore } = $props();
 
-// svelte-ignore state_referenced_locally
-let model = $state.raw(store.get());
+// Слушатель только помечает смену: модель считается в отрисовке, и бросок
+// вида на новых данных ловит рамка.
+let change = $state(0);
+let changes = 0;
 
 $effect(() =>
   store.subscribe(() => {
-    model = store.get();
+    changes += 1;
+    change = changes;
   }),
 );
+
+const model = $derived.by(() => {
+  void change;
+  return store.get();
+});
 </script>
 
 <section data-screen={model.screen}>
