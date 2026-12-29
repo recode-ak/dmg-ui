@@ -27,7 +27,7 @@ import { TabPerson } from './tab-person';
 import { tellUnloaded, webAppEntries } from './web-app-entries';
 import { faultLine, WebAppShell } from './web-app-shell';
 import { loadAppCodes, startWebApp } from './web-app-start';
-import { type WhoAmI, whoAmI } from './who-am-i';
+import { takeGuestPass, type WhoAmI, whoAmI } from './who-am-i';
 
 /** Что странице даёт среда: окно и адрес читает один `main.ts`. */
 export type WebAppClientEnv = {
@@ -103,11 +103,11 @@ export class WebAppClient {
     if (me.who === 'none') await this.guest();
   }
 
-  private async guest(): Promise<void> {
-    const issued = await this.env.browser.fetch(WEB_PATHS.guest, {
-      method: 'POST',
+  private guest(): Promise<void> {
+    return takeGuestPass({
+      fetch: (url, init) => this.env.browser.fetch(url, init),
+      clock: new PageSystemClock(),
     });
-    if (!issued.ok) throw new Error('пропуск гостя не выдан');
   }
 
   private async open(

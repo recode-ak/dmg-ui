@@ -51,3 +51,28 @@ const asked = async (spec: WhoAmISpec): Promise<WhoAmI> => {
     return { kind: 'broken' };
   }
 };
+
+export type GuestPassSpec = {
+  fetch(url: string, init: RequestInit): Promise<Response>;
+  readonly clock: PageClock;
+};
+
+/**
+ * Пропуск гостя (`POST /_guest`) со сроком, как у `/_me`: зависший запрос
+ * оставил бы пустую страницу. Не выдан или нет ответа в срок — отказ.
+ */
+export const takeGuestPass = async (spec: GuestPassSpec): Promise<void> => {
+  const late = Promise.withResolvers<undefined>();
+  const cancel = spec.clock.after(WHO_TIMEOUT_MS, () =>
+    late.resolve(undefined),
+  );
+  try {
+    const issued = await Promise.race([
+      spec.fetch(WEB_PATHS.guest, { method: 'POST' }),
+      late.promise,
+    ]);
+    if (!issued?.ok) throw new Error('пропуск гостя не выдан');
+  } finally {
+    cancel();
+  }
+};

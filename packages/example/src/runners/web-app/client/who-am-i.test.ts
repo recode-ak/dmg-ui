@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualPageClock } from 'dmg-ui/web-ui/testing';
-import { WHO_TIMEOUT_MS, whoAmI } from './who-am-i';
+import { takeGuestPass, WHO_TIMEOUT_MS, whoAmI } from './who-am-i';
 
 // Вопрос «кто я» до соединения: ответ, «не дошло» и «дошло не то».
 
@@ -53,5 +53,42 @@ describe('whoAmI', () => {
     const outcome = await ask(async () => response());
 
     expect(outcome).toEqual({ kind: 'broken' });
+  });
+});
+
+describe('takeGuestPass', () => {
+  const take = (
+    fetch: (url: string, init: RequestInit) => Promise<Response>,
+    clock = new ManualPageClock(),
+  ) => takeGuestPass({ fetch, clock });
+
+  test('пропуск выдан; спрашивает POST /_guest', async () => {
+    const asked: unknown[] = [];
+
+    await take(async (url, init) => {
+      asked.push([url, init.method]);
+      return new Response(null, { status: 204 });
+    });
+
+    expect(asked).toEqual([['/_guest', 'POST']]);
+  });
+
+  test('отказ сервера — бросок', async () => {
+    const taking = take(async () => new Response(null, { status: 403 }));
+
+    await expect(taking).rejects.toThrow('пропуск гостя не выдан');
+  });
+
+  test('ответа нет дольше срока — бросок', async () => {
+    const clock = new ManualPageClock();
+
+    // Не `rejects`: Bun ждёт его на месте и до стрелки часов не дойдёт.
+    const taking = take(() => new Promise(() => {}), clock).catch(
+      (error: Error) => error.message,
+    );
+    expect(clock.pending()).toEqual([WHO_TIMEOUT_MS]);
+    clock.advance(WHO_TIMEOUT_MS);
+
+    expect(await taking).toBe('пропуск гостя не выдан');
   });
 });
