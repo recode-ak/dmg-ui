@@ -88,7 +88,12 @@ $effect(() =>
         {#each EXAMPLE_PEOPLE as other (other.key)}
           {#if signedOut || other.key !== person?.key}
             <form method="post" action="{WEB_PATHS.enter}{other.key}">
-              <button type="submit" class="dmg-alt" data-enter={other.key}>
+              <button
+                type="submit"
+                class="dmg-alt"
+                data-enter={other.key}
+                disabled={notice.link === 'offline'}
+              >
                 {SHELL_WORDS.enter}: {other.name}
               </button>
             </form>
@@ -99,10 +104,15 @@ $effect(() =>
             type="button"
             class="dmg-alt"
             data-rights
+            disabled={notice.link === 'offline'}
             onclick={changeRights}>{SHELL_WORDS.rights}</button
           >
           <form method="post" action={WEB_PATHS.leave}>
-            <button type="submit" class="dmg-alt">{SHELL_WORDS.leave}</button>
+            <button
+              type="submit"
+              class="dmg-alt"
+              disabled={notice.link === 'offline'}>{SHELL_WORDS.leave}</button
+            >
           </form>
         {/if}
       </div>
@@ -110,7 +120,10 @@ $effect(() =>
   </header>
   <div class="app-strips">
     {#if notice.link === 'offline'}
-      <p class="dmg-strip" data-notice="offline">{SHELL_WORDS.offline}</p>
+      <p class="dmg-strip" data-notice="offline" data-late>
+        {SHELL_WORDS.offline}. {SHELL_WORDS.dataAt}
+        {notice.since}
+      </p>
     {:else if signedOut}
       <p class="dmg-strip" data-notice="signed-out">
         {SHELL_WORDS.signedOut}

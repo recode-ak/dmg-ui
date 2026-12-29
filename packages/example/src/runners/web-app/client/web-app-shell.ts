@@ -37,6 +37,8 @@ export type RegionBar = {
 export type PageNotice = {
   readonly link: AppGiven['link'];
   readonly outdated: boolean;
+  /** Связи нет: время, на которое показаны данные, — «19:05». */
+  readonly since?: string;
 };
 
 /** Строка журнала о сбое: имя раздела — не личное, остальное не пишем. */
@@ -49,6 +51,8 @@ export type WebAppShellSpec = {
     'route' | 'openLink' | 'close' | 'source' | 'session'
   >;
   readonly entries: readonly ModuleEntry<HTMLElement>[];
+  /** Часы страницы, мс. */
+  readonly now: () => number;
   /** Тема системы. */
   readonly theme: ViewSource<AppGiven['theme']>;
   /** Сбой перехода или модуля: только факт и имя раздела, без данных. */
@@ -73,6 +77,7 @@ export class WebAppShell {
   /** Область, экран в которой открыли последним. */
   private front: PageRegionName = 'main';
   /** У области уже был адрес: отказ открытия — «не открылось», не «нет такой». */
+  private since: string | undefined;
   private readonly addresses = new Map<PageRegionName, AddressJson>();
   private shown = false;
   /** Кто ждёт перемен самого каркаса: конец входа и новый выпуск. */
@@ -81,6 +86,7 @@ export class WebAppShell {
   constructor(private readonly spec: WebAppShellSpec) {
     // Раньше слушателей полос: им — уже с новой областью впереди.
     for (const region of REGIONS) this.track(region);
+    this.trackOutage();
     this.app = {
       get: () => this.appOf(spec.client.session().get()),
       subscribe: (listener) => {
@@ -107,6 +113,21 @@ export class WebAppShell {
         };
       },
     };
+  }
+
+  /** Когда связь пропала: раз за обрыв, при связи — ничего. */
+  private trackOutage(): void {
+    this.spec.client.session().subscribe(({ link, context }) => {
+      if (link !== 'offline') this.since = undefined;
+      else {
+        const { locale, timeZone } = context;
+        this.since ??= new Intl.DateTimeFormat(locale, {
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone,
+        }).format(this.spec.now());
+      }
+    });
   }
 
   private track(region: PageRegionName): void {
@@ -138,7 +159,14 @@ export class WebAppShell {
   }
 
   notice(): PageNotice {
-    return { link: this.app.get().link, outdated: this.released };
+    const { link } = this.app.get();
+    return {
+      link,
+      outdated: this.released,
+      ...(link === 'offline' && this.since !== undefined
+        ? { since: this.since }
+        : {}),
+    };
   }
 
   /** Полоса — сейчас и на каждую смену. */

@@ -39,6 +39,7 @@ const opened = async () => {
     entries: [],
     theme: { get: () => 'light', subscribe: () => () => {} },
     fault: () => {},
+    now: Date.now,
   });
   const seen: string[] = [];
   shell.watch((bars) => {
@@ -125,6 +126,7 @@ describe('«Повторить» — на настоящем клиенте', ()
       entries: [],
       theme: { get: () => 'light', subscribe: () => () => {} },
       fault: () => {},
+      now: Date.now,
     });
 
   /** Карточка человека не открылась в `side`. */

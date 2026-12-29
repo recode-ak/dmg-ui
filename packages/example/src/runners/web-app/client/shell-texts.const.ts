@@ -6,6 +6,7 @@ export const SHELL_WORDS = {
   rights: 'Сменить права',
   leave: 'Выйти',
   offline: 'Нет связи',
+  dataAt: 'Данные на',
   signedOut: 'Вход закончился',
   outdated: 'Вышло обновление',
   update: 'Обновить',

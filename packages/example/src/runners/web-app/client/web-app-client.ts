@@ -180,6 +180,7 @@ export class WebAppClient {
         webAppEntries(client, passports, fault, drafts),
         () => void this.who(),
       ),
+      now: Date.now,
       theme: themeSource(env.browser),
       fault,
     });

@@ -65,7 +65,9 @@ const shell = (subject?: unknown) => {
   const calls: unknown[] = [];
   const states = new Map<string, PageViewState>();
   const listeners = new Map<string, Set<(state: PageViewState) => void>>();
+  let now = Date.UTC(2026, 11, 29, 19, 5);
   const made = new WebAppShell({
+    now: () => now,
     client: {
       route: async (url: string) => {
         calls.push(['route', url]);
@@ -94,6 +96,9 @@ const shell = (subject?: unknown) => {
     calls,
     link,
     theme,
+    later: (minutes: number) => {
+      now += minutes * 60_000;
+    },
     change: (region: string, state: PageViewState) => {
       states.set(region, state);
       for (const listener of listeners.get(region) ?? []) listener(state);
@@ -156,6 +161,7 @@ describe('WebAppShell — каркас страницы', () => {
       entries: [],
       theme: themes().source,
       fault: () => calls.push('fault'),
+      now: () => 0,
     });
 
     await made.follow('/profile');
@@ -447,8 +453,25 @@ describe('WebAppShell — полосы о связи и выпуске', () => {
 
     expect(seen).toEqual([
       { link: 'online', outdated: false },
-      { link: 'offline', outdated: false },
+      { link: 'offline', outdated: false, since: '19:05' },
     ]);
+  });
+
+  it('«Данные на …»: время берётся раз за обрыв и сменяется при новом', () => {
+    const { made, link, later } = shell();
+    const since = () => made.notice().since;
+
+    link.set({ link: 'offline' });
+    later(3);
+    link.set({ link: 'offline' });
+    expect(since()).toBe('19:05');
+
+    link.set({ link: 'online' });
+    expect(since()).toBeUndefined();
+
+    later(2);
+    link.set({ link: 'offline' });
+    expect(since()).toBe('19:10');
   });
 
   it('конец входа: signed-out модулям и полосе, что бы ни говорил клиент', () => {
