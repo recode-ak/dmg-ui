@@ -29,6 +29,7 @@ const started = async () => {
 
 const SEND = `${region('main')} form[data-form="create"] button[type="submit"]`;
 const DONE = '#done';
+const form = (name: string) => `${region('main')} form[data-form="${name}"]`;
 
 /** Считать вызовы UC, ушедшие по сокету; чтения не в счёт. */
 const countCalls = (page: BrowserPage, uc: string) =>
@@ -389,6 +390,64 @@ describe('вид web-приложения в Chrome', () => {
       })()`);
 
       expect(spilled).toEqual({ overflow: 0, clipped: [] });
+    },
+    SECONDS,
+  );
+
+  test(
+    'рамки у заголовка, заметки и вопроса нет, у кнопки и поля кольцо на месте',
+    async () => {
+      const { page } = await started();
+      const focused = () =>
+        page.evaluate<string>(
+          `(() => {
+            const node = document.activeElement;
+            return node.className.split(' ')[0] + ' ' + getComputedStyle(node).outlineStyle;
+          })()`,
+        );
+      // Фокус ставится после отрисовки и DOM не меняет: ждать нечего, кроме
+      // срока.
+      const settled = async () => {
+        await Bun.sleep(SETTLE_MS);
+        return focused();
+      };
+      // Нажатие до ответа на прошлое страница не берёт.
+      const answered = () =>
+        page.waitUntil(
+          `${LINES('Открыта')} === 1 && document.querySelector('${region('main')} [aria-busy="true"]') === null`,
+        );
+      const BOX = `${region('main')} .app-pick input`;
+      const ASK = `${form('completeSelected')} button`;
+      const YES = `${region('main')} [data-question] .dmg-even`;
+
+      // С клавиатуры: фокус из кода браузер обводил бы как свой; после
+      // щелчка и касания — нет.
+      await page.tabTo(`${form('create')} input[name="title"]`);
+      expect(await focused()).toBe(' solid');
+      await page.tabTo(SEND);
+      await page.press('Enter');
+      await answered();
+      expect(await focused()).toBe('dmg-go solid');
+      await page.tabTo(BOX);
+      await page.press('Space');
+      await page.tabTo(ASK);
+      await page.press('Enter');
+      expect(await settled()).toBe('app-question none');
+      await page.tabTo(YES);
+      expect(await focused()).toBe('dmg-even solid');
+      await page.press('Enter');
+      await page.waitUntil(`${LINES('Выполнена')} === 1`);
+      expect(await settled()).toBe('dmg-note none');
+
+      // Заголовок: «✅ Выполнить» исчезает вместе с фокусом, заметки нет.
+      await page.press('Tab');
+      await page.tabTo(SEND);
+      await page.press('Enter');
+      await answered();
+      await page.tabTo(`${region('main')} section li .app-acts button`);
+      await page.press('Enter');
+      await page.waitUntil(`${LINES('Выполнена')} === 2`);
+      expect(await settled()).toBe('dmg-say none');
     },
     SECONDS,
   );

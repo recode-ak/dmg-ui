@@ -379,6 +379,13 @@
   outline: 3px solid var(--dmg-ink);
   outline-offset: 3px;
 }
+/*
+ * Заголовок, заметка, вопрос берут фокус из кода (`tabindex="-1"`): нажать там
+ * нечего, а место назовёт программа чтения. Рамка выглядела бы кнопкой.
+ */
+[tabindex="-1"]:not(a, button, input, select, textarea, summary):focus {
+  outline: none;
+}
 
 @media (prefers-reduced-motion: no-preference) {
   :is(.dmg-go, .dmg-even) {
