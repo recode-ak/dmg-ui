@@ -52,6 +52,14 @@ export const PAGE_NOTES = {
   inbox: 'Входящие',
 } as const;
 
+/** Слова о действии с ушедшего экрана (`PageLeftAct`). */
+export const LEFT_NOTES = {
+  undone: 'Не выполнено',
+  stale: 'Не выполнено: данные изменились',
+  confirm: 'Не выполнено: нужно подтвердить',
+  rejected: 'Не выполнено: проверь поля',
+} as const;
+
 /** Тексты записей `defect` вкладки: фиксированные, без данных сервера. */
 export const PAGE_DEFECTS = {
   unknown: 'уведомления нет в наборе',

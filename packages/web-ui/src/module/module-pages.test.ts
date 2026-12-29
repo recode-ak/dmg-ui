@@ -695,6 +695,49 @@ describe('ModulePage — дописанное, пока ответ в пути',
   });
 });
 
+describe('ModulePage — отправил форму и ушёл', () => {
+  const sentAndLeft = async (result?: SerializedResult) => {
+    const { client, end } = await setup();
+    if (result !== undefined) end.answers.createTask = result;
+    const page = new ModulePages(client, TodoUiModuleDef, {
+      set: ExampleUiSetDef,
+      faults: () => {},
+      drafts: { store: new PageMemoryDrafts(), owner: () => 'anna' },
+    }).of(inRegion('main'));
+    const sent = formOf(page.source.get(), 'create');
+    sent.form?.enter('title', 'Молоко');
+    const { requestId } = sent.form?.toJSON() ?? {};
+
+    const pending = page.send(sent);
+    await client.route('/assigned');
+    await pending;
+    await client.route('/');
+    return { end, requestId, after: formOf(page.source.get(), 'create') };
+  };
+
+  test('отказ: набранное цело, ключ повтора прежний', async () => {
+    const denied = CoreErrors.ACCESS_DENIED.make({
+      rule: 'canManageAll',
+      denyMessage: 'Нельзя',
+    });
+
+    const { after, requestId } = await sentAndLeft(
+      err(ErrorDef.serialize(denied)),
+    );
+
+    expect(after.form?.field('title')?.value).toBe('Молоко');
+    expect(after.form?.toJSON().requestId).toBe(requestId as string);
+  });
+
+  test('успех: черновика нет', async () => {
+    const { after, end, requestId } = await sentAndLeft();
+
+    expect(end.calls).toContain('createTask');
+    expect(after.form?.field('title')?.value).toBe('Новая задача');
+    expect(after.form?.toJSON().requestId).not.toBe(requestId as string);
+  });
+});
+
 describe('ModulePage — шаговая форма', () => {
   test('incomplete: степпер уже на поле с замечанием', async () => {
     const { client } = await setup();

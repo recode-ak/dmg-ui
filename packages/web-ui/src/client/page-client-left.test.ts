@@ -1,0 +1,670 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  CoreErrors,
+  ErrorDef,
+  ErrorText,
+  err,
+  ok,
+  type SerializedResult,
+} from 'dmg-core';
+import { testUuid } from 'dmg-core/testing';
+import { FORM_TEXTS } from 'dmg-ui';
+import {
+  ASSIGNED_ID,
+  CARD_ID,
+  ExamplePagesUiAppDef,
+  exampleCodes,
+  examplePagesRoutes,
+  LIST_ID,
+  TASK_A,
+  TASK_B,
+  TaskCardScreenDef,
+} from 'dmg-ui/example';
+import { MemoryUiObserver } from 'dmg-ui/testing';
+import * as v from 'valibot';
+import { ManualPageClock, MemoryPageHistory } from '../../testing';
+import type {
+  ClientMessage as ClientMsg,
+  ServerMessage as ServerMsg,
+} from '../wire/page-messages.types';
+import type { ClientEnd } from '../wire/page-wire.types';
+import { PageClient, type PagePlacement } from './page-client';
+import { PAGE_NOTES } from './page-client.const';
+import type { PageHistoryPort } from './page-history.types';
+
+// Действие с ушедшего экрана: отрабатывает, как если бы человек остался, а о
+// несделанном сказано — на своём экране, если он на странице, иначе в
+// `leftActs()`. Сервер — заглушка конца провода с удержанием ответов.
+
+const SUBJECT_ID = testUuid(1);
+const AT = Date.UTC(2026, 0, 1);
+const stateOf = (uuid: string, title: string) => ({
+  uuid,
+  createdAt: AT,
+  updatedAt: AT,
+  version: 1,
+  ownerId: SUBJECT_ID,
+  title,
+  status: 'open' as const,
+});
+const TASKS = [stateOf(TASK_A, 'Хлеб'), stateOf(TASK_B, 'Молоко')];
+const CHANGED = [stateOf(TASK_A, 'Батон'), stateOf(TASK_B, 'Молоко')];
+const LIST = { screen: LIST_ID, params: { page: 0 } };
+
+const CONTEXT = {
+  locale: 'ru-RU',
+  timeZone: 'Asia/Oral',
+  delegate: false,
+  readOnly: false,
+  subject: { uuid: SUBJECT_ID, roles: [] as string[] },
+};
+const { subject: _, ...GUEST } = CONTEXT;
+type Context = typeof GUEST & { subject?: typeof CONTEXT.subject };
+const OTHER: Context = {
+  ...CONTEXT,
+  subject: { uuid: testUuid(2), roles: [] },
+};
+const PROMOTED: Context = {
+  ...CONTEXT,
+  subject: { uuid: SUBJECT_ID, roles: ['admin'] },
+};
+
+const SubjectWire = v.strictObject({
+  uuid: v.string(),
+  roles: v.array(v.string()),
+});
+
+const reviveSubject = (raw: unknown) => {
+  const wire = v.parse(SubjectWire, raw);
+  return {
+    uuid: wire.uuid,
+    hasRole: (role: string) => wire.roles.includes(role),
+  };
+};
+
+const DENIED = CoreErrors.ACCESS_DENIED.make({
+  rule: 'canManageAll',
+  denyMessage: 'Выполнять задачи может только владелец.',
+});
+const denied = err(ErrorDef.serialize(DENIED));
+const silence = err(
+  ErrorDef.serialize(CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' })),
+);
+
+const COMMANDS = ['createTask', 'completeTask', 'completeTasks', 'assignTask'];
+
+/** Конец провода: ответы по имени UC, удержание, сигналы и обрыв. */
+class StubEnd implements ClientEnd {
+  readonly sent: ClientMsg[] = [];
+  private broken = false;
+  private readonly handlers: ((message: ServerMsg) => Promise<void> | void)[] =
+    [];
+  private readonly breakHandlers: ((error: Error) => void)[] = [];
+  private readonly answers = new Map<string, SerializedResult>([
+    ['listTasks', ok(TASKS)],
+    ['listAssignedTasks', ok([])],
+    ['completeTask', ok({})],
+    ['completeTasks', ok({})],
+    ['createTask', ok({ taskId: TASK_A })],
+  ]);
+  private readonly held = new Map<string, (() => void)[]>();
+
+  constructor(readonly context: Context = CONTEXT) {}
+
+  answer(uc: string, result: SerializedResult): this {
+    this.answers.set(uc, result);
+    return this;
+  }
+
+  hold(uc: string): this {
+    this.held.set(uc, []);
+    return this;
+  }
+
+  release(uc: string): void {
+    const queue = this.held.get(uc) ?? [];
+    this.held.delete(uc);
+    for (const reply of queue) reply();
+  }
+
+  onMessage(handler: (message: ServerMsg) => Promise<void> | void): void {
+    this.handlers.push(handler);
+  }
+
+  onBreak(handler: (error: Error) => void): void {
+    this.breakHandlers.push(handler);
+  }
+
+  drop(): void {
+    if (this.broken) return;
+    this.broken = true;
+    for (const handler of this.breakHandlers) handler(new Error('обрыв'));
+  }
+
+  close(): void {
+    this.drop();
+  }
+
+  send(message: ClientMsg): void {
+    if (this.broken) return;
+    this.sent.push(message);
+    if (message.kind !== 'call') return;
+    const result = this.answers.get(message.call.uc);
+    if (result === undefined) {
+      throw new Error(`StubEnd: нет ответа на ${message.call.uc}`);
+    }
+    const reply = () => this.emit({ kind: 'result', id: message.id, result });
+    const queue = this.held.get(message.call.uc);
+    if (queue === undefined) Promise.resolve().then(reply);
+    else queue.push(reply);
+  }
+
+  emit(message: ServerMsg): void {
+    for (const handler of this.handlers) handler(message);
+  }
+
+  commands(): string[] {
+    return this.sent.flatMap((m) =>
+      m.kind === 'call' && COMMANDS.includes(m.call.uc) ? [m.call.uc] : [],
+    );
+  }
+
+  /** Открытые подписки: адреса экранов. */
+  watching(): string[] {
+    const open = new Map<string, string>();
+    for (const m of this.sent) {
+      if (m.kind === 'watch') open.set(m.watch, m.address.screen);
+      if (m.kind === 'unwatch') open.delete(m.watch);
+    }
+    return [...open.values()];
+  }
+
+  /** Чтение списка по сигналу его последней подписки. */
+  signal(eventId = 'e-1'): void {
+    const watch = this.sent.findLast(
+      (m) => m.kind === 'watch' && m.address.screen === LIST_ID,
+    );
+    this.emit({
+      kind: 'signal',
+      watch: watch?.kind === 'watch' ? watch.watch : '',
+      signal: {
+        event: 'todo/taskCreated',
+        eventId,
+        trace: { cause: { kind: 'event', eventId }, correlationId: eventId },
+      },
+    });
+  }
+
+  async flush(): Promise<void> {
+    for (let turn = 0; turn < 300; turn += 1) await Promise.resolve();
+  }
+}
+
+const tab = async (
+  end = new StubEnd(),
+  options: {
+    placements?: readonly PagePlacement[];
+    history?: PageHistoryPort;
+  } = {},
+) => {
+  const client = new PageClient({
+    app: ExamplePagesUiAppDef,
+    codes: exampleCodes({}, ExamplePagesUiAppDef),
+    routes: examplePagesRoutes,
+    end,
+    observer: new MemoryUiObserver(),
+    clock: new ManualPageClock(),
+    reviveSubject,
+    ...options,
+  });
+  if (options.history === undefined) await client.route('/');
+  else await client.boot();
+  return { client, end };
+};
+
+const complete = (client: PageClient, taskId = TASK_A) =>
+  client.submitInput(
+    'main',
+    'complete',
+    { taskId },
+    client.region('main').view?.revision ?? 0,
+  );
+
+const leave = (client: PageClient) => client.route('/assigned');
+
+const left = (client: PageClient) => client.leftActs().get();
+const texts = (client: PageClient) => left(client).map((act) => act.text);
+
+const only = (client: PageClient) => {
+  const [act, ...rest] = left(client);
+  if (act === undefined || rest.length > 0) {
+    throw new Error(`ждали одну запись, а их ${left(client).length}`);
+  }
+  return act;
+};
+
+const DONE_LABEL = '✅ Выполнить';
+const CHANGED_TEXT = 'Не выполнено: данные изменились';
+
+/** Отказ «Выполнить» после ухода — одна запись в `leftActs()`. */
+const refused = async (end = new StubEnd()) => {
+  const t = await tab(end.answer('completeTask', denied));
+  const done = complete(t.client);
+  await leave(t.client);
+  await done;
+  await t.end.flush();
+  return t;
+};
+
+describe('PageClient — нажал и ушёл: действие отрабатывает', () => {
+  /** Чтение по сигналу не ответило: экран несвежий. */
+  const behind = async () => {
+    const t = await tab();
+    t.end.answer('listTasks', silence);
+    t.end.signal();
+    await t.end.flush();
+    expect(t.client.region('main').view?.behind).toBeDefined();
+    return t;
+  };
+
+  test('несвежий экран, данные те же — действие уходит, сказать нечего', async () => {
+    const { client, end } = await behind();
+    end.answer('listTasks', ok(TASKS));
+
+    const done = complete(client);
+    await leave(client);
+    await done;
+    await end.flush();
+
+    expect(end.commands()).toEqual(['completeTask']);
+    expect(left(client)).toEqual([]);
+  });
+
+  test('несвежий экран, данные другие — вызова нет, сказано какое действие и где', async () => {
+    const { client, end } = await behind();
+    end.answer('listTasks', ok(CHANGED));
+
+    const done = complete(client);
+    await leave(client);
+    await done;
+    await end.flush();
+
+    expect(end.commands()).toEqual([]);
+    expect(only(client)).toEqual({
+      region: 'main',
+      address: LIST,
+      screen: 'Мои задачи',
+      action: DONE_LABEL,
+      text: CHANGED_TEXT,
+    });
+  });
+
+  test('первому отказано — второе уходит', async () => {
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', denied),
+    );
+
+    const first = complete(client, TASK_A);
+    const second = complete(client, TASK_B);
+    await leave(client);
+    await Promise.all([first, second]);
+    await end.flush();
+
+    expect(end.commands()).toEqual(['completeTask', 'completeTask']);
+    expect(texts(client)).toEqual([
+      `Не выполнено. ${ErrorText.of(DENIED).summary}`,
+    ]);
+  });
+
+  test('первое удалось — второе не уходит и сказано', async () => {
+    const { client, end } = await tab();
+
+    const first = complete(client, TASK_A);
+    const second = complete(client, TASK_B);
+    await leave(client);
+    await Promise.all([first, second]);
+    await end.flush();
+
+    expect(end.commands()).toEqual(['completeTask']);
+    expect(texts(client)).toEqual([CHANGED_TEXT]);
+  });
+
+  test('одинаковых два — одна строка', async () => {
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', denied).hold('completeTask'),
+    );
+    const first = complete(client);
+    await leave(client);
+    await client.route('/');
+    const second = complete(client);
+    await leave(client);
+    end.release('completeTask');
+    await Promise.all([first, second]);
+    await end.flush();
+
+    expect(left(client)).toHaveLength(1);
+  });
+
+  test('успех после ухода — ни записи, ни заметок', async () => {
+    const { client, end } = await tab();
+
+    const done = complete(client);
+    await leave(client);
+    await done;
+    await client.route('/');
+    await end.flush();
+
+    expect(left(client)).toEqual([]);
+    expect(client.region('main').note).toBeUndefined();
+  });
+
+  test('действие без операции — молчим', async () => {
+    const { client, end } = await tab();
+
+    const first = complete(client);
+    const second = client.submit('main', 'open', { taskId: TASK_B });
+    await leave(client);
+    await Promise.all([first, second]);
+    await end.flush();
+
+    expect((await second).kind).toBe('stale');
+    expect(left(client)).toEqual([]);
+  });
+
+  test('вопрос и замечания формы — не выполнено', async () => {
+    const { client, end } = await tab();
+    await client.local('main', 'toggle', { taskId: TASK_A });
+
+    const asked = client.submit('main', 'completeSelected', {});
+    const rejected = client.submit('main', 'create', { title: '' });
+    await leave(client);
+    await Promise.all([asked, rejected]);
+    await end.flush();
+
+    expect(texts(client)).toEqual([
+      'Не выполнено: нужно подтвердить',
+      'Не выполнено: проверь поля',
+    ]);
+    expect(end.commands()).toEqual([]);
+  });
+});
+
+describe('PageClient — нажал и ушёл: где сказано', () => {
+  test('«Открыть» показывает экран со словами и снимает запись', async () => {
+    const { client } = await refused();
+
+    await client.openLeft(only(client));
+
+    expect(client.region('main').view?.screen).toBe(LIST_ID);
+    expect(client.region('main').note).toBe(
+      `«${DONE_LABEL}». Не выполнено. ${ErrorText.of(DENIED).summary}`,
+    );
+    expect(left(client)).toEqual([]);
+  });
+
+  test('сомнение после ухода: пришёл любым путём — «Проверить», «Скрыть» просто убирает', async () => {
+    const silent = () => new StubEnd().answer('completeTask', silence);
+    const hidden = await refused();
+    hidden.client.forgetLeft(only(hidden.client));
+    expect(left(hidden.client)).toEqual([]);
+
+    const back = await tab(silent(), { history: new MemoryPageHistory() });
+    const done = complete(back.client);
+    await leave(back.client);
+    await done;
+    await back.end.flush();
+    expect(only(back.client).text).toContain(FORM_TEXTS.unsure);
+
+    const other = await tab(silent());
+    const sent = complete(other.client);
+    await leave(other.client);
+    await sent;
+    await other.client.route('/');
+
+    expect(other.client.region('main').check).toBe(true);
+    expect(left(other.client)).toEqual([]);
+  });
+
+  test('«Назад» на свой экран переносит слова в область', async () => {
+    const history = new MemoryPageHistory();
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', silence),
+      { history },
+    );
+    const done = complete(client);
+    await leave(client);
+    await done;
+    await end.flush();
+
+    await history.back();
+    await end.flush();
+
+    expect(client.region('main').check).toBe(true);
+    expect(left(client)).toEqual([]);
+  });
+
+  test('восстановление из снимка тоже забирает слова', async () => {
+    const { client, end } = await refused();
+
+    await client.resume({ main: { address: LIST, revision: 1 } });
+    await end.flush();
+
+    expect(client.region('main').note).toContain(`«${DONE_LABEL}».`);
+    expect(left(client)).toEqual([]);
+  });
+
+  test('вернулся до исхода — слова в области, записи нет', async () => {
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', denied).hold('completeTask'),
+    );
+    const done = complete(client);
+    await leave(client);
+    await client.route('/');
+
+    end.release('completeTask');
+    await done;
+    await end.flush();
+
+    expect(client.region('main').note).toContain(
+      `«${DONE_LABEL}». Не выполнено. `,
+    );
+    expect(left(client)).toEqual([]);
+  });
+
+  test('окно закрыто во время вызова — запись окна, «Открыть» вернёт карточку с «Проверить»', async () => {
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', silence).hold('completeTask'),
+      { placements: [{ screen: TaskCardScreenDef, region: 'modal' }] },
+    );
+    await client.submit('main', 'open', { taskId: TASK_B });
+    const done = client.submit('modal', 'complete', {});
+    await end.flush();
+
+    client.close('modal');
+    end.release('completeTask');
+    await done;
+    await end.flush();
+    expect(only(client).region).toBe('modal');
+
+    await client.openLeft(only(client));
+    await end.flush();
+
+    expect(client.region('modal').view?.screen).toBe(CARD_ID);
+    expect(client.region('modal').check).toBe(true);
+  });
+});
+
+describe('PageClient — нажал и ушёл: свой переход экрана очередь не тянет', () => {
+  const cases = [
+    { name: 'exited', first: 'create', input: { title: 'Яйца' } },
+    { name: 'moved в ту же область', first: 'jumpTo', input: { part: 2 } },
+  ];
+
+  for (const { name, first, input } of cases) {
+    test(`${name}: второе не начинается, после ухода сказано «Не выполнено»`, async () => {
+      const { client, end } = await tab();
+
+      const one = client.submit('main', first, input);
+      const two = complete(client);
+      await leave(client);
+      await Promise.all([one, two]);
+      await end.flush();
+
+      expect(end.commands()).not.toContain('completeTask');
+      expect(texts(client)).toEqual(['Не выполнено']);
+    });
+  }
+
+  test('exited без ухода: второе не начинается, сказано в области', async () => {
+    const { client, end } = await tab();
+
+    const one = client.submit('main', 'create', { title: 'Яйца' });
+    const two = complete(client);
+    await Promise.all([one, two]);
+    await end.flush();
+
+    expect(end.commands()).toEqual(['createTask']);
+    expect(client.region('main').note).toContain(
+      `«${DONE_LABEL}». Не выполнено`,
+    );
+    expect(left(client)).toEqual([]);
+  });
+
+  test('moved без ухода: второе не начинается, прежний экран ушёл — запись', async () => {
+    const { client, end } = await tab();
+
+    const one = client.submit('main', 'jumpTo', { part: 2 });
+    const two = complete(client);
+    await Promise.all([one, two]);
+    await end.flush();
+
+    expect(end.commands()).toEqual([]);
+    expect(texts(client)).toEqual(['Не выполнено']);
+  });
+
+  test('выход «назад», второе за ним — запись есть и после перехода', async () => {
+    const history = new MemoryPageHistory('/', null, 'deferred');
+    const { client, end } = await tab(new StubEnd(), { history });
+    await client.route('/assigned');
+
+    const one = client.submit('main', 'close', {});
+    const two = client.submit('main', 'completeSelected', {});
+    await Promise.all([one, two]);
+    await end.flush();
+    expect(client.region('main').view?.screen).toBe(ASSIGNED_ID);
+    expect(only(client).text).toBe('Не выполнено');
+
+    await history.release();
+    await end.flush();
+
+    expect(client.region('main').view?.screen).toBe(LIST_ID);
+    expect(only(client).text).toBe('Не выполнено');
+  });
+});
+
+describe('PageClient — нажал и ушёл: обрыв и чужой', () => {
+  test('обрыв: отправленное могло записаться, очередь не уходит и по новому соединению', async () => {
+    const { client, end } = await tab(new StubEnd().hold('completeTask'));
+    const first = complete(client, TASK_A);
+    const second = complete(client, TASK_B);
+    await leave(client);
+
+    end.drop();
+    const next = new StubEnd();
+    await client.attach(next);
+    await Promise.all([first, second]);
+    await next.flush();
+
+    expect(next.commands()).toEqual([]);
+    expect(texts(client)).toEqual([PAGE_NOTES.unconfirmed, 'Не выполнено']);
+  });
+
+  test('другой человек на новом соединении: ни старого, ни опоздавшего', async () => {
+    const { client, end } = await refused();
+    end.hold('completeTask');
+    await client.route('/');
+    const done = complete(client);
+    await leave(client);
+    expect(end.commands()).toHaveLength(2);
+
+    const next = new StubEnd(OTHER);
+    await client.attach(next);
+    await done;
+    await next.flush();
+
+    expect(left(client)).toEqual([]);
+  });
+
+  test('другой человек на новом соединении — список пуст', async () => {
+    const { client } = await refused();
+
+    await client.attach(new StubEnd(OTHER));
+
+    expect(left(client)).toEqual([]);
+  });
+
+  test('вход кончился и вернулся тот же — список цел', async () => {
+    const { client, end } = await refused();
+
+    end.emit({ kind: 'context', context: GUEST });
+    await end.flush();
+    await client.attach(new StubEnd());
+
+    expect(left(client)).toHaveLength(1);
+  });
+
+  test('сменились роли того же человека — список цел', async () => {
+    const { client, end } = await refused();
+
+    end.emit({ kind: 'context', context: PROMOTED });
+    await end.flush();
+    await client.attach(new StubEnd(PROMOTED));
+
+    expect(left(client)).toHaveLength(1);
+  });
+
+  test('был гость, пришёл человек — список пуст', async () => {
+    const { client, end } = await refused(new StubEnd(GUEST));
+    expect(left(client)).toHaveLength(1);
+
+    end.emit({ kind: 'context', context: CONTEXT });
+    await end.flush();
+
+    expect(left(client)).toEqual([]);
+  });
+});
+
+describe('PageClient — нажал и ушёл: подписки', () => {
+  test('без начатых действий подписка снята сразу', async () => {
+    const { client, end } = await tab();
+
+    const going = leave(client);
+
+    expect(end.watching()).not.toContain(LIST_ID);
+    await going;
+  });
+
+  test('с начатым — после исхода', async () => {
+    const { client, end } = await tab(new StubEnd().hold('completeTask'));
+    const done = complete(client);
+
+    await leave(client);
+    expect(end.watching()).toContain(LIST_ID);
+
+    end.release('completeTask');
+    await done;
+    await end.flush();
+    expect(end.watching()).toEqual([ASSIGNED_ID]);
+  });
+
+  test('пять уходов подряд — открыта одна подписка', async () => {
+    const { client, end } = await tab();
+
+    for (let turn = 0; turn < 5; turn += 1) {
+      await leave(client);
+      await client.route('/');
+    }
+
+    expect(end.watching()).toEqual([LIST_ID]);
+  });
+});

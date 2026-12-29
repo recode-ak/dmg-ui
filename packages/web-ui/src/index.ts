@@ -19,7 +19,7 @@
 // Пределы строки кадра `MAX_CLIENT_TEXT`, `MAX_SERVER_TEXT` нужны привязке
 // сервера сокетов: от них считаются `maxPayloadLength` и `backpressureLimit`.
 // Внутренние `WirePorts`, `PageConnection`, `PageOutbox`, `serverFrame`,
-// `PageRegions`, `PagePlacements`, `PageInbox`, `PageSeenKeys`,
+// `PageRegions`, `PagePlacements`, `PageInbox`, `PageLeftActs`, `PageSeenKeys`,
 // `ViewCell`, `PageFormSets`, `PageTextPresenter`, `PagePath`, `PageParams`, `PageLayoutUrls`,
 // `PageHistory`, `PageHistoryRecord`, `PageStepKey`, `PageOverlay` наружу
 // не выходят. Жест показывает ожидаемый итог до ответа — функция
@@ -37,6 +37,7 @@ export {
   PageClient,
   type PageClientSpec,
   type PageInboxEntry,
+  type PageLeftAct,
   type PagePlacement,
   type PageRegionName,
   type PageSession,

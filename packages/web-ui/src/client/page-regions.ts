@@ -40,6 +40,8 @@ export class PageRegions {
   constructor(
     onFault: (node: string, error: unknown) => void,
     private readonly placements: PagePlacements,
+    /** Экран ушёл из области: закрывает его принявший. */
+    private readonly onLeft: (instance: ScreenInstance) => void,
   ) {
     for (const name of PAGE_REGIONS) {
       this.slots.set(name, PageRegions.empty(onFault));
@@ -132,9 +134,10 @@ export class PageRegions {
   }
 
   /**
-   * Начало открытия, синхронно: прежний экземпляр закрыт, область в
+   * Начало открытия, синхронно: прежний экземпляр ушёл (`onLeft`), область в
    * `loading` с адресом и словами. Возвращает жетон для `place`.
-   * `PageSameScreen` — тот же экран: `visit` прежний.
+   * `PageSameScreen` — тот же экран: `visit` прежний, и прежний экземпляр
+   * закрыт сразу.
    */
   opening(
     name: PageRegionName,
@@ -142,7 +145,8 @@ export class PageRegions {
     said?: PageSaid | PageSameScreen,
   ): number {
     const slot = this.slot(name);
-    this.release(slot);
+    if (said !== undefined && 'sameScreen' in said) this.release(slot);
+    else this.leave(slot);
     slot.ticket = this.ticket();
     slot.loading = address;
     slot.last = address;
@@ -284,10 +288,10 @@ export class PageRegions {
     }
   }
 
-  /** Область пуста: экземпляр закрыт, идущее открытие отменено, остаются слова. */
+  /** Область пуста: экземпляр ушёл, идущее открытие отменено, остаются слова. */
   clear(name: PageRegionName, said?: PageSaid): void {
     const slot = this.slot(name);
-    this.release(slot);
+    this.leave(slot);
     slot.last = undefined;
     slot.ticket = this.ticket();
     slot.visit = slot.ticket;
@@ -397,9 +401,18 @@ export class PageRegions {
     this.publish(slot);
   }
 
-  private release(slot: RegionSlot): void {
+  /** Человек ушёл с экрана: начатое на нём ещё идёт. */
+  private leave(slot: RegionSlot): void {
+    this.release(slot, this.onLeft);
+  }
+
+  private release(
+    slot: RegionSlot,
+    dispose: (instance: ScreenInstance) => void = (instance) =>
+      instance.close(),
+  ): void {
     slot.unlisten?.();
-    slot.instance?.close();
+    if (slot.instance !== undefined) dispose(slot.instance);
     slot.instance = undefined;
     slot.unlisten = undefined;
     slot.loading = undefined;
