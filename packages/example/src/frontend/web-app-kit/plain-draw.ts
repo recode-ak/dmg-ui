@@ -304,7 +304,8 @@ const item = (row: ItemModel, page: ScreenActions): Part => {
               },
             ]),
           ]),
-      box('name', 'p', '', [
+      // Форма внутри абзаца — не разметка: строка с формой-названием стоит блоком.
+      box('name', row.opens === undefined ? 'p' : 'div', '', [
         row.opens !== undefined
           ? form(
               {

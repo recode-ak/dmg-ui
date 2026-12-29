@@ -390,26 +390,23 @@ const stepping = {
     </div>
   {:else}
     <div class="app-beside">
-      <!-- Новое дело — новые узлы: фокус уходит на его заголовок. -->
-      {#key deal.key}
-        <div class="app-screen app-deal">
-          <p class="dmg-sub">{TODO_WORDS.now}</p>
-          <h1 class="dmg-say" tabindex="-1">{deal.title}</h1>
-          <p class="dmg-sub">{deal.detail}</p>
-          <div class="dmg-acts">
-            {#each deal.actions as button (button.key)}
-              <RowButton {button} {session} look="dmg-go" />
-            {/each}
-            {#if deal.open !== undefined}
-              <RowButton
-                button={{ ...deal.open, label: TODO_WORDS.open }}
-                {session}
-              />
-            {/if}
-            <LateNote busy={deal.actions.some((button) => button.busy)} />
-          </div>
+      <div class="app-screen app-deal">
+        <p class="dmg-sub">{TODO_WORDS.now}</p>
+        <h1 class="dmg-say" tabindex="-1">{deal.title}</h1>
+        <p class="dmg-sub">{deal.detail}</p>
+        <div class="dmg-acts">
+          {#each deal.actions as button (button.key)}
+            <RowButton {button} {session} look="dmg-go" />
+          {/each}
+          {#if deal.open !== undefined}
+            <RowButton
+              button={{ ...deal.open, label: TODO_WORDS.open }}
+              {session}
+            />
+          {/if}
+          <LateNote busy={deal.actions.some((button) => button.busy)} />
         </div>
-      {/key}
+      </div>
       <div class="app-aside">
         {#if later.length > 0}
           <section>

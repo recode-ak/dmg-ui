@@ -576,7 +576,10 @@ body {
   padding-block: 0.5rem 1rem;
 }
 /* Название, которым открывают: кнопка своей формы. */
-.dmg-rows p > form > .dmg-alt {
+.app-pick > div {
+  overflow-wrap: anywhere;
+}
+.app-pick > div > form > .dmg-alt {
   font-weight: 600;
 }
 .app-number {
