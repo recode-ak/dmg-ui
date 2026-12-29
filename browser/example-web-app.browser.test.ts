@@ -396,6 +396,31 @@ describe('web-приложение в Chrome', () => {
   );
 });
 
+describe('web-приложение без связи', () => {
+  test(
+    'раздел, открытый при выключенном сервере, открывается сам, когда сервер вернулся',
+    async () => {
+      const { fixture, page } = await started();
+      const users = fixture.chunkOf('frontend/users/web-app/index.ts');
+      await fixture.open(page);
+      await page.waitFor(shown('main', 'taskList'));
+      await fixture.halt();
+      await page.waitFor('[data-notice="offline"]');
+
+      await follow(page, '/user');
+
+      await page.waitFor(`${region('side')} [data-module-status="waiting"]`);
+      expect(await scripts(page)).not.toContain(users);
+      await fixture.resume();
+      await page.waitFor(shown('side', 'userCard'));
+      await page.waitUntil(
+        `document.querySelector('[data-notice="offline"]') === null`,
+      );
+    },
+    2 * SECONDS,
+  );
+});
+
 describe('web-приложение гостю', () => {
   const FIELD = `${region('main')} textarea`;
   const RECORD = `${region('main')} form button`;

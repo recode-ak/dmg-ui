@@ -20,6 +20,8 @@ export type ExampleWebAppSetup = {
 
 /** Сервер web-приложения учебного проекта на свободном порту. */
 export class ExampleWebAppFixture {
+  private port = 0;
+
   private constructor(
     private server: WebServerHandle,
     readonly assets: WebAssets,
@@ -63,9 +65,19 @@ export class ExampleWebAppFixture {
    * пропуска вкладок годны, они переподключаются сами.
    */
   async restart(): Promise<void> {
-    const { port } = this.server;
+    await this.halt();
+    await this.resume();
+  }
+
+  /** Сервер выключен; порт запомнен для `resume`. */
+  async halt(): Promise<void> {
+    this.port = this.server.port;
     await this.server.stop();
-    this.server = await this.serve(port);
+  }
+
+  /** Поднять выключенный `halt` сервер на том же порту и каталоге. */
+  async resume(): Promise<void> {
+    this.server = await this.serve(this.port);
   }
 
   get origin(): string {
