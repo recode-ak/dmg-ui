@@ -33,7 +33,7 @@ export type FieldModel = {
   readonly required: boolean;
   /** Секрет, пока ответ идёт. */
   readonly readonly: boolean;
-  /** Форма недоступна. */
+  /** У формы есть причина, почему нельзя; без связи поле работает. */
   readonly disabled: boolean;
 };
 

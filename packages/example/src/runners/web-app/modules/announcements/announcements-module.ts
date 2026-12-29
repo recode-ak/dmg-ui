@@ -100,7 +100,8 @@ export const announcementsModule = (
         layout.className = '';
         return;
       }
-      layout.append(aside);
+      // Стоящий узел заново не вставляется: фокус из поля пропал бы.
+      if (!aside.isConnected) layout.append(aside);
       layout.className = 'app-beside';
     };
     offer(given);

@@ -346,7 +346,13 @@ describe('screenModel — область глазами разметки', () =>
       true,
       false,
     ]);
-    expect(fieldOf({ available: false })).toEqual(['secret', false, true]);
+    expect(fieldOf({ available: false, reason: 'Нельзя' })).toEqual([
+      'secret',
+      false,
+      true,
+    ]);
+    // Без связи причины нет — поле работает.
+    expect(fieldOf({ available: false })).toEqual(['secret', false, false]);
   });
 });
 

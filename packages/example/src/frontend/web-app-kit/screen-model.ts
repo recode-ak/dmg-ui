@@ -146,7 +146,8 @@ const fieldsOf = (source: PageForm, press: Press): FieldModel[] => {
         binding,
         required: !field.optional,
         readonly: widget === 'secret' && press.busy,
-        disabled: !source.available,
+        // Без связи причины нет: поле работает, печать не обрывается.
+        disabled: !source.available && source.reason !== undefined,
       };
     });
 };
