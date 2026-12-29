@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { CoreErrors, ErrorDef, ErrorText, err, ok, Trace } from 'dmg-core';
+import {
+  CoreErrors,
+  type DomainError,
+  ErrorDef,
+  ErrorText,
+  err,
+  ok,
+  Trace,
+} from 'dmg-core';
 import { MemoryLogger, testUuid } from 'dmg-core/testing';
 import { CompleteTaskUcDef, TaskErrors } from 'dmg-core/testing/example';
 import {
@@ -38,6 +46,7 @@ import { VIEW_TEXTS } from '../view/view.const';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { Conversation } from './conversation';
 import { CONVERSATION_TEXTS } from './conversation.const';
+import type { ConversationSnapshot } from './conversation.types';
 
 // Вызов действия мастером и исходы сервера (D-UI-136):
 // UC получает вход формы, `requestId` мастера и версию правки; сетевой отказ
@@ -111,6 +120,9 @@ const refreshSignal = (eventId: string): RefreshSignal => ({
 const sceneOf = (
   messenger: MemoryMessenger = MemoryMessenger.editing(),
   views = wizardViews(),
+  /** Зовётся на каждом сборе контекста; бросок — сбой чтения. */
+  onContext: () => void = () => {},
+  snapshot?: ConversationSnapshot,
 ) => {
   const world: RecordWorld = recordWorld();
   const calls = wizardCalls();
@@ -129,12 +141,18 @@ const sceneOf = (
   let requests = 0;
   let epochs = 0;
   let forms = 0;
-  let ids = 0;
-  const conversation = new Conversation({
+  // Поднятая беседа помнит принятые сигналы: её ключи не повторяют прежние.
+  let ids = snapshot === undefined ? 0 : 1000;
+  const spec = {
     app: WizardAppDef,
     runtime,
     actions: kit.actions,
-    contexts: { context: async () => testRenderContext },
+    contexts: {
+      context: async () => {
+        onContext();
+        return testRenderContext;
+      },
+    },
     traces: new DialogTraces(() => {
       requests += 1;
       return `r-${requests}`;
@@ -153,7 +171,8 @@ const sceneOf = (
       epochs += 1;
       return `ep${String(epochs).padStart(3, '0')}`;
     },
-  });
+  };
+  const conversation = new Conversation(spec, snapshot);
   const head = () => {
     ids += 1;
     return { id: `s-${ids}`, peer: PEER, sender: 'sender-a' };
@@ -374,7 +393,7 @@ describe('Мастер — сбой при отправке и двойное н
     const failed = s.lines();
     expect(failed[1]).toBe('Итог');
     expect(failed[2]).toBe(
-      ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary,
+      `${ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary}. ${FORM_TEXTS.unsure} ${CONVERSATION_TEXTS.checkByCancel(WIZARD_TEXTS.cancel)}`,
     );
     expect(failed).toContain('Название: Помыть полы');
     expect(s.labels()).toContain(send);
@@ -711,7 +730,7 @@ describe.each(MESSENGERS)(
         await s.press(send);
 
         expect(s.body()).toBe(
-          `${ErrorText.of(conflict(reason)).summary}\n\nЗапись`,
+          `${reason === 'input' ? FORM_TEXTS.superseded : ErrorText.of(conflict(reason)).summary}\n\nЗапись`,
         );
         expect(s.draft()).toBeUndefined();
         expect(s.requestIds()).toEqual(['form-1']);
@@ -753,7 +772,9 @@ describe.each(MESSENGERS)(
 
       const lines = s.lines();
       expect(lines[1]).toBe('Итог');
-      expect(lines[2]).toBe(ErrorText.of(running).summary);
+      expect(lines[2]).toBe(
+        `${FORM_TEXTS.stillRunning} ${CONVERSATION_TEXTS.checkByCancel(WIZARD_TEXTS.cancel)}`,
+      );
       expect(lines).toContain('Название: Помыть полы');
       expect(s.labels()).toContain(send);
       expect(s.draft()?.cursor).toEqual({ kind: 'summary' });
@@ -943,5 +964,344 @@ describe('Мастер — конфликт версий: что остаётс�
     await s.pressRef(toBoard);
 
     expect(s.body()).toBe('Доска');
+  });
+});
+
+const hint = CONVERSATION_TEXTS.checkByCancel(WIZARD_TEXTS.cancel);
+const UNAVAILABLE = CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' });
+const conflictOf = (reason: 'input' | 'in_progress' | 'executed') =>
+  CoreErrors.REQUEST_CONFLICT.make({ requestId: 'form-1', reason });
+
+/** Отказы, после которых мастер жив, а дело могло исполниться: замечание на «Итоге». */
+const UNKNOWN_OUTCOMES: readonly (readonly [string, DomainError, string])[] = [
+  [
+    'SERVICE_UNAVAILABLE',
+    UNAVAILABLE,
+    `${ErrorText.of(UNAVAILABLE).summary}. ${FORM_TEXTS.unsure} ${hint}`,
+  ],
+  [
+    'SERVER_INTERNAL',
+    CoreErrors.SERVER_INTERNAL.make(),
+    `${ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary}. ${FORM_TEXTS.unsure} ${hint}`,
+  ],
+  [
+    'REQUEST_CONFLICT in_progress',
+    conflictOf('in_progress'),
+    `${FORM_TEXTS.stillRunning} ${hint}`,
+  ],
+];
+
+describe('Мастер — неизвестный исход: человек это знает, экран перечитан', () => {
+  /** «Запись», вид которой показывает название. */
+  const titled = (
+    onContext?: () => void,
+    messenger = MemoryMessenger.editing(),
+    snapshot?: ConversationSnapshot,
+  ) =>
+    sceneOf(
+      messenger,
+      wizardViews({}, ({ data }) => `Запись: ${data?.title}`),
+      onContext,
+      snapshot,
+    );
+
+  const refuse = (s: Scene, error: DomainError) =>
+    s.kit.ucs.answer(CompleteTaskUcDef, err(ErrorDef.serialize(error)));
+
+  /** «Подать» отправлена и получила отказ `error`; после отказа запись на сервере сменилась. */
+  const sendRefused = async (s: Scene, error: DomainError = UNAVAILABLE) => {
+    refuse(s, error);
+    await createToSummary(s);
+    await s.press(send);
+    s.world.record.title = 'Свежее название';
+  };
+
+  /** «Отмена» и согласие под сомнением. */
+  const closeInput = async (s: Scene) => {
+    await s.press(WIZARD_TEXTS.cancel);
+    await s.press(WIZARD_TEXTS.closeYes);
+  };
+
+  test.each(UNKNOWN_OUTCOMES)(
+    '%s: на итоге — фраза целиком, чтения ещё нет; «Отмена» читает экран один раз и показывает свежее',
+    async (_name, error, remark) => {
+      const s = titled();
+      await sendRefused(s, error);
+
+      expect(s.lines()[2]).toBe(remark);
+      expect(s.world.loads).toBe(1);
+
+      await closeInput(s);
+
+      expect(s.world.loads).toBe(2);
+      expect(s.body()).toBe(
+        `${CONVERSATION_TEXTS.inputClosed}\n\nЗапись: Свежее название`,
+      );
+    },
+  );
+
+  test('вопрос отмены под сомнением — другие слова; «Продолжить ввод» возвращает на итог без чтения', async () => {
+    const s = titled();
+    await sendRefused(s);
+
+    await s.press(WIZARD_TEXTS.cancel);
+
+    expect(s.body()).toBe(
+      'Закрыть ввод? Если уже записалось, это не отменится.',
+    );
+    expect(s.labels()).toEqual(['Закрыть ввод', WIZARD_TEXTS.resume]);
+
+    await s.press(WIZARD_TEXTS.resume);
+
+    expect(s.lines()[1]).toBe(WIZARD_TEXTS.summary);
+    expect(s.world.loads).toBe(1);
+  });
+
+  test('слова — дословно: замечание на итоге и ответ на закрытие', async () => {
+    const s = titled();
+    await sendRefused(s);
+
+    expect(s.lines()[2]).toBe(
+      'Сервис недоступен. Записалось ли, неизвестно. Чтобы проверить, нажми «❌ Отмена» — покажу, как сейчас.',
+    );
+
+    await closeInput(s);
+
+    expect(s.lines()[0]).toBe('Ввод закрыт.');
+  });
+
+  test('отказ другого рода сомнения не снимает', async () => {
+    const s = titled();
+    await sendRefused(s);
+    refuse(
+      s,
+      CoreErrors.ACCESS_DENIED.make({ rule: 'isOwner', denyMessage: 'Нет' }),
+    );
+    await s.press(send);
+
+    await closeInput(s);
+
+    expect(s.world.loads).toBe(2);
+    expect(s.body()).toContain(CONVERSATION_TEXTS.inputClosed);
+  });
+
+  test('«Назад» из итога — шаг мастера без чтения; «Отмена» после него читает', async () => {
+    const s = titled();
+    await sendRefused(s);
+
+    await s.press(WIZARD_TEXTS.prev);
+    expect(s.world.loads).toBe(1);
+
+    await closeInput(s);
+
+    expect(s.world.loads).toBe(2);
+    expect(s.body()).toContain('Запись: Свежее название');
+  });
+
+  test('новая команда после отказа читает экран один раз', async () => {
+    const s = titled();
+    await sendRefused(s);
+
+    await s.enter('record');
+
+    expect(s.world.loads).toBe(2);
+    expect(s.body()).toContain('Запись: Свежее название');
+  });
+
+  test.each([
+    ['input', FORM_TEXTS.superseded],
+    ['executed', ErrorText.of(conflictOf('executed')).summary],
+  ] as const)(
+    'REQUEST_CONFLICT %s: мастер снят — экран прочитан сразу',
+    async (reason, said) => {
+      const s = titled();
+      s.kit.ucs.answer(CompleteTaskUcDef, () => {
+        s.world.record.title = 'Свежее название';
+        return err(ErrorDef.serialize(conflictOf(reason)));
+      });
+      await createToSummary(s);
+
+      await s.press(send);
+
+      expect(s.world.loads).toBe(2);
+      expect(s.body()).toBe(`${said}\n\nЗапись: Свежее название`);
+    },
+  );
+
+  test('перечитать не вышло — старой карточки нет: отказ чтения без фразы, «Повторить»', async () => {
+    const s = titled();
+    await sendRefused(s);
+    s.world.failure = UNAVAILABLE;
+
+    await closeInput(s);
+
+    expect(s.body()).toBe(
+      `${CONVERSATION_TEXTS.inputClosed}\n\n${ErrorText.of(UNAVAILABLE).summary}`,
+    );
+    expect(s.labels()).toEqual([VIEW_TEXTS.retry, VIEW_TEXTS.home]);
+  });
+
+  test('успех после сомнения: ядро уже перечитало — второго чтения нет, карточка свежая', async () => {
+    let succeeded = false;
+    const s = titled(() => {
+      // Следующее чтение отказало бы: до него дело дойти не должно.
+      if (succeeded) s.world.failure = UNAVAILABLE;
+    });
+    await sendRefused(s);
+    s.kit.ucs.answer(CompleteTaskUcDef, () => {
+      succeeded = true;
+      return ok({});
+    });
+
+    await s.press(send);
+
+    expect(s.body()).toBe('Запись: Свежее название');
+    expect(s.world.loads).toBe(2);
+  });
+
+  const DEFECT = ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary;
+
+  /** «Чтение бросило — выход живой»: кнопки отказа чтения и свежая карточка по «Повторить». */
+  const expectExit = async (s: Scene, lead: string) => {
+    expect(s.body()).toBe(`${lead}\n\n${DEFECT}`);
+    expect(s.labels()).toEqual([VIEW_TEXTS.retry, VIEW_TEXTS.home]);
+
+    await s.press(VIEW_TEXTS.retry);
+
+    expect(s.body()).toBe('Запись: Свежее название');
+  };
+
+  test.each(MESSENGERS)(
+    'чтение бросило при закрытии ввода — сигнал падает, выход «Повторить» и «В начало» (%s)',
+    async (_name, make) => {
+      let broken = false;
+      const s = titled(() => {
+        if (broken) throw new Error('ctx-mark-q7');
+      }, make());
+      await sendRefused(s);
+      broken = true;
+      await s.press(WIZARD_TEXTS.cancel);
+
+      await expect(s.press(WIZARD_TEXTS.closeYes)).rejects.toThrow(
+        'ctx-mark-q7',
+      );
+
+      broken = false;
+      await expectExit(s, CONVERSATION_TEXTS.inputClosed);
+    },
+  );
+
+  test.each(MESSENGERS)(
+    'чтение бросило, когда отказ снял мастера, — причина сказана, выход тот же (%s)',
+    async (_name, make) => {
+      let broken = false;
+      const s = titled(() => {
+        if (broken) throw new Error('ctx-mark-q7');
+      }, make());
+      s.kit.ucs.answer(CompleteTaskUcDef, () => {
+        broken = true;
+        s.world.record.title = 'Свежее название';
+        return err(ErrorDef.serialize(conflictOf('input')));
+      });
+      await createToSummary(s);
+
+      await expect(s.press(send)).rejects.toThrow('ctx-mark-q7');
+
+      broken = false;
+      await expectExit(s, FORM_TEXTS.superseded);
+    },
+  );
+
+  test('чтение бросило на перечитывании по сигналу при живом мастере — его шаг на месте', async () => {
+    let broken = false;
+    const s = titled(() => {
+      if (broken) throw new Error('ctx-mark-q7');
+    });
+    await sendRefused(s);
+    broken = true;
+
+    s.kit.refresh.emit(refreshSignal('e-doubt'));
+    await s.conversation.settled();
+
+    expect(s.labels()).toContain(send);
+    expect(s.draft()).toBeDefined();
+  });
+
+  test('экран под сомнением не восстановился — вход «в начало», ответ на закрытие сказан', async () => {
+    const s = titled();
+    await sendRefused(s);
+    s.runtime.restore = async () => err({ reason: 'malformed' });
+    const from = s.messenger.journal.length;
+
+    await closeInput(s);
+
+    expect(s.reactions(from)).toContain(CONVERSATION_TEXTS.notRestored);
+    expect(s.lines()[0]).toBe(CONVERSATION_TEXTS.inputClosed);
+    expect(s.draft()).toBeUndefined();
+  });
+
+  test.each([
+    [
+      'ACCESS_DENIED',
+      CoreErrors.ACCESS_DENIED.make({ rule: 'isOwner', denyMessage: 'Нет' }),
+    ],
+    [
+      'SERVICE_REFUSED',
+      CoreErrors.SERVICE_REFUSED.make({ service: 'tasks', code: 'X' }),
+    ],
+    ['OUTPUT_VALIDATION', CoreErrors.OUTPUT_VALIDATION.make({ issues: [] })],
+    ['отказ на поле', TaskErrors.ALREADY_DONE.make()],
+  ])(
+    '%s: фразы нет, слова отмены обычные, «Отмена» не читает',
+    async (_name, error) => {
+      const s = titled();
+      await sendRefused(s, error);
+      expect(s.body()).not.toContain(FORM_TEXTS.unsure);
+      expect(s.body()).not.toContain(hint);
+
+      await s.press(WIZARD_TEXTS.cancel);
+      expect(s.body()).toBe(WIZARD_TEXTS.cancelConfirm);
+      await s.press(WIZARD_TEXTS.cancelYes);
+
+      expect(s.world.loads).toBe(1);
+      expect(s.body()).toBe(
+        `${CONVERSATION_TEXTS.cancelled}\n\nЗапись: Помыть полы`,
+      );
+    },
+  );
+
+  test('отмена без отправки не читает', async () => {
+    const s = titled();
+    await createToSummary(s);
+
+    await s.press(WIZARD_TEXTS.cancel);
+    await s.press(WIZARD_TEXTS.cancelYes);
+
+    expect(s.world.loads).toBe(1);
+  });
+
+  test('отказ чтения при входе — без фразы', async () => {
+    const s = titled();
+    s.world.failure = UNAVAILABLE;
+
+    await s.enter('record');
+
+    expect(s.body()).toBe(ErrorText.of(UNAVAILABLE).summary);
+  });
+
+  test('после подъёма из снимка сомнения нет: слова обычные, экран читается самим подъёмом', async () => {
+    const s = titled();
+    await sendRefused(s);
+    const restored = titled(undefined, s.messenger, s.conversation.snapshot());
+    restored.world.record.title = 'Свежее название';
+
+    await restored.press(WIZARD_TEXTS.cancel);
+    expect(restored.body()).toBe(WIZARD_TEXTS.cancelConfirm);
+    await restored.press(WIZARD_TEXTS.cancelYes);
+
+    expect(restored.world.loads).toBe(1);
+    expect(restored.body()).toBe(
+      `${CONVERSATION_TEXTS.cancelled}\n\nЗапись: Свежее название`,
+    );
   });
 });

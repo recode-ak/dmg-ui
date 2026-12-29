@@ -3,9 +3,12 @@ import {
   type AnyScreenDef,
   DefText,
   FieldInput,
+  FORM_TEXTS,
   type FormField,
   type InstanceView,
   type NotificationPress,
+  type Refusal,
+  RefusalText,
   UiIds,
 } from 'dmg-ui';
 import type { NotificationOutlink } from 'dmg-ui/server';
@@ -28,6 +31,7 @@ import type {
   Layout,
   RefIssuer,
   RefTarget,
+  Sending,
   Serial,
 } from './conversation.types';
 import { HelpDeck } from './help-deck';
@@ -179,6 +183,25 @@ export class ConversationReplies implements RefIssuer {
   }
 
   /**
+   * Отказ отправки словами: дело могло исполниться — человек это читает и
+   * знает, как проверить. `cancel` — подпись отмены живого мастера: экран
+   * покажет она; мастера нет — проверять нечем, кроме как самому.
+   */
+  static outcome(refusal: Refusal, cancel?: string): string {
+    if (!RefusalText.mayHaveRun(refusal) || refusal.reason === 'executed') {
+      return refusal.text;
+    }
+    if (refusal.reason === 'input') return FORM_TEXTS.superseded;
+    const check =
+      cancel === undefined
+        ? FORM_TEXTS.check
+        : CONVERSATION_TEXTS.checkByCancel(cancel);
+    return refusal.reason === 'in_progress'
+      ? `${FORM_TEXTS.stillRunning} ${check}`
+      : `${refusal.text}. ${FORM_TEXTS.unsure} ${check}`;
+  }
+
+  /**
    * Вопрос поля входа для мастера из одного поля (М=1) абзацами (D-UI-160):
    * `Введи|Выбери: …`, подсказка, затем пример и пределы — по строке;
    * `note` — замечание перед ним через пустую строку. Скрытая подпись
@@ -292,7 +315,12 @@ export class ConversationReplies implements RefIssuer {
   }
 
   /** Подтверждение действия: «Да» исполняет с собранным входом или живым мастером, «Нет» — обратно. */
-  confirm(label: string, description: string, target: ConfirmTarget): Message {
+  confirm(
+    label: string,
+    description: string,
+    target: ConfirmTarget,
+    sending: Sending = {},
+  ): Message {
     const input = target.input === undefined ? {} : { input: target.input };
     const draft = target.draft === undefined ? {} : { draft: target.draft };
     const entry = (yes: boolean, text: string) =>
@@ -306,7 +334,9 @@ export class ConversationReplies implements RefIssuer {
         ...draft,
         label: text,
       });
-    return this.text(ConversationReplies.join([label, description]), [
+    const { lead, sent } = sending;
+    const question = ConversationReplies.join([lead, label, description, sent]);
+    return this.text(question, [
       entry(true, VIEW_TEXTS.yes),
       entry(false, VIEW_TEXTS.no),
     ]);

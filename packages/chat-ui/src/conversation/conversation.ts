@@ -183,6 +183,11 @@ export class Conversation {
         forms: this.forms,
         run: (wizard, trace, confirmed) =>
           this.outcomes.run(wizard, trace, confirmed),
+        asking: (draft) =>
+          this.output.refs().some((ref) => {
+            const entry = this.refs.entry(ref);
+            return entry?.kind === 'confirm' && entry.draft === draft;
+          }),
         insteadOfBack: (trace) => this.insteadOfBack(trace),
         endTalk: (trace) => this.endTalk(trace),
       },
