@@ -64,6 +64,27 @@ export type WebAppShellSpec = {
 
 const REGIONS: readonly PageRegionName[] = ['main', 'side', 'modal'];
 
+/**
+ * «Закрыть» у соседней области: кнопка исчезает вместе с ней, фокус — на
+ * заголовок `main`, когда та нарисована.
+ */
+export const closeToMain = async (
+  shell: Pick<WebAppShell, 'close'>,
+  region: PageRegionName,
+  from: Element,
+  drawn: () => Promise<unknown>,
+): Promise<void> => {
+  const app = from.closest('.app');
+  shell.close(region);
+  await drawn();
+  // Заголовок скрытого места фокус не берёт — берёт тот, что виден.
+  app
+    ?.querySelectorAll<HTMLElement>('[data-region="main"] h1')
+    .forEach((heading) => {
+      heading.focus();
+    });
+};
+
 /** Правила каркаса: переходы, данное модулям, полосы областей. */
 export class WebAppShell {
   private readonly urls = new PageUrls({

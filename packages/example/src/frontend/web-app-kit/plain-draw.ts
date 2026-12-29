@@ -375,12 +375,14 @@ const parts = (model: ScreenModel, page: ScreenActions): Part[] => {
           text('note', 'p', model.note, {
             class: 'dmg-note',
             role: 'status',
+            tabindex: '-1',
             'data-answer': '',
           }),
         ]),
     ...model.issues.map((issue, index) =>
       text(`screen-issue:${index}`, 'p', issue, {
         class: 'dmg-note',
+        tabindex: '-1',
         'data-answer': '',
       }),
     ),

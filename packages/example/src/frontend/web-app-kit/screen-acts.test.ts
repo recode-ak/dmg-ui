@@ -44,6 +44,9 @@ describe('sendForm — отправка формы экрана', () => {
 /** Область с названными узлами: что получило фокус и прокрутку. */
 const area = (...present: string[]) => {
   const calls: string[] = [];
+  const body = {};
+  /** Где фокус: по умолчанию — на чём-то своём, человек его не терял. */
+  const document = { body, activeElement: {} as unknown };
   const nodes = new Map<string, unknown>();
   const node = (name: string) => {
     let found = nodes.get(name);
@@ -62,11 +65,20 @@ const area = (...present: string[]) => {
     return found as HTMLElement;
   };
   const region = {
+    ownerDocument: document,
     contains: () => true,
     querySelector: (selector: string) =>
       present.includes(selector) ? node(selector) : null,
   };
-  return { calls, node, drawn: async () => calls.push('drawn') };
+  return {
+    calls,
+    node,
+    drawn: async () => calls.push('drawn'),
+    /** Нажатая кнопка исчезла с отрисовкой: фокус на `body` или нигде. */
+    drop: (to: 'body' | 'none') => {
+      document.activeElement = to === 'body' ? body : null;
+    },
+  };
 };
 
 const source: PageRowButton = {
@@ -110,6 +122,29 @@ describe('ответ на нажатие — виден', () => {
     const shown = ['drawn', 'scroll [data-answer] {"block":"nearest"}'];
     expect(page.calls).toEqual([...shown, ...shown]);
   });
+
+  it.each(['body', 'none'] as const)(
+    'фокус пропал (%s) — на заметку, а без неё на заголовок',
+    async (to) => {
+      const noted = area('[data-answer]', 'h1');
+      const bare = area('h1');
+      for (const page of [noted, bare]) {
+        page.drop(to);
+        await confirmYes(
+          { confirm: async () => stayed },
+          page.node('да'),
+          page.drawn,
+        );
+      }
+
+      expect(noted.calls).toEqual([
+        'drawn',
+        'focus [data-answer]',
+        'scroll [data-answer] {"block":"nearest"}',
+      ]);
+      expect(bare.calls).toEqual(['drawn', 'focus h1']);
+    },
+  );
 
   it('нажатие не принято — ничего не двигается', async () => {
     const page = area('[data-question]', '[data-answer]');

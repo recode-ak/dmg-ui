@@ -1,6 +1,7 @@
 <script lang="ts">
 import { ModulePlace } from 'dmg-ui/web-svelte';
 import type { ModulePassport, PageDrafts } from 'dmg-ui/web-ui';
+import { tick } from 'svelte';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import type { ExamplePerson } from '../../web/common/example-people.types';
 import { WEB_PATHS } from '../../web/common/web.const';
@@ -8,7 +9,7 @@ import { APP_BRAND } from '../app-brand.const';
 import { MENU_ICONS } from './menu-icons.const';
 import { menuOf } from './menu-of';
 import { SHELL_WORDS } from './shell-texts.const';
-import type { WebAppShell } from './web-app-shell';
+import { closeToMain, type WebAppShell } from './web-app-shell';
 
 const {
   shell,
@@ -176,7 +177,9 @@ $effect(() =>
             type="button"
             class="dmg-alt"
             data-close
-            onclick={() => shell.close(bar.region)}>{SHELL_WORDS.close}</button
+            onclick={(event) =>
+              closeToMain(shell, bar.region, event.currentTarget, tick)}
+            >{SHELL_WORDS.close}</button
           >
         {/if}
         <!-- Модуль не снимается: чужое место он переживает скрытым. -->
@@ -205,12 +208,12 @@ $effect(() =>
             </div>
           {:else if place.kind === 'waiting'}
             <div class="app-screen">
-              <h1 class="dmg-say">{SHELL_WORDS.offline}</h1>
+              <h1 class="dmg-say" tabindex="-1">{SHELL_WORDS.offline}</h1>
               <p class="dmg-sub">{SHELL_WORDS.opens}</p>
             </div>
           {:else if place.kind === 'signIn'}
             <div class="app-screen">
-              <h1 class="dmg-say">{SHELL_WORDS.signIn}</h1>
+              <h1 class="dmg-say" tabindex="-1">{SHELL_WORDS.signIn}</h1>
               <div>
                 <button type="button" class="dmg-go" onclick={toEnter}
                   >{SHELL_WORDS.enter}</button
@@ -219,7 +222,7 @@ $effect(() =>
             </div>
           {:else if place.kind === 'failed'}
             <div class="app-screen">
-              <h1 class="dmg-say">{SHELL_WORDS.unavailable}</h1>
+              <h1 class="dmg-say" tabindex="-1">{SHELL_WORDS.unavailable}</h1>
               <p class="dmg-sub">{SHELL_WORDS.later}</p>
               <div>
                 <button
@@ -233,7 +236,7 @@ $effect(() =>
             </div>
           {:else if place.kind === 'absent'}
             <div class="app-screen">
-              <h1 class="dmg-say">{SHELL_WORDS.absent}</h1>
+              <h1 class="dmg-say" tabindex="-1">{SHELL_WORDS.absent}</h1>
               {#if bar.region === 'main'}
                 <div>
                   <a class="dmg-go" href="/">{SHELL_WORDS.tasks}</a>
@@ -243,7 +246,7 @@ $effect(() =>
           {:else if place.kind === 'refused'}
             <!-- В `side` уйти — «Закрыть» над местом. -->
             <div class="app-screen">
-              <h1 class="dmg-say">{place.text}</h1>
+              <h1 class="dmg-say" tabindex="-1">{place.text}</h1>
               {#if bar.region === 'main' && current !== '/'}
                 <div>
                   <a class="dmg-go" href="/">{SHELL_WORDS.tasks}</a>

@@ -4,7 +4,7 @@ import { AddressCodec, type AddressJson } from 'dmg-ui';
 import type { AppGiven, PageSession, PageViewState } from 'dmg-ui/web-ui';
 import { TaskListScreenDef, UserCardScreenDef } from '../../../platform/ui';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
-import { faultLine, WebAppShell } from './web-app-shell';
+import { closeToMain, faultLine, WebAppShell } from './web-app-shell';
 
 const EMPTY: PageViewState = { status: 'empty', refreshing: false, issues: [] };
 const json = new AddressCodec(ExampleWebAppUiAppDef.set);
@@ -627,6 +627,35 @@ describe('WebAppShell — полосы о связи и выпуске', () => {
 
     expect(notices).toEqual([false, true]);
     expect(apps).toHaveLength(1);
+  });
+});
+
+describe('closeToMain — «Закрыть» у соседней области', () => {
+  it('закрывает и после отрисовки ставит фокус на заголовок main', async () => {
+    const calls: string[] = [];
+    const heading = { focus: () => calls.push('focus h1') };
+    const from = {
+      closest: () => ({
+        querySelectorAll: (selector: string) => {
+          calls.push(selector);
+          return [heading];
+        },
+      }),
+    } as unknown as Element;
+
+    await closeToMain(
+      { close: (region) => calls.push(`close ${region}`) },
+      'side',
+      from,
+      async () => calls.push('drawn'),
+    );
+
+    expect(calls).toEqual([
+      'close side',
+      'drawn',
+      '[data-region="main"] h1',
+      'focus h1',
+    ]);
   });
 });
 

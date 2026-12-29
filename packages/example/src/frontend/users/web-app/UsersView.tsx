@@ -74,12 +74,12 @@ export const UsersView = ({ page }: ReactViewProps) => {
       )}
       {model.hint !== undefined && <p className="dmg-sub">{model.hint}</p>}
       {model.note !== undefined && (
-        <p className="dmg-note" role="status" data-answer="">
+        <p className="dmg-note" role="status" tabIndex={-1} data-answer="">
           {model.note}
         </p>
       )}
       {model.issues.map((issue) => (
-        <p key={issue} className="dmg-note" data-answer="">
+        <p key={issue} className="dmg-note" tabIndex={-1} data-answer="">
           {issue}
         </p>
       ))}

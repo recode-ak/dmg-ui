@@ -199,6 +199,53 @@ describe('вид web-приложения в Chrome', () => {
   );
 
   test(
+    'после ответа и «Закрыть» фокус не на body',
+    async () => {
+      const { page } = await started();
+      for (const open of [1, 2]) {
+        await page.click(SEND);
+        await page.waitUntil(`${LINES('Открыта')} === ${open}`);
+      }
+      const press = async (element: string) => {
+        await page.evaluate(`${element}.focus()`);
+        await page.press('Enter');
+      };
+      const focused = () =>
+        page.evaluate<string>(
+          `document.activeElement.matches('[data-answer]') ? 'answer' : document.activeElement.tagName + ' ' + (document.activeElement.closest('[data-region]')?.dataset.region ?? '')`,
+        );
+      const button = (text: string) =>
+        `[...document.querySelectorAll('${region('main')} section button')].find((found) => found.innerText.trim() === '${text}')`;
+
+      await press(button('✅ Выполнить'));
+      await page.waitUntil(`${LINES('Выполнена')} === 1`);
+      await Bun.sleep(SETTLE_MS);
+      expect(['answer', 'H1 main']).toContain(await focused());
+
+      // Отметить оставшуюся открытой.
+      await page.click(`${region('main')} .app-pick input:not(:checked)`);
+      await Bun.sleep(SETTLE_MS);
+      await press(
+        `document.querySelector('${region('main')} form[data-form="completeSelected"] button')`,
+      );
+      await page.waitFor(`${region('main')} [data-question]`);
+      await press(button('Да'));
+      await page.waitUntil(`${LINES('Выполнена')} === 2`);
+      await Bun.sleep(SETTLE_MS);
+      expect(['answer', 'H1 main']).toContain(await focused());
+
+      await page.click(`${region('main')} section li .app-pick button`);
+      await page.waitFor(`${region('side')} [data-close]`);
+      await press(`document.querySelector('${region('side')} [data-close]')`);
+      await page.waitUntil(
+        `document.querySelector('${region('side')} [data-close]') === null`,
+      );
+      expect(await focused()).toBe('H1 main');
+    },
+    SECONDS,
+  );
+
+  test(
     'отметка пробелом не уводит фокус; отметки во время ответа доходят обе',
     async () => {
       const { page } = await started();

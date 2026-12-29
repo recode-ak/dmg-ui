@@ -18,10 +18,17 @@ const pressed = (button: HTMLElement | null) => {
 /** Область кнопки: переживает перерисовку экрана внутри себя. */
 const areaOf = (from: Element) => from.closest('[data-region]');
 
+/** Фокуса нет: нажатая кнопка исчезла, человек начинал бы страницу сначала. */
+const lost = (area: Element): boolean => {
+  const { activeElement, body } = area.ownerDocument;
+  return activeElement === null || activeElement === body;
+};
+
 /**
  * Ответ на нажатие — в окно: вопрос получает фокус (браузер прокрутит к нему),
- * заметка и замечание экрана только прокручиваются. Перечитывание само ничего
- * не двигает.
+ * заметка и замечание экрана прокручиваются, а фокус берут, только если он
+ * пропал (нет заметки — заголовок). Ушедшего самого не трогают. Перечитывание
+ * само ничего не двигает.
  */
 const reveal = async (
   session: object,
@@ -35,8 +42,13 @@ const reveal = async (
   if (asks && asker !== null) askers.set(session, asker);
   await drawn();
   if (asks) area?.querySelector<HTMLElement>('[data-question]')?.focus();
-  else {
-    area?.querySelector('[data-answer]')?.scrollIntoView({ block: 'nearest' });
+  else if (area !== null) {
+    const answer = area.querySelector<HTMLElement>('[data-answer]');
+    if (lost(area)) {
+      const to = answer ?? area.querySelector<HTMLElement>('h1');
+      to?.focus({ preventScroll: true });
+    }
+    answer?.scrollIntoView({ block: 'nearest' });
   }
 };
 

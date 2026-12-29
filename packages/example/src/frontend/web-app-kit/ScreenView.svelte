@@ -105,10 +105,12 @@ const folded = $derived(model.forms.filter((f) => f.place === 'folded'));
   {#if model.title !== undefined}<h1 class="dmg-say" tabindex="-1">{model.title}</h1>{/if}
   {#if model.hint !== undefined}<p class="dmg-sub">{model.hint}</p>{/if}
   {#if model.note !== undefined}
-    <p class="dmg-note" role="status" data-answer>{model.note}</p>
+    <p class="dmg-note" role="status" tabindex="-1" data-answer>
+      {model.note}
+    </p>
   {/if}
   {#each model.issues as issue}
-    <p class="dmg-note" data-answer>{issue}</p>
+    <p class="dmg-note" tabindex="-1" data-answer>{issue}</p>
   {/each}
   {#if model.confirm !== undefined}
     <div
