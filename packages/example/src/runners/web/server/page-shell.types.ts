@@ -12,6 +12,16 @@ export type PageShellSpec = {
   readonly open?: boolean;
   /** Видимые из них — меню в шапке; по умолчанию — адреса раннера web. */
   readonly routes?: readonly PageRouteDef[];
+  /** Своё продукта на странице с клиентом; нет — страница прежняя. */
+  readonly page?: PageShellMarkup;
+};
+
+/** Разметка продукта без данных запроса: значения — его константы. */
+export type PageShellMarkup = {
+  /** Перед ссылкой на стили. */
+  readonly head: string;
+  /** Перед скриптом клиента: видно, пока он не приехал. */
+  readonly body: string;
 };
 
 /** Готовая страница: разметка и заголовки ответа. */

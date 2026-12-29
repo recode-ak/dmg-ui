@@ -67,6 +67,28 @@ describe('WEB_APP_PRODUCT — сборка web-приложения', () => {
   });
 });
 
+describe('WEB_APP_PRODUCT — вид страницы', () => {
+  it('стили: детали пакета, затем расстановка и тема примера', async () => {
+    const { styles } = await WEB_APP_PRODUCT.assets();
+    const parts = styles.indexOf('.dmg-go');
+    const shell = styles.indexOf('.app-menu');
+
+    expect(parts).toBeGreaterThan(-1);
+    expect(shell).toBeGreaterThan(parts);
+  });
+
+  it('заготовка до скрипта: знак, имя, очертания и «Повторить» без скрипта', () => {
+    const { head, body } = WEB_APP_PRODUCT.page ?? { head: '', body: '' };
+
+    expect(head).toBe('<meta name="color-scheme" content="light dark">');
+    expect(body).toMatch(/<svg[^>]*aria-hidden="true"/);
+    expect(body).toContain('Задачник');
+    expect(body).toContain('class="dmg-wait"');
+    expect(body).toContain('<a class="dmg-alt" href="">Повторить</a>');
+    expect(body).not.toMatch(/<script|style=/);
+  });
+});
+
 describe('WEB_APP_PRODUCT — гость по сокету', () => {
   it('открывает «Объявления»; задачи ему ни записать, ни прочитать', async () => {
     const tab = await guestTab();

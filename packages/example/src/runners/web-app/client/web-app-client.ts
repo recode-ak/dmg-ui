@@ -11,7 +11,6 @@ import {
 } from 'dmg-ui/web-ui';
 import { mount, unmount } from 'svelte';
 import { LinkClick } from '../../../frontend/web-kit/link-click';
-import { CLIENT_TEXTS } from '../../web/client/client-texts.const';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import { WEB_PATHS } from '../../web/common/web.const';
 import { exampleSubjectWire } from '../../web/example-subject.wire';
@@ -23,6 +22,7 @@ import { webAppCodes } from '../web-app-codes';
 import { guardPresses } from './press-guard';
 import { ReleaseWatch } from './release-watch';
 import Shell from './Shell.svelte';
+import { SHELL_WORDS } from './shell-texts.const';
 import { TabHistory } from './tab-history';
 import { TabPerson } from './tab-person';
 import { tellUnloaded, webAppEntries } from './web-app-entries';
@@ -182,6 +182,8 @@ export class WebAppClient {
       fault,
     });
     this.shell = shell;
+    // Заготовка страницы своё отстояла.
+    env.root.replaceChildren();
     view = mount(Shell, {
       target: env.root,
       props: {
@@ -216,17 +218,28 @@ export class WebAppClient {
     }
   }
 
-  /** Страница не запустилась: фиксированный текст и «Обновить». */
+  /** Страница не запустилась: фиксированный текст и «Повторить». */
   private failed(): void {
     const { env } = this;
     env.log(faultLine());
-    const text = env.root.ownerDocument.createElement('p');
-    text.textContent = CLIENT_TEXTS.failed;
-    const button = env.root.ownerDocument.createElement('button');
+    const part = <K extends keyof HTMLElementTagNameMap>(
+      tag: K,
+      name: string,
+      text: string,
+    ) => {
+      const node = env.root.ownerDocument.createElement(tag);
+      node.className = name;
+      node.textContent = text;
+      return node;
+    };
+    const button = part('button', 'dmg-go', SHELL_WORDS.retry);
     button.type = 'button';
-    button.textContent = CLIENT_TEXTS.reload;
     button.onclick = () => env.reload();
-    env.root.replaceChildren(text, button);
+    env.root.replaceChildren(
+      part('h1', 'dmg-say', SHELL_WORDS.unavailable),
+      part('p', 'dmg-sub', SHELL_WORDS.later),
+      button,
+    );
   }
 
   /** Щелчок по ссылке страницы — переход внутри неё по правилу `LinkClick`. */

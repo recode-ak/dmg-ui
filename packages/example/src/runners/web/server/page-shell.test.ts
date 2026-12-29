@@ -93,6 +93,47 @@ describe('PageShell — страница приложения', () => {
   });
 });
 
+describe('PageShell — заготовка продукта', () => {
+  const PAGE = {
+    head: '<meta name="color-scheme" content="light dark">',
+    body: '<div class="app">Загружаем</div>',
+  };
+  const open = (page?: typeof PAGE) =>
+    PageShell.render({
+      person: undefined,
+      port: PORT,
+      open: true,
+      ...(page === undefined ? {} : { page }),
+    }).html;
+
+  test('без заготовки страница прежняя', () => {
+    expect(open()).toBe(
+      [
+        '<!doctype html>',
+        '<html lang="ru">',
+        '<head>',
+        '<meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        '<title>Пример web-канала</title>',
+        '<link rel="stylesheet" href="/_app.css">',
+        '</head>',
+        '<body>',
+        '<script type="module" src="/_app.js"></script>',
+        '</body>',
+        '</html>',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  test('head — перед стилями, заготовка — перед скриптом', () => {
+    const html = open(PAGE);
+
+    expect(html).toContain(`${PAGE.head}\n<link rel="stylesheet"`);
+    expect(html).toContain(`<body>\n${PAGE.body}\n<script`);
+  });
+});
+
 describe('PageShell — страница выбора', () => {
   test('«Кто ты?», две формы на POST /_enter/anna и /_enter/boris, кнопки с именами', () => {
     const { html } = choice();

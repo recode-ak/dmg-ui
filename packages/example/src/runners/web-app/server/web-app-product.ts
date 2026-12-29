@@ -3,15 +3,23 @@ import { ClientBundle } from '../../web/server/client-bundle';
 import type { WebAssets, WebProduct } from '../../web/server/web-server.types';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { webAppCodes } from '../web-app-codes';
+import { START_PAGE } from './start-page.const';
 import { SvelteBuild } from './svelte-build';
 
 const ENTRY = resolve(import.meta.dir, '../client/main.ts');
+
+/** Детали пакета берутся входом, как у продукта; затем расстановка и тема. */
+const SHEETS = [
+  Bun.fileURLToPath(import.meta.resolve('dmg-ui/web-ui/parts.css')),
+  resolve(import.meta.dir, '../client/web-app.css'),
+];
 
 /** Кусок вида этого раздела отдаётся через раз: показать отказ загрузки. */
 const FLAKY_SOURCE = 'runners/web-app/modules/missing/index.ts';
 
 /**
- * Клиент web-приложения: входной кусок, куски разделов и стили компонентов.
+ * Клиент web-приложения: входной кусок, куски разделов и стили — детали,
+ * расстановка, затем компоненты.
  * `files` подменяет исходники сборки по пути — этим пользуются тесты.
  */
 export const webAppAssets = async (
@@ -28,9 +36,10 @@ export const webAppAssets = async (
     throw new Error(`Сборка клиента нарушает границы: ${found.join('; ')}`);
   }
   const [, ...chunks] = bundle.chunks ?? [];
+  const sheets = await Promise.all(SHEETS.map((path) => Bun.file(path).text()));
   return {
     code: bundle.code,
-    styles: svelte.styles(),
+    styles: [...sheets, svelte.styles()].join('\n'),
     chunks: chunks.map(({ path, code, entryPoint }) => ({
       path,
       code,
@@ -47,4 +56,5 @@ export const WEB_APP_PRODUCT: WebProduct = {
   links: [],
   assets: () => webAppAssets(),
   open: true,
+  page: START_PAGE,
 };

@@ -1,5 +1,6 @@
 import type { AnyUiAppDef, AppCodeLoaders } from 'dmg-ui';
 import type { PageLogger, PageRouteDef } from 'dmg-ui/web-ui';
+import type { PageShellMarkup } from './page-shell.types';
 
 /** Запуск сервера примера: порт (0 — свободный), каталог данных, задержка, лог и порт ожидания. */
 export type WebServerSpec = {
@@ -26,6 +27,8 @@ export type WebProduct = {
   readonly assets: () => Promise<WebAssets>;
   /** Раннер открыт без входа: гость и одна страница на всех. Нет — вход обязателен. */
   readonly open?: boolean;
+  /** Своя разметка страницы; нет — страница раннера без добавок. */
+  readonly page?: PageShellMarkup;
 };
 
 /** Запущенный сервер: порт, разрешённые источники и остановка. */

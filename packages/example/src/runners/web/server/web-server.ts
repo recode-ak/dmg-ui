@@ -273,6 +273,7 @@ export class WebServer {
       port: this.server?.port ?? this.spec.port,
       routes: this.product.links,
       open: this.open !== undefined,
+      ...(this.product.page === undefined ? {} : { page: this.product.page }),
     });
     return new Response(html, { status: 200, headers });
   }

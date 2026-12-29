@@ -32,8 +32,11 @@ export class PageShell {
     };
   }
 
+  /** Клиент; перед ним — заготовка продукта. */
   protected script(): string {
-    return `<script type="module" src="${WEB_PATHS.app}"></script>`;
+    const script = `<script type="module" src="${WEB_PATHS.app}"></script>`;
+    const { page } = this.spec;
+    return page === undefined ? script : `${page.body}\n${script}`;
   }
 
   protected app(person: ExamplePerson): string {
@@ -85,6 +88,7 @@ export class PageShell {
       '<meta charset="utf-8">',
       '<meta name="viewport" content="width=device-width, initial-scale=1">',
       `<title>${PageShell.esc(title)}</title>`,
+      ...(this.spec.page === undefined ? [] : [this.spec.page.head]),
       `<link rel="stylesheet" href="${WEB_PATHS.styles}">`,
       '</head>',
       '<body>',

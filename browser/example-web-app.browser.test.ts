@@ -340,7 +340,7 @@ describe('web-приложение в Chrome', () => {
       });
       await fixture.open(page);
       await page.waitUntil(
-        `document.body.innerText.includes('Не удалось загрузить страницу')`,
+        `document.body.innerText.includes('Сейчас недоступно')`,
       );
       expect(
         await page.evaluate<number>(
