@@ -395,3 +395,39 @@ describe('web-приложение в Chrome', () => {
     SECONDS,
   );
 });
+
+describe('web-приложение гостю', () => {
+  const FIELD = `${region('main')} textarea`;
+  const RECORD = `${region('main')} form button`;
+  const text = (part: string) =>
+    `document.body.textContent.includes(${JSON.stringify(part)})`;
+
+  test(
+    '«Объявления» читаются без входа; набранное переходит вошедшему и записывается в задачи',
+    async () => {
+      const { fixture, page } = await started();
+      await fixture.open(page, '/', null);
+      await page.waitUntil(text('Войди, чтобы открыть'));
+
+      await page.goto(`${fixture.origin}/announcements`);
+      await page.waitUntil(text('Объявления читают все'));
+      await page.waitUntil(text('Чтобы записать, войди'));
+      await setValue(page, FIELD, 'Набрано гостем');
+
+      await page.clickToLoad('form[action="/_enter/anna"] button');
+
+      await page.waitUntil(
+        `location.pathname === '/announcements' && document.querySelector('${FIELD}')?.value === 'Набрано гостем'`,
+      );
+      await page.click(RECORD);
+      await page.waitUntil(text('Записано — смотри в «Задачах»'));
+      expect(
+        await page.evaluate<string>(`document.querySelector('${FIELD}').value`),
+      ).toBe('');
+
+      await follow(page, '/');
+      await page.waitUntil(listed('Набрано гостем'));
+    },
+    SECONDS,
+  );
+});
