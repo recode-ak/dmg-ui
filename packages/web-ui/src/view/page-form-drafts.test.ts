@@ -1,0 +1,403 @@
+import { describe, expect, test } from 'bun:test';
+import { CoreErrors, F } from 'dmg-core';
+import { testUuid } from 'dmg-core/testing';
+import {
+  type ActionField,
+  type ActionOutcome,
+  InputForm,
+  type InputSchema,
+} from 'dmg-ui';
+import { ExampleUiSetDef } from 'dmg-ui/example';
+import { RuntimeKit } from 'dmg-ui/testing/fixtures';
+import * as v from 'valibot';
+import type { DraftStore } from './page-drafts.types';
+import type { PageForm, PageFormSpec } from './page-form.types';
+import { PageFormDrafts } from './page-form-drafts';
+import { PageFormModel } from './page-form-model';
+import { PageFormSets } from './page-form-sets';
+import { PageMemoryDrafts } from './page-memory-drafts';
+import type { PageViewState } from './page-view-state.types';
+import { ViewCell } from './view-cell';
+
+const counter = () => {
+  let n = 0;
+  return () => `r-${++n}`;
+};
+
+/** Хранилище и видимые записи. */
+const storage = () => {
+  const memory = new PageMemoryDrafts();
+  const records = new Map<string, string>();
+  const store: DraftStore = {
+    lasting: false,
+    read: (key) => memory.read(key),
+    write: (key, text) => {
+      memory.write(key, text);
+      records.set(key, text);
+    },
+    remove: (key) => {
+      memory.remove(key);
+      records.delete(key);
+    },
+  };
+  return { store, records };
+};
+
+const setup = async () => {
+  const { store, records } = storage();
+  const instance = await new RuntimeKit().openList({});
+  const view = instance.view();
+  const state: PageViewState = {
+    status: view.status,
+    address: view.address,
+    view,
+    refreshing: false,
+    issues: [],
+  };
+  const person = { name: testUuid(1) };
+  const requestIds = counter();
+  const spec: PageFormSpec = {
+    requestIds,
+    drafts: { store, owner: () => person.name },
+  };
+  return {
+    state,
+    records,
+    store,
+    person,
+    spec,
+    sets: () => new PageFormSets(ExampleUiSetDef, spec),
+  };
+};
+
+/** Тот же экран, другие параметры. */
+const elsewhere = (state: PageViewState): PageViewState => {
+  if (state.view === undefined) throw new Error('нет вида');
+  const address = { ...state.view.address, params: { page: 7 } };
+  return { ...state, address, view: { ...state.view, address } };
+};
+
+const createOf = (sets: PageFormSets, state: PageViewState): PageForm => {
+  const found = sets.of(state).forms.find((f) => f.name === 'create');
+  if (found === undefined) throw new Error('нет формы create');
+  return found;
+};
+
+const liveOf = (page: PageForm): InputForm => {
+  if (page.form === undefined) throw new Error('нет живой формы');
+  return page.form;
+};
+
+const titleOf = (page: PageForm) => liveOf(page).field('title').value;
+
+const EXITED: ActionOutcome = { kind: 'exited', exit: 'created' };
+
+describe('черновики формы области', () => {
+  test('ушёл и вернулся — текст на месте, и у новой модели над тем же хранилищем', async () => {
+    const { state, sets } = await setup();
+    const first = sets();
+    liveOf(createOf(first, state)).enter('title', 'Хлеб');
+
+    createOf(first, elsewhere(state));
+    expect(titleOf(createOf(first, state))).toBe('Хлеб');
+    expect(titleOf(createOf(sets(), state))).toBe('Хлеб');
+  });
+
+  test('пустая и чужая область запись не стирают', async () => {
+    const { state, sets, records } = await setup();
+    const first = sets();
+    liveOf(createOf(first, state)).enter('title', 'Хлеб');
+
+    first.of({ status: 'empty', refreshing: false, issues: [] });
+    first.forget();
+
+    expect(records.size).toBe(1);
+  });
+
+  test('поздний ввод в забытую форму черновик не меняет', async () => {
+    const { state, sets, records } = await setup();
+    const first = sets();
+    const page = createOf(first, state);
+    liveOf(page).enter('title', 'Хлеб');
+    first.settle(page, EXITED);
+
+    liveOf(page).enter('title', 'Поздно');
+
+    expect(records.size).toBe(0);
+  });
+
+  test('исполнено — записи нет и форма чистая; отказ схемы — запись есть', async () => {
+    const { state, sets, records } = await setup();
+    const first = sets();
+    const page = createOf(first, state);
+    liveOf(page).enter('title', 'Хлеб');
+
+    first.settle(page, {
+      kind: 'rejected',
+      issues: [{ field: 'title', text: 'Занято' }],
+    });
+    expect(records.size).toBe(1);
+
+    first.settle(page, EXITED);
+    expect(records.size).toBe(0);
+    expect(titleOf(createOf(first, state))).toBe('Новая задача');
+  });
+
+  test('исход пришёл после смены вида — запись всё равно стёрта', async () => {
+    const { state, sets, records } = await setup();
+    const first = sets();
+    const page = createOf(first, state);
+    liveOf(page).enter('title', 'Хлеб');
+    first.forget();
+
+    first.settle(page, EXITED);
+
+    expect(records.size).toBe(0);
+  });
+
+  test('вернулся до ответа: копия с тем же ключом забыта вместе с отправленной', async () => {
+    const { state, sets, records } = await setup();
+    const first = sets();
+    const page = createOf(first, state);
+    liveOf(page).enter('title', 'Хлеб');
+    createOf(first, elsewhere(state));
+    const copy = createOf(first, state);
+
+    first.settle(page, EXITED);
+
+    expect(records.size).toBe(0);
+    expect(createOf(first, state).key).not.toBe(copy.key);
+    expect(titleOf(createOf(first, state))).toBe('Новая задача');
+  });
+
+  test('вернулся до ответа и набрал другое — текст остаётся под новым ключом', async () => {
+    const { state, sets } = await setup();
+    const first = sets();
+    const page = createOf(first, state);
+    liveOf(page).enter('title', 'Хлеб');
+    createOf(first, elsewhere(state));
+    const copy = createOf(first, state);
+    liveOf(copy).enter('title', 'Молоко');
+
+    first.settle(page, EXITED);
+
+    const after = createOf(first, state);
+    expect(titleOf(after)).toBe('Молоко');
+    expect(after.key).not.toBe(page.key);
+  });
+
+  test('ключ запроса после возврата прежний', async () => {
+    const { state, sets } = await setup();
+    const first = sets();
+    const page = createOf(first, state);
+    liveOf(page).enter('title', 'Хлеб');
+
+    expect(createOf(sets(), state).key).toBe(page.key);
+  });
+
+  test('возврат черновика — одно оповещение и без перезаписи', async () => {
+    const { state, spec, records, store } = await setup();
+    liveOf(createOf(new PageFormSets(ExampleUiSetDef, spec), state)).enter(
+      'title',
+      'Хлеб',
+    );
+    const written = [...records.values()];
+    let writes = 0;
+    const watched: DraftStore = {
+      ...store,
+      write: (key, text) => {
+        writes += 1;
+        store.write(key, text);
+      },
+    };
+    const model = new PageFormModel(ExampleUiSetDef, {
+      ...spec,
+      drafts: { store: watched, owner: spec.drafts?.owner ?? (() => '') },
+    });
+    const source = model.source(new ViewCell(state));
+    const seen: unknown[] = [];
+
+    source.subscribe((value) => seen.push(value));
+
+    expect(seen).toHaveLength(1);
+    expect(writes).toBe(0);
+    expect([...records.values()]).toEqual(written);
+  });
+
+  test('другой owner чужого не видит, вернувшийся первый свой видит', async () => {
+    const { state, sets, person } = await setup();
+    const first = sets();
+    liveOf(createOf(first, state)).enter('title', 'Хлеб');
+
+    person.name = testUuid(2);
+    expect(titleOf(createOf(first, state))).toBe('Новая задача');
+    expect(titleOf(createOf(sets(), state))).toBe('Новая задача');
+
+    person.name = testUuid(1);
+    expect(titleOf(createOf(first, state))).toBe('Хлеб');
+  });
+
+  test.each([
+    ['мусор', 'не JSON'],
+    ['чужая версия формата', JSON.stringify({ form: 99 })],
+    ['не тот вид значения', 'null'],
+  ])('%s — форма открывается чистой, запись стёрта', async (_name, text) => {
+    const { state, sets, records, store } = await setup();
+    liveOf(createOf(sets(), state)).enter('title', 'Хлеб');
+    const [key] = records.keys();
+    store.write(key ?? '', text);
+
+    expect(titleOf(createOf(sets(), state))).toBe('Новая задача');
+    expect(records.size).toBe(0);
+  });
+
+  test('исчезнувшее поле в записи — форма открывается, поле не пишется дальше', async () => {
+    const { state, sets, records, store } = await setup();
+    liveOf(createOf(sets(), state)).enter('title', 'Хлеб');
+    const [key = '', text = ''] = [...records][0] ?? [];
+    const saved = JSON.parse(text);
+    saved.values.gone = 'старое';
+    saved.entered.push('gone');
+    store.write(key, JSON.stringify(saved));
+
+    const form = liveOf(createOf(sets(), state));
+    expect(form.field('title').value).toBe('Хлеб');
+    form.enter('title', 'Молоко');
+
+    expect(records.get(key)).not.toContain('gone');
+    expect(records.get(key)).not.toContain('старое');
+  });
+
+  test('нетронутая форма того же адреса чужую запись не стирает', async () => {
+    const { state, sets, records } = await setup();
+    const untouched = createOf(sets(), state);
+    liveOf(createOf(sets(), state)).enter('title', 'Хлеб');
+
+    liveOf(untouched).rebase({ fields: liveOf(untouched).toJSON().fields });
+
+    expect(records.size).toBe(1);
+  });
+
+  // Один адрес в двух областях (`/?_side=%2F`): две модели, одна запись.
+  test('две области на одном адресе: копия берёт ключ запроса первой', async () => {
+    const { state, sets, records } = await setup();
+    const main = sets();
+    const mainPage = createOf(main, state);
+    liveOf(mainPage).enter('title', 'Хлеб');
+    const side = sets();
+    const sidePage = createOf(side, state);
+    expect(sidePage.key).toBe(mainPage.key);
+
+    side.settle(sidePage, EXITED);
+
+    // Первая область держит свой текст и уже исполненный ключ запроса.
+    expect(titleOf(createOf(main, state))).toBe('Хлеб');
+    expect(createOf(main, state).key).toBe(sidePage.key);
+    expect(records.size).toBe(0);
+    // Поправил и отправил: сервер видит тот же ключ с другим входом, и общая
+    // таблица исходов забывает форму вместе с поправленным.
+    const edited = createOf(main, state);
+    liveOf(edited).enter('title', 'Молоко');
+    main.settle(edited, {
+      kind: 'refused',
+      refusal: {
+        code: CoreErrors.REQUEST_CONFLICT.code,
+        reason: 'input',
+        text: 'Запрос уже исполнен',
+        caught: false,
+      },
+    });
+    expect(titleOf(createOf(main, state))).toBe('Новая задача');
+  });
+});
+
+const CARD = v.object({
+  title: v.string(),
+  card: F.sensitive(v.string()),
+  password: F.secret(v.string()),
+});
+const described = (name: string, rest: Partial<ActionField> = {}) => ({
+  name,
+  label: name,
+  kind: 'string' as const,
+  optional: false,
+  ...rest,
+});
+const CARD_FIELDS: readonly ActionField[] = [
+  described('title'),
+  described('card', { initial: 'начальная-карта' }),
+  described('password', { secret: true }),
+  described('unknown', { initial: 'неизвестное' }),
+];
+
+describe('выжимка черновика', () => {
+  const written = (input: InputSchema = CARD) => {
+    const { store, records } = storage();
+    const drafts = new PageFormDrafts({ store, owner: () => 'o' });
+    const form = InputForm.of(input, {
+      fields: CARD_FIELDS,
+      requestIds: () => 'r-1',
+    });
+    drafts.follow('k', form, input);
+    form.enter('card', '4000-0000');
+    form.enter('password', 'п4роль');
+    form.enter('unknown', 'что-то');
+    form.enter('title', 'Оплата');
+    return { drafts, records, form };
+  };
+
+  test('sensitive, секрет и поле без схемы: ни значения, ни имени, ни начального', () => {
+    const { records } = written();
+    const text = records.get('k') ?? '';
+
+    expect(JSON.parse(text)).toEqual({
+      form: 1,
+      requestId: 'r-1',
+      fields: [],
+      values: { title: 'Оплата' },
+      entered: ['title'],
+      secrets: [],
+      cleared: [],
+      issues: [],
+    });
+    for (const hidden of [
+      'card',
+      '4000',
+      'начальная',
+      'password',
+      'п4роль',
+      'unknown',
+      'неизвестное',
+    ]) {
+      expect(text).not.toContain(hidden);
+    }
+  });
+
+  test('помечен весь вход — записи нет', () => {
+    const { records } = written(F.sensitive(CARD));
+
+    expect(records.size).toBe(0);
+  });
+
+  test('помеченное значение из старой записи в форму не возвращается', () => {
+    const { store } = storage();
+    const drafts = new PageFormDrafts({ store, owner: () => 'o' });
+    store.write(
+      'k',
+      JSON.stringify({
+        form: 1,
+        requestId: 'r-1',
+        fields: [],
+        values: { title: 'Оплата', card: '4000' },
+        entered: ['title', 'card'],
+        cleared: [],
+        issues: [],
+      }),
+    );
+
+    const form = drafts.restore('k', CARD, { fields: CARD_FIELDS });
+
+    expect(form?.field('title').value).toBe('Оплата');
+    expect(form?.field('card').value).toBe('начальная-карта');
+  });
+});

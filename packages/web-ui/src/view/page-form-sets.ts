@@ -20,6 +20,7 @@ import type {
   PageFormSpec,
   PageLink,
 } from './page-form.types';
+import { PageFormDrafts } from './page-form-drafts';
 import { PageRowBlocks } from './page-row-blocks';
 import type { PageViewState } from './page-view-state.types';
 
@@ -31,9 +32,12 @@ type Live = {
   stepper: FormStepper | undefined;
   /** `JSON` полей и режима правки: те же — форма не трогается, другие — `rebase`. */
   fields: string;
-  /** Снять наблюдение за формой — когда она забыта. */
+  /** Снять наблюдение за формой и запись черновика — когда она забыта. */
   stop: (() => void) | undefined;
 };
+
+/** Где черновик живой формы и по какой схеме его писать. */
+type Draft = { readonly key: string; readonly input: InputSchema };
 
 /** Наблюдение за живой формой с создания и до забытия; ответ — отписка. */
 type Watch = (form: InputForm) => () => void;
@@ -72,6 +76,11 @@ export class PageFormSets {
   private readonly forms = new Map<string, Live>();
   /** Адрес области последнего готового вида: смена — все формы забыты. */
   private address: string | undefined;
+  private readonly drafts: PageFormDrafts | undefined;
+  /** Помнится и у забытой формы: исход приходит после смены вида. */
+  private readonly drafted = new WeakMap<InputForm, Draft>();
+  /** Чьи живые формы: сменился человек — они не его. */
+  private owner: string | undefined;
 
   constructor(
     set: AnyUiSetDef,
@@ -82,6 +91,8 @@ export class PageFormSets {
     this.ids = new UiIds(set);
     this.requestIds = spec.requestIds;
     this.stepAfter = spec.stepAfter ?? PAGE_FORM_LIMITS.stepAfter;
+    this.drafts =
+      spec.drafts === undefined ? undefined : new PageFormDrafts(spec.drafts);
   }
 
   of(state: PageViewState): PageFormSet {
@@ -92,7 +103,9 @@ export class PageFormSets {
     const view = state.view;
     if (state.status !== 'ready' || view === undefined) return NONE;
     const address = JSON.stringify(view.address);
-    if (this.address !== address) {
+    const owner = this.drafts?.owner();
+    if (this.address !== address || this.owner !== owner) {
+      this.owner = owner;
       this.forget();
       this.address = address;
     }
@@ -263,22 +276,28 @@ export class PageFormSets {
       for (const other of this.forms.keys()) {
         if (other.startsWith(stale)) this.remove(other);
       }
+      const spec = {
+        fields,
+        ...(editing === undefined ? {} : { editing }),
+        ...(this.requestIds === undefined
+          ? {}
+          : { requestIds: this.requestIds }),
+        timeZone: zone,
+      };
+      const draft = this.drafts?.key(address, kind, name);
+      const restored =
+        draft === undefined
+          ? undefined
+          : this.drafts?.restore(draft, input, spec);
+      const form = restored ?? InputForm.of(input, spec);
       const created: Live = {
-        form: InputForm.of(input, {
-          fields,
-          ...(editing === undefined ? {} : { editing }),
-          ...(this.requestIds === undefined
-            ? {}
-            : { requestIds: this.requestIds }),
-          timeZone: zone,
-        }),
-        stepper: undefined,
+        form,
+        stepper: this.stepperOf(form, fields),
         fields: json,
         stop: undefined,
       };
-      created.stepper = this.stepperOf(created.form, fields);
       this.forms.set(key, created);
-      created.stop = this.watch?.(created.form);
+      created.stop = this.follow(form, draft, input);
       return created;
     }
     if (known.fields !== json) {
@@ -293,6 +312,24 @@ export class PageFormSets {
     return known;
   }
 
+  /** Подписки живой формы: сначала черновик, затем наблюдатель. */
+  private follow(
+    form: InputForm,
+    key: string | undefined,
+    input: InputSchema,
+  ): () => void {
+    let stopDraft: (() => void) | undefined;
+    if (key !== undefined) {
+      this.drafted.set(form, { key, input });
+      stopDraft = this.drafts?.follow(key, form, input);
+    }
+    const stopWatch = this.watch?.(form);
+    return () => {
+      stopDraft?.();
+      stopWatch?.();
+    };
+  }
+
   /** Шаговый режим — от всех полей, включая скрытые: режим не мигает условным полем. */
   private stepperOf(
     form: InputForm,
@@ -301,14 +338,27 @@ export class PageFormSets {
     return fields.length > this.stepAfter ? FormStepper.of(form) : undefined;
   }
 
-  /** Забыть живую форму страницы: следующая — новая, с новым ключом черновика. */
+  /**
+   * Забыть форму страницы по исходу: следующая — новая, с новым ключом
+   * черновика. Только здесь стирается запись; копия той же формы, поднятая из
+   * неё после ухода и возврата, забывается вместе с ней.
+   */
   private drop(page: PageForm): void {
-    if (page.form === undefined) return;
+    const { form } = page;
+    if (form === undefined) return;
+    const sent = form.toJSON().requestId;
     for (const [key, live] of this.forms) {
-      if (live.form !== page.form) continue;
+      if (live.form !== form && live.form.toJSON().requestId !== sent) continue;
       this.remove(key);
-      return;
     }
+    const draft = this.drafted.get(form);
+    if (draft === undefined) return;
+    this.drafts?.settled(
+      draft.key,
+      form,
+      draft.input,
+      this.requestIds ?? (() => crypto.randomUUID()),
+    );
   }
 
   private remove(key: string): void {

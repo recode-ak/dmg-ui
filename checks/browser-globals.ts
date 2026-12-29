@@ -40,6 +40,8 @@ export class BrowserGlobalScanner {
   static readonly BROWSER_ADAPTERS = [
     'packages/web-ui/src/client/page-browser-socket.ts',
     'packages/web-ui/src/client/page-history.types.ts',
+    'packages/web-ui/src/client/page-browser-drafts.ts',
+    'packages/web-ui/src/client/page-browser-drafts.types.ts',
   ];
   /**
    * Код без среды Bun и Node: клиент страничного пакета и код вкладки панели

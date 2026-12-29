@@ -5,6 +5,7 @@ import {
   ModulePages,
   type ModulePassport,
   type PageClient,
+  type PageDrafts,
 } from 'dmg-ui/web-ui';
 import {
   ExampleWebAppUiSetDef,
@@ -49,6 +50,7 @@ export const webAppEntries = (
   client: PageClient,
   passports: readonly ModulePassport[],
   faults: (error: unknown) => void,
+  drafts: PageDrafts,
 ): readonly ModuleEntry<HTMLElement>[] =>
   passports.map((passport) => {
     const found = MODULES.find(([def]) => def.name === passport.name);
@@ -59,6 +61,7 @@ export const webAppEntries = (
     const pages = new ModulePages(client, def, {
       set: ExampleWebAppUiSetDef,
       faults,
+      drafts,
     });
     return { passport, load: () => code(pages) };
   });

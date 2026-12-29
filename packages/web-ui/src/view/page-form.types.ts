@@ -1,5 +1,6 @@
 import type { InputForm, ItemTexts } from 'dmg-ui';
 import type { FormStepper } from './form-stepper';
+import type { PageDrafts } from './page-drafts.types';
 import type { PageViewState } from './page-view-state.types';
 
 /** Условия модели формы области: ключи черновиков и порог шагового режима. */
@@ -8,6 +9,8 @@ export type PageFormSpec = {
   readonly requestIds?: () => string;
   /** Полей больше, чем это число, — форма шагами; по умолчанию `PAGE_FORM_LIMITS.stepAfter`. */
   readonly stepAfter?: number;
+  /** Где пережить уходу и перезагрузке набранному; нет — только в памяти формы. */
+  readonly drafts?: PageDrafts;
 };
 
 /**

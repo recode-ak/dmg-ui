@@ -1,6 +1,7 @@
 import type { AppCodeLoaders } from 'dmg-ui';
 import {
   ModulePassports,
+  PageBrowserDrafts,
   PageBrowserHistory,
   PageBrowserSocket,
   PageClient,
@@ -82,14 +83,23 @@ export class WebAppClient {
       stepPlace: StepPlace.key,
       reviveSubject: exampleSubjectWire.revive,
     });
-    reconnector.follow(end, (next) => client.attach(next));
+    let current = end;
+    reconnector.follow(end, (next) => {
+      current = next;
+      client.attach(next);
+    });
+    // Черновик — человека из пропуска: другой в той же вкладке его не видит.
+    const drafts = {
+      store: new PageBrowserDrafts(env.browser),
+      owner: () => exampleSubjectWire.revive(current.context.subject).uuid,
+    };
     const passports = ModulePassports.of(
       ExampleWebAppUiAppDef,
       exampleWebAppRoutes,
     );
     const shell = new WebAppShell({
       client,
-      entries: webAppEntries(client, passports, fault),
+      entries: webAppEntries(client, passports, fault, drafts),
       app: {
         locale: env.locale,
         timeZone: env.timeZone,

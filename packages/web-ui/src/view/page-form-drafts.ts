@@ -1,0 +1,176 @@
+import { SchemaMark } from 'dmg-core';
+import {
+  type ActionField,
+  FieldDescription,
+  type FormJson,
+  InputForm,
+  type InputSchema,
+} from 'dmg-ui';
+import type { PageDrafts } from './page-drafts.types';
+
+const SENSITIVE = new SchemaMark('sensitive');
+
+/** Что нужно, чтобы поднять форму из записи. */
+type Restore = NonNullable<Parameters<typeof InputForm.fromJson>[2]> &
+  Parameters<InputForm['rebase']>[0];
+
+/** Записанное человеком: то, что сравнивают у двух записей одной формы. */
+type Typed = Pick<FormJson, 'values' | 'entered' | 'cleared'>;
+
+/**
+ * Черновики форм области: запись — выжимка `toJSON()` из введённого. Значение,
+ * имя и начальное значение поля с меткой `sensitive` и секрета в неё не
+ * попадают; схема поля не найдена — поле считается помеченным. Описания полей
+ * и замечания не пишутся: их даёт вид. Введённого нет — записи нет.
+ * @see ./page-form-drafts.test.ts
+ */
+export class PageFormDrafts {
+  constructor(private readonly drafts: PageDrafts) {}
+
+  owner(): string {
+    return this.drafts.owner();
+  }
+
+  /** Зоны времени в ключе нет: смена зоны набранного не прячет. */
+  key(address: string, kind: string, name: string): string {
+    return `dmg:draft:${this.owner()}|${address}|${kind}|${name}`;
+  }
+
+  /** Форма из записи; записи нет или она не разбирается — `undefined`, негодная стёрта. */
+  restore(
+    key: string,
+    input: InputSchema,
+    spec: Restore,
+  ): InputForm | undefined {
+    const { store } = this.drafts;
+    const text = store.read(key);
+    if (text === undefined) return undefined;
+    try {
+      // Метка могла появиться после записи: помеченное в форму не вернётся.
+      const saved = PageFormDrafts.filtered(
+        JSON.parse(text) as FormJson,
+        input,
+        spec.fields,
+      );
+      const form = InputForm.fromJson(
+        { ...saved, fields: spec.fields },
+        input,
+        spec,
+      );
+      if (form.ok) {
+        form.value.rebase(spec);
+        return form.value;
+      }
+    } catch {
+      // Не JSON или не та форма значений: открываем чистую.
+    }
+    store.remove(key);
+    return undefined;
+  }
+
+  /** Писать по каждому изменению формы; ответ — отписка. */
+  follow(key: string, form: InputForm, input: InputSchema): () => void {
+    let first = true;
+    return form.subscribe(() => {
+      // Первый вызов — текущее состояние: возврат черновика не переписывает.
+      if (first) {
+        first = false;
+        return;
+      }
+      this.write(key, form, input);
+    });
+  }
+
+  /**
+   * Исход забыл форму — её запись стирается. Набранное в копии этой же формы
+   * после отправки (ушёл и вернулся до ответа) остаётся под новым ключом
+   * запроса.
+   */
+  settled(
+    key: string,
+    form: InputForm,
+    input: InputSchema,
+    requestId: () => string,
+  ): void {
+    const record = this.record(key);
+    const sent = this.excerpt(form, input);
+    if (record === undefined || record.requestId !== sent.requestId) return;
+    if (PageFormDrafts.typed(record) === PageFormDrafts.typed(sent)) {
+      this.drafts.store.remove(key);
+      return;
+    }
+    this.drafts.store.write(
+      key,
+      JSON.stringify({ ...record, requestId: requestId() }),
+    );
+  }
+
+  private write(key: string, form: InputForm, input: InputSchema): void {
+    const excerpt = this.excerpt(form, input);
+    if (excerpt.entered.length > 0 || excerpt.cleared?.length) {
+      this.drafts.store.write(key, JSON.stringify(excerpt));
+      return;
+    }
+    // Нетронутая форма чужой записи не стирает.
+    if (this.record(key)?.requestId === excerpt.requestId) {
+      this.drafts.store.remove(key);
+    }
+  }
+
+  private record(key: string): FormJson | undefined {
+    const text = this.drafts.store.read(key);
+    if (text === undefined) return undefined;
+    try {
+      return JSON.parse(text) as FormJson;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private excerpt(form: InputForm, input: InputSchema): FormJson {
+    const json = form.toJSON();
+    return {
+      ...PageFormDrafts.filtered(json, input, json.fields),
+      fields: [],
+      issues: [],
+      secrets: [],
+    };
+  }
+
+  /** Только введённое и очищенное в полях, которые писать можно. */
+  private static filtered(
+    json: FormJson,
+    input: InputSchema,
+    fields: readonly ActionField[],
+  ): FormJson {
+    const open = new Set(
+      fields
+        .filter((field) => PageFormDrafts.open(input, field))
+        .map((field) => field.name),
+    );
+    const entered = json.entered.filter((name) => open.has(name));
+    return {
+      ...json,
+      values: Object.fromEntries(
+        Object.entries(json.values).filter(([name]) => entered.includes(name)),
+      ),
+      entered,
+      cleared: (json.cleared ?? []).filter((name) => open.has(name)),
+    };
+  }
+
+  /** Можно ли писать поле: не секрет, не `sensitive` и схема его известна. */
+  private static open(input: InputSchema, field: ActionField): boolean {
+    const schema = input.entries[field.name];
+    return (
+      !FieldDescription.secret(field) &&
+      !SENSITIVE.marked(input) &&
+      schema !== undefined &&
+      !SENSITIVE.contains(schema)
+    );
+  }
+
+  private static typed({ values, entered, cleared }: Typed): string {
+    return JSON.stringify([values, entered, cleared]);
+  }
+}

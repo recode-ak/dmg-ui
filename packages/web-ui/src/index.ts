@@ -26,6 +26,8 @@
 // (`PageRegionName`): куда открыть переход, объявляет приложение страниц
 // (`PagePlacement`).
 
+export { PageBrowserDrafts } from './client/page-browser-drafts';
+export type { PageBrowserStorageWindow } from './client/page-browser-drafts.types';
 export { PageBrowserHistory } from './client/page-browser-history';
 export { PageBrowserSocket } from './client/page-browser-socket';
 export {
@@ -112,6 +114,7 @@ export { AppPageViews } from './view/app-page-views';
 export { FormStepper } from './view/form-stepper';
 export type { StepChip } from './view/form-stepper.types';
 export { FormSubmitGate } from './view/form-submit-gate';
+export type { DraftStore, PageDrafts } from './view/page-drafts.types';
 export { PAGE_FORM_LIMITS } from './view/page-form.const';
 export type {
   PageForm,
@@ -122,6 +125,7 @@ export type {
   PageRowButton,
 } from './view/page-form.types';
 export { PageFormModel } from './view/page-form-model';
+export { PageMemoryDrafts } from './view/page-memory-drafts';
 export type {
   PageRegionPresenter,
   PageTextTarget,

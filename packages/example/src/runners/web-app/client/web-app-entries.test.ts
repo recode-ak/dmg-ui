@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'bun:test';
-import { ModulePassports, type PageClient } from 'dmg-ui/web-ui';
+import {
+  ModulePassports,
+  type PageClient,
+  PageMemoryDrafts,
+} from 'dmg-ui/web-ui';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { webAppEntries } from './web-app-entries';
@@ -9,10 +13,11 @@ const passports = ModulePassports.of(
   exampleWebAppRoutes,
 );
 const client = {} as PageClient;
+const DRAFTS = { store: new PageMemoryDrafts(), owner: () => 'o' };
 
 describe('webAppEntries — модули каркаса', () => {
   it('на каждый паспорт — вход с загрузчиком', () => {
-    const entries = webAppEntries(client, passports, () => {});
+    const entries = webAppEntries(client, passports, () => {}, DRAFTS);
 
     expect(entries.map((entry) => entry.passport)).toEqual([...passports]);
   });
@@ -22,7 +27,7 @@ describe('webAppEntries — модули каркаса', () => {
     if (first === undefined) throw new Error('нет паспортов');
 
     expect(() =>
-      webAppEntries(client, [{ ...first, name: 'unknown' }], () => {}),
+      webAppEntries(client, [{ ...first, name: 'unknown' }], () => {}, DRAFTS),
     ).toThrow(/unknown/);
   });
 });
