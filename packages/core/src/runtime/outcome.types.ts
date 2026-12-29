@@ -115,6 +115,12 @@ export type InstanceView = {
   readonly data?: unknown;
   readonly state?: unknown;
   readonly refusal?: Refusal;
+  /**
+   * Данные могли измениться, а чтение по сигналу не ответило: вид прежний.
+   * `retrying` — ядро ещё повторит само, `waiting` — ждёт следующего сигнала
+   * или `catchUp`. У свежего вида ключа нет.
+   */
+  readonly behind?: 'retrying' | 'waiting';
   readonly context: ViewContext;
   readonly primary?: string;
   readonly actions: readonly ActionView[];
@@ -136,10 +142,11 @@ export type ScreenViewOf<D extends AnyScreenDef> = Omit<
 
 /**
  * Почему изменился вид экземпляра: перечитывание по сигналу, действие с
- * исходом `stayed` или локальное действие; `revision` — ревизия после.
+ * исходом `stayed` или локальное действие; `behind` — чтение по сигналу не
+ * ответило, вид прежний, но несвежий. `revision` — ревизия после.
  */
 export type ViewChange = {
-  readonly cause: 'refreshed' | 'acted' | 'local';
+  readonly cause: 'refreshed' | 'acted' | 'local' | 'behind';
   readonly revision: number;
 };
 

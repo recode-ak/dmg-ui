@@ -4,6 +4,7 @@ import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
 import type { AppCodeLoaders } from './app-code-loaders';
 import type { RenderContext } from './context.types';
 import type { RefreshPort, UcPort } from './ports.types';
+import type { After } from './screen-instance.types';
 import type { UiFault, UiObserver } from './ui-observer.types';
 
 /**
@@ -25,6 +26,10 @@ export type ScreenRuntimeSpec = {
   readonly app?: AnyUiAppDef;
   /** Точка диагностики: сырые броски кода экрана и слушателей. */
   readonly faults?: (fault: UiFault) => void;
+  /** Часы повторного чтения — для тестов; без них — таймер среды. */
+  readonly after?: After;
+  /** Разброс срока повтора — для тестов; без него — `Math.random`. */
+  readonly random?: () => number;
 };
 
 /** Параметры открытия от канала: контекст рендера и след входящего сигнала. */

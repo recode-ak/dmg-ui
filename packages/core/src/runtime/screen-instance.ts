@@ -13,11 +13,13 @@ import type {
   ViewChange,
 } from './outcome.types';
 import type { RefreshSignal } from './ports.types';
+import { RefusalText } from './refusal-text';
 import type {
   InstanceLoad,
   InstanceStart,
   ScreenInstanceSpec,
 } from './screen-instance.types';
+import { REREAD_AFTER_MS, REREAD_SPREAD } from './screen-runtime.const';
 import type { ScreenFrame } from './screen-unit.types';
 import { SignalInbox } from './signal-inbox';
 
@@ -32,7 +34,9 @@ export type {
  * подписка на перечитывание. `act`, `local` и перечитывание идут по одному
  * через очередь, канал ждёт её через `settled`; ревизия растёт только при
  * загрузке. Подписка живёт, пока экземпляр открыт и загружен: в отказе
- * сигналов нет.
+ * сигналов нет. Чтение по сигналу не ответило — не отказ: вид и подписка
+ * прежние, вид помечен `behind`, чтение повторяется (`REREAD_AFTER_MS` с
+ * разбросом `REREAD_SPREAD`).
  */
 export class ScreenInstance {
   private readonly spec: ScreenInstanceSpec;
@@ -51,6 +55,14 @@ export class ScreenInstance {
   /** Сигнал ожидающего перечитывания; в очереди оно одно. */
   private pending: RefreshSignal | undefined;
   private pendingRun: Promise<void> | undefined;
+  /** Идущее чтение по сигналу или повтору. */
+  private reading: Promise<void> | undefined;
+  /** Сигнал, чтение по которому не ответило; `cancel` — назначенного повтора, пока они есть. */
+  private missed:
+    | { readonly signal: RefreshSignal; readonly cancel?: () => void }
+    | undefined;
+  /** Сколько повторов по пропущенному сигналу уже вышло. */
+  private repeats = 0;
 
   private constructor(
     spec: ScreenInstanceSpec,
@@ -215,18 +227,54 @@ export class ScreenInstance {
    */
   refresh(signal: RefreshSignal): Promise<void> {
     this.pending = signal;
+    return this.schedule();
+  }
+
+  /**
+   * Догнать пропущенное: вид `behind` — перечитать сейчас, не дожидаясь
+   * повтора и не тратя его; чтение уже идёт или ждёт очереди — дождаться
+   * его. Не ответило — вид прежний. Свежему виду делать нечего.
+   */
+  catchUp(): Promise<void> {
+    const running = this.pendingRun ?? this.reading;
+    if (running !== undefined) return running;
+    return this.missed === undefined ? Promise.resolve() : this.schedule();
+  }
+
+  /**
+   * Чтение в очереди, одно на всех ждущих: по последнему сигналу, без него —
+   * по пропущенному. К своей очереди пропущенного может не остаться: экран
+   * прочитало действие.
+   */
+  private schedule(): Promise<void> {
     if (this.pendingRun !== undefined) return this.pendingRun;
-    const run = this.queue.run(async () => {
-      const next = this.pending;
+    const run: Promise<void> = this.queue.run(async () => {
+      const next = this.pending ?? this.missed?.signal;
       this.pending = undefined;
       this.pendingRun = undefined;
       if (next === undefined || this.unwatch === undefined) return;
-      await this.reload(next.trace);
-      this.records.refreshed(this.node, next.trace, this.revision);
-      this.notify(next.trace, 'refreshed');
+      this.reading = run;
+      try {
+        await this.reread(next);
+      } finally {
+        this.reading = undefined;
+      }
     });
     this.pendingRun = run;
     return run;
+  }
+
+  /** Чтение по сигналу: ответ — новый вид, молчание — прежний с пометкой. */
+  private async reread(signal: RefreshSignal): Promise<void> {
+    const loaded = await this.read(signal.trace);
+    if (this.closed) return;
+    if (loaded.status === 'refused' && RefusalText.unanswered(loaded.refusal)) {
+      this.miss(signal);
+      return;
+    }
+    this.accept(loaded, signal.trace);
+    this.records.refreshed(this.node, signal.trace, this.revision);
+    this.notify(signal.trace, 'refreshed');
   }
 
   /** Отработали задачи, поставленные до вызова: действия, локальные действия, перечитывание. */
@@ -236,7 +284,9 @@ export class ScreenInstance {
 
   /** Вид для канала при текущей ревизии. */
   view(): InstanceView {
-    return this.views.view(this.revision, this.loaded);
+    const view = this.views.view(this.revision, this.loaded);
+    const behind = this.behind();
+    return behind === undefined ? view : { ...view, behind };
   }
 
   snapshot(): InstanceJson {
@@ -259,20 +309,64 @@ export class ScreenInstance {
 
   /** Перечитать на месте: ревизия + 1; не `ready` — подписка снята. */
   private async reload(trace: TraceJson): Promise<void> {
-    const { spec, records, views } = this;
-    this.loaded = await ScreenInstance.load(
-      spec,
-      { records, views },
-      trace,
-      this.state,
-    );
-    if (this.loaded.status === 'ready') this.state = this.loaded.state;
+    this.accept(await this.read(trace), trace);
+  }
+
+  private read(trace: TraceJson): Promise<InstanceLoad> {
+    const { spec, records, views, state } = this;
+    return ScreenInstance.load(spec, { records, views }, trace, state);
+  }
+
+  /** Прочитанное — новый вид: пропущенного больше нет. */
+  private accept(loaded: InstanceLoad, trace: TraceJson): void {
+    this.forget();
+    this.loaded = loaded;
+    if (loaded.status === 'ready') this.state = loaded.state;
     else this.stopWatch();
     this.revision += 1;
     this.trace = trace;
   }
 
+  /** Чтение по сигналу не ответило: вид прежний, повтор назначен, если остался. */
+  private miss(signal: RefreshSignal): void {
+    const before = this.behind();
+    // Счёт повторов — на событие: новый сигнал начинает его заново.
+    if (this.missed?.signal.eventId !== signal.eventId) this.repeats = 0;
+    this.missed?.cancel?.();
+    const wait = this.wait();
+    this.missed =
+      wait === undefined
+        ? { signal }
+        : {
+            signal,
+            cancel: this.spec.after(wait, () => {
+              this.repeats += 1;
+              void this.catchUp();
+            }),
+          };
+    if (this.behind() !== before) this.notify(signal.trace, 'behind');
+  }
+
+  /** Срок очередного повтора с разбросом; повторы кончились — `undefined`. */
+  private wait(): number | undefined {
+    const base = REREAD_AFTER_MS[this.repeats];
+    if (base === undefined) return undefined;
+    const shift = (2 * this.spec.random() - 1) * REREAD_SPREAD;
+    return Math.round(base * (1 + shift));
+  }
+
+  private forget(): void {
+    this.missed?.cancel?.();
+    this.missed = undefined;
+  }
+
+  private behind(): InstanceView['behind'] {
+    if (this.missed === undefined) return undefined;
+    return this.missed.cancel === undefined ? 'waiting' : 'retrying';
+  }
+
   private stopWatch(): void {
+    this.forget();
     const unwatch = this.unwatch;
     this.unwatch = undefined;
     unwatch?.();
