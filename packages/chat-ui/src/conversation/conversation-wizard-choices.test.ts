@@ -921,6 +921,7 @@ describe('Мастер — набор из одного поля (М=1)', () => 
       off('Сб'),
       off('Вс'),
       next,
+      clear,
       cancel,
     ]);
     const from = s.messenger.journal.length;

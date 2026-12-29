@@ -108,7 +108,7 @@ export class WizardReplies {
     if (cursor.kind === 'summary') return this.summary(wizard, place, note);
     const field = wizard.form().field(cursor.name);
     if (wizard.form().route().total === 1) {
-      return this.single(wizard, field, note);
+      return this.single(wizard, field, place, note);
     }
     return this.wide(wizard, field, place, note);
   }
@@ -290,7 +290,12 @@ export class WizardReplies {
    * когда ворота пропускают: необязательное пустым, значение из кода экрана.
    * Иначе ответ уходит вводом или нажатием варианта.
    */
-  private single(wizard: Wizard, field: FormField, note?: string): Message {
+  private single(
+    wizard: Wizard,
+    field: FormField,
+    place: Place,
+    note?: string,
+  ): Message {
     const at = WizardReplies.at(wizard);
     const gate = new WizardGate(wizard.form());
     const items = field.choices?.length ?? 0;
@@ -306,6 +311,7 @@ export class WizardReplies {
           ]
         : []),
       { act: 'cancel', label: WIZARD_TEXTS.cancel },
+      ...(blocked === undefined ? WizardReplies.clearNav(gate, field) : []),
       ...WizardReplies.formatNav(field),
     ];
     const fitted = this.ladder(items, nav);
@@ -318,7 +324,12 @@ export class WizardReplies {
     const ask = ConversationReplies.field(
       field,
       this.issue(wizard, field) ?? note,
-      this.priorLine(field),
+      this.priorLine(field) ??
+        // Ворота закрыты — значения, которое уйдёт, нет; отмеченное набора
+        // названо и тогда.
+        (blocked !== undefined && field.kind !== 'choices'
+          ? undefined
+          : this.currentLine(wizard, field, place, fitted.layout)),
     );
     const lines = [
       ask,
@@ -335,6 +346,53 @@ export class WizardReplies {
       ...this.navButtons(wizard, at, fitted.nav),
     ];
     return this.message(text, options);
+  }
+
+  /**
+   * Что лежит в единственном поле: у него нет итога, и без этой строки
+   * значение, которое уйдёт, человек не видит. Варианты все кнопками — они и
+   * отмечают выбранное; пустое, которого никто не задавал, не называется.
+   */
+  private currentLine(
+    wizard: Wizard,
+    field: FormField,
+    place: Place,
+    layout: Layout,
+  ): string | undefined {
+    if (field.choices !== undefined && layout.kind === 'all') return undefined;
+    const chosen = WizardReplies.chosenText(field);
+    if (chosen !== undefined) return `${chosen.label}: ${chosen.value}`;
+    if (WizardGate.blank(field) && field.assigned !== true) return undefined;
+    const value = wizard.form().valueText(field.name, place) ?? '';
+    if (value.trim() === '') return undefined;
+    return `${WIZARD_TEXTS.current}: ${this.stepValue(value)}`;
+  }
+
+  /**
+   * Строка «Подпись: значение» того, что уйдёт, — для вопроса подтверждения.
+   * Только у единственного поля: у нескольких всё показал итог.
+   */
+  sent(wizard: Wizard, place: Place): string | undefined {
+    const form = wizard.form();
+    if (form.route().total !== 1) return undefined;
+    const field = form.fields().find((item) => item.visible);
+    if (field === undefined) return undefined;
+    const value =
+      WizardGate.blank(field) &&
+      field.assigned !== true &&
+      field.skip !== undefined
+        ? field.skip
+        : (form.valueText(field.name, place) ?? FORM_TEXTS.empty);
+    return `${field.label}: ${this.stepValue(value)}`;
+  }
+
+  /** Значение одной строкой в пределе шага. */
+  private stepValue(value: string): string {
+    return this.clip(
+      WizardReplies.oneLine(value),
+      STEP_VALUE_LIMIT,
+      'grapheme',
+    );
   }
 
   /** Итог: полоса, «Итог», замечания формы и строки «Подпись: значение». */
@@ -394,17 +452,25 @@ export class WizardReplies {
         blocked,
       },
       { act: 'cancel', label: WIZARD_TEXTS.cancel },
-      ...(gate.clearShown(field.name)
-        ? [
-            {
-              act: 'clear' as const,
-              label: WIZARD_TEXTS.clear,
-              blocked: gate.clearBlock(field.name),
-            },
-          ]
-        : []),
+      ...WizardReplies.clearNav(gate, field),
       ...WizardReplies.formatNav(field),
     ];
+  }
+
+  /** «Очистить» — где полю есть что снять или есть причина, почему нельзя. */
+  private static clearNav(
+    gate: WizardGate,
+    field: FormField,
+  ): readonly NavButton[] {
+    return gate.clearShown(field.name)
+      ? [
+          {
+            act: 'clear',
+            label: WIZARD_TEXTS.clear,
+            blocked: gate.clearBlock(field.name),
+          },
+        ]
+      : [];
   }
 
   /** «Как оформить» — у поля с оформлением, последней: лесенка снимает её первой. */
@@ -607,7 +673,9 @@ export class WizardReplies {
    * «Выбрано: …» — подписи выбранных в порядке вариантов; не больше предела
    * набора (без предела — три), остальные — счётчиком «и ещё k».
    */
-  private static chosenText(field: FormField): Line | undefined {
+  private static chosenText(
+    field: FormField,
+  ): { readonly label: string; readonly value: string } | undefined {
     const { value, choices } = field;
     if (field.kind !== 'choices' || !Array.isArray(value)) return undefined;
     if (value.length === 0) return undefined;

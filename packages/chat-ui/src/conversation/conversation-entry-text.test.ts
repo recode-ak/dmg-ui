@@ -478,7 +478,9 @@ describe('Conversation — вход с текстом', () => {
 
     await after.press('Да');
 
-    expect(textOf(asked)).toBe('Отправить?\n\nУйдёт наружу.');
+    expect(textOf(asked)).toBe(
+      `Отправить?\n\nУйдёт наружу.\n\nВопрос: ${QUESTION}`,
+    );
     expect(labelsOf(asked)).toEqual(['Да', 'Нет']);
     expect(sent).toBe(1);
     expect(s.world.asked).toEqual([QUESTION]);

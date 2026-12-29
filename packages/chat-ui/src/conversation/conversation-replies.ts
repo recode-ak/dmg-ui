@@ -31,6 +31,7 @@ import type {
   Layout,
   RefIssuer,
   RefTarget,
+  Sending,
   Serial,
 } from './conversation.types';
 import { HelpDeck } from './help-deck';
@@ -314,7 +315,12 @@ export class ConversationReplies implements RefIssuer {
   }
 
   /** Подтверждение действия: «Да» исполняет с собранным входом или живым мастером, «Нет» — обратно. */
-  confirm(label: string, description: string, target: ConfirmTarget): Message {
+  confirm(
+    label: string,
+    description: string,
+    target: ConfirmTarget,
+    sending: Sending = {},
+  ): Message {
     const input = target.input === undefined ? {} : { input: target.input };
     const draft = target.draft === undefined ? {} : { draft: target.draft };
     const entry = (yes: boolean, text: string) =>
@@ -328,7 +334,9 @@ export class ConversationReplies implements RefIssuer {
         ...draft,
         label: text,
       });
-    return this.text(ConversationReplies.join([label, description]), [
+    const { lead, sent } = sending;
+    const question = ConversationReplies.join([lead, label, description, sent]);
+    return this.text(question, [
       entry(true, VIEW_TEXTS.yes),
       entry(false, VIEW_TEXTS.no),
     ]);

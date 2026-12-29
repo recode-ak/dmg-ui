@@ -296,6 +296,7 @@ export class ConversationOutcomes {
                   action: target.action,
                   draft: wizard.serial(),
                 },
+            wizard === undefined ? {} : this.parts.input.sending(wizard),
           ),
         );
         return;

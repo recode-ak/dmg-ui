@@ -1,13 +1,24 @@
 import { describe, expect, test } from 'bun:test';
-import { type DomainError, ok, type Result } from 'dmg-core';
+import {
+  CoreErrors,
+  type DomainError,
+  ErrorDef,
+  err,
+  F,
+  ok,
+  type Result,
+} from 'dmg-core';
 import { MemoryLogger, testUuid } from 'dmg-core/testing';
-import { ExampleAppDef } from 'dmg-core/testing/example';
+import { CompleteTaskUcDef, ExampleAppDef } from 'dmg-core/testing/example';
 import {
   type ActionSteps,
   AppCodeLoaders,
   CodeLoader,
   CodeLoaders,
   type FieldChoices,
+  type FieldValues,
+  FORM_TEXTS,
+  fieldSkip,
   ScreenCode,
   ScreenDef,
   UiAppDef,
@@ -27,6 +38,7 @@ import { ScreenPresenter } from '../view/screen-presenter';
 import { VIEW_TEXTS } from '../view/view.const';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { Conversation } from './conversation';
+import { CONVERSATION_TEXTS } from './conversation.const';
 import type {
   ConversationSignal,
   ConversationSnapshot,
@@ -170,6 +182,86 @@ const RemindScreenDef = ScreenDef.define({
   },
 });
 
+const REPORT_CONFIRM = {
+  label: 'Задача выполнена?',
+  description: 'Она закроется.',
+};
+
+const WEEK = ['mon', 'tue', 'wed', 'thu'] as const;
+
+/**
+ * Отчёт: действия с единственным полем — что в нём лежит, человек видит до
+ * отправки: необязательное с подписью пропуска и без, секрет, значение из
+ * кода экрана, набор; «Пара» — два поля, там всё показывает «Итог».
+ */
+const ReportScreenDef = ScreenDef.define({
+  name: 'report',
+  label: 'Отчёт',
+  description: 'Действия с одним полем входа.',
+  reads: [],
+  data: v.object({}),
+  actions: {
+    note: {
+      label: 'Отчитаться',
+      description: 'Необязательный текст с подписью пропуска.',
+      input: v.object({
+        report: v.optional(
+          v.pipe(v.string(), v.title('Отчёт'), fieldSkip('Без отчёта')),
+        ),
+      }),
+      confirm: REPORT_CONFIRM,
+    },
+    sign: {
+      label: 'Подписать',
+      description: 'Необязательный текст без подписи пропуска.',
+      input: v.object({
+        sign: v.optional(v.pipe(v.string(), v.title('Подпись'))),
+      }),
+      confirm: REPORT_CONFIRM,
+    },
+    unlock: {
+      label: 'Открыть',
+      description: 'Секрет.',
+      input: v.object({ code: v.pipe(F.secret(v.string()), v.title('Код')) }),
+      confirm: REPORT_CONFIRM,
+    },
+    name: {
+      label: 'Назвать',
+      description: 'Значение из кода экрана.',
+      input: v.object({
+        name: v.pipe(
+          v.string(),
+          v.maxLength(200, 'Не длиннее 200 знаков'),
+          v.title('Название'),
+        ),
+      }),
+      confirm: REPORT_CONFIRM,
+    },
+    keep: {
+      label: 'Сохранить',
+      description: 'Значение из кода экрана, вызов сервера.',
+      input: v.object({ name: v.pipe(v.string(), v.title('Название')) }),
+      uc: CompleteTaskUcDef,
+    },
+    days: {
+      label: 'Дни',
+      description: 'Набор.',
+      input: v.object({
+        days: v.pipe(v.array(v.picklist(WEEK)), v.title('Дни')),
+      }),
+    },
+    pair: {
+      label: 'Пара',
+      description: 'Два поля.',
+      input: v.object({
+        first: v.pipe(v.string(), v.title('Первое')),
+        second: v.pipe(v.string(), v.title('Второе')),
+      }),
+      confirm: REPORT_CONFIRM,
+    },
+  },
+});
+
 /** Что дошло до кода экранов: собранные входы формы и нажатые пункты меню. */
 type Calls = {
   readonly inputs: unknown[];
@@ -282,11 +374,55 @@ class RemindCode extends ScreenCode<typeof RemindScreenDef> {
   }
 }
 
+class ReportCode extends ScreenCode<typeof ReportScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof ReportScreenDef>> = {
+    note: { done: ({ input }) => this.take(input) },
+    sign: { done: ({ input }) => this.take(input) },
+    unlock: { done: ({ input }) => this.take(input) },
+    name: { done: ({ input }) => this.take(input) },
+    keep: {
+      command: () => ({ taskId: A }),
+      done: ({ input }) => this.take(input),
+    },
+    days: { done: ({ input }) => this.take(input) },
+    pair: { done: ({ input }) => this.take(input) },
+  };
+
+  constructor(private readonly calls: Calls) {
+    super();
+  }
+
+  override async load(): Promise<Result<Record<string, never>, DomainError>> {
+    return ok({});
+  }
+
+  override choices(name: string): FieldChoices {
+    return name === 'days'
+      ? { days: WEEK.map((value) => ({ value, label: value.toUpperCase() })) }
+      : {};
+  }
+
+  override defaults(name: string): FieldValues {
+    return name === 'name' || name === 'keep' ? { name: 'Старое имя' } : {};
+  }
+
+  private take(input: unknown) {
+    this.calls.inputs.push(input);
+    return ReportScreenDef.at({});
+  }
+}
+
 const InputUiModuleDef = UiModuleDef.define({
   name: 'input',
   label: 'Сбор входа',
   description: 'Форма и меню.',
-  screens: [FormScreenDef, MenuScreenDef, TermScreenDef, RemindScreenDef],
+  screens: [
+    FormScreenDef,
+    MenuScreenDef,
+    TermScreenDef,
+    RemindScreenDef,
+    ReportScreenDef,
+  ],
   stories: [],
 });
 
@@ -306,6 +442,11 @@ const InputAppDef = UiAppDef.define({
   channel: DIALOG_CHANNEL,
   stories: [],
   entries: {
+    report: {
+      label: 'Отчёт',
+      description: 'Действия с одним полем.',
+      address: ReportScreenDef.at({}),
+    },
     start: {
       label: 'Форма',
       description: 'Форма с тремя полями.',
@@ -336,6 +477,7 @@ const views = AppChatViews.ofSet(InputSetDef, [
     ScreenPresenter.for(MenuScreenDef, () => 'Меню'),
     ScreenPresenter.for(TermScreenDef, () => 'Срок'),
     ScreenPresenter.for(RemindScreenDef, () => 'Напоминание'),
+    ScreenPresenter.for(ReportScreenDef, () => 'Отчёт'),
   ]),
 ]);
 
@@ -367,6 +509,7 @@ const worldOf = () => {
           CodeLoader.screen(MenuScreenDef, async () => new MenuCode(calls)),
           CodeLoader.screen(TermScreenDef, async () => new TermCode(calls)),
           CodeLoader.screen(RemindScreenDef, async () => new RemindCode(calls)),
+          CodeLoader.screen(ReportScreenDef, async () => new ReportCode(calls)),
         ]),
       ]),
     );
@@ -422,7 +565,7 @@ const worldOf = () => {
         attachment: { kind: 'file', handle: 'h-1' },
       }),
     };
-    return { conversation, signals };
+    return { conversation, signals, kit };
   };
 
   return { calls, logger, conversationOf };
@@ -966,5 +1109,201 @@ describe('Conversation — отказ проверки первого текст
 
     expect(refused).toBe('Срок — не длиннее 5 знаков');
     expect(w.calls.inputs).toEqual([{ term: '5дн' }]);
+  });
+});
+
+/** Беседа на «Отчёте»: действие открыто кнопкой, ответы — текстом и кнопками. */
+const reportOf = async (
+  action: string,
+  messenger: MemoryMessenger = MemoryMessenger.editing(),
+) => {
+  const w = worldOf();
+  const { conversation, signals, kit } = w.conversationOf({ messenger });
+  await conversation.receive(signals.enter('report'));
+  const press = async (label: string) => {
+    for (let turn = 0; turn < 4; turn += 1) {
+      if (labels(lastShown(messenger)).includes(label)) break;
+      if (!labels(lastShown(messenger)).includes(VIEW_TEXTS.more)) break;
+      await conversation.receive(
+        signals.press(refOf(messenger, VIEW_TEXTS.more)),
+      );
+    }
+    await conversation.receive(signals.press(refOf(messenger, label)));
+  };
+  await press(action);
+  return {
+    calls: w.calls,
+    kit,
+    press,
+    write: (value: string) => conversation.receive(signals.text(value)),
+    body: () => text(lastShown(messenger)),
+    labels: () => labels(lastShown(messenger)),
+  };
+};
+
+const { clear } = WIZARD_TEXTS;
+const question = `${REPORT_CONFIRM.label}\n\n${REPORT_CONFIRM.description}`;
+const asked = (sent: string) => `${question}\n\n${sent}`;
+const YES_NO = [VIEW_TEXTS.yes, VIEW_TEXTS.no];
+
+describe('Conversation — единственное поле: видно, что уйдёт', () => {
+  test('вопрос называет введённое; «Нет» — шаг с «Сейчас» и «Очистить»; после очистки — пропуск своей подписью, и вопрос его называет', async () => {
+    const s = await reportOf('Отчитаться');
+
+    await s.write('Помыл полы');
+
+    expect(s.body()).toBe(asked('Отчёт: Помыл полы'));
+    expect(s.labels()).toEqual(YES_NO);
+
+    await s.press(VIEW_TEXTS.no);
+
+    expect(s.body()).toBe('Введи: Отчёт\n\nСейчас: Помыл полы');
+    expect(s.labels()).toEqual([next, clear, cancel]);
+
+    await s.press(clear);
+
+    expect(s.body()).toBe('Введи: Отчёт');
+    expect(s.labels()).toEqual(['Без отчёта', cancel]);
+
+    await s.press('Без отчёта');
+
+    expect(s.body()).toBe(asked('Отчёт: Без отчёта'));
+    await s.press(VIEW_TEXTS.yes);
+    expect(s.calls.inputs).toEqual([{}]);
+  });
+
+  test('пропуск без своей подписи — в вопросе «—»', async () => {
+    const s = await reportOf('Подписать');
+
+    await s.press(next);
+
+    expect(s.body()).toBe(asked(`Подпись: ${FORM_TEXTS.empty}`));
+    expect(FORM_TEXTS.empty).toBe('—');
+  });
+
+  test('значение из кода экрана: на шаге «Сейчас» и «Очистить», в вопросе — оно же', async () => {
+    const s = await reportOf('Назвать');
+
+    expect(s.body()).toContain('Сейчас: Старое имя');
+    expect(s.labels()).toEqual([next, clear, cancel]);
+
+    await s.press(next);
+
+    expect(s.body()).toBe(asked('Название: Старое имя'));
+  });
+
+  test('секрет: «задано» на шаге и в вопросе, самого значения нет', async () => {
+    const s = await reportOf('Открыть');
+
+    await s.write('pin-secret-77');
+
+    const sent = s.body();
+    await s.press(VIEW_TEXTS.no);
+    expect(sent).toContain('Код: задано');
+    expect(s.body()).toContain('Сейчас: задано');
+    expect(`${sent}${s.body()}`).not.toContain('pin-secret-77');
+    expect(s.labels()).toContain(clear);
+  });
+
+  test('длинное значение обрезано «…» и в вопросе, и в «Сейчас»', async () => {
+    const s = await reportOf('Назвать');
+    const long = 'д'.repeat(150);
+
+    await s.write(long);
+    const sent = s.body();
+    await s.press(VIEW_TEXTS.no);
+
+    expect(sent).toBe(asked(`Название: ${'д'.repeat(120)}…`));
+    expect(s.body()).toContain(`Сейчас: ${'д'.repeat(120)}…`);
+  });
+
+  test('ввод, не прошедший проверку, — без «Сейчас»: такое не уйдёт', async () => {
+    const s = await reportOf('Назвать');
+
+    await s.write('д'.repeat(201));
+
+    expect(s.body()).toContain('Не длиннее 200 знаков');
+    expect(s.body()).not.toContain('Сейчас');
+  });
+
+  test('второй текст при вопросе — новый вопрос говорит, что прежний заменён', async () => {
+    const s = await reportOf('Отчитаться');
+    await s.write('Помыл полы');
+
+    await s.write('Вынес мусор');
+
+    expect(s.body()).toBe(
+      `${CONVERSATION_TEXTS.replaced}\n\n${asked('Отчёт: Вынес мусор')}`,
+    );
+    expect(CONVERSATION_TEXTS.replaced).toBe('Прежний текст заменён.');
+
+    await s.press(VIEW_TEXTS.yes);
+    expect(s.calls.inputs).toEqual([{ report: 'Вынес мусор' }]);
+  });
+
+  test('тот же текст ещё раз — без строки о замене', async () => {
+    const s = await reportOf('Отчитаться');
+    await s.write('Помыл полы');
+
+    await s.write('Помыл полы');
+
+    expect(s.body()).toBe(asked('Отчёт: Помыл полы'));
+  });
+
+  test('текст после «Нет» — без строки о замене: прежний был на виду', async () => {
+    const s = await reportOf('Отчитаться');
+    await s.write('Помыл полы');
+    await s.press(VIEW_TEXTS.no);
+
+    await s.write('Вынес мусор');
+
+    expect(s.body()).toBe(asked('Отчёт: Вынес мусор'));
+  });
+
+  test('значение из кода, а не введённое, — без строки о замене', async () => {
+    const s = await reportOf('Назвать');
+    await s.press(next);
+
+    await s.write('Новое имя');
+
+    expect(s.body()).toBe(asked('Название: Новое имя'));
+  });
+
+  test('windowed: набор номерами — «Выбрано» видно и при одном поле', async () => {
+    const s = await reportOf(
+      'Дни',
+      MemoryMessenger.windowed(() => 0),
+    );
+
+    await s.write('1, 3');
+
+    expect(s.body()).toContain('Выбрано: MON, WED');
+  });
+
+  test('два поля: вопрос прежний — всё показал «Итог»', async () => {
+    const s = await reportOf('Пара');
+    await s.write('раз');
+    await s.write('два');
+
+    await s.press(send);
+
+    expect(s.body()).toBe(question);
+  });
+
+  test('отправленное значение из кода экрана под сомнением: отмена без вопроса отвечает «Ввод закрыт.»', async () => {
+    const s = await reportOf('Сохранить');
+    s.kit.ucs.answer(
+      CompleteTaskUcDef,
+      err(
+        ErrorDef.serialize(
+          CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+        ),
+      ),
+    );
+    await s.press(next);
+
+    await s.press(cancel);
+
+    expect(s.body()).toBe(`${CONVERSATION_TEXTS.inputClosed}\n\nОтчёт`);
   });
 });

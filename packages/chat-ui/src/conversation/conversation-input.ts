@@ -16,6 +16,7 @@ import { CONVERSATION_TEXTS } from './conversation.const';
 import type {
   DraftJson,
   RefEntry,
+  Sending,
   Serial,
   StepEntry,
 } from './conversation.types';
@@ -39,6 +40,8 @@ type InputParts = {
     trace: Trace,
     confirmed?: boolean,
   ) => Promise<void>;
+  /** В живом месте стоит вопрос подтверждения над мастером `draft`. */
+  readonly asking: (draft: Serial) => boolean;
   /**
    * Действие вместо «Назад» живого экрана доступно — беседа исполнила его,
    * как нажатие кнопки: `true`; иначе `false`.
@@ -64,6 +67,8 @@ export class ConversationInput {
   private wizard: Wizard | undefined;
   /** Снимок мастера до первого показа экрана: форма восстанавливается в зоне места. */
   private pending: DraftJson | undefined;
+  /** Текст, что идёт сейчас, заменил введённый под вопросом подтверждения. */
+  private replacing = false;
   /** Снимок прежней версии был с черновиком: первый сигнал ответит фразой о прерванном вводе. */
   private interrupted: boolean;
 
@@ -480,6 +485,9 @@ export class ConversationInput {
     marked: string | undefined,
   ): Promise<boolean> {
     const secret = ConversationInput.onSecret(wizard);
+    const asked = this.parts.asking(wizard.serial())
+      ? this.entered(wizard)
+      : undefined;
     const move = wizard.answer(text, marked);
     if (move.kind === 'refused') {
       // На итоге текст ничего не отправляет — подсказка реакцией; иначе
@@ -489,8 +497,27 @@ export class ConversationInput {
       } else await this.ask(wizard);
       return secret;
     }
-    await this.walk(wizard, move, trace);
+    this.replacing = asked !== undefined && asked !== this.entered(wizard);
+    try {
+      await this.walk(wizard, move, trace);
+    } finally {
+      this.replacing = false;
+    }
     return secret;
+  }
+
+  /**
+   * Введённое человеком значение поля курсора; не введено — `undefined`.
+   * Секрет читается только как «задан», и замену его не отличить.
+   */
+  private entered(wizard: Wizard): string | undefined {
+    const cursor = wizard.cursor();
+    const view = this.view();
+    if (cursor.kind !== 'field' || view === undefined) return undefined;
+    const form = wizard.form();
+    return form.field(cursor.name).source === 'entered'
+      ? form.valueText(cursor.name, view.context)
+      : undefined;
   }
 
   /** Курсор мастера — на поле-секрете. */
@@ -580,6 +607,22 @@ export class ConversationInput {
   /** Шаг или итог живого мастера заново (возврат с подтверждения). */
   async reask(wizard: Wizard): Promise<void> {
     await this.ask(wizard);
+  }
+
+  /**
+   * Что вопрос подтверждения говорит об уходящем мастером: значение
+   * единственного поля и что прежнее, о котором спрашивали, заменено.
+   */
+  sending(wizard: Wizard): Sending {
+    const view = this.view();
+    const sent =
+      view === undefined
+        ? undefined
+        : this.parts.replies.sent(wizard, view.context);
+    return {
+      ...(this.replacing ? { lead: CONVERSATION_TEXTS.replaced } : {}),
+      ...(sent === undefined ? {} : { sent }),
+    };
   }
 
   /** «Да» подтверждения: повторная отправка живого мастера с тем же ключом повтора. */

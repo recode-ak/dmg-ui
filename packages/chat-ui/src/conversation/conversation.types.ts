@@ -605,3 +605,11 @@ export type ConversationsSpec<U extends Identified> = {
   /** Ссылки на экран (D-UI-127): `/link` и вход по коду; нет — ссылки не выдаются, `enter.param` не читается. */
   readonly links?: ConversationLinks;
 };
+
+/** Что вопрос подтверждения говорит сверх действия. */
+export type Sending = {
+  /** Первая строка: прежнее значение заменено. */
+  readonly lead?: string;
+  /** «Подпись: значение» того, что уйдёт. */
+  readonly sent?: string;
+};

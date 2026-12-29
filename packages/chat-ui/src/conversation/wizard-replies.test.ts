@@ -686,7 +686,7 @@ describe.each(MESSENGERS)(
       await s.enter('extra');
       await s.open('Быстро');
 
-      expect(s.labels()).toEqual([next, cancel]);
+      expect(s.labels()).toEqual([next, clear, cancel]);
       await s.press(next);
 
       expect(s.calls.sent).toEqual([
