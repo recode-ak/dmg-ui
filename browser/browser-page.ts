@@ -4,11 +4,15 @@ import type {
   KeyDescription,
   PageKey,
   PageModifier,
+  PageWindow,
 } from './browser-page.types';
 import type { CdpConnection } from './cdp-connection';
 
 /** Сколько `waitFor`, `waitUntil` и `back` ждут события страницы, мс. */
 const WAIT_MS = 5_000;
+
+/** Пауза между повторами удержанной клавиши, мс. */
+const REPEAT_MS = 100;
 
 /** Клавиши протокола DevTools: Enter, пробел и «/» несут текст (Enter и пробел вызывают `click` кнопки, «/» вводится в поле). */
 const KEYS: Readonly<Record<PageKey, KeyDescription>> = {
@@ -37,8 +41,8 @@ type EvaluateResult<T> = {
 
 /**
  * Вкладка Chrome: переход, «Назад», выполнение кода в странице, ожидание
- * элемента или условия, клик по селектору и по тексту кнопки, клавиатура и
- * дерево доступности.
+ * элемента или условия, клик по селектору и по тексту кнопки, клавиатура,
+ * окно с темой, снимок и дерево доступности.
  */
 export class BrowserPage {
   private constructor(
@@ -199,23 +203,76 @@ export class BrowserPage {
   /**
    * Щелчок мышью в середину элемента (`Input.dispatchMouseEvent`), как у
    * человека: фокус переходит, и переехавший под указателем элемент щелчка не
-   * получит. Нет элемента — бросок с селектором.
+   * получит. `count` — номер щелчка в серии: у второго щелчка двойного
+   * `detail` равен 2. Нет элемента — бросок с селектором.
    */
-  async mouseClick(selector: string): Promise<void> {
+  async mouseClick(selector: string, { count = 1 } = {}): Promise<void> {
     const quoted = JSON.stringify(selector);
     const at = await this.evaluate<{ x: number; y: number }>(`(() => {
       const element = document.querySelector(${quoted});
       if (element === null) throw new Error('Нет элемента: ' + ${quoted});
+      element.scrollIntoView({ block: 'nearest' });
       const box = element.getBoundingClientRect();
       return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     })()`);
     for (const type of ['mousePressed', 'mouseReleased']) {
       await this.connection.send(
         'Input.dispatchMouseEvent',
-        { type, ...at, button: 'left', clickCount: 1 },
+        { type, ...at, button: 'left', clickCount: count },
         this.sessionId,
       );
     }
+  }
+
+  /** Окно заданного размера и тема системы (`prefers-color-scheme`). */
+  async view({ width, height, theme }: PageWindow): Promise<void> {
+    await this.connection.send(
+      'Emulation.setDeviceMetricsOverride',
+      { width, height, deviceScaleFactor: 1, mobile: false },
+      this.sessionId,
+    );
+    // Полосы прокрутки, как на телефоне, поверх страницы.
+    await this.connection.send(
+      'Emulation.setScrollbarsHidden',
+      { hidden: true },
+      this.sessionId,
+    );
+    await this.connection.send(
+      'Emulation.setEmulatedMedia',
+      { features: [{ name: 'prefers-color-scheme', value: theme }] },
+      this.sessionId,
+    );
+  }
+
+  /** Снимок окна в PNG-файл. */
+  async shot(path: string): Promise<void> {
+    const { data } = await this.connection.send<{ data: string }>(
+      'Page.captureScreenshot',
+      { format: 'png' },
+      this.sessionId,
+    );
+    await Bun.write(path, Buffer.from(data, 'base64'));
+  }
+
+  /**
+   * Enter, удержанный на элементе с фокусом: нажатие, `repeats` повторов
+   * клавиатуры и отпускание.
+   */
+  async hold(key: 'Enter', repeats: number): Promise<void> {
+    const { text, ...rest } = KEYS[key];
+    for (let sent = 0; sent <= repeats; sent += 1) {
+      if (sent > 0) await Bun.sleep(REPEAT_MS);
+      await this.connection.send(
+        'Input.dispatchKeyEvent',
+        { type: 'keyDown', ...rest, text, autoRepeat: sent > 0 },
+        this.sessionId,
+      );
+    }
+    await this.connection.send(
+      'Input.dispatchKeyEvent',
+      { type: 'keyUp', ...rest },
+      this.sessionId,
+    );
   }
 
   /** Дожидается элемента и нажимает на него. */

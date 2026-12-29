@@ -37,3 +37,10 @@ export type KeyDescription = {
   readonly windowsVirtualKeyCode: number;
   readonly text?: string;
 };
+
+/** Окно вкладки: размер и тема системы. */
+export type PageWindow = {
+  readonly width: number;
+  readonly height: number;
+  readonly theme: 'light' | 'dark';
+};

@@ -99,6 +99,8 @@ export class ExampleWebAppFixture {
     path = '/',
     key: string | null = 'anna',
   ): Promise<void> {
+    // Широкое окно: у окна по умолчанию боковая область скрывала бы основную.
+    await page.view({ width: 1280, height: 800, theme: 'light' });
     await page.goto(this.origin);
     if (key !== null) {
       await page.clickToLoad(`form[action="/_enter/${key}"] button`);
