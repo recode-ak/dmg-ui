@@ -15,7 +15,6 @@ import {
   type AddressJson,
   DefText,
   ExitTargets,
-  FORM_TEXTS,
   type InstanceView,
   type LocalOutcome,
   type OpenOptions,
@@ -60,11 +59,10 @@ import type {
   PageRegionName,
   PageSession,
   PageSnapshot,
-  RegionMarks,
   SubmitMeta,
 } from './page-client.types';
 import type { PageClock } from './page-clock.types';
-import { doubted, outrun, unchecked } from './page-doubt';
+import { doubted, interrupted } from './page-doubt';
 import { PageHistory } from './page-history';
 import type { PageHistoryEntry } from './page-history.types';
 import { PageHistoryRecord } from './page-history-record';
@@ -77,6 +75,15 @@ import { PageStepKey } from './page-step-key';
 import { PageSystemClock } from './page-system-clock';
 import { PageTraces } from './page-traces';
 import { unanswered } from './page-unanswered';
+import {
+  CONFLICT,
+  DONE,
+  DONE_UNREAD,
+  lasting,
+  type PageWords,
+  UNREAD,
+} from './page-words';
+import type { PageGesture, PageSaid } from './page-words.types';
 import { WirePorts } from './wire-ports';
 
 export type {
@@ -100,6 +107,10 @@ const SlotAddress = v.object({ address: v.unknown() });
 /** Действие области: экземпляр и вход, с которым его исполнить. */
 type Act = {
   readonly instance: ScreenInstance;
+  /** Открытие области, при котором действие начато. */
+  readonly visit: number;
+  /** Когда нажато: исход снимает только сказанное раньше. */
+  readonly gesture: PageGesture;
   readonly action: string;
   readonly input: unknown;
   readonly revision: number;
@@ -413,6 +424,7 @@ export class PageClient {
     if (ready.instance === undefined) return ready.outcome;
     const { instance } = ready;
     return this.act(region, {
+      ...this.begun(region, action, input),
       instance,
       action,
       input,
@@ -442,6 +454,7 @@ export class PageClient {
     const ready = this.acting(region);
     if (ready.instance === undefined) return ready.outcome;
     return this.act(region, {
+      ...this.begun(region, action, input),
       instance: ready.instance,
       action,
       input,
@@ -480,6 +493,7 @@ export class PageClient {
       return this.unavailable(region, 'disabled');
     }
     return this.act(region, {
+      ...this.begun(region, pending.action, pending.input),
       instance,
       action: pending.action,
       input: pending.input,
@@ -495,37 +509,41 @@ export class PageClient {
     region: PageRegionName,
     name: string,
     input: unknown,
+    at: number = this.regions.now(),
   ): Promise<LocalOutcome> {
     const ready = this.ready(region);
     if (ready.instance === undefined) return ready.outcome;
     const { instance } = ready;
+    const visit = this.regions.visit(region);
     const outcome = await instance.local({ name, input });
-    const current = this.regions.instance(region);
-    if (
-      outcome.kind === 'unavailable' &&
-      outcome.reason === 'closed' &&
-      current !== instance
-    ) {
-      // Пока выбор ждал очереди, экземпляр сменили. Тот же экран прочитан
-      // заново — выбор ложится на него; на другом говорить о нём нечего.
-      const same =
-        JSON.stringify(current?.snapshot().address) ===
-        JSON.stringify(instance.snapshot().address);
-      return same ? this.local(region, name, input) : outcome;
-    }
+    // Область ушла на другой экран — говорить о выборе нечего.
+    if (this.regions.visit(region) !== visit) return outcome;
     switch (outcome.kind) {
       case 'changed':
-        this.regions.mark(region, {});
+        this.regions.chosen(region, at);
         break;
       case 'rejected':
-        this.regions.mark(region, { issues: outcome.issues });
+        this.regions.chosen(region, at, { issues: outcome.issues });
         break;
       case 'refused':
-        this.regions.mark(region, { note: outcome.refusal.text });
+        this.regions.chosen(region, at, lasting(outcome.refusal.text));
         break;
-      case 'unavailable':
-        this.regions.mark(region, { note: PageClient.note(outcome.reason) });
+      case 'unavailable': {
+        const current = this.regions.instance(region);
+        if (outcome.reason === 'closed' && current !== instance) {
+          // Пока выбор ждал очереди, экран прочитан заново. Состояние то же —
+          // выбор ложится на него; другое — человек выбрал уже по новому.
+          const same =
+            JSON.stringify(current?.snapshot().state) ===
+            JSON.stringify(instance.snapshot().state);
+          return same ? this.local(region, name, input, at) : outcome;
+        }
+        this.regions.chosen(region, at, {
+          note: PageClient.note(outcome.reason),
+          skipped: true,
+        });
         break;
+      }
       default:
         PageClient.unknown(outcome);
     }
@@ -548,7 +566,7 @@ export class PageClient {
   async retry(region: PageRegionName): Promise<void> {
     const address = this.regions.last(region);
     if (address === undefined) return;
-    await this.openJson(region, address, this.regions.retained(region));
+    await this.openJson(region, address, this.regions.reopened(region));
   }
 
   /**
@@ -565,9 +583,10 @@ export class PageClient {
     const running = this.checks.get(instance);
     if (running !== undefined) return running;
     // Идущее перечитывание не отбирать: по новым правам прочитанное важнее.
-    const { check } = this.regions.marks(region);
-    if (check === undefined || this.regions.refreshing(region)) return;
-    const done = this.probe(region, check, { pressed: true }).finally(() =>
+    if (!this.regions.doubted(region) || this.regions.refreshing(region)) {
+      return;
+    }
+    const done = this.probe(region, { pressed: true }).finally(() =>
       this.checks.delete(instance),
     );
     this.checks.set(instance, done);
@@ -627,7 +646,7 @@ export class PageClient {
     } catch (error) {
       // Отказ — вызывающему; области снимка в `loading` не остаются.
       for (const [name, ticket] of tickets) {
-        this.regions.failed(name, ticket, { note: PAGE_NOTES.failed });
+        this.regions.failed(name, ticket);
       }
       throw error;
     }
@@ -715,9 +734,9 @@ export class PageClient {
       // с заметкой отказа.
       withdraw?.();
     }
-    // Экземпляр ушёл из области (переход, очистка) — побеждает последнее
-    // начатое: исход только вызывающему.
-    if (this.regions.instance(region) === act.instance) {
+    // Экран ушёл из области (переход, очистка) — побеждает последнее начатое:
+    // исход только вызывающему. Перечитанный — тот же экран: исход его.
+    if (this.regions.visit(region) === act.visit) {
       await this.settle(region, act, outcome);
     }
     return outcome;
@@ -743,11 +762,11 @@ export class PageClient {
         return;
       case 'exited':
         await this.step(() =>
-          this.exited(region, act.instance, outcome.exit, outcome.data),
+          this.exited(region, act, outcome.exit, outcome.data),
         );
         return;
       case 'confirm':
-        this.regions.mark(region, {
+        this.regions.settled(region, act.gesture, {
           confirm: {
             action: act.action,
             label: outcome.label,
@@ -759,17 +778,13 @@ export class PageClient {
         });
         return;
       case 'rejected':
-        this.regions.mark(region, { issues: outcome.issues });
+        this.regions.settled(region, act.gesture, { issues: outcome.issues });
         return;
       case 'refused': {
         // Конфликт версий: область перечитывается, затем заметка о свежих
         // данных.
         if (outcome.refusal.code === CoreErrors.VERSION_CONFLICT.code) {
-          await this.reconcile(
-            region,
-            PAGE_NOTES.conflictOffline,
-            FORM_TEXTS.conflict,
-          );
+          await this.reconcile(region, act);
           return;
         }
         // Обрыв от отказа отличает код: прерванный вызов ядро отдаёт как
@@ -779,7 +794,13 @@ export class PageClient {
           this.regions.behind(region) &&
           outcome.refusal.code === CoreErrors.SERVER_INTERNAL.code
         ) {
-          this.interrupted(region, act);
+          this.regions.settled(
+            region,
+            act.gesture,
+            this.commands(act)
+              ? interrupted(act.gesture.key)
+              : { note: PAGE_NOTES.interrupted },
+          );
           return;
         }
         // Ключ занят другим входом: прошлая отправка могла записаться, а
@@ -787,25 +808,12 @@ export class PageClient {
         const doubt =
           RefusalText.spent(outcome.refusal) &&
           outcome.refusal.reason === 'input'
-            ? doubted(outcome.refusal, false)
+            ? doubted(outcome.refusal, false, act.gesture.key)
             : undefined;
         if (doubt !== undefined) {
-          // При связи заметка не обещается перечитыванию: обещанная затёрла бы
-          // исход действия, начатого, пока область читается. Обрыв посреди
-          // чтения закроет `disconnect`.
-          if (!this.regions.connected) {
-            this.regions.owe(region, PAGE_NOTES.unconfirmedOffline, doubt);
-          } else {
-            this.regions.mark(region, doubt);
-            // Своё действие ещё числится начатым: его исход и разбирается.
-            const own = this.running(
-              act.instance,
-              act.action,
-              act.input,
-              act.confirmed,
-            );
-            const settled = own === undefined ? [] : [own];
-            await this.probe(region, doubt.check, { settled });
+          this.regions.settled(region, act.gesture, doubt);
+          if (this.regions.connected) {
+            await this.probe(region, { settled: this.own(act) });
           }
           return;
         }
@@ -822,33 +830,60 @@ export class PageClient {
       }
       case 'stale':
         // Вид уже на перечитанных данных — форма заново по нему.
-        this.regions.mark(region, {
-          note: PAGE_NOTES.stale,
-          stale: 'revision',
-        });
+        this.outdated(region, act);
         return;
       case 'unavailable':
-        this.regions.mark(region, { note: PageClient.note(outcome.reason) });
+        // Очередь дошла до действия, когда экран уже перечитан заново.
+        if (
+          outcome.reason === 'closed' &&
+          this.regions.instance(region) !== act.instance
+        ) {
+          this.outdated(region, act);
+          return;
+        }
+        this.regions.settled(region, act.gesture, {
+          note: PageClient.note(outcome.reason),
+          skipped: true,
+        });
         return;
       default:
         PageClient.unknown(outcome);
     }
   }
 
-  /**
-   * Ответа нет из-за обрыва. Действие с командой могло записаться — после
-   * перечитывания заметка об этом; у действия без команды записывать нечего.
-   * Варианты вкладов — тоже действия набора; имени в наборе нет — считается,
-   * что команда есть: лишнее предупреждение безопаснее молчания.
-   */
-  private interrupted(region: PageRegionName, act: Act): void {
-    if (!this.commands(act)) {
-      this.regions.mark(region, { note: PAGE_NOTES.interrupted });
-      return;
-    }
-    const { interrupted, unconfirmed } = PAGE_NOTES;
-    const fresh = { note: unconfirmed, check: unconfirmed };
-    this.regions.owe(region, interrupted, fresh);
+  /** Начало действия: открытие области, время нажатия и что исполняется. */
+  private begun(
+    region: PageRegionName,
+    action: string,
+    input: unknown,
+  ): Pick<Act, 'visit' | 'gesture'> {
+    const key = PageClient.actionKey(action, input, false);
+    return {
+      visit: this.regions.visit(region),
+      gesture: { at: this.regions.now(), key },
+    };
+  }
+
+  /** Своё действие ещё числится начатым: его исход и разбирается. */
+  private own(act: Act): readonly Promise<ActionOutcome>[] {
+    const { instance, action, input, confirmed } = act;
+    const own = this.running(instance, action, input, confirmed);
+    return own === undefined ? [] : [own];
+  }
+
+  /** Действие не исполнено: вид уже на перечитанных данных, форма — по нему. */
+  private outdated(region: PageRegionName, act: Act): void {
+    this.regions.settled(region, act.gesture, {
+      note: PAGE_NOTES.stale,
+      stale: 'revision',
+      skipped: true,
+    });
+  }
+
+  /** Слова об удаче: своя заметка, а без неё — если экран не прочитается. */
+  private done(act: Act, note: string | undefined): PageSaid | undefined {
+    if (note !== undefined) return lasting(note);
+    return this.commands(act) ? DONE_UNREAD : undefined;
   }
 
   /** У действия есть операция: ему есть что записать. */
@@ -863,26 +898,29 @@ export class PageClient {
 
   /**
    * Действие удалось. Ядро перечитало экран само, и отказ этого чтения — не
-   * отказ действия: заметка говорит, что оно выполнено (D-UI-248).
+   * отказ действия: заметка говорит, что оно выполнено (D-UI-248). Показан
+   * экран, прочитанный без него (обрыв, замена экземпляра), — говорит сразу.
    */
   private stayed(
     region: PageRegionName,
     act: Act,
-    said: string | undefined,
+    note: string | undefined,
   ): void {
-    const unread =
-      act.instance.view().status === 'refused' &&
-      !this.regions.behind(region) &&
-      this.commands(act);
-    const note = said ?? (unread ? PAGE_NOTES.unread : undefined);
-    this.regions.mark(region, note === undefined ? {} : { note });
+    const gesture = { ...act.gesture, done: true };
+    const replaced = this.regions.instance(region) !== act.instance;
+    const unread = act.instance.view().status === 'refused';
+    const said =
+      note === undefined && !replaced && !unread
+        ? undefined
+        : this.done(act, note);
+    const shown = replaced || this.regions.behind(region) ? DONE : UNREAD;
+    this.regions.settled(region, gesture, said === DONE_UNREAD ? shown : said);
   }
 
   /**
    * Отказ заметкой области; `atField` — его текст показала форма у поля.
    * Действие могло записаться — заметка говорит об этом, и есть что проверить
-   * (D-UI-248). Связь уже пропала — заметка переживает перечитывание: сервер
-   * успел ответить.
+   * (D-UI-248).
    */
   private refused(
     region: PageRegionName,
@@ -890,31 +928,23 @@ export class PageClient {
     refusal: Refusal,
     atField: boolean,
   ): void {
-    const doubt = this.commands(act) ? doubted(refusal, atField) : undefined;
-    const note = doubt?.note ?? (atField ? undefined : refusal.text);
-    if (note === undefined) this.regions.mark(region, {});
-    else if (this.regions.behind(region)) {
-      const { unconfirmed } = PAGE_NOTES;
-      const fresh =
-        doubt === undefined
-          ? { note }
-          : { note: unconfirmed, check: unconfirmed };
-      this.regions.owe(region, note, fresh);
-    } else this.regions.mark(region, doubt ?? { note });
+    const doubt = this.commands(act)
+      ? doubted(refusal, atField, act.gesture.key)
+      : undefined;
+    const done = RefusalText.spent(refusal) && refusal.reason === 'executed';
+    this.regions.settled(
+      region,
+      { ...act.gesture, done },
+      doubt ?? (atField ? undefined : lasting(refusal.text)),
+    );
   }
 
-  /**
-   * Область перечитывается с заметкой о причине. Заметка обещана до
-   * перечитывания: переход и отказ чтения её отменяют (D-UI-241).
-   */
-  private async reconcile(
-    region: PageRegionName,
-    offline: string,
-    fresh: string,
-  ): Promise<void> {
-    this.regions.owe(region, offline, { note: fresh });
+  /** Конфликт версий: не записано, область перечитывается (D-UI-241). */
+  private async reconcile(region: PageRegionName, act: Act): Promise<void> {
+    this.regions.settled(region, act.gesture, CONFLICT);
     // Без связи читать нечем: область перечитает `attach`.
-    if (this.regions.connected) await this.resync(region);
+    if (!this.regions.connected) return;
+    await this.waited((wait) => this.reread(region, wait, this.own(act)));
   }
 
   /**
@@ -928,17 +958,10 @@ export class PageClient {
     note: string | undefined,
   ): Promise<void> {
     const target = this.regions.target(region, address.screen);
-    await this.openJson(
-      target,
-      address,
-      note === undefined ? undefined : { note },
-    );
-    if (target === region) return;
-    if (!PAGE_TRANSIENT_REGIONS.includes(region)) {
-      this.regions.mark(region, {});
-    } else if (this.regions.instance(region) === act.instance) {
-      this.clear(region);
-    }
+    await this.openJson(target, address, this.done(act, note));
+    if (target === region || this.regions.visit(region) !== act.visit) return;
+    if (PAGE_TRANSIENT_REGIONS.includes(region)) this.clear(region);
+    else this.regions.settled(region, { ...act.gesture, done: true });
   }
 
   /**
@@ -951,11 +974,11 @@ export class PageClient {
    */
   private async exited(
     region: PageRegionName,
-    instance: ScreenInstance,
+    act: Act,
     exit: string,
     data: unknown,
   ): Promise<void> {
-    const screen = instance.view().screen;
+    const screen = act.instance.view().screen;
     const spec = this.ids.findScreen(screen)?.exits[exit];
     // Выход-навигация (`note: false`) — без подписи (D-UI-162); подпись,
     // пустая после подстановки (D-UI-175), — тоже без заметки.
@@ -966,6 +989,7 @@ export class PageClient {
           ? exit
           : DefText.fill(spec.label, data);
     const note = filled?.trim() === '' ? undefined : filled;
+    const said = this.done(act, note);
     const target = this.targets.find(screen, exit, data);
     if (target.kind === 'back' && target.unresolved === true) {
       this.spec.observer.record({
@@ -985,10 +1009,10 @@ export class PageClient {
       // Корень уже на цели — не открывается заново: слой закрывается, как
       // при `back`; заметка — у той области, что сменилась.
       if (address !== undefined && !this.showing(PAGE_ROOT_REGION, address)) {
-        await this.open(PAGE_ROOT_REGION, address, { note });
+        await this.open(PAGE_ROOT_REGION, address, said);
         this.clear(region);
       } else {
-        this.clear(region, { note });
+        this.clear(region, note === undefined ? undefined : lasting(note));
       }
       return;
     }
@@ -1000,7 +1024,7 @@ export class PageClient {
     await this.open(
       region,
       target.kind === 'at' ? target.address : this.start,
-      { note },
+      said,
     );
   }
 
@@ -1016,9 +1040,11 @@ export class PageClient {
   private async routed(url: string): Promise<void> {
     const parsed = this.layout.parse(url);
     if (!parsed.ok) {
-      await this.open(PAGE_ROOT_REGION, this.start, {
-        note: PAGE_NOTES.notFound,
-      });
+      await this.open(
+        PAGE_ROOT_REGION,
+        this.start,
+        lasting(PAGE_NOTES.notFound),
+      );
       return;
     }
     const { main, regions } = parsed.value;
@@ -1039,14 +1065,14 @@ export class PageClient {
   private async openJson(
     region: PageRegionName,
     json: AddressJson,
-    marks?: RegionMarks,
+    said?: PageSaid | PageWords,
   ): Promise<void> {
     const address = this.codec.decode(json);
     if (!address.ok) {
       this.missing(region);
       return;
     }
-    await this.open(region, address.value, marks);
+    await this.open(region, address.value, said);
   }
 
   /**
@@ -1057,14 +1083,14 @@ export class PageClient {
   private open(
     region: PageRegionName,
     address: Address,
-    marks?: RegionMarks,
+    said?: PageSaid | PageWords,
     json?: unknown,
   ): Promise<void> {
     this.displace(region);
     const ticket = this.regions.opening(
       region,
       this.codec.encode(address),
-      marks,
+      said,
     );
     if (this.regions.connected) {
       return this.load(region, ticket, address, json);
@@ -1104,7 +1130,7 @@ export class PageClient {
         (await this.runtime.open(address, this.options()));
     } catch (error) {
       // Отказ — вызывающему, как раньше; область в `loading` не остаётся.
-      this.regions.failed(region, ticket, { note: PAGE_NOTES.failed });
+      this.regions.failed(region, ticket);
       throw error;
     }
     const outdated = end !== this.end;
@@ -1155,9 +1181,11 @@ export class PageClient {
         for (const name of PAGE_REGIONS) {
           if (name !== PAGE_ROOT_REGION) this.clear(name);
         }
-        await this.open(PAGE_ROOT_REGION, this.start, {
-          note: PAGE_NOTES.notFound,
-        });
+        await this.open(
+          PAGE_ROOT_REGION,
+          this.start,
+          lasting(PAGE_NOTES.notFound),
+        );
         return;
       }
       const { main, regions } = parsed.value;
@@ -1178,7 +1206,7 @@ export class PageClient {
       }
       // Выход корня ушёл назад — заметка у корня, на который вкладка пришла.
       if (this.exitNote !== undefined) {
-        this.regions.mark(PAGE_ROOT_REGION, { note: this.exitNote });
+        this.regions.say(PAGE_ROOT_REGION, lasting(this.exitNote));
       }
     } finally {
       this.exitNote = undefined;
@@ -1221,7 +1249,7 @@ export class PageClient {
     if (this.lost(end)) {
       this.abandon(region, ticket, restored);
     } else if (restored === undefined) {
-      this.regions.resyncFailed(region, ticket, { note: PAGE_NOTES.failed });
+      this.regions.resyncFailed(region, ticket);
     } else {
       this.regions.replace(region, ticket, restored);
     }
@@ -1238,7 +1266,6 @@ export class PageClient {
    */
   private probe(
     region: PageRegionName,
-    doubt: string,
     {
       pressed = false,
       settled = [],
@@ -1247,8 +1274,10 @@ export class PageClient {
       readonly settled?: readonly Promise<ActionOutcome>[];
     },
   ): Promise<void> {
+    const since = this.regions.now();
+    const heard = (words: PageWords) =>
+      pressed ? words.pressed(since) : words;
     return this.waited(async (wait) => {
-      const marks = this.regions.marks(region);
       for (;;) {
         const instance = this.regions.instance(region);
         if (instance === undefined) return;
@@ -1264,25 +1293,18 @@ export class PageClient {
           this.busy(instance).some((act) => !settled.includes(act)) ||
           this.regions.pending(region) !== undefined
         ) {
-          restored?.close();
-          this.regions.resyncAborted(
-            region,
-            ticket,
-            this.regions.marks(region),
-          );
+          this.abandon(region, ticket, restored);
           return;
         }
-        const same = this.regions.marks(region) === marks;
         const refusal = restored?.view().refusal;
         if (
           restored === undefined ||
           (refusal !== undefined && unanswered(refusal))
         ) {
           restored?.close();
-          this.regions.resyncAborted(
-            region,
-            ticket,
-            same ? unchecked(doubt, refusal?.text) : this.regions.marks(region),
+          const why = refusal?.text ?? PAGE_NOTES.failed;
+          this.regions.resyncAborted(region, ticket, (words) =>
+            heard(words).unchecked(since, this.regions.now(), why),
           );
           return;
         }
@@ -1294,18 +1316,14 @@ export class PageClient {
           restored.close();
           if (this.regions.instance(region) !== instance) return;
           if (!wait.over) continue;
-          this.regions.resyncAborted(region, ticket, outrun(doubt));
+          this.regions.resyncAborted(region, ticket, (words) =>
+            heard(words).unchecked(since, this.regions.now()),
+          );
           return;
         }
-        const kept = this.regions.remarks(region);
-        const next = !same
-          ? kept
-          : refusal !== undefined
-            ? {}
-            : pressed
-              ? { ...kept, note: PAGE_NOTES.checked, check: doubt }
-              : kept;
-        this.regions.replace(region, ticket, restored, next);
+        this.regions.replace(region, ticket, restored, (words) =>
+          pressed ? words.checked(since, this.regions.now()) : words,
+        );
         return;
       }
     });
@@ -1316,7 +1334,7 @@ export class PageClient {
     return end !== this.end || !this.regions.connected;
   }
 
-  /** Прочитанное по пропавшей связи — не ответ сервера: не показывается. */
+  /** Прочитанное не показывается: связь пропала или человек уже действует. */
   private abandon(
     region: PageRegionName,
     ticket: number,
@@ -1411,6 +1429,7 @@ export class PageClient {
   private async reread(
     region: PageRegionName,
     wait: PageRenewWait,
+    own?: readonly Promise<ActionOutcome>[],
   ): Promise<void> {
     for (;;) {
       const instance = this.regions.instance(region);
@@ -1424,24 +1443,23 @@ export class PageClient {
         return;
       }
       if (restored === undefined) {
-        this.regions.resyncFailed(region, ticket, { note: PAGE_NOTES.failed });
+        this.regions.resyncFailed(region, ticket);
         return;
       }
       const busy = this.busy(instance);
       const moved =
         JSON.stringify(instance.snapshot()) !== JSON.stringify(snapshot);
-      if (!wait.over && (busy.length > 0 || moved)) {
+      if (!wait.over && ((own === undefined && busy.length > 0) || moved)) {
         restored.close();
-        await wait.all(busy);
+        if (own === undefined) await wait.all(busy);
         // Переход увёл область: новый экран открыт уже по новым правам.
         if (this.regions.instance(region) !== instance) return;
         continue;
       }
-      const late = this.busy(instance).length > 0;
-      this.regions.replace(region, ticket, restored, {
-        ...this.regions.remarks(region),
-        ...(late ? { note: PAGE_NOTES.pending } : {}),
-      });
+      const late = busy.some((act) => !own?.includes(act));
+      this.regions.replace(region, ticket, restored, (words) =>
+        late ? words.say({ at: 0, note: PAGE_NOTES.pending }) : words,
+      );
       return;
     }
   }
@@ -1460,13 +1478,13 @@ export class PageClient {
    */
   private missing(region: PageRegionName): void {
     this.clear(region);
-    this.regions.mark(region, { note: PAGE_NOTES.notFound });
+    this.regions.say(region, lasting(PAGE_NOTES.notFound));
   }
 
-  /** Область пуста с отметками; отложенный переход в неё вытеснен. */
-  private clear(region: PageRegionName, marks?: RegionMarks): void {
+  /** Область пуста со словами; отложенный переход в неё вытеснен. */
+  private clear(region: PageRegionName, said?: PageSaid): void {
     this.displace(region);
-    this.regions.clear(region, marks);
+    this.regions.clear(region, said);
   }
 
   /**
@@ -1630,7 +1648,7 @@ export class PageClient {
     reason: UnavailableReason,
   ): Extract<ActionOutcome, { kind: 'unavailable' }> {
     if (this.regions.state(region).status !== 'loading') {
-      this.regions.mark(region, { note: PageClient.note(reason) });
+      this.regions.say(region, { note: PageClient.note(reason) }, true);
     }
     return { kind: 'unavailable', reason };
   }

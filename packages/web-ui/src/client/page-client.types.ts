@@ -10,7 +10,6 @@ import type {
   AnyScreenDef,
   AnyUiAppDef,
   AppCodeLoaders,
-  FieldIssue,
   InstanceView,
   RefreshSignal,
   Refusal,
@@ -21,11 +20,7 @@ import type {
 } from 'dmg-ui';
 import type { PageRoute } from '../url/page-urls.types';
 import type { PageLink } from '../view/page-form.types';
-import type {
-  PageConfirm,
-  PageStaleReason,
-  PageViewState,
-} from '../view/page-view-state.types';
+import type { PageConfirm, PageViewState } from '../view/page-view-state.types';
 import type { ViewCell } from '../view/view-cell';
 import type {
   HelloContext,
@@ -39,6 +34,7 @@ import type { PAGE_REGIONS, PAGE_ROOT_REGION } from './page-client.const';
 import type { PageClock } from './page-clock.types';
 import type { PageHistoryPort, PageStepPlace } from './page-history.types';
 import type { PageTraces } from './page-traces';
+import type { PageWords } from './page-words';
 
 /** Области страницы: основная, соседняя и модальная — по перечню `PAGE_REGIONS`. */
 export type PageRegionName = (typeof PAGE_REGIONS)[number];
@@ -148,37 +144,19 @@ export type PendingConfirm = PageConfirm & {
   readonly meta?: SubmitMeta;
 };
 
-/** Отметки области после сигнала: заметка, замечания, подтверждение, устаревание. */
-export type RegionMarks = {
-  /**
-   * Действие могло записаться, и это не проверено (D-UI-248): слова, которые
-   * останутся в заметке, если проверить не удалось.
-   */
-  readonly check?: string;
-  readonly note?: string;
-  readonly issues?: readonly FieldIssue[];
-  readonly confirm?: PendingConfirm;
-  readonly stale?: PageStaleReason;
-};
-
-/**
- * Что встанет на область вместе с прочитанным видом: заметка о причине
- * перечитывания и, если действие могло записаться, признак проверки.
- */
-export type OwedMarks = Pick<RegionMarks, 'note' | 'check'>;
-
 /**
  * Одна область: ячейка состояния, живой экземпляр и отписка его `onChange`,
- * отметки, адрес идущего открытия, жетоны открытия, перечитывания и
+ * слова, адрес идущего открытия, жетоны открытия, перечитывания и
  * восстановления, признак «данные с прежнего соединения».
  */
 export type RegionSlot = {
   readonly cell: ViewCell<PageViewState>;
   instance: ScreenInstance | undefined;
   unlisten: (() => void) | undefined;
-  marks: RegionMarks;
-  /** Заметка о причине перечитывания, пока оно не кончилось (D-UI-241). */
-  owed: { readonly offline: string; readonly fresh: OwedMarks } | undefined;
+  /** Всё, что область говорит о прошедшем: правила — `PageWords`. */
+  words: PageWords;
+  /** Жетон последнего открытия или очистки: перечитывание его не меняет. */
+  visit: number;
   /**
    * Адрес последнего открытия — для «Повторить» (D-UI-249). Отказ открытия
    * и перечитывания его не трогает, очистка области забывает.
