@@ -1,8 +1,9 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ConsoleLogger } from 'dmg-core/app';
+import { ConsoleLogger, systemClock } from 'dmg-core/app';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import { DataDir } from '../../web/server/data-dir';
+import { DemoTasks } from '../../web/server/demo-tasks';
 import { RunnerEnv } from '../../web/server/runner-env';
 import { WebServer } from '../../web/server/web-server';
 import { WEB_APP_PRODUCT } from './web-app-product';
@@ -34,13 +35,22 @@ try {
   process.exit(1);
 }
 
+const logger = new ConsoleLogger({ level: logLevel });
+
+// Учебные задачи — только пустому каталогу и только отсюда: фикстуры тестов
+// поднимают сервер сами и начинают с пустого.
+await DemoTasks.seed({ dataDir, now: systemClock, logger }).catch(() => {
+  console.error('Не удалось записать учебные задачи.');
+  process.exit(1);
+});
+
 const server = await WebServer.start({
   port,
   dataDir,
   delayMs,
   product: WEB_APP_PRODUCT,
   ...(process.getuid === undefined ? {} : { uid: process.getuid() }),
-  logger: new ConsoleLogger({ level: logLevel }),
+  logger,
 }).catch(() => {
   console.error(
     'Не удалось запустить сервер: порт занят или сборка клиента не удалась.',
