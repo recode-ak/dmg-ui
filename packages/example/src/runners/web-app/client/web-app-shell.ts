@@ -27,14 +27,24 @@ export type RegionBar = {
   readonly note: string | undefined;
 };
 
+/** Полоса над страницей: связь, вход и новый выпуск. */
+export type PageNotice = {
+  readonly link: AppGiven['link'];
+  readonly outdated: boolean;
+};
+
+/** Строка журнала о сбое: имя раздела — не личное, остальное не пишем. */
+export const faultLine = (module?: string): string =>
+  module ? `Сбой раздела ${module}` : 'Сбой страницы';
+
 export type WebAppShellSpec = {
   readonly client: Pick<
     PageClient,
     'route' | 'openLink' | 'close' | 'source' | 'session'
   >;
   readonly entries: readonly ModuleEntry<HTMLElement>[];
-  /** Сбой перехода или модуля: только факт, без данных. */
-  fault(): void;
+  /** Сбой перехода или модуля: только факт и имя раздела, без данных. */
+  fault(module?: string): void;
 };
 
 const REGIONS: readonly PageRegionName[] = ['main', 'side', 'modal'];
@@ -52,14 +62,62 @@ export class WebAppShell {
   /** Данное приложения модулям — из связи и контекста клиента. */
   readonly app: ViewSource<AppGiven>;
 
+  private signedOut = false;
+  private released = false;
+  /** Кто ждёт перемен самого каркаса: конец входа и новый выпуск. */
+  private readonly own = new Set<() => void>();
+
   constructor(private readonly spec: WebAppShellSpec) {
     this.app = {
-      get: () => WebAppShell.appOf(spec.client.session().get()),
-      subscribe: (listener) =>
-        spec.client
-          .session()
-          .subscribe((session) => listener(WebAppShell.appOf(session))),
+      get: () => this.appOf(spec.client.session().get()),
+      subscribe: (listener) => {
+        const tell = () => listener(this.app.get());
+        const stop = spec.client.session().subscribe(tell);
+        // Новый выпуск данного модулей не меняет: им — только конец входа.
+        let heard = this.signedOut;
+        const own = () => {
+          if (heard === this.signedOut) return;
+          heard = this.signedOut;
+          tell();
+        };
+        this.own.add(own);
+        return () => {
+          stop();
+          this.own.delete(own);
+        };
+      },
     };
+  }
+
+  notice(): PageNotice {
+    return { link: this.app.get().link, outdated: this.released };
+  }
+
+  /** Полоса — сейчас и на каждую смену. */
+  watchNotice(listener: (notice: PageNotice) => void): () => void {
+    const tell = () => listener(this.notice());
+    const stop = this.spec.client.session().subscribe(tell);
+    this.own.add(tell);
+    return () => {
+      stop();
+      this.own.delete(tell);
+    };
+  }
+
+  /** Вход кончился: модули и полоса узнают, соединяться больше нечем. */
+  readonly signOut = (): void => {
+    this.signedOut = true;
+    this.changed();
+  };
+
+  /** Вышел новый выпуск. */
+  readonly outdated = (): void => {
+    this.released = true;
+    this.changed();
+  };
+
+  private changed(): void {
+    for (const listener of this.own) listener();
   }
 
   /** Кто смотрит: по нему меню. */
@@ -84,19 +142,19 @@ export class WebAppShell {
   }
 
   /** Тема пока одна. */
-  private static appOf({ link, context }: PageSession): AppGiven {
+  private appOf({ link, context }: PageSession): AppGiven {
     const { locale, timeZone, readOnly, delegate, subject } = context;
     return {
       locale,
       timeZone,
       theme: 'light',
-      link,
+      link: this.signedOut ? 'signed-out' : link,
       readOnly,
       own: { delegate, ...(subject === undefined ? {} : { subject }) },
     };
   }
 
-  readonly fault = (): void => this.spec.fault();
+  readonly fault = (module?: string): void => this.spec.fault(module);
 
   /** Переход по адресу страницы: экран с размещением — в свою область. */
   readonly follow = async (href: string): Promise<void> => {

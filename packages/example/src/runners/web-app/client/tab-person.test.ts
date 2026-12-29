@@ -60,6 +60,10 @@ const tab = (person: string | undefined) => {
       log.push(['attach', next.context.subject === undefined]);
     },
     leave: () => log.push('leave'),
+    guest: async () => {
+      log.push('guest');
+    },
+    signOut: () => log.push('signOut'),
   });
   return {
     made,
@@ -104,8 +108,8 @@ describe('TabPerson — другой человек в той же вкладк�
   it.each([
     ['тот же человек', me('user', ANNA), ['attach', true]],
     ['другой человек', me('user', BORIS), 'leave'],
-    ['гость', me('guest', 'g-1'), 'leave'],
-    ['никто', me('none'), 'leave'],
+    ['гость', me('guest', 'g-1'), 'signOut'],
+    ['никто', me('none'), 'signOut'],
   ])('субъекта нет, /_me: %s', async (_name, answer, expected) => {
     const t = tab(ANNA);
 
@@ -162,5 +166,61 @@ describe('TabPerson — другой человек в той же вкладк�
     tab(undefined).made.watch(guest.made);
     guest.receive({ kind: 'context', context: context() });
     expect(guest.state.closed).toBe(0);
+  });
+
+  // Таблица ответов `/_me` после неудачной попытки соединения (D-UI-240).
+  it.each([
+    ['не дошло', ANNA, { kind: 'unreachable' } as const, []],
+    ['5xx', undefined, { kind: 'broken' } as const, []],
+    ['тот же человек', ANNA, me('user', ANNA), []],
+    ['тот же гость', undefined, me('guest', 'g-2'), []],
+    ['никто у гостя', undefined, me('none'), ['guest']],
+    ['никто у человека', ANNA, me('none'), ['signOut']],
+    ['гость у человека', ANNA, me('guest', 'g-1'), ['signOut']],
+    ['другой человек', ANNA, me('user', BORIS), ['leave']],
+    ['человек вместо гостя', undefined, me('user', ANNA), ['leave']],
+  ])('неудачная попытка, /_me: %s', async (_name, person, answer, expected) => {
+    const t = tab(person);
+
+    void t.made.failed();
+    await t.answer(answer);
+
+    expect(t.log).toEqual(['who', ...expected]);
+  });
+
+  it('один запрос за раз; после ответа — снова', async () => {
+    const t = tab(ANNA);
+
+    void t.made.failed();
+    void t.made.failed();
+    expect(t.log).toEqual(['who']);
+    await t.answer(me('user', ANNA));
+    void t.made.failed();
+
+    expect(t.log).toEqual(['who', 'who']);
+  });
+
+  it('вход кончился — дальше ни вопросов, ни attach, ни перезагрузки', async () => {
+    const t = tab(ANNA);
+    void t.made.failed();
+    await t.answer(me('none'));
+    const late = end(ANNA);
+
+    void t.made.next(late.made);
+    void t.made.failed();
+
+    expect(t.log).toEqual(['who', 'signOut']);
+    expect(late.state.closed).toBe(1);
+  });
+
+  it('гостевое соединение во вкладке человека: attach не звали, конец закрыт', async () => {
+    const t = tab(ANNA);
+    const guest = end();
+
+    void t.made.next(guest.made);
+    await t.answer(me('guest', 'g-1'));
+
+    expect(t.log).toEqual(['who', 'signOut']);
+    expect(guest.state.closed).toBe(1);
   });
 });

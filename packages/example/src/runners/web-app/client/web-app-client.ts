@@ -20,11 +20,12 @@ import { exampleWebAppPlacements } from '../example-web-app.placements';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { webAppCodes } from '../web-app-codes';
+import { ReleaseWatch } from './release-watch';
 import Shell from './Shell.svelte';
 import { TabHistory } from './tab-history';
 import { TabPerson } from './tab-person';
-import { webAppEntries } from './web-app-entries';
-import { WebAppShell } from './web-app-shell';
+import { tellUnloaded, webAppEntries } from './web-app-entries';
+import { faultLine, WebAppShell } from './web-app-shell';
 import { loadAppCodes, startWebApp } from './web-app-start';
 import { type WhoAmI, whoAmI } from './who-am-i';
 
@@ -39,20 +40,29 @@ export type WebAppClientEnv = {
   log(text: string): void;
 };
 
-const FAULT = 'Сбой страницы';
-
 /** Владелец черновиков гостя: субъекта у него нет. */
 const GUEST_OWNER = 'guest';
 
 /** Привязка web-приложения к браузеру: сокет, клиент, каркас, ссылки. */
 export class WebAppClient {
-  constructor(private readonly env: WebAppClientEnv) {}
+  private readonly releases: ReleaseWatch;
+  /** Вкладка с открытым соединением: ей решать после неудачных попыток. */
+  private tab: TabPerson | undefined;
+  private shell: WebAppShell | undefined;
+
+  constructor(private readonly env: WebAppClientEnv) {
+    this.releases = new ReleaseWatch(() => this.shell?.outdated());
+  }
 
   async start(): Promise<void> {
     const { env } = this;
     const reconnector = new PageReconnector({
       sockets: () => new PageBrowserSocket(env.connect()),
       clock: new PageSystemClock(),
+      // Кончился ли вход, видно только по `/_me`.
+      failed: () => {
+        this.tab?.failed().catch(() => env.log(faultLine()));
+      },
     });
     env.browser.addEventListener('pagehide', () => reconnector.close());
     // Страница из кэша «Назад»: сокет закрыт навсегда — загрузить заново.
@@ -74,20 +84,26 @@ export class WebAppClient {
     });
   }
 
-  private who(): Promise<WhoAmI> {
-    return whoAmI({
+  private async who(): Promise<WhoAmI> {
+    const me = await whoAmI({
       fetch: (url) => this.env.browser.fetch(url),
       clock: new PageSystemClock(),
     });
+    this.releases.see(me);
+    return me;
   }
 
   /** До соединения нужен пропуск: нет никакого — взять гостевой. */
   private async admit(): Promise<void> {
-    const { browser } = this.env;
     const me = await this.who();
     if (me.kind !== 'answer') throw new Error(`/_me: ${me.kind}`);
-    if (me.who !== 'none') return;
-    const issued = await browser.fetch(WEB_PATHS.guest, { method: 'POST' });
+    if (me.who === 'none') await this.guest();
+  }
+
+  private async guest(): Promise<void> {
+    const issued = await this.env.browser.fetch(WEB_PATHS.guest, {
+      method: 'POST',
+    });
     if (!issued.ok) throw new Error('пропуск гостя не выдан');
   }
 
@@ -97,7 +113,9 @@ export class WebAppClient {
     codes: AppCodeLoaders,
   ): Promise<void> {
     const { env } = this;
-    const fault = () => env.log(FAULT);
+    const fault = (module?: string) => env.log(faultLine(module));
+    // Ошибка клиента в `fault` не идёт: аргумент — имя раздела.
+    const failed = () => fault();
     const uuid = WebAppClient.uuidOf(end);
     const store = new PageBrowserDrafts(env.browser);
     // Набранное гостя — вошедшему; до клиента, пока ни одна форма не жива.
@@ -110,7 +128,7 @@ export class WebAppClient {
       end,
       placements: exampleWebAppPlacements,
       observer: { record: () => {} },
-      faults: fault,
+      faults: failed,
       history,
       stepPlace: StepPlace.key,
       reviveSubject: exampleSubjectWire.revive,
@@ -129,9 +147,20 @@ export class WebAppClient {
         if (uuid !== undefined) history.forget();
         env.reload();
       },
+      guest: () => this.guest(),
+      // Набранное остаётся: страница не перезагружается.
+      signOut: () => {
+        reconnector.close();
+        this.shell?.signOut();
+      },
     });
+    this.tab = tab;
     tab.watch(end);
-    reconnector.follow(end, (next) => tab.next(next));
+    reconnector.follow(end, (next) => {
+      // После переподключения сервер мог стать новым выпуском.
+      void this.who();
+      return tab.next(next);
+    });
     // Владелец черновиков — первый человек вкладки, а не тот, чей нынешний конец.
     const drafts = { store, owner: () => uuid ?? GUEST_OWNER };
     const passports = ModulePassports.of(
@@ -140,9 +169,13 @@ export class WebAppClient {
     );
     const shell = new WebAppShell({
       client,
-      entries: webAppEntries(client, passports, fault, drafts),
+      entries: tellUnloaded(
+        webAppEntries(client, passports, fault, drafts),
+        () => void this.who(),
+      ),
       fault,
     });
+    this.shell = shell;
     view = mount(Shell, {
       target: env.root,
       props: {
@@ -150,11 +183,12 @@ export class WebAppClient {
         passports,
         drafts,
         person: EXAMPLE_PEOPLE.find((person) => person.uuid === uuid),
-        changeRights: () => this.changeRights(fault),
+        changeRights: () => this.changeRights(failed),
+        update: () => env.reload(),
       },
     });
     this.links(shell);
-    await client.boot().catch(fault);
+    await client.boot().catch(failed);
   }
 
   /** Новые права приходят в канал сообщением `context`, ответ пуст. */
@@ -179,7 +213,7 @@ export class WebAppClient {
   /** Страница не запустилась: фиксированный текст и «Обновить». */
   private failed(): void {
     const { env } = this;
-    env.log(FAULT);
+    env.log(faultLine());
     const text = env.root.ownerDocument.createElement('p');
     text.textContent = CLIENT_TEXTS.failed;
     const button = env.root.ownerDocument.createElement('button');

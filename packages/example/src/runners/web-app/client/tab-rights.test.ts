@@ -133,6 +133,8 @@ describe('вкладка человека: права не пересчитал�
       uuidOf,
       who: () => Promise.reject(new Error('спрашивать незачем')),
       attach: (next) => client.attach(next),
+      guest: async () => {},
+      signOut: () => {},
       leave: () => left.push('leave'),
     });
     tab.watch(end);

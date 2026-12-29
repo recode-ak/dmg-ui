@@ -4,7 +4,7 @@ import { AddressCodec, type AddressJson } from 'dmg-ui';
 import type { PageSession, PageViewState } from 'dmg-ui/web-ui';
 import { TaskListScreenDef, UserCardScreenDef } from '../../../platform/ui';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
-import { WebAppShell } from './web-app-shell';
+import { faultLine, WebAppShell } from './web-app-shell';
 
 const EMPTY: PageViewState = { status: 'empty', refreshing: false, issues: [] };
 const json = new AddressCodec(ExampleWebAppUiAppDef.set);
@@ -233,5 +233,57 @@ describe('WebAppShell — кто смотрит меню', () => {
       { uuid: 'u-1', roles: [] },
       { uuid: 'u-1', roles: ['admin'] },
     ]);
+  });
+});
+
+describe('WebAppShell — полосы о связи и выпуске', () => {
+  it('связь клиента доходит до полосы', () => {
+    const { made, link } = shell();
+    const seen: unknown[] = [];
+    made.watchNotice((notice) => seen.push(notice));
+
+    link.set({ link: 'offline' });
+
+    expect(seen).toEqual([
+      { link: 'online', outdated: false },
+      { link: 'offline', outdated: false },
+    ]);
+  });
+
+  it('конец входа: signed-out модулям и полосе, что бы ни говорил клиент', () => {
+    const { made, link } = shell({ uuid: 'u-1', roles: [] });
+    link.set({ link: 'offline' });
+    const apps: string[] = [];
+    const notices: string[] = [];
+    made.app.subscribe((app) => apps.push(app.link));
+    made.watchNotice((notice) => notices.push(notice.link));
+
+    made.signOut();
+    link.set({ link: 'online' });
+
+    expect(apps).toEqual(['offline', 'signed-out', 'signed-out']);
+    expect(notices).toEqual(['offline', 'signed-out', 'signed-out']);
+    expect(made.app.get().link).toBe('signed-out');
+  });
+
+  it('новый выпуск — в полосу, данное модулей не меняется', () => {
+    const { made } = shell();
+    const apps: unknown[] = [];
+    const notices: boolean[] = [];
+    made.app.subscribe((app) => apps.push(app));
+    made.watchNotice((notice) => notices.push(notice.outdated));
+
+    made.outdated();
+
+    expect(notices).toEqual([false, true]);
+    expect(apps).toHaveLength(1);
+  });
+});
+
+describe('faultLine — строка журнала страницы', () => {
+  it('называет раздел, если он известен, и ничего больше', () => {
+    expect(faultLine('todo')).toBe('Сбой раздела todo');
+    expect(faultLine()).toBe('Сбой страницы');
+    expect(faultLine('')).toBe('Сбой страницы');
   });
 });

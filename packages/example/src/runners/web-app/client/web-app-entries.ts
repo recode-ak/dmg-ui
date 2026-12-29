@@ -61,7 +61,7 @@ const MODULES: readonly (readonly [AnyUiModuleDef, Code])[] = [
 export const webAppEntries = (
   client: PageClient,
   passports: readonly ModulePassport[],
-  faults: (error: unknown) => void,
+  faults: (module: string) => void,
   drafts: PageDrafts,
 ): readonly ModuleEntry<HTMLElement>[] =>
   passports.map((passport) => {
@@ -72,8 +72,23 @@ export const webAppEntries = (
     const [def, code] = found;
     const pages = new ModulePages(client, def, {
       set: ExampleWebAppUiSetDef,
-      faults,
+      // Ни текста ошибки, ни адреса: только имя раздела.
+      faults: () => faults(passport.name),
       drafts,
     });
     return { passport, load: () => code(pages, client) };
   });
+
+/** Входы, сообщающие о неудаче загрузки кода: не вышел ли новый выпуск. */
+export const tellUnloaded = <Target>(
+  entries: readonly ModuleEntry<Target>[],
+  unloaded: () => void,
+): readonly ModuleEntry<Target>[] =>
+  entries.map(({ passport, load }) => ({
+    passport,
+    load: (attempt) =>
+      load(attempt).catch((error) => {
+        unloaded();
+        throw error;
+      }),
+  }));
