@@ -27,6 +27,22 @@ describe('parts.css', () => {
     expect(declared.every((name) => name.startsWith('--dmg-'))).toBe(true);
   });
 
+  it('select — поле: те же размеры, рамка, рамка ошибки и фокус', () => {
+    const fields = selectors.filter((selector) =>
+      /\btextarea\b/.test(selector),
+    );
+    const sized = fields.filter((selector) => !selector.includes('.dmg-pick'));
+    const own = /\.dmg-field textarea\s*$/;
+
+    expect(sized.length).toBeGreaterThan(2);
+    // Высота многострочного и растяжка — только у `textarea`.
+    expect(
+      sized.filter(
+        (selector) => !own.test(selector) && !/\bselect\b/.test(selector),
+      ),
+    ).toEqual([]);
+  });
+
   it('классы начинаются с dmg-', () => {
     const classes = selectors.flatMap((selector) =>
       [...selector.matchAll(/\.([a-zA-Z][\w-]*)/g)].map(([, name]) => name),

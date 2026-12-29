@@ -15,7 +15,7 @@
 | `dmg-alt` | второе действие и ссылка |
 | `dmg-label`, `dmg-busy` | надписи кнопки с `aria-busy` |
 | `dmg-facts`, `dmg-rows` | факты и строки списка |
-| `dmg-field`, `dmg-pick` | поле и вариант выбора |
+| `dmg-field`, `dmg-pick` | поле (`input`, `textarea`, `select` внутри) и вариант выбора |
 | `dmg-note`, `dmg-strip` | слово о сделанном и полоса под шапкой |
 | `dmg-slot`, `dmg-wait` | место без данных и ожидание |
 
