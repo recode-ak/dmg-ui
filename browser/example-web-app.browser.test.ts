@@ -84,33 +84,39 @@ const TASK_LIST = join(
   '../packages/example/src/frontend/todo/logic/shared/task-list.scode.ts',
 );
 
+/** Свой код страницы: его `load` и исполняется в web-приложении. */
+const TASK_PAGE = join(
+  import.meta.dir,
+  '../packages/example/src/frontend/todo/logic/shared/task-list-page.ts',
+);
+
 /**
  * Список задач, у которого по `window.down` «Создать» падает, а чтение не
  * отвечает: сервис лежит, и записалось ли, неизвестно.
  */
 const lying = async () => {
   const source = await Bun.file(TASK_LIST).text();
-  const spots = ['    create: {\n', '    const listed = await read('];
-  const [action = '', load = ''] = spots;
-  if (spots.some((spot) => !source.includes(spot))) {
+  const page = await Bun.file(TASK_PAGE).text();
+  const action = '    create: {\n';
+  const load = '    const listed = await read(';
+  if (!source.includes(action) || !page.includes(load)) {
     throw new Error('код списка задач написан иначе');
   }
   const down = `Reflect.get(globalThis, 'down')`;
   return {
-    [TASK_LIST]: `import { CoreErrors, err } from 'dmg-core';\n${source
-      .replace(
-        action,
-        `${action}      command: ({ input }) => {
+    [TASK_LIST]: source.replace(
+      action,
+      `${action}      command: ({ input }) => {
         if (${down}) throw new Error('сервис лежит');
         return { title: input.title };
       },\n`,
-      )
-      .replace(
-        load,
-        `    if (${down}) {
+    ),
+    [TASK_PAGE]: `import { CoreErrors, err } from 'dmg-core';\n${page.replace(
+      load,
+      `    if (${down}) {
       return err(CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }));
     }\n${load}`,
-      )}`,
+    )}`,
   };
 };
 
@@ -529,7 +535,7 @@ describe('web-приложение в Chrome', () => {
     'код экрана не приехал при старте: отказ и «Обновить»',
     async () => {
       const { fixture, page } = await started({
-        flaky: 'todo/logic/shared/task-list.scode.ts',
+        flaky: 'todo/logic/shared/task-list-page.ts',
       });
       await fixture.open(page);
       await page.waitUntil(

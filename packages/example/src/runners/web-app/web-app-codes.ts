@@ -12,7 +12,7 @@ export const webAppCodes = (app: AnyUiAppDef): AppCodeLoaders => {
   return AppCodeLoaders.of(
     app,
     [
-      todoCodes(),
+      todoCodes({ listPage: true }),
       usersCodes(),
       profileCodes(),
       announcementsCodes(),

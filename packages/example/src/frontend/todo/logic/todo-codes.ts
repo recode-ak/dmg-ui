@@ -18,12 +18,13 @@ import type { TodoCodeOverrides } from './todo-codes.types';
  */
 export const todoCodes = (over: TodoCodeOverrides = {}): CodeLoaders =>
   CodeLoaders.of(TodoUiModuleDef, [
-    CodeLoader.screen(
-      TaskListScreenDef,
-      async () =>
-        over.list ??
-        new (await import('./shared/task-list.scode')).TaskListScreenCode(),
-    ),
+    CodeLoader.screen(TaskListScreenDef, async () => {
+      if (over.list !== undefined) return over.list;
+      // Двумя `import()`: без страницы её код в куски не попадает.
+      return over.listPage === true
+        ? new (await import('./shared/task-list-page')).TaskListPageCode()
+        : new (await import('./shared/task-list.scode')).TaskListScreenCode();
+    }),
     CodeLoader.screen(
       TaskCardScreenDef,
       async () =>
