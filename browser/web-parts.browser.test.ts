@@ -52,6 +52,7 @@ ${['narrow 240', 'side 336', 'wide 800']
   <h2 id="part" class="dmg-part">Потом</h2>
 </div>
 <p id="plain">а</p>
+<div style="width: 320px"><details id="fold" class="dmg-fold"><summary id="summary">Раскрыть</summary><p>а</p></details></div>
 ${['tight 240', 'roomy 800']
   .map((entry) => {
     const [name, width] = entry.split(' ');
@@ -177,6 +178,47 @@ describe('parts.css в Chrome', () => {
       expect(await size('part')).toBe(24);
       expect(await style(page, 'tight', 'flexDirection')).toBe('column');
       expect(await style(page, 'roomy', 'flexDirection')).toBe('row');
+    },
+    SECONDS,
+  );
+
+  test(
+    'свёрнутое строкой: надпись во всю ширину, стрелка у края, кольцо фокуса',
+    async () => {
+      const page = await opened(SIZES);
+      const seen = () =>
+        page.evaluate<{
+          list: string;
+          height: number;
+          width: number;
+          line: string;
+          arrow: string;
+          turned: string;
+        }>(`(() => {
+          const summary = document.getElementById('summary');
+          const { width, height } = summary.getBoundingClientRect();
+          const after = getComputedStyle(summary, '::after');
+          return {
+            list: getComputedStyle(summary).listStyleType,
+            height, width,
+            line: getComputedStyle(document.getElementById('fold')).borderBottomWidth,
+            arrow: after.borderBottomWidth,
+            turned: after.rotate,
+          };
+        })()`);
+
+      expect(await seen()).toEqual({
+        list: 'none',
+        height: 56,
+        width: 320,
+        line: '1px',
+        arrow: '2px',
+        turned: '45deg',
+      });
+      await page.click('#summary');
+      expect((await seen()).turned).toBe('225deg');
+      await page.evaluate(`document.getElementById('summary').focus()`);
+      expect(await style(page, 'summary', 'outlineWidth')).toBe('3px');
     },
     SECONDS,
   );

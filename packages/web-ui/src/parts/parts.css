@@ -343,6 +343,43 @@
   }
 }
 
+/*
+ * Свёрнутое: строка во всю ширину, стрелка у края. Черта под словом — нажать:
+ * перейти или сделать; стрелка — раскрыть.
+ */
+.dmg-fold {
+  border-block-end: 1px solid var(--dmg-line);
+}
+.dmg-fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-block-size: 3.5rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  list-style: none;
+  cursor: pointer;
+}
+.dmg-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.dmg-fold > summary::after {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  margin: -0.25rem 0.25rem 0 0;
+  border: solid var(--dmg-muted);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+.dmg-fold[open] > summary::after {
+  margin-block-start: 0.25rem;
+  rotate: 225deg;
+}
+
 /* Места для данных нет: пунктир и слово. */
 .dmg-slot {
   display: flex;
@@ -421,7 +458,8 @@
   .dmg-even,
   .dmg-alt,
   .dmg-field :is(input, textarea, select),
-  .dmg-pick input
+  .dmg-pick input,
+  .dmg-fold > summary
 ):focus-visible {
   outline: 3px solid var(--dmg-ink);
   outline-offset: 3px;
