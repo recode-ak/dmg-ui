@@ -3,15 +3,13 @@ import {
   AnnouncementsScreenDef,
   AnnouncementsUiModuleDef,
 } from '../../../../platform/ui';
+import { AnnouncementsScreenCode } from './shared/announcements.scode';
 
-/** Код экрана «Объявлений» — в своём куске. */
+/** Код экрана «Объявлений». */
 export const announcementsCodes = (): CodeLoaders =>
   CodeLoaders.of(AnnouncementsUiModuleDef, [
     CodeLoader.screen(
       AnnouncementsScreenDef,
-      async () =>
-        new (
-          await import('./shared/announcements.scode')
-        ).AnnouncementsScreenCode(),
+      async () => new AnnouncementsScreenCode(),
     ),
   ]);

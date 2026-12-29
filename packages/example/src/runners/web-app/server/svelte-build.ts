@@ -1,6 +1,9 @@
-import { compile } from 'svelte/compiler';
+import { compile, compileModule } from 'svelte/compiler';
 
-/** `.svelte` → модуль для `Bun.build`; CSS компонентов копится для `/_app.css`. */
+/**
+ * `.svelte` и `.svelte.ts` → модули для `Bun.build`; CSS компонентов копится
+ * для `/_app.css`.
+ */
 export class SvelteBuild {
   private readonly css = new Map<string, string>();
 
@@ -13,6 +16,12 @@ export class SvelteBuild {
     });
     if (css !== null) this.css.set(filename, css.code);
     return js.code;
+  }
+
+  /** Модуль с рунами: `compileModule` типов не читает, поэтому сначала без них. */
+  private module(source: string, filename: string): string {
+    const plain = new Bun.Transpiler({ loader: 'ts' }).transformSync(source);
+    return compileModule(plain, { filename, generate: 'client' }).js.code;
   }
 
   /** Стили всех собранных компонентов, в порядке имён файлов. */
@@ -29,6 +38,10 @@ export class SvelteBuild {
       setup: (builder) => {
         builder.onLoad({ filter: /\.svelte$/ }, async ({ path }) => ({
           contents: this.compile(await Bun.file(path).text(), path),
+          loader: 'js',
+        }));
+        builder.onLoad({ filter: /\.svelte\.ts$/ }, async ({ path }) => ({
+          contents: this.module(await Bun.file(path).text(), path),
           loader: 'js',
         }));
       },

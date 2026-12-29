@@ -19,7 +19,6 @@ import { StepPlace } from '../../web/view/step-place';
 import { exampleWebAppPlacements } from '../example-web-app.placements';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
-import { webAppCodes } from '../web-app-codes';
 import { guardPresses } from './press-guard';
 import { ReleaseWatch } from './release-watch';
 import Shell from './Shell.svelte';
@@ -29,7 +28,7 @@ import { TabHistory } from './tab-history';
 import { TabPerson } from './tab-person';
 import { themeSource } from './theme-source';
 import { tellUnloaded, webAppEntries } from './web-app-entries';
-import { loadAppCodes, startWebApp } from './web-app-start';
+import { startWebApp } from './web-app-start';
 import { takeGuestPass, type WhoAmI, whoAmI } from './who-am-i';
 
 /** Что странице даёт среда: окно и адрес читает один `main.ts`. */
@@ -76,14 +75,16 @@ export class WebAppClient {
     env.browser.addEventListener('pageshow', (event) => {
       if (event.persisted) env.reload();
     });
-    const codes = webAppCodes(ExampleWebAppUiAppDef);
     await startWebApp({
       connect: async () => {
         await this.admit();
         return reconnector.connect();
       },
-      load: () => loadAppCodes(ExampleWebAppUiAppDef, codes),
-      ready: (end) => this.open(reconnector, end, codes),
+      // Реестр — отдельным куском: сломанный модуль кода даёт отказ словами,
+      // а не заготовку вместо страницы.
+      load: async () =>
+        (await import('../web-app-codes')).webAppCodes(ExampleWebAppUiAppDef),
+      ready: (end, codes) => this.open(reconnector, end, codes),
       failed: () => {
         reconnector.close();
         this.failed();

@@ -53,6 +53,30 @@ describe('ClientBundle.build кусками', () => {
   });
 });
 
+describe('ClientBundle.build — сжатие', () => {
+  const lazy =
+    'export const twice = (argument: number) => {\n  const intermediate = argument + 1;\n  return intermediate * intermediate;\n};';
+
+  test('кусками — вывод сжат', async () => {
+    const bundle = await build(lazy);
+
+    for (const chunk of bundle.chunks ?? []) {
+      expect(chunk.code).not.toContain('intermediate');
+      expect(chunk.code).not.toContain('\n  ');
+    }
+    expect(ClientBundle.violations(bundle)).toEqual([]);
+  });
+
+  test('одним файлом — без сжатия', async () => {
+    const bundle = await ClientBundle.build({
+      entry: at('entry'),
+      files: { [at('entry')]: lazy },
+    });
+
+    expect(bundle.code).toContain('intermediate');
+  });
+});
+
 describe('ClientBundle.violations — куски', () => {
   const chunk = (path: string, code: string, input: string) => ({
     path,

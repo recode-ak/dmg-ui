@@ -98,10 +98,7 @@ const textOf = (plan: GenPlan, path: string): string => {
 const OPENED_LOADER = [
   '    CodeLoader.notification(',
   '      CourseOpenedNotificationDef,',
-  '      async () =>',
-  '        new (',
-  "          await import('./shared/course-opened.ncode')",
-  '        ).CourseOpenedNotificationCode(),',
+  '      async () => new CourseOpenedNotificationCode(),',
   '    ),',
 ].join('\n');
 
@@ -118,6 +115,10 @@ const OPENED_EDITS: Record<string, Edit[]> = {
     {
       marker: '// gen:imports',
       line: "import { CourseOpenedNotificationDef } from '@acme/ui';",
+    },
+    {
+      marker: '// gen:imports',
+      line: "import { CourseOpenedNotificationCode } from './shared/course-opened.ncode';",
     },
     { marker: '// gen:codes', line: OPENED_LOADER },
   ],

@@ -110,7 +110,6 @@ const loader = (
   [
     `CodeLoader.${factory}(`,
     `  ${def},`,
-    '  async () =>',
     ...load.map((line) => `  ${line}`),
     '),',
   ]
@@ -125,7 +124,7 @@ const CARD_FILES = [
 ];
 
 const CARD_LOADER = loader(4, 'CourseCardScreenDef', [
-  "  new (await import('./browse/course-card.scode')).CourseCardScreenCode(),",
+  'async () => new CourseCardScreenCode(),',
 ]);
 
 const CARD_EDITS: Record<string, Edit[]> = {
@@ -141,6 +140,10 @@ const CARD_EDITS: Record<string, Edit[]> = {
     {
       marker: '// gen:imports',
       line: "import { CourseCardScreenDef } from '@acme/ui';",
+    },
+    {
+      marker: '// gen:imports',
+      line: "import { CourseCardScreenCode } from './browse/course-card.scode';",
     },
     { marker: '// gen:codes', line: CARD_LOADER },
   ],
@@ -227,11 +230,13 @@ describe('ScreenKind — план «courses browse course-card»', () => {
             line: "import { CourseBadgeScreenDef } from '@acme/ui';",
           },
           {
+            marker: '// gen:imports',
+            line: "import { CourseBadgeScreenCode } from './shared/course-badge.scode';",
+          },
+          {
             marker: '// gen:codes',
             line: loader(4, 'CourseBadgeScreenDef', [
-              '  new (',
-              "    await import('./shared/course-badge.scode')",
-              '  ).CourseBadgeScreenCode(),',
+              'async () => new CourseBadgeScreenCode(),',
             ]),
           },
         ],
@@ -293,21 +298,30 @@ describe('ScreenKind — план «courses browse course-card»', () => {
     }
   });
 
-  it('длинное имя: загрузчик кода переносится по форме biome', () => {
-    const plan = planOf(['courses', 'browse', 'course-details-overview']);
+  it('загрузчик кода — в форме biome: строкой, аргументами по строкам, с переносом `new`', () => {
+    const line = (node: string) =>
+      editsByFile(planOf(['courses', 'browse', node]))[
+        'frontend/courses/logic/src/courses-codes.ts'
+      ]?.find((edit) => edit.marker === '// gen:codes')?.line;
+    const long = 'course-details-overview-with-the-schedule-for-the-whole-week';
 
-    const codes =
-      editsByFile(plan)['frontend/courses/logic/src/courses-codes.ts'];
-    expect(codes?.find((edit) => edit.marker === '// gen:codes')?.line).toBe(
-      [
-        '    CodeLoader.screen(',
-        '      CourseDetailsOverviewScreenDef,',
-        '      async () =>',
-        '        new (',
-        "          await import('./browse/course-details-overview.scode')",
-        '        ).CourseDetailsOverviewScreenCode(),',
-        '    ),',
-      ].join('\n'),
+    expect(line('a')).toBe(
+      '    CodeLoader.screen(AScreenDef, async () => new AScreenCode()),',
+    );
+    expect(line('course-details-overview')).toBe(
+      loader(4, 'CourseDetailsOverviewScreenDef', [
+        'async () => new CourseDetailsOverviewScreenCode(),',
+      ]),
+    );
+    expect(line(long)).toBe(
+      loader(
+        4,
+        'CourseDetailsOverviewWithTheScheduleForTheWholeWeekScreenDef',
+        [
+          'async () =>',
+          '  new CourseDetailsOverviewWithTheScheduleForTheWholeWeekScreenCode(),',
+        ],
+      ),
     );
   });
 
@@ -349,7 +363,7 @@ describe('ScreenKind — план «courses browse course-card»', () => {
       line('frontend/courses/logic/src/courses-codes.ts', '// gen:codes'),
     ).toBe(
       loader(2, 'CourseCardScreenDef', [
-        "  new (await import('./browse/course-card.scode')).CourseCardScreenCode(),",
+        'async () => new CourseCardScreenCode(),',
       ]),
     );
     expect(

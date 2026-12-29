@@ -69,6 +69,22 @@ describe('WEB_APP_PRODUCT — сборка web-приложения', () => {
   });
 });
 
+describe('WEB_APP_PRODUCT — коды экранов', () => {
+  it('реестр кода — один кусок, кусков с кодом одного экрана нет', async () => {
+    const { chunks = [] } = await WEB_APP_PRODUCT.assets();
+    const entries = chunks.flatMap((chunk) => chunk.entryPoint ?? []);
+
+    expect(
+      entries.filter((entry) =>
+        /\.[spn]code\.ts$|task-list-page\.ts$/.test(entry),
+      ),
+    ).toEqual([]);
+    expect(
+      entries.filter((entry) => entry.endsWith('web-app/web-app-codes.ts')),
+    ).toHaveLength(1);
+  });
+});
+
 describe('WEB_APP_PRODUCT — вид страницы', () => {
   it('стили: детали пакета, затем расстановка и тема примера', async () => {
     const { styles } = await WEB_APP_PRODUCT.assets();

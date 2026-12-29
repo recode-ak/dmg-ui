@@ -107,27 +107,21 @@ ${this.width.invoke(`export const ${this.viewName()} =`, `${presenter}.for`, [
 ])}`;
   }
 
-  /** Загрузчик кода для `// gen:codes` с отступом маркера; не помещается — по форме biome */
-  loader(folder: string, indent: string): string {
-    const call = `new (await import('${this.codeModule(folder)}')).${this.codeName()}(),`;
-    const spec = this.codeModule(folder);
-    const wait = `await import('${spec}')`;
-    const body = this.width.fits(`${indent}    ${call}`)
-      ? [`    ${call}`]
-      : [
-          '    new (',
-          ...(this.width.fits(`${indent}      ${wait}`)
-            ? [`      ${wait}`]
-            : ['      await import(', `        '${spec}'`, '      )']),
-          `    ).${this.codeName()}(),`,
-        ];
-    return [
-      `CodeLoader.${this.spec.kind}(`,
-      `  ${this.defName()},`,
-      '  async () =>',
-      ...body,
-      '),',
-    ]
+  /**
+   * Загрузчик кода для `// gen:codes` с отступом маркера: класс импортирован
+   * статически. Не помещается — по форме biome: аргументы по строкам, затем
+   * перенос после `=>`.
+   */
+  loader(indent: string): string {
+    const open = `CodeLoader.${this.spec.kind}(`;
+    const arrow = 'async () =>';
+    const make = `new ${this.codeName()}()`;
+    const line = `${indent}${open}${this.defName()}, ${arrow} ${make}),`;
+    if (this.width.fits(line)) return line;
+    const body = this.width.fits(`${indent}  ${arrow} ${make},`)
+      ? [`  ${arrow} ${make},`]
+      : [`  ${arrow}`, `    ${make},`];
+    return [open, `  ${this.defName()},`, ...body, '),']
       .map((row) => `${indent}${row}`)
       .join('\n');
   }

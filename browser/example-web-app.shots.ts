@@ -202,7 +202,7 @@ const SCREENS: readonly Screen[] = [
   { name: 'wait', ready: paging },
   {
     name: 'failed',
-    setup: { flaky: 'todo/logic/shared/task-list-page.ts' },
+    setup: { flaky: 'web-app/web-app-codes.ts' },
     // Кусок отдаётся через раз: первый заход сделал вход, этот — третий.
     ready: async (page, fixture) => {
       await page.goto(`${fixture.origin}/`);
