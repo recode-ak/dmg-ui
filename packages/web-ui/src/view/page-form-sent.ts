@@ -3,28 +3,29 @@ import type { FormJson, InputForm } from 'dmg-ui';
 /** Записанное человеком: то, что сравнивают у двух состояний одной формы. */
 type Typed = Pick<FormJson, 'values' | 'entered' | 'cleared' | 'secrets'>;
 
+const sent = new WeakMap<InputForm, FormJson>();
+
 /**
  * Что отправили из живой формы: `ModulePage` кладёт набранное перед `settle`,
  * набор форм читает при «исполнено» и не теряет дописанное, пока ответ был в
  * пути. Не запомнено — исход забывает форму целиком.
+ * Объект, а не класс (biome `noStaticOnlyClass`).
  * @see ./page-form-sent.test.ts
  */
-export class PageFormSent {
-  private static readonly sent = new WeakMap<InputForm, FormJson>();
+export const PageFormSent = {
+  remember(form: InputForm, json: FormJson): void {
+    sent.set(form, json);
+  },
 
-  static remember(form: InputForm, json: FormJson): void {
-    PageFormSent.sent.set(form, json);
-  }
-
-  static of(form: InputForm): FormJson | undefined {
-    return PageFormSent.sent.get(form);
-  }
+  of(form: InputForm): FormJson | undefined {
+    return sent.get(form);
+  },
 
   /**
    * Набранное одной строкой: начальные значения и порядок имён не в счёт;
    * `names` — только эти поля.
    */
-  static typed(json: Typed, names?: ReadonlySet<string>): string {
+  typed(json: Typed, names?: ReadonlySet<string>): string {
     const own = (list: readonly string[] = []) =>
       list.filter((name) => names?.has(name) ?? true).sort();
     return JSON.stringify([
@@ -32,7 +33,7 @@ export class PageFormSent {
       own(json.cleared),
       own(json.secrets),
     ]);
-  }
+  },
 
   /**
    * Тот же черновик под новым ключом запроса, в той же форме: `reset` даёт
@@ -40,7 +41,7 @@ export class PageFormSent {
    * Значения секретов `reset` выбрасывает: пустой секрет — «оставить как
    * есть», а на сервере уже отправленный.
    */
-  static renew(form: InputForm): void {
+  renew(form: InputForm): void {
     const { values, entered, cleared = [] } = form.toJSON();
     form.reset();
     const names = new Set(form.fields().map((field) => field.name));
@@ -50,5 +51,5 @@ export class PageFormSent {
     for (const name of cleared) {
       if (names.has(name)) form.clear(name);
     }
-  }
-}
+  },
+};
