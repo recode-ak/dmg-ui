@@ -354,7 +354,7 @@ export class PageClient {
             deferred.json,
           ).then(deferred.resolve, deferred.reject),
         );
-      } else if (this.regions.behind(region)) {
+      } else if (this.regions.offline(region)) {
         work.push(this.resync(region));
       }
     }
@@ -488,7 +488,7 @@ export class PageClient {
     }
     if (
       pending === undefined ||
-      this.regions.behind(region) ||
+      this.regions.offline(region) ||
       this.overlay(region).expecting()
     ) {
       return this.unavailable(region, 'disabled');
@@ -823,7 +823,7 @@ export class PageClient {
         // `SERVER_INTERNAL`, прочее прислал сервер. Пришедший от самого
         // сервера перед обрывом о записи тоже не говорит (D-UI-244).
         if (
-          this.regions.behind(region) &&
+          this.regions.offline(region) &&
           outcome.refusal.code === CoreErrors.SERVER_INTERNAL.code
         ) {
           this.regions.settled(
@@ -970,7 +970,7 @@ export class PageClient {
     if (note !== undefined) {
       said = lasting(note);
     } else if ((replaced || unread) && this.commands(act)) {
-      said = replaced || this.regions.behind(region) ? DONE : UNREAD;
+      said = replaced || this.regions.offline(region) ? DONE : UNREAD;
     }
     this.regions.settled(region, gesture, said);
   }
@@ -1689,7 +1689,7 @@ export class PageClient {
     if (instance === undefined) {
       return { outcome: this.unavailable(region, 'closed') };
     }
-    if (this.regions.behind(region)) {
+    if (this.regions.offline(region)) {
       return { outcome: this.unavailable(region, 'disabled') };
     }
     return { instance };

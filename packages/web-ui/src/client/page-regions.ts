@@ -66,8 +66,8 @@ export class PageRegions {
   }
 
   /** Данные области — с прежнего соединения или ждут соединения. */
-  behind(name: PageRegionName): boolean {
-    return this.slot(name).behind;
+  offline(name: PageRegionName): boolean {
+    return this.slot(name).offline;
   }
 
   /** Область уже читается: по сигналу или восстановлением. */
@@ -142,7 +142,7 @@ export class PageRegions {
     slot.ticket = this.ticket();
     slot.loading = address;
     slot.last = address;
-    slot.behind = !this.online;
+    slot.offline = !this.online;
     let words: PageWords;
     if (said !== undefined && 'sameScreen' in said) {
       words = said.sameScreen;
@@ -150,21 +150,21 @@ export class PageRegions {
       slot.visit = slot.ticket;
       words = PageWords.of(said, slot.ticket);
     }
-    slot.words = slot.behind ? words.broken(slot.ticket) : words;
+    slot.words = slot.offline ? words.broken(slot.ticket) : words;
     this.publish(slot);
     return slot.ticket;
   }
 
   /**
    * Экземпляр открытия в область; жетон не последний — экземпляр закрыт,
-   * область не тронута. `behind` — экземпляр открыт с контекстом прежнего
+   * область не тронута. `offline` — экземпляр открыт с контекстом прежнего
    * соединения: помечен, как без связи, до перечитывания.
    */
   place(
     name: PageRegionName,
     ticket: number,
     instance: ScreenInstance,
-    behind = false,
+    offline = false,
   ): void {
     const slot = this.slot(name);
     if (slot.ticket !== ticket) {
@@ -174,7 +174,7 @@ export class PageRegions {
     slot.loading = undefined;
     slot.instance = instance;
     slot.unlisten = instance.onChange(() => this.changed(slot));
-    slot.behind = behind || !this.online;
+    slot.offline = offline || !this.online;
     this.heard(slot);
     this.publish(slot);
   }
@@ -220,7 +220,7 @@ export class PageRegions {
     this.release(slot);
     slot.instance = instance;
     slot.unlisten = instance.onChange(() => this.changed(slot));
-    slot.behind = !this.online;
+    slot.offline = !this.online;
     this.heard(slot, ticket);
     slot.words = after(slot.words);
     this.publish(slot);
@@ -264,7 +264,7 @@ export class PageRegions {
         this.unchecked(slot);
         continue;
       }
-      slot.behind = true;
+      slot.offline = true;
       slot.words = slot.words.broken(this.ticket());
       this.publish(slot);
     }
@@ -327,7 +327,7 @@ export class PageRegions {
     for (const name of PAGE_REGIONS) {
       const slot = this.slot(name);
       const instance = slot.instance;
-      if (instance === undefined || slot.behind) continue;
+      if (instance === undefined || slot.offline) continue;
       const view = instance.view();
       if (view.status !== 'ready' || JSON.stringify(view.address) !== key) {
         continue;
@@ -366,7 +366,7 @@ export class PageRegions {
   private changed(slot: RegionSlot): void {
     const view = slot.instance?.view();
     if (view?.status !== 'ready') slot.refresh = undefined;
-    if (view?.status === 'refused' && !slot.behind) this.heard(slot);
+    if (view?.status === 'refused' && !slot.offline) this.heard(slot);
     this.publish(slot);
   }
 
@@ -377,7 +377,7 @@ export class PageRegions {
     const slot = this.slot(name);
     const now = this.ticket();
     const words = say(slot.words, now);
-    slot.words = slot.behind ? words.broken(now) : words;
+    slot.words = slot.offline ? words.broken(now) : words;
     this.publish(slot);
   }
 
@@ -401,7 +401,7 @@ export class PageRegions {
     slot.loading = undefined;
     slot.refresh = undefined;
     slot.resync = undefined;
-    slot.behind = false;
+    slot.offline = false;
     slot.held = undefined;
   }
 
@@ -462,7 +462,7 @@ export class PageRegions {
    */
   private static shown(slot: RegionSlot): InstanceView | undefined {
     const view = slot.instance?.view();
-    if (view?.status === 'refused' && slot.behind && slot.held !== undefined) {
+    if (view?.status === 'refused' && slot.offline && slot.held !== undefined) {
       return slot.held;
     }
     slot.held = view?.status === 'ready' ? view : undefined;
@@ -480,13 +480,13 @@ export class PageRegions {
   ): PageViewState {
     const { note, doubted, issues, confirm } = slot.words;
     const empty = slot.instance === undefined && slot.loading === undefined;
-    const stale = slot.behind && !empty ? 'offline' : slot.words.stale;
+    const stale = slot.offline && !empty ? 'offline' : slot.words.stale;
     const marks = {
       refreshing: slot.refresh !== undefined || slot.resync !== undefined,
       ...(stale === undefined ? {} : { stale }),
       ...(note === undefined ? {} : { note }),
       // Без связи проверять нечем (D-UI-248).
-      ...(doubted && !slot.behind && online ? { check: true as const } : {}),
+      ...(doubted && !slot.offline && online ? { check: true as const } : {}),
       issues,
       ...(confirm === undefined
         ? {}
@@ -536,7 +536,7 @@ export class PageRegions {
       ticket: 0,
       refresh: undefined,
       resync: undefined,
-      behind: false,
+      offline: false,
       held: undefined,
     };
   }

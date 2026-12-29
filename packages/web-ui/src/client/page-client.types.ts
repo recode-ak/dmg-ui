@@ -179,7 +179,7 @@ export type RegionSlot = {
    * Данные слота прочитаны по прежнему соединению или ждут соединения:
    * состояние — `stale: 'offline'`, действия отключены (D-UI-74).
    */
-  behind: boolean;
+  offline: boolean;
   /** Последний готовый вид экземпляра — на случай отказа из-за обрыва (D-UI-241). */
   held: InstanceView | undefined;
 };
