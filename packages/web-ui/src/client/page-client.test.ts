@@ -61,6 +61,7 @@ import * as v from 'valibot';
 import { ManualPageClock, MemoryPageHistory } from '../../testing';
 import { examplePagesViews } from '../../testing/text-views/example-pages.views';
 import { PAGE_CHANNEL } from '../page-channel.const';
+import { PageFormSent } from '../view/page-form-sent';
 import { PageFormSets } from '../view/page-form-sets';
 import type { PageViewState } from '../view/page-view-state.types';
 import type {
@@ -611,6 +612,22 @@ describe('PageClient — исходы действий', () => {
       { module: 'todo', uc: 'listTasks', input: {}, requestId: 'r-3' },
     ]);
     expect(end.unwatches()).toEqual([first]);
+  });
+
+  test('вопрос помнит ключ запроса, с которым спросили; без ключа — не помнит', async () => {
+    const end = new StubEnd().answer('listTasks', ok(TASKS));
+    const { client } = await listed(end);
+    await client.local('main', 'toggle', { taskId: TASK_A });
+
+    await client.submit('main', 'completeSelected', {});
+    const gesture = client.region('main').confirm;
+    await client.submit('main', 'completeSelected', {}, undefined, {
+      requestId: 'r-1',
+    });
+
+    expect(gesture && PageFormSent.askedBy(gesture)).toBeUndefined();
+    const asked = client.region('main').confirm;
+    expect(asked && PageFormSent.askedBy(asked)).toBe('r-1');
   });
 
   test('confirm — ожидающее подтверждение области; confirm(region) — тот же вход с подтверждением', async () => {

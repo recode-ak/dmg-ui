@@ -188,11 +188,15 @@ class RegionPage {
     }
   }
 
-  /** «Да»: исход получает форма действия, взятая до ответа. */
+  /** «Да»: исход получает только форма, чей ключ запроса ушёл с вопросом. */
   private async confirm(): Promise<ActionOutcome | undefined> {
     if (this.revision() === undefined) return undefined;
     const { state, forms } = this.cell.get();
-    const form = forms.forms.find(({ name }) => name === state.confirm?.action);
+    const requestId = state.confirm && PageFormSent.askedBy(state.confirm);
+    const form =
+      requestId === undefined
+        ? undefined
+        : forms.forms.find((f) => f.form?.toJSON().requestId === requestId);
     const outcome = await this.guard(() => this.client.confirm(this.region));
     if (form !== undefined && outcome !== undefined) {
       this.forms.settle(form, outcome);

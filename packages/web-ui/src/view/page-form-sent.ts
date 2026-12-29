@@ -1,9 +1,12 @@
 import type { FormJson, InputForm } from 'dmg-ui';
+import type { PageConfirm } from './page-view-state.types';
 
 /** Записанное человеком: то, что сравнивают у двух состояний одной формы. */
 type Typed = Pick<FormJson, 'values' | 'entered' | 'cleared' | 'secrets'>;
 
 const sent = new WeakMap<InputForm, FormJson>();
+/** Ключ запроса, с которым задан вопрос: в `PageConfirm` его нет. */
+const asked = new WeakMap<PageConfirm, string>();
 
 /**
  * Что отправили из живой формы: `ModulePage` кладёт набранное перед `settle`,
@@ -13,6 +16,16 @@ const sent = new WeakMap<InputForm, FormJson>();
  * @see ./page-form-sent.test.ts
  */
 export const PageFormSent = {
+  /** Вопрос `confirm` задан вызовом с этим ключом запроса — кладёт клиент. */
+  ask(confirm: PageConfirm, requestId: string): void {
+    asked.set(confirm, requestId);
+  },
+
+  /** `undefined` — спросили не из формы: «Да» ничью форму не забывает. */
+  askedBy(confirm: PageConfirm): string | undefined {
+    return asked.get(confirm);
+  },
+
   remember(form: InputForm, json: FormJson): void {
     sent.set(form, json);
   },

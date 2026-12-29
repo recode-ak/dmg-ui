@@ -1,6 +1,7 @@
 import type { AddressJson, ScreenInstance } from 'dmg-ui';
 import { PAGE_CHANNEL } from '../page-channel.const';
-import type { PageViewState } from '../view/page-view-state.types';
+import { PageFormSent } from '../view/page-form-sent';
+import type { PageConfirm, PageViewState } from '../view/page-view-state.types';
 import { ViewCell } from '../view/view-cell';
 import type { ViewSource } from '../view/view-source.types';
 import { PAGE_REGIONS } from './page-client.const';
@@ -287,6 +288,15 @@ export class PageRegions {
     return slot;
   }
 
+  /** Вопрос наружу — без входа и меты; ключ запроса — внутренним путём. */
+  private static question(pending: PendingConfirm): PageConfirm {
+    const { action, label, description } = pending;
+    const confirm = { action, label, description };
+    const requestId = pending.meta?.requestId;
+    if (requestId !== undefined) PageFormSent.ask(confirm, requestId);
+    return confirm;
+  }
+
   /**
    * Новое значение состояния по слоту: только данные JSON. `offline` — у
    * непустой области с данными прежнего соединения, важнее `revision`.
@@ -302,13 +312,7 @@ export class PageRegions {
       issues,
       ...(confirm === undefined
         ? {}
-        : {
-            confirm: {
-              action: confirm.action,
-              label: confirm.label,
-              description: confirm.description,
-            },
-          }),
+        : { confirm: PageRegions.question(confirm) }),
     };
     if (slot.instance !== undefined) {
       const view = slot.instance.view();

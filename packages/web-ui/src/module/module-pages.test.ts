@@ -16,6 +16,7 @@ import { MemoryUiObserver } from 'dmg-ui/testing';
 import { ManualPageClock } from '../../testing';
 import { PageClient } from '../client/page-client';
 import type { PageForm, PageRowButton } from '../view/page-form.types';
+import { PageFormSent } from '../view/page-form-sent';
 import { PageMemoryDrafts } from '../view/page-memory-drafts';
 import type { PageViewState } from '../view/page-view-state.types';
 import { ViewCell } from '../view/view-cell';
@@ -450,6 +451,10 @@ const confirming = async (confirmed: ActionOutcome) => {
       meta?: { readonly requestId: string },
     ) => {
       metas.push(meta?.requestId);
+      // Как клиент: вопрос помнит ключ запроса отправки.
+      if (state.confirm && meta) {
+        PageFormSent.ask(state.confirm, meta.requestId);
+      }
       return { kind: 'confirm' };
     },
     confirm: async () => confirmed,
@@ -533,6 +538,33 @@ describe('ModulePage.confirm', () => {
 
     expect(formOf(page.source.get(), 'create').form).toBe(form.form);
     expect(titleOf(page.source.get())?.issues).toEqual(['Занято']);
+  });
+});
+
+describe('ModulePage — «Да» чужому подтверждению', () => {
+  test('вопрос кнопки строки: набранное в форме того же действия цело', async () => {
+    const { client } = await setup();
+    // Вопрос задан не этой формой: её ключ запроса с ним не уходил.
+    const state: PageViewState = {
+      ...client.region('main'),
+      confirm: { action: 'create', label: 'Создать?', description: 'Задачу' },
+    };
+    const stub = {
+      source: () => new ViewCell(state),
+      confirm: async () => ({ kind: 'stayed', revision: 2 }),
+    };
+    const page = new ModulePages(
+      stub as unknown as PageClient,
+      TodoUiModuleDef,
+      { set: ExampleUiSetDef, faults: () => {} },
+    ).of(inRegion('main'));
+    const form = formOf(page.source.get(), 'create');
+    form.form?.enter('title', 'Молоко');
+
+    expect((await page.confirm())?.kind).toBe('stayed');
+
+    expect(formOf(page.source.get(), 'create').form).toBe(form.form);
+    expect(titleOf(page.source.get())?.value).toBe('Молоко');
   });
 });
 
