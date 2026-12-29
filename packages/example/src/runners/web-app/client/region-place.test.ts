@@ -150,6 +150,20 @@ const ROWS: readonly [
     about({ known: true, left: true }),
     { kind: 'closed' },
   ],
+  [
+    'отказ при заметке исхода — заголовком отказ, заметка под ним',
+    'main',
+    { ...refused(CoreErrors.ACCESS_DENIED.code), note: 'Задача создана' },
+    about(),
+    { kind: 'refused', text: 'Отказ домена', note: 'Задача создана' },
+  ],
+  [
+    'заметка повторяет отказ — один раз',
+    'main',
+    { ...refused(CoreErrors.ACCESS_DENIED.code), note: 'Отказ домена' },
+    about(),
+    { kind: 'refused', text: 'Отказ домена' },
+  ],
   ['side пуста без заметки', 'side', state(), about(), { kind: 'closed' }],
   ['modal пуста без заметки', 'modal', state(), about(), { kind: 'closed' }],
 ];

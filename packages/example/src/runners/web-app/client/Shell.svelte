@@ -247,6 +247,9 @@ $effect(() =>
             <!-- В `side` уйти — «Закрыть» над местом. -->
             <div class="app-screen">
               <h1 class="dmg-say" tabindex="-1">{place.text}</h1>
+              {#if place.note !== undefined}
+                <p class="dmg-note" role="status">{place.note}</p>
+              {/if}
               {#if bar.region === 'main' && current !== '/'}
                 <div>
                   <a class="dmg-go" href="/">{SHELL_WORDS.tasks}</a>

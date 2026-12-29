@@ -13,7 +13,12 @@ export type RegionPlace =
         | 'absent'
         | 'closed';
     }
-  | { readonly kind: 'refused'; readonly text: string };
+  | {
+      readonly kind: 'refused';
+      /** Отказ — заголовком: заметка об исходе прежнего действия его не заменяет. */
+      readonly text: string;
+      readonly note?: string;
+    };
 
 /**
  * Состояние области → место. Правила — сверху вниз.
@@ -45,7 +50,12 @@ export const regionPlace = (
     if (about.guest && refusal?.code === CoreErrors.UNAUTHORIZED.code) {
       return { kind: 'signIn' };
     }
-    return { kind: 'refused', text: note ?? refusal?.text ?? '' };
+    const text = refusal?.text ?? note ?? '';
+    return {
+      kind: 'refused',
+      text,
+      ...(note === undefined || note === text ? {} : { note }),
+    };
   }
   if (status === 'empty' && note !== undefined && !about.left) {
     return { kind: about.known ? 'failed' : 'absent' };
