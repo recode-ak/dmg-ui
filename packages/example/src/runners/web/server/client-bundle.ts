@@ -36,7 +36,7 @@ export class ClientBundle {
       entrypoints: [spec.entry],
       target: 'browser',
       metafile: true,
-      minify: false,
+      minify: spec.split !== undefined,
       ...(spec.files === undefined ? {} : { files: spec.files }),
       ...(spec.split === undefined
         ? {}
