@@ -94,7 +94,7 @@ export const declineQuestion = async (
   drawn: () => Promise<unknown>,
 ): Promise<void> => {
   const area = areaOf(from);
-  session.decline();
+  if (!session.decline()) return;
   await drawn();
   const asker = askers.get(session);
   const to =

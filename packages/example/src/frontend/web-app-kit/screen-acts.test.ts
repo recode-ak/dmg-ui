@@ -151,7 +151,7 @@ describe('declineQuestion — «Отмена»', () => {
   const session = () => ({
     press: async () => asks,
     send: async () => asks,
-    decline: () => {},
+    decline: () => true,
   });
 
   it('фокус — на кнопку, что спросила: строки или формы', async () => {
@@ -167,6 +167,18 @@ describe('declineQuestion — «Отмена»', () => {
       'focus строка',
       'focus кнопка формы',
     ]);
+  });
+
+  it('отмена не принята — фокус на месте', async () => {
+    const page = area('h1');
+
+    await declineQuestion(
+      { decline: () => false },
+      page.node('отмена'),
+      page.drawn,
+    );
+
+    expect(page.calls).toEqual([]);
   });
 
   it('кнопки нет — на заголовок экрана', async () => {

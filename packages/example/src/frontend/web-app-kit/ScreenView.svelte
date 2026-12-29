@@ -132,6 +132,7 @@ const folded = $derived(model.forms.filter((f) => f.place === 'folded'));
         <button
           type="button"
           class="dmg-alt"
+          aria-disabled={model.confirm.no.idle ? 'true' : undefined}
           onclick={(event) =>
             declineQuestion(session, event.currentTarget, tick)}
           >{SCREEN_WORDS.no}</button

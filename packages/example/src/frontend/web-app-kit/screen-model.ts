@@ -158,6 +158,7 @@ const confirmOf = (
       busy: press.busy,
       why: undefined,
     },
+    no: { idle: press.busy },
   };
 };
 

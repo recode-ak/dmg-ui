@@ -281,7 +281,7 @@ const item = (row: ItemModel, page: ScreenActions): Part => {
  */
 const confirm = (model: ScreenModel, page: ScreenActions): Part[] => {
   if (model.confirm === undefined) return [];
-  const { label, description, yes } = model.confirm;
+  const { label, description, yes, no } = model.confirm;
   return [
     {
       key: 'question',
@@ -307,7 +307,7 @@ const confirm = (model: ScreenModel, page: ScreenActions): Part[] => {
           button('no', {
             label: SCREEN_WORDS.no,
             className: 'dmg-alt',
-            idle: false,
+            idle: no.idle,
             click: (from) => void declineQuestion(page, from, drawn),
           }),
         ]),

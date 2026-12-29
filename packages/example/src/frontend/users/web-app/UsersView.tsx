@@ -109,6 +109,7 @@ export const UsersView = ({ page }: ReactViewProps) => {
             <button
               type="button"
               className="dmg-alt"
+              aria-disabled={model.confirm.no.idle || undefined}
               onClick={(event) =>
                 declineQuestion(session, event.currentTarget, drawn)
               }

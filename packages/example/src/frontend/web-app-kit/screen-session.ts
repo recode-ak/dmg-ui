@@ -90,10 +90,20 @@ export class ScreenSession {
   /**
    * «Отмена»: вопрос убран с экрана. Клиент держит его до ответа на следующее
    * действие, поэтому нажатие его не возвращает: виден только заданный заново.
+   * Пока «Да» в пути, отменять нечего — действие исполняется: `false`, вопрос
+   * на месте.
    */
-  decline(): void {
+  decline(): boolean {
+    const { confirm, address } = this.value.state;
+    if (
+      confirm !== undefined &&
+      this.busy.has(ScreenSession.key(address, confirm.action))
+    ) {
+      return false;
+    }
     this.declined = true;
     this.publish();
+    return true;
   }
 
   private async act<T extends { readonly kind: string } | undefined>(

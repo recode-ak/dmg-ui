@@ -282,6 +282,31 @@ describe('screenModel — область глазами разметки', () =>
   });
 });
 
+describe('screenModel — вопрос перед действием', () => {
+  const question = {
+    action: 'completeSelected',
+    label: 'Да?',
+    description: '',
+  };
+  const asked = (more: Partial<SessionRegion> = {}, stale?: 'offline') =>
+    screenModel(
+      region(
+        [],
+        { confirm: question, ...(stale === undefined ? {} : { stale }) },
+        more,
+      ),
+      draws(),
+    ).confirm;
+
+  it('«Да» в пути — «Отмену» не нажать; без связи — можно', () => {
+    const busy = new Set([ScreenSession.key(ADDRESS, question.action)]);
+
+    expect(asked()?.no).toEqual({ idle: false });
+    expect(asked({ busy })?.no).toEqual({ idle: true });
+    expect(asked({}, 'offline')?.no).toEqual({ idle: false });
+  });
+});
+
 describe('screenModel — отметка, ждущая ответа', () => {
   it('занята только своя строка, и флажок не гаснет', () => {
     const toggle = action('toggle', { kind: 'local' });

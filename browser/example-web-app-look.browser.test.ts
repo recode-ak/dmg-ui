@@ -130,6 +130,39 @@ describe('вид web-приложения в Chrome', () => {
   );
 
   test(
+    '«Да» в пути: «Отмену» не нажать, вопрос стоит до ответа',
+    async () => {
+      const { page } = await started();
+      await page.click(SEND);
+      await page.waitUntil(`${LINES('Открыта')} === 1`);
+      await page.evaluate(
+        `${`[...document.querySelectorAll('${region('main')} .app-pick input')]`}[0].click()`,
+      );
+      await page.click(
+        `${region('main')} form[data-form="completeSelected"] button`,
+      );
+      // Ответ на «Да» не приходит.
+      await page.evaluate(`(() => {
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function (data) {
+          if (JSON.parse(data).call?.uc !== 'completeTasks') send.call(this, data);
+        };
+      })()`);
+      const question = `${region('main')} [data-question]`;
+      await page.click(`${question} .dmg-even`);
+      await page.waitFor(`${question} .dmg-even[aria-busy="true"]`);
+      const no = `${question} .dmg-alt[aria-disabled="true"]`;
+      await page.waitFor(no);
+
+      await page.click(no);
+      await Bun.sleep(SETTLE_MS);
+
+      await page.waitFor(question);
+    },
+    SECONDS,
+  );
+
+  test(
     'отметка пробелом не уводит фокус; отметки во время ответа доходят обе',
     async () => {
       const { page } = await started();

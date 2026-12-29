@@ -155,6 +155,22 @@ const setup = () => {
 };
 
 describe('drawScreen — разметка без фреймворка', () => {
+  it('«Отмена», пока «Да» в пути, — aria-disabled', () => {
+    const t = setup();
+    const confirm = (busy: boolean) => ({
+      label: 'Да?',
+      description: '',
+      yes: { ...button('complete'), key: 'yes', idle: busy, busy },
+      no: { idle: busy },
+    });
+    const no = () => t.root.all('button')[1]?.attributes['aria-disabled'];
+
+    t.draw(model({ confirm: confirm(false), forms: [] }));
+    expect(no()).toBeUndefined();
+    t.draw(model({ confirm: confirm(true), forms: [] }));
+    expect(no()).toBe('true');
+  });
+
   it('набор уходит в живую форму на input', () => {
     const t = setup();
     t.draw(model({ forms: [adding([field('1', '', t.calls)])] }));
@@ -255,6 +271,7 @@ describe('drawScreen — разметка без фреймворка', () => {
           label: 'Выполнить выбранные задачи?',
           description: 'Нельзя вернуть.',
           yes: button('completeSelected'),
+          no: { idle: false },
         },
       }),
     );

@@ -262,6 +262,20 @@ describe('ScreenSession — «Отмена»', () => {
     expect(session.source.get().state.confirm).toBeUndefined();
   });
 
+  it('пока «Да» в пути, «Отмена» ничего не делает; после ответа — убирает', async () => {
+    const stub = stubPage(asked);
+    const session = ScreenSession.of(stub.page);
+    const yes = session.confirm();
+
+    expect(session.decline()).toBe(false);
+    expect(session.source.get().state.confirm).toEqual(question);
+
+    stub.answer();
+    await yes;
+    expect(session.decline()).toBe(true);
+    expect(session.source.get().state.confirm).toBeUndefined();
+  });
+
   it('спросили заново — вопрос виден', async () => {
     const stub = stubPage(asked);
     const session = ScreenSession.of(stub.page);

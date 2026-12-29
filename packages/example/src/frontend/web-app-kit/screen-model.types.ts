@@ -78,6 +78,8 @@ export type ConfirmModel = {
   readonly label: string;
   readonly description: string;
   readonly yes: ButtonModel;
+  /** «Отмена»: пока «Да» в пути, не нажать. */
+  readonly no: Pick<ButtonModel, 'idle'>;
 };
 
 /** Область глазами разметки: только то, что она выводит. */
