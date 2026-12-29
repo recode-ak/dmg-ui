@@ -166,6 +166,12 @@ body {
 .app-screen summary {
   inline-size: fit-content;
 }
+/* Кнопка ждёт ответа, а нажата не здесь: «Отправляем» без задержки. */
+[data-screen]
+  [aria-busy="true"]:not([data-pressed])
+  > :is(.dmg-label, .dmg-busy) {
+  animation-delay: 0s;
+}
 .app-screen details > form {
   padding-block: 0.75rem 1.25rem;
 }

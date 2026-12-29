@@ -6,6 +6,15 @@ import type { ScreenSession } from './screen-session';
 /** Кто спросил: сюда «Отмена» возвращает фокус. */
 const askers = new WeakMap<object, HTMLElement>();
 
+/**
+ * Нажата эта кнопка: «Отправляем» на ней — с задержкой. Занятая без отметки
+ * перерисована или показана снова — ответа уже ждут, и надпись стоит сразу
+ * (стиль приложения).
+ */
+const pressed = (button: HTMLElement | null) => {
+  if (button !== null) button.dataset.pressed = '';
+};
+
 /** Область кнопки: переживает перерисовку экрана внутри себя. */
 const areaOf = (from: Element) => from.closest('[data-region]');
 
@@ -43,9 +52,10 @@ export const sendForm = async (
   drawn: () => Promise<unknown>,
 ): Promise<void> => {
   const area = areaOf(element as Element);
+  const asker = element.querySelector<HTMLElement>('button[type="submit"]');
+  pressed(asker);
   const outcome = await session.send(form);
   if (outcome?.kind !== 'incomplete') {
-    const asker = element.querySelector<HTMLElement>('button[type="submit"]');
     return reveal(session, outcome, area, asker, drawn);
   }
   await drawn();
@@ -60,6 +70,7 @@ export const pressRow = async (
   drawn: () => Promise<unknown>,
 ): Promise<void> => {
   const area = areaOf(from);
+  pressed(from);
   const outcome = await session.press(source);
   await reveal(session, outcome, area, from, drawn);
 };
@@ -71,6 +82,7 @@ export const confirmYes = async (
   drawn: () => Promise<unknown>,
 ): Promise<void> => {
   const area = areaOf(from);
+  pressed(from);
   const outcome = await session.confirm();
   await reveal(session, outcome, area, null, drawn);
 };

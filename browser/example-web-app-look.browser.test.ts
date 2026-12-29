@@ -3,7 +3,7 @@ import { useTempDir } from 'dmg-core/testing';
 import { Browser } from './browser';
 import type { BrowserPage } from './browser-page';
 import { ExampleWebAppFixture } from './example-web-app.fixture';
-import { region, shown } from './example-web-app.probes';
+import { follow, region, shown } from './example-web-app.probes';
 
 // Вид web-приложения в настоящем Chrome: лишнее нажатие не повторяет
 // действие, страница не едет вбок, меню на месте.
@@ -94,6 +94,37 @@ describe('вид web-приложения в Chrome', () => {
       await Bun.sleep(SETTLE_MS);
 
       expect(await calls(page)).toBe(1);
+    },
+    SECONDS,
+  );
+
+  test(
+    'вернулся к кнопке, ждущей ответа, — «Отправляем» сразу',
+    async () => {
+      const { page } = await started();
+      await page.click(SEND);
+      await page.waitUntil(`${LINES('Открыта')} === 1`);
+      // Ответ на «Выполнить» не приходит, остальное идёт.
+      await page.evaluate(`(() => {
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function (data) {
+          if (JSON.parse(data).call?.uc !== 'completeTask') send.call(this, data);
+        };
+      })()`);
+      const busy = `${region('main')} section li button[aria-busy="true"]`;
+      const delay = () =>
+        page.evaluate<string>(
+          `getComputedStyle(document.querySelector('${busy} > .dmg-busy')).animationDelay`,
+        );
+      await page.click(`${region('main')} section li .app-acts button`);
+      await page.waitFor(busy);
+      expect(await delay()).toBe('0.3s');
+
+      await follow(page, '/profile');
+      await page.waitFor(shown('main', 'profileSummary'));
+      await follow(page, '/');
+      await page.waitFor(busy);
+      expect(await delay()).toBe('0s');
     },
     SECONDS,
   );

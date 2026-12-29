@@ -13,7 +13,9 @@ const sent = async (outcome: ModuleSendOutcome | undefined) => {
   const calls: string[] = [];
   const element = {
     closest: () => null,
+    dataset: {},
     querySelector: (selector: string) => ({
+      dataset: {},
       focus: () => calls.push(`focus ${selector}`),
     }),
   } as unknown as Element;
@@ -48,6 +50,7 @@ const area = (...present: string[]) => {
     if (found === undefined) {
       found = {
         isConnected: true,
+        dataset: {},
         focus: () => calls.push(`focus ${name}`),
         scrollIntoView: (options: unknown) =>
           calls.push(`scroll ${name} ${JSON.stringify(options)}`),
@@ -119,6 +122,28 @@ describe('ответ на нажатие — виден', () => {
     );
 
     expect(page.calls).toEqual([]);
+  });
+});
+
+describe('нажатая кнопка помечена', () => {
+  // Задержку «Отправляем» получает только нажатая: перерисованная и так ждёт.
+  it('строки, формы и «Да» — до ответа', () => {
+    const never = () => new Promise<undefined>(() => {});
+    const page = area();
+    const form = page.node('форма');
+    const sent = form.querySelector('button') as HTMLElement;
+    const row = page.node('строка');
+    const yes = page.node('да');
+
+    void pressRow({ press: never }, source, row, page.drawn);
+    void sendForm({ send: never }, {} as PageForm, form, page.drawn);
+    void confirmYes({ confirm: never }, yes, page.drawn);
+
+    expect([row, sent, yes].map((node) => node.dataset.pressed)).toEqual([
+      '',
+      '',
+      '',
+    ]);
   });
 });
 
