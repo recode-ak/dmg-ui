@@ -128,10 +128,13 @@ export type ScreenPresenterSpec<D extends AnyScreenDef> = {
   readonly history?: HistoryKey<D>;
 };
 
-/** Текст уведомления по его данным. */
+/**
+ * Текст уведомления по его данным: строка — буквально, без стилей; с
+ * оформлением — `TextBuilder`.
+ */
 export type NotificationRender<D extends AnyNotificationDef> = (
   data: NotificationDataOf<D>,
-) => string;
+) => string | FormattedText;
 
 /** Показ строк действия выбора в беседе: номерами (D-UI-159). */
 export type ChoiceShow = 'numbers';
@@ -158,5 +161,8 @@ export type AnyScreenPresenter = {
 /** Представление уведомления без генерика — так его хранит реестр. */
 export type AnyNotificationPresenter = {
   readonly def: AnyNotificationDef;
+  /** Видимые слова без оформления — для сравнения в тестах. */
   text(data: unknown): string;
+  /** Текст с оформлением — его показывает канал. */
+  formatted(data: unknown): FormattedText;
 };

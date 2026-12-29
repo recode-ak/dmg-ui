@@ -71,6 +71,21 @@ export class RefusalText {
     );
   }
 
+  /**
+   * Дело могло исполниться, хотя ответ — отказ: `SERVICE_UNAVAILABLE` и
+   * `SERVER_INTERNAL` (ответ потерян или сбой по дороге), `REQUEST_CONFLICT`
+   * (запрос уже принят). При `executed` исход известен — дело исполнено, и о
+   * неизвестности канал тогда не говорит. `SERVICE_REFUSED` сюда не входит:
+   * эту отправку сервис отверг. Каналы спрашивают только здесь.
+   */
+  static mayHaveRun(refusal: Refusal): boolean {
+    return (
+      refusal.code === CoreErrors.REQUEST_CONFLICT.code ||
+      refusal.code === CoreErrors.SERVICE_UNAVAILABLE.code ||
+      refusal.code === CoreErrors.SERVER_INTERNAL.code
+    );
+  }
+
   /** Причина `REQUEST_CONFLICT`: каналу важно, исполнен ли уже запрос. */
   private static reasonOf(error: DomainError): string | undefined {
     if (error.code !== CoreErrors.REQUEST_CONFLICT.code) return undefined;

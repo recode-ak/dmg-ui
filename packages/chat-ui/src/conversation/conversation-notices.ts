@@ -9,7 +9,7 @@ import { MAX_NOTIFIED } from './conversation.const';
 import type { NoticeEntry } from './conversation.types';
 import type { ConversationLog } from './conversation-log';
 import type { ConversationOutput } from './conversation-output';
-import type { ConversationReplies } from './conversation-replies';
+import { ConversationReplies } from './conversation-replies';
 import type { RefTable } from './ref-table';
 import { SeenIds } from './seen-ids';
 import { Sha256 } from './sha256';
@@ -60,7 +60,7 @@ export class ConversationNotices {
       JSON.stringify([n.notification, n.cause.eventId]),
     );
     if (this.seen.has(key)) return 'repeat';
-    const text = views.notification(n.notification).text(n.data);
+    const text = views.notification(n.notification).formatted(n.data);
     // Готовый `reply` (D-UI-175) едет в запись: нажатие покажет его.
     const actions = n.actions.map(({ name, input, reply }) => ({
       notification: n.notification,
@@ -137,11 +137,12 @@ export class ConversationNotices {
         output.toast(reply);
         return;
       }
-      case 'refused':
-        if (result.refusal.caught)
-          await this.settle(entry, result.refusal.text);
-        await output.react(result.refusal.text);
+      case 'refused': {
+        const said = ConversationReplies.outcome(result.refusal);
+        if (result.refusal.caught) await this.settle(entry, said);
+        await output.react(said);
         return;
+      }
       case 'unknown':
         return 'unknown';
       default: {

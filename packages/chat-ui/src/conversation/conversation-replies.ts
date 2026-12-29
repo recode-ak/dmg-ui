@@ -3,9 +3,12 @@ import {
   type AnyScreenDef,
   DefText,
   FieldInput,
+  FORM_TEXTS,
   type FormField,
   type InstanceView,
   type NotificationPress,
+  type Refusal,
+  RefusalText,
   UiIds,
 } from 'dmg-ui';
 import type { NotificationOutlink } from 'dmg-ui/server';
@@ -28,6 +31,7 @@ import type {
   Layout,
   RefIssuer,
   RefTarget,
+  Sending,
   Serial,
 } from './conversation.types';
 import { HelpDeck } from './help-deck';
@@ -112,7 +116,7 @@ export class ConversationReplies implements RefIssuer {
    */
   notice(
     notification: string,
-    text: string,
+    text: FormattedText,
     links: readonly AddressJson[],
     actions: readonly NotificationPress[],
     outlinks: readonly NoticeOutlink[] = [],
@@ -141,11 +145,7 @@ export class ConversationReplies implements RefIssuer {
           : (def?.linkLabel(screen) ?? screen.label);
       return this.option(label, { kind: 'open', address, label });
     });
-    return this.message(
-      TextBuilder.of(text),
-      [...buttons, ...options],
-      external,
-    );
+    return this.message(text, [...buttons, ...options], external);
   }
 
   /** Подпись действия уведомления из Def набора. */
@@ -176,6 +176,25 @@ export class ConversationReplies implements RefIssuer {
     return actions !== undefined && Object.hasOwn(actions, name)
       ? actions[name]
       : undefined;
+  }
+
+  /**
+   * Отказ отправки словами: дело могло исполниться — человек это читает и
+   * знает, как проверить. `cancel` — подпись отмены живого мастера: экран
+   * покажет она; мастера нет — проверять нечем, кроме как самому.
+   */
+  static outcome(refusal: Refusal, cancel?: string): string {
+    if (!RefusalText.mayHaveRun(refusal) || refusal.reason === 'executed') {
+      return refusal.text;
+    }
+    if (refusal.reason === 'input') return FORM_TEXTS.superseded;
+    const check =
+      cancel === undefined
+        ? FORM_TEXTS.check
+        : CONVERSATION_TEXTS.checkByCancel(cancel);
+    return refusal.reason === 'in_progress'
+      ? `${FORM_TEXTS.stillRunning} ${check}`
+      : `${refusal.text}. ${FORM_TEXTS.unsure} ${check}`;
   }
 
   /**
@@ -292,7 +311,12 @@ export class ConversationReplies implements RefIssuer {
   }
 
   /** Подтверждение действия: «Да» исполняет с собранным входом или живым мастером, «Нет» — обратно. */
-  confirm(label: string, description: string, target: ConfirmTarget): Message {
+  confirm(
+    label: string,
+    description: string,
+    target: ConfirmTarget,
+    sending: Sending = {},
+  ): Message {
     const input = target.input === undefined ? {} : { input: target.input };
     const draft = target.draft === undefined ? {} : { draft: target.draft };
     const entry = (yes: boolean, text: string) =>
@@ -306,7 +330,9 @@ export class ConversationReplies implements RefIssuer {
         ...draft,
         label: text,
       });
-    return this.text(ConversationReplies.join([label, description]), [
+    const { lead, sent } = sending;
+    const question = ConversationReplies.join([lead, label, description, sent]);
+    return this.text(question, [
       entry(true, VIEW_TEXTS.yes),
       entry(false, VIEW_TEXTS.no),
     ]);

@@ -23,6 +23,8 @@ export type UiRecord = {
       readonly kind: 'refused';
       readonly code: string;
       readonly caught: boolean;
+      /** Имя вклада, когда отказало его чтение (D-UI-247). */
+      readonly plug?: string;
     }
   | {
       readonly kind: 'notified';

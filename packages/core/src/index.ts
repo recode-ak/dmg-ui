@@ -304,6 +304,7 @@ export {
 export { Availability, type ViewAvailability } from './screen/availability';
 export {
   type GivenOf,
+  type PlugAnswer,
   type PlugAvailabilityFns,
   type PlugChoicesFns,
   PlugCode,
@@ -320,6 +321,7 @@ export {
   type PlugViewContext,
   type TakeOf,
 } from './screen/plug-code';
+export { PlugRefused } from './screen/plug-refused';
 export {
   type ActionEditing,
   type ActionStep,

@@ -45,9 +45,21 @@ export class InstanceRecords {
     });
   }
 
-  refused(node: string, trace: TraceJson, refusal: Refusal): void {
+  refused(
+    node: string,
+    trace: TraceJson,
+    refusal: Refusal,
+    plug?: string,
+  ): void {
     const { code, caught } = refusal;
-    this.put({ kind: 'refused', node, trace, code, caught });
+    this.put({
+      kind: 'refused',
+      node,
+      trace,
+      code,
+      caught,
+      ...(plug === undefined ? {} : { plug }),
+    });
   }
 
   /**
