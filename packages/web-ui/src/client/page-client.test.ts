@@ -7819,3 +7819,38 @@ describe('PageClient — сигнал, а сервис молчит (DISC-UI-109
     expect(client.region('main').status).toBe('ready');
   });
 });
+
+// Правила: исход действия не закрывают ни чтение, ни слова о другом действии;
+// чтение, которое не ответило, ничего не забывает.
+describe('PageClient — слова о неизвестном исходе не теряются', () => {
+  const taken = CoreErrors.REQUEST_CONFLICT.make({
+    requestId: 'draft-5',
+    reason: 'input',
+  });
+  const conflicted = err(ErrorDef.serialize(taken));
+  const forbidden = err(ErrorDef.serialize(denied));
+
+  test('первое вернулось с input, второе в пути: отказ второго показан', async () => {
+    const end = answered()
+      .answer('createTask', conflicted)
+      .hold('createTask')
+      .answer('completeTask', forbidden)
+      .hold('completeTask');
+    const { client } = await listed(end);
+    const first = client.submit('main', 'create', { title: 'Хлеб' });
+    const second = client.submitInput(
+      'main',
+      'complete',
+      { taskId: TASK_A },
+      client.region('main').view?.revision ?? 0,
+    );
+    await end.flush();
+    end.release('createTask');
+    await end.flush();
+    end.release('completeTask');
+    await Promise.all([first, second]);
+
+    expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
+    expect(client.region('main').check).toBeUndefined();
+  });
+});

@@ -777,7 +777,13 @@ export class PageClient {
           if (this.regions.connected) {
             this.regions.mark(region, doubt);
             // Своё действие ещё числится начатым: его исход и разбирается.
-            const settled = this.busy(act.instance);
+            const own = this.running(
+              act.instance,
+              act.action,
+              act.input,
+              act.confirmed,
+            );
+            const settled = own === undefined ? [] : [own];
             await this.probe(region, superseded, { settled });
           }
           return;
