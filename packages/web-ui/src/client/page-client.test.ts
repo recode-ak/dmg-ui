@@ -6357,8 +6357,8 @@ describe('одна запись на нажатие', () => {
     await client.submit('side', 'complete', {});
     await client.submit('side', 'complete', {});
 
-    const [first, second, ...rest] = done('completeTask');
-    expect(rest).toEqual([]);
+    const [first, second] = done('completeTask');
+    expect(done('completeTask')).toHaveLength(2);
     expect(second?.requestId).not.toBe(first?.requestId);
   });
 

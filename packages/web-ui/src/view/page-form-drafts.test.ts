@@ -376,6 +376,20 @@ describe('черновики формы области', () => {
     expect([...records.values()][0]).toContain('Хлеб');
   });
 
+  test('нетронутая копия при свободном ключе чужую запись не стирает', async () => {
+    const { state, sets, records } = await setup();
+    const main = sets();
+    const held = liveOf(createOf(main, state));
+    const side = sets();
+    const copy = liveOf(createOf(side, state));
+    held.enter('title', 'Хлеб');
+    main.forget();
+
+    copy.rebase({ fields: copy.toJSON().fields });
+
+    expect([...records.values()][0]).toContain('Хлеб');
+  });
+
   test.each(['loading', 'refused'] as const)(
     '%s другого адреса освобождает ключ: копия на прежнем открывает запись',
     async (status) => {

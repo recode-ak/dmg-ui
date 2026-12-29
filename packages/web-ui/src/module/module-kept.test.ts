@@ -43,6 +43,8 @@ describe('ModuleKept', () => {
     kept.keep('open', true);
     store.write('dmg:kept:o|profile|open', '{');
     expect(kept.all()).toEqual({});
+    expect(store.read('dmg:kept:o|profile|open')).toBeUndefined();
+    expect(store.read('dmg:kept:o|profile')).toBeUndefined();
 
     store.write('dmg:kept:o|profile', 'мусор');
     expect(kept.all()).toEqual({});

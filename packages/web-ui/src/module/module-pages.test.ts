@@ -16,6 +16,7 @@ import { MemoryUiObserver } from 'dmg-ui/testing';
 import { ManualPageClock } from '../../testing';
 import { PageClient } from '../client/page-client';
 import type { PageForm, PageRowButton } from '../view/page-form.types';
+import { PageMemoryDrafts } from '../view/page-memory-drafts';
 import type { PageViewState } from '../view/page-view-state.types';
 import { ViewCell } from '../view/view-cell';
 import type { ClientMessage, ServerMessage } from '../wire/page-messages.types';
@@ -235,6 +236,24 @@ describe('ModulePage — из какого вида форма и кнопка',
 });
 
 describe('ModulePages', () => {
+  test('черновики из условий доходят до модели формы', async () => {
+    const { client } = await setup();
+    const store = new PageMemoryDrafts();
+    const page = new ModulePages(client, TodoUiModuleDef, {
+      set: ExampleUiSetDef,
+      faults: () => {},
+      drafts: { store, owner: () => 'anna' },
+    }).of(inRegion('main'));
+    const form = formOf(page.source.get(), 'create');
+
+    form.form?.enter('title', 'Хлеб');
+
+    const address = JSON.stringify(client.region('main').view?.address);
+    expect(store.read(`dmg:draft:anna|${address}|action|create`)).toContain(
+      'Хлеб',
+    );
+  });
+
   test('на область — одна ModulePage', async () => {
     const { pages, page } = await setup();
 
