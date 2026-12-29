@@ -28,8 +28,6 @@ export type WebProduct = {
   readonly open?: boolean;
 };
 
-/** Из чего продукт собирает свои модули: шина и лог раннера, каталог данных. */
-
 /** Запущенный сервер: порт, разрешённые источники и остановка. */
 export type WebServerHandle = {
   readonly port: number;
