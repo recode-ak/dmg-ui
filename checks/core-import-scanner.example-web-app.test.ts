@@ -14,7 +14,8 @@ const CLIENT = `${APP}/client/web-app-client.ts`;
 const MODULE = `${APP}/modules/faulty/index.ts`;
 const SHELL = `${APP}/example-web-app.routes.ts`;
 const SERVER = `${APP}/server/main.ts`;
-const BROWSER = [VIEW, KIT, CLIENT, MODULE, SHELL];
+const LEAVE = `${APP}/page-leave/leave-mark.ts`;
+const BROWSER = [VIEW, KIT, CLIENT, MODULE, SHELL, LEAVE];
 
 const scan = (text: string, path: string) =>
   CoreImportScanner.standard().scan([SourceFile.of(path, text)]);

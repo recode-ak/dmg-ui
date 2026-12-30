@@ -41,6 +41,13 @@ const TAKEN = [
     removed: [] as string[],
   },
   {
+    dir: `${SRC}/runners/web-app/page-leave`,
+    also: [] as string[],
+    packages: /^(dmg-ui(\/.+)?|valibot)$/,
+    has: ['who-am-i.ts', 'leave-mark.ts', 'leave-paths.const.ts'],
+    removed: [] as string[],
+  },
+  {
     dir: KIT,
     also: [] as string[],
     has: ['screen-model.ts', 'ScreenView.svelte'],
@@ -76,7 +83,7 @@ const names = (dir: string, files: ReturnType<typeof sources>) =>
   files.map((file) => posix.relative(dir, file.path));
 
 describe('взятое файлами не знает примера', () => {
-  for (const { dir, also, has, removed } of TAKEN) {
+  for (const { dir, also, has, removed, packages = PACKAGES } of TAKEN) {
     const kept = (path: string) =>
       !removed.some((folder) => within(path, folder));
     const files = sources(dir).filter((file) => kept(file.path));
@@ -88,7 +95,7 @@ describe('взятое файлами не знает примера', () => {
           files,
           (target) =>
             (within(target, dir) && kept(target)) || also.includes(target),
-          PACKAGES,
+          packages,
         ),
       ).toEqual([]);
     });

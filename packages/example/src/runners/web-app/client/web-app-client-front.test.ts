@@ -27,8 +27,8 @@ import {
 import { exampleWebAppPlacements } from '../example-web-app.placements';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
+import { sendLeave } from '../page-leave/leave-mark';
 import { webAppNotes } from '../web-app-notes';
-import { sendLeave } from './leave-mark';
 
 // «Впереди та область, экран в которой открыли последним» на настоящем
 // `PageClient`: что переход по истории открывает, а что клиент перечитывает.

@@ -21,26 +21,15 @@
 
 ## Что взять
 
-Пять файлов клиента учебного приложения: [who-am-i.ts](../../packages/example/src/runners/web-app/client/who-am-i.ts) (кто пришёл, пропуск гостя), [tab-person.ts](../../packages/example/src/runners/web-app/client/tab-person.ts) (чья вкладка), [tab-history.ts](../../packages/example/src/runners/web-app/client/tab-history.ts) (история с пометкой человека), [leave-mark.ts](../../packages/example/src/runners/web-app/client/leave-mark.ts) (отметка, записка, `sendLeave`), [tab-leave.ts](../../packages/example/src/runners/web-app/client/tab-leave.ts) (уход вкладки).
+Пять файлов учебного приложения: [who-am-i.ts](../../packages/example/src/runners/web-app/page-leave/who-am-i.ts) (кто пришёл, пропуск гостя), [tab-person.ts](../../packages/example/src/runners/web-app/page-leave/tab-person.ts) (чья вкладка), [tab-history.ts](../../packages/example/src/runners/web-app/page-leave/tab-history.ts) (история с пометкой человека), [leave-mark.ts](../../packages/example/src/runners/web-app/page-leave/leave-mark.ts) (отметка, записка, `sendLeave`), [tab-leave.ts](../../packages/example/src/runners/web-app/page-leave/tab-leave.ts) (уход вкладки).
 
 ```sh
 FROM=node_modules/dmg-ui/packages/example/src
-cp $FROM/runners/web-app/client/{who-am-i,tab-person,tab-history,leave-mark,tab-leave}.ts src/runners/web-app/client/
+cp -r $FROM/runners/web-app/page-leave src/runners/web-app/
+rm src/runners/web-app/page-leave/*.test.ts
 ```
 
-Адреса `who-am-i` и `leave-mark` берут из `runners/web/common/web.const.ts` пакета. У тебя это свой файл, `src/runners/web-app/web.const.ts`; в обоих поправь путь импорта на `'../web.const'`:
-
-```ts
-/** Служебные адреса входа: их отвечает свой сервер. */
-export const WEB_PATHS = {
-  me: '/_me',
-  guest: '/_guest',
-  enter: '/_enter/',
-  leave: '/_leave',
-} as const;
-```
-
-В `leave-mark.ts` замени и приставки ключей `example-web-app:` на свои.
+Править в папке — только `leave-paths.const.ts`: служебные адреса входа и приставку ключей `example-web-app:` на свою.
 
 **Сервер.** В `page-server.ts` из этих адресов есть только `POST /_guest`, а остальное, кроме `GET` и `HEAD`, он отвергает — добавь в него прочие. `GET /_me` отвечает `{ who: 'none' | 'guest' | 'user', uuid? }`; `POST` на `/_enter/<ключ>`, `/_guest` и `/_leave` сначала сверяет источник. Выход не удаляет пропуск — убери его продление в `/_guest` ([срок](./web-modules-install.md#выдача-и-срок)). Образец — [web-server.ts](../../packages/example/src/runners/web/server/web-server.ts) и [open-entry.ts](../../packages/example/src/runners/web/server/open-entry.ts).
 

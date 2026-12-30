@@ -32,6 +32,8 @@ export class BrowserGlobalScanner {
     'packages/example/src/runners/web-app/client/',
     // Взятое файлами к клиенту: запуск и каркас страницы.
     'packages/example/src/runners/web-app/page-kit/',
+    // Взятое файлами к клиенту со входом: кто пришёл и выход.
+    'packages/example/src/runners/web-app/page-leave/',
     // Наименьший клиент: его копируют в `client/`.
     'packages/example/src/runners/web-app/smallest/',
     // Панель живого прогона — код вкладки web Telegram (D-UI-214).

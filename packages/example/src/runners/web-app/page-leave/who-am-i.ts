@@ -1,6 +1,6 @@
 import type { PageClock } from 'dmg-ui/web-ui';
 import * as v from 'valibot';
-import { WEB_PATHS } from '../../web/common/web.const';
+import { LEAVE_PATHS } from './leave-paths.const';
 
 /** Сколько ждать ответ, прежде чем считать, что до сервера не дошло. */
 export const WHO_TIMEOUT_MS = 5000;
@@ -38,7 +38,7 @@ export const whoAmI = async (spec: WhoAmISpec): Promise<WhoAmI> => {
 const asked = async (spec: WhoAmISpec): Promise<WhoAmI> => {
   let response: Response;
   try {
-    response = await spec.fetch(WEB_PATHS.me);
+    response = await spec.fetch(LEAVE_PATHS.me);
   } catch {
     return { kind: 'unreachable' };
   }
@@ -67,7 +67,7 @@ export const takeGuestPass = async (spec: GuestPassSpec): Promise<void> => {
   );
   try {
     const issued = await Promise.race([
-      spec.fetch(WEB_PATHS.guest, { method: 'POST' }),
+      spec.fetch(LEAVE_PATHS.guest, { method: 'POST' }),
       late.promise,
     ]);
     if (!issued?.ok) throw new Error('пропуск гостя не выдан');

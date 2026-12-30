@@ -31,6 +31,7 @@ const WEB_SVELTE = 'packages/web-svelte/src';
 const APP_BROWSER = [
   'packages/example/src/runners/web-app/client',
   'packages/example/src/runners/web-app/page-kit',
+  'packages/example/src/runners/web-app/page-leave',
   'packages/example/src/runners/web-app/smallest',
   'packages/example/src/runners/web-app/modules',
   'packages/example/src/frontend/web-app-kit',
@@ -104,6 +105,7 @@ describe('tsconfig.json web-приложения — программа с DOM �
       '../../../../web-svelte/src',
       'client',
       'page-kit',
+      'page-leave',
       'smallest',
       'modules',
       '../../frontend/web-app-kit',

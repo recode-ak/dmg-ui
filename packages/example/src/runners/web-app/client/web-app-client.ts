@@ -19,14 +19,14 @@ import { InstallOffer } from '../page-kit/install-offer';
 import type { LinkPress } from '../page-kit/link-press';
 import { openPage, type PageEnv, startPage } from '../page-kit/page-start';
 import { faultLine } from '../page-kit/shell-focus';
-import { LeaveMark, LeaveNote, sendLeave } from './leave-mark';
+import { LeaveMark, LeaveNote, sendLeave } from '../page-leave/leave-mark';
+import { TabHistory } from '../page-leave/tab-history';
+import { forgetDrafts, leaveTab } from '../page-leave/tab-leave';
+import { TabPerson } from '../page-leave/tab-person';
+import { takeGuestPass, type WhoAmI, whoAmI } from '../page-leave/who-am-i';
 import Shell from './Shell.svelte';
 import { SHELL_WORDS } from './shell-texts.const';
-import { TabHistory } from './tab-history';
-import { forgetDrafts, leaveTab } from './tab-leave';
-import { TabPerson } from './tab-person';
 import { webAppEntries } from './web-app-entries';
-import { takeGuestPass, type WhoAmI, whoAmI } from './who-am-i';
 
 /** Владелец черновиков гостя: субъекта у него нет. */
 const GUEST_OWNER = 'guest';

@@ -1,11 +1,11 @@
-import { WEB_PATHS } from '../../web/common/web.const';
+import { LEAVE_KEY_PREFIX, LEAVE_PATHS } from './leave-paths.const';
 import { WHO_TIMEOUT_MS, type WhoAmI } from './who-am-i';
 
 /**
  * Приставка ключа отметки; дальше — `uuid` вышедшего. Ключ у каждого свой:
  * выход следующего человека не стирает отметку прежнего.
  */
-const PREFIX = 'example-web-app:left:';
+const PREFIX = `${LEAVE_KEY_PREFIX}left:`;
 
 export type LeaveMarkBrowser = {
   readonly localStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -67,7 +67,7 @@ export class LeaveMark {
 }
 
 /** Записка «выхожу» этой вкладки: кто начал выход и не дождался ответа. */
-const NOTE = 'example-web-app:leaving';
+const NOTE = `${LEAVE_KEY_PREFIX}leaving`;
 
 export type LeaveNoteBrowser = {
   readonly sessionStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -133,7 +133,7 @@ export const sendLeave = async (spec: SendLeaveSpec): Promise<void> => {
   if (spec.person !== undefined) spec.note.set(spec.person);
   let accepted = false;
   try {
-    const response = await spec.fetch(WEB_PATHS.leave, {
+    const response = await spec.fetch(LEAVE_PATHS.leave, {
       method: 'POST',
       // Сервер отвечает переходом: идти по нему незачем, cookie уже стёрта, а
       // сбой следующей страницы выдал бы выход за несостоявшийся.
