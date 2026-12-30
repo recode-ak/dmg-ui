@@ -19,7 +19,7 @@ import {
   PERSON,
   startStand,
 } from '../../../../packages/example/src/runners/web-app/sign-in-stand/telegram-stand';
-import { journalLogger, openJournal } from './journal';
+import { closeJournal, journalLogger, openJournal } from './journal';
 
 // Учебное web-приложение на `servePage` с входом через Telegram: настоящим
 // (`origin`, ключи бота) или подставным на петле.
@@ -208,6 +208,7 @@ export const startProbe = async ({
       await stand?.stop();
       passes.close();
       guests.close();
+      closeJournal();
     },
   };
 };
