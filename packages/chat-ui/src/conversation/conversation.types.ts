@@ -427,6 +427,11 @@ export type LiveScreenJson = {
    * исход неизвестен. `shown` под сомнением пуст.
    */
   readonly doubt?: { readonly unsure: boolean };
+  /**
+   * Отправка под сомнением уже повторена: кнопки ввода ревизий по `to`
+   * включительно дела не зовут; `unsure` — исход дела неизвестен.
+   */
+  readonly resent?: { readonly to: number; readonly unsure: boolean };
 } & PlaceJson;
 
 /**

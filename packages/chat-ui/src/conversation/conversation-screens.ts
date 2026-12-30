@@ -48,8 +48,11 @@ type LiveScreen = {
   doubt?: Doubt;
   /** Последняя ревизия, показанная под сомнением: её кнопки ведут к показу, а не к делу. */
   checked?: { readonly to: number; readonly unsure: boolean };
-  /** До этой ревизии включительно отправка под сомнением уже повторялась. */
-  resent?: number;
+  /**
+   * До этой ревизии включительно отправка под сомнением уже повторялась;
+   * `unsure` — исход её дела неизвестен. В снимок идёт ключом `resent`.
+   */
+  resent?: { readonly to: number; readonly unsure: boolean };
   /** Экран, открытый заново проверкой: кнопки прежнего показаны под сомнением. */
   reopened?: Serial;
   /** Показанный вид несёт пометку «данные могли устареть»: свежий её снимет. */
@@ -196,6 +199,7 @@ export class ConversationScreens {
     }
     this.attach(restored, pending.serial, pending);
     if (pending.doubt !== undefined) this.doubt(trace, pending.doubt.unsure);
+    if (this.live !== undefined) this.live.resent = pending.resent;
     return true;
   }
 
@@ -443,7 +447,7 @@ export class ConversationScreens {
    * повторили: её нажали вместе с повторённой, и это не новое дело.
    */
   repeats(ref: string): boolean {
-    const resent = this.live?.resent;
+    const resent = this.live?.resent?.to;
     const entry = this.parts.refs.entry(ref);
     if (resent === undefined || entry === undefined) return false;
     return 'revision' in entry && (entry.revision ?? resent + 1) <= resent;
@@ -451,7 +455,8 @@ export class ConversationScreens {
 
   /** Исход дела, о котором экран под сомнением или был, неизвестен. */
   unsureDeed(): boolean {
-    return (this.live?.doubt ?? this.live?.checked)?.unsure === true;
+    const { doubt, checked, resent } = this.live ?? {};
+    return (doubt ?? checked ?? resent)?.unsure === true;
   }
 
   /**
@@ -857,7 +862,7 @@ export class ConversationScreens {
       this.parts.refs.rebase(live.serial, from, view.revision);
     } else {
       this.settleDoubt(live, from);
-      live.resent = from;
+      live.resent = { to: from, unsure: live.checked?.unsure === true };
     }
     this.parts.rebased(live.serial, from, view.revision);
     return view;
@@ -924,13 +929,14 @@ export class ConversationScreens {
     if (live === undefined) {
       const pending = this.pending;
       if (pending === undefined) return undefined;
-      const { serial, instance, shown, page, doubt } = pending;
+      const { serial, instance, shown, page, doubt, resent } = pending;
       return {
         serial,
         instance,
         shown,
         page,
         ...(doubt === undefined ? {} : { doubt }),
+        ...(resent === undefined ? {} : { resent }),
         ...place,
       };
     }
@@ -944,6 +950,7 @@ export class ConversationScreens {
       ...(live.doubt === undefined
         ? {}
         : { doubt: { unsure: live.doubt.unsure } }),
+      ...(live.resent === undefined ? {} : { resent: live.resent }),
       ...place,
     };
   }

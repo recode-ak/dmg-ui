@@ -855,6 +855,23 @@ describe('снимок беседы — отметка начатого дела
     expect(read).toEqual(marked);
   });
 
+  test('повторённая отправка проходит круг; снимок без ключа читается', () => {
+    const resent: ConversationSnapshot = {
+      ...SNAPSHOT,
+      screen: { ...screen, resent: { to: 3, unsure: true } },
+    };
+
+    const read = v.parse(
+      ConversationSnapshotSchema,
+      JSON.parse(JSON.stringify(resent)),
+    );
+
+    expect(read).toEqual(resent);
+    expect(
+      v.parse(ConversationSnapshotSchema, SNAPSHOT).screen,
+    ).not.toHaveProperty('resent');
+  });
+
   // На этом держится откат: прежняя версия читает снимок новой.
   test('незнакомый ключ экрана и записи ссылки отбрасывается без ошибки', () => {
     const read = v.parse(ConversationSnapshotSchema, {

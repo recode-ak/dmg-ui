@@ -6,6 +6,7 @@ import {
   type ActionSteps,
   type AnyScreenDef,
   AppCodeLoaders,
+  Availability,
   CodeLoader,
   CodeLoaders,
   FORM_TEXTS,
@@ -49,6 +50,9 @@ const UNSURE_STEP = `${FORM_TEXTS.unsure} ${CONVERSATION_TEXTS.checkByCancel(WIZ
 const SILENCE = CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' });
 
 type World = {
+  /** Дело «Заметка» убирает это действие из вида; `gone` — уже убрало. */
+  vanishes?: boolean;
+  gone?: boolean;
   failure?: DomainError;
   /** Узел записал снимок перед делом: что он записал. */
   begun?: (snapshot: ConversationSnapshot) => void;
@@ -256,7 +260,10 @@ class LessonCode extends ScreenCode<typeof LessonScreenDef> {
     },
     skip: { done: () => LessonScreenDef.at({}) },
     remark: {
-      command: () => taskOf('a3'),
+      command: () => {
+        if (this.world.vanishes) this.world.gone = true;
+        return taskOf('a3');
+      },
       done: () => LessonScreenDef.at({}),
     },
     leave: { command: () => taskOf('a4'), done: () => HallScreenDef.at({}) },
@@ -264,6 +271,10 @@ class LessonCode extends ScreenCode<typeof LessonScreenDef> {
       command: () => taskOf('a5'),
       done: () => LessonScreenDef.at({}),
     },
+  };
+  override readonly availability = {
+    remark: () =>
+      this.world.gone ? Availability.hidden() : Availability.yes(),
   };
   override readonly locals = {
     fold: (state: StateOf<typeof LessonScreenDef>) => ({ open: !state.open }),
@@ -527,7 +538,7 @@ const resent = async (scene: typeof filled, lost: boolean) => {
   const again = (id: string) =>
     next.signal({ id, kind: 'press', ref: send, press: `p-${id}` });
   await again('a');
-  return { next, requestId, again };
+  return { next, requestId, again, send };
 };
 
 const DEEDS = [
@@ -639,6 +650,27 @@ describe('Conversation — отправку ввода нажали дважды
     );
 
     test.each(DELIVERIES)(
+      '%s: перезапуск между повторами — дела нет, шаг и введённое целы',
+      async (_delivery, lost) => {
+        const { next, requestId, send } = await resent(scene, lost);
+        const step = next.labels();
+        const third = up(next, json(next.conversation.snapshot()));
+
+        await third.signal({ id: 'b', kind: 'press', ref: send, press: 'p-b' });
+
+        expect(third.runs()).toBe(0);
+        expect(third.body()).toContain(UNSURE_STEP);
+        expect(third.body()).toContain('слово');
+        expect(third.labels()).toEqual(step);
+
+        for (const button of buttons) await third.press(button);
+
+        expect(third.runs()).toBe(1);
+        expect(third.kit.ucs.calls[0]).toMatchObject({ requestId });
+      },
+    );
+
+    test.each(DELIVERIES)(
       '%s: кнопка нового показа исполняет раз с тем же ключом',
       async (_delivery, lost) => {
         const { next, requestId, again } = await resent(scene, lost);
@@ -650,6 +682,22 @@ describe('Conversation — отправку ввода нажали дважды
         expect(next.kit.ucs.calls[0]).toMatchObject({ requestId });
       },
     );
+  });
+});
+
+describe('Conversation — дело само убрало действие из вида', () => {
+  test('повтор «Отправить»: дела нет, слова о записи и шаг', async () => {
+    const { s, send } = await filled();
+    s.world.vanishes = true;
+    const saved = await crash(s, () => dark(s, () => s.pressRef(send)));
+    const next = up(s, saved);
+    const from = next.mark();
+
+    await next.pressRef(send);
+
+    expect(next.runs()).toBe(0);
+    expect(next.said(from)).toContain(UNSURE_STEP);
+    expect(next.body()).toContain('слово');
   });
 });
 
