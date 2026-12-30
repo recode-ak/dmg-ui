@@ -122,10 +122,35 @@ describe('LinkPress — что сказать о нажатии без связ�
     expect(link.state.get()).toBe('unsent');
   });
 
-  it('связь вернулась после перехода — тихо; действие запоминается только до возврата', () => {
+  it('связь мигнула ещё раз без нажатий — напоминание на месте', () => {
     const { link } = press();
     link.press(true);
     link.linked();
+
+    link.linked();
+
+    expect(link.state.get()).toBe('unsent');
+  });
+
+  it('между обрывами нажат раздел без связи — после возврата напоминание на месте', () => {
+    const { link } = press();
+    link.press(true);
+    link.linked();
+    link.press(false);
+    expect(link.state.get()).toBe('trying');
+
+    link.linked();
+
+    expect(link.state.get()).toBe('unsent');
+  });
+
+  it('напоминание прочитано нажатием при связи — после нового обрыва тихо', () => {
+    const { link, answers } = press();
+    link.press(true);
+    link.linked();
+    answers.now = false;
+    link.press(false);
+    answers.now = true;
     link.press(false);
 
     link.linked();

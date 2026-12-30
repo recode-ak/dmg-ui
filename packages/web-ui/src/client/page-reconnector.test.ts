@@ -688,6 +688,17 @@ describe('PageReconnector.now', () => {
     expect(rig.created).toHaveLength(8);
   });
 
+  test('после сна срок паузы прошёл, а таймер не сработал — попытка сразу', async () => {
+    const { rig } = await failing(7);
+    rig.clock.sleep(60_000);
+
+    expect(rig.r.now()).toBe(true);
+    rig.clock.advance(0);
+    await flush();
+
+    expect(rig.created).toHaveLength(8);
+  });
+
   test('раньше nowMs от прошлой попытки — ровно в срок, не раньше', async () => {
     const { rig } = await failing(7);
     rig.clock.advance(500);

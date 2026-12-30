@@ -15,7 +15,10 @@ export class LinkPress {
   private current: LinkState = 'quiet';
   private readonly listeners = new Set<(state: LinkState) => void>();
   private pressedAt = 0;
-  /** Нажимали действие: переход открывается сам, а оно не отправлено. */
+  /**
+   * Нажимали действие: переход открывается сам, а оно не отправлено. Держится,
+   * пока напоминание не прочитано: связь может мигнуть ещё раз.
+   */
   private acted = false;
   /** Отмена отложенного `failed`. */
   private late: (() => void) | undefined;
@@ -39,6 +42,7 @@ export class LinkPress {
   press(act: boolean): void {
     if (!this.spec.now()) {
       // Связь есть: напоминание прочитано.
+      this.acted = false;
       if (this.current === 'unsent') this.turn('quiet');
       return;
     }
@@ -79,9 +83,7 @@ export class LinkPress {
   /** Связь вернулась. */
   linked(): void {
     this.cancelLate();
-    const next = this.acted ? 'unsent' : 'quiet';
-    this.acted = false;
-    this.turn(next);
+    this.turn(this.acted ? 'unsent' : 'quiet');
   }
 
   private cancelLate(): void {

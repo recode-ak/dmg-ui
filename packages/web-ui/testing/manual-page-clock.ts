@@ -57,6 +57,15 @@ export class ManualPageClock implements PageClock {
     this.time = target;
   }
 
+  /**
+   * Время ушло вперёд, а таймеры стояли — как у телефона после сна: ничего не
+   * исполняется, и ждущим вызовам осталось столько же, сколько было.
+   */
+  sleep(ms: number): void {
+    this.time += ms;
+    this.planned = this.planned.map((p) => ({ ...p, at: p.at + ms }));
+  }
+
   /** Сроки ждущих вызовов — через сколько мс от `now()`, по возрастанию. */
   pending(): readonly number[] {
     return this.planned.map((p) => p.at - this.time).sort((a, b) => a - b);

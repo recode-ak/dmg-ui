@@ -232,7 +232,7 @@ export class PageReconnector {
           RECONNECT.nowMs,
           Math.max(0, this.tried + RECONNECT.nowMs - now),
         );
-        if (now + left >= due) return;
+        if (now < due && now + left >= due) return;
         cancel();
         due = now + left;
         passed = 'hurried';

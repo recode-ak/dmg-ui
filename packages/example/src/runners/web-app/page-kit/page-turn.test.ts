@@ -85,7 +85,8 @@ const stage = () => {
       ),
   };
   const listeners = new Map<string, () => void>();
-  const frames: (() => void)[] = [];
+  const frames: ((time: number) => void)[] = [];
+  let time = 0;
   const addresses = new Map<PageRegionName, AddressJson>();
   let listener: (bars: readonly RegionBar[]) => void = () => {};
   let watched = true;
@@ -98,7 +99,7 @@ const stage = () => {
       removeEventListener: (type: string) => {
         listeners.delete(type);
       },
-      requestAnimationFrame: (run: () => void) => frames.push(run),
+      requestAnimationFrame: (run: (time: number) => void) => frames.push(run),
     } as unknown as Window,
     shell: {
       watch: (told) => {
@@ -111,10 +112,11 @@ const stage = () => {
     address: (region) => addresses.get(region),
     label: (address) => LABELS[(address as { screen: string }).screen],
   });
-  /** `count` кадров: каждый — и всё, что ждало его. */
-  const frame = async (count = 1) => {
+  /** `count` кадров через `ms`: каждый — и всё, что ждало его. */
+  const frame = async (count = 1, ms = 20) => {
     for (let n = 0; n < count; n += 1) {
-      for (const run of frames.splice(0)) run();
+      time += ms;
+      for (const run of frames.splice(0)) run(time);
       await Promise.resolve();
       await Promise.resolve();
     }
@@ -239,22 +241,45 @@ describe('watchTurns — фокус после поворота', () => {
     expect(h1.tabIndex).toBe(0);
   });
 
-  it('заголовка ещё нет — ждёт кадрами, не дольше 300', async () => {
+  it('заголовка ещё нет — ждёт кадрами, не дольше 5 с', async () => {
     const rig = opened();
     rig.show(screen('news'));
-    await rig.frame(299);
+    await rig.frame(249);
     const h1 = rig.heading();
     await rig.frame();
     expect(rig.page.activeElement).toBe(h1);
 
     rig.show(screen('card'));
     h1.drop();
-    await rig.frame(300);
+    await rig.frame(251);
     const late = rig.heading();
     await rig.frame(5);
 
     expect(late.focused).toEqual([]);
     expect(rig.frames).toEqual([]);
+  });
+
+  it('частые кадры времени не сокращают: заголовок на четвёртой секунде берётся', async () => {
+    const rig = opened();
+    rig.show(screen('news'));
+    await rig.frame(480, 8);
+    const h1 = rig.heading();
+
+    await rig.frame(1, 8);
+
+    expect(rig.page.activeElement).toBe(h1);
+  });
+
+  it('скрытая вкладка ожидание не тратит: долгий кадр — не больше 100 мс', async () => {
+    const rig = opened();
+    rig.show(screen('news'));
+    await rig.frame();
+    await rig.frame(1, 60_000);
+    const h1 = rig.heading();
+
+    await rig.frame();
+
+    expect(rig.page.activeElement).toBe(h1);
   });
 
   it('после popstate — preventScroll; следующий переход снова прокручивает', async () => {
@@ -349,7 +374,7 @@ describe('watchTurns — фокус после поворота', () => {
     expect(rig.page.activeElement).toBe(h1);
   });
 
-  it('заголовок снят со страницы за 30 кадров — фокус на новый', async () => {
+  it('заголовок снят со страницы за полсекунды — фокус на новый', async () => {
     const rig = opened();
     const first = rig.heading();
     rig.show(screen('news'));
@@ -390,11 +415,11 @@ describe('watchTurns — фокус после поворота', () => {
     expect(h1.focused).toHaveLength(1);
   });
 
-  it('после 30 кадров держать перестаёт', async () => {
+  it('продержав полсекунды, держать перестаёт', async () => {
     const rig = opened();
     const h1 = rig.heading();
     rig.show(screen('news'));
-    await rig.frame(31);
+    await rig.frame(27);
 
     h1.drop();
     const next = rig.heading();
@@ -450,6 +475,21 @@ describe('watchTurns — тот же адрес: waiting стал shown', () => 
 
     expect(rig.page.activeElement).toBe(section);
   });
+
+  it.each(['failed', 'refused', 'signIn', 'absent'] as const)(
+    'связь кончилась видом %s — фокус тоже на h1',
+    async (kind) => {
+      const { rig, own } = waiting();
+      await rig.frame(40);
+
+      rig.show(screen('news'), kind);
+      own.drop();
+      const said = rig.heading();
+      await rig.frame();
+
+      expect(rig.page.activeElement).toBe(said);
+    },
+  );
 
   it('фокус в меню не трогается', async () => {
     const { rig } = waiting();

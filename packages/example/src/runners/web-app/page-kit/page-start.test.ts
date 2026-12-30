@@ -293,12 +293,20 @@ describe('startPage — нажатие и возврат сети', () => {
 
   it('вкладка скрывается — попытки нет', async () => {
     const rig = await offline();
+    // До пятой ступени, как выше: попытке от `now()` есть что сокращать.
+    for (const step of [500, 1_000, 2_000, 4_000]) {
+      rig.clock.advance(step);
+      await turn();
+      await rig.fail();
+    }
     Object.assign(rig.env.browser.document, { visibilityState: 'hidden' });
-    const before = rig.clock.pending();
+    const before = rig.sockets.length;
 
     rig.listeners.get('visibilitychange')({});
+    rig.clock.advance(NOW_MS);
+    await turn();
 
-    expect(rig.clock.pending()).toEqual(before);
+    expect(rig.sockets).toHaveLength(before);
   });
 
   it('неудача попытки — и lost, и слова «не вышло»', async () => {

@@ -7,10 +7,12 @@ import type { ModuleShell, PageRegionName } from 'dmg-ui/web-ui';
 /** Где фокус — набранное человека: уводить нельзя. */
 const FIELD =
   'input:not([type="checkbox"], [type="radio"], [type="submit"], [type="button"]), textarea, select, [contenteditable]';
-/** Сколько кадров ждать заголовок — около пяти секунд. */
-const WAIT_FRAMES = 300;
-/** Сколько кадров держать: раздел сменяет заголовок каркаса своим. */
-const HELD_FRAMES = 30;
+/** Сколько ждать заголовок. */
+const WAIT_MS = 5_000;
+/** Сколько держать: раздел сменяет заголовок каркаса своим. */
+const HELD_MS = 500;
+/** Самое большее за кадр: скрытая вкладка кадров не даёт и ожидания не тратит. */
+const STEP_MS = 100;
 
 type PageTurnsSpec = {
   readonly browser: Window;
@@ -64,9 +66,17 @@ export const watchTurns = ({
     const from = page.activeElement;
     let given: HTMLElement | undefined;
     let held = 0;
-    for (let frame = 0; frame < WAIT_FRAMES && held < HELD_FRAMES; frame += 1) {
-      await new Promise((done) => browser.requestAnimationFrame(done));
+    let spent = 0;
+    let last: number | undefined;
+    // Время, а не число кадров: частота экрана у всех разная.
+    while (spent < WAIT_MS && held < HELD_MS) {
+      const time = await new Promise<number>((done) =>
+        browser.requestAnimationFrame(done),
+      );
       if (mine !== turn) return;
+      const step = last === undefined ? 0 : Math.min(STEP_MS, time - last);
+      last = time;
+      spent += step;
       const active = page.activeElement as HTMLElement | null;
       const idle = active === null || active === page.body;
       if (given !== undefined) {
@@ -74,7 +84,7 @@ export const watchTurns = ({
         if (!idle && active !== given) return;
         if (given.isConnected && seen(given)) {
           if (idle) return;
-          held += 1;
+          held += step;
           continue;
         }
       } else if (!idle) {
@@ -103,7 +113,8 @@ export const watchTurns = ({
     const screen = at === undefined ? undefined : label(at);
     page.title = screen === undefined ? name : `${screen} — ${name}`;
     const next = `${bar.region} ${JSON.stringify(at)}`;
-    const arrived = next === place && waited && bar.place.kind === 'shown';
+    // Ожидание кончилось любым видом: и отказу нужен фокус на заголовке.
+    const arrived = next === place && waited && bar.place.kind !== 'waiting';
     waited = bar.place.kind === 'waiting';
     if (next === place && !arrived) return;
     const first = place === undefined;
