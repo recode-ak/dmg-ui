@@ -531,6 +531,9 @@ const sceneOf = (
 };
 type Scene = ReturnType<typeof sceneOf>;
 
+/** Вид отказа чтения, когда сервис молчит, — без слов беседы. */
+const SILENCE_SHOWN = 'Сервис недоступен';
+
 /** «Выполнено», сервис молчит, экран перечитать не вышло. */
 const silent = async (label = 'Выполнено') => {
   const s = sceneOf();
@@ -679,6 +682,34 @@ describe('Дело без ответа и чтение без ответа — �
     await next.press('Выполнено');
 
     expect(next.runs()).toBe(0);
+  });
+
+  test('перезапуск, сервис всё ещё молчит: над отказом «Экран обновился.» не стоит', async () => {
+    const { s } = await silent();
+    const next = sceneOf(s.world, s.messenger, s.conversation.snapshot());
+
+    await next.press('Выполнено');
+
+    expect(next.runs()).toBe(0);
+    expect(next.labels()).toEqual(['Повторить', 'В начало']);
+    expect(next.body()).toBe(SILENCE_SHOWN);
+
+    next.recover();
+    await next.press('Повторить');
+    await next.press('Выполнено');
+
+    expect(next.runs()).toBe(1);
+  });
+
+  test('перезапуск, доступ отобран: это ответ, слова беседы над отказом как были', async () => {
+    const { s } = await silent();
+    s.refuseReads(DENIED);
+    const next = sceneOf(s.world, s.messenger, s.conversation.snapshot());
+
+    await next.press('Выполнено');
+
+    expect(next.runs()).toBe(0);
+    expect(next.body().startsWith(`${STALE}\n\n`)).toBe(true);
   });
 
   test('мастер: «Закрыть ввод» при молчании — прежний экран, дело с полями заново не открыто', async () => {
