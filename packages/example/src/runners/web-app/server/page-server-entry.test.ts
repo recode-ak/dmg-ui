@@ -45,12 +45,14 @@ const serve = async ({
   origin: domain,
   port = 0,
   person = async (): Promise<SignInPerson> => ({ kind: 'known', uuid: ANNA }),
+  off = () => {},
 }: {
   signIn?: boolean;
   telegram?: string | undefined;
   origin?: string;
   port?: number;
   person?: () => Promise<SignInPerson>;
+  off?: () => void;
 } = {}) => {
   const logger = new MemoryLogger();
   const context = { bus: new InProcEventBus(logger), logger };
@@ -94,7 +96,7 @@ const serve = async ({
     ...(domain === undefined ? {} : { origin: domain }),
     title: 'Задачи',
     port,
-    off: () => {},
+    off,
   });
   let running = true;
   const stop = async () => {
@@ -173,6 +175,28 @@ const overSocket = async (port: number, path: string, cookie: string) => {
   return done.promise;
 };
 
+/**
+ * Таймер со сроком `ms` не идёт сам: сработает по `fire`. Остальные — обычные.
+ */
+const heldTimer = (ms: number) => {
+  const real = globalThis.setTimeout;
+  let held: (() => void) | undefined;
+  globalThis.setTimeout = ((run: () => void, delay?: number) => {
+    if (delay !== ms) return real(run, delay);
+    held = run;
+    return real(() => {}, delay);
+  }) as typeof setTimeout;
+  return {
+    fire: () => {
+      if (held === undefined) throw new Error('таймер не заведён');
+      held();
+    },
+    restore: () => {
+      globalThis.setTimeout = real;
+    },
+  };
+};
+
 describe('вход на servePage', () => {
   it('весь путь: 303 на место, пропуск Strict, /_me — вошедший', async () => {
     const stand = await standUp();
@@ -210,9 +234,10 @@ describe('вход на servePage', () => {
   it('обмен и person вместе дольше простоя сервера — ответ всё же приходит', async () => {
     const stand = await standUp();
     stand.delayMs = 5000;
+    const person = Promise.withResolvers<SignInPerson>();
     const s = await serve({
       telegram: stand.origin,
-      person: () => new Promise<SignInPerson>(() => {}),
+      person: () => person.promise,
     });
     const { cookie, back } = await toTelegram(s, stand);
 
@@ -221,7 +246,48 @@ describe('вход на servePage', () => {
 
     expect(answer).toStartWith('HTTP/1.1 303');
     expect(answer).toContain('/_enter/out?why=busy&');
+    // Остановка ждёт само обещание.
+    person.resolve({ kind: 'busy' });
   }, 30_000);
+
+  it('person дольше срока: busy уже отвечен, а stop() и off ждут само обещание', async () => {
+    const stand = await standUp();
+    const events: string[] = [];
+    const asking = Promise.withResolvers<void>();
+    const answer = Promise.withResolvers<SignInPerson>();
+    const s = await serve({
+      telegram: stand.origin,
+      person: () => {
+        asking.resolve();
+        return answer.promise;
+      },
+      off: () => {
+        events.push('off');
+      },
+    });
+    const { cookie, back } = await toTelegram(s, stand);
+    const deadline = heldTimer(10_000);
+    try {
+      const sent = s.ask(back, { cookies: cookie });
+      await asking.promise;
+      deadline.fire();
+      expect((await sent).headers.get('location')).toContain(
+        '/_enter/out?why=busy&',
+      );
+    } finally {
+      deadline.restore();
+    }
+    const stopped = s.stop().then(() => events.push('stopped'));
+    // Несколько оборотов цикла: серверу сокетов ждать уже некого.
+    for (let turn = 0; turn < 20; turn += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    expect(events).toEqual([]);
+    answer.reject(new Error('поздний отказ'));
+    await stopped;
+    expect(events).toEqual(['off', 'stopped']);
+  });
 
   it('свой домен: cookie попытки __Host- и Secure', async () => {
     const s = await serve({ origin: DOMAIN });

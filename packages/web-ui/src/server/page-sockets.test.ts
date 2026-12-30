@@ -349,6 +349,27 @@ describe('PageSockets.stop', () => {
     await stopping;
   });
 
+  test('пока сокет ждёт начатое, ping — pong; прочие кадры не исполняются, остановку ping не держит', async () => {
+    const b = bridge();
+    const busy = await connected(b);
+    b.sockets.message(busy, 'вызов');
+
+    const stopping = b.sockets.stop();
+    b.sockets.message(busy, JSON.stringify({ kind: 'ping' }));
+    b.sockets.message(busy, JSON.stringify({ kind: 'unwatch', watch: 'w1' }));
+    b.sockets.message(busy, 'не JSON');
+
+    expect(busy.sent).toEqual([JSON.stringify({ kind: 'pong' })]);
+    expect(b.host.received).toEqual(['вызов']);
+    expect(b.logger.records).toEqual([]);
+
+    b.host.receiving[0]?.resolve();
+
+    expect(await settled(stopping)).toBe('разрешён');
+    b.sockets.message(busy, JSON.stringify({ kind: 'ping' }));
+    expect(busy.sent).toHaveLength(1);
+  });
+
   test.each([
     ['принял', (b: Bridge) => b.host.accept(), 1],
     ['отказал', (b: Bridge) => b.host.refuse(), 0],

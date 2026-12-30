@@ -463,9 +463,11 @@ describe('servePage — соединение и остановка', () => {
     const issuing = Promise.withResolvers<void>();
     const release = Promise.withResolvers<string>();
     const { server, guest } = await serve(
-      () => {
+      async () => {
         issuing.resolve();
-        return release.promise;
+        const pass = await release.promise;
+        events.push('issue');
+        return pass;
       },
       () => {
         events.push('off');
@@ -483,7 +485,7 @@ describe('servePage — соединение и остановка', () => {
 
     expect(response.status).toBe(204);
     expect(response.headers.get('set-cookie')).toStartWith(`${COOKIE}=pass-1;`);
-    expect(events).toEqual(['off']);
+    expect(events).toEqual(['issue', 'off']);
   });
 
   it('браузер оборвал запрос, а пропуск ещё выдаётся — stop() ждёт', async () => {
@@ -572,6 +574,38 @@ describe('servePage — /health', () => {
     expect(sent.status).toBe(503);
     expect(logger.records.filter((r) => r.level === 'error')).toHaveLength(1);
     expect(JSON.stringify(logger.records)).not.toContain('страж');
+  });
+
+  it('висит, а спросивший ушёл — stop() разрешается; поздний отказ пойман', async () => {
+    const asked = Promise.withResolvers<void>();
+    const check = Promise.withResolvers<boolean>();
+    const { server, origin, logger } = await serve(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      {
+        health: () => {
+          asked.resolve();
+          return check.promise;
+        },
+      },
+    );
+    const leaving = new AbortController();
+    const sent = fetch(`${origin}/health`, { signal: leaving.signal }).catch(
+      () => 'оборван',
+    );
+    await asked.promise;
+    leaving.abort();
+    expect(await sent).toBe('оборван');
+
+    await server.stop();
+    check.reject(new Error('страж-здоровья'));
+    for (let turn = 0; turn < 5; turn += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    expect(logger.records.filter((r) => r.level === 'error')).toHaveLength(1);
   });
 
   it('без поля — страница, как любой адрес', async () => {

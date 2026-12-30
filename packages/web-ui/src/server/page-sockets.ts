@@ -1,6 +1,11 @@
 import type { Result } from 'dmg-core';
+import * as v from 'valibot';
 import { PAGE_CHANNEL } from '../page-channel.const';
-import type { RefusedMessage } from '../wire/page-messages.types';
+import { ClientMessage } from '../wire/page-messages';
+import type {
+  RefusedMessage,
+  ServerMessage,
+} from '../wire/page-messages.types';
 import { PAGE_CLOSE } from '../wire/page-wire.const';
 import type { ServerLink } from '../wire/page-wire.types';
 import { SOCKET_LOGS, STOP_CLOSE } from './page-server.const';
@@ -12,6 +17,18 @@ import type {
 
 /** Ответ на двоичный кадр — тот же отказ, что на мусор (ERR-01). */
 const BINARY_REFUSED: RefusedMessage = { kind: 'refused', reason: 'malformed' };
+
+const PONG: ServerMessage = { kind: 'pong' };
+
+const isPing = (data: string | Uint8Array): boolean => {
+  if (typeof data !== 'string') return false;
+  try {
+    const parsed = v.safeParse(ClientMessage, JSON.parse(data));
+    return parsed.success && parsed.output.kind === 'ping';
+  } catch {
+    return false;
+  }
+};
 
 /**
  * Мост событий сокета сервера к порту серверной половины (D-UI-71): открытие —
@@ -57,12 +74,18 @@ export class PageSockets {
    * Кадр клиента. Строка — в `receive` сразу, без ожидания предыдущей:
    * порядок начала обработки — порядок прихода (`watch` раньше `call`).
    * Двоичный — `refused`, соединение живо. До связи — закрытие
-   * `PAGE_CLOSE.protocol`. После закрытия и после `stop()` — без действия.
+   * `PAGE_CLOSE.protocol`. После закрытия — без действия; после `stop()`, пока
+   * сокет ждёт начатое, — `pong` на `ping`, прочее не исполняется.
    */
   message(socket: PageServerSocket, data: string | Uint8Array): void {
-    if (this.stopping !== undefined) return;
     const state = this.states.get(socket);
     if (state === undefined || state.closed) return;
+    // Остановка ждёт начатого: без `pong` клиент порвал бы сокет по тишине
+    // раньше, чем получит ответ.
+    if (this.stopping !== undefined) {
+      if (isPing(data)) socket.send(JSON.stringify(PONG));
+      return;
+    }
     if (state.link === undefined) {
       state.closed = true;
       this.spec.logger.warn(PAGE_CHANNEL, SOCKET_LOGS.early);
@@ -118,14 +141,11 @@ export class PageSockets {
    */
   stop(): Promise<void> {
     if (this.stopping !== undefined) return this.stopping;
-    // До закрытий: `close` сокета может позвать мост прямо из них.
-    const done = Promise.withResolvers<void>();
-    this.stopping = done.promise;
     for (const [socket, state] of this.states) {
       if (state.receiving === 0) this.leave(socket, state);
     }
-    Promise.allSettled(this.running).then(() => done.resolve());
-    return done.promise;
+    this.stopping = Promise.allSettled(this.running).then(() => {});
+    return this.stopping;
   }
 
   private track(work: Promise<void>): void {

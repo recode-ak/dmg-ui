@@ -138,7 +138,8 @@ export const signInRoutes = ({
     }
     if (pathname === ENTRY_PATHS.back) {
       return back(request, bound).then((response) => {
-        // В адресе — код входа: дальше он не должен уйти ни одним ответом.
+        // В адресе — код входа: дальше он не должен уйти ни одним ответом
+        // обработчика этого адреса.
         response.headers.set('Referrer-Policy', 'no-referrer');
         return response;
       });

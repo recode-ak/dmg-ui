@@ -146,6 +146,20 @@ export const servePage = async <U extends Subject>({
   let gate: PageGate;
   let origins: string[] = [];
   let policy = '';
+  /**
+   * Начатое, что пишет: запросы и `signIn.person`. Его дожидается остановка,
+   * даже если браузер ушёл. `/health` сюда не входит: она не пишет ничего, а
+   * зависшая держала бы остановку.
+   */
+  const answering = new Set<Promise<unknown>>();
+  const track = <T>(answer: T): T => {
+    if (answer instanceof Promise) {
+      const done = () => answering.delete(answer);
+      answering.add(answer);
+      answer.then(done, done);
+    }
+    return answer;
+  };
   // До `Bun.serve`: негодное поле `telegram` — бросок без занятого порта.
   const entry =
     signIn === undefined
@@ -153,6 +167,7 @@ export const servePage = async <U extends Subject>({
       : new TelegramEntry({
           signIn,
           logger,
+          asked: track,
           cookie: passes.cookie,
           secure,
           passCookie: (pass, maxAge) => passCookie(pass, maxAge),
@@ -258,33 +273,22 @@ export const servePage = async <U extends Subject>({
     }
   };
 
-  /** Начатые запросы: их дожидается остановка, даже если браузер ушёл. */
-  const answering = new Set<Promise<unknown>>();
-  const track = <T>(answer: T): T => {
-    if (answer instanceof Promise) {
-      const done = () => answering.delete(answer);
-      answering.add(answer);
-      answer.then(done, done);
-    }
-    return answer;
-  };
-
   const handle = (
     request: Request,
     bound: Bun.Server<PageAdmission>,
   ): Response | undefined | Promise<Response> => {
     const { pathname } = new URL(request.url);
     if (pathname === '/_guest' && request.method === 'POST') {
-      return guest(request);
+      return track(guest(request));
     }
     const signed = routes?.(request, bound);
-    if (signed !== undefined) return signed;
+    if (signed !== undefined) return track(signed);
     if (
       signIn !== undefined &&
       pathname === '/_me' &&
       request.method === 'GET'
     ) {
-      return me(request, signIn);
+      return track(me(request, signIn));
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return status(405);
@@ -312,7 +316,7 @@ export const servePage = async <U extends Subject>({
     port,
     // Тело запроса странице не нужно.
     maxRequestBodySize: 1024,
-    fetch: (request, bound) => track(handle(request, bound)),
+    fetch: handle,
     // Текст броска в лог и ответ не идёт: в нём бывают пропуск и заголовки.
     error: () => {
       logger.error(LOG_SOURCE, 'сбой обработки запроса');
