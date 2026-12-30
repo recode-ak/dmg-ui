@@ -304,11 +304,14 @@ export class ConversationInput {
     }
     const wizard = this.active();
     if (wizard === undefined) {
+      if (await this.parts.screens.reshown()) return;
       await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
       return;
     }
     if (!ConversationInput.fits(wizard, entry)) {
-      await this.parts.output.react(WIZARD_TEXTS.passed);
+      // Нынешнего шага человек не видел: он приходит вместо слов о пройденном.
+      if (this.parts.output.missed()) await this.again(wizard);
+      else await this.parts.output.react(WIZARD_TEXTS.passed);
       return;
     }
     switch (entry.kind) {
@@ -321,6 +324,11 @@ export class ConversationInput {
         return;
       case 'wizard':
         if (await this.repeated(entry.ref, wizard)) return;
+        // «Отправить» под итогом, которого человек не видел, дела не зовёт.
+        if (entry.act === 'send' && this.parts.output.missed()) {
+          await this.again(wizard);
+          return;
+        }
         await this.act(wizard, entry.act, trace);
         return;
       default:
@@ -640,6 +648,16 @@ export class ConversationInput {
       ...(this.replacing ? { lead: CONVERSATION_TEXTS.replaced } : {}),
       ...(sent === undefined ? {} : { sent }),
     };
+  }
+
+  /**
+   * Шаг вместо жеста по тому, чего человек не видел: показ не дошёл
+   * (D-UI-268). Исход отправки неизвестен — слова о записи не теряются.
+   */
+  async again(wizard: Wizard): Promise<void> {
+    const { screens } = this.parts;
+    const unsure = screens.doubted() && screens.unsureDeed();
+    await this.ask(wizard, unsure ? ConversationInput.unsureNote() : undefined);
   }
 
   /**

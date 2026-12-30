@@ -104,6 +104,8 @@ type ScreensParts = {
   readonly refreshed: (instance: ScreenInstance) => void;
   /** Вид экрана снимка совпал с показанным: ревизия `to` вместо прежней — для черновика беседы. */
   readonly rebased: (serial: Serial, from: number, to: number) => void;
+  /** Живой мастер спрошен заново; мастера нет — false. */
+  readonly asked: () => Promise<boolean>;
   /** Есть черновик над экраном: перечитывание показывает вид, мастер сверяет сам. */
   readonly drafts: (serial: Serial) => boolean;
   /** Экран — разговор (`talk`): его текст перед видом в снимок не идёт. */
@@ -148,7 +150,7 @@ export class ConversationScreens {
   > {
     const live = this.live;
     if (live !== undefined && live.serial === serial) return live;
-    await this.parts.output.closed();
+    if (!(await this.reshown())) await this.parts.output.closed();
     return undefined;
   }
 
@@ -482,6 +484,19 @@ export class ConversationScreens {
   }
 
   /**
+   * Последний показ не дошёл: жест по тому, чего человек не видел, не
+   * исполняется и на него не отвечают — сначала приходит нынешний шаг или вид
+   * (D-UI-268). `true` — пришёл он вместо исполнения или ответа.
+   */
+  async reshown(): Promise<boolean> {
+    const live = this.live;
+    if (live === undefined || !this.parts.output.missed()) return false;
+    if (await this.parts.asked()) return true;
+    await this.show(ConversationScreens.answer(live.doubt?.unsure === true));
+    return true;
+  }
+
+  /**
    * Перечитать экран под сомнением на месте. Ответ — сомнение снято, черновик
    * на новой ревизии; ссылки прежнего показа остаются на старой: нажатие,
    * посланное до ответа, дела не исполнит. Молчание — вид, его кнопки и
@@ -515,6 +530,8 @@ export class ConversationScreens {
    * показана под сомнением, и перенос исполнил бы дело без проверки.
    */
   distrusts(ref: string): boolean {
+    // Кнопка могла быть видна, когда новый показ не дошёл (D-UI-268).
+    if (this.parts.output.stranded(ref)) return true;
     const live = this.live;
     const entry = this.parts.refs.entry(ref);
     if (entry === undefined) return false;
@@ -697,6 +714,11 @@ export class ConversationScreens {
   ): Promise<void> {
     const view = live.instance.view();
     const composed = this.compose(view);
+    // Прежние слова человек не получил: они важнее «Экран обновился.».
+    const asked =
+      note === CONVERSATION_TEXTS.stale && this.parts.output.missed()
+        ? (live.note ?? note)
+        : note;
     const behind =
       view.behind === undefined
         ? undefined
@@ -705,7 +727,8 @@ export class ConversationScreens {
           : CONVERSATION_TEXTS.behind;
     // «Экран обновился.» под пометкой противоречит ей: нажата прежняя кнопка.
     const fresh =
-      note === CONVERSATION_TEXTS.stale || note === CONVERSATION_TEXTS.checked;
+      asked === CONVERSATION_TEXTS.stale ||
+      asked === CONVERSATION_TEXTS.checked;
     // И над отказом чтения: прочитать не вышло — ничего не обновилось.
     const failed =
       view.refusal !== undefined && RefusalText.unanswered(view.refusal);
@@ -714,7 +737,7 @@ export class ConversationScreens {
         ? this.parts.output.unknownRefText()
         : failed && fresh
           ? undefined
-          : note;
+          : asked;
     const above = (line: string | undefined) =>
       [line, behind].filter((part) => part !== undefined).join('\n\n') ||
       undefined;
@@ -742,6 +765,8 @@ export class ConversationScreens {
     // Показ целиком — только доставленный: недоставку исправит следующее
     // перечитывание и с прежним видом.
     live.seen = undefined;
+    // До отправки: недошедшие слова повторит следующий показ.
+    live.note = kept;
     const delivered = await this.parts.output.view(
       live.serial,
       messages,
@@ -750,7 +775,6 @@ export class ConversationScreens {
     );
     if (delivered) {
       live.warned = behind !== undefined;
-      live.note = kept;
       live.seen = { ...this.sight(view), revision: view.revision };
     }
   }
@@ -768,7 +792,7 @@ export class ConversationScreens {
   async turn(serial: Serial, page: number): Promise<void> {
     const live = this.live;
     if (live === undefined || live.serial !== serial) {
-      await this.parts.output.closed();
+      if (!(await this.reshown())) await this.parts.output.closed();
       return;
     }
     live.page = page;

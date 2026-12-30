@@ -176,6 +176,12 @@ export class Conversation {
         log: this.log,
         refreshed: (instance) => this.refreshed(instance),
         rebased: (serial, from, to) => this.input.rebase(serial, from, to),
+        asked: async () => {
+          const wizard = this.input.active();
+          if (wizard === undefined) return false;
+          await this.input.again(wizard);
+          return true;
+        },
         drafts: (serial) => this.input.drafts(serial),
         talks: (screen) => this.talks(screen),
       },
@@ -497,6 +503,10 @@ export class Conversation {
       await this.output.note(CONVERSATION_TEXTS.foreignQuote);
       return 'quote';
     }
+    // Ответ на вопрос, которого человек не видел, в поле не попадает.
+    if (this.input.active() !== undefined && (await this.screens.reshown())) {
+      return 'input';
+    }
     const typed = await this.typed(signal.text, trace);
     if (typed !== undefined) return typed;
     // Сверх предела сигнала оформление не читается, сам текст — прежний.
@@ -574,6 +584,8 @@ export class Conversation {
       await this.screens.decline(CONVERSATION_TEXTS.noNumber(hit.number));
       return 'miss';
     }
+    // Номер назван по списку, нового вида которого человек не видел.
+    if (await this.screens.reshown()) return 'row';
     const revision = await this.screens.actual(view.revision);
     if (revision === undefined) return 'row';
     await this.outcomes.act(
@@ -614,7 +626,8 @@ export class Conversation {
   private async stale(trace: Trace): Promise<void> {
     if (this.screens.current() === undefined) {
       await this.screens.home(trace, this.output.unknownRefText());
-    } else if (this.screens.doubted()) await this.verify(trace);
+    } else if (await this.screens.reshown()) return;
+    else if (this.screens.doubted()) await this.verify(trace);
     else await this.output.unknownRef();
   }
 
@@ -722,12 +735,15 @@ export class Conversation {
         if (entry.draft !== undefined) {
           const wizard = this.input.live(entry.draft);
           if (wizard === undefined) {
+            if (await this.screens.reshown()) return;
             await this.output.react(CONVERSATION_TEXTS.unavailable);
             return;
           }
           if (!entry.yes) await this.input.reask(wizard);
           else if (!(await this.input.repeated(pressed, wizard))) {
-            await this.input.confirmed(wizard, trace);
+            // Введённое после вопроса человек не видел: сначала шаг.
+            if (this.output.missed()) await this.input.again(wizard);
+            else await this.input.confirmed(wizard, trace);
           }
           return;
         }
@@ -806,6 +822,7 @@ export class Conversation {
     const view = on.instance.view();
     const action = pick(view);
     if (action === undefined) return false;
+    if (await this.screens.reshown()) return true;
     const revision = await this.screens.actual(view.revision);
     if (revision === undefined) return true;
     await this.outcomes.act(

@@ -411,6 +411,8 @@ export type PlaceJson = {
   readonly history?: string;
   /** Последнее сообщение места со ссылками — для `retire` после перезапуска. */
   readonly message?: Message;
+  /** Последний показ в место не дошёл; нет — дошёл. */
+  readonly missed?: boolean;
 };
 
 /** Живой экран беседы в снимке. */

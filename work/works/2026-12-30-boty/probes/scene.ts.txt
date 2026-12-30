@@ -189,6 +189,54 @@ const StepScreenDef = ScreenDef.define({
 });
 type Step = typeof StepScreenDef;
 
+/** Экран со строками-делами: строку называют номером. */
+const BoardScreenDef = ScreenDef.define({
+  name: 'board',
+  label: 'Доска',
+  description: 'Строки с делом.',
+  reads: [],
+  data: v.object({
+    items: v.array(
+      v.object({
+        id: v.pipe(v.string(), v.description('Ключ')),
+        title: v.pipe(v.string(), v.description('Подпись')),
+      }),
+    ),
+  }),
+  actions: {
+    tick: {
+      label: 'Отметить строку',
+      description: 'Дело строки.',
+      input: v.object({ itemId: v.pipe(v.string(), v.description('Строка')) }),
+      row: { list: 'items', key: 'id', label: 'title' },
+      uc: CompleteTaskUcDef,
+    },
+  },
+});
+
+class BoardCode extends ScreenCode<typeof BoardScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof BoardScreenDef>> = {
+    tick: {
+      command: () => ({ taskId: '00000000-0000-4000-8000-0000000000b8' }),
+      done: () => BoardScreenDef.at({}),
+    },
+  };
+  constructor(private readonly world: World) {
+    super();
+  }
+  override async load(): Promise<
+    Result<{ items: { id: string; title: string }[] }, DomainError>
+  > {
+    this.world.loads += 1;
+    const at = ++SEQ.n;
+    const { failure, mark } = this.world;
+    if (failure === undefined) SEQ.good = at;
+    return failure === undefined
+      ? ok({ items: [{ id: mark.slice(0, 8), title: mark.slice(0, 8) }] })
+      : err(failure);
+  }
+}
+
 class ChatCode extends ScreenCode<Chat> {
   override readonly actions: Partial<ActionSteps<Chat>> = {
     ask: {
@@ -303,7 +351,7 @@ const LessonModuleDef = UiModuleDef.define({
   name: 'silentLesson',
   label: 'Урок',
   description: 'Урок под молчанием.',
-  screens: [LessonScreenDef, HallScreenDef, ChatScreenDef, StepScreenDef],
+  screens: [LessonScreenDef, HallScreenDef, ChatScreenDef, StepScreenDef, BoardScreenDef],
   stories: [],
 });
 const SetDef = UiSetDef.define({
@@ -341,6 +389,11 @@ const AppDef = UiAppDef.define({
       description: 'Шаг.',
       address: StepScreenDef.at({}),
     },
+    board: {
+      label: 'Доска',
+      description: 'Доска.',
+      address: BoardScreenDef.at({}),
+    },
   },
 });
 const viewsOf = (world: World, caught: Record<string, string> = {}) =>
@@ -364,6 +417,13 @@ const viewsOf = (world: World, caught: Record<string, string> = {}) =>
       ScreenPresenter.for(StepScreenDef, ({ data }) =>
         LESSON(data?.mark ?? ''),
       ),
+      ScreenPresenter.of(BoardScreenDef, {
+        choices: { tick: 'numbers' },
+        render: (view, kit) =>
+          kit.message(
+            `Доска: ${(view.data?.items ?? []).map((i) => i.title).join(', ')}`,
+          ),
+      }),
     ]),
   ]);
 
@@ -374,7 +434,7 @@ export const sceneOf = (
   messenger = MemoryMessenger.editing(),
   snapshot?: ConversationSnapshot,
   caught?: Record<string, string>,
-  home: 'start' | 'hall' | 'chat' | 'step' = 'start',
+  home: 'start' | 'hall' | 'chat' | 'step' | 'board' = 'start',
 ) => {
   let ids = messenger.journal.length * 100;
   const kit = new RuntimeKit(
@@ -384,6 +444,7 @@ export const sceneOf = (
         CodeLoader.screen(HallScreenDef, async () => new HallCode()),
         CodeLoader.screen(ChatScreenDef, async () => new ChatCode(world)),
         CodeLoader.screen(StepScreenDef, async () => new StepCode(world)),
+        CodeLoader.screen(BoardScreenDef, async () => new BoardCode(world)),
       ]),
     ]),
   );

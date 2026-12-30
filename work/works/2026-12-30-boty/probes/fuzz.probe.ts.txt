@@ -5,18 +5,23 @@ const N = Number(process.env.N ?? 1500), START = Number(process.env.SEED ?? 0);
 const RESTART = process.env.RESTART === '1', LATE = process.env.HOME_KIND ?? 'mix';
 const rnd = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 type Run = { at: number; end: number; id: string; key: string; how: string };
+// Жесты, что были: сколько раз каждый сделан и исполнил дело.
+const DONE: Record<string, number> = {};
+const count = (name: string) => { DONE[name] = (DONE[name] ?? 0) + 1; };
 const one = async (seed: number, trace?: string[]) => {
   const r = rnd(seed); const pick = <T,>(a: readonly T[]): T => a[Math.floor(r() * a.length)] as T;
   SEQ.caught = false; SEQ.n = 0; SEQ.good = 0;
   const world = { mark: 'm0', loads: 0, calls: [] } as never as Record<string, unknown> & { failure?: unknown; mark: string; gate?: Promise<void>; bare?: boolean };
   world.bare = r() < 0.1;
   const messenger = r() < 0.5 ? MemoryMessenger.editing() : MemoryMessenger.windowed(() => 0);
-  const home = LATE === 'mix' ? pick(['start', 'hall', 'chat', 'step'] as const) : (LATE as 'start');
+  const home = LATE === 'mix' ? pick(['start', 'hall', 'chat', 'step', 'board'] as const) : (LATE as 'start');
+  // Что человек видел последним: номер чтения доставленного показа.
+  let looked = 0;
   const runs: Run[] = []; const bad: string[] = []; const basis = new Map<string, number>(); let how = '-'; let mode = 'ok'; let seen = 0;
   const arm = (s: Scene) => s.kit.ucs.answer(CompleteTaskUcDef, ((input: { taskId?: string }) => {
     const call = JSON.stringify(input); const id = /0000000000([ab]\d)/.exec(call)?.[1] ?? 'переход'; const key = /form-\d+/.exec(call)?.[0] ?? '';
     void input; const m = mode; const run = { at: SEQ.n, end: SEQ.n, id, key, how };
-    const base = how.startsWith('ref:') ? basis.get(how.slice(4)) : undefined;
+    const base = how.startsWith('ref:') ? basis.get(how.slice(4)) : how.startsWith('seen:') ? Number(how.slice(5)) : undefined;
     // Повтор тем же ключом мастера не двоит дело.
     const prior = runs.findLast((p) => p.id === id && !(key && p.key === key));
     if (base !== undefined && id !== 'b1' && prior && base <= prior.end) bad.push(`${id} снова: показ прочитан №${base}, прошлое дело при №${prior.end}`);
@@ -24,7 +29,31 @@ const one = async (seed: number, trace?: string[]) => {
     return m === 'ok' ? ok({}) : err(ErrorDef.serialize(m === 'silent' ? SILENCE : m === 'denied' ? DENIED : true ? CONFLICT : SILENCE));
   }) as never);
   let s = sceneOf(world as never, messenger, undefined, undefined, home); arm(s);
-  const note = () => { const j = messenger.journal; for (; seen < j.length; seen++) { const e = j[seen] as { message?: { options: { ref: string }[] } }; for (const o of e.message?.options ?? []) if (!basis.has(o.ref)) basis.set(o.ref, SEQ.good); } };
+  const note = () => { const j = messenger.journal; for (; seen < j.length; seen++) { const e = j[seen] as { message?: { options: { ref: string }[] } }; if (e.message) looked = SEQ.good; for (const o of e.message?.options ?? []) if (!basis.has(o.ref)) basis.set(o.ref, SEQ.good); } };
+  // Жест без ссылки: дело по нему законно, только если нынешнее человек видел.
+  const gesture = async (name: string, run: () => Promise<unknown>) => {
+    trace?.push(name); count(name); how = `seen:${looked}`;
+    const before = (world as unknown as { calls: string[] }).calls.length;
+    const base = looked;
+    await run().catch((e) => trace?.push('  бросок ' + String(e).slice(0, 80)));
+    // «Назад»-дело идёт без UC: считается отдельно.
+    if ((world as unknown as { calls: string[] }).calls.slice(before).includes('previous')) {
+      const prior = runs.findLast((p) => p.id === 'previous');
+      if (prior && base < prior.end) bad.push(`«Назад»-дело снова: показ №${base}, прошлое №${prior.end}`);
+      runs.push({ at: SEQ.n, end: SEQ.n, id: 'previous', key: '', how });
+    }
+    note();
+  };
+  // Доходит одно сообщение показа, следующее — нет.
+  const partial = () => {
+    const port = messenger as unknown as { show: (...a: unknown[]) => Promise<unknown> };
+    const show = port.show; let left = 1;
+    port.show = (...a: unknown[]) => {
+      if (left-- > 0) return show.apply(messenger, a);
+      port.show = show;
+      return Promise.resolve({ ok: false, error: { reason: 'unavailable' } });
+    };
+  };
   const doRef = async (ref: string, label = '') => { trace?.push(`press ${label} ${ref}`); how = `ref:${ref}`; await s.pressRef(ref).catch((e) => trace?.push('  бросок ' + String(e).slice(0, 80))); note(); };
   const labelOf = (ref: string) => { for (const e of messenger.journal) for (const o of (e as { message?: { options: { ref: string; label: string }[] } }).message?.options ?? []) if (o.ref === ref) return o.label; return '?'; };
   await s.enter(home); note();
@@ -33,6 +62,10 @@ const one = async (seed: number, trace?: string[]) => {
     const labels = (() => { try { return s.labels(); } catch { return []; } })();
     if (x < 0.36 && labels.length) { const l = pick(labels); await doRef(s.refOf(l), l); }
     else if (x < 0.52) { const all = [...basis.keys()]; if (all.length) { const ref = pick(all.slice(-24)); await doRef(ref, 'старая ' + labelOf(ref)); } }
+    else if (x < 0.55) { await gesture('номер строки', () => s.text('1')); }
+    else if (x < 0.565) { await gesture('назад', () => s.signal({ kind: 'back' })); }
+    else if (x < 0.575) { await gesture('конец разговора', () => s.signal({ kind: 'cancel' })); }
+    else if (x < 0.585) { count('частичная доставка'); partial(); world.mark = 'м'.repeat(4088); ev = 'дойдёт только часть'; }
     else if (x < 0.60 && labels.length) { const l = pick(labels); const ref = s.refOf(l); trace?.push(`два разом ${l}`); how = `ref:${ref}`; if (r() < 0.6) { const q = [...basis.keys()].slice(-12); const old = pick(q); how = `ref:${old}`; trace?.push('  текст и старая ' + old); await Promise.allSettled([s.text('в'), s.pressRef(old), s.pressRef(old)]); } else await Promise.allSettled([s.pressRef(ref), s.pressRef(ref)]); note(); }
     else if (x < 0.62) { ev = 'контекст бросает'; (world as { ctx?: () => void }).ctx = () => { throw new Error('ctx'); }; }
     else if (x < 0.65) { ev = 'молчит'; world.failure = SILENCE; mode = 'silent'; }
@@ -56,6 +89,6 @@ const one = async (seed: number, trace?: string[]) => {
 test('fuzz', async () => {
   const found: number[] = []; let broke = 0; const errs = new Map<string, number>();
   for (let k = START; k < START + N; k++) { try { if (await one(k)) found.push(k); } catch (e) { broke++; errs.set(String(e).slice(0, 120), (errs.get(String(e).slice(0, 120)) ?? 0) + 1); } }
-  console.log(`прогонов ${N}, нарушений ${found.length}, сбоев пробы ${broke}`, [...errs]);
+  console.log(`прогонов ${N}, нарушений ${found.length}, сбоев пробы ${broke}`, [...errs], DONE);
   for (const k of found.slice(0, Number(process.env.SHOW ?? 2))) { const t: string[] = []; await one(k, t); console.log(`--- ${k}\n` + t.slice(-16).join('\n')); }
 }, 600000);

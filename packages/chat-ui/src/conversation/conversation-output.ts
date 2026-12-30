@@ -6,7 +6,11 @@ import type {
   MessengerPort,
   SendOptions,
 } from '../messenger/messenger.types';
-import { CONVERSATION_TEXTS, MAX_HANDLES } from './conversation.const';
+import {
+  CONVERSATION_TEXTS,
+  MAX_HANDLES,
+  MAX_REFS,
+} from './conversation.const';
 import type {
   ConversationSignal,
   ConversationTextOverrides,
@@ -63,6 +67,16 @@ export class ConversationOutput {
    * шагом, поэтому не стоит.
    */
   private standing: 'view' | 'step' | undefined;
+  /**
+   * Последний показ в место не дошёл до сообщения с кнопками (D-UI-268); в
+   * снимок идёт ключом `missed`.
+   */
+  private lost: boolean;
+  /**
+   * Ссылки показов, после которых новый не дошёл: их кнопки могли остаться в
+   * чате. Только в памяти, не больше таблицы ссылок.
+   */
+  private left: readonly string[] = [];
   /** Ждёт показа с текстом экрана-разговора — его сообщение не для снимка. */
   private quoted = false;
   /** Сигнал собеседника не нажатие: положение сбивается до первого показа или с концом сигнала. */
@@ -81,7 +95,9 @@ export class ConversationOutput {
     this.history = screen?.history;
     this.owner = screen?.history === undefined ? undefined : screen.serial;
     this.latest = screen?.latest === true;
-    this.standing = this.message === undefined ? undefined : 'step';
+    this.lost = screen?.missed === true;
+    this.standing =
+      this.message === undefined || this.lost ? undefined : 'step';
   }
 
   /** Начало сигнала: `press` — ссылка нажатого и сбор текста ответа; иное сбивает положение. */
@@ -208,6 +224,16 @@ export class ConversationOutput {
     return this.message?.options.map((option) => option.ref) ?? [];
   }
 
+  /** Последний показ в место не дошёл: человек не видел того, что в нём было. */
+  missed(): boolean {
+    return this.lost;
+  }
+
+  /** Кнопка `ref` могла остаться в чате от показа, после которого новый не дошёл. */
+  stranded(ref: string): boolean {
+    return this.left.includes(ref);
+  }
+
   /** Счётчик показов в место: не вырос — разбор сигнала туда ничего не слал. */
   attempts(): number {
     return this.attempted;
@@ -265,6 +291,7 @@ export class ConversationOutput {
       ...(this.latest && !cut ? { latest: true } : {}),
       ...(history === undefined ? {} : { history }),
       ...(message === undefined ? {} : { message }),
+      ...(this.lost ? { missed: true } : {}),
     };
   }
 
@@ -285,6 +312,10 @@ export class ConversationOutput {
     if (messages.length === 0) return false;
     this.attempted += 1;
     this.lapse();
+    // До отправки: порт может и бросить, а чат — измениться частью.
+    const before = this.left;
+    this.left = [...before, ...this.refs()].slice(-MAX_REFS);
+    this.lost = true;
     const targets = kept && this.latest ? this.targets(messages) : undefined;
     const placed =
       targets === undefined
@@ -295,7 +326,12 @@ export class ConversationOutput {
     this.message = placed.at(-1)?.message;
     // Дошла часть — место новое, а показ не доставлен: кнопок в чате нет.
     const delivered = this.message === messages.at(-1);
-    if (delivered) this.standing = as;
+    if (delivered) {
+      this.standing = as;
+      this.lost = false;
+      // Заменённый показ ушёл из чата: его ссылки больше не в счёт.
+      this.left = before;
+    }
     this.latest = true;
     this.shownTalk = this.parts.talking();
     this.talk = this.quoted || this.shownTalk !== undefined;
