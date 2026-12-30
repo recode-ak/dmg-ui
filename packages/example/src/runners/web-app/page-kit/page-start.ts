@@ -9,12 +9,15 @@ import {
   PageBrowserSocket,
   PageClient,
   type PageClientSpec,
+  type PageClock,
   type PageHistoryPort,
   type PageNotes,
   PageReconnector,
   type PageRouteDef,
   PageSystemClock,
+  type ViewSource,
 } from 'dmg-ui/web-ui';
+import { LinkPress, type LinkState } from './link-press';
 import { PageRelease, RELEASE_WAIT_MS } from './page-release';
 import { guardPresses } from './press-guard';
 import { faultLine } from './shell-focus';
@@ -30,6 +33,8 @@ export type PageEnv = {
   reload(): void;
   /** Строка консоли — только фиксированный текст. */
   log(text: string): void;
+  /** Часы пауз и слов о связи; нет — часы среды. */
+  readonly clock?: PageClock;
 };
 
 type PageStartSpec = {
@@ -40,6 +45,7 @@ type PageStartSpec = {
     end: ClientEnd,
     codes: AppCodeLoaders,
     reconnector: PageReconnector,
+    link: LinkPress,
   ): Promise<void>;
   /** До первого соединения: пропуск, если его выдаёт не сама страница. */
   admit?(): Promise<void>;
@@ -75,6 +81,38 @@ const showFailure = (env: PageEnv, words: PageStartSpec['words']): void => {
   );
 };
 
+/** Нажатие по ним без связи пробует соединиться. */
+const PRESSED = 'a[href], button';
+
+/**
+ * Нажатие и возврат сети сокращают паузу переподключения. Звать после
+ * `guardPresses`: погашенный им щелчок сюда не доходит.
+ */
+const hurryLink = (
+  { browser }: PageEnv,
+  reconnector: PageReconnector,
+  link: LinkPress,
+): void => {
+  browser.addEventListener(
+    'click',
+    (event) => {
+      const pressed = (event.target as Element | null)?.closest?.(PRESSED);
+      if (!pressed) return;
+      // Действие — погашенная без связи кнопка вида; прочее — переход.
+      link.press(
+        pressed.matches('button[aria-disabled="true"]') &&
+          pressed.closest('.app-shown') !== null,
+      );
+    },
+    true,
+  );
+  // Сеть вернулась или телефон достали из кармана: не ждать паузу.
+  browser.addEventListener('online', () => reconnector.now());
+  browser.addEventListener('visibilitychange', () => {
+    if (browser.document.visibilityState === 'visible') reconnector.now();
+  });
+};
+
 /**
  * Запуск страницы: лишние нажатия, соединение и код вместе, отказ словами.
  * @see ./page-start.test.ts
@@ -85,11 +123,17 @@ export const startPage = async (
 ): Promise<void> => {
   // До каркаса и модулей: их обработчики лишнего нажатия не увидят.
   guardPresses(env.browser);
+  const clock = env.clock ?? new PageSystemClock();
   const reconnector = new PageReconnector({
     sockets: () => new PageBrowserSocket(env.connect()),
-    clock: new PageSystemClock(),
-    failed: () => spec.lost?.(),
+    clock,
+    failed: () => {
+      link.failed();
+      spec.lost?.();
+    },
   });
+  const link = new LinkPress({ now: () => reconnector.now(), clock });
+  hurryLink(env, reconnector, link);
   env.browser.addEventListener('pagehide', () => reconnector.close());
   // Страница из кэша «Назад»: сокет закрыт навсегда — загрузить заново.
   env.browser.addEventListener('pageshow', (event) => {
@@ -101,7 +145,7 @@ export const startPage = async (
       return reconnector.connect();
     },
     load: () => spec.load(),
-    ready: (end, codes) => spec.ready(end, codes, reconnector),
+    ready: (end, codes) => spec.ready(end, codes, reconnector, link),
     failed: () => {
       reconnector.close();
       showFailure(env, spec.words);
@@ -118,6 +162,8 @@ type PageOpenSpec = Pick<
     readonly history: PageHistoryPort;
     /** Слова уведомлений — один `import()`. */
     notes(): Promise<PageNotes>;
+    /** Что `startPage` отдал `ready`: ему сообщают о возврате связи. */
+    readonly link: LinkPress;
     entries(
       client: PageClient,
       passports: readonly ModulePassport[],
@@ -129,6 +175,8 @@ type OpenPage = {
   readonly client: PageClient;
   readonly shell: ModuleShell<HTMLElement>;
   readonly passports: readonly ModulePassport[];
+  /** Слова о связи после нажатия — для каркаса. */
+  readonly link: ViewSource<LinkState>;
   /** После монтирования каркаса: щелчки по ссылкам и первый экран. */
   boot(): Promise<void>;
 };
@@ -172,7 +220,7 @@ const registerWorker = async ({ browser }: PageEnv): Promise<void> => {
  * спрашивает после возврата связи и после неудачной загрузки кода.
  */
 export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
-  const { entries, notes, ...given } = spec;
+  const { entries, notes, link: pressed, ...given } = spec;
   const { app, routes, placements } = given;
   const fault = (module?: string) => env.log(faultLine(module));
   // Ошибка клиента в `fault` не идёт: аргумент — имя раздела.
@@ -204,13 +252,17 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
   // После переподключения сервер мог стать новым выпуском.
   let dropped = false;
   client.session().subscribe(({ link }) => {
-    if (link === 'online' && dropped) void release.check();
+    if (link === 'online' && dropped) {
+      pressed.linked();
+      void release.check();
+    }
     dropped = link !== 'online';
   });
   return {
     client,
     shell,
     passports,
+    link: pressed.state,
     boot: async () => {
       followLinks(env, shell);
       await client.boot().catch(failed);

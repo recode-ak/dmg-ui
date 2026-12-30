@@ -5,9 +5,11 @@ import type {
   ModuleShell,
   PageDrafts,
   PageNotice,
+  ViewSource,
 } from 'dmg-ui/web-ui';
 import { type Snippet, tick } from 'svelte';
 import { pageLabel } from '../../../frontend/web-app-kit/screen-model';
+import type { LinkState } from './link-press';
 import NoteStrip from './NoteStrip.svelte';
 import type { PageWords } from './page-words.types';
 import {
@@ -22,6 +24,7 @@ const {
   passports,
   drafts,
   words,
+  link,
   update,
   top,
   enter,
@@ -32,6 +35,8 @@ const {
   passports: readonly ModulePassport[];
   drafts: PageDrafts;
   words: PageWords;
+  /** Слова о связи после нажатия без неё (`openPage`). */
+  link: ViewSource<LinkState>;
   /** Взять новый выпуск: перезагрузка страницы. */
   update(): void;
   /** Шапка: знак, меню, человек; путь открытого экрана и связь. */
@@ -48,6 +53,8 @@ const {
 let bars = $state.raw(shell.bars());
 // svelte-ignore state_referenced_locally
 let notice = $state.raw(shell.notice());
+// svelte-ignore state_referenced_locally
+let pressed = $state.raw(link.get());
 
 /** Имя пункта меню, ведущего по адресу. */
 const menuName = (href: string | undefined) =>
@@ -74,6 +81,12 @@ $effect(() =>
 );
 
 $effect(() =>
+  link.subscribe((next) => {
+    pressed = next;
+  }),
+);
+
+$effect(() =>
   shell.watch((next) => {
     bars = next;
   }),
@@ -83,34 +96,45 @@ $effect(() =>
 <div class="app">
   {@render top(current, notice)}
   <div class="app-strips">
-    {#if notice.link === 'offline'}
-      <p class="dmg-strip" data-notice="offline" data-late>
-        {#if notice.since === undefined}
-          {words.offline}
-        {:else}
-          {words.offline}. {words.dataAt}
-          {notice.since}
-        {/if}
-      </p>
-    {:else if notice.link === 'signed-out'}
-      <p class="dmg-strip" data-notice="signed-out">
-        {words.signedOut}
-        {@render enter?.()}
-      </p>
-    {/if}
-    {#if notice.outdated}
-      <p class="dmg-strip" data-notice="outdated">
-        {words.outdated}
-        <button
-          type="button"
-          class="dmg-alt"
-          disabled={notice.link !== 'online'}
-          onclick={update}>{words.update}</button
-        >
-      </p>
-    {/if}
     <!-- Всегда в разметке: программы чтения объявляют появившееся внутри. -->
     <div role="status">
+      {#if notice.link === 'offline'}
+        <!-- После нажатия полоса видна сразу: без `data-late`. -->
+        <p
+          class="dmg-strip"
+          data-notice="offline"
+          data-late={pressed === 'trying' || pressed === 'failed'
+            ? undefined
+            : ''}
+        >
+          {#if pressed === 'trying'}
+            {words.trying}
+          {:else if notice.since === undefined}
+            {words.offline}
+          {:else}
+            {words.offline}. {words.dataAt}
+            {notice.since}
+          {/if}
+        </p>
+      {:else if notice.link === 'signed-out'}
+        <p class="dmg-strip" data-notice="signed-out">
+          {words.signedOut}
+          {@render enter?.()}
+        </p>
+      {:else if pressed === 'unsent'}
+        <p class="dmg-strip" data-notice="unsent">{words.unsent}</p>
+      {/if}
+      {#if notice.outdated}
+        <p class="dmg-strip" data-notice="outdated">
+          {words.outdated}
+          <button
+            type="button"
+            class="dmg-alt"
+            disabled={notice.link !== 'online'}
+            onclick={update}>{words.update}</button
+          >
+        </p>
+      {/if}
       {#each notice.leftActs as act (JSON.stringify(act))}
         <p class="dmg-strip" data-notice="left-act">
           <span

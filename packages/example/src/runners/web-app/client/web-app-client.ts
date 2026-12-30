@@ -16,6 +16,7 @@ import { exampleWebAppPlacements } from '../example-web-app.placements';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { InstallOffer } from '../page-kit/install-offer';
+import type { LinkPress } from '../page-kit/link-press';
 import { openPage, type PageEnv, startPage } from '../page-kit/page-start';
 import { faultLine } from '../page-kit/shell-focus';
 import { LeaveMark, LeaveNote, sendLeave } from './leave-mark';
@@ -61,7 +62,8 @@ export class WebAppClient {
       // а не заготовку вместо страницы.
       load: async () =>
         (await import('../web-app-codes')).webAppCodes(ExampleWebAppUiAppDef),
-      ready: (end, codes, reconnector) => this.open(reconnector, end, codes),
+      ready: (end, codes, reconnector, link) =>
+        this.open(reconnector, end, codes, link),
     });
   }
 
@@ -97,6 +99,7 @@ export class WebAppClient {
     reconnector: PageReconnector,
     end: ClientEnd,
     codes: AppCodeLoaders,
+    link: LinkPress,
   ): Promise<void> {
     const { env } = this;
     const person = TabPerson.personOf(WebAppClient.uuidOf(end), this.entered);
@@ -106,7 +109,8 @@ export class WebAppClient {
     const history = new TabHistory(env.browser, person);
     // Владелец черновиков — первый человек вкладки, а не тот, чей нынешний конец.
     const drafts = { store, owner: () => person ?? GUEST_OWNER };
-    const { client, shell, passports, boot } = openPage(env, {
+    const page = openPage(env, {
+      link,
       app: ExampleWebAppUiAppDef,
       codes,
       routes: exampleWebAppRoutes,
@@ -120,6 +124,7 @@ export class WebAppClient {
       entries: (client, passports, fault) =>
         webAppEntries(client, passports, fault, drafts),
     });
+    const { client, shell, passports, boot } = page;
     let view: Record<string, unknown> | undefined;
     const tab = new TabPerson({
       person,
@@ -162,6 +167,7 @@ export class WebAppClient {
         shell,
         passports,
         drafts,
+        link: page.link,
         person: EXAMPLE_PEOPLE.find(({ uuid }) => uuid === person),
         install: this.install,
         changeRights: () => this.changeRights(() => env.log(faultLine())),

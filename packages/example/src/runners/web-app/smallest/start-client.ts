@@ -25,12 +25,13 @@ export const startClient = (env: PageEnv): Promise<void> =>
     },
     load: async () =>
       (await import('../web-app-codes')).webAppCodes(ExampleWebAppUiAppDef),
-    ready: async (end, codes, reconnector) => {
+    ready: async (end, codes, reconnector, link) => {
       const drafts = {
         store: new PageBrowserDrafts(env.browser),
         owner: () => 'local',
       };
-      const { client, shell, passports, boot } = openPage(env, {
+      const page = openPage(env, {
+        link,
         app: ExampleWebAppUiAppDef,
         routes: exampleWebAppRoutes,
         placements: exampleWebAppPlacements,
@@ -49,11 +50,18 @@ export const startClient = (env: PageEnv): Promise<void> =>
             fault,
           }),
       });
+      const { client, shell, passports, boot } = page;
       reconnector.follow(end, (next) => client.attach(next));
       env.root.replaceChildren();
       mount(Shell, {
         target: env.root,
-        props: { shell, passports, drafts, update: () => env.reload() },
+        props: {
+          shell,
+          passports,
+          drafts,
+          link: page.link,
+          update: () => env.reload(),
+        },
       });
       await boot();
     },

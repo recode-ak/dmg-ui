@@ -2,6 +2,8 @@
 export type PageWords = Readonly<
   Record<
     | 'offline'
+    | 'trying'
+    | 'unsent'
     | 'dataAt'
     | 'signedOut'
     | 'outdated'

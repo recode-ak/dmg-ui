@@ -51,6 +51,11 @@ export class RunnerClient {
       sockets: () => new PageBrowserSocket(env.connect()),
       clock: new PageSystemClock(),
     });
+    // Сеть вернулась или на вкладку вернулись: не ждать паузу.
+    env.browser.addEventListener('online', () => reconnector.now());
+    env.browser.addEventListener('visibilitychange', () => {
+      if (env.browser.document.visibilityState === 'visible') reconnector.now();
+    });
     // Закрывает сокет вкладки; попыток после этого больше нет.
     env.browser.addEventListener('pagehide', () => reconnector.close());
     // Страница из кэша «Назад»: сокет закрыт навсегда — загрузить заново.

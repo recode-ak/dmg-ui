@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { useTempDir } from 'dmg-core/testing';
 import type { AppCodeLoaders } from 'dmg-ui';
 import { type ModuleEntry, PageWire } from 'dmg-ui/web-ui';
-import { MemoryPageHistory } from 'dmg-ui/web-ui/testing';
+import { ManualPageClock, MemoryPageHistory } from 'dmg-ui/web-ui/testing';
 import { exampleCodes } from '../../example-codes';
 import { examplePagesRoutes } from '../../web/example-pages.routes';
 import { ExamplePagesUiAppDef } from '../../web/example-pages.ui-app';
@@ -10,11 +10,23 @@ import { exampleSubjectWire } from '../../web/example-subject.wire';
 import { exampleWorld, TOKEN_ANNA } from '../../web/testing/example-world';
 import { StepPlace } from '../../web/view/step-place';
 import { startClient } from '../smallest/start-client';
+import { LinkPress, TRYING_MS } from './link-press';
 import { RELEASE_WAIT_MS } from './page-release';
 import { openPage, type PageEnv, startPage } from './page-start';
 
 const WORDS = { unavailable: 'Нет', later: 'Позже', retry: 'Ещё раз' };
 const CODES = {} as AppCodeLoaders;
+/** `RECONNECT.nowMs` пакета. */
+const NOW_MS = 2_000;
+const HELLO = JSON.stringify({
+  kind: 'hello',
+  context: {
+    locale: 'ru-RU',
+    timeZone: 'Asia/Almaty',
+    delegate: false,
+    readOnly: false,
+  },
+});
 
 const turn = () => new Promise<void>((resolve) => setTimeout(resolve));
 
@@ -28,23 +40,48 @@ type Node = {
 const deadSocket = () => {
   const socket = {
     onclose: undefined as ((event: { code: number }) => void) | undefined,
+    onmessage: undefined as ((event: { data: string }) => void) | undefined,
     send: () => {},
     close: () => {},
     drop: () => socket.onclose?.({ code: 1006 }),
+    hello: () => socket.onmessage?.({ data: HELLO }),
   };
   return socket;
+};
+
+/** Слушатели окна по очереди; `stopImmediatePropagation` обрывает очередь. */
+const windowListeners = () => {
+  const all = new Map<string, ((event: unknown) => void)[]>();
+  return {
+    add: (type: string, listener: (event: unknown) => void) => {
+      all.set(type, [...(all.get(type) ?? []), listener]);
+    },
+    get: (type: string) => (event: object) => {
+      let stopped = false;
+      const full = {
+        preventDefault: () => {},
+        stopImmediatePropagation: () => {
+          stopped = true;
+        },
+        ...event,
+      };
+      for (const listener of all.get(type) ?? []) {
+        if (stopped) break;
+        listener(full);
+      }
+    },
+  };
 };
 
 const page = () => {
   const seen: string[] = [];
   const drawn: Node[] = [];
   const sockets: ReturnType<typeof deadSocket>[] = [];
-  const listeners = new Map<string, (event: unknown) => void>();
+  const listeners = windowListeners();
   const env: PageEnv = {
     browser: {
-      addEventListener: (type: string, listener: (event: unknown) => void) => {
-        listeners.set(type, listener);
-      },
+      addEventListener: listeners.add,
+      document: { visibilityState: 'visible' },
     } as unknown as Window,
     root: {
       ownerDocument: {
@@ -88,7 +125,7 @@ describe('startPage — запуск страницы', () => {
     await turn();
     expect(seen).toEqual(['admit', 'socket']);
 
-    listeners.get('pagehide')?.({});
+    listeners.get('pagehide')({});
     await done;
   });
 
@@ -133,8 +170,144 @@ describe('startPage — запуск страницы', () => {
     await turn();
 
     expect(lost).toBe(1);
-    listeners.get('pagehide')?.({});
+    listeners.get('pagehide')({});
     await done;
+  });
+});
+
+/** Страница после обрыва: соединилась, потеряла сервер, паузы — на часах теста. */
+const offline = async () => {
+  const rig = page();
+  const clock = new ManualPageClock();
+  const env: PageEnv = { ...rig.env, clock };
+  let link: LinkPress | undefined;
+  let lost = 0;
+  const done = startPage(env, {
+    words: WORDS,
+    load: async () => CODES,
+    ready: async (end, _codes, reconnector, given) => {
+      link = given;
+      reconnector.follow(end, () => {});
+    },
+    lost: () => {
+      lost += 1;
+    },
+  });
+  await turn();
+  rig.sockets[0]?.hello();
+  await done;
+  rig.sockets[0]?.drop();
+  await turn();
+  if (link === undefined) throw new Error('ready не звали');
+  /** Пауза первой ступени дольше `nowMs` не бывает: уйти от неё не на что. */
+  const fail = async () => {
+    rig.sockets.at(-1)?.drop();
+    await turn();
+  };
+  return {
+    ...rig,
+    clock,
+    link,
+    fail,
+    lost: () => lost,
+    state: () => link?.state.get(),
+  };
+};
+
+/** Нажатое: кнопка или ссылка; `shown` — внутри вида раздела, `off` — погашена. */
+const target = (kind: 'button' | 'link', shown = false, off = false) => {
+  const node = {
+    tagName: kind === 'link' ? 'A' : 'BUTTON',
+    matches: (selector: string) =>
+      off && selector === 'button[aria-disabled="true"]',
+    closest: (selector: string): unknown => {
+      if (selector === '.app-shown') return shown ? {} : null;
+      if (kind === 'link') return selector.includes('a') ? node : null;
+      return selector.includes('button') ? node : null;
+    },
+  };
+  return node;
+};
+
+const click = (on: unknown, detail = 1) => ({ target: on, detail });
+
+describe('startPage — нажатие и возврат сети', () => {
+  it.each([
+    ['кнопке', target('button'), 'trying'],
+    ['ссылке', target('link'), 'trying'],
+    ['пустому месту', { closest: () => null }, 'quiet'],
+  ] as const)('щелчок по %s — %s', async (_, node, state) => {
+    const rig = await offline();
+
+    rig.listeners.get('click')(click(node));
+
+    expect(rig.state()).toBe(state);
+  });
+
+  it('лишний щелчок, погашенный guardPresses, не считается', async () => {
+    const rig = await offline();
+
+    rig.listeners.get('click')(click(target('button'), 2));
+
+    expect(rig.state()).toBe('quiet');
+  });
+
+  it.each([
+    ['погашенное действие в виде раздела', true, true, 'unsent'],
+    ['живая кнопка в виде раздела', true, false, 'quiet'],
+    ['погашенная кнопка каркаса', false, true, 'quiet'],
+  ] as const)('%s — после возврата %s', async (_, shown, off, after) => {
+    const rig = await offline();
+
+    rig.listeners.get('click')(click(target('button', shown, off)));
+    rig.link.linked();
+
+    expect(rig.state()).toBe(after);
+  });
+
+  it.each([
+    ['online', 'online'],
+    ['возврат на вкладку', 'visibilitychange'],
+  ])('%s — попытка, не дожидаясь паузы; слов нет', async (_, type) => {
+    const rig = await offline();
+    // До пятой ступени: пауза от 4 с, есть что сокращать (разброс настоящий).
+    for (const step of [500, 1_000, 2_000, 4_000]) {
+      rig.clock.advance(step);
+      await turn();
+      await rig.fail();
+    }
+    const before = rig.sockets.length;
+
+    rig.listeners.get(type)({});
+    // Без `now()` следующая попытка — не раньше чем через 4 с.
+    rig.clock.advance(NOW_MS);
+    await turn();
+
+    expect(rig.sockets).toHaveLength(before + 1);
+    expect(rig.state()).toBe('quiet');
+  });
+
+  it('вкладка скрывается — попытки нет', async () => {
+    const rig = await offline();
+    Object.assign(rig.env.browser.document, { visibilityState: 'hidden' });
+    const before = rig.clock.pending();
+
+    rig.listeners.get('visibilitychange')({});
+
+    expect(rig.clock.pending()).toEqual(before);
+  });
+
+  it('неудача попытки — и lost, и слова «не вышло»', async () => {
+    const rig = await offline();
+    rig.listeners.get('click')(click(target('link')));
+    rig.clock.advance(500);
+    await turn();
+
+    await rig.fail();
+    rig.clock.advance(TRYING_MS);
+
+    expect(rig.lost()).toBe(1);
+    expect(rig.state()).toBe('failed');
   });
 });
 
@@ -173,7 +346,12 @@ const opened = async (tag: { src: string } | null = { src: ENTRY }) => {
       load: () => Promise.reject(new Error('нет куска')),
     },
   ];
-  const { client, shell, boot } = openPage(env, {
+  const pressed = new LinkPress({
+    now: () => true,
+    clock: new ManualPageClock(),
+  });
+  const { client, shell, boot, link } = openPage(env, {
+    link: pressed,
     app: ExamplePagesUiAppDef,
     codes: exampleCodes({}, ExamplePagesUiAppDef),
     routes: examplePagesRoutes,
@@ -197,6 +375,8 @@ const opened = async (tag: { src: string } | null = { src: ENTRY }) => {
   return {
     asked,
     client,
+    link,
+    pressed,
     boot,
     browser: env.browser,
     shell,
@@ -237,6 +417,17 @@ describe('openPage — новый выпуск', () => {
     expect(init?.signal).toBeInstanceOf(AbortSignal);
     expect(RELEASE_WAIT_MS).toBe(10_000);
     expect(shell.notice().outdated).toBe(true);
+  });
+
+  it('возврат после обрыва сообщён нажатиям: действие — unsent', async () => {
+    const { link, pressed, drop, back } = await opened();
+    pressed.press(true);
+
+    await drop();
+    expect(link.get()).toBe('trying');
+    await back();
+
+    expect(link.get()).toBe('unsent');
   });
 
   it('вход на месте — полосы нет', async () => {

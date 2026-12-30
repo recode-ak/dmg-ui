@@ -1,5 +1,11 @@
 <script lang="ts">
-import type { ModulePassport, ModuleShell, PageDrafts } from 'dmg-ui/web-ui';
+import type {
+  ModulePassport,
+  ModuleShell,
+  PageDrafts,
+  ViewSource,
+} from 'dmg-ui/web-ui';
+import type { LinkState } from '../page-kit/link-press';
 import PageFrame from '../page-kit/PageFrame.svelte';
 import { SHELL_WORDS } from './shell-texts.const';
 
@@ -7,6 +13,7 @@ const given: {
   shell: ModuleShell<HTMLElement>;
   passports: readonly ModulePassport[];
   drafts: PageDrafts;
+  link: ViewSource<LinkState>;
   update(): void;
 } = $props();
 

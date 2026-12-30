@@ -21,6 +21,12 @@ export class PageReconnector {
   private current: ClientEnd | undefined;
   /** Отмена ждущей паузы или идущей попытки — для `close()`. */
   private stop: (() => void) | undefined;
+  /** Ждущую паузу — сократить; паузы нет — нечего. */
+  private hurry: (() => void) | undefined;
+  /** Идёт попытка: сокет открыт, `hello` ещё нет. */
+  private trying = false;
+  /** Начало прошлой попытки — от него считается `nowMs`. */
+  private tried = Number.NEGATIVE_INFINITY;
   /** Сбои подряд — номер ступени паузы; переживает короткие соединения. */
   private failures = 0;
   /** Время `hello` концов своих попыток — для правила `stableMs`. */
@@ -64,6 +70,18 @@ export class PageReconnector {
     });
   }
 
+  /**
+   * Попробовать сейчас: ждущая пауза сокращается, но попытка — не раньше
+   * `RECONNECT.nowMs` от начала прошлой; неудача такой попытки ступень паузы
+   * не поднимает. `true` — попытка идёт или назначена (идущую вторая не
+   * заменяет); `false` — соединено, закрыто или `connect()` ещё не звали.
+   */
+  now(): boolean {
+    if (this.closed) return false;
+    this.hurry?.();
+    return this.trying || this.hurry !== undefined;
+  }
+
   /** Отмена ждущей паузы и идущей попытки; текущий конец закрыт; попыток больше нет. */
   close(): void {
     if (this.closed) return;
@@ -97,14 +115,21 @@ export class PageReconnector {
     first: PageDialFailure | undefined,
   ): Promise<ClientEnd | undefined> {
     let failure = first;
+    // Попытка ускорена `now()`: её неудача ступень не поднимает, иначе
+    // нажимающий без сети ждал бы дольше того, кто не нажимал.
+    let hurried = false;
     for (;;) {
       if (failure !== undefined) {
-        this.failures += 1;
-        const ms = this.pause(this.failures, failure);
-        if (!(await this.wait(ms))) return undefined;
+        if (!hurried) this.failures += 1;
+        const passed = await this.wait(this.pause(this.failures, failure));
+        if (passed === 'closed') return undefined;
+        hurried = passed === 'hurried';
       }
       if (this.closed) return undefined;
+      this.tried = this.spec.clock.now();
+      this.trying = true;
       const result = await this.attempt();
+      this.trying = false;
       if (this.closed) {
         if (result.ok) result.value.close();
         return undefined;
@@ -181,16 +206,37 @@ export class PageReconnector {
     }
   }
 
-  /** Пауза `ms` по часам: `true` — истекла, `false` — отменена `close()`. */
-  private wait(ms: number): Promise<boolean> {
+  /**
+   * Пауза `ms` по часам: `due` — истекла, `hurried` — сокращена `now()`,
+   * `closed` — отменена `close()`.
+   */
+  private wait(ms: number): Promise<'due' | 'hurried' | 'closed'> {
+    const { clock } = this.spec;
     return new Promise((resolve) => {
-      const cancel = this.spec.clock.after(ms, () => {
+      let due = clock.now() + ms;
+      let passed: 'due' | 'hurried' = 'due';
+      const finish = (result: 'due' | 'hurried' | 'closed') => {
         this.stop = undefined;
-        resolve(true);
-      });
+        this.hurry = undefined;
+        resolve(result);
+      };
+      let cancel = clock.after(ms, () => finish(passed));
       this.stop = () => {
         cancel();
-        resolve(false);
+        finish('closed');
+      };
+      this.hurry = () => {
+        const now = clock.now();
+        // Часы могли уйти назад — ждать всё равно не дольше `nowMs`.
+        const left = Math.min(
+          RECONNECT.nowMs,
+          Math.max(0, this.tried + RECONNECT.nowMs - now),
+        );
+        if (now + left >= due) return;
+        cancel();
+        due = now + left;
+        passed = 'hurried';
+        cancel = clock.after(left, () => finish(passed));
       };
     });
   }

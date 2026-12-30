@@ -4,6 +4,7 @@ import type { PageNotice, RegionBar, RegionPlace } from 'dmg-ui/web-ui';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import type { ExamplePerson } from '../../web/common/example-people.types';
 import type { InstallWay } from '../page-kit/install-offer';
+import type { LinkState } from '../page-kit/link-press';
 import { svelteRender } from '../server/svelte-render.fixture';
 
 const view = await svelteRender(resolve(import.meta.dir, 'Shell.svelte'));
@@ -16,6 +17,7 @@ const markup = (
   notice: Partial<PageNotice> = {},
   person?: ExamplePerson,
   way?: InstallWay,
+  link: LinkState = 'quiet',
 ): string => {
   const bar: RegionBar = {
     region: 'main',
@@ -41,6 +43,7 @@ const markup = (
       passports: [],
       person,
       install: { way, watch: () => {}, ask: async () => {} },
+      link: { get: () => link, subscribe: () => () => {} },
     })
     .replace(/<!--.*?-->/g, '')
     .replace(/\s+/g, ' ');
@@ -94,6 +97,42 @@ describe('Shell — слова каркаса на месте области', (
   });
 });
 
+describe('Shell — полоса связи', () => {
+  const strips = (link: 'online' | 'offline', pressed: LinkState) => {
+    const html = markup(
+      { kind: 'shown' },
+      { link },
+      undefined,
+      undefined,
+      pressed,
+    );
+    return (
+      html.match(/<div role="status">(.*?)<\/div>/)?.[1] ?? 'нет role="status"'
+    ).trim();
+  };
+
+  it('место объявления есть и без полос: появившуюся в нём прочтут', () => {
+    expect(strips('online', 'quiet')).toBe('');
+  });
+
+  it('без связи полоса отложенная, после нажатия — сразу', () => {
+    expect(strips('offline', 'quiet')).toContain('data-late');
+    expect(strips('offline', 'unsent')).toContain('data-late');
+    expect(strips('offline', 'trying')).not.toContain('data-late');
+    expect(strips('offline', 'trying')).toContain(
+      'Нет связи. Пробуем соединиться',
+    );
+    expect(strips('offline', 'failed')).not.toContain('data-late');
+    expect(strips('offline', 'failed')).not.toContain('Пробуем');
+  });
+
+  it('связь вернулась — «Нажатое без неё не отправлено»', () => {
+    expect(strips('online', 'unsent')).toContain(
+      'Связь вернулась. Нажатое без неё не отправлено',
+    );
+  });
+});
+
 describe('Shell — несделанное на покинутых экранах', () => {
   const leftActs = [
     {
@@ -124,7 +163,7 @@ describe('Shell — несделанное на покинутых экрана�
 
   it('область для объявления есть и пустой', () => {
     expect(markup({ kind: 'shown' })).toMatch(
-      /class="app-strips[^"]*"> <div role="status"> ?<\/div>/,
+      /class="app-strips[^"]*"> ?<div role="status"> ?<\/div>/,
     );
   });
 });

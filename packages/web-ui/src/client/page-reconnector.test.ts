@@ -651,3 +651,190 @@ describe('PageReconnector.close', () => {
     expect(attached).toEqual([]);
   });
 });
+
+describe('PageReconnector.now', () => {
+  /** Обрыв `n` раз подряд после `connect()`: ждёт пауза ступени `n`. */
+  const failing = async (n: number) => {
+    const rig = reconnector();
+    const connecting = rig.r.connect();
+    connecting.catch(() => {});
+    await flush();
+    for (let turn = 1; turn < n; turn += 1) {
+      rig.last().closed(1006);
+      await flush();
+      rig.clock.advance(pause(rig));
+      await flush();
+    }
+    rig.last().closed(1006);
+    await flush();
+    return { rig, connecting };
+  };
+
+  /** Один `now()` и всё, что он назначил в пределах `nowMs`. */
+  const hurried = async (rig: Rig) => {
+    expect(rig.r.now()).toBe(true);
+    rig.clock.advance(RECONNECT.nowMs);
+    await flush();
+  };
+
+  test('пауза 15 с — попытка сразу', async () => {
+    const { rig } = await failing(7);
+    rig.clock.advance(RECONNECT.nowMs);
+
+    expect(rig.r.now()).toBe(true);
+    rig.clock.advance(0);
+    await flush();
+
+    expect(rig.created).toHaveLength(8);
+  });
+
+  test('раньше nowMs от прошлой попытки — ровно в срок, не раньше', async () => {
+    const { rig } = await failing(7);
+    rig.clock.advance(500);
+
+    expect(rig.r.now()).toBe(true);
+    expect(rig.clock.pending()).toEqual([1500]);
+    rig.clock.advance(1499);
+    await flush();
+    expect(rig.created).toHaveLength(7);
+    rig.clock.advance(1);
+    await flush();
+
+    expect(rig.created).toHaveLength(8);
+  });
+
+  test('50 нажатий за 2 с — одна назначенная и одна попытка', async () => {
+    const { rig } = await failing(7);
+
+    for (let press = 0; press < 50; press += 1) {
+      expect(rig.r.now()).toBe(true);
+      expect(rig.clock.pending().length).toBeLessThanOrEqual(1);
+      rig.clock.advance(40);
+      await flush();
+    }
+
+    expect(rig.created).toHaveLength(8);
+  });
+
+  test('пауза кончится раньше — не сдвинута', async () => {
+    const { rig } = await failing(1);
+
+    expect(rig.r.now()).toBe(true);
+
+    expect(rig.clock.pending()).toEqual([250]);
+  });
+
+  test('идёт попытка — true, второй нет', async () => {
+    const rig = reconnector();
+    void rig.r.connect();
+    await flush();
+
+    expect(rig.r.now()).toBe(true);
+    await flush();
+
+    expect(rig.created).toHaveLength(1);
+    expect(rig.clock.pending()).toEqual([RECONNECT.helloMs]);
+  });
+
+  test('до connect(), соединено, закрыто — false', async () => {
+    const rig = reconnector();
+    expect(rig.r.now()).toBe(false);
+    const end = await connected(rig);
+    rig.r.follow(end, () => {});
+
+    expect(rig.r.now()).toBe(false);
+    rig.r.close();
+    expect(rig.r.now()).toBe(false);
+  });
+
+  test('обрыв живого соединения — пауза уже ждёт, now() true', async () => {
+    const rig = reconnector();
+    const end = await connected(rig);
+    rig.r.follow(end, () => {});
+    rig.last().closed(1006);
+    await flush();
+
+    expect(rig.r.now()).toBe(true);
+  });
+
+  test('неудача попытки от now() ступень не поднимает, даже пять подряд; по расписанию — поднимает', async () => {
+    const { rig } = await failing(5);
+
+    for (let press = 0; press < 5; press += 1) {
+      await hurried(rig);
+      rig.last().closed(1006);
+      await flush();
+      expect(rig.clock.pending()).toEqual([4000]);
+    }
+    rig.clock.advance(pause(rig));
+    await flush();
+    rig.last().closed(1006);
+    await flush();
+
+    expect(rig.clock.pending()).toEqual([8000]);
+    expect(rig.created).toHaveLength(11);
+  });
+
+  test('после refused — не раньше nowMs, затем попытка', async () => {
+    const rig = reconnector();
+    void rig.r.connect();
+    await flush();
+    rig.last().closed(PAGE_CLOSE.refused);
+    await flush();
+    expect(rig.clock.pending()).toEqual([15000]);
+
+    expect(rig.r.now()).toBe(true);
+    rig.clock.advance(RECONNECT.nowMs);
+    await flush();
+
+    expect(rig.created).toHaveLength(2);
+  });
+
+  test('паузы первого connect(): удача после now() разрешает его', async () => {
+    const { rig, connecting } = await failing(7);
+
+    await hurried(rig);
+    rig.last().message(HELLO);
+
+    expect(await soon(connecting)).toBe('разрешён');
+    expect(rig.clock.pending()).toEqual([]);
+  });
+
+  test('close() отменяет назначенную попытку', async () => {
+    const { rig } = await failing(7);
+    rig.r.now();
+
+    rig.r.close();
+    rig.clock.advance(60000);
+    await flush();
+
+    expect(rig.created).toHaveLength(7);
+    expect(rig.clock.pending()).toEqual([]);
+  });
+
+  test('close() отменяет идущую попытку от now()', async () => {
+    const { rig } = await failing(7);
+    await hurried(rig);
+
+    rig.r.close();
+    rig.clock.advance(60000);
+    await flush();
+
+    expect(rig.last().closes).toBe(1);
+    expect(rig.created).toHaveLength(8);
+    expect(rig.clock.pending()).toEqual([]);
+  });
+
+  test('часы ушли назад — ждать не дольше nowMs', async () => {
+    const { rig } = await failing(7);
+    rig.clock.advance(-3_600_000);
+
+    expect(rig.r.now()).toBe(true);
+    expect(rig.clock.pending()).toEqual([RECONNECT.nowMs]);
+    expect(rig.r.now()).toBe(true);
+    rig.clock.advance(RECONNECT.nowMs);
+    await flush();
+
+    expect(rig.created).toHaveLength(8);
+  });
+});

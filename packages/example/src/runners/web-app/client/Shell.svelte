@@ -4,12 +4,14 @@ import type {
   ModuleShell,
   PageDrafts,
   PageNotice,
+  ViewSource,
 } from 'dmg-ui/web-ui';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import type { ExamplePerson } from '../../web/common/example-people.types';
 import { WEB_PATHS } from '../../web/common/web.const';
 import { APP_BRAND } from '../app-brand.const';
 import type { InstallOffer } from '../page-kit/install-offer';
+import type { LinkState } from '../page-kit/link-press';
 import PageFrame from '../page-kit/PageFrame.svelte';
 import { MENU_ICONS } from './menu-icons.const';
 import { menuOf } from './menu-of';
@@ -19,6 +21,7 @@ const {
   shell,
   passports,
   drafts,
+  link,
   person,
   install,
   changeRights,
@@ -28,6 +31,8 @@ const {
   shell: ModuleShell<HTMLElement>;
   passports: readonly ModulePassport[];
   drafts: PageDrafts;
+  /** Слова о связи после нажатия без неё. */
+  link: ViewSource<LinkState>;
   /** Вошедший; нет — гость. */
   person: ExamplePerson | undefined;
   /** Можно ли поставить на главный экран и чем. */
@@ -90,7 +95,7 @@ const closeOutside = (event: MouseEvent) => {
   </form>
 {/snippet}
 
-<PageFrame {shell} {passports} {drafts} {update} words={SHELL_WORDS}>
+<PageFrame {shell} {passports} {drafts} {link} {update} words={SHELL_WORDS}>
   {#snippet top(current: string | undefined, notice: PageNotice)}
   <header class="app-top">
     <span class="app-brand">
