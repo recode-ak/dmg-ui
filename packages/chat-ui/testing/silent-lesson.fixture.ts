@@ -81,7 +81,7 @@ export type World = {
 };
 
 /** Экран, с которого пришли: у урока есть «Назад». */
-export const HallScreenDef = ScreenDef.define({
+const HallScreenDef = ScreenDef.define({
   name: 'hall',
   label: 'Список',
   description: 'Список уроков.',

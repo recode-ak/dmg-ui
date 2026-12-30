@@ -7,7 +7,6 @@ import {
   CompleteTaskUcDef,
   DENIED,
   DONE,
-  HallScreenDef,
   KEPT,
   LESSON,
   NOT_REREAD,
