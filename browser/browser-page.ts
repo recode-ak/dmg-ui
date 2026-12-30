@@ -117,9 +117,12 @@ export class BrowserPage {
 
   /**
    * Ждёт условие — выражение JS в странице: проверка сразу, при каждом
-   * изменении DOM (`MutationObserver`) и после `popstate` (когда отработали
-   * все его слушатели: адрес и запись не дают событий DOM). Не выполнилось
-   * за `timeoutMs` — бросок с выражением; бросок выражения — дальше.
+   * изменении DOM (`MutationObserver`), после `popstate` и после `focusin` и
+   * `focusout` (когда отработали все их слушатели: адрес, запись и фокус не
+   * дают событий DOM). Не выполнилось за `timeoutMs` — бросок с выражением;
+   * бросок выражения — дальше. У страницы, закрытой другой вкладкой, браузер
+   * событий фокуса не даёт, хотя `activeElement` меняется: там одну смену
+   * фокуса ожидание не увидит.
    */
   async waitUntil(js: string, timeoutMs = WAIT_MS): Promise<void> {
     const quoted = JSON.stringify(js);
@@ -127,9 +130,10 @@ export class BrowserPage {
       const holds = () => Boolean(${js});
       let watcher;
       let timer;
+      const events = ['popstate', 'focusin', 'focusout'];
       const finish = (end) => {
         watcher?.disconnect();
-        removeEventListener('popstate', later);
+        for (const type of events) removeEventListener(type, later, true);
         clearTimeout(timer);
         end();
       };
@@ -148,7 +152,7 @@ export class BrowserPage {
       }
       watcher = new MutationObserver(check);
       watcher.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-      addEventListener('popstate', later);
+      for (const type of events) addEventListener(type, later, true);
       timer = setTimeout(() => {
         finish(() => reject(new Error('Условие не выполнилось за ${timeoutMs} мс: ' + ${quoted})));
       }, ${timeoutMs});

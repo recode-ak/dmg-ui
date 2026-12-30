@@ -2,11 +2,10 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { useTempDir } from 'dmg-core/testing';
 import { Browser } from './browser';
 import type { BrowserPage } from './browser-page';
-import { setValue } from './example-web.probes';
+import { focused, setValue } from './example-web.probes';
 import { ExampleWebAppFixture } from './example-web-app.fixture';
 import {
   DEAL,
-  focused,
   follow,
   leaveApp,
   region,
@@ -87,7 +86,7 @@ const opened = async () => {
 const openFromStrip = async (page: BrowserPage) => {
   await page.mouseClick(`${STRIP} [data-left="open"]`);
   await page.waitUntil(CHECK_SHOWN);
-  expect(await focused(page, HEADING)).toBe(true);
+  await page.waitUntil(focused(HEADING));
   await page.waitUntil(`document.querySelector('${STRIP}') === null`);
 };
 
@@ -126,7 +125,7 @@ describe('web-приложение: нажал и ушёл', () => {
       await page.mouseClick(`${STRIP} [data-left="hide"]`);
 
       await page.waitUntil(`document.querySelector('${STRIP}') === null`);
-      expect(await focused(page, HEADING)).toBe(true);
+      await page.waitUntil(focused(HEADING));
     },
     SECONDS,
   );

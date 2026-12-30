@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { useTempDir } from 'dmg-core/testing';
 import { Browser } from './browser';
 import type { BrowserPage } from './browser-page';
-import { setValue } from './example-web.probes';
+import { focused, setValue } from './example-web.probes';
 import { ExampleWebAppFixture } from './example-web-app.fixture';
 import {
   DEAL,
@@ -58,12 +58,6 @@ const text = (selector: string) =>
   `(document.querySelector('${selector}')?.textContent.trim() ?? null)`;
 
 const HEADING = `${MAIN} h1`;
-
-/** Фокус встал на элемент: ставится после отрисовки. */
-const focusedOn = (page: BrowserPage, selector: string) =>
-  page.waitUntil(
-    `(document.body.dataset.seen = String(performance.now())) && document.activeElement?.matches('${selector}') === true`,
-  );
 
 /** Залитые кнопки, которые видно. */
 const COLORED = `[...document.querySelectorAll('[data-region] .dmg-go, [data-region] .dmg-even')]
@@ -121,7 +115,7 @@ describe('главный экран задач', () => {
       await page.mouseClick(DEAL);
 
       await page.waitUntil(`${text(HEADING)} === 'Вторая'`);
-      await focusedOn(page, HEADING);
+      await page.waitUntil(focused(HEADING));
       expect(await page.evaluate<number>(DONE_TASKS)).toBe(1);
       expect(
         await page.evaluate<boolean>(
@@ -142,7 +136,7 @@ describe('главный экран задач', () => {
       // С пустого экрана формы «Новой задачи» ещё не было.
       await add(page, 'Молоко', 2);
 
-      await focusedOn(page, summary);
+      await page.waitUntil(focused(summary));
       expect(await page.evaluate<boolean>(closed)).toBe(true);
       await page.goto(`${fixture.origin}/`);
       await page.waitFor(summary);
@@ -186,7 +180,7 @@ describe('главный экран задач', () => {
       await page.click(PLAN);
 
       await page.waitFor(PLAN_TITLE);
-      await focusedOn(page, HEADING);
+      await page.waitUntil(focused(HEADING));
       const planned = `document.querySelector('${PLAN_TITLE}')?.value`;
       expect(await page.evaluate<string>(planned)).toBe('Полить цветы');
       // Короткие варианты стоят в ряд, а не столбиком.
@@ -203,7 +197,7 @@ describe('главный экран задач', () => {
 
       await page.click(CANCEL);
 
-      await focusedOn(page, PLAN);
+      await page.waitUntil(focused(PLAN));
       expect(await page.evaluate<boolean>(`${planned} === undefined`)).toBe(
         true,
       );
@@ -260,10 +254,10 @@ describe('главный экран задач', () => {
       };
 
       await page.click(SEVERAL);
-      await focusedOn(page, HEADING);
+      await page.waitUntil(focused(HEADING));
       await markBoth();
       await page.click(CANCEL);
-      await focusedOn(page, SEVERAL);
+      await page.waitUntil(focused(SEVERAL));
       await page.click(SEVERAL);
       expect(await marks()).toEqual([false, false]);
 
@@ -278,7 +272,7 @@ describe('главный экран задач', () => {
         'Вернуть их в работу не получится',
       );
       await page.click(`${question} .dmg-alt`);
-      await focusedOn(page, `${form('completeSelected')} button`);
+      await page.waitUntil(focused(`${form('completeSelected')} button`));
 
       await page.click(`${form('completeSelected')} button`);
       await page.click(`${question} .dmg-go`);

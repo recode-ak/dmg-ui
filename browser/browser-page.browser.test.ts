@@ -75,6 +75,29 @@ describe('клиент browser/: клавиатура и дерево досту
     SECONDS,
   );
 
+  test.each([
+    ['на элемент', '', `document.querySelector('#last').focus()`, 'last'],
+    [
+      'с элемента',
+      `document.querySelector('#last').focus()`,
+      `document.activeElement.blur()`,
+      '',
+    ],
+  ])(
+    'waitUntil: видит смену фокуса %s без перемен DOM',
+    async (_name, before, change, id) => {
+      const page = await opened();
+      await page.evaluate(before);
+      // Фокус меняется после того, как ожидание уже встало.
+      await page.evaluate(`void setTimeout(() => { ${change} }, 50)`);
+
+      await page.waitUntil(`document.activeElement.id === '${id}'`, 1_000);
+
+      expect(await activeId(page)).toBe(id);
+    },
+    SECONDS,
+  );
+
   test(
     'press(Enter): на сфокусированной кнопке вызывает click',
     async () => {

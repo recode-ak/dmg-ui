@@ -3,14 +3,13 @@ import { join } from 'node:path';
 import { useTempDir } from 'dmg-core/testing';
 import { Browser } from './browser';
 import type { BrowserPage } from './browser-page';
-import { setValue } from './example-web.probes';
+import { focused, setValue } from './example-web.probes';
 import {
   ExampleWebAppFixture,
   type ExampleWebAppSetup,
 } from './example-web-app.fixture';
 import {
   failure,
-  focused,
   follow,
   openByAddress,
   RETRY,
@@ -214,7 +213,7 @@ const listed = (title: string) =>
 
 /** Фокус встал на заголовок области. */
 const headed = (page: BrowserPage, name: 'main' | 'side') =>
-  focused(page, `${region(name)} h1`);
+  page.waitUntil(focused(`${region(name)} h1`));
 
 describe('web-приложение в Chrome', () => {
   test(
@@ -473,7 +472,7 @@ describe('web-приложение в Chrome', () => {
 
       await page.waitFor(shown('main', 'faulty'));
       // Кнопка пропала вместе с отказом — фокус на заголовке раздела.
-      expect(await headed(page, 'main')).toBe(true);
+      await headed(page, 'main');
     },
     SECONDS,
   );
@@ -495,12 +494,12 @@ describe('web-приложение в Chrome', () => {
       await page.waitUntil(
         `document.querySelector('${RETRY}') !== null && document.querySelector('${RETRY}').mark === undefined`,
       );
-      expect(await focused(page, RETRY)).toBe(true);
+      await page.waitUntil(focused(RETRY));
 
       await page.click(RETRY);
 
       await page.waitFor(shown('main', 'faulty'));
-      expect(await headed(page, 'main')).toBe(true);
+      await headed(page, 'main');
     },
     SECONDS,
   );
@@ -522,7 +521,7 @@ describe('web-приложение в Chrome', () => {
       await page.click(RETRY);
 
       await page.waitFor(shown('main', 'faulty'));
-      expect(await headed(page, 'main')).toBe(true);
+      await headed(page, 'main');
       await page.waitFor(shown('side', 'userCard'));
     },
     SECONDS,
@@ -684,7 +683,7 @@ describe('web-приложение: экран не прочитан (D-UI-249)'
 
       await page.waitFor(shown('main', 'userCard'));
       // Кнопка пропала вместе с ожиданием — фокус на заголовке области.
-      expect(await headed(page, 'main')).toBe(true);
+      await headed(page, 'main');
       expect(await page.evaluate<number>('history.length')).toBe(records);
       expect(
         await page.evaluate<boolean>(
@@ -714,7 +713,7 @@ describe('web-приложение: кнопки каркаса на месте 
       await page.click(retry);
 
       await page.waitFor(shown('side', 'userCard'));
-      expect(await headed(page, 'side')).toBe(true);
+      await headed(page, 'side');
     },
     SECONDS,
   );
