@@ -1,0 +1,42 @@
+import { test } from 'bun:test';
+import { CompleteTaskUcDef, MemoryMessenger, ok, sceneOf, SILENCE } from './zz-scene';
+
+// Процесс упал посреди дела: в хранилище последний снимок, записанный до вызова.
+type W = { saved?: unknown; begun?: (s: unknown) => void; failure?: unknown };
+const again: Record<string, (s: ReturnType<typeof sceneOf>, ref: string) => Promise<unknown>> = {
+  'та же кнопка': (s, ref) => s.pressRef(ref),
+  'назад': (s) => s.signal({ kind: 'back' }),
+  'отмена': (s) => s.signal({ kind: 'cancel' }),
+  'текст': (s) => s.text('слово'),
+  'номер': (s) => s.text('1'),
+};
+for (const home of ['start', 'chat', 'step'] as const)
+  for (const [how, act] of Object.entries(again))
+    for (const silent of [false, true])
+      test(`${home}, ${how}`, async () => {
+        const messenger = MemoryMessenger.editing();
+        const world = { mark: 'm', loads: 0, calls: [] } as never as W;
+        const label = home === 'start' ? 'Выполнено' : home === 'chat' ? 'Отметить' : 'Завершить';
+        const first = sceneOf(world as never, messenger, undefined, undefined, home);
+        first.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+        await first.enter(home);
+        const ref = first.refOf(label);
+        world.saved = first.conversation.snapshot();
+        let writes = 0;
+        world.begun = (snapshot) => { writes += 1; world.saved = snapshot; };
+        messenger.failNext('unreachable' as never);
+        await first.pressRef(ref).catch(() => {});
+        world.begun = undefined;
+        const next = sceneOf(world as never, messenger, JSON.parse(JSON.stringify(world.saved)), undefined, home);
+        next.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+        if (silent) world.failure = SILENCE;
+        const mark = next.mark();
+        await act(next, ref).catch((e: unknown) => console.log('бросок', String(e)));
+        const said = JSON.stringify(next.said(mark));
+        const runs = next.runs();
+        world.failure = undefined;
+        const m2 = next.mark();
+        if (silent && next.labels().includes('Повторить')) await next.press('Повторить');
+        await Promise.resolve().then(() => next.press(label)).catch((e: unknown) => console.log('бросок', String(e).slice(0, 80)));
+        console.log(`${home}/${how}/${silent ? 'молчит' : 'жив'}: записей ${writes}, после подъёма дел ${runs} ${said}; ещё раз новой кнопкой ${next.runs()} ${JSON.stringify(next.said(m2))}`);
+      });

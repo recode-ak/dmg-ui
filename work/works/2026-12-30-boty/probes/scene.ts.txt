@@ -401,6 +401,7 @@ export const sceneOf = (
       person: testUuid(1),
       home,
       requestIds: () => `form-${++ids}`,
+      begun: async () => { await world.begun?.(conversation.snapshot()); },
       epochs: () => `e${(++EPOCH.n).toString(36).padStart(4, '0')}`,
     },
     snapshot,

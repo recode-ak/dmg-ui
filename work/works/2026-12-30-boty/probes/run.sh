@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Пробы беседы: кладёт их рядом с кодом как zz-*, гонит и убирает за собой.
-# Запуск из корня репо: bash work/works/2026-12-30-boty/probes/run.sh restart long lost-show lost-screen
+# Запуск из корня репо: bash work/works/2026-12-30-boty/probes/run.sh restart crash edge rollback long lost-show lost-screen
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 code=packages/chat-ui/src/conversation
