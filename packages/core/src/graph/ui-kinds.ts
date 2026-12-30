@@ -1,14 +1,15 @@
 import type { GraphKinds } from 'dmg-core/graph';
+import manifestFile from '../../../../package.json' with { type: 'json' };
 import { UI_PROPS } from './ui-props';
 
 /** Имя поставщика графа ядра UI. */
 export const UI_PROVIDER = 'dmg-ui';
 
 /**
- * Версия поставщика; равна `version` пакета (тест сверяет): импорт
- * `package.json` из `src` запрещён проверкой направлений.
+ * Версия поставщиков графа пакета — `version` из корневого `package.json`;
+ * её же берут поставщики каналов.
  */
-export const UI_VERSION = '0.66.0';
+export const UI_VERSION: string = manifestFile.version;
 
 /** Префикс правил графа ядра UI: у каждого пакета канала свой. */
 export const UI_RULE_PREFIX = 'UI';

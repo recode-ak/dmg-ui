@@ -69,6 +69,8 @@ export class ConversationInput {
   private pending: DraftJson | undefined;
   /** Текст, что идёт сейчас, заменил введённый под вопросом подтверждения. */
   private replacing = false;
+  /** Номер мастера, чья отправка кончилась неизвестным исходом. */
+  private unsure: number | undefined;
   /** Снимок прежней версии был с черновиком: первый сигнал ответит фразой о прерванном вводе. */
   private interrupted: boolean;
 
@@ -367,9 +369,10 @@ export class ConversationInput {
       await this.dropCancelled();
       return;
     }
-    const doubted = this.parts.screens.doubted();
+    const closes =
+      this.unsure === wizard.serial() || this.parts.screens.doubted();
     await this.parts.output.step(
-      this.parts.replies.cancelConfirm(wizard, doubted),
+      this.parts.replies.cancelConfirm(wizard, closes),
     );
   }
 
@@ -379,12 +382,20 @@ export class ConversationInput {
    */
   private async dropCancelled(): Promise<void> {
     const { screens } = this.parts;
+    const unsure = this.unsure === this.wizard?.serial();
     this.wizard = undefined;
-    await screens.show(
-      screens.doubted()
-        ? CONVERSATION_TEXTS.inputClosed
-        : CONVERSATION_TEXTS.cancelled,
-    );
+    const closed = screens.doubted()
+      ? CONVERSATION_TEXTS.inputClosed
+      : CONVERSATION_TEXTS.cancelled;
+    await screens.show(unsure ? CONVERSATION_TEXTS.inputUnsure : closed);
+  }
+
+  /**
+   * Отправка мастера кончилась отказом, при котором дело могло исполниться:
+   * его закрытие скажет об этом. Признак — в памяти, в снимок не идёт.
+   */
+  unanswered(wizard: Wizard): void {
+    this.unsure = wizard.serial();
   }
 
   /**

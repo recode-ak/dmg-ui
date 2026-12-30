@@ -317,12 +317,13 @@ export type RecordData = {
 
 /**
  * «Сервер» экрана «Запись»: тест меняет запись между показом и отправкой.
- * `loads` — сколько раз экран читал запись; `failure` — чтение отказывает.
+ * `loads` — сколько раз экран читал запись; `failure` — чтение отказывает, `throws` — бросает.
  */
 export type RecordWorld = {
   record: RecordData;
   loads: number;
   failure?: DomainError;
+  throws?: Error;
 };
 
 /** Запись версии `EDIT_VERSION` с начальными значениями правки; секрет задан. */
@@ -467,8 +468,9 @@ class TaskRecordCode extends ScreenCode<Record_> {
   }
 
   override async load(): Promise<Result<DataOf<Record_>, DomainError>> {
-    const { record, failure } = this.world;
+    const { record, failure, throws } = this.world;
     this.world.loads += 1;
+    if (throws !== undefined) throw throws;
     if (failure !== undefined) return err(failure);
     return ok({ ...record, days: [...record.days] });
   }

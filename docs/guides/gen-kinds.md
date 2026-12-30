@@ -14,7 +14,7 @@
 
 ## 2. Подключение
 
-В `.dmg/config.json` проекта — поставщик и места слоёв:
+В `.dmg/config.json` проекта — поставщик и места слоёв (блок — для `monorepo`; со `single` — [сюда](./single-project.md)):
 
 ```json
 {

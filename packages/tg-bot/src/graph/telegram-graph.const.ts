@@ -3,9 +3,6 @@ import * as v from 'valibot';
 /** Имя поставщика графа Telegram (префикс правил `TG`). */
 export const TELEGRAM_PROVIDER = 'dmg-ui-tg';
 
-/** Версия поставщика графа Telegram. */
-export const TELEGRAM_VERSION = '0.66.0';
-
 /**
  * Свойства узла `chatEntryPoint`, как их читают правила TG: вид и сверку
  * свойств уже сделал граф, здесь — своя проверка для своего вывода
