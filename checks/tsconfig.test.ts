@@ -33,6 +33,8 @@ const APP_BROWSER = [
   'packages/example/src/runners/web-app/page-kit',
   'packages/example/src/runners/web-app/smallest',
   'packages/example/src/runners/web-app/modules',
+  // Реестр слов уведомлений тянет виды модулей.
+  'packages/example/src/runners/web-app/web-app-notes*.ts',
   'packages/example/src/frontend/web-app-kit',
   'packages/example/src/frontend/*/web-app',
 ];
@@ -106,6 +108,7 @@ describe('tsconfig.json web-приложения — программа с DOM �
       'page-kit',
       'smallest',
       'modules',
+      'web-app-notes*.ts',
       '../../frontend/web-app-kit',
       '../../frontend/*/web-app',
     ]);

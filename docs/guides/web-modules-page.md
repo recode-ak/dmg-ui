@@ -90,11 +90,12 @@ cp -r $FROM/runners/web-app/smallest src/runners/web-app/client
 rm src/runners/web-app/page-kit/*.test.ts
 ```
 
-`client/` ссылается на учебное приложение, поэтому `check` красный, пока не переписаны первые два файла:
+`client/` ссылается на учебное приложение, поэтому `check` красный, пока не переписаны первые три файла:
 
 | Файл в `client/` | Что сделать |
 |---|---|
-| `start-client.ts` | импорты `Example…` и `example…` — на свои набор, приложение, маршруты и размещения; `load` — `async () => (await import('../web-app-codes')).libraryWebCodes()` |
+| `start-client.ts` | импорты `Example…` и `example…` — на свои набор, приложение, маршруты и размещения; `load` — `async () => (await import('../web-app-codes')).libraryWebCodes()`; `notes` — так же из `../web-app-notes` |
+| `../web-app-notes.ts` (новый) | слова уведомлений приложения — [Уведомление на странице](./web-modules-notes.md); уведомлений нет — `PageNotes.of(app, [])` |
 | `web-app-modules.ts` | переписать, как ниже |
 | `shell-texts.const.ts` | `name` — имя приложения; остальные слова каркаса — тоже здесь |
 | `main.ts` | не менять: это вход сборки; `/_socket` — адрес из `page-server.ts` |

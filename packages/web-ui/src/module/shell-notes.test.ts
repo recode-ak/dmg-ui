@@ -95,6 +95,7 @@ const notes = (load: () => Promise<PageNotes> = async () => WORDS) => {
   return {
     made,
     calls,
+    clear: () => set([]),
     arrive: (entry: PageInboxEntry) => set([...entries, entry]),
     later: () => {
       now += 60_000;
@@ -219,5 +220,17 @@ describe('ShellNotes', () => {
     made.forget('9');
 
     expect(made.list.map(({ key }) => key)).toEqual(['2']);
+  });
+
+  it('слова приехали после очистки — снятую запись не возвращают', async () => {
+    const words = Promise.withResolvers<PageNotes>();
+    const { made, arrive, clear } = notes(() => words.promise);
+    arrive(assigned('Хлеб'));
+
+    clear();
+    words.resolve(WORDS);
+    await flush();
+
+    expect(made.list).toEqual([]);
   });
 });

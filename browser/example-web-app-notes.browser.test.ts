@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { useTempDir } from 'dmg-core/testing';
-import { EXAMPLE_PEOPLE } from '../packages/example/src/runners/web/common/example-people.const';
 import { Browser } from './browser';
 import { ExampleWebAppFixture } from './example-web-app.fixture';
 import { region, shown, unfoldNew } from './example-web-app.probes';
-import { notesAnna } from './example-web-app-notes.probes';
+import { BORIS, notesAnna } from './example-web-app-notes.probes';
 
 // Уведомление на открытой странице: настоящая доставка сервером от Анны к
 // Борису, строка поверх страницы на телефоне.
@@ -52,9 +51,8 @@ describe('web-приложение: уведомление видно на ст�
 
       const anna = await notesAnna(fixture.origin);
       stops.push(() => anna.close());
-      const boris = EXAMPLE_PEOPLE[1]?.uuid ?? '';
-      await anna.assign('Хлеб', boris);
-      await anna.assign('Молоко', boris);
+      await anna.assign('Хлеб', BORIS);
+      await anna.assign('Молоко', BORIS);
 
       await page.waitUntil(
         `document.querySelector('.app-note-rest')?.textContent === 'ещё 1'`,

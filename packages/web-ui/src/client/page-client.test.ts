@@ -1092,18 +1092,36 @@ describe('PageClient.forgetNote и смена человека', () => {
     end.emit(noteOf(ASSIGNED_NOTE, 'Сыр', 'e-1'));
     await end.flush();
     const next = nextEnd(other);
+    const sizes: number[] = [];
+    client.inbox().subscribe((entries) => sizes.push(entries.length));
 
     end.drop();
     await client.attach(next);
     await next.flush();
-    expect(titles(client)).toEqual([]);
+    expect(sizes).toEqual([1, 0]);
     next.emit(noteOf(ASSIGNED_NOTE, 'Сыр', 'e-1'));
     await next.flush();
 
     expect(titles(client)).toEqual([{ title: 'Сыр' }]);
   });
 
-  test('тот же человек с другими ролями — записи на месте', async () => {
+  test('новое соединение с другими ролями — записей нет', async () => {
+    const { client, end } = await listed();
+    end.emit(noteOf(ASSIGNED_NOTE, 'Сыр', 'e-1'));
+    await end.flush();
+    const next = nextEnd({
+      ...CONTEXT,
+      subject: { uuid: CONTEXT.subject.uuid, roles: ['ADMIN'] as never[] },
+    });
+
+    end.drop();
+    await client.attach(next);
+    await next.flush();
+
+    expect(titles(client)).toEqual([]);
+  });
+
+  test('тот же человек с другими ролями на том же соединении — записи на месте', async () => {
     const { client, end } = await listed();
     end.emit(noteOf(ASSIGNED_NOTE, 'Сыр', 'e-1'));
     await end.flush();

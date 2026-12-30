@@ -95,6 +95,7 @@ const WEB_UI = [
   'PageHost',
   'PageMemoryDrafts',
   'PageNotePresenter',
+  'PageNotes',
   'PagePresenter',
   'PageReconnector',
   'PageRenderer',

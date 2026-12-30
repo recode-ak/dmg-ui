@@ -1,4 +1,7 @@
-import type { SerializedResult } from 'dmg-core';
+/** Борис примера — тот же uuid, что в людях раннера `web`. */
+export const BORIS = '00000000-0000-4000-8000-000000000002';
+
+type Answer = { readonly ok: boolean; readonly value?: unknown };
 
 /**
  * Анна по своему соединению, без второй вкладки: у вкладок одного браузера
@@ -14,7 +17,7 @@ export const notesAnna = async (origin: string) => {
   const socket = new WebSocket(`${origin.replace('http', 'ws')}/_socket`, {
     headers: { cookie, origin },
   });
-  const waiting = new Map<string, (result: SerializedResult) => void>();
+  const waiting = new Map<string, (result: Answer) => void>();
   const hello = Promise.withResolvers<void>();
   socket.onerror = () => hello.reject(new Error('Анна не соединилась'));
   socket.onmessage = ({ data }) => {
@@ -28,7 +31,7 @@ export const notesAnna = async (origin: string) => {
   const call = async (uc: string, input: unknown) => {
     calls += 1;
     const id = `anna-${calls}`;
-    const answered = Promise.withResolvers<SerializedResult>();
+    const answered = Promise.withResolvers<Answer>();
     waiting.set(id, answered.resolve);
     socket.send(
       JSON.stringify({
