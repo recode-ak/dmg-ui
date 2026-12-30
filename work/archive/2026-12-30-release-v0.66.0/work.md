@@ -1,6 +1,6 @@
 # Выпуск `v0.66.0`
 
-**Вид:** выпуск. **Процесс:** выпуск (`node_modules/dmg-core/docs/product/processes/release.md`) с дополнением платформы (`node_modules/dmg-core/docs/product/platform/processes/release.md`). **Разрешение:** ждёт «да» Нурболата.
+**Вид:** выпуск. **Процесс:** выпуск (`node_modules/dmg-core/docs/product/processes/release.md`) с дополнением платформы (`node_modules/dmg-core/docs/product/platform/processes/release.md`). **Разрешение:** Нурболат, 2026-12-30, herald `i_5z5wmcbkf9` на вопрос `q_ennpxi7mdh`: «Да, выпускай 0.66.0».
 
 ## Состав
 
@@ -23,3 +23,9 @@
 | u7-dev | не прогонялся | реакций на свои события в коде нет — «Подъём» D-188 не нужен |
 
 Не проверено: живой Telegram (пометка и тишина уведомления), живая страница, остановка живого бота с реакциями, гейты продуктов целиком.
+
+## Выкатка
+
+- Релиз `1c7114e6`: `check` (10 711 тестов), `browser` (134), `smoke:release` — код 0.
+- `v0.66.0`: дерево `f54bcb3c`, прошлый — `v0.65.0` (`12ee8a83`); `--verify` сошёлся. Push `main`, `release`, тега — 2026-12-30.
+- **После:** `smoke` по тегу — код 0. Подъём продуктов — agora R-179.
