@@ -8,6 +8,7 @@ import type {
 } from 'dmg-ui/web-ui';
 import { type Snippet, tick } from 'svelte';
 import { pageLabel } from '../../../frontend/web-app-kit/screen-model';
+import NoteStrip from './NoteStrip.svelte';
 import type { PageWords } from './page-words.types';
 import {
   closeToMain,
@@ -143,6 +144,7 @@ $effect(() =>
       {/each}
     </div>
   </div>
+  <NoteStrip {shell} {notice} {words} front={front ?? 'main'} {frame} />
   <main
     class="app-body"
     data-beside={beside ? '' : undefined}

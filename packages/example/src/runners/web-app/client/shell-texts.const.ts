@@ -26,6 +26,11 @@ export const SHELL_WORDS = {
   opens: 'Откроется, когда она появится',
   signIn: 'Войди, чтобы открыть',
   demo: 'Вход учебный, без пароля',
+  notes: 'Уведомления',
+  more: 'ещё',
+  hideAll: 'Скрыть все',
+  onlyHere:
+    'Здесь только то, что пришло, пока страница была открыта и на связи',
   absent: 'Такой страницы нет',
   home: 'К задачам',
 } as const satisfies PageWords & Record<string, string>;

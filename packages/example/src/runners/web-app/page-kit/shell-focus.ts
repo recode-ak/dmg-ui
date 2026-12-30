@@ -1,3 +1,4 @@
+import type { AddressJson } from 'dmg-ui';
 import type { ModuleShell, PageNotice, PageRegionName } from 'dmg-ui/web-ui';
 
 // Фокус и журнал каркаса примера: знают его разметку — `.app`, область
@@ -107,4 +108,46 @@ export const hideToHeading = async (
   shell.forgetLeft(act);
   await drawn();
   toHeading(app, front);
+};
+
+/**
+ * «Открыть» уведомления: фокус — на заголовок области, что встала впереди.
+ * Кнопка строки остаётся под следующее уведомление, поэтому фокус с неё снят;
+ * ушёл человек с неё сам — фокус его.
+ */
+export const openNote = async (
+  shell: Pick<ModuleShell<HTMLElement>, 'openNote'>,
+  key: string,
+  address: AddressJson,
+  from: Element,
+  drawn: () => Promise<unknown>,
+): Promise<void> => {
+  const app = from.closest('.app');
+  const page = from.ownerDocument;
+  await shell.openNote(key, address);
+  await drawn();
+  // `blur` есть не у всякого `Element`, а нажатая кнопка — `HTMLElement`.
+  if (page.activeElement === from) (from as HTMLElement).blur();
+  const front = app
+    ?.querySelector('[data-front]')
+    ?.getAttribute('data-front') as PageRegionName | null | undefined;
+  await awaitHeading(app, page, front ?? 'main', drawn);
+};
+
+/** «Скрыть» уведомления: фокус, если пропал, — на заголовок области впереди. */
+export const hideNote = async (
+  shell: Pick<ModuleShell<HTMLElement>, 'forgetNote'>,
+  keys: readonly string[],
+  front: PageRegionName,
+  from: Element,
+  drawn: () => Promise<unknown>,
+): Promise<void> => {
+  const app = from.closest('.app');
+  const page = from.ownerDocument;
+  for (const key of keys) shell.forgetNote(key);
+  await drawn();
+  // Осталось следующее — остаться в списке, а не уйти к заголовку.
+  if (page.activeElement === page.body)
+    app?.querySelector<HTMLElement>('[data-note="more"]')?.focus();
+  await awaitHeading(app, page, front, drawn);
 };

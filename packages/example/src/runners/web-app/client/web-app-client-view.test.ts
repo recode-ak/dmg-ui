@@ -29,6 +29,7 @@ const markup = (
           link: 'online',
           outdated: false,
           leftActs: [],
+          notes: [],
           ...notice,
         }),
       },
@@ -119,6 +120,41 @@ describe('Shell — несделанное на покинутых экрана�
     expect(markup({ kind: 'shown' })).toMatch(
       /class="app-strips[^"]*"> <div role="status"> ?<\/div>/,
     );
+  });
+});
+
+describe('Shell — уведомления', () => {
+  const note = {
+    key: '1',
+    at: '19:05',
+    label: 'Тебе назначена задача',
+    text: 'Хлеб',
+    links: [{ label: 'Назначенные мне', address: { screen: 'a', params: {} } }],
+    outlinks: [],
+  };
+  const notes = [note, { ...note, key: '2' }];
+
+  it('в строке — подпись, слова, «ещё N», «Открыть» и «Скрыть»', () => {
+    const html = markup({ kind: 'shown' }, { notes });
+
+    expect(html).toContain('<b>Тебе назначена задача</b> Хлеб');
+    expect(html).toContain('ещё 1');
+    expect(html).toMatch(/data-note="open"/);
+    expect(html).toMatch(/data-note="hide".*?<span[^>]*>Скрыть<\/span>/);
+  });
+
+  it('вход кончился — строка цела, «Открыть» нет', () => {
+    const html = markup({ kind: 'shown' }, { link: 'signed-out', notes });
+
+    expect(html).toContain('data-note="hide"');
+    expect(html).not.toContain('data-note="open"');
+  });
+
+  it('записей нет — нет и строки, а место для объявления есть', () => {
+    const html = markup({ kind: 'shown' });
+
+    expect(html).toMatch(/<p class="app-said[^"]*" role="status"><\/p>/);
+    expect(html).not.toContain('data-note=');
   });
 });
 

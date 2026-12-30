@@ -2,7 +2,9 @@ import { describe, expect, it } from 'bun:test';
 import {
   closeToMain,
   faultLine,
+  hideNote,
   hideToHeading,
+  openNote,
   openToHeading,
   retryToHeading,
 } from './shell-focus';
@@ -194,5 +196,127 @@ describe('несделанное в полосе — фокус после кн�
       '[data-region="main"] h1',
       'focus h1',
     ]);
+  });
+});
+
+describe('уведомление — фокус после кнопок', () => {
+  const address = { screen: 'taskCard', params: {} };
+
+  /**
+   * Кнопка полосы. `focused` — где фокус к перерисовке: `from` — кнопка
+   * осталась, `body` — пропала, `input` — человек уже в своём поле.
+   * `more` — осталась ли кнопка списка.
+   */
+  const pressed = (
+    focused: 'from' | 'body' | 'input',
+    { more = false }: { more?: boolean } = {},
+  ) => {
+    const calls: string[] = [];
+    class Node {
+      constructor(private readonly name: string) {}
+      focus() {
+        calls.push(`focus ${this.name}`);
+        page.activeElement = this;
+      }
+      blur() {
+        calls.push(`blur ${this.name}`);
+        page.activeElement = body;
+      }
+    }
+    const body = new Node('body');
+    const page = { body, activeElement: body as Node };
+    const heading = new Node('h1');
+    const list = new Node('more');
+    const app = {
+      querySelector: (selector: string) =>
+        selector === '[data-front]'
+          ? { getAttribute: () => 'side' }
+          : more
+            ? list
+            : null,
+      querySelectorAll: (selector: string) => {
+        calls.push(selector);
+        return [heading];
+      },
+    };
+    const button = Object.assign(new Node('button'), {
+      closest: () => app,
+      ownerDocument: page,
+    });
+    page.activeElement = {
+      from: button,
+      body,
+      input: new Node('input'),
+    }[focused];
+    return {
+      calls,
+      from: button as unknown as Element,
+      drawn: async () => calls.push('drawn'),
+    };
+  };
+
+  const open = async (focused: 'from' | 'body' | 'input') => {
+    const { calls, from, drawn } = pressed(focused);
+    await openNote(
+      { openNote: async (key) => void calls.push(`open ${key}`) },
+      '1',
+      address,
+      from,
+      drawn,
+    );
+    return calls;
+  };
+
+  const hide = async (focused: 'from' | 'body', more: boolean) => {
+    const { calls, from, drawn } = pressed(focused, { more });
+    await hideNote(
+      { forgetNote: (key) => calls.push(`forget ${key}`) },
+      ['1', '2'],
+      'main',
+      from,
+      drawn,
+    );
+    return calls.filter((call) => call !== 'drawn');
+  };
+
+  it('«Открыть» — на заголовок области, что встала впереди', async () => {
+    for (const focused of ['from', 'body'] as const) {
+      const calls = await open(focused);
+      expect(calls).toContain('[data-region="side"] h1');
+      expect(calls.filter((call) => call === 'focus h1')).toHaveLength(1);
+    }
+  });
+
+  it('«Открыть»: кнопка осталась под следующее — фокус с неё уходит', async () => {
+    const calls = await open('from');
+
+    expect(calls.indexOf('blur button')).toBeGreaterThan(
+      calls.indexOf('open 1'),
+    );
+  });
+
+  it('«Открыть»: человек уже в своём поле — фокус не трогают', async () => {
+    expect(await open('input')).toEqual(['open 1', 'drawn', 'drawn']);
+  });
+
+  it('«Скрыть»: фокус пропал, записи есть — на кнопку списка', async () => {
+    expect(await hide('body', true)).toEqual([
+      'forget 1',
+      'forget 2',
+      'focus more',
+    ]);
+  });
+
+  it('последний «Скрыть» — на заголовок области, что впереди', async () => {
+    expect(await hide('body', false)).toEqual([
+      'forget 1',
+      'forget 2',
+      '[data-region="main"] h1',
+      'focus h1',
+    ]);
+  });
+
+  it('«Скрыть»: фокус не пропал — его не трогают', async () => {
+    expect(await hide('from', true)).toEqual(['forget 1', 'forget 2']);
   });
 });

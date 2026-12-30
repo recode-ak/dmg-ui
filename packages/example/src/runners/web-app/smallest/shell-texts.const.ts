@@ -19,6 +19,11 @@ export const SHELL_WORDS = {
   slow: 'Загружаем дольше обычного',
   opens: 'Откроется, когда она появится',
   signIn: 'Войди, чтобы открыть',
+  notes: 'Уведомления',
+  more: 'ещё',
+  hideAll: 'Скрыть все',
+  onlyHere:
+    'Здесь только то, что пришло, пока страница была открыта и на связи',
   absent: 'Такой страницы нет',
   home: 'К началу',
 } as const satisfies PageWords & Record<'name' | 'menu', string>;

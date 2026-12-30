@@ -17,7 +17,11 @@ export type PageWords = Readonly<
     | 'opens'
     | 'signIn'
     | 'absent'
-    | 'home',
+    | 'home'
+    | 'notes'
+    | 'more'
+    | 'hideAll'
+    | 'onlyHere',
     string
   >
 >;

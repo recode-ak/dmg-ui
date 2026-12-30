@@ -89,7 +89,8 @@ body {
 .app-me > div {
   position: absolute;
   inset: 100% 0 auto auto;
-  z-index: 2;
+  /* Выше строки уведомления: иначе она закрывает «Выйти». */
+  z-index: 4;
   display: grid;
   justify-items: start;
   inline-size: max-content;
@@ -105,6 +106,153 @@ body {
 }
 .app-strips {
   grid-area: strip;
+}
+/*
+ * Уведомление ложится поверх и места не занимает: страница под рукой не
+ * двигается. Узко — на шапку, широко — в поле под ней; при прокрутке — у края.
+ */
+.app-notes {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  align-self: start;
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 3;
+  block-size: 0;
+}
+.app-said {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.app-note {
+  background: var(--dmg-sheet);
+  border-block-end: 1px solid var(--dmg-line);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.app-note-line {
+  display: flex;
+  align-items: center;
+  gap: 0 1rem;
+  min-block-size: 3.25rem;
+  padding-inline: var(--app-gap);
+}
+.app-note-line > .dmg-alt {
+  flex: none;
+  min-inline-size: 0;
+}
+/* Узко — вся строка словам: действия внутри, по нажатию. */
+.app-note-line > .app-note-quick {
+  display: none;
+}
+.app-note .dmg-alt {
+  font-size: 1rem;
+}
+/* «Скрыть»: узко — крестик у самого края, слово остаётся программам чтения. */
+.app-note-line > .app-note-hide {
+  justify-content: center;
+  min-inline-size: var(--dmg-tap);
+  min-block-size: var(--dmg-tap);
+  margin-inline-end: -0.75rem;
+  padding: 0;
+}
+.app-note-hide > svg {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.app-note-hide > span {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.app-note-more {
+  flex: 1 1 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  min-inline-size: 0;
+  min-block-size: var(--dmg-tap);
+  /* Поле под обводку фокуса: без него она ложится на первую букву. */
+  margin-inline-start: -0.5rem;
+  padding: 0 0.5rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.app-note-more:focus-visible {
+  outline: 3px solid var(--dmg-ink);
+  outline-offset: -3px;
+}
+/* Крупный текст: словам не меньше 6rem, «ещё N» уходит под них. */
+.app-note-text {
+  flex: 1 1 6rem;
+  min-inline-size: 0;
+  max-inline-size: max-content;
+  display: -webkit-box;
+  overflow: hidden;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.app-note-rest {
+  flex: none;
+  color: var(--dmg-muted);
+}
+.app-note-more::after {
+  content: "";
+  flex: none;
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  margin-block-start: -0.25rem;
+  margin-inline-end: 0.25rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+.app-note-more[aria-expanded="true"]::after {
+  margin-block-start: 0.25rem;
+  rotate: 225deg;
+}
+.app-note-list {
+  max-block-size: min(70svh, 32rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--app-gap) 0.75rem;
+}
+.app-note-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-note-list li {
+  padding-block: 0.75rem 0.25rem;
+  border-block-start: 1px solid var(--dmg-line);
+}
+.app-note-list p {
+  margin: 0;
+}
+.app-note-list small {
+  color: var(--dmg-muted);
+  font-size: inherit;
+}
+.app-note-list > .dmg-sub {
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--dmg-line);
 }
 .app-menu {
   grid-area: menu;
@@ -258,6 +406,37 @@ body {
   .app-strips .dmg-strip {
     margin-inline: var(--app-gap);
     border-radius: 0.875rem;
+  }
+  .app-notes {
+    grid-row: 3 / -1;
+  }
+  .app-note {
+    margin-inline: var(--app-gap);
+    border: 1px solid var(--dmg-line);
+    border-radius: 0.875rem;
+  }
+  .app-note-line > .app-note-quick {
+    display: inline-flex;
+  }
+  .app-note-line > .app-note-hide {
+    min-inline-size: 0;
+    margin-inline-end: 0;
+  }
+  .app-note-hide > svg {
+    display: none;
+  }
+  .app-note-hide > span {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    clip-path: none;
+  }
+  .app-note-line {
+    min-block-size: 3rem;
+  }
+  .app-note-line,
+  .app-note-list {
+    padding-inline: 1.25rem;
   }
   .app-body {
     padding-block-start: 3.5rem;
