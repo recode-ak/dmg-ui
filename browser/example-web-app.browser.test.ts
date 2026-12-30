@@ -518,7 +518,9 @@ describe('web-приложение в Chrome', () => {
       await page.waitFor(failure('main', 'crashed'));
       await page.waitFor(shown('side', 'userCard'));
 
-      await page.click(RETRY);
+      // Мышью: заголовок соседней области держит фокус, а `click()` из кода
+      // его не переносит.
+      await page.mouseClick(RETRY);
 
       await page.waitFor(shown('main', 'faulty'));
       await headed(page, 'main');

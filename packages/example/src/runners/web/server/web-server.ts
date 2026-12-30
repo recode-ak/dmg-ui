@@ -289,6 +289,9 @@ export class WebServer {
       ...(this.assetsOf.sheet === undefined
         ? {}
         : { sheet: this.assetsOf.sheet }),
+      ...(this.assetsOf.title === undefined
+        ? {}
+        : { title: this.assetsOf.title }),
       ...(this.assetsOf.head === undefined
         ? {}
         : { install: this.assetsOf.head }),

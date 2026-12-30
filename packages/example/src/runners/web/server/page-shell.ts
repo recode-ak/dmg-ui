@@ -21,10 +21,10 @@ export class PageShell {
   }
 
   protected page(): PageShellPage {
-    const { person, port, open } = this.spec;
+    const { person, port, open, title = SHELL_TEXTS.title } = this.spec;
     return {
       html: open
-        ? this.document(SHELL_TEXTS.title, this.script())
+        ? this.document(title, this.script())
         : person === undefined
           ? this.choice()
           : this.app(person),

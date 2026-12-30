@@ -61,6 +61,7 @@ export const webAppAssets = async (
   });
   return {
     ...install,
+    title: APP_BRAND.name,
     code: bundle.code,
     styles,
     entry: `/${first.path}`,

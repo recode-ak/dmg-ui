@@ -54,6 +54,8 @@ export type WebAssets = {
   readonly chunks?: readonly WebChunk[];
   /** Шрифты `woff2`, на которые ссылаются стили. */
   readonly fonts?: readonly WebFont[];
+  /** Название открытой страницы во вкладке; нет — раннера web. */
+  readonly title?: string;
   /** Ссылки установки на телефон в `<head>` и файлы под них. */
   readonly head?: string;
   readonly files?: ReadonlyMap<string, PageFile>;

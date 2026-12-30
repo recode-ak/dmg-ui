@@ -126,6 +126,17 @@ describe('PageShell — заготовка продукта', () => {
     );
   });
 
+  test('название продукта — вместо своего; значение экранировано', () => {
+    const { html } = PageShell.render({
+      person: undefined,
+      port: PORT,
+      open: true,
+      title: 'Задачи <и> дела',
+    });
+
+    expect(html).toContain('<title>Задачи &lt;и&gt; дела</title>');
+  });
+
   test('head — перед стилями, заготовка — перед скриптом', () => {
     const html = open(PAGE);
 

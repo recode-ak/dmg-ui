@@ -1,4 +1,4 @@
-import type { AppCodeLoaders } from 'dmg-ui';
+import { type AppCodeLoaders, UiIds } from 'dmg-ui';
 import {
   type ClientEnd,
   LinkClick,
@@ -19,6 +19,7 @@ import {
 } from 'dmg-ui/web-ui';
 import { LinkPress, type LinkState } from './link-press';
 import { PageRelease, RELEASE_WAIT_MS } from './page-release';
+import { watchTurns } from './page-turn';
 import { guardPresses } from './press-guard';
 import { faultLine } from './shell-focus';
 import { themeSource } from './theme-source';
@@ -177,7 +178,7 @@ type OpenPage = {
   readonly passports: readonly ModulePassport[];
   /** Слова о связи после нажатия — для каркаса. */
   readonly link: ViewSource<LinkState>;
-  /** После монтирования каркаса: щелчки по ссылкам и первый экран. */
+  /** После монтирования каркаса: щелчки, заголовок с фокусом и первый экран. */
   boot(): Promise<void>;
 };
 
@@ -265,6 +266,14 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
     link: pressed.state,
     boot: async () => {
       followLinks(env, shell);
+      const ids = new UiIds(app.set);
+      // До `client.boot()`: первый экран — уже под слежением.
+      watchTurns({
+        browser: env.browser,
+        shell,
+        address: (region) => client.source(region).get().address,
+        label: ({ screen }) => ids.findScreen(screen)?.label,
+      });
       await client.boot().catch(failed);
       void registerWorker(env);
     },

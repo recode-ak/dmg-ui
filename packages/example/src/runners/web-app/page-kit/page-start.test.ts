@@ -470,6 +470,20 @@ describe('openPage — новый выпуск', () => {
   });
 });
 
+describe('openPage — заголовок вкладки', () => {
+  it('после первого экрана — label экрана и название приложения', async () => {
+    const { browser, boot } = await opened();
+    const document = browser.document as { title: string };
+    Object.assign(document, { title: 'Приложение' });
+    Object.assign(browser, { navigator: {} });
+
+    await boot();
+    await turn();
+
+    expect(document.title).toMatch(/^.+ — Приложение$/);
+  });
+});
+
 describe('openPage — worker «Нет связи»', () => {
   /** Открытая страница с этим `serviceWorker`; `seen` — что было по порядку. */
   const booted = async (container?: (seen: string[]) => unknown) => {

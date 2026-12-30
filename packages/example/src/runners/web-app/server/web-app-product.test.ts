@@ -7,6 +7,7 @@ import { MemoryUiObserver } from 'dmg-ui/testing';
 import { PageBrowserSocket, PageClient, PageSocketEnd } from 'dmg-ui/web-ui';
 import { WEB_PATHS } from '../../web/common/web.const';
 import { WebServer } from '../../web/server/web-server';
+import { APP_BRAND } from '../app-brand.const';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { webAppCodes } from '../web-app-codes';
@@ -56,6 +57,21 @@ const guestTab = async () => {
 };
 
 describe('WEB_APP_PRODUCT — сборка web-приложения', () => {
+  it('вкладка открывается с названием приложения', async () => {
+    const server = await WebServer.start({
+      port: 0,
+      dataDir: tmp().path,
+      delayMs: 0,
+      logger: new MemoryLogger(),
+      product: WEB_APP_PRODUCT,
+    });
+    stops.push(() => server.stop());
+
+    const html = await (await fetch(server.origins[0] ?? '')).text();
+
+    expect(html).toContain(`<title>${APP_BRAND.name}</title>`);
+  });
+
   it('раздел — свой кусок, «через раз» только кусок missing', async () => {
     const assets = await WEB_APP_PRODUCT.assets();
     const chunks = assets.chunks ?? [];
