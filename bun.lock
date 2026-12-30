@@ -11,7 +11,7 @@
         "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
         "@valibot/to-json-schema": "^1.8.0",
-        "dmg-core": "git+ssh://git@github.com/recode-ak/dmg-core.git#v0.35.1",
+        "dmg-core": "git+ssh://git@github.com/recode-ak/dmg-core.git#v0.35.2",
         "grammy": "1.46.0",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
@@ -138,7 +138,7 @@
 
     "devalue": ["devalue@6.0.4", "", {}, "sha512-8L3d5HaKt6/wnWKRtwmJu7qrLM6YiGb6mxktIFfgjQzQzIAR5vAZdHioZv/252Pp4SN/xu47oxe7RlwoZzWTTA=="],
 
-    "dmg-core": ["dmg-core@git+ssh://git@github.com/recode-ak/dmg-core.git#32d3770f5cbee0e5e05e00c2030ebaa5a3ca8b70", { "dependencies": { "@dagrejs/dagre": "3.1.5" }, "peerDependencies": { "@valibot/to-json-schema": "^1.8.0", "valibot": "^1.5.0" }, "hasInstallScript": true, "bin": { "dmg-core": "src/cli/main.ts" } }, "32d3770f5cbee0e5e05e00c2030ebaa5a3ca8b70"],
+    "dmg-core": ["dmg-core@git+ssh://git@github.com/recode-ak/dmg-core.git#ca7c1ad9b7cea08298b9fac7a18a85df06ed48b8", { "dependencies": { "@dagrejs/dagre": "3.1.5" }, "peerDependencies": { "@valibot/to-json-schema": "^1.8.0", "valibot": "^1.5.0" }, "hasInstallScript": true, "bin": { "dmg-core": "src/cli/main.ts" } }, "ca7c1ad9b7cea08298b9fac7a18a85df06ed48b8"],
 
     "esm-env": ["esm-env@1.2.2", "", {}, "sha512-Epxrv+Nr/CaL4ZcFGPJIYLWFom+YeV1DqMLHJoEd9SYRxNbaFruBwfEX/kkHUJf55j2+TUbmDcmuilbP1TmXHA=="],
 
