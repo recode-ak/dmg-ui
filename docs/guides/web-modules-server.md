@@ -6,12 +6,12 @@
 
 ## 7. Сервер
 
-Возьми в `src/runners/web-app/server/` [page-server.ts](../../packages/example/src/runners/web-app/server/page-server.ts), [page-assets.ts](../../packages/example/src/runners/web-app/server/page-assets.ts) и [svelte-build.ts](../../packages/example/src/runners/web-app/server/svelte-build.ts). Это наименьший сервер: страница с заголовками, пропуск в cookie, сокет за `PageGate`, сборка клиента, остановка. Своё — только вход процесса.
+Возьми в `src/runners/web-app/server/` [page-server.ts](../../packages/example/src/runners/web-app/server/page-server.ts), [page-assets.ts](../../packages/example/src/runners/web-app/server/page-assets.ts), [page-files.ts](../../packages/example/src/runners/web-app/server/page-files.ts) и [svelte-build.ts](../../packages/example/src/runners/web-app/server/svelte-build.ts). Это наименьший сервер: страница с заголовками, сокет за `PageGate`, сборка клиента, остановка. Пропуск в cookie просит сама страница (`POST /_guest`), HTML cookie не ставит — [Пропуск](./web-modules-install.md). Своё — только вход процесса.
 
 ```sh
 FROM=node_modules/dmg-ui/packages/example/src
 mkdir src/runners/web-app/server
-cp $FROM/runners/web-app/server/{page-server,page-assets,svelte-build}.ts src/runners/web-app/server/
+cp $FROM/runners/web-app/server/{page-server,page-assets,page-files,svelte-build}.ts src/runners/web-app/server/
 ```
 
 `main.ts` рядом с ними. Запуск — из корня проекта, `bun src/runners/web-app/server/main.ts`: `data/` ляжет туда, откуда запущен.
@@ -28,8 +28,8 @@ import { LibraryWebUiAppDef } from '../library-web.ui-app';
 import { pageAssets } from './page-assets';
 import { servePage } from './page-server';
 
-// Учебный вход: пропуск в памяти выдаётся каждому новому человеку.
-// Настоящий вход продукт пишет сам.
+// Учебный вход: пропуск выдаётся каждому новому человеку; `Map` живёт до
+// перезапуска, в продукте храни у себя. Настоящий вход продукт пишет сам.
 const logger = new ConsoleLogger();
 const context = { bus: new InProcEventBus(logger), logger };
 const app = new App(
@@ -142,7 +142,7 @@ cp -r $FROM/runners/web-app/page-kit src/runners/web-app/
 cp -r $FROM/frontend/web-app-kit src/frontend/
 rm -r src/frontend/web-app-kit/{plain,react}
 rm src/runners/web-app/page-kit/*.test.ts src/frontend/web-app-kit/*.test.ts
-cp $FROM/runners/web-app/server/{page-server,page-assets,svelte-build}.ts src/runners/web-app/server/
+cp $FROM/runners/web-app/server/{page-server,page-assets,page-files,svelte-build}.ts src/runners/web-app/server/
 diff -r -x '*.test.ts' $FROM/runners/web-app/page-kit src/runners/web-app/page-kit
 diff -r -x '*.test.ts' $FROM/frontend/web-app-kit src/frontend/web-app-kit
 ```

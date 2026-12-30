@@ -2,7 +2,7 @@ import { compile, compileModule } from 'svelte/compiler';
 
 /**
  * `.svelte` и `.svelte.ts` → модули для `Bun.build`; CSS компонентов копится
- * для `/_app.css`.
+ * для листа стилей страницы.
  */
 export class SvelteBuild {
   private readonly css = new Map<string, string>();

@@ -42,7 +42,7 @@ export const WEB_PATHS = {
 
 В `leave-mark.ts` замени и приставки ключей `example-web-app:` на свои.
 
-**Сервер.** В `page-server.ts` этих адресов нет, а всё, кроме `GET` и `HEAD`, он отвергает — добавь их в него. `GET /_me` отвечает `{ who: 'none' | 'guest' | 'user', uuid?, release }`, `release` — отпечаток сборки клиента; `POST` на `/_enter/<ключ>`, `/_guest` и `/_leave` сначала сверяет источник. Образец — [web-server.ts](../../packages/example/src/runners/web/server/web-server.ts) и [open-entry.ts](../../packages/example/src/runners/web/server/open-entry.ts).
+**Сервер.** В `page-server.ts` из этих адресов есть только `POST /_guest`, а остальное, кроме `GET` и `HEAD`, он отвергает — добавь в него прочие. `GET /_me` отвечает `{ who: 'none' | 'guest' | 'user', uuid? }`; `POST` на `/_enter/<ключ>`, `/_guest` и `/_leave` сначала сверяет источник. Образец — [web-server.ts](../../packages/example/src/runners/web/server/web-server.ts) и [open-entry.ts](../../packages/example/src/runners/web/server/open-entry.ts).
 
 ## Куда это встаёт
 
