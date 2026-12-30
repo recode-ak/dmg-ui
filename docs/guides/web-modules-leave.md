@@ -21,7 +21,7 @@
 
 ## Что взять
 
-Пять файлов учебного приложения: [who-am-i.ts](../../packages/example/src/runners/web-app/page-leave/who-am-i.ts) (кто пришёл, пропуск гостя), [tab-person.ts](../../packages/example/src/runners/web-app/page-leave/tab-person.ts) (чья вкладка), [tab-history.ts](../../packages/example/src/runners/web-app/page-leave/tab-history.ts) (история с пометкой человека), [leave-mark.ts](../../packages/example/src/runners/web-app/page-leave/leave-mark.ts) (отметка, записка, `sendLeave`), [tab-leave.ts](../../packages/example/src/runners/web-app/page-leave/tab-leave.ts) (уход вкладки).
+Папку `page-leave` учебного приложения: [who-am-i.ts](../../packages/example/src/runners/web-app/page-leave/who-am-i.ts) (кто пришёл, пропуск гостя), [tab-person.ts](../../packages/example/src/runners/web-app/page-leave/tab-person.ts) (чья вкладка), [tab-history.ts](../../packages/example/src/runners/web-app/page-leave/tab-history.ts) (история с пометкой человека), [leave-mark.ts](../../packages/example/src/runners/web-app/page-leave/leave-mark.ts) (отметка, записка, `sendLeave`), [tab-leave.ts](../../packages/example/src/runners/web-app/page-leave/tab-leave.ts) (уход вкладки).
 
 ```sh
 FROM=node_modules/dmg-ui/packages/example/src
@@ -29,9 +29,9 @@ cp -r $FROM/runners/web-app/page-leave src/runners/web-app/
 rm src/runners/web-app/page-leave/*.test.ts
 ```
 
-Править в папке — только `leave-paths.const.ts`: служебные адреса входа и приставку ключей `example-web-app:` на свою.
+Править в папке — только [leave-paths.const.ts](../../packages/example/src/runners/web-app/page-leave/leave-paths.const.ts): приставку ключей `example-web-app:` на свою. Служебные адреса в нём те же, что отвечает `page-server.ts`, — меняются только вместе со своим сервером. При обновлении пакета копируй папку заново, а этот файл верни из git.
 
-**Сервер.** В `page-server.ts` из этих адресов есть только `POST /_guest`, а остальное, кроме `GET` и `HEAD`, он отвергает — добавь в него прочие. `GET /_me` отвечает `{ who: 'none' | 'guest' | 'user', uuid? }`; `POST` на `/_enter/<ключ>`, `/_guest` и `/_leave` сначала сверяет источник. Выход не удаляет пропуск — убери его продление в `/_guest` ([срок](./web-modules-install.md#выдача-и-срок)). Образец — [web-server.ts](../../packages/example/src/runners/web/server/web-server.ts) и [open-entry.ts](../../packages/example/src/runners/web/server/open-entry.ts).
+**Сервер.** С полем `signIn` ([вход через Telegram](./web-modules-telegram.md)) `page-server.ts` отвечает на всё сам: `GET /_me` — `{ who: 'none' | 'guest' | 'user', uuid? }`, `POST /_guest` продлевает пропуск, `POST /_leave` сверяет источник, удаляет пропуск и закрывает его соединения. Без `signIn` из этих адресов есть только `/_guest`.
 
 ## Куда это встаёт
 
@@ -49,8 +49,12 @@ rm src/runners/web-app/page-leave/*.test.ts
 | `TabPerson`, `signOut` | `reconnector.close()` и `shell.signOut()` |
 | после `mount` | `mark.watch(() => tab.checkLeft())`, `tab.checkLeft()`, затем `boot()` |
 | `PageFrame`, `top` | шапка: меню, имя человека, форма «Выйти» — `sendLeave` с `left: () => tab.leftHere()` |
-| `PageFrame`, `enter` | кнопка входа в полосе «Вход закончился» |
-| `PageFrame`, `signIn` | как войти — под «Войди, чтобы открыть» |
+| `PageFrame`, `enter` | кнопка входа в полосе «Вход закончился» — форма `POST /_enter` |
+| `PageFrame`, `signIn` | та же форма под «Войди, чтобы открыть» |
 | черновики | `store` — `PageBrowserDrafts`, `owner` — `person` или гость; до `openPage` набранное гостем передай вошедшему: `adoptDrafts(store, гость, person)` |
 
-Слова своих кнопок («Выйти», «Выходим…») — в `shell-texts.const.ts`. Образец целиком — [web-app-client.ts](../../packages/example/src/runners/web-app/client/web-app-client.ts) и [Shell.svelte](../../packages/example/src/runners/web-app/client/Shell.svelte). Пять файлов и `page-server.ts` с входом — твои: при обновлении пакета сверяй их с образцом сам.
+Слова своих кнопок («Выйти», «Выходим…») — в `shell-texts.const.ts`. Образец целиком — [web-app-client.ts](../../packages/example/src/runners/web-app/client/web-app-client.ts) и [Shell.svelte](../../packages/example/src/runners/web-app/client/Shell.svelte). `start-client.ts` и `Shell.svelte` — твои: при обновлении пакета сверяй их с образцом сам.
+
+## Роль
+
+У человека несколько ролей — приложение либо показывает всё доступное, либо даёт выбор само: резолвер `callers` кладёт субъекту одну роль, после смены сервер зовёт `server.host.renew(uuid)`, и открытые страницы перечитывают экраны. Место для выбора — `top` у `PageFrame`. Каркас выбора не навязывает.

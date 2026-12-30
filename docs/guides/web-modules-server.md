@@ -29,7 +29,7 @@ import { pageAssets } from './page-assets';
 import { servePage } from './page-server';
 
 // Учебный вход: пропуск выдаётся каждому новому человеку; `Map` живёт до
-// перезапуска, в продукте храни у себя. Настоящий вход продукт пишет сам.
+// перезапуска, в продукте храни у себя. Настоящий вход — поле `signIn`.
 const logger = new ConsoleLogger();
 const context = { bus: new InProcEventBus(logger), logger };
 const app = new App(
@@ -129,8 +129,8 @@ new PageGraphProvider({
 
 ## Чего гайд не даёт
 
-- Настоящего входа: пропуск в примере получает любой, кто открыл страницу, и живёт он до перезапуска. Что нужно клиенту со входом — [Вход и выход](./web-modules-leave.md).
-- Прокси, домена и `https`: `page-server.ts` привязан к петле; адрес, источники и `Secure` у cookie меняют в нём.
+- В этом `main.ts` нет входа: пропуск получает любой, кто открыл страницу, и живёт он до перезапуска. Настоящий — [Вход через Telegram](./web-modules-telegram.md).
+- Настройки прокси: `page-server.ts` слушает только петлю, свой домен называет поле `origin` — [что нужно от прокси](./web-modules-telegram.md#4-до-выкатки).
 
 ## Обновление взятого
 
@@ -147,4 +147,4 @@ diff -r -x '*.test.ts' $FROM/runners/web-app/page-kit src/runners/web-app/page-k
 diff -r -x '*.test.ts' $FROM/frontend/web-app-kit src/frontend/web-app-kit
 ```
 
-Первый `diff` пуст, второй называет только `plain` и `react`; «Только в `src/…`» — файл, убранный из пакета: удали.
+Первый `diff` пуст, второй называет только `plain` и `react`; «Только в `src/…`» — файл, убранный из пакета: удали. Свой `sign-in/sign-in-words.const.ts` копия затирает — верни из git, новые слова перенеси руками; `page-leave` и `sign-in-stand` копируй так же ([вход](./web-modules-telegram.md#1-что-взять)).
