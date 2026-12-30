@@ -3,6 +3,7 @@ import { type Snippet, tick } from 'svelte';
 import ButtonLabel from './ButtonLabel.svelte';
 import LateNote from './LateNote.svelte';
 import { confirmYes, declineQuestion } from './screen-acts';
+import { questionName } from './screen-model';
 import type { ConfirmModel } from './screen-model.types';
 import type { ScreenSession } from './screen-session';
 import { SCREEN_WORDS } from './screen-texts.const';
@@ -27,12 +28,15 @@ const {
   data-question
   tabindex="-1"
   role="group"
-  aria-label={question.label}
+  aria-label={questionName(question)}
 >
   {#if whole}
     <h1 class="dmg-say">{question.label}</h1>
   {:else}
     <p class="dmg-part">{question.label}</p>
+  {/if}
+  {#if question.about !== undefined}
+    <p class="app-about">{question.about}</p>
   {/if}
   <p class="dmg-sub">{question.description}</p>
   {@render children?.()}

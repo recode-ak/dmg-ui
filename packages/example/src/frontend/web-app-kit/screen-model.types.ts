@@ -87,6 +87,8 @@ export type ItemsModel = {
 
 export type ConfirmModel = {
   readonly label: string;
+  /** Название строки, о которой спрашивают: только у действия строки. */
+  readonly about?: string;
   readonly description: string;
   readonly yes: ButtonModel;
   /** «Отмена»: пока «Да» в пути, не нажать. */

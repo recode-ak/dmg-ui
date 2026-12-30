@@ -1,5 +1,10 @@
 import { ExternalUrl, FORM_TEXTS } from 'dmg-ui';
-import { type PageForm, type PageRowButton, WidgetKeys } from 'dmg-ui/web-ui';
+import {
+  type PageConfirm,
+  type PageForm,
+  type PageRowButton,
+  WidgetKeys,
+} from 'dmg-ui/web-ui';
 import type {
   ButtonModel,
   ConfirmModel,
@@ -258,9 +263,40 @@ const itemsOf = (
   }),
 });
 
+/**
+ * Название строки, о которой спрашивают: её кнопка с тем же действием и вводом
+ * стоит на том же месте, что строка списка. Список обновился и строки нет или
+ * действие не строки — названия нет.
+ */
+const aboutOf = (
+  { action, input }: PageConfirm,
+  blocks: SessionRegion['forms']['rows'],
+  items: ScreenItems | undefined,
+): string | undefined => {
+  if (items === undefined || input === undefined) return undefined;
+  const asked = JSON.stringify(input);
+  const place = blocks
+    .find((block) => block.list === items.list)
+    ?.rows.findIndex((row) =>
+      row.some(
+        (button) =>
+          button.action === action && JSON.stringify(button.input) === asked,
+      ),
+    );
+  return place === undefined ? undefined : items.rows[place]?.title;
+};
+
+/** Имя вопроса для чтения с экрана: сам вопрос и о какой он строке. */
+export const questionName = ({
+  label,
+  about,
+}: Pick<ConfirmModel, 'label' | 'about'>): string =>
+  about === undefined ? label : `${label} ${about}`;
+
 const confirmOf = (
   { state, forms }: SessionRegion,
   at: Pressed,
+  items: ScreenItems | undefined,
 ): ConfirmModel | undefined => {
   const { confirm } = state;
   if (confirm === undefined) return undefined;
@@ -271,8 +307,10 @@ const confirmOf = (
     forms.rows
       .flatMap((block) => block.rows.flat())
       .find((button) => button.action === confirm.action);
+  const about = aboutOf(confirm, forms.rows, items);
   return {
     label: pageLabel(confirm.label),
+    ...(about === undefined ? {} : { about }),
     description: confirm.description,
     yes: {
       key: 'yes',
@@ -306,7 +344,7 @@ export const screenModel = (
       : draw.show(data, state.view?.state);
   const omit = new Set(show.omit);
   const { items } = show;
-  const confirm = confirmOf(region, at);
+  const confirm = confirmOf(region, at, items);
   // Пока стоит вопрос, других действий в области нет.
   const asked = confirm !== undefined;
   const locals = new Set(

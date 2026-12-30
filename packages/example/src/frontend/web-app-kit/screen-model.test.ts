@@ -379,6 +379,42 @@ describe('screenModel — вопрос перед действием', () => {
     expect(asked({ busy })?.no).toEqual({ idle: true });
     expect(asked({}, 'offline')?.no).toEqual({ idle: false });
   });
+
+  const about = (
+    input: unknown,
+    action = 'complete',
+    show: ScreenShow = SHOW,
+  ) =>
+    screenModel(
+      region([], {
+        confirm: {
+          action,
+          label: 'Точно?',
+          description: '',
+          ...(input === undefined ? {} : { input }),
+        },
+      }),
+      draws(show),
+    ).confirm?.about;
+
+  it('действие строки: вопрос называет строку — по вводу, а не по действию', () => {
+    expect([about({ taskId: 'b' }), about({ taskId: 'a' })]).toEqual([
+      'Молоко',
+      'Хлеб',
+    ]);
+  });
+
+  it('строки нет, действие не строки, списка строк нет — вопрос без названия', () => {
+    expect([
+      about({ taskId: 'ушла' }),
+      about({ taskId: 'b' }, 'wipe'),
+      about(undefined),
+      about({ taskId: 'b' }, 'complete', {}),
+      about({ taskId: 'b' }, 'complete', {
+        items: { list: 'другой', none: '', rows: [{ title: 'Чужая' }] },
+      }),
+    ]).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  });
 });
 
 describe('screenModel — отметка, ждущая ответа', () => {

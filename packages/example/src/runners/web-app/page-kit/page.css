@@ -327,6 +327,11 @@ body {
   gap: 1.25rem;
   outline-offset: 0.5rem;
 }
+/* Строка, о которой спрашивают: название бывает длинным словом. */
+.app-question > .app-about {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
 .app-screen .dmg-acts {
   margin-block-start: 1rem;
 }

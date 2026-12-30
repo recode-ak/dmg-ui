@@ -358,6 +358,41 @@ describe('drawScreen — разметка без фреймворка', () => {
       t.root.all('p').filter((found) => 'data-answer' in found.attributes),
     ).toHaveLength(2);
   });
+
+  it('название строки — между вопросом и пояснением и в имени группы', () => {
+    const t = setup();
+    const asked = (about?: string) =>
+      model({
+        confirm: {
+          label: 'Закрыть заявку?',
+          ...(about === undefined ? {} : { about }),
+          description: 'Нельзя вернуть.',
+          yes: button('close'),
+          no: { idle: false },
+        },
+      });
+    const question = () => {
+      const [found] = t.root
+        .all('div')
+        .filter((div) => 'data-question' in div.attributes);
+      return [
+        found?.attributes['aria-label'],
+        found?.all('p').map((p) => p.textContent),
+      ];
+    };
+
+    t.draw(asked('Течёт кран'));
+    expect(question()).toEqual([
+      'Закрыть заявку? Течёт кран',
+      ['Закрыть заявку?', 'Течёт кран', 'Нельзя вернуть.'],
+    ]);
+
+    t.draw(asked());
+    expect(question()).toEqual([
+      'Закрыть заявку?',
+      ['Закрыть заявку?', 'Нельзя вернуть.'],
+    ]);
+  });
 });
 
 const act = (

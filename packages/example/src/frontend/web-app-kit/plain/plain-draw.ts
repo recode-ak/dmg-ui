@@ -6,7 +6,7 @@ import {
   pressRow,
   sendForm,
 } from '../screen-acts';
-import { formClass, screenLayout } from '../screen-model';
+import { formClass, questionName, screenLayout } from '../screen-model';
 import type {
   FieldModel,
   FormModel,
@@ -342,7 +342,7 @@ const item = (row: ItemModel, page: ScreenActions): Part => {
  */
 const confirm = (model: ScreenModel, page: ScreenActions): Part[] => {
   if (model.confirm === undefined) return [];
-  const { label, description, yes, no } = model.confirm;
+  const { label, about, description, yes, no } = model.confirm;
   return [
     {
       key: 'question',
@@ -352,10 +352,13 @@ const confirm = (model: ScreenModel, page: ScreenActions): Part[] => {
         attr(element, 'data-question', '');
         attr(element, 'tabindex', '-1');
         attr(element, 'role', 'group');
-        attr(element, 'aria-label', label);
+        attr(element, 'aria-label', questionName({ label, about }));
       },
       children: [
         text('confirm', 'p', label, { class: 'dmg-part' }),
+        ...(about === undefined
+          ? []
+          : [text('confirm-row', 'p', about, { class: 'app-about' })]),
         text('confirm-about', 'p', description, { class: 'dmg-sub' }),
         box('confirm-acts', 'div', 'dmg-acts', [
           button('yes', {
