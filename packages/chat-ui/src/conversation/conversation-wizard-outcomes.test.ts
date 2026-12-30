@@ -1035,7 +1035,7 @@ describe('Мастер — неизвестный исход: человек э�
 
       expect(s.world.loads).toBe(2);
       expect(s.body()).toBe(
-        `${CONVERSATION_TEXTS.inputClosed}\n\nЗапись: Свежее название`,
+        `${CONVERSATION_TEXTS.inputUnsure}\n\nЗапись: Свежее название`,
       );
     },
   );
@@ -1067,7 +1067,7 @@ describe('Мастер — неизвестный исход: человек э�
 
     await closeInput(s);
 
-    expect(s.lines()[0]).toBe('Ввод закрыт.');
+    expect(s.lines()[0]).toBe(CONVERSATION_TEXTS.inputUnsure);
   });
 
   test('отказ другого рода сомнения не снимает', async () => {
@@ -1082,7 +1082,7 @@ describe('Мастер — неизвестный исход: человек э�
     await closeInput(s);
 
     expect(s.world.loads).toBe(2);
-    expect(s.body()).toContain(CONVERSATION_TEXTS.inputClosed);
+    expect(s.body()).toContain(CONVERSATION_TEXTS.inputUnsure);
   });
 
   test('«Назад» из итога — шаг мастера без чтения; «Отмена» после него читает', async () => {
@@ -1128,17 +1128,19 @@ describe('Мастер — неизвестный исход: человек э�
     },
   );
 
-  test('перечитать не вышло — старой карточки нет: отказ чтения без фразы, «Повторить»', async () => {
+  /** Прежняя карточка под сомнением: слова о закрытом вводе, строка о нажатии, старые данные. */
+  const kept = (lead: string) =>
+    `${lead}\n\n${CONVERSATION_TEXTS.press}\n\nЗапись: Помыть полы`;
+
+  test('перечитать не вышло — прежняя карточка и её кнопки под пометкой', async () => {
     const s = titled();
     await sendRefused(s);
     s.world.failure = UNAVAILABLE;
 
     await closeInput(s);
 
-    expect(s.body()).toBe(
-      `${CONVERSATION_TEXTS.inputClosed}\n\n${ErrorText.of(UNAVAILABLE).summary}`,
-    );
-    expect(s.labels()).toEqual([VIEW_TEXTS.retry, VIEW_TEXTS.home]);
+    expect(s.body()).toBe(kept(CONVERSATION_TEXTS.inputUnsure));
+    expect(s.labels()).toContain('Сохранить');
   });
 
   test('успех после сомнения: ядро уже перечитало — второго чтения нет, карточка свежая', async () => {
@@ -1159,66 +1161,52 @@ describe('Мастер — неизвестный исход: человек э�
     expect(s.world.loads).toBe(2);
   });
 
-  const DEFECT = ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary;
+  /** Чтение бросило: сигнал не падает, карточка прежняя, следующее нажатие показывает свежую. */
+  const expectKept = async (s: Scene, lead: string) => {
+    expect(s.body()).toBe(kept(lead));
 
-  /** «Чтение бросило — выход живой»: кнопки отказа чтения и свежая карточка по «Повторить». */
-  const expectExit = async (s: Scene, lead: string) => {
-    expect(s.body()).toBe(`${lead}\n\n${DEFECT}`);
-    expect(s.labels()).toEqual([VIEW_TEXTS.retry, VIEW_TEXTS.home]);
+    s.world.throws = undefined;
+    await s.press('Сохранить');
 
-    await s.press(VIEW_TEXTS.retry);
-
-    expect(s.body()).toBe('Запись: Свежее название');
+    expect(s.body()).toBe(
+      `${CONVERSATION_TEXTS.checked}\n\nЗапись: Свежее название`,
+    );
   };
 
   test.each(MESSENGERS)(
-    'чтение бросило при закрытии ввода — сигнал падает, выход «Повторить» и «В начало» (%s)',
+    'чтение бросило при закрытии ввода — прежняя карточка, нажатие проверяет (%s)',
     async (_name, make) => {
-      let broken = false;
-      const s = titled(() => {
-        if (broken) throw new Error('ctx-mark-q7');
-      }, make());
+      const s = titled(undefined, make());
       await sendRefused(s);
-      broken = true;
-      await s.press(WIZARD_TEXTS.cancel);
+      s.world.throws = new Error('load-mark-q7');
 
-      await expect(s.press(WIZARD_TEXTS.closeYes)).rejects.toThrow(
-        'ctx-mark-q7',
-      );
+      await closeInput(s);
 
-      broken = false;
-      await expectExit(s, CONVERSATION_TEXTS.inputClosed);
+      await expectKept(s, CONVERSATION_TEXTS.inputUnsure);
     },
   );
 
   test.each(MESSENGERS)(
-    'чтение бросило, когда отказ снял мастера, — причина сказана, выход тот же (%s)',
+    'чтение бросило, когда отказ снял мастера, — причина сказана, карточка прежняя (%s)',
     async (_name, make) => {
-      let broken = false;
-      const s = titled(() => {
-        if (broken) throw new Error('ctx-mark-q7');
-      }, make());
+      const s = titled(undefined, make());
       s.kit.ucs.answer(CompleteTaskUcDef, () => {
-        broken = true;
+        s.world.throws = new Error('load-mark-q7');
         s.world.record.title = 'Свежее название';
         return err(ErrorDef.serialize(conflictOf('input')));
       });
       await createToSummary(s);
 
-      await expect(s.press(send)).rejects.toThrow('ctx-mark-q7');
+      await s.press(send);
 
-      broken = false;
-      await expectExit(s, FORM_TEXTS.superseded);
+      await expectKept(s, FORM_TEXTS.superseded);
     },
   );
 
   test('чтение бросило на перечитывании по сигналу при живом мастере — его шаг на месте', async () => {
-    let broken = false;
-    const s = titled(() => {
-      if (broken) throw new Error('ctx-mark-q7');
-    });
+    const s = titled();
     await sendRefused(s);
-    broken = true;
+    s.world.throws = new Error('load-mark-q7');
 
     s.kit.refresh.emit(refreshSignal('e-doubt'));
     await s.conversation.settled();
@@ -1227,16 +1215,38 @@ describe('Мастер — неизвестный исход: человек э�
     expect(s.draft()).toBeDefined();
   });
 
-  test('экран под сомнением не восстановился — вход «в начало», ответ на закрытие сказан', async () => {
+  test('представление упало на свежих данных под сомнением при живом мастере — его шаг на месте', async () => {
+    const s = sceneOf(
+      MemoryMessenger.editing(),
+      wizardViews({}, ({ data }) => {
+        if (data?.title === 'сломан') throw new Error('render-mark');
+        return `Запись: ${data?.title}`;
+      }),
+    );
+    await sendRefused(s);
+    s.world.record.title = 'сломан';
+
+    s.kit.refresh.emit(refreshSignal('e-doubt'));
+    await s.conversation.settled();
+
+    expect(s.labels()).toContain(send);
+    expect(s.draft()).toBeDefined();
+  });
+
+  test('экран под сомнением отказал определённо — отказ вместо карточки, ответ на закрытие сказан', async () => {
     const s = titled();
     await sendRefused(s);
-    s.runtime.restore = async () => err({ reason: 'malformed' });
-    const from = s.messenger.journal.length;
+    const denied = CoreErrors.ACCESS_DENIED.make({
+      rule: 'isOwner',
+      denyMessage: 'Нет',
+    });
+    s.world.failure = denied;
 
     await closeInput(s);
 
-    expect(s.reactions(from)).toContain(CONVERSATION_TEXTS.notRestored);
-    expect(s.lines()[0]).toBe(CONVERSATION_TEXTS.inputClosed);
+    expect(s.body()).toStartWith(`${CONVERSATION_TEXTS.inputUnsure}\n\n`);
+    expect(s.body()).not.toContain('Запись');
+    expect(s.labels()).toEqual([VIEW_TEXTS.retry, VIEW_TEXTS.home]);
     expect(s.draft()).toBeUndefined();
   });
 

@@ -599,7 +599,11 @@ export class Conversation {
   ): Promise<void> {
     const live = this.screens.current()?.instance.view().screen;
     let pressed = ref;
-    if (late !== undefined && late.screen === live) {
+    if (
+      late !== undefined &&
+      late.screen === live &&
+      !this.screens.distrusts(ref)
+    ) {
       const renewed = this.late.renewed(late);
       if (renewed === undefined) {
         await this.screens.show(CONVERSATION_TEXTS.stale);

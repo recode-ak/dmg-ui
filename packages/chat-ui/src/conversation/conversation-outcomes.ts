@@ -172,6 +172,7 @@ export class ConversationOutcomes {
       ...(target.expectedVersion === undefined
         ? {}
         : { expectedVersion: target.expectedVersion }),
+      keepsView: true,
       trace: trace.toJSON(),
     });
     await this.settle(on, target, outcome, trace, wizard, repeated);
@@ -266,9 +267,7 @@ export class ConversationOutcomes {
         return;
       case 'stayed':
         this.drop(wizard);
-        // Ядро после успеха перечитало экран само: читать ещё раз нечего.
-        screens.trust();
-        await screens.show(outcome.note);
+        await screens.acted(trace, outcome.note);
         return;
       case 'exited': {
         this.drop(wizard);
@@ -316,7 +315,10 @@ export class ConversationOutcomes {
         return;
       }
       case 'refused':
-        if (RefusalText.mayHaveRun(outcome.refusal)) screens.doubt(trace);
+        if (RefusalText.mayHaveRun(outcome.refusal)) {
+          screens.doubt(trace, outcome.refusal.reason !== 'executed');
+          if (wizard !== undefined) this.parts.input.unanswered(wizard);
+        }
         if (wizard !== undefined && !this.forgets(instance, wizard)) {
           await this.refused(
             instance.view(),
@@ -334,8 +336,13 @@ export class ConversationOutcomes {
         if (outcome.refusal.code === CoreErrors.VERSION_CONFLICT.code) {
           if ((await screens.renewed(trace)) !== undefined) {
             await screens.show(FORM_TEXTS.conflict);
-            return;
+          } else {
+            await screens.unread(
+              trace,
+              this.said(instance.view(), outcome.refusal),
+            );
           }
+          return;
         }
         await screens.show(this.said(instance.view(), outcome.refusal));
         return;
@@ -431,7 +438,12 @@ export class ConversationOutcomes {
     const { screens, input, output } = this.parts;
     const before = ConversationOutcomes.valuesOf(wizard);
     const view = await screens.renewed(trace);
-    if (view === undefined) return;
+    if (view === undefined) {
+      // Прочитать не вышло: ввод и шаг на месте, следующая отправка прочтёт снова.
+      await output.note(CONVERSATION_TEXTS.notReread);
+      await input.reask(wizard);
+      return;
+    }
     const live = input.renew(view.revision);
     if (live === undefined) return;
     if (kind === 'action') {

@@ -1333,7 +1333,7 @@ describe('Conversation — единственное поле: видно, что
     expect(s.body()).toBe(question);
   });
 
-  test('отправленное значение из кода экрана под сомнением: отмена без вопроса отвечает «Ввод закрыт.»', async () => {
+  test('отправленное значение из кода экрана под сомнением: отмена без вопроса называет неизвестный исход', async () => {
     const s = await reportOf('Сохранить');
     s.kit.ucs.answer(
       CompleteTaskUcDef,
@@ -1347,6 +1347,6 @@ describe('Conversation — единственное поле: видно, что
 
     await s.press(cancel);
 
-    expect(s.body()).toBe(`${CONVERSATION_TEXTS.inputClosed}\n\nОтчёт`);
+    expect(s.body()).toBe(`${CONVERSATION_TEXTS.inputUnsure}\n\nОтчёт`);
   });
 });
