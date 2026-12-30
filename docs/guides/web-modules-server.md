@@ -14,7 +14,7 @@ mkdir src/runners/web-app/server
 cp $FROM/runners/web-app/server/{page-server,page-assets,svelte-build}.ts src/runners/web-app/server/
 ```
 
-`main.ts` рядом с ними:
+`main.ts` рядом с ними. Запуск — из корня проекта, `bun src/runners/web-app/server/main.ts`: `data/` ляжет туда, откуда запущен.
 
 ```ts
 import { join, resolve } from 'node:path';

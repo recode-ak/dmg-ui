@@ -77,7 +77,11 @@ bunx dmg-core gen story books library book-list --write
 bunx dmg-core gen screen books library book-card --write
 ```
 
-Модуль сразу допиши в `modules` набора: иначе `ARC-13`. Подписи `TODO` заполни: пока они есть, `UI-13`. Выход `done` у созданного экрана нужен исходу сторис, а действия к нему нет — и не заводи его ради выхода: в соседней области «Закрыть» уже рисует каркас.
+Модуль сразу допиши в `modules` набора: иначе `ARC-13`. Подписи `TODO` заполни (пока они есть, `UI-13`) и напиши, что экран читает и умеет: `reads`, `data` и `actions` в описании, `load` в коде — [Сторис, экран, уведомление](./story-screen-notification.md), пункты «Объявление» и «Код экрана и уведомления». Готовый экран-список — [task-list.screen.ts](../../packages/example/src/platform/ui/todo/shared/task-list.screen.ts) и его код [task-list.scode.ts](../../packages/example/src/frontend/todo/logic/shared/task-list.scode.ts).
+
+- **Выход `done`** созданного экрана нужен исходу сторис, а действия к нему нет — и не заводи его ради выхода: в соседней области «Закрыть» уже рисует каркас. Сторис на этом экране не кончается (второй экран той же сторис) — удали у него `exits`: иначе `UI-04`.
+- **Раздел меню — маршрут, модуль — кусок кода:** несколько разделов могут жить в одном модуле.
+- **Чтения.** `gen uc` создаёт команду; чтению нужен `type: 'query'` — чем он отличается, в `node_modules/dmg-core/docs/guides/use-case.md`, §4, образец — `list-tasks.uc.ts` в `node_modules/dmg-core/src/testing/example` (описание в `platform/domain/todo/task/uc/`, реализация в `backend/todo/task/uc/`).
 
 ## 2. Установка
 

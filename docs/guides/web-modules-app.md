@@ -109,6 +109,22 @@ open: {
 open: { done: ({ input }) => BookCardScreenDef.at(input) },
 ```
 
+Команда по строке — то же с `uc`; необратимой добавь `confirm`. В `web-app-kit` вопрос сам называет строку, о которой спрашивают (название из `items.list`), — в его тексты название не вставляй:
+
+```ts
+// в actions экрана loanList; returnLabel — поле элемента: «Принять книгу»
+giveBack: {
+  label: 'Принять книгу',
+  description: 'Отмечает книгу возвращённой.',
+  uc: ReturnUcDef,
+  input: v.object({ loanId: F.uuid('выдачи') }),
+  row: { list: 'loans', key: 'uuid', label: 'returnLabel' },
+  confirm: { label: 'Принять книгу?', description: 'Отменить возврат нельзя.' },
+},
+// в коде экрана: без `command` в UC уходит вход действия
+giveBack: { done: () => LoanListScreenDef.at({}) },
+```
+
 У действия строки ввод из одного поля — ключа, и `primary` оно не бывает (`UI-38`). Нужно ещё своё поле — строка открывает карточку рядом, поле живёт в её форме, а ключ берёт код экрана из адреса. Выбором строки в списке формы это не заменяй:
 
 ```ts

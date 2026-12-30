@@ -14,7 +14,7 @@
 | React | `react/react-module.ts` примера; нужны `react`, `react-dom` и их типы | [react-module.ts](../../packages/example/src/frontend/web-app-kit/react/react-module.ts), [модуль](../../packages/example/src/frontend/users/web-app/index.ts) |
 | без фреймворка | `plain/plain-module.ts` примера | [plain-module.ts](../../packages/example/src/frontend/web-app-kit/plain/plain-module.ts), [модуль](../../packages/example/src/runners/web-app/modules/missing/index.ts) |
 
-Свой вид на каждый экран писать не обязательно: `web-app-kit` рисует любой экран по его данным, действиям и заметкам; что взять из данных, задаёт `screenShow`. Скопируй его без `plain/` и `react/` — это виды без фреймворка и на React:
+Свой вид на каждый экран писать не обязательно: `web-app-kit` рисует любой экран по его данным, действиям и заметкам; что взять из данных, задаёт `screenShow`. Причину недоступности набор показывает только у главного действия экрана (`primary`; ещё — у действия без полей, которым строка открывается через `opens`): у остальных, в том числе названного `main` вида, кнопка просто пропадает — причину тогда говори данными экрана. Скопируй его без `plain/` и `react/` — это виды без фреймворка и на React:
 
 ```sh
 FROM=node_modules/dmg-ui/packages/example/src
