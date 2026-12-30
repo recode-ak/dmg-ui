@@ -313,21 +313,21 @@ describe('объявления', () => {
 
 describe('профиль и учётная запись', () => {
   test(
-    'меню из трёх пунктов — у Анны, Бориса и администратора',
+    'меню одно — у Анны, Бориса и администратора',
     async () => {
       const { page } = await started('boris');
       const menu = () =>
         page.evaluate<string[]>(
           `[...document.querySelectorAll('.app-menu a')].map((item) => item.textContent.trim())`,
         );
-      const THREE = ['Задачи', 'Профиль', 'Объявления'];
+      const MENU = ['Задачи', 'Поручения', 'Профиль', 'Объявления'];
       await page.waitFor(shown('main', 'taskList'));
-      expect(await menu()).toEqual(THREE);
+      expect(await menu()).toEqual(MENU);
 
       await page.click('button[data-rights]');
       await openByAddress(page, '/user');
       await page.waitFor(shown('side', 'userCard'));
-      expect(await menu()).toEqual(THREE);
+      expect(await menu()).toEqual(MENU);
     },
     SECONDS,
   );

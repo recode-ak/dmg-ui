@@ -666,7 +666,7 @@ describe('вид web-приложения в Chrome', () => {
         page.evaluate<boolean>(
           `getComputedStyle(document.querySelector('.app-brand > span')).display !== 'none' && getComputedStyle(document.querySelector('.app-brand > span')).visibility === 'visible'`,
         );
-      const full = { icons: 3, low: true, targets: true, name: 'Задачник' };
+      const full = { icons: 4, low: true, targets: true, name: 'Задачник' };
 
       await page.view({ width: 360, height: 740, theme: 'light' });
       expect(await chrome()).toEqual({ ...full, seen: true });
