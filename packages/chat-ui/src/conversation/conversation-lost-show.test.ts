@@ -42,6 +42,9 @@ import type {
   ConversationSignal,
   ConversationSnapshot,
 } from './conversation.types';
+import { ConversationLog } from './conversation-log';
+import { ConversationOutput } from './conversation-output';
+import type { ConversationReplies } from './conversation-replies';
 
 // Показ не дошёл: прежняя кнопка, номер строки, «Назад»-дело, конец разговора
 // и ответ на вопрос сначала присылают нынешний вид или шаг, а дела не
@@ -384,6 +387,7 @@ const AppDef = UiAppDef.define({
     step: entryOf('Шаг', StepScreenDef.at({})),
     board: entryOf('Доска', BoardScreenDef.at({})),
     note: entryOf('Записки', NoteScreenDef.at({})),
+    say: { ...entryOf('Сказать', NoteScreenDef.at({})), text: true },
   },
 });
 
@@ -1249,5 +1253,65 @@ describe('Conversation — отговорки о кнопке после нед�
     await s.pressRef('unknown-ref');
 
     expect(s.body()).toStartWith(CONVERSATION_TEXTS.checked);
+  });
+});
+
+describe('Conversation — признак недошедшего вида', () => {
+  test('вход с текстом после недоставки исполняется сразу', async () => {
+    const s = sceneOf('note');
+    await s.enter();
+    await dark(s, () => s.text('Молоко'));
+    expect(s.runs()).toBe(1);
+
+    await s.signal({ kind: 'enter', entry: 'say', text: 'Хлеб' });
+
+    expect(s.runs()).toBe(2);
+  });
+
+  test('нажата кнопка «недошедшего» вида: «Ещё» его слов не повторяет', async () => {
+    const messenger = new MemoryMessenger({
+      capabilities: {
+        ...EDITING_CAPABILITIES,
+        options: { ...EDITING_CAPABILITIES.options, max: 3 },
+      },
+    });
+    const s = sceneOf('start', undefined, messenger);
+    await s.enter();
+    const refusal = CoreErrors.ACCESS_DENIED.make({
+      rule: 'isOwner',
+      denyMessage: 'Нельзя.',
+    });
+    s.kit.ucs.answer(CompleteTaskUcDef, err(ErrorDef.serialize(refusal)));
+    await lied(s, () => s.press('Выполнено'));
+    const words = s.body().split('\n\n')[0] ?? '';
+    expect(words).not.toBe(VIEW);
+    const from = s.mark();
+
+    await s.pressAlive(s.refOf(VIEW_TEXTS.more));
+
+    expect(s.said(from).join('\n')).not.toContain(words);
+  });
+
+  // Пути к такому порядку через беседу нет — случай на самом выводе.
+  test('не дошёл вид, за ним шаг: слова вида всё ещё не прочитаны', async () => {
+    const messenger = MemoryMessenger.editing();
+    const output = new ConversationOutput({
+      messenger,
+      peer: PEER,
+      replies: {} as ConversationReplies,
+      log: new ConversationLog(new MemoryLogger(), 'memory'),
+      talking: () => undefined,
+    });
+    messenger.show = lost;
+    const message = {
+      kind: 'text' as const,
+      text: [{ text: VIEW, styles: [] }],
+      options: [],
+    };
+
+    await output.view(1 as never, [message], undefined);
+    await output.step(message);
+
+    expect(output.unseenView()).toBe(true);
   });
 });
