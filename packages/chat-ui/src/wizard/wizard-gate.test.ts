@@ -106,7 +106,6 @@ describe('WizardGate.next — можно ли «След.» с поля', () => 
     gate.next('days');
     gate.send();
     gate.clearShown('title');
-    gate.clearBlock('title');
 
     expect(JSON.stringify(form.toJSON())).toBe(before);
   });
@@ -170,7 +169,7 @@ describe('WizardGate.send — можно ли «✅ Отправить»', () =>
   });
 });
 
-describe('WizardGate.clearShown и clearBlock — «Очистить»', () => {
+describe('WizardGate.clearShown — «Очистить»', () => {
   test.each([
     ['строка пуста', 'title', false],
     ['набор пуст', 'days', false],
@@ -185,29 +184,21 @@ describe('WizardGate.clearShown и clearBlock — «Очистить»', () => {
     ['набор', 'days', ['mon']],
     ['необязательное', 'comment', 'Позвонить'],
   ] as const)(
-    'создание: введено значение (%s) — кнопка есть, отказа нет',
+    'создание: введено значение (%s) — кнопка есть',
     (_name, field, value) => {
       const form = createForm();
       form.enter(field, value);
-      const gate = new WizardGate(form);
 
-      expect(gate.clearShown(field)).toBe(true);
-      expect(gate.clearBlock(field)).toBeUndefined();
+      expect(new WizardGate(form).clearShown(field)).toBe(true);
     },
   );
 
-  test('правка: у необязательного поля без `null` — кнопка есть, но отказ `clearRefused`', () => {
-    const gate = new WizardGate(editForm());
-
-    expect(gate.clearShown('comment')).toBe(true);
-    expect(gate.clearBlock('comment')).toBe(FORM_TEXTS.clearRefused);
+  test('правка: у необязательного поля без `null` со значением — кнопки нет', () => {
+    expect(new WizardGate(editForm()).clearShown('comment')).toBe(false);
   });
 
-  test('правка: у обязательного поля очистка допустима', () => {
-    const gate = new WizardGate(editForm());
-
-    expect(gate.clearShown('title')).toBe(true);
-    expect(gate.clearBlock('title')).toBeUndefined();
+  test('правка: у обязательного поля кнопка есть', () => {
+    expect(new WizardGate(editForm()).clearShown('title')).toBe(true);
   });
 
   // Секрет, заданный на сервере, очисткой не снимается (пустой ввод — оставить

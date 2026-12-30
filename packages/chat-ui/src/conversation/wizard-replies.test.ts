@@ -16,6 +16,7 @@ import { PlainText } from '../message/plain-text';
 import { VIEW_TEXTS } from '../view/view.const';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { Conversation } from './conversation';
+import type { ConversationSnapshot } from './conversation.types';
 
 // Сообщения мастера чата (D-UI-136): снимки шага и итога на экране «Заявка» —
 // текст дословно, подписи кнопок по возможностям мессенджера. `editing`
@@ -38,33 +39,40 @@ type Shown = Extract<MessengerEntry, { op: 'sent' | 'edited' }>;
 const off = (label: string) => `${VIEW_TEXTS.disabledMark} ${label}`;
 
 /** Беседа на исполнителе с заглушками; сигналы и просмотр журнала мессенджера. */
-const sceneOf = (messenger: MemoryMessenger) => {
+const sceneOf = (
+  messenger: MemoryMessenger,
+  snapshot?: ConversationSnapshot,
+) => {
   const calls = wizardCalls();
   const logger = new MemoryLogger();
   const kit = new RuntimeKit(wizardLoaders(calls));
   let requests = 0;
   let epochs = 0;
-  let ids = 0;
-  const conversation = new Conversation({
-    app: WizardAppDef,
-    runtime: kit.runtime,
-    actions: kit.actions,
-    contexts: { context: async () => testRenderContext },
-    traces: new DialogTraces(() => {
-      requests += 1;
-      return `r-${requests}`;
-    }),
-    views: wizardViews(),
-    messenger,
-    logger,
-    peer: PEER,
-    person: A,
-    home: 'start',
-    epochs: () => {
-      epochs += 1;
-      return `ep${String(epochs).padStart(3, '0')}`;
+  // Второй процесс над тем же мессенджером: id сигналов не повторяются.
+  let ids = messenger.journal.length * 100;
+  const conversation = new Conversation(
+    {
+      app: WizardAppDef,
+      runtime: kit.runtime,
+      actions: kit.actions,
+      contexts: { context: async () => testRenderContext },
+      traces: new DialogTraces(() => {
+        requests += 1;
+        return `r-${requests}`;
+      }),
+      views: wizardViews(),
+      messenger,
+      logger,
+      peer: PEER,
+      person: A,
+      home: 'start',
+      epochs: () => {
+        epochs += 1;
+        return `ep${String(epochs).padStart(3, '0')}`;
+      },
     },
-  });
+    snapshot,
+  );
   const head = () => {
     ids += 1;
     return { id: `s-${ids}`, peer: PEER, sender: 'sender-a' };
@@ -524,17 +532,36 @@ describe('Мастер — «Очистить» при создании', () => 
 });
 
 describe('Мастер — «Очистить» при правке', () => {
-  test('поле без `null` в схеме: кнопка отключена, причина — «Очистить нельзя…», значение на месте', async () => {
+  test('поле без `null` в схеме: кнопки нет', async () => {
     const s = sceneOf(MemoryMessenger.editing());
+
     await editing(s, 4);
-    const from = s.messenger.journal.length;
-    const before = s.body();
 
-    expect(s.labels()).toEqual([prev, next, off(clear), cancel]);
-    await s.press(off(clear));
+    expect(s.labels()).toEqual([prev, next, cancel]);
+  });
 
-    expect(s.reactions(from)).toEqual([FORM_TEXTS.clearRefused]);
-    expect(s.body()).toBe(before);
+  // Снимок 0.66.0: у такого поля стояла «🚫 Очистить», её ссылка — та же
+  // запись мастера, что у кнопки «Очистить».
+  test('кнопка старого сообщения: «Очистить нельзя…», значение на месте', async () => {
+    const before = sceneOf(MemoryMessenger.editing());
+    await editing(before, 4);
+    const snapshot = before.conversation.snapshot();
+    const back = before.refOf(prev);
+    const entry = snapshot.refs.find((item) => item.ref === back);
+    if (entry?.kind !== 'wizard') throw new Error('нет ссылки мастера');
+    const after = sceneOf(before.messenger, {
+      ...snapshot,
+      refs: [
+        ...snapshot.refs,
+        { ...entry, ref: 'old-clear', act: 'clear', label: clear },
+      ],
+    });
+    const from = after.messenger.journal.length;
+
+    await after.pressRef('old-clear');
+
+    expect(after.reactions(from)).toEqual([FORM_TEXTS.clearRefused]);
+    expect(after.body()).toBe(before.body());
   });
 
   test('секрет, заданный на сервере: «Очистить» нет; введённый в этой форме — есть, значение «задано»', async () => {
