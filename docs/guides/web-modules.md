@@ -96,9 +96,9 @@ bun add -d typescript@^7.1 @sveltejs/ts-content-mapper @types/bun
 - Вышел сам — перед перезагрузкой каждая вкладка стирает свои черновики (`store.keys()` и `remove`). Пришёл другой без отметки или вход истёк — черновики остаются.
 - Отметку снимает запуск вкладки, на котором `/_me` назвал того же человека; чужие отметки остаются.
 
-Экран, которому нужен субъект, без него возвращает отказ `UNAUTHORIZED` (`CoreErrors`), а не бросает: на странице адрес открывает кто угодно, гостю каркас покажет вход, а бросок — «Внутренняя ошибка» ([profile-summary.scode.ts](../../packages/example/src/frontend/profile/logic/check-profile/profile-summary.scode.ts)).
-
 Отметка действует в одном браузере: другие устройства по ней не уходят. Сервер продукта, кроме cookie, гасит сам пропуск. Вход, истёкший сам, отметки не ставит: экраны и набранное остаются.
+
+Экран, которому нужен субъект, без него возвращает отказ `UNAUTHORIZED` (`CoreErrors`), а не бросает: на странице адрес открывает кто угодно, гостю каркас покажет вход, а бросок — «Внутренняя ошибка» ([profile-summary.scode.ts](../../packages/example/src/frontend/profile/logic/check-profile/profile-summary.scode.ts)).
 
 **Запуск** (образец — [web-app-client.ts](../../packages/example/src/runners/web-app/client/web-app-client.ts); вход людей, гость и слежение за выпуском в нём — дело приложения):
 
