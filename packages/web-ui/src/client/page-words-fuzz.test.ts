@@ -82,24 +82,32 @@ const OWN = new Set(
 const LABEL = /^«[^»]*»\.$/;
 
 /**
- * Что сказано, для поиска повтора: предложения, но «Не выполнено…» и отказ
- * сразу за ним — вместе с подписью действия: о разных действиях это разное.
+ * Что сказано, для поиска повтора: предложения, но «Не выполнено…» — вместе с
+ * подписью действия и отказом сразу за ним: о разных действиях и нажатиях это
+ * разное.
  */
 const claims = (sentences: readonly string[]): string[] => {
   const said: string[] = [];
   let label: string | undefined;
-  let refusal = false;
+  let undone = false;
   for (const sentence of sentences) {
     if (LABEL.test(sentence)) {
       label = sentence;
+      undone = false;
       continue;
     }
-    const verdict = label !== undefined && sentence.startsWith('Не выполнено');
-    const reason = refusal && !OWN.has(sentence);
     const bare = sentence.replace(/\.$/, '');
-    said.push(verdict || reason ? `${label} ${bare}` : bare);
-    refusal = verdict && bare === 'Не выполнено';
-    if (!refusal) label = undefined;
+    // Цена: одно нажатие, сказанное в обеих формах, перебор не заметит.
+    if (undone && !OWN.has(sentence)) {
+      said[said.length - 1] += ` ${bare}`;
+      undone = false;
+    } else {
+      const verdict =
+        label !== undefined && sentence.startsWith('Не выполнено');
+      said.push(verdict ? `${label} ${bare}` : bare);
+      undone = verdict && bare === 'Не выполнено';
+    }
+    label = undefined;
   }
   return said;
 };
