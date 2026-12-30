@@ -234,7 +234,10 @@ export class WebServer {
     request: Request,
     bound: Bun.Server<PageAdmission>,
   ): Response | undefined | Promise<Response | undefined> {
-    const { pathname } = new URL(request.url);
+    // Битый `Host` — мусор снаружи, а не сбой: без `error` в журнале.
+    const url = URL.parse(request.url);
+    if (url === null) return WebServer.status(400);
+    const { pathname } = url;
     // Раньше ключей: `/_enter/back` начинается так же, как `/_enter/<ключ>`.
     const signed = this.signed?.(request, bound);
     if (signed !== undefined) return signed;

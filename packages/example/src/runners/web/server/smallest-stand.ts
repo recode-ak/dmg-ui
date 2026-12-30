@@ -16,6 +16,10 @@ export type SmallestStandSpec = {
   readonly install?: PageInstall;
   readonly port: number;
   readonly logger: Logger;
+  /** Вход через Telegram, здоровье и задержка перед вызовом — испытаниям сервера. */
+  readonly signIn?: Parameters<typeof servePage>[0]['signIn'];
+  readonly health?: () => Promise<boolean>;
+  readonly beforeCall?: () => Promise<void>;
 };
 
 /**
@@ -29,11 +33,21 @@ export const serveSmallestStand = (spec: SmallestStandSpec) => {
     { mode: 'test', dataDir: spec.dataDir, users: [person] },
     context,
   );
+  const api = new ApiAppDispatch(example.api);
+  const { beforeCall, signIn, health } = spec;
   return servePage<ExampleUser>({
     app: ExampleWebAppUiAppDef,
     server: new UiServer({
       set: ExampleWebAppUiAppDef.set,
-      dispatch: new ApiAppDispatch(example.api),
+      dispatch:
+        beforeCall === undefined
+          ? api
+          : {
+              dispatch: async (request) => {
+                await beforeCall();
+                return api.dispatch(request);
+              },
+            },
       context,
     }),
     callers: example.callers,
@@ -44,6 +58,8 @@ export const serveSmallestStand = (spec: SmallestStandSpec) => {
     ...(spec.install === undefined ? {} : { install: spec.install }),
     title: 'Задачи',
     port: spec.port,
+    ...(signIn === undefined ? {} : { signIn }),
+    ...(health === undefined ? {} : { health }),
     off: () => {},
   });
 };

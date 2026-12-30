@@ -277,7 +277,10 @@ export const servePage = async <U extends Subject>({
     request: Request,
     bound: Bun.Server<PageAdmission>,
   ): Response | undefined | Promise<Response> => {
-    const { pathname } = new URL(request.url);
+    // Битый `Host` — мусор снаружи, а не сбой: без `error` в журнале.
+    const url = URL.parse(request.url);
+    if (url === null) return status(400);
+    const { pathname } = url;
     if (pathname === '/_guest' && request.method === 'POST') {
       return track(guest(request));
     }

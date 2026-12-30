@@ -531,6 +531,29 @@ describe('лог и остановка', () => {
     }
   });
 
+  test('битый Host — 400 без записи в журнал', async () => {
+    const log = new MemoryLogger();
+    const s = await start(log);
+    const before = log.records.length;
+    const answer = Promise.withResolvers<string>();
+    let received = '';
+    await Bun.connect({
+      hostname: '127.0.0.1',
+      port: s.port,
+      socket: {
+        data: (_, chunk) => {
+          received += Buffer.from(chunk).toString('latin1');
+        },
+        close: () => answer.resolve(received),
+      },
+    }).then((socket) =>
+      socket.write('GET / HTTP/1.1\r\nHost: [\r\nConnection: close\r\n\r\n'),
+    );
+
+    expect(await answer.promise).toStartWith('HTTP/1.1 400 ');
+    expect(log.records.slice(before)).toEqual([]);
+  });
+
   test('stop закрывает сокеты: у клиента обрыв', async () => {
     const s = await start();
     const res = await endOf(
