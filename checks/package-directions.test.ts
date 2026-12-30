@@ -34,6 +34,12 @@ describe('PackageDirections — направления между пакетам
     it('сторонний пакет не проверяется', () => {
       expect(scanIn('packages/a/src/f.ts', "import 'valibot';")).toEqual([]);
     });
+
+    it('корневой package.json из src проходит: манифест не сосед', () => {
+      const text = "import m from '../../../../package.json';";
+
+      expect(scanIn('packages/a/src/graph/f.ts', text)).toEqual([]);
+    });
   });
 
   describe('нарушения', () => {
@@ -58,6 +64,20 @@ describe('PackageDirections — направления между пакетам
         scanIn('packages/a/src/f.ts', "import '../../../x';"),
       ).toHaveLength(1);
     });
+
+    for (const [why, spec] of [
+      ['другой файл корня', '../../../../tsconfig.json'],
+      ['package.json соседнего пакета', '../../../b/package.json'],
+      ['package.json каталога packages', '../../../package.json'],
+      ['package.json выше корня', '../../../../../package.json'],
+    ] as const) {
+      it(`${why} — нарушение`, () => {
+        const path = 'packages/a/src/graph/f.ts';
+        expect(scanIn(path, `import '${spec}';`)).toMatchObject([
+          { file: path, line: 1 },
+        ]);
+      });
+    }
 
     it('вход из собственного каталога-цели: dmg-ui из packages/a/src', () => {
       expect(scanIn('packages/a/src/f.ts', "import 'dmg-ui';")).toHaveLength(1);

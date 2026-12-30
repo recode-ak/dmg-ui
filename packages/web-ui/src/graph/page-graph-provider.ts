@@ -8,7 +8,8 @@ import type {
   GraphRule,
 } from 'dmg-core/graph';
 import { UiIds } from 'dmg-ui';
-import { PAGE_CHANNEL, PAGE_VERSION } from '../page-channel.const';
+import { UI_VERSION } from 'dmg-ui/graph';
+import { PAGE_CHANNEL } from '../page-channel.const';
 import type { AnyPageRouteDef } from '../url/page-route-def.types';
 import type { PageAppSpec, PageGraphSpec } from './page-graph-provider.types';
 import {
@@ -37,7 +38,7 @@ export type { PageAppSpec, PageGraphSpec } from './page-graph-provider.types';
  */
 export class PageGraphProvider implements GraphProvider {
   readonly name = PAGE_CHANNEL;
-  readonly version = PAGE_VERSION;
+  readonly version = UI_VERSION;
 
   constructor(private readonly spec: PageGraphSpec) {
     const seen = new Set<string>();

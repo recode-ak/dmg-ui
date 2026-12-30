@@ -119,6 +119,15 @@ describe('RunnerBot — вход допущенного человека', () =>
 });
 
 describe('RunnerBot — порты мира', () => {
+  test('задания учебного домена идут планировщиком ядра: мир запускает его и останавливает уборкой', async () => {
+    const { jobs } = world.core.app;
+    await jobs.runDueJobs();
+
+    await world.cleanup();
+
+    await expect(jobs.runDueJobs()).rejects.toThrow('не запущен');
+  });
+
   test('беседы узла пишут наблюдателю мира: /start даёт запись opened', async () => {
     await world.person('anna').say('/start');
 

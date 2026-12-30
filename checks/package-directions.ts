@@ -30,6 +30,14 @@ export class PackageDirections {
   };
 
   /**
+   * Единственная цель вне каталога пакета: корневой манифест. Наружу выходит
+   * один пакет с одной версией (D-UI-1), манифест — не сосед; поставщики графа
+   * берут из него версию. В сборку клиента он не попадает — это держит тест
+   * сборки раннера `web`.
+   */
+  protected static readonly ROOT_MANIFEST = 'package.json';
+
+  /**
    * @param directions пакет → разрешённые пакеты
    * @param entries имя входа (`dmg-ui/x`) → каталог пакета
    * @param entryDirs имя входа → каталог его цели от корня репо
@@ -85,7 +93,8 @@ export class PackageDirections {
   ): string | undefined {
     if (specifier.startsWith('.')) {
       const target = posix.join(posix.dirname(path), specifier);
-      return target.startsWith(`packages/${pkg}/`)
+      return target.startsWith(`packages/${pkg}/`) ||
+        target === PackageDirections.ROOT_MANIFEST
         ? undefined
         : `«${specifier}» выходит из каталога пакета «${pkg}»`;
     }

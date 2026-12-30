@@ -137,6 +137,8 @@ describe('smallest — наименьший клиент', () => {
     const all = texts.map(([, text]) => text).join('\n');
 
     expect(all).not.toContain('/_me');
+    // Манифест пакета отбрасывает только сборщик: адреса репозитория нет.
+    expect(all).not.toContain('recode-ak/dmg-ui');
     expect(all).toContain('/_socket');
     // Кусок раздела отдаёт наружу его `<раздел>Module` — по нему и виден.
     const chunkOf = (name: string) =>

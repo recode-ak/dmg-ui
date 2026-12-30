@@ -15,7 +15,7 @@ import {
   stubProvider,
   telegramScene,
 } from '../../testing/telegram-graph-scene';
-import { TELEGRAM_PROVIDER, TELEGRAM_VERSION } from './telegram-graph.const';
+import { TELEGRAM_PROVIDER } from './telegram-graph.const';
 import { TelegramGraphProvider } from './telegram-graph-provider';
 
 // Поставщик графа Telegram: `dmg-ui-tg`, без своих видов и
@@ -47,7 +47,6 @@ describe('TelegramGraphProvider', () => {
     expect(TELEGRAM_PROVIDER).toBe('dmg-ui-tg');
     expect(provider.name).toBe('dmg-ui-tg');
     expect(provider.version).toBe(version);
-    expect(TELEGRAM_VERSION).toBe(version);
   });
 
   test('kinds() и contribute() пусты: вид chatEntryPoint повторно не регистрируется', () => {

@@ -29,8 +29,8 @@ export const RUNNER_BOT = { id: 7350007777, username: 'example_bot' };
 /**
  * Мир учебного бота (D-UI-209, D-UI-210) над новым временным каталогом:
  * сборка `RunnerApp` на портах мира ядра, узел `RunnerBot` на подставном
- * Telegram с наблюдателем и счётчиками мира, колбэк часов — наступившие
- * задания учебного домена, уборка — каталог. `offline` — uuid пользователей
+ * Telegram с наблюдателем и счётчиками мира, запуск и остановка заданий
+ * учебного домена, колбэк часов — наступившие из них, уборка — каталог. `offline` — uuid пользователей
  * домена без Telegram (бот их не слышит, уведомление им не доходит). Общий
  * для сквозного теста и скрипта предпрогона.
  */
@@ -56,7 +56,11 @@ export const runnerWorld = async (offline: readonly string[] = []) => {
         ids,
       }),
     persons: RUNNER_PERSONS,
-    onClock: (app, before) => app.runDueJobs(before),
+    start: (app) => {
+      app.jobs.start();
+      return () => app.jobs.stop();
+    },
+    onClock: (app) => app.jobs.runDueJobs(),
     cleanup: () => dir.dispose(),
   });
   return { world, dir };

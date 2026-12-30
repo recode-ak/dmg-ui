@@ -72,6 +72,19 @@ describe('WEB_APP_PRODUCT — сборка web-приложения', () => {
     expect(html).toContain(`<title>${APP_BRAND.name}</title>`);
   });
 
+  // Индекс `dmg-ui/web-ui` реэкспортирует поставщика графа, а тот берёт версию
+  // из `package.json`: отбросить манифест может только сборщик.
+  it('манифест пакета в куски клиента не попадает', async () => {
+    const mark = 'recode-ak/dmg-ui';
+    const manifest = resolve(import.meta.dir, '../../../../../../package.json');
+    const { code, chunks = [] } = await WEB_APP_PRODUCT.assets();
+
+    expect(await Bun.file(manifest).text()).toContain(mark);
+    expect(
+      [code, ...chunks.map((chunk) => chunk.code)].join('\n'),
+    ).not.toContain(mark);
+  });
+
   it('раздел — свой кусок, «через раз» только кусок missing', async () => {
     const assets = await WEB_APP_PRODUCT.assets();
     const chunks = assets.chunks ?? [];

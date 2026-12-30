@@ -10,19 +10,9 @@
 
 ## 1. Проект, домен и набор
 
-```sh
-mkdir library && cd library && echo '{ "name": "@acme/library" }' > package.json
-bun add git+ssh://git@github.com/recode-ak/dmg-core.git#vX.Y.Z \
-  git+ssh://git@github.com/recode-ak/dmg-ui.git#vX.Y.Z
-bunx dmg-core init --profile single --provider dmg-ui
-bun install && bun run docs:gen && bun run check
-```
+Установка пакетов, `init`, вход описаний, набор UI и поставщик графа — как у любого проекта `single`: [Подключение к проекту `single`](./single-project.md), шаги 1–2; чем заполнить заготовки экранов — [первый экран](./single-project-screen.md). Отсюда берётся всё, кроме слоёв и канала: у страницы из модулей они свои.
 
-Какие брать теги — [README, «Установка»](../../README.md#установка). Что создаёт `init` и как растить домен (`gen module`, `gen aggregate`, `gen uc`) — лист `node_modules/dmg-core/docs/guides/project.md`. Для страницы реэкспортируй из `contract.ts` модуля то, что берут описания экранов: Def нужных UC, ошибки, события (`export { CreateUcDef } from './book/uc/create.uc';`). `visible: true` ставь UC вместе с экраном, который его читает или зовёт: видимый UC без экрана — `UI-11`, экран, берущий невидимый, — `UI-12`.
-
-Дальше после правки описаний запускай `bun run docs:gen`, а после копий и вставок — `bun run format`: иначе `check` красный.
-
-Следующие четыре вещи — одним шагом, порознь `arch:check` красный. **Слои** фронта в `.dmg/config.json`:
+**Слои** фронта в `.dmg/config.json`:
 
 ```json
 "layers": {
@@ -34,42 +24,17 @@ bun install && bun run docs:gen && bun run check
 }
 ```
 
-**Вход описаний** `src/platform/ui/index.ts` — строки `// gen:exports` (по ней `gen` дописывает реэкспорты) и `export { LibraryUiSetDef } from './library-ui.set';`. **Набор** `src/platform/ui/library-ui.set.ts`, пока с `modules: []`:
+**Канал** в `scripts/library.graph.ts` — не `web`, а:
 
 ```ts
-import { UiSetDef } from 'dmg-ui';
-import { LibraryAppDef } from '../domain/library.app';
-
-export const LibraryUiSetDef = UiSetDef.define({
-  name: 'libraryUi',
-  label: 'UI библиотеки',
-  description: 'UI-модули библиотеки.',
-  app: LibraryAppDef,
-  modules: [],
-});
-```
-
-**Поставщик графа** — `scripts/library.graph.ts` от `init`:
-
-```ts
-import type { GraphApp } from 'dmg-core/graph';
-import { UiGraphProvider } from 'dmg-ui/graph';
-import { LibraryAppDef } from '../src/platform/domain/library.app';
-import { LibraryUiSetDef } from '../src/platform/ui';
-
-export default {
-  def: LibraryAppDef,
-  providers: [
-    new UiGraphProvider({
-      set: LibraryUiSetDef,
-      apps: [],
       channels: [{ name: 'web-app', views: 'optional' }],
-    }),
-  ],
-} satisfies GraphApp;
 ```
 
-`views: 'optional'` у канала — экран без своего вида рисует общий набор (здесь `web-app-kit`), и `docs gen` не считает отсутствие `*.view.ts` промахом; у уведомления так же. Ставь только такому каналу: где вид пишут на каждый экран, промах нужен (D-UI-258).
+`views: 'optional'` у канала — экран без своего вида рисует общий набор (здесь `web-app-kit`), и `docs gen` не считает отсутствие `*.view.ts` промахом; у уведомления так же. Ставь только такому каналу: где вид пишут на каждый экран, промах нужен (D-UI-258). Строка `docs gen` «путь к коду найден не у всех узлов» с перечнем после итога на слоях `web-app` ожидаема: это подсказка, код выхода она не меняет.
+
+Домен растишь как обычно (`gen module`, `gen aggregate`, `gen uc` — `node_modules/dmg-core/docs/guides/project.md`). Для страницы реэкспортируй из `contract.ts` модуля то, что берут описания экранов: Def нужных UC, ошибки, события (`export { CreateUcDef } from './book/uc/create.uc';`). `visible: true` ставь UC вместе с экраном, который его читает или зовёт: видимый UC без экрана — `UI-11`, экран, берущий невидимый, — `UI-12`.
+
+Дальше после правки описаний запускай `bun run docs:gen`, а после копий и вставок — `bun run format`: иначе `check` красный.
 
 Теперь модули, сторис и экраны ([Виды генератора](./gen-kinds.md)); имена в команде — через дефис:
 

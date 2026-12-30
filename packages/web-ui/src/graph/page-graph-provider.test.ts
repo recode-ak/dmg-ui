@@ -16,9 +16,9 @@ import {
   ExampleWebArch,
   examplePagesRoutes,
 } from 'dmg-ui/example';
-import { UiGraphProvider } from 'dmg-ui/graph';
+import { UI_VERSION, UiGraphProvider } from 'dmg-ui/graph';
 import * as v from 'valibot';
-import { PAGE_CHANNEL, PAGE_VERSION } from '../page-channel.const';
+import { PAGE_CHANNEL } from '../page-channel.const';
 import { PageRouteDef } from '../url/page-route-def';
 import { PageGraphProvider } from './page-graph-provider';
 import { PAGE_DOCS, PAGE_KINDS } from './page-kinds';
@@ -99,7 +99,6 @@ const ownEdges = (kind: string) =>
 describe('PageGraphProvider: узлы', () => {
   test('канал и поставщик называются dmg-ui-pages', () => {
     expect(PAGE_CHANNEL).toBe('dmg-ui-pages');
-    expect(PAGE_VERSION).toBe(PACKAGE_VERSION);
     expect(ExamplePagesUiAppDef.channel).toBe(PAGE_CHANNEL);
   });
 
@@ -153,7 +152,6 @@ describe('PageGraphProvider: узлы', () => {
     expect(kinds.nodes.map((kind) => kind.kind)).toEqual(['pageRoute']);
     expect(kinds.edges.map((kind) => kind.kind)).toEqual(['opens']);
     expect(provider.name).toBe('dmg-ui-pages');
-    expect(provider.version).toBe(PAGE_VERSION);
     expect(provider.version).toBe(PACKAGE_VERSION);
   });
 
@@ -346,19 +344,15 @@ describe('PageGraphProvider: сборка — броски только стру
 
 describe('PageGraphProvider: документ', () => {
   test('два прогона на независимых сборках дают одну строку', () => {
-    const first = new AppGraph(ExampleWebArch)
-      .document(PAGE_VERSION)
-      .serialize();
-    const again = new AppGraph(ExampleWebArch)
-      .document(PAGE_VERSION)
-      .serialize();
+    const first = new AppGraph(ExampleWebArch).document(UI_VERSION).serialize();
+    const again = new AppGraph(ExampleWebArch).document(UI_VERSION).serialize();
 
     expect(again).toBe(first);
   });
 
   test('поставщики документа — dmg-core, dmg-ui и dmg-ui-pages', () => {
     const names = new AppGraph(ExampleWebArch)
-      .document(PAGE_VERSION)
+      .document(UI_VERSION)
       .toJSON()
       .providers.map((provider) => provider.name);
 

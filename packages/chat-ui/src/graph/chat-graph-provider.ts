@@ -9,7 +9,7 @@ import {
   type GraphRule,
 } from 'dmg-core/graph';
 import { type AnyUiAppDef, UiIds } from 'dmg-ui';
-import { UI_EDGE_KINDS } from 'dmg-ui/graph';
+import { UI_EDGE_KINDS, UI_VERSION } from 'dmg-ui/graph';
 import * as v from 'valibot';
 import { CommunityManifest } from '../community/community-manifest';
 import { MessengerCapabilitiesSchema } from '../messenger/capabilities-schema';
@@ -26,7 +26,6 @@ import {
   CHAT_KINDS,
   CHAT_NODE_KINDS,
   CHAT_PROVIDER,
-  CHAT_VERSION,
 } from './chat-kinds';
 import { CommunityCapabilitiesRule } from './rules/community-capabilities.rule';
 import { EntryPointRule } from './rules/entry-point.rule';
@@ -47,7 +46,7 @@ export type {
  */
 export class ChatGraphProvider implements GraphProvider {
   readonly name = CHAT_PROVIDER;
-  readonly version = CHAT_VERSION;
+  readonly version = UI_VERSION;
 
   private readonly communities = new Map<AnyUiAppDef, CommunityManifest>();
 
