@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { MemoryLogger, useTempDir } from 'dmg-core/testing';
 import { PersonPasses } from '../../web-app/sign-in/person-passes';
 import { SIGN_IN_WORDS } from '../../web-app/sign-in/sign-in-words.const';
+import { rawGet } from '../../web-app/sign-in-stand/raw-get.fixture.test';
 import { startStand } from '../../web-app/sign-in-stand/telegram-stand';
 import { EXAMPLE_PEOPLE } from '../common/example-people.const';
 import { WEB_COOKIE } from '../common/web.const';
@@ -87,6 +88,19 @@ const socket = async (origin: string, cookie: string) => {
 };
 
 describe('WebServer с signIn', () => {
+  it('cookie соседа с байтом A0 перед именем — не наша', async () => {
+    const s = await serve();
+    const own = s.passes.issue(ANNA);
+    const alien = s.passes.issue(EXAMPLE_PEOPLE[1]?.uuid ?? '');
+    const me = async (cookie: string) =>
+      JSON.parse(await rawGet(s.server.port, '/_me', cookie));
+
+    expect(await me(`\u00a0${WEB_COOKIE}=${alien}`)).toEqual({ who: 'none' });
+    expect(
+      await me(`${WEB_COOKIE}=${own}; \u00a0${WEB_COOKIE}=${alien}`),
+    ).toEqual({ who: 'user', uuid: ANNA });
+  });
+
   it('вход целиком: в Telegram и обратно, дальше пропуск вошедшего', async () => {
     const s = await serve();
 

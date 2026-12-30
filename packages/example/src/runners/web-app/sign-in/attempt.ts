@@ -32,11 +32,16 @@ const sha = (text: string): string =>
 const random = (): string =>
   Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
 
-/** Все значения cookie с этим именем. */
+/**
+ * Все значения cookie с этим именем. Вокруг пары режутся только пробел и
+ * табуляция: `trim()` срезал бы и байт `A0`, и cookie соседа по поддомену с
+ * таким именем сошла бы за нашу.
+ */
 export const cookiesOf = (header: string | null, name: string): string[] =>
   (header ?? '')
     .split(';')
-    .map((pair) => pair.trim())
+    // Просмотр назад — без квадрата на длинном ряде пробелов.
+    .map((pair) => pair.replace(/^[ \t]+|(?<![ \t])[ \t]+$/g, ''))
     .filter((pair) => pair.startsWith(`${name}=`))
     .map((pair) => pair.slice(name.length + 1));
 

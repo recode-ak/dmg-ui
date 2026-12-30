@@ -1,5 +1,6 @@
 import { type PageAdmission, PageGate, PageSockets } from 'dmg-ui/web-ui';
 import { PASS_TTL_S } from '../../web-app/server/page-server';
+import { cookiesOf } from '../../web-app/sign-in/attempt';
 import { OpenSockets } from '../../web-app/sign-in/open-sockets';
 import { recheckSockets } from '../../web-app/sign-in/recheck-sockets';
 import { signInRoutes } from '../../web-app/sign-in/sign-in-routes';
@@ -396,13 +397,7 @@ export class WebServer {
    * Правило повторяет `PageGate` (два вхождения — какое верное, неизвестно).
    */
   private static cookie(header: string | null): string | undefined {
-    if (header === null) return undefined;
-    const prefix = `${WEB_COOKIE}=`;
-    const values = header
-      .split(';')
-      .map((pair) => pair.trim())
-      .filter((pair) => pair.startsWith(prefix))
-      .map((pair) => pair.slice(prefix.length));
+    const values = cookiesOf(header, WEB_COOKIE);
     return values.length === 1 ? values[0] : undefined;
   }
 

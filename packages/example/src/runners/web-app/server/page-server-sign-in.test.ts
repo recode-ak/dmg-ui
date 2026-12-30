@@ -16,6 +16,7 @@ import { ExampleCallers } from '../../web/server/example-callers';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { PersonPasses } from '../sign-in/person-passes';
 import { SIGN_IN_WORDS } from '../sign-in/sign-in-words.const';
+import { rawGet } from '../sign-in-stand/raw-get.fixture.test';
 import { webAppCodes } from '../web-app-codes';
 import { pageAssets } from './page-assets';
 import { type PageServerSpec, servePage } from './page-server';
@@ -190,6 +191,19 @@ const cleared = (cookie: string, secure = '') =>
   `${cookie}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure}`;
 
 describe('GET /_me', () => {
+  it('cookie соседа с байтом A0 перед именем — не наша', async () => {
+    const s = await serve();
+    const own = s.passes.issue(ANNA);
+    const alien = s.passes.issue(BORIS);
+    const me = async (cookie: string) =>
+      JSON.parse(await rawGet(s.server.port, '/_me', cookie));
+
+    expect(await me(`\u00a0example_pass=${alien}`)).toEqual({ who: 'none' });
+    expect(
+      await me(`example_pass=${own}; \u00a0example_pass=${alien}`),
+    ).toEqual({ who: 'user', uuid: ANNA });
+  });
+
   it('без пропуска, с чужим — none; гостевой и вошедший — свои', async () => {
     const s = await serve();
     const pass = s.passes.issue(ANNA);
