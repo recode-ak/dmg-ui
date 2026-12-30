@@ -160,6 +160,9 @@ export class UiNodes {
       ),
       ...UiNodes.notesOf(screen.notes),
       examples: Object.keys(screen.examples),
+      ...(screen.refreshNever === undefined
+        ? {}
+        : { refreshNever: screen.refreshNever }),
     };
     return {
       kind: UI_NODE_KINDS.screen,
@@ -206,7 +209,15 @@ export class UiNodes {
   private plugNode(plug: AnyPlugDef): GraphNodeInput {
     const { label, description, visible, key, texts, data, examples } =
       plug.normalize();
-    const props: UiPlugProps = { key, texts, data, examples };
+    const props: UiPlugProps = {
+      key,
+      texts,
+      data,
+      examples,
+      ...(plug.refreshNever === undefined
+        ? {}
+        : { refreshNever: plug.refreshNever }),
+    };
     return {
       kind: UI_NODE_KINDS.plug,
       id: this.ids.plug(plug),

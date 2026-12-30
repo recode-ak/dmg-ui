@@ -89,8 +89,7 @@ const STORY = 'platform/ui/src/courses/browse/browse.story.ts';
 const LIST_LOADER = [
   '    CodeLoader.screen(',
   '      CourseListScreenDef,',
-  '      async () =>',
-  "        new (await import('./browse/course-list.scode')).CourseListScreenCode(),",
+  '      async () => new CourseListScreenCode(),',
   '    ),',
 ].join('\n');
 
@@ -107,6 +106,10 @@ const LIST_EDITS: Record<string, Edit[]> = {
     {
       marker: '// gen:imports',
       line: "import { CourseListScreenDef } from '@acme/ui';",
+    },
+    {
+      marker: '// gen:imports',
+      line: "import { CourseListScreenCode } from './browse/course-list.scode';",
     },
     { marker: '// gen:codes', line: LIST_LOADER },
   ],

@@ -844,6 +844,19 @@ describe('UiGraphProvider: рёбра', () => {
     });
   });
 
+  test('refreshedBy: ребро вклада — от узла вклада, ключи — поля given', () => {
+    const plug = 'exampleUi/todo/tasksSection';
+    expect(pairs('refreshedBy')).toEqual(
+      expect.arrayContaining([
+        `${plug} -> example/todo/task/completed`,
+        `${plug} -> example/todo/task/created`,
+      ]),
+    );
+    expect(edgeProps('refreshedBy', plug, 'example/todo/task/created')).toEqual(
+      { records: [{ params: { userId: 'ownerId' }, any: false }] },
+    );
+  });
+
   test('две записи refresh на одно событие — одно ребро со списком records', () => {
     const screen = UiScene.screen('a', {
       refresh: [

@@ -25,6 +25,7 @@ import { RouteEntryRule } from './rules/route-entry.rule';
 import { RouteOverlapRule } from './rules/route-overlap.rule';
 import { RouteParamsRule } from './rules/route-params.rule';
 import { RoutePathRule } from './rules/route-path.rule';
+import { ScreenRefreshRule } from './rules/screen-refresh.rule';
 import { ScreenUrlRule } from './rules/screen-url.rule';
 
 export type { PageAppSpec, PageGraphSpec } from './page-graph-provider.types';
@@ -32,7 +33,7 @@ export type { PageAppSpec, PageGraphSpec } from './page-graph-provider.types';
 /**
  * Поставщик графа страничного канала (D-UI-77) — один на все приложения web:
  * узлы маршрутов под приложением UI, ребро `opens` к экрану входа. Правила —
- * PG-01…PG-08. Бросок конструктора — только структура спеки: повтор
+ * PG-01…PG-09. Бросок конструктора — только структура спеки: повтор
  * приложения, разные наборы UI; остальное (пути, параметры) — правила.
  */
 export class PageGraphProvider implements GraphProvider {
@@ -77,19 +78,17 @@ export class PageGraphProvider implements GraphProvider {
   }
 
   rules(): readonly GraphRule[] {
+    const apps = this.spec.apps.map(({ app }) => new UiIds(app.set).app(app));
     return [
       new RouteEntryRule(),
-      new EntryRouteRule(
-        this.spec.apps.map(({ app }) => new UiIds(app.set).app(app)),
-      ),
+      new EntryRouteRule(apps),
       new RoutePathRule(),
       new RouteOverlapRule(),
       new RouteParamsRule(),
       new RouteCommonRule(),
       new ScreenUrlRule(),
-      new PagePlaceRule(
-        this.spec.apps.map(({ app }) => new UiIds(app.set).app(app)),
-      ),
+      new PagePlaceRule(apps),
+      new ScreenRefreshRule(apps),
     ];
   }
 

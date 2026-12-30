@@ -36,9 +36,9 @@ export const TodoUiModuleDef = UiModuleDef.define({
   help: {
     assigned: {
       label: 'Поручения',
-      text: 'Задачи, которые тебе поручили другие, — в «Назначенные мне».\nТам же их и выполняют.',
+      text: 'Задачи, которые тебе поручили другие, — в «Поручениях».\nТам же их и выполняют.',
       open: {
-        label: 'Назначенные мне',
+        label: 'Поручения',
         address: () => AssignedTasksScreenDef.at({}),
       },
     },

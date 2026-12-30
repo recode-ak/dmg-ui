@@ -359,6 +359,12 @@ describe('PageMessages — схемы сообщений', () => {
   const clientValid: Record<string, unknown> = {
     call: call,
     watch: watch,
+    'watch-plug': {
+      kind: 'watch-plug',
+      watch: 'w1',
+      plug: 'exampleUi/todo/tasksSection',
+      given: { userId: 'u-1' },
+    },
     unwatch: unwatch,
   };
   const serverValid: Record<string, unknown> = {

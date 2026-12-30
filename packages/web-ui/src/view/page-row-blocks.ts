@@ -17,7 +17,7 @@ import type { PageRowBlock, PageRowButton } from './page-form.types';
  * (`PageAvailability`, `paused` — `offline` или ожидание итога) и
  * подтверждением действия. Список без строк блока не даёт. Объект без
  * состояния (biome `noStaticOnlyClass`).
- * @see ./page-form-model.test.ts
+ * @see ./page-form-sets.test.ts
  */
 export const PageRowBlocks = {
   of(

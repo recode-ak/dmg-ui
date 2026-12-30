@@ -1,12 +1,30 @@
 import { describe, expect, it } from 'bun:test';
 import type {
+  AppGiven,
+  DraftStore,
+  ModuleCode,
+  ModuleEntry,
+  ModuleGiven,
+  ModuleHolder,
+  ModuleHost,
+  ModulePage,
+  ModulePages,
+  ModulePagesSpec,
+  ModulePassport,
+  ModuleRegion,
+  ModuleSendOutcome,
+  ModuleShellSpec,
+  ModuleSlotSpec,
   PageAdmission,
+  PageBrowserStorageWindow,
   PageBrowserWindow,
   PageClientSpec,
   PageClock,
   PageDialFailure,
+  PageDrafts,
   PageExpected,
   PageForm,
+  PageFormModel,
   PageFormSet,
   PageFormSpec,
   PageGateRefusal,
@@ -15,6 +33,7 @@ import type {
   PageHistoryEntry,
   PageHistoryPort,
   PageInboxEntry,
+  PageNotice,
   PagePlacement,
   PageReconnectorSpec,
   PageRegionPresenter,
@@ -29,6 +48,11 @@ import type {
   PageUrlsSpec,
   PageViewState,
   PageViewStatus,
+  RegionBar,
+  RegionModulesSpec,
+  RegionPlace,
+  Shown,
+  SlotState,
   StepChip,
   SubmitMeta,
   ViewSource,
@@ -39,7 +63,7 @@ import type {
 // переподключатель и часы вкладки, ворота соединения, кодек адреса в URL,
 // модель формы области на ядре формы, реестр виджетов, шаговый режим и ворота
 // «Отправить», привязка истории вкладки — в `dmg-ui/web-ui`;
-// подставные часы и история — в `dmg-ui/web-ui/testing`; привязка учебного
+// договор модуля страницы, место и связка с клиентом; подставные часы и история — в `dmg-ui/web-ui/testing`; привязка учебного
 // проекта к каналу — вход `dmg-ui/example`. Внутренние помощники клиента,
 // представлений, сервера, истории и кодека адреса наружу не выходят.
 
@@ -48,11 +72,20 @@ const WEB_UI = [
   'ClientMessage',
   'FormStepper',
   'FormSubmitGate',
+  'LinkClick',
   'MAX_CLIENT_TEXT',
   'MAX_SERVER_TEXT',
+  'MODULE_CONTRACT',
+  'ModulePages',
+  'ModulePassports',
+  'ModuleShell',
+  'ModuleSlot',
+  'ModuleView',
+  'ModuleViews',
   'PAGE_CHANNEL',
   'PAGE_FORM_LIMITS',
   'PAGE_TEXTS',
+  'PageBrowserDrafts',
   'PageBrowserHistory',
   'PageBrowserSocket',
   'PageClient',
@@ -60,7 +93,9 @@ const WEB_UI = [
   'PageGate',
   'PageGraphProvider',
   'PageHost',
+  'PageMemoryDrafts',
   'PageNotePresenter',
+  'PageNotes',
   'PagePresenter',
   'PageReconnector',
   'PageRenderer',
@@ -72,13 +107,19 @@ const WEB_UI = [
   'PageUrls',
   'PageViews',
   'PageWire',
+  'RegionModules',
+  'RepeatPress',
   'ServerMessage',
   'WidgetKeys',
   'WidgetRegistry',
+  'adoptDrafts',
+  'regionPlace',
+  'retryModule',
+  'retryStays',
 ];
 
 describe('вход dmg-ui/web-ui', () => {
-  it('состав — клиент, представления, рендерер, текстовая страница, граф и маршруты, сервер, сообщения, провод в памяти, мост и конец сокета, переподключатель и часы, ворота, кодек адреса в URL, модель формы, реестр виджетов, шаговый режим и ворота «Отправить», привязка истории', async () => {
+  it('состав — клиент, представления, рендерер, текстовая страница, граф и маршруты, сервер, сообщения, провод в памяти, мост и конец сокета, переподключатель и часы, ворота, кодек адреса в URL, модель формы, реестр виджетов, шаговый режим и ворота «Отправить», привязка истории, модуль страницы', async () => {
     expect(Object.keys(await import('dmg-ui/web-ui')).sort()).toEqual(WEB_UI);
   });
 
@@ -181,6 +222,10 @@ export type WebUiLayoutTypes = [
   PageFormSet['forms'],
   PageFormSpec['requestIds'],
   PageFormSpec['stepAfter'],
+  PageFormSpec['drafts'],
+  PageDrafts['owner'],
+  DraftStore['lasting'],
+  PageBrowserStorageWindow['sessionStorage'],
   StepChip['name'],
   StepChip['label'],
   StepChip['state'],
@@ -227,3 +272,36 @@ describe('вход dmg-ui/web-ui/testing', () => {
     ]);
   });
 });
+
+/**
+ * Договор модуля страницы — так же через `tsc`: по этим типам продукт пишет
+ * свои модули и загрузчики.
+ */
+export type WebUiModuleTypes = [
+  ModuleCode<object>['show'],
+  Shown['update'],
+  Shown['remove'],
+  Shown['ready'],
+  ModuleEntry<object>['load'],
+  ModuleHolder<object>['open'],
+  ModuleGiven['app'],
+  ModuleGiven['at'],
+  AppGiven['link'],
+  ModuleHost['failed'],
+  ModulePassport['menu'],
+  SlotState['status'],
+  ModuleSlotSpec['limitMs'],
+  ModulePagesSpec['set'],
+  ModulePage['send'],
+  ModuleSendOutcome['kind'],
+  ModulePages['of'],
+  PageForm['key'],
+  PageFormModel['source'],
+  ModuleRegion['forms'],
+  RegionModulesSpec<object>['app'],
+  RegionModulesSpec<object>['at'],
+  ModuleShellSpec<object>['client'],
+  RegionBar['place'],
+  PageNotice['since'],
+  RegionPlace['kind'],
+];

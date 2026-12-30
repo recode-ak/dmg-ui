@@ -40,7 +40,7 @@
 ```sh
 bun add valibot @valibot/to-json-schema \
   git+ssh://git@github.com/recode-ak/dmg-core.git#v0.35.1 \
-  git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.66.1
+  git+ssh://git@github.com/recode-ak/dmg-ui.git#v0.67.0
 ```
 
 Почему одной. `dmg-core` у `dmg-ui` — peer-зависимость, а Bun ищет peer в реестре npm и получает 404. Если `dmg-core` назван в той же команде, Bun берёт его из git и peer удовлетворён. `@valibot/to-json-schema` — peer самого `dmg-core`.
@@ -60,7 +60,7 @@ bun add valibot @valibot/to-json-schema \
 | `dmg-ui/text` | строка с лёгким markdown `MarkedText`: разбор, запись, экранирование простой строки, видимые слова; без каналов | [Строка с оформлением](docs/guides/marked-text.md) |
 | `dmg-ui/testing` | помощник рендера примеров `ExamplePreview`, наблюдатель `MemoryUiObserver`, получатели уведомления по манифесту `NotificationRecipients`, подставное чтение `ReadStub`, реестр кода чужого модуля `ForeignCodes`, проверка имён файлов UI `UiFileNames` | [Структура и именование UI](docs/reference/naming-check.md#7-проверка) |
 | `dmg-ui/testing/fixtures` | девять помощников тестов ядра для пакетов каналов | [Пакет канала](docs/guides/channel-package.md) |
-| `dmg-ui/example` | учебный проект: описание, код и представления модулей, сборки реестров, приложения UI и сборки `arch:check` оболочек (`ExampleDialogArch`, `ExampleWebArch`) | [Слои фронта](docs/concepts/frontend-layers.md) |
+| `dmg-ui/example` | учебный проект: описание, код и представления модулей, сборки реестров, приложения UI и сборки `arch:check` оболочек (`ExampleDialogArch`, `ExampleWebArch`, `ExampleWebAppArch`) | [Слои фронта](docs/concepts/frontend-layers.md) |
 | `dmg-ui/dmg-core` | виды генератора `dmg-core gen` — `ui-module`, `story`, `screen`, `notification`: поставщик подключается в `providers` `.dmg/config.json`, места слоёв — в `layers` ([D-UI-123](docs/decisions.md)); листы-заготовки слоя для `dmg-core launch` — каналы и голос продукта ([D-UI-188](docs/decisions.md)) | [Виды генератора](docs/guides/gen-kinds.md), [описание продукта](docs/product/processes/describe.md) |
 | `dmg-ui/chat-ui` | общая часть мессенджеров: беседы, представления, сообщество, граф и правила `CH-NN`, порт мессенджера, показ «вид → `Message`» без беседы `MessagePreview` | [Пакет мессенджера](docs/guides/messenger-package.md) |
 | `dmg-ui/chat-ui/testing` | подставной мессенджер `MemoryMessenger`, примеры набора `ChatExamples` и проверка лимитов `ExampleLimits` (CH-01) | [Пакет мессенджера](docs/guides/messenger-package.md#9-как-тестировать) |
@@ -69,13 +69,14 @@ bun add valibot @valibot/to-json-schema \
 | `dmg-ui/tg-bot/dev` | dev-режим тестового бота: персоны мира `DevPersonas` и часы со сдвигом `DevClock`; вне прод-входа | [Бот продукта](docs/guides/bot-recipe.md) |
 | `dmg-ui/tg-bot/live` | панель живого прогона кейса в web Telegram: скрипт вкладки `liveWalk` | [Бот продукта](docs/guides/bot-recipe.md) |
 | `dmg-ui/web-ui` | страничный канал: клиент `PageClient`, сервер `PageHost`, провод в памяти `PageWire`, мост сокета `PageSockets`, ворота `PageGate`, конец сокета `PageSocketEnd` и адаптер `PageBrowserSocket`, переподключатель `PageReconnector`, поставщик графа и правила `PG-NN`, контракт представления (`ViewSource`, `PageViewState`, `PageRegionPresenter`), текстовая страница `PageText`, часы `PageSystemClock`, ворота и переподключение, история `PageBrowserHistory`, форма `PageFormModel`, реестр представлений `PageViews`, кодек адреса в URL `PageUrls`, пределы `MAX_CLIENT_TEXT` и `MAX_SERVER_TEXT` | [Web-канал](docs/guides/web-channel.md) |
+| `dmg-ui/web-ui/parts.css` | стили деталей экрана (классы `dmg-*`, переменные темы) для web-страницы; не модуль, а файл | [Web-канал](docs/guides/web-channel-parts.md) |
 | `dmg-ui/web-ui/testing` | подставные часы `ManualPageClock` и история `MemoryPageHistory` | [Web-канал](docs/guides/web-channel-checks.md#15-как-тестировать) |
 
 Полный список имён — в файлах входов; причины деления на входы — [D-UI-4](docs/decisions.md), [D-UI-34](docs/decisions.md) и [D-UI-63](docs/decisions.md).
 
 ## Образец
 
-- [`packages/example/src/`](packages/example/src/platform/ui/example-ui.set.ts) — учебный проект формы `single` поверх учебного приложения `dmg-core` ([D-UI-121](docs/decisions.md)): разделы `todo` и `profile`, вспомогательный модуль `users`, папки сторис и `shared/`, кирпич через `public.ts`, `web-kit`, `telegram-kit`; оболочки `runners/dialog`, `runners/tg-bot`, `runners/tg-agent` (бот с агентом на поддельной модели, гайд [Агент в боте](docs/guides/agent.md)), `runners/web`; `arch:check` проекта — в `check` репо.
+- [`packages/example/src/`](packages/example/src/platform/ui/example-ui.set.ts) — учебный проект формы `single` поверх учебного приложения `dmg-core` ([D-UI-121](docs/decisions.md)): разделы `todo` и `profile`, вспомогательный модуль `users`, папки сторис и `shared/`, кирпич через `public.ts`, `web-kit`, `telegram-kit`; оболочки `runners/dialog`, `runners/tg-bot`, `runners/tg-agent` (бот с агентом на поддельной модели, гайд [Агент в боте](docs/guides/agent.md)), `runners/web`, `runners/web-app`; `arch:check` проекта — в `check` репо.
 - [`packages/chat-ui/src/conversation/`](packages/chat-ui/src/conversation/conversation.ts) — беседа мессенджера (вход `dmg-ui/chat-ui`): один живой экран, сигналы по одному, таблица ссылок, сбор входа, показ на месте или новым, путь и «Назад», снимок; представления — [`packages/chat-ui/src/view/`](packages/chat-ui/src/view/screen-presenter.ts); сторис на двух подставных мессенджерах — [`conversation-story.test.ts`](packages/chat-ui/testing/conversation-story.test.ts); [`packages/chat-ui/src/graph/`](packages/chat-ui/src/graph/chat-graph-provider.ts) — поставщик графа общей части мессенджеров; [`packages/chat-ui/src/dialog/`](packages/chat-ui/src/dialog/dialog-renderer.ts) — рендерер примеров учебного диалога; [`packages/chat-ui/src/community/`](packages/chat-ui/src/community/communities.ts) — манифесты сообщества и их исполнитель.
 - [`packages/tg-bot/`](packages/tg-bot/testing/telegram-story.test.ts) — канал Telegram: сторис на подставном порте Bot API, мир сквозного теста бота, dev-режим и панель живого прогона; подробно — гайды [Пакет мессенджера](docs/guides/messenger-package.md) и [Telegram](docs/guides/telegram.md).
 - [`packages/web-ui/src/`](packages/web-ui/src/server/page-host.ts) — страничный канал: несколько областей, между клиентом и сервером только JSON; подключение — гайд [Web-канал](docs/guides/web-channel.md).
@@ -103,7 +104,7 @@ bun run check
 
 ## Статус
 
-Версия `0.66.1` не замораживает контракт между ядром и каналами: пока его определяют мессенджеры и страничный канал. Что в страничном канале не проверено без фреймворка — [D-UI-89](docs/decisions.md). Что дал выпуск и какой из них ломает — [CHANGELOG.md](CHANGELOG.md); шаги слома — решение по ID из строки «Ломает» в [decisions.md](docs/decisions.md), разделы «Что сломано» и «Подъём»; выпуски до `0.31.0` — перечнем в [D-UI-167](docs/decisions.md). Контракт правится релизом с записью в [decisions.md](docs/decisions.md) ([D-UI-5](docs/decisions.md)). Открытое — в [debt.md](docs/roadmap/debt.md).
+Версия `0.67.0` не замораживает контракт между ядром и каналами: пока его определяют мессенджеры и страничный канал. Что в страничном канале не проверено без фреймворка — [D-UI-89](docs/decisions.md). Что дал выпуск и какой из них ломает — [CHANGELOG.md](CHANGELOG.md); шаги слома — решение по ID из строки «Ломает» в [decisions.md](docs/decisions.md), разделы «Что сломано» и «Подъём»; выпуски до `0.31.0` — перечнем в [D-UI-167](docs/decisions.md). Контракт правится релизом с записью в [decisions.md](docs/decisions.md) ([D-UI-5](docs/decisions.md)). Открытое — в [debt.md](docs/roadmap/debt.md).
 
 ## Лицензия
 

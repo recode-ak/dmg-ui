@@ -284,7 +284,7 @@ describe('«Мой профиль» — модель тела', () => {
   });
 });
 
-describe('«Назначенные мне» — модель тела', () => {
+describe('«Поручения» — модель тела', () => {
   test('ссылки управления — в теле, рядом с отобранными действиями', async () => {
     const view = await new ScreenPreview({
       set: ExampleUiSetDef,
@@ -660,7 +660,7 @@ describe('экран «Задача» — модель', () => {
   });
 });
 
-describe('экран «Назначенные мне» — модель', () => {
+describe('экран «Поручения» — модель', () => {
   test('пусто — «Поручений нет.»', async () => {
     const w = exampleWorld(tmp().path);
     const b = await openTab(w, TOKEN_BORIS, 'b');
@@ -669,7 +669,7 @@ describe('экран «Назначенные мне» — модель', () => 
     const model = new RegionFrame().next(b.client.region('main'));
     const body = bodyOf(model, 'assigned');
 
-    expect(model.title).toBe('Назначенные мне');
+    expect(model.title).toBe('Поручения');
     expect(body.rows).toEqual([]);
     expect(body.empty).toBe('Поручений нет.');
   });
@@ -720,7 +720,7 @@ describe('экран «Начать работу» — модель', () => {
   });
 });
 
-describe('экран «Назначенные мне» — действия тела', () => {
+describe('экран «Поручения» — действия тела', () => {
   test('у тела — действия «openAssignee», «close» и «completeSelected»', async () => {
     const { w, a } = await listed();
     const b = await openTab(w, TOKEN_BORIS, 'b');
@@ -759,7 +759,7 @@ describe('экран «Назначенные мне» — действия те
   });
 });
 
-/** Анна с открытой задачей «Хлеб» и вкладка Анны, на которой «Назначенные мне» открыты в `region`. */
+/** Анна с открытой задачей «Хлеб» и вкладка Анны, на которой «Поручения» открыты в `region`. */
 const selfAssigned = async (region: 'main' | 'modal') => {
   const w = exampleWorld(tmp().path);
   const a = await openTab(w, TOKEN_ANNA, 'a');
@@ -785,7 +785,7 @@ const selfAssigned = async (region: 'main' | 'modal') => {
 };
 
 describe.each(['main', 'modal'] as const)(
-  'экран «Назначенные мне» в области %s — выбор и выполнение своих поручений',
+  'экран «Поручения» в области %s — выбор и выполнение своих поручений',
   (region) => {
     test('у Анны с задачей, назначенной себе: строка выбираема, до отметки действие серое с причиной', async () => {
       const { tab, frame } = await selfAssigned(region);
@@ -840,8 +840,8 @@ describe.each(['main', 'modal'] as const)(
   },
 );
 
-describe('экран «Назначенные мне» — чужое поручение', () => {
-  /** Борис создал «Сыр» и назначил Анне; «Назначенные мне» Анны в основной области. */
+describe('экран «Поручения» — чужое поручение', () => {
+  /** Борис создал «Сыр» и назначил Анне; «Поручения» Анны в основной области. */
   const foreign = async () => {
     const w = exampleWorld(tmp().path);
     const b = await openTab(w, TOKEN_BORIS, 'b');

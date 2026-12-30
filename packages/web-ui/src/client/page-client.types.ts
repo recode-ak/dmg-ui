@@ -1,12 +1,18 @@
-import type { ReviveSubject, SerializedResult } from 'dmg-core';
+import type {
+  AnyUseCaseDef,
+  OutputOf,
+  ReviveSubject,
+  SerializedResult,
+} from 'dmg-core';
 import type {
   Address,
   AddressJson,
   AnyScreenDef,
   AnyUiAppDef,
   AppCodeLoaders,
-  FieldIssue,
+  InstanceView,
   RefreshSignal,
+  Refusal,
   ScreenInstance,
   UiFault,
   UiIds,
@@ -14,12 +20,10 @@ import type {
 } from 'dmg-ui';
 import type { PageRoute } from '../url/page-urls.types';
 import type { PageLink } from '../view/page-form.types';
+import type { PageConfirm, PageViewState } from '../view/page-view-state.types';
+import type { ViewCell } from '../view/view-cell';
 import type {
-  PageConfirm,
-  PageStaleReason,
-  PageViewState,
-} from '../view/page-view-state.types';
-import type {
+  HelloContext,
   RefusedMessage,
   ResultMessage,
   SignalMessage,
@@ -30,7 +34,7 @@ import type { PAGE_REGIONS, PAGE_ROOT_REGION } from './page-client.const';
 import type { PageClock } from './page-clock.types';
 import type { PageHistoryPort, PageStepPlace } from './page-history.types';
 import type { PageTraces } from './page-traces';
-import type { ViewCell } from './view-cell';
+import type { PageWords } from './page-words';
 
 /** Области страницы: основная, соседняя и модальная — по перечню `PAGE_REGIONS`. */
 export type PageRegionName = (typeof PAGE_REGIONS)[number];
@@ -51,6 +55,15 @@ export type PagePlacement = {
 };
 
 /**
+ * Связь и контекст вкладки (`PageClient.session`): контекст — в форме
+ * провода; субъекта нет, когда его не восстановил `reviveSubject`.
+ */
+export type PageSession = {
+  readonly link: 'online' | 'offline';
+  readonly context: HelloContext;
+};
+
+/**
  * Сборка вкладки: приложение UI, сборка его кода, маршруты (шаблоны пути — входы
  * приложения, D-UI-76) и клиентский конец провода. `UiServer` клиенту не
  * виден — только провод; представлений клиент не берёт — текст строит цель
@@ -64,7 +77,10 @@ export type PageClientSpec = {
   /** Куда открывать переходы на экраны; без объявления — по положению. */
   readonly placements?: readonly PagePlacement[];
   readonly observer: UiObserver;
-  /** Часы срока отсева повторов; по умолчанию — `PageSystemClock`. */
+  /**
+   * Часы срока отсева повторов и ожидания действий при смене прав; по
+   * умолчанию — `PageSystemClock`.
+   */
   readonly clock?: PageClock;
   /** Id запросов следа; по умолчанию — `crypto.randomUUID`. */
   readonly requestIds?: () => string;
@@ -87,6 +103,28 @@ export type PageClientSpec = {
 };
 
 /**
+ * Исход `PageClient.call` (D-UI-238). `refused` не значит «не записано»: ответ
+ * длиннее предела провода заменяется отказом уже после исполнения.
+ * Повтор того же входа — с ключом из исхода: исполненную команду сервер
+ * узнает. Исключения: `REQUEST_CONFLICT` `executed` — повторять нечего;
+ * `input` — новый ключ после проверки. При `SERVICE_UNAVAILABLE` и
+ * `SERVER_INTERNAL` сначала проверь, записано ли: ключ мог освободиться, и
+ * команда исполнится заново.
+ */
+export type PageCallOutcome<U extends AnyUseCaseDef> =
+  | { readonly kind: 'done'; readonly value: OutputOf<U> }
+  /** Ответ сервера с отказом; ключ — тот, с которым ушёл вызов. */
+  | {
+      readonly kind: 'refused';
+      readonly refusal: Refusal;
+      readonly requestId: string;
+    }
+  /** Связи нет: на сервер не ушло. */
+  | { readonly kind: 'unsent' }
+  /** Связь оборвалась после отправки; ключ — для повтора с тем же входом. */
+  | { readonly kind: 'unknown'; readonly requestId: string };
+
+/**
  * Что отправка знает про повтор и версию записи: `requestId` формы (черновик
  * одной отправки) едет в след вызова, `expectedVersion` правки — в запрос
  * действия к экземпляру.
@@ -101,29 +139,35 @@ export type SubmitMeta = {
  * вход, ревизия вида и мета `submit` — «Да» шлёт ровно те же.
  */
 export type PendingConfirm = PageConfirm & {
-  readonly input: unknown;
   readonly revision: number;
+  /** Вопрос задала отправка формы: «Да» сверяется так же. */
+  readonly form?: true;
   readonly meta?: SubmitMeta;
-};
-
-/** Отметки области после сигнала: заметка, замечания, подтверждение, устаревание. */
-export type RegionMarks = {
-  readonly note?: string;
-  readonly issues?: readonly FieldIssue[];
-  readonly confirm?: PendingConfirm;
-  readonly stale?: PageStaleReason;
 };
 
 /**
  * Одна область: ячейка состояния, живой экземпляр и отписка его `onChange`,
- * отметки, адрес идущего открытия, жетоны открытия, перечитывания и
+ * слова, адрес идущего открытия, жетоны открытия, перечитывания и
  * восстановления, признак «данные с прежнего соединения».
  */
 export type RegionSlot = {
   readonly cell: ViewCell<PageViewState>;
   instance: ScreenInstance | undefined;
   unlisten: (() => void) | undefined;
-  marks: RegionMarks;
+  /** Всё, что область говорит о прошедшем: правила — `PageWords`. */
+  words: PageWords;
+  /**
+   * Жетон последнего открытия другого экрана или очистки: перечитывание и
+   * «Повторить» его не меняют.
+   */
+  visit: number;
+  /** Последнее нажатое действие: когда и на каком экземпляре. */
+  press: { readonly at: number; readonly instance: ScreenInstance } | undefined;
+  /**
+   * Адрес последнего открытия — для «Повторить» (D-UI-249). Отказ открытия
+   * и перечитывания его не трогает, очистка области забывает.
+   */
+  last: AddressJson | undefined;
   /** Адрес открытия, ждущего экземпляра; есть — область в `loading`. */
   loading: AddressJson | undefined;
   /** Жетон последнего начатого открытия или очистки. */
@@ -136,8 +180,17 @@ export type RegionSlot = {
    * Данные слота прочитаны по прежнему соединению или ждут соединения:
    * состояние — `stale: 'offline'`, действия отключены (D-UI-74).
    */
-  behind: boolean;
+  offline: boolean;
+  /** Последний готовый вид экземпляра — на случай отказа из-за обрыва (D-UI-241). */
+  held: InstanceView | undefined;
 };
+
+/**
+ * Открытие того же экрана («Повторить», D-UI-249): область не открыта заново,
+ * исход действия, начатого до него, доходит словами. `sameScreen` — что она
+ * переносит из сказанного.
+ */
+export type PageSameScreen = { readonly sameScreen: PageWords };
 
 /**
  * Уведомление во входящих вкладки: `id` уведомления, данные — как пришли,

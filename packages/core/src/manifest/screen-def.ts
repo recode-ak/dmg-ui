@@ -48,6 +48,7 @@ export type {
   NoteSpec,
   ParamsOf,
   ParamsSchemaOf,
+  RefreshDeclSpec,
   RefreshSpec,
   RowSpec,
   ScreenActions,
@@ -85,6 +86,8 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
   /** Заметки действий экрана (D-UI-175). */
   readonly notes: ScreenNotes<S>;
   readonly refresh: readonly RefreshOn[];
+  /** Почему экран сам не обновляется (`refresh: { never }`); без отказа — нет. */
+  readonly refreshNever: string | undefined;
   readonly catches: readonly AnyErrorDef[];
   /** Код ошибки → поле входа действия, к которому ложится отказ. */
   readonly catchFields: Readonly<Record<string, string>>;
@@ -121,7 +124,9 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
       spec.notes,
       (name, n) => new ScreenNote(this, name, n),
     ) as ScreenNotes<S>;
-    this.refresh = (spec.refresh ?? []).map((r) => new RefreshOn(r));
+    const declared = RefreshOn.declared(spec.refresh, `Экран ${spec.name}`);
+    this.refresh = declared.refresh;
+    this.refreshNever = declared.refreshNever;
     const catches = ScreenDef.catchesOf(spec.catches, spec.name);
     this.catches = catches.codes;
     this.catchFields = catches.fields;
@@ -246,6 +251,9 @@ export class ScreenDef<const S extends ScreenSpec = ScreenSpec> extends Def<
       exits: Object.values<ScreenExit>(this.exits).map((e) => e.normalize()),
       ...DeclaredNote.normalized(this.notes),
       refresh: this.refresh.map((r) => r.normalize()),
+      ...(this.refreshNever === undefined
+        ? {}
+        : { refreshNever: this.refreshNever }),
       catches: this.catches.map((e) => e.code),
       ...(Object.keys(this.catchFields).length === 0
         ? {}

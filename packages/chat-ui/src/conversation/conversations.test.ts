@@ -1316,9 +1316,7 @@ describe('Conversations — уведомления', () => {
     expect(rest).toEqual([]);
     if (notice === undefined) throw new Error('уведомление не дошло');
     expect(text(notice)).toBe('Тебе назначена задача: Сыр');
-    expect(notice.message.options.map((o) => o.label)).toEqual([
-      'Назначенные мне',
-    ]);
+    expect(notice.message.options.map((o) => o.label)).toEqual(['Поручения']);
     expect(
       second.messenger.journal.filter(
         (e) =>
@@ -1570,7 +1568,7 @@ describe('Conversations — уведомления', () => {
       WHO_A.peer,
       WHO_B.peer,
       'assignedTasks',
-      'Назначенные мне',
+      'Поручения',
     ]) {
       expect(log).not.toContain(mark);
     }

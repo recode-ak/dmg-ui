@@ -1,10 +1,11 @@
 import { CoreErrors, ErrorDef, err, type Identified } from 'dmg-core';
+import type { RefreshSignal } from 'dmg-ui';
 import * as v from 'valibot';
 import { CallEnvelope, ClientMessage } from '../wire/page-messages';
 import type {
   CallMessage,
+  HelloContext,
   NotificationMessage,
-  WatchMessage,
 } from '../wire/page-messages.types';
 import { MAX_CLIENT_TEXT } from '../wire/page-wire.const';
 import { CALL_LIMIT, WATCH_LIMIT } from './page-server.const';
@@ -27,8 +28,27 @@ export class PageConnection<U extends Identified> implements PageRecipient {
   private readonly warned = new Set<string>();
   private calls = 0;
   private closed = false;
+  /** Контекст, который клиент получил последним. */
+  private context: HelloContext;
 
-  constructor(private readonly spec: PageConnectionSpec<U>) {}
+  constructor(private readonly spec: PageConnectionSpec<U>) {
+    this.context = spec.context;
+  }
+
+  /**
+   * Новый контекст клиенту. Без аргумента пересчёт не удался: уходит прежний
+   * без субъекта — старые права не остаются. Закрытое соединение молчит.
+   */
+  renew(context?: HelloContext): void {
+    if (this.closed) return;
+    if (context === undefined) {
+      const { subject: _, ...rest } = this.context;
+      this.context = rest;
+    } else {
+      this.context = context;
+    }
+    this.spec.push({ kind: 'context', context: this.context });
+  }
 
   /**
    * Строка клиента. Разбор и подписка — синхронно до первого `await`:
@@ -53,10 +73,21 @@ export class PageConnection<U extends Identified> implements PageRecipient {
         await this.call(message);
         return;
       case 'watch':
-        this.watch(message);
+        this.watch(message.watch, (listener) =>
+          this.spec.session.watch(message.address, listener),
+        );
+        return;
+      case 'watch-plug':
+        this.watch(message.watch, (listener) =>
+          this.spec.session.watchPlug(message, listener),
+        );
         return;
       case 'unwatch':
         this.unwatch(message.watch);
+        return;
+      // Мимо сессии и предела вызовов: отвечает и занятое соединение.
+      case 'ping':
+        this.spec.push({ kind: 'pong' });
         return;
       default:
         PageConnection.unknown(message);
@@ -96,7 +127,11 @@ export class PageConnection<U extends Identified> implements PageRecipient {
     }
   }
 
-  private watch({ watch, address }: WatchMessage): void {
+  /** Подписка экрана или вклада: `id` и предел соединения у них общие. */
+  private watch(
+    watch: string,
+    subscribe: (listener: (signal: RefreshSignal) => void) => () => void,
+  ): void {
     if (this.watches.has(watch)) {
       this.refuseWatch(watch, 'подписка не принята: повтор id');
       return;
@@ -108,11 +143,11 @@ export class PageConnection<U extends Identified> implements PageRecipient {
     let off: () => void;
     try {
       // Сигнал — без payload, след обезличен (`UiSession.watch`).
-      off = this.spec.session.watch(address, (signal) => {
+      off = subscribe((signal) => {
         if (!this.closed) this.spec.push({ kind: 'signal', watch, signal });
       });
     } catch {
-      // Бросок ядра на внешнем входе (ERR-01): причина — не только адрес.
+      // Бросок ядра на внешнем входе (ERR-01): причина — не только вход.
       this.refuseWatch(watch, 'подписка отклонена');
       return;
     }

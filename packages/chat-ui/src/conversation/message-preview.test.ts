@@ -57,7 +57,7 @@ describe('MessagePreview — кнопки уведомления и подгон
     expect(PlainText.of(message.text)).toContain('Хлеб');
     expect(message.options.map(({ label, row }) => ({ label, row }))).toEqual([
       { label: 'Выполнить', row: NOTICE_ACTIONS_ROW },
-      { label: 'Назначенные мне', row: undefined },
+      { label: 'Поручения', row: undefined },
     ]);
     expect(message.links).toEqual([{ label: 'Открыть задачу', url: URL_A }]);
     expect(message.options.every((o) => o.ref !== '')).toBe(true);

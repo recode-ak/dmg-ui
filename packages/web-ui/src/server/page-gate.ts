@@ -75,7 +75,9 @@ export class PageGate {
     const prefix = `${name}=`;
     const values = header
       .split(';')
-      .map((pair) => pair.trim())
+      // Только пробел и табуляция: `trim()` срезал бы и байт `A0`, и cookie
+      // соседа с таким именем сошла бы за нашу. Просмотр назад — без квадрата.
+      .map((pair) => pair.replace(/^[ \t]+|(?<![ \t])[ \t]+$/g, ''))
       .filter((pair) => pair.startsWith(prefix))
       .map((pair) => pair.slice(prefix.length));
     if (values.length !== 1) return undefined;

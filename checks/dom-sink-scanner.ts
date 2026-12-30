@@ -9,9 +9,10 @@ const END = `(?!${NAME})`;
 /**
  * Приёмники разметки, исполнения строки и адреса (`innerHTML`, `outerHTML`,
  * `insertAdjacentHTML`, `document.write`, `createContextualFragment`,
- * `DOMParser`, `srcdoc`, `eval(`, `new Function`, `javascript:`) и адресные
+ * `DOMParser`, `srcdoc`, `eval(`, `new Function`, `javascript:`, `{@html` и
+ * `dangerouslySetInnerHTML` в видах) и адресные
  * (`setAttribute('href'` или `'src'`, `setAttributeNS`, `.href =`, `.src =`,
- * `location`, `window.open`) в раннере `web` и фронте учебного проекта, и
+ * `location`, `window.open`) в раннерах `web` и `web-app` и фронте учебного проекта, и
  * клиенте страничного пакета, панели живого прогона (D-UI-214) без `.test.ts`: строки людей попадают в DOM
  * только текстом, а адрес — только через проверку `ExternalUrl`. Не ловит
  * собранное из частей и вычисляемый ключ (имя атрибута в переменной),
@@ -22,8 +23,10 @@ const END = `(?!${NAME})`;
 export class DomSinkScanner {
   protected static readonly ZONES = [
     'packages/example/src/runners/web/',
+    'packages/example/src/runners/web-app/',
     'packages/example/src/frontend/',
     'packages/web-ui/src/client/',
+    'packages/web-svelte/src/',
     'packages/tg-bot/live/',
   ];
 
@@ -34,6 +37,8 @@ export class DomSinkScanner {
       `${START}eval\\(`,
       `${START}new\\s+Function${END}`,
       `${START}javascript:`,
+      `\\{@html${END}`,
+      `${START}dangerouslySetInnerHTML${END}`,
     ].join('|'),
     'gu',
   );
@@ -56,21 +61,22 @@ export class DomSinkScanner {
   );
 
   /**
-   * Единственное место сборки элементов страницы — полный путь от корня
-   * репо: адрес здесь проверяет `ExternalUrl`. По концу пути исключение не
-   * годится: файл с тем же именем в другом каталоге — не это место.
+   * Места сборки элементов со ссылкой — полные пути от корня репо: адрес
+   * здесь проверяет `ExternalUrl`. По концу пути исключение не годится: файл
+   * с тем же именем в другом каталоге — не это место.
    */
-  protected static readonly ADDRESS_HOME =
-    'packages/example/src/runners/web/client/dom-element.ts';
+  protected static readonly ADDRESS_HOMES: readonly string[] = [
+    'packages/example/src/runners/web/client/dom-element.ts',
+    'packages/example/src/frontend/web-app-kit/plain/plain-draw.ts',
+  ];
 
   scan(files: SourceFile[]): Violation[] {
     const found: Violation[] = [];
     for (const file of files) {
       if (!DomSinkScanner.inZone(file.path)) continue;
-      const patterns =
-        file.path === DomSinkScanner.ADDRESS_HOME
-          ? [DomSinkScanner.SINKS]
-          : [DomSinkScanner.SINKS, DomSinkScanner.ADDRESS_SINKS];
+      const patterns = DomSinkScanner.ADDRESS_HOMES.includes(file.path)
+        ? [DomSinkScanner.SINKS]
+        : [DomSinkScanner.SINKS, DomSinkScanner.ADDRESS_SINKS];
       file.lines().forEach((text, index) => {
         for (const pattern of patterns) {
           for (const match of text.matchAll(pattern)) {
@@ -84,7 +90,7 @@ export class DomSinkScanner {
 
   protected static inZone(path: string): boolean {
     return (
-      !path.endsWith('.test.ts') &&
+      !/\.test\.tsx?$/.test(path) &&
       DomSinkScanner.ZONES.some((zone) => path.startsWith(zone))
     );
   }

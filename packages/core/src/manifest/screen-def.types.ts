@@ -156,6 +156,15 @@ export type RefreshSpec = {
   readonly any?: true;
 };
 
+/**
+ * `refresh` экрана и вклада: записи событий или прямой отказ
+ * `{ never: 'почему' }` — причина непустая, подписок нет. Нужен ли отказ,
+ * судит правило канала с долгоживущим экраном (PG-09 у страничного).
+ */
+export type RefreshDeclSpec =
+  | readonly RefreshSpec[]
+  | { readonly never: string };
+
 /** Пример экрана; соответствие схемам проверяет правило графа, а не конструктор. */
 export type ScreenExampleSpec = ItemTexts & {
   readonly params: unknown;
@@ -207,7 +216,8 @@ export type ScreenSpec = DefSpec &
     readonly exits?: Readonly<Record<string, ExitSpec>>;
     /** Заметки действий экрана (D-UI-175). */
     readonly notes?: Readonly<Record<string, NoteSpec>>;
-    readonly refresh?: readonly RefreshSpec[];
+    /** События, по которым экран перечитывается, или отказ с причиной. */
+    readonly refresh?: RefreshDeclSpec;
     /**
      * Коды отказа, у которых на экране свой ответ; код с `field` — отказ на
      * поле, с `form` — на форме.
@@ -372,6 +382,8 @@ export type NormalizedScreen = DefTexts &
     /** Заметки экрана (D-UI-175); без заметок ключа нет. */
     readonly notes?: readonly NormalizedNote[];
     readonly refresh: readonly NormalizedRefresh[];
+    /** Почему экран сам не обновляется; без отказа ключа нет. */
+    readonly refreshNever?: string;
     /** Коды ошибок. */
     readonly catches: readonly string[];
     /** Код ошибки → поле входа; без привязок ключа нет. */

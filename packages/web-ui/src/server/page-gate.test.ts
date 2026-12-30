@@ -135,3 +135,38 @@ describe('PageGate — сборка', () => {
     ).toEqual({ ok: true, value: { token: 't1' } });
   });
 });
+
+// Cookie соседа по поддомену: `Domain=` родителя и байт `A0` перед именем. Для
+// браузера это другое имя, и `__Host-` ему не преграда.
+describe('PageGate.admit — пробелы вокруг cookie', () => {
+  // Всё, что срезал бы `trim()`, а браузер оставил бы в имени.
+  test.each([
+    ['A0', '\u00a0'],
+    ['вертикальная табуляция', '\v'],
+    ['перевод страницы', '\f'],
+    ['BOM', '\ufeff'],
+    ['узкий пробел', '\u2009'],
+  ])('%s перед именем — чужое имя: такая одна — пропуска нет', (_, sign) => {
+    const headers = {
+      get: (name: string) =>
+        name === 'cookie' ? `${sign}${COOKIE}=alien` : ORIGIN,
+    };
+
+    expect(gate().admit(headers)).toEqual({ ok: false, error: 'token' });
+  });
+
+  test('рядом со своей — действует своя', () => {
+    expect(
+      admit({
+        Origin: ORIGIN,
+        Cookie: `${COOKIE}=t1; \u00a0${COOKIE}=alien`,
+      }),
+    ).toEqual({ ok: true, value: { token: 't1' } });
+  });
+
+  test('пробел и табуляция по краям пары срезаются', () => {
+    expect(
+      admit({ Origin: ORIGIN, Cookie: `a=1; \t ${COOKIE}=t1 \t; b=2` }),
+    ).toEqual({ ok: true, value: { token: 't1' } });
+  });
+});

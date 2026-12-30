@@ -130,6 +130,7 @@ export {
   type NoteSpec,
   type ParamsOf,
   type ParamsSchemaOf,
+  type RefreshDeclSpec,
   type RefreshSpec,
   type RowSpec,
   type ScreenActions,
@@ -233,6 +234,7 @@ export type {
   ViewChange,
 } from './runtime/outcome.types';
 export type {
+  PlugWatch,
   RefreshPort,
   RefreshSignal,
   UcCall,

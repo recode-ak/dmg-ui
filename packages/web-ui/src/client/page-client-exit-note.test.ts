@@ -29,15 +29,26 @@ import { PageClient } from './page-client';
 
 /** Конец провода без вызовов UC: экран сцены их не делает. */
 class SilentEnd implements ClientEnd {
-  readonly context = {
-    locale: 'ru-RU',
-    timeZone: 'Asia/Oral',
-    delegate: false,
-    readOnly: false,
-    subject: { uuid: testUuid(1), roles: [] },
-  };
+  private readonly breaks: ((error: Error) => void)[] = [];
+  readonly context;
+
+  constructor(person = 1) {
+    this.context = {
+      locale: 'ru-RU',
+      timeZone: 'Asia/Oral',
+      delegate: false,
+      readOnly: false,
+      subject: { uuid: testUuid(person), roles: [] },
+    };
+  }
+
   onMessage(): void {}
-  onBreak(): void {}
+  onBreak(handler: (error: Error) => void): void {
+    this.breaks.push(handler);
+  }
+  drop(): void {
+    for (const handler of this.breaks) handler(new Error('обрыв'));
+  }
   close(): void {}
   send(): void {}
 }
@@ -304,6 +315,62 @@ describe('PageClient — заметка выхода', () => {
       expect(client.region('side').view).toBeUndefined();
       expect(client.region('side').note).toBeUndefined();
     });
+  });
+});
+
+describe('PageClient — заметка выхода, пока менялся человек (D-UI-272)', () => {
+  /** «Сдать»: назад по истории, лобби ещё грузится, связь пропала. */
+  const leaving = async () => {
+    let gate: Promise<void> | undefined;
+    class SlowLobby extends LobbyCode {
+      override async load() {
+        await gate;
+        return super.load();
+      }
+    }
+    const end = new SilentEnd();
+    const client = new PageClient({
+      app: DeskAppDef,
+      codes: AppCodeLoaders.of(DeskAppDef, [
+        CodeLoaders.of(DeskUiModuleDef, [
+          CodeLoader.screen(LobbyScreenDef, async () => new SlowLobby()),
+          CodeLoader.screen(DeskScreenDef, async () => new DeskCode()),
+        ]),
+      ]),
+      routes: [],
+      end,
+      observer: new MemoryUiObserver(),
+      clock: new ManualPageClock(),
+      placements: [{ screen: DeskScreenDef, region: 'main' as const }],
+      history: new MemoryPageHistory('/'),
+    });
+    await client.boot();
+    await client.submit('main', 'go', {});
+    await flush();
+    const open = Promise.withResolvers<void>();
+    gate = open.promise;
+    const work = client.submit('main', 'hand', {});
+    await flush();
+    end.drop();
+    await flush();
+    const back = async (person: number) => {
+      const attaching = client.attach(new SilentEnd(person));
+      await flush();
+      open.resolve();
+      await Promise.all([attaching, work]);
+      await flush();
+      expect(client.region('main').view?.screen).toBe(LOBBY_ID);
+      return client.region('main').note;
+    };
+    return back;
+  };
+
+  test('пришёл другой — подписи выхода прежнего ему нет', async () => {
+    expect(await (await leaving())(9)).toBeUndefined();
+  });
+
+  test('вернулся тот же — подпись на месте', async () => {
+    expect(await (await leaving())(1)).toBe('Стол сдан: Айгерим');
   });
 });
 

@@ -1,299 +1,109 @@
-import { CoreErrors } from 'dmg-core';
-import {
-  type ActionEditing,
-  type ActionField,
-  type ActionOutcome,
-  type AnyUiSetDef,
-  InputForm,
-  type InputSchema,
-  type LocalOutcome,
-  type Refusal,
-  RefusalText,
-  UiIds,
-} from 'dmg-ui';
-import { FormStepper } from './form-stepper';
-import { PageAvailability } from './page-availability';
-import { PAGE_FORM_LIMITS } from './page-form.const';
 import type {
-  PageForm,
-  PageFormSet,
-  PageFormSpec,
-  PageLink,
-} from './page-form.types';
-import { PageRowBlocks } from './page-row-blocks';
+  ActionOutcome,
+  AnyUiSetDef,
+  InputForm,
+  LocalOutcome,
+} from 'dmg-ui';
+import type { ModuleRegion, PageForm, PageFormSpec } from './page-form.types';
+import { PageFormSets } from './page-form-sets';
 import type { PageViewState } from './page-view-state.types';
+import { ViewCell } from './view-cell';
+import type { ViewSource } from './view-source.types';
 
-const NONE: PageFormSet = { forms: [], links: [], rows: [] };
-
-/** Живая форма области, её шаги и снимок вида, по которому она построена. */
-type Live = {
-  readonly form: InputForm;
-  stepper: FormStepper | undefined;
-  /** `JSON` полей и режима правки: те же — форма не трогается, другие — `rebase`. */
-  fields: string;
+/** Бросок слушателя источника соседей не лишает значения и не теряется. */
+const rethrow = (error: unknown): void => {
+  queueMicrotask(() => {
+    throw error;
+  });
 };
 
-/** Голова формы: что берётся из Def и вида до создания живой формы. */
-type PageHead = Pick<
-  PageForm,
-  | 'label'
-  | 'description'
-  | 'primary'
-  | 'available'
-  | 'reason'
-  | 'confirm'
-  | 'row'
->;
-
 /**
- * Модель формы области — стейтфул-потребитель ядра: на каждое действие или
- * локальное действие с полями держит живую `InputForm` по ключу адреса
- * области, вида и имени; пересчитывает по новым полям (`rebase`), забывает по
- * смене адреса и по исходу (`settle`). Подписи — из Def действий экрана в
- * наборе (свои и варианты вкладов мест, `UiSetDef.actionsOf`), доступность
- * и причина — из вида. Приведение ввода и замечания — ядра. Действия-ссылки
- * вида — не формы, а `links` с подписью из Def (D-UI-168). Действия строки —
- * ещё и блоки строк `rows` (`PageRowBlocks`): у строки кнопки всех действий
- * её списка; их формы остаются с признаком `row`.
+ * Модель формы одной области. Наружу — источник `{ state, forms }`: кроме
+ * смены состояния он оповещает о том, чего клиент не знает, — о вводе в живую
+ * форму, замечаниях неготовой отправки и исходе (`settle`). Каждый раз — новый
+ * объект, одно оповещение на одно событие. Набор форм и его правила —
+ * `PageFormSets`: он меняет живые формы, поэтому считается здесь, а не в
+ * отрисовке.
  * @see ./page-form-model.test.ts
- * @see D-UI-168
  */
 export class PageFormModel {
-  private readonly set: AnyUiSetDef;
-  private readonly ids: UiIds;
-  private readonly requestIds: (() => string) | undefined;
-  private readonly stepAfter: number;
-  private readonly forms = new Map<string, Live>();
-  /** Адрес области последнего готового вида: смена — все формы забыты. */
-  private address: string | undefined;
+  private readonly sets: PageFormSets;
+  /** Пересчитать и оповестить; нет — источника ещё нет. */
+  private publish: (() => void) | undefined;
+  /** Идёт пересчёт или `settle`: формы дёргаются сами, оповещение — после. */
+  private busy = false;
 
   constructor(set: AnyUiSetDef, spec: PageFormSpec = {}) {
-    this.set = set;
-    this.ids = new UiIds(set);
-    this.requestIds = spec.requestIds;
-    this.stepAfter = spec.stepAfter ?? PAGE_FORM_LIMITS.stepAfter;
-  }
-
-  of(state: PageViewState): PageFormSet {
-    if (state.status === 'empty') {
-      this.forget();
-      return NONE;
-    }
-    const view = state.view;
-    if (state.status !== 'ready' || view === undefined) return NONE;
-    const address = JSON.stringify(view.address);
-    if (this.address !== address) {
-      this.forget();
-      this.address = address;
-    }
-    const def = this.ids.findScreen(view.screen);
-    // Действия экрана в наборе: свои и варианты вкладов его мест.
-    const entries = def === undefined ? undefined : this.set.actionsOf(def);
-    const offline = state.stale === 'offline';
-    // Пока показан ожидаемый итог, действия области ждут ответа (D-UI-84);
-    // локальные — нет: они без ревизии и на сервер не идут.
-    const expecting = state.expected === true;
-    const zone = view.context.timeZone;
-    // Действие-ссылка — не форма: клиент её не исполняет (D-UI-168).
-    const actions = view.actions.filter((action) => action.link === undefined);
-    const links = view.actions.flatMap((action): PageLink[] =>
-      action.link === undefined
-        ? []
-        : [
-            {
-              name: action.name,
-              label: entries?.[action.name]?.label ?? action.name,
-              link: action.link,
-            },
-          ],
-    );
-    const forms: PageForm[] = [
-      ...actions.map((action) => {
-        const entry = entries?.[action.name];
-        return this.page(
-          address,
-          'action',
-          action.name,
-          action.fields,
-          zone,
-          {
-            label: entry?.label ?? action.name,
-            description: entry?.description ?? '',
-            primary: view.primary === action.name,
-            ...PageAvailability.of(action.availability, offline || expecting),
-            ...(action.confirm === undefined
-              ? {}
-              : { confirm: action.confirm }),
-            ...(entry?.row === undefined ? {} : { row: true }),
-          },
-          entry?.input,
-          action.editing,
-        );
-      }),
-      ...view.locals.map((local) => {
-        const entry = def?.locals[local.name];
-        return this.page(
-          address,
-          'local',
-          local.name,
-          local.fields,
-          zone,
-          {
-            label: entry?.label ?? local.name,
-            description: entry?.description ?? '',
-            primary: false,
-            ...PageAvailability.of(local.availability, offline),
-          },
-          entry?.input,
-          undefined,
-        );
-      }),
-    ];
-    const rows = PageRowBlocks.of(view, entries ?? {}, offline || expecting);
-    return { forms, links, rows };
+    this.sets = new PageFormSets(set, spec, (form) => this.watch(form));
   }
 
   /**
-   * Применить исход действия к форме (таблица политик в гайде
-   * `channel-package.md`): исполненное и локальное изменение забывают форму,
-   * отказ схемы и отказ поля ложатся замечаниями, конфликт входа — забывает,
-   * конфликт версий и прочие — форма цела.
+   * Источник над состоянием области: подписка на неё — одна и на всю жизнь
+   * модели, чтобы смена адреса не прошла мимо форм. Модель — на одну область:
+   * второй вызов — ошибка программиста.
    */
-  settle(page: PageForm, outcome: ActionOutcome | LocalOutcome): void {
-    switch (outcome.kind) {
-      case 'stayed':
-      case 'moved':
-      case 'exited':
-      case 'changed':
-        this.drop(page);
-        return;
-      case 'rejected':
-        page.form?.reject({ issues: outcome.issues });
-        page.stepper?.toIssue();
-        return;
-      case 'refused':
-        this.refused(page, outcome.refusal);
-        return;
-      case 'unavailable':
-      case 'stale':
-      case 'confirm':
-        return;
+  source(region: ViewSource<PageViewState>): ViewSource<ModuleRegion> {
+    if (this.publish !== undefined) {
+      throw new Error('PageFormModel: источник области уже создан');
     }
-  }
-
-  /** Забыть все формы: пустая область и смена адреса начинают с чистых. */
-  forget(): void {
-    this.forms.clear();
-    this.address = undefined;
-  }
-
-  private refused(page: PageForm, refusal: Refusal): void {
-    // Данные перечитаны — форма доживёт до `rebase`; ключ черновика прежний.
-    if (refusal.code === CoreErrors.VERSION_CONFLICT.code) return;
-    // Запрос уже исполнен (другим входом или ранее): повторять его нечего.
-    if (RefusalText.spent(refusal)) {
-      this.drop(page);
-      return;
-    }
-    if (refusal.field === undefined) return;
-    page.form?.reject({ refusal });
-    page.stepper?.toIssue();
-  }
-
-  /** Форма действия; схемы входа нет или полей нет — формы нет (дефект ловят правила графа). */
-  private page(
-    address: string,
-    kind: PageForm['kind'],
-    name: string,
-    fields: readonly ActionField[],
-    zone: string,
-    head: PageHead,
-    input: InputSchema | undefined,
-    editing: ActionEditing | undefined,
-  ): PageForm {
-    const live =
-      input === undefined || fields.length === 0
-        ? undefined
-        : this.live(address, kind, name, input, fields, editing, zone);
+    let state = region.get();
+    const cell = new ViewCell(this.build(state), rethrow);
+    const refresh = (next: PageViewState) => {
+      state = next;
+      cell.set(this.build(next));
+    };
+    const follow = (next: PageViewState) => {
+      if (next !== state) refresh(next);
+    };
+    this.publish = () => refresh(region.get());
+    region.subscribe(follow);
     return {
-      kind,
-      name,
-      ...head,
-      ...(live === undefined
-        ? {}
-        : {
-            form: live.form,
-            ...(live.stepper === undefined ? {} : { stepper: live.stepper }),
-          }),
+      get: () => {
+        follow(region.get());
+        return cell.get();
+      },
+      subscribe: (listener) => cell.subscribe(listener),
     };
   }
 
+  /** Исход действия — в форму (`PageFormSets.settle`); источник оповестит сам. */
+  settle(page: PageForm, outcome: ActionOutcome | LocalOutcome): void {
+    this.quietly(() => this.sets.settle(page, outcome));
+    this.publish?.();
+  }
+
   /**
-   * Живая форма по ключу адреса, вида, имени и зоны времени: пока ключ жив,
-   * форма и степпер те же экземпляры. Поля вида изменились — `rebase`:
-   * введённое цело, нетронутые берут свежие начальные.
+   * Забыть живые формы и освободить ключи черновиков; записи не стираются —
+   * следующие формы поднимаются из них. Выбросить набранное — `form.reset()`.
+   * Новую модель над тем же хранилищем заводят после `forget()` прежней:
+   * иначе ключи держит она, и новые формы открываются чистыми.
    */
-  private live(
-    address: string,
-    kind: PageForm['kind'],
-    name: string,
-    input: InputSchema,
-    fields: readonly ActionField[],
-    editing: ActionEditing | undefined,
-    zone: string,
-  ): Live {
-    const key = `${address}|${kind}|${name}|${zone}`;
-    const json = JSON.stringify({ fields, editing });
-    const known = this.forms.get(key);
-    if (known === undefined) {
-      // Форма того же действия в прежней зоне больше не нужна: ключ её не найдёт.
-      const stale = `${address}|${kind}|${name}|`;
-      for (const other of this.forms.keys()) {
-        if (other.startsWith(stale)) this.forms.delete(other);
-      }
-      const created: Live = {
-        form: InputForm.of(input, {
-          fields,
-          ...(editing === undefined ? {} : { editing }),
-          ...(this.requestIds === undefined
-            ? {}
-            : { requestIds: this.requestIds }),
-          timeZone: zone,
-        }),
-        stepper: undefined,
-        fields: json,
-      };
-      created.stepper = this.stepperOf(created.form, fields);
-      this.forms.set(key, created);
-      return created;
-    }
-    if (known.fields !== json) {
-      known.form.rebase({
-        fields,
-        ...(editing === undefined ? {} : { editing }),
-      });
-      known.fields = json;
-      known.stepper ??= this.stepperOf(known.form, fields);
-      if (fields.length <= this.stepAfter) known.stepper = undefined;
-    }
-    return known;
+  forget(): void {
+    this.sets.forget();
+    this.publish?.();
   }
 
-  /** Шаговый режим — от всех полей, включая скрытые: режим не мигает условным полем. */
-  private stepperOf(
-    form: InputForm,
-    fields: readonly ActionField[],
-  ): FormStepper | undefined {
-    return fields.length > this.stepAfter ? FormStepper.of(form) : undefined;
+  private build(state: PageViewState): ModuleRegion {
+    return this.quietly(() => ({ state, forms: this.sets.of(state) }));
   }
 
-  /** Забыть живую форму страницы: следующая — новая, с новым ключом черновика. */
-  private drop(page: PageForm): void {
-    if (page.form === undefined) return;
-    for (const [key, live] of this.forms) {
-      if (live.form !== page.form) continue;
-      this.forms.delete(key);
-      return;
+  private quietly<T>(change: () => T): T {
+    const busy = this.busy;
+    this.busy = true;
+    try {
+      return change();
+    } finally {
+      this.busy = busy;
     }
+  }
+
+  /** Форма зовёт слушателя и сразу, внутри подписки, — этот вызов не событие. */
+  private watch(form: InputForm): () => void {
+    let live = false;
+    const stop = form.subscribe(() => {
+      if (live && !this.busy) this.publish?.();
+    });
+    live = true;
+    return stop;
   }
 }

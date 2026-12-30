@@ -18,6 +18,14 @@
   "include": ["packages", "checks", "acceptance", "browser"],
   "exclude": [
     "packages/example/src/runners/web/client",
-    "packages/tg-bot/live/page"
+    "packages/tg-bot/live/page",
+    "packages/web-svelte/src",
+    "packages/example/src/runners/web-app/client",
+    "packages/example/src/runners/web-app/page-kit",
+    "packages/example/src/runners/web-app/page-leave",
+    "packages/example/src/runners/web-app/smallest",
+    "packages/example/src/runners/web-app/modules",
+    "packages/example/src/frontend/web-app-kit",
+    "packages/example/src/frontend/*/web-app"
   ]
 }

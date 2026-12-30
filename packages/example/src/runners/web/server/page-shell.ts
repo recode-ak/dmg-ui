@@ -21,16 +21,27 @@ export class PageShell {
   }
 
   protected page(): PageShellPage {
-    const { person, port } = this.spec;
+    const { person, port, open, title = SHELL_TEXTS.title } = this.spec;
     return {
-      html: person === undefined ? this.choice() : this.app(person),
+      html: open
+        ? this.document(title, this.script())
+        : person === undefined
+          ? this.choice()
+          : this.app(person),
       headers: this.headers(port),
     };
   }
 
+  /** Клиент; перед ним — заготовка продукта. */
+  protected script(): string {
+    const script = `<script type="module" src="${PageShell.esc(this.spec.entry ?? WEB_PATHS.app)}"></script>`;
+    const { page } = this.spec;
+    return page === undefined ? script : `${page.body}\n${script}`;
+  }
+
   protected app(person: ExamplePerson): string {
     const others = EXAMPLE_PEOPLE.filter(({ key }) => key !== person.key);
-    const links = examplePagesRoutes
+    const links = (this.spec.routes ?? examplePagesRoutes)
       .filter((route) => route.visible)
       .map(
         (route) =>
@@ -49,7 +60,7 @@ export class PageShell {
       `<nav class="example-nav">${links}</nav>`,
       switches,
       '</header>',
-      `<script type="module" src="${WEB_PATHS.app}"></script>`,
+      this.script(),
     ].join('\n');
     return this.document(SHELL_TEXTS.title, body);
   }
@@ -77,7 +88,8 @@ export class PageShell {
       '<meta charset="utf-8">',
       '<meta name="viewport" content="width=device-width, initial-scale=1">',
       `<title>${PageShell.esc(title)}</title>`,
-      `<link rel="stylesheet" href="${WEB_PATHS.styles}">`,
+      ...(this.spec.page === undefined ? [] : [this.spec.page.head]),
+      ...this.sheets(),
       '</head>',
       '<body>',
       body,
@@ -87,17 +99,31 @@ export class PageShell {
     ].join('\n');
   }
 
+  /** Стили и установка; с темой установка и её скрипт — впереди стилей. */
+  protected sheets(): readonly string[] {
+    const { sheet = WEB_PATHS.styles, install, theme } = this.spec;
+    const link = `<link rel="stylesheet" href="${PageShell.esc(sheet)}">`;
+    const installed = install === undefined ? [] : [install];
+    return theme === undefined
+      ? [link, ...installed]
+      : [...installed, `<script>${theme.text}</script>`, link];
+  }
+
   protected headers(port: number): Record<string, string> {
     const sockets = SHELL_HOSTS.map((host) => `ws://${host}:${port}`).join(' ');
     return {
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Security-Policy': [
         "default-src 'none'",
-        "script-src 'self'",
+        ["script-src 'self'", this.spec.theme?.hash].filter(Boolean).join(' '),
         "style-src 'self'",
         `connect-src 'self' ${sockets}`,
         "img-src 'self'",
-        "form-action 'self'",
+        "font-src 'self'",
+        ...(this.spec.install === undefined
+          ? []
+          : ["manifest-src 'self'", "worker-src 'self'"]),
+        `form-action ${this.spec.formAction ?? "'self'"}`,
         "base-uri 'none'",
         "frame-ancestors 'none'",
       ].join('; '),

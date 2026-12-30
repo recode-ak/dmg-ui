@@ -4,11 +4,15 @@ import type {
   KeyDescription,
   PageKey,
   PageModifier,
+  PageWindow,
 } from './browser-page.types';
 import type { CdpConnection } from './cdp-connection';
 
 /** Сколько `waitFor`, `waitUntil` и `back` ждут события страницы, мс. */
 const WAIT_MS = 5_000;
+
+/** Пауза между повторами удержанной клавиши, мс. */
+const REPEAT_MS = 100;
 
 /** Клавиши протокола DevTools: Enter, пробел и «/» несут текст (Enter и пробел вызывают `click` кнопки, «/» вводится в поле). */
 const KEYS: Readonly<Record<PageKey, KeyDescription>> = {
@@ -37,8 +41,8 @@ type EvaluateResult<T> = {
 
 /**
  * Вкладка Chrome: переход, «Назад», выполнение кода в странице, ожидание
- * элемента или условия, клик по селектору и по тексту кнопки, клавиатура и
- * дерево доступности.
+ * элемента или условия, клик по селектору и по тексту кнопки, клавиатура,
+ * окно с темой, снимок и дерево доступности.
  */
 export class BrowserPage {
   private constructor(
@@ -72,6 +76,15 @@ export class BrowserPage {
         throw new Error(`Переход на ${url} не удался: ${errorText}`);
       }
     });
+  }
+
+  /** Скрипт, который выполнится в каждом следующем документе раньше всех его. */
+  async beforeLoad(js: string): Promise<void> {
+    await this.connection.send(
+      'Page.addScriptToEvaluateOnNewDocument',
+      { source: js },
+      this.sessionId,
+    );
   }
 
   /** Выполняет выражение в странице (обещание ждёт) и возвращает значение; исключение страницы — бросок. */
@@ -113,9 +126,12 @@ export class BrowserPage {
 
   /**
    * Ждёт условие — выражение JS в странице: проверка сразу, при каждом
-   * изменении DOM (`MutationObserver`) и после `popstate` (когда отработали
-   * все его слушатели: адрес и запись не дают событий DOM). Не выполнилось
-   * за `timeoutMs` — бросок с выражением; бросок выражения — дальше.
+   * изменении DOM (`MutationObserver`), после `popstate` и после `focusin` и
+   * `focusout` (когда отработали все их слушатели: адрес, запись и фокус не
+   * дают событий DOM). Не выполнилось за `timeoutMs` — бросок с выражением;
+   * бросок выражения — дальше. У страницы, закрытой другой вкладкой, браузер
+   * событий фокуса не даёт, хотя `activeElement` меняется: там одну смену
+   * фокуса ожидание не увидит.
    */
   async waitUntil(js: string, timeoutMs = WAIT_MS): Promise<void> {
     const quoted = JSON.stringify(js);
@@ -123,9 +139,10 @@ export class BrowserPage {
       const holds = () => Boolean(${js});
       let watcher;
       let timer;
+      const events = ['popstate', 'focusin', 'focusout'];
       const finish = (end) => {
         watcher?.disconnect();
-        removeEventListener('popstate', later);
+        for (const type of events) removeEventListener(type, later, true);
         clearTimeout(timer);
         end();
       };
@@ -144,7 +161,7 @@ export class BrowserPage {
       }
       watcher = new MutationObserver(check);
       watcher.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-      addEventListener('popstate', later);
+      for (const type of events) addEventListener(type, later, true);
       timer = setTimeout(() => {
         finish(() => reject(new Error('Условие не выполнилось за ${timeoutMs} мс: ' + ${quoted})));
       }, ${timeoutMs});
@@ -199,23 +216,81 @@ export class BrowserPage {
   /**
    * Щелчок мышью в середину элемента (`Input.dispatchMouseEvent`), как у
    * человека: фокус переходит, и переехавший под указателем элемент щелчка не
-   * получит. Нет элемента — бросок с селектором.
+   * получит. `count` — номер щелчка в серии: у второго щелчка двойного
+   * `detail` равен 2. Нет элемента — бросок с селектором.
    */
-  async mouseClick(selector: string): Promise<void> {
+  async mouseClick(selector: string, { count = 1 } = {}): Promise<void> {
     const quoted = JSON.stringify(selector);
     const at = await this.evaluate<{ x: number; y: number }>(`(() => {
       const element = document.querySelector(${quoted});
       if (element === null) throw new Error('Нет элемента: ' + ${quoted});
+      element.scrollIntoView({ block: 'center' });
       const box = element.getBoundingClientRect();
       return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     })()`);
     for (const type of ['mousePressed', 'mouseReleased']) {
       await this.connection.send(
         'Input.dispatchMouseEvent',
-        { type, ...at, button: 'left', clickCount: 1 },
+        { type, ...at, button: 'left', clickCount: count },
         this.sessionId,
       );
     }
+  }
+
+  /** Окно заданного размера и тема системы (`prefers-color-scheme`). */
+  async view({ width, height, theme, motion }: PageWindow): Promise<void> {
+    await this.connection.send(
+      'Emulation.setDeviceMetricsOverride',
+      { width, height, deviceScaleFactor: 1, mobile: false },
+      this.sessionId,
+    );
+    // Полосы прокрутки, как на телефоне, поверх страницы.
+    await this.connection.send(
+      'Emulation.setScrollbarsHidden',
+      { hidden: true },
+      this.sessionId,
+    );
+    await this.connection.send(
+      'Emulation.setEmulatedMedia',
+      {
+        features: [
+          { name: 'prefers-color-scheme', value: theme },
+          { name: 'prefers-reduced-motion', value: motion ?? 'no-preference' },
+        ],
+      },
+      this.sessionId,
+    );
+  }
+
+  /** Снимок окна в PNG-файл. */
+  async shot(path: string): Promise<void> {
+    const { data } = await this.connection.send<{ data: string }>(
+      'Page.captureScreenshot',
+      { format: 'png' },
+      this.sessionId,
+    );
+    await Bun.write(path, Buffer.from(data, 'base64'));
+  }
+
+  /**
+   * Enter, удержанный на элементе с фокусом: нажатие, `repeats` повторов
+   * клавиатуры и отпускание.
+   */
+  async hold(key: 'Enter', repeats: number): Promise<void> {
+    const { text, ...rest } = KEYS[key];
+    for (let sent = 0; sent <= repeats; sent += 1) {
+      if (sent > 0) await Bun.sleep(REPEAT_MS);
+      await this.connection.send(
+        'Input.dispatchKeyEvent',
+        { type: 'keyDown', ...rest, text, autoRepeat: sent > 0 },
+        this.sessionId,
+      );
+    }
+    await this.connection.send(
+      'Input.dispatchKeyEvent',
+      { type: 'keyUp', ...rest },
+      this.sessionId,
+    );
   }
 
   /** Дожидается элемента и нажимает на него. */
@@ -236,9 +311,10 @@ export class BrowserPage {
    * Выполняет действие и ждёт загрузки страницы. Событие ждётся с момента до
    * действия, чтобы не пропустить быструю загрузку; если действие бросило,
    * висящее ожидание гасится (иначе его отказ при закрытии сокета никто не
-   * обработает), а ошибка действия идёт дальше.
+   * обработает), а ошибка действия идёт дальше. Действие может идти и мимо
+   * вкладки: перезагрузку вызвал сервер.
    */
-  private async untilLoaded(action: () => Promise<void>): Promise<void> {
+  async untilLoaded(action: () => Promise<void>): Promise<void> {
     const loaded = this.connection.once('Page.loadEventFired', this.sessionId);
     try {
       await action();
@@ -281,6 +357,14 @@ export class BrowserPage {
       { type: 'keyUp', ...description },
       this.sessionId,
     );
+  }
+
+  /**
+   * Печатает текст в элемент с фокусом: приходит `input`, `change` — только
+   * при уходе фокуса, как у набора с клавиатуры.
+   */
+  async insertText(text: string): Promise<void> {
+    await this.connection.send('Input.insertText', { text }, this.sessionId);
   }
 
   /**

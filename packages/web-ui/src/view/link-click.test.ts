@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { LinkClick } from './link-click';
+import { LinkClick } from '../index';
 
 // Решение по щелчку на ссылке внутри страницы: путь с запросом — переход
 // внутри страницы (отменить действие браузера, вызвать `route`); `undefined` —

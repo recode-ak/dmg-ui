@@ -74,7 +74,7 @@ describe('PageShell — страница приложения', () => {
     expect(html).toMatch(/<a\b[^>]*\bhref="\/"/);
     expect(html).toMatch(/<a\b[^>]*\bhref="\/assigned"/);
     expect(html).toContain('Мои задачи');
-    expect(html).toContain('Назначенные мне');
+    expect(html).toContain('Поручения');
   });
 
   test('в разметке нет имени cookie: данных запроса страница не несёт', () => {
@@ -90,6 +90,74 @@ describe('PageShell — страница приложения', () => {
     expect(html).toContain('&lt;i&gt;');
     expect(html).toContain('&amp;');
     expect(html).not.toContain('<i>Анна</i>');
+  });
+});
+
+describe('PageShell — заготовка продукта', () => {
+  const PAGE = {
+    head: '<meta name="color-scheme" content="light dark">',
+    body: '<div class="app">Загружаем</div>',
+  };
+  const open = (page?: typeof PAGE) =>
+    PageShell.render({
+      person: undefined,
+      port: PORT,
+      open: true,
+      ...(page === undefined ? {} : { page }),
+    }).html;
+
+  test('без заготовки страница прежняя', () => {
+    expect(open()).toBe(
+      [
+        '<!doctype html>',
+        '<html lang="ru">',
+        '<head>',
+        '<meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        '<title>Пример web-канала</title>',
+        '<link rel="stylesheet" href="/_app.css">',
+        '</head>',
+        '<body>',
+        '<script type="module" src="/_app.js"></script>',
+        '</body>',
+        '</html>',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  test('название продукта — вместо своего; значение экранировано', () => {
+    const { html } = PageShell.render({
+      person: undefined,
+      port: PORT,
+      open: true,
+      title: 'Задачи <и> дела',
+    });
+
+    expect(html).toContain('<title>Задачи &lt;и&gt; дела</title>');
+  });
+
+  test('head — перед стилями, заготовка — перед скриптом', () => {
+    const html = open(PAGE);
+
+    expect(html).toContain(`${PAGE.head}\n<link rel="stylesheet"`);
+    expect(html).toContain(`<body>\n${PAGE.body}\n<script`);
+  });
+});
+
+describe('PageShell — пути из сборки', () => {
+  test('вход и лист продукта — вместо постоянных', () => {
+    const { html } = PageShell.render({
+      person: undefined,
+      port: PORT,
+      open: true,
+      entry: '/_app-1a2b.js',
+      sheet: '/_app-3c4d.css',
+    });
+
+    expect(html).toContain('<script type="module" src="/_app-1a2b.js">');
+    expect(html).toContain('<link rel="stylesheet" href="/_app-3c4d.css">');
+    expect(html).not.toMatch(/\/_app\.(js|css)/);
   });
 });
 
@@ -135,6 +203,10 @@ describe('PageShell — заголовки', () => {
       expect(sources).toContain(`ws://127.0.0.1:${PORT}`);
     });
 
+    test(`${name}: шрифты — только свои`, () => {
+      expect(policy(page().headers).get('font-src')).toEqual(["'self'"]);
+    });
+
     test(`${name}: без unsafe-inline, unsafe-eval и подстановочного источника`, () => {
       const text = header(page().headers, 'Content-Security-Policy') ?? '';
 
@@ -163,5 +235,51 @@ describe('PageShell — заголовки', () => {
     const sources = policy(other.headers).get('connect-src') ?? [];
     expect(sources).toContain('ws://localhost:4310');
     expect(sources).not.toContain(`ws://localhost:${PORT}`);
+  });
+});
+
+describe('PageShell — установка на телефон', () => {
+  const install = '<link rel="manifest" href="/_app.webmanifest">';
+  const open = (extra: { install?: string } = {}) =>
+    PageShell.render({ person: undefined, port: PORT, open: true, ...extra });
+
+  test('ссылки — после стилей; политика пускает манифест и worker', () => {
+    const { html, headers } = open({ install });
+    const directives = policy(headers);
+
+    expect(html).toContain(
+      `<link rel="stylesheet" href="/_app.css">\n${install}\n</head>`,
+    );
+    expect(directives.get('manifest-src')).toEqual(["'self'"]);
+    expect(directives.get('worker-src')).toEqual(["'self'"]);
+  });
+
+  test('без них страница и политика прежние', () => {
+    const { html, headers } = open();
+
+    expect(html).not.toContain('manifest');
+    expect(policy(headers).has('manifest-src')).toBe(false);
+    expect(policy(headers).has('worker-src')).toBe(false);
+  });
+});
+
+describe('PageShell — тема до отрисовки', () => {
+  const theme = { text: 'show()', hash: "'sha256-abc'" };
+  const open = PageShell.render({
+    person: undefined,
+    port: PORT,
+    open: true,
+    install: '<meta name="theme-color">',
+    theme,
+  });
+
+  test('скрипт после метатегов и до стилей, политика пускает его по хешу', () => {
+    expect(open.html).toContain(
+      '<meta name="theme-color">\n<script>show()</script>\n<link rel="stylesheet"',
+    );
+    expect(policy(open.headers).get('script-src')).toEqual([
+      "'self'",
+      theme.hash,
+    ]);
   });
 });

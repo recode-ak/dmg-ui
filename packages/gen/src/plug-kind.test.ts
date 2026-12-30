@@ -54,11 +54,7 @@ const DEF = 'platform/ui/src/streams/shared/enroll-case.plug.ts';
 const CODE = 'frontend/streams/logic/src/shared/enroll-case.pcode.ts';
 
 const LOADER = [
-  '    CodeLoader.plug(',
-  '      EnrollCasePlugDef,',
-  '      async () =>',
-  "        new (await import('./shared/enroll-case.pcode')).EnrollCasePlugCode(),",
-  '    ),',
+  '    CodeLoader.plug(EnrollCasePlugDef, async () => new EnrollCasePlugCode()),',
 ].join('\n');
 
 describe('PlugKind — план «streams shared enroll-case tasks/shared/task-kind»', () => {
@@ -102,6 +98,11 @@ describe('PlugKind — план «streams shared enroll-case tasks/shared/task-k
         path: 'frontend/streams/logic/src/streams-codes.ts',
         marker: '// gen:imports',
         line: "import { EnrollCasePlugDef } from '@acme/ui';",
+      },
+      {
+        path: 'frontend/streams/logic/src/streams-codes.ts',
+        marker: '// gen:imports',
+        line: "import { EnrollCasePlugCode } from './shared/enroll-case.pcode';",
       },
       {
         path: 'frontend/streams/logic/src/streams-codes.ts',

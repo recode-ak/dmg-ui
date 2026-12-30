@@ -13,7 +13,8 @@ export class PackageDirections {
     'chat-ui': ['core'],
     'tg-bot': ['core', 'chat-ui'],
     'web-ui': ['core'],
-    example: ['core', 'agent', 'chat-ui', 'tg-bot', 'web-ui'],
+    'web-svelte': ['web-ui'],
+    example: ['core', 'agent', 'chat-ui', 'tg-bot', 'web-ui', 'web-svelte'],
     gen: [],
   };
 
@@ -24,6 +25,7 @@ export class PackageDirections {
     'chat-ui': ['example'],
     'tg-bot': ['example'],
     'web-ui': ['example'],
+    'web-svelte': ['example'],
     gen: ['core'],
   };
 

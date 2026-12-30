@@ -32,6 +32,22 @@ describe('SourceTree.read', () => {
     expect(files[0]?.text).toBe('a');
   });
 
+  it('расширения — по списку', () => {
+    const dir = tmp();
+    mkdirSync(dir.file('p'), { recursive: true });
+    for (const name of ['a.ts', 'b.svelte', 'c.tsx', 'd.md']) {
+      writeFileSync(dir.file(`p/${name}`), name);
+    }
+
+    const files = SourceTree.read(dir.path, 'p', ['.ts', '.svelte', '.tsx']);
+
+    expect(files.map((f) => f.path)).toEqual([
+      'p/a.ts',
+      'p/b.svelte',
+      'p/c.tsx',
+    ]);
+  });
+
   it('node_modules пропускается', () => {
     const dir = tmp();
     mkdirSync(dir.file('p/node_modules/x'), { recursive: true });

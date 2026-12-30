@@ -4,10 +4,13 @@ import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
 /**
  * Канал проекта для слоёв фронта: имя — часть имён слоёв (`fe-<имя>`,
  * `<имя>-kit`), база — канал, чей код и общее канал видит сверх своих.
+ * `views: 'optional'` — экран без своего вида рисует общий набор канала:
+ * отсутствие `*.view.ts` не промах `docs gen`.
  */
 export type UiChannelSpec = {
   readonly name: string;
   readonly base?: string;
+  readonly views?: 'optional';
 };
 
 /**

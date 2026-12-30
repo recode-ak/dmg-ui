@@ -120,7 +120,7 @@ export class UiEdges {
   }
 
   /**
-   * Вклад → место (`plugs`) и чтения вклада; вариант → UC (`invokes`),
+   * Вклад → место (`plugs`), чтения и события перечитывания вклада; вариант → UC (`invokes`),
    * перехваченные коды (`catches`) и экраны перехода (`leadsTo`) — от узла
    * варианта под вкладом.
    */
@@ -129,6 +129,7 @@ export class UiEdges {
     return [
       this.edge('plugs', from, plug.socket),
       ...plug.reads.map((uc) => this.operation('reads', from, uc)),
+      ...this.refreshEdges(from, plug.refresh),
       ...Object.values<PlugAction>(plug.variants).flatMap((action) => {
         const node = this.ids.variant(plug, action.variant);
         return [
@@ -175,7 +176,7 @@ export class UiEdges {
     });
   }
 
-  /** Записи одного события экрана собираются в одно ребро со списком. */
+  /** Записи одного события экрана или вклада собираются в одно ребро со списком. */
   private refreshEdges(
     from: string,
     refresh: readonly RefreshOn[],

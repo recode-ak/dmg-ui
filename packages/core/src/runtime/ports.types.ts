@@ -33,10 +33,27 @@ export type RefreshSignal = {
   readonly trace: TraceJson;
 };
 
-/** Порт перечитывания: подписка экземпляра по адресу; возвращает отписку. */
+/**
+ * Подписка вклада на экране: `host` — чей экран перечитывать, `plug` — `id`
+ * вклада в наборе, `given` — JSON, как его дал экран, до схемы места.
+ */
+export type PlugWatch = {
+  readonly host: AddressJson;
+  readonly plug: string;
+  readonly given: unknown;
+};
+
+/**
+ * Порт перечитывания: подписка экземпляра по адресу и подписка вклада на
+ * нём; возвращают отписку.
+ */
 export type RefreshPort = {
   watch(
     address: AddressJson,
+    listener: (signal: RefreshSignal) => void,
+  ): () => void;
+  watchPlug(
+    target: PlugWatch,
     listener: (signal: RefreshSignal) => void,
   ): () => void;
 };

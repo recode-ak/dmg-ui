@@ -32,7 +32,12 @@ import type { RenderContext } from './context.types';
 import { DeclaredReads } from './declared-reads';
 import { ExampleCheck } from './example-check';
 import type { ActionView, LocalView } from './outcome.types';
-import { OPEN_SHOW, type PlugShowFlags, type PlugUnit } from './plug-unit';
+import {
+  OPEN_SHOW,
+  type PlugShowFlags,
+  type PlugUnit,
+  type WatchPlug,
+} from './plug-unit';
 import { PlugsPorts } from './plugs-port';
 import type { UcPort } from './ports.types';
 import { RefusalText } from './refusal-text';
@@ -62,6 +67,8 @@ type LoadIo = {
   readonly calls: UcCalls;
   readonly ucs: UcPort;
   readonly trace: TraceJson;
+  /** Спрошенный вклад — на подписку; без неё показ не подписывает. */
+  readonly watch?: WatchPlug;
 };
 
 /** Показ вклада варианта в кадре и его юнит. */

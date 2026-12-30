@@ -16,6 +16,8 @@ const FRONTEND = `${EXAMPLE}/frontend`;
 const RUNNERS = `${EXAMPLE}/runners`;
 /** Раннер `web`: оболочка в корне и четыре каталога, у каждого своя зона. */
 const WEB_RUNNER = `${RUNNERS}/web`;
+/** Раннер web-приложения: виды на трёх технологиях. */
+const APP_RUNNER = `${RUNNERS}/web-app`;
 /** Файлы `ArchApp` раннеров: вход графа, сборка проверки и общие места двух графов. */
 const ARCH_FILES = ['.arch.ts', '.graph.ts', '-arch.const.ts'];
 /** Пакет страничного канала: код входа `dmg-ui/web-ui`, подкаталоги разделены границей JSON. */
@@ -30,6 +32,8 @@ const PAGE_GRAPH = `${PAGE}/graph`;
 const PAGE_VIEW = `${PAGE}/view`;
 /** Кодек адреса страничного канала: строка на входе и выходе, никого из канала не видит. */
 const PAGE_URL = `${PAGE}/url`;
+/** Модуль страницы: договор, место и связка с клиентом; без DOM и сервера. */
+const PAGE_MODULE = `${PAGE}/module`;
 /** Помощник рендера примеров: от канала и сервера не зависит. */
 const PREVIEW = 'packages/core/testing/preview';
 /** Пакет диалогового канала: код входа `dmg-ui/chat-ui`. */
@@ -56,12 +60,15 @@ const GEN = 'packages/gen/src';
 const AGENT = 'packages/agent/src';
 /** Тестовый набор пакета агента. */
 const AGENT_TESTING = 'packages/agent/testing';
+/** Адаптер Svelte для модулей страницы, вход `dmg-ui/web-svelte`. */
+const WEB_SVELTE = 'packages/web-svelte/src';
 /** Пакеты каналов и агента: каждый файл лежит в каталоге с зоной (`src/` или `testing/`). */
 const CHANNEL_PACKAGES = [
   'packages/agent',
   'packages/chat-ui',
   'packages/tg-bot',
   'packages/web-ui',
+  'packages/web-svelte',
 ];
 const CHANNEL_DIRS = ['src', 'testing'];
 /** Каталоги сверх `CHANNEL_DIRS` у одного пакета: свои зоны. */
@@ -190,7 +197,66 @@ export class CoreImportScanner {
       `${RUNNERS}/dialog`,
       `${RUNNERS}/tg-bot`,
     ];
+    // Web-приложение: в сборку кусками едут виды модулей, их общее и раннер.
+    const appAllowed = [
+      ...browserAllowed,
+      'dmg-ui/web-svelte',
+      'svelte',
+      'react',
+      'react-dom/client',
+    ];
+    const foreignToApp = [
+      ...foreignToWeb,
+      `${RUNNERS}/web/server`,
+      `${RUNNERS}/web/testing`,
+      `${APP_RUNNER}/server`,
+      `${APP_RUNNER}/sign-in`,
+      `${APP_RUNNER}/sign-in-stand`,
+    ];
     return new CoreImportScanner([
+      {
+        include: [`${FRONTEND}/*/web-app/`, `${FRONTEND}/web-app-kit/`],
+        exclude: ['.test.ts'],
+        forbidden: browserForbidden,
+        allowed: appAllowed,
+        forbiddenPaths: foreignToApp,
+      },
+      {
+        include: [`${APP_RUNNER}/`],
+        exclude: ['.test.ts', ...ARCH_FILES],
+        excludeDirs: [
+          `${APP_RUNNER}/server/`,
+          `${APP_RUNNER}/sign-in/`,
+          `${APP_RUNNER}/sign-in-stand/`,
+        ],
+        forbidden: browserForbidden,
+        allowed: appAllowed,
+        forbiddenPaths: foreignToApp,
+      },
+      {
+        include: [`${APP_RUNNER}/server/`],
+        exclude: ['.test.ts'],
+        // Сборка клиента: среда и компилятор `.svelte`; клиент — только путём
+        // входа сборки, импортом сервер его не видит.
+        forbidden: [],
+        allowed: [
+          'node:*',
+          'bun:*',
+          'dmg-core/app',
+          'dmg-ui',
+          'dmg-ui/web-ui',
+          'svelte/compiler',
+        ],
+        forbiddenPaths: [`${APP_RUNNER}/client`],
+      },
+      {
+        // Вход: серверный код, берётся папкой; клиента и видов не знает.
+        include: [`${APP_RUNNER}/sign-in/`, `${APP_RUNNER}/sign-in-stand/`],
+        exclude: ['.test.ts'],
+        forbidden: [],
+        allowed: ['valibot', 'node:*', 'bun:*'],
+        forbiddenPaths: [`${APP_RUNNER}/client`, `${APP_RUNNER}/server`],
+      },
       {
         include: ['packages/core/src/'],
         exclude: ['.test.ts'],
@@ -255,6 +321,21 @@ export class CoreImportScanner {
         allowedPaths: [PAGE_URL],
       },
       {
+        include: [`${PAGE_MODULE}/`],
+        exclude: ['.test.ts'],
+        forbidden,
+        allowed: ['valibot', 'dmg-core', 'dmg-ui'],
+        allowedPaths: [PAGE_MODULE, PAGE_CLIENT, PAGE_VIEW, PAGE_URL],
+      },
+      {
+        include: [`${WEB_SVELTE}/`],
+        exclude: ['.test.ts'],
+        forbidden,
+        // Правила адаптера — в `.ts`; договор модуля берётся входом канала.
+        allowed: ['svelte', 'dmg-ui/web-ui'],
+        allowedPaths: [WEB_SVELTE],
+      },
+      {
         include: [`${PAGE_SERVER}/`],
         exclude: ['.test.ts'],
         forbidden,
@@ -289,6 +370,7 @@ export class CoreImportScanner {
           `${PAGE_WIRE}/`,
           `${PAGE_GRAPH}/`,
           `${PAGE_URL}/`,
+          `${PAGE_MODULE}/`,
         ],
         forbidden,
         allowed: [
@@ -372,6 +454,7 @@ export class CoreImportScanner {
           `${RUNNERS}/tg-bot/`,
           `${RUNNERS}/tg-agent/`,
           `${WEB_RUNNER}/`,
+          `${APP_RUNNER}/`,
         ],
         forbidden: exampleForbidden,
         allowed: exampleAllowed,
@@ -718,10 +801,11 @@ export class CoreImportScanner {
         exclude: [],
         // Клиент DevTools и сценарии: среда, `bun:test`, тестовый вход `dmg-core`
         // и публичные входы пакета; сторонних библиотек нет. Из учебного проекта —
-        // только сервер раннера web (клиент — код для DOM), код пакетов — по именам входов.
+        // только серверы раннеров web и web-app (клиент — код для DOM), код пакетов — по
+        // именам входов.
         forbidden: [],
         allowed: ['node:*', 'bun:*', 'dmg-core/testing', 'dmg-ui/*'],
-        allowedPaths: [BROWSER, `${WEB_RUNNER}/server`],
+        allowedPaths: [BROWSER, `${WEB_RUNNER}/server`, `${APP_RUNNER}/server`],
       },
       {
         include: [`${ACCEPTANCE}/`],

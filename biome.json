@@ -16,6 +16,9 @@
     "enabled": true,
     "rules": {
       "preset": "recommended"
+    },
+    "domains": {
+      "react": "none"
     }
   },
   "javascript": {
@@ -32,6 +35,25 @@
     }
   },
   "overrides": [
+    {
+      "includes": ["**/*.tsx"],
+      "linter": {
+        "domains": {
+          "react": "recommended"
+        }
+      }
+    },
+    {
+      "includes": ["**/*.svelte"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedVariables": "off",
+            "noUnusedImports": "off"
+          }
+        }
+      }
+    },
     {
       "includes": ["**/*.test.ts"],
       "linter": {
@@ -60,7 +82,8 @@
         "!**/*.test.ts",
         "!packages/example/src/runners/tg-bot/main.ts",
         "!packages/example/src/runners/tg-bot/probe.ts",
-        "!packages/example/src/runners/web/server/main.ts"
+        "!packages/example/src/runners/web/server/main.ts",
+        "!packages/example/src/runners/web-app/server/main.ts"
       ],
       "plugins": ["./node_modules/dmg-core/biome-plugins/arc-09-no-env.grit"]
     }

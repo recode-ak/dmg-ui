@@ -53,7 +53,7 @@ const published = (api: MemoryBotApi) => {
 
 const MENU_COMMANDS = [
   { command: 'tasks', description: 'Мои задачи' },
-  { command: 'assigned', description: 'Назначенные мне' },
+  { command: 'assigned', description: 'Поручения' },
 ];
 
 describe('TelegramMenu — publish', () => {
@@ -67,7 +67,7 @@ describe('TelegramMenu — publish', () => {
         params: {
           commands: [
             { command: 'tasks', description: 'Мои задачи' },
-            { command: 'assigned', description: 'Назначенные мне' },
+            { command: 'assigned', description: 'Поручения' },
           ],
           scope: SCOPE,
         },
@@ -294,7 +294,7 @@ describe('TelegramMenu — отказы', () => {
       },
     });
     const json = JSON.stringify(logger.records);
-    for (const data of ['tasks', 'assigned', 'Мои задачи', 'Назначенные мне']) {
+    for (const data of ['tasks', 'assigned', 'Мои задачи', 'Поручения']) {
       expect(json).not.toContain(data);
     }
   });

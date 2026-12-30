@@ -3,6 +3,7 @@ import { ManualPageClock } from '../../testing';
 import type { ServerMessage as ServerMsg } from '../wire/page-messages.types';
 import { PAGE_CLOSE } from '../wire/page-wire.const';
 import type { ClientEnd } from '../wire/page-wire.types';
+import { PULSE } from './page-pulse.const';
 import { PageReconnector } from './page-reconnector';
 import { RECONNECT } from './page-reconnector.const';
 import type { PageSocket, PageSocketEvents } from './page-socket.types';
@@ -29,9 +30,9 @@ const SIGNAL: ServerMsg = {
   },
 };
 /** Паузы перед попытками 1…8 подряд при `random = 0`, мс. */
-const PAUSES = [250, 500, 1000, 2000, 4000, 8000, 15000, 15000];
+const PAUSES = [250, 500, 1000, 2000, 4000, 5000, 5000, 5000];
 /** Ступени паузы `d` перед попытками 1…8, мс: пауза — в `[d/2, d)`. */
-const STEPS = [500, 1000, 2000, 4000, 8000, 16000, 30000, 30000];
+const STEPS = [500, 1000, 2000, 4000, 8000, 10000, 10000, 10000];
 
 /** Сокет: отправленное, число закрытий, события — от теста. */
 class StubSocket implements PageSocket {
@@ -101,7 +102,14 @@ const reconnector = () => {
   const failing = { count: 0 };
   const deaf = { count: 0 };
   const faults: unknown[] = [];
+  /** Что сообщено о неудачных попытках; `onFailed` — бросок по просьбе. */
+  const failures: string[] = [];
+  const onFailed: { run?: () => void } = {};
   const r = new PageReconnector({
+    failed: (failure) => {
+      failures.push(failure);
+      onFailed.run?.();
+    },
     sockets: () => {
       if (failing.count > 0) {
         failing.count -= 1;
@@ -123,7 +131,18 @@ const reconnector = () => {
     if (socket === undefined) throw new Error('сокетов ещё нет');
     return socket;
   };
-  return { r, clock, created, random, failing, deaf, faults, last };
+  return {
+    r,
+    clock,
+    created,
+    random,
+    failing,
+    deaf,
+    faults,
+    failures,
+    onFailed,
+    last,
+  };
 };
 
 type Rig = ReturnType<typeof reconnector>;
@@ -154,7 +173,7 @@ describe('PageReconnector.connect', () => {
     const end = await connecting;
 
     expect(end.context).toEqual(CONTEXT);
-    expect(rig.clock.pending()).toEqual([]);
+    expect(rig.clock.pending()).toEqual([PULSE.silentMs]);
     expect(rig.last().closes).toBe(0);
   });
 
@@ -178,7 +197,7 @@ describe('PageReconnector.connect', () => {
     expect(await soon(connecting)).toBe('разрешён');
   });
 
-  test('ряд пауз при random = 0: 250, 500, 1000, 2000, 4000, 8000, 15000, 15000', async () => {
+  test('ряд пауз при random = 0: 250, 500, 1000, 2000, 4000, 5000, 5000, 5000', async () => {
     const rig = reconnector();
     void rig.r.connect();
     await flush();
@@ -228,10 +247,27 @@ describe('PageReconnector.connect', () => {
     expect(rig.created).toHaveLength(2);
   });
 
-  test('отказ 4403 на первой попытке — пауза сразу верхней ступени: 15000 мс при random = 0', async () => {
+  test('отказ 4403 на первой попытке — пауза сразу `refusedMs`: 15000 мс при random = 0', async () => {
     const rig = reconnector();
     void rig.r.connect();
     await flush();
+
+    rig.last().closed(PAGE_CLOSE.refused);
+    await flush();
+
+    expect(rig.clock.pending()).toEqual([15000]);
+  });
+
+  test('отказ 4403 после ряда closed — те же 15000 мс, а не общий предел', async () => {
+    const rig = reconnector();
+    void rig.r.connect();
+    await flush();
+    for (let n = 0; n < 6; n += 1) {
+      rig.last().closed(1006);
+      await flush();
+      rig.clock.advance(pause(rig));
+      await flush();
+    }
 
     rig.last().closed(PAGE_CLOSE.refused);
     await flush();
@@ -402,8 +438,8 @@ describe('PageReconnector.follow', () => {
 
     firstSocket?.closed(1006);
     await flush();
-    expect(rig.clock.pending()).toEqual([]);
-    rig.clock.advance(60000);
+    expect(rig.clock.pending()).toEqual([PULSE.silentMs]);
+    rig.clock.advance(20_000);
     await flush();
     expect(rig.created).toHaveLength(2);
     secondSocket?.closed(1006);
@@ -491,6 +527,90 @@ describe('PageReconnector.follow', () => {
   });
 });
 
+describe('PageReconnector — сообщает о неудачных попытках', () => {
+  test('каждая неудача — со своим видом, до паузы; удача молчит', async () => {
+    const t = reconnector();
+    void t.r.connect();
+    await flush();
+
+    t.last().closed(1006);
+    await flush();
+    expect(t.failures).toEqual(['closed']);
+    expect(t.clock.pending()).toEqual([250]);
+    t.clock.advance(250);
+    await flush();
+    t.last().closed(PAGE_CLOSE.refused);
+    await flush();
+    t.clock.advance(15_000);
+    await flush();
+    t.last().message('не hello');
+    await flush();
+    t.clock.advance(15_000);
+    await flush();
+    t.clock.advance(RECONNECT.helloMs);
+    await flush();
+    t.clock.advance(15_000);
+    await flush();
+    t.last().message(HELLO);
+    await flush();
+
+    expect(t.failures).toEqual(['closed', 'refused', 'malformed', 'timeout']);
+  });
+
+  test('обрыв живого соединения — ещё не попытка', async () => {
+    const t = reconnector();
+    const connecting = t.r.connect();
+    t.last().message(HELLO);
+    t.r.follow(await connecting, () => {});
+
+    t.last().closed(1006);
+    await flush();
+    expect(t.failures).toEqual([]);
+
+    t.clock.advance(250);
+    await flush();
+    t.last().closed(1006);
+    await flush();
+    expect(t.failures).toEqual(['closed']);
+  });
+
+  test('бросок — в faults, попытки идут; паузы прежние', async () => {
+    const t = reconnector();
+    t.onFailed.run = () => {
+      throw new Error('бросок failed');
+    };
+    void t.r.connect();
+    await flush();
+
+    t.last().closed(1006);
+    await flush();
+
+    expect(t.faults).toHaveLength(1);
+    expect(t.clock.pending()).toEqual([250]);
+    t.clock.advance(250);
+    await flush();
+    expect(t.created).toHaveLength(2);
+  });
+
+  test('после close() не зовётся; close() из failed — паузы нет', async () => {
+    const t = reconnector();
+    const connecting = soon(t.r.connect());
+    t.r.close();
+    await connecting;
+    await flush();
+    expect(t.failures).toEqual([]);
+
+    const own = reconnector();
+    own.onFailed.run = () => own.r.close();
+    const closed = soon(own.r.connect());
+    await Promise.resolve();
+    own.last().closed(1006);
+
+    expect(await closed).toBe('отклонён');
+    expect(own.clock.pending()).toEqual([]);
+  });
+});
+
 describe('PageReconnector.close', () => {
   test('close() во время паузы — ждущих вызовов нет, попыток нет; connect отклонён', async () => {
     const rig = reconnector();
@@ -547,5 +667,332 @@ describe('PageReconnector.close', () => {
     expect(rig.clock.pending()).toEqual([]);
     expect(rig.created).toHaveLength(1);
     expect(attached).toEqual([]);
+  });
+});
+
+describe('PageReconnector.now', () => {
+  /** Обрыв `n` раз подряд после `connect()`: ждёт пауза ступени `n`. */
+  const failing = async (n: number) => {
+    const rig = reconnector();
+    const connecting = rig.r.connect();
+    connecting.catch(() => {});
+    await flush();
+    for (let turn = 1; turn < n; turn += 1) {
+      rig.last().closed(1006);
+      await flush();
+      rig.clock.advance(pause(rig));
+      await flush();
+    }
+    rig.last().closed(1006);
+    await flush();
+    return { rig, connecting };
+  };
+
+  /** Один `now()` и всё, что он назначил в пределах `nowMs`. */
+  const hurried = async (rig: Rig) => {
+    expect(rig.r.now()).toBe(true);
+    rig.clock.advance(RECONNECT.nowMs);
+    await flush();
+  };
+
+  test('пауза 5 с — попытка сразу', async () => {
+    const { rig } = await failing(7);
+    rig.clock.advance(RECONNECT.nowMs);
+
+    expect(rig.r.now()).toBe(true);
+    rig.clock.advance(0);
+    await flush();
+
+    expect(rig.created).toHaveLength(8);
+  });
+
+  test('после сна срок паузы прошёл, а таймер не сработал — попытка сразу', async () => {
+    const { rig } = await failing(7);
+    rig.clock.sleep(60_000);
+
+    expect(rig.r.now()).toBe(true);
+    rig.clock.advance(0);
+    await flush();
+
+    expect(rig.created).toHaveLength(8);
+  });
+
+  test('раньше nowMs от прошлой попытки — ровно в срок, не раньше', async () => {
+    const { rig } = await failing(7);
+    rig.clock.advance(500);
+
+    expect(rig.r.now()).toBe(true);
+    expect(rig.clock.pending()).toEqual([1500]);
+    rig.clock.advance(1499);
+    await flush();
+    expect(rig.created).toHaveLength(7);
+    rig.clock.advance(1);
+    await flush();
+
+    expect(rig.created).toHaveLength(8);
+  });
+
+  test('50 нажатий за 2 с — одна назначенная и одна попытка', async () => {
+    const { rig } = await failing(7);
+
+    for (let press = 0; press < 50; press += 1) {
+      expect(rig.r.now()).toBe(true);
+      expect(rig.clock.pending().length).toBeLessThanOrEqual(1);
+      rig.clock.advance(40);
+      await flush();
+    }
+
+    expect(rig.created).toHaveLength(8);
+  });
+
+  test('пауза кончится раньше — не сдвинута', async () => {
+    const { rig } = await failing(1);
+
+    expect(rig.r.now()).toBe(true);
+
+    expect(rig.clock.pending()).toEqual([250]);
+  });
+
+  test('идёт попытка — true, второй нет', async () => {
+    const rig = reconnector();
+    void rig.r.connect();
+    await flush();
+
+    expect(rig.r.now()).toBe(true);
+    await flush();
+
+    expect(rig.created).toHaveLength(1);
+    expect(rig.clock.pending()).toEqual([RECONNECT.helloMs]);
+  });
+
+  test('до connect(), соединено, закрыто — false', async () => {
+    const rig = reconnector();
+    expect(rig.r.now()).toBe(false);
+    const end = await connected(rig);
+    rig.r.follow(end, () => {});
+
+    expect(rig.r.now()).toBe(false);
+    rig.r.close();
+    expect(rig.r.now()).toBe(false);
+  });
+
+  test('обрыв живого соединения — пауза уже ждёт, now() true', async () => {
+    const rig = reconnector();
+    const end = await connected(rig);
+    rig.r.follow(end, () => {});
+    rig.last().closed(1006);
+    await flush();
+
+    expect(rig.r.now()).toBe(true);
+  });
+
+  test('неудача попытки от now() ступень не поднимает, даже пять подряд; по расписанию — поднимает', async () => {
+    const { rig } = await failing(5);
+
+    for (let press = 0; press < 5; press += 1) {
+      await hurried(rig);
+      rig.last().closed(1006);
+      await flush();
+      expect(rig.clock.pending()).toEqual([4000]);
+    }
+    rig.clock.advance(pause(rig));
+    await flush();
+    rig.last().closed(1006);
+    await flush();
+
+    expect(rig.clock.pending()).toEqual([5000]);
+    expect(rig.created).toHaveLength(11);
+  });
+
+  test('после refused — не раньше nowMs, затем попытка', async () => {
+    const rig = reconnector();
+    void rig.r.connect();
+    await flush();
+    rig.last().closed(PAGE_CLOSE.refused);
+    await flush();
+    expect(rig.clock.pending()).toEqual([15000]);
+
+    expect(rig.r.now()).toBe(true);
+    rig.clock.advance(RECONNECT.nowMs);
+    await flush();
+
+    expect(rig.created).toHaveLength(2);
+  });
+
+  test('паузы первого connect(): удача после now() разрешает его', async () => {
+    const { rig, connecting } = await failing(7);
+
+    await hurried(rig);
+    rig.last().message(HELLO);
+
+    expect(await soon(connecting)).toBe('разрешён');
+    expect(rig.clock.pending()).toEqual([PULSE.silentMs]);
+  });
+
+  test('close() отменяет назначенную попытку', async () => {
+    const { rig } = await failing(7);
+    rig.r.now();
+
+    rig.r.close();
+    rig.clock.advance(60000);
+    await flush();
+
+    expect(rig.created).toHaveLength(7);
+    expect(rig.clock.pending()).toEqual([]);
+  });
+
+  test('close() отменяет идущую попытку от now()', async () => {
+    const { rig } = await failing(7);
+    await hurried(rig);
+
+    rig.r.close();
+    rig.clock.advance(60000);
+    await flush();
+
+    expect(rig.last().closes).toBe(1);
+    expect(rig.created).toHaveLength(8);
+    expect(rig.clock.pending()).toEqual([]);
+  });
+
+  test('часы ушли назад — ждать не дольше nowMs', async () => {
+    const { rig } = await failing(7);
+    rig.clock.advance(-3_600_000);
+
+    expect(rig.r.now()).toBe(true);
+    expect(rig.clock.pending()).toEqual([RECONNECT.nowMs]);
+    expect(rig.r.now()).toBe(true);
+    rig.clock.advance(RECONNECT.nowMs);
+    await flush();
+
+    expect(rig.created).toHaveLength(8);
+  });
+});
+
+describe('PageReconnector — пульс соединения (D-UI-265)', () => {
+  const PING = JSON.stringify({ kind: 'ping' });
+
+  /** Соединение под слежением: конец и принятые новые концы. */
+  const followed = async () => {
+    const rig = reconnector();
+    const end = await connected(rig);
+    const attached: ClientEnd[] = [];
+    rig.r.follow(end, (next) => {
+      attached.push(next);
+    });
+    return { rig, attached };
+  };
+
+  test('now() при живом — false и один ping, сколько ни зови', async () => {
+    const { rig } = await followed();
+
+    for (let n = 0; n < 50; n += 1) expect(rig.r.now()).toBe(false);
+
+    expect(rig.last().sent).toEqual([PING]);
+    expect(rig.created).toHaveLength(1);
+  });
+
+  test('now() после 120 с сна — true, новый сокет сразу', async () => {
+    const { rig } = await followed();
+    rig.clock.sleep(120_000);
+
+    expect(rig.r.now()).toBe(true);
+    rig.clock.advance(0);
+    await flush();
+
+    expect(rig.created).toHaveLength(2);
+    expect(rig.created[0]?.sent).toEqual([]);
+    expect(rig.created[0]?.closes).toBe(1);
+  });
+
+  test('now() при своём конце без check — false, конец не тронут', async () => {
+    const rig = reconnector();
+    const own: ClientEnd = {
+      context: CONTEXT,
+      send: () => {
+        throw new Error('свой конец не трогают');
+      },
+      onMessage: () => {},
+      onBreak: () => {},
+      close: () => {},
+    };
+    rig.r.follow(own, () => {});
+
+    expect(rig.r.now()).toBe(false);
+  });
+
+  test('молчание — обрыв и новая попытка; жило 30 с — счёт пауз сброшен', async () => {
+    const rig = reconnector();
+    const connecting = rig.r.connect();
+    await flush();
+    rig.last().closed(1006);
+    await flush();
+    rig.clock.advance(pause(rig));
+    await flush();
+    rig.last().message(HELLO);
+    rig.r.follow(await connecting, () => {});
+
+    rig.clock.advance(30_000);
+    expect(rig.last().sent).toEqual([PING]);
+    rig.clock.advance(10_000);
+    await flush();
+
+    expect(rig.clock.pending()).toEqual([250]);
+    rig.clock.advance(250);
+    await flush();
+    expect(rig.created).toHaveLength(3);
+  });
+});
+
+describe('PageReconnector — разброс тысячи страниц', () => {
+  /** Линейный конгруэнтный генератор: постоянное зерно — прогон повторим. */
+  const seeded = (seed: number) => {
+    let state = seed;
+    return () => {
+      state = (state * 1664525 + 1013904223) % 4294967296;
+      return state / 4294967296;
+    };
+  };
+
+  test('сервер лежал 60 с — все вернулись за 10 с, ни в одну секунду не больше четверти', async () => {
+    const pages = 1000;
+    const down = 60_000;
+    const clock = new ManualPageClock();
+    const random = seeded(7);
+    /** Через сколько мс после подъёма сервера вернулась каждая страница. */
+    const back: number[] = [];
+    const all = Array.from({ length: pages }, () => {
+      const r = new PageReconnector({
+        clock,
+        random,
+        sockets: () => {
+          const socket = new StubSocket();
+          const at = clock.now();
+          queueMicrotask(() => {
+            if (at < down) socket.closed(1006);
+            else {
+              back.push(at - down);
+              socket.message(HELLO);
+            }
+          });
+          return socket;
+        },
+      });
+      void r.connect().catch(() => {});
+      return r;
+    });
+
+    await flush();
+    while (back.length < pages && clock.now() < down + 40_000) {
+      clock.advance(100);
+      for (let turn = 0; turn < 25; turn += 1) await Promise.resolve();
+    }
+    for (const r of all) r.close();
+
+    expect(back).toHaveLength(pages);
+    expect(Math.max(...back)).toBeLessThanOrEqual(10_000);
+    const bySecond = Map.groupBy(back, (ms) => Math.floor(ms / 1000));
+    expect(
+      Math.max(...[...bySecond.values()].map((times) => times.length)),
+    ).toBeLessThanOrEqual(pages / 4);
   });
 });

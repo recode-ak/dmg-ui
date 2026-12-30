@@ -1,0 +1,870 @@
+/* Раскладка страницы и экранов: берут файлом и не правят. Цвета, шрифт и
+   своё — листом приложения следом. */
+
+html {
+  background: var(--dmg-paper);
+  scroll-padding-block: 4rem 6rem;
+}
+body {
+  margin: 0;
+  color: var(--dmg-ink);
+  font: 400 1.125rem / 1.5 var(--dmg-font);
+}
+
+/* Каркас. Телефон: знак и человек сверху, меню снизу. */
+.app {
+  --app-gap: 1.25rem;
+  /* Шапка и меню мерят ширину приложения в своём кегле. */
+  container: app / inline-size;
+  display: grid;
+  grid-template: "brand me" auto "strip strip" auto "body body" 1fr "menu menu" auto / minmax(
+      0,
+      1fr
+    ) auto;
+  min-block-size: 100svh;
+}
+.app-top {
+  display: contents;
+}
+.app-brand {
+  grid-area: brand;
+  display: flex;
+  min-inline-size: 0;
+  align-items: center;
+  gap: 0.625rem;
+  min-block-size: 3.25rem;
+  padding-inline-start: var(--app-gap);
+  font-weight: 600;
+}
+.app-brand > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-mark {
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 1.875rem;
+  block-size: 1.875rem;
+  padding: 0.25rem;
+  border-radius: 28%;
+  background: var(--dmg-action);
+  fill: none;
+  stroke: var(--dmg-action-ink);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.app-me {
+  grid-area: me;
+  position: relative;
+  align-self: center;
+  margin-inline-end: var(--app-gap);
+}
+.app-me > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: var(--dmg-tap);
+  color: var(--dmg-muted);
+  list-style: none;
+  cursor: pointer;
+}
+.app-me > summary::-webkit-details-marker {
+  display: none;
+}
+.app-me > summary::after {
+  content: "";
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  /* Повёрнутый квадрат шире своего места: без поля надпись «обрезана». */
+  margin: -0.25rem 0.125rem 0 0;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+.app-me[open] > summary {
+  color: var(--dmg-ink);
+}
+.app-me > div {
+  position: absolute;
+  inset: 100% 0 auto auto;
+  /* Выше строки уведомления: иначе она закрывает «Выйти». */
+  z-index: 4;
+  display: grid;
+  justify-items: start;
+  inline-size: max-content;
+  max-inline-size: calc(100vw - 2 * var(--app-gap));
+  box-sizing: border-box;
+  padding: 0.5rem 1.25rem;
+  border: 1px solid var(--dmg-line);
+  border-radius: var(--dmg-radius);
+  background: var(--dmg-sheet);
+}
+.app-me form {
+  margin: 0;
+}
+/* Шаги установки словами: лист под именем от них вширь не растёт. */
+.app-me .app-steps {
+  max-inline-size: 16rem;
+  padding-block-end: 0.5rem;
+}
+.app-strips {
+  grid-area: strip;
+}
+/* В две строки слова не касаются краёв; однострочная — те же 3.5rem. */
+.app-strips .dmg-strip {
+  min-block-size: 2.5rem;
+  padding-block: 0.5rem;
+}
+/* Кнопка выше строки: полосу не растит, нажимается вся. */
+:where(.app-strips .dmg-strip) .dmg-alt {
+  margin-block: -0.125rem;
+}
+/* Две подряд — разные сообщения, а не одна полоса. */
+.app-strips .dmg-strip + .dmg-strip {
+  margin-block-start: 0.5rem;
+}
+/*
+ * Уведомление ложится поверх и места не занимает: страница под рукой не
+ * двигается. Узко — на шапку, широко — в поле под ней; при прокрутке — у края.
+ */
+.app-notes {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  align-self: start;
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 3;
+  block-size: 0;
+}
+.app-said {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.app-note {
+  background: var(--dmg-sheet);
+  border-block-end: 1px solid var(--dmg-line);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.app-note-line {
+  display: flex;
+  align-items: center;
+  gap: 0 1rem;
+  min-block-size: 3.25rem;
+  padding-inline: var(--app-gap);
+}
+.app-note-line > .dmg-alt {
+  flex: none;
+  min-inline-size: 0;
+}
+/* Узко — вся строка словам: действия внутри, по нажатию. */
+.app-note-line > .app-note-quick {
+  display: none;
+}
+.app-note .dmg-alt {
+  font-size: 1rem;
+}
+/* «Скрыть»: узко — крестик у самого края, слово остаётся программам чтения. */
+.app-note :is(.app-note-line, .app-acts) > .app-note-hide {
+  justify-content: center;
+  min-inline-size: var(--dmg-tap);
+  min-block-size: var(--dmg-tap);
+  margin-inline-end: -0.75rem;
+  padding: 0;
+}
+.app-note-hide > svg {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.app-note-hide > span {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.app-note-more {
+  flex: 1 1 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  min-inline-size: 0;
+  min-block-size: var(--dmg-tap);
+  /* Поле под обводку фокуса: без него она ложится на первую букву. */
+  margin-inline-start: -0.5rem;
+  padding: 0 0.5rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.app-note-more:focus-visible {
+  outline: 3px solid var(--dmg-ink);
+  outline-offset: -3px;
+}
+/* Крупный текст: словам не меньше 6rem, «ещё N» уходит под них. */
+.app-note-text {
+  flex: 1 1 6rem;
+  min-inline-size: 0;
+  max-inline-size: max-content;
+  display: -webkit-box;
+  overflow: hidden;
+  /* Две строки не жмутся к краю экрана, а строка не растёт из шапки. */
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.app-note-rest {
+  flex: none;
+  color: var(--dmg-muted);
+}
+.app-note-more::after {
+  content: "";
+  flex: none;
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  margin-block-start: -0.25rem;
+  margin-inline-end: 0.25rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+.app-note-more[aria-expanded="true"]::after {
+  margin-block-start: 0.25rem;
+  rotate: 225deg;
+}
+.app-note-list {
+  max-block-size: min(70svh, 32rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--app-gap) 0.75rem;
+}
+.app-note-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-note-list li {
+  position: relative;
+  padding-block: 0.75rem 0.25rem;
+  border-block-start: 1px solid var(--dmg-line);
+}
+.app-note-list p {
+  margin: 0;
+}
+/* Узко крестик записи стоит справа от подписи, ссылки — своей строкой ниже. */
+.app-note-list .app-note-head {
+  align-content: center;
+  min-block-size: var(--dmg-tap);
+  padding-inline-end: var(--dmg-tap);
+}
+.app-note-list .app-acts > .app-note-hide {
+  position: absolute;
+  inset-block-start: 0.75rem;
+  /* За край поля его выносит общий отступ крестика. */
+  inset-inline-end: 0;
+}
+.app-note-list small {
+  color: var(--dmg-muted);
+  font-size: inherit;
+}
+.app-note-list > .dmg-sub {
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--dmg-line);
+}
+.app-menu {
+  grid-area: menu;
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
+  background: var(--dmg-paper);
+  border-block-start: 1px solid var(--dmg-line);
+  padding-block-end: env(safe-area-inset-bottom);
+}
+.app-menu a {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.125rem;
+  min-block-size: 4rem;
+  color: var(--dmg-muted);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+.app-menu a[aria-current] {
+  color: var(--dmg-ink);
+  font-weight: 600;
+}
+.app-menu a[aria-current]::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inline-size: 2.25rem;
+  block-size: 3px;
+  border-radius: 0 0 3px 3px;
+  background: currentColor;
+}
+.app-menu svg {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/*
+ * Узко строка уведомления лежит на шапке. Пока в ней виден фокус клавиатуры,
+ * шапка стоит выше строки на своём фоне; касание этого не включает.
+ */
+@media (width < 64rem) {
+  .app-top:has(:is(.app-brand, .app-me) :focus-visible)::before {
+    content: "";
+    grid-area: 1 / 1 / 2 / -1;
+    z-index: 4;
+    background: var(--dmg-paper);
+  }
+  .app-top:has(:is(.app-brand, .app-me) :focus-visible)
+    > :is(.app-brand, .app-me) {
+    position: relative;
+    z-index: 5;
+  }
+}
+/* Крупный текст на телефоне: меню — одни надписи, в шапке — один знак. */
+@container app (width < 16rem) {
+  .app-menu {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .app-menu a {
+    flex: 1 1 auto;
+    min-block-size: var(--dmg-tap);
+    padding-inline: 0.25rem;
+  }
+  .app-menu svg {
+    display: none;
+  }
+  /* Название остаётся программам чтения. */
+  .app-brand > span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+  }
+}
+
+/* Тело страницы. Ширину экрана считает область: раскладка внутри зависит от неё, а не от окна. */
+.app-body {
+  grid-area: body;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 2.5rem;
+  padding: 1.5rem var(--app-gap) 2.5rem;
+  overflow-wrap: anywhere;
+}
+[data-region] {
+  container-type: inline-size;
+}
+[data-region][data-empty] {
+  display: none;
+}
+[data-region] > [data-close] {
+  display: flex;
+  margin-inline-start: auto;
+  margin-block-end: 0.5rem;
+}
+/* Цветная кнопка одна на страницу: у области, которую человек открыл последней. */
+.app-body[data-front="side"]
+  > [data-region="main"]
+  .dmg-go:not([aria-disabled="true"]),
+.app-body[data-front="main"]
+  > [data-region="side"]
+  .dmg-go:not([aria-disabled="true"]) {
+  border: 2px solid var(--dmg-ink);
+  background: transparent;
+  color: var(--dmg-ink);
+}
+@media (width < 64rem) {
+  .app-body[data-beside][data-front="side"]
+    > :is([data-region="main"], .app-faults),
+  .app-body[data-beside][data-front="main"] > [data-region="side"] {
+    display: none;
+  }
+}
+/* Компьютер: содержимое 75rem по центру, меню сразу за знаком, человек справа. */
+@media (width >= 64rem) {
+  .app {
+    --app-gap: 2.5rem;
+    grid-template: "brand menu me" auto "strip strip strip" auto "body body body" 1fr / auto minmax(
+        0,
+        1fr
+      ) auto;
+    inline-size: 100%;
+    max-inline-size: 80rem;
+    margin-inline: auto;
+  }
+  .app-brand {
+    min-block-size: 5.25rem;
+    font-size: 1.25rem;
+  }
+  .app-mark {
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    padding: 0.3125rem;
+  }
+  .app-menu {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 2.25rem;
+    margin-inline: 3.5rem 2rem;
+    padding: 0;
+    border: 0;
+  }
+  .app-menu svg {
+    display: none;
+  }
+  .app-menu a {
+    min-block-size: var(--dmg-tap);
+    font-size: 1.125rem;
+  }
+  .app-menu a[aria-current]::before {
+    inset-block: auto 0;
+    inline-size: 100%;
+    border-radius: 3px;
+  }
+  .app-strips .dmg-strip {
+    margin-inline: var(--app-gap);
+    border-radius: 0.875rem;
+  }
+  /* Уведомление встаёт сразу под полосами: без поля слиплись бы. */
+  .app-strips > [role="status"]:has(.dmg-strip) {
+    padding-block-end: 0.5rem;
+  }
+  /* Пока полоса ждёт показа, поле страницу не двигает. */
+  .app-strips > [role="status"]:has(.dmg-strip[data-late]:only-child) {
+    animation: app-strip-gap 0s 3s backwards;
+  }
+  .app-notes {
+    grid-row: 3 / -1;
+  }
+  .app-note {
+    margin-inline: var(--app-gap);
+    border: 1px solid var(--dmg-line);
+    border-radius: 0.875rem;
+  }
+  .app-note-line > .app-note-quick {
+    display: inline-flex;
+  }
+  .app-note :is(.app-note-line, .app-acts) > .app-note-hide {
+    min-inline-size: 0;
+    margin-inline-end: 0;
+  }
+  .app-note-list .app-note-head {
+    min-block-size: 0;
+    padding-inline-end: 0;
+  }
+  .app-note-list .app-acts > .app-note-hide {
+    position: static;
+  }
+  .app-note-hide > svg {
+    display: none;
+  }
+  .app-note-hide > span {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    clip-path: none;
+  }
+  .app-note-line {
+    min-block-size: 3rem;
+  }
+  .app-note-line,
+  .app-note-list {
+    padding-inline: 1.25rem;
+  }
+  /* Место под уведомление держится всегда: 3rem строки, рамка и 16px. */
+  .app-body {
+    padding-block-start: 4.25rem;
+  }
+  .app-body[data-beside] {
+    grid-template-columns: minmax(0, 1fr) 23rem;
+    column-gap: 4rem;
+  }
+  .app-body[data-beside] > [data-region="side"] {
+    padding-inline-start: 2rem;
+    border-inline-start: 1px solid var(--dmg-line);
+  }
+}
+
+/* Прежний экран стоит 0,3 с, потом его закрывают очертания. */
+.app-place {
+  display: grid;
+}
+.app-place > * {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+}
+.app-place[data-place="loading"] > .app-shown {
+  animation: app-gone 0s 0.3s forwards;
+}
+.app-place:not([data-place="shown"], [data-place="loading"]) > .app-shown {
+  display: none;
+}
+@keyframes app-gone {
+  to {
+    visibility: hidden;
+  }
+}
+/* До первого показа `main` очертания стоят сразу, как в заготовке страницы. */
+[data-first] .dmg-wait {
+  animation: none;
+}
+[data-first] .app-place[data-place="loading"] > .app-shown {
+  animation-delay: 0s;
+}
+/* Дело и то, что рядом с ним: расстановка — дело продукта (D-UI-242), в пакет не идёт. Узкая область — друг под другом в том же порядке. */
+.app-beside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem;
+  align-items: start;
+}
+@container (width >= 52rem) {
+  .app-beside {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+    column-gap: clamp(3rem, 7cqi, 5.5rem);
+  }
+}
+/* Экран. */
+.app-screen {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+  min-inline-size: 0;
+}
+.app-screen > p,
+.app-question > p {
+  margin: 0;
+}
+.app-question {
+  display: grid;
+  gap: 1.25rem;
+  outline-offset: 0.5rem;
+}
+/* Строка, о которой спрашивают: название бывает длинным словом. */
+.app-question > .app-about {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.app-screen .dmg-acts {
+  margin-block-start: 1rem;
+}
+.app-beside form,
+.app-screen form {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+}
+.app-beside form > :is(.dmg-go, .dmg-even),
+.app-screen form > :is(.dmg-go, .dmg-even) {
+  justify-self: start;
+}
+/* Колонка рядом узкая: дело во всю её ширину. */
+[data-region="side"] .app-screen form > :is(.dmg-go, .dmg-even) {
+  justify-self: stretch;
+}
+.app-screen .dmg-field {
+  max-inline-size: 36rem;
+}
+.app-screen .dmg-rows,
+.app-screen .dmg-facts {
+  max-inline-size: 46rem;
+}
+.app-screen .app-aside .dmg-rows {
+  max-inline-size: none;
+}
+/* Подпись над заголовком стоит к нему ближе, чем остальное. */
+.app-screen > .dmg-sub:has(+ .dmg-say) {
+  margin-block-end: -0.625rem;
+}
+.app-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.75rem;
+}
+.app-options .dmg-pick {
+  min-inline-size: var(--dmg-tap);
+}
+.app-aside {
+  display: grid;
+  gap: 2rem;
+  align-content: start;
+  min-inline-size: 0;
+}
+.app-aside > section {
+  display: grid;
+  gap: 0.25rem;
+}
+.app-aside > section:has(> form) {
+  gap: 1rem;
+}
+/* Кнопка ждёт ответа, а нажата не здесь: «Отправляем» без задержки. */
+[data-screen]
+  [aria-busy="true"]:not([data-pressed])
+  > :is(.dmg-label, .dmg-busy) {
+  animation-delay: 0s;
+}
+.app-place > .dmg-wait,
+.app-place > .app-screen {
+  align-self: start;
+}
+/* Строка без отметки стоит вровень со строками с отметкой. */
+.dmg-rows:has(.dmg-pick) .app-pick:not(:has(.dmg-pick)) {
+  padding-inline-start: calc(var(--dmg-tap) + 0.5rem);
+}
+.dmg-rows > li > .dmg-note {
+  flex-basis: 100%;
+}
+/* Свёрнутая форма: внутри строки ей нужны свои поля. */
+.dmg-fold > form {
+  padding-block: 0.5rem 1.25rem;
+}
+.dmg-fold > .dmg-rows > li:last-child {
+  border: 0;
+}
+.app-screen > .dmg-fold {
+  max-inline-size: 46rem;
+}
+/* Отступы как в эскизе: кнопка карточки отстоит от признаков, под ней свёрнутые формы строками подряд. */
+.app-screen .dmg-facts + form {
+  margin-block-start: 1rem;
+}
+[data-region="side"] .app-beside {
+  gap: 1.25rem;
+}
+[data-region="side"] .app-beside > .app-aside {
+  gap: 0;
+}
+/* «Новая задача»: кнопка стоит к полю на шаг формы. */
+.app-new form > .dmg-acts {
+  margin-block-start: 0;
+}
+/* Раздел и тихое действие над всем его списком. */
+.app-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+  margin-block-start: -0.5rem;
+}
+.app-head > .dmg-alt {
+  color: var(--dmg-muted);
+  font-size: 1rem;
+}
+/* «Новая задача»: свёрнута — кнопка контуром, раскрыта — обычная строка .dmg-fold над своей формой. */
+.app-new:not([open]) {
+  border: 0;
+}
+.app-new:not([open]) > summary {
+  inline-size: fit-content;
+}
+.app-new:not([open]) > summary::after {
+  content: none;
+}
+.app-new[open] > summary {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+.app-screen form > .dmg-alt {
+  justify-self: start;
+}
+/* Действия без полей: кнопки стоят в ряду сами, их формы места не занимают. */
+.app-screen .dmg-acts > form {
+  display: contents;
+}
+.dmg-acts > form > .dmg-alt {
+  align-self: center;
+}
+.app-pick {
+  display: flex;
+  align-items: start;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+/*
+ * Длинное название переносится, а не сгоняет действие под себя: строка берёт
+ * остаток от 16rem. Уже 40rem действия и так своей строкой.
+ */
+.dmg-rows > li > .app-pick {
+  flex: 1 1 16rem;
+}
+.app-pick .dmg-pick {
+  min-inline-size: var(--dmg-tap);
+}
+.app-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+}
+/* Телефон: кнопка дела под большим пальцем, «Потом» начинается ниже и видно, что оно есть. */
+@media (width < 40rem) and (height >= 40rem) {
+  .app-deal {
+    min-block-size: min(calc(100svh - 14rem), 30rem);
+    grid-template-rows: auto auto auto 1fr;
+  }
+  .app-deal > .dmg-acts {
+    align-self: end;
+  }
+}
+@media (width < 40rem) {
+  :is(.app-beside, .app-screen) form > .dmg-go {
+    justify-self: stretch;
+  }
+  .dmg-rows .app-acts {
+    inline-size: 100%;
+  }
+  .dmg-rows:has(.dmg-pick) .app-acts {
+    padding-inline-start: calc(var(--dmg-tap) + 0.5rem);
+  }
+  .app-new:not([open]) > summary {
+    justify-content: center;
+    inline-size: auto;
+  }
+}
+/* Рамка фокуса у своих нажимаемых мест каркаса. */
+:is(.app-menu a, .app-me summary, .app-faults summary):focus-visible {
+  outline: 3px solid var(--dmg-ink);
+  outline-offset: 3px;
+}
+.app-menu a:focus-visible {
+  outline-offset: -3px;
+}
+.dmg-field small.dmg-sub {
+  font-size: 1rem;
+}
+/* Свёрнутая форма в строке: надпись рядом с действиями, раскрытая — во всю строку. */
+.app-add[open],
+.dmg-rows .app-acts:has(> .app-add[open]) {
+  flex-basis: 100%;
+}
+.app-add[open] > form {
+  padding-block: 0.5rem 1rem;
+}
+/* Название, которым открывают: кнопка своей формы. */
+.app-pick > div {
+  overflow-wrap: anywhere;
+}
+.app-pick > div > form > .dmg-alt {
+  font-weight: 600;
+}
+.app-number {
+  margin: 0;
+  padding-block: 0.5rem;
+}
+/* Действие, за которым пришли, а сделать его нельзя: на своём месте, с причиной. */
+.app-why {
+  padding-block: 0.5rem;
+}
+.app-why b {
+  font-weight: 500;
+}
+.app-why small {
+  display: block;
+  color: var(--dmg-muted);
+  font-size: 1rem;
+}
+/* Страница не запустилась: слова и кнопка прямо в `body`. */
+body > :is(.dmg-say, .dmg-sub, .dmg-go) {
+  margin: 1.25rem;
+}
+
+@keyframes app-strip-gap {
+  from {
+    padding-block-end: 0;
+  }
+}
+
+/* «Нет связи» вместо страницы: слова одни посреди экрана. */
+.app-lost {
+  box-sizing: border-box;
+  min-block-size: 100svh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  text-align: center;
+}
+
+/* Тема — последней строкой листа: слово и системный список в ряд. */
+.app-theme {
+  grid-auto-flow: column;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  align-items: center;
+  gap: 0.75rem;
+}
+.app-theme.dmg-field select {
+  inline-size: auto;
+  min-block-size: var(--dmg-tap);
+  padding: 0.25rem 0.5rem;
+  font-size: 1rem;
+}
+
+/*
+ * Телефон боком: шапка и меню брали треть высоты, и кнопка дела уходила за
+ * край. Обычный телефон стоя сюда попадает, когда клавиатура сжала страницу.
+ */
+@media (width < 64rem) and (height < 30rem) {
+  html {
+    scroll-padding-block: 4rem 3.75rem;
+  }
+  /* Меню строкой: значок рядом с надписью. */
+  .app-menu a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-block-size: var(--dmg-tap);
+    font-size: 0.9375rem;
+  }
+  .app-menu a[aria-current]::before {
+    inset-inline-start: calc(50% - 1.125rem);
+  }
+  .app-body {
+    padding-block-start: 0.5rem;
+  }
+  /* Крупнее — две строки заголовка. */
+  .app .dmg-say {
+    font-size: clamp(1.5rem, 1.15rem + 2cqi, 2.25rem);
+  }
+  /* Лист под именем выше такого экрана. */
+  .app-me > div {
+    max-block-size: calc(100svh - 4rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}

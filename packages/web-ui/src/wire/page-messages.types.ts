@@ -19,21 +19,49 @@ export type WatchMessage = {
   readonly address: AddressJson;
 };
 
+/**
+ * Клиент → сервер: подписка вклада на экране — `id` вклада и `given`, как
+ * его дал экран. Чей это экран, серверу не нужно: в сообщении его нет.
+ */
+export type WatchPlugMessage = {
+  readonly kind: 'watch-plug';
+  readonly watch: string;
+  readonly plug: string;
+  readonly given: unknown;
+};
+
 /** Клиент → сервер: снять подписку `watch`. */
 export type UnwatchMessage = {
   readonly kind: 'unwatch';
   readonly watch: string;
 };
 
+/** Клиент → сервер: жив ли сервер; ответ — `pong` или любой кадр. */
+export type PingMessage = { readonly kind: 'ping' };
+
 /** Сообщение клиента. */
-export type ClientMessage = CallMessage | WatchMessage | UnwatchMessage;
+export type ClientMessage =
+  | CallMessage
+  | WatchMessage
+  | WatchPlugMessage
+  | UnwatchMessage
+  | PingMessage;
 
 /**
- * Сервер → клиент: соединение принято; контекст рендера — один раз
- * (D-UI-33). `subject` — JSON из `subjectToWire` проекта, не объект субъекта.
+ * Сервер → клиент: соединение принято; контекст рендера; смена прав —
+ * `context` (D-UI-239). `subject` — JSON из `subjectToWire` проекта, не объект субъекта.
  */
 export type HelloMessage = {
   readonly kind: 'hello';
+  readonly context: HelloContext;
+};
+
+/**
+ * Сервер → клиент: права человека пересчитаны (D-UI-239). Контекст — целиком,
+ * не разницей; клиент перечитывает с ним свои экраны.
+ */
+export type ContextMessage = {
+  readonly kind: 'context';
   readonly context: HelloContext;
 };
 
@@ -99,11 +127,16 @@ export type RefusedMessage = {
   readonly id?: string;
 };
 
+/** Сервер → клиент: ответ на `ping`; сам сервер его не начинает. */
+export type PongMessage = { readonly kind: 'pong' };
+
 /** Сообщение сервера. */
 export type ServerMessage =
   | HelloMessage
+  | ContextMessage
   | ResultMessage
   | SignalMessage
   | WatchRefusedMessage
   | NotificationMessage
-  | RefusedMessage;
+  | RefusedMessage
+  | PongMessage;

@@ -9,7 +9,7 @@ const manifest = () => PackageManifest.read(ROOT);
 
 describe('PackageManifest', () => {
   describe('корневой package.json', () => {
-    it('ключи exports — вход, agent, chat-ui (и его testing), dmg-core (виды gen), example, graph, server, testing (и fixtures), text, tg-bot (его dev, live и testing), web-ui (и его testing)', () => {
+    it('ключи exports — вход, agent, chat-ui (и его testing), dmg-core (виды gen), example, graph, server, testing (и fixtures), text, tg-bot (его dev, live и testing), web-svelte, web-ui (его parts.css и testing)', () => {
       expect(Object.keys(manifest().exports()).sort()).toEqual([
         '.',
         './agent',
@@ -26,12 +26,25 @@ describe('PackageManifest', () => {
         './tg-bot/dev',
         './tg-bot/live',
         './tg-bot/testing',
+        './web-svelte',
         './web-ui',
+        './web-ui/parts.css',
         './web-ui/testing',
       ]);
     });
 
-    it('smoke-скрипт импортирует каждый вход из exports и ничего лишнего', () => {
+    it('стили — вход пакета, и сборщик их не выбрасывает', () => {
+      const { sideEffects } = JSON.parse(
+        readFileSync(join(ROOT, 'package.json'), 'utf8'),
+      ) as { sideEffects?: unknown };
+
+      expect(manifest().exports()['./web-ui/parts.css']).toBe(
+        './packages/web-ui/src/parts/parts.css',
+      );
+      expect(sideEffects).toEqual(['**/*.css']);
+    });
+
+    it('smoke-скрипт импортирует каждый вход из exports, кроме web-svelte и стилей, и ничего лишнего', () => {
       const script = readFileSync(
         join(ROOT, 'scripts/consumer-smoke.sh'),
         'utf8',
@@ -41,7 +54,13 @@ describe('PackageManifest', () => {
       ]
         .map((match) => match[1])
         .sort();
+      // `./web-svelte` — файлы `.svelte`: голый Bun скрипта их не исполняет,
+      // без сборщика с компилятором вход не импортировать; `svelte` у
+      // потребителя к тому же необязательна. Установку проверяет сборка
+      // web-приложения продуктом. Стили не импортируются вовсе: скрипт смотрит,
+      // что файл лёг в `node_modules`.
       const declared = Object.keys(manifest().exports())
+        .filter((key) => key !== './web-svelte' && !key.endsWith('.css'))
         .map((key) => (key === '.' ? 'dmg-ui' : `dmg-ui/${key.slice(2)}`))
         .sort();
 
@@ -49,6 +68,29 @@ describe('PackageManifest', () => {
       for (const name of declared) {
         expect(script).toContain(`'${name}':`);
       }
+    });
+
+    it('состав входа dmg-ui/web-svelte — место модуля, адаптер и источник значением', () => {
+      // Вход несёт `.svelte`, импортом под голым Bun его состав не снять.
+      const index = readFileSync(
+        join(ROOT, 'packages/web-svelte/src/index.ts'),
+        'utf8',
+      );
+      const names = [...index.matchAll(/^export (?:type )?\{([^}]*)\}/gm)]
+        .flatMap(([, list = '']) => list.split(','))
+        .map((item) => item.trim().replace(/^default as /, ''))
+        .filter((item) => item !== '');
+
+      expect(names.sort()).toEqual([
+        'MODULE_PLACE_LIMIT_MS',
+        'MODULE_PLACE_TEXTS',
+        'ModulePlace',
+        'ModulePlaceProps',
+        'ModulePlaceTexts',
+        'ModuleViewProps',
+        'sourceState',
+        'svelteModule',
+      ]);
     });
 
     it('smoke-скрипт собирает скрипт панели живого прогона: liveWalk и его начало', () => {
@@ -175,11 +217,20 @@ describe('PackageManifest', () => {
       expect(manifest().dependencies()).toEqual([]);
     });
 
-    it('peerDependencies — ровно dmg-core и valibot', () => {
+    it('peerDependencies — ровно dmg-core, svelte и valibot', () => {
       expect([...manifest().peerDependencies()].sort()).toEqual([
         'dmg-core',
+        'svelte',
         'valibot',
       ]);
+    });
+
+    it('необязательна только svelte: продукт без неё ставит пакет без предупреждения', () => {
+      const { peerDependenciesMeta } = JSON.parse(
+        readFileSync(join(ROOT, 'package.json'), 'utf8'),
+      ) as { peerDependenciesMeta?: unknown };
+
+      expect(peerDependenciesMeta).toEqual({ svelte: { optional: true } });
     });
   });
 

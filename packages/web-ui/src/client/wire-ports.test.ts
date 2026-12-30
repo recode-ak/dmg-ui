@@ -313,6 +313,59 @@ describe('WirePorts.watch', () => {
   });
 });
 
+describe('WirePorts.watchPlug', () => {
+  const TARGET = {
+    host: ADDRESS,
+    plug: 'exampleUi/todo/tasksSection',
+    given: { userId: 'u-1' },
+  };
+
+  test('на провод — вклад и given без адреса экрана; сигнал — слушателю, затем отвод с адресом экрана', () => {
+    const log: unknown[] = [];
+    const { end, wire } = ports((address) => {
+      log.push(address);
+    });
+    const off = wire.watchPlug(TARGET, () => {
+      log.push('слушатель');
+    });
+
+    expect(end.sent).toStrictEqual([
+      {
+        kind: 'watch-plug',
+        watch: 'w1',
+        plug: TARGET.plug,
+        given: TARGET.given,
+      },
+    ]);
+    end.emit({ kind: 'signal', watch: 'w1', signal: SIGNAL });
+    off();
+
+    expect(log).toEqual(['слушатель', ADDRESS]);
+    expect(end.sent.at(-1)).toEqual({ kind: 'unwatch', watch: 'w1' });
+  });
+
+  test('прежний сервер ответил refused без id — вызовы не отказаны, подписка молчит', async () => {
+    const { end, wire } = ports();
+    const pending = wire.call(CALL);
+    const off = wire.watchPlug(TARGET, () => {});
+
+    end.emit({ kind: 'refused', reason: 'malformed' });
+
+    expect(await settledSoon(pending)).toBe('waiting');
+    expect(off).not.toThrow();
+  });
+
+  test('без связи и после обрыва — ни подписки, ни отписки на новом конце', () => {
+    const { end, wire } = ports();
+    const off = wire.watchPlug(TARGET, () => {});
+    end.fail(new Error('провод оборван'));
+    wire.watchPlug(TARGET, () => {})();
+    const end2 = attached(wire);
+    off();
+    expect(end2.sent).toEqual([]);
+  });
+});
+
 describe('WirePorts — отвод сигнала', () => {
   test('сигнал по подписке — сначала слушатель, затем отвод с адресом этой подписки', () => {
     const log: unknown[] = [];

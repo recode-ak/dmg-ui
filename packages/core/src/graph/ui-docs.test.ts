@@ -47,9 +47,10 @@ const exampleFiles = (): string[] =>
 const stateOf = (
   files: readonly string[] = exampleFiles(),
   omitLayers: readonly string[] = [],
+  channels = EXAMPLE_CHANNELS,
 ): ExampleUiState =>
   new ExampleUiState({
-    channels: EXAMPLE_CHANNELS,
+    channels,
     codePaths: new UiCodeFixture(omitLayers).paths(files),
   });
 
@@ -325,6 +326,47 @@ describe('Промахи путей к коду UI', () => {
 
     expect(reasonsOf(state, 'exampleUi/todo/taskList')).toEqual([]);
     expect(reasonsOf(state, 'exampleUi/todo/taskCard')).toEqual([]);
+  });
+
+  describe("канал с общим набором видов (views: 'optional')", () => {
+    const kit = EXAMPLE_CHANNELS.map((c) =>
+      c.name === CHANNEL.site ? { ...c, views: 'optional' as const } : c,
+    );
+    const own = `src/frontend/todo/${CHANNEL.site}/`;
+    const bare = () => exampleFiles().filter((f) => !f.startsWith(own));
+
+    test.each([
+      ['exampleUi/todo/taskList', 'taskList'],
+      ['exampleUi/todo/taskAssigned', 'taskAssigned'],
+    ])('%s: файла нет — промаха нет, файл есть — путь найден', (id, name) => {
+      const without = stateOf(bare(), [], kit);
+      const found = stateOf(exampleFiles(), [], kit);
+      const doc = `exampleUi/todo/${name}.md`;
+
+      expect(reasonsOf(without, id)).toEqual([]);
+      expect(codeLine(text(without.files(), doc))).not.toContain(own);
+      expect(codeLine(text(found.files(), doc))).toContain(own);
+    });
+
+    test.each([
+      ['exampleUi/todo/taskList', 'taskList'],
+      ['exampleUi/todo/taskAssigned', 'taskAssigned'],
+    ])('%s: канал без признака — промах', (id, name) => {
+      expect(reasonsOf(stateOf(bare()), id)).toEqual([
+        `нет \`*.view.ts\` для «${name}» под src/frontend/todo/${CHANNEL.site}`,
+      ]);
+    });
+
+    test.each(['exampleUi/todo/taskList', 'exampleUi/todo/taskAssigned'])(
+      '%s: слоя канала нет в layers — промах остаётся',
+      (id) => {
+        const state = stateOf(bare(), [`fe-${CHANNEL.site}`], kit);
+
+        expect(reasonsOf(state, id)).toEqual([
+          `слой «fe-${CHANNEL.site}» не задан в layers`,
+        ]);
+      },
+    );
   });
 
   test('одноимённая сторис другого модуля не мешает: поиск идёт внутри своего модуля', () => {

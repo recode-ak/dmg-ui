@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
-import { ServerMessage } from './page-messages';
+import { ClientMessage, ServerMessage } from './page-messages';
 
 // Схема `hello`: контекст рендера соединения; субъект — необязательный JSON,
 // форму которого знает проект, а не канал.
@@ -98,5 +98,19 @@ describe('ServerMessage — notification с outlinks', () => {
     ['не список', OUTLINK],
   ])('%s — не по схеме', (_name, outlinks) => {
     expect(parse({ ...NOTE, outlinks }).success).toBe(false);
+  });
+});
+
+// Пульс (D-UI-265): `ping` и `pong` — без номера и строгие.
+describe('ping и pong', () => {
+  test.each([
+    ['ping — сообщение клиента', ClientMessage, { kind: 'ping' }, true],
+    ['pong — сообщение сервера', ServerMessage, { kind: 'pong' }, true],
+    ['ping с лишним полем', ClientMessage, { kind: 'ping', id: '1' }, false],
+    ['pong с лишним полем', ServerMessage, { kind: 'pong', id: '1' }, false],
+    ['ping от сервера', ServerMessage, { kind: 'ping' }, false],
+    ['pong от клиента', ClientMessage, { kind: 'pong' }, false],
+  ] as const)('%s — %s', (_name, schema, message, passes) => {
+    expect(v.safeParse(schema, message).success).toBe(passes);
   });
 });

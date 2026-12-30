@@ -27,6 +27,7 @@ const pageForm = (
 ): PageForm => ({
   kind: 'action',
   name: 'create',
+  key: 'action:create',
   label: 'Создать',
   description: '',
   primary: true,

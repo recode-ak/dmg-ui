@@ -16,7 +16,7 @@ const KEY = (names: string) => `\\[\\s*['"\`](?:${names})['"\`]\\s*\\]`;
 /**
  * Глобалы браузера и среды: API браузера, которых не видит `tsc`, вне
  * адаптеров клиента и DOM-клиента учебного проекта; `Bun`, `process`, `Buffer`,
- * `require` в `web-ui/src` и в коде вкладки панели живого прогона. Голое
+ * `require` в `web-ui/src`, `web-svelte/src` и в коде вкладки панели живого прогона. Голое
  * имя ловит и ключ `globalThis['…']`, и деструктуризацию; член (`globalThis.x`)
  * — отдельной альтернативой. Не ловит: `globalThis?.x`, `(globalThis as any).x`,
  * алиасы, вычисляемые ключи. Строка и комментарий с именем — нарушение.
@@ -28,6 +28,14 @@ export class BrowserGlobalScanner {
   /** DOM-клиент раннера web учебного проекта: DOM и сокет — его работа. */
   protected static readonly BROWSER_ALLOWED = [
     'packages/example/src/runners/web/client/',
+    // Клиент web-приложения: окно, адрес и сокет читает он.
+    'packages/example/src/runners/web-app/client/',
+    // Взятое файлами к клиенту: запуск и каркас страницы.
+    'packages/example/src/runners/web-app/page-kit/',
+    // Взятое файлами к клиенту со входом: кто пришёл и выход.
+    'packages/example/src/runners/web-app/page-leave/',
+    // Наименьший клиент: его копируют в `client/`.
+    'packages/example/src/runners/web-app/smallest/',
     // Панель живого прогона — код вкладки web Telegram (D-UI-214).
     'packages/tg-bot/live/page/',
   ];
@@ -38,6 +46,8 @@ export class BrowserGlobalScanner {
   static readonly BROWSER_ADAPTERS = [
     'packages/web-ui/src/client/page-browser-socket.ts',
     'packages/web-ui/src/client/page-history.types.ts',
+    'packages/web-ui/src/client/page-browser-drafts.ts',
+    'packages/web-ui/src/client/page-browser-drafts.types.ts',
   ];
   /**
    * Код без среды Bun и Node: клиент страничного пакета и код вкладки панели
@@ -46,6 +56,7 @@ export class BrowserGlobalScanner {
    */
   protected static readonly ENV_ZONES = [
     'packages/web-ui/src/',
+    'packages/web-svelte/src/',
     'packages/tg-bot/live/page/',
     'packages/tg-bot/testing/case/chat-label.ts',
     'packages/tg-bot/testing/case/chat-step-label.ts',

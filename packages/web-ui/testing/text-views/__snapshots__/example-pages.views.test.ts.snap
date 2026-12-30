@@ -70,7 +70,7 @@ exports[`ExamplePreview через PageRenderer — снимки примеро�
 `;
 
 exports[`ExamplePreview через PageRenderer — снимки примеров assignedTasks two 1`] = `
-"# Назначенные мне
+"# Поручения
 
 • Хлеб
 • Молоко — выполнена
@@ -88,7 +88,7 @@ exports[`ExamplePreview через PageRenderer — снимки примеро�
 
   [Мои задачи]
 
-  [Назначенные мне]
+  [Поручения]
 
   [Мой профиль]
 

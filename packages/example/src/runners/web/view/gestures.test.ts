@@ -270,18 +270,17 @@ describe('Gestures.completeTask — выполнить с итогом до от
     expect(faults).toEqual([]);
   });
 
-  test('второе действие, пока ждём: unavailable disabled, вызова на сервер нет', async () => {
+  test('повтор того же действия, пока ждём: исход первого, вызов один', async () => {
     const { gate, a, g } = await opened();
     gate.hold('completeTask');
     const rev = revisionOf(a.client.region('side'));
 
     const first = g.completeTask('side', rev);
     await gate.arrived('completeTask');
-    const second = await g.completeTask('side', rev);
-
-    expect(second).toMatchObject({ kind: 'unavailable', reason: 'disabled' });
+    const second = g.completeTask('side', rev);
     gate.release('completeTask');
-    await first;
+
+    expect(await second).toBe(await first);
     expect(gate.count('completeTask')).toBe(1);
   });
 
@@ -523,7 +522,7 @@ describe('Gestures — формы и подтверждение', () => {
 });
 
 describe('Gestures — ссылки и закрытие', () => {
-  test('openLink ссылки уведомления: окно modal, «Назначенные мне»', async () => {
+  test('openLink ссылки уведомления: окно modal, «Поручения»', async () => {
     const { w } = gatedWorld();
     const a = await annaWith(w, ['Хлеб']);
     const g = new Gestures(a.client, () => {});
@@ -546,7 +545,7 @@ describe('Gestures — ссылки и закрытие', () => {
     expect(a.client.region('side').status).toBe('empty');
   });
 
-  test('follow: переход внутри страницы по пути — «Назначенные мне» в main', async () => {
+  test('follow: переход внутри страницы по пути — «Поручения» в main', async () => {
     const { w } = gatedWorld();
     const a = await annaWith(w, []);
     const g = new Gestures(a.client, () => {});
@@ -752,7 +751,7 @@ describe('Gestures — бросок порта', () => {
 });
 
 describe('InboxModel.of — входящие', () => {
-  test('назначение: текст «Тебе назначена задача: Хлеб» и ссылка на «Назначенные мне»', async () => {
+  test('назначение: текст «Тебе назначена задача: Хлеб» и ссылка на «Поручения»', async () => {
     const { w } = gatedWorld();
     const a = await annaWith(w, ['Хлеб']);
     const b = await openTab(w, TOKEN_BORIS, 'b');

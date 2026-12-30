@@ -1,5 +1,7 @@
 import type { InputForm, ItemTexts } from 'dmg-ui';
 import type { FormStepper } from './form-stepper';
+import type { PageDrafts } from './page-drafts.types';
+import type { PageViewState } from './page-view-state.types';
 
 /** Условия модели формы области: ключи черновиков и порог шагового режима. */
 export type PageFormSpec = {
@@ -7,6 +9,8 @@ export type PageFormSpec = {
   readonly requestIds?: () => string;
   /** Полей больше, чем это число, — форма шагами; по умолчанию `PAGE_FORM_LIMITS.stepAfter`. */
   readonly stepAfter?: number;
+  /** Где пережить уходу и перезагрузке набранному; нет — только в памяти формы. */
+  readonly drafts?: PageDrafts;
 };
 
 /**
@@ -17,6 +21,13 @@ export type PageFormSpec = {
 export type PageForm = {
   readonly kind: 'action' | 'local';
   readonly name: string;
+  /**
+   * Различает заполнения на экране: сменился — форма новая, разметка заводит
+   * поля заново. Начинается с `requestId` живой формы, у действия без полей —
+   * вид и имя. С `requestId` не равен: дописанное, пока ответ был в пути,
+   * получает новый `requestId` при прежнем `key`.
+   */
+  readonly key: string;
   readonly label: string;
   readonly description: string;
   readonly primary: boolean;
@@ -90,4 +101,10 @@ export type PageFormSet = {
   readonly forms: readonly PageForm[];
   readonly links: readonly PageLink[];
   readonly rows: readonly PageRowBlock[];
+};
+
+/** Что видно в одной области: состояние и его формы — значение источника модели. */
+export type ModuleRegion = {
+  readonly state: PageViewState;
+  readonly forms: PageFormSet;
 };

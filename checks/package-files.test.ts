@@ -79,6 +79,14 @@ describe('Состав поставки — files в package.json (R-18)', () =>
     );
   });
 
+  it('шрифт примера пакет не везёт', () => {
+    expect(
+      files.filter(
+        (path) => path.endsWith('.woff2') || path.includes('/client/fonts/'),
+      ),
+    ).toEqual([]);
+  });
+
   it('цели exports — в архиве', () => {
     const targets = Object.values(PackageManifest.read(ROOT).exports()).map(
       (target) => target.replace(/^\.\//, ''),

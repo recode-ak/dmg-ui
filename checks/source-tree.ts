@@ -28,13 +28,20 @@ export class SourceFile {
   }
 }
 
-/** Чтение каталога `.ts` в набор `SourceFile` — единый способ чтения для всех сканеров. */
+/** Чтение каталога исходников в набор `SourceFile` — единый способ чтения для всех сканеров. */
 export class SourceTree {
-  protected constructor(protected readonly root: string) {}
+  protected constructor(
+    protected readonly root: string,
+    protected readonly extensions: readonly string[],
+  ) {}
 
-  /** Все `.ts` под `root/dir` (рекурсивно, кроме `node_modules`); пути — от `root`, по алфавиту. */
-  static read(root: string, dir: string): SourceFile[] {
-    return new SourceTree(root).files(dir);
+  /** Все `.ts` (или файлы с `extensions`) под `root/dir` (рекурсивно, кроме `node_modules`); пути — от `root`, по алфавиту. */
+  static read(
+    root: string,
+    dir: string,
+    extensions: readonly string[] = ['.ts'],
+  ): SourceFile[] {
+    return new SourceTree(root, extensions).files(dir);
   }
 
   protected files(dir: string): SourceFile[] {
@@ -50,7 +57,7 @@ export class SourceTree {
       const path = `${dir}/${entry.name}`;
       if (entry.isDirectory()) {
         if (entry.name !== 'node_modules') found.push(...this.collect(path));
-      } else if (entry.name.endsWith('.ts')) {
+      } else if (this.extensions.some((end) => entry.name.endsWith(end))) {
         found.push(path);
       }
     }
