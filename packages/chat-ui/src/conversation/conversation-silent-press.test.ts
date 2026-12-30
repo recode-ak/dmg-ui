@@ -778,7 +778,7 @@ describe('Дело без ответа и чтение без ответа — �
 
     await expect(s.press('Выполнено')).rejects.toThrow('render-mark');
 
-    expect(s.body()).toBe(`${UNSURE}\n\nВнутренняя ошибка`);
+    expect(s.body()).toBe(`${UNSURE}\n\nПроизошёл сбой`);
     expect(s.labels()).toEqual(['Повторить', 'В начало']);
   });
 });

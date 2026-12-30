@@ -52,7 +52,7 @@ export const TaskKindSocketDef = SocketDef.define({
 - **`load({ host, given, read, context })`** отвечает одним из трёх (`PlugAnswer<P>`); хозяин места `host` сужает тип: `'screen'` — с контекстом личности, `'notification'` — без него (§ 7):
   - `{ data, take }` — показ;
   - `undefined` — «дела нет», сюда же «нет такого» и «не этому» (`ACCESS_DENIED` того, у кого дела нет): вернёшь их отказом — закроется экран хозяина; молчание сервиса сюда не переводи;
-  - `err` — чтение не удалось: `if (!listed.ok) return listed;` (D-UI-247), не бросай — бросок это дефект кода вклада («Внутренняя ошибка» и запись `defect`); что делает с отказом хозяин — § 5.
+  - `err` — чтение не удалось: `if (!listed.ok) return listed;` (D-UI-247), не бросай — бросок это дефект кода вклада («Произошёл сбой» и запись `defect`); что делает с отказом хозяин — § 5.
 - **Карты по показу** (`data`, `given`, `context`): `commands` — вход UC решения (без записи — вход варианта), `go` — адрес перехода (у каждого перехода обязателен), `availability`, `choices`, `defaults` — как у экрана. Запись варианту, которого нет в Def или не того вида, — бросок юнита вклада.
 
 Образец — [tasks-section.pcode.ts](../../packages/example/src/frontend/todo/logic/shared/tasks-section.pcode.ts); что проверять тестом — строка «Код вклада» в [Тестах UI](../reference/testing.md). Заготовки — виды `gen socket` и `gen plug` ([виды генератора](./gen-kinds.md) § 3.5).
