@@ -280,4 +280,19 @@ describe('ScreenView — разметка Svelte', () => {
     expect(html).not.toContain('Карточка');
     expect(html.match(/data-form="card"/g)).toHaveLength(1);
   });
+
+  it('открывающее действие с причиной: название текстом, причина — в ряду строки', () => {
+    const html = markup({
+      forms: [card({ available: false, reason: 'Нет доступа' })],
+      show: inRow({ opens: 'card' }),
+    });
+
+    expect(rowOf(html)).toMatch(
+      /<div class="app-pick[^"]*">.*<p[^>]*> ?Хлеб.*?<\/p>/,
+    );
+    expect(rowOf(html)).toMatch(
+      /<div class="app-acts[^"]*"> ?<form data-form="card"[^>]*> ?<small class="dmg-sub" data-why="card">Нет доступа</,
+    );
+    expect(html.match(/data-form="card"/g)).toHaveLength(1);
+  });
 });

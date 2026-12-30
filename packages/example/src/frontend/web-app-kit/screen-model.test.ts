@@ -467,6 +467,34 @@ describe('screenModel — недоступное не показываем', () 
     expect(model.forms.map((form) => form.place)).toEqual(['action', 'folded']);
   });
 
+  it('строку открывают действием без полей с причиной: название остаётся, действие — в ряду строки', () => {
+    const inRow = (over: Partial<PageForm>) => {
+      const model = screenModel(
+        region([action('card', over)]),
+        draws({
+          items: {
+            list: 'none',
+            none: '',
+            rows: [{ title: 'Хлеб', opens: 'card' }],
+          },
+        }),
+      );
+      const [row] = model.items?.rows ?? [];
+      return [
+        row?.opens?.name,
+        row?.forms?.map((form) => [form.name, form.button.why]),
+        model.forms,
+      ];
+    };
+
+    expect(inRow({})).toEqual(['card', undefined, []]);
+    expect(inRow({ available: false, reason: 'Нет доступа' })).toEqual([
+      undefined,
+      [['card', 'Нет доступа']],
+      [],
+    ]);
+  });
+
   it('действие строки с причиной не попадает и в чужие блоки', () => {
     const names = screenModel(region([]), draws({}))
       .rows.flat()

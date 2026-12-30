@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'bun:test';
 import type { PageForm, PageRowButton } from 'dmg-ui/web-ui';
+import { screenModel } from '../screen-model';
 import type {
   FieldModel,
   FormModel,
   RowButtonModel,
   ScreenModel,
 } from '../screen-model.types';
+import type { SessionRegion } from '../screen-session';
 import { drawScreen, type ScreenActions } from './plain-draw';
 
 /** Узел разметки: ровно то, чем пользуется отрисовка. */
@@ -459,6 +461,56 @@ describe('drawScreen — «Проверить» (D-UI-248)', () => {
 
     t.draw(model({ note: 'заметка', forms: [], links: [] }));
 
+    expect(t.root.all('button')).toEqual([]);
+  });
+});
+
+describe('drawScreen — строка с недоступным открывающим действием', () => {
+  it('название текстом, причина — в ряду строки', () => {
+    const card = {
+      kind: 'action',
+      name: 'card',
+      key: 'action:card',
+      label: 'Карточка',
+      primary: false,
+      available: false,
+      reason: 'Нет доступа',
+    } as unknown as PageForm;
+    const region = {
+      state: {
+        status: 'ready',
+        address: { screen: 'set/mod/list', params: {} },
+        view: { data: {} },
+        refreshing: false,
+        issues: [],
+      },
+      forms: { forms: [card], links: [], rows: [] },
+      past: false,
+      busy: new Set(),
+      scope: 's0',
+    } as unknown as SessionRegion;
+    const t = setup();
+
+    t.draw(
+      screenModel(region, () => ({
+        title: 'Задачи',
+        show: () => ({
+          items: {
+            list: 'none',
+            none: '',
+            rows: [{ title: 'Хлеб', opens: 'card' }],
+          },
+        }),
+      })),
+    );
+
+    expect(t.one('span').textContent).toBe('Хлеб');
+    const acts = t.root
+      .all('div')
+      .find((found) => found.attributes.class === 'app-acts');
+    expect(acts?.all('small').map((found) => found.textContent)).toEqual([
+      'Нет доступа',
+    ]);
     expect(t.root.all('button')).toEqual([]);
   });
 });

@@ -229,14 +229,22 @@ const itemsOf = (
             form: pick,
             field: items.pick.field,
           };
-    // Недоступное с причиной в строке не стоит.
+    const named = item.opens === undefined ? undefined : forms.get(item.opens);
+    // Форма без полей с причиной выводит причину вместо кнопки: на месте
+    // названия оно бы пропало. Такое действие стоит в ряду строки.
+    const barred =
+      named?.fields.length === 0 && named.button.why !== undefined
+        ? named
+        : undefined;
+    const opens = barred === undefined ? named : undefined;
+    // Прочее недоступное с причиной в строке не стоит.
     const own = (item.forms ?? [])
       .flatMap((name) => forms.get(name) ?? [])
-      .filter((form) => form.place !== 'none')
+      .filter((form) => form !== barred && form.place !== 'none')
+      .concat(barred ?? [])
       .toSorted(
         (a, b) => Number(b.fields.length > 0) - Number(a.fields.length > 0),
       );
-    const opens = item.opens === undefined ? undefined : forms.get(item.opens);
     return {
       ...(own.length === 0 ? {} : { forms: own }),
       ...(opens === undefined ? {} : { opens }),
