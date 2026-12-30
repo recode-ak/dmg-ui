@@ -120,3 +120,24 @@ describe('web-приложение: нажатие без связи', () => {
     SECONDS,
   );
 });
+
+describe('web-приложение: телефон боком', () => {
+  test(
+    'главная кнопка дела видна целиком выше меню, без прокрутки',
+    async () => {
+      const { fixture, page } = await started();
+      await addTask(page);
+      // Заново: без заметки «Задача создана», как при обычном открытии.
+      await page.goto(`${fixture.origin}/`);
+      await page.waitFor(DEAL);
+      await page.view({ width: 800, height: 360, theme: 'light' });
+
+      await page.waitUntil(`(() => {
+        const deal = document.querySelector('${DEAL}').getBoundingClientRect();
+        const menu = document.querySelector('.app-menu').getBoundingClientRect();
+        return scrollY === 0 && deal.top >= 0 && deal.bottom <= menu.top;
+      })()`);
+    },
+    SECONDS,
+  );
+});

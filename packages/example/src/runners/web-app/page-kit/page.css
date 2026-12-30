@@ -798,3 +798,38 @@ body > :is(.dmg-say, .dmg-sub, .dmg-go) {
   padding: 1.5rem;
   text-align: center;
 }
+
+/*
+ * Телефон боком: шапка и меню брали треть высоты, и кнопка дела уходила за
+ * край. Обычный телефон стоя сюда попадает, когда клавиатура сжала страницу.
+ */
+@media (width < 64rem) and (height < 30rem) {
+  html {
+    scroll-padding-block: 4rem 3.75rem;
+  }
+  /* Меню строкой: значок рядом с надписью. */
+  .app-menu a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-block-size: var(--dmg-tap);
+    font-size: 0.9375rem;
+  }
+  .app-menu a[aria-current]::before {
+    inset-inline-start: calc(50% - 1.125rem);
+  }
+  .app-body {
+    padding-block-start: 0.5rem;
+  }
+  /* Крупнее — две строки заголовка. */
+  .app .dmg-say {
+    font-size: clamp(1.5rem, 1.15rem + 2cqi, 2.25rem);
+  }
+  /* Лист под именем выше такого экрана. */
+  .app-me > div {
+    max-block-size: calc(100svh - 4rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
