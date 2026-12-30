@@ -150,6 +150,7 @@ export class MessagePreview {
       this.views,
       new RefTable(PREVIEW_EPOCH),
       new OptionLayout(this.capabilities.options.max),
+      this.capabilities,
     );
   }
 

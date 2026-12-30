@@ -115,6 +115,7 @@ export class Conversation {
       spec.views,
       this.refs,
       new OptionLayout(spec.messenger.capabilities.options.max),
+      spec.messenger.capabilities,
       home,
     );
     this.wizardReplies = new WizardReplies(

@@ -20,6 +20,7 @@ import type {
   MessageOption,
 } from '../message/message.types';
 import { TextBuilder } from '../message/text-builder';
+import type { MessengerCapabilities } from '../messenger/messenger.types';
 import type { AppChatViews } from '../view/app-chat-views';
 import { type ComposedScreen, ScreenComposer } from '../view/screen-composer';
 import { VIEW_TEXTS } from '../view/view.const';
@@ -77,13 +78,14 @@ export class ConversationReplies implements RefIssuer {
     views: AppChatViews,
     private readonly refs: RefTable,
     private readonly layout: OptionLayout,
+    private readonly capabilities: MessengerCapabilities,
     /** `id` экрана входа home; нет — кнопка справки любого экрана — о нём. */
     private readonly home?: string,
   ) {
     this.ids = new UiIds(views.set);
   }
 
-  /** Показ вида экрана `serial` на странице `page`; `lead` — заметка перед видом в первом сообщении, в показанное не входит. */
+  /** Показ вида экрана `serial` на странице `page`; `lead` — заметка над видом (`ScreenComposer.over`), в показанное не входит. */
   screen(
     composed: ComposedScreen,
     view: InstanceView,
@@ -91,11 +93,16 @@ export class ConversationReplies implements RefIssuer {
     lead?: string,
     page = 0,
   ): readonly Message[] {
-    const last = composed.messages.length - 1;
-    return composed.messages.map((message, i) => {
+    const messages = ScreenComposer.over(
+      lead,
+      composed.messages,
+      this.capabilities,
+    );
+    const last = messages.length - 1;
+    return messages.map((message, i) => {
       const links = message.links ?? [];
       return this.message(
-        i === 0 ? ScreenComposer.lead(lead, message.text) : message.text,
+        message.text,
         i === last
           ? this.options(message.options, links.length, view, serial, page)
           : [],

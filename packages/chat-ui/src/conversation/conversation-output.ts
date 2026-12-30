@@ -6,7 +6,7 @@ import type {
   MessengerPort,
   SendOptions,
 } from '../messenger/messenger.types';
-import { CONVERSATION_TEXTS } from './conversation.const';
+import { CONVERSATION_TEXTS, MAX_HANDLES } from './conversation.const';
 import type {
   ConversationSignal,
   ConversationTextOverrides,
@@ -246,7 +246,10 @@ export class ConversationOutput {
    * Место — для снимка (поля `LiveScreenJson`). Сообщение экрана-разговора и
    * сообщение с его текстом перед видом не пишутся. Сообщение сверх пределов
    * схемы в снимок не идёт: снимок пишется без него, после перезапуска уход
-   * прежнего сообщения (`retire`) пропускается.
+   * прежнего сообщения (`retire`) пропускается. Ссылок сверх предела схемы
+   * (вид из `MAX_VIEW_MESSAGES` сообщений и строка над ним, D-UI-269) — в
+   * снимке последние и без положения: после подъёма показ идёт новыми, иначе
+   * правка по равному числу оставила бы строку висеть сверху.
    */
   toJSON(): PlaceJson {
     const { history } = this;
@@ -254,9 +257,10 @@ export class ConversationOutput {
       !this.talk && v.is(PlaceMessageSchema, this.message)
         ? this.message
         : undefined;
+    const cut = this.handles.length > MAX_HANDLES;
     return {
-      handles: [...this.handles],
-      ...(this.latest ? { latest: true } : {}),
+      handles: this.handles.slice(-MAX_HANDLES),
+      ...(this.latest && !cut ? { latest: true } : {}),
       ...(history === undefined ? {} : { history }),
       ...(message === undefined ? {} : { message }),
     };
