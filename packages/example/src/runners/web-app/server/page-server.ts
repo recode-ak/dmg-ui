@@ -94,13 +94,16 @@ const ready = ({ body, headers }: PageFile) => new Response(body, { headers });
 
 /** Значение cookie: ровно одно вхождение имени — как у `PageGate`. */
 const cookieOf = (header: string | null, name: string): string | undefined => {
-  const values = (header ?? '')
+  const values = cookiesOf(header, name);
+  return values.length === 1 ? values[0] : undefined;
+};
+
+const cookiesOf = (header: string | null, name: string): string[] =>
+  (header ?? '')
     .split(';')
     .map((pair) => pair.trim())
     .filter((pair) => pair.startsWith(`${name}=`))
     .map((pair) => pair.slice(name.length + 1));
-  return values.length === 1 ? values[0] : undefined;
-};
 
 export const servePage = async <U extends Subject>({
   passes,
@@ -216,8 +219,11 @@ export const servePage = async <U extends Subject>({
       logger.warn(LOG_SOURCE, 'выход отклонён');
       return status(403);
     }
-    const token = cookieOf(request.headers.get('cookie'), passes.cookie);
-    if (token !== undefined) {
+    // Имя дважды — выходят оба: стёртая cookie при живом пропуске обманула бы.
+    for (const token of cookiesOf(
+      request.headers.get('cookie'),
+      passes.cookie,
+    )) {
       own.remove(token);
       opened.close(token);
     }

@@ -40,8 +40,14 @@ export class PersonPasses {
     db.run(
       'CREATE TABLE IF NOT EXISTS pass (hash TEXT PRIMARY KEY, uuid TEXT NOT NULL, expires INTEGER NOT NULL) STRICT',
     );
-    db.run('DELETE FROM pass WHERE expires <= ?', [now()]);
-    return new PersonPasses(db, now, ttlS);
+    const passes = new PersonPasses(db, now, ttlS);
+    passes.sweep();
+    return passes;
+  }
+
+  /** Просроченные строки: у долго живущего сервера иначе копятся. */
+  private sweep(): void {
+    this.db.run('DELETE FROM pass WHERE expires <= ?', [this.now()]);
   }
 
   /** Новый пропуск человека: 32 случайных байта. Наружу — только сейчас. */
@@ -49,6 +55,7 @@ export class PersonPasses {
     const pass = Buffer.from(
       crypto.getRandomValues(new Uint8Array(32)),
     ).toString('base64url');
+    this.sweep();
     this.db.run('INSERT INTO pass (hash, uuid, expires) VALUES (?, ?, ?)', [
       hashOf(pass),
       uuid,

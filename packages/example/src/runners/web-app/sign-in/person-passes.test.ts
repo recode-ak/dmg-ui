@@ -129,6 +129,26 @@ describe('PersonPasses — пропуск', () => {
   });
 });
 
+describe('PersonPasses — уборка при выдаче', () => {
+  it('issue удаляет просроченные строки, живые остаются', () => {
+    const { passes, now, file } = open();
+    passes.issue('anna');
+    now.ms += DAY;
+    const living = passes.issue('boris');
+    now.ms += TTL - DAY;
+
+    passes.issue('clara');
+
+    const db = new Database(file, { readonly: true });
+    expect(db.query('SELECT uuid FROM pass ORDER BY uuid').all()).toEqual([
+      { uuid: 'boris' },
+      { uuid: 'clara' },
+    ]);
+    db.close();
+    expect(passes.person(living)).toBe('boris');
+  });
+});
+
 describe('PersonPasses — продление', () => {
   it('дважды за сутки — одна запись', () => {
     const { passes, now } = open();

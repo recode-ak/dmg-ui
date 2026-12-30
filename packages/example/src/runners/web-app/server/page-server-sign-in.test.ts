@@ -354,6 +354,30 @@ describe('POST /_leave', () => {
     expect(JSON.stringify(s.logger.records)).not.toContain(pass);
   });
 
+  it('две cookie пропуска — оба удалены, соединения обоих закрыты', async () => {
+    const s = await serve();
+    const first = s.passes.issue(ANNA);
+    const second = s.passes.issue(BORIS);
+    const mine = await s.connect(first);
+    const theirs = await s.connect(second);
+
+    const sent = await fetch(`${s.origin}/_leave`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        Origin: s.origin,
+        Cookie: `example_pass=${first}; example_pass=${second}`,
+      },
+    });
+
+    expect(sent.status).toBe(303);
+    expect(sent.headers.get('set-cookie')).toBe(cleared('example_pass'));
+    expect(s.passes.person(first)).toBeUndefined();
+    expect(s.passes.person(second)).toBeUndefined();
+    expect(await mine.closed).toBe(1000);
+    expect(await theirs.closed).toBe(1000);
+  });
+
   it('GET /_leave не выводит', async () => {
     const s = await serve();
     const pass = s.passes.issue(ANNA);
