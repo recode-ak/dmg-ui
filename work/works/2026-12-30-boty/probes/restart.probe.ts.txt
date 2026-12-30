@@ -1,0 +1,23 @@
+import { test } from 'bun:test';
+import { CompleteTaskUcDef, MemoryMessenger, ok, sceneOf } from './zz-scene';
+
+// Снимок записан до нажатия, дело исполнилось, процесс упал раньше записи и показа.
+for (const home of ['start', 'chat', 'step'] as const)
+  for (const kind of ['правит', 'не правит'] as const)
+    test(`${home}, ${kind}`, async () => {
+      const messenger = kind === 'правит' ? MemoryMessenger.editing() : MemoryMessenger.windowed(() => 0);
+      const world = { mark: 'm', loads: 0, calls: [] } as never;
+      const label = home === 'start' ? 'Выполнено' : home === 'chat' ? 'Отметить' : 'Завершить';
+      const first = sceneOf(world, messenger, undefined, undefined, home);
+      first.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+      await first.enter(home);
+      const ref = first.refOf(label);
+      const saved = JSON.parse(JSON.stringify(first.conversation.snapshot()));
+      messenger.failNext('unreachable' as never);
+      await first.pressRef(ref).catch(() => {});
+      const next = sceneOf(world, messenger, saved, undefined, home);
+      next.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+      const mark = next.mark();
+      await next.pressRef(ref).catch(() => {});
+      console.log(`${home}/${kind}: до падения дел ${first.runs()}, той же кнопкой после подъёма ${next.runs()} ${JSON.stringify(next.said(mark))}`);
+    });
