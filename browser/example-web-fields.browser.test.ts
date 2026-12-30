@@ -394,8 +394,8 @@ describe('карточка: «Напомнить» — булево и дата'
   );
 });
 
-describe('«Назначенные мне»: выбор и выполнение своего поручения', () => {
-  /** Анна создала задачу, открыла карточку и назначила её себе; затем открыла «Назначенные мне». */
+describe('«Поручения»: выбор и выполнение своего поручения', () => {
+  /** Анна создала задачу, открыла карточку и назначила её себе; затем открыла «Поручения». */
   const assignedToSelf = async (): Promise<BrowserPage> => {
     const page = await onCard();
     await page.evaluate(`(() => {
@@ -415,7 +415,7 @@ describe('«Назначенные мне»: выбор и выполнение 
     // списком: однозначный признак готовности — область не приглушена и в ней
     // доступная галочка нового экрана.
     await page.waitUntil(
-      `${regionHas('main', 'Назначенные мне')}
+      `${regionHas('main', 'Поручения')}
         && document.querySelector('.region-main').getAttribute('aria-busy') === 'false'
         && document.querySelector('.region-main .rows input[type="checkbox"]:not(:disabled)') !== null`,
     );

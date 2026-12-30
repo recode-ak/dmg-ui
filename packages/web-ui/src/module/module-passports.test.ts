@@ -48,7 +48,7 @@ describe('ModulePassports', () => {
       routes: ['/', '/assigned', '/menu'],
       menu: [
         { label: 'Мои задачи', href: '/' },
-        { label: 'Назначенные мне', href: '/assigned' },
+        { label: 'Поручения', href: '/assigned' },
         { label: 'Начать работу', href: '/menu' },
       ],
     });

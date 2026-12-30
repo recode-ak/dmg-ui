@@ -176,7 +176,7 @@ describe('RegionFrame — готовый вид', () => {
     expect(model.body?.kind).toBe('card');
   });
 
-  test('«Назначенные мне» — тело assigned', async () => {
+  test('«Поручения» — тело assigned', async () => {
     const { w, a, frame } = await world();
     const b = await openTab(w, TOKEN_BORIS, 'b');
     await b.client.route('/assigned');
@@ -186,7 +186,7 @@ describe('RegionFrame — готовый вид', () => {
 
     expect(model).toMatchObject({
       screen: ASSIGNED_ID,
-      title: 'Назначенные мне',
+      title: 'Поручения',
     });
     expect(model.body?.kind).toBe('assigned');
   });
@@ -864,7 +864,7 @@ describe('RegionFrame — «Да» подтверждения доходит д�
   });
 });
 
-/** Анна с открытой «Хлеб», назначенной себе; «Назначенные мне» в окне, строка отмечена — действие доступно. */
+/** Анна с открытой «Хлеб», назначенной себе; «Поручения» в окне, строка отмечена — действие доступно. */
 const assignedWorld = async () => {
   const { w, a, frame } = await world(['Хлеб']);
   await a.client.submit('side', 'assign', {
@@ -879,8 +879,8 @@ const assignedWorld = async () => {
   return { w, a, frame };
 };
 
-describe('RegionFrame — «Назначенные мне»: действия под приглушением', () => {
-  /** Действие `completeSelected` тела «Назначенные мне»; нет — бросок. */
+describe('RegionFrame — «Поручения»: действия под приглушением', () => {
+  /** Действие `completeSelected` тела «Поручения»; нет — бросок. */
   const completeSelected = (model: RegionModel) => {
     if (model.body?.kind !== 'assigned') throw new Error('нужно тело assigned');
     const found = model.body.actions.find((x) => x.name === 'completeSelected');
@@ -903,7 +903,7 @@ describe('RegionFrame — «Назначенные мне»: действия п
   });
 
   for (const [name, mark] of states) {
-    test(`${name}: строки и все действия «Назначенные мне» выключены, включая «Выполнить выбранные»`, async () => {
+    test(`${name}: строки и все действия «Поручения» выключены, включая «Выполнить выбранные»`, async () => {
       const { a, frame } = await assignedWorld();
 
       const model = frame.next({ ...a.client.region('modal'), ...mark });
@@ -914,7 +914,7 @@ describe('RegionFrame — «Назначенные мне»: действия п
     });
   }
 
-  test('загрузка другого экрана: прежние «Назначенные мне» без управления, действия тоже', async () => {
+  test('загрузка другого экрана: прежние «Поручения» без управления, действия тоже', async () => {
     const { a, frame } = await assignedWorld();
     frame.next(a.client.region('modal'));
 
@@ -1040,7 +1040,7 @@ describe('RegionFrame — справка области', () => {
     expect(lines).toContain(`${actions.jumpTo.label} — ${actions.jumpTo.hint}`);
   });
 
-  test('справка меню: двери по подписям Def, подсказка «Назначенные мне» — из сторис; у «Мои задачи» (две сторис) подсказки нет', async () => {
+  test('справка меню: двери по подписям Def, подсказка «Поручения» — из сторис; у «Мои задачи» (две сторис) подсказки нет', async () => {
     const { a, frame } = await world();
     await a.client.route('/menu');
     const { actions } = MainMenuScreenDef;

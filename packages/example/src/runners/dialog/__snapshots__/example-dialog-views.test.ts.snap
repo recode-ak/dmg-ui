@@ -47,7 +47,7 @@ exports[`ExamplePreview через DialogRenderer — снимки пример�
 `;
 
 exports[`ExamplePreview через DialogRenderer — снимки примеров assignedTasks two 1`] = `
-"Назначенные мне
+"Поручения
 • Хлеб
 • Молоко — выполнена
 
@@ -61,7 +61,7 @@ exports[`ExamplePreview через DialogRenderer — снимки пример�
 "Начать работу
 
 [Мои задачи]
-[Назначенные мне]
+[Поручения]
 [Мой профиль]
 [Закрыть]"
 `;
@@ -126,7 +126,7 @@ exports[`ExamplePreview через DialogRenderer — снимки пример�
 Открыть задачу (https://example.org/tasks/5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6)
 
 [Выполнить]
-[Назначенные мне]"
+[Поручения]"
 `;
 
 exports[`ExamplePreview через DialogRenderer — снимки примеров уведомление taskCompleted sample 1`] = `

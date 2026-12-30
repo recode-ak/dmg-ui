@@ -19,7 +19,7 @@ type Note = typeof TaskAssignedNotificationDef;
 /**
  * Код уведомления: название задачи — из поручений получателя
  * (`listAssignedTasks` от его имени), адрес задачи — для ссылки `details`
- * (D-UI-168); ссылка — экран «Назначенные мне»; после «Выполнить» —
+ * (D-UI-168); ссылка — экран «Поручения»; после «Выполнить» —
  * заметка `completed` с адресом задачи из входа UC.
  */
 export class TaskAssignedNotificationCode extends NotificationCode<Note> {

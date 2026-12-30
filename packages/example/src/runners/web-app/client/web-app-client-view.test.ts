@@ -178,7 +178,7 @@ describe('Shell — уведомления', () => {
     at: '19:05',
     label: 'Тебе назначена задача',
     text: 'Хлеб',
-    links: [{ label: 'Назначенные мне', address: { screen: 'a', params: {} } }],
+    links: [{ label: 'Поручения', address: { screen: 'a', params: {} } }],
     outlinks: [],
   };
   const notes = [note, { ...note, key: '2' }];

@@ -325,9 +325,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     if (notice === undefined) throw new Error('уведомление не дошло');
     expect(notice.peer).toBe(PEER);
     expect(textOf(notice.message)).toBe('Тебе назначена задача: Сыр');
-    expect(notice.message.options.map((o) => o.label)).toEqual([
-      'Назначенные мне',
-    ]);
+    expect(notice.message.options.map((o) => o.label)).toEqual(['Поручения']);
     const ref = notice.message.options[0]?.ref;
     if (ref === undefined) throw new Error('у уведомления нет ссылки');
     expect(ref).toMatch(/^[a-z0-9]{1,16}$/);
@@ -335,7 +333,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
       ref,
       kind: 'open',
       address: { screen: ASSIGNED, params: {} },
-      label: 'Назначенные мне',
+      label: 'Поручения',
     });
     expect(s.logger.records).toEqual([]);
   });
@@ -484,7 +482,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     }
     expect(action.label).toBe(COMPLETE_LABEL);
     expect(action.row).toBe('actions');
-    expect(link.label).toBe('Назначенные мне');
+    expect(link.label).toBe('Поручения');
     expect(link.row).toBeUndefined();
     const refs = s.conversation.snapshot().refs;
     expect(refs).toHaveLength(before.refs.length + 2);
@@ -502,7 +500,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
       ref: link.ref,
       kind: 'open',
       address: { screen: ASSIGNED, params: {} },
-      label: 'Назначенные мне',
+      label: 'Поручения',
     });
   });
 
@@ -1206,7 +1204,7 @@ describe('уведомление беседы — кнопка-ссылка (D-U
       notice?.message.options.map(({ label, row }) => ({ label, row })),
     ).toEqual([
       { label: COMPLETE_LABEL, row: NOTICE_ACTIONS_ROW },
-      { label: 'Назначенные мне', row: undefined },
+      { label: 'Поручения', row: undefined },
     ]);
     expect(
       textOf(notice?.message ?? { kind: 'text', text: [], options: [] }),
@@ -1292,7 +1290,7 @@ describe('уведомление беседы — кнопка-ссылка (D-U
     });
     expect(notice.message.options.map((o) => o.label)).toEqual([
       COMPLETE_LABEL,
-      'Назначенные мне',
+      'Поручения',
     ]);
   });
 

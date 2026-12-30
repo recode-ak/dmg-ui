@@ -127,7 +127,7 @@ describe('ShellNotes', () => {
         key: '1',
         at: '19:05',
         label: 'Тебе назначена задача',
-        links: [{ label: 'Назначенные мне', address: LINK }],
+        links: [{ label: 'Поручения', address: LINK }],
         outlinks: [],
       },
     ]);
@@ -194,7 +194,7 @@ describe('ShellNotes', () => {
     arrive(completed('Хлеб'));
 
     expect(made.list.map(({ links }) => links[0]?.label)).toEqual([
-      'Назначенные мне',
+      'Поручения',
       '📋 Остальные мои задачи',
     ]);
   });

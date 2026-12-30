@@ -51,7 +51,7 @@ import type { PageTab } from './support/page-tab';
 // | сценарий источника                                 | сценарий набора                                              | describe     |
 // |----------------------------------------------------|--------------------------------------------------------------|--------------|
 // | 1 менторы: действия разным людям, сразу при выделении | «Выполнить выбранные» по роли и праву над выделенным, без запроса | сценарий 1   |
-// | 2 школа → менторы → карточка ментора → карточка пользователя → обратно | «Назначенные мне» → карточка исполнителя → обратно тем же путём; «К моим задачам» — шаг, «Назад» по пути | сценарий 2   |
+// | 2 школа → менторы → карточка ментора → карточка пользователя → обратно | «Поручения» → карточка исполнителя → обратно тем же путём; «К моим задачам» — шаг, «Назад» по пути | сценарий 2   |
 // | 3 в боте нет управления ценностями                 | беседа без `viewUser`, экран тот же                          | сценарий 3   |
 // | 4 «Менторы» без менторов: видно, но закрыто        | `createTask` закрыт правилом лимита, с текстом отказа        | сценарий 4   |
 // | 5 поле email с пояснением                          | `jumpTo.part` (число 1…99), `create.title` (строка с подсказкой и примером) | сценарий 5   |
@@ -328,9 +328,9 @@ describe('сценарий 1 — «Выполнить выбранные» по 
   });
 });
 
-describe('сценарий 2 — «Назначенные мне» → карточка исполнителя → обратно тем же путём', () => {
+describe('сценарий 2 — «Поручения» → карточка исполнителя → обратно тем же путём', () => {
   /**
-   * Основная беседа: A открыл «Назначенные мне» и карточку исполнителя; пока он
+   * Основная беседа: A открыл «Поручения» и карточку исполнителя; пока он
    * на карточке, B назначает ему вторую задачу; A нажимает «Закрыть».
    */
   const returnFromCard = async () => {
@@ -407,7 +407,7 @@ describe('сценарий 2 — «Назначенные мне» → карт�
     expect(a.liveText()).toContain(SECOND);
   });
 
-  test('беседа, возврат с карточки исполнителя: снова «Назначенные мне», путь снят — «Назад» нет', async () => {
+  test('беседа, возврат с карточки исполнителя: снова «Поручения», путь снят — «Назад» нет', async () => {
     const { a } = await returnFromCard();
 
     expect(a.labels()).toContain(CARD);
@@ -451,12 +451,12 @@ describe('сценарий 2 — «Назначенные мне» → карт�
     expect(p.history.position).toBe(0);
   });
 
-  test('беседа, вход через меню: «Закрыть» на карточке — «Назначенные мне» с «Назад», «Назад» ведёт в меню', async () => {
+  test('беседа, вход через меню: «Закрыть» на карточке — «Поручения» с «Назад», «Назад» ведёт в меню', async () => {
     const w = worldOf('dialog-menu-return');
     const a = w.person(A);
     await w.assignToA();
     await a.enter('menu');
-    await a.press('Назначенные мне');
+    await a.press('Поручения');
     await a.press(CARD);
 
     await a.press('Закрыть');
@@ -472,13 +472,13 @@ describe('сценарий 2 — «Назначенные мне» → карт�
     expect(a.labels()).not.toContain('Назад');
   });
 
-  /** Меню → «Назначенные мне» → «Карточка исполнителя» (у A одно поручение). */
+  /** Меню → «Поручения» → «Карточка исполнителя» (у A одно поручение). */
   const cardFromMenu = async (name: string) => {
     const w = worldOf(name);
     const a = w.person(A);
     await w.assignToA();
     await a.enter('menu');
-    await a.press('Назначенные мне');
+    await a.press('Поручения');
     await a.press(CARD);
     return a;
   };
@@ -489,7 +489,7 @@ describe('сценарий 2 — «Назначенные мне» → карт�
     expect(a.labels()).toEqual([toTasks(), 'Закрыть', BACK]);
   });
 
-  test('беседа, «К моим задачам»: «Мои задачи» с «Назад» в конце; три «Назад» подряд — карточка, «Назначенные мне», меню', async () => {
+  test('беседа, «К моим задачам»: «Мои задачи» с «Назад» в конце; три «Назад» подряд — карточка, «Поручения», меню', async () => {
     const a = await cardFromMenu('dialog-tasks-chain');
 
     await a.press(toTasks());
@@ -507,7 +507,7 @@ describe('сценарий 2 — «Назначенные мне» → карт�
     expect(a.labels()).not.toContain(BACK);
   });
 
-  test('страница, «К моим задачам» в панели карточки: исход moved на список в main, панель остаётся; «Назад» браузера — «Назначенные мне» с панелью, ещё «Назад» — без панели', async () => {
+  test('страница, «К моим задачам» в панели карточки: исход moved на список в main, панель остаётся; «Назад» браузера — «Поручения» с панелью, ещё «Назад» — без панели', async () => {
     const p = await cardOnPage();
 
     const outcome = await p.tab.client.submit('side', 'tasks', {});
@@ -527,7 +527,7 @@ describe('сценарий 2 — «Назначенные мне» → карт�
 });
 
 describe('сценарий 3 — беседа без viewUser, экран тот же', () => {
-  test('беседа без viewUser: у «Назначенные мне» нет карточки исполнителя', async () => {
+  test('беседа без viewUser: у «Поручения» нет карточки исполнителя', async () => {
     const w = worldOf('dialog-trimmed', {
       dialogApp: ExampleTrimmedUiAppDef,
     });
@@ -540,7 +540,7 @@ describe('сценарий 3 — беседа без viewUser, экран тот
     expect(a.labels()).not.toContain(CARD);
   });
 
-  test('страница: у «Назначенные мне» есть действие карточки исполнителя', async () => {
+  test('страница: у «Поручения» есть действие карточки исполнителя', async () => {
     const w = worldOf('pages-assigned');
     const tab = await w.tab(A);
     await w.assignToA();
@@ -1105,7 +1105,7 @@ describe('сценарий 6 — меню → «Мои задачи» → окн
     expect(tab.client.region('side').status).toBe('empty');
   };
 
-  test('беседа, меню: вход menu даёт действия меню в порядке Def — «Мои задачи», «Назначенные мне», …, «Закрыть»', async () => {
+  test('беседа, меню: вход menu даёт действия меню в порядке Def — «Мои задачи», «Поручения», …, «Закрыть»', async () => {
     const w = worldOf('dialog-menu');
     const a = w.person(A);
 
@@ -1113,7 +1113,7 @@ describe('сценарий 6 — меню → «Мои задачи» → окн
 
     expect(a.labels().slice(0, MENU_LABELS.length)).toEqual(MENU_LABELS);
     expect(MENU_LABELS).toEqual(
-      expect.arrayContaining(['Мои задачи', 'Назначенные мне', 'Закрыть']),
+      expect.arrayContaining(['Мои задачи', 'Поручения', 'Закрыть']),
     );
   });
 
@@ -1239,7 +1239,7 @@ describe('сценарий 7 — справка по живому экрану: 
 
   test.each([
     ['меню', 'menu', '/menu'],
-    ['«Назначенные мне»', 'assigned', '/assigned'],
+    ['«Поручения»', 'assigned', '/assigned'],
   ])(
     '%s: лист справки на одном виде равен для приложений обоих каналов одного состава; текст беседы называет те же подписи, подсказки и причины',
     async (_, entry, route) => {
@@ -1261,7 +1261,7 @@ describe('сценарий 7 — справка по живому экрану: 
     },
   );
 
-  test('беседа, меню: справка показывает подсказку сторис followAssigned у «Назначенные мне»; в самом меню та же строка', async () => {
+  test('беседа, меню: справка показывает подсказку сторис followAssigned у «Поручения»; в самом меню та же строка', async () => {
     const w = worldOf('help-menu-door');
     const a = w.person(A);
     await a.enter('menu');
@@ -1307,7 +1307,7 @@ describe('сценарий 7 — справка по живому экрану: 
 
     const sheet = new ScreenHelp(ExamplePagesUiAppDef).of(mainView(tab));
     const names = [...sheet.items, ...sheet.leads].map((item) => item.name);
-    expect(b.text()).toContain('Справка: Назначенные мне');
+    expect(b.text()).toContain('Справка: Поручения');
     expect(b.text()).not.toContain(COMPLETE_ALL);
     expect(names).not.toContain('completeSelected');
     expect(JSON.stringify(sheet)).not.toContain(COMPLETE_ALL);
@@ -2124,7 +2124,7 @@ describe('подписи вариантов на живых экранах бе�
     expectDistinct(a);
   });
 
-  test('карточка задачи, «Назначенные мне» и карточка исполнителя', async () => {
+  test('карточка задачи, «Поручения» и карточка исполнителя', async () => {
     const w = worldOf('labels-cards');
     const a = w.person(A);
     await a.enter('menu');
@@ -2135,7 +2135,7 @@ describe('подписи вариантов на живых экранах бе�
 
     await w.assignToA(SECOND);
     await a.enter('menu');
-    await a.press('Назначенные мне');
+    await a.press('Поручения');
     expectDistinct(a);
     await a.press(CARD);
     expectDistinct(a);

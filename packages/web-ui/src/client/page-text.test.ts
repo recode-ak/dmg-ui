@@ -171,7 +171,7 @@ describe('PageText — три области', () => {
       title: 'Молоко',
     });
     expect(text.region('main')).toContain('Мои задачи');
-    expect(text.region('side')).toContain('Назначенные мне');
+    expect(text.region('side')).toContain('Поручения');
     expect(text.region('modal')).toContain('Молоко');
     expect(text.page()).toBe(
       [text.region('main'), text.region('side'), text.region('modal')].join(

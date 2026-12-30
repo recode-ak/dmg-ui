@@ -122,6 +122,8 @@ export const todoViews = (nameOf: NameOf) =>
       }),
     ),
     screenShow(AssignedTasksScreenDef, ({ tasks }, { selected }) => ({
+      // Подсказка зовёт отмечать: на пустом списке отмечать нечего.
+      ...(tasks.length === 0 ? { noHint: true as const } : {}),
       items: taskItems(tasks, selected),
       omit: CLOSE,
     })),

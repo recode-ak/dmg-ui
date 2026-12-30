@@ -183,12 +183,12 @@ test('сторис на страничном канале: задачи A, по�
   const w = await world();
   const { a, b } = w;
 
-  // 1. B: «Назначенные мне» в main, пусто.
+  // 1. B: «Поручения» в main, пусто.
   await b.client.route('/assigned');
   await settle(w);
   expect(b.client.region('main').view?.screen).toBe(ASSIGNED_ID);
   expect(b.client.region('main').view?.revision).toBe(1);
-  expect(b.text.page()).toContain('Назначенные мне');
+  expect(b.text.page()).toContain('Поручения');
   expect(b.text.page()).toContain('Поручений нет.');
 
   // 2. A: «Мои задачи»; форма create — выход created, затем вход start снова.

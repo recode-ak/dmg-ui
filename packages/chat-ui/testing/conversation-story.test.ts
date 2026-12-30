@@ -356,7 +356,7 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
     expect((await b.screen()).revision).toBe(listOfB.revision);
     expect(b.journal()).toHaveLength(journalOfB);
 
-    // 1. B открывает «Назначенные мне» — пусто; список B закрыт.
+    // 1. B открывает «Поручения» — пусто; список B закрыт.
     const assignedOfB = await b.enter('assigned');
     expect((await b.screen()).address).toEqual({
       screen: ASSIGNED,
@@ -421,7 +421,7 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
 
     // 9. У B — проактивный показ живого экрана и уведомление в чате; карточку
     // A событие назначения не перечитало. Показов экрана три: список,
-    // «Назначенные мне», проактивный; форма (правка или новое сообщение) и
+    // «Поручения», проактивный; форма (правка или новое сообщение) и
     // порядок относительно уведомления не закрепляются — проверяется набор
     // видимого.
     const screensB = b.screens();
@@ -440,7 +440,7 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
         ? `${TaskAssignedNotificationDef.label}: Сыр`
         : `${TaskAssignedNotificationDef.label}: Сыр\n\n${details}`,
     );
-    expect(labelsOf(assigned)).toEqual(['Выполнить', 'Назначенные мне']);
+    expect(labelsOf(assigned)).toEqual(['Выполнить', 'Поручения']);
     expect(assigned.links?.map((link) => link.label)).toEqual(
       editing ? [details] : undefined,
     );
@@ -461,7 +461,7 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
       `${TaskCompletedNotificationDef.label}: Сыр`,
     ]);
     expect(b.notices().map(labelsOf)).toEqual([
-      ['Выполнить', 'Назначенные мне'],
+      ['Выполнить', 'Поручения'],
       ['📋 Остальные мои задачи'],
     ]);
 

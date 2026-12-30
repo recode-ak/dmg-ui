@@ -522,7 +522,7 @@ describe('Gestures — формы и подтверждение', () => {
 });
 
 describe('Gestures — ссылки и закрытие', () => {
-  test('openLink ссылки уведомления: окно modal, «Назначенные мне»', async () => {
+  test('openLink ссылки уведомления: окно modal, «Поручения»', async () => {
     const { w } = gatedWorld();
     const a = await annaWith(w, ['Хлеб']);
     const g = new Gestures(a.client, () => {});
@@ -545,7 +545,7 @@ describe('Gestures — ссылки и закрытие', () => {
     expect(a.client.region('side').status).toBe('empty');
   });
 
-  test('follow: переход внутри страницы по пути — «Назначенные мне» в main', async () => {
+  test('follow: переход внутри страницы по пути — «Поручения» в main', async () => {
     const { w } = gatedWorld();
     const a = await annaWith(w, []);
     const g = new Gestures(a.client, () => {});
@@ -751,7 +751,7 @@ describe('Gestures — бросок порта', () => {
 });
 
 describe('InboxModel.of — входящие', () => {
-  test('назначение: текст «Тебе назначена задача: Хлеб» и ссылка на «Назначенные мне»', async () => {
+  test('назначение: текст «Тебе назначена задача: Хлеб» и ссылка на «Поручения»', async () => {
     const { w } = gatedWorld();
     const a = await annaWith(w, ['Хлеб']);
     const b = await openTab(w, TOKEN_BORIS, 'b');

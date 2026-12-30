@@ -153,7 +153,7 @@ export type CardBody = ScreenControls & {
 };
 
 /**
- * Тело «Назначенные мне»: строки с галочкой у открытых, действия и ссылки
+ * Тело «Поручения»: строки с галочкой у открытых, действия и ссылки
  * экрана, без форм.
  */
 export type AssignedBody = Pick<ScreenControls, 'actions' | 'links'> & {

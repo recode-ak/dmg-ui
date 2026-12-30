@@ -116,7 +116,7 @@ describe('web-приложение: уведомление видно на ст�
       );
 
       await page.click('[data-note="more"]');
-      await page.clickText('Назначенные мне', '.app-note-list li:first-child');
+      await page.clickText('Поручения', '.app-note-list li:first-child');
 
       await page.waitFor(shown('side', 'assignedTasks'));
       await page.waitUntil(
@@ -310,7 +310,7 @@ describe('web-приложение: уведомление видно на ст�
       await page.waitFor('[data-notice="offline"]');
 
       await page.click('[data-note="more"]');
-      await page.clickText('Назначенные мне', '.app-note-list');
+      await page.clickText('Поручения', '.app-note-list');
 
       await page.waitUntil(`document.activeElement?.matches('h1')`, 2000);
       expect(

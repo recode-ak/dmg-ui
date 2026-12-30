@@ -6,7 +6,7 @@ import { ExampleWebFixture } from './example-web.fixture';
 
 // «Назад» браузера и закрытие окна в настоящем Chrome: стек «список → меню →
 // окно». Один человек, одна вкладка: меню открывается ссылкой внутри
-// страницы (у него есть запись позади), окно — кнопкой «Назначенные мне».
+// страницы (у него есть запись позади), окно — кнопкой «Поручения».
 // Ожидание — только событиями (`popstate`, изменения DOM). Запускается только
 // `bun run browser`.
 
@@ -27,7 +27,7 @@ const WINDOW_CLOSED = `document.querySelector('dialog[open]') === null`;
 /** Текущая запись истории — не запись открытия окна: клиент снял её собственным «Назад» (запись окна и запись меню на одном адресе). */
 const WINDOW_RECORD_GONE = `!String(history.state).includes('"over":true')`;
 
-/** Анна вошла, на странице список; меню открыто ссылкой, поверх него — окно «Назначенные мне». */
+/** Анна вошла, на странице список; меню открыто ссылкой, поверх него — окно «Поручения». */
 const windowOpened = async (): Promise<BrowserPage> => {
   const fixture = await ExampleWebFixture.start(tmp().path);
   stops.push(() => fixture.stop());
@@ -38,7 +38,7 @@ const windowOpened = async (): Promise<BrowserPage> => {
   await page.waitUntil(mainHas('Мои задачи'));
   await page.click('a[href="/menu"]');
   await page.waitUntil(mainHas('Начать работу'));
-  await page.clickText('Назначенные мне', '.region-main');
+  await page.clickText('Поручения', '.region-main');
   await page.waitFor('dialog[open]');
   return page;
 };

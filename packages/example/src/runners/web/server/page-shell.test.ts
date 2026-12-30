@@ -74,7 +74,7 @@ describe('PageShell — страница приложения', () => {
     expect(html).toMatch(/<a\b[^>]*\bhref="\/"/);
     expect(html).toMatch(/<a\b[^>]*\bhref="\/assigned"/);
     expect(html).toContain('Мои задачи');
-    expect(html).toContain('Назначенные мне');
+    expect(html).toContain('Поручения');
   });
 
   test('в разметке нет имени cookie: данных запроса страница не несёт', () => {

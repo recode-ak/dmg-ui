@@ -12,7 +12,7 @@ export const examplePagesRoutes = [
   }),
   PageRouteDef.define({
     name: 'assigned',
-    label: 'Назначенные мне',
+    label: 'Поручения',
     description: 'Страница поручений вызывающему.',
     visible: true,
     path: '/assigned',

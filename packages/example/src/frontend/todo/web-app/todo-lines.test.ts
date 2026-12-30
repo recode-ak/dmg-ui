@@ -111,3 +111,12 @@ describe('виды экранов задач — карточка', () => {
     expect(show(TaskCardScreenDef, open(1)).facts).toHaveLength(2);
   });
 });
+
+describe('виды экранов задач — поручения', () => {
+  it('на пустом списке подсказки об отметке нет, с поручениями — есть', () => {
+    const tasks = [listRow(open(1))];
+
+    expect(show(AssignedTasksScreenDef, { tasks: [] }).noHint).toBe(true);
+    expect(show(AssignedTasksScreenDef, { tasks }).noHint).toBeUndefined();
+  });
+});

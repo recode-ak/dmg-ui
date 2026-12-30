@@ -123,7 +123,7 @@ new ScreenHelp(ExampleDialogUiAppDef).of(menuView);
 // { title: 'Начать работу', hint: 'Отсюда начинается работа: выбери раздел',
 //   items: [{ name: 'close', label: 'Закрыть' }],
 //   leads: [{ name: 'tasks', label: 'Мои задачи' },
-//           { name: 'assigned', label: 'Назначенные мне',
+//           { name: 'assigned', label: 'Поручения',
 //             hint: 'Смотри, что тебе поручили, и выполняй поручения' }] }
 ```
 

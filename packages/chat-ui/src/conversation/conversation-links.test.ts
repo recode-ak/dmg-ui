@@ -588,7 +588,7 @@ describe('Ссылки — вход по коду (enter с param)', () => {
     const { code } = await issued(w, a, WHO_A);
     await b.conversations.receive(w.signals.enter('menu', WHO_B));
     await b.conversations.receive(
-      w.signals.press(refOf(b, WHO_B, 'Назначенные мне'), WHO_B),
+      w.signals.press(refOf(b, WHO_B, 'Поручения'), WHO_B),
     );
     expect((await snapshotOf(w, WHO_B)).path).toHaveLength(1);
     expect(await screenIdOf(w, WHO_B)).toBe(ASSIGNED_ID);
@@ -853,7 +853,7 @@ describe('Ссылки — сигнал open: вход по адресу от п
     const b = w.node();
     await b.conversations.receive(w.signals.enter('menu', WHO_B));
     await b.conversations.receive(
-      w.signals.press(refOf(b, WHO_B, 'Назначенные мне'), WHO_B),
+      w.signals.press(refOf(b, WHO_B, 'Поручения'), WHO_B),
     );
     expect((await snapshotOf(w, WHO_B)).path).toHaveLength(1);
 

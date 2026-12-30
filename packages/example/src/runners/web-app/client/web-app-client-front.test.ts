@@ -32,7 +32,7 @@ import { webAppNotes } from '../web-app-notes';
 
 // «Впереди та область, экран в которой открыли последним» на настоящем
 // `PageClient`: что переход по истории открывает, а что клиент перечитывает.
-// Каркасу всё равно, какой экран в `side`: здесь это «Назначенные мне».
+// Каркасу всё равно, какой экран в `side`: здесь это «Поручения».
 
 const tmp = useTempDir('example-web-app-front-');
 const card = new AddressCodec(ExampleUiSetDef).encode(

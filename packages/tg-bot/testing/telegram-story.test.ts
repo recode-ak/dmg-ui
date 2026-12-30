@@ -276,7 +276,7 @@ const firstSteps = async (w: World) => {
   await a.say('/start');
   await a.say('Хлеб');
   await w.settle();
-  // 1. B открывает «Назначенные мне»: прежний список уходит.
+  // 1. B открывает «Поручения»: прежний список уходит.
   await b.say('/assigned');
   // 3. Ещё две задачи: на странице две, есть «Дальше».
   await a.say('Молоко');
@@ -344,7 +344,7 @@ describe('сторис на Telegram', () => {
     await w.settle();
 
     // 9. У B — уведомление в его чат: `sendMessage` с URL-кнопкой задачи
-    // первым рядом (D-UI-168) и кнопками «Выполнить» и «Назначенные мне».
+    // первым рядом (D-UI-168) и кнопками «Выполнить» и «Поручения».
     const noticesOfB = () =>
       b
         .calls()
@@ -367,7 +367,7 @@ describe('сторис на Telegram', () => {
         },
       ],
       [{ text: 'Выполнить', callback_data: expect.any(String) }],
-      [{ text: 'Назначенные мне', callback_data: expect.any(String) }],
+      [{ text: 'Поручения', callback_data: expect.any(String) }],
     ]);
 
     // 10. A выполняет задачу на карточке; B получает «Поручение выполнено».
@@ -384,7 +384,7 @@ describe('сторис на Telegram', () => {
         notice.reply_markup?.inline_keyboard.flat().map((b) => b.text),
       ),
     ).toEqual([
-      ['Открыть задачу', 'Выполнить', 'Назначенные мне'],
+      ['Открыть задачу', 'Выполнить', 'Поручения'],
       ['📋 Остальные мои задачи'],
     ]);
 

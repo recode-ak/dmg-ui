@@ -31,7 +31,7 @@ describe('UiNotificationDocs: файл на учебном наборе', () => 
     );
     expect(text).toContain('→ Уведомляется событием: ');
     expect(lineWith(text, '→ Ведёт на экран:')).toContain(
-      '[Назначенные мне](assignedTasks.md)',
+      '[Поручения](assignedTasks.md)',
     );
   });
 

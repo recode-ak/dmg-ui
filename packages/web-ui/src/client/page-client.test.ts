@@ -451,7 +451,7 @@ describe('PageClient.route', () => {
     await client.route('/assigned');
 
     expect(client.region('main').view?.screen).toBe(ASSIGNED_ID);
-    expect(text.page()).toContain('Назначенные мне');
+    expect(text.page()).toContain('Поручения');
   });
 
   test('маршрут /menu — вход menu: меню в main без вызовов на сервер, в тексте подпись и действия', async () => {
@@ -466,7 +466,7 @@ describe('PageClient.route', () => {
     ).toEqual(['tasks', 'assigned', 'profile', 'close']);
     expect(text.page()).toContain('Начать работу');
     expect(text.page()).toContain('Мои задачи');
-    expect(text.page()).toContain('Назначенные мне');
+    expect(text.page()).toContain('Поручения');
   });
 
   test('неразборчивый URL — вход start с заметкой: подписка на список и его чтение', async () => {
@@ -4464,7 +4464,7 @@ const stepped = async () => {
   return t;
 };
 
-/** Поручение с исполнителем: у «Назначенные мне» появляется карточка исполнителя. */
+/** Поручение с исполнителем: у «Поручения» появляется карточка исполнителя. */
 const ASSIGNEE_ROW = {
   ...stateOf(TASK_A, 'Хлеб', 'open'),
   ownerId: testUuid(9),
@@ -6788,7 +6788,7 @@ describe('PageClient — отрезанная ветка приложения', 
     return page;
   };
 
-  test('у «Назначенные мне» нет действия карточки исполнителя', async () => {
+  test('у «Поручения» нет действия карточки исполнителя', async () => {
     const actions = (await client()).region('main').view?.actions;
     const names = actions?.map((action) => action.name);
 
@@ -9365,7 +9365,7 @@ describe('PageClient — слова области: события не зати
       expect(statuses(main)).toContain('loading');
     });
 
-    /** Меню в окне над «Назначенные мне»; «Закрыть» ведёт корень на `start`. */
+    /** Меню в окне над «Поручения»; «Закрыть» ведёт корень на `start`. */
     const closingMenu = async () => {
       const t = tab(answered(), undefined, [
         { screen: MainMenuScreenDef, region: 'modal' },
@@ -9415,7 +9415,7 @@ describe('PageClient — слова области: события не зати
       expect(screenIn(client, 'modal')).toBe(MENU_ID);
     });
 
-    /** Список корнем, позади есть своя запись, рядом — «Назначенные мне». */
+    /** Список корнем, позади есть своя запись, рядом — «Поручения». */
     const returnable = async () => {
       const t = await booted(new MemoryPageHistory('/assigned'));
       await t.client.route(SIDE_ASSIGNED_URL);

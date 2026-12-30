@@ -86,7 +86,7 @@ describe('UiStoryDocs: файл сторис на учебном наборе', 
 
     expect(line).toContain('(taskAssigned.md), событие [');
     expect(line).toContain('(../../example/todo/events.md#task/assigned)');
-    expect(line).toEndWith('→ [Назначенные мне](assignedTasks.md)');
+    expect(line).toEndWith('→ [Поручения](assignedTasks.md)');
   });
 
   test('«Свойства»: ни JSON startsFrom, ни дубля start; остальное на месте', () => {

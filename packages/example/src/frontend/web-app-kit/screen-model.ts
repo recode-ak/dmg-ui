@@ -406,7 +406,7 @@ export const screenModel = (
     title: title === undefined ? undefined : pageLabel(title),
     before: show.before,
     below: show.below,
-    hint: state.view?.hint,
+    hint: show.noHint ? undefined : state.view?.hint,
     note: note === undefined ? undefined : pageLabel(note),
     check: offered(region),
     issues: state.issues.map((issue) => pageLabel(issue.text)),

@@ -10,6 +10,8 @@ export type ScreenShow = {
   readonly before?: string;
   /** Строка под заголовком. */
   readonly below?: string;
+  /** Подсказка экрана здесь не к месту. */
+  readonly noHint?: true;
   readonly facts?: readonly { readonly label: string; readonly text: string }[];
   readonly items?: ScreenItems;
   /** Действие без полей, которое на этом экране главное, пока доступно. */
