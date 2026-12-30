@@ -39,7 +39,7 @@ export const FORBIDDEN_WORDS: readonly RegExp[] = [
 
 /** Настройки сборки кусками: имена файлов сервер отдаёт по ним же. */
 export const SPLIT_NAMING = {
-  entry: '_app.js',
+  entry: '_app-[hash].js',
   chunk: '_c-[hash].js',
 } as const;
 

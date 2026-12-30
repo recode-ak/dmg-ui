@@ -9,7 +9,7 @@ export type ClientBundleSpec = {
   readonly split?: { readonly plugins?: Bun.BunPlugin[] };
 };
 
-/** Кусок сборки кусками; первый — входной `_app.js`. */
+/** Кусок сборки кусками; первый — входной `_app-<хеш>.js`, по нему его путь. */
 export type ClientChunk = {
   /** Имя файла без каталога. */
   readonly path: string;

@@ -21,12 +21,12 @@ const build = (lazy: string) =>
   });
 
 describe('ClientBundle.build кусками', () => {
-  test('кусков несколько, вход — _app.js, у ленивого куска свой вход', async () => {
+  test('кусков несколько, вход — _app-<хеш>.js и первым, у ленивого куска свой вход', async () => {
     const bundle = await build('export const two = 2;');
     const chunks = bundle.chunks ?? [];
 
     expect(chunks.length).toBeGreaterThan(1);
-    expect(chunks[0]?.path).toBe('_app.js');
+    expect(chunks[0]?.path).toMatch(/^_app-[\w-]+\.js$/);
     expect(chunks[0]?.code).toBe(bundle.code);
     const lazy = chunks.find((chunk) =>
       chunk.entryPoint?.endsWith('__virtual_lazy.ts'),

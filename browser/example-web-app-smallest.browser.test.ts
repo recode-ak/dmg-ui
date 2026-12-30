@@ -30,18 +30,23 @@ afterEach(async () => {
 const WEB_APP = '../packages/example/src/runners/web-app';
 
 const serve = async () => {
-  const { code, chunks, styles } = await pageAssets({
+  const { entry, sheet, styles, files } = await pageAssets({
     entry: resolve(import.meta.dir, WEB_APP, 'smallest/main.ts'),
     sheets: [resolve(import.meta.dir, WEB_APP, 'page-kit/page.css')],
   });
+  // Сервер учебного приложения отдаёт ту же сборку по тем же путям.
   const assets = {
-    code,
+    code: String(files.get(entry)?.body),
     styles,
-    chunks: [...chunks].map(([path, text]) => ({
-      path: path.slice(1),
-      code: text,
-      flaky: false,
-    })),
+    entry,
+    sheet,
+    chunks: [...files]
+      .filter(([path]) => path !== entry && path !== sheet)
+      .map(([path, { body }]) => ({
+        path: path.slice(1),
+        code: String(body),
+        flaky: false,
+      })),
   };
   const dataDir = tmp().path;
   const start = (port: number): Promise<WebServerHandle> =>

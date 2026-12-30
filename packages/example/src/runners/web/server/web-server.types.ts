@@ -43,6 +43,12 @@ export type WebServerHandle = {
 export type WebAssets = {
   readonly code: string;
   readonly styles: string;
+  /**
+   * Пути входного куска и листа стилей, когда имена несут хеш содержимого:
+   * такие браузер держит год. Нет — `/_app.js` и `/_app.css` без срока.
+   */
+  readonly entry?: string;
+  readonly sheet?: string;
   /** Куски сборки кроме входного. */
   readonly chunks?: readonly WebChunk[];
   /** Шрифты `woff2`, на которые ссылаются стили. */

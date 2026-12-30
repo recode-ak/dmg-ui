@@ -40,5 +40,8 @@ export const SERVER_LOGS = {
   assets: 'сборка клиента нарушает границы',
 } as const;
 
+/** Срок файла с хешем содержимого в имени: год, без переспроса. */
+export const LASTING = 'public, max-age=31536000, immutable';
+
 /** Атрибуты cookie пропуска: без `Secure` (пример на `http`) и срока (сессионная). */
 export const COOKIE_ATTRIBUTES = 'HttpOnly; SameSite=Strict; Path=/';

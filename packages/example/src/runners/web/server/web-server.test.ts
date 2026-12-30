@@ -230,7 +230,7 @@ describe('страницы и служебные пути', () => {
 });
 
 describe('вход — POST /_enter/<ключ>', () => {
-  test('годный Origin: 303 на /, cookie HttpOnly; SameSite=Strict; Path=/, без Secure и срока', async () => {
+  test('годный Origin: 303 на /, cookie HttpOnly; SameSite=Strict; Path=/ на 90 дней, без Secure', async () => {
     const s = await start();
 
     const { response, cookie, token } = await enter(s, 'anna');
@@ -242,8 +242,7 @@ describe('вход — POST /_enter/<ключ>', () => {
     expect(cookie).toContain('SameSite=Strict');
     expect(cookie).toContain('Path=/');
     expect(cookie).not.toContain('Secure');
-    expect(cookie).not.toContain('Max-Age');
-    expect(cookie).not.toContain('Expires');
+    expect(cookie).toEndWith('; Max-Age=7776000');
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
 

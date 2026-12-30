@@ -60,6 +60,10 @@ describe('WEB_APP_PRODUCT — сборка web-приложения', () => {
     const assets = await WEB_APP_PRODUCT.assets();
     const chunks = assets.chunks ?? [];
 
+    expect(assets.entry).toMatch(/^\/_app-[0-9a-z]+\.js$/);
+    expect(assets.sheet).toMatch(/^\/_app-[0-9a-f]{8}\.css$/);
+    expect(chunks.map(({ path }) => `/${path}`)).not.toContain(assets.entry);
+
     expect(chunks.length).toBeGreaterThan(5);
     expect(assets.code).toContain('_c-');
     expect(chunks.filter((chunk) => chunk.flaky)).toHaveLength(1);
@@ -87,8 +91,12 @@ describe('WEB_APP_PRODUCT — коды экранов', () => {
 
 describe('WEB_APP_PRODUCT — слова уведомлений', () => {
   it('в куске слов и в том, что он тянет сверх входного, нет кода раздела', async () => {
-    const { code, chunks = [] } = await WEB_APP_PRODUCT.assets();
-    const byPath = new Map(chunks.map((chunk) => [chunk.path, chunk]));
+    const { code, entry = '', chunks = [] } = await WEB_APP_PRODUCT.assets();
+    // Общий код сборка держит во входе, и куски берут его оттуда.
+    const own = entry.slice(1);
+    const byPath = new Map(
+      [{ path: own, code }, ...chunks].map((chunk) => [chunk.path, chunk]),
+    );
     // Только статические импорты: `import()` кусок с собой не тянет.
     const pulled = (text: string, seen = new Set<string>()): Set<string> => {
       for (const [, path = ''] of text.matchAll(
@@ -104,14 +112,15 @@ describe('WEB_APP_PRODUCT — слова уведомлений', () => {
     const words = chunks.find((chunk) =>
       chunk.entryPoint?.endsWith('web-app/web-app-notes.ts'),
     );
-    const loaded = pulled(String(code));
+    const loaded = new Set([own, ...pulled(String(code))]);
     const extra = [...pulled(String(words?.code))].filter(
       (path) => !loaded.has(path),
     );
     const texts = [words?.code, ...extra.map((path) => byPath.get(path)?.code)];
 
     expect(words).toBeDefined();
-    expect(loaded.size).toBeGreaterThan(0);
+    // Разбор импортов что-то находит: куску слов нужен хотя бы вход.
+    expect([...pulled(String(words?.code))]).toContain(own);
     // `app-deal` — разметка вида задач.
     expect(texts.filter((text) => String(text).includes('app-deal'))).toEqual(
       [],
@@ -154,7 +163,9 @@ describe('WEB_APP_PRODUCT — шрифт Onest', () => {
 
     expect(faces).toHaveLength(3);
     for (const [at, face] of faces.entries()) {
-      expect(face).toContain(`url("/_fonts/${FACES[at]}")`);
+      expect(face).toMatch(
+        new RegExp(`url\\("/_fonts/[0-9a-f]{8}-${FACES[at]}"\\)`),
+      );
       expect(face).toContain('font-display: swap');
       expect(face).toMatch(/unicode-range:\s+U\+/);
     }
@@ -171,10 +182,13 @@ describe('WEB_APP_PRODUCT — шрифт Onest', () => {
     });
     stops.push(() => server.stop());
 
-    for (const name of FACES) {
-      const sent = await fetch(`${server.origins[0]}/_fonts/${name}`);
+    const { fonts = [] } = await WEB_APP_PRODUCT.assets();
+    expect(fonts).toHaveLength(FACES.length);
+    for (const [at, name] of FACES.entries()) {
+      const sent = await fetch(`${server.origins[0]}${fonts[at]?.path}`);
 
       expect(sent.status).toBe(200);
+      expect(sent.headers.get('cache-control')).toContain('immutable');
       expect(sent.headers.get('content-type')).toBe('font/woff2');
       expect(sent.headers.get('x-content-type-options')).toBe('nosniff');
       expect(new Uint8Array(await sent.arrayBuffer())).toEqual(

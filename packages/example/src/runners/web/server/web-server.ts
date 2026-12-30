@@ -1,4 +1,5 @@
 import { type PageAdmission, PageGate, PageSockets } from 'dmg-ui/web-ui';
+import { PASS_TTL_S } from '../../web-app/server/page-server';
 import { EXAMPLE_PEOPLE } from '../common/example-people.const';
 import { WEB_COOKIE, WEB_PATHS } from '../common/web.const';
 import { GuestPasses } from './guest-passes';
@@ -10,6 +11,7 @@ import { PAGES_PRODUCT } from './web-product';
 import {
   BIND_HOST,
   COOKIE_ATTRIBUTES,
+  LASTING,
   LOG_SOURCE,
   MAX_REQUEST_BODY,
   ORIGIN_HOSTS,
@@ -162,11 +164,12 @@ export class WebServer {
       return WebServer.status(405);
     }
     if (pathname === WEB_PATHS.socket) return this.upgrade(request, bound);
-    if (pathname === WEB_PATHS.app) {
-      return WebServer.asset(this.assetsOf.code, 'text/javascript');
+    const { code, styles, entry, sheet } = this.assetsOf;
+    if (pathname === (entry ?? WEB_PATHS.app)) {
+      return WebServer.asset(code, 'text/javascript', entry !== undefined);
     }
-    if (pathname === WEB_PATHS.styles) {
-      return WebServer.asset(this.assetsOf.styles, 'text/css');
+    if (pathname === (sheet ?? WEB_PATHS.styles)) {
+      return WebServer.asset(styles, 'text/css', sheet !== undefined);
     }
     const font = this.assetsOf.fonts?.find(({ path }) => pathname === path);
     if (font !== undefined) return WebServer.font(font);
@@ -188,7 +191,8 @@ export class WebServer {
       this.asked.set(key, before + 1);
       if (before % 2 === 0) return WebServer.status(503);
     }
-    return WebServer.asset(chunk.code, 'text/javascript');
+    // Код «через раз» не держим: иначе отказ показать было бы нечем.
+    return WebServer.asset(chunk.code, 'text/javascript', !chunk.flaky);
   }
 
   /** Сокет: ворота решают по источнику и cookie; `data` — только их ответ. */
@@ -250,7 +254,7 @@ export class WebServer {
     if (this.foreign(request)) return WebServer.status(403);
     const token = this.tokens.tokenOf(pathname.slice(WEB_PATHS.enter.length));
     if (token === undefined) return WebServer.status(404);
-    const cookie = `${WEB_COOKIE}=${token}; ${COOKIE_ATTRIBUTES}`;
+    const cookie = `${WEB_COOKIE}=${token}; ${COOKIE_ATTRIBUTES}; Max-Age=${PASS_TTL_S}`;
     if (this.open !== undefined) return this.open.back(request, cookie);
     return new Response(null, {
       status: 303,
@@ -276,6 +280,12 @@ export class WebServer {
       port: this.server?.port ?? this.spec.port,
       routes: this.product.links,
       open: this.open !== undefined,
+      ...(this.assetsOf.entry === undefined
+        ? {}
+        : { entry: this.assetsOf.entry }),
+      ...(this.assetsOf.sheet === undefined
+        ? {}
+        : { sheet: this.assetsOf.sheet }),
       ...(this.product.page === undefined ? {} : { page: this.product.page }),
     });
     return new Response(html, { status: 200, headers });
@@ -296,12 +306,13 @@ export class WebServer {
     return values.length === 1 ? values[0] : undefined;
   }
 
-  private static asset(text: string, type: string): Response {
+  /** `lasting` — имя несёт хеш: браузер держит файл год и не переспрашивает. */
+  private static asset(text: string, type: string, lasting: boolean): Response {
     return new Response(text, {
       headers: {
         'Content-Type': `${type}; charset=utf-8`,
         'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'no-store',
+        'Cache-Control': lasting ? LASTING : 'no-store',
       },
     });
   }
@@ -311,12 +322,15 @@ export class WebServer {
       headers: {
         'Content-Type': 'font/woff2',
         'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'no-store',
+        'Cache-Control': LASTING,
       },
     });
   }
 
   private static status(code: number): Response {
-    return new Response(null, { status: code });
+    return new Response(null, {
+      status: code,
+      headers: { 'Cache-Control': 'no-store' },
+    });
   }
 }

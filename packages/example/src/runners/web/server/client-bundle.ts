@@ -77,8 +77,13 @@ export class ClientBundle {
         output,
       ]),
     );
-    const chunks = await Promise.all(
-      built.outputs.map(async (output): Promise<ClientChunk> => {
+    // Имя входа несёт хеш — узнаётся он по роду выхода и ставится первым.
+    const outputs = built.outputs.toSorted(
+      (a, b) =>
+        Number(b.kind === 'entry-point') - Number(a.kind === 'entry-point'),
+    );
+    return Promise.all(
+      outputs.map(async (output): Promise<ClientChunk> => {
         const path = ClientBundle.name(output.path);
         const meta = described.get(path);
         return {
@@ -90,11 +95,6 @@ export class ClientBundle {
           inputs: Object.keys(meta?.inputs ?? {}),
         };
       }),
-    );
-    return chunks.toSorted(
-      (a, b) =>
-        Number(b.path === SPLIT_NAMING.entry) -
-        Number(a.path === SPLIT_NAMING.entry),
     );
   }
 

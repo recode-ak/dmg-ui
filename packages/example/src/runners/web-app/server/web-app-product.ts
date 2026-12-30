@@ -1,8 +1,10 @@
 import { resolve } from 'node:path';
+import { WEB_PATHS } from '../../web/common/web.const';
 import { ClientBundle } from '../../web/server/client-bundle';
 import type { WebAssets, WebProduct } from '../../web/server/web-server.types';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { webAppCodes } from '../web-app-codes';
+import { contentHash } from './page-files';
 import { START_PAGE } from './start-page.const';
 import { SvelteBuild } from './svelte-build';
 import { webAppFonts } from './web-app-fonts';
@@ -37,12 +39,22 @@ export const webAppAssets = async (
   if (found.length > 0) {
     throw new Error(`Сборка клиента нарушает границы: ${found.join('; ')}`);
   }
-  const [, ...chunks] = bundle.chunks ?? [];
+  const [first, ...chunks] = bundle.chunks ?? [];
+  if (first === undefined) throw new Error('Сборка клиента без входа');
   const sheets = await Promise.all(SHEETS.map((path) => Bun.file(path).text()));
+  const fonts = await webAppFonts();
+  // Сначала адреса шрифтов, затем хеш стилей: новый шрифт — новый лист.
+  const styles = fonts.reduce(
+    (text, { name, path }) =>
+      text.replaceAll(`${WEB_PATHS.fonts}${name}`, path),
+    [...sheets, svelte.styles()].join('\n'),
+  );
   return {
     code: bundle.code,
-    styles: [...sheets, svelte.styles()].join('\n'),
-    fonts: await webAppFonts(),
+    styles,
+    entry: `/${first.path}`,
+    sheet: `/_app-${contentHash(styles)}.css`,
+    fonts,
     chunks: chunks.map(({ path, code, entryPoint }) => ({
       path,
       code,

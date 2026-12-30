@@ -10,6 +10,9 @@ export type PageShellSpec = {
   readonly person: ExamplePerson | undefined;
   readonly port: number;
   readonly open?: boolean;
+  /** Пути входного куска и стилей из сборки; нет — постоянные. */
+  readonly entry?: string;
+  readonly sheet?: string;
   /** Видимые из них — меню в шапке; по умолчанию — адреса раннера web. */
   readonly routes?: readonly PageRouteDef[];
   /** Своё продукта на странице с клиентом; нет — страница прежняя. */

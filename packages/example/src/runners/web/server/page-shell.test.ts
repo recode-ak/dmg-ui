@@ -134,6 +134,22 @@ describe('PageShell — заготовка продукта', () => {
   });
 });
 
+describe('PageShell — пути из сборки', () => {
+  test('вход и лист продукта — вместо постоянных', () => {
+    const { html } = PageShell.render({
+      person: undefined,
+      port: PORT,
+      open: true,
+      entry: '/_app-1a2b.js',
+      sheet: '/_app-3c4d.css',
+    });
+
+    expect(html).toContain('<script type="module" src="/_app-1a2b.js">');
+    expect(html).toContain('<link rel="stylesheet" href="/_app-3c4d.css">');
+    expect(html).not.toMatch(/\/_app\.(js|css)/);
+  });
+});
+
 describe('PageShell — страница выбора', () => {
   test('«Кто ты?», две формы на POST /_enter/anna и /_enter/boris, кнопки с именами', () => {
     const { html } = choice();
