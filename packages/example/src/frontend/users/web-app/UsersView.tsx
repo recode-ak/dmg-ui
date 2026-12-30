@@ -9,6 +9,7 @@ import {
 } from '../../web-app-kit/screen-acts';
 import {
   formClass,
+  questionName,
   screenLayout,
   screenModel,
 } from '../../web-app-kit/screen-model';
@@ -139,9 +140,12 @@ export const UsersView = ({
           data-question=""
           tabIndex={-1}
           role="group"
-          aria-label={model.confirm.label}
+          aria-label={questionName(model.confirm)}
         >
           <p className="dmg-part">{model.confirm.label}</p>
+          {model.confirm.about !== undefined && (
+            <p className="app-about">{model.confirm.about}</p>
+          )}
           <p className="dmg-sub">{model.confirm.description}</p>
           <div className="dmg-acts">
             <button
