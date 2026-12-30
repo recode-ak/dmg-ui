@@ -899,7 +899,7 @@ export class PageClient {
       JSON.stringify(this.regions.state(region).address) ===
       JSON.stringify(address);
     if (shown && this.regions.instance(region) !== act.instance) {
-      this.regions.say(region, words);
+      this.regions.settled(region, act.gesture, words);
       return;
     }
     this.missed.add(
@@ -910,7 +910,7 @@ export class PageClient {
         action: action.label,
         text: said.note,
       },
-      words,
+      { gesture: act.gesture, said: words },
     );
   }
 
@@ -1461,8 +1461,8 @@ export class PageClient {
     this.displace(region);
     const json = this.codec.encode(address);
     const ticket = this.regions.opening(region, json, said);
-    for (const words of this.missed.take(region, json)) {
-      this.regions.say(region, words);
+    for (const { gesture, said: words } of this.missed.take(region, json)) {
+      this.regions.settled(region, gesture, words);
     }
     return ticket;
   }

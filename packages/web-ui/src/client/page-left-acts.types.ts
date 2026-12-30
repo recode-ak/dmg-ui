@@ -1,6 +1,6 @@
 import type { AddressJson } from 'dmg-ui';
 import type { PageRegionName } from './page-client.types';
-import type { PageSaid } from './page-words.types';
+import type { PageGesture, PageSaid } from './page-words.types';
 
 /** Действие с ушедшего экрана: не выполнено или неизвестно. */
 export type PageLeftAct = {
@@ -19,5 +19,11 @@ export type PageUnmade = PageSaid & { readonly note: string };
 /** Строка списка и слова всех действий, которые она называет. */
 export type PageLeftRow = {
   readonly act: PageLeftAct;
-  readonly said: PageSaid[];
+  readonly said: PageLeftWords[];
+};
+
+/** Слова об одном нажатии: области они достаются как исход этого нажатия. */
+export type PageLeftWords = {
+  readonly gesture: PageGesture;
+  readonly said: PageSaid;
 };

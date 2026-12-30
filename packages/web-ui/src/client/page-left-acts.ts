@@ -13,6 +13,7 @@ import { doubted, interrupted } from './page-doubt';
 import type {
   PageLeftAct,
   PageLeftRow,
+  PageLeftWords,
   PageUnmade,
 } from './page-left-acts.types';
 import type { PageSaid } from './page-words.types';
@@ -35,7 +36,7 @@ export class PageLeftActs {
     return this.cell;
   }
 
-  add(act: PageLeftAct, said: PageSaid): void {
+  add(act: PageLeftAct, said: PageLeftWords): void {
     const key = JSON.stringify(act);
     const row = this.rows.get(key);
     if (row !== undefined) {
@@ -47,9 +48,9 @@ export class PageLeftActs {
   }
 
   /** Слова о действиях экрана, вставшего в область: строк о нём больше нет. */
-  take(region: PageRegionName, address: AddressJson): readonly PageSaid[] {
+  take(region: PageRegionName, address: AddressJson): readonly PageLeftWords[] {
     const place = JSON.stringify([region, address]);
-    const said: PageSaid[] = [];
+    const said: PageLeftWords[] = [];
     for (const [key, row] of this.rows) {
       if (JSON.stringify([row.act.region, row.act.address]) !== place) continue;
       said.push(...row.said);

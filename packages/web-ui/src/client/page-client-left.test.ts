@@ -504,6 +504,35 @@ describe('PageClient — нажал и ушёл: где сказано', () => {
     expect(left(client)).toEqual([]);
   });
 
+  test('два сомнения с покинутого экрана — слова те же, что и без ухода', async () => {
+    const superseded = err(
+      ErrorDef.serialize(
+        CoreErrors.REQUEST_CONFLICT.make({
+          requestId: 'draft-1',
+          reason: 'input',
+        }),
+      ),
+    );
+    const noteOf = async (away: boolean) => {
+      const { client, end } = await tab(
+        new StubEnd()
+          .answer('completeTask', silence)
+          .answer('createTask', superseded),
+      );
+      const sent = [
+        complete(client),
+        client.submit('main', 'create', { title: 'Яйца' }),
+      ];
+      if (away) await leave(client);
+      await Promise.all(sent);
+      await end.flush();
+      if (away) await client.route('/');
+      return client.region('main').note;
+    };
+
+    expect(await noteOf(true)).toBe(await noteOf(false));
+  });
+
   test('окно закрыто во время вызова — запись окна, «Открыть» вернёт карточку с «Проверить»', async () => {
     const { client, end } = await tab(
       new StubEnd().answer('completeTask', silence).hold('completeTask'),
