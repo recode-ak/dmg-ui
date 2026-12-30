@@ -446,3 +446,45 @@ describe('PageWords — более раннее нажатие того же д�
     );
   });
 });
+
+describe('PageWords — перенос с ушедшего экрана', () => {
+  const at = (said: PageSaid, deed: string, time = 10) =>
+    PageWords.of({ ...said, deed }, time);
+
+  test('join: слова другого списка следом, время прежнее', () => {
+    const joined = of(DENIED).join(PageWords.of(SILENT, 20));
+
+    expect(joined.note).toBe(`Нет доступа. ${SILENT.note}`);
+    // Жест между двумя временами снимает только сказанное раньше него.
+    expect(joined.settled({ at: 15 }).note).not.toContain('Нет доступа');
+    expect(joined.settled({ at: 5 }).note).toContain('Нет доступа');
+    expect(PageWords.NONE.join(PageWords.NONE).empty).toBe(true);
+  });
+
+  test('unproven: только сомнения без ответа «Проверить»', () => {
+    const words = of(DENIED).join(of(SILENT));
+
+    expect(words.unproven.note).toBe(SILENT.note);
+    expect(words.checked(20, 21).unproven.empty).toBe(true);
+    expect(words.unchecked(20, 21).unproven.empty).toBe(false);
+  });
+
+  test('byDeed: по имени дела, без имени впереди', () => {
+    const words = at(DENIED, 'Выполнить — Хлеб').join(
+      at(SILENT, 'Выполнить — Молоко'),
+    );
+
+    expect([...words.byDeed]).toEqual([
+      ['Выполнить — Хлеб', 'Нет доступа'],
+      ['Выполнить — Молоко', `${SILENT.note}`],
+    ]);
+  });
+
+  test('without: снятые дела уходят', () => {
+    const words = at(DENIED, 'Первое').join(at(SILENT, 'Второе'));
+
+    expect([...words.without(new Set(['Первое'])).byDeed.keys()]).toEqual([
+      'Второе',
+    ]);
+  });
+});

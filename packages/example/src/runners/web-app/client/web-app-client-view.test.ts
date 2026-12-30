@@ -154,9 +154,16 @@ describe('Shell — несделанное на покинутых экрана�
     const html = markup({ kind: 'shown' }, { leftActs });
 
     expect(html).toContain(
-      '«Выполнить», «Мои задачи». Не выполнено: данные изменились',
+      '«Выполнить» на экране «Мои задачи». Не выполнено: данные изменились',
     );
     expect(buttons(html, 'Открыть')).toHaveLength(1);
+    expect(buttons(html, 'Скрыть')).toHaveLength(1);
+  });
+
+  it('без связи открывать нечем: «Открыть» нет, «Скрыть» есть', () => {
+    const html = markup({ kind: 'shown' }, { link: 'offline', leftActs });
+
+    expect(buttons(html, 'Открыть')).toHaveLength(0);
     expect(buttons(html, 'Скрыть')).toHaveLength(1);
   });
 

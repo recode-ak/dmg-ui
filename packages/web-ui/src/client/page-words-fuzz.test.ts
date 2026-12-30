@@ -276,6 +276,8 @@ const play = async (
   let left = Number.POSITIVE_INFINITY;
   let orphans: { readonly key: string; readonly at: number }[] = [];
   let opened = false;
+  /** Открывают тот же адрес: сомнения о нём остаются. */
+  let sameAddress = false;
   /** Когда ответили «ключ занят». */
   const takenAt = new Map<string, number>();
   /** Когда исход того же нажатия последний раз закрывал сомнение. */
@@ -319,6 +321,14 @@ const play = async (
       return;
     }
     if (from.epoch !== epoch) {
+      // Удавшийся повтор сомнение о деле закрывает и после ухода.
+      const made =
+        outcome.kind === 'stayed' ||
+        outcome.kind === 'moved' ||
+        outcome.kind === 'exited' ||
+        (outcome.kind === 'refused' &&
+          (outcome.refusal as { reason?: string }).reason === 'executed');
+      if (made) said = said.filter((s) => s.what !== 'doubt' || s.key !== key);
       if (outcome.kind === 'refused' && TOLD.includes(outcome.refusal.code)) {
         orphans.push({ key: `${key}: ${outcome.refusal.code}`, at: from.time });
       }
@@ -458,8 +468,10 @@ const play = async (
         left = Number.POSITIVE_INFINITY;
         orphans = [];
       }
-      said = [];
+      // Тот же адрес сомнения не закрывает: join переносит его в новый показ.
+      said = sameAddress ? said.filter((s) => s.what === 'doubt') : [];
     }
+    if (state.status !== 'loading') sameAddress = false;
     opened = another;
     said = said.filter((s) =>
       s.what === 'doubt'
@@ -467,20 +479,25 @@ const play = async (
         : !((s.shown ?? time) < gesture),
     );
     if (UNSAVED.test(note)) unsaved = time;
+    // Читающийся экран слов не показывает: непроверенное о нём — в строках.
+    const rows = state.status === 'loading' ? client.leftActs().get() : [];
+    const told = [note, ...rows.map((act) => `«${act.action}». ${act.text}`)]
+      .join(' ')
+      .trim();
     for (const s of said) {
       const seen =
         s.what === 'denied'
-          ? note.includes(DENIED)
+          ? told.includes(DENIED)
           : s.what === 'version'
-            ? UNSAVED.test(note) || reading
-            : DOUBT.test(note) || PATIENT.test(note);
-      if (s.what === 'version' ? UNSAVED.test(note) : seen) s.shown = time;
+            ? UNSAVED.test(told) || reading
+            : DOUBT.test(told) || PATIENT.test(told);
+      if (s.what === 'version' ? UNSAVED.test(told) : seen) s.shown = time;
       if (!seen) {
-        return `${where}: пропало (${s.what}, ${s.from}, ${s.key}); видно «${note}», ${state.status}`;
+        return `${where}: пропало (${s.what}, ${s.from}, ${s.key}); видно «${told}», ${state.status}`;
       }
       // Ни одно непроверенное дело из заметки не пропадает.
-      if (s.what === 'doubt' && !note.includes(`«${DEEDS[s.key]}`)) {
-        return `${where}: непроверенное дело не названо (${s.key}); видно «${note}»`;
+      if (s.what === 'doubt' && !told.includes(`«${DEEDS[s.key]}`)) {
+        return `${where}: непроверенное дело не названо (${s.key}); видно «${told}»`;
       }
     }
     return undefined;
@@ -605,7 +622,10 @@ const play = async (
         leaving = false;
         orphans = [];
         left = Number.POSITIVE_INFINITY;
-        said = [];
+        // Уход и есть новый жест: проверенное с ним уходит.
+        gesture = time;
+        sameAddress = true;
+        said = said.filter((s) => s.what === 'doubt');
         void client.route('/').catch(quiet);
         return;
       case 'reply': {

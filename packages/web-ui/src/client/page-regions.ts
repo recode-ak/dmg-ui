@@ -42,6 +42,12 @@ export class PageRegions {
     private readonly placements: PagePlacements,
     /** Экран ушёл из области: закрывает его принявший. */
     private readonly onLeft: (instance: ScreenInstance) => void,
+    /** Адрес уходит из области, а сомнение о нём без ответа. */
+    private readonly onDoubt: (
+      region: PageRegionName,
+      address: AddressJson,
+      words: PageWords,
+    ) => void,
   ) {
     for (const name of PAGE_REGIONS) {
       this.slots.set(name, PageRegions.empty(onFault));
@@ -149,8 +155,15 @@ export class PageRegions {
     said?: PageSaid | PageSameScreen,
   ): number {
     const slot = this.slot(name);
-    if (said !== undefined && 'sameScreen' in said) this.release(slot);
-    else this.leave(slot);
+    const repeated = said !== undefined && 'sameScreen' in said;
+    const same = JSON.stringify(slot.last) === JSON.stringify(address);
+    // Тот же адрес открыт заново: непроверенное остаётся в области.
+    const kept = same ? slot.words.unproven : PageWords.NONE;
+    if (repeated) this.release(slot);
+    else {
+      if (!same) this.carry(name, slot);
+      this.leave(slot);
+    }
     slot.ticket = this.ticket();
     slot.loading = address;
     slot.last = address;
@@ -160,7 +173,7 @@ export class PageRegions {
       words = said.sameScreen;
     } else {
       slot.visit = slot.ticket;
-      words = PageWords.of(said, slot.ticket);
+      words = PageWords.of(said, slot.ticket).join(kept);
     }
     slot.words = slot.offline ? words.broken(slot.ticket) : words;
     this.publish(slot);
@@ -308,6 +321,7 @@ export class PageRegions {
   /** Область пуста: экземпляр ушёл, идущее открытие отменено, остаются слова. */
   clear(name: PageRegionName, said?: PageSaid): void {
     const slot = this.slot(name);
+    this.carry(name, slot);
     this.leave(slot);
     slot.last = undefined;
     slot.ticket = this.ticket();
@@ -319,6 +333,36 @@ export class PageRegions {
   /** Исход действия, начатого в `gesture`, и что о нём сказать. */
   settled(name: PageRegionName, gesture: PageGesture, said?: PageSaid): void {
     this.speak(name, (words, now) => words.settled(gesture, said, now));
+  }
+
+  /** Сказанное об экране, пока его не было, — вставшему: по прочитанному. */
+  join(name: PageRegionName, words: PageWords): void {
+    if (words.empty) return;
+    const slot = this.slot(name);
+    slot.words = slot.words.join(words);
+    this.heard(slot);
+    if (slot.offline) slot.words = slot.words.broken(this.ticket());
+    this.publish(slot);
+  }
+
+  /**
+   * Непроверенное читающегося экрана — из области: исход о нём пришёл раньше
+   * экрана и должен лечь в тот же список, а встанет экран — вернётся `join`.
+   */
+  surrender(name: PageRegionName): PageWords {
+    const slot = this.slot(name);
+    const { unproven } = slot.words;
+    if (unproven.empty) return unproven;
+    slot.words = slot.words.proven;
+    this.publish(slot);
+    return unproven;
+  }
+
+  /** Непроверенное об уходящем адресе — принявшему: ответа ещё не было. */
+  private carry(name: PageRegionName, slot: RegionSlot): void {
+    const { unproven } = slot.words;
+    if (slot.last !== undefined && !unproven.empty)
+      this.onDoubt(name, slot.last, unproven);
   }
 
   /** Исход выбора, сделанного в `at`. */

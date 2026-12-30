@@ -344,6 +344,7 @@
   background: var(--dmg-fill);
   color: var(--dmg-ink);
   font-size: 1rem;
+  overflow-wrap: anywhere;
 }
 /* «Нет связи» — через 3 с: короткий обрыв страницу не дёргает. */
 .dmg-strip[data-late] {

@@ -36,6 +36,21 @@ export const deedOf = (
   return says(row, label) ? clipped(row) : `${label} — ${clipped(row)}`;
 };
 
+/** Имя строки, которую открывают: действие без операции. */
+export const openedRow = (
+  view: InstanceView,
+  actions: DeedActions,
+  action: string,
+  input: unknown,
+): string | undefined => {
+  if (!Object.hasOwn(actions, action) || actions[action]?.uc !== undefined)
+    return undefined;
+  const row = rowName(view, actions, action, input);
+  return row === undefined || says(row, actions[action]?.label ?? '')
+    ? undefined
+    : clipped(row);
+};
+
 const rowName = (
   view: InstanceView,
   actions: DeedActions,

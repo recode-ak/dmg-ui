@@ -23,7 +23,8 @@ export type PageWords = Readonly<
     | 'notes'
     | 'more'
     | 'hideAll'
-    | 'onlyHere',
+    | 'onlyHere'
+    | 'onScreen',
     string
   >
 >;

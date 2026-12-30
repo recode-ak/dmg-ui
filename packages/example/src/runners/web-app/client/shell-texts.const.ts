@@ -30,6 +30,7 @@ export const SHELL_WORDS = {
   update: 'Обновить',
   open: 'Открыть',
   hide: 'Скрыть',
+  onScreen: 'на экране',
   close: 'Закрыть',
   menu: 'Разделы',
   faults: 'Учебные сбои',

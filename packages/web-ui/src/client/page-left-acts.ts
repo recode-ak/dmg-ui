@@ -12,20 +12,28 @@ import type { PageRegionName } from './page-client.types';
 import { doubted, interrupted } from './page-doubt';
 import type {
   PageLeftAct,
-  PageLeftRow,
-  PageLeftWords,
+  PageLeftPlace,
   PageUnmade,
 } from './page-left-acts.types';
+import { PageWords } from './page-words';
+import type { PageGesture, PageSaid } from './page-words.types';
+
+/** Сказанное об одном месте: те же слова, что держала бы область. */
+type Row = { readonly place: PageLeftPlace; readonly words: PageWords };
 
 /**
- * Несделанное на экранах, с которых человек ушёл, — источник вида. Только в
- * памяти вкладки и без предела: строка — то, что человек нажал и не видел
- * исхода. Одинаковые действия — одна строка, слова — от каждого.
+ * Несделанное и непроверенное на экранах, с которых человек ушёл, — источник
+ * вида. Только в памяти вкладки и без предела: строка — то, что человек нажал
+ * и на что не получил ответа или не видел его. У места «область + адрес» —
+ * один список слов, поэтому повтор, отказ, «более раннее нажатие» и слова без
+ * связи считает `PageWords`, как в области. Строка списка — одно дело места.
  * @see ./page-client-left.test.ts
  */
 export class PageLeftActs {
-  private readonly rows = new Map<string, PageLeftRow>();
+  private readonly rows = new Map<string, Row>();
   private readonly cell: ViewCell<readonly PageLeftAct[]>;
+  /** Есть ли связь: сказанное без неё сразу говорит словами без связи. */
+  private online = true;
 
   constructor(onFault: (error: unknown) => void) {
     this.cell = new ViewCell<readonly PageLeftAct[]>([], onFault);
@@ -35,32 +43,63 @@ export class PageLeftActs {
     return this.cell;
   }
 
-  add(act: PageLeftAct, said: PageLeftWords): void {
-    const key = JSON.stringify(act);
+  /**
+   * Исход действия, начатого в `gesture`. Без `said` — дело сделано: снимает
+   * сказанное о нём раньше, а о месте без слов не заводит строки.
+   */
+  settled(
+    place: PageLeftPlace,
+    gesture: PageGesture,
+    said: PageSaid | undefined,
+    now: number,
+  ): void {
+    const key = PageLeftActs.key(place);
+    const was = this.rows.get(key);
+    if (was === undefined && said === undefined) return;
+    this.put(
+      place,
+      (was?.words ?? PageWords.NONE).settled(gesture, said, now),
+      now,
+    );
+  }
+
+  /** Экран ушёл из области: его слова — сюда, следом за уже сказанным. */
+  carry(place: PageLeftPlace, words: PageWords, now: number): void {
+    if (words.empty) return;
+    const was = this.rows.get(PageLeftActs.key(place))?.words ?? PageWords.NONE;
+    this.put(place, was.join(words), now);
+  }
+
+  /** Экран встал в область: всё сказанное о нём — ей, строк больше нет. */
+  take(region: PageRegionName, address: AddressJson): PageWords {
+    const key = PageLeftActs.key({ region, address });
+    const words = this.rows.get(key)?.words ?? PageWords.NONE;
+    if (this.rows.delete(key)) this.publish();
+    return words;
+  }
+
+  /** «Скрыть». Строку находят без `text`: он мог уже смениться со связью. */
+  forget(act: PageLeftAct): void {
+    const key = PageLeftActs.key(act);
     const row = this.rows.get(key);
-    if (row !== undefined) {
-      row.said.push(said);
-      return;
-    }
-    this.rows.set(key, { act, said: [said] });
+    if (row === undefined) return;
+    const deeds = [...row.words.byDeed.keys()].filter(
+      (deed) => row.place.nameOf(deed) === act.action,
+    );
+    const words = row.words.without(new Set(deeds));
+    if (words.empty) this.rows.delete(key);
+    else this.rows.set(key, { ...row, words });
     this.publish();
   }
 
-  /** Слова о действиях экрана, вставшего в область: строк о нём больше нет. */
-  take(region: PageRegionName, address: AddressJson): readonly PageLeftWords[] {
-    const place = JSON.stringify([region, address]);
-    const said: PageLeftWords[] = [];
+  /** Связь пропала или вернулась. */
+  link(online: boolean, now: number): void {
+    this.online = online;
     for (const [key, row] of this.rows) {
-      if (JSON.stringify([row.act.region, row.act.address]) !== place) continue;
-      said.push(...row.said);
-      this.rows.delete(key);
+      const words = online ? row.words.read(now) : row.words.broken(now);
+      this.rows.set(key, { ...row, words });
     }
-    if (said.length > 0) this.publish();
-    return said;
-  }
-
-  forget(act: PageLeftAct): void {
-    if (this.rows.delete(JSON.stringify(act))) this.publish();
+    if (this.rows.size > 0) this.publish();
   }
 
   clear(): void {
@@ -69,8 +108,47 @@ export class PageLeftActs {
     this.publish();
   }
 
+  private put(place: PageLeftPlace, words: PageWords, now: number): void {
+    const key = PageLeftActs.key(place);
+    if (words.empty) this.rows.delete(key);
+    else
+      this.rows.set(key, {
+        place,
+        words: this.online ? words : words.broken(now),
+      });
+    this.publish();
+  }
+
+  private static key({
+    region,
+    address,
+  }: Pick<PageLeftPlace, 'region' | 'address'>): string {
+    return JSON.stringify([region, address]);
+  }
+
+  /**
+   * Дела с одним именем — одна строка: по имени каркас отличает строки. Тот
+   * же список не публикуется.
+   */
   private publish(): void {
-    this.cell.set([...this.rows.values()].map(({ act }) => act));
+    const next = [...this.rows.values()].flatMap(({ place, words }) => {
+      const { region, address, screen, nameOf } = place;
+      const acts = new Map<string, string>();
+      for (const [deed, text] of words.byDeed) {
+        const action = nameOf(deed);
+        const was = acts.get(action);
+        acts.set(action, was === undefined ? text : `${was} ${text}`);
+      }
+      return [...acts].map(([action, text]) => ({
+        region,
+        address,
+        screen,
+        action,
+        text,
+      }));
+    });
+    if (JSON.stringify(next) !== JSON.stringify(this.cell.get()))
+      this.cell.set(next);
   }
 }
 

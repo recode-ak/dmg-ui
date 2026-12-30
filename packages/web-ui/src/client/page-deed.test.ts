@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { InstanceView } from 'dmg-ui';
-import { deedOf } from './page-deed';
+import { deedOf, openedRow } from './page-deed';
 
 // Имя дела «кнопка — строка», взятое из показанного вида в миг нажатия.
 
@@ -199,5 +199,36 @@ describe('deedOf — имя дела', () => {
   test('действия нет в наборе — имени нет', () => {
     expect(deedOf(TASKS, DEFS, 'нет', {})).toBeUndefined();
     expect(deedOf(TASKS, DEFS, 'toString', {})).toBeUndefined();
+  });
+});
+
+describe('openedRow — имя открываемой строки', () => {
+  const defs = {
+    open: { label: 'Открыть задачу', row: { list: 'tasks' } },
+    complete: { label: 'Выполнить', uc: {}, row: { list: 'tasks' } },
+  } as unknown as Parameters<typeof openedRow>[1];
+  const opened = (label: string, action = 'open') =>
+    openedRow(view(rows(action, [label, 'Другая'])), defs, action, {
+      taskId: 'k1',
+    });
+
+  test('действие без операции называет строку', () => {
+    expect(opened('Записаться к врачу')).toBe('Записаться к врачу');
+  });
+
+  test('действие с операцией строку не открывает', () => {
+    expect(opened('Хлеб', 'complete')).toBeUndefined();
+  });
+
+  test('в подписи строки уже есть имя действия — имени нет', () => {
+    expect(opened('Открыть задачу: Хлеб')).toBeUndefined();
+  });
+
+  test('61 знак обрезан с «…»', () => {
+    expect(opened('а'.repeat(61))).toBe(`${'а'.repeat(59)}…`);
+  });
+
+  test('действия нет в наборе — имени нет', () => {
+    expect(openedRow(TASKS, defs, 'toString', {})).toBeUndefined();
   });
 });

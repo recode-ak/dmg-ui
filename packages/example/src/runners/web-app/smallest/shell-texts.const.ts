@@ -13,6 +13,7 @@ export const SHELL_WORDS = {
   update: 'Обновить',
   open: 'Открыть',
   hide: 'Скрыть',
+  onScreen: 'на экране',
   close: 'Закрыть',
   unavailable: 'Сейчас недоступно',
   later: 'Попробуй позже',

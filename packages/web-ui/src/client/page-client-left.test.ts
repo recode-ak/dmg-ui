@@ -1023,3 +1023,365 @@ describe('PageClient — нажал и ушёл: полоска называет
     expect(client.region('main').note?.split('Хлеб')).toHaveLength(2);
   });
 });
+
+describe('PageClient — сомнение было сказано до ухода', () => {
+  const ASK = `${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`;
+  const CARD: { readonly placements: readonly PagePlacement[] } = {
+    placements: [{ screen: TaskCardScreenDef, region: 'modal' }],
+  };
+  const note = (client: PageClient, region: 'main' | 'modal' = 'main') =>
+    client.region(region).note;
+
+  /** «Выполнить» в списке без ответа: сомнение стоит в `main`. */
+  const doubtful = async (
+    end = new StubEnd(),
+    options: Parameters<typeof tab>[1] = {},
+  ) => {
+    const t = await tab(end.answer('completeTask', silence), options);
+    await complete(t.client);
+    await t.end.flush();
+    expect(note(t.client)).toContain(ASK);
+    return t;
+  };
+
+  /** Карточка открыта из строки списка, «Выполнить» в ней без ответа. */
+  const doubtfulCard = async (taskId = TASK_B) => {
+    const t = await tab(new StubEnd().answer('completeTask', silence), CARD);
+    await t.client.submit('main', 'open', { taskId });
+    await t.client.submit('modal', 'complete', {});
+    await t.end.flush();
+    expect(note(t.client, 'modal')).toContain(ASK);
+    return t;
+  };
+
+  test('закрыл карточку без связи — строка с «пока неизвестно»; связь вернулась — «Проверь»', async () => {
+    const { client, end } = await tab(new StubEnd().hold('completeTask'), CARD);
+    await client.submit('main', 'open', { taskId: TASK_B });
+    const done = client.submit('modal', 'complete', {});
+    await end.flush();
+    end.drop();
+    await done;
+    await end.flush();
+
+    client.close('modal');
+
+    expect(only(client)).toMatchObject({
+      region: 'modal',
+      text: PAGE_NOTES.interruptedAct,
+    });
+    const next = new StubEnd();
+    await client.attach(next);
+    await next.flush();
+    expect(only(client).text).toBe(PAGE_NOTES.unconfirmed);
+
+    // Второй обрыв слов не меняет.
+    next.drop();
+    expect(only(client).text).toBe(PAGE_NOTES.unconfirmed);
+  });
+
+  test('ушёл в другой раздел — строка есть', async () => {
+    const { client, end } = await doubtful();
+
+    await leave(client);
+    await end.flush();
+
+    expect(only(client)).toEqual({
+      region: 'main',
+      address: LIST,
+      screen: 'Мои задачи',
+      action: DONE_LABEL,
+      text: expect.stringContaining(ASK),
+    });
+  });
+
+  test('«Назад» с экрана с сомнением — строка есть', async () => {
+    const history = new MemoryPageHistory();
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', silence),
+      { history },
+    );
+    await leave(client);
+    await client.route('/');
+    await complete(client);
+    await end.flush();
+
+    await history.back();
+    await end.flush();
+
+    expect(client.region('main').view?.screen).toBe(ASSIGNED_ID);
+    expect(only(client).text).toContain(ASK);
+  });
+
+  test('вернулся на адрес — слова и «Проверить» в области, строки нет', async () => {
+    const { client, end } = await doubtful();
+    await leave(client);
+
+    await client.openLeft(only(client));
+    await end.flush();
+
+    expect(note(client)).toContain(`«${DONE_LABEL}». `);
+    expect(client.region('main').check).toBe(true);
+    expect(left(client)).toEqual([]);
+  });
+
+  test('проверил и ушёл — строки нет', async () => {
+    const { client, end } = await doubtful();
+    await client.check('main');
+    await end.flush();
+
+    await leave(client);
+
+    expect(left(client)).toEqual([]);
+  });
+
+  test('проверка не удалась — строка есть', async () => {
+    const { client, end } = await doubtful();
+    end.answer('listTasks', silence);
+    await client.check('main');
+    await end.flush();
+
+    await leave(client);
+
+    expect(only(client).text).toContain(PAGE_NOTES.unchecked);
+  });
+
+  test('нажал «Проверить» и ушёл не дождавшись — строка есть', async () => {
+    const { client, end } = await doubtful();
+    end.hold('listTasks');
+    const checking = client.check('main');
+    await end.flush();
+
+    await leave(client);
+
+    expect(only(client).text).toContain(ASK);
+    end.release('listTasks');
+    await checking;
+  });
+
+  test('отказ без сомнения уходит с экраном', async () => {
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', denied),
+    );
+    await complete(client);
+    await end.flush();
+    expect(note(client)).toBe(ErrorText.of(DENIED).summary);
+
+    await leave(client);
+
+    expect(left(client)).toEqual([]);
+  });
+
+  test('тот же адрес открыт заново — сомнение в области, leftActs() не менялся', async () => {
+    const { client, end } = await doubtful();
+    const seen: unknown[] = [];
+    client.leftActs().subscribe((acts) => seen.push(acts));
+    const published = seen.length;
+
+    await client.route('/');
+    await end.flush();
+
+    expect(note(client)).toContain(PAGE_NOTES.unconfirmed);
+    expect(client.region('main').check).toBe(true);
+    expect(seen).toHaveLength(published);
+    expect(left(client)).toEqual([]);
+  });
+
+  test.each([
+    ['удался', ok({}), []],
+    ['неизвестен', silence, [ASK]],
+    ['отказано', denied, ['Не выполнено', PAGE_NOTES.earlierPress]],
+  ] as const)(
+    'повтор в пути, ушёл, исход %s — не больше одной строки',
+    async (_, result, said) => {
+      const { client, end } = await doubtful();
+      end.answer('completeTask', result).hold('completeTask');
+      const again = complete(client);
+      await end.flush();
+      await leave(client);
+      expect(left(client)).toHaveLength(1);
+
+      end.release('completeTask');
+      await again;
+      await end.flush();
+
+      expect(left(client)).toHaveLength(said.length === 0 ? 0 : 1);
+      for (const part of said) expect(only(client).text).toContain(part);
+    },
+  );
+
+  test('вернулся до исхода повтора, он удался — сомнения нет', async () => {
+    const { client, end } = await doubtful();
+    end.answer('completeTask', ok({})).hold('completeTask');
+    const again = complete(client);
+    await end.flush();
+    await leave(client);
+    await client.route('/');
+
+    end.release('completeTask');
+    await again;
+    await end.flush();
+
+    expect(note(client)).toBeUndefined();
+    expect(client.region('main').check).toBeFalsy();
+    expect(left(client)).toEqual([]);
+  });
+
+  test.each([
+    [
+      'неизвестен — о деле сказано раз',
+      silence,
+      [ASK],
+      [PAGE_NOTES.earlierPress],
+    ],
+    ['отказано — о первом сказано', denied, [PAGE_NOTES.earlierPress], []],
+  ] as const)(
+    'повтор в пути, тот же адрес открыт заново, исход %s, пока экран читается',
+    async (_, result, said, unsaid) => {
+      const { client, end } = await doubtful();
+      end.answer('completeTask', result).hold('completeTask');
+      const again = complete(client);
+      await end.flush();
+      end.hold('listTasks');
+      // Тот же адрес: сомнение осталось в области, а исход повтора — позже.
+      const back = client.route('/');
+      await end.flush();
+      end.release('completeTask');
+      await again;
+      await end.flush();
+      expect(left(client)).toHaveLength(1);
+
+      end.release('listTasks');
+      await back;
+      await end.flush();
+
+      const text = note(client) ?? '';
+      for (const part of said) expect(text.split(part)).toHaveLength(2);
+      for (const part of unsaid) expect(text).not.toContain(part);
+      expect(left(client)).toEqual([]);
+    },
+  );
+
+  test('удачный повтор вывел с экрана — сомнения о нём нет', async () => {
+    const { client, end } = await tab(
+      new StubEnd().answer('createTask', silence),
+    );
+    await client.submit('main', 'create', { title: 'Яйца' });
+    await end.flush();
+    expect(note(client)).toContain(ASK);
+    end.answer('createTask', ok({ taskId: TASK_A }));
+
+    await client.submit('main', 'create', { title: 'Яйца' });
+    await end.flush();
+
+    expect(note(client) ?? '').not.toContain(FORM_TEXTS.unsure);
+    expect(note(client) ?? '').not.toContain(PAGE_NOTES.unconfirmed);
+    expect(client.region('main').check).toBeFalsy();
+    expect(left(client)).toEqual([]);
+  });
+
+  test('экран встал отказом приложения — сомнение закрыто', async () => {
+    const { client, end } = await doubtful();
+    await leave(client);
+    end.answer('listTasks', denied);
+
+    await client.route('/');
+    await end.flush();
+
+    expect(note(client) ?? '').not.toContain(FORM_TEXTS.unsure);
+    expect(note(client) ?? '').not.toContain(PAGE_NOTES.unconfirmed);
+    expect(left(client)).toEqual([]);
+  });
+
+  test('более раннее нажатие переносится', async () => {
+    const { client, end } = await doubtful();
+    end.answer('completeTask', denied);
+    await complete(client);
+    await end.flush();
+
+    await leave(client);
+
+    expect(only(client).text).toContain(PAGE_NOTES.earlierPress);
+  });
+
+  test('«Скрыть» убирает строку и после смены её слов', async () => {
+    const { client, end } = await doubtful();
+    await leave(client);
+    const act = only(client);
+    end.drop();
+    await client.attach(new StubEnd());
+    expect(only(client).text).not.toBe(act.text);
+
+    client.forgetLeft(act);
+
+    expect(left(client)).toEqual([]);
+  });
+
+  test('другой человек — строк нет', async () => {
+    const { client } = await doubtful();
+    await leave(client);
+
+    await client.attach(new StubEnd(OTHER));
+
+    expect(left(client)).toEqual([]);
+  });
+
+  test('карточка из строки списка названа строкой', async () => {
+    const { client } = await doubtfulCard();
+    // В самой карточке — одна подпись действия: название стоит над ней.
+    expect(note(client, 'modal')).not.toContain('Молоко');
+
+    client.close('modal');
+
+    expect(only(client).action).toBe(DONE_MILK);
+  });
+
+  test('карточка по ссылке — одна подпись действия', async () => {
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', silence),
+      CARD,
+    );
+    await client.openLink({ screen: CARD_ID, params: { taskId: TASK_B } });
+    await client.submit('modal', 'complete', {});
+    await end.flush();
+
+    client.close('modal');
+
+    expect(only(client).action).toBe('Выполнить');
+  });
+
+  test('две карточки — две строки', async () => {
+    const { client, end } = await doubtfulCard(TASK_A);
+    client.close('modal');
+    await client.submit('main', 'open', { taskId: TASK_B });
+    await client.submit('modal', 'complete', {});
+    await end.flush();
+
+    client.close('modal');
+
+    expect(left(client).map((act) => act.action)).toEqual([
+      'Выполнить — Хлеб',
+      DONE_MILK,
+    ]);
+  });
+
+  test('другой человек — имён строк нет', async () => {
+    const { client } = await doubtfulCard();
+    client.close('modal');
+    await client.attach(new StubEnd(OTHER));
+    // Вернулся прежний: имена прежнего захода стёрты.
+    const next = new StubEnd().answer('completeTask', silence);
+    await client.attach(next);
+    await next.flush();
+    await client.openLink({ screen: CARD_ID, params: { taskId: TASK_B } });
+    await next.flush();
+    await client.submit('modal', 'complete', {});
+    await next.flush();
+    expect(note(client, 'modal')).toContain(ASK);
+
+    client.close('modal');
+
+    expect(only(client).action).toBe('Выполнить');
+  });
+});
+
+const DONE_MILK = 'Выполнить — Молоко';

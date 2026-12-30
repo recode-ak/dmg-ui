@@ -64,14 +64,14 @@ import type {
   SubmitMeta,
 } from './page-client.types';
 import type { PageClock } from './page-clock.types';
-import { deedOf } from './page-deed';
+import { deedOf, openedRow } from './page-deed';
 import { doubted, interrupted } from './page-doubt';
 import { PageHistory } from './page-history';
 import type { PageHistoryEntry } from './page-history.types';
 import { PageHistoryRecord } from './page-history-record';
 import { PageInbox } from './page-inbox';
 import { PageLeftActs, unmade } from './page-left-acts';
-import type { PageLeftAct } from './page-left-acts.types';
+import type { PageLeftAct, PageLeftPlace } from './page-left-acts.types';
 import { PageOverlay } from './page-overlay';
 import { PagePlacements } from './page-placements';
 import { PageRegions } from './page-regions';
@@ -119,6 +119,8 @@ type Act = {
   readonly visit: number;
   /** Когда нажато: исход снимает только сказанное раньше. */
   readonly gesture: PageGesture;
+  /** Имя строки, которой действие открывает экран (действие без операции). */
+  readonly row?: string | undefined;
   readonly action: string;
   readonly input: unknown;
   readonly revision: number;
@@ -192,6 +194,11 @@ export class PageClient {
   /** Ушедшие экраны с начатыми действиями: закрываются после исходов. */
   private readonly leaving = new Set<ScreenInstance>();
   private readonly missed: PageLeftActs;
+  /**
+   * Адрес → имя строки, которой открыли экран: им названо дело карточки в
+   * `leftActs()`. Только в памяти вкладки (DEBT-UI-135).
+   */
+  private readonly opened = new Map<string, string>();
   /** Действие записало, пока экран области читался: перечитать, когда встанет. */
   private readonly written = new Set<PageRegionName>();
   /**
@@ -259,6 +266,10 @@ export class PageClient {
       (node, error) => this.fault(node, error),
       new PagePlacements(this.ids, spec.placements ?? []),
       (instance) => this.left(instance),
+      (region, address, words) => {
+        const place = this.placeOf(region, address);
+        if (place) this.missed.carry(place, words, this.regions.now());
+      },
     );
     for (const name of PAGE_REGIONS) {
       this.overlays.set(
@@ -914,30 +925,55 @@ export class PageClient {
     if (screen === undefined || action?.uc === undefined) return;
     const said = unmade(outcome, act.gesture.key, this.lost(from.end));
     const { address } = act.instance.view();
+    const place = this.placeOf(region, address);
+    const now = this.regions.instance(region);
+    // У места один список слов: пока его экран читается, несделанное ложится
+    // в строку — туда же и непроверенное, оставшееся в области.
+    const loading = now === undefined && this.showingJson(region, address);
+    if (place && said !== undefined && loading) {
+      const kept = this.regions.surrender(region);
+      this.missed.carry(place, kept, this.regions.now());
+    }
     if (said === undefined) {
+      const gesture = { ...act.gesture, done: true };
+      if (place) {
+        this.missed.settled(place, gesture, undefined, this.regions.now());
+      }
+      if (this.showingJson(region, address)) {
+        this.regions.settled(region, gesture);
+      }
       this.freshen(region, act.instance, address);
       return;
     }
     const words = named(
       said.doubt === undefined ? lasting(said.note) : said,
-      deed,
+      deed ?? action.label,
     );
-    const now = this.regions.instance(region);
     // Грузящийся экран слов не показывает: они дождутся его строкой.
     if (now && now !== act.instance && this.showingJson(region, address)) {
       this.regions.settled(region, act.gesture, words);
       return;
     }
-    this.missed.add(
-      {
-        region,
-        address,
-        screen: screen.label,
-        action: deed ?? action.label,
-        text: said.note,
-      },
-      { gesture: act.gesture, said: words },
+    if (place) {
+      this.missed.settled(place, act.gesture, words, this.regions.now());
+    }
+  }
+
+  /** Место строк `leftActs()`; экрана в описании нет — `undefined`. */
+  private placeOf(
+    region: PageRegionName,
+    address: AddressJson,
+  ): PageLeftPlace | undefined {
+    const screen = this.ids.findScreen(address.screen);
+    if (screen === undefined) return undefined;
+    const row = this.opened.get(JSON.stringify(address));
+    const labels = Object.values(this.spec.app.set.actionsOf(screen)).map(
+      (action) => action.label,
     );
+    // Имя из одной подписи действия — своей строки у дела нет.
+    const nameOf = (deed: string) =>
+      row !== undefined && labels.includes(deed) ? `${deed} — ${row}` : deed;
+    return { region, address, screen: screen.label, nameOf };
   }
 
   /**
@@ -1129,10 +1165,16 @@ export class PageClient {
     instance: ScreenInstance,
     action: string,
     input: unknown,
-  ): Pick<Act, 'visit' | 'gesture'> {
+  ): Pick<Act, 'visit' | 'gesture' | 'row'> {
     const key = PageClient.actionKey(action, input, false);
     const deed = this.deedOfPress(instance, action, input);
+    const view = instance.view();
+    const screen = this.ids.findScreen(view.screen);
+    const row =
+      screen &&
+      openedRow(view, this.spec.app.set.actionsOf(screen), action, input);
     return {
+      row,
       visit: this.regions.visit(region),
       gesture: { at: this.regions.press(region, instance), key, deed },
     };
@@ -1303,6 +1345,8 @@ export class PageClient {
     address: AddressJson,
     note: string | undefined,
   ): Promise<void> {
+    if (act.row !== undefined)
+      this.opened.set(JSON.stringify(address), act.row);
     const target = this.regions.target(region, address.screen);
     if (this.overtaken(target, act)) {
       this.kept(region, act, note);
@@ -1366,6 +1410,9 @@ export class PageClient {
     if (this.overtaken(region, act)) {
       this.kept(region, act, note);
       return;
+    }
+    if (this.regions.doubted(region)) {
+      this.regions.settled(region, { ...act.gesture, done: true });
     }
     const said = this.done(act, note);
     const target = this.targets.find(screen, exit, data);
@@ -1561,9 +1608,7 @@ export class PageClient {
   private landed(region: PageRegionName, instance: ScreenInstance): void {
     if (this.regions.instance(region) !== instance) return;
     const { address } = instance.view();
-    for (const { gesture, said } of this.missed.take(region, address)) {
-      this.regions.settled(region, gesture, said);
-    }
+    this.regions.join(region, this.missed.take(region, address));
     if (this.written.delete(region)) this.readAgain(region, instance);
   }
 
@@ -1852,6 +1897,7 @@ export class PageClient {
     this.person = person;
     if (!arrived && !changed) return;
     this.missed.clear();
+    this.opened.clear();
     this.notes.clear();
     if (!changed) return;
     this.exitNote = undefined;
@@ -1953,6 +1999,7 @@ export class PageClient {
     this.identify(next.wire, true);
     this.ports.attach(end);
     this.regions.connect();
+    this.missed.link(true, this.regions.now());
     this.publish('online', next.wire);
     this.listen(end);
   }
@@ -1971,6 +2018,7 @@ export class PageClient {
   private disconnected(end: ClientEnd): void {
     if (end !== this.end || !this.regions.connected) return;
     this.regions.disconnect();
+    this.missed.link(false, this.regions.now());
     // Очередь ушедших экранов по новому соединению не уходит.
     for (const instance of this.leaving) instance.close();
     this.renewal = undefined;

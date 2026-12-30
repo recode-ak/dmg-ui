@@ -101,6 +101,54 @@ export class PageWords {
     return next.say(latest ? word : PageWords.earlier(word));
   }
 
+  /** Слова другого списка — следом: те же слова того же времени. */
+  join(words: PageWords): PageWords {
+    return new PageWords([...this.list, ...words.list]);
+  }
+
+  /** Непроверенное: сомнения, на которые человек ещё не получил ответа. */
+  get unproven(): PageWords {
+    return new PageWords(
+      this.list.filter((w) => w.doubt !== undefined && !w.doubt.checked),
+    );
+  }
+
+  /** Всё, кроме непроверенного. */
+  get proven(): PageWords {
+    return new PageWords(
+      this.list.filter((w) => w.doubt === undefined || w.doubt.checked),
+    );
+  }
+
+  /** Сказанное по делам: имя и текст, как в заметке, но без имени впереди. */
+  get byDeed(): ReadonlyMap<string, string> {
+    const said = new Map<string, string>();
+    for (const deed of new Set(this.list.map((w) => w.deed))) {
+      if (deed === undefined) continue;
+      const { note } = new PageWords(this.list.filter((w) => w.deed === deed))
+        .bare;
+      if (note !== undefined) said.set(deed, note);
+    }
+    return said;
+  }
+
+  /** Всё, кроме сказанного об этих делах. */
+  without(deeds: ReadonlySet<string>): PageWords {
+    return new PageWords(
+      this.list.filter((w) => w.deed === undefined || !deeds.has(w.deed)),
+    );
+  }
+
+  /** Те же слова без имён дел. */
+  private get bare(): PageWords {
+    return new PageWords(this.list.map(({ deed: _, ...w }) => w));
+  }
+
+  /** Сказать нечего. */
+  get empty(): boolean {
+    return this.list.length === 0;
+  }
+
   /** Исход выбора: сомнения не касается; о несбывшемся поверх нового молчит. */
   chosen(gesture: PageGesture, said?: PageSaid, now = 0): PageWords {
     const rest = this.after(gesture);

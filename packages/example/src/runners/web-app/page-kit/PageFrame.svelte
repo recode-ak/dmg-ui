@@ -135,13 +135,14 @@ $effect(() =>
           >
         </p>
       {/if}
-      {#each notice.leftActs as act (JSON.stringify(act))}
+      <!-- Ключ без `text`: слова строки меняются со связью. -->
+      {#each notice.leftActs as act (JSON.stringify([act.region, act.address, act.action]))}
         <p class="dmg-strip" data-notice="left-act">
           <span
-            >«{pageLabel(act.action)}», «{pageLabel(act.screen)}». {act.text}</span
+            >«{pageLabel(act.action)}» {words.onScreen} «{pageLabel(act.screen)}». {act.text}</span
           >
-          <!-- Без входа открывать нечем. -->
-          {#if notice.link !== 'signed-out'}
+          <!-- Без связи и без входа открывать нечем. -->
+          {#if notice.link === 'online'}
             <button
               type="button"
               class="dmg-alt"
