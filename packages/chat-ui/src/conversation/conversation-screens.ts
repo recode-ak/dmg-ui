@@ -654,8 +654,15 @@ export class ConversationScreens {
     // «Экран обновился.» под пометкой противоречит ей: нажата прежняя кнопка.
     const fresh =
       note === CONVERSATION_TEXTS.stale || note === CONVERSATION_TEXTS.checked;
+    // И над отказом чтения: прочитать не вышло — ничего не обновилось.
+    const failed =
+      view.refusal !== undefined && RefusalText.unanswered(view.refusal);
     const said =
-      behind !== undefined && fresh ? this.parts.output.unknownRefText() : note;
+      behind !== undefined && fresh
+        ? this.parts.output.unknownRefText()
+        : failed && fresh
+          ? undefined
+          : note;
     // Ответ на нажатие в следующие показы не переносится.
     const answer = fresh || said === this.parts.output.unknownRefText();
     const kept = answer ? undefined : said;
