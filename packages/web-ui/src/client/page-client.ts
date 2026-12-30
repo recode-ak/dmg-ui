@@ -48,6 +48,7 @@ import {
   PAGE_REGIONS,
   PAGE_ROOT_REGION,
   PAGE_TRANSIENT_REGIONS,
+  PAGE_WRITTEN,
   RENEW_WAIT_MS,
 } from './page-client.const';
 import type {
@@ -188,6 +189,8 @@ export class PageClient {
   /** Ушедшие экраны с начатыми действиями: закрываются после исходов. */
   private readonly leaving = new Set<ScreenInstance>();
   private readonly missed: PageLeftActs;
+  /** Действие записало, пока экран области читался: перечитать, когда встанет. */
+  private readonly written = new Set<PageRegionName>();
   /**
    * Кто за вкладкой: субъект последнего соединения, где он был. Кончившийся
    * вход его не меняет — вернувшийся тот же человек видит своё.
@@ -721,6 +724,7 @@ export class PageClient {
           ticket === undefined ? undefined : await this.restore(slots[name]);
         if (ticket !== undefined && restored !== undefined) {
           this.regions.place(name, ticket, restored);
+          this.landed(name, restored);
           if (renews !== this.renews) await this.catchUp(name);
         } else if (name === PAGE_ROOT_REGION) {
           await this.open(name, this.start);
@@ -874,8 +878,9 @@ export class PageClient {
 
   /**
    * Исход действия с ушедшего экрана. Переход не исполняется; о несделанном
-   * сказано: тот же экран на странице — в его области, иначе — в `leftActs()`.
-   * Прежнему человеку и о действии без операции — ничего.
+   * сказано: тот же экран стоит в области — в ней, иначе — в `leftActs()`.
+   * Удалось — стоящий там же экран перечитан. Прежнему человеку и о действии
+   * без операции — ничего.
    */
   private leftBehind(
     region: PageRegionName,
@@ -889,16 +894,18 @@ export class PageClient {
     const { screen, action } = this.declared(act);
     if (screen === undefined || action?.uc === undefined) return;
     const said = unmade(outcome, act.gesture.key, this.lost(from.end));
-    if (said === undefined) return;
     const { address } = act.instance.view();
+    if (said === undefined) {
+      this.freshen(region, act.instance, address);
+      return;
+    }
     const words =
       said.doubt === undefined
         ? lasting(`«${action.label}». ${said.note}`)
         : said;
-    const shown =
-      JSON.stringify(this.regions.state(region).address) ===
-      JSON.stringify(address);
-    if (shown && this.regions.instance(region) !== act.instance) {
+    const now = this.regions.instance(region);
+    // Грузящийся экран слов не показывает: они дождутся его строкой.
+    if (now && now !== act.instance && this.showingJson(region, address)) {
       this.regions.settled(region, act.gesture, words);
       return;
     }
@@ -912,6 +919,21 @@ export class PageClient {
       },
       { gesture: act.gesture, said: words },
     );
+  }
+
+  /**
+   * Действие с ушедшего экрана удалось, а тот же экран стоит в области другим
+   * экземпляром, прочитанным, может быть, до записи, — он читается снова.
+   */
+  private freshen(
+    region: PageRegionName,
+    acted: ScreenInstance,
+    address: AddressJson,
+  ): void {
+    if (!this.showingJson(region, address)) return;
+    const now = this.regions.instance(region);
+    if (now === undefined) this.written.add(region);
+    else if (now !== acted) this.readAgain(region, now);
   }
 
   /** Ушедший экран: начатые на нём действия отрабатывают, потом он закрыт. */
@@ -1329,9 +1351,13 @@ export class PageClient {
 
   /** В области — экран по адресу `address` (в том числе грузящийся). */
   private showing(region: PageRegionName, address: Address): boolean {
+    return this.showingJson(region, this.codec.encode(address));
+  }
+
+  private showingJson(region: PageRegionName, address: AddressJson): boolean {
     return (
       JSON.stringify(this.regions.state(region).address) ===
-      JSON.stringify(this.codec.encode(address))
+      JSON.stringify(address)
     );
   }
 
@@ -1429,6 +1455,7 @@ export class PageClient {
     }
     const outdated = end !== this.end;
     this.regions.place(region, ticket, instance, outdated);
+    this.landed(region, instance);
     if (!this.regions.connected || this.regions.instance(region) !== instance) {
       return;
     }
@@ -1449,10 +1476,7 @@ export class PageClient {
     return this.arriving(region, address);
   }
 
-  /**
-   * Начало открытия адреса в области; сказанное о действиях этого экрана,
-   * пока его не было на странице, переезжает в неё. Возвращает жетон.
-   */
+  /** Начало открытия адреса в области. Возвращает жетон. */
   private arriving(
     region: PageRegionName,
     address: Address,
@@ -1460,11 +1484,37 @@ export class PageClient {
   ): number {
     this.displace(region);
     const json = this.codec.encode(address);
-    const ticket = this.regions.opening(region, json, said);
-    for (const { gesture, said: words } of this.missed.take(region, json)) {
-      this.regions.settled(region, gesture, words);
+    this.written.delete(region);
+    return this.regions.opening(region, json, said);
+  }
+
+  /**
+   * Экземпляр открытия встал в область: сказанное о действиях этого экрана,
+   * пока его не было на странице, переезжает к нему.
+   */
+  private landed(region: PageRegionName, instance: ScreenInstance): void {
+    if (this.regions.instance(region) !== instance) return;
+    const { address } = instance.view();
+    for (const { gesture, said } of this.missed.take(region, address)) {
+      this.regions.settled(region, gesture, said);
     }
-    return ticket;
+    if (this.written.delete(region)) this.readAgain(region, instance);
+  }
+
+  /**
+   * Чтение после чужой для экземпляра записи — тем же путём, что по сигналу
+   * (D-UI-253): не ответило — прежний экран на месте, нажатое сначала
+   * догоняет. Без связи не нужно: область перечитает `attach`.
+   */
+  private readAgain(region: PageRegionName, instance: ScreenInstance): void {
+    if (this.regions.offline(region)) return;
+    const trace = this.traces.next();
+    void instance.refresh({
+      event: PAGE_WRITTEN,
+      eventId: `${PAGE_WRITTEN}:${this.regions.now()}`,
+      trace,
+    });
+    this.regions.signalled(instance.view().address);
   }
 
   /** Адрес слота снимка (внешние данные); не по форме или не декодируется — `undefined`. */

@@ -15,6 +15,9 @@ export const PAGE_LINKED_REGIONS: readonly PageRegionName[] = ['side'];
 /** Вход приложения UI, к которому вкладка возвращается после выхода в `main`. */
 export const PAGE_HOME = 'start';
 
+/** Сигнал вкладки самой себе: действие записало то, что показывает экран. */
+export const PAGE_WRITTEN = 'page/written';
+
 /** Заметки области и подписи страницы клиента. */
 export const PAGE_NOTES = {
   notFound: 'Страница не найдена',

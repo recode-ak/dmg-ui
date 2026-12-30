@@ -8,7 +8,7 @@ import {
   type SerializedResult,
 } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
-import { FORM_TEXTS } from 'dmg-ui';
+import { type AppCodeLoaders, FORM_TEXTS } from 'dmg-ui';
 import {
   ASSIGNED_ID,
   CARD_ID,
@@ -19,6 +19,7 @@ import {
   TASK_A,
   TASK_B,
   TaskCardScreenDef,
+  TaskListScreenDef,
 } from 'dmg-ui/example';
 import { MemoryUiObserver } from 'dmg-ui/testing';
 import * as v from 'valibot';
@@ -127,6 +128,16 @@ class StubEnd implements ClientEnd {
     for (const reply of queue) reply();
   }
 
+  /** Один придержанный ответ; следующие по-прежнему держатся. */
+  releaseOne(uc: string): void {
+    this.held.get(uc)?.shift()?.();
+  }
+
+  /** Последний придержанный ответ — раньше прежних. */
+  releaseLast(uc: string): void {
+    this.held.get(uc)?.pop()?.();
+  }
+
   onMessage(handler: (message: ServerMsg) => Promise<void> | void): void {
     this.handlers.push(handler);
   }
@@ -205,6 +216,8 @@ const tab = async (
   options: {
     placements?: readonly PagePlacement[];
     history?: PageHistoryPort;
+    codes?: AppCodeLoaders;
+    faults?: (fault: unknown) => void;
   } = {},
 ) => {
   const client = new PageClient({
@@ -728,5 +741,238 @@ describe('PageClient — нажал и ушёл: подписки', () => {
     }
 
     expect(end.watching()).toEqual([LIST_ID]);
+  });
+});
+
+const reads = (end: StubEnd): number =>
+  end.sent.filter((m) => m.kind === 'call' && m.call.uc === 'listTasks').length;
+
+const shownData = (client: PageClient) =>
+  JSON.stringify(client.region('main').view?.data);
+
+describe('PageClient — нажал, ушёл и вернулся: слова — вставшему экрану', () => {
+  /** Отказ приходит, пока вернувшийся экран читается. */
+  const refusedWhileReading = async () => {
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', denied).hold('completeTask'),
+    );
+    const done = complete(client);
+    await leave(client);
+    end.hold('listTasks');
+    const back = client.route('/');
+    await end.flush();
+    expect(client.region('main').status).toBe('loading');
+    end.release('completeTask');
+    await done;
+    await end.flush();
+    return { client, end, back };
+  };
+
+  test('отказ, пока экран читается, — слова на вставшем экране', async () => {
+    const { client, end, back } = await refusedWhileReading();
+
+    end.release('listTasks');
+    await back;
+    await end.flush();
+
+    expect(client.region('main').note).toContain('Не выполнено');
+    expect(left(client)).toEqual([]);
+  });
+
+  test('отказ, пока экран читается, и снова ушёл — сказано строкой', async () => {
+    const { client, end, back } = await refusedWhileReading();
+
+    await leave(client);
+    end.release('listTasks');
+    await back;
+    await end.flush();
+
+    expect(client.region('main').note).toBeUndefined();
+    expect(texts(client)).toHaveLength(1);
+  });
+
+  test('«Открыть» без связи и уход — строка на месте', async () => {
+    const { client, end } = await refused();
+    end.drop();
+
+    const opening = client.openLeft(only(client));
+    const leaving = leave(client);
+    await client.attach(new StubEnd());
+    await Promise.all([opening, leaving]);
+
+    expect(texts(client)).toHaveLength(1);
+  });
+
+  test('открытие отказало — строка на месте', async () => {
+    const codes = exampleCodes({}, ExamplePagesUiAppDef);
+    const load = codes.screen.bind(codes);
+    let broken = false;
+    codes.screen = (def) =>
+      broken && def === TaskListScreenDef
+        ? Promise.reject(new Error('код не приехал'))
+        : load(def);
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', denied),
+      { codes },
+    );
+    const done = complete(client);
+    await leave(client);
+    await done;
+    await end.flush();
+
+    broken = true;
+    await expect(client.openLeft(only(client))).rejects.toThrow(
+      'код не приехал',
+    );
+
+    expect(texts(client)).toHaveLength(1);
+  });
+});
+
+describe('PageClient — нажал, ушёл и вернулся: удалось — экран перечитан', () => {
+  /** «Выполнить» в пути, человек ушёл в `/assigned`. */
+  const gone = async () => {
+    const t = await tab(new StubEnd().hold('completeTask'));
+    const done = complete(t.client);
+    await leave(t.client);
+    return { ...t, done };
+  };
+
+  /** Ушёл и вернулся: экран прочитан до исхода. */
+  const returned = async () => {
+    const t = await gone();
+    await t.client.route('/');
+    await t.end.flush();
+    return t;
+  };
+
+  const succeed = async (end: StubEnd, done: Promise<unknown>) => {
+    end.release('completeTask');
+    await done;
+    await end.flush();
+  };
+
+  test('экран стоит другим экземпляром — данные свежие', async () => {
+    const { client, end, done } = await returned();
+    end.answer('listTasks', ok(CHANGED));
+
+    await succeed(end, done);
+
+    expect(shownData(client)).toContain('Батон');
+    expect(client.region('main').refreshing).toBe(false);
+    expect(client.region('main').note).toBeUndefined();
+  });
+
+  test('экран ещё читается — перечитан, когда встал', async () => {
+    const { client, end, done } = await gone();
+    end.hold('listTasks');
+    const back = client.route('/');
+    await end.flush();
+    // Ответ чтения, уже посланного, — данные до записи.
+    end.answer('listTasks', ok(CHANGED));
+    end.release('completeTask');
+    await end.flush();
+    // Ушедший экземпляр дочитал раньше показанного: действие кончилось.
+    end.releaseLast('listTasks');
+    await done;
+    await end.flush();
+    expect(client.region('main').status).toBe('loading');
+
+    end.release('listTasks');
+    await back;
+    await end.flush();
+
+    expect(shownData(client)).toContain('Батон');
+  });
+
+  test('пока перечитывается, нажатие сверяется с прочитанным', async () => {
+    const { client, end, done } = await returned();
+    end.answer('listTasks', ok(CHANGED)).hold('listTasks');
+    end.release('completeTask');
+    await end.flush();
+    // Ушедший экземпляр дочитал своё — следом читает показанный.
+    end.releaseOne('listTasks');
+    await done;
+    await end.flush();
+    expect(client.region('main').refreshing).toBe(true);
+
+    const again = complete(client);
+    end.release('listTasks');
+
+    expect((await again).kind).toBe('stale');
+    expect(end.commands()).toEqual(['completeTask']);
+  });
+
+  test('чтение молчит — прежний экран на месте, помечен несвежим', async () => {
+    const { client, end, done } = await returned();
+    end.answer('listTasks', silence);
+
+    await succeed(end, done);
+
+    expect(client.region('main')).toMatchObject({
+      status: 'ready',
+      stale: 'behind',
+    });
+    expect(shownData(client)).toContain('Хлеб');
+  });
+
+  test('область занята другим экраном — лишнего чтения нет', async () => {
+    const { end, done } = await gone();
+    const before = reads(end);
+
+    await succeed(end, done);
+
+    // Одно чтение — ушедшего экземпляра после своего действия.
+    expect(reads(end)).toBe(before + 1);
+  });
+
+  test('связи нет — ни чтения, ни броска', async () => {
+    const faults: unknown[] = [];
+    const { client, end } = await tab(new StubEnd().hold('completeTask'), {
+      faults: (fault) => faults.push(fault),
+    });
+    const done = complete(client);
+    await leave(client);
+    await client.route('/');
+    await end.flush();
+    const before = reads(end);
+
+    // Ответ и обрыв одним ходом: исход разбирается уже без связи.
+    end.release('completeTask');
+    end.drop();
+    await done;
+    await end.flush();
+
+    expect(reads(end)).toBe(before);
+    // Одна запись — от ушедшего экземпляра, дочитывающего своё; показанный
+    // без связи не читает.
+    expect(faults).toHaveLength(1);
+  });
+});
+
+describe('PageClient — нажал и закрыл область', () => {
+  test('закрыл side: начатое в очереди отрабатывает', async () => {
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', denied).hold('completeTask'),
+      { placements: [{ screen: TaskListScreenDef, region: 'side' }] },
+    );
+    await leave(client);
+    await client.openLink(LIST);
+    const press = (taskId: string) =>
+      client.submitInput(
+        'side',
+        'complete',
+        { taskId },
+        client.region('side').view?.revision ?? 0,
+      );
+    const sent = [press(TASK_A), press(TASK_B)];
+
+    client.close('side');
+    end.release('completeTask');
+    await Promise.all(sent);
+    await end.flush();
+
+    expect(end.commands()).toEqual(['completeTask', 'completeTask']);
+    expect(only(client).region).toBe('side');
   });
 });
