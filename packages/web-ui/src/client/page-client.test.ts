@@ -3709,14 +3709,17 @@ const RewriteAppDef = UiAppDef.define({
  * Вкладка формы с подтверждением: форма открыта в `main`. `registered.broken`
  * — код экрана регистрации не загружается.
  */
-const rewriting = async (placements: readonly PagePlacement[] = []) => {
+const rewriting = async (
+  placements: readonly PagePlacement[] = [],
+  context = CONTEXT,
+) => {
   const code = new RewriteCode();
   const registered: {
     readable: boolean;
     broken: boolean;
     loading?: Promise<void>;
   } = { readable: true, broken: false };
-  const end = new StubEnd();
+  const end = new StubEnd(context);
   const clock = new ManualPageClock();
   const client = new PageClient({
     app: RewriteAppDef,
@@ -10766,6 +10769,115 @@ describe('PageClient — сменился человек: слов прежне�
     expect(client.region('main').note).toBe(note);
     await client.attach(nextEnd(other));
     expect(client.region('main').note).toBeUndefined();
+  });
+
+  test('другие роли на новом соединении — другой человек: заметка снята', async () => {
+    const { client } = await doubtful();
+
+    await client.attach(nextEnd(roles));
+
+    expect(words(client)).toEqual(NONE);
+  });
+
+  const { subject: _, ...anonymous } = CONTEXT;
+  const guest = anonymous as typeof CONTEXT;
+
+  test.each([
+    {
+      how: 'context',
+      signIn: (_client: PageClient, end: StubEnd) =>
+        end.deliver({ kind: 'context', context: CONTEXT }),
+    },
+    {
+      how: 'attach',
+      signIn: (client: PageClient) => client.attach(nextEnd()),
+    },
+  ])('гость вошёл ($how) — сомнение и «Проверить» на месте', async (row) => {
+    const end = new StubEnd(guest)
+      .answer('listTasks', ok(TASKS))
+      .answer('createTask', silence);
+    const { client } = await listed(end);
+    await client.submit('main', 'create', { title: 'Яйца' });
+    const { note } = client.region('main');
+    expect(note).toBeDefined();
+
+    await row.signIn(client, end);
+
+    // Новое соединение перечитало экран — слова о том же деле, уже без причины.
+    expect(client.region('main').note).toBe(
+      row.how === 'attach' ? about(CREATE, PAGE_NOTES.unconfirmed) : note,
+    );
+    expect(client.region('main').check).toBe(true);
+  });
+
+  /** Гость нажал «Зарегистрировать», вошёл, и чтение не дождалось исхода. */
+  const enteredMidway = async (answer: Answer) => {
+    const t = await rewriting([], guest);
+    t.code.leaves = true;
+    t.end.answer('createTask', answer).hold('createTask');
+    const sending = t.client.submit('main', 'register', { title: 'Хлеб' });
+    await t.end.flush();
+    t.end.emit({ kind: 'context', context: CONTEXT });
+    await t.end.flush();
+    t.clock.advance(RENEW_WAIT_MS);
+    await t.end.flush();
+    expect(t.client.region('main').note).toBeDefined();
+    const answered = async () => {
+      t.end.release('createTask');
+      await sending;
+      await t.end.flush();
+    };
+    return { ...t, answered };
+  };
+
+  test('гость вошёл посреди долгого дела, ответа нет — сомнение названо', async () => {
+    const t = await enteredMidway(silence);
+
+    await t.answered();
+
+    expect(t.client.region('main').note).toBe(
+      '«Зарегистрировать». Сервис недоступен. Записалось ли, неизвестно. Проверь, прежде чем повторить.',
+    );
+    expect(t.client.region('main').check).toBe(true);
+  });
+
+  test('гость вошёл посреди долгого дела, удача — переход исполнен', async () => {
+    const t = await enteredMidway(ok({ taskId: TASK_A }));
+
+    await t.answered();
+
+    expect(t.client.region('side').view?.screen).toContain('registered');
+    expect(t.client.region('main').note).toBeUndefined();
+  });
+
+  test('нажал гость, вошёл А, пришёл Б — ни слов, ни позднего исхода', async () => {
+    const end = new StubEnd(guest)
+      .answer('listTasks', ok(TASKS))
+      .answer('createTask', silence)
+      .answer('completeTask', silence)
+      .hold('completeTask');
+    const { client, clock } = await listed(end);
+    await client.submit('main', 'create', { title: 'Яйца' });
+    const sending = client.submitInput(
+      'main',
+      'complete',
+      { taskId: TASK_A },
+      client.region('main').view?.revision ?? 0,
+    );
+    await end.flush();
+    end.emit({ kind: 'context', context: CONTEXT });
+    await end.flush();
+    clock.advance(RENEW_WAIT_MS);
+    await end.flush();
+
+    const attaching = client.attach(nextEnd(other));
+    await end.flush();
+    end.release('completeTask');
+    await Promise.all([attaching, sending]);
+    await end.flush();
+
+    expect(words(client)).toEqual(NONE);
+    expect(client.leftActs().get()).toEqual([]);
   });
 
   test('имя дела не в снимке вкладки', async () => {

@@ -199,7 +199,10 @@ export class PageClient {
    * вход его не меняет — вернувшийся тот же человек видит своё.
    */
   private person: string | undefined;
-  /** Сколько раз сменился человек: исход действия прежнего не называется. */
+  /**
+   * Сколько раз один названный человек сменился другим: исход действия прежнего
+   * не называется. Вошедший гость — тот же, кто нажимал.
+   */
   private owner = 0;
   /** Адрес входа `start` — куда вкладка возвращается. */
   private readonly start: Address;
@@ -1128,14 +1131,14 @@ export class PageClient {
     input: unknown,
   ): Pick<Act, 'visit' | 'gesture'> {
     const key = PageClient.actionKey(action, input, false);
-    const deed = this.named(instance, action, input);
+    const deed = this.deedOfPress(instance, action, input);
     return {
       visit: this.regions.visit(region),
       gesture: { at: this.regions.press(region, instance), key, deed },
     };
   }
 
-  private named(
+  private deedOfPress(
     instance: ScreenInstance,
     action: string,
     input: unknown,
@@ -1822,21 +1825,23 @@ export class PageClient {
   }
 
   /**
-   * Человек пришёл или сменился — прежние слова областей, несделанное и
-   * уведомления не его. `fresh` —
-   * новое соединение: на том же субъект с другими ролями — тот же человек.
+   * Пришёл человек или сменился — прежние несделанное и уведомления не его.
+   * Сменился — не его и слова областей; гость, который вошёл, свои видит.
+   * `fresh` — новое соединение: на нём субъект с другими ролями — другой
+   * человек, на прежнем — тот же.
    */
   private identify({ subject }: HelloContext, fresh: boolean): void {
     if (subject === undefined) return;
     const person = JSON.stringify(subject);
-    const other =
-      this.person === undefined || (fresh && this.person !== person);
+    const arrived = this.person === undefined;
+    const changed = !arrived && fresh && this.person !== person;
     this.person = person;
-    if (!other) return;
-    this.owner += 1;
-    this.regions.forget();
+    if (!arrived && !changed) return;
     this.missed.clear();
     this.notes.clear();
+    if (!changed) return;
+    this.owner += 1;
+    this.regions.forget();
   }
 
   /** Новое значение `session()` — только когда что-то сменилось. */

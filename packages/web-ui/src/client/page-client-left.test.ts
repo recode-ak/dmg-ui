@@ -698,6 +698,22 @@ describe('PageClient — нажал и ушёл: обрыв и чужой', () =
     expect(left(client)).toHaveLength(1);
   });
 
+  test('гость нажал, ушёл и вошёл — его поздний исход сказан', async () => {
+    const { client, end } = await tab(
+      new StubEnd(GUEST).answer('completeTask', denied).hold('completeTask'),
+    );
+    const done = complete(client);
+    await leave(client);
+    end.emit({ kind: 'context', context: CONTEXT });
+    await end.flush();
+
+    end.release('completeTask');
+    await done;
+    await end.flush();
+
+    expect(left(client)).toHaveLength(1);
+  });
+
   test('был гость, пришёл человек — список пуст', async () => {
     const { client, end } = await refused(new StubEnd(GUEST));
     expect(left(client)).toHaveLength(1);
