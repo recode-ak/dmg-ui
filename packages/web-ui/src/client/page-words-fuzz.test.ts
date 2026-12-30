@@ -214,7 +214,7 @@ type Step =
 
 /** Слова о том, что действие могло записаться. */
 const DOUBT =
-  /могла? записаться|Записалось ли|ещё выполняется|Проверить не удалось|Экран обновлён\./;
+  /могла? записаться|Записалось ли|Более раннее нажатие|ещё выполняется|Проверить не удалось|Экран обновлён\./;
 const DENIED = 'Выполнять задачи может только владелец';
 const UNSAVED =
   /Не записано: данные изменились|свежие значения|Данные изменились/;
@@ -407,6 +407,15 @@ const play = async (
     const spoken = claims(sentences);
     if (new Set(spoken).size !== spoken.length) {
       return `${where}: повтор в заметке «${note}»`;
+    }
+    // Об одном деле — либо «более раннее нажатие», либо сомнение о нём самом.
+    const twice = Object.values(DEEDS).find(
+      (deed) =>
+        note.includes(`«${deed}». ${PAGE_NOTES.earlierPress}`) &&
+        note.includes(`«${deed}». ${PAGE_NOTES.unconfirmed}`),
+    );
+    if (twice !== undefined) {
+      return `${where}: о деле и более раннее, и нет «${note}»`;
     }
     if (state.check && offline) return `${where}: check без связи`;
     if (state.check && !DOUBT.test(note)) {

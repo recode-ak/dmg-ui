@@ -315,7 +315,9 @@ test('сторис на страничном канале: задачи A, по�
   expect(
     await a.client.submit('main', 'create', { title: 'Яйца' }, before),
   ).toMatchObject({ kind: 'stale' });
-  expect(a.client.region('main').note).toBe('Данные обновились');
+  expect(a.client.region('main').note).toBe(
+    '«Создать задачу». Не записано: данные изменились. Экран обновлён — повтори, если ещё нужно.',
+  );
   expect(a.client.region('main').view?.revision).toBe(before + 1);
   expect(records('createTask')).toHaveLength(3);
 

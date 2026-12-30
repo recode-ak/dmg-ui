@@ -9,7 +9,7 @@ import {
   PageWords,
   UNREAD,
 } from './page-words';
-import type { PageSaid } from './page-words.types';
+import type { PageGesture, PageSaid } from './page-words.types';
 
 // Таблица слов области: что говорит каждое событие и что от сказанного
 // остаётся после чтения, обрыва, «Повторить», жеста и «Проверить».
@@ -353,6 +353,96 @@ describe('PageWords — слова называют дело', () => {
     );
     expect(words.note).toBe(
       `«${MILK}». ${unread}. «${MOM}». ${PAGE_NOTES.skipped}`,
+    );
+  });
+});
+
+describe('PageWords — более раннее нажатие того же дела', () => {
+  const EARLIER =
+    'Более раннее нажатие: записалось ли, неизвестно. Проверь, прежде чем повторить.';
+  const DEED = 'Создать задачу';
+  const first = { ...silent('яйца'), deed: DEED };
+  const next = { at: 15, key: 'сыр', deed: DEED };
+  const later = (said?: PageSaid, gesture: PageGesture = next) =>
+    of(first).settled(gesture, said, 20);
+
+  test.each([
+    ['удача без слов', undefined, undefined],
+    ['удача с заметкой', lasting('Задача создана'), 'Задача создана'],
+    ['отказ', DENIED, 'Нет доступа'],
+    ['замечания полей', { issues: [] }, undefined],
+    ['конфликт', { ...CONFLICT, deed: DEED }, undefined],
+    ['не ушло', { ...PASSING, skipped: true }, PAGE_NOTES.unavailable],
+  ] as const)('%s: о первой — «более раннее»', (_, said, before) => {
+    const words = later(
+      said,
+      said === undefined ? { ...next, done: true } : next,
+    );
+    expect(words.note).toBe(
+      [before && `${before}.`, `«${DEED}». ${EARLIER}`]
+        .filter(Boolean)
+        .join(' '),
+    );
+  });
+
+  test('имена разные — прежние слова', () => {
+    const words = later(DENIED, { ...next, deed: 'Другое' });
+    expect(words.note).toBe(`Нет доступа. «${DEED}». ${unconfirmed}`);
+  });
+
+  test('исход последнего неизвестен — прежние слова, один раз', () => {
+    const words = later({ ...silent('сыр'), deed: DEED });
+    expect(words.note).toBe(`«${DEED}». ${unconfirmed}`);
+    // И после «более раннего»: новое нажатие без ответа.
+    const after = later(DENIED).settled(
+      { at: 25, key: 'хлеб', deed: DEED },
+      { ...CUT, deed: DEED },
+      30,
+    );
+    expect(after.note).toBe(`«${DEED}». ${unconfirmed}`);
+  });
+
+  test('вопрос подтверждения — исход ещё не известен', () => {
+    const confirm = {
+      confirm: {
+        action: 'create',
+        label: 'Создать',
+        description: '?',
+        input: {},
+        revision: 1,
+      },
+    };
+    expect(later(confirm).note).toBe(`«${DEED}». ${unconfirmed}`);
+  });
+
+  test('без связи, после чтения и непрочитанным — то же слово', () => {
+    const words = of({ ...CUT, deed: DEED }).settled(next, DENIED, 20);
+    const said = `Нет доступа. «${DEED}». ${EARLIER}`;
+    expect(words.broken(30).note).toBe(said);
+    expect(words.broken(30).read(40).note).toBe(said);
+    expect(words.unread(40).note).toBe(said);
+    expect(words.unchecked(30, 40).note).toContain(EARLIER);
+  });
+
+  test('другое действие после — «более раннее» остаётся', () => {
+    const words = later(DENIED).settled(
+      { at: 25, key: 'выполнить', deed: 'Выполнить' },
+      undefined,
+      30,
+    );
+    expect(words.note).toBe(`«${DEED}». ${EARLIER}`);
+  });
+
+  test('сомнение без причины: то же дело с причиной его прячет', () => {
+    const words = of(first)
+      .say({ ...taken('второе'), deed: DEED, at: 18 })
+      .settled(next, DENIED, 20);
+    expect(words.note).toBe(`Нет доступа. «${DEED}». ${superseded}`);
+  });
+
+  test('«Проверить» меняет на «обновлён»', () => {
+    expect(later().checked(30, 40).note).toBe(
+      `«${DEED}». ${PAGE_NOTES.checked}`,
     );
   });
 });

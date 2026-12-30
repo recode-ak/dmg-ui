@@ -86,7 +86,9 @@ export class PageWords {
     const rest = this.after(gesture)
       .filter((w) => !(again && same(w) && !newer(w)))
       .map((w) =>
-        newer(w) && (w.doubt?.unsaved || same(w)) ? w : PageWords.earlier(w),
+        newer(w) && (w.doubt?.unsaved || same(w))
+          ? w
+          : PageWords.aged(w, gesture, said),
       );
     const next = new PageWords(rest);
     if (said === undefined) return next;
@@ -236,7 +238,8 @@ export class PageWords {
 
   /** Сомнение без причины, когда о том же деле другое сомнение говорит больше. */
   private covered(word: PageWord): boolean {
-    const bare = (w: PageWord) => w.note === PAGE_NOTES.unconfirmed;
+    const bare = (w: PageWord) =>
+      w.note === PAGE_NOTES.unconfirmed || w.note === PAGE_NOTES.earlierPress;
     return (
       word.doubt !== undefined &&
       bare(word) &&
@@ -268,9 +271,12 @@ export class PageWords {
     return this.list.findLast((w) => w.stale !== undefined)?.stale;
   }
 
-  /** Сказанное без слов об устаревании. */
+  /**
+   * Сказанное без «Данные обновились». Слова о несделанном деле остаются, хотя
+   * тоже помечают вид устаревшим.
+   */
   get unstale(): PageWords {
-    return new PageWords(this.list.filter((w) => w.stale === undefined));
+    return new PageWords(this.list.filter((w) => w.note !== PAGE_NOTES.stale));
   }
 
   /** Что остаётся после жеста: сказанное позже, ещё не показанное, сомнение. */
@@ -320,6 +326,34 @@ export class PageWords {
   private static plain(w: PageWord, note: string, next: string): PageWord {
     const { offline: _, issues: _i, confirm: _c, stale: _s, ...rest } = w;
     return { ...rest, note, next };
+  }
+
+  /**
+   * Прежнее сомнение после нажатия `gesture`. То же дело получило известный
+   * исход — оно о более раннем нажатии, и так остаётся, пока исход нового
+   * нажатия того же дела тоже не окажется неизвестен. Вопрос подтверждения —
+   * ещё не исход.
+   */
+  private static aged(
+    w: PageWord,
+    gesture: PageGesture,
+    said: PageSaid | undefined,
+  ): PageWord {
+    const sameDeed = gesture.deed !== undefined && w.deed === gesture.deed;
+    const unknown = said?.doubt !== undefined;
+    if (w.note === PAGE_NOTES.earlierPress && !(sameDeed && unknown)) return w;
+    if (!sameDeed || unknown || said?.confirm || w.doubt === undefined) {
+      return PageWords.earlier(w);
+    }
+    const { earlierPress } = PAGE_NOTES;
+    const { offline: _, ...rest } = w;
+    return {
+      ...rest,
+      note: earlierPress,
+      next: earlierPress,
+      lost: earlierPress,
+      doubt: { key: w.doubt.key, check: earlierPress },
+    };
   }
 
   /**

@@ -314,7 +314,9 @@ const COMPLETE = '✅ Выполнить — Хлеб';
 const REGISTER = 'Зарегистрировать';
 
 /** Отказ второго действия рядом с сомнением о первом. */
-const DENIED_EARLIER = `${ErrorText.of(denied).summary} ${about(CREATE, PAGE_NOTES.unconfirmed)}`;
+const DENIED_EARLIER = `${ErrorText.of(denied).summary} ${about(CREATE, PAGE_NOTES.earlierPress)}`;
+/** То же, когда отказ — у другого дела. */
+const DENIED_OTHER = `${ErrorText.of(denied).summary} ${about(CREATE, PAGE_NOTES.unconfirmed)}`;
 
 /** Вкладка со списком в `main`. */
 const listed = async (end?: StubEnd) => {
@@ -788,7 +790,7 @@ describe('PageClient — сигналы и ревизия', () => {
     });
   });
 
-  test('stale — «Данные обновились», вид заново на новых данных; действие не исполнено', async () => {
+  test('stale — «Не записано», вид заново на новых данных; действие не исполнено', async () => {
     const end = new StubEnd()
       .answer('listTasks', ok(TASKS))
       .answer('createTask', ok({ taskId: TASK_A }));
@@ -800,7 +802,9 @@ describe('PageClient — сигналы и ревизия', () => {
     const outcome = await client.submit('main', 'create', { title: 'Яйца' }, 1);
 
     expect(outcome).toMatchObject({ kind: 'stale' });
-    expect(client.region('main').note).toBe('Данные обновились');
+    expect(client.region('main').note).toBe(
+      about(CREATE, PAGE_NOTES.unsavedFresh),
+    );
     expect(client.region('main').view?.revision).toBe(2);
     expect(end.names()).not.toContain('createTask');
   });
@@ -1653,14 +1657,14 @@ describe('PageClient — состояния области: устаревшее
     return { ...t, outcome };
   };
 
-  test('исход stale — stale: revision и заметка «Данные обновились»', async () => {
+  test('исход stale — stale: revision, дело названо несделанным', async () => {
     const { client, outcome } = await staled();
 
     expect(outcome).toMatchObject({ kind: 'stale' });
     expect(client.region('main')).toMatchObject({
       status: 'ready',
       stale: 'revision',
-      note: 'Данные обновились',
+      note: about(CREATE, PAGE_NOTES.unsavedFresh),
     });
   });
 
@@ -1673,7 +1677,7 @@ describe('PageClient — состояния области: устаревшее
     expect(client.region('main').view?.revision).toBe(3);
     expect(client.region('main')).toMatchObject({
       stale: 'revision',
-      note: 'Данные обновились',
+      note: about(CREATE, PAGE_NOTES.unsavedFresh),
     });
   });
 
@@ -8085,7 +8089,7 @@ describe('PageClient — слова о неизвестном исходе не 
     end.release('listTasks');
     await sending;
 
-    expect(client.region('main').note).toBe(DENIED_EARLIER);
+    expect(client.region('main').note).toBe(DENIED_OTHER);
     expect(client.region('main').check).toBe(true);
   });
 
@@ -9173,7 +9177,7 @@ describe('PageClient — слова области: события не зати
       expect(said(client)).toEqual(words(about(COMPLETE, DONE)));
     });
 
-    test('действие ждало чтения, а экран заменён — «Данные обновились», не «Экран закрыт»', async () => {
+    test('действие ждало чтения, а экран перечитан заново — «Не записано», не «Экран закрыт»', async () => {
       const t = await listed(answered().answer('completeTask', ok({})));
       const { client, end } = t;
       end.hold('listTasks');
@@ -9188,9 +9192,31 @@ describe('PageClient — слова области: события не зати
 
       expect(end.names()).not.toContain('completeTask');
       expect(client.region('main')).toMatchObject({
-        note: PAGE_NOTES.stale,
+        note: about(COMPLETE, PAGE_NOTES.unsavedFresh),
         stale: 'revision',
       });
+    });
+
+    test('перечитанный экран — отказ: «Не выполнено», а не «Экран обновлён»', async () => {
+      const t = await listed(answered().answer('completeTask', ok({})));
+      const { client, end } = t;
+      end.hold('listTasks');
+      const reading = signal(end);
+      await end.flush();
+      const sending = complete(client);
+      // Ответ заглушка берёт в миг вызова: это — чтение нового экземпляра.
+      end.answer('listTasks', err(ErrorDef.serialize(denied)));
+      await renewing(t);
+      end.releaseLast('listTasks');
+      await end.flush();
+      end.release('listTasks');
+      await Promise.all([reading, sending]);
+
+      expect(end.names()).not.toContain('completeTask');
+      expect(client.region('main').status).toBe('refused');
+      expect(client.region('main').note).toBe(
+        about(COMPLETE, PAGE_NOTES.skipped),
+      );
     });
   });
 
@@ -10134,10 +10160,12 @@ describe('PageClient — несвежий экран', () => {
   });
 
   test('«Данные обновились» рядом с «обновить не удалось» не показывается', async () => {
-    const t = await behind();
+    const t = await listed(serving());
     const { client, end } = t;
-    end.answer('listTasks', ok(CHANGED));
-    await client.submit('main', 'create', { title: 'Яйца' });
+    const captured = revision(client);
+    end.emit(signalOf(watchOf(end, LIST_ID), 'e-0'));
+    await end.flush();
+    await client.submitInput('main', 'open', { taskId: TASK_A }, captured);
     expect(client.region('main').note).toBe(PAGE_NOTES.stale);
     await miss(end, 'e-2');
     expect(client.region('main').stale).toBe('behind');
@@ -10147,6 +10175,21 @@ describe('PageClient — несвежий экран', () => {
     expect(client.region('main')).toMatchObject({
       stale: 'behind',
       note: BEHIND,
+    });
+  });
+
+  test('о несделанном деле рядом с «обновить не удалось» сказано', async () => {
+    const t = await behind();
+    const { client, end } = t;
+    end.answer('listTasks', ok(CHANGED));
+    await client.submit('main', 'create', { title: 'Яйца' });
+    await miss(end, 'e-2');
+
+    await exhaust(t);
+
+    expect(client.region('main')).toMatchObject({
+      stale: 'behind',
+      note: `${BEHIND} ${about(CREATE, PAGE_NOTES.unsavedFresh)}`,
     });
   });
 
@@ -10177,6 +10220,7 @@ describe('PageClient — несвежий экран', () => {
     readonly name: string;
     readonly uc: string;
     readonly done: ActionOutcome['kind'];
+    readonly deed: string;
     readonly ask?: (client: PageClient) => Promise<unknown>;
     readonly press: (client: PageClient) => Promise<ActionOutcome>;
   }[] = [
@@ -10184,12 +10228,14 @@ describe('PageClient — несвежий экран', () => {
       name: 'submit',
       uc: 'createTask',
       done: 'exited',
+      deed: CREATE,
       press: (client) => client.submit('main', 'create', { title: 'Яйца' }),
     },
     {
       name: 'submitInput',
       uc: 'completeTask',
       done: 'stayed',
+      deed: COMPLETE,
       press: (client) =>
         client.submitInput(
           'main',
@@ -10202,6 +10248,7 @@ describe('PageClient — несвежий экран', () => {
       name: 'confirm',
       uc: 'completeTasks',
       done: 'stayed',
+      deed: 'Выполнить выбранные',
       ask: async (client) => {
         await client.local('main', 'toggle', { taskId: TASK_A });
         await client.submit('main', 'completeSelected', {});
@@ -10243,7 +10290,7 @@ describe('PageClient — несвежий экран', () => {
       expect(commands(end)).toEqual([]);
       expect(client.region('main')).toMatchObject({
         stale: 'revision',
-        note: PAGE_NOTES.stale,
+        note: about(action.deed, PAGE_NOTES.unsavedFresh),
       });
       expect(client.region('main').confirm).toBeUndefined();
     });
@@ -10659,6 +10706,80 @@ describe('PageClient — слова называют дело', () => {
     expect(client.region('main').note).toBe(
       about(COMPLETE, PAGE_NOTES.unsavedFresh),
     );
+  });
+
+  const EARLIER =
+    'Более раннее нажатие: записалось ли, неизвестно. Проверь, прежде чем повторить.';
+
+  test('та же форма дважды: первая без ответа, вторая удалась — о первой «более раннее»', async () => {
+    const t = await rewriting();
+    t.end.answer(
+      'createTask',
+      err(
+        ErrorDef.serialize(
+          CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+        ),
+      ),
+    );
+    await t.client.submit('main', 'register', { title: 'Яйца' });
+    t.end.answer('createTask', ok({ taskId: TASK_A }));
+
+    await t.client.submit('main', 'register', { title: 'Сыр' });
+
+    expect(t.client.region('main').note).toContain(about(REGISTER, EARLIER));
+    expect(t.client.region('main').check).toBe(true);
+  });
+
+  /** Две строки подряд при живой связи: вторая ждёт очереди и не уходит. */
+  const twice = async () => {
+    const end = answered().answer('completeTask', ok({})).hold('completeTask');
+    const t = await listed(end);
+    const press = (taskId: string) =>
+      t.client.submitInput(
+        'main',
+        'complete',
+        { taskId },
+        t.client.region('main').view?.revision ?? 0,
+      );
+    const first = press(TASK_A);
+    const second = press(TASK_B);
+    await end.flush();
+    end.answer(
+      'listTasks',
+      ok(
+        TASKS.map((task) =>
+          task.uuid === TASK_A
+            ? { ...task, status: 'done' as const, version: 2 }
+            : task,
+        ),
+      ),
+    );
+    end.release('completeTask');
+    expect((await first).kind).toBe('stayed');
+    expect((await second).kind).toBe('stale');
+    expect(end.names().filter((n) => n === 'completeTask')).toHaveLength(1);
+    await end.flush();
+    return t;
+  };
+  const SECOND = about('✅ Выполнить — Молоко', PAGE_NOTES.unsavedFresh);
+
+  test('два нажатия подряд у разных строк: ушло одно, о втором сказано', async () => {
+    const { client } = await twice();
+
+    expect(client.region('main')).toMatchObject({
+      note: SECOND,
+      stale: 'revision',
+    });
+  });
+
+  test('сказанное о неушедшем переживает перечитывание после обрыва', async () => {
+    const { client, end } = await twice();
+
+    end.drop();
+    await client.attach(nextEnd());
+
+    expect(client.region('main').stale).toBeUndefined();
+    expect(client.region('main').note).toBe(SECOND);
   });
 });
 

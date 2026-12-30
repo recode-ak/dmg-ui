@@ -60,9 +60,12 @@ export type PageWord = {
  * | могло записаться | отказ и «Проверь…» | то же | то же; после обрыва — `unconfirmed` | `unconfirmed` | `unconfirmed` |
  * | ключ занят другим входом | `superseded` | `unconfirmedOffline` | `superseded` | `superseded` | `superseded` |
  * | прервано обрывом, операция есть | — | `interruptedAct` | `unconfirmed` | `unconfirmed` | `unconfirmed` |
+ * | то же дело потом с известным исходом | `earlierPress` | то же | то же | то же | то же |
+ * | `stale`, операция есть, экран показан | `unsavedFresh` | `conflictOffline` | `unsavedFresh` | `unsaved` | `unsaved` |
  *
  * Имя дела (`deed`) несут: сомнение всех видов, «выполнено» без своей заметки,
- * конфликт версий у действия без полей и «Не выполнено».
+ * конфликт версий у действия без полей, несделанное из-за `stale` и «Не
+ * выполнено».
  */
 export type PageSaid = Omit<PageWord, 'at'>;
 

@@ -1181,13 +1181,27 @@ export class PageClient {
     return own === undefined ? [] : [own];
   }
 
-  /** Действие не исполнено: вид уже на перечитанных данных, форма — по нему. */
+  /**
+   * Действие не исполнено: вид уже на перечитанных данных, форма — по нему.
+   * У действия с операцией это несделанное дело: оно названо, а слова живут,
+   * как у конфликта версий. Экран не прочитан — повторить не на чем.
+   */
   private outdated(region: PageRegionName, act: Act): void {
     this.regions.settled(region, act.gesture, {
-      note: PAGE_NOTES.stale,
+      ...this.undone(region, act),
       stale: 'revision',
-      skipped: true,
     });
+  }
+
+  private undone(region: PageRegionName, act: Act): PageSaid {
+    if (!this.commands(act)) {
+      return { note: PAGE_NOTES.stale, skipped: true };
+    }
+    const { deed } = act.gesture;
+    if (this.regions.state(region).status !== 'ready') {
+      return named({ ...lasting(PAGE_NOTES.skipped), skipped: true }, deed);
+    }
+    return named({ ...CONFLICT_FRESH, note: PAGE_NOTES.unsavedFresh }, deed);
   }
 
   /** Слова об удаче: своя заметка, а без неё — если экран не прочитается. */
@@ -1840,6 +1854,7 @@ export class PageClient {
     this.missed.clear();
     this.notes.clear();
     if (!changed) return;
+    this.exitNote = undefined;
     this.owner += 1;
     this.regions.forget();
   }

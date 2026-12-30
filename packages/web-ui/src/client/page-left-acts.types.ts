@@ -8,7 +8,7 @@ export type PageLeftAct = {
   readonly address: AddressJson;
   /** Подпись экрана из описания. */
   readonly screen: string;
-  /** Подпись действия из описания. */
+  /** Имя дела «кнопка — строка» (D-UI-272); строки нет — подпись действия. */
   readonly action: string;
   readonly text: string;
 };

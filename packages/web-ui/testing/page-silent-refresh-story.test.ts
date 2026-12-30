@@ -225,7 +225,9 @@ describe('Страница: сигнал, а чтение не ответило'
 
     expect(outcome.kind).toBe('stale');
     expect(s.titles()).toEqual(['Первая', 'Вторая']);
-    expect(s.main().note).toBe('Данные обновились');
+    expect(s.main().note).toBe(
+      '«Создать задачу». Не записано: данные изменились. Экран обновлён — повтори, если ещё нужно.',
+    );
 
     const again = await s.client.submit('main', 'create', { title: 'Своя' });
     await s.rest();

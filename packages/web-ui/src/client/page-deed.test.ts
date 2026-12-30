@@ -60,6 +60,80 @@ describe('deedOf — имя дела', () => {
     ).toBe('Выполнить');
   });
 
+  const PAIR = {
+    exclude: { label: '🚪 Исключить', uc: {}, row: { list: 'people' } },
+    keep: { label: '✅ Оставить', uc: {}, row: { list: 'people' } },
+  } as unknown as Parameters<typeof deedOf>[1];
+
+  test.each([
+    ['две строки', ['Айгерим', 'Борис']],
+    ['одна строка', ['Айгерим']],
+  ])(
+    '«Исключить / Оставить», %s: имя противоположного дела не берётся',
+    (_, people) => {
+      const pair = view(
+        rows(
+          'exclude',
+          people.map((name) => `🚪 Исключить: ${name}`),
+        ),
+        rows(
+          'keep',
+          people.map(() => '✅ Оставить'),
+        ),
+      );
+      expect(deedOf(pair, PAIR, 'keep', { id: 'k1' })).toBe('✅ Оставить');
+      // Подпись действия в строке уже есть — повтора нет.
+      expect(deedOf(pair, PAIR, 'exclude', { id: 'k1' })).toBe(
+        '🚪 Исключить: Айгерим',
+      );
+    },
+  );
+
+  test('подпись действия внутри другого слова — не повтор', () => {
+    const defs = {
+      yes: { label: 'Да', uc: {}, row: { list: 'people' } },
+    } as unknown as Parameters<typeof deedOf>[1];
+    expect(
+      deedOf(view(rows('yes', ['Дарья', 'Борис'])), defs, 'yes', { id: 'k1' }),
+    ).toBe('Да — Дарья');
+  });
+
+  test('сосед с операцией строку не называет', () => {
+    const defs = {
+      exclude: { label: 'Исключить', uc: {}, row: { list: 'people' } },
+      keep: { label: 'Оставить', uc: {}, row: { list: 'people' } },
+    } as unknown as Parameters<typeof deedOf>[1];
+    const pair = view(
+      rows('exclude', ['Айгерим', 'Борис']),
+      rows('keep', ['Оставить', 'Оставить']),
+    );
+    expect(deedOf(pair, defs, 'keep', { id: 'k1' })).toBe('Оставить');
+  });
+
+  test('подпись, повторённая в списке, строку не называет', () => {
+    const defs = {
+      follow: { label: 'Подписка', uc: {}, row: { list: 'feeds' } },
+    } as unknown as Parameters<typeof deedOf>[1];
+    const feeds = view(
+      rows('follow', ['Отписаться', 'Отписаться', 'Подписаться']),
+    );
+    expect(deedOf(feeds, defs, 'follow', { id: 'k1' })).toBe('Подписка');
+    expect(deedOf(feeds, defs, 'follow', { id: 'k3' })).toBe(
+      'Подписка — Подписаться',
+    );
+  });
+
+  test('две задачи с одинаковым названием — одна подпись действия', () => {
+    const twins = view(
+      rows('open', ['Молоко', 'Молоко']),
+      rows('complete', ['Выполнить', 'Выполнить']),
+    );
+    expect(deedOf(twins, DEFS, 'complete', { taskId: 'k1' })).toBe('Выполнить');
+    expect(deedOf(twins, DEFS, 'open', { taskId: 'k2' })).toBe(
+      'Открыть задачу',
+    );
+  });
+
   test('пустая подпись строки не различает', () => {
     expect(named('  ')).toBe('Открыть задачу');
   });
