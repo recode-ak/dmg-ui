@@ -323,6 +323,69 @@ describe('startPage — нажатие и возврат сети', () => {
   });
 });
 
+/** Страница на живом соединении, часы теста. */
+const online = async () => {
+  const rig = page();
+  const clock = new ManualPageClock();
+  const env: PageEnv = { ...rig.env, clock };
+  let link: LinkPress | undefined;
+  const done = startPage(env, {
+    words: WORDS,
+    load: async () => CODES,
+    ready: async (end, _codes, reconnector, given) => {
+      link = given;
+      reconnector.follow(end, () => {});
+    },
+  });
+  await turn();
+  rig.sockets[0]?.hello();
+  await done;
+  if (link === undefined) throw new Error('ready не звали');
+  return { ...rig, clock, link };
+};
+
+/** Действие вида: погашено ли — решает перерисовка после щелчка. */
+const redrawn = () => {
+  const look = { off: false };
+  const node = target('button', true);
+  node.matches = (selector: string) =>
+    look.off && selector === 'button[aria-disabled="true"]';
+  return { node, look };
+};
+
+// Щелчок, которым обнаружен тихий обрыв (D-UI-265): в миг щелчка кнопка ещё
+// живая, а нажатие всё равно не уйдёт.
+describe('startPage — щелчок, которым обнаружен обрыв', () => {
+  it.each([
+    ['погасла после перерисовки — это было действие', true, 'unsent'],
+    ['осталась живой — переход или пустое нажатие', false, 'quiet'],
+  ] as const)('кнопка %s: после возврата %s', async (_, off, after) => {
+    const rig = await online();
+    const button = redrawn();
+    rig.clock.sleep(120_000);
+
+    rig.listeners.get('click')(click(button.node));
+    expect(rig.link.state.get()).toBe('trying');
+    button.look.off = off;
+    rig.clock.advance(0);
+    rig.link.linked();
+
+    expect(rig.link.state.get()).toBe(after);
+  });
+
+  it('связь жива, а кнопка погасла на время отправки — не действие без связи', async () => {
+    const rig = await online();
+    const button = redrawn();
+
+    rig.listeners.get('click')(click(button.node));
+    button.look.off = true;
+    rig.clock.advance(0);
+    rig.link.linked();
+
+    expect(rig.link.state.get()).toBe('quiet');
+  });
+});
+
 const tmp = useTempDir('page-start-');
 
 const ENTRY = 'http://example.test/_app-1a2b.js';

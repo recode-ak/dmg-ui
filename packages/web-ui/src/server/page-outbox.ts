@@ -43,6 +43,7 @@ export class PageOutbox {
       case 'signal':
       case 'watch-refused':
       case 'refused':
+      case 'pong':
         // Ограничены схемой: длинная строка — дефект сервера, не данные.
         this.warnOnce(OUTBOX_WARNINGS.other);
         return;

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, jest, test } from 'bun:test';
 import {
   CoreErrors,
   DelegateCaller,
@@ -29,6 +29,7 @@ import {
   UiServer,
 } from 'dmg-ui/server';
 import { exampleUser, oplogRecords, T0 } from 'dmg-ui/testing/fixtures';
+import { PULSE } from '../client/page-pulse.const';
 import { PAGE_CHANNEL } from '../page-channel.const';
 import type { ServerMessage as ServerMsg } from '../wire/page-messages.types';
 import { MAX_CLIENT_TEXT, MAX_SERVER_TEXT } from '../wire/page-wire.const';
@@ -438,6 +439,50 @@ describe('PageConnection — call', () => {
   });
 });
 
+describe('PageConnection — пульс (D-UI-265)', () => {
+  test('ping — pong; UC не вызван, warn нет', async () => {
+    const w = world();
+    const { pushed, link } = await open(w, 'tA');
+
+    await send(link, { kind: 'ping' });
+
+    expect(pushed.messages.slice(1)).toStrictEqual([{ kind: 'pong' }]);
+    expect(records('listTasks')).toEqual([]);
+    expect(w.logger.records.filter((r) => r.level === 'warn')).toEqual([]);
+  });
+
+  test(`при ${CALL_LIMIT} занятых вызовах отвечает`, async () => {
+    const w = world();
+    const { pushed, link } = await open(w, 'tA');
+    const busy = Array.from({ length: CALL_LIMIT }, (_, n) =>
+      send(link, callOf(`c${n}`, 'listTasks', {}, `r-${n}`)),
+    );
+
+    const ping = send(link, { kind: 'ping' });
+    expect(pushed.messages.at(-1)).toStrictEqual({ kind: 'pong' });
+    await Promise.all([...busy, ping]);
+  });
+
+  // Старая открытая страница на незнакомом кадре рвёт связь.
+  test('страница без ping за время дольше asleepMs не получает ни одного pong', async () => {
+    jest.useFakeTimers();
+    try {
+      const w = world();
+      const { pushed, link } = await open(w, 'tA');
+      await send(link, { kind: 'watch', watch: 'w1', address: ASSIGNED });
+      await send(link, callOf('c1', 'listTasks', {}, 'r-1'));
+
+      jest.advanceTimersByTime(2 * PULSE.asleepMs);
+      await send(link, callOf('c2', 'listTasks', {}, 'r-2'));
+
+      expect(pushed.of('result')).toHaveLength(2);
+      expect(pushed.of('pong')).toEqual([]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
 describe('PageConnection — мусор на входе (ERR-01)', () => {
   const valid = callOf('c1', 'listTasks', {}, 'r-1');
   const garbage: { name: string; raw: string; id?: string }[] = [
@@ -445,7 +490,11 @@ describe('PageConnection — мусор на входе (ERR-01)', () => {
     { name: 'число', raw: '42' },
     { name: 'null', raw: 'null' },
     { name: 'массив', raw: '[]' },
-    { name: 'неизвестный kind', raw: JSON.stringify({ kind: 'ping' }) },
+    { name: 'неизвестный kind', raw: JSON.stringify({ kind: 'hop' }) },
+    {
+      name: 'лишнее поле ping',
+      raw: JSON.stringify({ kind: 'ping', id: 'c1' }),
+    },
     {
       name: 'лишнее поле сообщения',
       raw: JSON.stringify({ ...valid, uuid: B }),

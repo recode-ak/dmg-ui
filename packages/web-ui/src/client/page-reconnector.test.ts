@@ -3,6 +3,7 @@ import { ManualPageClock } from '../../testing';
 import type { ServerMessage as ServerMsg } from '../wire/page-messages.types';
 import { PAGE_CLOSE } from '../wire/page-wire.const';
 import type { ClientEnd } from '../wire/page-wire.types';
+import { PULSE } from './page-pulse.const';
 import { PageReconnector } from './page-reconnector';
 import { RECONNECT } from './page-reconnector.const';
 import type { PageSocket, PageSocketEvents } from './page-socket.types';
@@ -172,7 +173,7 @@ describe('PageReconnector.connect', () => {
     const end = await connecting;
 
     expect(end.context).toEqual(CONTEXT);
-    expect(rig.clock.pending()).toEqual([]);
+    expect(rig.clock.pending()).toEqual([PULSE.silentMs]);
     expect(rig.last().closes).toBe(0);
   });
 
@@ -420,8 +421,8 @@ describe('PageReconnector.follow', () => {
 
     firstSocket?.closed(1006);
     await flush();
-    expect(rig.clock.pending()).toEqual([]);
-    rig.clock.advance(60000);
+    expect(rig.clock.pending()).toEqual([PULSE.silentMs]);
+    rig.clock.advance(20_000);
     await flush();
     expect(rig.created).toHaveLength(2);
     secondSocket?.closed(1006);
@@ -808,7 +809,7 @@ describe('PageReconnector.now', () => {
     rig.last().message(HELLO);
 
     expect(await soon(connecting)).toBe('разрешён');
-    expect(rig.clock.pending()).toEqual([]);
+    expect(rig.clock.pending()).toEqual([PULSE.silentMs]);
   });
 
   test('close() отменяет назначенную попытку', async () => {
@@ -847,5 +848,80 @@ describe('PageReconnector.now', () => {
     await flush();
 
     expect(rig.created).toHaveLength(8);
+  });
+});
+
+describe('PageReconnector — пульс соединения (D-UI-265)', () => {
+  const PING = JSON.stringify({ kind: 'ping' });
+
+  /** Соединение под слежением: конец и принятые новые концы. */
+  const followed = async () => {
+    const rig = reconnector();
+    const end = await connected(rig);
+    const attached: ClientEnd[] = [];
+    rig.r.follow(end, (next) => {
+      attached.push(next);
+    });
+    return { rig, attached };
+  };
+
+  test('now() при живом — false и один ping, сколько ни зови', async () => {
+    const { rig } = await followed();
+
+    for (let n = 0; n < 50; n += 1) expect(rig.r.now()).toBe(false);
+
+    expect(rig.last().sent).toEqual([PING]);
+    expect(rig.created).toHaveLength(1);
+  });
+
+  test('now() после 120 с сна — true, новый сокет сразу', async () => {
+    const { rig } = await followed();
+    rig.clock.sleep(120_000);
+
+    expect(rig.r.now()).toBe(true);
+    rig.clock.advance(0);
+    await flush();
+
+    expect(rig.created).toHaveLength(2);
+    expect(rig.created[0]?.sent).toEqual([]);
+    expect(rig.created[0]?.closes).toBe(1);
+  });
+
+  test('now() при своём конце без check — false, конец не тронут', async () => {
+    const rig = reconnector();
+    const own: ClientEnd = {
+      context: CONTEXT,
+      send: () => {
+        throw new Error('свой конец не трогают');
+      },
+      onMessage: () => {},
+      onBreak: () => {},
+      close: () => {},
+    };
+    rig.r.follow(own, () => {});
+
+    expect(rig.r.now()).toBe(false);
+  });
+
+  test('молчание — обрыв и новая попытка; жило 30 с — счёт пауз сброшен', async () => {
+    const rig = reconnector();
+    const connecting = rig.r.connect();
+    await flush();
+    rig.last().closed(1006);
+    await flush();
+    rig.clock.advance(pause(rig));
+    await flush();
+    rig.last().message(HELLO);
+    rig.r.follow(await connecting, () => {});
+
+    rig.clock.advance(30_000);
+    expect(rig.last().sent).toEqual([PING]);
+    rig.clock.advance(10_000);
+    await flush();
+
+    expect(rig.clock.pending()).toEqual([250]);
+    rig.clock.advance(250);
+    await flush();
+    expect(rig.created).toHaveLength(3);
   });
 });

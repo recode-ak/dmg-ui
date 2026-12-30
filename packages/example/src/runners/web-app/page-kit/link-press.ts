@@ -52,6 +52,14 @@ export class LinkPress {
     this.turn('trying');
   }
 
+  /**
+   * Уже нажатое оказалось действием: о нём напомнят после возврата. Второй раз
+   * соединиться не просит.
+   */
+  act(): void {
+    this.acted = true;
+  }
+
   /** Попытка соединиться не удалась. */
   failed(): void {
     if (this.current !== 'trying' || this.late !== undefined) return;

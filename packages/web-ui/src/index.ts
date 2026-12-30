@@ -180,6 +180,8 @@ export type {
   NotificationMessage,
   PageOutlink,
   PageRefusal,
+  PingMessage,
+  PongMessage,
   RefusedMessage,
   ResultMessage,
   SignalMessage,

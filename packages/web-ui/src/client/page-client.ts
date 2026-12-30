@@ -1955,6 +1955,8 @@ export class PageClient {
       case 'notification':
         this.notes.receive(message);
         return this.idle();
+      // `pong` конец сокета клиенту не отдаёт; свой конец мог бы.
+      case 'pong':
       case 'hello':
         // Контекст пришёл при соединении; повтор вид не меняет (D-UI-33).
         return this.idle();

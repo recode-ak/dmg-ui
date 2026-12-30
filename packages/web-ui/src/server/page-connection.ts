@@ -85,6 +85,10 @@ export class PageConnection<U extends Identified> implements PageRecipient {
       case 'unwatch':
         this.unwatch(message.watch);
         return;
+      // Мимо сессии и предела вызовов: отвечает и занятое соединение.
+      case 'ping':
+        this.spec.push({ kind: 'pong' });
+        return;
       default:
         PageConnection.unknown(message);
     }

@@ -75,9 +75,12 @@ export class PageReconnector {
    * `RECONNECT.nowMs` от начала прошлой; неудача такой попытки ступень паузы
    * не поднимает. `true` — попытка идёт или назначена (идущую вторая не
    * заменяет); `false` — соединено, закрыто или `connect()` ещё не звали.
+   * Живое соединение сначала проверяется (D-UI-265): умершее во сне
+   * обрывается здесь же, и ответ — `true`.
    */
   now(): boolean {
     if (this.closed) return false;
+    if (this.current instanceof PageSocketEnd) this.current.check();
     this.hurry?.();
     return this.trying || this.hurry !== undefined;
   }
@@ -159,7 +162,7 @@ export class PageReconnector {
       return Promise.resolve(err('closed'));
     }
     try {
-      connecting = PageSocketEnd.connect(socket);
+      connecting = PageSocketEnd.connect(socket, this.spec.clock);
     } catch (error) {
       this.fault(error);
       socket.close();

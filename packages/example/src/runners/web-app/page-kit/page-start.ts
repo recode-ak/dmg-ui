@@ -86,14 +86,18 @@ const showFailure = (env: PageEnv, words: PageStartSpec['words']): void => {
 /** Нажатие по ним без связи пробует соединиться. */
 const PRESSED = 'a[href], button';
 
+/** Погашенное без связи действие вида. */
+const OFF = 'button[aria-disabled="true"]';
+
 /**
- * Нажатие и возврат сети сокращают паузу переподключения. Звать после
- * `guardPresses`: погашенный им щелчок сюда не доходит.
+ * Нажатие и возврат сети сокращают паузу переподключения и проверяют живое
+ * соединение. Звать после `guardPresses`: погашенный им щелчок сюда не доходит.
  */
 const hurryLink = (
   { browser }: PageEnv,
   reconnector: PageReconnector,
   link: LinkPress,
+  clock: PageClock,
 ): void => {
   browser.addEventListener(
     'click',
@@ -101,10 +105,15 @@ const hurryLink = (
       const pressed = (event.target as Element | null)?.closest?.(PRESSED);
       if (!pressed) return;
       // Действие — погашенная без связи кнопка вида; прочее — переход.
-      link.press(
-        pressed.matches('button[aria-disabled="true"]') &&
-          pressed.closest('.app-shown') !== null,
-      );
+      const inView = pressed.closest('.app-shown') !== null;
+      const off = pressed.matches(OFF);
+      link.press(inView && off);
+      // Обрыв обнаружен этим щелчком (D-UI-265): кнопка погаснет только с
+      // перерисовкой, а нажатие уже не уйдёт.
+      if (!inView || off || link.state.get() !== 'trying') return;
+      clock.after(0, () => {
+        if (pressed.matches(OFF)) link.act();
+      });
     },
     true,
   );
@@ -135,7 +144,7 @@ export const startPage = async (
     },
   });
   const link = new LinkPress({ now: () => reconnector.now(), clock });
-  hurryLink(env, reconnector, link);
+  hurryLink(env, reconnector, link, clock);
   env.browser.addEventListener('pagehide', () => reconnector.close());
   // Страница из кэша «Назад»: сокет закрыт навсегда — загрузить заново.
   env.browser.addEventListener('pageshow', (event) => {

@@ -7,6 +7,8 @@ import type {
 } from '../wire/page-messages.types';
 import { PAGE_CLOSE } from '../wire/page-wire.const';
 import type { ClientEnd } from '../wire/page-wire.types';
+import type { PageClock } from './page-clock.types';
+import { PagePulse } from './page-pulse';
 import { EARLY_FRAMES_LIMIT } from './page-socket.const';
 import type { PageDialFailure, PageSocket } from './page-socket.types';
 
@@ -16,7 +18,8 @@ import type { PageDialFailure, PageSocket } from './page-socket.types';
  * подписки `onMessage` копятся (не больше `EARLY_FRAMES_LIMIT`) и отдаются ей
  * по порядку. Плохой кадр, закрытие сокета и `close()` — обрыв ровно один раз;
  * опоздавший к обрыву `onBreak` получает его сразу. Промис обработчика конец
- * не ждёт: порядок задают кадры сокета.
+ * не ждёт: порядок задают кадры сокета. С часами конец следит за тихим
+ * обрывом (`PagePulse`, D-UI-265): `ping`, а молчание сервера — обрыв.
  * @see ./page-socket-end.test.ts
  */
 export class PageSocketEnd implements ClientEnd {
@@ -28,20 +31,36 @@ export class PageSocketEnd implements ClientEnd {
   private early: ServerMessage[] = [];
   /** Ошибка обрыва; есть — конец закрыт. */
   private failure: Error | undefined;
+  /** Пульс; без часов его нет. */
+  private readonly pulse: PagePulse | undefined;
 
   private constructor(
     private readonly socket: PageSocket,
     readonly context: HelloContext,
-  ) {}
+    clock: PageClock | undefined,
+  ) {
+    if (clock === undefined) return;
+    this.pulse = new PagePulse({
+      clock,
+      ask: () => this.send({ kind: 'ping' }),
+      // Закрытия от браузера не ждём: по мёртвой линии оно придёт не скоро.
+      lost: () => {
+        this.socket.close();
+        this.broken(new Error('PageSocketEnd: сервер молчит'));
+      },
+    });
+  }
 
   /**
    * Соединение по открытому сокету: подписка на события — сразу, конец — после
    * `hello`. До `hello`: закрытие кодом `PAGE_CLOSE.refused` — `refused`, иное
    * закрытие — `closed`, другой первый кадр — `malformed` (сокет закрыт).
-   * Срока у ожидания нет — его ставит вызывающий.
+   * Срока у ожидания нет — его ставит вызывающий. `clock` — часы пульса с
+   * `hello`; без них тихий обрыв не замечается.
    */
   static connect(
     socket: PageSocket,
+    clock?: PageClock,
   ): Promise<Result<ClientEnd, PageDialFailure>> {
     const { promise, resolve } =
       Promise.withResolvers<Result<ClientEnd, PageDialFailure>>();
@@ -61,7 +80,7 @@ export class PageSocketEnd implements ClientEnd {
           resolve(err('malformed'));
           return;
         }
-        end = new PageSocketEnd(socket, hello);
+        end = new PageSocketEnd(socket, hello, clock);
         resolve(ok(end));
       },
       closed: (code) => {
@@ -77,9 +96,20 @@ export class PageSocketEnd implements ClientEnd {
     return promise;
   }
 
-  /** Строка JSON сообщения — в сокет; после закрытия — без действия. */
+  /**
+   * Строка JSON сообщения — в сокет; после закрытия — без действия. Перед
+   * вызовом после тишины — вопрос серверу: ответа его вызов не ждёт.
+   */
   send(message: ClientMessage): void {
+    if (this.failure === undefined && message.kind === 'call') {
+      this.pulse?.calling();
+    }
     if (this.failure === undefined) this.socket.send(JSON.stringify(message));
+  }
+
+  /** Есть повод проверить связь; без часов и после обрыва — без действия. */
+  check(): void {
+    if (this.failure === undefined) this.pulse?.check();
   }
 
   /** Первый обработчик сразу получает накопленные кадры по порядку. */
@@ -113,6 +143,7 @@ export class PageSocketEnd implements ClientEnd {
    */
   private receive(data: unknown): void {
     if (this.failure !== undefined) return;
+    this.pulse?.heard();
     const parsed =
       typeof data === 'string' ? serverFrame(data) : err('malformed');
     if (!parsed.ok) {
@@ -127,6 +158,7 @@ export class PageSocketEnd implements ClientEnd {
       return;
     }
     const message = parsed.value;
+    if (message.kind === 'pong') return;
     if (this.handlers.length === 0) {
       if (this.early.length >= EARLY_FRAMES_LIMIT) {
         this.socket.close();
@@ -145,6 +177,7 @@ export class PageSocketEnd implements ClientEnd {
   private broken(error: Error): void {
     if (this.failure !== undefined) return;
     this.failure = error;
+    this.pulse?.stop();
     this.early = [];
     const handlers = [...this.breaks];
     this.breaks.length = 0;

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { ok } from 'dmg-core';
+import { ManualPageClock } from '../../testing';
 import type {
   ClientMessage as ClientMsg,
   ServerMessage as ServerMsg,
@@ -31,6 +32,13 @@ const NOTIFICATION: ServerMsg = {
   eventId: 'e-1',
 };
 const UNWATCH: ClientMsg = { kind: 'unwatch', watch: 'w1' };
+const CALL: ClientMsg = {
+  kind: 'call',
+  id: 'c1',
+  call: { module: 'todo', uc: 'listTasks', input: {}, requestId: 'r-1' },
+};
+const PING = JSON.stringify({ kind: 'ping' });
+const PONG = JSON.stringify({ kind: 'pong' });
 /** Предел кадров после `hello` до первой подписки `onMessage`. */
 const EARLY_FRAMES = 64;
 
@@ -355,4 +363,188 @@ describe('PageSocketEnd — после hello', () => {
       expect(socket.sent).toEqual([]);
     },
   );
+});
+
+describe('PageSocketEnd — пульс (D-UI-265)', () => {
+  /** Конец с часами: пульс идёт с `hello`. */
+  const pulsed = async () => {
+    const clock = new ManualPageClock();
+    const socket = new StubSocket();
+    const result = PageSocketEnd.connect(socket, clock);
+    expect(clock.pending()).toEqual([]);
+    socket.message(JSON.stringify(HELLO));
+    const res = await result;
+    if (!res.ok) throw new Error('connect: ожидался конец провода');
+    const end = res.value as PageSocketEnd;
+    const received: ServerMsg[] = [];
+    const breaks: Error[] = [];
+    end.onMessage((message) => {
+      received.push(message);
+    });
+    end.onBreak((error) => {
+      breaks.push(error);
+    });
+    return { clock, socket, end, received, breaks };
+  };
+
+  test('30 с тишины — ping в сокет, не раньше', async () => {
+    const { clock, socket } = await pulsed();
+
+    clock.advance(29_999);
+    expect(socket.sent).toEqual([]);
+    clock.advance(1);
+
+    expect(socket.sent).toEqual([PING]);
+  });
+
+  test('перед call после 10 с тишины — ping, и call уходит сразу за ним, не дожидаясь ответа', async () => {
+    const { clock, socket, end } = await pulsed();
+    clock.advance(10_000);
+
+    end.send(CALL);
+
+    expect(socket.sent).toEqual([PING, JSON.stringify(CALL)]);
+  });
+
+  test('не перед вызовом сразу за кадром и не перед прочими сообщениями', async () => {
+    const { clock, socket, end } = await pulsed();
+    clock.advance(9_999);
+    end.send(CALL);
+    clock.advance(1);
+    end.send(UNWATCH);
+    end.send({
+      kind: 'watch',
+      watch: 'w2',
+      address: { screen: 's', params: {} },
+    });
+
+    expect(socket.sent.filter((text) => text === PING)).toEqual([]);
+    expect(socket.sent).toHaveLength(3);
+  });
+
+  test('цепочка: кадр, новый вызов, ответ на него идёт 15 с — обрыва нет', async () => {
+    const { clock, socket, end, breaks } = await pulsed();
+    clock.advance(12_000);
+    socket.message(JSON.stringify(RESULT));
+    end.send(CALL);
+
+    clock.advance(15_000);
+    socket.message(JSON.stringify(RESULT));
+
+    expect(breaks).toEqual([]);
+    expect(socket.sent).toEqual([JSON.stringify(CALL)]);
+  });
+
+  test.each([
+    ['refused', JSON.stringify({ kind: 'refused', reason: 'malformed' })],
+    ['pong', PONG],
+  ])('ответ %s — связь жива', async (_name, frame) => {
+    const { clock, socket, breaks } = await pulsed();
+    clock.advance(30_000);
+    socket.message(frame);
+
+    clock.advance(10_000);
+
+    expect(breaks).toEqual([]);
+    expect(socket.closes).toBe(0);
+  });
+
+  test('плохой кадр — обрыв, таймеров не осталось', async () => {
+    const { clock, socket, breaks } = await pulsed();
+
+    socket.message('{не json');
+
+    expect(breaks).toHaveLength(1);
+    expect(clock.pending()).toEqual([]);
+  });
+
+  test('pong не доходит до обработчика', async () => {
+    const { socket, received } = await pulsed();
+
+    socket.message(PONG);
+    socket.message(JSON.stringify(RESULT));
+
+    expect(received).toStrictEqual([RESULT]);
+  });
+
+  test('pong в счёт ранних кадров не идёт', async () => {
+    const socket = new StubSocket();
+    const result = PageSocketEnd.connect(socket, new ManualPageClock());
+    socket.message(JSON.stringify(HELLO));
+    const res = await result;
+    if (!res.ok) throw new Error('connect: ожидался конец провода');
+
+    for (let n = 0; n <= EARLY_FRAMES; n += 1) socket.message(PONG);
+    const received: ServerMsg[] = [];
+    res.value.onMessage((message) => {
+      received.push(message);
+    });
+
+    expect(socket.closes).toBe(0);
+    expect(received).toEqual([]);
+  });
+
+  test('молчание — обрыв один раз, сокет закрыт, таймеров нет; поздние кадры и закрытие молчат', async () => {
+    const { clock, socket, received, breaks } = await pulsed();
+
+    clock.advance(40_000);
+    socket.message(JSON.stringify(RESULT));
+    socket.closed(1006);
+    clock.advance(60_000);
+
+    expect(breaks.map((error) => error.message)).toEqual([
+      'PageSocketEnd: сервер молчит',
+    ]);
+    expect(socket.closes).toBe(1);
+    expect(received).toEqual([]);
+    expect(socket.sent).toEqual([PING]);
+    expect(clock.pending()).toEqual([]);
+  });
+
+  test.each([
+    ['close()', (_socket: StubSocket, end: PageSocketEnd) => end.close()],
+    ['closed(1006)', (socket: StubSocket) => socket.closed(1006)],
+  ] satisfies [string, (socket: StubSocket, end: PageSocketEnd) => void][])(
+    '%s — таймер пульса снят, check() молчит',
+    async (_name, close) => {
+      const { clock, socket, end, breaks } = await pulsed();
+
+      close(socket, end);
+      clock.sleep(120_000);
+      end.check();
+
+      expect(clock.pending()).toEqual([]);
+      expect(breaks).toHaveLength(1);
+      expect(socket.sent).toEqual([]);
+    },
+  );
+
+  test('check() — вопрос сразу', async () => {
+    const { socket, end } = await pulsed();
+
+    end.check();
+
+    expect(socket.sent).toEqual([PING]);
+  });
+
+  test('без часов — ни вопроса, ни обрыва по тишине', async () => {
+    const { socket, end, breaks } = await opened();
+
+    (end as PageSocketEnd).check();
+    end.send(CALL);
+
+    expect(socket.sent).toEqual([JSON.stringify(CALL)]);
+    expect(breaks).toEqual([]);
+  });
+
+  test('вызов после долгого сна в сокет не уходит: обрыв до отправки', async () => {
+    const { clock, socket, end, breaks } = await pulsed();
+    clock.sleep(120_000);
+
+    end.send(CALL);
+
+    expect(socket.sent).toEqual([]);
+    expect(socket.closes).toBe(1);
+    expect(breaks).toHaveLength(1);
+  });
 });

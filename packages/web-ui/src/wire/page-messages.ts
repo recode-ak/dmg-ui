@@ -92,6 +92,7 @@ export const ClientMessage: v.GenericSchema<unknown, ClientMessageType> =
       given: v.unknown(),
     }),
     v.strictObject({ kind: v.literal('unwatch'), watch: PageId }),
+    v.strictObject({ kind: v.literal('ping') }),
   ]);
 
 /** Контекст соединения — один у `hello` и `context`. */
@@ -132,6 +133,7 @@ export const ServerMessage: v.GenericSchema<unknown, ServerMessageType> =
       reason: v.picklist(['malformed', 'too-large']),
       id: v.optional(PageId),
     }),
+    v.strictObject({ kind: v.literal('pong') }),
   ]);
 
 /** Конверт вызова без проверки `call`: `id`, которому сервер адресует отказ. */

@@ -36,12 +36,16 @@ export type UnwatchMessage = {
   readonly watch: string;
 };
 
+/** Клиент → сервер: жив ли сервер; ответ — `pong` или любой кадр. */
+export type PingMessage = { readonly kind: 'ping' };
+
 /** Сообщение клиента. */
 export type ClientMessage =
   | CallMessage
   | WatchMessage
   | WatchPlugMessage
-  | UnwatchMessage;
+  | UnwatchMessage
+  | PingMessage;
 
 /**
  * Сервер → клиент: соединение принято; контекст рендера; смена прав —
@@ -123,6 +127,9 @@ export type RefusedMessage = {
   readonly id?: string;
 };
 
+/** Сервер → клиент: ответ на `ping`; сам сервер его не начинает. */
+export type PongMessage = { readonly kind: 'pong' };
+
 /** Сообщение сервера. */
 export type ServerMessage =
   | HelloMessage
@@ -131,4 +138,5 @@ export type ServerMessage =
   | SignalMessage
   | WatchRefusedMessage
   | NotificationMessage
-  | RefusedMessage;
+  | RefusedMessage
+  | PongMessage;

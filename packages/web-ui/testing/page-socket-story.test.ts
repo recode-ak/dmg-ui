@@ -246,6 +246,13 @@ const tab = async (w: Served, token: string, prefix: string) => {
  */
 class TabSockets {
   count = 0;
+  /** Первый сокет умер молча: не шлёт и событий не отдаёт. */
+  dead = false;
+  /** Сервер не знает `ping`: вместо него уходит незнакомый ему вид. */
+  oldServer = false;
+  /** Виды кадров сервера по порядку. */
+  readonly heard: string[] = [];
+  private readonly frames: (() => void)[] = [];
   private closedCount = 0;
   private readonly waiters: { n: number; resolve: () => void }[] = [];
 
@@ -256,21 +263,39 @@ class TabSockets {
 
   next(): PageSocket {
     this.count += 1;
+    const first = this.count === 1;
+    const lost = () => first && this.dead;
     const socket = new PageBrowserSocket(
       new WebSocket(this.url(), { headers: this.headers }),
     );
     return {
-      send: (text) => socket.send(text),
+      send: (text) => {
+        if (lost()) return;
+        const unknown = this.oldServer && text === '{"kind":"ping"}';
+        socket.send(unknown ? '{"kind":"hop"}' : text);
+      },
       close: () => socket.close(),
       listen: (events: PageSocketEvents) =>
         socket.listen({
-          message: (data) => events.message(data),
+          message: (data) => {
+            if (lost()) return;
+            events.message(data);
+            this.heard.push(JSON.parse(String(data)).kind);
+            for (const wake of this.frames.splice(0)) wake();
+          },
           closed: (code) => {
-            events.closed(code);
+            if (!lost()) events.closed(code);
             this.closed();
           },
         }),
     };
+  }
+
+  /** Пришёл кадр сервера вида `kind`. */
+  async received(kind: ServerMsg['kind']): Promise<void> {
+    while (!this.heard.includes(kind)) {
+      await new Promise<void>((resolve) => this.frames.push(resolve));
+    }
   }
 
   /** Закрыт n-й по счёту сокет вкладки. */
@@ -672,5 +697,43 @@ describe('страничный канал на сокете — перезапу
     expect(pending[0]).toBeGreaterThanOrEqual(15_000);
     expect(a.sockets.count).toBe(2);
     expect(a.client.region('main').stale).toBe('offline');
+  });
+});
+
+describe('страничный канал на сокете — тихий обрыв (D-UI-265)', () => {
+  test('сервер перестал отвечать — вкладка на новом соединении, данные свежие', async () => {
+    const w = world();
+    const a = await reconnecting(w, 'tA', 'a');
+    await a.client.route('/');
+    a.sockets.dead = true;
+    await createdByA(w, 'Сыр');
+
+    a.clock.advance(30_000);
+    a.clock.advance(10_000);
+    expect(a.client.region('main').stale).toBe('offline');
+    await flush();
+    a.clock.advance(250);
+    const reread = await until(
+      a.client.source('main'),
+      (s) => s.stale === undefined && shows(s, 'Сыр'),
+    );
+
+    expect(reread.status).toBe('ready');
+    expect(a.sockets.count).toBe(2);
+  });
+
+  test('сервер, не знающий ping, отвечает refused — связь жива', async () => {
+    const w = world();
+    const a = await reconnecting(w, 'tA', 'a');
+    await a.client.route('/');
+    a.sockets.oldServer = true;
+
+    a.clock.advance(30_000);
+    await a.sockets.received('refused');
+    a.clock.advance(10_000);
+    await flush();
+
+    expect(a.client.region('main').stale).toBeUndefined();
+    expect(a.sockets.count).toBe(1);
   });
 });
