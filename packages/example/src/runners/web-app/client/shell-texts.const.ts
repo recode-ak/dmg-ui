@@ -1,3 +1,5 @@
+import type { PageWords } from '../page-kit/page-words.types';
+
 /** Слова каркаса web-приложения: в разметке `.svelte` слов нет. */
 export const SHELL_WORDS = {
   enter: 'Войти',
@@ -25,5 +27,5 @@ export const SHELL_WORDS = {
   signIn: 'Войди, чтобы открыть',
   demo: 'Вход учебный, без пароля',
   absent: 'Такой страницы нет',
-  tasks: 'К задачам',
-} as const;
+  home: 'К задачам',
+} as const satisfies PageWords & Record<string, string>;

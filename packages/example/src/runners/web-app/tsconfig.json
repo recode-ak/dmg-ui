@@ -15,6 +15,7 @@
     "../../../../web-svelte/src",
     "client",
     "page-kit",
+    "smallest",
     "modules",
     "../../frontend/web-app-kit",
     "../../frontend/*/web-app"

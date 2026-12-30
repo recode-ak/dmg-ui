@@ -2,13 +2,9 @@ import type { AppCodeLoaders } from 'dmg-ui';
 import {
   adoptDrafts,
   type ClientEnd,
-  LinkClick,
-  ModulePassports,
-  ModuleShell,
+  type ModuleShell,
   PageBrowserDrafts,
-  PageBrowserSocket,
-  PageClient,
-  PageReconnector,
+  type PageReconnector,
   PageSystemClock,
 } from 'dmg-ui/web-ui';
 import { mount, unmount } from 'svelte';
@@ -19,10 +15,8 @@ import { StepPlace } from '../../web/view/step-place';
 import { exampleWebAppPlacements } from '../example-web-app.placements';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
-import { guardPresses } from '../page-kit/press-guard';
+import { openPage, type PageEnv, startPage } from '../page-kit/page-start';
 import { faultLine } from '../page-kit/shell-focus';
-import { themeSource } from '../page-kit/theme-source';
-import { startWebApp } from '../page-kit/web-app-start';
 import { LeaveMark, LeaveNote, sendLeave } from './leave-mark';
 import { ReleaseWatch } from './release-watch';
 import Shell from './Shell.svelte';
@@ -33,21 +27,10 @@ import { TabPerson } from './tab-person';
 import { tellUnloaded, webAppEntries } from './web-app-entries';
 import { takeGuestPass, type WhoAmI, whoAmI } from './who-am-i';
 
-/** Что странице даёт среда: окно и адрес читает один `main.ts`. */
-export type WebAppClientEnv = {
-  readonly browser: Window;
-  readonly root: HTMLElement;
-  readonly origin: string;
-  connect(): WebSocket;
-  reload(): void;
-  /** Строка консоли — только фиксированный текст. */
-  log(text: string): void;
-};
-
 /** Владелец черновиков гостя: субъекта у него нет. */
 const GUEST_OWNER = 'guest';
 
-/** Привязка web-приложения к браузеру: сокет, клиент, каркас, ссылки. */
+/** Учебное приложение: `page-kit` и сверху вход людей, гость, выход, выпуск. */
 export class WebAppClient {
   private readonly releases: ReleaseWatch;
   private readonly mark: LeaveMark;
@@ -58,43 +41,26 @@ export class WebAppClient {
   /** Ответ `/_me`, с которым вкладка пошла соединяться. */
   private entered: WhoAmI = { kind: 'unreachable' };
 
-  constructor(private readonly env: WebAppClientEnv) {
+  constructor(private readonly env: PageEnv) {
     this.releases = new ReleaseWatch(() => this.shell?.outdated());
     this.mark = new LeaveMark(env.browser);
     this.note = new LeaveNote(env.browser);
   }
 
-  async start(): Promise<void> {
+  start(): Promise<void> {
     const { env } = this;
-    // До каркаса и модулей: их обработчики лишнего нажатия не увидят.
-    guardPresses(env.browser);
-    const reconnector = new PageReconnector({
-      sockets: () => new PageBrowserSocket(env.connect()),
-      clock: new PageSystemClock(),
+    return startPage(env, {
+      words: SHELL_WORDS,
+      admit: () => this.admit(),
       // Кончился ли вход, видно только по `/_me`.
-      failed: () => {
+      lost: () => {
         this.tab?.failed().catch(() => env.log(faultLine()));
-      },
-    });
-    env.browser.addEventListener('pagehide', () => reconnector.close());
-    // Страница из кэша «Назад»: сокет закрыт навсегда — загрузить заново.
-    env.browser.addEventListener('pageshow', (event) => {
-      if (event.persisted) env.reload();
-    });
-    await startWebApp({
-      connect: async () => {
-        await this.admit();
-        return reconnector.connect();
       },
       // Реестр — отдельным куском: сломанный модуль кода даёт отказ словами,
       // а не заготовку вместо страницы.
       load: async () =>
         (await import('../web-app-codes')).webAppCodes(ExampleWebAppUiAppDef),
-      ready: (end, codes) => this.open(reconnector, end, codes),
-      failed: () => {
-        reconnector.close();
-        this.failed();
-      },
+      ready: (end, codes, reconnector) => this.open(reconnector, end, codes),
     });
   }
 
@@ -134,25 +100,27 @@ export class WebAppClient {
     codes: AppCodeLoaders,
   ): Promise<void> {
     const { env } = this;
-    const fault = (module?: string) => env.log(faultLine(module));
-    // Ошибка клиента в `fault` не идёт: аргумент — имя раздела.
-    const failed = () => fault();
     const person = TabPerson.personOf(WebAppClient.uuidOf(end), this.entered);
     const store = new PageBrowserDrafts(env.browser);
     // Набранное гостя — вошедшему; до клиента, пока ни одна форма не жива.
     if (person !== undefined) adoptDrafts(store, GUEST_OWNER, person);
     const history = new TabHistory(env.browser, person);
-    const client = new PageClient({
+    // Владелец черновиков — первый человек вкладки, а не тот, чей нынешний конец.
+    const drafts = { store, owner: () => person ?? GUEST_OWNER };
+    const { client, shell, passports, boot } = openPage(env, {
       app: ExampleWebAppUiAppDef,
       codes,
       routes: exampleWebAppRoutes,
-      end,
       placements: exampleWebAppPlacements,
-      observer: { record: () => {} },
-      faults: failed,
+      end,
       history,
       stepPlace: StepPlace.key,
       reviveSubject: exampleSubjectWire.revive,
+      entries: (client, passports, fault) =>
+        tellUnloaded(
+          webAppEntries(client, passports, fault, drafts),
+          () => void this.who(),
+        ),
     });
     let view: Record<string, unknown> | undefined;
     const tab = new TabPerson({
@@ -191,25 +159,6 @@ export class WebAppClient {
       return tab.next(next);
     });
     tab.first(end);
-    // Владелец черновиков — первый человек вкладки, а не тот, чей нынешний конец.
-    const drafts = { store, owner: () => person ?? GUEST_OWNER };
-    const passports = ModulePassports.of(
-      ExampleWebAppUiAppDef,
-      exampleWebAppRoutes,
-    );
-    const shell = new ModuleShell<HTMLElement>({
-      app: ExampleWebAppUiAppDef,
-      routes: exampleWebAppRoutes,
-      placements: exampleWebAppPlacements,
-      client,
-      entries: tellUnloaded(
-        webAppEntries(client, passports, fault, drafts),
-        () => void this.who(),
-      ),
-      now: Date.now,
-      theme: themeSource(env.browser),
-      fault,
-    });
     this.shell = shell;
     // Заготовка страницы своё отстояла.
     env.root.replaceChildren();
@@ -220,7 +169,7 @@ export class WebAppClient {
         passports,
         drafts,
         person: EXAMPLE_PEOPLE.find(({ uuid }) => uuid === person),
-        changeRights: () => this.changeRights(failed),
+        changeRights: () => this.changeRights(() => env.log(faultLine())),
         leave: (form: HTMLFormElement) => {
           void sendLeave({
             fetch: (url, init) => env.browser.fetch(url, init),
@@ -234,11 +183,10 @@ export class WebAppClient {
         update: () => env.reload(),
       },
     });
-    this.links(shell);
     // Выход в другой вкладке; отметка могла встать, пока страница грузилась.
     this.mark.watch(() => tab.checkLeft());
     tab.checkLeft();
-    await client.boot().catch(failed);
+    await boot();
   }
 
   /** Новые права приходят в канал сообщением `context`, ответ пуст. */
@@ -258,56 +206,5 @@ export class WebAppClient {
     } catch {
       return undefined;
     }
-  }
-
-  /** Страница не запустилась: фиксированный текст и «Повторить». */
-  private failed(): void {
-    const { env } = this;
-    env.log(faultLine());
-    const part = <K extends keyof HTMLElementTagNameMap>(
-      tag: K,
-      name: string,
-      text: string,
-    ) => {
-      const node = env.root.ownerDocument.createElement(tag);
-      node.className = name;
-      node.textContent = text;
-      return node;
-    };
-    const button = part('button', 'dmg-go', SHELL_WORDS.retry);
-    button.type = 'button';
-    button.onclick = () => env.reload();
-    env.root.replaceChildren(
-      part('h1', 'dmg-say', SHELL_WORDS.unavailable),
-      part('p', 'dmg-sub', SHELL_WORDS.later),
-      button,
-    );
-  }
-
-  /** Щелчок по ссылке страницы — переход внутри неё по правилу `LinkClick`. */
-  private links(shell: ModuleShell<HTMLElement>): void {
-    const { browser, origin } = this.env;
-    browser.addEventListener('click', (event) => {
-      const anchor =
-        event.target instanceof Element ? event.target.closest('a') : null;
-      if (anchor === null) return;
-      const path = LinkClick.target(
-        {
-          href: anchor.getAttribute('href') ?? undefined,
-          button: event.button,
-          ctrlKey: event.ctrlKey,
-          metaKey: event.metaKey,
-          shiftKey: event.shiftKey,
-          altKey: event.altKey,
-          defaultPrevented: event.defaultPrevented,
-          target: anchor.getAttribute('target') ?? undefined,
-          download: anchor.hasAttribute('download'),
-        },
-        origin,
-      );
-      if (path === undefined) return;
-      event.preventDefault();
-      void shell.follow(path);
-    });
   }
 }

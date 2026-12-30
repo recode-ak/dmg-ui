@@ -1,0 +1,260 @@
+<script lang="ts">
+import { ModulePlace } from 'dmg-ui/web-svelte';
+import type {
+  ModulePassport,
+  ModuleShell,
+  PageDrafts,
+  PageNotice,
+} from 'dmg-ui/web-ui';
+import { type Snippet, tick } from 'svelte';
+import { pageLabel } from '../../../frontend/web-app-kit/screen-model';
+import type { PageWords } from './page-words.types';
+import {
+  closeToMain,
+  hideToHeading,
+  openToHeading,
+  retryToHeading,
+} from './shell-focus';
+
+const {
+  shell,
+  passports,
+  drafts,
+  words,
+  update,
+  top,
+  enter,
+  signIn,
+  after,
+}: {
+  shell: ModuleShell<HTMLElement>;
+  passports: readonly ModulePassport[];
+  drafts: PageDrafts;
+  words: PageWords;
+  /** Взять новый выпуск: перезагрузка страницы. */
+  update(): void;
+  /** Шапка: знак, меню, человек; путь открытого экрана и связь. */
+  top: Snippet<[string | undefined, PageNotice]>;
+  /** Кнопка входа в полосе «Вход закончился». */
+  enter?: Snippet;
+  /** Как войти — под «Войди, чтобы открыть». */
+  signIn?: Snippet<[PageNotice]>;
+  /** Под областями. */
+  after?: Snippet;
+} = $props();
+
+// svelte-ignore state_referenced_locally
+let bars = $state.raw(shell.bars());
+// svelte-ignore state_referenced_locally
+let notice = $state.raw(shell.notice());
+
+/** Имя пункта меню, ведущего по адресу. */
+const menuName = (href: string | undefined) =>
+  passports
+    .flatMap((passport) => passport.menu)
+    .find((item) => item.href === href?.split('?')[0])?.label;
+/** Путь `main` без строки запроса: по нему отмечен пункт меню. */
+const current = $derived(
+  bars.find((bar) => bar.region === 'main')?.href?.split('?')[0],
+);
+const beside = $derived(bars.some((bar) => bar.closable && bar.open));
+const front = $derived(bars.find((bar) => bar.front)?.region);
+
+/** Кадр после отрисовки каркаса: разделы успевают нарисоваться. */
+const frame = async () => {
+  await tick();
+  await new Promise(requestAnimationFrame);
+};
+
+$effect(() =>
+  shell.watchNotice((next) => {
+    notice = next;
+  }),
+);
+
+$effect(() =>
+  shell.watch((next) => {
+    bars = next;
+  }),
+);
+</script>
+
+<div class="app">
+  {@render top(current, notice)}
+  <div class="app-strips">
+    {#if notice.link === 'offline'}
+      <p class="dmg-strip" data-notice="offline" data-late>
+        {#if notice.since === undefined}
+          {words.offline}
+        {:else}
+          {words.offline}. {words.dataAt}
+          {notice.since}
+        {/if}
+      </p>
+    {:else if notice.link === 'signed-out'}
+      <p class="dmg-strip" data-notice="signed-out">
+        {words.signedOut}
+        {@render enter?.()}
+      </p>
+    {/if}
+    {#if notice.outdated}
+      <p class="dmg-strip" data-notice="outdated">
+        {words.outdated}
+        <button
+          type="button"
+          class="dmg-alt"
+          disabled={notice.link !== 'online'}
+          onclick={update}>{words.update}</button
+        >
+      </p>
+    {/if}
+    <!-- Всегда в разметке: программы чтения объявляют появившееся внутри. -->
+    <div role="status">
+      {#each notice.leftActs as act (JSON.stringify(act))}
+        <p class="dmg-strip" data-notice="left-act">
+          <span
+            >«{pageLabel(act.action)}», «{pageLabel(act.screen)}». {act.text}</span
+          >
+          <!-- Без входа открывать нечем. -->
+          {#if notice.link !== 'signed-out'}
+            <button
+              type="button"
+              class="dmg-alt"
+              data-left="open"
+              onclick={(event) =>
+                openToHeading(shell, act, event.currentTarget, frame)}
+              >{words.open}</button
+            >
+          {/if}
+          <button
+            type="button"
+            class="dmg-alt"
+            data-left="hide"
+            onclick={(event) =>
+              hideToHeading(
+                shell,
+                act,
+                front ?? 'main',
+                event.currentTarget,
+                tick,
+              )}>{words.hide}</button
+          >
+        </p>
+      {/each}
+    </div>
+  </div>
+  <main
+    class="app-body"
+    data-beside={beside ? '' : undefined}
+    data-front={front}
+  >
+    {#each bars as bar (bar.region)}
+      {@const place = bar.place}
+      <div
+        data-region={bar.region}
+        data-empty={place.kind === 'closed' ? '' : undefined}
+        data-first={bar.first ? '' : undefined}
+      >
+        {#if bar.closable && bar.open}
+          <button
+            type="button"
+            class="dmg-alt"
+            data-close
+            onclick={(event) =>
+              closeToMain(shell, bar.region, event.currentTarget, tick)}
+            >{words.close}</button
+          >
+        {/if}
+        <!-- Модуль не снимается: чужое место он переживает скрытым. -->
+        <div class="app-place" data-place={place.kind}>
+          <div class="app-shown">
+            <ModulePlace
+              connect={(slot) => shell.connect(bar.region, slot)}
+              go={shell.follow}
+              faults={shell.fault}
+              {drafts}
+            />
+          </div>
+          {#if place.kind === 'loading'}
+            <div class="dmg-wait" role="status">
+              <i></i><i></i><i></i>
+              <p>{words.loading}</p>
+              <p class="dmg-slow">
+                {words.slow}
+                <button
+                  type="button"
+                  class="dmg-alt"
+                  onclick={(event) =>
+                    retryToHeading(shell, bar.region, event.currentTarget, frame)}
+                  >{words.retry}</button
+                >
+              </p>
+            </div>
+          {:else if place.kind === 'waiting'}
+            <div class="app-screen">
+              <h1 class="dmg-say" tabindex="-1">{words.offline}</h1>
+              <p class="dmg-sub">{words.opens}</p>
+            </div>
+          {:else if place.kind === 'signIn'}
+            {@const name = menuName(bar.href)}
+            <div class="app-screen">
+              {#if name !== undefined}<p class="dmg-sub">{name}</p>{/if}
+              <h1 class="dmg-say" tabindex="-1">{words.signIn}</h1>
+              {@render signIn?.(notice)}
+            </div>
+          {:else if place.kind === 'failed'}
+            <div class="app-screen">
+              <h1 class="dmg-say" tabindex="-1">{words.unavailable}</h1>
+              <p class="dmg-sub">{words.later}</p>
+              <div>
+                <button
+                  type="button"
+                  class="dmg-go"
+                  aria-disabled={notice.link === 'offline'}
+                  onclick={(event) =>
+                    retryToHeading(shell, bar.region, event.currentTarget, frame)}
+                  >{words.retry}</button
+                >
+              </div>
+            </div>
+          {:else if place.kind === 'absent'}
+            <div class="app-screen">
+              <h1 class="dmg-say" tabindex="-1">{words.absent}</h1>
+              {#if bar.region === 'main'}
+                <div>
+                  <a class="dmg-go" href="/">{words.home}</a>
+                </div>
+              {/if}
+            </div>
+          {:else if place.kind === 'refused'}
+            <!-- В `side` уйти — «Закрыть» над местом. -->
+            <div class="app-screen">
+              <h1 class="dmg-say" tabindex="-1">{place.text}</h1>
+              {#if place.note !== undefined}
+                <p class="dmg-note" role="status">{place.note}</p>
+              {/if}
+              <div class="dmg-acts">
+                {#if place.retry}
+                  <button
+                    type="button"
+                    class="dmg-go"
+                    aria-disabled={notice.link === 'offline'}
+                    onclick={(event) =>
+                    retryToHeading(shell, bar.region, event.currentTarget, frame)}
+                    >{words.retry}</button
+                  >
+                {/if}
+                {#if bar.region === 'main' && current !== '/'}
+                  <a class={place.retry ? 'dmg-alt' : 'dmg-go'} href="/"
+                    >{words.home}</a
+                  >
+                {/if}
+              </div>
+            </div>
+          {/if}
+        </div>
+      </div>
+    {/each}
+    {@render after?.()}
+  </main>
+</div>

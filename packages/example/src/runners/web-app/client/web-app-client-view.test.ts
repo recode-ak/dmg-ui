@@ -66,6 +66,20 @@ describe('Shell — слова каркаса на месте области', (
     expect(place).not.toContain('class="dmg-go"');
   });
 
+  it('без связи кнопки входа на месте области и в шапке не нажать', () => {
+    const enter = (link: 'online' | 'offline') =>
+      markup({ kind: 'signIn' }, { link }).match(
+        /<button[^>]*data-enter="[^"]*"[^>]*>/g,
+      ) ?? [];
+    const off = (buttons: readonly string[]) =>
+      buttons.filter((button) => / disabled[ =>]/.test(button));
+
+    // Две в шапке и две на месте области.
+    expect(enter('offline')).toHaveLength(4);
+    expect(off(enter('offline'))).toHaveLength(4);
+    expect(off(enter('online'))).toHaveLength(0);
+  });
+
   it('«Вход закончился» — полоса с «Войти»', () => {
     const html = markup({ kind: 'shown' }, { link: 'signed-out' });
 

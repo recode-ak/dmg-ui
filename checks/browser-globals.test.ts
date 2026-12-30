@@ -70,7 +70,7 @@ describe('BrowserGlobalScanner — клиент web-приложения', () =>
   const APP = 'packages/example/src/runners/web-app';
 
   it('клиенту браузер разрешён, соседям по раннеру и модулям — нет', () => {
-    for (const dir of ['client', 'page-kit']) {
+    for (const dir of ['client', 'page-kit', 'smallest']) {
       expect(scan('new WebSocket(u);', `${APP}/${dir}/main.ts`)).toEqual([]);
     }
     for (const path of [`${APP}/server/x.ts`, `${APP}/modules/x.ts`]) {
