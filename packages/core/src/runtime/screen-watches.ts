@@ -36,6 +36,7 @@ export class ScreenWatches {
    * её приёма, следующего начала или закрытия подписки не ставит.
    */
   begin(): AskPlugWatch {
+    if (!this.live) return () => {};
     const asked = new Set<string>();
     this.asked = asked;
     return (plug, given) => {

@@ -24,7 +24,10 @@ import {
   type ServerMessage,
 } from 'dmg-ui/web-ui';
 import * as v from 'valibot';
+import { RENEW_WAIT_MS } from '../src/client/page-client.const';
 import { WATCH_LIMIT } from '../src/server/page-server.const';
+import type { ClientEnd } from '../src/wire/page-wire.types';
+import { ManualPageClock } from './manual-page-clock';
 
 // Вклад на чужом экране обновляется сам (DISC-UI-106) — насквозь: профиль с
 // разделом «Задачи» открыт, задачу того же человека меняет другая вкладка.
@@ -88,8 +91,48 @@ const world = () => {
 
 type World = ReturnType<typeof world>;
 
+/** Конец, придерживающий ответы на команды раздела. */
+const holding = (end: ClientEnd) => {
+  const commands = new Set<string>();
+  let held: (() => unknown)[] | undefined;
+  const wrapped: ClientEnd = {
+    context: end.context,
+    send: (message) => {
+      if (message.kind === 'call' && message.call.uc === 'createTask') {
+        commands.add(message.id);
+      }
+      end.send(message);
+    },
+    onMessage: (handler) =>
+      end.onMessage((message) => {
+        if (held === undefined || message.kind !== 'result') {
+          return handler(message);
+        }
+        if (!commands.has(message.id)) return handler(message);
+        held.push(() => handler(message));
+        return Promise.resolve();
+      }),
+    onBreak: (handler) => end.onBreak(handler),
+    close: () => end.close(),
+  };
+  return {
+    end: wrapped,
+    hold: () => {
+      held = [];
+    },
+    release: () => {
+      const queue = held ?? [];
+      held = undefined;
+      for (const reply of queue) reply();
+    },
+  };
+};
+
 const tab = async (w: World, token: string) => {
-  const { wire, end } = await w.connect(token);
+  const { wire, end: raw } = await w.connect(token);
+  const commands = holding(raw);
+  const { end } = commands;
+  const clock = new ManualPageClock();
   let requests = 0;
   const client = new PageClient({
     app: ExamplePagesUiAppDef,
@@ -97,13 +140,14 @@ const tab = async (w: World, token: string) => {
     routes: examplePagesRoutes,
     end,
     observer: new MemoryUiObserver(),
+    clock,
     reviveSubject: exampleSubjectWire.revive,
     requestIds: () => {
       requests += 1;
       return `${token}-${requests}`;
     },
   });
-  return { wire, end, client };
+  return { wire, end, client, clock, commands };
 };
 
 const sent = (wire: PageWire): ClientMsg[] =>
@@ -242,6 +286,44 @@ describe('Раздел профиля', () => {
     await t.client.openLink({ ...PROFILE });
     await w.settle();
     expect(t.client.region(name).view?.status).toBe('ready');
+  });
+});
+
+/** Дать вкладке и проводу отработать, пока ответ команды придержан. */
+const turns = async () => {
+  for (let turn = 0; turn < 200; turn += 1) await Bun.sleep(0);
+};
+
+describe('Экземпляр заменён посреди действия раздела', () => {
+  test('права сменились, а действие не уложилось в срок — после закрытия подписок нет', async () => {
+    const w = world();
+    // Без задач раздела на экране нет — и действия в нём тоже.
+    await (await creator(w, 'tA'))('Первая');
+    const p = await profile(w);
+    p.commands.hold();
+    // Ключ запроса свой: первый по счёту уже потратила другая вкладка.
+    const done = p.client.submit(
+      p.name,
+      'tasksSection.add',
+      { title: 'Хлеб' },
+      undefined,
+      { requestId: 'add-1' },
+    );
+    await turns();
+    const renewed = w.host.renew(A);
+    await turns();
+    p.clock.advance(RENEW_WAIT_MS + 1);
+    await turns();
+    p.commands.release();
+    expect((await done).kind).toBe('stayed');
+    await renewed;
+    await w.settle();
+    if (p.name !== 'side') throw new Error('профиль ждали сбоку');
+
+    p.client.close('side');
+    await w.settle();
+
+    expect(standing(p.wire)).toEqual([]);
   });
 });
 

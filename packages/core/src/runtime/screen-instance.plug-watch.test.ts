@@ -508,6 +508,28 @@ describe('Вклад отказал при перечитывании', () => {
   });
 });
 
+describe('Экран закрыт, пока действие в пути', () => {
+  test('действие осталось на экране и перечитало — подписка вклада не встаёт', async () => {
+    const s = sceneOf();
+    const screen = await s.open();
+    const release = s.kit.ucs.hold(CompleteTaskUcDef);
+    const act = screen.act({
+      action: 'complete',
+      input: {},
+      revision: 1,
+      confirmed: true,
+      trace: requestTrace('r-1'),
+    });
+    await Bun.sleep(0);
+    screen.close();
+
+    release(ok({}));
+    expect((await act).kind).toBe('stayed');
+
+    expect(s.watched()).toEqual([]);
+  });
+});
+
 describe('Одно событие — одно чтение', () => {
   /** Чтение по `e-A` идёт и ждёт `open`. */
   const reading = async () => {

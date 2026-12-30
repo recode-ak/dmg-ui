@@ -55,6 +55,15 @@ describe('ScreenWatches — чья загрузка спросила', () => {
     expect(watches.open).toBe(false);
   });
 
+  test('загрузка, начатая после закрытия, подписки не ставит', () => {
+    const { port, watches } = setup();
+    watches.close();
+
+    watches.begin()(PLUG, {});
+
+    expect(port.watchingPlugs()).toEqual([]);
+  });
+
   test('загрузка не принята — живут и прежние, и новые; следующая принятая снимает лишнее', () => {
     const { port, watches } = setup();
     watches.begin()(PLUG, { id: 1 });
