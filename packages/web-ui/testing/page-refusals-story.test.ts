@@ -1,13 +1,38 @@
 import { describe, expect, test } from 'bun:test';
-import { CoreErrors, err, ok, type Result } from 'dmg-core';
+import {
+  CoreErrors,
+  type DomainError,
+  err,
+  F,
+  ok,
+  type Result,
+} from 'dmg-core';
 import {
   AwaitingBus,
   MemoryLogger,
   testUuid,
   useTempDir,
 } from 'dmg-core/testing';
-import { CompleteTaskUcDef, ExampleApp } from 'dmg-core/testing/example';
-import { FORM_TEXTS } from 'dmg-ui';
+import {
+  CompleteTaskUcDef,
+  ExampleApp,
+  type ExampleUser,
+  ListTasksUcDef,
+} from 'dmg-core/testing/example';
+import {
+  type ActionEditing,
+  type ActionSteps,
+  type AnyUiAppDef,
+  AppCodeLoaders,
+  CodeLoader,
+  CodeLoaders,
+  type DataOf,
+  FORM_TEXTS,
+  type LoadContext,
+  ScreenCode,
+  ScreenDef,
+  UiAppDef,
+} from 'dmg-ui';
 import {
   CARD_ID,
   ExamplePagesUiAppDef,
@@ -19,7 +44,8 @@ import {
 } from 'dmg-ui/example';
 import { ApiAppDispatch, type PersonPlaces, UiServer } from 'dmg-ui/server';
 import { MemoryUiObserver } from 'dmg-ui/testing';
-import { T0 } from 'dmg-ui/testing/fixtures';
+import { T0, UiScene } from 'dmg-ui/testing/fixtures';
+import { PAGE_CHANNEL, type PageRouteDef } from 'dmg-ui/web-ui';
 import * as v from 'valibot';
 import { PageClient } from '../src/client/page-client';
 import { PageText } from '../src/client/page-text';
@@ -55,7 +81,19 @@ const taskIdOf = (client: PageClient, title: string): string => {
 let tabs = 0;
 
 /** Вкладка на проводе к `host` по токену. */
-const tab = async (host: PageServerPort, token: string) => {
+const tab = async (
+  host: PageServerPort,
+  token: string,
+  ui: {
+    readonly app: AnyUiAppDef;
+    readonly codes: AppCodeLoaders;
+    readonly routes: readonly PageRouteDef[];
+  } = {
+    app: ExamplePagesUiAppDef,
+    codes: exampleCodes({}, ExamplePagesUiAppDef),
+    routes: examplePagesRoutes,
+  },
+) => {
   const wire = new PageWire(host);
   const connected = await wire.connect(token);
   if (!connected.ok) throw new Error(`connect(${token}): отказ`);
@@ -63,9 +101,7 @@ const tab = async (host: PageServerPort, token: string) => {
   tabs += 1;
   const own = tabs;
   const client = new PageClient({
-    app: ExamplePagesUiAppDef,
-    codes: exampleCodes({}, ExamplePagesUiAppDef),
-    routes: examplePagesRoutes,
+    ...ui,
     end: connected.value,
     observer: new MemoryUiObserver(),
     reviveSubject: exampleSubjectWire.revive,
@@ -140,6 +176,82 @@ class BrokenServer implements PageServerPort {
     });
   }
 }
+
+/**
+ * Карточка задачи, где «Выполнить» спрашивает подтверждение: в учебном наборе
+ * такого действия с режимом правки нет. Имя — как у учебной карточки.
+ */
+const ConfirmCardDef = ScreenDef.define({
+  name: 'taskCard',
+  label: 'Задача',
+  description: 'Карточка задачи с подтверждением.',
+  params: v.strictObject({ taskId: F.uuid('задачи') }),
+  reads: [ListTasksUcDef],
+  data: v.object({
+    status: v.pipe(v.string(), v.description('Статус')),
+    version: v.pipe(v.number(), v.description('Версия')),
+  }),
+  actions: {
+    complete: {
+      label: 'Выполнить',
+      description: 'Отмечает задачу выполненной.',
+      uc: CompleteTaskUcDef,
+      confirm: { label: 'Выполнить?', description: 'Вернуть нельзя.' },
+    },
+  },
+});
+
+type Confirm = typeof ConfirmCardDef;
+
+class ConfirmCardCode extends ScreenCode<Confirm, ExampleUser> {
+  override readonly actions: Partial<ActionSteps<Confirm, ExampleUser>> = {
+    complete: {
+      command: ({ params, expectedVersion }) => ({
+        taskId: params.taskId,
+        ...(expectedVersion === undefined ? {} : { expectedVersion }),
+      }),
+      done: ({ params }) => ConfirmCardDef.at(params),
+    },
+  };
+
+  override async load({
+    params,
+    read,
+  }: LoadContext<Confirm>): Promise<Result<DataOf<Confirm>, DomainError>> {
+    const listed = await read(ListTasksUcDef, {});
+    if (!listed.ok) return listed;
+    const task = listed.value.find(({ uuid }) => uuid === params.taskId);
+    if (task === undefined) throw new Error('нет задачи');
+    return ok({ status: task.status, version: task.version });
+  }
+
+  override editing(
+    _name: string,
+    data: DataOf<Confirm>,
+  ): ActionEditing | undefined {
+    return { version: data.version };
+  }
+}
+
+/** Приложение страниц из одной карточки с подтверждением: вход — на задачу. */
+const confirmUi = (taskId: string) => {
+  const scene = new UiScene({ screens: [ConfirmCardDef], entries: {} });
+  const app = UiAppDef.define({
+    name: 'confirmCard',
+    label: 'Карточка',
+    description: 'Приложение из одной карточки.',
+    set: scene.set,
+    channel: PAGE_CHANNEL,
+    stories: [],
+    entries: { start: UiScene.entry(ConfirmCardDef, { taskId }) },
+  });
+  const codes = AppCodeLoaders.of(app, [
+    CodeLoaders.of(scene.module, [
+      CodeLoader.screen(ConfirmCardDef, async () => new ConfirmCardCode()),
+    ]),
+  ]);
+  return { app, codes, routes: [] };
+};
 
 describe('PageClient — пути отказа через провод', () => {
   test('снимок вкладки A под токеном B: карточка задачи A — отказ сервера, данных A на странице нет', async () => {
@@ -258,8 +370,48 @@ describe('PageClient — отказ input, затем конфликт верс�
       });
       expect(side().note).toBe(FORM_TEXTS.superseded);
     };
-    return { side, assign, press, conflicted };
+    /** Вкладка с вопросом перед «Выполнить» на той же задаче. */
+    const asking = async () => {
+      const t = await tab(w.host, 'tA', confirmUi(taskId));
+      await t.client.route('/');
+      await t.wire.settled();
+      return t;
+    };
+    return { side, assign, press, conflicted, first, asking };
   };
+
+  test('чужая правка после открытия: кнопка без полей — VERSION_CONFLICT, запись прежняя', async () => {
+    const { side, assign, first } = await cards();
+    await assign(B);
+
+    const outcome = await first.client.submit('side', 'complete', {});
+    await first.wire.settled();
+
+    expect(outcome).toMatchObject({
+      kind: 'refused',
+      refusal: { code: CoreErrors.VERSION_CONFLICT.code },
+    });
+    expect(side().view?.data).toMatchObject({ status: 'open' });
+  });
+
+  test('чужая правка, пока стоит вопрос: «Да» — VERSION_CONFLICT, запись прежняя', async () => {
+    const { assign, asking } = await cards();
+    const t = await asking();
+    const asked = await t.client.submit('main', 'complete', {});
+    await assign(B);
+
+    const outcome = await t.client.confirm('main');
+    await t.wire.settled();
+
+    expect(asked).toMatchObject({ kind: 'confirm' });
+    expect(outcome).toMatchObject({
+      kind: 'refused',
+      refusal: { code: CoreErrors.VERSION_CONFLICT.code },
+    });
+    expect(t.client.region('main').view?.data).toMatchObject({
+      status: 'open',
+    });
+  });
 
   test('после перечитывания вкладка видит новую версию: второе нажатие пишет', async () => {
     const { side, press, conflicted } = await cards();
