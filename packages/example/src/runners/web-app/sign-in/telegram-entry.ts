@@ -162,9 +162,13 @@ export class TelegramEntry {
   >();
   private pending = 0;
 
-  /** Негодное поле `telegram` — бросок: собирай до старта сервера. */
+  /** Негодное поле `signIn` — бросок: собирай до старта сервера. */
   constructor(private readonly spec: TelegramEntrySpec) {
     this.telegram = telegramOrigin(spec.signIn.telegram);
+    for (const field of ['clientId', 'clientSecret'] as const) {
+      // Значение в текст не идёт: среди них секрет.
+      if (!spec.signIn[field]) throw new Error(`signIn.${field}: пусто`);
+    }
     this.now = spec.now ?? Date.now;
     this.keys = new TelegramKeys(this.telegram, this.now);
     this.exchangeMs = spec.limits?.exchangeMs ?? EXCHANGE_MS;

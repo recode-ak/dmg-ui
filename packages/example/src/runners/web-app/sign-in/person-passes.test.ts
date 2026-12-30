@@ -188,3 +188,29 @@ describe('PersonPasses — продление', () => {
     expect(passes.person(expired)).toBeUndefined();
   });
 });
+
+describe('PersonPasses — файл занят чужим чтением', () => {
+  it('запись ждёт чужой замок, а не бросает', async () => {
+    const { passes, file } = open();
+    // Другой процесс: ожидание замка у SQLite держит весь поток.
+    const holder = Bun.spawn(
+      [
+        process.execPath,
+        '-e',
+        `const { Database } = require('bun:sqlite');
+         const db = new Database(${JSON.stringify(file)});
+         db.run('BEGIN EXCLUSIVE');
+         console.log('locked');
+         await Bun.sleep(300);
+         db.run('COMMIT');`,
+      ],
+      { stdin: 'ignore', stdout: 'pipe' },
+    );
+    await holder.stdout.getReader().read();
+
+    const pass = passes.issue('anna');
+
+    expect(passes.person(pass)).toBe('anna');
+    expect(await holder.exited).toBe(0);
+  });
+});

@@ -118,6 +118,11 @@ export const servePage = async <U extends Subject>({
   if (domain !== undefined) {
     new PageGate({ origins: [domain], cookie: passes.cookie });
   }
+  if (domain !== undefined && signIn?.telegram !== undefined) {
+    throw new Error(
+      'signIn.telegram: подставной Telegram не для своего домена — убери поле telegram или origin',
+    );
+  }
   const secure = domain?.startsWith('https:') === true;
   if (secure && !passes.cookie.startsWith('__Host-')) {
     throw new Error(

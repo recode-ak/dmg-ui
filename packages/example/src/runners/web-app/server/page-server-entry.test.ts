@@ -301,6 +301,16 @@ describe('адреса входа', () => {
     );
   });
 
+  it('подставной telegram вместе со своим доменом — бросок при старте', async () => {
+    const stand = await standUp();
+
+    await expect(
+      serve({ telegram: stand.origin, origin: DOMAIN }),
+    ).rejects.toThrow(
+      'signIn.telegram: подставной Telegram не для своего домена',
+    );
+  });
+
   it('чужой telegram — бросок при старте, порт свободен', async () => {
     const listen = (port: number) =>
       Bun.serve({

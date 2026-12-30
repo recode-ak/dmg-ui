@@ -4,6 +4,9 @@ import { closeSync, fchmodSync, openSync } from 'node:fs';
 /** Сколько живёт пропуск вошедшего после последнего продления — 90 дней. */
 export const PERSON_PASS_TTL_S = 90 * 24 * 60 * 60;
 
+/** Столько ждать чужой замок файла: его держит чтение или копирование. */
+const BUSY_TIMEOUT_MS = 1000;
+
 /** Чаще раза в сутки запись не продлевается. */
 const RENEW_STEP_MS = 24 * 60 * 60 * 1000;
 
@@ -40,6 +43,7 @@ export class PersonPasses {
       closeSync(descriptor);
     }
     const db = new Database(file);
+    db.run(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
     db.run(
       'CREATE TABLE IF NOT EXISTS pass (hash TEXT PRIMARY KEY, uuid TEXT NOT NULL, expires INTEGER NOT NULL) STRICT',
     );

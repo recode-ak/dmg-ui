@@ -1053,3 +1053,35 @@ describe('отзыв, пока приложение узнаёт человек�
     expect(why(await s.signIn())).toBe('unknown');
   });
 });
+
+describe('настройка, с которой вход не работает, — бросок при старте', () => {
+  it.each(['clientId', 'clientSecret'] as const)(
+    'пустой %s — в тексте имя поля, не значение',
+    async (field) => {
+      const s = await setup();
+      const signIn = {
+        clientId: 'id-value',
+        clientSecret: 'secret-value',
+        person: async () => ({ kind: 'unknown' }) as const,
+        passes: s.passes,
+        words: SIGN_IN_WORDS,
+        [field]: '',
+      };
+
+      const start = () =>
+        new TelegramEntry({
+          signIn,
+          logger: new MemoryLogger(),
+          cookie: 'example_pass',
+          secure: false,
+          passCookie: () => '',
+          replaced: () => {},
+          origins: () => [APP],
+          page: { title: '', sheet: '', theme: { text: '', hash: '' } },
+        });
+
+      expect(start).toThrow(`signIn.${field}: пусто`);
+      expect(start).not.toThrow('value');
+    },
+  );
+});
