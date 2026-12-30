@@ -214,11 +214,11 @@ const readMark = async (
 class ChatCode extends ScreenCode<Chat> {
   override readonly actions: Partial<ActionSteps<Chat>> = {
     ask: {
-      command: () => ({ taskId: TASK }),
+      command: () => ({ taskId: '00000000-0000-4000-8000-0000000000b1' }),
       done: () => ChatScreenDef.at({}),
     },
     mark: {
-      command: () => ({ taskId: TASK }),
+      command: () => ({ taskId: '00000000-0000-4000-8000-0000000000b2' }),
       done: () => ChatScreenDef.at({}),
     },
     stop: { done: () => HallScreenDef.at({}) },
