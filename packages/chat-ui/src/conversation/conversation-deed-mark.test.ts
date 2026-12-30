@@ -672,6 +672,15 @@ describe('Conversation — отметка дела', () => {
     expect(s.conversation.snapshot().seen).toContain('next');
   });
 
+  // Уведомление поднятой беседе приходит раньше жеста — и пишет снимок.
+  test('снимок до подъёма экрана отметку не теряет', async () => {
+    const { next } = await fallen('start', 'Выполнено');
+
+    expect(next.conversation.snapshot().screen?.doubt).toEqual({
+      unsure: true,
+    });
+  });
+
   test('дело ответило — отметка снята, следующее нажатие исполняет', async () => {
     const s = sceneOf();
     await s.enter();
