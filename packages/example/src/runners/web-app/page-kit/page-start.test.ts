@@ -9,6 +9,7 @@ import { ExamplePagesUiAppDef } from '../../web/example-pages.ui-app';
 import { exampleSubjectWire } from '../../web/example-subject.wire';
 import { exampleWorld, TOKEN_ANNA } from '../../web/testing/example-world';
 import { StepPlace } from '../../web/view/step-place';
+import { startClient } from '../smallest/start-client';
 import { RELEASE_WAIT_MS } from './page-release';
 import { openPage, type PageEnv, startPage } from './page-start';
 
@@ -340,5 +341,29 @@ describe('openPage — worker «Нет связи»', () => {
     ],
   ])('%s — страница работает', async (_, container) => {
     expect(await booted(container)).toEqual(['boot']);
+  });
+});
+
+describe('smallest — пропуск не выдан', () => {
+  it('403 на /_guest — слова и «Повторить», соединения нет', async () => {
+    const { env, seen, drawn } = page();
+    Object.assign(env.browser, {
+      fetch: async (path: string, init: RequestInit) => {
+        seen.push(`${init.method} ${path}`);
+        return new Response(null, { status: 403 });
+      },
+    });
+
+    await startClient(env);
+
+    expect(drawn.map(({ tag, textContent }) => [tag, textContent])).toEqual([
+      ['h1', 'Сейчас недоступно'],
+      ['p', 'Попробуй позже'],
+      ['button', 'Повторить'],
+    ]);
+    drawn[2]?.onclick?.();
+    expect(seen.at(-1)).toBe('reload');
+    expect(seen).not.toContain('socket');
+    expect(seen[0]).toBe('POST /_guest');
   });
 });
