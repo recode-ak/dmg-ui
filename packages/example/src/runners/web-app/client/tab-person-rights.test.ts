@@ -32,13 +32,19 @@ import { TabPerson } from './tab-person';
 const A = testUuid(1);
 const tmp = useTempDir('example-web-app-tab-rights-');
 
+/**
+ * Сколько ждём файловых операций домена: срок, а не число оборотов — под
+ * нагрузкой они идут дольше любого счёта.
+ */
+const UNTIL_MS = 5_000;
+
 /** Прокрутить провод и файловые операции, пока не выполнится условие. */
 const until = async (done: () => boolean): Promise<void> => {
-  for (let turn = 0; turn < 2000; turn += 1) {
-    if (done()) return;
+  const deadline = performance.now() + UNTIL_MS;
+  while (!done()) {
+    if (performance.now() > deadline) throw new Error('условие не наступило');
     await new Promise((resolve) => setImmediate(resolve));
   }
-  throw new Error('условие не наступило');
 };
 
 /** Сокет вкладки прямо в хост: строки и закрытие — следующей задачей. */
