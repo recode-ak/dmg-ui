@@ -1,10 +1,4 @@
-import {
-  afterEach,
-  describe,
-  expect,
-  spyOn,
-  test,
-} from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { AgentModuleDef } from 'dmg-core/agent';
 import {
   AwaitingBus,
