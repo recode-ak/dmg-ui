@@ -1,15 +1,19 @@
+import { basename } from 'node:path';
+import { contentHash, lastingFile, type PageFile } from './page-files';
 import { SvelteBuild } from './svelte-build';
 
 // Сборка клиента страницы: берётся в проект файлом вместе с `svelte-build.ts`.
 
 /** Что сервер отдаёт странице. */
 export type PageAssets = {
-  /** Входной кусок — `/_app.js`. */
-  readonly code: string;
-  /** Куски модулей: путь отдачи → текст. */
-  readonly chunks: ReadonlyMap<string, string>;
-  /** Один файл стилей — `/_app.css`. */
+  /** Путь входного куска — `/_app-<хеш>.js`. */
+  readonly entry: string;
+  /** Путь листа стилей — `/_app-<хеш>.css`. */
+  readonly sheet: string;
+  /** Тот же лист текстом. */
   readonly styles: string;
+  /** Вход, куски, стили и шрифты: путь → готовый ответ. */
+  readonly files: ReadonlyMap<string, PageFile>;
 };
 
 export type PageAssetsSpec = {
@@ -17,14 +21,15 @@ export type PageAssetsSpec = {
   readonly entry: string;
   /** Свои листы стилей: между стилями деталей пакета и компонентов. */
   readonly sheets: readonly string[];
+  /** Файлы `woff2`; в стилях их зовут `/_fonts/<имя файла>`. */
+  readonly fonts?: readonly string[];
 };
-
-const ENTRY_NAME = '_app.js';
 
 /** Сборка в памяти, один раз при старте; сбой или серверный импорт — бросок. */
 export const pageAssets = async ({
   entry,
   sheets,
+  fonts = [],
 }: PageAssetsSpec): Promise<PageAssets> => {
   const svelte = new SvelteBuild();
   const built = await Bun.build({
@@ -35,7 +40,7 @@ export const pageAssets = async ({
     minify: true,
     metafile: true,
     define: { 'process.env.NODE_ENV': '"production"' },
-    naming: { entry: ENTRY_NAME, chunk: '_chunk-[hash].js' },
+    naming: { entry: '_app-[hash].js', chunk: '_chunk-[hash].js' },
     plugins: [svelte.plugin()],
   });
   // Под `target: 'browser'` `node:fs` молча становится пустым объектом:
@@ -46,12 +51,16 @@ export const pageAssets = async ({
   if (foreign.length > 0) {
     throw new Error(`Серверный импорт в клиенте: ${foreign.join(', ')}`);
   }
-  let code = '';
-  const chunks = new Map<string, string>();
+  const files = new Map<string, PageFile>();
+  let entryPath = '';
   for (const output of built.outputs) {
-    const name = output.path.slice(output.path.lastIndexOf('/') + 1);
-    if (name === ENTRY_NAME) code = await output.text();
-    else chunks.set(`/${name}`, await output.text());
+    const path = `/${basename(output.path)}`;
+    // Имя входа несёт хеш — узнаётся он по роду выхода.
+    if (output.kind === 'entry-point') entryPath = path;
+    files.set(
+      path,
+      lastingFile(await output.text(), 'text/javascript; charset=utf-8'),
+    );
   }
   const texts = await Promise.all(
     [
@@ -59,5 +68,15 @@ export const pageAssets = async ({
       ...sheets,
     ].map((path) => Bun.file(path).text()),
   );
-  return { code, chunks, styles: [...texts, svelte.styles()].join('\n') };
+  let styles = [...texts, svelte.styles()].join('\n');
+  // Сначала адреса шрифтов, затем хеш стилей: новый шрифт — новый лист.
+  for (const font of fonts) {
+    const body = await Bun.file(font).bytes();
+    const path = `/_fonts/${contentHash(body)}-${basename(font)}`;
+    files.set(path, lastingFile(body, 'font/woff2'));
+    styles = styles.replaceAll(`/_fonts/${basename(font)}`, path);
+  }
+  const sheet = `/_app-${contentHash(styles)}.css`;
+  files.set(sheet, lastingFile(styles, 'text/css; charset=utf-8'));
+  return { entry: entryPath, sheet, styles, files };
 };

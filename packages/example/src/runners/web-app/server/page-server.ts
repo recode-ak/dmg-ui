@@ -8,6 +8,7 @@ import {
   PageSockets,
 } from 'dmg-ui/web-ui';
 import type { PageAssets } from './page-assets';
+import type { PageFile } from './page-files';
 
 // Наименьший сервер страницы: берётся в проект файлом. Адрес — петля; за прокси
 // и со своим доменом меняют `hostname`, `ORIGIN_HOSTS` и cookie здесь же.
@@ -56,17 +57,21 @@ const SOCKET_OPTIONS = {
   idleTimeout: 60,
 };
 
+/** Сколько живёт вход: 90 дней. Срок выбирает продукт. */
+export const PASS_TTL_S = 90 * 24 * 60 * 60;
+
 const NOSNIFF = {
   'X-Content-Type-Options': 'nosniff',
   'Cache-Control': 'no-store',
 };
 
-const status = (code: number) => new Response(null, { status: code });
-
-const asset = (text: string, type: string) =>
-  new Response(text, {
-    headers: { ...NOSNIFF, 'Content-Type': `${type}; charset=utf-8` },
+const status = (code: number) =>
+  new Response(null, {
+    status: code,
+    headers: { 'Cache-Control': 'no-store' },
   });
+
+const ready = ({ body, headers }: PageFile) => new Response(body, { headers });
 
 /** Значение cookie: ровно одно вхождение имени — как у `PageGate`. */
 const cookieOf = (header: string | null, name: string): string | undefined => {
@@ -92,32 +97,47 @@ export const servePage = async <U extends Subject>({
   let gate: PageGate;
   let policy = '';
 
-  /** Без пропуска клиент не подключается: страница не несёт скрипта. */
-  const page = async (request: Request): Promise<Response> => {
+  /**
+   * Страница одна всем и cookie не ставит: переход с чужого сайта приходит без
+   * неё (`SameSite=Strict`), и новый пропуск затёр бы прежний.
+   */
+  const page = (): Response =>
+    new Response(
+      `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${Bun.escapeHTML(title)}</title><link rel="stylesheet" href="${assets.sheet}"></head><body><script type="module" src="${assets.entry}"></script></body></html>`,
+      {
+        headers: {
+          ...NOSNIFF,
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': policy,
+          'Referrer-Policy': 'same-origin',
+        },
+      },
+    );
+
+  /**
+   * `POST /_guest` — его шлёт сама страница: пропуск тому, у кого нет годного;
+   * не выдан — 403. Источник проверяется до cookie: чужая форма приходит без
+   * неё, и выданный ей пропуск затёр бы пропуск человека.
+   */
+  const guest = async (request: Request): Promise<Response> => {
+    const admitted = gate.admit(request.headers);
+    if (!admitted.ok && admitted.error === 'origin') return status(403);
     const token = cookieOf(request.headers.get('cookie'), passes.cookie);
     const known =
       token !== undefined && (await passes.person(token)) !== undefined;
     const issued = known ? undefined : await passes.issue(request);
-    const client =
-      known || issued !== undefined
-        ? '<script type="module" src="/_app.js"></script>'
-        : '';
-    const headers = new Headers({
-      ...NOSNIFF,
-      'Content-Type': 'text/html; charset=utf-8',
-      'Content-Security-Policy': policy,
-      'Referrer-Policy': 'same-origin',
+    if (!known && issued === undefined) return status(403);
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Cache-Control': 'no-store',
+        ...(issued === undefined
+          ? {}
+          : {
+              'Set-Cookie': `${passes.cookie}=${issued}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${PASS_TTL_S}`,
+            }),
+      },
     });
-    if (issued !== undefined) {
-      headers.set(
-        'Set-Cookie',
-        `${passes.cookie}=${issued}; HttpOnly; SameSite=Strict; Path=/`,
-      );
-    }
-    return new Response(
-      `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${Bun.escapeHTML(title)}</title><link rel="stylesheet" href="/_app.css"></head><body>${client}</body></html>`,
-      { headers },
-    );
   };
 
   const server = Bun.serve<PageAdmission>({
@@ -126,10 +146,13 @@ export const servePage = async <U extends Subject>({
     // Тело запроса странице не нужно.
     maxRequestBodySize: 1024,
     fetch(request, bound) {
+      const { pathname } = new URL(request.url);
+      if (pathname === '/_guest' && request.method === 'POST') {
+        return guest(request);
+      }
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         return status(405);
       }
-      const { pathname } = new URL(request.url);
       if (pathname === '/_socket') {
         const admitted = gate.admit(request.headers);
         if (!admitted.ok) {
@@ -140,13 +163,11 @@ export const servePage = async <U extends Subject>({
           ? undefined
           : status(400);
       }
-      if (pathname === '/_app.js') return asset(assets.code, 'text/javascript');
-      if (pathname === '/_app.css') return asset(assets.styles, 'text/css');
-      const chunk = assets.chunks.get(pathname);
-      if (chunk !== undefined) return asset(chunk, 'text/javascript');
+      const file = assets.files.get(pathname);
+      if (file !== undefined) return ready(file);
       if (pathname === '/favicon.ico') return status(204);
       if (pathname.startsWith('/_')) return status(404);
-      return page(request);
+      return page();
     },
     // Текст броска в лог и ответ не идёт: в нём бывают пропуск и заголовки.
     error: () => {

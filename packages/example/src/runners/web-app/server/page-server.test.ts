@@ -2,11 +2,18 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { join, resolve } from 'node:path';
 import { InProcEventBus } from 'dmg-core/app';
 import { MemoryLogger, useTempDir } from 'dmg-core/testing';
-import { ExampleApp, type ExampleUser } from 'dmg-core/testing/example';
+import {
+  ExampleApp,
+  type ExampleUser,
+  ListTasksUcDef,
+} from 'dmg-core/testing/example';
 import { ApiAppDispatch, UiServer } from 'dmg-ui/server';
-import { PageBrowserSocket, PageSocketEnd } from 'dmg-ui/web-ui';
+import { MemoryUiObserver } from 'dmg-ui/testing';
+import { PageBrowserSocket, PageClient, PageSocketEnd } from 'dmg-ui/web-ui';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
+import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
+import { webAppCodes } from '../web-app-codes';
 import { pageAssets } from './page-assets';
 import { servePage } from './page-server';
 
@@ -27,11 +34,16 @@ const built = pageAssets({
   ),
 });
 
-/** Сервер над учебным приложением; `issue` — что выдать вкладке без пропуска. */
+/**
+ * Сервер над учебным приложением; `issue` — что выдать вкладке без пропуска,
+ * `known` — пропуска, которые сервер узнаёт.
+ */
 const serve = async (
   issue: () => string | undefined = () => 'pass-1',
   off: (origin: () => string) => void | Promise<void> = () => {},
+  known = new Set(['pass-1']),
 ) => {
+  const issued: (string | undefined)[] = [];
   const logger = new MemoryLogger();
   const context = { bus: new InProcEventBus(logger), logger };
   const example = new ExampleApp(
@@ -53,8 +65,12 @@ const serve = async (
     logger,
     passes: {
       cookie: COOKIE,
-      person: async (token) => (token === 'pass-1' ? person?.uuid : undefined),
-      issue: async () => issue(),
+      person: async (token) => (known.has(token) ? person?.uuid : undefined),
+      issue: async () => {
+        const token = issue();
+        issued.push(token);
+        return token;
+      },
     },
     assets: await built,
     title: 'Задачи <&>',
@@ -63,7 +79,16 @@ const serve = async (
   });
   stops.push(() => server.stop());
   origin = server.origins[0] ?? '';
-  return { server, origin, logger };
+  /** `POST /_guest`, как его шлёт страница; `from: null` — без `Origin`. */
+  const guest = (token?: string, from: string | null = origin) =>
+    fetch(`${origin}/_guest`, {
+      method: 'POST',
+      headers: {
+        ...(from === null ? {} : { Origin: from }),
+        ...(token === undefined ? {} : { Cookie: `${COOKIE}=${token}` }),
+      },
+    });
+  return { server, origin, logger, issued, guest };
 };
 
 const socket = (port: number, headers: Record<string, string>) =>
@@ -74,11 +99,11 @@ const socket = (port: number, headers: Record<string, string>) =>
   );
 
 describe('pageAssets', () => {
-  it('входной кусок, куски модулей и стили: детали, листы, компоненты', async () => {
-    const { code, chunks, styles } = await built;
+  it('вход, куски модулей и стили: детали, листы, компоненты', async () => {
+    const { entry, files, styles } = await built;
 
-    expect(code).toContain('_chunk-');
-    expect(chunks.size).toBeGreaterThan(3);
+    expect(String(files.get(entry)?.body)).toContain('_chunk-');
+    expect(files.size).toBeGreaterThan(5);
     expect(styles.indexOf('.dmg-go')).toBeGreaterThan(-1);
     expect(styles.indexOf('.app-menu')).toBeGreaterThan(
       styles.indexOf('.dmg-go'),
@@ -93,55 +118,155 @@ describe('pageAssets', () => {
   });
 });
 
-describe('servePage', () => {
-  it('новая вкладка: страница с политикой, пропуском и клиентом', async () => {
-    const { origin } = await serve();
+describe('servePage — страница и файлы', () => {
+  it('страница одна всем: политика и клиент, cookie не ставит', async () => {
+    const { origin, issued } = await serve();
+    const { entry, sheet } = await built;
 
-    const page = await fetch(`${origin}/any/place`);
-    const html = await page.text();
-
-    expect(page.status).toBe(200);
-    expect(page.headers.get('content-security-policy')).toContain(
-      "default-src 'none'; script-src 'self'; style-src 'self'",
-    );
-    expect(page.headers.get('set-cookie')).toBe(
-      `${COOKIE}=pass-1; HttpOnly; SameSite=Strict; Path=/`,
-    );
-    expect(html).toContain('<script type="module" src="/_app.js">');
-    expect(html).toContain('<title>Задачи &lt;&amp;&gt;</title>');
-  });
-
-  it('пропуск не выдан — страница без клиента и без cookie', async () => {
-    const { origin } = await serve(() => undefined);
-
-    const page = await fetch(origin);
-
-    expect(page.headers.get('set-cookie')).toBeNull();
-    expect(await page.text()).not.toContain('<script');
-  });
-
-  it('годный пропуск новый не выдаётся', async () => {
-    const { origin } = await serve();
-
-    const page = await fetch(origin, {
-      headers: { Cookie: `${COOKIE}=pass-1` },
+    const bare = await fetch(`${origin}/any/place`);
+    const html = await bare.text();
+    const stranger = await fetch(`${origin}/any/place`, {
+      headers: { Cookie: `${COOKIE}=alien` },
     });
 
-    expect(page.headers.get('set-cookie')).toBeNull();
-    expect(await page.text()).toContain('<script');
+    expect(bare.status).toBe(200);
+    expect(bare.headers.get('content-security-policy')).toContain(
+      "default-src 'none'; script-src 'self'; style-src 'self'",
+    );
+    expect(bare.headers.get('cache-control')).toBe('no-store');
+    expect(bare.headers.get('set-cookie')).toBeNull();
+    expect(stranger.headers.get('set-cookie')).toBeNull();
+    expect(await stranger.text()).toBe(html);
+    expect(html).toContain(`<script type="module" src="${entry}">`);
+    expect(html).toContain(`<link rel="stylesheet" href="${sheet}">`);
+    expect(html).toContain('<title>Задачи &lt;&amp;&gt;</title>');
+    expect(issued).toEqual([]);
   });
 
-  it('отдаёт входной кусок, кусок модуля и стили; чужое служебное — 404', async () => {
+  it('каждый путь из страницы и сборки — 200 и надолго', async () => {
     const { origin } = await serve();
-    const [chunk = ''] = (await built).chunks.keys();
+    const html = await (await fetch(origin)).text();
+    const linked = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(
+      ([, path = '']) => path,
+    );
 
-    for (const path of ['/_app.js', chunk, '/_app.css']) {
-      expect((await fetch(`${origin}${path}`)).status).toBe(200);
+    expect(linked).toHaveLength(2);
+    for (const path of [...linked, ...(await built).files.keys()]) {
+      for (const method of ['GET', 'HEAD']) {
+        const sent = await fetch(`${origin}${path}`, { method });
+
+        expect(sent.status).toBe(200);
+        expect(sent.headers.get('cache-control')).toBe(
+          'public, max-age=31536000, immutable',
+        );
+      }
     }
-    expect((await fetch(`${origin}/_nothing`)).status).toBe(404);
+  });
+
+  it('прежнего выпуска и чужого служебного нет — 404 без срока; POST — 405', async () => {
+    const { origin } = await serve();
+
+    for (const path of ['/_app-00000000.js', '/_app.js', '/_nothing']) {
+      const sent = await fetch(`${origin}${path}`);
+
+      expect(sent.status).toBe(404);
+      expect(sent.headers.get('cache-control')).toBe('no-store');
+    }
     expect((await fetch(origin, { method: 'POST' })).status).toBe(405);
   });
+});
 
+describe('servePage — пропуск по POST /_guest', () => {
+  const COOKIE_LINE = `${COOKIE}=pass-1; HttpOnly; SameSite=Strict; Path=/; Max-Age=7776000`;
+
+  it('новичку — 204 и cookie на 90 дней', async () => {
+    const s = await serve();
+
+    const sent = await s.guest();
+
+    expect(sent.status).toBe(204);
+    expect(sent.headers.get('cache-control')).toBe('no-store');
+    expect(sent.headers.get('set-cookie')).toBe(COOKIE_LINE);
+  });
+
+  it('с годным пропуском — 204 без cookie, новый не выдаётся', async () => {
+    const s = await serve();
+
+    const sent = await s.guest('pass-1');
+
+    expect(sent.status).toBe(204);
+    expect(sent.headers.get('set-cookie')).toBeNull();
+    expect(s.issued).toEqual([]);
+  });
+
+  it('с неизвестным — новый', async () => {
+    const s = await serve();
+
+    const sent = await s.guest('gone');
+
+    expect(sent.status).toBe(204);
+    expect(sent.headers.get('set-cookie')).toBe(COOKIE_LINE);
+  });
+
+  it('пропуск не выдан — 403 без cookie', async () => {
+    const s = await serve(() => undefined);
+
+    const sent = await s.guest();
+
+    expect(sent.status).toBe(403);
+    expect(sent.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('чужой Origin и без него — 403, пропуск не выдаётся', async () => {
+    const s = await serve();
+
+    for (const from of ['http://evil.example', 'null', null]) {
+      for (const token of [undefined, 'pass-1']) {
+        const sent = await s.guest(token, from);
+
+        expect(sent.status).toBe(403);
+        expect(sent.headers.get('set-cookie')).toBeNull();
+      }
+    }
+    expect(s.issued).toEqual([]);
+  });
+
+  it('GET /_guest — 404, пропуска не выдаёт', async () => {
+    const s = await serve();
+
+    expect((await fetch(`${s.origin}/_guest`)).status).toBe(404);
+    expect(s.issued).toEqual([]);
+  });
+
+  it('удалённый пропуск: открытый сокет отвечает, новый — 4403', async () => {
+    const known = new Set(['pass-1']);
+    const { server, origin } = await serve(undefined, undefined, known);
+    const headers = { Origin: origin, Cookie: `${COOKIE}=pass-1` };
+    const end = await socket(server.port, headers);
+    if (!end.ok) throw new Error('не соединился');
+    const client = new PageClient({
+      app: ExampleWebAppUiAppDef,
+      codes: webAppCodes(ExampleWebAppUiAppDef),
+      routes: exampleWebAppRoutes,
+      end: end.value,
+      observer: new MemoryUiObserver(),
+    });
+
+    known.delete('pass-1');
+    const answered = await client.call(ListTasksUcDef, {});
+    const closed = Promise.withResolvers<number>();
+    const again = new WebSocket(`ws://127.0.0.1:${server.port}/_socket`, {
+      headers,
+    });
+    again.onclose = ({ code }) => closed.resolve(code);
+
+    expect(answered).toMatchObject({ kind: 'done' });
+    expect(await closed.promise).toBe(4403);
+    end.value.close();
+  });
+});
+
+describe('servePage — соединение и остановка', () => {
   it('сокет: без Origin — 403, со своим и пропуском — hello', async () => {
     const { server, origin } = await serve();
     const Cookie = `${COOKIE}=pass-1`;

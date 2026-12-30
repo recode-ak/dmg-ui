@@ -14,6 +14,15 @@ import { WEB_APP_MODULES } from './web-app-modules';
 export const startClient = (env: PageEnv): Promise<void> =>
   startPage(env, {
     words: SHELL_WORDS,
+    // Пропуск просит страница, а не её HTML: запрос отсюда несёт cookie всегда.
+    admit: async () => {
+      const { ok } = await env.browser.fetch('/_guest', {
+        method: 'POST',
+        signal: AbortSignal.timeout(10_000),
+      });
+      // Без пропуска соединяться нечем: слова и «Повторить», а не пустая страница.
+      if (!ok) throw new Error('пропуск не выдан');
+    },
     load: async () =>
       (await import('../web-app-codes')).webAppCodes(ExampleWebAppUiAppDef),
     ready: async (end, codes, reconnector) => {
