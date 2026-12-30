@@ -894,6 +894,14 @@ describe('Перезапуск на шаге мастера под сомнен�
       await next.pressRef(ref);
       expect(next.runs()).toBe(0);
     }
+
+    // Ввод цел: «Отправить» сначала показывает шаг заново, потом отправляет.
+    const send = latest(s.messenger, WIZARD_TEXTS.send);
+    const next = reborn(s);
+    await next.pressRef(send);
+    expect(next.runs()).toBe(0);
+    await next.press(WIZARD_TEXTS.send);
+    expect(next.runs()).toBe(1);
   });
 });
 
