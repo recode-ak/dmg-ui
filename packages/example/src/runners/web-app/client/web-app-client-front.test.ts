@@ -449,38 +449,63 @@ describe('«Выйти»: сначала ответ сервера, потом �
     const log: unknown[] = [];
     const sent = sendLeave({
       fetch: (url, init) => {
-        log.push([url, init.method, init.keepalive]);
+        log.push([url, init.method, init.keepalive, init.redirect]);
         return answer();
       },
       submit: () => log.push('submit'),
       mark: { set: (uuid) => log.push(['mark', uuid]) },
+      note: {
+        set: (uuid) => log.push(['note', uuid]),
+        clear: () => log.push('unnote'),
+      },
       person,
       left: () => log.push('left'),
     });
     return { log, sent };
   };
 
-  const POSTED = ['/_leave', 'POST', true];
+  const NOTED = ['note', 'anna-uuid'];
+  // Ответ 303 не разворачивается: cookie стёрта им, а не страницей следом.
+  const POSTED = ['/_leave', 'POST', true, 'manual'];
 
   it('отметка появляется после ответа, а не до; следом свой уход', async () => {
     const answered = Promise.withResolvers<Response>();
     const { log, sent } = leaving(() => answered.promise);
 
-    expect(log).toEqual([POSTED]);
+    expect(log).toEqual([NOTED, POSTED]);
     answered.resolve(new Response(null));
     await sent;
 
-    expect(log).toEqual([POSTED, ['mark', 'anna-uuid'], 'left']);
+    expect(log).toEqual([
+      NOTED,
+      POSTED,
+      'unnote',
+      ['mark', 'anna-uuid'],
+      'left',
+    ]);
+  });
+
+  it('неразвёрнутый переход — тоже принято', async () => {
+    const redirect = { ok: false, type: 'opaqueredirect' } as Response;
+    const { log, sent } = leaving(async () => redirect);
+
+    await sent;
+
+    expect(log).toContain('left');
+    expect(log).not.toContain('submit');
   });
 
   it.each([
     ['отказ', async () => new Response(null, { status: 403 })],
     ['бросок', () => Promise.reject(new Error('нет сети'))],
-  ])('%s — форма отправляется сама, отметки нет', async (_name, answer) => {
-    const { log, sent } = leaving(answer);
+  ])(
+    '%s — форма отправляется сама, записка остаётся',
+    async (_name, answer) => {
+      const { log, sent } = leaving(answer);
 
-    await sent;
+      await sent;
 
-    expect(log).toEqual([POSTED, 'submit']);
-  });
+      expect(log).toEqual([NOTED, POSTED, 'submit']);
+    },
+  );
 });

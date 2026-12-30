@@ -19,14 +19,14 @@ import { StepPlace } from '../../web/view/step-place';
 import { exampleWebAppPlacements } from '../example-web-app.placements';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
-import { LeaveMark, sendLeave } from './leave-mark';
+import { LeaveMark, LeaveNote, sendLeave } from './leave-mark';
 import { guardPresses } from './press-guard';
 import { ReleaseWatch } from './release-watch';
 import Shell from './Shell.svelte';
 import { faultLine } from './shell-focus';
 import { SHELL_WORDS } from './shell-texts.const';
 import { TabHistory } from './tab-history';
-import { leaveTab } from './tab-leave';
+import { forgetDrafts, leaveTab } from './tab-leave';
 import { TabPerson } from './tab-person';
 import { themeSource } from './theme-source';
 import { tellUnloaded, webAppEntries } from './web-app-entries';
@@ -51,6 +51,7 @@ const GUEST_OWNER = 'guest';
 export class WebAppClient {
   private readonly releases: ReleaseWatch;
   private readonly mark: LeaveMark;
+  private readonly note: LeaveNote;
   /** Вкладка с открытым соединением: ей решать после неудачных попыток. */
   private tab: TabPerson | undefined;
   private shell: ModuleShell<HTMLElement> | undefined;
@@ -60,6 +61,7 @@ export class WebAppClient {
   constructor(private readonly env: WebAppClientEnv) {
     this.releases = new ReleaseWatch(() => this.shell?.outdated());
     this.mark = new LeaveMark(env.browser);
+    this.note = new LeaveNote(env.browser);
   }
 
   async start(): Promise<void> {
@@ -111,6 +113,11 @@ export class WebAppClient {
     if (me.kind !== 'answer') throw new Error(`/_me: ${me.kind}`);
     this.entered = me;
     this.mark.seen(me);
+    // Выход без ответа: до каркаса, пока черновики не взяла ни одна форма.
+    this.note.settle(me, (uuid) => {
+      this.mark.set(uuid);
+      forgetDrafts(new PageBrowserDrafts(this.env.browser));
+    });
     if (me.who === 'none') await this.guest();
   }
 
@@ -134,7 +141,7 @@ export class WebAppClient {
     const store = new PageBrowserDrafts(env.browser);
     // Набранное гостя — вошедшему; до клиента, пока ни одна форма не жива.
     if (person !== undefined) adoptDrafts(store, GUEST_OWNER, person);
-    const history = new TabHistory(env.browser);
+    const history = new TabHistory(env.browser, person);
     const client = new PageClient({
       app: ExampleWebAppUiAppDef,
       codes,
@@ -219,6 +226,7 @@ export class WebAppClient {
             fetch: (url, init) => env.browser.fetch(url, init),
             submit: () => form.submit(),
             mark: this.mark,
+            note: this.note,
             person,
             left: () => tab.leftHere(),
           });

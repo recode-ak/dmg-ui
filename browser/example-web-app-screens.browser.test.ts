@@ -52,6 +52,26 @@ const UNLABELLED = `[...document.querySelectorAll('input:not([type="checkbox"], 
 /** Сколько записей черновиков лежит во вкладке. */
 const DRAFTS = `Object.keys(sessionStorage).filter((key) => key.startsWith('dmg:')).length`;
 
+/** Подменить запрос выхода: `body` — что с ним происходит вместо обычного пути. */
+const onLeave = (page: BrowserPage, body: string) =>
+  page.evaluate(`(() => {
+    const real = window.fetch.bind(window);
+    window.fetch = async (url, init) => {
+      if (url !== '/_leave') return real(url, init);
+      ${body}
+    };
+  })()`);
+
+/** Ответ на выход потерян по дороге; `sent` — сервер запрос получил. */
+const lost = (page: BrowserPage, sent: boolean) =>
+  onLeave(
+    page,
+    `${sent ? 'await real(url, init);' : ''} throw new TypeError('нет связи');`,
+  );
+
+const LEAVE = '.app-me form[action="/_leave"] button';
+const NOTE = `sessionStorage.getItem('example-web-app:leaving')`;
+
 /** Набрать в форме новой задачи и не отправлять. */
 const typeTitle = async (page: BrowserPage) => {
   const title = `${MAIN} form[data-form="create"] input[name="title"]`;
@@ -140,6 +160,10 @@ describe('выход', () => {
       const guest = `${MAIN} [data-place="signIn"]`;
       await typeTitle(page);
       await typeTitle(other);
+      // Ответ пришёл — форма следом не нужна: cookie стёрта самим запросом.
+      await page.evaluate(
+        `HTMLFormElement.prototype.submit = () => { throw new Error('форма'); }`,
+      );
 
       await leaveApp(page, other);
 
@@ -156,6 +180,73 @@ describe('выход', () => {
       expect(
         await other.evaluate<number>('Object.keys(localStorage).length'),
       ).toBe(0);
+    },
+    SECONDS,
+  );
+});
+
+describe('выход на плохой связи', () => {
+  const twoTabs = async () => {
+    const { fixture, browser, page } = await started();
+    await page.waitFor(shown('main', 'taskList'));
+    const other = await browser.newPage();
+    await other.goto(fixture.origin);
+    await other.waitFor(shown('main', 'taskList'));
+    await typeTitle(page);
+    await typeTitle(other);
+    return { page, other };
+  };
+
+  test(
+    'сервер выпустил, ответ потерян — соседняя вкладка у гостя, черновиков нет',
+    async () => {
+      const { page, other } = await twoTabs();
+      await lost(page, true);
+
+      await leaveApp(page, other);
+
+      await page.waitFor(`${MAIN} [data-place="signIn"]`);
+      await other.waitFor(`${MAIN} [data-place="signIn"]`);
+      expect(await page.evaluate<number>(DRAFTS)).toBe(0);
+      expect(await other.evaluate<number>(DRAFTS)).toBe(0);
+      expect(await page.evaluate<string | null>(NOTE)).toBeNull();
+    },
+    SECONDS,
+  );
+
+  test(
+    'сервер запроса не получил — человек на месте, черновик цел',
+    async () => {
+      const { page } = await twoTabs();
+      await lost(page, false);
+      // Обычная отправка без связи тоже не дошла: вкладка загружена заново.
+      await page.evaluate(
+        'HTMLFormElement.prototype.submit = () => location.reload()',
+      );
+
+      await page.clickToLoad(LEAVE);
+
+      await page.waitFor(shown('main', 'taskList'));
+      expect(await page.text('.app-me > summary')).toBe('Анна');
+      expect(await page.evaluate<number>(DRAFTS)).toBeGreaterThan(0);
+      expect(await page.evaluate<string | null>(NOTE)).toBeNull();
+    },
+    SECONDS,
+  );
+
+  test(
+    'пока ответа нет, кнопка недоступна и говорит «Выходим…»',
+    async () => {
+      const { page } = await started();
+      await page.waitFor(shown('main', 'taskList'));
+      await onLeave(page, 'return new Promise(() => {});');
+
+      await page.click('.app-me > summary');
+      await page.click(LEAVE);
+
+      await page.waitUntil(
+        `document.querySelector('${LEAVE}').disabled && document.querySelector('${LEAVE}').textContent.trim() === 'Выходим…'`,
+      );
     },
     SECONDS,
   );

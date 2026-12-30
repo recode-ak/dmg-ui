@@ -66,11 +66,58 @@ export class LeaveMark {
   }
 }
 
+/** Записка «выхожу» этой вкладки: кто начал выход и не дождался ответа. */
+const NOTE = 'example-web-app:leaving';
+
+export type LeaveNoteBrowser = {
+  readonly sessionStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+};
+
+/**
+ * Пишется до запроса: ответ может пропасть, а сервер — уже выпустить. Следующий
+ * запуск вкладки сверяет её с `/_me`. Хранилище бросает — записки нет.
+ * @see ./leave-mark.test.ts
+ */
+export class LeaveNote {
+  constructor(private readonly browser: LeaveNoteBrowser) {}
+
+  set(uuid: string): void {
+    this.stored((storage) => storage.setItem(NOTE, uuid));
+  }
+
+  clear(): void {
+    this.stored((storage) => storage.removeItem(NOTE));
+  }
+
+  /**
+   * Тот же человек — выход не состоялся. Гость, никого или другой —
+   * состоялся: `left` с вышедшим. Ответа нет — записка остаётся.
+   */
+  settle(me: WhoAmI, left: (uuid: string) => void): void {
+    if (me.kind !== 'answer') return;
+    const uuid = this.stored((storage) => storage.getItem(NOTE));
+    if (uuid === undefined || uuid === null) return;
+    if (me.who !== 'user' || me.uuid !== uuid) left(uuid);
+    this.clear();
+  }
+
+  private stored<T>(
+    run: (storage: LeaveNoteBrowser['sessionStorage']) => T,
+  ): T | undefined {
+    try {
+      return run(this.browser.sessionStorage);
+    } catch {
+      return undefined;
+    }
+  }
+}
+
 export type SendLeaveSpec = {
   fetch(url: string, init: RequestInit): Promise<Response>;
   /** Отправить форму как есть: дальше ведёт браузер, и неудачу видно. */
   submit(): void;
   readonly mark: Pick<LeaveMark, 'set'>;
+  readonly note: Pick<LeaveNote, 'set' | 'clear'>;
   /** Кто выходит; нет — отмечать некого. */
   readonly person: string | undefined;
   /** Уход своей вкладки. */
@@ -83,18 +130,23 @@ export type SendLeaveSpec = {
  * @see ./web-app-client-front.test.ts
  */
 export const sendLeave = async (spec: SendLeaveSpec): Promise<void> => {
+  if (spec.person !== undefined) spec.note.set(spec.person);
   let accepted = false;
   try {
     const response = await spec.fetch(WEB_PATHS.leave, {
       method: 'POST',
+      // Сервер отвечает переходом: идти по нему незачем, cookie уже стёрта, а
+      // сбой следующей страницы выдал бы выход за несостоявшийся.
+      redirect: 'manual',
       // Уход со страницы запрос не оборвёт.
       keepalive: true,
       // Без срока зависший запрос оставил бы нажатие без ответа.
       signal: AbortSignal.timeout(WHO_TIMEOUT_MS),
     });
-    accepted = response.ok;
+    accepted = response.ok || response.type === 'opaqueredirect';
   } catch {}
   if (!accepted) return spec.submit();
+  spec.note.clear();
   if (spec.person !== undefined) spec.mark.set(spec.person);
   spec.left();
 };

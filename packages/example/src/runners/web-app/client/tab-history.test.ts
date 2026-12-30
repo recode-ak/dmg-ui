@@ -48,3 +48,39 @@ describe('TabHistory — история вкладки, с человеком к
     expect(fake.history.pushed).toBe(0);
   });
 });
+
+describe('TabHistory — запись принадлежит человеку вкладки', () => {
+  const made = () => browser() as unknown as PageBrowserWindow;
+
+  it.each([
+    ['свою запись читает', 'anna', 'anna', 'состояние'],
+    ['чужую не читает: другой человек', 'anna', 'boris', null],
+    ['чужую не читает: гость после выхода', 'anna', undefined, null],
+    ['гость, который вошёл, своё сохраняет', undefined, 'anna', 'состояние'],
+  ])('%s', (_name, writer, reader, record) => {
+    const window = made();
+    new TabHistory(window, writer).replace('/tasks', 'состояние');
+
+    expect(new TabHistory(window, reader).current().record).toBe(record);
+  });
+
+  it('переход по записи отдаёт то же, что и текущая', () => {
+    const fake = browser();
+    const traversals: (() => void)[] = [];
+    const window = {
+      ...fake,
+      addEventListener: (_type: string, handler: () => void) => {
+        traversals.push(handler);
+      },
+    } as unknown as PageBrowserWindow;
+    new TabHistory(window, 'anna').replace('/tasks', 'состояние');
+    const read: unknown[] = [];
+    new TabHistory(window, 'boris').onTraverse(({ record }) => {
+      read.push(record);
+    });
+
+    for (const traversal of traversals) traversal();
+
+    expect(read).toEqual([null]);
+  });
+});

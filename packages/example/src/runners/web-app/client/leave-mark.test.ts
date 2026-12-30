@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { LeaveMark } from './leave-mark';
+import { LeaveMark, LeaveNote } from './leave-mark';
 import type { WhoAmI } from './who-am-i';
 
 const ANNA = 'anna-uuid';
@@ -123,5 +123,93 @@ describe('LeaveMark — отметка выхода в localStorage', () => {
     tab.visible();
 
     expect(asked).toBe(2);
+  });
+});
+
+describe('LeaveNote — записка «выхожу» этой вкладки', () => {
+  /** Хранилище одной вкладки и то, что вышло из сверки записки. */
+  const noted = () => {
+    const stored = new Map<string, string>();
+    const made = {
+      sessionStorage: {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          stored.set(key, value);
+        },
+        removeItem: (key: string) => {
+          stored.delete(key);
+        },
+      },
+    };
+    const left: string[] = [];
+    const settle = (me: WhoAmI) =>
+      new LeaveNote(made).settle(me, (uuid) => left.push(uuid));
+    new LeaveNote(made).set(ANNA);
+    return { stored, made, left, settle };
+  };
+
+  const answered = (who: 'none' | 'guest'): WhoAmI => ({
+    kind: 'answer',
+    who,
+    release: 'r',
+  });
+
+  it('тот же человек — выход не состоялся: записка снята, уходить некому', () => {
+    const tab = noted();
+
+    tab.settle(user(ANNA));
+
+    expect(tab.left).toEqual([]);
+    expect(tab.stored.size).toBe(0);
+  });
+
+  it.each([
+    ['гость', answered('guest')],
+    ['никого', answered('none')],
+    ['другой', user(BORIS)],
+  ])('%s — выход состоялся: ушёл вышедший, записка снята', (_name, me) => {
+    const tab = noted();
+
+    tab.settle(me);
+    tab.settle(me);
+
+    expect(tab.left).toEqual([ANNA]);
+    expect(tab.stored.size).toBe(0);
+  });
+
+  it.each([
+    ['ответа нет', { kind: 'unreachable' } as const],
+    ['ответ не по форме', { kind: 'broken' } as const],
+  ])('%s — записка ждёт следующего запуска', (_name, me) => {
+    const tab = noted();
+
+    tab.settle(me);
+    expect(tab.left).toEqual([]);
+    tab.settle(answered('guest'));
+
+    expect(tab.left).toEqual([ANNA]);
+  });
+
+  it('снятая записка: сверять нечего', () => {
+    const tab = noted();
+    new LeaveNote(tab.made).clear();
+
+    tab.settle(answered('guest'));
+
+    expect(tab.left).toEqual([]);
+  });
+
+  it('бросающее хранилище: записки нет и ошибки нет', () => {
+    const note = new LeaveNote({
+      get sessionStorage(): never {
+        throw new Error('SecurityError');
+      },
+    });
+
+    note.set(ANNA);
+    note.clear();
+    note.settle(answered('guest'), () => {
+      throw new Error('некому уходить');
+    });
   });
 });

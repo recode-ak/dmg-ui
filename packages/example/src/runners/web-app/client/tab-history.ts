@@ -5,16 +5,24 @@ import {
   type PageHistoryPort,
 } from 'dmg-ui/web-ui';
 
+/** Начало записи вошедшего: `@uuid`, перевод строки, запись. Гостевая — без него. */
+const OWNER = '@';
+
 /**
  * История вкладки, которая может проститься со своим человеком: запись хранит
- * состояние его экрана (выбор, шаг) и переживает перезагрузку.
+ * состояние его экрана (выбор, шаг) и переживает перезагрузку. Прежние записи
+ * из браузера не стереть, поэтому каждая помечена человеком: чужую вкладка
+ * читает как пустую. Гостевую читает любой: вошедший гость своё сохраняет.
  * @see ./tab-history.test.ts
  */
 export class TabHistory implements PageHistoryPort {
   private readonly port: PageBrowserHistory;
   private forgotten = false;
 
-  constructor(private readonly browser: PageBrowserWindow) {
+  constructor(
+    private readonly browser: PageBrowserWindow,
+    private readonly person?: string,
+  ) {
     this.port = new PageBrowserHistory(browser);
   }
 
@@ -26,15 +34,15 @@ export class TabHistory implements PageHistoryPort {
   }
 
   current(): PageHistoryEntry {
-    return this.port.current();
+    return this.own(this.port.current());
   }
 
   push(url: string, record: string): void {
-    if (!this.forgotten) this.port.push(url, record);
+    if (!this.forgotten) this.port.push(url, this.marked(record));
   }
 
   replace(url: string, record: string): void {
-    if (!this.forgotten) this.port.replace(url, record);
+    if (!this.forgotten) this.port.replace(url, this.marked(record));
   }
 
   back(): void {
@@ -42,6 +50,20 @@ export class TabHistory implements PageHistoryPort {
   }
 
   onTraverse(handler: (entry: PageHistoryEntry) => Promise<void> | void): void {
-    this.port.onTraverse(handler);
+    this.port.onTraverse((entry) => handler(this.own(entry)));
+  }
+
+  private marked(record: string): string {
+    if (this.person === undefined) return record;
+    return `${OWNER}${this.person}\n${record}`;
+  }
+
+  private own({ url, record }: PageHistoryEntry): PageHistoryEntry {
+    if (typeof record !== 'string' || !record.startsWith(OWNER)) {
+      return { url, record };
+    }
+    const end = record.indexOf('\n');
+    const mine = record.slice(OWNER.length, end) === this.person;
+    return { url, record: mine ? record.slice(end + 1) : null };
   }
 }

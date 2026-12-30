@@ -44,6 +44,8 @@ let bars = $state.raw(shell.bars());
 // svelte-ignore state_referenced_locally
 let notice = $state.raw(shell.notice());
 let account: HTMLDetailsElement;
+/** «Выйти» нажато: ответа ждут до нескольких секунд, уходит вся вкладка. */
+let leaving = $state(false);
 
 const signedOut = $derived(notice.link === 'signed-out');
 const menu = $derived(menuOf(passports));
@@ -158,13 +160,15 @@ $effect(() =>
             action={WEB_PATHS.leave}
             onsubmit={(event) => {
               event.preventDefault();
+              leaving = true;
               leave(event.currentTarget);
             }}
           >
             <button
               type="submit"
               class="dmg-alt"
-              disabled={notice.link === 'offline'}>{SHELL_WORDS.leave}</button
+              disabled={leaving || notice.link === 'offline'}
+              >{leaving ? SHELL_WORDS.leaving : SHELL_WORDS.leave}</button
             >
           </form>
         {/if}
