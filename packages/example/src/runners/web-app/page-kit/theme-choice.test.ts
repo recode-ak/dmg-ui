@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { themeWindow } from './theme.fixture';
+import { themeWindow } from '../client/theme.fixture';
 import { readTheme, showTheme } from './theme-choice';
 
 const SYSTEM = [

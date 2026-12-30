@@ -81,7 +81,12 @@ const page = () => {
   const env: PageEnv = {
     browser: {
       addEventListener: listeners.add,
-      document: { visibilityState: 'visible' },
+      document: {
+        visibilityState: 'visible',
+        // Корень и мета — теме: она показывает себя и без скрипта.
+        documentElement: { style: {} },
+        querySelectorAll: () => [],
+      },
     } as unknown as Window,
     root: {
       ownerDocument: {
@@ -321,7 +326,10 @@ const opened = async (tag: { src: string } | null = { src: ENTRY }) => {
   let markup: { src: string } | null = tag;
   let status = 404;
   Object.assign(env.browser, {
-    document: { querySelector: () => markup ?? null },
+    document: {
+      ...env.browser.document,
+      querySelector: () => markup ?? null,
+    },
     fetch: async (url: string, init?: RequestInit) => {
       asked.push([url, init]);
       return new Response(null, { status });

@@ -47,6 +47,8 @@ export class PageTheme {
 
   constructor(private readonly browser: Window) {
     this.chosen = readTheme(browser);
+    // Скрипта в `<head>` может не быть: модули и страница не расходятся.
+    showTheme(browser.document, this.chosen);
     const dark = browser.matchMedia('(prefers-color-scheme: dark)');
     const shown = cell<Theme>(() => {
       if (this.chosen !== 'system') return this.chosen;

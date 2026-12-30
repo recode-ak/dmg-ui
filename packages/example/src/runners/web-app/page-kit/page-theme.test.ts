@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
+import { themeWindow } from '../client/theme.fixture';
 import { PageTheme } from './page-theme';
-import { themeWindow } from './theme.fixture';
 
 /** Что слышал подписчик источника темы и выбора. */
 const heard = (theme: PageTheme) => {
@@ -73,6 +73,15 @@ describe('PageTheme — тема страницы', () => {
 
     expect(themes).toEqual(['light', 'dark', 'light']);
     expect(page.style.colorScheme).toBe('');
+  });
+
+  it('записанное показано сразу, и без скрипта в `<head>`', () => {
+    const page = themeWindow({ kept: 'dark' });
+
+    new PageTheme(page.browser);
+
+    expect(page.style.colorScheme).toBe('dark');
+    expect(page.media()).toEqual(['not all', 'all']);
   });
 
   it('отписанный молчит', () => {

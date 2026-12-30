@@ -456,6 +456,14 @@ body {
     margin-inline: var(--app-gap);
     border-radius: 0.875rem;
   }
+  /* Уведомление встаёт сразу под полосами: без поля слиплись бы. */
+  .app-strips > [role="status"]:has(.dmg-strip) {
+    padding-block-end: 0.5rem;
+  }
+  /* Пока полоса ждёт показа, поле страницу не двигает. */
+  .app-strips > [role="status"]:has(.dmg-strip[data-late]:only-child) {
+    animation: app-strip-gap 0s 3s backwards;
+  }
   .app-notes {
     grid-row: 3 / -1;
   }
@@ -793,6 +801,12 @@ body > :is(.dmg-say, .dmg-sub, .dmg-go) {
   margin: 1.25rem;
 }
 
+@keyframes app-strip-gap {
+  from {
+    padding-block-end: 0;
+  }
+}
+
 /* «Нет связи» вместо страницы: слова одни посреди экрана. */
 .app-lost {
   box-sizing: border-box;
@@ -805,10 +819,6 @@ body > :is(.dmg-say, .dmg-sub, .dmg-go) {
   text-align: center;
 }
 
-/*
- * Телефон боком: шапка и меню брали треть высоты, и кнопка дела уходила за
- * край. Обычный телефон стоя сюда попадает, когда клавиатура сжала страницу.
- */
 /* Тема — последней строкой листа: слово и системный список в ряд. */
 .app-theme {
   grid-auto-flow: column;
@@ -824,6 +834,10 @@ body > :is(.dmg-say, .dmg-sub, .dmg-go) {
   font-size: 1rem;
 }
 
+/*
+ * Телефон боком: шапка и меню брали треть высоты, и кнопка дела уходила за
+ * край. Обычный телефон стоя сюда попадает, когда клавиатура сжала страницу.
+ */
 @media (width < 64rem) and (height < 30rem) {
   html {
     scroll-padding-block: 4rem 3.75rem;

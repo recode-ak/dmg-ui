@@ -143,6 +143,50 @@ describe('web-приложение: телефон боком', () => {
   );
 });
 
+const HEAD_TOP = `Math.round(document.querySelector('${region('main')} .app-deal .dmg-sub').getBoundingClientRect().top)`;
+/** Зазоры под шапкой: полоса — уведомление — дело, и где кнопка дела. */
+const GAPS = `(() => {
+  const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+  const strip = box('[data-notice="offline"]');
+  const note = box('.app-note');
+  const head = box('${region('main')} .app-deal .dmg-sub');
+  return {
+    top: ${HEAD_TOP},
+    strip: Math.round(note.top - strip.bottom),
+    note: head.top - note.bottom >= 16,
+    deal: box('${DEAL}').bottom <= innerHeight,
+  };
+})()`;
+
+describe('web-приложение: полоса и уведомление на широком', () => {
+  test(
+    'не слипаются, под уведомлением поле, приход страницу не двигает',
+    async () => {
+      const { fixture, page } = await started('boris');
+      await addTask(page);
+      const anna = await notesAnna(fixture.origin);
+      stops.push(async () => anna.close());
+      await anna.assign('Хлеб', BORIS);
+      await page.waitFor('.app-note');
+      const still = await page.evaluate<number>(HEAD_TOP);
+      await fixture.halt();
+      await page.waitFor('[data-notice="offline"]');
+      // Пока полоса не показана, страница стоит.
+      expect(await page.evaluate<number>(HEAD_TOP)).toBe(still);
+      // Полоса показывается с задержкой; смены DOM при этом нет.
+      await Bun.sleep(3_500);
+
+      const gaps = await page.evaluate<{ top: number }>(GAPS);
+      expect(gaps).toMatchObject({ strip: 8, note: true, deal: true });
+      await page.click('.app-note-line > .app-note-hide');
+      await page.waitUntil(`document.querySelector('.app-note') === null`);
+      expect(await page.evaluate<number>(HEAD_TOP)).toBe(gaps.top);
+      await fixture.resume();
+    },
+    SECONDS,
+  );
+});
+
 const ASSIGNED = 'nav a[href="/assigned"]';
 const marked = `document.querySelector('${ASSIGNED}').getAttribute('aria-current') === 'page'`;
 /** Сколько раз на странице стоит экран поручений. */
