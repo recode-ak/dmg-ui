@@ -55,6 +55,8 @@ export const startStand = async (client: {
     mode: 'good' as StandMode,
     /** Адрес возврата: приложение узнаёт свой порт после старта. */
     redirect: client.redirect,
+    /** Сколько `/token` думает перед ответом. */
+    delayMs: 0,
     tokenCalls: 0,
     keyCalls: 0,
   };
@@ -147,6 +149,7 @@ export const startStand = async (client: {
 
   const token = async (request: Request): Promise<Response> => {
     stand.tokenCalls += 1;
+    await Bun.sleep(stand.delayMs);
     if (stand.mode === 'silent') await stopped.promise;
     if (stand.mode === 'silent' || stand.mode === 'down') {
       return new Response('', { status: 502 });

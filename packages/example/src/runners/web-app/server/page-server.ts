@@ -7,9 +7,11 @@ import {
   type PageHostSpec,
   PageSockets,
 } from 'dmg-ui/web-ui';
+import { cookiesOf } from '../sign-in/attempt';
 import { OpenSockets } from '../sign-in/open-sockets';
 import { ownPlace } from '../sign-in/own-place';
 import type { SignIn } from '../sign-in/sign-in.types';
+import { ENTRY_PATHS, TelegramEntry } from '../sign-in/telegram-entry';
 import type { PageAssets } from './page-assets';
 import type { PageFile } from './page-files';
 import type { PageInstall } from './page-install';
@@ -42,8 +44,9 @@ export type PageServerSpec<U extends Subject> = Pick<
 > & {
   readonly passes: PagePasses;
   /**
-   * Настоящий вход: `/_me`, `/_leave` и пропуска вошедших. Пропуск ищется
-   * сначала здесь, потом в `passes` — там остаются гости. Нет — только они.
+   * Настоящий вход: `/_enter…`, `/_me`, `/_leave` и пропуска вошедших.
+   * Пропуск ищется сначала здесь, потом в `passes` — там остаются гости. Нет
+   * поля — только они.
    */
   readonly signIn?: SignIn;
   /**
@@ -98,13 +101,6 @@ const cookieOf = (header: string | null, name: string): string | undefined => {
   return values.length === 1 ? values[0] : undefined;
 };
 
-const cookiesOf = (header: string | null, name: string): string[] =>
-  (header ?? '')
-    .split(';')
-    .map((pair) => pair.trim())
-    .filter((pair) => pair.startsWith(`${name}=`))
-    .map((pair) => pair.slice(name.length + 1));
-
 export const servePage = async <U extends Subject>({
   passes,
   signIn,
@@ -135,6 +131,20 @@ export const servePage = async <U extends Subject>({
   let gate: PageGate;
   let origins: string[] = [];
   let policy = '';
+  // До `Bun.serve`: негодное поле `telegram` — бросок без занятого порта.
+  const entry =
+    signIn === undefined
+      ? undefined
+      : new TelegramEntry({
+          signIn,
+          logger,
+          cookie: passes.cookie,
+          secure,
+          passCookie: (pass, maxAge) => passCookie(pass, maxAge),
+          ...(domain === undefined ? {} : { domain }),
+          origins: () => origins,
+          page: { title, sheet: assets.sheet, theme: assets.theme },
+        });
 
   const passCookie = (value: string, maxAge: number): string =>
     `${passes.cookie}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
@@ -207,15 +217,23 @@ export const servePage = async <U extends Subject>({
     );
   };
 
+  /** `Origin` запроса, если он свой; без него и чужой — `undefined`. */
+  const ownOrigin = (request: Request): string | undefined => {
+    const from = request.headers.get('origin');
+    const admitted = gate.admit(request.headers);
+    return from === null || (!admitted.ok && admitted.error === 'origin')
+      ? undefined
+      : from;
+  };
+
   /**
    * `POST /_leave`. Порядок важен: сначала удалён пропуск, потом закрыты его
    * сокеты — переподключившийся получит отказ. Удалить не вышло — бросок и
    * 500: cookie цела, сокеты живы, человек не вышел и видит это.
    */
   const leave = (request: Request, { passes: own }: SignIn): Response => {
-    const from = request.headers.get('origin');
-    const admitted = gate.admit(request.headers);
-    if (from === null || (!admitted.ok && admitted.error === 'origin')) {
+    const from = ownOrigin(request);
+    if (from === undefined) {
       logger.warn(LOG_SOURCE, 'выход отклонён');
       return status(403);
     }
@@ -248,7 +266,25 @@ export const servePage = async <U extends Subject>({
       if (pathname === '/_guest' && request.method === 'POST') {
         return guest(request);
       }
-      if (signIn !== undefined) {
+      if (signIn !== undefined && entry !== undefined) {
+        if (pathname === ENTRY_PATHS.enter && request.method === 'POST') {
+          const from = ownOrigin(request);
+          if (from === undefined) {
+            logger.warn(LOG_SOURCE, 'вход отклонён');
+            return status(403);
+          }
+          return entry.enter(request, from);
+        }
+        if (pathname === ENTRY_PATHS.back) {
+          // `HEAD` сжёг бы код.
+          if (request.method !== 'GET') return status(405);
+          // Обмен и `person` вместе дольше срока простоя сервера (10 с).
+          bound.timeout(request, entry.patienceS);
+          return entry.back(request);
+        }
+        if (pathname === ENTRY_PATHS.out && request.method === 'GET') {
+          return entry.out(request);
+        }
         if (pathname === '/_me' && request.method === 'GET') {
           return me(request, signIn);
         }
@@ -312,7 +348,7 @@ export const servePage = async <U extends Subject>({
     "manifest-src 'self'",
     "worker-src 'self'",
     `connect-src 'self' ${origins.map((origin) => origin.replace('http', 'ws')).join(' ')}`,
-    "form-action 'self'",
+    `form-action ${entry?.formAction ?? "'self'"}`,
     "base-uri 'none'",
     "frame-ancestors 'none'",
   ].join('; ');

@@ -15,6 +15,7 @@ import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import { ExampleCallers } from '../../web/server/example-callers';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { PersonPasses } from '../sign-in/person-passes';
+import { SIGN_IN_WORDS } from '../sign-in/sign-in-words.const';
 import { webAppCodes } from '../web-app-codes';
 import { pageAssets } from './page-assets';
 import { type PageServerSpec, servePage } from './page-server';
@@ -102,7 +103,17 @@ const serve = async ({
       },
     },
     assets: await built,
-    ...(signIn ? { signIn: { passes } } : {}),
+    ...(signIn
+      ? {
+          signIn: {
+            clientId: '42',
+            clientSecret: 'stand-secret',
+            person: async () => ({ kind: 'unknown' as const }),
+            passes,
+            words: SIGN_IN_WORDS,
+          },
+        }
+      : {}),
     ...(domain === undefined ? {} : { origin: domain }),
     title: 'Задачи',
     port,
