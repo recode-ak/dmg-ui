@@ -1,0 +1,125 @@
+# Страница из модулей — сервер и проверка
+
+**Назначение:** шаги 7–11 web-страницы из модулей: сервер, сборка, перечитывание экранов, проверка графа и с телефона, чего гайд не даёт; начало — [Страница из модулей](./web-modules.md).
+
+---
+
+## 7. Сервер
+
+Возьми файлами в `src/runners/web-app/server/` [page-server.ts](../../packages/example/src/runners/web-app/server/page-server.ts), [page-assets.ts](../../packages/example/src/runners/web-app/server/page-assets.ts) и [svelte-build.ts](../../packages/example/src/runners/web-app/server/svelte-build.ts). Это наименьший сервер: страница с заголовками, пропуск в cookie, сокет за `PageGate`, сборка клиента, остановка. Своё — вход процесса `main.ts`:
+
+```ts
+import { join, resolve } from 'node:path';
+import { GuestCaller, ok, UserCaller } from 'dmg-core';
+import { ConsoleLogger, InProcEventBus } from 'dmg-core/app';
+import { ApiAppDispatch, UiServer } from 'dmg-ui/server';
+import type { AppUser } from '../../../platform/kernel/app-user';
+import { ShopUiSetDef } from '../../../platform/ui';
+import { App } from '../../assembly/app';
+import { ShopWebUiAppDef } from '../shop-web.ui-app';
+import { pageAssets } from './page-assets';
+import { servePage } from './page-server';
+
+// Учебный вход: пропуск в памяти выдаётся каждому новому человеку.
+// Настоящий вход продукт пишет сам.
+const logger = new ConsoleLogger();
+const context = { bus: new InProcEventBus(logger), logger };
+const app = new App(
+  { mode: 'development', dataDir: resolve('data') },
+  { bus: context.bus, logger },
+);
+const passes = new Map<string, string>();
+
+const server = await servePage<AppUser>({
+  app: ShopWebUiAppDef,
+  server: new UiServer({
+    set: ShopUiSetDef,
+    dispatch: new ApiAppDispatch(app.api),
+    context,
+  }),
+  passes: {
+    cookie: 'shop_pass',
+    person: async (token) => passes.get(token),
+    issue: async () => {
+      const token = crypto.randomUUID();
+      passes.set(token, crypto.randomUUID());
+      return token;
+    },
+  },
+  callers: {
+    resolve: async (uuid) =>
+      ok(
+        uuid === ''
+          ? new GuestCaller<AppUser>()
+          : new UserCaller<AppUser>({ uuid, hasRole: () => false }),
+      ),
+  },
+  places: {
+    place: async () => ({ locale: 'ru-RU', timeZone: 'Asia/Almaty' }),
+  },
+  assets: await pageAssets({
+    entry: join(import.meta.dir, '../client/main.ts'),
+    sheets: [join(import.meta.dir, '../client/web-app.css')],
+  }),
+  logger,
+  title: 'Покупки',
+  port: 3000,
+  off: app.start(),
+});
+
+console.log(`Готов: ${server.origins[0]}`);
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => void server.stop().then(() => process.exit(0)));
+}
+```
+
+`off` — отписка реакций приложения; есть уведомления — `UiNotifier` берёт `server.host.delivery`, а его отписку зовут из того же `off`. Порт берёшь из окружения — добавь этот `main.ts` в исключения `ARC-09` в `biome.json`: это вход раннера, а `init` знает только `cli`. Условия привязки, личность и заголовки — [Провод, сервер, личность, безопасность](./web-channel-wire.md#4-провод-и-привязка-сервера).
+
+## 8. Сборка
+
+Клиент собирает `pageAssets` при старте сервера: `Bun.build` с кусками по `import()`, `.svelte` — плагином `svelte-build.ts` в режиме рун, стили — `parts.css`, свои `sheets` и стили компонентов. Импорт `node:` или `bun:` в клиенте — отказ: сборка для браузера сама на нём не падает. На Vite путь не проверен.
+
+## 9. Чужая правка: `refresh`
+
+Страница открыта долго, и сам собой экран не меняется: заново он читается по событиям из своего `refresh`. Записи экрана — [Сторис, экран, уведомление](./story-screen-notification.md), пункт «Перечитывание». Раздел чужого сервиса на твоём экране приходит вкладом, и `refresh` у него свой: ключи `params` — поля `given` места, события вклада в `refresh` экрана не переносят — [Вклад и его код](./service-module.md#3-вклад-и-его-код). Примеры: вклад [tasks-section.plug.ts](../../packages/example/src/platform/ui/todo/shared/tasks-section.plug.ts), экран [user-card.screen.ts](../../packages/example/src/platform/ui/users/view-user/user-card.screen.ts).
+
+**Когда писать `never`.** Экран web-приложения или вклад в его месте, читающий агрегат, у которого есть события, обязан назвать записи или отказ с причиной: `refresh: { never: 'почему' }` (правило `PG-09`). Отказ верен там, где свежего не ждут: например, отчёт — снимок на момент открытия. Это ответ по существу, а не способ погасить гейт: где человек ждёт чужой правки, назови событие. `refresh: []` отказом не считается. Одна запись снимает нарушение по всем чтениям экрана, поэтому полноту событий проверяешь ты.
+
+**Предел** — 64 подписки на соединение, экранов и вкладов вместе ([Провод](./web-channel-wire.md#4-провод-и-привязка-сервера)). Вклад подписывается на каждый свой `given`: в каждой строке длинного списка он упрётся в предел. Лишние подписки сервер не берёт, и такой раздел молча не обновляется; след — только предупреждение в журнале сервера.
+
+**Сервис молчит.** Чтение по событию не ответило — экран остаётся на месте вместе с набранным, страница повторяет чтение сама. Повторы кончились — в заметках «Показаны прежние данные: обновить не удалось.», а в состоянии области `catchUp`: тут нужна кнопка «Обновить», нажатие — `client.check(region)`, из модуля — `page.check()`. В `web-app-kit` примера кнопка уже есть ([screen-model.ts](../../packages/example/src/frontend/web-app-kit/screen-model.ts)); свой вид рисует её сам по `state.catchUp`. Что происходит с нажатием на прежних данных — [Чтение по сигналу не ответило](./web-channel-contract.md#чтение-по-сигналу-не-ответило).
+
+## 10. Проверка: граф и `arch`
+
+Приложение страницы поставь в граф и `arch:check` проекта. Без этого правила графа — экранов (`UI-NN`) и страницы (`PG-NN`, в том числе `PG-09`) — его не видят, а `tsc` и тесты зелены. `init` уже завёл `scripts/shop.graph.ts` и `scripts/arch-check.ts`; изменить в них надо два места. В `shop.graph.ts` добавь поставщиков:
+
+```ts
+providers: [
+  new UiGraphProvider({
+    set: ShopUiSetDef,
+    apps: [ShopWebUiAppDef],
+    channels: [{ name: 'web-app' }],
+  }),
+  new PageGraphProvider({
+    apps: [{ app: ShopWebUiAppDef, routes: shopWebRoutes }],
+  }),
+],
+```
+
+В `arch-check.ts` — раннер страницы рядом с `cli`:
+
+```ts
+runners: [join(root, 'src/runners/cli'), join(root, 'src/runners/web-app')],
+```
+
+Нужны оба поставщика — `UiGraphProvider` (`dmg-ui/graph`) и `PageGraphProvider` (`dmg-ui/web-ui`, один на все web-приложения): образец — [example-web-app.graph.ts](../../packages/example/src/runners/web-app/example-web-app.graph.ts) и `ExampleWebAppArch` в [example-web-app.arch.ts](../../packages/example/src/runners/web-app/example-web-app.arch.ts); тестом то же проверяет `ArchReport.of` из `dmg-ui/testing/fixtures`. Имя набора и имя приложения должны различаться (`exampleWebAppUi` и `exampleWebApp`): это два узла графа, при совпадении граф не соберётся (`ARC-13`). Правила — [Граф и правила](./web-channel-checks.md#11-граф-и-правила-pg-01pg-09). Тесты кода экранов — [Как тестировать](./story-screen-notification-run.md#9-как-тестировать), что проверять в UI на каком уровне — [Тесты UI](../reference/testing.md).
+
+## 11. Проверка с телефона
+
+По кабелю: `adb reverse tcp:<порт> tcp:<порт>`, на телефоне открыть `http://localhost:<порт>`. По адресу домашней сети без HTTPS страница загрузится, но экраны не откроются: клиенту нужен `crypto.randomUUID`, а браузер даёт его только защищённому контексту (`https` или `localhost`). Адрес, с которого открывают, должен быть и в `origins` у `PageGate` (в `page-server.ts` — `ORIGIN_HOSTS`; он слушает только `127.0.0.1`).
+
+## Чего гайд не даёт
+
+- Настоящего входа: пропуск в примере получает любой, кто открыл страницу, и живёт он до перезапуска.
+- Прокси, домена и `https`: `page-server.ts` привязан к петле; адрес, источники и `Secure` у cookie меняют в нём.
+- Обновления взятых файлов: `web-app-kit`, стили и файлы сервера — твои копии; с новой версией пакета сверяй их с образцом сам.
