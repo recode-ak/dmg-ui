@@ -100,7 +100,7 @@ rm src/runners/web-app/page-kit/*.test.ts
 | `main.ts` | не менять: это вход сборки; `/_socket` — адрес из `page-server.ts` |
 | `Shell.svelte` | для начала не менять: здесь имя и меню, области под ними рисует `page-kit/PageFrame.svelte` |
 
-Рядом с `web-app-codes` заведи `runners/web-app/web-app-notes.ts` — слова уведомлений приложения, [Уведомление на странице](./web-modules-notes.md). Уведомлений нет — `PageNotes.of(app, [])`.
+Рядом с `web-app-codes` заведи `runners/web-app/web-app-notes.ts` — слова уведомлений приложения, [Уведомление на странице](./web-modules-notes.md). Уведомлений нет — всё равно функция с тем же именем: `export const webAppNotes = (app: AnyUiAppDef): PageNotes => PageNotes.of(app, []);` (`AnyUiAppDef` — из `dmg-ui`, `PageNotes` — из `dmg-ui/web-ui`).
 
 ```ts
 import { BooksUiModuleDef, LoansUiModuleDef } from '../../../platform/ui';
