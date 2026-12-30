@@ -118,8 +118,12 @@ body {
   padding-block: 0.5rem;
 }
 /* Кнопка выше строки: полосу не растит, нажимается вся. */
-.app-strips .dmg-strip .dmg-alt {
+:where(.app-strips .dmg-strip) .dmg-alt {
   margin-block: -0.125rem;
+}
+/* Две подряд — разные сообщения, а не одна полоса. */
+.app-strips .dmg-strip + .dmg-strip {
+  margin-block-start: 0.5rem;
 }
 /*
  * Уведомление ложится поверх и места не занимает: страница под рукой не
@@ -219,7 +223,8 @@ body {
   max-inline-size: max-content;
   display: -webkit-box;
   overflow: hidden;
-  line-height: 1.35;
+  /* Две строки не жмутся к краю экрана, а строка не растёт из шапки. */
+  line-height: 1.25;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -489,8 +494,9 @@ body {
   .app-note-list {
     padding-inline: 1.25rem;
   }
+  /* Место под уведомление держится всегда: 3rem строки, рамка и 16px. */
   .app-body {
-    padding-block-start: 3.5rem;
+    padding-block-start: 4.25rem;
   }
   .app-body[data-beside] {
     grid-template-columns: minmax(0, 1fr) 23rem;

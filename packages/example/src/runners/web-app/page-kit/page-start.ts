@@ -21,6 +21,7 @@ import { LinkPress, type LinkState } from './link-press';
 import { PageRelease, RELEASE_WAIT_MS } from './page-release';
 import { watchTurns } from './page-turn';
 import { guardPresses } from './press-guard';
+import { followSection } from './section-follow';
 import { faultLine } from './shell-focus';
 import { themeSource } from './theme-source';
 import { startWebApp } from './web-app-start';
@@ -267,7 +268,7 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
     passports,
     link: pressed.state,
     boot: async () => {
-      followLinks(env, shell);
+      followLinks(env, shell, passports);
       const ids = new UiIds(app.set);
       // До `client.boot()`: первый экран — уже под слежением.
       watchTurns({
@@ -286,7 +287,11 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
 const followLinks = (
   { browser, origin }: PageEnv,
   shell: ModuleShell<HTMLElement>,
+  passports: readonly ModulePassport[],
 ): void => {
+  const sections = new Set(
+    passports.flatMap(({ menu }) => menu.map(({ href }) => href)),
+  );
   browser.addEventListener('click', (event) => {
     const anchor =
       event.target instanceof Element ? event.target.closest('a') : null;
@@ -307,6 +312,6 @@ const followLinks = (
     );
     if (path === undefined) return;
     event.preventDefault();
-    void shell.follow(path);
+    void (sections.has(path) ? followSection(shell, path) : shell.follow(path));
   });
 };

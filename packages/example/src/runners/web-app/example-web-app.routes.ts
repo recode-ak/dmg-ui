@@ -11,6 +11,14 @@ export const exampleWebAppRoutes: readonly PageRouteDef[] = [
     entry: 'start',
   }),
   PageRouteDef.define({
+    name: 'assigned',
+    label: 'Поручения',
+    description: 'Задачи, назначенные тебе.',
+    visible: true,
+    path: '/assigned',
+    entry: 'assigned',
+  }),
+  PageRouteDef.define({
     name: 'user',
     label: 'Человек',
     description: 'Карточка пользователя.',

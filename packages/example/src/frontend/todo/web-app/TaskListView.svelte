@@ -40,6 +40,8 @@ const done = $derived(rows.filter((row) => row.pick === undefined));
 const marked = $derived(open.filter((row) => row.pick?.chosen));
 const deal = $derived(open[0]);
 const later = $derived(open.slice(1));
+/** Ни одну отметку сейчас не поставить — и шаг открывать незачем. */
+const unmarkable = $derived(open.every((row) => row.pick?.idle));
 const count = $derived(model.facts[0]);
 const further = $derived(
   ((model.params as { page?: number } | undefined)?.page ?? 0) > 0,
@@ -416,7 +418,8 @@ const stepping = {
                 type="button"
                 class="dmg-alt"
                 data-open="several"
-                onclick={() => enter('several')}
+                aria-disabled={unmarkable ? 'true' : undefined}
+                onclick={() => unmarkable || enter('several')}
               >
                 {TODO_WORDS.several}
               </button>

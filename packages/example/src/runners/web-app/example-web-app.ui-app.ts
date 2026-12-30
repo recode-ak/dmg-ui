@@ -2,6 +2,7 @@ import { UiAppDef } from 'dmg-ui';
 import { PAGE_CHANNEL } from 'dmg-ui/web-ui';
 import {
   AnnouncementsScreenDef,
+  AssignedTasksScreenDef,
   CheckProfileStoryDef,
   ExampleWebAppUiSetDef,
   FaultyScreenDef,
@@ -54,6 +55,11 @@ export const ExampleWebAppUiAppDef = UiAppDef.define({
       label: 'Задачи',
       description: 'Список своих задач с начала.',
       address: TaskListScreenDef.at({ page: 0 }),
+    },
+    assigned: {
+      label: 'Поручения',
+      description: 'Задачи, назначенные тебе другими.',
+      address: AssignedTasksScreenDef.at({}),
     },
     user: {
       label: 'Человек',

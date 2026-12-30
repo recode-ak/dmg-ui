@@ -11,6 +11,7 @@ import {
   shown,
   unfoldNew,
 } from './example-web-app.probes';
+import { BORIS, notesAnna } from './example-web-app-notes.probes';
 
 // Мелочи каркаса: заголовок вкладки и фокус после перехода, нажатие без связи.
 
@@ -22,13 +23,13 @@ afterEach(async () => {
   await Promise.all(stops.splice(0).map((stop) => stop()));
 });
 
-const started = async () => {
+const started = async (key = 'anna') => {
   const fixture = await ExampleWebAppFixture.start(tmp().path);
   stops.push(() => fixture.stop());
   const browser = await Browser.launch();
   stops.push(() => browser.close());
   const page = await browser.newPage();
-  await fixture.open(page);
+  await fixture.open(page, '/', key);
   await page.waitFor(shown('main', 'taskList'));
   return { fixture, page };
 };
@@ -137,6 +138,107 @@ describe('web-приложение: телефон боком', () => {
         const menu = document.querySelector('.app-menu').getBoundingClientRect();
         return scrollY === 0 && deal.top >= 0 && deal.bottom <= menu.top;
       })()`);
+    },
+    SECONDS,
+  );
+});
+
+const ASSIGNED = 'nav a[href="/assigned"]';
+const marked = `document.querySelector('${ASSIGNED}').getAttribute('aria-current') === 'page'`;
+/** Сколько раз на странице стоит экран поручений. */
+const SHOWN_ASSIGNED = `document.querySelectorAll('section[data-screen$="/assignedTasks"]').length`;
+/** Пункты меню в один ряд и ни одно слово не обрезано. */
+const MENU_FITS = `(() => {
+  const items = [...document.querySelectorAll('.app-menu a')];
+  return items.length === 4
+    && new Set(items.map((item) => item.getBoundingClientRect().top)).size === 1
+    && items.every((item) => {
+      const box = item.getBoundingClientRect();
+      return box.left >= 0 && box.right <= innerWidth
+        && item.scrollWidth <= item.clientWidth
+        && [...item.querySelectorAll('span')].every((word) => word.getClientRects().length <= 1);
+    });
+})()`;
+
+describe('web-приложение: «Поручения» без уведомления', () => {
+  test(
+    'скрыл уведомление, перезагрузил — задача находится через меню',
+    async () => {
+      const { fixture, page } = await started('boris');
+      await page.view({ width: 360, height: 740, theme: 'light' });
+      const anna = await notesAnna(fixture.origin);
+      stops.push(async () => anna.close());
+      await anna.assign('Хлеб', BORIS);
+      await page.waitFor('.app-note');
+      await page.click('.app-note-line > .app-note-hide');
+      await page.goto(`${fixture.origin}/`);
+      await page.waitFor(shown('main', 'taskList'));
+      expect(await page.evaluate<boolean>(MENU_FITS)).toBe(true);
+      await page.view({ width: 800, height: 360, theme: 'light' });
+      expect(await page.evaluate<boolean>(MENU_FITS)).toBe(true);
+
+      await page.mouseClick(ASSIGNED);
+
+      await page.waitFor(shown('main', 'assignedTasks'));
+      await page.waitUntil(marked);
+      expect(await page.text(region('main'))).toContain('Хлеб');
+      await page.goto(`${fixture.origin}/assigned`);
+      await page.waitFor(shown('main', 'assignedTasks'));
+      await page.waitUntil(marked);
+      expect(await page.text(region('main'))).toContain('Хлеб');
+    },
+    SECONDS,
+  );
+
+  test(
+    'открыто рядом ссылкой уведомления, нажат пункт меню — экран один',
+    async () => {
+      const { fixture, page } = await started('boris');
+      const anna = await notesAnna(fixture.origin);
+      stops.push(async () => anna.close());
+      await anna.assign('Хлеб', BORIS);
+      await page.waitFor('.app-note-quick');
+      await page.click('.app-note-quick');
+      await page.waitFor(shown('side', 'assignedTasks'));
+
+      await page.mouseClick(ASSIGNED);
+
+      await page.waitFor(shown('main', 'assignedTasks'));
+      await page.waitUntil(`${SHOWN_ASSIGNED} === 1`);
+      await page.waitUntil(marked);
+      // «Назад» — на задачи, а не на пару одинаковых.
+      await page.back();
+      await page.waitFor(shown('main', 'taskList'));
+    },
+    SECONDS,
+  );
+
+  test(
+    'пусто — словами',
+    async () => {
+      const { fixture, page } = await started();
+      await page.goto(`${fixture.origin}/assigned`);
+      await page.waitFor(shown('main', 'assignedTasks'));
+      expect(await page.text(region('main'))).toContain('Задач пока нет');
+    },
+    SECONDS,
+  );
+});
+
+describe('web-приложение: «Поручения» гостю', () => {
+  test(
+    'по адресу — «Войди, чтобы открыть»',
+    async () => {
+      const fixture = await ExampleWebAppFixture.start(tmp().path);
+      stops.push(() => fixture.stop());
+      const browser = await Browser.launch();
+      stops.push(() => browser.close());
+      const page = await browser.newPage();
+      await fixture.open(page, '/assigned', null);
+
+      await page.waitUntil(
+        `document.querySelector('${region('main')}')?.textContent.includes('Войди, чтобы открыть')`,
+      );
     },
     SECONDS,
   );
