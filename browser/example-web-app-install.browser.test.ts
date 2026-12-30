@@ -386,6 +386,13 @@ describe('«Добавить на главный экран» в Chrome', () => 
           'void new WebAppClient',
           `Object.defineProperty(navigator, 'standalone', { value: false });
 Object.defineProperty(navigator, 'userAgent', { value: '${IPHONE}' });
+const media = window.matchMedia.bind(window);
+window.matchMedia = (query) =>
+  query === '(pointer: coarse)' ? ({ matches: true } as MediaQueryList) : media(query);
+// Настольный Chrome шлёт своё предложение, а на iPhone такого события нет.
+window.addEventListener('beforeinstallprompt', (event) =>
+  event.stopImmediatePropagation(),
+);
 void new WebAppClient`,
         ),
       });
