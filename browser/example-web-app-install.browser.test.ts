@@ -1,16 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { join, resolve } from 'node:path';
-import { InProcEventBus } from 'dmg-core/app';
 import { MemoryLogger, useTempDir } from 'dmg-core/testing';
-import { ExampleApp, type ExampleUser } from 'dmg-core/testing/example';
-import { ApiAppDispatch, UiServer } from 'dmg-ui/server';
-import { EXAMPLE_PEOPLE } from '../packages/example/src/runners/web/common/example-people.const';
-import { ExampleWebAppUiAppDef } from '../packages/example/src/runners/web-app/example-web-app.ui-app';
+import { serveSmallestStand } from '../packages/example/src/runners/web/server/smallest-stand';
 import {
   type PageAssets,
   pageAssets,
 } from '../packages/example/src/runners/web-app/server/page-assets';
-import { servePage } from '../packages/example/src/runners/web-app/server/page-server';
 import { Browser } from './browser';
 import { setValue } from './example-web.probes';
 import { region, shown, unfoldNew } from './example-web-app.probes';
@@ -21,7 +16,8 @@ import { region, shown, unfoldNew } from './example-web-app.probes';
 const SECONDS = 30_000;
 const WEB_APP = '../packages/example/src/runners/web-app';
 const COOKIE = 'example_pass';
-const [person] = EXAMPLE_PEOPLE;
+/** Анна учебного домена. */
+const PERSON = '00000000-0000-4000-8000-000000000001';
 const TITLE = `${region('main')} form[data-form="create"] input[name="title"]`;
 const OUTDATED = '[data-notice="outdated"]';
 
@@ -61,28 +57,15 @@ const serve = async ({ closed = false } = {}) => {
   const passes = new Set<string>();
   let issues = 0;
   const logger = new MemoryLogger();
-  const context = { bus: new InProcEventBus(logger), logger };
-  const example = new ExampleApp(
-    { mode: 'test', dataDir: tmp().path, users: [person?.uuid ?? ''] },
-    context,
-  );
+  const dataDir = tmp().path;
   const assets = await built;
   const start = (served: PageAssets, port: number) =>
-    servePage<ExampleUser>({
-      app: ExampleWebAppUiAppDef,
-      server: new UiServer({
-        set: ExampleWebAppUiAppDef.set,
-        dispatch: new ApiAppDispatch(example.api),
-        context,
-      }),
-      callers: example.callers,
-      places: {
-        place: async () => ({ locale: 'ru-RU', timeZone: 'Asia/Oral' }),
-      },
-      logger,
+    serveSmallestStand({
+      dataDir,
+      person: PERSON,
       passes: {
         cookie: COOKIE,
-        person: async (token) => (passes.has(token) ? person?.uuid : undefined),
+        person: async (token) => (passes.has(token) ? PERSON : undefined),
         issue: async () => {
           if (closed) return undefined;
           issues += 1;
@@ -92,9 +75,8 @@ const serve = async ({ closed = false } = {}) => {
         },
       },
       assets: served,
-      title: 'Задачи',
       port,
-      off: () => {},
+      logger,
     });
   let server = await start(assets, 0);
   stops.push(() => server.stop());
