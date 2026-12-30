@@ -5,6 +5,7 @@ import {
   type FieldIssue,
   FORM_TEXTS,
   type InstanceView,
+  PlugAction,
   type Refusal,
   RefusalText,
   type ScreenInstance,
@@ -267,7 +268,11 @@ export class ConversationOutcomes {
         return;
       case 'stayed':
         this.drop(wizard);
-        await screens.acted(trace, outcome.note);
+        await screens.acted(
+          trace,
+          outcome.note,
+          this.done(on, target.action) ? CONVERSATION_TEXTS.done : undefined,
+        );
         return;
       case 'exited': {
         this.drop(wizard);
@@ -567,6 +572,27 @@ export class ConversationOutcomes {
     if (def === undefined) return false;
     const actions = this.parts.set.actionsOf(def);
     return Object.hasOwn(actions, name) && actions[name]?.link !== undefined;
+  }
+
+  /** Действие живого экрана в наборе и Def экрана. */
+  private actionOf(on: OnScreen, name: string) {
+    const def = this.parts.ids.findScreen(on.instance.view().screen);
+    if (def === undefined) return undefined;
+    const action = this.parts.set.actionsOf(def)[name];
+    return action === undefined ? undefined : { def, action };
+  }
+
+  /**
+   * `stayed` этого действия значит, что дело сделано: оно вызывает UC, а
+   * `catches` пуст. Иначе так же выглядят отказ, показанный кодом экрана на
+   * своём адресе (`caught`), и действие без дела.
+   */
+  private done(on: OnScreen, name: string): boolean {
+    const found = this.actionOf(on, name);
+    if (found?.action.uc === undefined) return false;
+    const { def, action } = found;
+    const { catches } = action instanceof PlugAction ? action : def;
+    return catches.length === 0;
   }
 
   /** Исход, которого беседа не знает (новый в ядре), — дефект беседы, бросок (ERR-06); в тексте — только вид. */

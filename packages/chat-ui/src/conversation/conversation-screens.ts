@@ -770,15 +770,16 @@ export class ConversationScreens {
   }
 
   /**
-   * Дело исполнено, экран перечитало ядро: сомнение снято, читать ещё раз
-   * нечего. Чтение не ответило — вид прежний и под сомнением: нажатие по нему
-   * проверяет, а не исполняет дело второй раз.
+   * Действие оставило экран на месте, его перечитало ядро: сомнение снято,
+   * читать ещё раз нечего. Чтение не ответило — вид прежний и под сомнением:
+   * нажатие по нему проверяет, а не исполняет дело второй раз. `success` —
+   * слова на этот случай, когда дело точно сделано и своих слов нет.
    */
-  async acted(trace: Trace, lead?: string): Promise<void> {
+  async acted(trace: Trace, lead?: string, success?: string): Promise<void> {
     const live = this.live;
     if (live === undefined) return;
     if (live.instance.view().behind !== undefined) {
-      await this.unread(trace, lead ?? CONVERSATION_TEXTS.done);
+      await this.unread(trace, lead ?? success);
       return;
     }
     live.doubt = undefined;
@@ -786,7 +787,7 @@ export class ConversationScreens {
   }
 
   /** Исход дела известен, а экран только что прочитать не вышло: прежний вид под сомнением. */
-  async unread(trace: Trace, lead: string): Promise<void> {
+  async unread(trace: Trace, lead?: string): Promise<void> {
     const live = this.live;
     if (live === undefined) return;
     live.doubt = { trace, unsure: false };

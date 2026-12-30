@@ -896,3 +896,39 @@ describe('Перезапуск на шаге мастера под сомнен�
     }
   });
 });
+
+describe('«Готово.» — только когда дело точно сделано', () => {
+  const unread = async (home: 'start' | 'chat' | 'step', label: string) => {
+    const s = sceneOf(undefined, undefined, undefined, undefined, home);
+    await s.enter(home);
+    s.world.failure = SILENCE;
+    s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+    await s.press(label);
+    return s;
+  };
+  const DATA = `${PRESS}\n\n${LESSON('не выполнен')}`;
+
+  test('отказ, показанный кодом экрана на своём же адресе, — не «Готово.»', async () => {
+    const s = sceneOf(undefined, undefined, undefined, undefined, 'step');
+    await s.enter('step');
+    s.silence();
+
+    await s.press('Доложить');
+
+    expect(s.runs()).toBe(1);
+    expect(s.body()).toBe(DATA);
+  });
+
+  test('у экрана есть `catches` — удачу от показанного отказа не отличить', async () => {
+    const s = await unread('chat', 'Отметить');
+
+    expect(s.body()).toBe(DATA);
+  });
+
+  test('действие без вызова: дела не было', async () => {
+    const s = await unread('start', 'Пропустить');
+
+    expect(s.world.calls).toEqual(['skip']);
+    expect(s.body()).toBe(DATA);
+  });
+});
