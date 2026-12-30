@@ -6,6 +6,9 @@ import type { ExamplePerson } from '../../web/common/example-people.types';
 import { svelteRender } from '../server/svelte-render.fixture';
 
 const view = await svelteRender(resolve(import.meta.dir, 'Shell.svelte'));
+const entryView = await svelteRender(
+  resolve(import.meta.dir, '../page-kit/NoteEntry.svelte'),
+);
 
 const markup = (
   place: RegionPlace,
@@ -153,7 +156,9 @@ describe('Shell — уведомления', () => {
   it('записей нет — нет и строки, а место для объявления есть', () => {
     const html = markup({ kind: 'shown' });
 
-    expect(html).toMatch(/<p class="app-said[^"]*" role="status"><\/p>/);
+    expect(html).toMatch(
+      /<p class="app-said[^"]*" role="status">\s*<span><\/span>\s*<\/p>/,
+    );
     expect(html).not.toContain('data-note=');
   });
 });
@@ -195,5 +200,29 @@ describe('Shell — шапка и низ страницы', () => {
     expect(markup({ kind: 'shown' })).toMatch(
       /<details class="app-faults[^>]*> ?<summary[^>]*>Учебные сбои<\/summary>/,
     );
+  });
+});
+
+describe('NoteEntry — запись списка уведомлений', () => {
+  it('внешняя ссылка — только безопасная, открывается рядом', () => {
+    const html = entryView.render({
+      note: {
+        key: '1',
+        at: '19:05',
+        label: 'Тебе назначена задача',
+        links: [],
+        outlinks: [
+          { name: 'bad', label: 'Плохая', link: 'javascript:alert(1)' },
+          { name: 'ok', label: 'Отчёт', link: 'https://example.org/r' },
+        ],
+      },
+      words: { hide: 'Скрыть' },
+      canOpen: true,
+    });
+
+    expect(html).not.toContain('javascript:');
+    expect(html).not.toContain('Плохая');
+    expect(html).toContain('href="https://example.org/r"');
+    expect(html).toContain('rel="noopener noreferrer"');
   });
 });

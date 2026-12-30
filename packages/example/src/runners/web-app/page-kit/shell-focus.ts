@@ -12,11 +12,12 @@ export const faultLine = (module?: string): string =>
 const toHeading = (
   app: Element | null | undefined,
   region: PageRegionName,
+  options?: FocusOptions,
 ): void => {
   app
     ?.querySelectorAll<HTMLElement>(`[data-region="${region}"] h1`)
     .forEach((heading) => {
-      heading.focus();
+      heading.focus(options);
     });
 };
 
@@ -67,13 +68,14 @@ const awaitHeading = async (
   page: Document,
   region: PageRegionName,
   drawn: () => Promise<unknown>,
+  options?: FocusOptions,
 ): Promise<void> => {
   for (let frame = 0; frame < HEADING_FRAMES; frame += 1) {
     await drawn();
     // Свой фокус человека или уже взятый заголовок.
     const active = page.activeElement;
     if (active !== null && active !== page.body) return;
-    toHeading(app, region);
+    toHeading(app, region, options);
   }
 };
 
@@ -113,7 +115,8 @@ export const hideToHeading = async (
 /**
  * «Открыть» уведомления: фокус — на заголовок области, что встала впереди.
  * Кнопка строки остаётся под следующее уведомление, поэтому фокус с неё снят;
- * ушёл человек с неё сам — фокус его.
+ * ушёл человек с неё сам — фокус его. Без связи (`offline`) открытие кончится
+ * только с нею: заголовок берут сразу.
  */
 export const openNote = async (
   shell: Pick<ModuleShell<HTMLElement>, 'openNote'>,
@@ -121,10 +124,12 @@ export const openNote = async (
   address: AddressJson,
   from: Element,
   drawn: () => Promise<unknown>,
+  offline = false,
 ): Promise<void> => {
   const app = from.closest('.app');
   const page = from.ownerDocument;
-  await shell.openNote(key, address);
+  const opening = shell.openNote(key, address);
+  if (!offline) await opening;
   await drawn();
   // `blur` есть не у всякого `Element`, а нажатая кнопка — `HTMLElement`.
   if (page.activeElement === from) (from as HTMLElement).blur();
@@ -134,7 +139,10 @@ export const openNote = async (
   await awaitHeading(app, page, front ?? 'main', drawn);
 };
 
-/** «Скрыть» уведомления: фокус, если пропал, — на заголовок области впереди. */
+/**
+ * «Скрыть» уведомления: фокус, если пропал, — на заголовок области впереди.
+ * Страница при этом не прокручивается: человек остаётся там, где был.
+ */
 export const hideNote = async (
   shell: Pick<ModuleShell<HTMLElement>, 'forgetNote'>,
   keys: readonly string[],
@@ -148,6 +156,8 @@ export const hideNote = async (
   await drawn();
   // Осталось следующее — остаться в списке, а не уйти к заголовку.
   if (page.activeElement === page.body)
-    app?.querySelector<HTMLElement>('[data-note="more"]')?.focus();
-  await awaitHeading(app, page, front, drawn);
+    app
+      ?.querySelector<HTMLElement>('[data-note="more"]')
+      ?.focus({ preventScroll: true });
+  await awaitHeading(app, page, front, drawn, { preventScroll: true });
 };

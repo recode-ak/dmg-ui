@@ -1,11 +1,11 @@
 <script lang="ts">
-import { ExternalUrl } from 'dmg-ui';
 import type {
   ModuleShell,
   PageNotice,
   PageRegionName,
   ShellNote,
 } from 'dmg-ui/web-ui';
+import NoteEntry from './NoteEntry.svelte';
 import type { PageWords } from './page-words.types';
 import { hideNote, openNote } from './shell-focus';
 
@@ -35,13 +35,17 @@ $effect(() => {
 const first = $derived(notice.notes[0]);
 /** Последнее пришедшее: убранное прежнего заново не объявляет. */
 let heard = 0;
-let said = $state('');
+let said = $state({ key: 0, text: '' });
 $effect(() => {
   const last = notice.notes.at(-1);
-  if (last === undefined) said = '';
+  // Ключ прежний: слова уже объявленного не заводят новый узел.
+  if (last === undefined) said = { key: heard, text: '' };
   if (last === undefined || Number(last.key) < heard) return;
   heard = Number(last.key);
-  said = last.text === undefined ? last.label : `${last.label}. ${last.text}`;
+  said = {
+    key: heard,
+    text: last.text === undefined ? last.label : `${last.label}. ${last.text}`,
+  };
 });
 const rest = $derived(notice.notes.length - 1);
 const canOpen = $derived(notice.link !== 'signed-out');
@@ -52,7 +56,14 @@ const open = (
   link: ShellNote['links'][number],
 ) => {
   unfolded = false;
-  void openNote(shell, note.key, link.address, event.currentTarget, frame);
+  void openNote(
+    shell,
+    note.key,
+    link.address,
+    event.currentTarget,
+    frame,
+    notice.link === 'offline',
+  );
 };
 const hide = (
   event: { currentTarget: Element },
@@ -82,9 +93,21 @@ const hide = (
 
 <div class="app-notes">
   <!-- Всегда в разметке: объявляют только пришедшее, без кнопок. -->
-  <p class="app-said" role="status">{said}</p>
+  <p class="app-said" role="status">
+    <!-- Узел на каждое пришедшее новый: иначе два одинаковых слышны раз. -->
+    {#key said.key}<span>{said.text}</span>{/key}
+  </p>
   {#if first !== undefined}
-    <section class="app-note" bind:this={section} aria-label={words.notes}>
+    <section
+      class="app-note"
+      bind:this={section}
+      aria-label={words.notes}
+      onfocusout={(event) => {
+        // Без `relatedTarget` фокус никуда не ушёл: кнопки не стало.
+        const to = event.relatedTarget;
+        if (to instanceof Node && !section?.contains(to)) unfolded = false;
+      }}
+    >
       <div class="app-note-line">
         <button
           type="button"
@@ -130,35 +153,13 @@ const hide = (
           <ul>
             {#each notice.notes as note (note.key)}
               <li>
-                <p><b>{note.label}</b> <small>{note.at}</small></p>
-                {#if note.text !== undefined}<p>{note.text}</p>{/if}
-                <div class="app-acts">
-                  {#if canOpen}
-                    {#each note.links as link, index (index)}
-                      <button
-                        type="button"
-                        class="dmg-alt"
-                        onclick={(event) => open(event, note, link)}
-                        >{link.label}</button
-                      >
-                    {/each}
-                  {/if}
-                  {#each note.outlinks as link (link.name)}
-                    {#if ExternalUrl.isSafe(link.link)}
-                      <a
-                        class="dmg-alt"
-                        href={link.link}
-                        target="_blank"
-                        rel="noopener noreferrer">{link.label}</a
-                      >
-                    {/if}
-                  {/each}
-                  <button
-                    type="button"
-                    class="dmg-alt"
-                    onclick={(event) => hide(event, [note])}>{words.hide}</button
-                  >
-                </div>
+                <NoteEntry
+                  {note}
+                  {words}
+                  {canOpen}
+                  onopen={(event, link) => open(event, note, link)}
+                  onhide={(event) => hide(event, [note])}
+                />
               </li>
             {/each}
           </ul>

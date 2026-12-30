@@ -214,8 +214,9 @@ describe('уведомление — фокус после кнопок', () => 
     const calls: string[] = [];
     class Node {
       constructor(private readonly name: string) {}
-      focus() {
-        calls.push(`focus ${this.name}`);
+      focus(options?: FocusOptions) {
+        const still = options?.preventScroll ? ' без прокрутки' : '';
+        calls.push(`focus ${this.name}${still}`);
         page.activeElement = this;
       }
       blur() {
@@ -299,11 +300,34 @@ describe('уведомление — фокус после кнопок', () => 
     expect(await open('input')).toEqual(['open 1', 'drawn', 'drawn']);
   });
 
+  it('«Открыть» без связи: заголовок сразу, открытия не ждут', async () => {
+    const { calls, from, drawn } = pressed('from');
+    let asked = 0;
+
+    await openNote(
+      {
+        openNote: () => {
+          asked += 1;
+          return new Promise<void>(() => {});
+        },
+      },
+      '1',
+      address,
+      from,
+      drawn,
+      true,
+    );
+
+    expect(asked).toBe(1);
+    expect(calls).toContain('blur button');
+    expect(calls).toContain('focus h1');
+  });
+
   it('«Скрыть»: фокус пропал, записи есть — на кнопку списка', async () => {
     expect(await hide('body', true)).toEqual([
       'forget 1',
       'forget 2',
-      'focus more',
+      'focus more без прокрутки',
     ]);
   });
 
@@ -312,7 +336,7 @@ describe('уведомление — фокус после кнопок', () => 
       'forget 1',
       'forget 2',
       '[data-region="main"] h1',
-      'focus h1',
+      'focus h1 без прокрутки',
     ]);
   });
 

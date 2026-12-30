@@ -956,6 +956,20 @@ describe('ModuleShell — уведомления', () => {
     expect(calls).toEqual([['fault']]);
   });
 
+  it('отписка от полосы снимает и подписку на записи', () => {
+    const { made, notes } = shell();
+    let told = 0;
+    const stop = made.watchNotice(() => {
+      told += 1;
+    });
+
+    stop();
+    told = 0;
+    notes.set([NOTE]);
+
+    expect(told).toBe(0);
+  });
+
   it('forgetNote убирает запись', () => {
     const { made, notes } = shell();
     notes.set([NOTE]);
