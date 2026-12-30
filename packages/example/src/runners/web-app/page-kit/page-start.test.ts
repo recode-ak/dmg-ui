@@ -501,8 +501,11 @@ const tmp = useTempDir('page-start-');
 const ENTRY = 'http://example.test/_app-1a2b.js';
 
 /** Открытая страница на настоящем клиенте; `asked` — запросы к серверу. */
-const opened = async (tag: { src: string } | null = { src: ENTRY }) => {
-  const { env } = page();
+const opened = async (
+  tag: { src: string } | null = { src: ENTRY },
+  revive = exampleSubjectWire.revive,
+) => {
+  const { env, seen } = page();
   const asked: [string, RequestInit | undefined][] = [];
   let markup: { src: string } | null = tag;
   let status = 404;
@@ -547,7 +550,7 @@ const opened = async (tag: { src: string } | null = { src: ENTRY }) => {
     end,
     history: new MemoryPageHistory(),
     stepPlace: StepPlace.key,
-    reviveSubject: exampleSubjectWire.revive,
+    reviveSubject: revive,
     notes: () => Promise.reject(new Error('нет слов')),
     entries: () => failing,
   });
@@ -560,8 +563,16 @@ const opened = async (tag: { src: string } | null = { src: ENTRY }) => {
   };
   // Разметку каркас потом сносит вместе с тегом.
   markup = null;
+  // Что клиент зовёт при сбое.
+  const { faults } = (
+    client as unknown as {
+      spec: { faults(fault: { error: unknown }): void };
+    }
+  ).spec;
   return {
     asked,
+    seen,
+    fault: (error: unknown) => faults({ error }),
     client,
     link,
     pressed,
@@ -784,5 +795,66 @@ describe('smallest — пропуск не выдан', () => {
     expect(seen.at(-1)).toBe('reload');
     expect(seen).not.toContain('socket');
     expect(seen[0]).toBe('POST /_guest');
+  });
+});
+
+describe('openPage — обрыв в консоли своей строкой', () => {
+  const lines = (seen: readonly string[]) =>
+    seen.filter((line) => line !== 'socket');
+
+  it('обрыв посреди действия — одна строка с причиной', async () => {
+    const { client, boot, browser, seen, drop } = await opened();
+    Object.assign(browser, { navigator: {} });
+    await boot();
+    await turn();
+
+    const before = lines(seen).length;
+
+    const sending = client.submit('main', 'create', { title: 'Хлеб' });
+    await drop();
+    await sending;
+    await turn();
+
+    expect(lines(seen).slice(before)).toEqual([
+      expect.stringMatching(/^Связь прервалась: (PageSocketEnd|WirePorts): /),
+    ]);
+  });
+
+  it.each(['PageSocketEnd: сервер молчит', 'WirePorts: соединение заменено'])(
+    'без связи «%s» — с причиной',
+    async (message) => {
+      const { seen, drop, fault } = await opened();
+      await drop();
+
+      fault(new Error(message));
+
+      expect(lines(seen)).toEqual([`Связь прервалась: ${message}`]);
+    },
+  );
+
+  it('чужая ошибка без связи — без её текста', async () => {
+    const { seen, drop, fault } = await opened();
+    await drop();
+
+    fault(new Error('Задача «Купить молоко» не разобрана'));
+    fault('PageSocketEnd: не ошибка, а строка');
+
+    expect(lines(seen)).toEqual(['Сбой страницы', 'Сбой страницы']);
+  });
+
+  it('вызов не по схеме при живой связи — «Сбой страницы»', async () => {
+    const { seen, fault } = await opened();
+
+    fault(new Error('WirePorts: вызов createTask не по схеме провода'));
+
+    expect(lines(seen)).toEqual(['Сбой страницы']);
+  });
+
+  it('сбой из конструктора клиента записан', async () => {
+    const { seen } = await opened(undefined, () => {
+      throw new Error('не восстановить');
+    });
+
+    expect(lines(seen)).toEqual(['Сбой страницы']);
   });
 });

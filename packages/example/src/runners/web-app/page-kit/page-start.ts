@@ -1,4 +1,4 @@
-import { type AppCodeLoaders, UiIds } from 'dmg-ui';
+import { type AppCodeLoaders, type UiFault, UiIds } from 'dmg-ui';
 import {
   type ClientEnd,
   LinkClick,
@@ -23,7 +23,7 @@ import { PageTheme } from './page-theme';
 import { watchTurns } from './page-turn';
 import { guardPresses } from './press-guard';
 import { followSection } from './section-follow';
-import { faultLine } from './shell-focus';
+import { breakLine, faultLine } from './shell-focus';
 import { startWebApp } from './web-app-start';
 
 /** Что странице даёт среда: окно и адрес читает один `main.ts`. */
@@ -256,7 +256,15 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
   const { app, routes, placements } = given;
   const fault = (module?: string) => env.log(faultLine(module));
   // Ошибка клиента в `fault` не идёт: аргумент — имя раздела.
-  const failed = () => fault();
+  // Порядок: сначала текст, потом `client` — сбой может прийти из конструктора.
+  const failed = ({ error }: UiFault) => {
+    const line = breakLine(error);
+    if (line !== undefined && client.session().get().link === 'offline') {
+      env.log(line);
+    } else {
+      fault();
+    }
+  };
   const client = new PageClient({
     ...given,
     observer: { record: () => {} },
@@ -307,7 +315,7 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
         address: (region) => client.source(region).get().address,
         label: ({ screen }) => ids.findScreen(screen)?.label,
       });
-      await client.boot().catch(failed);
+      await client.boot().catch(() => fault());
       void registerWorker(env);
     },
   };

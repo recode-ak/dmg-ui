@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  breakLine,
   closeToMain,
   faultLine,
   hideNote,
@@ -124,6 +125,17 @@ describe('faultLine — строка журнала страницы', () => {
     expect(faultLine('todo')).toBe('Сбой раздела todo');
     expect(faultLine()).toBe('Сбой страницы');
     expect(faultLine('')).toBe('Сбой страницы');
+  });
+});
+
+describe('breakLine — обрыв своей строкой', () => {
+  it('только постоянные тексты обрыва', () => {
+    expect(breakLine(new Error('PageSocketEnd: сокет закрыт, код 1006'))).toBe(
+      'Связь прервалась: PageSocketEnd: сокет закрыт, код 1006',
+    );
+    expect(breakLine(new Error('ошибка: WirePorts: внутри'))).toBeUndefined();
+    expect(breakLine('WirePorts: строка')).toBeUndefined();
+    expect(breakLine(undefined)).toBeUndefined();
   });
 });
 

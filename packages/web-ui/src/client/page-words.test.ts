@@ -238,7 +238,7 @@ describe('PageWords — что снимает жест', () => {
 });
 
 describe('PageWords — «Проверить», нажатое в 15', () => {
-  test('прочитано: «Обновлено», вопрос цел до следующего жеста', () => {
+  test('прочитано: «Экран обновлён», вопрос цел до следующего жеста', () => {
     const words = of(SILENT).checked(15, 20);
     expect([words.note, words.doubted]).toEqual([PAGE_NOTES.checked, true]);
     expect(words.checked(25, 30).note).toBe(PAGE_NOTES.checked);

@@ -1905,7 +1905,9 @@ describe('сценарий 8 — форма создания и правки: в
         kind: 'refused',
         refusal: { code: CONFLICT },
       });
-      expect(tab.client.region('side').note).toBe(FORM_TEXTS.conflict);
+      expect(tab.client.region('side').note).toBe(
+        '«Выполнить». Не записано: данные изменились. Экран обновлён — повтори, если ещё нужно.',
+      );
       expect(seenVersion(tab)).toBeGreaterThan(
         version ?? Number.MAX_SAFE_INTEGER,
       );

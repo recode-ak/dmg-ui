@@ -8,6 +8,16 @@ import type { ModuleShell, PageNotice, PageRegionName } from 'dmg-ui/web-ui';
 export const faultLine = (module?: string): string =>
   module ? `Сбой раздела ${module}` : 'Сбой страницы';
 
+/** Приставки постоянных текстов обрыва: в них код закрытия и имя операции. */
+const BREAKS = ['PageSocketEnd: ', 'WirePorts: '];
+
+/** Строка журнала об обрыве; чужая ошибка — `undefined`: в ней могут быть данные. */
+export const breakLine = (error: unknown): string | undefined =>
+  error instanceof Error &&
+  BREAKS.some((prefix) => error.message.startsWith(prefix))
+    ? `Связь прервалась: ${error.message}`
+    : undefined;
+
 /** Фокус — на заголовок области; скрытое место его не берёт — берёт видный. */
 const toHeading = (
   app: Element | null | undefined,

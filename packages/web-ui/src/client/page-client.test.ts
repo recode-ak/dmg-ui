@@ -7529,7 +7529,7 @@ describe('PageClient.check — действие могло записаться'
     },
   );
 
-  test('прочиталось: свежий экран, «Обновлено», признак остаётся', async () => {
+  test('прочиталось: свежий экран, «Экран обновлён», признак остаётся', async () => {
     const { client, end } = await doubtful();
     end.answer('listTasks', ok(NEXT));
 
@@ -8630,7 +8630,7 @@ describe('PageClient — слова области: события не зати
       return client;
     };
 
-    test('выбор: «Действие выполнено» остаётся', async () => {
+    test('выбор: «Готово» остаётся', async () => {
       expect(said(await unread(toggle))).toEqual(
         words(about(COMPLETE, PAGE_NOTES.unread)),
       );
