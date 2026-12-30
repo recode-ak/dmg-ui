@@ -214,9 +214,9 @@ export class PageHost<U extends Identified> implements PageServerPort {
   /**
    * Контекст `hello` (D-UI-99): место и признаки; субъект — только в форме
    * `subjectToWire` проекта. Без перевода или без субъекта поля нет: объект
-   * субъекта на провод не уходит. Бросок перевода — `error` без текста
-   * броска (ERR-07) и контекст без субъекта: действия по правам код экрана
-   * скроет, сервер проверяет каждый вызов сам.
+   * субъекта на провод не уходит. Бросок перевода или результат не из JSON —
+   * `error` без текста броска (ERR-07) и контекст без субъекта: действия по
+   * правам код экрана скроет, сервер проверяет каждый вызов сам.
    */
   private wired(context: CallerContext<U>): HelloContext {
     const { locale, timeZone, delegate, readOnly, subject } = context;
@@ -224,7 +224,10 @@ export class PageHost<U extends Identified> implements PageServerPort {
     const toWire = this.spec.subjectToWire;
     if (toWire === undefined || subject === undefined) return view;
     try {
-      return { ...view, subject: toWire(subject) };
+      const wired = { ...view, subject: toWire(subject) };
+      // Не из JSON бросил бы `hello` уже после `attach`: место не освободить.
+      JSON.stringify(wired);
+      return wired;
     } catch {
       this.spec.logger.error(PAGE_CHANNEL, HOST_LOGS.subject);
       return view;

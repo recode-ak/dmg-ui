@@ -3,7 +3,7 @@ import { PAGE_CHANNEL } from '../page-channel.const';
 import type { RefusedMessage } from '../wire/page-messages.types';
 import { PAGE_CLOSE } from '../wire/page-wire.const';
 import type { ServerLink } from '../wire/page-wire.types';
-import { SOCKET_LOGS } from './page-server.const';
+import { SOCKET_LOGS, STOP_CLOSE } from './page-server.const';
 import type {
   PageServerSocket,
   PageSocketsSpec,
@@ -15,7 +15,8 @@ const BINARY_REFUSED: RefusedMessage = { kind: 'refused', reason: 'malformed' };
 
 /**
  * Мост событий сокета сервера к порту серверной половины (D-UI-71): открытие —
- * `connect` по пропуску, кадр — `receive`, закрытие — освобождение связи.
+ * `connect` по пропуску, кадр — `receive`, закрытие — освобождение связи,
+ * остановка — дождаться начатого и закрыть сокеты.
  * Допущения: таймеров нет (мёртвый сокет закрывает сервер сокетов); кадр до
  * `hello` — нарушение протокола, честный клиент до него не пишет; методы
  * зовутся без `this` от сервера сокетов — привязка передаёт их лямбдами.
@@ -23,22 +24,32 @@ const BINARY_REFUSED: RefusedMessage = { kind: 'refused', reason: 'malformed' };
  */
 export class PageSockets {
   private readonly states = new Map<PageServerSocket, SocketState>();
+  /** Начатые `connect` и `receive`, в том числе у уже ушедших сокетов. */
+  private readonly running = new Set<Promise<void>>();
+  private stopping: Promise<void> | undefined;
 
   constructor(private readonly spec: PageSocketsSpec) {}
 
   /**
    * Сокет открыт: соединение по пропуску. Отказ — закрытие `PAGE_CLOSE.refused`;
-   * сбой хоста — закрытие и `error`. Промис не отклоняется.
+   * сбой хоста — закрытие и `error`. После `stop()` — сразу закрытие 1001.
+   * Промис не отклоняется.
    */
   open(socket: PageServerSocket): Promise<void> {
+    if (this.stopping !== undefined) {
+      socket.close(STOP_CLOSE);
+      return Promise.resolve();
+    }
     const state: SocketState = {
       link: undefined,
       closed: false,
       binaryWarned: false,
+      receiving: 0,
       opened: Promise.resolve(),
     };
     this.states.set(socket, state);
     state.opened = this.connect(socket, state);
+    this.track(state.opened);
     return state.opened;
   }
 
@@ -46,9 +57,10 @@ export class PageSockets {
    * Кадр клиента. Строка — в `receive` сразу, без ожидания предыдущей:
    * порядок начала обработки — порядок прихода (`watch` раньше `call`).
    * Двоичный — `refused`, соединение живо. До связи — закрытие
-   * `PAGE_CLOSE.protocol`. После закрытия — без действия.
+   * `PAGE_CLOSE.protocol`. После закрытия и после `stop()` — без действия.
    */
   message(socket: PageServerSocket, data: string | Uint8Array): void {
+    if (this.stopping !== undefined) return;
     const state = this.states.get(socket);
     if (state === undefined || state.closed) return;
     if (state.link === undefined) {
@@ -66,9 +78,18 @@ export class PageSockets {
       return;
     }
     // Текст броска не пишется: в нём может быть сообщение клиента (ERR-07).
-    state.link.receive(data).catch(() => {
+    const received = state.link.receive(data).catch(() => {
       this.spec.logger.error(PAGE_CHANNEL, SOCKET_LOGS.receive);
     });
+    state.receiving += 1;
+    this.track(
+      received.then(() => {
+        state.receiving -= 1;
+        if (this.stopping !== undefined && state.receiving === 0) {
+          this.leave(socket, state);
+        }
+      }),
+    );
   }
 
   /**
@@ -85,7 +106,48 @@ export class PageSockets {
       await state.opened;
       return;
     }
-    state.link.close();
+    this.release(state.link);
+  }
+
+  /**
+   * Остановка сервера: новые соединения не принимаются, кадры не исполняются.
+   * Сокет без начатого закрывается кодом 1001 сразу, с начатым `receive` —
+   * после последнего; недоустановленный — сразу, его `connect` дожидаются.
+   * Промис — когда начатое кончилось; срока нет, не отклоняется, повтор —
+   * тот же.
+   */
+  stop(): Promise<void> {
+    if (this.stopping !== undefined) return this.stopping;
+    // До закрытий: `close` сокета может позвать мост прямо из них.
+    const done = Promise.withResolvers<void>();
+    this.stopping = done.promise;
+    for (const [socket, state] of this.states) {
+      if (state.receiving === 0) this.leave(socket, state);
+    }
+    Promise.allSettled(this.running).then(() => done.resolve());
+    return done.promise;
+  }
+
+  private track(work: Promise<void>): void {
+    this.running.add(work);
+    const done = () => this.running.delete(work);
+    work.then(done, done);
+  }
+
+  /** Закрыть сокет остановкой, если ещё не закрыт. */
+  private leave(socket: PageServerSocket, state: SocketState): void {
+    if (state.closed) return;
+    state.closed = true;
+    socket.close(STOP_CLOSE);
+  }
+
+  /** Бросок `close` связи убил бы процесс: в лог без его текста (ERR-07). */
+  private release(link: ServerLink): void {
+    try {
+      link.close();
+    } catch {
+      this.spec.logger.error(PAGE_CHANNEL, SOCKET_LOGS.close);
+    }
   }
 
   private async connect(
@@ -110,7 +172,7 @@ export class PageSockets {
     }
     // Сокет закрыт, пока шёл `connect`: связь закрывается сразу.
     if (state.closed) {
-      res.value.close();
+      this.release(res.value);
       return;
     }
     state.link = res.value;

@@ -35,7 +35,7 @@ const tmp = useTempDir('dmg-ui-page-host-renew-');
 /** Права и сбои портов, меняемые по ходу сцены. */
 class Rights {
   admin = false;
-  broken: 'callers' | 'places' | 'wire' | undefined;
+  broken: 'callers' | 'places' | 'wire' | 'not-json' | undefined;
   /** Пока задан, `resolve` ждёт `release()`. */
   private gate: Promise<void> | undefined;
   private open: () => void = () => {};
@@ -75,6 +75,7 @@ class Rights {
 
   readonly toWire = (subject: ExampleUser): unknown => {
     if (this.broken === 'wire') throw new Error('страж-перевода');
+    if (this.broken === 'not-json') return { n: 1n };
     return exampleSubjectWire.toWire(subject);
   };
 }
@@ -191,6 +192,7 @@ describe('PageHost.renew', () => {
     ['callers', HOST_LOGS.renew],
     ['places', HOST_LOGS.renew],
     ['wire', HOST_LOGS.subject],
+    ['not-json', HOST_LOGS.subject],
   ] as const)(
     'бросок %s — context без субъекта, в логе нет текста броска',
     async (broken, log) => {

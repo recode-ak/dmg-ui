@@ -126,6 +126,8 @@ export type SocketState = {
   closed: boolean;
   /** `warn` о двоичном кадре уже записан этим сокетом. */
   binaryWarned: boolean;
+  /** Начатые и не кончившиеся `receive`. */
+  receiving: number;
   opened: Promise<void>;
 };
 

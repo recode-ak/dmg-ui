@@ -22,7 +22,7 @@ import {
 import { exampleUser, T0 } from 'dmg-ui/testing/fixtures';
 import type { ServerMessage as ServerMsg } from '../wire/page-messages.types';
 import { PageHost } from './page-host';
-import { HOST_LOGS } from './page-server.const';
+import { CONNECTION_LIMIT, HOST_LOGS } from './page-server.const';
 
 // Субъект в `hello`: `subjectToWire` проекта переводит субъекта вызывающего
 // в JSON, учебная привязка кладёт только `{ uuid, roles }`; у заместителя
@@ -181,5 +181,23 @@ describe('PageHost — субъект в hello', () => {
       { message: HOST_LOGS.subject },
     ]);
     expect(JSON.stringify(logger.records)).not.toContain('страж');
+  });
+
+  test('subjectToWire вернул не-JSON — hello без subject, error, место не занято: девятое соединение открывается', async () => {
+    const logger = new MemoryLogger();
+    const host = hostOf(undefined, () => ({ n: 1n }), logger);
+
+    for (let n = 0; n < CONNECTION_LIMIT; n += 1) {
+      const res = await host.connect('tA', () => {});
+      if (!res.ok) throw new Error('ожидалось соединение');
+      res.value.close();
+    }
+    const context = await helloOf(host);
+
+    expect('subject' in context).toBe(false);
+    expect(host.delivery.connections(A)).toBe(1);
+    expect(logger.records.filter((r) => r.level === 'error')).toMatchObject(
+      Array(CONNECTION_LIMIT + 1).fill({ message: HOST_LOGS.subject }),
+    );
   });
 });

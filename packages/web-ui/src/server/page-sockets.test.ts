@@ -48,6 +48,8 @@ class StubHost implements PageServerPort {
   readonly received: string[] = [];
   readonly receiving: PromiseWithResolvers<void>[] = [];
   closes = 0;
+  /** Задан — `link.close` бросает его. */
+  closeError: Error | undefined;
   push: (text: string) => void = () => {};
   private readonly replies: PromiseWithResolvers<
     Result<ServerLink, 'refused'>
@@ -61,6 +63,7 @@ class StubHost implements PageServerPort {
     },
     close: () => {
       this.closes += 1;
+      if (this.closeError !== undefined) throw this.closeError;
     },
   };
 
@@ -119,6 +122,16 @@ const connected = async (b: Bridge, token = 't1') => {
 
 const levels = (logger: MemoryLogger, level: 'warn' | 'error') =>
   logger.records.filter((r) => r.level === level);
+
+/** Разрешён ли промис к этому ходу цикла событий: `'ждёт'` — ещё нет. */
+const settled = (promise: Promise<unknown>) =>
+  Promise.race([
+    promise.then(
+      () => 'разрешён',
+      () => 'отклонён',
+    ),
+    new Promise<string>((resolve) => setImmediate(() => resolve('ждёт'))),
+  ]);
 
 describe('PageSockets.open', () => {
   test('connect получил токен из data; пуш хоста — и hello во время connect — уходит в сокет строкой', async () => {
@@ -274,6 +287,161 @@ describe('PageSockets.close', () => {
     await b.sockets.close(new FakeSocket({ token: 't1' }));
 
     expect(b.host.closes).toBe(0);
+  });
+});
+
+describe('PageSockets.stop', () => {
+  test('сокет без начатого закрыт сразу кодом 1001, с висящим receive — после него, тогда и промис разрешён', async () => {
+    const b = bridge();
+    const idle = await connected(b, 't1');
+    const busy = await connected(b, 't2');
+    b.sockets.message(busy, 'кадр');
+
+    const stopping = b.sockets.stop();
+
+    expect(idle.closed).toBe(1001);
+    expect(busy.closes).toBe(0);
+    expect(await settled(stopping)).toBe('ждёт');
+
+    b.host.push(LATER);
+    b.host.receiving[0]?.resolve();
+
+    expect(await settled(stopping)).toBe('разрешён');
+    expect(busy.sent).toEqual([LATER]);
+    expect(busy.closed).toBe(1001);
+    expect(busy.closes).toBe(1);
+    expect(idle.closes).toBe(1);
+  });
+
+  test('два receive в одном сокете — закрытие после второго', async () => {
+    const b = bridge();
+    const socket = await connected(b);
+    b.sockets.message(socket, 'первый');
+    b.sockets.message(socket, 'второй');
+
+    const stopping = b.sockets.stop();
+    b.host.receiving[0]?.resolve();
+
+    expect(await settled(stopping)).toBe('ждёт');
+    expect(socket.closes).toBe(0);
+
+    b.host.receiving[1]?.resolve();
+
+    expect(await settled(stopping)).toBe('разрешён');
+    expect(socket.closed).toBe(1001);
+    expect(socket.closes).toBe(1);
+  });
+
+  test('кадр после stop() — не в receive, без ответа и без лога', async () => {
+    const b = bridge();
+    const busy = await connected(b);
+    b.sockets.message(busy, 'до остановки');
+
+    const stopping = b.sockets.stop();
+    b.sockets.message(busy, 'после остановки');
+    b.sockets.message(busy, new Uint8Array([1]));
+
+    expect(b.host.received).toEqual(['до остановки']);
+    expect(busy.sent).toEqual([]);
+    expect(b.logger.records).toEqual([]);
+
+    b.host.receiving[0]?.resolve();
+    await stopping;
+  });
+
+  test.each([
+    ['принял', (b: Bridge) => b.host.accept(), 1],
+    ['отказал', (b: Bridge) => b.host.refuse(), 0],
+  ] as const)(
+    'connect ещё идёт, хост %s — stop() ждёт его, сокет закрыт 1001, а не 4403',
+    async (_, answer, closes) => {
+      const b = bridge();
+      const socket = new FakeSocket({ token: 't1' });
+      const opening = b.sockets.open(socket);
+
+      const stopping = b.sockets.stop();
+
+      expect(await settled(stopping)).toBe('ждёт');
+
+      answer(b);
+
+      expect(await settled(stopping)).toBe('разрешён');
+      await opening;
+      expect(socket.closed).toBe(1001);
+      expect(socket.closes).toBe(1);
+      expect(b.host.closes).toBe(closes);
+    },
+  );
+
+  test('open после stop() — connect хоста не зван, сокет закрыт 1001', async () => {
+    const b = bridge();
+    const stopping = b.sockets.stop();
+    const socket = new FakeSocket({ token: 't1' });
+
+    await b.sockets.open(socket);
+    await stopping;
+
+    expect(b.host.tokens).toEqual([]);
+    expect(socket.closed).toBe(1001);
+  });
+
+  test('клиент ушёл посреди receive — stop() всё равно ждёт его', async () => {
+    const b = bridge();
+    const socket = await connected(b);
+    b.sockets.message(socket, 'кадр');
+    await b.sockets.close(socket);
+
+    const stopping = b.sockets.stop();
+
+    expect(await settled(stopping)).toBe('ждёт');
+
+    b.host.receiving[0]?.resolve();
+
+    expect(await settled(stopping)).toBe('разрешён');
+    expect(socket.closes).toBe(0);
+  });
+
+  test('receive отклонён во время остановки — stop() разрешается; повтор — тот же промис', async () => {
+    const b = bridge();
+    const socket = await connected(b);
+    b.sockets.message(socket, 'кадр');
+
+    const stopping = b.sockets.stop();
+    const again = b.sockets.stop();
+    b.host.receiving[0]?.reject(new Error('страж-броска-приёма'));
+
+    expect(again).toBe(stopping);
+    expect(await settled(stopping)).toBe('разрешён');
+    expect(socket.closed).toBe(1001);
+    expect(levels(b.logger, 'error')).toHaveLength(1);
+    expect(JSON.stringify(b.logger.records)).not.toContain('страж');
+  });
+});
+
+describe('PageSockets — link.close бросает', () => {
+  test('в close — не отклоняется, одна error без текста броска', async () => {
+    const b = bridge();
+    const socket = await connected(b);
+    b.host.closeError = new Error('страж-освобождения');
+
+    expect(await settled(b.sockets.close(socket))).toBe('разрешён');
+    expect(levels(b.logger, 'error')).toHaveLength(1);
+    expect(JSON.stringify(b.logger.records)).not.toContain('страж');
+  });
+
+  test('в connect после закрытия — open и close не отклоняются, одна error без текста броска', async () => {
+    const b = bridge();
+    const socket = new FakeSocket({ token: 't1' });
+    const opening = b.sockets.open(socket);
+    const closing = b.sockets.close(socket);
+    b.host.closeError = new Error('страж-освобождения');
+
+    b.host.accept();
+
+    expect(await settled(opening)).toBe('разрешён');
+    expect(await settled(closing)).toBe('разрешён');
+    expect(levels(b.logger, 'error')).toHaveLength(1);
+    expect(JSON.stringify(b.logger.records)).not.toContain('страж');
   });
 });
 
