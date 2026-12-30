@@ -127,6 +127,7 @@ export const RefEntrySchema: v.GenericSchema<unknown, RefEntry> = v.variant(
       ref: Ref,
       kind: v.literal('wizard'),
       draft: Count,
+      revision: v.optional(Count),
       at: v.pipe(v.string(), v.maxLength(MAX_NAME_LENGTH)),
       act: v.picklist([
         'prev',

@@ -152,6 +152,17 @@ describe('Conversation — упал посреди дела уведомлени
     expect(next.said(from)).toEqual([UNSURE]);
   });
 
+  // Остаток, названный в D-UI-267: повтор от нового нажатия кнопка не отличает.
+  test('нажата дважды до падения: первый повтор говорит, второй исполняет', async () => {
+    const { press, next } = await fallen();
+
+    await next.signal(press);
+    expect(next.runs()).toBe(0);
+    await next.signal({ ...press, id: 'twice', press: 'p-2' });
+
+    expect(next.runs()).toBe(1);
+  });
+
   test('следующее нажатие исполняет, отметки в снимке нет', async () => {
     const { ref, next } = await fallen();
 

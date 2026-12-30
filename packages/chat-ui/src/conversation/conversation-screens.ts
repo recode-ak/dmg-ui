@@ -42,12 +42,14 @@ type LiveScreen = {
   seen?: Sight & { readonly revision: number };
   /**
    * След отправки, после отказа которой дело могло исполниться: перед
-   * следующим показом экран читается заново. Новое чтение — новый `live`,
-   * в снимок не идёт.
+   * следующим показом экран читается заново. Новое чтение — новый `live`
+   * без сомнения; в снимок идёт ключом `doubt` (D-UI-267).
    */
   doubt?: Doubt;
   /** Последняя ревизия, показанная под сомнением: её кнопки ведут к показу, а не к делу. */
   checked?: { readonly to: number; readonly unsure: boolean };
+  /** До этой ревизии включительно отправка под сомнением уже повторялась. */
+  resent?: number;
   /** Экран, открытый заново проверкой: кнопки прежнего показаны под сомнением. */
   reopened?: Serial;
   /** Показанный вид несёт пометку «данные могли устареть»: свежий её снимет. */
@@ -437,6 +439,22 @@ export class ConversationScreens {
   }
 
   /**
+   * Кнопка отправки `ref` показана до того, как отправку под сомнением
+   * повторили: её нажали вместе с повторённой, и это не новое дело.
+   */
+  repeats(ref: string): boolean {
+    const resent = this.live?.resent;
+    const entry = this.parts.refs.entry(ref);
+    if (resent === undefined || entry === undefined) return false;
+    return 'revision' in entry && (entry.revision ?? resent + 1) <= resent;
+  }
+
+  /** Исход дела, о котором экран под сомнением или был, неизвестен. */
+  unsureDeed(): boolean {
+    return (this.live?.doubt ?? this.live?.checked)?.unsure === true;
+  }
+
+  /**
    * Вид живого экрана в живое место; `lead` — заметка перед видом. Экран под
    * сомнением сначала читается заново: прежние данные свежими не подаются.
    * Не догнавший сигнал (`behind`) перечитывается на месте; не ответило и
@@ -494,7 +512,8 @@ export class ConversationScreens {
   distrusts(ref: string): boolean {
     const live = this.live;
     const entry = this.parts.refs.entry(ref);
-    if (entry === undefined || !('revision' in entry)) return false;
+    if (entry === undefined) return false;
+    if (!('revision' in entry && 'screen' in entry)) return false;
     if (entry.screen === live?.reopened) return true;
     return (
       entry.screen === live?.serial &&
@@ -836,7 +855,10 @@ export class ConversationScreens {
     // Под сомнением кнопки прежнего показа на новую ревизию не переводятся.
     if (live.doubt === undefined) {
       this.parts.refs.rebase(live.serial, from, view.revision);
-    } else this.settleDoubt(live, from);
+    } else {
+      this.settleDoubt(live, from);
+      live.resent = from;
+    }
     this.parts.rebased(live.serial, from, view.revision);
     return view;
   }

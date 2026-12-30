@@ -1,9 +1,10 @@
 import type { Trace } from 'dmg-core';
-import type {
-  ActionView,
-  AddressJson,
-  FormRejection,
-  InstanceView,
+import {
+  type ActionView,
+  type AddressJson,
+  FORM_TEXTS,
+  type FormRejection,
+  type InstanceView,
 } from 'dmg-ui';
 import { Wizard } from '../wizard/wizard';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
@@ -319,6 +320,7 @@ export class ConversationInput {
         await this.ask(wizard);
         return;
       case 'wizard':
+        if (await this.repeated(entry.ref, wizard)) return;
         await this.act(wizard, entry.act, trace);
         return;
       default:
@@ -638,6 +640,27 @@ export class ConversationInput {
       ...(this.replacing ? { lead: CONVERSATION_TEXTS.replaced } : {}),
       ...(sent === undefined ? {} : { sent }),
     };
+  }
+
+  /**
+   * «Отправить» и «Да», нажатые вместе с уже повторённой отправкой под
+   * сомнением, — не дело, а шаг заново со словами проверки (D-UI-267).
+   */
+  async repeated(ref: string, wizard: Wizard): Promise<boolean> {
+    const { screens } = this.parts;
+    if (!screens.repeats(ref)) return false;
+    await this.ask(
+      wizard,
+      screens.unsureDeed()
+        ? ConversationInput.unsureNote()
+        : CONVERSATION_TEXTS.stale,
+    );
+    return true;
+  }
+
+  /** Слова над шагом ввода, чьё дело могло исполниться. */
+  static unsureNote(): string {
+    return `${FORM_TEXTS.unsure} ${CONVERSATION_TEXTS.checkByCancel(WIZARD_TEXTS.cancel)}`;
   }
 
   /** «Да» подтверждения: повторная отправка живого мастера с тем же ключом повтора. */

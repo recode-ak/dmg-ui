@@ -17,7 +17,7 @@ import type { Wizard } from '../wizard/wizard';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { CONVERSATION_TEXTS } from './conversation.const';
 import type { Serial } from './conversation.types';
-import type { ConversationInput } from './conversation-input';
+import { ConversationInput } from './conversation-input';
 import type { ConversationOutput } from './conversation-output';
 import { ConversationReplies } from './conversation-replies';
 import type { ConversationScreens, Deed } from './conversation-screens';
@@ -456,7 +456,8 @@ export class ConversationOutcomes {
     const { screens, input, output } = this.parts;
     const before = ConversationOutcomes.valuesOf(wizard);
     // Читается до перечитывания: оно снимает сомнение.
-    const doubted = screens.doubted();
+    const unsure = screens.doubted() && screens.unsureDeed();
+    const note = unsure ? ConversationInput.unsureNote() : FORM_TEXTS.conflict;
     const view = await screens.renewed(trace);
     if (view === undefined) {
       // Прочитать не вышло: ввод и шаг на месте, следующая отправка прочтёт снова.
@@ -469,6 +470,7 @@ export class ConversationOutcomes {
     if (kind === 'action') {
       const action = view.actions.find((item) => item.name === name);
       if (action === undefined) {
+        if (unsure) await output.note(note);
         await input.reask(live);
         return;
       }
@@ -479,6 +481,7 @@ export class ConversationOutcomes {
     } else {
       const local = view.locals.find((item) => item.name === name);
       if (local === undefined) {
+        if (unsure) await output.note(note);
         await input.reask(live);
         return;
       }
@@ -486,11 +489,7 @@ export class ConversationOutcomes {
     }
     const changed = ConversationOutcomes.firstChanged(before, live);
     if (changed !== undefined) live.at({ kind: 'field', name: changed });
-    await output.note(
-      doubted
-        ? `${FORM_TEXTS.unsure} ${CONVERSATION_TEXTS.checkByCancel(WIZARD_TEXTS.cancel)}`
-        : FORM_TEXTS.conflict,
-    );
+    await output.note(note);
     await input.reask(live);
   }
 
@@ -582,10 +581,6 @@ export class ConversationOutcomes {
     else await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
   }
 
-  /**
-   * Действие `name` живого экрана в наборе — ссылка (D-UI-168): своя или
-   * вариант-ссылка вклада места (`UiSetDef.actionsOf`).
-   */
   /** Дело уйдёт в UC: он есть, вопрос не нужен или отвечен, ревизия живая. */
   private calls(on: OnScreen, target: ActTarget): boolean {
     const action = this.actionOf(on, target.action)?.action;
@@ -596,6 +591,10 @@ export class ConversationOutcomes {
     );
   }
 
+  /**
+   * Действие `name` живого экрана в наборе — ссылка (D-UI-168): своя или
+   * вариант-ссылка вклада места (`UiSetDef.actionsOf`).
+   */
   private isLink(on: OnScreen, name: string): boolean {
     const def = this.parts.ids.findScreen(on.instance.view().screen);
     if (def === undefined) return false;

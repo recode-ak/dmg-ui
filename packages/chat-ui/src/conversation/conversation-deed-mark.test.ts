@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { CoreErrors, type DomainError, err, ok, type Result } from 'dmg-core';
 import { MemoryLogger, testUuid } from 'dmg-core/testing';
 import { CompleteTaskUcDef, ExampleAppDef } from 'dmg-core/testing/example';
@@ -26,6 +26,7 @@ import type { Delivery, MessageHandle } from '../messenger/messenger.types';
 import { AppChatViews } from '../view/app-chat-views';
 import { ChatViews } from '../view/chat-views';
 import { ScreenPresenter } from '../view/screen-presenter';
+import { VIEW_TEXTS } from '../view/view.const';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { Conversation } from './conversation';
 import { CONVERSATION_TEXTS } from './conversation.const';
@@ -104,6 +105,13 @@ const LessonScreenDef = ScreenDef.define({
         tag: v.pipe(v.string(), v.title('Метка')),
       }),
     },
+    announce: {
+      label: 'Объявить',
+      description: 'Дело с полями и вопросом.',
+      uc: CompleteTaskUcDef,
+      input: v.object({ text: v.pipe(v.string(), v.title('Текст')) }),
+      confirm: { label: 'Объявить всем?', description: 'Уйдёт всем.' },
+    },
   },
   primary: 'remark',
   catches: [CoreErrors.SERVICE_UNAVAILABLE],
@@ -129,7 +137,8 @@ const ChatScreenDef = ScreenDef.define({
     mark: { label: 'Отметить', description: 'Дело.', uc: CompleteTaskUcDef },
     stop: {
       label: 'Закончить',
-      description: 'Конец разговора.',
+      description: 'Конец разговора делом.',
+      uc: CompleteTaskUcDef,
       to: () => [HallScreenDef],
     },
   },
@@ -149,6 +158,37 @@ const StepScreenDef = ScreenDef.define({
       description: 'Выход.',
       uc: CompleteTaskUcDef,
     },
+    retreat: {
+      label: 'Вернуть',
+      description: 'Дело вместо «Назад».',
+      back: true,
+      uc: CompleteTaskUcDef,
+    },
+  },
+});
+/** Экран со строками-делами, строки выбираются номером. */
+const BoardScreenDef = ScreenDef.define({
+  name: 'board',
+  label: 'Доска',
+  description: 'Строки с делом.',
+  reads: [],
+  data: v.object({
+    items: v.array(
+      v.object({
+        id: v.pipe(v.string(), v.description('Ключ')),
+        title: v.pipe(v.string(), v.description('Подпись')),
+      }),
+    ),
+  }),
+  catches: [CoreErrors.SERVICE_UNAVAILABLE],
+  actions: {
+    tick: {
+      label: 'Отметить строку',
+      description: 'Дело строки.',
+      input: v.object({ itemId: v.pipe(v.string(), v.description('Строка')) }),
+      row: { list: 'items', key: 'id', label: 'title' },
+      uc: CompleteTaskUcDef,
+    },
   },
 });
 /** Чтение экрана урока: мир молчит — отказ, иначе отметка. */
@@ -163,7 +203,10 @@ class ChatCode extends ScreenCode<typeof ChatScreenDef> {
   override readonly actions: Partial<ActionSteps<typeof ChatScreenDef>> = {
     ask: { command: () => taskOf('b1'), done: () => ChatScreenDef.at({}) },
     mark: { command: () => taskOf('b2'), done: () => ChatScreenDef.at({}) },
-    stop: { done: () => HallScreenDef.at({}) },
+    stop: {
+      command: () => taskOf('b3'),
+      done: () => HallScreenDef.at({}),
+    },
   };
   constructor(private readonly world: World) {
     super();
@@ -178,6 +221,10 @@ class StepCode extends ScreenCode<typeof StepScreenDef> {
     finish: {
       command: () => taskOf('b4'),
       done: () => ({ exit: 'finished' as const }),
+    },
+    retreat: {
+      command: () => taskOf('b6'),
+      done: () => StepScreenDef.at({}),
     },
   };
   constructor(private readonly world: World) {
@@ -213,6 +260,10 @@ class LessonCode extends ScreenCode<typeof LessonScreenDef> {
       done: () => LessonScreenDef.at({}),
     },
     leave: { command: () => taskOf('a4'), done: () => HallScreenDef.at({}) },
+    announce: {
+      command: () => taskOf('a5'),
+      done: () => LessonScreenDef.at({}),
+    },
   };
   override readonly locals = {
     fold: (state: StateOf<typeof LessonScreenDef>) => ({ open: !state.open }),
@@ -228,11 +279,29 @@ class LessonCode extends ScreenCode<typeof LessonScreenDef> {
   }
 }
 
+class BoardCode extends ScreenCode<typeof BoardScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof BoardScreenDef>> = {
+    tick: {
+      command: () => taskOf('b5'),
+      done: () => BoardScreenDef.at({}),
+    },
+  };
+  override async load() {
+    return ok({ items: [{ id: 'one', title: 'Первая' }] });
+  }
+}
+
 const LessonModuleDef = UiModuleDef.define({
   name: 'markedLesson',
   label: 'Урок',
   description: 'Урок с отметкой дела.',
-  screens: [LessonScreenDef, HallScreenDef, ChatScreenDef, StepScreenDef],
+  screens: [
+    LessonScreenDef,
+    HallScreenDef,
+    ChatScreenDef,
+    StepScreenDef,
+    BoardScreenDef,
+  ],
   stories: [],
 });
 const SetDef = UiSetDef.define({
@@ -259,6 +328,7 @@ const AppDef = UiAppDef.define({
     hall: entryOf('Список', HallScreenDef.at({})),
     chat: entryOf('Разговор', ChatScreenDef.at({})),
     step: entryOf('Шаг', StepScreenDef.at({})),
+    board: entryOf('Доска', BoardScreenDef.at({})),
     asked: { ...entryOf('Вопрос', ChatScreenDef.at({})), text: true },
   },
 });
@@ -271,10 +341,14 @@ const views = AppChatViews.ofSet(SetDef, [
     ScreenPresenter.for(HallScreenDef, () => 'Список'),
     ScreenPresenter.for(ChatScreenDef, ({ data }) => lessonText(data?.mark)),
     ScreenPresenter.for(StepScreenDef, ({ data }) => lessonText(data?.mark)),
+    ScreenPresenter.of(BoardScreenDef, {
+      choices: { tick: 'numbers' },
+      render: (_, kit) => kit.message('Доска'),
+    }),
   ]),
 ]);
 
-type Home = 'start' | 'hall' | 'chat' | 'step';
+type Home = 'start' | 'hall' | 'chat' | 'step' | 'board';
 type Shown = Extract<MessengerEntry, { op: 'sent' | 'edited' }>;
 
 /** Эпохи ссылок не повторяются и после «перезапуска». */
@@ -295,6 +369,7 @@ const sceneOf = (
         CodeLoader.screen(HallScreenDef, async () => new HallCode()),
         CodeLoader.screen(ChatScreenDef, async () => new ChatCode(world)),
         CodeLoader.screen(StepScreenDef, async () => new StepCode(world)),
+        CodeLoader.screen(BoardScreenDef, async () => new BoardCode()),
       ]),
     ]),
   );
@@ -422,6 +497,39 @@ const filled = async () => {
   return { s, send: s.refOf(WIZARD_TEXTS.send) };
 };
 
+/** Вход объявления заполнен, вопрос задан. */
+const asked = async () => {
+  const s = sceneOf();
+  await s.enter();
+  await s.press('Объявить');
+  await s.text('слово');
+  return { s, send: s.refOf(VIEW_TEXTS.yes) };
+};
+
+/** Упавшее нажатие и кнопки нового показа от шага до дела. */
+const SENDS = [
+  ['«Отправить»', filled, [WIZARD_TEXTS.send]],
+  ['«Да» вопроса ввода', asked, ['След. ▶️', VIEW_TEXTS.yes]],
+] as const;
+
+const DELIVERIES = [
+  ['показ дошёл', false],
+  ['показ потерян', true],
+] as const;
+
+/** Упал посреди отправки `ref`; первый из двух повторов апдейта прошёл. */
+const resent = async (scene: typeof filled, lost: boolean) => {
+  const { s, send } = await scene();
+  const run = () => s.pressRef(send);
+  const saved = await crash(s, lost ? () => dark(s, run) : run);
+  const { requestId } = s.kit.ucs.calls[0] as { readonly requestId?: string };
+  const next = up(s, saved);
+  const again = (id: string) =>
+    next.signal({ id, kind: 'press', ref: send, press: `p-${id}` });
+  await again('a');
+  return { next, requestId, again };
+};
+
 const DEEDS = [
   ['экран', 'start', 'Выполнено'],
   ['разговор', 'chat', 'Отметить'],
@@ -510,6 +618,82 @@ describe('Conversation — упал посреди дела', () => {
       (scene.kit.ucs.calls[0] as { readonly requestId?: string }).requestId;
     expect(key(next)).toBeDefined();
     expect(key(next)).toBe(key(s));
+  });
+});
+
+describe('Conversation — отправку ввода нажали дважды до падения', () => {
+  describe.each(SENDS)('%s', (_, scene, buttons) => {
+    test.each(DELIVERIES)(
+      '%s: второй повтор не исполняет, шаг и введённое целы',
+      async (_delivery, lost) => {
+        const { next, again } = await resent(scene, lost);
+        const step = next.labels();
+
+        await again('b');
+
+        expect(next.runs()).toBe(0);
+        expect(next.body()).toContain(UNSURE_STEP);
+        expect(next.body()).toContain('слово');
+        expect(next.labels()).toEqual(step);
+      },
+    );
+
+    test.each(DELIVERIES)(
+      '%s: кнопка нового показа исполняет раз с тем же ключом',
+      async (_delivery, lost) => {
+        const { next, requestId, again } = await resent(scene, lost);
+        await again('b');
+
+        for (const button of buttons) await next.press(button);
+
+        expect(next.runs()).toBe(1);
+        expect(next.kit.ucs.calls[0]).toMatchObject({ requestId });
+      },
+    );
+  });
+});
+
+describe('Conversation — упал посреди дела не кнопки', () => {
+  test.each([
+    ['номер строки', 'board', { kind: 'text', text: '1' }],
+    ['дело вместо «Назад»', 'step', { kind: 'back' }],
+    ['конец разговора делом', 'chat', { kind: 'cancel' }],
+  ] as const)(
+    '%s: тот же жест после подъёма проверяет',
+    async (_, home, body) => {
+      const s = sceneOf(home);
+      await s.enter();
+      const saved = await crash(s, () => dark(s, () => s.signal(body)));
+      expect(s.runs()).toBe(1);
+      const next = up(s, saved);
+
+      await next.signal(body);
+
+      expect(next.runs()).toBe(0);
+      expect(next.body()).toStartWith(CHECKED);
+    },
+  );
+
+  test('ядро бросило после дела: кнопка проверяет, а не исполняет', async () => {
+    const s = sceneOf();
+    const open = s.kit.runtime.open.bind(s.kit.runtime);
+    spyOn(s.kit.runtime, 'open').mockImplementation(async (...args) => {
+      const instance = await open(...args);
+      const act = instance.act.bind(instance);
+      spyOn(instance, 'act').mockImplementationOnce(async (request) => {
+        await act(request);
+        throw new Error('ядро бросило');
+      });
+      return instance;
+    });
+    await s.enter();
+    const ref = s.refOf('Выполнено');
+    await expect(s.pressRef(ref)).rejects.toThrow('ядро бросило');
+
+    await s.pressRef(ref);
+
+    expect(s.runs()).toBe(1);
+    expect(s.body()).toBe(CHECKED_VIEW);
   });
 });
 

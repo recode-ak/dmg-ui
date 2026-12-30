@@ -725,8 +725,10 @@ export class Conversation {
             await this.output.react(CONVERSATION_TEXTS.unavailable);
             return;
           }
-          if (entry.yes) await this.input.confirmed(wizard, trace);
-          else await this.input.reask(wizard);
+          if (!entry.yes) await this.input.reask(wizard);
+          else if (!(await this.input.repeated(pressed, wizard))) {
+            await this.input.confirmed(wizard, trace);
+          }
           return;
         }
         if (!entry.yes) await this.screens.show();

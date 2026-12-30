@@ -180,6 +180,8 @@ export type RefEntry =
       readonly at: string;
       readonly act: WizardAct;
       readonly label: string;
+      /** Ревизия показа — только у «Отправить» (D-UI-267). */
+      readonly revision?: number;
     }
   | {
       readonly ref: string;
@@ -293,6 +295,8 @@ export type StepEntry =
       readonly at: string;
       readonly act: WizardAct;
       readonly label: string;
+      /** Ревизия показа — только у «Отправить» (D-UI-267). */
+      readonly revision?: number;
     }
   | {
       readonly ref: string;
@@ -351,6 +355,8 @@ export type RefTarget =
       readonly at: string;
       readonly act: WizardAct;
       readonly label: string;
+      /** Ревизия показа — только у «Отправить» (D-UI-267). */
+      readonly revision?: number;
     }
   | {
       readonly kind: 'page';
