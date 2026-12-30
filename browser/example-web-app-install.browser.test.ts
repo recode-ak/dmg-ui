@@ -322,7 +322,7 @@ describe('«Нет связи» от worker в Chrome', () => {
   );
 });
 
-const MAIN = resolve(import.meta.dir, WEB_APP, 'client/main.ts');
+const MAIN = resolve(import.meta.dir, WEB_APP, 'client/start-web-app.ts');
 const ITEM = '.app-me [data-install]';
 const STEPS = '.app-me .app-steps';
 const IPHONE =
@@ -376,6 +376,8 @@ describe('«Добавить на главный экран» в Chrome', () => 
     'iPhone — шаги открываются под пунктом и прячутся',
     async () => {
       const main = await Bun.file(MAIN).text();
+      // Без этой строки подмена молча не случится, и iPhone не появится.
+      expect(main).toContain('void new WebAppClient');
       const page = await learning({
         // До клиента: iPhone он узнаёт, пока создаётся.
         [MAIN]: main.replace(
