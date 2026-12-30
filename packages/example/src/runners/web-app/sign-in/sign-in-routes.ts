@@ -1,4 +1,3 @@
-import type { PageGate } from 'dmg-ui/web-ui';
 import { cookiesOf } from './attempt';
 import type { OpenSockets } from './open-sockets';
 import { ownPlace } from './own-place';
@@ -20,10 +19,17 @@ export type SignInRoutesSpec = {
   /** Открытые соединения по пропуску: выход закрывает свои. */
   readonly opened: OpenSockets;
   /** Ворота и источники спрашиваются на запросе: порт известен после старта. */
-  readonly gate: () => Pick<PageGate, 'admit'>;
+  readonly gate: () => Gate;
   readonly origins: () => readonly string[];
   readonly logger: { warn(source: string, message: string): void };
   readonly source: string;
+};
+
+/** Ворота сервера (`PageGate`): здесь нужен только отказ по источнику. */
+type Gate = {
+  admit(
+    headers: Headers,
+  ): { readonly ok: true } | { readonly ok: false; readonly error: string };
 };
 
 /** Сколько ждать ответ на этот запрос: у `Bun.serve` — `timeout`. */
