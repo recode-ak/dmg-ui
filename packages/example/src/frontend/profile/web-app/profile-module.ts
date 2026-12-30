@@ -2,9 +2,9 @@
 
 import type { ModuleCode, ModulePages } from 'dmg-ui/web-ui';
 import { plainModule } from '../../web-app-kit/plain/plain-module';
-import { SCREEN_WORDS } from '../../web-app-kit/screen-texts.const';
 import { drawsOf } from '../../web-app-kit/screen-views';
 import { profileViews } from './profile-lines';
+import { PROFILE_WORDS } from './profile-texts.const';
 
 /**
  * Под экраном — свёрнутый номер учётной записи без формы dmg-ui: раскрыт ли он,
@@ -23,7 +23,7 @@ export const profileModule = (
       const body = document.createElement('div');
       const about = document.createElement('details');
       const summary = document.createElement('summary');
-      summary.textContent = SCREEN_WORDS.supportNumber;
+      summary.textContent = PROFILE_WORDS.supportNumber;
       const number = document.createElement('p');
       number.className = 'app-number';
       about.className = 'dmg-fold';

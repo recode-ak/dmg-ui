@@ -6,7 +6,6 @@ import {
   TaskListScreenDef,
   TodoUiModuleDef,
 } from '../../../platform/ui';
-import { SCREEN_WORDS } from '../../web-app-kit/screen-texts.const';
 import { type ScreenShow, screenShow } from '../../web-app-kit/screen-views';
 import { TODO_WORDS } from './todo-texts.const';
 
@@ -37,11 +36,11 @@ const taskItems = (
   selected: readonly string[],
 ): NonNullable<ScreenShow['items']> => ({
   list: 'tasks',
-  none: SCREEN_WORDS.noTasks,
+  none: TODO_WORDS.noTasks,
   pick: { form: 'toggle', field: 'taskId' },
   rows: tasks.map((task) => ({
     title: task.title,
-    detail: SCREEN_WORDS[task.status],
+    detail: TODO_WORDS.status[task.status],
     ...(task.status === 'open'
       ? {
           pick: { value: task.uuid, chosen: selected.includes(task.uuid) },
@@ -54,7 +53,7 @@ const taskItems = (
 const lineOf = (task: PageRow, nameOf: NameOf): string => {
   if (task.status !== 'open') {
     return task.completedAt === undefined
-      ? SCREEN_WORDS.done
+      ? TODO_WORDS.status.done
       : TODO_WORDS.doneAt(task.completedAt);
   }
   return task.assignment === undefined
@@ -106,7 +105,7 @@ export const todoViews = (nameOf: NameOf) =>
       ({ title, status, createdAt, assignment }) => ({
         title,
         facts: [
-          { label: SCREEN_WORDS.state, text: SCREEN_WORDS[status] },
+          { label: TODO_WORDS.state, text: TODO_WORDS.status[status] },
           { label: TODO_WORDS.added, text: TODO_WORDS.day(createdAt) },
           ...(assignment === undefined
             ? []

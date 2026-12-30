@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { posix, resolve } from 'node:path';
+import { SCREEN_WORDS } from '../packages/example/src/frontend/web-app-kit/screen-texts.const';
 import { ModuleSpecifiers } from './module-specifiers';
 import { SourceTree } from './source-tree';
 
@@ -92,6 +93,18 @@ describe('взятое файлами не знает примера', () => {
       ).toEqual([]);
     });
   }
+
+  it('слова кита — только те, что говорит он сам: чужих продукт не берёт', () => {
+    const said = sources(KIT)
+      .map((file) => file.text)
+      .join('\n');
+
+    expect(
+      Object.keys(SCREEN_WORDS).filter(
+        (word) => !new RegExp(`SCREEN_WORDS\\.${word}\\b`).test(said),
+      ),
+    ).toEqual([]);
+  });
 
   it('в ките нет подпапки без своего правила', () => {
     const nested = sources(KIT)

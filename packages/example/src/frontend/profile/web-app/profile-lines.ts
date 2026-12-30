@@ -4,8 +4,8 @@ import {
   ProfileUiModuleDef,
 } from '../../../platform/ui';
 import { pageLabel } from '../../web-app-kit/screen-model';
-import { SCREEN_WORDS } from '../../web-app-kit/screen-texts.const';
 import { screenShow } from '../../web-app-kit/screen-views';
+import { PROFILE_WORDS } from './profile-texts.const';
 
 /**
  * «Мой профиль»: имя заголовком, разделы строками со своими действиями.
@@ -36,7 +36,7 @@ export const profileViews = (
       });
       return {
         title: nameOf(userId),
-        below: active ? SCREEN_WORDS.accountActive : SCREEN_WORDS.accountOff,
+        below: active ? PROFILE_WORDS.accountActive : PROFILE_WORDS.accountOff,
         items: { list: 'sections', none: '', rows: rows.map(({ row }) => row) },
         // «Закрыть» — каркаса; у открываемого раздела вход один — название.
         omit: [
