@@ -6,7 +6,15 @@
 
 ## 7. Сервер
 
-Возьми файлами в `src/runners/web-app/server/` [page-server.ts](../../packages/example/src/runners/web-app/server/page-server.ts), [page-assets.ts](../../packages/example/src/runners/web-app/server/page-assets.ts) и [svelte-build.ts](../../packages/example/src/runners/web-app/server/svelte-build.ts). Это наименьший сервер: страница с заголовками, пропуск в cookie, сокет за `PageGate`, сборка клиента, остановка. Своё — вход процесса `main.ts`:
+Возьми в `src/runners/web-app/server/` [page-server.ts](../../packages/example/src/runners/web-app/server/page-server.ts), [page-assets.ts](../../packages/example/src/runners/web-app/server/page-assets.ts) и [svelte-build.ts](../../packages/example/src/runners/web-app/server/svelte-build.ts). Это наименьший сервер: страница с заголовками, пропуск в cookie, сокет за `PageGate`, сборка клиента, остановка. Своё — только вход процесса.
+
+```sh
+FROM=node_modules/dmg-ui/packages/example/src
+mkdir src/runners/web-app/server
+cp $FROM/runners/web-app/server/{page-server,page-assets,svelte-build}.ts src/runners/web-app/server/
+```
+
+`main.ts` рядом с ними:
 
 ```ts
 import { join, resolve } from 'node:path';
@@ -14,9 +22,9 @@ import { GuestCaller, ok, UserCaller } from 'dmg-core';
 import { ConsoleLogger, InProcEventBus } from 'dmg-core/app';
 import { ApiAppDispatch, UiServer } from 'dmg-ui/server';
 import type { AppUser } from '../../../platform/kernel/app-user';
-import { ShopUiSetDef } from '../../../platform/ui';
+import { LibraryUiSetDef } from '../../../platform/ui';
 import { App } from '../../assembly/app';
-import { ShopWebUiAppDef } from '../shop-web.ui-app';
+import { LibraryWebUiAppDef } from '../library-web.ui-app';
 import { pageAssets } from './page-assets';
 import { servePage } from './page-server';
 
@@ -31,14 +39,14 @@ const app = new App(
 const passes = new Map<string, string>();
 
 const server = await servePage<AppUser>({
-  app: ShopWebUiAppDef,
+  app: LibraryWebUiAppDef,
   server: new UiServer({
-    set: ShopUiSetDef,
+    set: LibraryUiSetDef,
     dispatch: new ApiAppDispatch(app.api),
     context,
   }),
   passes: {
-    cookie: 'shop_pass',
+    cookie: 'library_pass',
     person: async (token) => passes.get(token),
     issue: async () => {
       const token = crypto.randomUUID();
@@ -64,7 +72,7 @@ const server = await servePage<AppUser>({
     ),
   }),
   logger,
-  title: 'Покупки',
+  title: 'Библиотека',
   port: 3000,
   off: app.start(),
 });
@@ -79,7 +87,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 
 ## 8. Сборка
 
-Клиент собирает `pageAssets` при старте сервера: `Bun.build` с кусками по `import()`, `.svelte` — плагином `svelte-build.ts` в режиме рун, стили — `parts.css`, свои `sheets` и стили компонентов. Импорт `node:` или `bun:` в клиенте — отказ: сборка для браузера сама на нём не падает. На Vite путь не проверен.
+Клиент собирает `pageAssets` при старте сервера: `Bun.build` с кусками по `import()`, `.svelte` — плагином `svelte-build.ts` в режиме рун, стили — `parts.css`, `sheets` (сначала `page.css`, затем `app.css`) и стили компонентов. Импорт `node:` или `bun:` в клиенте — отказ: сборка для браузера сама на нём не падает. На Vite путь не проверен.
 
 ## 9. Чужая правка: `refresh`
 
@@ -93,28 +101,27 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 
 ## 10. Проверка: граф и `arch`
 
-Приложение страницы поставь в граф и `arch:check` проекта. Без этого правила графа — экранов (`UI-NN`) и страницы (`PG-NN`, в том числе `PG-09`) — его не видят, а `tsc` и тесты зелены. `init` уже завёл `scripts/shop.graph.ts` и `scripts/arch-check.ts`; изменить в них надо два места. В `shop.graph.ts` добавь поставщиков:
+Приложение страницы поставь в граф и `arch:check` проекта. Без этого правила графа — экранов (`UI-NN`) и страницы (`PG-NN`, в том числе `PG-09`) — его не видят, а `tsc` и тесты зелены. В `scripts/library.graph.ts` назови приложение в `apps` поставщика из [шага 1](./web-modules.md#1-проект-домен-и-набор) и добавь поставщика страницы, один на все web-приложения:
 
 ```ts
-providers: [
-  new UiGraphProvider({
-    set: ShopUiSetDef,
-    apps: [ShopWebUiAppDef],
-    channels: [{ name: 'web-app' }],
-  }),
-  new PageGraphProvider({
-    apps: [{ app: ShopWebUiAppDef, routes: shopWebRoutes }],
-  }),
-],
+import { PageGraphProvider } from 'dmg-ui/web-ui';
+import { libraryWebRoutes } from '../src/runners/web-app/library-web.routes';
+import { LibraryWebUiAppDef } from '../src/runners/web-app/library-web.ui-app';
+
+// providers
+new UiGraphProvider({
+  set: LibraryUiSetDef,
+  apps: [LibraryWebUiAppDef],
+  channels: [{ name: 'web-app' }],
+}),
+new PageGraphProvider({
+  apps: [{ app: LibraryWebUiAppDef, routes: libraryWebRoutes }],
+}),
 ```
 
-В `arch-check.ts` — раннер страницы рядом с `cli`:
+В `scripts/arch-check.ts` добавь в `runners` раннер страницы — `join(root, 'src/runners/web-app')`.
 
-```ts
-runners: [join(root, 'src/runners/cli'), join(root, 'src/runners/web-app')],
-```
-
-Нужны оба поставщика — `UiGraphProvider` (`dmg-ui/graph`) и `PageGraphProvider` (`dmg-ui/web-ui`, один на все web-приложения): образец — [example-web-app.graph.ts](../../packages/example/src/runners/web-app/example-web-app.graph.ts) и `ExampleWebAppArch` в [example-web-app.arch.ts](../../packages/example/src/runners/web-app/example-web-app.arch.ts); тестом то же проверяет `ArchReport.of` из `dmg-ui/testing/fixtures`. Имя набора и имя приложения должны различаться (`exampleWebAppUi` и `exampleWebApp`): это два узла графа, при совпадении граф не соберётся (`ARC-13`). Правила — [Граф и правила](./web-channel-checks.md#11-граф-и-правила-pg-01pg-09). Тесты кода экранов — [Как тестировать](./story-screen-notification-run.md#9-как-тестировать), что проверять в UI на каком уровне — [Тесты UI](../reference/testing.md).
+То же тестом проверяет `ArchReport.of` из `dmg-ui/testing/fixtures`. Правила — [Граф и правила](./web-channel-checks.md#11-граф-и-правила-pg-01pg-09). Тесты кода экранов — [Как тестировать](./story-screen-notification-run.md#9-как-тестировать), что проверять в UI на каком уровне — [Тесты UI](../reference/testing.md).
 
 ## 11. Проверка с телефона
 
@@ -124,4 +131,20 @@ runners: [join(root, 'src/runners/cli'), join(root, 'src/runners/web-app')],
 
 - Настоящего входа: пропуск в примере получает любой, кто открыл страницу, и живёт он до перезапуска.
 - Прокси, домена и `https`: `page-server.ts` привязан к петле; адрес, источники и `Secure` у cookie меняют в нём.
-- Обновления взятых файлов: `web-app-kit`, стили и файлы сервера — твои копии; с новой версией пакета сверяй их с образцом сам.
+
+## Обновление взятого
+
+С новой версией пакета копии сами не меняются. `client/` не трогай; `page-kit`, `web-app-kit` и файлы сервера, которые ты не правил, копируй заново, своё в этих папках не держи:
+
+```sh
+FROM=node_modules/dmg-ui/packages/example/src
+cp -r $FROM/runners/web-app/page-kit src/runners/web-app/
+cp -r $FROM/frontend/web-app-kit src/frontend/
+rm -r src/frontend/web-app-kit/{plain,react}
+rm src/runners/web-app/page-kit/*.test.ts src/frontend/web-app-kit/*.test.ts
+cp $FROM/runners/web-app/server/{page-server,page-assets,svelte-build}.ts src/runners/web-app/server/
+diff -r -x '*.test.ts' $FROM/runners/web-app/page-kit src/runners/web-app/page-kit
+diff -r -x '*.test.ts' $FROM/frontend/web-app-kit src/frontend/web-app-kit
+```
+
+Первый `diff` пуст, второй называет только `plain` и `react`; «Только в `src/…`» — файл, убранный из пакета: удали.

@@ -1,26 +1,28 @@
 # Страница из модулей
 
-**Назначение:** шаги от пустого проекта до web-страницы из модулей продукта, начало: проект и домен, установка, коды экранов, набор и описание приложения; дальше — [модуль и каркас](./web-modules-page.md) и [сервер и проверка](./web-modules-server.md); лист гайда [Web-канал](./web-channel.md).
+**Назначение:** шаги от пустого проекта до web-страницы из модулей продукта, начало: проект и домен, установка, набор; дальше — [приложение и коды](./web-modules-app.md), [модуль и каркас](./web-modules-page.md) и [сервер и проверка](./web-modules-server.md); лист гайда [Web-канал](./web-channel.md).
 
 ---
 
-Страница из модулей — приложение, где каждый UI-модуль приезжает отдельным куском сборки и рисуется своим способом: Svelte, React или без фреймворка. Пакет даёт клиент, провод, место модуля и правила каркаса; разметку каркаса, меню, расстановку и вход пишет продукт. Домен — приложение на `dmg-core`, объявление экранов и их код — [Сторис, экран, уведомление](./story-screen-notification.md), заготовки — [Виды генератора](./gen-kinds.md).
+Страница из модулей — приложение, где каждый UI-модуль приезжает отдельным куском сборки и рисуется своим способом: Svelte, React или без фреймворка. Пакет даёт клиент, провод, место модуля и правила каркаса, а каркас страницы и виды экранов — папками, которые берут к себе; вход пишет продукт. Домен — приложение на `dmg-core`, объявление экранов и их код — [Сторис, экран, уведомление](./story-screen-notification.md), заготовки — [Виды генератора](./gen-kinds.md).
 
-Образец — учебное web-приложение в `packages/example/src` пакета (в проекте — `node_modules/dmg-ui/packages/example/src`). Пути ниже ведут туда. «Взять файлом» — скопировать в свой проект и дальше править как своё.
+Примеры ниже — домашняя библиотека `@acme/library`: модули `books` и `loans`. Ссылки ведут в учебное приложение пакета (в проекте — `node_modules/dmg-ui/packages/example/src`): часть его папок ты копируешь к себе.
 
-## 1. Проект и домен
+## 1. Проект, домен и набор
 
 ```sh
-mkdir shop && cd shop && echo '{ "name": "@acme/shop" }' > package.json
+mkdir library && cd library && echo '{ "name": "@acme/library" }' > package.json
 bun add git+ssh://git@github.com/recode-ak/dmg-core.git#vX.Y.Z \
   git+ssh://git@github.com/recode-ak/dmg-ui.git#vX.Y.Z
 bunx dmg-core init --profile single --provider dmg-ui
 bun install && bun run docs:gen && bun run check
 ```
 
-Какие брать теги — [README, «Установка»](../../README.md#установка). Что создаёт `init` и как растить домен (`gen module`, `gen aggregate`, `gen uc`) — лист `dmg-core`, `node_modules/dmg-core/docs/guides/project.md`. Для страницы от домена нужно два шага руками: что берёт описание экрана — Def нужных UC, ошибки, события — реэкспортируй из `contract.ts` модуля (`export { CreateUcDef } from './item/uc/create.uc';`); command UC, который зовёт кнопка, объяви с `visible: true` (правило `UI-12`).
+Какие брать теги — [README, «Установка»](../../README.md#установка). Что создаёт `init` и как растить домен (`gen module`, `gen aggregate`, `gen uc`) — лист `node_modules/dmg-core/docs/guides/project.md`. Для страницы реэкспортируй из `contract.ts` модуля то, что берут описания экранов: Def нужных UC, ошибки, события (`export { CreateUcDef } from './book/uc/create.uc';`). `visible: true` ставь UC вместе с экраном, который его читает или зовёт: видимый UC без экрана — `UI-11`, экран, берущий невидимый, — `UI-12`.
 
-Затем слои фронта в `.dmg/config.json` — без них `gen` экрана не работает:
+Дальше после правки описаний запускай `bun run docs:gen`, а после копий и вставок — `bun run format`: иначе `check` красный.
+
+Следующие четыре вещи — одним шагом, порознь `arch:check` красный. **Слои** фронта в `.dmg/config.json`:
 
 ```json
 "layers": {
@@ -32,14 +34,50 @@ bun install && bun run docs:gen && bun run check
 }
 ```
 
-Это раскладка одного пакета с каналом `web-app`; каталога `fe-app` может не быть. Вход описаний `src/platform/ui/index.ts` заведи сам, из одной строки `// gen:exports`, — тогда `gen` дописывает реэкспорты сам. Модуль, сторис и экран ([Виды генератора](./gen-kinds.md)); имена экрана в команде — через дефис:
+**Вход описаний** `src/platform/ui/index.ts` — строки `// gen:exports` (по ней `gen` дописывает реэкспорты) и `export { LibraryUiSetDef } from './library-ui.set';`. **Набор** `src/platform/ui/library-ui.set.ts`, пока с `modules: []`:
 
-```sh
-bunx dmg-core gen ui-module purchases --write
-bunx dmg-core gen story purchases shopping shopping-list --write
+```ts
+import { UiSetDef } from 'dmg-ui';
+import { LibraryAppDef } from '../domain/library.app';
+
+export const LibraryUiSetDef = UiSetDef.define({
+  name: 'libraryUi',
+  label: 'UI библиотеки',
+  description: 'UI-модули библиотеки.',
+  app: LibraryAppDef,
+  modules: [],
+});
 ```
 
-Представлений для `web-app` генератор не пишет ([шаг 5](./web-modules-page.md)). Выход `done` у созданного экрана нужен исходу сторис, а действия к нему нет. Действие «Закрыть» ради него на странице не заводи: в основной области закрывать нечего, а в соседней «Закрыть» уже рисует каркас. Нужно оно другому каналу — в представлении страницы скрой: `screenShow(Экран, () => ({ omit: ['close'] }))`.
+**Поставщик графа** — `scripts/library.graph.ts` от `init`:
+
+```ts
+import type { GraphApp } from 'dmg-core/graph';
+import { UiGraphProvider } from 'dmg-ui/graph';
+import { LibraryAppDef } from '../src/platform/domain/library.app';
+import { LibraryUiSetDef } from '../src/platform/ui';
+
+export default {
+  def: LibraryAppDef,
+  providers: [
+    new UiGraphProvider({
+      set: LibraryUiSetDef,
+      apps: [],
+      channels: [{ name: 'web-app' }],
+    }),
+  ],
+} satisfies GraphApp;
+```
+
+Теперь модули, сторис и экраны ([Виды генератора](./gen-kinds.md)); имена в команде — через дефис:
+
+```sh
+bunx dmg-core gen ui-module books --write
+bunx dmg-core gen story books library book-list --write
+bunx dmg-core gen screen books library book-card --write
+```
+
+Модуль сразу допиши в `modules` набора: иначе `ARC-13`. Подписи `TODO` заполни: пока они есть, `UI-13`. Выход `done` у созданного экрана нужен исходу сторис, а действия к нему нет — и не заводи его ради выхода: в соседней области «Закрыть» уже рисует каркас.
 
 ## 2. Установка
 
@@ -83,32 +121,4 @@ bun add -d typescript@^7.1 @sveltejs/ts-content-mapper
 
 Продукту без Svelte, который берёт только `dmg-ui` и `dmg-ui/web-ui`, ничего из этого не нужно: ни `svelte`, ни mapper, `tsc --noEmit` проходит.
 
-## 3. Коды экранов
-
-Реестр кода модуля (`frontend/<m>/logic/<m>-codes.ts`) пишет `gen`, реестр приложения — ты. Реестр кода модуля импортирует классы статически, загрузчик остаётся асинхронным — образец [codes.ts модуля](../../packages/example/src/runners/web-app/modules/faulty/codes.ts); реестр приложения собирает их в один `AppCodeLoaders` — [web-app-codes.ts](../../packages/example/src/runners/web-app/web-app-codes.ts). Зачем не `import()` на каждый класс: каждый такой — отдельный кусок и запрос на первом открытии экрана. Страница грузит весь реестр приложения одним `import()` ([шаг 6](./web-modules-page.md)).
-
-```ts
-export const shopWebCodes = (): AppCodeLoaders =>
-  AppCodeLoaders.of(ShopWebUiAppDef, [purchasesCodes(), historyCodes()]);
-```
-
-## 4. Набор и описание приложения
-
-Набор UI и приложение `gen` не создаёт. Набор — `src/platform/ui/shop-ui.set.ts`:
-
-```ts
-import { UiSetDef } from 'dmg-ui';
-import { ShopAppDef } from '../domain/shop.app';
-import { HistoryUiModuleDef } from './history/history.ui-module';
-import { PurchasesUiModuleDef } from './purchases/purchases.ui-module';
-
-export const ShopUiSetDef = UiSetDef.define({
-  name: 'shopUi',
-  label: 'UI покупок',
-  description: 'UI-модули списка покупок.',
-  app: ShopAppDef,
-  modules: [PurchasesUiModuleDef, HistoryUiModuleDef],
-});
-```
-
-В `src/platform/ui/index.ts` добавь `export { ShopUiSetDef } from './shop-ui.set';`. Приложение, маршруты, размещения и реестр кода кладут в `src/runners/web-app/`. Приложение страницы — `UiAppDef` с `channel: PAGE_CHANNEL` поверх набора `UiSetDef` (его `app` — `AppDef` из `dmg-core`): [пример](../../packages/example/src/runners/web-app/example-web-app.ui-app.ts). Маршруты `PageRouteDef` — [пример](../../packages/example/src/runners/web-app/example-web-app.routes.ts), разбор адреса — [Адрес в URL и маршруты](./web-channel-client.md#6-адрес-в-url-и-маршруты). Размещения — какие экраны открывать рядом или окном: [пример](../../packages/example/src/runners/web-app/example-web-app.placements.ts), [Области и окно](./web-channel-client.md#7-области-и-окно). Паспорта модулей (имя, меню) строит `ModulePassports.of(app, routes)`: в меню попадают видимые маршруты.
+Дальше — [приложение и коды экранов](./web-modules-app.md), шаги 3–4.
