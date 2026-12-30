@@ -1245,7 +1245,7 @@ describe('Под сомнением: прочие виды и мессендже
 
     expect(s.messenger.chat(PEER).at(-1)?.message.options).toEqual([]);
     expect(
-      PlainText.of(s.messenger.chat(PEER).at(-1)?.message.text ?? ''),
+      PlainText.of(s.messenger.chat(PEER).at(-1)?.message.text ?? []),
     ).toBe(
       `${UNSURE}\n\n${CONVERSATION_TEXTS.behind}\n\n${LESSON('не выполнен')}`,
     );
