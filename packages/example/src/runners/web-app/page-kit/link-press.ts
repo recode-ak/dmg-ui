@@ -66,6 +66,16 @@ export class LinkPress {
     });
   }
 
+  /**
+   * Первое соединение: экрана до него не было, напоминать не о чем, а
+   * «пробуем» не должно дожить до следующего обрыва.
+   */
+  connected(): void {
+    this.cancelLate();
+    this.acted = false;
+    this.turn('quiet');
+  }
+
   /** Связь вернулась. */
   linked(): void {
     this.cancelLate();

@@ -143,7 +143,9 @@ export const startPage = async (
   await startWebApp({
     connect: async () => {
       await spec.admit?.();
-      return reconnector.connect();
+      const end = await reconnector.connect();
+      link.connected();
+      return end;
     },
     load: () => spec.load(),
     ready: (end, codes) => spec.ready(end, codes, reconnector, link),

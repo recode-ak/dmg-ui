@@ -199,7 +199,6 @@ const offline = async () => {
   rig.sockets[0]?.drop();
   await turn();
   if (link === undefined) throw new Error('ready не звали');
-  /** Пауза первой ступени дольше `nowMs` не бывает: уйти от неё не на что. */
   const fail = async () => {
     rig.sockets.at(-1)?.drop();
     await turn();
@@ -394,6 +393,32 @@ const opened = async (tag: { src: string } | null = { src: ENTRY }) => {
     },
   };
 };
+
+describe('startPage — нажатие до первого соединения', () => {
+  it('соединились — «пробуем» снято, и напоминать не о чем', async () => {
+    const { env, sockets, listeners } = page();
+    const clock = new ManualPageClock();
+    let link: LinkPress | undefined;
+    const done = startPage(
+      { ...env, clock },
+      {
+        words: WORDS,
+        load: async () => CODES,
+        ready: async (_end, _codes, _reconnector, given) => {
+          link = given;
+        },
+      },
+    );
+    await turn();
+    listeners.get('click')(click(target('button', true, true)));
+
+    sockets[0]?.hello();
+    await done;
+
+    expect(link?.state.get()).toBe('quiet');
+    listeners.get('pagehide')({});
+  });
+});
 
 describe('openPage — новый выпуск', () => {
   it('первое соединение не спрашивает', async () => {
