@@ -10964,3 +10964,358 @@ describe('PageClient — сменился человек: слов прежне�
     expect(JSON.stringify(client.snapshot())).not.toContain('Создать задачу');
   });
 });
+
+// Возврат на вкладку: `refresh()` перечитывает показанные экраны тем же
+// путём, что сигнал; под вопросом и во время действия чтение остаётся в долгу.
+describe('PageClient.refresh — перечитывание показанного', () => {
+  const silence = err(
+    ErrorDef.serialize(
+      CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+    ),
+  );
+  const forbidden = err(ErrorDef.serialize(denied));
+  const CHANGED = [stateOf(TASK_A, 'Батон', 'open'), ...TASKS.slice(1)];
+
+  const serving = () => answered().answer('completeTask', ok({}));
+  /** Сколько раз читали UC `uc`. */
+  const reads = (end: StubEnd, uc = 'listTasks') =>
+    end.names().filter((name) => name === uc).length;
+  const complete = (client: PageClient) =>
+    client.submitInput(
+      'main',
+      'complete',
+      { taskId: TASK_A },
+      client.region('main').view?.revision ?? 0,
+    );
+
+  test('три области — по одному чтению на показанный экран', async () => {
+    const { client, end } = await layered();
+    const before = end.names().length;
+
+    client.refresh();
+    await end.flush();
+
+    expect(end.names().slice(before).sort()).toEqual([
+      'listAssignedTasks',
+      'listTasks',
+      'listTasks',
+    ]);
+  });
+
+  test('пустые области не читаются', async () => {
+    const { client, end } = await listed();
+
+    client.refresh();
+    await end.flush();
+
+    expect(end.names()).toEqual(['listTasks', 'listTasks']);
+  });
+
+  test('грузящаяся область не читается', async () => {
+    const { codes, release } = holdable();
+    const { client, end } = tab(undefined, codes);
+    const opening = client.route('/');
+
+    client.refresh();
+    release();
+    await opening;
+    await end.flush();
+
+    expect(end.names()).toEqual(['listTasks']);
+  });
+
+  test('без связи не читается ничего: перечитает `attach`, по разу', async () => {
+    const { client, end } = await layered();
+    end.drop();
+
+    client.refresh();
+    const next = nextEnd();
+    await client.attach(next);
+    await next.flush();
+
+    expect(end.afterBreak).toEqual([]);
+    expect(next.names().sort()).toEqual([
+      'listAssignedTasks',
+      'listTasks',
+      'listTasks',
+    ]);
+  });
+
+  test('те же данные: вид, выбор, замечания полей и сомнение с «Проверить» прежние', async () => {
+    const { client, end } = await listed(
+      serving().answer('createTask', silence),
+    );
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    await client.submit('main', 'create', { title: 'Яйца' });
+    await client.submit('main', 'create', { title: '' });
+    const before = client.region('main');
+    expect([before.check, before.issues.length]).toEqual([true, 1]);
+
+    client.refresh();
+    await end.flush();
+
+    const after = client.region('main');
+    expect(reads(end)).toBe(2);
+    expect(after.refreshing).toBe(false);
+    expect(after.view?.data).toEqual(before.view?.data);
+    expect(after.view?.state).toEqual(before.view?.state);
+    expect([after.issues, after.note, after.check]).toEqual([
+      before.issues,
+      before.note,
+      true,
+    ]);
+  });
+
+  /** Список с заданным вопросом в `main` и поручениями в `side`. */
+  const asked = async (end = serving()) => {
+    const t = await listed(end);
+    await t.client.openLink(ASSIGNED);
+    await t.client.local('main', 'toggle', { taskId: TASK_A });
+    await t.client.submit('main', 'completeSelected', {});
+    expect(t.client.region('main').confirm).toBeDefined();
+    return t;
+  };
+
+  test('вопрос стоит: область не читается, вопрос тот же; соседняя прочитана сразу', async () => {
+    const { client, end } = await asked();
+    const { confirm } = client.region('main');
+
+    client.refresh();
+    client.refresh();
+    await end.flush();
+
+    expect(reads(end)).toBe(1);
+    expect(reads(end, 'listAssignedTasks')).toBeGreaterThan(1);
+    expect(client.region('main').confirm).toEqual(confirm);
+  });
+
+  test.each([
+    {
+      name: '«Нет»',
+      answer: undefined,
+      reply: async (client: PageClient) => {
+        client.decline('main');
+      },
+      read: 1,
+    },
+    {
+      // Своё чтение ядра после записи и долг.
+      name: '«Да» с удачей',
+      answer: undefined,
+      reply: async (client: PageClient) => {
+        expect((await client.confirm('main')).kind).toBe('stayed');
+      },
+      read: 2,
+    },
+    {
+      name: '«Да» с отказом',
+      answer: forbidden,
+      reply: async (client: PageClient) => {
+        expect((await client.confirm('main')).kind).toBe('refused');
+      },
+      read: 1,
+    },
+    {
+      name: 'выбор, снявший вопрос',
+      answer: undefined,
+      reply: async (client: PageClient) => {
+        await client.local('main', 'toggle', { taskId: TASK_B });
+      },
+      read: 1,
+    },
+  ])('долг под вопросом отдан: $name', async ({ answer, reply, read }) => {
+    const { client, end } = await asked(
+      answer === undefined
+        ? serving()
+        : serving().answer('completeTasks', answer),
+    );
+    client.refresh();
+    client.refresh();
+
+    await reply(client);
+    await end.flush();
+
+    expect(client.region('main').confirm).toBeUndefined();
+    expect(reads(end)).toBe(1 + read);
+    if (answer !== undefined) {
+      expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
+    }
+  });
+
+  test('действие в пути кончилось вопросом: вопрос стоит, «Да» исполняется', async () => {
+    const { client, end } = await listed(serving());
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    const pressing = client.submit('main', 'completeSelected', {});
+
+    client.refresh();
+    expect((await pressing).kind).toBe('confirm');
+    await end.flush();
+
+    expect(reads(end)).toBe(1);
+    expect((await client.confirm('main')).kind).toBe('stayed');
+    expect(reads(end, 'completeTasks')).toBe(1);
+  });
+
+  test('действие с операцией в пути: чтения нет до исхода, затем есть', async () => {
+    const { client, end } = await listed(serving());
+    end.hold('completeTask');
+    const pressing = complete(client);
+    await end.flush();
+
+    client.refresh();
+    await end.flush();
+    expect(reads(end)).toBe(1);
+
+    end.release('completeTask');
+    await pressing;
+    await end.flush();
+    // Своё чтение ядра после записи и долг.
+    expect(reads(end)).toBe(3);
+  });
+
+  test('долг и уход с экрана: следующее действие лишнего не читает', async () => {
+    const { client, end } = await asked();
+    client.refresh();
+
+    await client.route('/assigned');
+    await client.route('/');
+    const before = reads(end);
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    await end.flush();
+
+    expect(reads(end)).toBe(before);
+  });
+
+  test('долг и `attach`: область прочитана один раз', async () => {
+    const { client, end } = await asked();
+    client.refresh();
+    end.drop();
+    const next = nextEnd();
+
+    await client.attach(next);
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    await next.flush();
+
+    expect(reads(next)).toBe(1);
+  });
+
+  test('долг и смена прав: область прочитана один раз', async () => {
+    const { client, end } = await asked();
+    client.refresh();
+
+    end.emit({ kind: 'context', context: CONTEXT });
+    await end.flush();
+    await client.local('main', 'toggle', { taskId: TASK_A });
+    await end.flush();
+
+    expect(reads(end)).toBe(2);
+  });
+
+  test('пять возвратов за одно висящее чтение — всего два', async () => {
+    const { client, end } = await listed(serving());
+    end.hold('listTasks');
+
+    for (let turn = 0; turn < 5; turn += 1) {
+      client.refresh();
+      await end.flush();
+    }
+    end.release('listTasks');
+    await end.flush();
+
+    expect(reads(end)).toBe(3);
+  });
+
+  test.each([
+    { name: 'те же данные — ушло', data: TASKS, kind: 'stayed', sent: 1 },
+    { name: 'другие — не ушло', data: CHANGED, kind: 'stale', sent: 0 },
+  ])('нажато во время чтения: $name', async ({ data, kind, sent }) => {
+    const { client, end } = await listed(serving());
+    end.answer('listTasks', ok(data)).hold('listTasks');
+    client.refresh();
+
+    const pressing = complete(client);
+    await end.flush();
+    expect(reads(end, 'completeTask')).toBe(0);
+    end.release('listTasks');
+
+    expect((await pressing).kind).toBe(kind);
+    expect(reads(end, 'completeTask')).toBe(sent);
+    if (kind === 'stale') {
+      expect(client.region('main').note).toBe(
+        about(COMPLETE, PAGE_NOTES.unsavedFresh),
+      );
+    }
+  });
+
+  test('чтение не ответило — прежний экран', async () => {
+    const { client, end } = await listed(serving());
+    const { view } = client.region('main');
+    end.answer('listTasks', silence);
+
+    client.refresh();
+    await end.flush();
+
+    expect(client.region('main').stale).toBe('behind');
+    expect(client.region('main').view?.data).toEqual(view?.data);
+  });
+
+  test('«нет доступа» встаёт вместо экрана', async () => {
+    const { client, end } = await listed(serving());
+    end.answer('listTasks', forbidden);
+
+    client.refresh();
+    await end.flush();
+
+    expect(client.region('main').view?.status).toBe('refused');
+  });
+
+  test('обрыв посреди чтения — прежний экран', async () => {
+    const { client, end } = await listed(serving());
+    const { view } = client.region('main');
+    end.hold('listTasks');
+
+    client.refresh();
+    end.drop();
+    await end.flush();
+
+    expect(client.region('main')).toMatchObject({
+      stale: 'offline',
+      refreshing: false,
+    });
+    expect(client.region('main').view?.data).toEqual(view?.data);
+  });
+
+  /** Чтение висит в линии, нажато, затем обнаружен обрыв. */
+  const cut = async (press: (client: PageClient) => Promise<ActionOutcome>) => {
+    const t = await listed(serving());
+    t.end.hold('listTasks');
+    t.client.refresh();
+    const pressing = press(t.client);
+    await t.end.flush();
+    t.end.drop();
+    expect(await pressing).toEqual({
+      kind: 'unavailable',
+      reason: 'disabled',
+    });
+    return t;
+  };
+
+  test('нажато во время чтения и обрыв: не ушло, «Не выполнено» переживает `attach`', async () => {
+    const { client, end } = await cut(complete);
+    const text = about(COMPLETE, PAGE_NOTES.skipped);
+    expect(client.region('main').note).toBe(text);
+
+    await client.attach(nextEnd());
+
+    expect(reads(end, 'completeTask')).toBe(0);
+    expect(client.region('main').note).toBe(text);
+  });
+
+  test('то же у действия без операции: слова прежние', async () => {
+    const { client } = await cut((client) =>
+      client.submit('main', 'open', { taskId: TASK_A }),
+    );
+
+    expect(client.region('main').note).toBe(PAGE_NOTES.unavailable);
+  });
+});
