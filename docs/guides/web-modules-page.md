@@ -123,6 +123,8 @@ export const WEB_APP_MODULES: readonly ModuleSource[] = [
 
 **Субъект.** Экрану, которому он нужен, передай `subjectToWire` в `servePage` и `reviveSubject` в `openPage` (`start-client.ts`), образец пары — [example-subject.wire.ts](../../packages/example/src/runners/web/example-subject.wire.ts). Без любого из двух субъект до кода экрана не доходит, и тот отвечает «Вызов не разрешён»: без субъекта код экрана возвращает отказ `UNAUTHORIZED` (`CoreErrors`), а не бросает.
 
+**Заголовок и фокус.** Вкладка зовётся «`label` экрана — имя приложения», после перехода фокус идёт на `h1` раздела (`page-kit/page-turn.ts`, D-UI-263). Поэтому `label` экрана читает человек, а `h1` в разделе один.
+
 **Стили.** `page-kit/page.css` раскладывает страницу. Следом идёт твой `client/app.css` — создай его; хватит темы, шрифты и цвета — по образцу [app.css](../../packages/example/src/runners/web-app/client/app.css):
 
 ```css
