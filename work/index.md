@@ -6,7 +6,7 @@
 
 ## В работе
 
-Пусто.
+- [Вход через Telegram на настоящих телефонах](./works/2026-12-31-phone-sign-in/work.md) — проба; релиз agora `shkola-web`, ветка `shkola-web`.
 
 ## Ждёт выпуска
 
