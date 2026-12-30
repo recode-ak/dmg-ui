@@ -85,6 +85,40 @@ describe('WEB_APP_PRODUCT — коды экранов', () => {
   });
 });
 
+describe('WEB_APP_PRODUCT — слова уведомлений', () => {
+  it('в куске слов и в том, что он тянет сверх входного, нет кода раздела', async () => {
+    const { code, chunks = [] } = await WEB_APP_PRODUCT.assets();
+    const byPath = new Map(chunks.map((chunk) => [chunk.path, chunk]));
+    // Только статические импорты: `import()` кусок с собой не тянет.
+    const pulled = (text: string, seen = new Set<string>()): Set<string> => {
+      for (const [, path = ''] of text.matchAll(
+        /(?:from|import)\s*"\.\/([^"]+\.js)"/g,
+      )) {
+        const chunk = byPath.get(path);
+        if (chunk === undefined || seen.has(path)) continue;
+        seen.add(path);
+        pulled(String(chunk.code), seen);
+      }
+      return seen;
+    };
+    const words = chunks.find((chunk) =>
+      chunk.entryPoint?.endsWith('web-app/web-app-notes.ts'),
+    );
+    const loaded = pulled(String(code));
+    const extra = [...pulled(String(words?.code))].filter(
+      (path) => !loaded.has(path),
+    );
+    const texts = [words?.code, ...extra.map((path) => byPath.get(path)?.code)];
+
+    expect(words).toBeDefined();
+    expect(loaded.size).toBeGreaterThan(0);
+    // `app-deal` — разметка вида задач.
+    expect(texts.filter((text) => String(text).includes('app-deal'))).toEqual(
+      [],
+    );
+  });
+});
+
 describe('WEB_APP_PRODUCT — вид страницы', () => {
   it('стили: детали пакета, затем расстановка и тема примера', async () => {
     const { styles } = await WEB_APP_PRODUCT.assets();

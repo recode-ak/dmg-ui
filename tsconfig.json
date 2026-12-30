@@ -24,7 +24,6 @@
     "packages/example/src/runners/web-app/page-kit",
     "packages/example/src/runners/web-app/smallest",
     "packages/example/src/runners/web-app/modules",
-    "packages/example/src/runners/web-app/web-app-notes*.ts",
     "packages/example/src/frontend/web-app-kit",
     "packages/example/src/frontend/*/web-app"
   ]
