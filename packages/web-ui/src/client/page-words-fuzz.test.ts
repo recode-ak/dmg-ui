@@ -66,6 +66,7 @@ const ANSWERS = {
   input: fail(conflict('input')),
   running: fail(conflict('in_progress')),
   executed: fail(conflict('executed')),
+  guest: fail(CoreErrors.UNAUTHORIZED.make({ callerKind: 'guest' })),
 };
 type Answer = keyof typeof ANSWERS | 'ok';
 
@@ -120,7 +121,6 @@ const claims = (sentences: readonly string[]): string[] => {
 
 /** Конец провода: каждый вызов ждёт события `reply`. */
 class HeldEnd implements ClientEnd {
-  readonly context = CONTEXT;
   readonly calls: {
     readonly id: string;
     readonly uc: string;
@@ -135,7 +135,10 @@ class HeldEnd implements ClientEnd {
   private readonly handlers: ((m: ServerMsg) => Promise<void> | void)[] = [];
   private readonly breaks: ((error: Error) => void)[] = [];
 
-  constructor(private readonly now: () => number) {}
+  constructor(
+    private readonly now: () => number,
+    readonly context: ClientEnd['context'] = CONTEXT,
+  ) {}
 
   onMessage(handler: (m: ServerMsg) => Promise<void> | void): void {
     this.handlers.push(handler);
@@ -207,6 +210,10 @@ type Step =
         | 'retry'
         | 'drop'
         | 'attach'
+        /** Новое соединение: вход кончился. */
+        | 'guest'
+        /** Код экрана перестаёт приезжать и снова приезжает. */
+        | 'code'
         | 'rights'
         | 'expire'
         /** Срок ближайшего повтора чтения вышел; «Обновить». */
@@ -255,9 +262,14 @@ const play = async (
   const now = () => time;
   let end = new HeldEnd(now);
   const clock = new ManualPageClock();
+  const codes = exampleCodes({}, ExamplePagesUiAppDef);
+  const load = codes.screen.bind(codes);
+  let codeless = false;
+  codes.screen = (def) =>
+    codeless ? Promise.reject(new Error('код не приехал')) : load(def);
   const client = new PageClient({
     app: ExamplePagesUiAppDef,
-    codes: exampleCodes({}, ExamplePagesUiAppDef),
+    codes,
     routes: examplePagesRoutes,
     end,
     observer: new MemoryUiObserver(),
@@ -312,7 +324,10 @@ const play = async (
         seen.add(outcome);
         settled.push({ run: () => arrive(key, from, outcome) });
       },
-      () => undefined,
+      // Бросает только переход удавшегося действия, чей код не приехал.
+      () => {
+        said = said.filter((s) => s.what !== 'doubt' || s.key !== key);
+      },
     );
   };
   const arrive = (
@@ -433,6 +448,9 @@ const play = async (
       return `${where}: о деле и более раннее, и нет «${note}»`;
     }
     if (state.check && offline) return `${where}: check без связи`;
+    // Экрана нет — проверять нечего: есть «Повторить».
+    if (state.check && state.status === 'empty')
+      return `${where}: check без экрана`;
     if (state.check && !DOUBT.test(note)) {
       return `${where}: check без слов о сомнении «${note}»`;
     }
@@ -488,12 +506,13 @@ const play = async (
     // Чтение адреса при связи — исключение: оно кончится экраном или отказом.
     const place = regionPlace('main', state, {
       link: client.session().get().link,
-      guest: false,
+      guest: end.context.subject === undefined,
       left: false,
     });
     const hidden =
       place.kind === 'waiting' ||
       place.kind === 'failed' ||
+      place.kind === 'signIn' ||
       (place.kind === 'loading' && state.status !== 'loading');
     if (hidden && note.includes('«') && UNFINISHED.test(note)) {
       return `${where}: слова там, где их не видно (${place.kind}) «${note}»`;
@@ -621,6 +640,16 @@ const play = async (
         end = new HeldEnd(now);
         void client.attach(end);
         return;
+      case 'guest': {
+        if (!end.broken) return;
+        const { subject: _, ...guest } = CONTEXT;
+        end = new HeldEnd(now, guest);
+        void client.attach(end);
+        return;
+      }
+      case 'code':
+        codeless = !codeless;
+        return;
       case 'rights':
         if (!end.broken) end.emit({ kind: 'context', context: CONTEXT });
         return;
@@ -659,7 +688,11 @@ const play = async (
         const odd = !['ok', 'silent', 'denied'].includes(step.answer);
         if (step.answer === 'input' && !read) takenAt.set(call.key, time);
         if (step.answer === 'denied' && read) deniedFrom = call.from;
-        end.reply(end.calls.indexOf(call), read && odd ? 'ok' : step.answer);
+        const answer = read && odd ? 'ok' : step.answer;
+        end.reply(
+          end.calls.indexOf(call),
+          read && end.context.subject === undefined ? 'guest' : answer,
+        );
       }
     }
   };
@@ -680,6 +713,8 @@ const play = async (
   const finish = async (where: string): Promise<string | undefined> => {
     for (let round = 0; round < 60; round += 1) {
       time += 1;
+      codeless = false;
+      if (end.context.subject === undefined) end.close();
       if (end.broken) press({ do: 'attach' });
       else if (end.calls.length > 0) end.reply(0, 'ok');
       else return undefined;
@@ -774,6 +809,8 @@ const sequence = (seed: number): Step[] => {
         'drop',
         'attach',
         'attach',
+        'guest',
+        'code',
         'rights',
         'expire',
         'tick',

@@ -374,6 +374,8 @@ export class PageWords {
 
   /** Слово без связи: свой текст, а сомнение после чтения — уже о прошлом. */
   static offline(this: void, w: PageWord): PageWord {
+    // Проверенному без связи добавить нечего: он уже сказал, что видно.
+    if (w.doubt?.checked) return w;
     const note = w.offline ?? w.note;
     const next = w.doubt === undefined ? w.next : w.lost;
     return {
@@ -385,7 +387,10 @@ export class PageWords {
 
   private static plain(w: PageWord, note: string, next: string): PageWord {
     const { offline: _, issues: _i, confirm: _c, stale: _s, ...rest } = w;
-    return { ...rest, note, next };
+    if (!rest.doubt?.checked) return { ...rest, note, next };
+    // Слово снова говорит «неизвестно» — сомнение снова непроверенное.
+    const { checked: _d, ...doubt } = rest.doubt;
+    return { ...rest, doubt, note, next };
   }
 
   /**

@@ -1,3 +1,4 @@
+import { CoreErrors } from 'dmg-core';
 import {
   type AddressJson,
   type InstanceView,
@@ -332,6 +333,13 @@ export class PageRegions {
 
   /** Исход действия, начатого в `gesture`, и что о нём сказать. */
   settled(name: PageRegionName, gesture: PageGesture, said?: PageSaid): void {
+    const slot = this.slot(name);
+    // Исход считается по всему сказанному о деле: строки, ушедшие из области, —
+    // тоже. При живом чтении адреса они остаются на виду.
+    const reading = slot.loading !== undefined && this.online;
+    if (slot.last !== undefined && !reading) {
+      slot.words = this.rows.take(name, slot.last).join(slot.words);
+    }
     this.speak(name, (words, now) => words.settled(gesture, said, now));
   }
 
@@ -542,7 +550,12 @@ export class PageRegions {
     if (view === undefined) return;
     const now = this.ticket();
     if (view.status === 'ready') slot.words = slot.words.read(now);
-    else if (PageRegions.lost(view)) slot.words = slot.words.unread(now);
+    // Отказ «войди» — не ответ о деле: сомнение он не закрывает.
+    else if (
+      PageRegions.lost(view) ||
+      view.refusal?.code === CoreErrors.UNAUTHORIZED.code
+    )
+      slot.words = slot.words.unread(now);
     else slot.words = slot.words.refused(now, since);
   }
 

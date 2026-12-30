@@ -12,7 +12,7 @@ export const cut = ({ status, stale, view }: PageViewState): boolean =>
 
 /**
  * Место этого состояния рисует слова области: экран или отказ приложения с
- * заметкой. Загрузка, ожидание связи и «не открылось» слов не показывают —
+ * заметкой. Загрузка, ожидание связи, вход и «не открылось» слов не показывают —
  * решается только здесь: по нему `regionPlace` выбирает место, а клиент —
  * держать слова в области или строкой.
  */
@@ -21,7 +21,11 @@ export const drawsWords = (state: PageViewState): boolean => {
     case 'ready':
       return true;
     case 'refused':
-      return !cut(state);
+      // На `UNAUTHORIZED` каркас ставит место входа (`regionPlace`).
+      return (
+        !cut(state) &&
+        state.view?.refusal?.code !== CoreErrors.UNAUTHORIZED.code
+      );
     case 'loading':
       return false;
     default:

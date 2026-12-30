@@ -30,7 +30,7 @@ import type {
 } from '../wire/page-messages.types';
 import type { ClientEnd } from '../wire/page-wire.types';
 import { PageClient, type PagePlacement } from './page-client';
-import { PAGE_NOTES } from './page-client.const';
+import { LEFT_NOTES, PAGE_NOTES } from './page-client.const';
 import type { PageHistoryPort } from './page-history.types';
 import { PageLeftActs } from './page-left-acts';
 import { lasting, PageWords } from './page-words';
@@ -1699,6 +1699,101 @@ describe('PageClient — экран, чтение которого прерва�
 
     expect(spoken(client)).toEqual(rows);
     expect(note(client) ?? '').not.toContain(DONE_LABEL);
+  });
+
+  test('исход того же дела на прерванном экране — прежнее сомнение о более раннем', async () => {
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', silence),
+    );
+    await complete(client);
+    await end.flush();
+    end.hold('createTask').hold('completeTask');
+    const made = client.submit('main', 'create', { title: 'Яйца' });
+    // Ждёт в очереди за «Создать» и на сервер не уйдёт.
+    const again = complete(client);
+    await end.flush();
+    end.hold('listTasks');
+    void leave(client);
+    await end.flush();
+    void client.route('/');
+    await turns(end);
+    end.drop();
+    await made;
+    await again;
+    await turns(end);
+
+    const [first] = left(client);
+    expect(first?.action).toBe(DONE_LABEL);
+    expect(first?.text).toContain(LEFT_NOTES.undone);
+    expect(first?.text).toContain(PAGE_NOTES.earlierPress);
+    expect(first?.text).not.toContain(PAGE_NOTES.unconfirmed);
+  });
+
+  test.each([
+    ['сомнение', silence, PAGE_NOTES.unconfirmed],
+    ['«Не выполнено»', denied, LEFT_NOTES.undone],
+  ] as const)(
+    'гость на экране входа: %s — строкой, после входа — в области',
+    async (_, result, words) => {
+      const { client, end } = await tab(
+        new StubEnd().answer('completeTask', result).hold('completeTask'),
+      );
+      const done = complete(client);
+      await end.flush();
+      await leave(client);
+      end.release('completeTask');
+      await done;
+      await turns(end);
+      end.drop();
+      const unauthorized = err(
+        ErrorDef.serialize(
+          CoreErrors.UNAUTHORIZED.make({ callerKind: 'guest' }),
+        ),
+      );
+      const guest = new StubEnd(GUEST)
+        .answer('listTasks', unauthorized)
+        .answer('listAssignedTasks', unauthorized);
+      await client.attach(guest);
+      await turns(guest);
+
+      await client.route('/');
+      await turns(guest);
+
+      expect(only(client).text).toContain(words);
+      expect(note(client) ?? '').not.toContain(DONE_LABEL);
+      guest.drop();
+      await back(client);
+      expect(note(client)).toContain(words);
+      expect(left(client)).toEqual([]);
+    },
+  );
+
+  test('проверенное, а экран не восстановился — снова неизвестно и строкой', async () => {
+    const codes = exampleCodes({}, ExamplePagesUiAppDef);
+    const load = codes.screen.bind(codes);
+    let broken = false;
+    codes.screen = (def) =>
+      broken && def === TaskListScreenDef
+        ? Promise.reject(new Error('код не приехал'))
+        : load(def);
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', silence),
+      { codes },
+    );
+    await complete(client);
+    await end.flush();
+    await client.check('main');
+    await turns(end);
+    expect(note(client)).toContain(PAGE_NOTES.checked);
+    end.drop();
+    broken = true;
+
+    await back(client);
+
+    expect(client.region('main').status).toBe('empty');
+    expect(client.region('main').check).toBeUndefined();
+    expect(note(client) ?? '').not.toContain(DONE_LABEL);
+    expect(only(client).text).toBe(PAGE_NOTES.unconfirmed);
   });
 
   test('«Повторить» без связи — сомнение строкой', async () => {
