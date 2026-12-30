@@ -20,7 +20,7 @@ import type { Serial } from './conversation.types';
 import type { ConversationInput } from './conversation-input';
 import type { ConversationOutput } from './conversation-output';
 import { ConversationReplies } from './conversation-replies';
-import type { ConversationScreens } from './conversation-screens';
+import type { ConversationScreens, Deed } from './conversation-screens';
 
 /** Живой экран, на котором исполняется действие. */
 export type OnScreen = {
@@ -269,17 +269,13 @@ export class ConversationOutcomes {
         return;
       case 'stayed':
         this.drop(wizard);
-        await screens.acted(
-          trace,
-          outcome.note,
-          this.done(on, target.action) ? CONVERSATION_TEXTS.done : undefined,
-        );
+        await screens.acted(trace, outcome.note, this.deed(on, target.action));
         return;
       case 'exited': {
         this.drop(wizard);
         const view = instance.view();
         const lead = replies.exit(view, outcome.exit, outcome.data);
-        this.executed(on, target.action, trace);
+        this.executed(on, target.action, trace, true);
         await screens.exited(
           view.screen,
           outcome.exit,
@@ -579,11 +575,17 @@ export class ConversationOutcomes {
   /**
    * Дело сделано, а новый экран ещё не встал: прежний — под сомнением. Бросит
    * порт `contexts` — его кнопка проверит, а не исполнит снова. Действие без
-   * UC дела не делает.
+   * UC дела не делает. `closed` — уход выходом.
    */
-  private executed(on: OnScreen, name: string, trace: Trace): void {
+  private executed(
+    on: OnScreen,
+    name: string,
+    trace: Trace,
+    closed = false,
+  ): void {
     if (this.actionOf(on, name)?.action.uc !== undefined) {
-      this.parts.screens.doubt(trace, false);
+      const { unsure } = this.deed(on, name);
+      this.parts.screens.doubt(trace, unsure, closed);
     }
   }
 
@@ -596,16 +598,18 @@ export class ConversationOutcomes {
   }
 
   /**
-   * `stayed` этого действия значит, что дело сделано: оно вызывает UC, а
-   * `catches` пуст. Иначе так же выглядят отказ, показанный кодом экрана на
-   * своём адресе (`caught`), и действие без дела.
+   * Исход `stayed` или уход значит, что дело сделано, когда действие вызывает
+   * UC, а `catches` пуст. Иначе так же выглядят отказ, показанный кодом экрана
+   * (`caught`), и действие без дела.
    */
-  private done(on: OnScreen, name: string): boolean {
+  private deed(on: OnScreen, name: string): Deed {
     const found = this.actionOf(on, name);
-    if (found?.action.uc === undefined) return false;
+    if (found?.action.uc === undefined) return { unsure: false };
     const { def, action } = found;
     const { catches } = action instanceof PlugAction ? action : def;
-    return catches.length === 0;
+    return catches.length === 0
+      ? { success: CONVERSATION_TEXTS.done, unsure: false }
+      : { unsure: true };
   }
 
   /** Исход, которого беседа не знает (новый в ядре), — дефект беседы, бросок (ERR-06); в тексте — только вид. */

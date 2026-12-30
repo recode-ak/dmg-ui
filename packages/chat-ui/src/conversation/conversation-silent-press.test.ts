@@ -165,7 +165,13 @@ const ChatScreenDef = ScreenDef.define({
       description: 'Конец разговора.',
       to: () => [HallScreenDef],
     },
+    close: {
+      label: 'Завершить разговор',
+      description: 'Дело с выходом.',
+      uc: CompleteTaskUcDef,
+    },
   },
+  exits: { closed: { label: 'Закрыто', description: 'Разговор закрыт.' } },
 });
 type Chat = typeof ChatScreenDef;
 
@@ -195,6 +201,12 @@ const StepScreenDef = ScreenDef.define({
       description: 'Дело с выходом.',
       uc: CompleteTaskUcDef,
     },
+    retreat: {
+      label: 'Отступить',
+      description: 'Дело с уходом и при отказе.',
+      uc: CompleteTaskUcDef,
+      to: () => [HallScreenDef],
+    },
   },
 });
 type Step = typeof StepScreenDef;
@@ -223,6 +235,10 @@ class ChatCode extends ScreenCode<Chat> {
       done: () => ChatScreenDef.at({}),
     },
     stop: { done: () => HallScreenDef.at({}) },
+    close: {
+      command: () => ({ taskId: '00000000-0000-4000-8000-0000000000b3' }),
+      done: () => ({ exit: 'closed' as const }),
+    },
   };
   constructor(private readonly world: World) {
     super();
@@ -238,6 +254,11 @@ class StepCode extends ScreenCode<Step> {
       command: () => ({ taskId: TASK }),
       done: () => StepScreenDef.at({}),
       caught: () => StepScreenDef.at({}),
+    },
+    retreat: {
+      command: () => ({ taskId: TASK }),
+      done: () => HallScreenDef.at({}),
+      caught: () => HallScreenDef.at({}),
     },
     finish: {
       command: () => ({ taskId: TASK }),
@@ -1428,25 +1449,146 @@ describe('«Готово.» — только когда дело точно сд
 });
 
 describe('Дело с переходом удалось, а контекст не собрался', () => {
+  /** Дело прошло, порт `contexts` бросил на пути к новому экрану. */
+  const thrown = async (
+    home: 'start' | 'chat' | 'step',
+    label: string,
+    s = sceneOf(undefined, undefined, undefined, undefined, home),
+  ) => {
+    await s.enter(home);
+    s.recover();
+    s.world.broken = true;
+    const ref = s.refOf(label);
+    await expect(s.pressRef(ref)).rejects.toThrow('ctx-mark');
+    return { s, ref };
+  };
+  const SHOWN = (lead: string) => `${lead}\n\n${LESSON('не выполнен')}`;
+
+  test('переход: прежняя кнопка сначала проверяет', async () => {
+    const { s, ref } = await thrown('start', 'К списку');
+
+    await s.pressRef(ref);
+
+    expect(s.runs()).toBe(1);
+    expect(s.body()).toBe(SHOWN(STALE));
+  });
+
+  test('выход: пока порт бросает, дело не уходит; ожил — сначала показ, потом дело', async () => {
+    const { s, ref } = await thrown('step', 'Завершить');
+    await expect(s.pressRef(ref)).rejects.toThrow('ctx-mark');
+    s.world.broken = false;
+    const { loads } = s.world;
+
+    await s.pressRef(ref);
+
+    expect(s.runs()).toBe(1);
+    expect(s.world.loads).toBeGreaterThan(loads);
+    expect(s.body()).toBe(SHOWN(CHECKED));
+
+    await s.press('Завершить');
+
+    expect(s.runs()).toBe(2);
+  });
+
+  test('выход: показ вида заново сомнения не снимает', async () => {
+    const { s, ref } = await thrown('step', 'Завершить');
+    s.world.broken = false;
+    await s.signal({ kind: 'cancel' });
+    const { loads } = s.world;
+
+    await s.pressRef(ref);
+
+    expect(s.world.loads).toBeGreaterThan(loads);
+    expect(s.body()).toBe(SHOWN(CHECKED));
+    expect(s.runs()).toBe(1);
+  });
+
+  test('выход, чтение молчит: прежний вид и ответ о неудачной проверке', async () => {
+    const { s, ref } = await thrown('step', 'Завершить');
+    s.world.broken = false;
+    s.world.failure = SILENCE;
+    const before = s.body();
+    const from = s.mark();
+
+    await s.pressRef(ref);
+
+    expect(s.said(from)).toEqual([NOT_REREAD]);
+    expect(s.body()).toBe(before);
+    expect(s.runs()).toBe(1);
+
+    s.recover();
+    await s.pressRef(ref);
+
+    expect(s.body()).toBe(SHOWN(CHECKED));
+    expect(s.runs()).toBe(1);
+  });
+
+  test('выход, доступ отобран: отказ встаёт вместо вида', async () => {
+    const { s, ref } = await thrown('step', 'Завершить');
+    s.world.broken = false;
+    s.refuseReads(DENIED);
+
+    await s.pressRef(ref);
+
+    expect(s.labels()).toEqual(['Повторить', 'В начало']);
+    expect(s.runs()).toBe(1);
+  });
+
+  test('выход с разговора: позднее нажатие на открытый заново экран не переносится', async () => {
+    const { s } = await thrown('chat', 'Завершить разговор');
+    s.world.broken = false;
+    const ref = s.refOf('Отметить');
+
+    await Promise.all([s.text('вопрос'), s.pressRef(ref)]);
+
+    expect(s.runs()).toBe(1);
+  });
+
+  test('уход кодом экрана (`caught`): проверка предупреждает о повторе', async () => {
+    const s = sceneOf(undefined, undefined, undefined, undefined, 'step');
+    await s.enter('step');
+    s.silence();
+    s.world.failure = undefined;
+    s.world.broken = true;
+    const ref = s.refOf('Отступить');
+    await expect(s.pressRef(ref)).rejects.toThrow('ctx-mark');
+    s.world.broken = false;
+
+    await s.pressRef(ref);
+
+    expect(s.body()).toBe(SHOWN(CHECKED));
+    expect(s.runs()).toBe(1);
+  });
+});
+
+describe('Удачу от показанного отказа не отличить — проверка предупреждает', () => {
   test.each([
-    ['переход', 'start', 'К списку'],
-    ['выход', 'step', 'Завершить'],
-  ] as const)(
-    '%s: прежняя кнопка сначала проверяет',
-    async (_n, home, label) => {
-      const s = sceneOf(undefined, undefined, undefined, undefined, home);
-      await s.enter(home);
-      s.recover();
-      s.world.broken = true;
-      const ref = s.refOf(label);
-      await expect(s.pressRef(ref)).rejects.toThrow('ctx-mark');
+    ['удача без чтения', false],
+    ['отказ, показанный кодом экрана', true],
+  ] as const)('%s', async (_n, silentUc) => {
+    const s = sceneOf(undefined, undefined, undefined, undefined, 'step');
+    await s.enter('step');
+    s.silence();
+    if (!silentUc) s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+    await s.press('Доложить');
+    s.recover();
 
-      await s.pressRef(ref);
+    await s.press('Доложить');
 
-      expect(s.runs()).toBe(1);
-      expect(s.body()).toBe(`${STALE}\n\n${LESSON('не выполнен')}`);
-    },
-  );
+    expect(s.body()).toBe(`${CHECKED}\n\n${LESSON('не выполнен')}`);
+  });
+
+  test('чтение живо: удача без слов о проверке', async () => {
+    const s = sceneOf(undefined, undefined, undefined, undefined, 'step');
+    await s.enter('step');
+    s.recover();
+
+    await s.press('Доложить');
+
+    expect(s.body()).toBe(LESSON('не выполнен'));
+    await s.press('Доложить');
+    expect(s.runs()).toBe(2);
+  });
 });
 
 describe('Защиты от второго вызова', () => {
