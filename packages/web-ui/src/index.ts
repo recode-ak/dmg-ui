@@ -130,6 +130,8 @@ export { AppPageViews } from './view/app-page-views';
 export { FormStepper } from './view/form-stepper';
 export type { StepChip } from './view/form-stepper.types';
 export { FormSubmitGate } from './view/form-submit-gate';
+export { LinkClick } from './view/link-click';
+export type { LinkFacts } from './view/link-click.types';
 export type { DraftStore, PageDrafts } from './view/page-drafts.types';
 export { PAGE_FORM_LIMITS } from './view/page-form.const';
 export type {

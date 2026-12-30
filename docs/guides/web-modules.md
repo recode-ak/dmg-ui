@@ -74,13 +74,12 @@ bun add -d typescript@^7.1 @sveltejs/ts-content-mapper @types/bun
 
 ## 5. Каркас и запуск в браузере
 
-Из пакета: `ModuleShell` (переходы, данное модулям, полосы областей), `regionPlace` (что стоит на месте области), `retryModule` (как повторить загрузку модуля) из `dmg-ui/web-ui` и `ModulePlace` из `dmg-ui/web-svelte`. Из примера взять файлами:
+Из пакета: `ModuleShell` (переходы, данное модулям, полосы областей), `regionPlace` (что стоит на месте области), `retryModule` (как повторить загрузку модуля), `LinkClick` (какой щелчок по ссылке — переход внутри страницы) из `dmg-ui/web-ui` и `ModulePlace` из `dmg-ui/web-svelte`. Из примера взять файлами:
 
 | Что | Зачем |
 |---|---|
 | [web-app-kit](../../packages/example/src/frontend/web-app-kit/ScreenView.svelte) — папка без `*.test.ts`; `react-module.ts` — только с React, иначе `tsc` не найдёт `react` | вид экрана |
 | [press-guard.ts](../../packages/example/src/runners/web-app/client/press-guard.ts) | двойной щелчок и удержанный Enter |
-| [link-click.ts](../../packages/example/src/frontend/web-kit/link-click.ts) и [link-click.types.ts](../../packages/example/src/frontend/web-kit/link-click.types.ts) | какой щелчок по ссылке — переход внутри страницы |
 | [theme-source.ts](../../packages/example/src/runners/web-app/client/theme-source.ts) | тема системы для модулей |
 | [shell-focus.ts](../../packages/example/src/runners/web-app/client/shell-focus.ts) | фокус после «Закрыть» и «Повторить»; ждёт разметку `.app`, `data-region` и `h1` |
 | [web-app-start.ts](../../packages/example/src/runners/web-app/client/web-app-start.ts) | порядок запуска: соединение и код вместе |

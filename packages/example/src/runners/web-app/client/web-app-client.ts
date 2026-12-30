@@ -2,6 +2,7 @@ import type { AppCodeLoaders } from 'dmg-ui';
 import {
   adoptDrafts,
   type ClientEnd,
+  LinkClick,
   ModulePassports,
   ModuleShell,
   PageBrowserDrafts,
@@ -11,7 +12,6 @@ import {
   PageSystemClock,
 } from 'dmg-ui/web-ui';
 import { mount, unmount } from 'svelte';
-import { LinkClick } from '../../../frontend/web-kit/link-click';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import { WEB_PATHS } from '../../web/common/web.const';
 import { exampleSubjectWire } from '../../web/example-subject.wire';

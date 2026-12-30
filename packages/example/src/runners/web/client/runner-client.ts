@@ -1,4 +1,5 @@
 import {
+  LinkClick,
   PageBrowserHistory,
   PageBrowserSocket,
   PageClient,
@@ -6,7 +7,6 @@ import {
   PageSystemClock,
 } from 'dmg-ui/web-ui';
 import { HotkeyPress } from '../../../frontend/web-kit/hotkey-press';
-import { LinkClick } from '../../../frontend/web-kit/link-click';
 import type { RegionModel } from '../../../frontend/web-kit/region-model.types';
 import { exampleCodes } from '../../example-codes';
 import type { WebRegion } from '../common/web.types';

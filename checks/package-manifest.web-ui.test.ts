@@ -72,6 +72,7 @@ const WEB_UI = [
   'ClientMessage',
   'FormStepper',
   'FormSubmitGate',
+  'LinkClick',
   'MAX_CLIENT_TEXT',
   'MAX_SERVER_TEXT',
   'MODULE_CONTRACT',
