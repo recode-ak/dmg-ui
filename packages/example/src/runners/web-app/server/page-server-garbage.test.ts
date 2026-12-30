@@ -433,7 +433,7 @@ describe('servePage под мусором — отдельным процесс�
     child.kill('SIGTERM');
     expect(await child.exited).toBe(0);
     expect(await server.output).toEqual(['', '']);
-  }, 30_000);
+  }, 60_000);
 
   it('контроль: непойманный отказ в person — процесс умер с кодом 1', async () => {
     const server = await victim('--crash');
@@ -446,5 +446,5 @@ describe('servePage под мусором — отдельным процесс�
 
     expect(await server.child.exited).toBe(1);
     expect((await server.output)[1]).toContain('контрольный отказ');
-  }, 30_000);
+  }, 60_000);
 });

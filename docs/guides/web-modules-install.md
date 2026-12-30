@@ -10,11 +10,18 @@
 
 Значок `icon.png` — PNG 512×512 на всю плашку, знак в средних 80 %: края телефон обрезает. И поле `install` в `buildPage` из `page.ts` ([шаг 7](./web-modules-server.md#7-сервер)):
 
+`buildPage` из шага 7 замени на этот и добавь импорт:
+
 ```ts
 import { pageInstall } from './page-install';
 
 export const buildPage = async (): Promise<PageBuild> => {
-  const assets = await pageAssets({ entry, sheets }); // как в шаге 7
+  const assets = await pageAssets({
+    entry: join(import.meta.dir, '../client/main.ts'),
+    sheets: ['../page-kit/page.css', '../client/app.css'].map((path) =>
+      join(import.meta.dir, path),
+    ),
+  });
   return {
     assets,
     install: await pageInstall({
