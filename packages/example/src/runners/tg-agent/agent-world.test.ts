@@ -1,4 +1,11 @@
-import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import {
+  afterEach,
+  describe,
+  expect,
+  expectTypeOf,
+  spyOn,
+  test,
+} from 'bun:test';
 import { AgentModuleDef } from 'dmg-core/agent';
 import {
   ScriptedAgentModel,
@@ -7,6 +14,7 @@ import {
   testUuid,
 } from 'dmg-core/testing';
 import { runnerWorld } from '../tg-bot/runner-world';
+import type { AgentApp } from './agent-app';
 import { agentWorld } from './agent-world';
 
 // Сквозной тест бота с агентом на мире Telegram: модель поддельная, поэтому
@@ -34,6 +42,13 @@ const offer: ScriptedReply = {
   kind: 'calls',
   calls: [{ id: '1', tool: 'offer_place', input: { place: 'tasks' } }],
 };
+
+// Отписка реакций ядра ждёт начатые: тип сборки не прячет обещание за `void`.
+test('остановка сборки с агентом отдаёт обещание', () => {
+  expectTypeOf<ReturnType<AgentApp['start']>>().toEqualTypeOf<
+    () => Promise<void>
+  >();
+});
 
 const list: ScriptedReply = {
   kind: 'calls',

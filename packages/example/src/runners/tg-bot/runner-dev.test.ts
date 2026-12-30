@@ -33,6 +33,10 @@ beforeEach(async () => {
         dataDir: dir.path,
       });
     },
+    start: ({ app }) => {
+      app.jobs.start();
+      return () => app.jobs.stop();
+    },
     bot: ({ app, dev }, { telegram, observer, ids }) => {
       const { node, target } = dev.connect(
         telegram,

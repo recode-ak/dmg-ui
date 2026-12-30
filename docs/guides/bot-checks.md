@@ -18,7 +18,7 @@
 
 - `TelegramWorld.create({ app, bot, persons, seed, cleanup, onClock })` ([D-UI-209](../decisions.md)): сборка продукта над портами мира ядра и узел его бота над подставным Telegram; люди мира — `world.person(key)`: `say`, `press`, `pressIn`, `labels`, `answer`. Шаг ждёт оседания шины, бесед и уведомлений — ни `Bun.sleep`, ни опроса. Образец — [runner-bot.test.ts](../../packages/example/src/runners/tg-bot/runner-bot.test.ts), сборка мира — [runner-world.ts](../../packages/example/src/runners/tg-bot/runner-world.ts).
 - Тест идёт путём человека: жмёт живую кнопку, а не действие по имени ([лист test-designer](../product/people/test-designer.md)).
-- Задания ядра идут на таймерах: шаг часов `world.clock('+2d')` зовёт `onClock` продукта, тот прогоняет наступившие задания сам (образец — `RunnerApp.runDueJobs`).
+- Задания ядра идут на таймерах, мир их не ждёт: `start` мира запускает `InProcJobScheduler` сборки и возвращает его остановку, а `onClock` продукта после шага `world.clock('+2d')` зовёт `runDueJobs()` (образец — [runner-world.ts](../../packages/example/src/runners/tg-bot/runner-world.ts)).
 
 ## 3. Рецепт: бот на grammY
 

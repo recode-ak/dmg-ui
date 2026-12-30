@@ -42,7 +42,7 @@
     "./web-ui/testing": "./packages/web-ui/testing/index.ts"
   },
   "peerDependencies": {
-    "dmg-core": ">=0.34.0 <0.35.0",
+    "dmg-core": ">=0.35.0 <0.36.0",
     "valibot": "^1.5.0"
   },
   "scripts": {
