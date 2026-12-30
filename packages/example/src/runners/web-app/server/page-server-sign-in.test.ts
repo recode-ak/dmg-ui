@@ -17,9 +17,11 @@ import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { REPLACED_CLOSE_MS } from '../sign-in/open-sockets';
 import { PersonPasses } from '../sign-in/person-passes';
 import { SIGN_IN_WORDS } from '../sign-in/sign-in-words.const';
-import { rawGet } from '../sign-in-stand/raw-get.fixture.test';
 import { startStand } from '../sign-in-stand/telegram-stand';
-import { STAND_CLIENT } from '../sign-in-stand/telegram-stand.fixture.test';
+import {
+  rawGet,
+  STAND_CLIENT,
+} from '../sign-in-stand/telegram-stand.fixture.test';
 import { webAppCodes } from '../web-app-codes';
 import { pageAssets } from './page-assets';
 import { type PageServerSpec, servePage } from './page-server';
