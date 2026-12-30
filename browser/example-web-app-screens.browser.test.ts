@@ -421,3 +421,92 @@ describe('профиль и учётная запись', () => {
     SECONDS,
   );
 });
+
+// D-UI-272: слова об исходе называют заголовок задачи, поэтому на общей вкладке
+// другой человек их видеть не должен.
+describe('слова об исходе и смена человека', () => {
+  const TITLE_OF_ANNA = 'Тайное дело Анны';
+  /** Связь вкладки: при `window.__down` новые сокеты никуда не ведут. */
+  const CUTTABLE = `(() => {
+    window.__sockets = [];
+    window.WebSocket = class extends WebSocket {
+      constructor(url, protocols) {
+        super(window.__down ? 'ws://127.0.0.1:1' : url, protocols);
+        window.__sockets.push(this);
+      }
+    };
+  })()`;
+  const COMPLETE = `[...document.querySelectorAll('${MAIN} button')].find((button) => button.textContent.trim() === 'Выполнить')`;
+  const inPage = `document.body.innerText.includes(${JSON.stringify(TITLE_OF_ANNA)})`;
+  const stored = `Object.values(sessionStorage).some((value) => value.includes(${JSON.stringify(TITLE_OF_ANNA)}))`;
+  const said = `[...document.querySelectorAll('.dmg-note')].map((note) => note.textContent).join(' ')`;
+
+  /** Анна нажала «Выполнить», и связь пропала; `near` — соседняя вкладка. */
+  const pressedAndCut = async () => {
+    const fixture = await ExampleWebAppFixture.start(tmp().path);
+    stops.push(() => fixture.stop());
+    const browser = await Browser.launch();
+    stops.push(() => browser.close());
+    const page = await browser.newPage();
+    await page.beforeLoad(CUTTABLE);
+    await fixture.open(page);
+    const title = `${MAIN} form[data-form="create"] input[name="title"]`;
+    await page.waitFor(title);
+    await unfoldNew(page);
+    await setValue(page, title, TITLE_OF_ANNA);
+    await page.click(`${MAIN} form[data-form="create"] button[type="submit"]`);
+    await page.waitUntil(`${COMPLETE} !== undefined`);
+    const near = await browser.newPage();
+    await near.goto(fixture.origin);
+    await near.waitFor(shown('main', 'taskList'));
+    await page.evaluate(`(() => {
+      window.__down = true;
+      window.__sockets.forEach((socket) => { socket.send = () => {}; });
+      ${COMPLETE}.click();
+      window.__sockets.forEach((socket) => socket.close());
+    })()`);
+    await page.waitUntil(
+      `(${said}).includes(${JSON.stringify(`«Выполнить — ${TITLE_OF_ANNA}». Связь прервалась`)})`,
+    );
+    return { fixture, page, near };
+  };
+
+  test(
+    'в соседней вкладке вошёл Борис — заголовка Анны после связи нет',
+    async () => {
+      const { page, near } = await pressedAndCut();
+      // Выход без отметки вкладкам: первая узнаёт о человеке по новой связи.
+      await near.evaluate(`fetch('/_leave', { method: 'POST' })`);
+      await near.goto(await near.evaluate<string>('location.origin'));
+      await near.clickToLoad(
+        `${MAIN} [data-place="signIn"] form[action="/_enter/boris"] button`,
+      );
+      await near.waitFor(shown('main', 'taskList'));
+
+      // Пришёл другой человек — вкладка перезагружается.
+      await page.untilLoaded(() =>
+        page.evaluate('void (window.__down = false)'),
+      );
+
+      await page.waitFor(shown('main', 'taskList'));
+      expect(await page.text('.app-me > summary')).toBe('Борис');
+      expect(await page.evaluate<boolean>(inPage)).toBe(false);
+      expect(await page.evaluate<boolean>(stored)).toBe(false);
+    },
+    SECONDS,
+  );
+
+  test(
+    'Анна вышла в соседней вкладке — заголовка на странице нет',
+    async () => {
+      const { page, near } = await pressedAndCut();
+
+      await leaveApp(near, page);
+
+      await page.waitFor(`${MAIN} [data-place="signIn"]`);
+      expect(await page.evaluate<boolean>(inPage)).toBe(false);
+      expect(await page.evaluate<boolean>(stored)).toBe(false);
+    },
+    SECONDS,
+  );
+});

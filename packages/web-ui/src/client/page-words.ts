@@ -33,11 +33,23 @@ export const DONE: PageSaid = {
 /** Действие исполнено, а экран после него — отказ. */
 export const UNREAD: PageSaid = { ...DONE, note: PAGE_NOTES.unread };
 
+/** Слова с именем дела; говорить нечего или имени нет — как были. */
+export const named = <S extends PageSaid | undefined>(
+  said: S,
+  deed: string | undefined,
+): S => (said === undefined || deed === undefined ? said : { ...said, deed });
+
 /** Конфликт версий: не записано, область перечитывается. */
 export const CONFLICT: PageSaid = {
   offline: PAGE_NOTES.conflictOffline,
   next: FORM_TEXTS.conflict,
   lost: PAGE_NOTES.unsaved,
+};
+
+/** Конфликт версий у действия без полей: свежее встало, вводить было нечего. */
+export const CONFLICT_FRESH: PageSaid = {
+  ...CONFLICT,
+  next: PAGE_NOTES.unsavedFresh,
 };
 
 /**
@@ -79,8 +91,8 @@ export class PageWords {
     const next = new PageWords(rest);
     if (said === undefined) return next;
     if (said.skipped && rest.some((w) => w.at > gesture.at)) {
-      const { skipped } = PAGE_NOTES;
-      return next.say({ ...said, ...lasting(skipped), at: now });
+      const skipped = named(lasting(PAGE_NOTES.skipped), gesture.deed);
+      return next.say({ ...said, ...skipped, at: now });
     }
     const word = { ...said, at: now };
     const latest = word.doubt?.unsaved || !next.doubted;
@@ -155,12 +167,14 @@ export class PageWords {
   /** Проверить начатое до `since` не удалось; `why` — отказ чтения, если он был. */
   unchecked(since: number, now: number, why?: string): PageWords {
     const reason = why === undefined ? '' : `: ${why.replace(/[.!?…]$/, '')}`;
-    // Слова о самой отправке одни на всех: вторая причина была бы повтором.
-    const own = this.list.find((w) => w.doubt?.unsaved)?.doubt?.check;
+    // Слова о самой отправке одни на дело: вторая причина была бы повтором.
+    const own = (deed: string | undefined) =>
+      this.list.find((w) => w.doubt?.unsaved && w.deed === deed)?.doubt?.check;
     return this.turn(now, (w) => {
       if (w.doubt === undefined || w.at > since) return w;
       const { checked: _, ...doubt } = w.doubt;
-      const note = `${PAGE_NOTES.unchecked}${reason}. ${own ?? doubt.check}`;
+      const check = own(w.deed) ?? doubt.check;
+      const note = `${PAGE_NOTES.unchecked}${reason}. ${check}`;
       // Свой текст «без связи» повторил бы то, что уже сказано здесь.
       const { offline: _o, ...rest } = w;
       return { ...rest, note, next: note, doubt };
@@ -190,18 +204,24 @@ export class PageWords {
     return this.list.some((w) => w.doubt !== undefined);
   }
 
-  /** Заметка: сообщения по порядку, сомнение — последним, у кнопки. */
+  /**
+   * Заметка: сообщения по порядку, сомнение — последним, у кнопки. Одинаковый
+   * текст о разных делах — раз, с обоими именами впереди.
+   */
   get note(): string | undefined {
-    const said = [
+    const ordered = [
       ...this.list.filter((w) => w.doubt === undefined),
       ...this.list.filter((w) => w.doubt !== undefined),
-    ].flatMap((w) => (w.note === undefined ? [] : [w.note]));
-    // Другой текст сомнения уже говорит об отправленном раньше.
-    const covered = this.list.some(
-      (w) => w.doubt && w.note !== PAGE_NOTES.earlier,
-    );
-    const notes = [...new Set(said)].filter(
-      (text) => !(covered && text === PAGE_NOTES.earlier),
+    ];
+    const said = new Map<string, Set<string>>();
+    for (const w of ordered) {
+      if (w.note === undefined || this.covered(w)) continue;
+      const deeds = said.get(w.note) ?? new Set();
+      if (w.deed !== undefined) deeds.add(`«${w.deed}»`);
+      said.set(w.note, deeds);
+    }
+    const notes = [...said].map(([text, deeds]) =>
+      deeds.size === 0 ? text : `${[...deeds].join(', ')}. ${text}`,
     );
     return notes.length === 0
       ? undefined
@@ -212,6 +232,18 @@ export class PageWords {
               : `${text}.`,
           )
           .join(' ');
+  }
+
+  /** Сомнение без причины, когда о том же деле другое сомнение говорит больше. */
+  private covered(word: PageWord): boolean {
+    const bare = (w: PageWord) => w.note === PAGE_NOTES.unconfirmed;
+    return (
+      word.doubt !== undefined &&
+      bare(word) &&
+      this.list.some(
+        (w) => w.doubt !== undefined && w.deed === word.deed && !bare(w),
+      )
+    );
   }
 
   get issues(): readonly FieldIssue[] {
@@ -290,17 +322,20 @@ export class PageWords {
     return { ...rest, note, next };
   }
 
-  /** После сомнения было другое действие: слова — что речь не о нём. */
+  /**
+   * После сомнения было другое действие: причина устарела, остаётся сомнение
+   * о названном деле.
+   */
   private static earlier(w: PageWord): PageWord {
-    const { earlier } = PAGE_NOTES;
+    const { unconfirmed } = PAGE_NOTES;
     return w.doubt === undefined
       ? w
       : {
           ...w,
-          note: earlier,
-          next: earlier,
-          lost: earlier,
-          doubt: { key: w.doubt.key, check: earlier },
+          note: unconfirmed,
+          next: unconfirmed,
+          lost: unconfirmed,
+          doubt: { key: w.doubt.key, check: unconfirmed },
         };
   }
 }

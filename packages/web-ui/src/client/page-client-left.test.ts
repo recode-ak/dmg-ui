@@ -256,7 +256,7 @@ const only = (client: PageClient) => {
   return act;
 };
 
-const DONE_LABEL = '✅ Выполнить';
+const DONE_LABEL = '✅ Выполнить — Хлеб';
 const CHANGED_TEXT = 'Не выполнено: данные изменились';
 
 /** Отказ «Выполнить» после ухода — одна запись в `leftActs()`. */
@@ -324,9 +324,9 @@ describe('PageClient — нажал и ушёл: действие отрабат
     await end.flush();
 
     expect(end.commands()).toEqual(['completeTask', 'completeTask']);
-    expect(texts(client)).toEqual([
-      `Не выполнено. ${ErrorText.of(DENIED).summary}`,
-    ]);
+    // Две строки — два дела: по полоске на каждое.
+    const text = `Не выполнено. ${ErrorText.of(DENIED).summary}`;
+    expect(texts(client)).toEqual([text, text]);
   });
 
   test('первое удалось — второе не уходит и сказано', async () => {
@@ -973,6 +973,37 @@ describe('PageClient — нажал и закрыл область', () => {
     await end.flush();
 
     expect(end.commands()).toEqual(['completeTask', 'completeTask']);
-    expect(only(client).region).toBe('side');
+    expect(left(client).map((act) => [act.region, act.action])).toEqual([
+      ['side', '✅ Выполнить — Хлеб'],
+      ['side', '✅ Выполнить — Молоко'],
+    ]);
+  });
+});
+
+describe('PageClient — нажал и ушёл: полоска называет строку', () => {
+  const silence = new StubEnd().answer(
+    'completeTask',
+    err(
+      ErrorDef.serialize(
+        CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+      ),
+    ),
+  );
+
+  test('неизвестный исход: имя в записи, в тексте его нет; вернулся — имя в заметке раз', async () => {
+    const { client, end } = await tab(silence);
+    const done = complete(client);
+    await leave(client);
+    await done;
+    await end.flush();
+
+    expect(client.leftActs().get()).toMatchObject([
+      { action: '✅ Выполнить — Хлеб' },
+    ]);
+    expect(texts(client)[0]).not.toContain('Хлеб');
+
+    await client.route('/');
+
+    expect(client.region('main').note?.split('Хлеб')).toHaveLength(2);
   });
 });

@@ -78,13 +78,21 @@ const OWN = new Set(
   ),
 );
 
-/** Подпись действия перед сказанным о нём: ««Выполнить».». */
-const LABEL = /^«[^»]*»\.$/;
+/** Имена дел перед сказанным о них: ««Выполнить — Хлеб», «…».». */
+const LABEL = /^«[^»]*»(, «[^»]*»)*\.$/;
+
+/** Имя дела нажатия по его ключу учёта. */
+const DEEDS: Readonly<Record<string, string>> = {
+  'create Яйца': 'Создать задачу',
+  'create Сыр': 'Создать задачу',
+  'complete 0': '✅ Выполнить — Хлеб',
+  'complete 1': '✅ Выполнить — Молоко',
+  all: 'Выполнить выбранные',
+};
 
 /**
- * Что сказано, для поиска повтора: предложения, но «Не выполнено…» — вместе с
- * подписью действия и отказом сразу за ним: о разных действиях и нажатиях это
- * разное.
+ * Что сказано, для поиска повтора: предложения вместе с именами дел перед ними,
+ * «Не выполнено» — и с отказом сразу за ним: о разных делах это разное.
  */
 const claims = (sentences: readonly string[]): string[] => {
   const said: string[] = [];
@@ -102,12 +110,9 @@ const claims = (sentences: readonly string[]): string[] => {
       said[said.length - 1] += ` ${bare}`;
       undone = false;
     } else {
-      const verdict =
-        label !== undefined && sentence.startsWith('Не выполнено');
-      said.push(verdict ? `${label} ${bare}` : bare);
-      undone = verdict && bare === 'Не выполнено';
+      said.push(label === undefined ? bare : `${label} ${bare}`);
+      undone = label !== undefined && bare === 'Не выполнено';
     }
-    label = undefined;
   }
   return said;
 };
@@ -209,7 +214,7 @@ type Step =
 
 /** Слова о том, что действие могло записаться. */
 const DOUBT =
-  /могла? записаться|могло записаться|Записалось ли|ещё выполняется|Проверить не удалось|Обновлено\./;
+  /могла? записаться|Записалось ли|ещё выполняется|Проверить не удалось|Экран обновлён\./;
 const DENIED = 'Выполнять задачи может только владелец';
 const UNSAVED =
   /Не записано: данные изменились|свежие значения|Данные изменились/;
@@ -463,6 +468,10 @@ const play = async (
       if (s.what === 'version' ? UNSAVED.test(note) : seen) s.shown = time;
       if (!seen) {
         return `${where}: пропало (${s.what}, ${s.from}, ${s.key}); видно «${note}», ${state.status}`;
+      }
+      // Ни одно непроверенное дело из заметки не пропадает.
+      if (s.what === 'doubt' && !note.includes(`«${DEEDS[s.key]}`)) {
+        return `${where}: непроверенное дело не названо (${s.key}); видно «${note}»`;
       }
     }
     return undefined;

@@ -36,6 +36,8 @@ export type PageWord = {
   /** Повтор после `lost`; нет — тот же `lost`. */
   readonly after?: string;
   readonly doubt?: PageDoubt;
+  /** Имя дела «кнопка — строка»: заметка ставит его перед текстом. */
+  readonly deed?: string;
   /** Действие или выбор не исполнены: очередь дошла, когда экран уже другой. */
   readonly skipped?: true;
   readonly issues?: readonly FieldIssue[];
@@ -51,12 +53,16 @@ export type PageWord = {
  * |---|---|---|---|---|---|
  * | отказ, заметка экрана или перехода | текст | текст | текст | текст | текст |
  * | мимолётное («Экран недоступен», «виден позже») | текст | текст | — | — | — |
- * | конфликт версий | молчит | `conflictOffline` | `FORM_TEXTS.conflict` | `unsaved` | `unsaved` |
+ * | конфликт версий формы | молчит | `conflictOffline` | `FORM_TEXTS.conflict` | `unsaved` | `unsaved` |
+ * | конфликт версий у действия без полей | молчит | `conflictOffline` | `unsavedFresh` | `unsaved` | `unsaved` |
  * | выполнено, своей заметки нет | молчит | `done` | — | `unread` | `done` |
  * | выполнено, показан экран без него | `done` | `done` | `done` | `unread` | `done` |
  * | могло записаться | отказ и «Проверь…» | то же | то же; после обрыва — `unconfirmed` | `unconfirmed` | `unconfirmed` |
  * | ключ занят другим входом | `superseded` | `unconfirmedOffline` | `superseded` | `superseded` | `superseded` |
- * | прервано обрывом, операция есть | — | `interrupted` | `unconfirmed` | `unconfirmed` | `unconfirmed` |
+ * | прервано обрывом, операция есть | — | `interruptedAct` | `unconfirmed` | `unconfirmed` | `unconfirmed` |
+ *
+ * Имя дела (`deed`) несут: сомнение всех видов, «выполнено» без своей заметки,
+ * конфликт версий у действия без полей и «Не выполнено».
  */
 export type PageSaid = Omit<PageWord, 'at'>;
 
@@ -64,6 +70,8 @@ export type PageSaid = Omit<PageWord, 'at'>;
 export type PageGesture = {
   readonly at: number;
   readonly key?: string | undefined;
+  /** Имя дела нажатия — для «Не выполнено» об очереди. */
+  readonly deed?: string | undefined;
   /** Действие исполнено — вопрос о нём закрыт. */
   readonly done?: boolean;
 };

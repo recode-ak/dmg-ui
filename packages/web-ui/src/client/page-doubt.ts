@@ -17,7 +17,7 @@ const said = (
 
 /** Ответа нет из-за обрыва: без связи — ждать, потом — сомнение (D-UI-244). */
 export const interrupted = (key: string | undefined): PageSaid =>
-  said(key, PAGE_NOTES.unconfirmed, { offline: PAGE_NOTES.interrupted });
+  said(key, PAGE_NOTES.unconfirmed, { offline: PAGE_NOTES.interruptedAct });
 
 /**
  * Слова области, когда действие могло записаться, хотя пришёл отказ

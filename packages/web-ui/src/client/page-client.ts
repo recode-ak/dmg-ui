@@ -64,6 +64,7 @@ import type {
   SubmitMeta,
 } from './page-client.types';
 import type { PageClock } from './page-clock.types';
+import { deedOf } from './page-deed';
 import { doubted, interrupted } from './page-doubt';
 import { PageHistory } from './page-history';
 import type { PageHistoryEntry } from './page-history.types';
@@ -81,9 +82,11 @@ import { PageSystemClock } from './page-system-clock';
 import { PageTraces } from './page-traces';
 import {
   CONFLICT,
+  CONFLICT_FRESH,
   DONE,
   DONE_UNREAD,
   lasting,
+  named,
   type PageWords,
   UNREAD,
 } from './page-words';
@@ -818,7 +821,10 @@ export class PageClient {
     ) {
       const caught = await this.caughtUp(region, pressed);
       if ('kind' in caught) {
-        if (this.regions.visit(region) !== pressed.visit) {
+        if (
+          this.regions.visit(region) !== pressed.visit ||
+          from.owner !== this.owner
+        ) {
           this.leftBehind(region, pressed, caught, from);
         } else if (caught.kind === 'stale') {
           await this.settle(region, pressed, caught);
@@ -855,8 +861,10 @@ export class PageClient {
       withdraw?.();
     }
     // Экран ушёл из области (переход, очистка) — побеждает последнее начатое.
-    // Перечитанный и повторённый — тот же экран: исход его.
+    // Перечитанный и повторённый — тот же экран: исход его. Исход прежнего
+    // человека области не называется.
     if (
+      from.owner === this.owner &&
       this.regions.visit(region) === act.visit &&
       !this.quitting(region, act, outcome)
     ) {
@@ -899,6 +907,7 @@ export class PageClient {
     if (outcome.kind === 'moved') act.instance.close();
     if (from.owner !== this.owner) return;
     const { screen, action } = this.declared(act);
+    const { deed } = act.gesture;
     if (screen === undefined || action?.uc === undefined) return;
     const said = unmade(outcome, act.gesture.key, this.lost(from.end));
     const { address } = act.instance.view();
@@ -906,10 +915,10 @@ export class PageClient {
       this.freshen(region, act.instance, address);
       return;
     }
-    const words =
-      said.doubt === undefined
-        ? lasting(`«${action.label}». ${said.note}`)
-        : said;
+    const words = named(
+      said.doubt === undefined ? lasting(said.note) : said,
+      deed,
+    );
     const now = this.regions.instance(region);
     // Грузящийся экран слов не показывает: они дождутся его строкой.
     if (now && now !== act.instance && this.showingJson(region, address)) {
@@ -921,7 +930,7 @@ export class PageClient {
         region,
         address,
         screen: screen.label,
-        action: action.label,
+        action: deed ?? action.label,
         text: said.note,
       },
       { gesture: act.gesture, said: words },
@@ -1051,7 +1060,7 @@ export class PageClient {
             region,
             act.gesture,
             this.commands(act)
-              ? interrupted(act.gesture.key)
+              ? named(interrupted(act.gesture.key), act.gesture.deed)
               : { note: PAGE_NOTES.interrupted },
           );
           return;
@@ -1064,7 +1073,11 @@ export class PageClient {
             ? doubted(outcome.refusal, false, act.gesture.key)
             : undefined;
         if (doubt !== undefined) {
-          this.regions.settled(region, act.gesture, doubt);
+          this.regions.settled(
+            region,
+            act.gesture,
+            named(doubt, act.gesture.deed),
+          );
           if (this.regions.connected) {
             await this.probe(region, { settled: this.own(act) });
           }
@@ -1104,7 +1117,10 @@ export class PageClient {
     }
   }
 
-  /** Начало действия: открытие области, время нажатия и что исполняется. */
+  /**
+   * Начало действия: открытие области, время нажатия, что исполняется и имя
+   * дела — по виду нажатия: после удачи строки в списке может уже не быть.
+   */
   private begun(
     region: PageRegionName,
     instance: ScreenInstance,
@@ -1112,10 +1128,23 @@ export class PageClient {
     input: unknown,
   ): Pick<Act, 'visit' | 'gesture'> {
     const key = PageClient.actionKey(action, input, false);
+    const deed = this.named(instance, action, input);
     return {
       visit: this.regions.visit(region),
-      gesture: { at: this.regions.press(region, instance), key },
+      gesture: { at: this.regions.press(region, instance), key, deed },
     };
+  }
+
+  private named(
+    instance: ScreenInstance,
+    action: string,
+    input: unknown,
+  ): string | undefined {
+    const view = instance.view();
+    const screen = this.ids.findScreen(view.screen);
+    return screen === undefined
+      ? undefined
+      : deedOf(view, this.spec.app.set.actionsOf(screen), action, input);
   }
 
   /** После нажатия человек начал в области новое: исход её не сменяет. */
@@ -1126,7 +1155,7 @@ export class PageClient {
   /** Слова исхода, не сменившего экран: заметка, а без неё — «выполнено». */
   private arrived(act: Act, note: string | undefined): PageSaid | undefined {
     if (note !== undefined) return lasting(note);
-    return this.commands(act) ? DONE : undefined;
+    return this.commands(act) ? named(DONE, act.gesture.deed) : undefined;
   }
 
   /** Переход не исполнен: экран на месте, исход сказан словами области. */
@@ -1161,7 +1190,9 @@ export class PageClient {
   /** Слова об удаче: своя заметка, а без неё — если экран не прочитается. */
   private done(act: Act, note: string | undefined): PageSaid | undefined {
     if (note !== undefined) return lasting(note);
-    return this.commands(act) ? DONE_UNREAD : undefined;
+    return this.commands(act)
+      ? named(DONE_UNREAD, act.gesture.deed)
+      : undefined;
   }
 
   /** У действия есть операция: ему есть что записать. */
@@ -1197,7 +1228,8 @@ export class PageClient {
     if (note !== undefined) {
       said = lasting(note);
     } else if ((replaced || unread) && this.commands(act)) {
-      said = replaced || this.regions.offline(region) ? DONE : UNREAD;
+      const done = replaced || this.regions.offline(region) ? DONE : UNREAD;
+      said = named(done, act.gesture.deed);
     }
     this.regions.settled(region, gesture, said);
   }
@@ -1220,13 +1252,23 @@ export class PageClient {
     this.regions.settled(
       region,
       { ...act.gesture, done },
-      doubt ?? (atField ? undefined : lasting(refusal.text)),
+      named(doubt, act.gesture.deed) ??
+        (atField ? undefined : lasting(refusal.text)),
     );
   }
 
   /** Конфликт версий: не записано, область перечитывается (D-UI-241). */
   private async reconcile(region: PageRegionName, act: Act): Promise<void> {
-    this.regions.settled(region, act.gesture, CONFLICT);
+    // Поля — вида нажатия: до перечитывания.
+    const filled =
+      act.form &&
+      act.instance.view().actions.find((a) => a.name === act.action)?.fields
+        .length;
+    this.regions.settled(
+      region,
+      act.gesture,
+      filled ? CONFLICT : named(CONFLICT_FRESH, act.gesture.deed),
+    );
     // Без связи читать нечем: область перечитает `attach`.
     if (!this.regions.connected) return;
     await this.waited((wait) => this.reread(region, wait, this.own(act)));
@@ -1780,7 +1822,8 @@ export class PageClient {
   }
 
   /**
-   * Человек пришёл или сменился — прежние несделанное и уведомления не его. `fresh` —
+   * Человек пришёл или сменился — прежние слова областей, несделанное и
+   * уведомления не его. `fresh` —
    * новое соединение: на том же субъект с другими ролями — тот же человек.
    */
   private identify({ subject }: HelloContext, fresh: boolean): void {
@@ -1791,6 +1834,7 @@ export class PageClient {
     this.person = person;
     if (!other) return;
     this.owner += 1;
+    this.regions.forget();
     this.missed.clear();
     this.notes.clear();
   }

@@ -14,7 +14,7 @@ import type { PageSaid } from './page-words.types';
 // Таблица слов области: что говорит каждое событие и что от сказанного
 // остаётся после чтения, обрыва, «Повторить», жеста и «Проверить».
 
-const { unconfirmed, earlier, done, unread } = PAGE_NOTES;
+const { unconfirmed, done, unread } = PAGE_NOTES;
 const { conflict, superseded, unsure, check } = FORM_TEXTS;
 const ASK = `${unsure} ${check}`;
 
@@ -185,7 +185,7 @@ describe('PageWords — что снимает жест', () => {
   test('сомнение: другое действие и выбор не снимают, удача того же — снимает', () => {
     const words = of(SILENT);
     expect(words.chosen(seen).note).toBe(SILENT.note);
-    expect(words.settled(seen).note).toBe(earlier);
+    expect(words.settled(seen).note).toBe(unconfirmed);
     expect(words.settled(seen).doubted).toBe(true);
     const same = { at: 15, key: 'первое' };
     expect(words.settled(same).doubted).toBe(true);
@@ -210,12 +210,12 @@ describe('PageWords — что снимает жест', () => {
     const next = of(SILENT).settled(seen, taken('второе'), 20);
     expect(next.note).toBe(superseded);
     expect(next.settled({ at: 15 }).note).toBe(superseded);
-    expect(next.settled({ at: 25 }).note).toBe(earlier);
+    expect(next.settled({ at: 25 }).note).toBe(unconfirmed);
   });
 
   test('отказ и сомнение — вместе, сомнение последним', () => {
     expect(of(SILENT).settled(seen, DENIED, 20).note).toBe(
-      `Нет доступа. ${earlier}`,
+      `Нет доступа. ${unconfirmed}`,
     );
     expect(of(DENIED).settled(kept, SILENT, 20).note).toBe(
       `Нет доступа. ${SILENT.note}`,
@@ -265,5 +265,94 @@ describe('PageWords — «Проверить», нажатое в 15', () => {
   test('отказ приложения закрывает только начатое раньше чтения', () => {
     expect(of(SILENT).refused(20, 15).doubted).toBe(false);
     expect(of(SILENT).refused(20, 5).doubted).toBe(true);
+  });
+});
+
+describe('PageWords — слова называют дело', () => {
+  const MILK = 'Выполнить — Купить молоко';
+  const MOM = 'Выполнить — Позвонить маме';
+  const cut = (key: string, deed: string): PageSaid => ({
+    note: unconfirmed,
+    next: unconfirmed,
+    lost: unconfirmed,
+    offline: PAGE_NOTES.interruptedAct,
+    doubt: { key, check: unconfirmed },
+    deed,
+  });
+  const MILK_CUT = cut('первое', MILK);
+  const pressed = { at: 15, key: 'второе', deed: MOM };
+
+  test('имя в кавычках, точка, текст; слово без имени — как есть', () => {
+    expect(of({ ...DONE, deed: MILK }).note).toBe(`«${MILK}». ${done}`);
+    expect(of(DONE).note).toBe(done);
+    expect(of(MILK_CUT).broken(20).note).toBe(
+      `«${MILK}». ${PAGE_NOTES.interruptedAct}`,
+    );
+  });
+
+  test('два сомнения с разными именами видны оба, одним текстом', () => {
+    const both = of(MILK_CUT).settled(pressed, cut('второе', MOM), 20);
+    expect(both.note).toBe(`«${MILK}», «${MOM}». ${unconfirmed}`);
+  });
+
+  test('другое действие имя прежнего сомнения не трогает', () => {
+    expect(of(MILK_CUT).settled(pressed).note).toBe(
+      `«${MILK}». ${unconfirmed}`,
+    );
+  });
+
+  test('«эта не записана, а прошлая могла» чужое сомнение не прячет', () => {
+    const words = of(MILK_CUT).settled(
+      pressed,
+      { ...taken('второе'), deed: MOM },
+      20,
+    );
+    expect(words.note).toBe(
+      `«${MILK}». ${unconfirmed} «${MOM}». ${superseded}`,
+    );
+  });
+
+  test('«могла записаться» о том же деле прячет прежнее, о чужом — нет', () => {
+    const mine = of(MILK_CUT).say({
+      ...silent('второе'),
+      deed: MILK,
+      at: 20,
+    });
+    expect(mine.note).toBe(`«${MILK}». ${SILENT.note}`);
+    const other = of(MILK_CUT).say({ ...silent('второе'), deed: MOM, at: 20 });
+    expect(other.note).toBe(
+      `«${MILK}». ${unconfirmed} «${MOM}». ${SILENT.note}`,
+    );
+  });
+
+  test('«Проверить» не удалось: у чужого дела свои слова', () => {
+    const both = of(MILK_CUT).say({
+      ...taken('второе'),
+      deed: MOM,
+      at: 12,
+    });
+    const why = `${PAGE_NOTES.unchecked}: Сервис молчит.`;
+    expect(both.unchecked(15, 20, 'Сервис молчит').note).toBe(
+      `«${MILK}». ${why} ${unconfirmed} «${MOM}». ${why} ${superseded}`,
+    );
+  });
+
+  test('«Проверить» прочитало экран: одно «обновлён» на оба дела', () => {
+    const both = of(MILK_CUT).settled(pressed, cut('второе', MOM), 20);
+    expect(both.checked(25, 30).note).toBe(
+      `«${MILK}», «${MOM}». ${PAGE_NOTES.checked}`,
+    );
+  });
+
+  test('не исполненное из очереди называет дело нажатия', () => {
+    const skipped: PageSaid = { ...PASSING, skipped: true };
+    const words = of({ ...UNREAD, deed: MILK }).settled(
+      { at: 5, key: 'второе', deed: MOM },
+      skipped,
+      20,
+    );
+    expect(words.note).toBe(
+      `«${MILK}». ${unread}. «${MOM}». ${PAGE_NOTES.skipped}`,
+    );
   });
 });

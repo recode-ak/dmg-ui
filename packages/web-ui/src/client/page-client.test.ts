@@ -27,6 +27,7 @@ import {
   AppCodeLoaders,
   CodeLoader,
   CodeLoaders,
+  type DataOf,
   FORM_TEXTS,
   type InstanceView,
   type LoadContext,
@@ -59,6 +60,7 @@ import {
   TaskListScreenDef,
 } from 'dmg-ui/example';
 import { MemoryUiObserver } from 'dmg-ui/testing';
+import { UiScene } from 'dmg-ui/testing/fixtures';
 import * as v from 'valibot';
 import { ManualPageClock, MemoryPageHistory } from '../../testing';
 import { examplePagesViews } from '../../testing/text-views/example-pages.views';
@@ -122,7 +124,7 @@ const TASKS = [
 const LIST = { screen: LIST_ID, params: { page: 0 } };
 const ASSIGNED = { screen: ASSIGNED_ID, params: {} };
 /** Субъект из `hello` — JSON проекта: `{ uuid, roles }`; владелец `TASKS`. */
-const SUBJECT_WIRE = { uuid: SUBJECT_ID, roles: [] };
+const SUBJECT_WIRE = { uuid: SUBJECT_ID, roles: [] as string[] };
 const CONTEXT = {
   locale: 'ru-RU',
   timeZone: 'Asia/Oral',
@@ -305,8 +307,14 @@ const tab = (
   return { client, end, observer, faults, text, clock };
 };
 
+/** Слова о деле: впереди его имя — «кнопка — строка». */
+const about = (deed: string, words: string) => `«${deed}». ${words}`;
+const CREATE = 'Создать задачу';
+const COMPLETE = '✅ Выполнить — Хлеб';
+const REGISTER = 'Зарегистрировать';
+
 /** Отказ второго действия рядом с сомнением о первом. */
-const DENIED_EARLIER = `${ErrorText.of(denied).summary} ${PAGE_NOTES.earlier}`;
+const DENIED_EARLIER = `${ErrorText.of(denied).summary} ${about(CREATE, PAGE_NOTES.unconfirmed)}`;
 
 /** Вкладка со списком в `main`. */
 const listed = async (end?: StubEnd) => {
@@ -2093,10 +2101,10 @@ describe('PageClient — обрыв и переподключение', () => {
     expect(client.region('main')).toMatchObject({
       status: 'ready',
       stale: offline,
-      note: PAGE_NOTES.interrupted,
+      note: about(CREATE, PAGE_NOTES.interruptedAct),
     });
-    expect(PAGE_NOTES.interrupted).toBe(
-      'Связь прервалась — результат будет виден после переподключения',
+    expect(PAGE_NOTES.interruptedAct).toBe(
+      'Связь прервалась. Записалось ли, пока неизвестно.',
     );
   });
 
@@ -2114,11 +2122,15 @@ describe('PageClient — обрыв и переподключение', () => {
   test('обрыв в ожидании у действия с командой: после перечитывания — «могла записаться»', async () => {
     const { client } = await interrupted();
 
-    expect(client.region('main').note).toBe(PAGE_NOTES.interrupted);
+    expect(client.region('main').note).toBe(
+      about(CREATE, PAGE_NOTES.interruptedAct),
+    );
     await client.attach(nextEnd());
 
     expect(client.region('main').stale).toBeUndefined();
-    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
+    expect(client.region('main').note).toBe(
+      about(CREATE, PAGE_NOTES.unconfirmed),
+    );
   });
 
   test('обрыв в ожидании у варианта вклада с командой: «могла записаться», без броска', async () => {
@@ -2133,10 +2145,15 @@ describe('PageClient — обрыв и переподключение', () => {
 
     end.drop();
     expect(await adding).toMatchObject({ kind: 'refused' });
-    expect(client.region('main').note).toBe(PAGE_NOTES.interrupted);
+    const added = '➕ Добавить задачу';
+    expect(client.region('main').note).toBe(
+      about(added, PAGE_NOTES.interruptedAct),
+    );
     await client.attach(nextEnd().answer('getUser', user));
 
-    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
+    expect(client.region('main').note).toBe(
+      about(added, PAGE_NOTES.unconfirmed),
+    );
   });
 
   test('обрыв у действия без команды: после перечитывания заметки нет', async () => {
@@ -2189,7 +2206,9 @@ describe('PageClient — обрыв и переподключение', () => {
       err(ErrorDef.serialize(denied)),
     );
     await client.attach(next);
-    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
+    expect(client.region('main').note).toBe(
+      about(CREATE, PAGE_NOTES.unconfirmed),
+    );
 
     await client.submit('main', 'create', { title: 'Яйца' });
 
@@ -2223,14 +2242,14 @@ describe('PageClient — обрыв и переподключение', () => {
         requestId: 'draft-5',
         reason: 'input',
       }),
-      offlineNote: PAGE_NOTES.unconfirmedOffline,
-      fresh: FORM_TEXTS.superseded,
+      offlineNote: about(CREATE, PAGE_NOTES.unconfirmedOffline),
+      fresh: about(CREATE, FORM_TEXTS.superseded),
     },
     {
       name: 'SERVER_INTERNAL от сервера о записи не говорит — ветка обрыва',
       error: CoreErrors.SERVER_INTERNAL.make(),
-      offlineNote: PAGE_NOTES.interrupted,
-      fresh: PAGE_NOTES.unconfirmed,
+      offlineNote: about(CREATE, PAGE_NOTES.interruptedAct),
+      fresh: about(CREATE, PAGE_NOTES.unconfirmed),
     },
   ];
 
@@ -2259,7 +2278,10 @@ describe('PageClient — обрыв и переподключение', () => {
     await client.submit('main', 'create', { title: 'Хлеб' });
 
     expect(client.region('main')).toMatchObject({
-      note: `${ErrorText.of(error).summary}. ${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`,
+      note: about(
+        CREATE,
+        `${ErrorText.of(error).summary}. ${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`,
+      ),
       check: true,
     });
   });
@@ -2570,10 +2592,12 @@ describe('PageClient — обрыв и переподключение', () => {
     const { client, view } = await unread(taken);
 
     expectKept(client, view);
-    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmedOffline);
+    expect(client.region('main').note).toBe(
+      about(CREATE, PAGE_NOTES.unconfirmedOffline),
+    );
     await expectReread(client);
     expect(client.region('main')).toMatchObject({
-      note: FORM_TEXTS.superseded,
+      note: about(CREATE, FORM_TEXTS.superseded),
       check: true,
     });
   });
@@ -2609,8 +2633,8 @@ describe('PageClient — обрыв и переподключение', () => {
     {
       cause: 'input',
       error: taken,
-      offlineNote: PAGE_NOTES.unconfirmedOffline,
-      fresh: FORM_TEXTS.superseded,
+      offlineNote: about(CREATE, PAGE_NOTES.unconfirmedOffline),
+      fresh: about(CREATE, FORM_TEXTS.superseded),
       refused: undefined,
     },
   ];
@@ -4267,7 +4291,9 @@ describe('PageClient — отказы формы: поле и конфликт �
     });
     expect(end.names().filter((name) => name === 'listTasks')).toHaveLength(2);
     expect(refreshPeriods(log)).toBe(1);
-    expect(client.region('main').note).toBe(FORM_TEXTS.superseded);
+    expect(client.region('main').note).toBe(
+      about(CREATE, FORM_TEXTS.superseded),
+    );
     // Прочиталось не по нажатию: слова прежние, «Проверить» остаётся.
     expect(client.region('main').check).toBe(true);
     expect(client.region('main').view?.status).toBe('ready');
@@ -6066,7 +6092,9 @@ describe('PageClient — ожидаемый итог действия', () => {
     expect(statusOf(client.region('side'))).toBe('open');
     const outcome = await acting;
     expect(outcome).toMatchObject({ kind: 'refused' });
-    expect(client.region('side').note).toBe(PAGE_NOTES.interrupted);
+    expect(client.region('side').note).toBe(
+      about('Выполнить', PAGE_NOTES.interruptedAct),
+    );
     expect(client.region('side').expected).toBeUndefined();
     const next = nextEnd();
     await client.attach(next);
@@ -7444,8 +7472,11 @@ describe('PageClient.check — действие могло записаться'
   const silent = CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' });
   const silence = err(ErrorDef.serialize(silent));
   const UNSURE = `${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`;
-  const SAID = `${ErrorText.of(silent).summary}. ${UNSURE}`;
-  const FAILED = `${PAGE_NOTES.unchecked}: ${ErrorText.of(silent).summary}. ${UNSURE}`;
+  const SAID = about(CREATE, `${ErrorText.of(silent).summary}. ${UNSURE}`);
+  const FAILED = about(
+    CREATE,
+    `${PAGE_NOTES.unchecked}: ${ErrorText.of(silent).summary}. ${UNSURE}`,
+  );
   const conflict = (reason: 'input' | 'executed' | 'in_progress') =>
     CoreErrors.REQUEST_CONFLICT.make({ requestId: 'draft-5', reason });
 
@@ -7465,12 +7496,15 @@ describe('PageClient.check — действие могло записаться'
     {
       name: 'сбой на сервере',
       error: CoreErrors.SERVER_INTERNAL.make(),
-      note: `${ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary}. ${UNSURE}`,
+      note: about(
+        CREATE,
+        `${ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary}. ${UNSURE}`,
+      ),
     },
     {
       name: 'прошлая ещё идёт',
       error: conflict('in_progress'),
-      note: `${FORM_TEXTS.stillRunning} ${FORM_TEXTS.check}`,
+      note: about(CREATE, `${FORM_TEXTS.stillRunning} ${FORM_TEXTS.check}`),
     },
   ])('$name: слова и признак, область сама не читается', async (row) => {
     const { client, end } = await doubtful(row.error);
@@ -7504,7 +7538,10 @@ describe('PageClient.check — действие могло записаться'
     const state = client.region('main');
     expect(state).toMatchObject({ status: 'ready', refreshing: false });
     expect(JSON.stringify(state.view?.data)).toContain('Яйца');
-    expect(state).toMatchObject({ note: PAGE_NOTES.checked, check: true });
+    expect(state).toMatchObject({
+      note: about(CREATE, PAGE_NOTES.checked),
+      check: true,
+    });
     expect(end.watches()).toHaveLength(2);
     expect(end.unwatches()).toHaveLength(1);
     // Прочитанное не говорит «не записалось»: проверить можно ещё раз.
@@ -7555,7 +7592,10 @@ describe('PageClient.check — действие могло записаться'
     expect(client.region('main')).toMatchObject({
       status: 'ready',
       check: true,
-      note: `${PAGE_NOTES.unchecked}: ${PAGE_NOTES.failed}. ${UNSURE}`,
+      note: about(
+        CREATE,
+        `${PAGE_NOTES.unchecked}: ${PAGE_NOTES.failed}. ${UNSURE}`,
+      ),
     });
   });
 
@@ -7641,7 +7681,7 @@ describe('PageClient.check — действие могло записаться'
     const { view, note, check } = client.region('main');
     expect(view?.state).toEqual({ selected: [TASK_A] });
     expect(JSON.stringify(view?.data)).toContain('Яйца');
-    expect([note, check]).toEqual([PAGE_NOTES.checked, true]);
+    expect([note, check]).toEqual([about(CREATE, PAGE_NOTES.checked), true]);
   });
 
   test('действие во время чтения после input: видны оба, и после обрыва тоже', async () => {
@@ -7695,7 +7735,10 @@ describe('PageClient.check — действие могло записаться'
     );
 
     expect(outcome).toMatchObject({ refusal: { field: 'title' } });
-    expect(client.region('main')).toMatchObject({ note: UNSURE, check: true });
+    expect(client.region('main')).toMatchObject({
+      note: about('Зарегистрировать', UNSURE),
+      check: true,
+    });
   });
 
   test('действие без операции упало: записывать было нечего — его текст, без признака', async () => {
@@ -7733,7 +7776,7 @@ describe('PageClient.check — действие могло записаться'
     const asked = await client.submit('main', 'completeSelected', {});
     expect(asked.kind).toBe('confirm');
     expect(client.region('main')).toMatchObject({
-      note: PAGE_NOTES.earlier,
+      note: about(CREATE, PAGE_NOTES.unconfirmed),
       check: true,
     });
 
@@ -7777,7 +7820,7 @@ describe('PageClient.check — действие могло записаться'
     await client.attach(nextEnd());
 
     expect(client.region('main')).toMatchObject({
-      note: PAGE_NOTES.unconfirmed,
+      note: about(CREATE, PAGE_NOTES.unconfirmed),
       check: true,
     });
   });
@@ -7800,7 +7843,7 @@ describe('PageClient.check — действие могло записаться'
     await client.attach(nextEnd());
 
     expect(client.region('main')).toMatchObject({
-      note: PAGE_NOTES.unconfirmed,
+      note: about(CREATE, PAGE_NOTES.unconfirmed),
       check: true,
     });
   });
@@ -7818,7 +7861,7 @@ describe('PageClient.check — действие могло записаться'
     await client.attach(nextEnd());
 
     expect(client.region('main')).toMatchObject({
-      note: PAGE_NOTES.unconfirmed,
+      note: about(CREATE, PAGE_NOTES.unconfirmed),
       check: true,
     });
   });
@@ -7835,7 +7878,7 @@ describe('PageClient.check — действие могло записаться'
     await client.attach(nextEnd());
 
     expect(client.region('main')).toMatchObject({
-      note: PAGE_NOTES.unconfirmed,
+      note: about(CREATE, PAGE_NOTES.unconfirmed),
       check: true,
     });
   });
@@ -7870,7 +7913,7 @@ describe('PageClient.check — действие могло записаться'
     await client.attach(nextEnd());
 
     expect(client.region('main')).toMatchObject({
-      note: PAGE_NOTES.unconfirmed,
+      note: about(CREATE, PAGE_NOTES.unconfirmed),
       check: true,
     });
   });
@@ -7888,12 +7931,15 @@ describe('PageClient.check — действие могло записаться'
     expect(client.region('main')).toMatchObject({
       status: 'ready',
       check: true,
-      note: `${PAGE_NOTES.unchecked}: ${ErrorText.of(silent).summary}. ${FORM_TEXTS.superseded}`,
+      note: about(
+        CREATE,
+        `${PAGE_NOTES.unchecked}: ${ErrorText.of(silent).summary}. ${FORM_TEXTS.superseded}`,
+      ),
     });
     end.answer('listTasks', ok(TASKS));
     await client.check('main');
     expect(client.region('main')).toMatchObject({
-      note: PAGE_NOTES.checked,
+      note: about(CREATE, PAGE_NOTES.checked),
       check: true,
     });
   });
@@ -7910,7 +7956,7 @@ describe('PageClient.check — действие могло записаться'
     expect(outcome.kind).toBe('stayed');
     expect(client.region('side')).toMatchObject({
       status: 'refused',
-      note: PAGE_NOTES.unread,
+      note: about('Назначить', PAGE_NOTES.unread),
     });
     expect(client.region('side').check).toBeUndefined();
   });
@@ -8008,7 +8054,7 @@ describe('PageClient — слова о неизвестном исходе не 
     await Promise.all([first, second]);
 
     expect(client.region('main').note).toBe(
-      `${ErrorText.of(denied).summary} ${FORM_TEXTS.superseded}`,
+      `${ErrorText.of(denied).summary} ${about(CREATE, FORM_TEXTS.superseded)}`,
     );
     expect(client.region('main').check).toBe(true);
   });
@@ -8048,7 +8094,7 @@ describe('PageClient — слова о неизвестном исходе не 
     await sending;
 
     const { note, check, view } = client.region('main');
-    expect([note, check]).toEqual([FORM_TEXTS.superseded, true]);
+    expect([note, check]).toEqual([about(CREATE, FORM_TEXTS.superseded), true]);
     expect(view?.state).toEqual({ selected: [TASK_A] });
   });
 
@@ -8060,7 +8106,10 @@ describe('PageClient — слова о неизвестном исходе не 
       aggregate: 'task',
       uuid: TASK_A,
     });
-    const DOUBT = { note: PAGE_NOTES.unconfirmed, check: true } as const;
+    const DOUBT = {
+      note: about(CREATE, PAGE_NOTES.unconfirmed),
+      check: true,
+    } as const;
     const marksOf = (client: PageClient, region: PageRegionName = 'main') => {
       const { note, check } = client.region(region);
       return { note, check };
@@ -8135,7 +8184,7 @@ describe('PageClient — слова о неизвестном исходе не 
       { name: 'экран прочитан', read: ok(TASKS), status: 'ready' },
       { name: 'снова отказ', read: silence, status: 'refused' },
     ] as const)(
-      '«показать не удалось» → повтор, $name: «Действие выполнено»',
+      '«показать не удалось» → повтор, $name: «Готово»',
       async ({ read, status }) => {
         const { client, end } = await listed(answered());
         await client.submit('main', 'open', { taskId: TASK_B });
@@ -8147,7 +8196,7 @@ describe('PageClient — слова о неизвестном исходе не 
 
         expect(client.region('side').status).toBe(status);
         expect(marksOf(client, 'side')).toEqual({
-          note: 'Действие выполнено',
+          note: about('Назначить', 'Готово'),
           check: undefined,
         });
       },
@@ -8164,7 +8213,7 @@ describe('PageClient — слова о неизвестном исходе не 
 
       expect(client.region('side')).toMatchObject({
         status: 'refused',
-        note: PAGE_NOTES.unread,
+        note: about('Назначить', PAGE_NOTES.unread),
       });
     });
 
@@ -8224,7 +8273,13 @@ describe('PageClient — слова о неизвестном исходе не 
       const retrying = client.retry('main');
       expect(client.region('main').status).toBe('loading');
       expect(client.region('main').check).toBeUndefined();
-      await client.attach(nextEnd());
+      // Другие роли на новом соединении — другой человек: роли те же.
+      await client.attach(
+        nextEnd({
+          ...CONTEXT,
+          subject: { uuid: SUBJECT_ID, roles: ['admin'] },
+        }),
+      );
       await retrying;
 
       expect(marksOf(client)).toEqual(DOUBT);
@@ -8240,7 +8295,10 @@ describe('PageClient — слова о неизвестном исходе не 
       {
         name: 'input перед обрывом',
         answer: conflicted,
-        words: { note: FORM_TEXTS.superseded, check: true },
+        words: {
+          note: about(CREATE, FORM_TEXTS.superseded),
+          check: true,
+        },
         arrived: true,
       },
       {
@@ -8345,7 +8403,10 @@ describe('PageClient — слова о неизвестном исходе не 
     const { view, note, check, refreshing } = client.region('main');
     expect(view?.state).toEqual({ selected: [TASK_A] });
     expect([note, check, refreshing]).toEqual([
-      `Проверить не удалось. ${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`,
+      about(
+        CREATE,
+        `Проверить не удалось. ${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`,
+      ),
       true,
       false,
     ]);
@@ -8376,7 +8437,7 @@ describe('PageClient — слова о неизвестном исходе не 
     expect(client.region('main').refreshing).toBe(false);
   });
 
-  test('обрыв между удачным действием и перечитыванием — «Действие выполнено»', async () => {
+  test('обрыв между удачным действием и перечитыванием — «Готово»', async () => {
     const end = answered().answer('completeTask', ok({}));
     const { client } = await listed(end);
     end.hold('listTasks');
@@ -8395,7 +8456,7 @@ describe('PageClient — слова о неизвестном исходе не 
       status: 'ready',
       stale: 'offline',
     });
-    expect(client.region('main').note).toBe(PAGE_NOTES.done);
+    expect(client.region('main').note).toBe(about(COMPLETE, PAGE_NOTES.done));
   });
 
   test('выбор, вставший за перечитыванием, ложится на прочитанный проверкой экран, а не пишет «Экран закрыт»', async () => {
@@ -8425,7 +8486,7 @@ describe('PageClient — слова о неизвестном исходе не 
 
     expect(outcome).toEqual({ kind: 'changed' });
     expect(client.region('main').view?.state).toEqual({ selected: [TASK_A] });
-    expect(client.region('main').note).toBe(PAGE_NOTES.checked);
+    expect(client.region('main').note).toBe(about(CREATE, PAGE_NOTES.checked));
   });
 
   test('выбор, переживший свой экран, на другом «Экран закрыт» не пишет', async () => {
@@ -8467,10 +8528,9 @@ describe('PageClient — слова области: события не зати
   const DENIED = ErrorText.of(denied).summary;
   const UNSURE = `${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`;
   const SAID = `${ErrorText.of(silent).summary}. ${UNSURE}`;
-  const EARLIER =
-    'Отправленное раньше могло записаться. Проверь, прежде чем отправлять ещё раз.';
+  const EARLIER = about(CREATE, UNSURE);
   const UNSAVED = 'Не записано: данные изменились';
-  const DONE = 'Действие выполнено';
+  const DONE = 'Готово';
   const said = (client: PageClient, region: PageRegionName = 'main') => {
     const { note, check } = client.region(region);
     return { note, check };
@@ -8526,7 +8586,7 @@ describe('PageClient — слова области: события не зати
 
     test('оба могли записаться — слова одни, кнопка есть', async () => {
       expect(said(await queued(silence, silence))).toEqual(
-        words(EARLIER, true),
+        words(`«${CREATE}», «${COMPLETE}». ${UNSURE}`, true),
       );
     });
 
@@ -8571,12 +8631,16 @@ describe('PageClient — слова области: события не зати
     };
 
     test('выбор: «Действие выполнено» остаётся', async () => {
-      expect(said(await unread(toggle))).toEqual(words(PAGE_NOTES.unread));
+      expect(said(await unread(toggle))).toEqual(
+        words(about(COMPLETE, PAGE_NOTES.unread)),
+      );
     });
 
     test('второе действие: видно, что первое выполнено, а оно — нет', async () => {
       expect(said(await unread((client) => create(client)))).toEqual(
-        words(`${PAGE_NOTES.unread}. Следующее действие не выполнено`),
+        words(
+          `${about(COMPLETE, PAGE_NOTES.unread)}. ${about(CREATE, 'Не выполнено')}`,
+        ),
       );
     });
 
@@ -8639,7 +8703,10 @@ describe('PageClient — слова области: события не зати
       await reading;
 
       expect(said(client)).toEqual(
-        words(`${DENIED} ${PAGE_NOTES.unchecked}. ${EARLIER}`, true),
+        words(
+          `${DENIED} ${about(CREATE, `${PAGE_NOTES.unchecked}. ${UNSURE}`)}`,
+          true,
+        ),
       );
     });
   });
@@ -8661,11 +8728,15 @@ describe('PageClient — слова области: события не зати
       await expect(retrying).rejects.toThrow('не загрузился');
 
       expect(client.region('main').status).toBe('empty');
-      expect(said(client)).toEqual(words(PAGE_NOTES.unconfirmed));
+      expect(said(client)).toEqual(
+        words(about(CREATE, PAGE_NOTES.unconfirmed)),
+      );
 
       // Без связи проверять нечем и у пустой области; со связью — есть.
       await client.attach(nextEnd());
-      expect(said(client)).toEqual(words(PAGE_NOTES.unconfirmed, true));
+      expect(said(client)).toEqual(
+        words(about(CREATE, PAGE_NOTES.unconfirmed), true),
+      );
     });
 
     test('экран не открылся, потом обрыв: у пустой области «Проверить» снята', async () => {
@@ -8683,7 +8754,9 @@ describe('PageClient — слова области: события не зати
 
       end.drop();
 
-      expect(said(client)).toEqual(words(PAGE_NOTES.unconfirmed));
+      expect(said(client)).toEqual(
+        words(about(CREATE, PAGE_NOTES.unconfirmed)),
+      );
     });
 
     test('обрыв, пока грузится код цели: «выполнено» видно', async () => {
@@ -8698,7 +8771,7 @@ describe('PageClient — слова области: события не зати
 
       end.drop();
 
-      expect(said(client, 'side')).toEqual(words(DONE));
+      expect(said(client, 'side')).toEqual(words(about(REGISTER, DONE)));
       loading.resolve();
       await sending;
     });
@@ -8717,7 +8790,7 @@ describe('PageClient — слова области: события не зати
       await end.flush();
 
       expect(client.region('side').status).toBe('loading');
-      expect(said(client, 'side')).toEqual(words(DONE));
+      expect(said(client, 'side')).toEqual(words(about(REGISTER, DONE)));
       // Экран открыт и прочитан по новой связи — говорить уже не о чем.
       loading.resolve();
       await client.attach(nextEnd());
@@ -8742,25 +8815,25 @@ describe('PageClient — слова области: события не зати
     test('выполнено: видно без связи и после неё', async () => {
       const client = await cut();
       expect(client.region('main').stale).toBe('offline');
-      expect(said(client)).toEqual(words(DONE));
+      expect(said(client)).toEqual(words(about(COMPLETE, DONE)));
 
       await client.attach(nextEnd());
 
       expect(client.region('main').status).toBe('ready');
-      expect(said(client)).toEqual(words(DONE));
+      expect(said(client)).toEqual(words(about(COMPLETE, DONE)));
     });
 
     test('выполнено: экран не прочитан, потом «Повторить»', async () => {
       const client = await cut();
       const next = nextEnd().answer('listTasks', silence);
       await client.attach(next);
-      expect(said(client)).toEqual(words(PAGE_NOTES.unread));
+      expect(said(client)).toEqual(words(about(COMPLETE, PAGE_NOTES.unread)));
       next.answer('listTasks', ok(TASKS));
 
       await client.retry('main');
 
       expect(client.region('main').status).toBe('ready');
-      expect(said(client)).toEqual(words(DONE));
+      expect(said(client)).toEqual(words(about(COMPLETE, DONE)));
     });
   });
 
@@ -8786,7 +8859,10 @@ describe('PageClient — слова области: события не зати
       await next;
 
       expect(said(client)).toEqual(
-        words(`${FORM_TEXTS.conflict}. ${SAID}`, true),
+        words(
+          `${FORM_TEXTS.conflict}. ${about(COMPLETE, `${ErrorText.of(silent).summary}. ${UNSURE}`)}`,
+          true,
+        ),
       );
     });
 
@@ -8818,7 +8894,9 @@ describe('PageClient — слова области: события не зати
       end.drop();
       await Promise.all([first, next]);
       expect(said(client).note).toContain(PAGE_NOTES.conflictOffline);
-      expect(said(client).note).toContain(PAGE_NOTES.interrupted);
+      expect(said(client).note).toContain(
+        about(COMPLETE, PAGE_NOTES.interruptedAct),
+      );
 
       await client.attach(nextEnd());
 
@@ -8883,12 +8961,14 @@ describe('PageClient — слова области: события не зати
       });
       expect(outcome.kind).toBe('moved');
       expect(client.region('side').status).toBe('refused');
-      expect(said(client, 'side')).toEqual(words(PAGE_NOTES.unread));
+      expect(said(client, 'side')).toEqual(
+        words(about(REGISTER, PAGE_NOTES.unread)),
+      );
       registered.readable = true;
 
       await client.retry('side');
 
-      expect(said(client, 'side')).toEqual(words(DONE));
+      expect(said(client, 'side')).toEqual(words(about(REGISTER, DONE)));
     });
 
     test('прочитался — слов нет', async () => {
@@ -8976,7 +9056,9 @@ describe('PageClient — слова области: события не зати
 
       await client.check('main');
 
-      expect(said(client).note).toStartWith('Проверить не удалось: ');
+      expect(said(client).note).toStartWith(
+        about(CREATE, 'Проверить не удалось: '),
+      );
       expect(said(client).check).toBe(true);
     });
 
@@ -9062,7 +9144,7 @@ describe('PageClient — слова области: события не зати
       await complete(client);
       await sending;
 
-      expect(said(client).note).toBe(PAGE_NOTES.interrupted);
+      expect(said(client).note).toBe(about(CREATE, PAGE_NOTES.interruptedAct));
     });
 
     /** Смена прав, чтение по новым ждёт начатые действия весь срок. */
@@ -9085,7 +9167,7 @@ describe('PageClient — слова области: события не зати
       end.release('completeTask');
       await sending;
 
-      expect(said(client)).toEqual(words(DONE));
+      expect(said(client)).toEqual(words(about(COMPLETE, DONE)));
     });
 
     test('действие ждало чтения, а экран заменён — «Данные обновились», не «Экран закрыт»', async () => {
@@ -9125,7 +9207,9 @@ describe('PageClient — слова области: события не зати
 
       expect(reads(end)).toBe(before + 1);
       expect(client.region('main').confirm).toBeUndefined();
-      expect(said(client)).toEqual(words(PAGE_NOTES.checked, true));
+      expect(said(client)).toEqual(
+        words(about(CREATE, PAGE_NOTES.checked), true),
+      );
     });
 
     test('Р2: чтение после конфликта вытеснено, а новое не показано — «не записано» сказано', async () => {
@@ -9161,14 +9245,16 @@ describe('PageClient — слова области: события не зати
       await create(client);
       end.answer('createTask', taken);
       await create(client, 'Соль');
-      expect(said(client)).toEqual(words(FORM_TEXTS.superseded, true));
+      expect(said(client)).toEqual(
+        words(about(CREATE, FORM_TEXTS.superseded), true),
+      );
       end.answer('listTasks', silence);
 
       await client.check('main');
 
       expect(said(client)).toEqual(
         words(
-          `${PAGE_NOTES.unchecked}: ${ErrorText.of(silent).summary.replace(/\.$/, '')}. ${FORM_TEXTS.superseded}`,
+          `«${CREATE}». ${PAGE_NOTES.unchecked}: ${ErrorText.of(silent).summary.replace(/\.$/, '')}. ${FORM_TEXTS.superseded}`,
           true,
         ),
       );
@@ -9234,7 +9320,7 @@ describe('PageClient — слова области: события не зати
 
       expect(screenIn(client, 'main')).toBe(REWRITE.screen);
       expect(client.region('main').confirm).toBeDefined();
-      expect(said(client)).toEqual(words(DONE));
+      expect(said(client)).toEqual(words(about(REGISTER, DONE)));
     });
 
     test.each([
@@ -9261,7 +9347,7 @@ describe('PageClient — слова области: события не зати
       expect(side).toHaveLength(1);
       expect(screenIn(client, 'side')).toBe(row.left);
       expect(screenIn(client, 'main')).toBe(REWRITE.screen);
-      expect(said(client)).toEqual(words(DONE));
+      expect(said(client)).toEqual(words(about(REGISTER, DONE)));
     });
 
     test('из side в main: в main нажато другое — main цел, слова у side', async () => {
@@ -9273,7 +9359,7 @@ describe('PageClient — слова области: события не зати
       expect(screenIn(client, 'main')).toBe(REWRITE.screen);
       expect(client.region('main').confirm).toBeDefined();
       expect(screenIn(client, 'side')).toBe(REWRITE.screen);
-      expect(said(client, 'side')).toEqual(words(DONE));
+      expect(said(client, 'side')).toEqual(words(about(REGISTER, DONE)));
     });
 
     test('из окна в main, открытую после нажатия: окно не закрыто', async () => {
@@ -9283,7 +9369,7 @@ describe('PageClient — слова области: события не зати
       await answer();
 
       expect(screenIn(client, 'main')).toBe(REWRITE.screen);
-      expect(said(client, 'modal')).toEqual(words(DONE));
+      expect(said(client, 'modal')).toEqual(words(about(REGISTER, DONE)));
     });
 
     test('в другую: цель не трогали — переход прежний, окно закрыто', async () => {
@@ -9458,7 +9544,9 @@ describe('PageClient — слова области: события не зати
 
     await expect(register()).rejects.toThrow('не загрузился');
 
-    expect(said(client, 'side')).toEqual(words(PAGE_NOTES.unread));
+    expect(said(client, 'side')).toEqual(
+      words(about(REGISTER, PAGE_NOTES.unread)),
+    );
     expect(said(client)).toEqual(words(undefined));
   });
 
@@ -9482,7 +9570,12 @@ describe('PageClient — слова области: события не зати
     end.release('completeTask');
     await first;
 
-    expect(said(client)).toEqual(words(`${DONE}. ${SAID}`, true));
+    expect(said(client)).toEqual(
+      words(
+        `${about(COMPLETE, DONE)}. ${about(COMPLETE, `${ErrorText.of(silent).summary}. ${UNSURE}`)}`,
+        true,
+      ),
+    );
   });
 
   test('«Проверить» не удалось, потом обрыв: о самой отправке сказано один раз', async () => {
@@ -9494,7 +9587,7 @@ describe('PageClient — слова области: события не зати
     end.answer('listTasks', silence);
     await create(client);
     const before = said(client).note;
-    expect(before).toStartWith('Проверить не удалось: ');
+    expect(before).toStartWith(about(COMPLETE, 'Проверить не удалось: '));
 
     end.drop();
 
@@ -9524,7 +9617,7 @@ describe('PageClient — слова области: события не зати
     expect(client.region('main').address?.screen).toBe(
       'rewriteUi/forms/rewrite',
     );
-    expect(said(client)).toEqual(words(DONE));
+    expect(said(client)).toEqual(words(about(REGISTER, DONE)));
   });
 
   test('«Экран недоступен» пустой области уступает пришедшему исходу', async () => {
@@ -9545,13 +9638,23 @@ describe('PageClient — слова области: события не зати
     end.release('completeTask');
     await sending;
 
-    expect(said(client)).toEqual(words(DONE));
+    expect(said(client)).toEqual(words(about(COMPLETE, DONE)));
   });
 
   describe('«Повторить» — тот же экран: исход действия в пути доходит (Н1)', () => {
     test.each([
-      { name: 'удалось', answer: ok({}), after: words(DONE) },
-      { name: 'без ответа', answer: silence, after: words(SAID, true) },
+      { name: 'удалось', answer: ok({}), after: words(about(COMPLETE, DONE)) },
+      {
+        name: 'без ответа',
+        answer: silence,
+        after: words(
+          about(
+            COMPLETE,
+            `${ErrorText.of(silent).summary}. ${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`,
+          ),
+          true,
+        ),
+      },
     ])('действие $name', async (row) => {
       const t = await listed(answered().answer('completeTask', row.answer));
       const { client, end, clock } = t;
@@ -9602,7 +9705,9 @@ describe('PageClient — слова области: события не зати
       await client.check('main');
 
       expect(client.region('main').status).toBe('ready');
-      expect(said(client)).toEqual(words(PAGE_NOTES.unconfirmed, true));
+      expect(said(client)).toEqual(
+        words(about(CREATE, PAGE_NOTES.unconfirmed), true),
+      );
     });
 
     test('второе нажатие, пока открывается, — ничего', async () => {
@@ -9655,7 +9760,7 @@ describe('PageClient — слова области: события не зати
       ).rejects.toThrow('не загрузился');
 
       expect(client.region('modal').status).toBe('empty');
-      expect(said(client)).toEqual(words(PAGE_NOTES.unread));
+      expect(said(client)).toEqual(words(about(REGISTER, PAGE_NOTES.unread)));
     });
   });
 
@@ -9704,11 +9809,27 @@ describe('PageClient — слова области: события не зати
     test('сомнение остаётся', async () => {
       const { client, answer } = await closing(silence);
       await client.confirm('side');
-      expect(said(client, 'side')).toEqual(words(SAID, true));
+      expect(said(client, 'side')).toEqual(
+        words(
+          about(
+            'Выполнить выбранные',
+            `${ErrorText.of(silent).summary}. ${UNSURE}`,
+          ),
+          true,
+        ),
+      );
 
       await answer();
 
-      expect(said(client, 'side')).toEqual(words(SAID, true));
+      expect(said(client, 'side')).toEqual(
+        words(
+          about(
+            'Выполнить выбранные',
+            `${ErrorText.of(silent).summary}. ${UNSURE}`,
+          ),
+          true,
+        ),
+      );
     });
 
     test('исход действия в пути доходит', async () => {
@@ -9721,7 +9842,15 @@ describe('PageClient — слова области: события не зати
       end.release('completeTasks');
       await working;
 
-      expect(said(client, 'side')).toEqual(words(SAID, true));
+      expect(said(client, 'side')).toEqual(
+        words(
+          about(
+            'Выполнить выбранные',
+            `${ErrorText.of(silent).summary}. ${UNSURE}`,
+          ),
+          true,
+        ),
+      );
     });
   });
 
@@ -9737,7 +9866,7 @@ describe('PageClient — слова области: события не зати
       });
 
       expect(outcome.kind).toBe('exited');
-      expect(said(client)).toEqual(words(PAGE_NOTES.unread));
+      expect(said(client)).toEqual(words(about(REGISTER, PAGE_NOTES.unread)));
     });
 
     test('подпись выхода «назад» переживает обрыв и перечитывание', async () => {
@@ -10038,7 +10167,7 @@ describe('PageClient — несвежий экран', () => {
 
     const state = client.region('main');
     expect([state.stale, state.catchUp]).toEqual([undefined, undefined]);
-    expect(state.note).toBe(PAGE_NOTES.checked);
+    expect(state.note).toBe(about(CREATE, PAGE_NOTES.checked));
   });
 
   const presses: {
@@ -10387,5 +10516,261 @@ describe('PageClient — несвежий экран', () => {
     await end.flush();
 
     expect(clock.pending()).toEqual([]);
+  });
+});
+
+/** Список, где «Выполнить» строки спрашивает подтверждение: в учебном наборе такого нет. */
+const AskedListDef = ScreenDef.define({
+  name: 'askedList',
+  label: 'Задачи',
+  description: 'Список с подтверждением у строки.',
+  params: v.strictObject({}),
+  reads: [ListTasksUcDef],
+  data: v.object({
+    tasks: v.pipe(
+      v.array(
+        v.object({
+          uuid: v.pipe(v.string(), v.description('Идентификатор')),
+          title: v.pipe(v.string(), v.description('Название')),
+        }),
+      ),
+      v.description('Задачи'),
+    ),
+  }),
+  actions: {
+    complete: {
+      label: 'Выполнить',
+      description: 'Отмечает задачу выполненной.',
+      input: v.object({ taskId: F.uuid('задачи') }),
+      row: { list: 'tasks', key: 'uuid', label: 'title' },
+      uc: CompleteTaskUcDef,
+      confirm: { label: 'Выполнить?', description: 'Вернуть нельзя.' },
+    },
+  },
+});
+
+class AskedListCode extends ScreenCode<typeof AskedListDef> {
+  override readonly actions: Partial<ActionSteps<typeof AskedListDef>> = {
+    complete: {
+      command: ({ input }) => input,
+      done: () => AskedListDef.at({}),
+    },
+  };
+
+  override async load({
+    read,
+  }: LoadContext<typeof AskedListDef>): Promise<
+    Result<DataOf<typeof AskedListDef>, DomainError>
+  > {
+    const listed = await read(ListTasksUcDef, {});
+    if (!listed.ok) return listed;
+    return ok({
+      tasks: listed.value.map(({ uuid, title }) => ({ uuid, title })),
+    });
+  }
+}
+
+const askedList = async (end: StubEnd) => {
+  const scene = new UiScene({ screens: [AskedListDef], entries: {} });
+  const app = UiAppDef.define({
+    name: 'asked',
+    label: 'Список',
+    description: 'Приложение из одного списка.',
+    set: scene.set,
+    channel: PAGE_CHANNEL,
+    stories: [],
+    entries: { start: UiScene.entry(AskedListDef, {}) },
+  });
+  const client = new PageClient({
+    app,
+    codes: AppCodeLoaders.of(app, [
+      CodeLoaders.of(scene.module, [
+        CodeLoader.screen(AskedListDef, async () => new AskedListCode()),
+      ]),
+    ]),
+    routes: [],
+    end,
+    observer: new MemoryUiObserver(),
+  });
+  await client.route('/');
+  return client;
+};
+
+describe('PageClient — слова называют дело', () => {
+  /** «Выполнить» первой строки в пути, связь пропала. */
+  const cut = async () => {
+    const end = answered().answer('completeTask', ok({})).hold('completeTask');
+    const t = await listed(end);
+    const sending = t.client.submitInput(
+      'main',
+      'complete',
+      { taskId: TASK_A },
+      t.client.region('main').view?.revision ?? 0,
+    );
+    await end.flush();
+    end.drop();
+    await sending;
+    return t;
+  };
+
+  test('дело сделано, строки в перечитанном списке нет — имя то же', async () => {
+    const { client } = await cut();
+    await client.attach(nextEnd().answer('listTasks', ok(TASKS.slice(1))));
+
+    expect(client.region('main').note).toBe(
+      about(COMPLETE, PAGE_NOTES.unconfirmed),
+    );
+  });
+
+  test('через вопрос: имя то же, и когда строки потом нет', async () => {
+    const end = answered().answer('completeTask', ok({})).hold('completeTask');
+    const client = await askedList(end);
+    await client.submit('main', 'complete', { taskId: TASK_A });
+    const sending = client.confirm('main');
+    await end.flush();
+    end.drop();
+    await sending;
+    await client.attach(nextEnd().answer('listTasks', ok(TASKS.slice(1))));
+
+    expect(client.region('main').note).toBe(
+      about('Выполнить — Хлеб', PAGE_NOTES.unconfirmed),
+    );
+  });
+
+  test('чужая правка у действия строки без формы — «повтори», а не «введённое осталось»', async () => {
+    const stale = CoreErrors.VERSION_CONFLICT.make({
+      aggregate: 'task',
+      uuid: TASK_A,
+    });
+    const { client } = await listed(
+      answered().answer('completeTask', err(ErrorDef.serialize(stale))),
+    );
+
+    await client.submitInput(
+      'main',
+      'complete',
+      { taskId: TASK_A },
+      client.region('main').view?.revision ?? 0,
+    );
+
+    expect(client.region('main').note).toBe(
+      about(COMPLETE, PAGE_NOTES.unsavedFresh),
+    );
+  });
+});
+
+// Слова области — того человека, который нажимал (D-UI-272): на общей вкладке
+// другой не видит ни заголовка чужой задачи, ни «Проверить», ни вопроса.
+describe('PageClient — сменился человек: слов прежнего на странице нет', () => {
+  const silence = err(
+    ErrorDef.serialize(
+      CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+    ),
+  );
+  const other = {
+    ...CONTEXT,
+    subject: { uuid: testUuid(9), roles: [] },
+  };
+  const roles = {
+    ...CONTEXT,
+    subject: { uuid: SUBJECT_ID, roles: ['admin'] },
+  };
+  const words = (client: PageClient) => {
+    const { note, check, confirm } = client.region('main');
+    return { note, check, confirm };
+  };
+  const NONE = { note: undefined, check: undefined, confirm: undefined };
+
+  /** Сомнение с «Проверить» стоит, и задан вопрос. */
+  const doubtful = async () => {
+    const end = answered().answer('createTask', silence);
+    const t = await listed(end);
+    await t.client.submit('main', 'create', { title: 'Яйца' });
+    await t.client.local('main', 'toggle', { taskId: TASK_A });
+    await t.client.submit('main', 'completeSelected', {});
+    expect(words(t.client)).toMatchObject({ check: true });
+    expect(words(t.client).confirm).toBeDefined();
+    return t;
+  };
+
+  test('пришёл другой: ни заметки, ни «Проверить», ни вопроса', async () => {
+    const { client } = await doubtful();
+
+    await client.attach(nextEnd(other));
+
+    expect(words(client)).toEqual(NONE);
+  });
+
+  test('обрыв посреди «Выполнить», пришёл другой — дело не названо', async () => {
+    const end = answered().answer('completeTask', ok({})).hold('completeTask');
+    const { client } = await listed(end);
+    const sending = client.submitInput(
+      'main',
+      'complete',
+      { taskId: TASK_A },
+      client.region('main').view?.revision ?? 0,
+    );
+    await end.flush();
+    end.drop();
+    await sending;
+
+    await client.attach(nextEnd(other));
+
+    expect(words(client)).toEqual(NONE);
+    expect(client.leftActs().get()).toEqual([]);
+  });
+
+  test.each([
+    { name: 'отказ', answer: silence },
+    { name: 'удача', answer: ok({}) },
+  ])('поздний исход прежнего ($name) новому не сказан', async ({ answer }) => {
+    const end = answered().answer('completeTask', answer).hold('completeTask');
+    const { client } = await listed(end);
+    const sending = client.submitInput(
+      'main',
+      'complete',
+      { taskId: TASK_A },
+      client.region('main').view?.revision ?? 0,
+    );
+    await end.flush();
+    // Новое соединение встало раньше, чем пришёл ответ по прежнему.
+    const attaching = client.attach(nextEnd(other));
+    await end.flush();
+    end.release('completeTask');
+    await Promise.all([attaching, sending]);
+    await end.flush();
+
+    expect(words(client)).toEqual(NONE);
+    expect(client.leftActs().get()).toEqual([]);
+  });
+
+  test('тот же человек, в том числе с другими ролями на том же соединении, — слова на месте', async () => {
+    const { client, end } = await doubtful();
+    const { note } = client.region('main');
+
+    await end.deliver({ kind: 'context', context: roles });
+
+    expect(client.region('main').note).toBe(note);
+    await client.attach(nextEnd(roles));
+    expect(client.region('main').note).toBe(note);
+  });
+
+  test('вход закончился — слова на месте; тот же вернулся — на месте, другой — нет', async () => {
+    const { client, end } = await doubtful();
+    const { note } = client.region('main');
+    const { subject: _, ...anonymous } = CONTEXT;
+
+    await end.deliver({ kind: 'context', context: anonymous });
+    expect(client.region('main').note).toBe(note);
+    await client.attach(nextEnd());
+    expect(client.region('main').note).toBe(note);
+    await client.attach(nextEnd(other));
+    expect(client.region('main').note).toBeUndefined();
+  });
+
+  test('имя дела не в снимке вкладки', async () => {
+    const { client } = await doubtful();
+
+    expect(JSON.stringify(client.snapshot())).not.toContain('Создать задачу');
   });
 });

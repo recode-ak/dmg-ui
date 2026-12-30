@@ -257,7 +257,7 @@ $effect(() =>
             <div class="app-screen">
               <h1 class="dmg-say" tabindex="-1">{place.text}</h1>
               {#if place.note !== undefined}
-                <p class="dmg-note" role="status">{place.note}</p>
+                <p class="dmg-note" role="status">{pageLabel(place.note)}</p>
               {/if}
               <div class="dmg-acts">
                 {#if place.retry}

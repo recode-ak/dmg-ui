@@ -97,7 +97,9 @@ describe('web-приложение: нажал и ушёл', () => {
       const { page } = await opened();
 
       await pressAndLeave(page);
-      expect(await page.text(STRIP)).toContain('«Выполнить», «Мои задачи»');
+      expect(await page.text(STRIP)).toContain(
+        '«Выполнить — Первая», «Мои задачи»',
+      );
       await openFromStrip(page);
     },
     SECONDS,

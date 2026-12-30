@@ -723,7 +723,7 @@ describe('web-приложение: кнопки каркаса на месте 
 
 describe('web-приложение: действие могло записаться (D-UI-248)', () => {
   test(
-    '«Проверить»: сервис лежит — прежний экран и причина, ожил — «Обновлено»; кнопка и фокус на месте',
+    '«Проверить»: сервис лежит — прежний экран и причина, ожил — «Экран обновлён»; кнопка и фокус на месте',
     async () => {
       const { fixture, page } = await started({ files: await lying() });
       await fixture.open(page);
@@ -742,7 +742,9 @@ describe('web-приложение: действие могло записать
 
       await page.click(check);
 
-      await page.waitUntil(`(${said}).startsWith('Проверить не удалось')`);
+      await page.waitUntil(
+        `(${said}).startsWith('«Создать задачу». Проверить не удалось')`,
+      );
       expect(await page.evaluate<boolean>(listed('Первая'))).toBe(true);
       expect(
         await page.evaluate<string>(`document.querySelector('${TITLE}').value`),
@@ -753,7 +755,9 @@ describe('web-приложение: действие могло записать
       await page.evaluate(`document.querySelector('${check}').focus()`);
       await page.click(check);
 
-      await page.waitUntil(`(${said}).startsWith('Обновлено')`);
+      await page.waitUntil(
+        `(${said}).startsWith('«Создать задачу». Экран обновлён')`,
+      );
       expect(
         await page.evaluate<string>(
           'document.activeElement?.textContent.trim()',

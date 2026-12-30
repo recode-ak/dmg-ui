@@ -48,6 +48,7 @@ import { T0, UiScene } from 'dmg-ui/testing/fixtures';
 import { PAGE_CHANNEL, type PageRouteDef } from 'dmg-ui/web-ui';
 import * as v from 'valibot';
 import { PageClient } from '../src/client/page-client';
+import { PAGE_NOTES } from '../src/client/page-client.const';
 import { PageText } from '../src/client/page-text';
 import { PageHost } from '../src/server/page-host';
 import { PageWire } from '../src/wire/page-wire';
@@ -368,7 +369,7 @@ describe('PageClient — отказ input, затем конфликт верс�
         kind: 'refused',
         refusal: { code: CoreErrors.REQUEST_CONFLICT.code, reason: 'input' },
       });
-      expect(side().note).toBe(FORM_TEXTS.superseded);
+      expect(side().note).toBe(`«Выполнить». ${FORM_TEXTS.superseded}`);
     };
     /** Вкладка с вопросом перед «Выполнить» на той же задаче. */
     const asking = async () => {
@@ -392,6 +393,13 @@ describe('PageClient — отказ input, затем конфликт верс�
       refusal: { code: CoreErrors.VERSION_CONFLICT.code },
     });
     expect(side().view?.data).toMatchObject({ status: 'open' });
+    // Вводить у кнопки было нечего: слова зовут повторить.
+    expect(side().note).toBe(`«Выполнить». ${PAGE_NOTES.unsavedFresh}`);
+
+    await first.client.submit('side', 'complete', {});
+    await first.wire.settled();
+
+    expect(side().view?.data).toMatchObject({ status: 'done' });
   });
 
   test('чужая правка, пока стоит вопрос: «Да» — VERSION_CONFLICT, запись прежняя', async () => {

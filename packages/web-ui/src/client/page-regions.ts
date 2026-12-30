@@ -292,6 +292,19 @@ export class PageRegions {
     }
   }
 
+  /**
+   * Человек сменился: заметка, сомнение с «Проверить» и вопрос прежнего во
+   * всех областях сняты.
+   */
+  forget(): void {
+    for (const name of PAGE_REGIONS) {
+      const slot = this.slot(name);
+      if (slot.words === PageWords.NONE) continue;
+      slot.words = PageWords.NONE;
+      this.publish(slot);
+    }
+  }
+
   /** Область пуста: экземпляр ушёл, идущее открытие отменено, остаются слова. */
   clear(name: PageRegionName, said?: PageSaid): void {
     const slot = this.slot(name);
