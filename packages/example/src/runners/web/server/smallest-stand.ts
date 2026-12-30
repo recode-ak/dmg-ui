@@ -3,6 +3,7 @@ import { ExampleApp, type ExampleUser } from 'dmg-core/testing/example';
 import { ApiAppDispatch, UiServer } from 'dmg-ui/server';
 import { ExampleWebAppUiAppDef } from '../../web-app/example-web-app.ui-app';
 import type { PageAssets } from '../../web-app/server/page-assets';
+import type { PageInstall } from '../../web-app/server/page-install';
 import { type PagePasses, servePage } from '../../web-app/server/page-server';
 import { PLACES } from './runner-web.const';
 
@@ -12,6 +13,7 @@ export type SmallestStandSpec = {
   readonly person: string;
   readonly passes: PagePasses;
   readonly assets: PageAssets;
+  readonly install?: PageInstall;
   readonly port: number;
   readonly logger: Logger;
 };
@@ -39,6 +41,7 @@ export const serveSmallestStand = (spec: SmallestStandSpec) => {
     logger,
     passes: spec.passes,
     assets: spec.assets,
+    ...(spec.install === undefined ? {} : { install: spec.install }),
     title: 'Задачи',
     port: spec.port,
     off: () => {},

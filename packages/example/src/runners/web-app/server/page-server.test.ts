@@ -15,6 +15,7 @@ import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { webAppCodes } from '../web-app-codes';
 import { pageAssets } from './page-assets';
+import { type PageInstall, pageInstall } from './page-install';
 import { servePage } from './page-server';
 
 const tmp = useTempDir('page-server-');
@@ -42,6 +43,7 @@ const serve = async (
   issue: () => string | undefined = () => 'pass-1',
   off: (origin: () => string) => void | Promise<void> = () => {},
   known = new Set(['pass-1']),
+  install?: PageInstall,
 ) => {
   const issued: (string | undefined)[] = [];
   const logger = new MemoryLogger();
@@ -73,6 +75,7 @@ const serve = async (
       },
     },
     assets: await built,
+    ...(install === undefined ? {} : { install }),
     title: 'Задачи <&>',
     port: 0,
     off: () => off(() => origin),
@@ -173,6 +176,77 @@ describe('servePage — страница и файлы', () => {
       expect(sent.headers.get('cache-control')).toBe('no-store');
     }
     expect((await fetch(origin, { method: 'POST' })).status).toBe(405);
+  });
+});
+
+const installed = async (worker?: boolean) =>
+  pageInstall({
+    name: 'Задачи',
+    icon: resolve(import.meta.dir, 'icon.png'),
+    paper: { light: '#f8fbfa', dark: '#0a1410' },
+    styles: (await built).styles,
+    words: { offline: 'Нет связи', opens: 'Откроется', retry: 'Повторить' },
+    ...(worker === undefined ? {} : { worker }),
+  });
+
+describe('servePage — установка', () => {
+  it('head — после стилей, политика пускает манифест и worker', async () => {
+    const install = await installed();
+    const { origin } = await serve(undefined, undefined, undefined, install);
+    const { sheet } = await built;
+
+    const sent = await fetch(origin);
+    const html = await sent.text();
+
+    expect(html).toContain(
+      `<link rel="stylesheet" href="${sheet}">${install.head}</head>`,
+    );
+    const policy = sent.headers.get('content-security-policy');
+    expect(policy).toContain("manifest-src 'self'");
+    expect(policy).toContain("worker-src 'self'");
+  });
+
+  it('каждый файл установки отдан своими заголовками, и по HEAD', async () => {
+    const install = await installed();
+    const { origin } = await serve(undefined, undefined, undefined, install);
+
+    for (const [path, { headers }] of install.files) {
+      for (const method of ['GET', 'HEAD']) {
+        const sent = await fetch(`${origin}${path}`, { method });
+
+        expect(sent.status).toBe(200);
+        for (const [name, value] of Object.entries(headers)) {
+          expect(sent.headers.get(name)).toBe(value);
+        }
+      }
+    }
+  });
+
+  it.each([true, false])(
+    'worker: %p — /_sw.js без кэша и верного типа',
+    async (worker) => {
+      const { origin } = await serve(
+        undefined,
+        undefined,
+        undefined,
+        await installed(worker),
+      );
+
+      const sent = await fetch(`${origin}/_sw.js`);
+
+      expect(sent.status).toBe(200);
+      expect(sent.headers.get('cache-control')).toBe('no-store');
+      expect(sent.headers.get('content-type')).toBe(
+        'text/javascript; charset=utf-8',
+      );
+    },
+  );
+
+  it('без install — ни ссылок, ни файлов', async () => {
+    const { origin } = await serve();
+
+    expect(await (await fetch(origin)).text()).not.toContain('manifest');
+    expect((await fetch(`${origin}/_sw.js`)).status).toBe(404);
   });
 });
 

@@ -153,6 +153,21 @@ const entryProbe = ({ browser }: PageEnv): (() => Promise<number>) => {
 };
 
 /**
+ * Worker «Нет связи» — после первого экрана. Нет API, отказ, частный режим —
+ * страница живёт без него.
+ */
+const registerWorker = async ({ browser }: PageEnv): Promise<void> => {
+  try {
+    await browser.navigator.serviceWorker?.register('/_sw.js', {
+      scope: '/',
+      updateViaCache: 'none',
+    });
+  } catch {
+    // Сказать человеку нечего и делать нечего.
+  }
+};
+
+/**
  * Клиент страницы и правила каркаса на одном соединении. О новом выпуске
  * спрашивает после возврата связи и после неудачной загрузки кода.
  */
@@ -199,6 +214,7 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
     boot: async () => {
       followLinks(env, shell);
       await client.boot().catch(failed);
+      void registerWorker(env);
     },
   };
 };

@@ -226,3 +226,28 @@ describe('PageShell — заголовки', () => {
     expect(sources).not.toContain(`ws://localhost:${PORT}`);
   });
 });
+
+describe('PageShell — установка на телефон', () => {
+  const install = '<link rel="manifest" href="/_app.webmanifest">';
+  const open = (extra: { install?: string } = {}) =>
+    PageShell.render({ person: undefined, port: PORT, open: true, ...extra });
+
+  test('ссылки — после стилей; политика пускает манифест и worker', () => {
+    const { html, headers } = open({ install });
+    const directives = policy(headers);
+
+    expect(html).toContain(
+      `<link rel="stylesheet" href="/_app.css">\n${install}\n</head>`,
+    );
+    expect(directives.get('manifest-src')).toEqual(["'self'"]);
+    expect(directives.get('worker-src')).toEqual(["'self'"]);
+  });
+
+  test('без них страница и политика прежние', () => {
+    const { html, headers } = open();
+
+    expect(html).not.toContain('manifest');
+    expect(policy(headers).has('manifest-src')).toBe(false);
+    expect(policy(headers).has('worker-src')).toBe(false);
+  });
+});

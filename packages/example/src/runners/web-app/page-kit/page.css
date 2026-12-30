@@ -104,6 +104,11 @@ body {
 .app-me form {
   margin: 0;
 }
+/* Шаги установки словами: лист под именем от них вширь не растёт. */
+.app-me .app-steps {
+  max-inline-size: 16rem;
+  padding-block-end: 0.5rem;
+}
 .app-strips {
   grid-area: strip;
 }
@@ -771,4 +776,16 @@ body {
 /* Страница не запустилась: слова и кнопка прямо в `body`. */
 body > :is(.dmg-say, .dmg-sub, .dmg-go) {
   margin: 1.25rem;
+}
+
+/* «Нет связи» вместо страницы: слова одни посреди экрана. */
+.app-lost {
+  box-sizing: border-box;
+  min-block-size: 100svh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  text-align: center;
 }

@@ -13,6 +13,8 @@ export type PageShellSpec = {
   /** Пути входного куска и стилей из сборки; нет — постоянные. */
   readonly entry?: string;
   readonly sheet?: string;
+  /** Ссылки установки на телефон, после стилей; с ними политика пускает манифест и worker. */
+  readonly install?: string;
   /** Видимые из них — меню в шапке; по умолчанию — адреса раннера web. */
   readonly routes?: readonly PageRouteDef[];
   /** Своё продукта на странице с клиентом; нет — страница прежняя. */

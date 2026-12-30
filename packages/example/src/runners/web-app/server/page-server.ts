@@ -9,6 +9,7 @@ import {
 } from 'dmg-ui/web-ui';
 import type { PageAssets } from './page-assets';
 import type { PageFile } from './page-files';
+import type { PageInstall } from './page-install';
 
 // Наименьший сервер страницы: берётся в проект файлом. Адрес — петля; за прокси
 // и со своим доменом меняют `hostname`, `ORIGIN_HOSTS` и cookie здесь же.
@@ -38,6 +39,8 @@ export type PageServerSpec<U extends Subject> = Pick<
 > & {
   readonly passes: PagePasses;
   readonly assets: PageAssets;
+  /** Установка на телефон и «Нет связи»; нет — страница живёт только в браузере. */
+  readonly install?: PageInstall;
   readonly title: string;
   /** 0 — свободный порт. */
   readonly port: number;
@@ -86,6 +89,7 @@ const cookieOf = (header: string | null, name: string): string | undefined => {
 export const servePage = async <U extends Subject>({
   passes,
   assets,
+  install,
   title,
   port,
   off,
@@ -103,7 +107,7 @@ export const servePage = async <U extends Subject>({
    */
   const page = (): Response =>
     new Response(
-      `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${Bun.escapeHTML(title)}</title><link rel="stylesheet" href="${assets.sheet}"></head><body><script type="module" src="${assets.entry}"></script></body></html>`,
+      `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${Bun.escapeHTML(title)}</title><link rel="stylesheet" href="${assets.sheet}">${install?.head ?? ''}</head><body><script type="module" src="${assets.entry}"></script></body></html>`,
       {
         headers: {
           ...NOSNIFF,
@@ -163,7 +167,7 @@ export const servePage = async <U extends Subject>({
           ? undefined
           : status(400);
       }
-      const file = assets.files.get(pathname);
+      const file = assets.files.get(pathname) ?? install?.files.get(pathname);
       if (file !== undefined) return ready(file);
       if (pathname === '/favicon.ico') return status(204);
       if (pathname.startsWith('/_')) return status(404);
@@ -193,6 +197,8 @@ export const servePage = async <U extends Subject>({
     "style-src 'self'",
     "img-src 'self'",
     "font-src 'self'",
+    "manifest-src 'self'",
+    "worker-src 'self'",
     `connect-src 'self' ${origins.map((origin) => origin.replace('http', 'ws')).join(' ')}`,
     "form-action 'self'",
     "base-uri 'none'",

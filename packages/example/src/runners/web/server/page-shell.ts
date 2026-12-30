@@ -90,6 +90,7 @@ export class PageShell {
       `<title>${PageShell.esc(title)}</title>`,
       ...(this.spec.page === undefined ? [] : [this.spec.page.head]),
       `<link rel="stylesheet" href="${PageShell.esc(this.spec.sheet ?? WEB_PATHS.styles)}">`,
+      ...(this.spec.install === undefined ? [] : [this.spec.install]),
       '</head>',
       '<body>',
       body,
@@ -110,6 +111,9 @@ export class PageShell {
         `connect-src 'self' ${sockets}`,
         "img-src 'self'",
         "font-src 'self'",
+        ...(this.spec.install === undefined
+          ? []
+          : ["manifest-src 'self'", "worker-src 'self'"]),
         "form-action 'self'",
         "base-uri 'none'",
         "frame-ancestors 'none'",

@@ -151,6 +151,40 @@ describe('WEB_APP_PRODUCT — вид страницы', () => {
   });
 });
 
+describe('WEB_APP_PRODUCT — установка', () => {
+  it('страница называет манифест, сервер отдаёт файлы и worker', async () => {
+    const server = await WebServer.start({
+      port: 0,
+      dataDir: tmp().path,
+      delayMs: 0,
+      logger: new MemoryLogger(),
+      product: WEB_APP_PRODUCT,
+    });
+    stops.push(() => server.stop());
+    const origin = server.origins[0] ?? '';
+    const { head = '', files = new Map() } = await WEB_APP_PRODUCT.assets();
+
+    const page = await fetch(origin);
+    expect(head).toContain('<link rel="manifest" href="/_app.webmanifest">');
+    expect(await page.text()).toContain(head);
+    expect(page.headers.get('content-security-policy')).toContain(
+      "worker-src 'self'",
+    );
+    expect([...files.keys()].sort()).toEqual(
+      expect.arrayContaining(['/_app.webmanifest', '/_sw.js']),
+    );
+    for (const [path, { headers }] of files) {
+      const sent = await fetch(`${origin}${path}`);
+
+      expect(sent.status).toBe(200);
+      expect(sent.headers.get('cache-control')).toBe(headers['Cache-Control']);
+      expect(sent.headers.get('content-type')).toBe(headers['Content-Type']);
+    }
+    const manifest = await (await fetch(`${origin}/_app.webmanifest`)).json();
+    expect(manifest).toMatchObject({ name: 'Задачник' });
+  });
+});
+
 const FONTS = resolve(import.meta.dir, '../client/fonts');
 const FACES = ['latin', 'cyrillic', 'cyrillic-ext'].map(
   (subset) => `onest-${subset}-wght-normal.woff2`,

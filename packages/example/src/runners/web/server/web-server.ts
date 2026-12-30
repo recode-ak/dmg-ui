@@ -172,6 +172,10 @@ export class WebServer {
     }
     const font = this.assetsOf.fonts?.find(({ path }) => pathname === path);
     if (font !== undefined) return WebServer.font(font);
+    const file = this.assetsOf.files?.get(pathname);
+    if (file !== undefined) {
+      return new Response(file.body, { headers: file.headers });
+    }
     if (pathname === '/favicon.ico') return WebServer.status(204);
     const chunk = this.assetsOf.chunks?.find(
       ({ path }) => pathname === `/${path}`,
@@ -285,6 +289,9 @@ export class WebServer {
       ...(this.assetsOf.sheet === undefined
         ? {}
         : { sheet: this.assetsOf.sheet }),
+      ...(this.assetsOf.head === undefined
+        ? {}
+        : { install: this.assetsOf.head }),
       ...(this.product.page === undefined ? {} : { page: this.product.page }),
     });
     return new Response(html, { status: 200, headers });

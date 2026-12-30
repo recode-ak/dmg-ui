@@ -172,7 +172,7 @@ const opened = async (tag: { src: string } | null = { src: ENTRY }) => {
       load: () => Promise.reject(new Error('нет куска')),
     },
   ];
-  const { client, shell } = openPage(env, {
+  const { client, shell, boot } = openPage(env, {
     app: ExamplePagesUiAppDef,
     codes: exampleCodes({}, ExamplePagesUiAppDef),
     routes: examplePagesRoutes,
@@ -195,6 +195,9 @@ const opened = async (tag: { src: string } | null = { src: ENTRY }) => {
   markup = null;
   return {
     asked,
+    client,
+    boot,
+    browser: env.browser,
     shell,
     spec,
     server: (next: number) => {
@@ -272,5 +275,70 @@ describe('openPage — новый выпуск', () => {
     await turn();
 
     expect(asked).toEqual([]);
+  });
+});
+
+describe('openPage — worker «Нет связи»', () => {
+  /** Открытая страница с этим `serviceWorker`; `seen` — что было по порядку. */
+  const booted = async (container?: (seen: string[]) => unknown) => {
+    const seen: string[] = [];
+    const page = await opened();
+    Object.assign(page.browser, {
+      navigator:
+        container === undefined
+          ? {}
+          : {
+              get serviceWorker() {
+                return container(seen);
+              },
+            },
+    });
+    page.client.boot = async () => {
+      await turn();
+      seen.push('boot');
+    };
+    await page.boot();
+    await turn();
+    return seen;
+  };
+
+  it('регистрируется после первого экрана, скрипт мимо HTTP-кэша', async () => {
+    const calls: unknown[] = [];
+
+    const seen = await booted((seen) => ({
+      register: async (...args: unknown[]) => {
+        seen.push('register');
+        calls.push(args);
+      },
+    }));
+
+    expect(seen).toEqual(['boot', 'register']);
+    expect(calls).toEqual([
+      ['/_sw.js', { scope: '/', updateViaCache: 'none' }],
+    ]);
+  });
+
+  it.each([
+    ['нет `serviceWorker`', undefined],
+    [
+      'отказ регистрации',
+      () => ({ register: () => Promise.reject(new Error('нельзя')) }),
+    ],
+    [
+      'бросок `register`',
+      () => ({
+        register: () => {
+          throw new Error('нельзя');
+        },
+      }),
+    ],
+    [
+      'бросок самого свойства',
+      () => {
+        throw new Error('частный режим');
+      },
+    ],
+  ])('%s — страница работает', async (_, container) => {
+    expect(await booted(container)).toEqual(['boot']);
   });
 });

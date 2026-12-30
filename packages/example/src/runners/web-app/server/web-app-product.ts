@@ -2,9 +2,12 @@ import { resolve } from 'node:path';
 import { WEB_PATHS } from '../../web/common/web.const';
 import { ClientBundle } from '../../web/server/client-bundle';
 import type { WebAssets, WebProduct } from '../../web/server/web-server.types';
+import { APP_BRAND } from '../app-brand.const';
+import { SHELL_WORDS } from '../client/shell-texts.const';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { webAppCodes } from '../web-app-codes';
 import { contentHash } from './page-files';
+import { pageInstall } from './page-install';
 import { START_PAGE } from './start-page.const';
 import { SvelteBuild } from './svelte-build';
 import { webAppFonts } from './web-app-fonts';
@@ -23,7 +26,7 @@ const FLAKY_SOURCE = 'runners/web-app/modules/missing/index.ts';
 
 /**
  * Клиент web-приложения: входной кусок, куски разделов, стили — детали,
- * расстановка, затем компоненты — и файлы шрифта.
+ * расстановка, затем компоненты, — файлы шрифта и установка на телефон.
  * `files` подменяет исходники сборки по пути — этим пользуются тесты.
  */
 export const webAppAssets = async (
@@ -49,7 +52,15 @@ export const webAppAssets = async (
       text.replaceAll(`${WEB_PATHS.fonts}${name}`, path),
     [...sheets, svelte.styles()].join('\n'),
   );
+  const install = await pageInstall({
+    name: APP_BRAND.name,
+    icon: resolve(import.meta.dir, APP_BRAND.icon),
+    paper: APP_BRAND.paper,
+    styles,
+    words: SHELL_WORDS,
+  });
   return {
+    ...install,
     code: bundle.code,
     styles,
     entry: `/${first.path}`,
