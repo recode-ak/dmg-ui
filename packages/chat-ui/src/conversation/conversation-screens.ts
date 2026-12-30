@@ -448,7 +448,6 @@ export class ConversationScreens {
    * показана под сомнением, и перенос исполнил бы дело без проверки.
    */
   distrusts(ref: string): boolean {
-    if (this.doubted()) return true;
     const checked = this.live?.checked;
     const entry = this.parts.refs.entry(ref);
     if (checked === undefined || entry === undefined) return false;
