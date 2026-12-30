@@ -44,12 +44,24 @@ describe('PageRelease — вышел ли новый выпуск', () => {
     expect(seen).toEqual({ asked: 2, told: 1 });
   });
 
-  it('две проверки разом — один запрос', async () => {
-    const { made, seen } = release(200);
+  it('поводы при идущей проверке — одна проверка после неё', async () => {
+    const { made, seen } = release(200, 404);
+
+    const first = made.check();
+    void made.check();
+    void made.check();
+    expect(seen.asked).toBe(1);
+    await first;
+
+    expect(seen).toEqual({ asked: 2, told: 1 });
+  });
+
+  it('идущая сказала сама — повода не повторяет', async () => {
+    const { made, seen } = release(404, 404);
 
     await Promise.all([made.check(), made.check()]);
 
-    expect(seen.asked).toBe(1);
+    expect(seen).toEqual({ asked: 1, told: 1 });
   });
 
   it('кусок не приехал — спрошено, а отказ доходит до места', async () => {

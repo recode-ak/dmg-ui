@@ -15,21 +15,33 @@ export type PageReleaseSpec = {
 export class PageRelease {
   private asking = false;
   private told = false;
+  /** Повод пришёл, пока шла проверка: её ответ мог быть ещё от прежнего. */
+  private again = false;
 
   constructor(private readonly spec: PageReleaseSpec) {}
 
   /** Не отклоняется: без ответа или с другим — спросит в следующий раз. */
   async check(): Promise<void> {
-    if (this.asking || this.told) return;
+    if (this.told) return;
+    if (this.asking) {
+      this.again = true;
+      return;
+    }
     this.asking = true;
+    do {
+      this.again = false;
+      await this.probe();
+    } while (this.again && !this.told);
+    this.asking = false;
+  }
+
+  private async probe(): Promise<void> {
     try {
       if ((await this.spec.ask()) !== 404) return;
       this.told = true;
       this.spec.outdated();
     } catch {
       // Связи нет — о выпуске ничего не известно.
-    } finally {
-      this.asking = false;
     }
   }
 
