@@ -90,6 +90,14 @@ const PRESSED = 'a[href], button';
 const OFF = 'button[aria-disabled="true"]';
 
 /**
+ * Сколько ждать после возврата на вкладку и появления сети, прежде чем
+ * проверить связь. Замершая вкладка отдаёт `visibilitychange` раньше кадров,
+ * накопленных за сон: проверка сразу увидела бы долгую тишину и закрыла живой
+ * сокет вместе с непоказанными уведомлениями.
+ */
+export const RETURN_CHECK_MS = 250;
+
+/**
  * Нажатие и возврат сети сокращают паузу переподключения и проверяют живое
  * соединение. Звать после `guardPresses`: погашенный им щелчок сюда не доходит.
  */
@@ -117,11 +125,20 @@ const hurryLink = (
     },
     true,
   );
-  // Сеть вернулась или телефон достали из кармана: не ждать паузу.
-  browser.addEventListener('online', () => reconnector.now());
+  // Сеть вернулась или телефон достали из кармана: не ждать паузу. Щелчок
+  // выше ждать не может — действие ушло бы в мёртвую линию.
+  let returning: (() => void) | undefined;
+  const returned = () => {
+    returning ??= clock.after(RETURN_CHECK_MS, () => {
+      returning = undefined;
+      reconnector.now();
+    });
+  };
+  browser.addEventListener('online', returned);
   browser.addEventListener('visibilitychange', () => {
-    if (browser.document.visibilityState === 'visible') reconnector.now();
+    if (browser.document.visibilityState === 'visible') returned();
   });
+  browser.addEventListener('pagehide', () => returning?.());
 };
 
 /**

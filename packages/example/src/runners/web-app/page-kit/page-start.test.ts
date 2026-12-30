@@ -12,7 +12,12 @@ import { StepPlace } from '../../web/view/step-place';
 import { startClient } from '../smallest/start-client';
 import { LinkPress, TRYING_MS } from './link-press';
 import { RELEASE_WAIT_MS } from './page-release';
-import { openPage, type PageEnv, startPage } from './page-start';
+import {
+  openPage,
+  type PageEnv,
+  RETURN_CHECK_MS,
+  startPage,
+} from './page-start';
 
 const WORDS = { unavailable: 'Нет', later: 'Позже', retry: 'Ещё раз' };
 const CODES = {} as AppCodeLoaders;
@@ -39,12 +44,17 @@ type Node = {
 /** Сокет, который не открывается: `drop` — закрытие до `hello`. */
 const deadSocket = () => {
   const socket = {
+    sent: [] as string[],
     onclose: undefined as ((event: { code: number }) => void) | undefined,
     onmessage: undefined as ((event: { data: string }) => void) | undefined,
-    send: () => {},
+    send: (data: string) => {
+      socket.sent.push(data);
+    },
     close: () => {},
     drop: () => socket.onclose?.({ code: 1006 }),
     hello: () => socket.onmessage?.({ data: HELLO }),
+    frame: (message: object) =>
+      socket.onmessage?.({ data: JSON.stringify(message) }),
   };
   return socket;
 };
@@ -284,6 +294,7 @@ describe('startPage — нажатие и возврат сети', () => {
 
     rig.listeners.get(type)({});
     // Без `now()` следующая попытка — не раньше чем через 4 с.
+    rig.clock.advance(RETURN_CHECK_MS);
     rig.clock.advance(NOW_MS);
     await turn();
 
@@ -345,9 +356,9 @@ const online = async () => {
 };
 
 /** Действие вида: погашено ли — решает перерисовка после щелчка. */
-const redrawn = () => {
+const redrawn = (shown = true) => {
   const look = { off: false };
-  const node = target('button', true);
+  const node = target('button', shown);
   node.matches = (selector: string) =>
     look.off && selector === 'button[aria-disabled="true"]';
   return { node, look };
@@ -373,6 +384,19 @@ describe('startPage — щелчок, которым обнаружен обры
     expect(rig.link.state.get()).toBe(after);
   });
 
+  it('погасшая кнопка каркаса вне вида — не действие', async () => {
+    const rig = await online();
+    const button = redrawn(false);
+    rig.clock.sleep(120_000);
+
+    rig.listeners.get('click')(click(button.node));
+    button.look.off = true;
+    rig.clock.advance(0);
+    rig.link.linked();
+
+    expect(rig.link.state.get()).toBe('quiet');
+  });
+
   it('связь жива, а кнопка погасла на время отправки — не действие без связи', async () => {
     const rig = await online();
     const button = redrawn();
@@ -383,6 +407,92 @@ describe('startPage — щелчок, которым обнаружен обры
     rig.link.linked();
 
     expect(rig.link.state.get()).toBe('quiet');
+  });
+});
+
+// Возврат на вкладку живого соединения: проверка — через короткий срок, чтобы
+// кадры, накопленные за заморозку, дошли раньше неё (D-UI-265).
+describe('startPage — возврат после сна', () => {
+  const asleep = async () => {
+    const rig = await online();
+    rig.clock.sleep(120_000);
+    return rig;
+  };
+
+  it('кадр дошёл в этот срок — соединение то же, ушёл ping', async () => {
+    const rig = await asleep();
+
+    rig.listeners.get('visibilitychange')({});
+    rig.clock.advance(RETURN_CHECK_MS - 1);
+    rig.sockets[0]?.frame({ kind: 'pong' });
+    rig.clock.advance(1);
+    await turn();
+
+    expect(rig.sockets).toHaveLength(1);
+    expect(rig.sockets[0]?.sent).toEqual([JSON.stringify({ kind: 'ping' })]);
+  });
+
+  it.each(['visibilitychange', 'online'])(
+    '%s, кадра нет — по сроку новое соединение',
+    async (type) => {
+      const rig = await asleep();
+
+      rig.listeners.get(type)({});
+      rig.clock.advance(RETURN_CHECK_MS - 1);
+      await turn();
+      expect(rig.sockets).toHaveLength(1);
+
+      rig.clock.advance(1);
+      await turn();
+      expect(rig.sockets).toHaveLength(2);
+    },
+  );
+
+  it('несколько событий подряд — одна назначенная проверка', async () => {
+    const rig = await asleep();
+    const before = rig.clock.pending().length;
+
+    rig.listeners.get('visibilitychange')({});
+    rig.listeners.get('online')({});
+    rig.listeners.get('visibilitychange')({});
+
+    expect(rig.clock.pending()).toHaveLength(before + 1);
+  });
+
+  it('следующий возврат назначает проверку снова', async () => {
+    const rig = await online();
+    rig.listeners.get('online')({});
+    rig.clock.advance(RETURN_CHECK_MS);
+    rig.clock.sleep(120_000);
+
+    rig.listeners.get('online')({});
+    rig.clock.advance(RETURN_CHECK_MS);
+    await turn();
+
+    expect(rig.sockets).toHaveLength(2);
+  });
+
+  it('щелчок внутри срока — обрыв сразу, проверка по сроку ничего не ломает', async () => {
+    const rig = await asleep();
+    rig.listeners.get('visibilitychange')({});
+
+    rig.listeners.get('click')(click(target('link')));
+    rig.clock.advance(0);
+    await turn();
+    expect(rig.sockets).toHaveLength(2);
+
+    rig.clock.advance(RETURN_CHECK_MS);
+    await turn();
+    expect(rig.sockets).toHaveLength(2);
+  });
+
+  it('страница ушла раньше срока — ничего не происходит', async () => {
+    const rig = await asleep();
+    rig.listeners.get('visibilitychange')({});
+
+    rig.listeners.get('pagehide')({});
+
+    expect(rig.clock.pending()).toEqual([]);
   });
 });
 

@@ -510,9 +510,14 @@ describe('PageSocketEnd — пульс (D-UI-265)', () => {
       const { clock, socket, end, breaks } = await pulsed();
 
       close(socket, end);
+      const closes = socket.closes;
+      // Сразу после обрыва — без вопроса; после сна — без второго обрыва.
+      end.check();
+      expect(clock.pending()).toEqual([]);
       clock.sleep(120_000);
       end.check();
 
+      expect(socket.closes).toBe(closes);
       expect(clock.pending()).toEqual([]);
       expect(breaks).toHaveLength(1);
       expect(socket.sent).toEqual([]);

@@ -20,6 +20,14 @@ const rig = () => {
 };
 
 describe('PagePulse — по молчанию', () => {
+  test('таймер один: новый вопрос снимает прежний', () => {
+    const { clock, pulse } = rig();
+
+    pulse.check();
+
+    expect(clock.pending()).toEqual([10_000]);
+  });
+
   test('30 с тишины — вопрос, ещё 10 с — обрыв, таймеров не осталось', () => {
     const { clock, log } = rig();
     clock.advance(29_999);
