@@ -12,11 +12,13 @@ import type {
 
 /**
  * Подмена кода экранов, уведомлений и раздела профиля модуля `todo`
- * (тесты); без поля — код примера. Субъект кода — пользователь учебного
+ * (тесты и web-приложение); без поля — код примера. Субъект кода — пользователь учебного
  * приложения (`ExampleUser`).
  */
 export type TodoCodeOverrides = {
   readonly list?: ScreenCode<typeof TaskListScreenDef, ExampleUser>;
+  /** Список со своими порядком и порцией страницы; `list` сильнее. */
+  readonly listPage?: boolean;
   readonly card?: ScreenCode<typeof TaskCardScreenDef, ExampleUser>;
   readonly assigned?: ScreenCode<typeof AssignedTasksScreenDef, ExampleUser>;
   readonly menu?: ScreenCode<typeof MainMenuScreenDef, ExampleUser>;

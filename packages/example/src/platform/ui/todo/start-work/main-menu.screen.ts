@@ -22,7 +22,7 @@ export const MainMenuScreenDef = ScreenDef.define({
       to: (): readonly AnyScreenDef[] => [TaskListScreenDef],
     },
     assigned: {
-      label: 'Назначенные мне',
+      label: 'Поручения',
       description: 'Задачи, которые поручили вызывающему.',
       to: (): readonly AnyScreenDef[] => [AssignedTasksScreenDef],
     },

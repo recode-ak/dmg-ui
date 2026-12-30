@@ -25,7 +25,7 @@ import {
  */
 export const AssignedTasksScreenDef = ScreenDef.define({
   name: 'assignedTasks',
-  label: 'Назначенные мне',
+  label: 'Поручения',
   description: 'Задачи других владельцев, назначенные вызывающему.',
   hint: 'Отметь поручения и выполни их разом',
   reads: [ListAssignedTasksUcDef],

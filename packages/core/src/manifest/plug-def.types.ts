@@ -11,6 +11,8 @@ import type {
   InputSchema,
   ItemTexts,
   NormalizedAction,
+  NormalizedRefresh,
+  RefreshDeclSpec,
   UcOf,
 } from './screen-def.types';
 import type { AnySocketDef, VariantKind } from './socket-def.types';
@@ -128,6 +130,12 @@ export type PlugSpec = DefSpec & {
   readonly variants: Readonly<Record<string, VariantSpec>>;
   /** Примеры показа вклада для превью экрана хозяина места (D-UI-205). */
   readonly examples?: Readonly<Record<string, PlugExampleSpec>>;
+  /**
+   * События, по которым экран с этим вкладом перечитывается: `params` —
+   * поле `given` места → поле payload; `subject` и `any` — как у экрана.
+   * Отказ — `{ never: 'почему' }`.
+   */
+  readonly refresh?: RefreshDeclSpec;
 };
 
 /** Действия вариантов вклада по именам вариантов спеки. */
@@ -197,4 +205,8 @@ export type NormalizedPlug = DefTexts & {
   readonly variants: readonly NormalizedVariant[];
   /** Имена примеров вклада. */
   readonly examples: readonly string[];
+  /** События перечитывания; нет — ключа нет. */
+  readonly refresh?: readonly NormalizedRefresh[];
+  /** Почему вклад сам не обновляется; без отказа ключа нет. */
+  readonly refreshNever?: string;
 };

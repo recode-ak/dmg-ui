@@ -5,10 +5,10 @@ import type {
   PageExpected,
   PageViewState,
 } from '../view/page-view-state.types';
+import { ViewCell } from '../view/view-cell';
 import type { ViewSource } from '../view/view-source.types';
 import { PAGE_FAULTS } from './page-client.const';
 import type { PageOverlayCheck, PageOverlayEntry } from './page-overlay.types';
-import { ViewCell } from './view-cell';
 
 /**
  * Производный источник области: ожидаемые итоги действий поверх её вида
@@ -110,7 +110,8 @@ export class PageOverlay implements ViewSource<PageViewState> {
   private static alive(entry: PageOverlayEntry, base: PageViewState): boolean {
     return (
       base.status === 'ready' &&
-      base.stale === undefined &&
+      // Прежние данные: нажатие на них уже сходило догонять.
+      (base.stale === undefined || base.stale === 'behind') &&
       base.view?.revision === entry.revision &&
       entry.holds()
     );

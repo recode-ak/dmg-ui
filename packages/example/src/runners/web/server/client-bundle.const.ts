@@ -21,6 +21,7 @@ export const FORBIDDEN_SEGMENTS: readonly string[] = [
   'web-ui/src/server/',
   'web-ui/src/graph/',
   'packages/example/src/runners/web/server/',
+  'packages/example/src/runners/web-app/server/',
 ];
 
 /**
@@ -35,3 +36,21 @@ export const FORBIDDEN_WORDS: readonly RegExp[] = [
   /(?<![\p{L}\p{N}_$])process\./u,
   /(?<![\p{L}\p{N}_$.])require\(/u,
 ];
+
+/** Настройки сборки кусками: имена файлов сервер отдаёт по ним же. */
+export const SPLIT_NAMING = {
+  entry: '_app-[hash].js',
+  chunk: '_c-[hash].js',
+} as const;
+
+/** React и Svelte без этого собрались бы в варианте разработки. */
+export const SPLIT_DEFINE = { 'process.env.NODE_ENV': '"production"' };
+
+/**
+ * `react-dom` обращается к `process.emit`, только когда он есть: слово
+ * `process.` прощается куску, в котором лежит сам `react-dom`, и только ему.
+ */
+export const PROCESS_PARDON = {
+  input: 'node_modules/react-dom/',
+  word: FORBIDDEN_WORDS[1],
+};

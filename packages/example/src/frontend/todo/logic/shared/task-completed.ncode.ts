@@ -15,7 +15,7 @@ type Note = typeof TaskCompletedNotificationDef;
 
 /**
  * Код уведомления: название задачи — из поручений получателя
- * (`listAssignedTasks` от его имени); ссылка — экран «Назначенные мне».
+ * (`listAssignedTasks` от его имени); ссылка — экран «Поручения».
  */
 export class TaskCompletedNotificationCode extends NotificationCode<Note> {
   override async load({ payload, read }: NotificationLoadContext<Note>) {

@@ -46,7 +46,7 @@ describe('экран mainMenu', () => {
     });
   });
 
-  test('assigned переходит на «Назначенные мне»', async () => {
+  test('assigned переходит на «Поручения»', async () => {
     expect(await act('assigned')).toMatchObject({
       kind: 'moved',
       address: { screen: ASSIGNED_ID },

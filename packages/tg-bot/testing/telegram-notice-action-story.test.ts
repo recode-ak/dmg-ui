@@ -138,7 +138,7 @@ describe('Telegram — действие уведомления', () => {
 
     expect(keyboard.map((row) => row.map((button) => button.text))).toEqual([
       ['Выполнить'],
-      ['Назначенные мне'],
+      ['Поручения'],
     ]);
     const data = keyboard[0]?.[0];
     if (data === undefined || !('callback_data' in data)) {
@@ -196,7 +196,7 @@ describe('Telegram — действие уведомления', () => {
     expect(keyboard.map((row) => row.map((button) => button.text))).toEqual([
       ['Открыть задачу'],
       ['Выполнить'],
-      ['Назначенные мне'],
+      ['Поручения'],
     ]);
     expect(keyboard[0]?.[0]).toEqual({ text: 'Открыть задачу', url: link });
     expect(sent?.text).toBe('Тебе назначена задача: Хлеб');

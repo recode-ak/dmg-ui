@@ -5,9 +5,11 @@ import {
   Trace,
 } from 'dmg-core';
 import { EventSubscriber, type TracedHandler } from 'dmg-core/app';
+import * as v from 'valibot';
 import type { AddressJson } from '../address/address-codec.types';
 import type { RefreshOn } from '../manifest/refresh-on';
 import type {
+  PlugWatch,
   RefreshPort,
   RefreshSignal,
   UcCause,
@@ -67,11 +69,43 @@ export class UiSession<U extends Identified> implements UcPort, RefreshPort {
         `UiSession: адрес подписки не декодируется (${decoded.error.reason})`,
       );
     }
-    if (this.closed) return () => {};
     const { screen, params } = decoded.value;
-    const values = jsonRecord(params);
+    return this.subscribe(screen.refresh, jsonRecord(params), listener);
+  }
+
+  /**
+   * Подписка вклада на чужом экране: по событию из `refresh` вклада, `params`
+   * записи — поля `given`, разобранного схемой места. Вклад ищется в наборе
+   * сессии. Незнакомый вклад и `given` не по схеме — бросок без значений
+   * `given`. Стоит ли вклад на экране и покажет ли его код, сессия не знает.
+   */
+  watchPlug(
+    { plug, given }: Pick<PlugWatch, 'plug' | 'given'>,
+    listener: (signal: RefreshSignal) => void,
+  ): () => void {
+    const def = this.spec.ids.findPlug(plug);
+    if (def === undefined) {
+      throw new Error('UiSession: подписка на незнакомый вклад');
+    }
+    const parsed = v.safeParse(def.socket.given, given);
+    if (!parsed.success) {
+      throw new Error(`UiSession: given вклада ${plug} не по схеме места`);
+    }
+    return this.subscribe(def.refresh, jsonRecord(parsed.output), listener);
+  }
+
+  /**
+   * Сигналы по записям `refresh`: одна подписка на событие, отбор — по
+   * `values` и субъекту сессии; после `close()` — пустая отписка.
+   */
+  private subscribe(
+    refresh: readonly RefreshOn[],
+    values: Readonly<Record<string, unknown>>,
+    listener: (signal: RefreshSignal) => void,
+  ): () => void {
+    if (this.closed) return () => {};
     const byEvent = new Map<AnyEventDef, RefreshOn[]>();
-    for (const record of screen.refresh) {
+    for (const record of refresh) {
       byEvent.set(record.event, [...(byEvent.get(record.event) ?? []), record]);
     }
     const subjectId = this.spec.source.subjectId;

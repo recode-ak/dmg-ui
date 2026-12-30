@@ -39,9 +39,11 @@ export class PageOutbox {
         this.warnOnce(OUTBOX_WARNINGS.notification);
         return;
       case 'hello':
+      case 'context':
       case 'signal':
       case 'watch-refused':
       case 'refused':
+      case 'pong':
         // Ограничены схемой: длинная строка — дефект сервера, не данные.
         this.warnOnce(OUTBOX_WARNINGS.other);
         return;

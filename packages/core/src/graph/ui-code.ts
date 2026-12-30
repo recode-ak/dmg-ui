@@ -82,12 +82,16 @@ export class UiCode {
     return { layer: UiLayers.LOGIC, suffix };
   }
 
-  /** Канал на базе перекрывает часть представлений базы: его файл необязателен. */
-  private static view({ name, base }: UiChannelSpec): UiCodeSlot {
+  /**
+   * Файл представления необязателен у канала на базе (перекрывает часть видов
+   * базы) и у канала с общим набором (`views: 'optional'`).
+   */
+  private static view({ name, base, views }: UiChannelSpec): UiCodeSlot {
+    const optional = base !== undefined || views === 'optional';
     return {
       layer: UiLayers.channelLayer(name),
       suffix: 'view',
-      ...(base === undefined ? {} : { optional: true }),
+      ...(optional ? { optional } : {}),
     };
   }
 }

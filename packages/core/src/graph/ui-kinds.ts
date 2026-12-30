@@ -181,7 +181,7 @@ export const UI_KINDS: GraphKinds = {
       kind: UI_EDGE_KINDS.refreshedBy,
       label: 'Перечитывается по событию',
       description:
-        'Экран перечитывает данные по событию; записи — в свойствах.',
+        'Экран перечитывает данные по событию — по своей записи или записи вклада на нём; записи — в свойствах.',
       props: UI_PROPS.refreshedBy,
       impact: 'launchedBy',
     },

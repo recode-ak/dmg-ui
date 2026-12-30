@@ -1,6 +1,7 @@
 import type { AnyNotificationDef, UiIds, UiObserver } from 'dmg-ui';
 import * as v from 'valibot';
 import type { PageLink } from '../view/page-form.types';
+import { ViewCell } from '../view/view-cell';
 import type { ViewSource } from '../view/view-source.types';
 import type {
   NotificationMessage,
@@ -15,7 +16,6 @@ import {
 import type { PageInboxEntry, PageInboxSpec } from './page-client.types';
 import { PageSeenKeys } from './page-seen-keys';
 import type { PageTraces } from './page-traces';
-import { ViewCell } from './view-cell';
 
 /**
  * Входящие вкладки — источник вида: уведомления сервера с данными и ссылками,
@@ -75,6 +75,19 @@ export class PageInbox {
       ...(outlinks.length === 0 ? {} : { outlinks }),
     };
     this.cell.set([...this.cell.get(), entry].slice(-INBOX_LIMIT));
+  }
+
+  /** «Скрыть»: записи больше нет, повтор с тем же ключом её не вернёт. */
+  forget(entry: PageInboxEntry): void {
+    const all = this.cell.get();
+    const left = all.filter((each) => each !== entry);
+    if (left.length < all.length) this.cell.set(left);
+  }
+
+  /** Сменился человек: прежнее не его, и отсев тоже. */
+  clear(): void {
+    this.seen.clear();
+    if (this.cell.get().length > 0) this.cell.set([]);
   }
 
   /**

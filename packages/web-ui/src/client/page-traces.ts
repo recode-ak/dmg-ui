@@ -12,9 +12,14 @@ export class PageTraces {
     private readonly channel: string,
   ) {}
 
+  /** Ключ запроса: заданный или новый. */
+  requestId(given?: string): string {
+    return given ?? this.requestIds();
+  }
+
   next(requestId?: string): TraceJson {
     return Trace.fromRequest({
-      requestId: requestId ?? this.requestIds(),
+      requestId: this.requestId(requestId),
       channel: { name: this.channel },
     }).toJSON();
   }

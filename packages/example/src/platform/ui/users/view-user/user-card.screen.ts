@@ -1,5 +1,5 @@
 import { F } from 'dmg-core';
-import { GetUserUcDef } from 'dmg-core/testing/example';
+import { GetUserUcDef, UserEvents } from 'dmg-core/testing/example';
 import { type AnyScreenDef, ScreenDef } from 'dmg-ui';
 import * as v from 'valibot';
 import { OWNER } from '../../todo/shared/example-tasks';
@@ -45,6 +45,9 @@ export const UserCardScreenDef = ScreenDef.define({
       description: 'Пользователь закрыл карточку.',
     },
   },
+  // Карточку открывают, чтобы узнать, жива ли учётная запись: удаление
+  // меняет ответ и у своей карточки, и у открытой администратором.
+  refresh: [{ event: UserEvents.removed, params: { userId: 'userId' } }],
   examples: {
     active: {
       label: 'Активная учётная запись',

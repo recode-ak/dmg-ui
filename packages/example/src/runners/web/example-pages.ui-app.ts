@@ -42,7 +42,7 @@ export const ExamplePagesUiAppDef = UiAppDef.define({
       address: TaskListScreenDef.at({ page: 0 }),
     },
     assigned: {
-      label: 'Назначенные мне',
+      label: 'Поручения',
       description: 'Задачи, которые поручили вызывающему.',
       address: AssignedTasksScreenDef.at({}),
     },

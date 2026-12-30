@@ -9,6 +9,7 @@ import type {
 } from 'dmg-ui/server';
 import type {
   ClientMessage,
+  HelloContext,
   NotificationMessage,
   RefusedMessage,
   ServerMessage,
@@ -33,6 +34,8 @@ export type PageHostSpec<U extends Identified> = {
   /** Порт сборки: место личности — язык и часовой пояс (D-UI-41). */
   readonly places: PersonPlaces;
   readonly logger: PageLogger;
+  /** Сколько соединений без субъекта (гостей) хост держит разом; по умолчанию GUEST_LIMIT. */
+  readonly guests?: number;
   /**
    * Перевод субъекта вызывающего (у заместителя — принципал) в JSON для
    * `hello.context.subject`; клиент восстанавливает его `reviveSubject`.
@@ -66,9 +69,17 @@ export type PageGateSpec = {
 /** Отказ ворот: источника нет или он чужой — `origin`; нет годного пропуска — `token`. */
 export type PageGateRefusal = 'origin' | 'token';
 
+/** Пометка идущего `connect`: пока собирался контекст, права сменились. */
+export type PageContextMark = { stale: boolean };
+
+/** Идущий пересчёт прав: `again` — повторить, `done` — сообщения отправлены. */
+export type PageRenewal = { again: boolean; done: Promise<void> };
+
 /** Одно соединение: сессия личности, отправка клиенту, лог. */
 export type PageConnectionSpec<U extends Identified> = {
   readonly session: UiSession<U>;
+  /** Контекст, ушедший в `hello`. */
+  readonly context: HelloContext;
   readonly push: (message: ServerMessage) => void;
   readonly logger: PageLogger;
   /** Источник записей лога — имя страничного канала. */

@@ -14,6 +14,7 @@ import {
   PageClient,
   type PageHistoryPort,
   PageHost,
+  type PagePlacement,
   type PageRegionName,
   type PageStepPlace,
   PageWire,
@@ -95,8 +96,11 @@ export type ExampleWorld = ReturnType<typeof exampleWorld>;
 
 /** Необязательная сборка вкладки: история и правило шага приложения (по умолчанию — без истории и с правилом ядра). */
 export type OpenTabOptions = {
+  /** Код вкладки; по умолчанию — весь код приложения примера. */
+  readonly codes?: ReturnType<typeof exampleCodes>;
   readonly history?: PageHistoryPort;
   readonly stepPlace?: PageStepPlace;
+  readonly placements?: readonly PagePlacement[];
 };
 
 /** Вкладка человека: свой провод (журнал), конец провода и клиент с теми же настройками, что у примера. */
@@ -114,10 +118,10 @@ export const openTab = async (
   let requests = 0;
   const client = new PageClient({
     app: ExamplePagesUiAppDef,
-    codes: exampleCodes({}, ExamplePagesUiAppDef),
+    codes: options.codes ?? exampleCodes({}, ExamplePagesUiAppDef),
     routes: examplePagesRoutes,
     end,
-    placements: exampleWebPlacements,
+    placements: options.placements ?? exampleWebPlacements,
     observer: new MemoryUiObserver(),
     reviveSubject: exampleSubjectWire.revive,
     ...(faults === undefined ? {} : { faults }),

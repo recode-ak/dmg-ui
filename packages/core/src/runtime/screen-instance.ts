@@ -21,6 +21,7 @@ import type {
 } from './screen-instance.types';
 import { REREAD_AFTER_MS, REREAD_SPREAD } from './screen-runtime.const';
 import type { ScreenFrame } from './screen-unit.types';
+import { ScreenWatches } from './screen-watches';
 import { SignalInbox } from './signal-inbox';
 
 export type {
@@ -29,20 +30,32 @@ export type {
   ScreenInstanceSpec,
 } from './screen-instance.types';
 
-/** Чем вызвано перечитывание: сигнал порта или канал — нужен только след. */
+/**
+ * Чем вызвано перечитывание: сигнал порта или просьба канала без события —
+ * от неё нужен только след.
+ */
 type RereadCause = Pick<RefreshSignal, 'trace'> & Partial<RefreshSignal>;
 
 /** Назначенный повтор чтения; `due` — срок вышел. */
 type Retry = { due: boolean; readonly cancel: () => void };
 
+/** Чем и для чего грузит `load`: записи, вид, подписки экземпляра. */
+type LoadParts = {
+  readonly records: InstanceRecords;
+  readonly views: InstanceViews;
+  readonly watches: ScreenWatches;
+};
+
 /**
  * Экземпляр экрана одной личности (D-UI-49): данные, состояние, ревизия,
  * подписка на перечитывание. `act`, `local` и перечитывание идут по одному
  * через очередь, канал ждёт её через `settled`; ревизия растёт только при
- * загрузке. Подписка живёт, пока экземпляр открыт и загружен: в отказе
- * сигналов нет. Чтение по сигналу не ответило — не отказ: вид и подписка
- * прежние, вид помечен `behind`, чтение повторяется (`REREAD_AFTER_MS` с
- * разбросом `REREAD_SPREAD`).
+ * загрузке. Подписки — своя и спрошенных вкладов (`ScreenWatches`) — живут,
+ * пока экземпляр открыт и загружен: в отказе сигналов нет. Перечитывания
+ * просят сигнал подписки и канал (без события). Чтение по ним не ответило —
+ * не отказ: вид и подписки прежние, вид помечен `behind`, чтение повторяется
+ * (`REREAD_AFTER_MS` с разбросом `REREAD_SPREAD`). Так же — после действия с
+ * `keepsView`.
  */
 export class ScreenInstance {
   private readonly spec: ScreenInstanceSpec;
@@ -52,18 +65,28 @@ export class ScreenInstance {
   private readonly queue = new InstanceQueue();
   private readonly views: InstanceViews;
   private readonly listeners = new Set<(change: ViewChange) => void>();
-  private unwatch: (() => void) | undefined;
+  private readonly watches: ScreenWatches;
   private loaded: InstanceLoad;
   private revision: number;
   private state: unknown;
   private trace: TraceJson;
   private closed = false;
-  /** Сигнал ожидающего перечитывания; в очереди оно одно. */
-  private pending: RereadCause | undefined;
+  /** Сигналы ожидающего перечитывания по `eventId`; в очереди оно одно. */
+  private readonly pending = new Map<string, RereadCause>();
+  /** Просьба перечитать без события; `covered` её не гасит. */
+  private asked: RereadCause | undefined;
+  /** Последнее пришедшее из `pending` и `asked`: его след берёт чтение. */
+  private latest: RereadCause | undefined;
+  /**
+   * События, учтённые последним удачным чтением по сигналу: они пришли до
+   * его начала. Второй сигнал такого события (от другой подписки экрана)
+   * чтения не вызывает.
+   */
+  private covered: ReadonlySet<string> = new Set();
   private pendingRun: Promise<void> | undefined;
-  /** Идущее чтение по сигналу или повтору. */
+  /** Идущее чтение по сигналу, просьбе или повтору. */
   private reading: Promise<void> | undefined;
-  /** Сигнал, чтение по которому не ответило; `retry` — назначенный повтор, пока они есть. */
+  /** Сигнал или просьба без ответа чтения; `retry` — назначенный повтор, пока они есть. */
   private missed:
     | { readonly signal: RereadCause; readonly retry?: Retry }
     | undefined;
@@ -77,7 +100,7 @@ export class ScreenInstance {
       readonly node: string;
       readonly json: AddressJson;
       readonly views: InstanceViews;
-      readonly unwatch: (() => void) | undefined;
+      readonly watches: ScreenWatches;
     },
     start: InstanceStart,
     loaded: InstanceLoad,
@@ -87,7 +110,7 @@ export class ScreenInstance {
     this.node = parts.node;
     this.json = parts.json;
     this.views = parts.views;
-    this.unwatch = parts.unwatch;
+    this.watches = parts.watches;
     this.loaded = loaded;
     this.revision = start.revision + 1;
     this.state = loaded.status === 'ready' ? loaded.state : start.state;
@@ -95,8 +118,9 @@ export class ScreenInstance {
   }
 
   /**
-   * Подписка, затем загрузка; сигналы загрузки дают одно перечитывание.
-   * Отказ или дефект загрузки — статус `refused`, подписка снята.
+   * Подписка, затем загрузка; вклады подписываются по ходу загрузки, сигналы
+   * загрузки дают одно перечитывание. Отказ или дефект загрузки — статус
+   * `refused`, подписки сняты.
    */
   static async start(
     spec: ScreenInstanceSpec,
@@ -117,18 +141,19 @@ export class ScreenInstance {
       spec.reach,
     );
     const inbox = new SignalInbox();
-    const unwatch = spec.refresh.watch(json, inbox.listener);
+    const watches = new ScreenWatches(spec.refresh, json, inbox.listener);
     const loaded = await ScreenInstance.load(
       spec,
-      { records, views },
+      { records, views, watches },
       start.trace,
       start.state,
     );
     const ready = loaded.status === 'ready';
-    if (!ready) unwatch();
+    if (ready) watches.settle();
+    else watches.close();
     const instance = new ScreenInstance(
       spec,
-      { records, node, json, views, unwatch: ready ? unwatch : undefined },
+      { records, node, json, views, watches },
       start,
       loaded,
     );
@@ -226,12 +251,16 @@ export class ScreenInstance {
   }
 
   /**
-   * Перечитывание по сигналу — в очереди, `read` со следом сигнала. Пока
-   * перечитывание ждёт очереди, новые сигналы лишь заменяют его след.
-   * Закрытый экземпляр или экземпляр в отказе сигнал не берёт.
+   * Перечитывание по сигналу или просьбе канала — в очереди, `read` с их
+   * следом. Пока оно ждёт очереди, новые лишь заменяют след. Событие,
+   * учтённое последним чтением, нового не вызывает; просьба без `eventId`
+   * читает всегда.
+   * Закрытый экземпляр или экземпляр в отказе их не берёт.
    */
-  refresh(signal: RereadCause): Promise<void> {
-    this.pending = signal;
+  refresh(cause: RereadCause): Promise<void> {
+    if (cause.eventId === undefined) this.asked = cause;
+    else this.pending.set(cause.eventId, cause);
+    this.latest = cause;
     return this.schedule();
   }
 
@@ -247,20 +276,21 @@ export class ScreenInstance {
   }
 
   /**
-   * Чтение в очереди, одно на всех ждущих: по последнему сигналу, без него —
-   * по пропущенному. К своей очереди пропущенного может не остаться: экран
-   * прочитало действие.
+   * Чтение в очереди, одно на всех ждущих: по неучтённым сигналам, просьбе и
+   * пропущенному, со следом последнего пришедшего. К своей очереди может не
+   * остаться ничего: событие учло прошлое чтение, пропущенное прочитало
+   * действие.
    */
   private schedule(): Promise<void> {
     if (this.pendingRun !== undefined) return this.pendingRun;
     const run: Promise<void> = this.queue.run(async () => {
-      const next = this.pending ?? this.missed?.signal;
-      this.pending = undefined;
+      const causes = this.take();
       this.pendingRun = undefined;
-      if (next === undefined || this.unwatch === undefined) return;
+      const last = causes.at(-1);
+      if (last === undefined || !this.watches.open) return;
       this.reading = run;
       try {
-        await this.reread(next);
+        await this.reread(last, causes);
       } finally {
         this.reading = undefined;
       }
@@ -269,17 +299,49 @@ export class ScreenInstance {
     return run;
   }
 
-  /** Чтение по сигналу: ответ — новый вид, молчание — прежний с пометкой. */
-  private async reread(signal: RereadCause): Promise<void> {
-    const loaded = await this.read(signal.trace);
+  /**
+   * Забрать ждущее: пропущенное, неучтённые сигналы, просьба; последнее
+   * пришедшее — в конце.
+   */
+  private take(): readonly RereadCause[] {
+    const { asked, latest, missed } = this;
+    const fresh = [...this.pending].flatMap(([eventId, signal]) =>
+      this.covered.has(eventId) ? [] : [signal],
+    );
+    this.pending.clear();
+    this.asked = undefined;
+    this.latest = undefined;
+    const causes = [missed?.signal, ...fresh, asked].filter(
+      (cause) => cause !== undefined,
+    );
+    if (latest === undefined || !causes.includes(latest)) return causes;
+    return [...causes.filter((cause) => cause !== latest), latest];
+  }
+
+  /** Чтение в очереди: ответ — новый вид, молчание — прежний с пометкой. */
+  private async reread(
+    last: RereadCause,
+    causes: readonly RereadCause[],
+  ): Promise<void> {
+    const { trace } = last;
+    const loaded = await this.read(trace);
     if (this.closed) return;
     if (ScreenInstance.silent(loaded)) {
-      this.miss(signal);
+      this.miss(last);
       return;
     }
-    this.accept(loaded, signal.trace);
-    this.records.refreshed(this.node, signal.trace, this.revision);
-    this.notify(signal.trace, 'refreshed');
+    this.cover(causes);
+    this.accept(loaded, trace);
+    this.records.refreshed(this.node, trace, this.revision);
+    this.notify(trace, 'refreshed');
+  }
+
+  /** Учесть прочитанные события; чтение без них прежних не забывает. */
+  private cover(causes: readonly RereadCause[]): void {
+    const events = causes.flatMap(({ eventId }) =>
+      eventId === undefined ? [] : [eventId],
+    );
+    if (events.length > 0) this.covered = new Set(events);
   }
 
   /** Отработали задачи, поставленные до вызова: действия, локальные действия, перечитывание. */
@@ -306,7 +368,7 @@ export class ScreenInstance {
     };
   }
 
-  /** Закрыть: снять подписку перечитывания; дальше действия недоступны. */
+  /** Закрыть: снять подписки перечитывания; дальше действия недоступны. */
   close(): void {
     this.closed = true;
     this.stopWatch();
@@ -335,22 +397,27 @@ export class ScreenInstance {
   }
 
   private read(trace: TraceJson): Promise<InstanceLoad> {
-    const { spec, records, views, state } = this;
-    return ScreenInstance.load(spec, { records, views }, trace, state);
+    const { spec, records, views, watches, state } = this;
+    const parts = { records, views, watches };
+    return ScreenInstance.load(spec, parts, trace, state);
   }
 
   /** Прочитанное — новый вид: пропущенного больше нет. */
   private accept(loaded: InstanceLoad, trace: TraceJson): void {
     this.forget();
     this.loaded = loaded;
-    if (loaded.status === 'ready') this.state = loaded.state;
-    else this.stopWatch();
+    if (loaded.status === 'ready') {
+      this.state = loaded.state;
+      this.watches.settle();
+    } else {
+      this.stopWatch();
+    }
     this.revision += 1;
     this.trace = trace;
   }
 
   /**
-   * Чтение по сигналу не ответило: вид прежний. Невышедший срок повтора
+   * Чтение не ответило: вид прежний. Невышедший срок повтора
    * остаётся — поток событий его не откладывает; вышел — назначен следующий,
    * если остался.
    */
@@ -398,9 +465,7 @@ export class ScreenInstance {
 
   private stopWatch(): void {
     this.forget();
-    const unwatch = this.unwatch;
-    this.unwatch = undefined;
-    unwatch?.();
+    this.watches.close();
   }
 
   private frame(): ScreenFrame | undefined {
@@ -424,10 +489,7 @@ export class ScreenInstance {
   /** Загрузка юнита и вид; отказ — запись `refused`, дефект — `defect`. */
   private static async load(
     spec: ScreenInstanceSpec,
-    {
-      records,
-      views,
-    }: { readonly records: InstanceRecords; readonly views: InstanceViews },
+    { records, views, watches }: LoadParts,
     trace: TraceJson,
     prevState: unknown,
   ): Promise<InstanceLoad> {
@@ -439,9 +501,15 @@ export class ScreenInstance {
       subject: context.subject,
     };
     const where = `Экран ${unit.def.name}`;
+    const ask = watches.begin();
     const res = await unit.load(
       address.params,
-      { calls, ucs, trace },
+      {
+        calls,
+        ucs,
+        trace,
+        watch: (plug, given) => ask(ids.plug(plug), given),
+      },
       code,
       prevState,
       {

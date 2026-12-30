@@ -1,4 +1,5 @@
 import {
+  LinkClick,
   PageBrowserHistory,
   PageBrowserSocket,
   PageClient,
@@ -6,7 +7,6 @@ import {
   PageSystemClock,
 } from 'dmg-ui/web-ui';
 import { HotkeyPress } from '../../../frontend/web-kit/hotkey-press';
-import { LinkClick } from '../../../frontend/web-kit/link-click';
 import type { RegionModel } from '../../../frontend/web-kit/region-model.types';
 import { exampleCodes } from '../../example-codes';
 import type { WebRegion } from '../common/web.types';
@@ -50,6 +50,11 @@ export class RunnerClient {
     const reconnector = new PageReconnector({
       sockets: () => new PageBrowserSocket(env.connect()),
       clock: new PageSystemClock(),
+    });
+    // Сеть вернулась или на вкладку вернулись: не ждать паузу.
+    env.browser.addEventListener('online', () => reconnector.now());
+    env.browser.addEventListener('visibilitychange', () => {
+      if (env.browser.document.visibilityState === 'visible') reconnector.now();
     });
     // Закрывает сокет вкладки; попыток после этого больше нет.
     env.browser.addEventListener('pagehide', () => reconnector.close());

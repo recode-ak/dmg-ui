@@ -1,9 +1,6 @@
 /** Файл с пропусками людей в каталоге данных. */
 export const TOKENS_FILE = 'tokens.json';
 
-/** Права файла пропусков: читает и пишет только владелец. */
-export const TOKENS_MODE = 0o600;
-
 /** Сколько случайных байт в пропуске (43 знака base64url). */
 export const TOKEN_BYTES = 32;
 

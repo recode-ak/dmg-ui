@@ -1,0 +1,25 @@
+{
+  "extends": "../../../../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["bun", "node", "svelte"]
+  },
+  "contentMappers": [
+    {
+      "package": "@sveltejs/ts-content-mapper",
+      "include": ["../../../../**/*"]
+    }
+  ],
+  "include": [
+    "../../../../web-svelte/src",
+    "client",
+    "page-kit",
+    "page-leave",
+    "smallest",
+    "modules",
+    "../../frontend/web-app-kit",
+    "../../frontend/*/web-app"
+  ],
+  "exclude": []
+}

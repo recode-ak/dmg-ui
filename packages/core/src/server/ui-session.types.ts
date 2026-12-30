@@ -1,6 +1,7 @@
 import type { AnyEventDef, Identified } from 'dmg-core';
 import type { DeclaredSet } from 'dmg-core/app';
 import type { AddressCodec } from '../address/address-codec';
+import type { UiIds } from '../address/ui-ids';
 import type { CallerSource, ServerContext } from './server.types';
 import type { ServerCalls } from './server-calls';
 
@@ -8,6 +9,8 @@ import type { ServerCalls } from './server-calls';
 export type UiSessionSpec<U extends Identified> = {
   readonly calls: ServerCalls<U>;
   readonly codec: AddressCodec;
+  /** Вклады набора по `id` — для `watchPlug`. */
+  readonly ids: UiIds;
   readonly listens: ReadonlyMap<string, DeclaredSet<AnyEventDef>>;
   readonly context: ServerContext;
   readonly source: CallerSource<U>;

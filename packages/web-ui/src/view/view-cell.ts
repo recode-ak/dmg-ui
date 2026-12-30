@@ -1,4 +1,4 @@
-import type { ViewSource } from '../view/view-source.types';
+import type { ViewSource } from './view-source.types';
 
 /** Подписка ячейки: своя запись на каждый `subscribe`, даже одним слушателем. */
 type Subscription<T> = { readonly listener: (value: T) => void };
