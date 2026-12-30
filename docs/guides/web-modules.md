@@ -63,11 +63,13 @@ export default {
     new UiGraphProvider({
       set: LibraryUiSetDef,
       apps: [],
-      channels: [{ name: 'web-app' }],
+      channels: [{ name: 'web-app', views: 'optional' }],
     }),
   ],
 } satisfies GraphApp;
 ```
+
+`views: 'optional'` у канала — экран без своего вида рисует общий набор (здесь `web-app-kit`), и `docs gen` не считает отсутствие `*.view.ts` промахом; у уведомления так же. Ставь только такому каналу: где вид пишут на каждый экран, промах нужен.
 
 Теперь модули, сторис и экраны ([Виды генератора](./gen-kinds.md)); имена в команде — через дефис:
 

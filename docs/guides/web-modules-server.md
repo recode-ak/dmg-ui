@@ -112,7 +112,7 @@ import { LibraryWebUiAppDef } from '../src/runners/web-app/library-web.ui-app';
 new UiGraphProvider({
   set: LibraryUiSetDef,
   apps: [LibraryWebUiAppDef],
-  channels: [{ name: 'web-app' }],
+  channels: [{ name: 'web-app', views: 'optional' }],
 }),
 new PageGraphProvider({
   apps: [{ app: LibraryWebUiAppDef, routes: libraryWebRoutes }],

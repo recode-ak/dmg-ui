@@ -78,7 +78,7 @@ const { pages, given }: ModuleViewProps & { pages: ModulePages } = $props();
 <ScreenView page={pages.of(given)} draws={drawsOf(booksViews)} />
 ```
 
-`docs gen` перечислит экраны «нет `*.view.ts` … `web-app`»: так и должно быть, когда экран рисует `web-app-kit`; на код выхода это не влияет. Ленивых частей внутри модуля нет: тяжёлое выноси отдельным модулем.
+Отсутствие `*.view.ts` у экрана, который рисует `web-app-kit`, — не промах `docs gen`: это говорит `views: 'optional'` у канала ([шаг 1](./web-modules.md)). Ленивых частей внутри модуля нет: тяжёлое выноси отдельным модулем.
 
 ## 6. Каркас и запуск в браузере
 
