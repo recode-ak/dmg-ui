@@ -588,6 +588,25 @@ describe('Дело исполнено, а перечитать экран не �
     expect(s.card.view().status).toBe('refused');
   });
 
+  test('экран закрыли посреди дела — повтор не назначается', async () => {
+    const kit = new RuntimeKit();
+    const card = await kit.openCard();
+    kit.ucs.answer(CompleteTaskUcDef, () => {
+      kit.ucs.answer(ListTasksUcDef, SILENCE);
+      card.close();
+      return ok({});
+    });
+
+    await card.act({
+      action: 'complete',
+      revision: 1,
+      keepsView: true,
+      trace: requestTrace('r-act'),
+    });
+
+    expect(kit.clock.waiting()).toEqual([]);
+  });
+
   test('keepsView прикрывает только молчание: определённый отказ встаёт вместо вида', async () => {
     const s = await actedOn(DENIED, { keepsView: true });
 

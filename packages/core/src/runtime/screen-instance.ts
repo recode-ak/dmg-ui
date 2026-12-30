@@ -318,6 +318,7 @@ export class ScreenInstance {
    */
   private async reload({ trace, keepsView }: ActRequest): Promise<void> {
     const loaded = await this.read(trace);
+    if (this.closed) return;
     if (keepsView === true && ScreenInstance.silent(loaded)) {
       this.miss({ trace });
       return;
