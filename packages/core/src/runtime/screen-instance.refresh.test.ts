@@ -208,6 +208,89 @@ describe('ScreenInstance — подписка и загрузка', () => {
   });
 });
 
+describe('ScreenInstance — просьба перечитать без события', () => {
+  const asked = requestTrace('r-ask');
+  const silence = err(
+    ErrorDef.serialize(
+      CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
+    ),
+  );
+
+  /** Открытый список; `calls` — сколько раз читали после открытия. */
+  const opened = async () => {
+    const kit = new RuntimeKit();
+    const list = await kit.openList();
+    return { kit, list, calls: () => kit.ucs.names().length - 1 };
+  };
+
+  test('читает и тогда, когда последнее событие уже учтено; событие остаётся учтённым', async () => {
+    const { kit, list, calls } = await opened();
+    kit.refresh.emit(createdN(1));
+    await list.settled();
+
+    await list.refresh({ trace: asked });
+    await list.refresh({ trace: asked });
+    kit.refresh.emit(createdN(1));
+    await list.settled();
+
+    expect(calls()).toBe(3);
+    expect(kit.ucs.calls.at(-1)).toMatchObject({ requestId: 'r-ask' });
+    expect(list.view().revision).toBe(4);
+  });
+
+  test.each([
+    ['просьба, затем сигнал', true, { eventId: 'e-2' }],
+    ['сигнал, затем просьба', false, { requestId: 'r-ask' }],
+  ])(
+    '%s до начала чтения — одно чтение со следом последнего',
+    async (_n, askFirst, cause) => {
+      const { kit, list, calls } = await opened();
+
+      if (askFirst) void list.refresh({ trace: asked });
+      kit.refresh.emit(createdN(2));
+      if (!askFirst) void list.refresh({ trace: asked });
+      await list.settled();
+      const together = calls();
+      const call = kit.ucs.calls.at(-1);
+      kit.refresh.emit(createdN(2));
+      await list.settled();
+
+      expect(together).toBe(1);
+      expect(call).toMatchObject(cause);
+      expect(calls()).toBe(1);
+    },
+  );
+
+  test('во время чтения — ещё одно чтение', async () => {
+    const { kit, list, calls } = await opened();
+    const release = kit.ucs.hold(ListTasksUcDef);
+    const first = list.refresh({ trace: asked });
+    await Bun.sleep(0);
+    const second = list.refresh({ trace: requestTrace('r-again') });
+    kit.ucs.answer(ListTasksUcDef, ok([...TASKS]));
+    release(ok([...TASKS]));
+    await Promise.all([first, second]);
+
+    expect(calls()).toBe(2);
+    expect(kit.ucs.calls.at(-1)).toMatchObject({ requestId: 'r-again' });
+  });
+
+  test('без ответа, затем сигнал — одно чтение, пометка снята', async () => {
+    const { kit, list, calls } = await opened();
+    kit.ucs.answer(ListTasksUcDef, silence);
+    await list.refresh({ trace: asked });
+    const behind = list.view().behind;
+    kit.ucs.answer(ListTasksUcDef, ok([...TASKS]));
+
+    kit.refresh.emit(createdN(1));
+    await list.settled();
+
+    expect(behind).toBe('retrying');
+    expect(calls()).toBe(2);
+    expect(list.view().behind).toBeUndefined();
+  });
+});
+
 describe('ScreenInstance.settled — ожидание очереди экземпляра', () => {
   test('settled дожидается перечитывания, поставленного сигналом до вызова', async () => {
     const kit = new RuntimeKit();

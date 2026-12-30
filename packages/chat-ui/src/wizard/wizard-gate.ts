@@ -1,4 +1,4 @@
-import { FORM_TEXTS, type FormField, type InputForm } from 'dmg-ui';
+import type { FormField, InputForm } from 'dmg-ui';
 
 /**
  * Ворота шага: можно ли уйти с поля и отправить итог. Канал не решает,
@@ -26,21 +26,15 @@ export class WizardGate {
   }
 
   /**
-   * Есть ли что очищать: значение непустое, у секрета — только введённое
+   * Есть ли что очищать: поле очистить можно, значение непустое, у секрета — только введённое
    * сейчас. Заданный на сервере секрет очисткой не снимается: пустой ввод
    * означает «оставить как есть».
    */
   clearShown(name: string): boolean {
     const field = this.form.field(name);
+    if (!field.clearable) return false;
     if (field.secret === true) return field.source === 'entered';
     return !WizardGate.blank(field);
-  }
-
-  /** Причина, по которой поле нельзя очистить; `undefined` — можно. */
-  clearBlock(name: string): string | undefined {
-    return this.form.field(name).clearable
-      ? undefined
-      : FORM_TEXTS.clearRefused;
   }
 
   /** Значения поля нет: `undefined`, пустая строка или пустой набор. */

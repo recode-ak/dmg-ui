@@ -289,7 +289,7 @@ describe('гость на /profile', () => {
       await page.goto(`${fixture.origin}/profile`);
 
       await page.waitFor(`${MAIN} [data-place="signIn"]`);
-      expect(await seen(page)).not.toContain('Внутренняя ошибка');
+      expect(await seen(page)).not.toContain('Произошёл сбой');
     },
     SECONDS,
   );

@@ -5,6 +5,7 @@ import {
   type FieldIssue,
   FORM_TEXTS,
   type InstanceView,
+  PlugAction,
   type Refusal,
   RefusalText,
   type ScreenInstance,
@@ -19,7 +20,7 @@ import type { Serial } from './conversation.types';
 import type { ConversationInput } from './conversation-input';
 import type { ConversationOutput } from './conversation-output';
 import { ConversationReplies } from './conversation-replies';
-import type { ConversationScreens } from './conversation-screens';
+import type { ConversationScreens, Deed } from './conversation-screens';
 
 /** Живой экран, на котором исполняется действие. */
 export type OnScreen = {
@@ -172,6 +173,7 @@ export class ConversationOutcomes {
       ...(target.expectedVersion === undefined
         ? {}
         : { expectedVersion: target.expectedVersion }),
+      keepsView: true,
       trace: trace.toJSON(),
     });
     await this.settle(on, target, outcome, trace, wizard, repeated);
@@ -262,18 +264,18 @@ export class ConversationOutcomes {
       // Заметка экрана (D-UI-175) — готовый текст ядра перед видом.
       case 'moved':
         this.drop(wizard);
+        this.executed(on, target.action, trace);
         await screens.openJson(outcome.address, trace, outcome.note);
         return;
       case 'stayed':
         this.drop(wizard);
-        // Ядро после успеха перечитало экран само: читать ещё раз нечего.
-        screens.trust();
-        await screens.show(outcome.note);
+        await screens.acted(trace, outcome.note, this.deed(on, target.action));
         return;
       case 'exited': {
         this.drop(wizard);
         const view = instance.view();
         const lead = replies.exit(view, outcome.exit, outcome.data);
+        this.executed(on, target.action, trace, true);
         await screens.exited(
           view.screen,
           outcome.exit,
@@ -316,7 +318,10 @@ export class ConversationOutcomes {
         return;
       }
       case 'refused':
-        if (RefusalText.mayHaveRun(outcome.refusal)) screens.doubt(trace);
+        if (RefusalText.mayHaveRun(outcome.refusal)) {
+          screens.doubt(trace, outcome.refusal.reason !== 'executed');
+          if (wizard !== undefined) this.parts.input.unanswered(wizard);
+        }
         if (wizard !== undefined && !this.forgets(instance, wizard)) {
           await this.refused(
             instance.view(),
@@ -334,8 +339,13 @@ export class ConversationOutcomes {
         if (outcome.refusal.code === CoreErrors.VERSION_CONFLICT.code) {
           if ((await screens.renewed(trace)) !== undefined) {
             await screens.show(FORM_TEXTS.conflict);
-            return;
+          } else {
+            await screens.unread(
+              trace,
+              this.said(instance.view(), outcome.refusal),
+            );
           }
+          return;
         }
         await screens.show(this.said(instance.view(), outcome.refusal));
         return;
@@ -431,7 +441,12 @@ export class ConversationOutcomes {
     const { screens, input, output } = this.parts;
     const before = ConversationOutcomes.valuesOf(wizard);
     const view = await screens.renewed(trace);
-    if (view === undefined) return;
+    if (view === undefined) {
+      // Прочитать не вышло: ввод и шаг на месте, следующая отправка прочтёт снова.
+      await output.note(CONVERSATION_TEXTS.notReread);
+      await input.reask(wizard);
+      return;
+    }
     const live = input.renew(view.revision);
     if (live === undefined) return;
     if (kind === 'action') {
@@ -555,6 +570,46 @@ export class ConversationOutcomes {
     if (def === undefined) return false;
     const actions = this.parts.set.actionsOf(def);
     return Object.hasOwn(actions, name) && actions[name]?.link !== undefined;
+  }
+
+  /**
+   * Дело сделано, а новый экран ещё не встал: прежний — под сомнением. Бросит
+   * порт `contexts` — его кнопка проверит, а не исполнит снова. Действие без
+   * UC дела не делает. `closed` — уход выходом.
+   */
+  private executed(
+    on: OnScreen,
+    name: string,
+    trace: Trace,
+    closed = false,
+  ): void {
+    if (this.actionOf(on, name)?.action.uc !== undefined) {
+      const { unsure } = this.deed(on, name);
+      this.parts.screens.doubt(trace, unsure, closed);
+    }
+  }
+
+  /** Действие живого экрана в наборе и Def экрана. */
+  private actionOf(on: OnScreen, name: string) {
+    const def = this.parts.ids.findScreen(on.instance.view().screen);
+    if (def === undefined) return undefined;
+    const action = this.parts.set.actionsOf(def)[name];
+    return action === undefined ? undefined : { def, action };
+  }
+
+  /**
+   * Исход `stayed` или уход значит, что дело сделано, когда действие вызывает
+   * UC, а `catches` пуст. Иначе так же выглядят отказ, показанный кодом экрана
+   * (`caught`), и действие без дела.
+   */
+  private deed(on: OnScreen, name: string): Deed {
+    const found = this.actionOf(on, name);
+    if (found?.action.uc === undefined) return { unsure: false };
+    const { def, action } = found;
+    const { catches } = action instanceof PlugAction ? action : def;
+    return catches.length === 0
+      ? { success: CONVERSATION_TEXTS.done, unsure: false }
+      : { unsure: true };
   }
 
   /** Исход, которого беседа не знает (новый в ядре), — дефект беседы, бросок (ERR-06); в тексте — только вид. */

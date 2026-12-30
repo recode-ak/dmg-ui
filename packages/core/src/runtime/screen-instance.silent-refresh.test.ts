@@ -549,3 +549,67 @@ describe('Много экранов после аварии', () => {
     );
   });
 });
+
+describe('Дело исполнено, а перечитать экран не вышло', () => {
+  /** Карточка, чьё чтение после дела отвечает `answer`. */
+  const actedOn = async (
+    answer: SerializedResult<never>,
+    keepsView?: { readonly keepsView: true },
+  ) => {
+    const kit = new RuntimeKit();
+    const card = await kit.openCard();
+    const before = card.view();
+    kit.ucs.answer(CompleteTaskUcDef, () => {
+      kit.ucs.answer(ListTasksUcDef, answer);
+      return ok({});
+    });
+    const outcome = await card.act({
+      action: 'complete',
+      revision: 1,
+      ...keepsView,
+      trace: requestTrace('r-act'),
+    });
+    return { kit, card, before, outcome };
+  };
+
+  test('keepsView: вид и ревизия прежние, помечены, подписка жива, повтор назначен', async () => {
+    const s = await actedOn(SILENCE, { keepsView: true });
+
+    expect(s.outcome).toEqual({ kind: 'stayed', revision: 1 });
+    expect(s.card.view()).toEqual({ ...s.before, behind: 'retrying' });
+    expect(s.kit.refresh.watching()).toHaveLength(1);
+    expect(s.kit.clock.waiting()).toHaveLength(1);
+  });
+
+  test('без keepsView — вид в отказе, как прежде', async () => {
+    const s = await actedOn(SILENCE);
+
+    expect(s.outcome).toEqual({ kind: 'stayed', revision: 2 });
+    expect(s.card.view().status).toBe('refused');
+  });
+
+  test('экран закрыли посреди дела — повтор не назначается', async () => {
+    const kit = new RuntimeKit();
+    const card = await kit.openCard();
+    kit.ucs.answer(CompleteTaskUcDef, () => {
+      kit.ucs.answer(ListTasksUcDef, SILENCE);
+      card.close();
+      return ok({});
+    });
+
+    await card.act({
+      action: 'complete',
+      revision: 1,
+      keepsView: true,
+      trace: requestTrace('r-act'),
+    });
+
+    expect(kit.clock.waiting()).toEqual([]);
+  });
+
+  test('keepsView прикрывает только молчание: определённый отказ встаёт вместо вида', async () => {
+    const s = await actedOn(DENIED, { keepsView: true });
+
+    expect(s.card.view().status).toBe('refused');
+  });
+});
