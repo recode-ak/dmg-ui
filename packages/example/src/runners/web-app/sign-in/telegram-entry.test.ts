@@ -716,7 +716,9 @@ describe('out — страница «не вышло»', () => {
 
       expect(html).toContain(`<h1 class="dmg-say">${words.heading}</h1>`);
       expect(html).toContain(`<p class="dmg-sub">${words.text}</p>`);
-      expect(html).toContain(`<a href="${PLACE}">Открыть приложение</a>`);
+      expect(html).toContain(
+        `<a class="dmg-alt" href="${PLACE}">Открыть приложение</a>`,
+      );
       const form = `<form method="post" action="/_enter?${new URLSearchParams({ to: PLACE })}">`;
       if (outcome === 'unknown') {
         expect(html).not.toContain('<form');
@@ -753,7 +755,7 @@ describe('out — страница «не вышло»', () => {
     );
 
     expect(html).toContain(SIGN_IN_WORDS.outcomes.lost.heading);
-    expect(html).toContain(`<a href="${APP}/">`);
+    expect(html).toContain(`<a class="dmg-alt" href="${APP}/">`);
     expect(html).not.toContain('alert');
     expect(html).not.toContain('evil');
     expect((await open('?why=__proto__')).html).toContain(
@@ -764,7 +766,7 @@ describe('out — страница «не вышло»', () => {
   it('без to — корень того источника, где открыта', async () => {
     const { html } = await open('?why=lost', 'localhost:7000');
 
-    expect(html).toContain(`<a href="${LOCAL}/">`);
+    expect(html).toContain(`<a class="dmg-alt" href="${LOCAL}/">`);
   });
 });
 

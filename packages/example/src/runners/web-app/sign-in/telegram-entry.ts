@@ -259,7 +259,7 @@ export class TelegramEntry {
         ? ''
         : `<form method="post" action="${html(enter)}"><button type="submit" class="dmg-go">${html(words.again)}</button></form><p class="dmg-sub">${html(words.leaving)}</p>`;
     return new Response(
-      `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${html(title)}</title><script>${theme.text}</script><link rel="stylesheet" href="${sheet}"></head><body><main class="app-lost"><h1 class="dmg-say">${html(heading)}</h1><p class="dmg-sub">${html(text)}</p>${again}<a href="${html(place)}">${html(words.open)}</a></main></body></html>`,
+      `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${html(title)}</title><script>${theme.text}</script><link rel="stylesheet" href="${sheet}"></head><body><main class="app-lost"><h1 class="dmg-say">${html(heading)}</h1><p class="dmg-sub">${html(text)}</p>${again}<a class="dmg-alt" href="${html(place)}">${html(words.open)}</a></main></body></html>`,
       {
         headers: {
           'Content-Type': 'text/html; charset=utf-8',
