@@ -34,7 +34,7 @@ export type ScreenItem = {
   readonly detail?: string;
   /** Какие действия строки показать; нет — все. */
   readonly actions?: readonly string[];
-  /** Действия экрана, стоящие в этой строке; рисует `drawScreen`. */
+  /** Действия экрана, стоящие в этой строке и больше нигде. */
   readonly forms?: readonly string[];
   /** Действие экрана, которым строку открывают: оно и есть название. */
   readonly opens?: string;

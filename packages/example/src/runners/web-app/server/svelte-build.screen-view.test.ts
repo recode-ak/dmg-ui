@@ -225,4 +225,59 @@ describe('ScreenView — разметка Svelte', () => {
     expect(box({})).not.toContain('disabled');
     expect(box({ stale: 'offline' })).toContain('disabled');
   });
+
+  const assign = (over: object = {}) =>
+    create({ name: 'assign', key: 'r-4', label: 'Назначить', ...over });
+  const card = (over: object = {}) =>
+    create({
+      name: 'card',
+      key: 'r-5',
+      label: 'Карточка',
+      form: undefined,
+      primary: false,
+      ...over,
+    });
+  const inRow = (row: object): ScreenShow => ({
+    items: { list: 'tasks', none: '', rows: [{ title: 'Хлеб', ...row }] },
+  });
+  const rowOf = (html: string) => tagWith(html, /<li[^>]*>.*<\/li>/);
+
+  it('форма действия строки: в строке свёрнута надписью, в общем списке её нет', () => {
+    const html = markup({
+      forms: [assign()],
+      show: inRow({ forms: ['assign'] }),
+    });
+
+    expect(rowOf(html)).toMatch(
+      /<div class="app-acts[^"]*"> ?<details class="app-add[^"]*"> ?<summary class="dmg-alt[^"]*">Назначить<\/summary> ?<form data-form="assign"/,
+    );
+    expect(html.match(/data-form="assign"/g)).toHaveLength(1);
+    expect(html).not.toContain('app-aside');
+  });
+
+  it('форма действия строки без полей — кнопкой в ряду строки', () => {
+    const html = markup({
+      forms: [assign({ form: undefined })],
+      show: inRow({ forms: ['assign'] }),
+    });
+
+    expect(rowOf(html)).toMatch(
+      /<div class="app-acts[^"]*"> ?<form data-form="assign"[^>]*> ?<button type="submit"/,
+    );
+    expect(rowOf(html)).not.toContain('<details');
+    expect(html.match(/data-form="assign"/g)).toHaveLength(1);
+  });
+
+  it('действие, которым строку открывают: кнопка на месте названия, больше нигде', () => {
+    const html = markup({
+      forms: [card()],
+      show: inRow({ opens: 'card' }),
+    });
+
+    expect(rowOf(html)).toMatch(
+      /<div class="app-pick[^"]*">.*<div> ?<form data-form="card"[^>]*> ?<button type="submit"[^>]*>.*?Хлеб.*?<\/button>/,
+    );
+    expect(html).not.toContain('Карточка');
+    expect(html.match(/data-form="card"/g)).toHaveLength(1);
+  });
 });

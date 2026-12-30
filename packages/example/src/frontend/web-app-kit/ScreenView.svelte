@@ -77,19 +77,43 @@ const layout = $derived(screenLayout(model));
                       />
                     </label>
                   {/if}
-                  <p>
-                    {#if row.open === undefined}
-                      {row.title}
-                    {:else}
-                      <RowButton button={row.open} {session} />
-                    {/if}
-                    {#if row.detail !== undefined}<small>{row.detail}</small>{/if}
-                  </p>
+                  {#if row.opens === undefined}
+                    <p>
+                      {#if row.open === undefined}
+                        {row.title}
+                      {:else}
+                        <RowButton button={row.open} {session} />
+                      {/if}
+                      {#if row.detail !== undefined}<small>{row.detail}</small>{/if}
+                    </p>
+                  {:else}
+                    <!-- Форма внутри абзаца — не разметка: строка с формой-названием стоит блоком. -->
+                    <div>
+                      <FormView
+                        item={{
+                          ...row.opens,
+                          button: { ...row.opens.button, label: row.title },
+                        }}
+                        {session}
+                      />
+                      {#if row.detail !== undefined}<small>{row.detail}</small>{/if}
+                    </div>
+                  {/if}
                 </div>
-                {#if row.actions.length > 0}
+                {#if row.actions.length > 0 || row.forms !== undefined}
                   <div class="app-acts">
                     {#each row.actions as button (button.key)}
                       <RowButton {button} {session} />
+                    {/each}
+                    {#each row.forms ?? [] as item (item.name)}
+                      {#if item.fields.length === 0}
+                        <FormView {item} {session} />
+                      {:else}
+                        <details class="app-add" use:unfold={item.open}>
+                          <summary class="dmg-alt">{item.button.label}</summary>
+                          <FormView {item} {session} />
+                        </details>
+                      {/if}
                     {/each}
                   </div>
                 {/if}
