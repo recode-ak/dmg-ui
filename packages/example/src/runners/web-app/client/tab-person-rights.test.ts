@@ -134,7 +134,7 @@ describe('вкладка человека: права не пересчитал�
       guest: async () => {},
       signOut: () => {},
       leave: () => left.push('leave'),
-      marked: () => undefined,
+      marked: () => false,
     });
     reconnector.follow(end, (next) => tab.next(next));
     tab.first(end);

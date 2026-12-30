@@ -1,8 +1,11 @@
 import { WEB_PATHS } from '../../web/common/web.const';
 import { WHO_TIMEOUT_MS, type WhoAmI } from './who-am-i';
 
-/** Ключ отметки; значение — `uuid` вышедшего. */
-const KEY = 'example-web-app:left';
+/**
+ * Приставка ключа отметки; дальше — `uuid` вышедшего. Ключ у каждого свой:
+ * выход следующего человека не стирает отметку прежнего.
+ */
+const PREFIX = 'example-web-app:left:';
 
 export type LeaveMarkBrowser = {
   readonly localStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -24,30 +27,30 @@ export class LeaveMark {
   constructor(private readonly browser: LeaveMarkBrowser) {}
 
   set(uuid: string): void {
-    this.stored((storage) => storage.setItem(KEY, uuid));
+    this.stored((storage) => storage.setItem(PREFIX + uuid, '1'));
   }
 
-  read(): string | undefined {
-    return this.stored((storage) => storage.getItem(KEY)) ?? undefined;
+  /** Стоит ли отметка этого человека. */
+  has(uuid: string): boolean {
+    const found = this.stored((storage) => storage.getItem(PREFIX + uuid));
+    return found !== undefined && found !== null;
   }
 
-  clear(): void {
-    this.stored((storage) => storage.removeItem(KEY));
-  }
-
-  /** `/_me` при запуске назвал вышедшего: он вошёл снова. */
+  /** `/_me` при запуске назвал вышедшего: он вошёл снова, снята только своя. */
   seen(me: WhoAmI): void {
     if (me.kind !== 'answer' || me.who !== 'user') return;
-    if (me.uuid === this.read()) this.clear();
+    const { uuid } = me;
+    if (uuid === undefined) return;
+    this.stored((storage) => storage.removeItem(PREFIX + uuid));
   }
 
   /**
-   * Звать `check`, когда отметку изменили в другой вкладке и когда на вкладку
+   * Звать `check`, когда отметки изменили в другой вкладке и когда на вкладку
    * вернулись: замороженная событие `storage` могла пропустить.
    */
   watch(check: () => void): void {
     this.browser.addEventListener('storage', ({ key }) => {
-      if (key === KEY) check();
+      if (key?.startsWith(PREFIX)) check();
     });
     this.browser.document.addEventListener('visibilitychange', check);
   }

@@ -49,6 +49,18 @@ const UNLABELLED = `[...document.querySelectorAll('input:not([type="checkbox"], 
   .filter((field) => ![...(field.labels ?? [])].some((label) => [...label.querySelectorAll('span, legend')].some((word) => word.checkVisibility() && word.textContent.trim() !== '')))
   .map((field) => field.outerHTML)`;
 
+/** Сколько записей черновиков лежит во вкладке. */
+const DRAFTS = `Object.keys(sessionStorage).filter((key) => key.startsWith('dmg:')).length`;
+
+/** Набрать в форме новой задачи и не отправлять. */
+const typeTitle = async (page: BrowserPage) => {
+  const title = `${MAIN} form[data-form="create"] input[name="title"]`;
+  await page.waitFor(title);
+  await unfoldNew(page);
+  await setValue(page, title, 'Секрет');
+  expect(await page.evaluate<number>(DRAFTS)).toBeGreaterThan(0);
+};
+
 /** Профиль Анны с разделом задач. */
 const profile = async (page: BrowserPage) => {
   const title = `${MAIN} form[data-form="create"] input[name="title"]`;
@@ -126,12 +138,17 @@ describe('выход', () => {
       await other.goto(fixture.origin);
       await other.waitFor(shown('main', 'taskList'));
       const guest = `${MAIN} [data-place="signIn"]`;
+      await typeTitle(page);
+      await typeTitle(other);
 
       await leaveApp(page, other);
 
       await page.waitFor(guest);
       await other.waitFor(guest);
       expect(await other.text('.app-me > summary')).toBe('Войти');
+      // Набранного вышедшим не осталось ни в одной вкладке.
+      expect(await page.evaluate<number>(DRAFTS)).toBe(0);
+      expect(await other.evaluate<number>(DRAFTS)).toBe(0);
 
       await other.clickToLoad(`${guest} form[action="/_enter/anna"] button`);
       await other.waitFor(shown('main', 'taskList'));
@@ -167,6 +184,21 @@ describe('гость', () => {
       await page.waitUntil(
         `document.querySelector('.app-me > summary')?.textContent.trim() === 'Борис'`,
       );
+    },
+    SECONDS,
+  );
+});
+
+describe('гость на /profile', () => {
+  test(
+    'по прямому адресу — вход, а не сбой',
+    async () => {
+      const { fixture, page } = await started(null);
+
+      await page.goto(`${fixture.origin}/profile`);
+
+      await page.waitFor(`${MAIN} [data-place="signIn"]`);
+      expect(await seen(page)).not.toContain('Внутренняя ошибка');
     },
     SECONDS,
   );

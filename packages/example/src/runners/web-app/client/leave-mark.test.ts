@@ -51,33 +51,44 @@ const user = (uuid: string): WhoAmI => ({
 });
 
 describe('LeaveMark — отметка выхода в localStorage', () => {
-  it('поставить, прочесть, снять', () => {
+  it('поставить и спросить: стоит ли отметка этого человека', () => {
     const mark = new LeaveMark(browser().made);
-    expect(mark.read()).toBeUndefined();
+    expect(mark.has(ANNA)).toBe(false);
 
     mark.set(ANNA);
-    expect(mark.read()).toBe(ANNA);
-    mark.clear();
 
-    expect(mark.read()).toBeUndefined();
+    expect(mark.has(ANNA)).toBe(true);
+    expect(mark.has(BORIS)).toBe(false);
+  });
+
+  it('вышел один, потом другой — отметка первого на месте', () => {
+    const tabs = browser().made;
+    const mark = new LeaveMark(tabs);
+    mark.set(ANNA);
+    mark.seen(user(BORIS));
+
+    mark.set(BORIS);
+
+    expect(mark.has(ANNA)).toBe(true);
+    expect(mark.has(BORIS)).toBe(true);
   });
 
   it.each([
-    ['тот же человек вошёл снова — снята', user(ANNA), undefined],
-    ['вошёл другой — стоит', user(BORIS), ANNA],
+    ['тот же человек вошёл снова — своя снята', user(ANNA), false],
+    ['вошёл другой — стоит', user(BORIS), true],
     [
       'гость — стоит',
       { kind: 'answer', who: 'guest', uuid: ANNA, release: 'r' } as const,
-      ANNA,
+      true,
     ],
-    ['ответа нет — стоит', { kind: 'unreachable' } as const, ANNA],
+    ['ответа нет — стоит', { kind: 'unreachable' } as const, true],
   ])('%s', (_name, me, left) => {
     const mark = new LeaveMark(browser().made);
     mark.set(ANNA);
 
     mark.seen(me);
 
-    expect(mark.read()).toBe(left);
+    expect(mark.has(ANNA)).toBe(left);
   });
 
   it('бросающее хранилище: отметки нет и ошибки нет', () => {
@@ -90,10 +101,9 @@ describe('LeaveMark — отметка выхода в localStorage', () => {
     });
 
     mark.set(ANNA);
-    mark.clear();
     mark.seen(user(ANNA));
 
-    expect(mark.read()).toBeUndefined();
+    expect(mark.has(ANNA)).toBe(false);
   });
 
   it('повод спросить: своя отметка изменилась или на вкладку вернулись', () => {

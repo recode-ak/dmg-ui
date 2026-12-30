@@ -26,6 +26,7 @@ import Shell from './Shell.svelte';
 import { faultLine } from './shell-focus';
 import { SHELL_WORDS } from './shell-texts.const';
 import { TabHistory } from './tab-history';
+import { leaveTab } from './tab-leave';
 import { TabPerson } from './tab-person';
 import { themeSource } from './theme-source';
 import { tellUnloaded, webAppEntries } from './web-app-entries';
@@ -152,15 +153,23 @@ export class WebAppClient {
       uuidOf: WebAppClient.uuidOf,
       who: () => this.who(),
       attach: (next) => client.attach(next),
-      // Каркас снят раньше перезагрузки: поздний ввод уже некуда.
-      leave: () => {
-        reconnector.close();
-        if (view !== undefined) unmount(view);
-        // Гость, который вошёл, своё состояние сохраняет.
-        if (person !== undefined) history.forget();
-        env.reload();
-      },
-      marked: () => this.mark.read(),
+      leave: (himself) =>
+        leaveTab(
+          {
+            disconnect: () => reconnector.close(),
+            unmount: () => {
+              if (view !== undefined) unmount(view);
+            },
+            // Гость, который вошёл, своё состояние сохраняет.
+            forget: () => {
+              if (person !== undefined) history.forget();
+            },
+            drafts: store,
+            reload: () => env.reload(),
+          },
+          himself,
+        ),
+      marked: (uuid) => this.mark.has(uuid),
       guest: () => this.guest(),
       // Набранное остаётся: страница не перезагружается.
       signOut: () => {

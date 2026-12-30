@@ -9,14 +9,17 @@ export type TabPersonSpec = {
   uuidOf(end: ClientEnd): string | undefined;
   who(): Promise<WhoAmI>;
   attach(end: ClientEnd): Promise<void> | void;
-  /** Человек вкладки сменился: снять каркас и перезагрузить. */
-  leave(): void;
+  /**
+   * Человек вкладки сменился: снять каркас и перезагрузить. `himself` — он
+   * вышел сам, а не просто пришёл другой.
+   */
+  leave(himself: boolean): void;
   /** Взять пропуск гостя: вкладке гостя нечем соединяться. */
   guest(): Promise<void>;
   /** Вход человека кончился: соединяться больше нечем, набранное остаётся. */
   signOut(): void;
-  /** `uuid` из отметки выхода (`LeaveMark`); нет отметки — `undefined`. */
-  marked(): string | undefined;
+  /** Стоит ли отметка выхода этого человека (`LeaveMark`). */
+  marked(uuid: string): boolean;
 };
 
 /** Что ответ `/_me` значит для вкладки. */
@@ -114,7 +117,7 @@ export class TabPerson {
 
   /** Свой «Выйти» принят сервером: уход и без отметки. */
   leftHere(): void {
-    this.leave();
+    this.leave(true);
   }
 
   /**
@@ -127,7 +130,7 @@ export class TabPerson {
 
   private leftByMark(): boolean {
     const { person } = this.spec;
-    return person !== undefined && this.spec.marked() === person;
+    return person !== undefined && this.spec.marked(person);
   }
 
   /** Субъекта нет, а вкладка человека: решает `/_me`. */
@@ -156,11 +159,11 @@ export class TabPerson {
     return attached;
   }
 
-  private leave(): void {
+  private leave(himself = this.leftByMark()): void {
     this.over = true;
     if (this.gone) return;
     this.gone = true;
-    this.spec.leave();
+    this.spec.leave(himself);
   }
 
   private signOut(): void {

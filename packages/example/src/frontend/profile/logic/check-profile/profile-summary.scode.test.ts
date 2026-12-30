@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ErrorDef, err, ok } from 'dmg-core';
+import { CoreErrors, ErrorDef, err, ok } from 'dmg-core';
 import {
   GetUserUcDef,
   ListTasksUcDef,
@@ -78,6 +78,21 @@ describe('экран profileSummary', () => {
 
     kit.ucs.answer(ListTasksUcDef, ok([]));
     expect(await names()).toEqual(['close', ...ACCOUNT]);
+  });
+
+  test('без субъекта — отказ UNAUTHORIZED, UC не зовутся', async () => {
+    const kit = new RuntimeKit();
+
+    const instance = await kit.runtime.open(
+      ProfileSummaryScreenDef.at({}),
+      RuntimeKit.options({ subject: undefined }),
+    );
+
+    expect(instance.view()).toMatchObject({
+      status: 'refused',
+      refusal: { code: CoreErrors.UNAUTHORIZED.code },
+    });
+    expect(kit.ucs.calls).toEqual([]);
   });
 
   test('отказ getUser отдаётся как отказ загрузки', async () => {

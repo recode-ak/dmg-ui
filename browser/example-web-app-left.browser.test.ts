@@ -141,9 +141,7 @@ describe('web-приложение: нажал и ушёл', () => {
 
       await leaveApp(other, page);
 
-      await page.waitUntil(
-        `document.querySelector('.app-me > summary')?.textContent.trim() === 'Войти'`,
-      );
+      await page.waitFor(`${region('main')} [data-place="signIn"]`);
       expect(
         await page.evaluate<number>(
           `document.querySelectorAll('${STRIP}').length`,

@@ -49,8 +49,8 @@ const me = (who: 'user' | 'guest' | 'none', uuid?: string): WhoAmI => ({
 const tab = (person: string | undefined) => {
   const log: unknown[] = [];
   const answers: ((answer: WhoAmI) => void)[] = [];
-  /** Отметка выхода: чей `uuid` в ней стоит. */
-  const mark: { uuid?: string } = {};
+  /** Отметки выхода: чьи `uuid` отмечены. */
+  const marks = new Set<string>();
   const made = new TabPerson({
     person,
     uuidOf: (e) => (e.context.subject as { uuid: string } | undefined)?.uuid,
@@ -61,17 +61,17 @@ const tab = (person: string | undefined) => {
     attach: (next) => {
       log.push(['attach', next.context.subject === undefined]);
     },
-    leave: () => log.push('leave'),
+    leave: (himself) => log.push(himself ? 'leave: вышел сам' : 'leave'),
     guest: async () => {
       log.push('guest');
     },
     signOut: () => log.push('signOut'),
-    marked: () => mark.uuid,
+    marked: (uuid) => marks.has(uuid),
   });
   return {
     made,
     log,
-    mark,
+    marks,
     answer: async (answer: WhoAmI) => {
       answers.shift()?.(answer);
       for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
@@ -277,7 +277,7 @@ describe('TabPerson — другой человек в той же вкладк�
 describe('TabPerson — человек вышел сам', () => {
   it('отметка своего — уход один, и после него поздний конец закрыт', () => {
     const t = tab(ANNA);
-    t.mark.uuid = ANNA;
+    t.marks.add(ANNA);
 
     t.made.checkLeft();
     t.made.checkLeft();
@@ -285,7 +285,7 @@ describe('TabPerson — человек вышел сам', () => {
     void t.made.next(late.made);
     void t.made.failed();
 
-    expect(t.log).toEqual(['leave']);
+    expect(t.log).toEqual(['leave: вышел сам']);
     expect(late.state.closed).toBe(1);
   });
 
@@ -296,7 +296,7 @@ describe('TabPerson — человек вышел сам', () => {
     ['гость при чужой отметке', undefined, ANNA],
   ])('%s — ничего', (_name, person, uuid) => {
     const t = tab(person);
-    t.mark.uuid = uuid;
+    if (uuid !== undefined) t.marks.add(uuid);
 
     t.made.checkLeft();
 
@@ -308,24 +308,24 @@ describe('TabPerson — человек вышел сам', () => {
     ['на конце без субъекта', 'next'],
   ])('signed-out с отметкой %s — уход', async (_name, way) => {
     const t = tab(ANNA);
-    t.mark.uuid = ANNA;
+    t.marks.add(ANNA);
 
     if (way === 'failed') void t.made.failed();
     else void t.made.next(end().made);
     await t.answer(me('none'));
 
-    expect(t.log).toEqual(['who', 'leave']);
+    expect(t.log).toEqual(['who', 'leave: вышел сам']);
   });
 
   it('отметка появилась после «Вход закончился» — всё равно уход', async () => {
     const t = tab(ANNA);
     void t.made.failed();
     await t.answer(me('none'));
-    t.mark.uuid = ANNA;
+    t.marks.add(ANNA);
 
     t.made.checkLeft();
 
-    expect(t.log).toEqual(['who', 'signOut', 'leave']);
+    expect(t.log).toEqual(['who', 'signOut', 'leave: вышел сам']);
   });
 
   it('свой выход уводит и без отметки, один раз', () => {
@@ -334,6 +334,25 @@ describe('TabPerson — человек вышел сам', () => {
     t.made.leftHere();
     t.made.leftHere();
 
-    expect(t.log).toEqual(['leave']);
+    expect(t.log).toEqual(['leave: вышел сам']);
   });
+
+  it.each([
+    ['конец с другим субъектом', 'next'],
+    ['/_me после неудачной попытки', 'failed'],
+  ])(
+    'пришёл другой (%s) при отметке своего — он вышел сам',
+    async (_name, way) => {
+      const t = tab(ANNA);
+      t.marks.add(ANNA);
+
+      if (way === 'next') void t.made.next(end(BORIS).made);
+      else {
+        void t.made.failed();
+        await t.answer(me('user', BORIS));
+      }
+
+      expect(t.log.at(-1)).toBe('leave: вышел сам');
+    },
+  );
 });
