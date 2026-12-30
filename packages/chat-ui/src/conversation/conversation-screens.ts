@@ -831,16 +831,12 @@ export class ConversationScreens {
     return {
       serial: live.serial,
       instance: live.instance.snapshot(),
-      // Прежний вид под сомнением: после подъёма его кнопки не дело, а проверка.
-      shown: live.doubt !== undefined && !this.stepping(live) ? '' : live.shown,
+      // Под сомнением прежние кнопки после подъёма не оживают: сомнение в снимок
+      // не идёт, и совпавший вид вернул бы им право на дело.
+      shown: live.doubt !== undefined ? '' : live.shown,
       page: live.page,
       ...place,
     };
-  }
-
-  /** Перед человеком шаг мастера, а не вид экрана. */
-  private stepping(live: LiveScreen): boolean {
-    return this.parts.drafts(live.serial) && this.parts.output.stepped();
   }
 
   /** Подписка снята, экземпляр закрыт. */

@@ -845,3 +845,54 @@ test('слова сомнения — дословно', () => {
     'Ввод закрыт. Записалось ли, неизвестно.',
   ]);
 });
+
+/** Последняя по времени кнопка с подписью `label`, где бы она ни была показана. */
+const latest = (messenger: MemoryMessenger, label: string): string => {
+  const ref = messenger.journal
+    .flatMap((item) =>
+      item.op === 'sent' || item.op === 'edited' ? item.message.options : [],
+    )
+    .findLast((option) => option.label === label)?.ref;
+  if (ref === undefined) throw new Error(`нет «${label}»`);
+  return ref;
+};
+
+/** Перезапуск бота из снимка; сервис отвечает. */
+const reborn = (s: Scene, home: 'start' | 'step' = 'start') => {
+  const next = sceneOf(
+    s.world,
+    s.messenger,
+    JSON.parse(JSON.stringify(s.conversation.snapshot())),
+    undefined,
+    home,
+  );
+  next.recover();
+  return next;
+};
+
+describe('Перезапуск на шаге мастера под сомнением', () => {
+  test.each([
+    ['исход неизвестен', false],
+    ['дело удалось, чтение молчит', true],
+  ] as const)('%s: прежние кнопки дела не повторяют', async (_n, succeeded) => {
+    const s = sceneOf();
+    await s.enter();
+    const first = s.refOf('Выполнено');
+    await s.press('Заметка');
+    await s.text('слово');
+    s.silence();
+    if (succeeded) s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+    await s.pressRef(first);
+    const doubted = latest(s.messenger, 'Выполнено');
+    // Шаг мастера снова перед человеком.
+    await s.text('метка');
+    expect(s.runs()).toBe(1);
+    s.recover();
+
+    for (const ref of [first, doubted]) {
+      const next = reborn(s);
+      await next.pressRef(ref);
+      expect(next.runs()).toBe(0);
+    }
+  });
+});
