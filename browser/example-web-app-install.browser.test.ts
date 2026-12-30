@@ -36,9 +36,10 @@ const CONTROLLED = `new Promise((done) => {
 const tmp = useTempDir('example-web-app-install-');
 const stops: Array<() => Promise<void> | void> = [];
 
+// Под нагрузкой Chrome закрывается дольше, чем ждут хук по умолчанию.
 afterEach(async () => {
   for (const stop of stops.splice(0).reverse()) await stop();
-});
+}, SECONDS);
 
 const SMALLEST = resolve(import.meta.dir, WEB_APP, 'smallest/main.ts');
 const build = (entry: string) =>
@@ -142,14 +143,16 @@ const open = async () => (await launch())();
 const visit = (page: BrowserPage, url: string) =>
   page.goto(url).catch(() => {});
 
-/** Отвечает ли worker на сообщение страницы «Нет связи»: надгробие молчит. */
-const ANSWERS = `new Promise((done) => {
-  const { controller } = navigator.serviceWorker;
-  if (controller === null) return done(false);
-  const { port1, port2 } = new MessageChannel();
-  port1.onmessage = () => done(true);
-  setTimeout(() => done(false), 300);
-  controller.postMessage(null, [port2]);
+/**
+ * Ждёт снятия worker: регистрации нет — новые открытия идут в сеть. Молчание
+ * на сообщение не годится: медленный ответ прежнего похож на замену.
+ */
+const REMOVED = `new Promise(async (done, fail) => {
+  for (let tries = 0; tries < 100; tries += 1) {
+    if (!(await navigator.serviceWorker.getRegistration())) return done(true);
+    await new Promise((next) => setTimeout(next, 100));
+  }
+  fail(new Error('worker не снят'));
 })`;
 
 describe('пропуск по запросу страницы в Chrome', () => {
@@ -298,14 +301,7 @@ describe('«Нет связи» от worker в Chrome', () => {
       const second = await tab();
       await second.goto(server.origin);
       await second.waitFor(shown('main', 'taskList'));
-      // Ждём замены: прежний worker отвечал на сообщение, надгробие — нет.
-      await second.evaluate(`new Promise(async (done, fail) => {
-        for (let tries = 0; tries < 30; tries += 1) {
-          if (!(await ${ANSWERS})) return done(true);
-          await new Promise((next) => setTimeout(next, 200));
-        }
-        fail(new Error('прежний worker не заменён'));
-      })`);
+      await second.evaluate(REMOVED);
 
       expect(
         await first.evaluate<string>(
