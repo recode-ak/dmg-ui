@@ -868,29 +868,4 @@ describe('ModulePage.check — действие могло записаться 
     expect(client.region('main').status).toBe('ready');
     expect(end.calls).toHaveLength(calls);
   });
-
-  test('экрана нет, а `check` есть — зовёт клиента: тот откроет заново', async () => {
-    const state = new ViewCell<PageViewState>({
-      status: 'empty',
-      refreshing: false,
-      issues: [],
-      check: true,
-    });
-    const checked: string[] = [];
-    const stub = {
-      source: () => state,
-      check: async (region: string) => {
-        checked.push(region);
-      },
-    };
-    const page = new ModulePages(
-      stub as unknown as PageClient,
-      TodoUiModuleDef,
-      { set: ExampleUiSetDef, faults: () => {} },
-    ).of(inRegion('main'));
-
-    await page.check();
-
-    expect(checked).toEqual(['main']);
-  });
 });
