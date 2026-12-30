@@ -34,8 +34,9 @@ export class ManualPageClock implements PageClock {
       run,
     };
     this.planned.push(planned);
+    // По номеру: `sleep` пересоздаёт записи.
     return () => {
-      this.planned = this.planned.filter((p) => p !== planned);
+      this.planned = this.planned.filter((p) => p.order !== planned.order);
     };
   }
 
