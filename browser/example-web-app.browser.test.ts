@@ -10,6 +10,7 @@ import {
 } from './example-web-app.fixture';
 import {
   failure,
+  focused,
   follow,
   openByAddress,
   RETRY,
@@ -210,21 +211,6 @@ const openProfile = async (
 /** Есть ли в основной области строка с названием задачи. */
 const listed = (title: string) =>
   `[...document.querySelectorAll('${region('main')} section p, ${region('main')} .app-deal h1')].some((line) => line.textContent.includes(${JSON.stringify(title)}))`;
-
-/**
- * Фокус встал на элемент. Смена фокуса разметку не меняет, поэтому не
- * `waitUntil`, а взгляд каждый кадр.
- */
-const focused = (page: BrowserPage, selector: string) =>
-  page.evaluate<boolean>(`new Promise((done) => {
-    let frames = 0;
-    const look = () => {
-      if (document.activeElement?.matches('${selector}')) done(true);
-      else if (++frames > 300) done(false);
-      else requestAnimationFrame(look);
-    };
-    look();
-  })`);
 
 /** Фокус встал на заголовок области. */
 const headed = (page: BrowserPage, name: 'main' | 'side') =>

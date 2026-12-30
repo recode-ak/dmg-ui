@@ -8,6 +8,7 @@ import {
   UserCardScreenDef,
 } from 'dmg-ui/example';
 import type { PageSession } from '../client/page-client.types';
+import type { PageLeftAct } from '../client/page-left-acts.types';
 import { PAGE_CHANNEL } from '../page-channel.const';
 import { PageRouteDef } from '../url/page-route-def';
 import type { PageViewState } from '../view/page-view-state.types';
@@ -111,12 +112,42 @@ const themes = () => {
   };
 };
 
+/** Несделанное клиента: значение и слушатели. */
+const leftovers = () => {
+  let value: readonly PageLeftAct[] = [];
+  const listeners = new Set<(acts: readonly PageLeftAct[]) => void>();
+  return {
+    source: {
+      get: () => value,
+      subscribe: (listener: (acts: readonly PageLeftAct[]) => void) => {
+        listeners.add(listener);
+        listener(value);
+        return () => listeners.delete(listener);
+      },
+    },
+    set: (next: readonly PageLeftAct[]) => {
+      value = next;
+      for (const listener of listeners) listener(value);
+    },
+    listeners,
+  };
+};
+
+const LEFT: PageLeftAct = {
+  region: 'main',
+  address: { screen: 'exampleUi/todo/taskList', params: { page: 0 } },
+  screen: 'Мои задачи',
+  action: 'Выполнить',
+  text: 'Не выполнено',
+};
+
 const shell = (
   subject?: unknown,
   client: Partial<ModuleShellSpec<object>['client']> = {},
 ) => {
   const link = session(subject);
   const theme = themes();
+  const left = leftovers();
   const calls: unknown[] = [];
   const states = new Map<string, PageViewState>();
   const listeners = new Map<string, Set<(state: PageViewState) => void>>();
@@ -136,6 +167,13 @@ const shell = (
       },
       close: (region) => calls.push(['close', region]),
       session: () => link.source,
+      leftActs: () => left.source,
+      openLeft: async (act) => {
+        calls.push(['openLeft', act]);
+      },
+      forgetLeft: (act) => {
+        calls.push(['forgetLeft', act]);
+      },
       source: (region) => ({
         get: () => states.get(region) ?? EMPTY,
         subscribe: (listener) => {
@@ -156,6 +194,7 @@ const shell = (
     calls,
     link,
     theme,
+    left,
     later: (minutes: number) => {
       now += minutes * 60_000;
     },
@@ -246,6 +285,9 @@ describe('ModuleShell — каркас страницы', () => {
         retry: async () => {},
         close: () => {},
         session: () => session().source,
+        leftActs: () => leftovers().source,
+        openLeft: async () => {},
+        forgetLeft: () => {},
         source: () => ({ get: () => EMPTY, subscribe: () => () => {} }),
       },
       entries: [],
@@ -269,6 +311,9 @@ describe('ModuleShell — каркас страницы', () => {
         retry: async () => {},
         close: () => {},
         session: () => session().source,
+        leftActs: () => leftovers().source,
+        openLeft: async () => {},
+        forgetLeft: () => {},
         source: () => ({ get: () => EMPTY, subscribe: () => () => {} }),
       },
       entries: [],
@@ -679,7 +724,11 @@ describe('ModuleShell — полосы о связи и выпуске', () => {
     made.watch(() => {});
 
     link.set({ link: 'offline' });
-    expect(made.notice()).toEqual({ link: 'offline', outdated: false });
+    expect(made.notice()).toEqual({
+      link: 'offline',
+      outdated: false,
+      leftActs: [],
+    });
 
     change('main', { ...EMPTY, note: 'Не вышло', failed: true });
     expect(made.notice().since).toBeUndefined();
@@ -695,8 +744,8 @@ describe('ModuleShell — полосы о связи и выпуске', () => {
     link.set({ link: 'offline' });
 
     expect(seen).toEqual([
-      { link: 'online', outdated: false },
-      { link: 'offline', outdated: false, since: '19:05' },
+      { link: 'online', outdated: false, leftActs: [] },
+      { link: 'offline', outdated: false, since: '19:05', leftActs: [] },
     ]);
   });
 
@@ -759,5 +808,38 @@ describe('ModuleShell — полосы о связи и выпуске', () => {
 
     expect(notices).toEqual([false, true]);
     expect(apps).toHaveLength(1);
+  });
+
+  it('несделанное — в полосе, и после конца входа; смена списка — новая полоса', () => {
+    const { made, left } = shell();
+    const seen: (readonly PageLeftAct[])[] = [];
+    const stop = made.watchNotice((notice) => seen.push(notice.leftActs));
+
+    left.set([LEFT]);
+    made.signOut();
+
+    expect(seen).toEqual([[], [LEFT], [LEFT]]);
+    expect(made.notice().leftActs).toEqual([LEFT]);
+
+    stop();
+    expect(left.listeners.size).toBe(0);
+  });
+
+  it('«Открыть» и «Скрыть» — клиенту; отказ открытия — сбой страницы', async () => {
+    const { made, calls } = shell();
+    await made.openLeft(LEFT);
+    made.forgetLeft(LEFT);
+    expect(calls).toEqual([
+      ['openLeft', LEFT],
+      ['forgetLeft', LEFT],
+    ]);
+
+    const failing = shell(undefined, {
+      openLeft: async () => {
+        throw new Error('нет кода');
+      },
+    });
+    await failing.made.openLeft(LEFT);
+    expect(failing.calls).toEqual([['fault']]);
   });
 });

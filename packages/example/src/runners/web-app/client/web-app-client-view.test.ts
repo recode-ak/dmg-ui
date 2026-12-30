@@ -25,7 +25,12 @@ const markup = (
     .render({
       shell: {
         bars: () => [bar],
-        notice: () => ({ link: 'online', outdated: false, ...notice }),
+        notice: () => ({
+          link: 'online',
+          outdated: false,
+          leftActs: [],
+          ...notice,
+        }),
       },
       passports: [],
       person,
@@ -65,6 +70,41 @@ describe('Shell — слова каркаса на месте области', (
     const html = markup({ kind: 'shown' }, { link: 'signed-out' });
 
     expect(buttons(html, 'Войти').join()).toContain('class="dmg-alt"');
+  });
+});
+
+describe('Shell — несделанное на покинутых экранах', () => {
+  const leftActs = [
+    {
+      region: 'main' as const,
+      address: { screen: 'taskList', params: {} },
+      screen: 'Мои задачи',
+      action: 'Выполнить',
+      text: 'Не выполнено: данные изменились',
+    },
+  ];
+
+  it('строка называет действие и экран; «Открыть» и «Скрыть»', () => {
+    const html = markup({ kind: 'shown' }, { leftActs });
+
+    expect(html).toContain(
+      '«Выполнить», «Мои задачи». Не выполнено: данные изменились',
+    );
+    expect(buttons(html, 'Открыть')).toHaveLength(1);
+    expect(buttons(html, 'Скрыть')).toHaveLength(1);
+  });
+
+  it('вход кончился — строка цела, «Открыть» нет', () => {
+    const html = markup({ kind: 'shown' }, { link: 'signed-out', leftActs });
+
+    expect(buttons(html, 'Открыть')).toHaveLength(0);
+    expect(buttons(html, 'Скрыть')).toHaveLength(1);
+  });
+
+  it('область для объявления есть и пустой', () => {
+    expect(markup({ kind: 'shown' })).toMatch(
+      /class="app-strips[^"]*"> <div role="status"> ?<\/div>/,
+    );
   });
 });
 

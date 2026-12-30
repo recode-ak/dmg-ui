@@ -8,7 +8,12 @@ import { WEB_PATHS } from '../../web/common/web.const';
 import { APP_BRAND } from '../app-brand.const';
 import { MENU_ICONS } from './menu-icons.const';
 import { menuOf } from './menu-of';
-import { closeToMain, retryToHeading } from './shell-focus';
+import {
+  closeToMain,
+  hideToHeading,
+  openToHeading,
+  retryToHeading,
+} from './shell-focus';
 import { SHELL_WORDS } from './shell-texts.const';
 
 const {
@@ -184,6 +189,38 @@ $effect(() =>
         >
       </p>
     {/if}
+    <!-- Всегда в разметке: программы чтения объявляют появившееся внутри. -->
+    <div role="status">
+      {#each notice.leftActs as act (JSON.stringify(act))}
+        <p class="dmg-strip" data-notice="left-act">
+          <span>«{act.action}», «{act.screen}». {act.text}</span>
+          <!-- Без входа открывать нечем. -->
+          {#if !signedOut}
+            <button
+              type="button"
+              class="dmg-alt"
+              data-left="open"
+              onclick={(event) =>
+                openToHeading(shell, act, event.currentTarget, frame)}
+              >{SHELL_WORDS.open}</button
+            >
+          {/if}
+          <button
+            type="button"
+            class="dmg-alt"
+            data-left="hide"
+            onclick={(event) =>
+              hideToHeading(
+                shell,
+                act,
+                front ?? 'main',
+                event.currentTarget,
+                tick,
+              )}>{SHELL_WORDS.hide}</button
+          >
+        </p>
+      {/each}
+    </div>
   </div>
   <main
     class="app-body"

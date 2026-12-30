@@ -55,3 +55,18 @@ export const openByAddress = async (page: BrowserPage, path: string) => {
     link.remove();
   })()`);
 };
+
+/**
+ * Фокус встал на элемент. Смена фокуса разметку не меняет, поэтому не
+ * `waitUntil`, а взгляд каждый кадр.
+ */
+export const focused = (page: BrowserPage, selector: string) =>
+  page.evaluate<boolean>(`new Promise((done) => {
+    let frames = 0;
+    const look = () => {
+      if (document.activeElement?.matches('${selector}')) done(true);
+      else if (++frames > 300) done(false);
+      else requestAnimationFrame(look);
+    };
+    look();
+  })`);

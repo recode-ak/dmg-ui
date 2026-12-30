@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'bun:test';
-import { closeToMain, faultLine, retryToHeading } from './shell-focus';
+import {
+  closeToMain,
+  faultLine,
+  hideToHeading,
+  openToHeading,
+  retryToHeading,
+} from './shell-focus';
 
 describe('closeToMain — «Закрыть» у соседней области', () => {
   it('закрывает и после отрисовки ставит фокус на заголовок main', async () => {
@@ -116,5 +122,77 @@ describe('faultLine — строка журнала страницы', () => {
     expect(faultLine('todo')).toBe('Сбой раздела todo');
     expect(faultLine()).toBe('Сбой страницы');
     expect(faultLine('')).toBe('Сбой страницы');
+  });
+});
+
+describe('несделанное в полосе — фокус после кнопок', () => {
+  const act = {
+    region: 'side' as const,
+    address: { screen: 'taskCard', params: {} },
+    screen: 'Задача',
+    action: 'Выполнить',
+    text: 'Не выполнено',
+  };
+
+  /** Кнопка строки: заголовок области и что происходило. */
+  const button = () => {
+    const calls: string[] = [];
+    const body = {};
+    const page = { body, activeElement: body as object };
+    const heading = {
+      focus: () => {
+        calls.push('focus h1');
+        page.activeElement = heading;
+      },
+    };
+    const from = {
+      closest: () => ({
+        querySelectorAll: (selector: string) => {
+          calls.push(selector);
+          return [heading];
+        },
+      }),
+      ownerDocument: page,
+    } as unknown as Element;
+    const drawn = async () => calls.push('drawn');
+    return { calls, from, drawn };
+  };
+
+  it('«Открыть» — после открытия на заголовок области действия', async () => {
+    const { calls, from, drawn } = button();
+
+    await openToHeading(
+      { openLeft: async () => void calls.push('open') },
+      act,
+      from,
+      drawn,
+    );
+
+    expect(calls.slice(0, 4)).toEqual([
+      'open',
+      'drawn',
+      '[data-region="side"] h1',
+      'focus h1',
+    ]);
+    expect(calls.filter((call) => call === 'focus h1')).toHaveLength(1);
+  });
+
+  it('«Скрыть» — на заголовок области, что впереди', async () => {
+    const { calls, from, drawn } = button();
+
+    await hideToHeading(
+      { forgetLeft: () => calls.push('forget') },
+      act,
+      'main',
+      from,
+      drawn,
+    );
+
+    expect(calls).toEqual([
+      'forget',
+      'drawn',
+      '[data-region="main"] h1',
+      'focus h1',
+    ]);
   });
 });

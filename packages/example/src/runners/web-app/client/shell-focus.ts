@@ -1,4 +1,4 @@
-import type { ModuleShell, PageRegionName } from 'dmg-ui/web-ui';
+import type { ModuleShell, PageNotice, PageRegionName } from 'dmg-ui/web-ui';
 
 // Фокус и журнал каркаса примера: знают его разметку — `.app`, область
 // `data-region` и заголовок `h1` в ней.
@@ -35,14 +35,12 @@ export const closeToMain = async (
   toHeading(app, 'main');
 };
 
-/** Сколько кадров после «Повторить» ждать заголовок — около пяти секунд. */
+/** Сколько кадров ждать заголовок — около пяти секунд. */
 const HEADING_FRAMES = 300;
 
 /**
  * «Повторить»: кнопка исчезает вместе с местом, которое держала. После чтения
- * фокус, если пропал, — на заголовок той же области. Раздел рисует экран не
- * сразу (код приезжает, React рисует по-своему), поэтому `drawn` — кадр, и
- * заголовок ждётся несколько кадров.
+ * фокус, если пропал, — на заголовок той же области (`awaitHeading`).
  */
 export const retryToHeading = async (
   shell: Pick<ModuleShell<HTMLElement>, 'retry'>,
@@ -55,6 +53,20 @@ export const retryToHeading = async (
   const page = from.ownerDocument;
   // Ушёл на другой экран, пока ждал, — фокус там его.
   if (!(await shell.retry(region))) return;
+  await awaitHeading(app, page, region, drawn);
+};
+
+/**
+ * Фокус, если пропал, — на заголовок области. Раздел рисует экран не сразу
+ * (код приезжает, React рисует по-своему), поэтому `drawn` — кадр, и
+ * заголовок ждётся несколько кадров.
+ */
+const awaitHeading = async (
+  app: Element | null,
+  page: Document,
+  region: PageRegionName,
+  drawn: () => Promise<unknown>,
+): Promise<void> => {
   for (let frame = 0; frame < HEADING_FRAMES; frame += 1) {
     await drawn();
     // Свой фокус человека или уже взятый заголовок.
@@ -62,4 +74,37 @@ export const retryToHeading = async (
     if (active !== null && active !== page.body) return;
     toHeading(app, region);
   }
+};
+
+/** Строка несделанного в полосе каркаса. */
+type LeftAct = PageNotice['leftActs'][number];
+
+/**
+ * «Открыть» в полосе: кнопка исчезает вместе со строкой, фокус — на заголовок
+ * области действия, когда экран нарисован.
+ */
+export const openToHeading = async (
+  shell: Pick<ModuleShell<HTMLElement>, 'openLeft'>,
+  act: LeftAct,
+  from: Element,
+  drawn: () => Promise<unknown>,
+): Promise<void> => {
+  const app = from.closest('.app');
+  const page = from.ownerDocument;
+  await shell.openLeft(act);
+  await awaitHeading(app, page, act.region, drawn);
+};
+
+/** «Скрыть» в полосе: фокус — на заголовок области, что впереди. */
+export const hideToHeading = async (
+  shell: Pick<ModuleShell<HTMLElement>, 'forgetLeft'>,
+  act: LeftAct,
+  front: PageRegionName,
+  from: Element,
+  drawn: () => Promise<unknown>,
+): Promise<void> => {
+  const app = from.closest('.app');
+  shell.forgetLeft(act);
+  await drawn();
+  toHeading(app, front);
 };

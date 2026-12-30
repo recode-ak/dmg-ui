@@ -16,7 +16,6 @@ import type {
   PageLeftWords,
   PageUnmade,
 } from './page-left-acts.types';
-import type { PageSaid } from './page-words.types';
 
 /**
  * Несделанное на экранах, с которых человек ушёл, — источник вида. Только в

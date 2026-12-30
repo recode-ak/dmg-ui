@@ -5,6 +5,7 @@ import type {
   PageRegionName,
   PageSession,
 } from '../client/page-client.types';
+import type { PageLeftAct } from '../client/page-left-acts.types';
 import { PageUrls } from '../url/page-urls';
 import type { PageViewState } from '../view/page-view-state.types';
 import type { ViewSource } from '../view/view-source.types';
@@ -30,12 +31,14 @@ export type RegionBar = {
   readonly href: string | undefined;
 };
 
-/** Полоса над страницей: связь, вход и новый выпуск. */
+/** Полосы над страницей: связь, вход, новый выпуск и несделанное. */
 export type PageNotice = {
   readonly link: AppGiven['link'];
   readonly outdated: boolean;
   /** Связи нет: время, на которое показаны данные, — «19:05». */
   readonly since?: string;
+  /** Несделанное на экранах, с которых человек ушёл (`PageClient.leftActs`). */
+  readonly leftActs: readonly PageLeftAct[];
 };
 
 /**
@@ -48,7 +51,15 @@ export type ModuleShellSpec<Target> = Pick<
 > & {
   readonly client: Pick<
     PageClient,
-    'route' | 'openLink' | 'retry' | 'close' | 'source' | 'session'
+    | 'route'
+    | 'openLink'
+    | 'retry'
+    | 'close'
+    | 'source'
+    | 'session'
+    | 'leftActs'
+    | 'openLeft'
+    | 'forgetLeft'
   >;
   readonly entries: readonly ModuleEntry<Target>[];
   /** Часы страницы, мс. */
@@ -192,6 +203,7 @@ export class ModuleShell<Target> {
     return {
       link,
       outdated: this.released,
+      leftActs: this.spec.client.leftActs().get(),
       // Пока ни один экран не прочитан, данных нет — и времени у них тоже.
       ...(link === 'offline' && this.shown && this.since !== undefined
         ? { since: this.since }
@@ -203,9 +215,17 @@ export class ModuleShell<Target> {
   watchNotice(listener: (notice: PageNotice) => void): () => void {
     const tell = () => listener(this.notice());
     const stop = this.spec.client.session().subscribe(tell);
+    // Подписка отдаёт значение сразу — о нём полоса уже сказана.
+    let acts = this.spec.client.leftActs().get();
+    const stopActs = this.spec.client.leftActs().subscribe((next) => {
+      if (next === acts) return;
+      acts = next;
+      tell();
+    });
     this.own.add(tell);
     return () => {
       stop();
+      stopActs();
       this.own.delete(tell);
     };
   }
@@ -274,6 +294,20 @@ export class ModuleShell<Target> {
     }
     const now = address();
     return now === undefined || JSON.stringify(now) === asked;
+  };
+
+  /** «Открыть» строки `notice().leftActs`. */
+  readonly openLeft = async (act: PageLeftAct): Promise<void> => {
+    try {
+      await this.spec.client.openLeft(act);
+    } catch {
+      this.spec.fault();
+    }
+  };
+
+  /** «Скрыть» строки `notice().leftActs`. */
+  readonly forgetLeft = (act: PageLeftAct): void => {
+    this.spec.client.forgetLeft(act);
   };
 
   readonly close = (region: PageRegionName): void => {

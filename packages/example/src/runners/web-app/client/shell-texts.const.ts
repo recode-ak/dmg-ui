@@ -10,6 +10,8 @@ export const SHELL_WORDS = {
   signedOut: 'Вход закончился',
   outdated: 'Вышло обновление',
   update: 'Обновить',
+  open: 'Открыть',
+  hide: 'Скрыть',
   close: 'Закрыть',
   menu: 'Разделы',
   faults: 'Учебные сбои',
