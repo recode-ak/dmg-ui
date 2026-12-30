@@ -142,7 +142,7 @@ const unavailableOnce = async () => {
   const source = await Bun.file(USER_CARD).text();
   const place = await Bun.file(REGION_PLACE).text();
   const read = 'const user = await read(';
-  const rule = "  if (status === 'refused' && !cut) {";
+  const rule = "  if (status === 'refused' && !cut(state)) {";
   if (!source.includes(read) || !place.includes(rule)) {
     throw new Error('код карточки или места области написан иначе');
   }
