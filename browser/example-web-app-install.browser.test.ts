@@ -2,16 +2,22 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { join, resolve } from 'node:path';
 import { MemoryLogger, useTempDir } from 'dmg-core/testing';
 import { serveSmallestStand } from '../packages/example/src/runners/web/server/smallest-stand';
+import { SHELL_WORDS } from '../packages/example/src/runners/web-app/client/shell-texts.const';
 import {
   type PageAssets,
   pageAssets,
 } from '../packages/example/src/runners/web-app/server/page-assets';
+import { pageInstall } from '../packages/example/src/runners/web-app/server/page-install';
 import { Browser } from './browser';
+import type { BrowserPage } from './browser-page';
 import { setValue } from './example-web.probes';
+import { ExampleWebAppFixture } from './example-web-app.fixture';
 import { region, shown, unfoldNew } from './example-web-app.probes';
 
 // Наименьший клиент на `page-server.ts` в настоящем Chrome: пропуск, по
-// которому человек остаётся собой, и новый выпуск при открытой странице.
+// которому человек остаётся собой, новый выпуск при открытой странице, «Нет
+// связи» от worker и его снятие. Пункт меню «Добавить на главный экран» — на
+// учебном приложении: у наименьшего клиента меню человека нет.
 
 const SECONDS = 30_000;
 const WEB_APP = '../packages/example/src/runners/web-app';
@@ -20,6 +26,13 @@ const COOKIE = 'example_pass';
 const PERSON = '00000000-0000-4000-8000-000000000001';
 const TITLE = `${region('main')} form[data-form="create"] input[name="title"]`;
 const OUTDATED = '[data-notice="outdated"]';
+const LOST = '.app-lost';
+/** Worker встал и взял открытую страницу; событие не меняет DOM. */
+const CONTROLLED = `new Promise((done) => {
+  const { serviceWorker } = navigator;
+  serviceWorker.addEventListener('controllerchange', () => done(true));
+  if (serviceWorker.controller !== null) done(true);
+})`;
 
 const tmp = useTempDir('example-web-app-install-');
 const stops: Array<() => Promise<void> | void> = [];
@@ -49,6 +62,16 @@ const nextRelease = async () => {
   return build(entry);
 };
 
+const install = (assets: PageAssets, worker: boolean) =>
+  pageInstall({
+    name: 'Задачи',
+    icon: resolve(import.meta.dir, WEB_APP, 'server/icon.png'),
+    paper: { light: '#f8fbfa', dark: '#0a1410' },
+    styles: assets.styles,
+    words: SHELL_WORDS,
+    worker,
+  });
+
 /**
  * Сервер наименьшего клиента. Пропуска живут дольше сервера: перезапуск их не
  * теряет. Каждому новичку — новый пропуск; `issues` — сколько их выдано.
@@ -59,8 +82,9 @@ const serve = async ({ closed = false } = {}) => {
   const logger = new MemoryLogger();
   const dataDir = tmp().path;
   const assets = await built;
-  const start = (served: PageAssets, port: number) =>
+  const start = async (served: PageAssets, port: number, worker = true) =>
     serveSmallestStand({
+      install: await install(served, worker),
       dataDir,
       person: PERSON,
       passes: {
@@ -87,20 +111,43 @@ const serve = async ({ closed = false } = {}) => {
     origin: `http://localhost:${port}`,
     issues: () => issues,
     /** Тот же порт, сборка — новая: прежний сервер закрывает соединения. */
-    restart: async (served: PageAssets = assets) => {
+    restart: async (served: PageAssets = assets, worker = true) => {
       await server.stop();
-      server = await start(served, port);
+      server = await start(served, port, worker);
+    },
+    halt: () => server.stop(),
+    resume: async () => {
+      server = await start(assets, port);
     },
   };
 };
 
-const open = async () => {
+const launch = async () => {
   const browser = await Browser.launch();
   stops.push(() => browser.close());
-  const page = await browser.newPage();
-  await page.view({ width: 1280, height: 800, theme: 'light' });
-  return page;
+  /** Ещё одна вкладка того же профиля. */
+  return async () => {
+    const page = await browser.newPage();
+    await page.view({ width: 1280, height: 800, theme: 'light' });
+    return page;
+  };
 };
+
+const open = async () => (await launch())();
+
+/** Переход при выключенном сервере: без worker он не удаётся вовсе. */
+const visit = (page: BrowserPage, url: string) =>
+  page.goto(url).catch(() => {});
+
+/** Отвечает ли worker на сообщение страницы «Нет связи»: надгробие молчит. */
+const ANSWERS = `new Promise((done) => {
+  const { controller } = navigator.serviceWorker;
+  if (controller === null) return done(false);
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => done(true);
+  setTimeout(() => done(false), 300);
+  controller.postMessage(null, [port2]);
+})`;
 
 describe('пропуск по запросу страницы в Chrome', () => {
   test(
@@ -194,6 +241,158 @@ describe('новый выпуск при открытой странице в Ch
       expect(
         await page.evaluate<boolean>(`!document.querySelector('${OUTDATED}')`),
       ).toBe(true);
+    },
+    SECONDS,
+  );
+});
+
+describe('«Нет связи» от worker в Chrome', () => {
+  test(
+    'сервер выключен — наша страница; вернулся — открывается сама по тому же адресу',
+    async () => {
+      const server = await serve();
+      const tab = await launch();
+      const first = await tab();
+      await first.goto(server.origin);
+      await first.waitFor(shown('main', 'taskList'));
+      await first.evaluate(CONTROLLED);
+
+      await server.halt();
+      const page = await tab();
+      await page.goto(`${server.origin}/?page=1`);
+      await page.waitFor(LOST);
+
+      expect(await page.text(LOST)).toContain('Нет связи');
+      // Стили встроены и пущены политикой по хешу.
+      expect(
+        await page.evaluate<string>(
+          `getComputedStyle(document.querySelector('${LOST}')).display`,
+        ),
+      ).toBe('grid');
+      expect(await page.evaluate<string[]>('caches.keys()')).toEqual([]);
+
+      // Открывает сам скрипт страницы: он тоже пущен по хешу.
+      await page.untilLoaded(() => server.resume());
+      await page.waitFor(shown('main', 'taskList'), 20_000);
+      expect(await page.url()).toBe('/?page=1');
+    },
+    SECONDS,
+  );
+
+  test(
+    '`worker: false` снимает его, набранное в открытой вкладке цело',
+    async () => {
+      const server = await serve();
+      const tab = await launch();
+      const first = await tab();
+      await first.goto(server.origin);
+      await first.waitFor(shown('main', 'taskList'));
+      await first.evaluate(CONTROLLED);
+      await unfoldNew(first);
+      await setValue(first, TITLE, 'Набранное');
+
+      await server.restart(undefined, false);
+      const second = await tab();
+      await second.goto(server.origin);
+      await second.waitFor(shown('main', 'taskList'));
+      // Ждём замены: прежний worker отвечал на сообщение, надгробие — нет.
+      await second.evaluate(`new Promise(async (done, fail) => {
+        for (let tries = 0; tries < 30; tries += 1) {
+          if (!(await ${ANSWERS})) return done(true);
+          await new Promise((next) => setTimeout(next, 200));
+        }
+        fail(new Error('прежний worker не заменён'));
+      })`);
+
+      expect(
+        await first.evaluate<string>(
+          `document.querySelector('${TITLE}').value`,
+        ),
+      ).toBe('Набранное');
+
+      await server.halt();
+      const page = await tab();
+      await visit(page, server.origin);
+      expect(
+        await page.evaluate<boolean>(
+          `document.querySelector('${LOST}') === null`,
+        ),
+      ).toBe(true);
+    },
+    SECONDS,
+  );
+});
+
+const MAIN = resolve(import.meta.dir, WEB_APP, 'client/main.ts');
+const ITEM = '.app-me [data-install]';
+const STEPS = '.app-me .app-steps';
+const IPHONE =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+
+/** Учебное приложение под Анной; `files` — подмена исходников клиента. */
+const learning = async (files?: Readonly<Record<string, string>>) => {
+  const fixture = await ExampleWebAppFixture.start(
+    tmp().path,
+    files === undefined ? {} : { files },
+  );
+  stops.push(() => fixture.stop());
+  const page = await open();
+  await fixture.open(page);
+  await page.waitFor(shown('main', 'taskList'));
+  await page.click('.app-me > summary');
+  return page;
+};
+
+describe('«Добавить на главный экран» в Chrome', () => {
+  test(
+    'браузер предложил окно — пункт в меню, окно зовётся один раз',
+    async () => {
+      const page = await learning();
+      expect(
+        await page.evaluate<boolean>(
+          `document.querySelector('${ITEM}') === null`,
+        ),
+      ).toBe(true);
+      // Телефон и событие браузера: настоящее окно без телефона не позвать.
+      await page.evaluate(`(() => {
+        window.matchMedia = () => ({ matches: true });
+        window.prompts = 0;
+        const event = new Event('beforeinstallprompt', { cancelable: true });
+        event.prompt = async () => { window.prompts += 1; };
+        window.dispatchEvent(event);
+        window.held = event.defaultPrevented;
+      })()`);
+
+      await page.waitFor(ITEM);
+      await page.click(ITEM);
+      await page.waitUntil(`document.querySelector('${ITEM}') === null`);
+
+      expect(await page.evaluate<boolean>('window.held')).toBe(true);
+      expect(await page.evaluate<number>('window.prompts')).toBe(1);
+    },
+    SECONDS,
+  );
+
+  test(
+    'iPhone — шаги открываются под пунктом и прячутся',
+    async () => {
+      const main = await Bun.file(MAIN).text();
+      const page = await learning({
+        // До клиента: iPhone он узнаёт, пока создаётся.
+        [MAIN]: main.replace(
+          'void new WebAppClient',
+          `Object.defineProperty(navigator, 'standalone', { value: false });
+Object.defineProperty(navigator, 'userAgent', { value: '${IPHONE}' });
+void new WebAppClient`,
+        ),
+      });
+
+      await page.click(ITEM);
+      await page.waitFor(STEPS);
+      expect(await page.text(STEPS)).toContain('На экран «Домой»');
+
+      await page.click(ITEM);
+      await page.waitUntil(`document.querySelector('${STEPS}') === null`);
     },
     SECONDS,
   );
