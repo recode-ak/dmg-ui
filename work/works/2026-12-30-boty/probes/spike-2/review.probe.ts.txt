@@ -1,0 +1,90 @@
+import { test } from 'bun:test';
+import { CompleteTaskUcDef, MemoryMessenger, ok, PEER, sceneOf, SILENCE, WIZARD_TEXTS } from './zz-scene';
+type S = ReturnType<typeof sceneOf>;
+const json = (x: unknown) => JSON.parse(JSON.stringify(x)) as never;
+const dark = async (s: S, run: () => Promise<unknown>, all = false) => {
+  const m = s.messenger as never as Record<string, unknown>; const { show, update, retire } = s.messenger;
+  const cut = async () => ({ ok: false, error: { reason: 'unreachable' } });
+  Object.assign(m, { show: cut, update: cut, ...(all ? { retire: cut } : {}) }); await run(); Object.assign(m, { show, update, retire });
+};
+const alive = (s: S) => s.messenger.chat(PEER).flatMap((l) => (l.retired ? [] : l.message.options.map((o) => o.ref)));
+const fresh = async (home: 'start' | 'step' | 'chat' = 'start', messenger = MemoryMessenger.editing(), world = { mark: 'm', loads: 0, calls: [] } as never, snapshot?: never) => {
+  const s = sceneOf(world, messenger, snapshot, undefined, home);
+  s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+  if (snapshot === undefined) await s.enter(home);
+  return s;
+};
+const crash = async (s: S, run: () => Promise<unknown>) => {
+  let saved: unknown = json(s.conversation.snapshot()); const w = s.world as { begun?: unknown };
+  w.begun = (x: unknown) => { saved = json(x); }; await run(); w.begun = undefined; return saved as never;
+};
+const J = JSON.stringify;
+// Н1: показ дошёл, снимок нет
+for (const [home, label] of [['start', 'Выполнено'], ['start', 'К списку'], ['chat', 'Отметить'], ['step', 'Завершить']] as const) test('Н1', async () => {
+  const s = await fresh(home); const saved = await crash(s, () => s.press(label));
+  const now = s.labels(); const n = await fresh(home, s.messenger, s.world as never, saved);
+  const m = n.mark(); await n.press(now[0] as string); const d = n.runs();
+  const m2 = n.mark(); await n.press(home === 'start' ? 'Выполнено' : label);
+  console.log(`Н1 ${home}/${label}: кнопка нового экрана «${now[0]}»: дел ${d} ${J(n.said(m).slice(0, 2))}; затем: дел ${n.runs()} ${J(n.said(m2).slice(-1))}`);
+});
+test('Н1 мастер', async () => {
+  const s = await fresh(); await s.press('Заметка'); await s.text('текст'); await s.text('метка');
+  const saved = await crash(s, () => s.press(WIZARD_TEXTS.send)); const now = s.labels();
+  const n = await fresh('start', s.messenger, s.world as never, saved);
+  let m = n.mark(); await n.press(now[0] as string); console.log(`Н1 мастер, «${now[0]}»: дел ${n.runs()} ${J(n.said(m))} кнопки ${J(n.labels())}`);
+  m = n.mark(); await n.text('слово'); console.log(`  затем текст: дел ${n.runs()} ${J(n.said(m))}`);
+  m = n.mark(); await n.signal({ kind: 'cancel' }); console.log(`  затем отмена: ${J(n.said(m))}`);
+});
+// Н2
+test('Н2 /back', async () => {
+  const s = await fresh('step'); await dark(s, () => s.signal({ kind: 'back' })); const w = (s.world as never as { calls: string[] }).calls; const a = w.length;
+  const m = s.mark(); await s.signal({ kind: 'back' }); console.log(`Н2 /back: ${a} -> ${w.length} ${J(s.said(m))}`);
+  const m2 = s.mark(); await s.signal({ kind: 'back' }); console.log(`  ещё: ${w.length} ${J(s.said(m2))}`);
+});
+test('Н2 конец разговора', async () => {
+  const s = await fresh('chat'); await dark(s, () => s.press('Отметить')); 
+  const m = s.mark(); await s.signal({ kind: 'cancel' }); console.log(`Н2 конец разговора: дел ${s.runs()} ${J(s.said(m))}`);
+  const m2 = s.mark(); await s.signal({ kind: 'cancel' }); console.log(`  ещё: ${J(s.said(m2))}`);
+});
+// Н5
+test('Н5', async () => {
+  const s = await fresh(); await s.press('Заметка'); await dark(s, () => s.text('Иван')); const live = alive(s);
+  let m = s.mark(); await s.text('Иван'); console.log(`Н5: живых ${live.length} ${J(s.said(m))}`);
+  m = s.mark(); await s.text('метка'); console.log(`  дальше ${J(s.said(m))}`);
+});
+// Н6
+const redo = async (name: string, home: 'start' | 'step' | 'chat', prep: (s: S) => Promise<unknown>, signal: (s: S) => object, lost: boolean) => {
+  const s = await fresh(home); await prep(s); const sig = { id: 'dup', ...signal(s) };
+  const saved = await crash(s, () => (lost ? dark(s, () => s.signal(sig)) : s.signal(sig)));
+  const was = s.runs(); const n = await fresh(home, s.messenger, s.world as never, saved); const m = n.mark(); await n.signal(sig);
+  console.log(`Н6 ${name}, ${lost ? 'упал до показа' : 'дело завершилось, снимка нет'}: до ${was}, после повтора дел ${n.runs()} ${J(n.said(m))}`);
+};
+for (const lost of [true, false]) test('Н6', async () => {
+  const p = (label: string) => (s: S) => ({ kind: 'press', ref: s.refOf(label), press: 'p-d' }); const none = async () => {};
+  await redo('экран', 'start', none, p('Выполнено'), lost);
+  await redo('переход', 'start', none, p('К списку'), lost);
+  await redo('разговор кнопка', 'chat', none, p('Отметить'), lost);
+  await redo('разговор текст', 'chat', none, () => ({ kind: 'text', text: 'вопрос' }), lost);
+  await redo('шаг', 'step', none, p('Завершить'), lost);
+  await redo('подтверждение', 'start', (s) => s.press('Запустить'), (s) => ({ kind: 'press', ref: s.refOf(s.labels()[0] as string), press: 'p-d' }), lost);
+  await redo('мастер', 'start', async (s) => { await s.press('Заметка'); await s.text('т'); await s.text('м'); }, p(WIZARD_TEXTS.send), lost);
+  await redo('вход с текстом', 'start', none, () => ({ kind: 'enter', entry: 'asked', text: 'вопрос' }), lost);
+});
+// Н8
+test('Н8 бросок', async () => {
+  const s = await fresh('chat'); const a = s.refOf('Отметить'); const { show, update } = s.messenger; const boom = async () => { throw new Error('port'); };
+  Object.assign(s.messenger, { show: boom, update: boom }); await s.pressRef(a).catch(() => {}); Object.assign(s.messenger, { show, update });
+  const d = s.runs(); await Promise.allSettled([s.text('в'), s.pressRef(a), s.pressRef(a)]); console.log(`Н8 бросок: ${d} -> ${s.runs()} (вопрос 1)`);
+});
+test('Н8 две потери', async () => {
+  const s = await fresh('chat'); const a = s.refOf('Отметить'); await dark(s, () => s.pressRef(a), true); await dark(s, () => s.pressRef(a), true);
+  const d = s.runs(); await Promise.allSettled([s.text('в'), s.pressRef(a), s.pressRef(a)]); console.log(`Н8 две потери: ${d} -> ${s.runs()} (вопрос 1)`);
+});
+// Кнопка снята
+for (const all of [false, true]) for (const typed of [false, true]) for (const way of ['text', '/start', 'кнопка']) test('снята', async () => {
+  const s = await fresh('step'); const b = s.refOf('Завершить'); if (typed) await s.text('слово');
+  await dark(s, () => s.pressRef(b), all);
+  const live = alive(s).includes(b); const m = s.mark(); const d = s.runs();
+  if (way === 'text') await s.text('ещё'); else if (way === '/start') await s.enter('step'); else await s.pressRef(b);
+  console.log(`снята (retire ${all ? 'не дошёл' : 'дошёл'}, ${typed ? 'после текста' : 'место последнее'}): прежняя жива ${live}; ${way}: дел +${s.runs() - d} ${J(s.said(m))} кнопки ${J(s.labels())}`);
+});

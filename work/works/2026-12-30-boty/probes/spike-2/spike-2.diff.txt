@@ -1,0 +1,599 @@
+diff --git a/packages/chat-ui/src/conversation/conversation-input.ts b/packages/chat-ui/src/conversation/conversation-input.ts
+index 9d6b7530..3a9a7d09 100644
+--- a/packages/chat-ui/src/conversation/conversation-input.ts
++++ b/packages/chat-ui/src/conversation/conversation-input.ts
+@@ -303,10 +303,12 @@ export class ConversationInput {
+     }
+     const wizard = this.active();
+     if (wizard === undefined) {
++      if (await this.parts.screens.reshown()) return;
+       await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
+       return;
+     }
+     if (!ConversationInput.fits(wizard, entry)) {
++      if (this.parts.output.missed()) return this.ask(wizard);
+       await this.parts.output.react(WIZARD_TEXTS.passed);
+       return;
+     }
+diff --git a/packages/chat-ui/src/conversation/conversation-notices.ts b/packages/chat-ui/src/conversation/conversation-notices.ts
+index 47b14ce6..ea5f27e0 100644
+--- a/packages/chat-ui/src/conversation/conversation-notices.ts
++++ b/packages/chat-ui/src/conversation/conversation-notices.ts
+@@ -1,5 +1,5 @@
+ import type { Trace } from 'dmg-core';
+-import type { NotificationActions } from 'dmg-ui';
++import { FORM_TEXTS, type NotificationActions } from 'dmg-ui';
+ import type { DeliveredNotification } from 'dmg-ui/server';
+ import { LinkText } from '../message/link-text';
+ import type { Message } from '../message/message.types';
+@@ -24,6 +24,8 @@ type NoticesParts = {
+   readonly log: ConversationLog;
+   readonly output: ConversationOutput;
+   readonly actions: NotificationActions;
++  /** Дело вот-вот уйдёт: снимок-отметка записан. */
++  readonly begun: () => Promise<void>;
+ };
+ 
+ /**
+@@ -123,8 +125,16 @@ export class ConversationNotices {
+    * ответ — `reply`.
+    */
+   async act(entry: NoticeEntry, trace: Trace): Promise<'unknown' | undefined> {
+-    const { actions, output } = this.parts;
++    const { actions, output, refs, begun } = this.parts;
++    if (entry.begun === true) {
++      refs.begun(entry.ref, false);
++      await output.react(`${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`);
++      return;
++    }
++    refs.begun(entry.ref, true);
++    await begun();
+     const result = await actions.run(entry, trace.toJSON());
++    refs.begun(entry.ref, false);
+     switch (result.kind) {
+       case 'done': {
+         const { reply, note } = result;
+diff --git a/packages/chat-ui/src/conversation/conversation-outcomes.ts b/packages/chat-ui/src/conversation/conversation-outcomes.ts
+index 5a902a52..0eea1ace 100644
+--- a/packages/chat-ui/src/conversation/conversation-outcomes.ts
++++ b/packages/chat-ui/src/conversation/conversation-outcomes.ts
+@@ -162,20 +162,24 @@ export class ConversationOutcomes {
+       } else await this.parts.output.unknownRef();
+       return;
+     }
+-    const outcome = await on.instance.act({
+-      action: target.action,
+-      input: target.input,
+-      revision: target.revision,
+-      confirmed: target.confirmed,
+-      ...(target.requestId === undefined
+-        ? {}
+-        : { requestId: target.requestId }),
+-      ...(target.expectedVersion === undefined
+-        ? {}
+-        : { expectedVersion: target.expectedVersion }),
+-      keepsView: true,
+-      trace: trace.toJSON(),
+-    });
++    const run = () =>
++      on.instance.act({
++        action: target.action,
++        input: target.input,
++        revision: target.revision,
++        confirmed: target.confirmed,
++        ...(target.requestId === undefined
++          ? {}
++          : { requestId: target.requestId }),
++        ...(target.expectedVersion === undefined
++          ? {}
++          : { expectedVersion: target.expectedVersion }),
++        keepsView: true,
++        trace: trace.toJSON(),
++      });
++    const outcome = this.calls(on, target)
++      ? await this.parts.screens.during(trace, run)
++      : await run();
+     await this.settle(on, target, outcome, trace, wizard, repeated);
+   }
+ 
+@@ -439,6 +443,9 @@ export class ConversationOutcomes {
+     wizard: Wizard,
+   ): Promise<void> {
+     const { screens, input, output } = this.parts;
++    const note = screens.doubted()
++      ? `${FORM_TEXTS.unsure} ${CONVERSATION_TEXTS.checkByCancel(WIZARD_TEXTS.cancel)}`
++      : FORM_TEXTS.conflict;
+     const before = ConversationOutcomes.valuesOf(wizard);
+     const view = await screens.renewed(trace);
+     if (view === undefined) {
+@@ -469,10 +476,17 @@ export class ConversationOutcomes {
+     }
+     const changed = ConversationOutcomes.firstChanged(before, live);
+     if (changed !== undefined) live.at({ kind: 'field', name: changed });
+-    await output.note(FORM_TEXTS.conflict);
++    await output.note(note);
+     await input.reask(live);
+   }
+ 
++  /** Живой ввод на экране под сомнением: слова о записи, свежие значения и шаг. */
++  async unsure(wizard: Wizard, trace: Trace): Promise<void> {
++    const target = wizard.target();
++    const name = target.kind === 'action' ? target.action : target.local;
++    await this.conflict(target.kind, name, trace, wizard);
++  }
++
+   /** Замечание отказа с текстом представления экрана, если у кода свой ответ. */
+   private issueOf(view: InstanceView, refusal: Refusal): FieldIssue {
+     return {
+@@ -589,6 +603,16 @@ export class ConversationOutcomes {
+     }
+   }
+ 
++  /** Действие сейчас уйдёт в UC: не вопрос подтверждения и не прежняя ревизия. */
++  private calls(on: OnScreen, target: ActTarget): boolean {
++    const action = this.actionOf(on, target.action)?.action;
++    return (
++      action?.uc !== undefined &&
++      (action.confirm === undefined || target.confirmed) &&
++      target.revision === on.instance.view().revision
++    );
++  }
++
+   /** Действие живого экрана в наборе и Def экрана. */
+   private actionOf(on: OnScreen, name: string) {
+     const def = this.parts.ids.findScreen(on.instance.view().screen);
+diff --git a/packages/chat-ui/src/conversation/conversation-output.ts b/packages/chat-ui/src/conversation/conversation-output.ts
+index f57f07f8..6d0ea7a4 100644
+--- a/packages/chat-ui/src/conversation/conversation-output.ts
++++ b/packages/chat-ui/src/conversation/conversation-output.ts
+@@ -6,7 +6,11 @@ import type {
+   MessengerPort,
+   SendOptions,
+ } from '../messenger/messenger.types';
+-import { CONVERSATION_TEXTS, MAX_HANDLES } from './conversation.const';
++import {
++  CONVERSATION_TEXTS,
++  MAX_HANDLES,
++  MAX_REFS,
++} from './conversation.const';
+ import type {
+   ConversationSignal,
+   ConversationTextOverrides,
+@@ -63,6 +67,10 @@ export class ConversationOutput {
+    * шагом, поэтому не стоит.
+    */
+   private standing: 'view' | 'step' | undefined;
++  /** Последний показ места не дошёл до сообщения с кнопками. */
++  private lost: boolean;
++  /** Кнопки, что остались в чате от показа перед недошедшим. */
++  private left: readonly string[] = [];
+   /** Ждёт показа с текстом экрана-разговора — его сообщение не для снимка. */
+   private quoted = false;
+   /** Сигнал собеседника не нажатие: положение сбивается до первого показа или с концом сигнала. */
+@@ -81,7 +89,9 @@ export class ConversationOutput {
+     this.history = screen?.history;
+     this.owner = screen?.history === undefined ? undefined : screen.serial;
+     this.latest = screen?.latest === true;
+-    this.standing = this.message === undefined ? undefined : 'step';
++    this.lost = screen?.missed === true;
++    this.standing =
++      this.message === undefined || this.lost ? undefined : 'step';
+   }
+ 
+   /** Начало сигнала: `press` — ссылка нажатого и сбор текста ответа; иное сбивает положение. */
+@@ -206,6 +216,16 @@ export class ConversationOutput {
+     return this.message?.options.map((option) => option.ref) ?? [];
+   }
+ 
++  /** Последний показ не дошёл: в чате стоит не то, что думает беседа. */
++  missed(): boolean {
++    return this.lost;
++  }
++
++  /** Кнопка осталась в чате от показа перед недошедшим. */
++  stranded(ref: string): boolean {
++    return this.left.includes(ref);
++  }
++
+   /** Счётчик показов в место: не вырос — разбор сигнала туда ничего не слал. */
+   attempts(): number {
+     return this.attempted;
+@@ -261,6 +281,7 @@ export class ConversationOutput {
+     return {
+       handles: this.handles.slice(-MAX_HANDLES),
+       ...(this.latest && !cut ? { latest: true } : {}),
++      ...(this.lost ? { missed: true } : {}),
+       ...(history === undefined ? {} : { history }),
+       ...(message === undefined ? {} : { message }),
+     };
+@@ -283,6 +304,9 @@ export class ConversationOutput {
+     if (messages.length === 0) return false;
+     this.attempted += 1;
+     this.lapse();
++    const before = this.left;
++    this.left = [...before, ...this.refs()].slice(-MAX_REFS);
++    this.lost = true;
+     const targets = kept && this.latest ? this.targets(messages) : undefined;
+     const placed =
+       targets === undefined
+@@ -291,12 +315,16 @@ export class ConversationOutput {
+     if (placed === undefined || placed.length === 0) return false;
+     this.handles = placed.map((p) => p.handle);
+     this.message = placed.at(-1)?.message;
+-    if (this.message === messages.at(-1)) this.standing = as;
++    if (this.message === messages.at(-1)) {
++      this.standing = as;
++      this.lost = false;
++      this.left = before;
++    }
+     this.latest = true;
+     this.shownTalk = this.parts.talking();
+     this.talk = this.quoted || this.shownTalk !== undefined;
+     this.quoted = false;
+-    return true;
++    return this.message === messages.at(-1);
+   }
+ 
+   /** Сообщения места в пару к новым — когда их столько же; иначе `undefined`. */
+diff --git a/packages/chat-ui/src/conversation/conversation-screens.ts b/packages/chat-ui/src/conversation/conversation-screens.ts
+index aa5886f6..425e8fe6 100644
+--- a/packages/chat-ui/src/conversation/conversation-screens.ts
++++ b/packages/chat-ui/src/conversation/conversation-screens.ts
+@@ -99,6 +99,8 @@ type ScreensParts = {
+   readonly refreshed: (instance: ScreenInstance) => void;
+   /** Вид экрана снимка совпал с показанным: ревизия `to` вместо прежней — для черновика беседы. */
+   readonly rebased: (serial: Serial, from: number, to: number) => void;
++  /** Живой мастер спрошен заново: шаг, а не вид. */
++  readonly asked: () => Promise<boolean>;
+   /** Есть черновик над экраном: перечитывание показывает вид, мастер сверяет сам. */
+   readonly drafts: (serial: Serial) => boolean;
+   /** Экран — разговор (`talk`): его текст перед видом в снимок не идёт. */
+@@ -143,10 +145,30 @@ export class ConversationScreens {
+   > {
+     const live = this.live;
+     if (live !== undefined && live.serial === serial) return live;
+-    await this.parts.output.closed();
++    if (!(await this.reshown())) await this.parts.output.closed();
+     return undefined;
+   }
+ 
++  /** Последний показ не дошёл — нынешний вид вместо ответа о кнопке. */
++  async reshown(): Promise<boolean> {
++    if (this.live === undefined || !this.parts.output.missed()) return false;
++    if (await this.parts.asked()) return true;
++    await this.show(CONVERSATION_TEXTS.stale);
++    return true;
++  }
++
++  /** Дело `run` живого экрана: в снимке до его конца — сомнение. */
++  async during<T>(trace: Trace, run: () => Promise<T>): Promise<T> {
++    const live = this.live;
++    if (live === undefined) return run();
++    const before = live.doubt;
++    live.doubt = { trace, unsure: true };
++    await this.parts.spec.begun?.();
++    const result = await run();
++    live.doubt = before;
++    return result;
++  }
++
+   /** Последний выданный номер экрана и черновика. */
+   last(): Serial {
+     return this.serial;
+@@ -193,6 +215,9 @@ export class ConversationScreens {
+       this.parts.rebased(pending.serial, from, view.revision);
+     }
+     this.attach(restored, pending.serial, pending);
++    if (pending.doubt !== undefined && this.live !== undefined) {
++      this.live.doubt = { trace, unsure: pending.doubt.unsure };
++    }
+     return true;
+   }
+ 
+@@ -404,6 +429,13 @@ export class ConversationScreens {
+     this.live.note = undefined;
+   }
+ 
++  /** Под сомнением стоит именно экран этого адреса. */
++  doubts(address: Address): boolean {
++    if (this.live?.doubt === undefined) return false;
++    const live = this.live.instance.view().address;
++    return JSON.stringify(live) === JSON.stringify(this.codec.encode(address));
++  }
++
+   /** Живой экран под сомнением: после отказа отправки он ещё не перечитан. */
+   doubted(): boolean {
+     return this.live?.doubt !== undefined;
+@@ -466,6 +498,7 @@ export class ConversationScreens {
+    */
+   distrusts(ref: string): boolean {
+     const live = this.live;
++    if (this.parts.output.stranded(ref)) return true;
+     const entry = this.parts.refs.entry(ref);
+     if (entry === undefined || !('revision' in entry)) return false;
+     if (entry.screen === live?.reopened) return true;
+@@ -640,10 +673,15 @@ export class ConversationScreens {
+   /** Вид экземпляра в живое место как есть, без чтения. */
+   private async display(
+     live: LiveScreen,
+-    note?: string,
++    asked?: string,
+     send?: SendOptions,
+   ): Promise<void> {
+     const view = live.instance.view();
++    // Слова недошедшего показа человек не видел: они важнее «Экран обновился.».
++    const note =
++      asked === CONVERSATION_TEXTS.stale && this.parts.output.missed()
++        ? (live.note ?? asked)
++        : asked;
+     const composed = this.compose(view);
+     const behind =
+       view.behind === undefined
+@@ -681,6 +719,7 @@ export class ConversationScreens {
+     // Показ целиком — только доставленный: недоставку исправит следующее
+     // перечитывание и с прежним видом.
+     live.seen = undefined;
++    live.note = kept;
+     const delivered = await this.parts.output.view(
+       live.serial,
+       messages,
+@@ -689,7 +728,6 @@ export class ConversationScreens {
+     );
+     if (delivered) {
+       live.warned = behind !== undefined;
+-      live.note = kept;
+       live.seen = { ...this.sight(view), revision: view.revision };
+     }
+   }
+@@ -707,7 +745,7 @@ export class ConversationScreens {
+   async turn(serial: Serial, page: number): Promise<void> {
+     const live = this.live;
+     if (live === undefined || live.serial !== serial) {
+-      await this.parts.output.closed();
++      if (!(await this.reshown())) await this.parts.output.closed();
+       return;
+     }
+     live.page = page;
+@@ -872,8 +910,15 @@ export class ConversationScreens {
+     if (live === undefined) {
+       const pending = this.pending;
+       if (pending === undefined) return undefined;
+-      const { serial, instance, shown, page } = pending;
+-      return { serial, instance, shown, page, ...place };
++      const { serial, instance, shown, page, doubt } = pending;
++      return {
++        serial,
++        instance,
++        shown,
++        page,
++        ...(doubt === undefined ? {} : { doubt }),
++        ...place,
++      };
+     }
+     return {
+       serial: live.serial,
+@@ -882,6 +927,9 @@ export class ConversationScreens {
+       // не идёт, и совпавший вид вернул бы им право на дело.
+       shown: live.doubt !== undefined ? '' : live.shown,
+       page: live.page,
++      ...(live.doubt === undefined
++        ? {}
++        : { doubt: { unsure: live.doubt.unsure } }),
+       ...place,
+     };
+   }
+diff --git a/packages/chat-ui/src/conversation/conversation-snapshot.ts b/packages/chat-ui/src/conversation/conversation-snapshot.ts
+index 2a306442..1a118d4c 100644
+--- a/packages/chat-ui/src/conversation/conversation-snapshot.ts
++++ b/packages/chat-ui/src/conversation/conversation-snapshot.ts
+@@ -167,6 +167,7 @@ export const RefEntrySchema: v.GenericSchema<unknown, RefEntry> = v.variant(
+       label: Label,
+       // Сообщение уведомления (D-UI-150); в снимках до 0.18.0 ключа нет.
+       message: v.optional(NoticeMessageSchema),
++      begun: v.optional(v.literal(true)),
+     }),
+     v.object({
+       ref: Ref,
+@@ -249,6 +250,8 @@ const LiveScreen = v.object({
+   latest: v.optional(v.boolean()),
+   history: v.optional(v.pipe(v.string(), v.regex(HASH_PATTERN))),
+   message: v.optional(PlaceMessageSchema),
++  doubt: v.optional(v.object({ unsure: v.boolean() })),
++  missed: v.optional(v.boolean()),
+ });
+ 
+ /**
+diff --git a/packages/chat-ui/src/conversation/conversation.ts b/packages/chat-ui/src/conversation/conversation.ts
+index 9a5fc51e..670b85a2 100644
+--- a/packages/chat-ui/src/conversation/conversation.ts
++++ b/packages/chat-ui/src/conversation/conversation.ts
+@@ -91,6 +91,8 @@ export class Conversation {
+   private readonly late: LatePresses;
+   private readonly ids: UiIds;
+   private closed = false;
++  /** Принятые, но ещё не отвеченные сигналы: в снимок-отметку их id не идут. */
++  private readonly underway = new Set<string>();
+ 
+   /** Возможности не годятся (`options.max < 3`, `options.ref < 16`) или нет входа home — бросок. */
+   constructor(spec: ConversationSpec, snapshot?: ConversationSnapshot) {
+@@ -155,6 +157,7 @@ export class Conversation {
+         log: this.log,
+         output: this.output,
+         actions: spec.actions,
++        begun: async () => spec.begun?.(),
+       },
+       snapshot?.notified,
+     );
+@@ -171,6 +174,12 @@ export class Conversation {
+         refreshed: (instance) => this.refreshed(instance),
+         rebased: (serial, from, to) => this.input.rebase(serial, from, to),
+         drafts: (serial) => this.input.drafts(serial),
++        asked: async () => {
++          const wizard = this.input.active();
++          if (wizard === undefined) return false;
++          await this.input.reask(wizard);
++          return true;
++        },
+         talks: (screen) => this.talks(screen),
+       },
+       snapshot?.serial ?? 0,
+@@ -324,6 +333,7 @@ export class Conversation {
+    */
+   receive(signal: ConversationSignal, arrival?: Arrival): Promise<boolean> {
+     if (!this.seen.accept(signal.id)) return Promise.resolve(false);
++    this.underway.add(signal.id);
+     const { late, answered } = arrival ?? this.arrive(signal);
+     return this.queue.run(async () => {
+       this.output.begin(signal);
+@@ -332,6 +342,7 @@ export class Conversation {
+         await this.busy.during(() => this.handle(signal, late));
+         done = true;
+       } finally {
++        this.underway.delete(signal.id);
+         if (arrival === undefined) answered();
+         const reply = this.output.end(done);
+         if (signal.kind === 'press') await this.answer(signal.press, reply);
+@@ -352,7 +363,7 @@ export class Conversation {
+       person: this.spec.person,
+       serial: this.screens.last(),
+       refs: this.refs.toJSON(),
+-      seen: this.seen.toJSON(),
++      seen: this.seen.toJSON().filter((id) => !this.underway.has(id)),
+       ...(notified.length === 0 ? {} : { notified }),
+       ...(screen === undefined ? {} : { screen }),
+       ...(draft === undefined ? {} : { draft }),
+@@ -489,6 +500,8 @@ export class Conversation {
+       await this.output.note(CONVERSATION_TEXTS.foreignQuote);
+       return 'quote';
+     }
++    if (this.input.active() !== undefined && (await this.screens.reshown()))
++      return 'input';
+     const typed = await this.typed(signal.text, trace);
+     if (typed !== undefined) return typed;
+     // Сверх предела сигнала оформление не читается, сам текст — прежний.
+@@ -529,6 +542,10 @@ export class Conversation {
+       await this.screens.enter(entry.address, trace);
+       return;
+     }
++    if (this.screens.doubts(entry.address)) {
++      await this.verify(trace);
++      return;
++    }
+     await this.screens.enterUnshown(entry.address, trace);
+     const before = this.output.attempts();
+     await this.input.entry(text, trace);
+@@ -561,6 +578,7 @@ export class Conversation {
+       await this.screens.decline(CONVERSATION_TEXTS.noNumber(hit.number));
+       return 'miss';
+     }
++    if (await this.screens.reshown()) return 'row';
+     const revision = await this.screens.actual(view.revision);
+     if (revision === undefined) return 'row';
+     await this.outcomes.act(
+@@ -582,10 +600,18 @@ export class Conversation {
+    * (хранилище бесед потеряно, кнопка уведомления до первого экрана) одной
+    * реакции мало — вход «в начало» с той же заметкой («Без тупиков», D-UI-199).
+    */
++  private async verify(trace: Trace): Promise<void> {
++    const wizard = this.input.active();
++    if (wizard !== undefined) await this.outcomes.unsure(wizard, trace);
++    else await this.screens.actual(0);
++  }
++
+   private async stale(trace: Trace): Promise<void> {
+     if (this.screens.current() === undefined) {
+       await this.screens.home(trace, this.output.unknownRefText());
+-    } else await this.output.unknownRef();
++    } else if (await this.screens.reshown()) return;
++    else if (this.screens.doubted()) await this.verify(trace);
++    else await this.output.unknownRef();
+   }
+ 
+   /**
+@@ -692,6 +718,7 @@ export class Conversation {
+         if (entry.draft !== undefined) {
+           const wizard = this.input.live(entry.draft);
+           if (wizard === undefined) {
++            if (await this.screens.reshown()) return;
+             await this.output.react(CONVERSATION_TEXTS.unavailable);
+             return;
+           }
+@@ -774,6 +801,7 @@ export class Conversation {
+     const view = on.instance.view();
+     const action = pick(view);
+     if (action === undefined) return false;
++    if (await this.screens.reshown()) return true;
+     const revision = await this.screens.actual(view.revision);
+     if (revision === undefined) return true;
+     await this.outcomes.act(
+diff --git a/packages/chat-ui/src/conversation/conversation.types.ts b/packages/chat-ui/src/conversation/conversation.types.ts
+index 7052cd77..c8d0948c 100644
+--- a/packages/chat-ui/src/conversation/conversation.types.ts
++++ b/packages/chat-ui/src/conversation/conversation.types.ts
+@@ -214,6 +214,8 @@ export type RefEntry =
+       readonly reply?: string;
+       readonly label: string;
+       readonly message?: NoticeMessage;
++      /** Дело ушло, ответа ещё нет. */
++      readonly begun?: true;
+     }
+   /**
+    * Строка действия строки живого экрана `screen` (D-UI-129): нажатие
+@@ -403,6 +405,8 @@ export type PlaceJson = {
+   readonly history?: string;
+   /** Последнее сообщение места со ссылками — для `retire` после перезапуска. */
+   readonly message?: Message;
++  /** Последний показ места не дошёл. */
++  readonly missed?: boolean;
+ };
+ 
+ /** Живой экран беседы в снимке. */
+@@ -414,6 +418,8 @@ export type LiveScreenJson = {
+   readonly shown: string;
+   /** Страница вариантов экрана при листании. */
+   readonly page: number;
++  /** Экран под сомнением: после подъёма жест сначала проверяет. */
++  readonly doubt?: { readonly unsure: boolean };
+ } & PlaceJson;
+ 
+ /**
+@@ -566,6 +572,8 @@ export type ConversationSpec = {
+   readonly after?: (ms: number, run: () => void) => () => void;
+   /** Проактивный показ отработал: узел бесед пишет снимок; без обработчика беседа живёт без узла. */
+   readonly shown?: () => void;
++  /** Дело вот-вот уйдёт: узел пишет снимок и отвечает, когда записал. */
++  readonly begun?: () => Promise<void>;
+   /** Замена текстов устаревшей кнопки собеседнику; нет — тексты беседы. */
+   readonly texts?: ConversationTextOverrides;
+   /** Ссылки на экран; нет — `/link` отвечает «Ссылки здесь не выдаются.», `enter.param` не читается. */
+diff --git a/packages/chat-ui/src/conversation/conversations.ts b/packages/chat-ui/src/conversation/conversations.ts
+index 8f093de9..2d865369 100644
+--- a/packages/chat-ui/src/conversation/conversations.ts
++++ b/packages/chat-ui/src/conversation/conversations.ts
+@@ -343,6 +343,7 @@ export class Conversations<U extends Identified>
+         epochs: this.epochs,
+         requestIds: this.requestIds,
+         shown: () => this.shown(peer, conversation),
++        begun: () => this.save(peer, conversation),
+         ...(this.spec.texts === undefined ? {} : { texts: this.spec.texts }),
+         ...(this.spec.links === undefined ? {} : { links: this.spec.links }),
+         ...(this.spec.after === undefined ? {} : { after: this.spec.after }),
+diff --git a/packages/chat-ui/src/conversation/ref-table.ts b/packages/chat-ui/src/conversation/ref-table.ts
+index d911bfcc..2a03a8d5 100644
+--- a/packages/chat-ui/src/conversation/ref-table.ts
++++ b/packages/chat-ui/src/conversation/ref-table.ts
+@@ -58,6 +58,14 @@ export class RefTable {
+     }
+   }
+ 
++  /** Дело кнопки уведомления начато (`on`) или отвечено; прочие записи — как есть. */
++  begun(ref: string, on: boolean): void {
++    const entry = this.entries.get(ref);
++    if (entry?.kind !== 'notice') return;
++    const { begun: _, ...rest } = entry;
++    this.entries.set(ref, on ? { ...rest, begun: true } : rest);
++  }
++
+   /** Записи действий экрана с прежней ревизией получают новую; ссылки и порядок прежние. */
+   rebase(screen: Serial, from: number, to: number): void {
+     for (const [ref, entry] of this.entries) {
