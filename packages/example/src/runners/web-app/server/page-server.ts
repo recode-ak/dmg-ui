@@ -61,7 +61,15 @@ export type PageServerSpec<U extends Subject> = Pick<
   readonly title: string;
   /** 0 — свободный порт. */
   readonly port: number;
-  /** Отписка реакций приложения и уведомителя. */
+  /**
+   * `GET /health`: `true` — 200, `false` или бросок — 503, тело пустое. Нет
+   * поля — этот адрес такая же страница, как прочие.
+   */
+  readonly health?: () => Promise<boolean>;
+  /**
+   * Отписка реакций приложения и уведомителя: `stop()` зовёт последней, когда
+   * начатое кончилось.
+   */
   readonly off: () => void | Promise<void>;
 };
 
@@ -110,6 +118,7 @@ export const servePage = async <U extends Subject>({
   install,
   title,
   port,
+  health,
   off,
   ...spec
 }: PageServerSpec<U>) => {
@@ -239,44 +248,71 @@ export const servePage = async <U extends Subject>({
           source: LOG_SOURCE,
         });
 
+  const healthy = async (check: () => Promise<boolean>): Promise<Response> => {
+    try {
+      return status((await check()) ? 200 : 503);
+    } catch {
+      // Текст броска не пишется: в нём бывает строка подключения.
+      logger.error(LOG_SOURCE, 'проверка здоровья не прошла: сбой');
+      return status(503);
+    }
+  };
+
+  /** Начатые запросы: их дожидается остановка, даже если браузер ушёл. */
+  const answering = new Set<Promise<unknown>>();
+  const track = <T>(answer: T): T => {
+    if (answer instanceof Promise) {
+      const done = () => answering.delete(answer);
+      answering.add(answer);
+      answer.then(done, done);
+    }
+    return answer;
+  };
+
+  const handle = (
+    request: Request,
+    bound: Bun.Server<PageAdmission>,
+  ): Response | undefined | Promise<Response> => {
+    const { pathname } = new URL(request.url);
+    if (pathname === '/_guest' && request.method === 'POST') {
+      return guest(request);
+    }
+    const signed = routes?.(request, bound);
+    if (signed !== undefined) return signed;
+    if (
+      signIn !== undefined &&
+      pathname === '/_me' &&
+      request.method === 'GET'
+    ) {
+      return me(request, signIn);
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return status(405);
+    }
+    if (health !== undefined && pathname === '/health') return healthy(health);
+    if (pathname === '/_socket') {
+      const admitted = gate.admit(request.headers);
+      if (!admitted.ok) {
+        logger.warn(LOG_SOURCE, 'запрос соединения отклонён');
+        return status(403);
+      }
+      return bound.upgrade(request, { data: admitted.value })
+        ? undefined
+        : status(400);
+    }
+    const file = assets.files.get(pathname) ?? install?.files.get(pathname);
+    if (file !== undefined) return ready(file);
+    if (pathname === '/favicon.ico') return status(204);
+    if (pathname.startsWith('/_')) return status(404);
+    return page();
+  };
+
   const server = Bun.serve<PageAdmission>({
     hostname: '127.0.0.1',
     port,
     // Тело запроса странице не нужно.
     maxRequestBodySize: 1024,
-    fetch(request, bound) {
-      const { pathname } = new URL(request.url);
-      if (pathname === '/_guest' && request.method === 'POST') {
-        return guest(request);
-      }
-      const signed = routes?.(request, bound);
-      if (signed !== undefined) return signed;
-      if (
-        signIn !== undefined &&
-        pathname === '/_me' &&
-        request.method === 'GET'
-      ) {
-        return me(request, signIn);
-      }
-      if (request.method !== 'GET' && request.method !== 'HEAD') {
-        return status(405);
-      }
-      if (pathname === '/_socket') {
-        const admitted = gate.admit(request.headers);
-        if (!admitted.ok) {
-          logger.warn(LOG_SOURCE, 'запрос соединения отклонён');
-          return status(403);
-        }
-        return bound.upgrade(request, { data: admitted.value })
-          ? undefined
-          : status(400);
-      }
-      const file = assets.files.get(pathname) ?? install?.files.get(pathname);
-      if (file !== undefined) return ready(file);
-      if (pathname === '/favicon.ico') return status(204);
-      if (pathname.startsWith('/_')) return status(404);
-      return page();
-    },
+    fetch: (request, bound) => track(handle(request, bound)),
     // Текст броска в лог и ответ не идёт: в нём бывают пропуск и заголовки.
     error: () => {
       logger.error(LOG_SOURCE, 'сбой обработки запроса');
@@ -319,15 +355,26 @@ export const servePage = async <U extends Subject>({
     "frame-ancestors 'none'",
   ].join('; ');
 
-  let stopping: Promise<void> | undefined;
-  /** Сначала вход, потом реакции: пришедшее после не исполняется. */
-  const stop = (): Promise<void> => {
-    stopping ??= (async () => {
-      opened.stop();
-      const closed = server.stop(true);
+  /** Приём уже закрыт: дождаться начатого и ответов, потом снять реакции. */
+  const drain = async (): Promise<void> => {
+    opened.stop();
+    await Promise.all([server.stop(false), sockets.stop()]);
+    // Запрос по прежнему соединению мог начаться уже во время ожидания.
+    while (answering.size > 0) await Promise.allSettled(answering);
+    try {
       await off();
-      await closed;
-    })();
+    } catch {
+      // Без перехвата отклонённый `stop()` убил бы процесс.
+      logger.error(LOG_SOURCE, 'сбой отписки реакций при остановке');
+    }
+  };
+  let stopping: Promise<void> | undefined;
+  /**
+   * Приём закрыт сразу; обещание — начатое кончилось, ответы ушли, `off`
+   * позван. Срока нет — он у продукта. Не отклоняется, повтор — то же.
+   */
+  const stop = (): Promise<void> => {
+    stopping ??= drain();
     return stopping;
   };
 

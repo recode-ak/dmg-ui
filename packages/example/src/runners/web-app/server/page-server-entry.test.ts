@@ -329,3 +329,46 @@ describe('адреса входа', () => {
     await listen(port).stop(true);
   });
 });
+
+describe('/_enter/back — Referrer-Policy', () => {
+  const policyOf = (response: Response) =>
+    response.headers.get('referrer-policy');
+
+  it('успех, отказ и 405 — no-referrer; «не вышло» и страница — same-origin', async () => {
+    const stand = await standUp();
+    const s = await serve({ telegram: stand.origin });
+    const { cookie, back } = await toTelegram(s, stand);
+
+    const done = await s.ask(back, { cookies: cookie });
+    const refused = await s.ask('/_enter/back?code=c&state=s');
+    const wrong = await s.ask(back, { method: 'HEAD' });
+    const out = await s.ask(refused.headers.get('location') ?? '');
+    const page = await s.ask('/');
+
+    expect([done.status, refused.status, wrong.status]).toEqual([
+      303, 303, 405,
+    ]);
+    expect([done, refused, wrong].map(policyOf)).toEqual([
+      'no-referrer',
+      'no-referrer',
+      'no-referrer',
+    ]);
+    expect([out, page].map(policyOf)).toEqual(['same-origin', 'same-origin']);
+  });
+
+  it('сбой возврата — 303 на «не вышло» без кода в адресе, error без текста броска', async () => {
+    const s = await serve();
+    s.logger.warn = () => {
+      throw new Error('страж-возврата');
+    };
+
+    const sent = await s.ask('/_enter/back?code=c&state=s');
+
+    expect(sent.status).toBe(303);
+    expect(sent.headers.get('location')).toBe('/_enter/out?why=ours');
+    expect(sent.headers.get('cache-control')).toBe('no-store');
+    expect(policyOf(sent)).toBe('no-referrer');
+    expect(s.logger.records.filter((r) => r.level === 'error')).toHaveLength(1);
+    expect(JSON.stringify(s.logger.records)).not.toContain('страж');
+  });
+});

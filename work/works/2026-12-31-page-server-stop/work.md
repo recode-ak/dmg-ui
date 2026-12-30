@@ -207,3 +207,4 @@ git worktree remove "$STAGE"   # в .page оставить нынешнюю и �
 
 - 2026-12-31 — форма и пробы; кода нет.
 - 2026-12-31 — Ф1: `PageSockets.stop`, перехваты `link.close` и не-JSON субъекта; 12 новых тестов красными до кода. `check`: 12856 pass, 2 fail — были на `8f70916d` (проба входа на телефонах подменяет `TelegramEntry` на весь прогон), lint, tsc, docs — зелёные.
+- 2026-12-31 — Ф2: `servePage.stop` ждёт начатое, `health`, `no-referrer` и сбой `/_enter/back`; новые тесты красными до кода. Порядок в тестах остановки — по стороне сервера. Влит `shkola-web` (проба чинит журнал): `check` 12869 pass, 0 fail; `browser` 276 pass, 0 fail. Лист `web-modules-server.md` на пределе 150 строк — Ф3 придётся его делить.

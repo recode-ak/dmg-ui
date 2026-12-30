@@ -32,11 +32,12 @@ const serve = async () => {
   stops.push(() => stand.stop());
   const passes = PersonPasses.open(join(tmp().path, 'person-passes.db'));
   stops.push(() => passes.close());
+  const logger = new MemoryLogger();
   const server = await WebServer.start({
     port: 0,
     dataDir: tmp().path,
     delayMs: 0,
-    logger: new MemoryLogger(),
+    logger,
     product: {
       ...PAGES_PRODUCT,
       links: [],
@@ -65,7 +66,7 @@ const serve = async () => {
       },
     });
   const me = async (cookie?: string) => (await ask('/_me', cookie)).json();
-  return { server, stand, passes, origin, ask, me };
+  return { server, stand, passes, origin, ask, me, logger };
 };
 
 /** `имя=значение` из `Set-Cookie` с таким концом имени. */
@@ -89,6 +90,26 @@ const socket = async (origin: string, cookie: string) => {
 };
 
 describe('WebServer с signIn', () => {
+  it('/_enter/back — no-referrer и на отказе, и на 405, и на сбое', async () => {
+    const s = await serve();
+
+    const refused = await s.ask('/_enter/back?code=c&state=s');
+    const wrong = await s.ask('/_enter/back', undefined, 'POST');
+    s.logger.warn = () => {
+      throw new Error('страж-возврата');
+    };
+    const broken = await s.ask('/_enter/back?code=c&state=s');
+
+    expect([refused.status, wrong.status, broken.status]).toEqual([
+      303, 405, 303,
+    ]);
+    expect(broken.headers.get('location')).toBe('/_enter/out?why=ours');
+    for (const sent of [refused, wrong, broken]) {
+      expect(sent.headers.get('referrer-policy')).toBe('no-referrer');
+    }
+    expect(JSON.stringify(s.logger.records)).not.toContain('страж');
+  });
+
   it('cookie соседа с байтом A0 перед именем — не наша', async () => {
     const s = await serve();
     const own = s.passes.issue(ANNA);
