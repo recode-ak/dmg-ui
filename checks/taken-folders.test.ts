@@ -51,7 +51,13 @@ const TAKEN = [
     dir: `${SRC}/runners/web-app/sign-in`,
     also: [] as string[],
     packages: /^(valibot|bun:sqlite|node:fs)$/,
-    has: ['person-passes.ts', 'open-sockets.ts', 'own-place.ts'],
+    has: [
+      'person-passes.ts',
+      'open-sockets.ts',
+      'own-place.ts',
+      'id-token.ts',
+      'telegram-keys.ts',
+    ],
     removed: [] as string[],
   },
   {
