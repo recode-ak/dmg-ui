@@ -1,0 +1,8 @@
+import { test } from 'bun:test';
+import { sceneOf } from './zz-scene';
+for (const kind of ['обычный переход', 'обычный выход', 'переоткрытие']) test(kind, async () => {
+  const home = kind === 'обычный переход' ? 'start' : 'step'; const l = kind === 'обычный переход' ? 'К списку' : 'Завершить';
+  const s = sceneOf({ mark: 'm', loads: 0, calls: [] } as never, undefined, undefined, undefined, home); await s.enter(home); s.recover(); const ref = s.refOf(l);
+  if (kind === 'переоткрытие') { s.world.ctx = () => { throw new Error('ctx'); }; await s.pressRef(ref).catch(() => {}); s.world.ctx = undefined; }
+  s.messenger.failNext('unreachable' as never); await s.pressRef(ref).catch(() => {}); const m = s.mark(); await s.pressRef(ref).catch(() => {}); await s.pressRef(ref).catch(() => {}); console.log(`${kind}, не дошло, старая x2: дел ${s.runs()} ${JSON.stringify(s.said(m))}`);
+});

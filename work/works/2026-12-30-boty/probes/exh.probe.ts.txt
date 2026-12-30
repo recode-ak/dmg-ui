@@ -1,0 +1,38 @@
+import { test } from 'bun:test';
+import { sceneOf, SILENCE, CompleteTaskUcDef, ErrorDef, DENIED, err, ok, MemoryMessenger, SEQ, type Scene } from './zz-scene';
+const LET = ['старая', 'текущая', 'молчит', 'дело-да-чтение-нет', 'дело-молчит-чтение-живо', 'ожил', 'срок', 'текст', 'рестарт', 'контекст', 'вопрос+старая', 'недоставка', 'доступ'] as const;
+const D = Number(process.env.D ?? 6);
+type Shows = { message?: { options: { ref: string; label: string }[] } };
+const PRE: Record<string, { home: 'start' | 'chat' | 'step'; label: string; open: string[]; win?: boolean }> = {
+  выход: { home: 'step', label: 'Завершить', open: [] },
+  выходРазговор: { home: 'chat', label: 'Завершить разговор', open: [] },
+  разговорОтметить: { home: 'chat', label: 'Отметить', open: [] },
+};
+const run = async (name: string, word: string[]) => {
+  const p = PRE[name]!; SEQ.n = 0; SEQ.good = 0; let mode = 'ok'; const runs: { id: string; end: number }[] = []; let base: number | undefined; let bad = false; const basis = new Map<string, number>(); let seen = 0;
+  const world = { mark: 'm', loads: 0, calls: [] } as never as { failure?: unknown };
+  const messenger = MemoryMessenger.editing();
+  const arm = (s: Scene) => s.kit.ucs.answer(CompleteTaskUcDef, ((c: unknown) => { const id = /0000000000([ab]\d)/.exec(JSON.stringify(c))?.[1] ?? '?'; const prior = runs.findLast((x) => x.id === id); if (base !== undefined && id !== 'b1' && prior && base <= prior.end) bad = true; runs.push({ id, end: SEQ.n }); return mode === 'ok' ? ok({}) : err(ErrorDef.serialize(SILENCE)); }) as never);
+  const note = () => { for (; seen < messenger.journal.length; seen++) for (const o of (messenger.journal[seen] as Shows).message?.options ?? []) if (!basis.has(o.ref)) basis.set(o.ref, SEQ.good); };
+  const find = (first: boolean) => { const j = messenger.journal as never as Shows[]; const all = j.flatMap((e) => e.message?.options ?? []).filter((o) => o.label === p.label); return (first ? all[0] : all.at(-1))?.ref; };
+  let s = sceneOf(world as never, messenger, undefined, undefined, p.home); arm(s); await s.enter(p.home); note(); for (const l of p.open) { await s.press(l); note(); }
+  for (const w of word) {
+    if (w === 'старая' || w === 'текущая') { const ref = find(w === 'старая'); if (ref) { base = basis.get(ref); await s.pressRef(ref).catch(() => {}); } }
+    else if (w === 'молчит') { world.failure = SILENCE; mode = 'silent'; } else if (w === 'дело-да-чтение-нет') { world.failure = SILENCE; mode = 'ok'; } else if (w === 'дело-молчит-чтение-живо') { world.failure = undefined; mode = 'silent'; } else if (w === 'контекст') { (world as { ctx?: () => void }).ctx = () => { throw new Error('ctx'); }; } else if (w === 'ожил') { (world as { ctx?: () => void }).ctx = undefined; world.failure = undefined; mode = 'ok'; }
+    else if (w === 'вопрос+старая') { const ref = find(true); if (ref) { base = basis.get(ref); await Promise.allSettled([s.text('в'), s.pressRef(ref), s.pressRef(ref)]); } } else if (w === 'недоставка') { messenger.failNext('unreachable' as never); } else if (w === 'доступ') { world.failure = DENIED; mode = 'ok'; } else if (w === 'срок') { base = undefined; await s.tick().catch(() => {}); } else if (w === 'текст') { base = undefined; await s.text('с').catch(() => {}); }
+    else { s = sceneOf(world as never, messenger, JSON.parse(JSON.stringify(s.conversation.snapshot())), undefined, p.home); arm(s); }
+    note(); if (bad) return true;
+  }
+  return false;
+};
+const M = new Set<string>(['доступ', 'молчит', 'дело-да-чтение-нет', 'дело-молчит-чтение-живо', 'ожил']);
+test('перебор', async () => {
+  for (const name of Object.keys(PRE)) { let total = 0; const hits: string[] = [];
+    const go = async (w: string[]): Promise<void> => {
+      if (w.length) { const l = w.at(-1)!; if (l === 'старая' || l === 'текущая' || l === 'вопрос+старая') { total++; if (await run(name, w)) { hits.push(w.join(' → ')); return; } } }
+      if (w.length === D) return;
+      for (const l of LET) { const prev = w.at(-1); if (M.has(l) && prev && M.has(prev)) continue; if (l === 'ожил' && !w.some((x) => M.has(x) || x === 'контекст')) continue; if (l === 'недоставка' && prev === l) continue; if (l === 'рестарт' && prev === l) continue; if (w.length === D - 1 && l !== 'старая' && l !== 'текущая' && l !== 'вопрос+старая') continue; await go([...w, l]); }
+    };
+    await go([]); hits.sort((a, b) => a.length - b.length); console.log(`${name}: слов ${total}, нарушений ${hits.length}`); for (const h of hits.slice(0, 12)) console.log('   ' + h);
+  }
+}, 900000);
