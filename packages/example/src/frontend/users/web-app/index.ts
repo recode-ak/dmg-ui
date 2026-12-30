@@ -2,7 +2,7 @@
 
 import type { ModuleCode, ModulePages } from 'dmg-ui/web-ui';
 import { createElement } from 'react';
-import { reactModule } from '../../web-app-kit/react-module';
+import { reactModule } from '../../web-app-kit/react/react-module';
 import { UsersView } from './UsersView';
 
 export const usersModule = (

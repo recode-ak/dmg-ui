@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react';
-import type { ReactViewProps } from '../../web-app-kit/react-module';
+import type { ReactViewProps } from '../../web-app-kit/react/react-module';
 import {
   checkScreen,
   confirmYes,

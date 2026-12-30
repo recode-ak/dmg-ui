@@ -11,8 +11,8 @@
 | Чем рисуешь | Код модуля | Пример |
 |---|---|---|
 | Svelte | `svelteModule(View, props)` из `dmg-ui/web-svelte`; вид получает ещё `given` и `host` | [модуль](../../packages/example/src/runners/web-app/modules/faulty/index.ts) и [вид](../../packages/example/src/runners/web-app/modules/faulty/FaultyView.svelte) |
-| React | `react-module.ts` примера; нужны `react`, `react-dom` и их типы | [react-module.ts](../../packages/example/src/frontend/web-app-kit/react-module.ts), [модуль](../../packages/example/src/frontend/users/web-app/index.ts) |
-| без фреймворка | `plain-module.ts` примера | [plain-module.ts](../../packages/example/src/frontend/web-app-kit/plain-module.ts), [модуль](../../packages/example/src/runners/web-app/modules/missing/index.ts) |
+| React | `react/react-module.ts` примера; нужны `react`, `react-dom` и их типы | [react-module.ts](../../packages/example/src/frontend/web-app-kit/react/react-module.ts), [модуль](../../packages/example/src/frontend/users/web-app/index.ts) |
+| без фреймворка | `plain/plain-module.ts` примера | [plain-module.ts](../../packages/example/src/frontend/web-app-kit/plain/plain-module.ts), [модуль](../../packages/example/src/runners/web-app/modules/missing/index.ts) |
 
 Свой вид на каждый экран писать не обязательно: `web-app-kit` примера рисует любой экран по его данным, действиям и заметкам ([ScreenView.svelte](../../packages/example/src/frontend/web-app-kit/ScreenView.svelte), что взять из данных, задаёт `screenShow` — [screen-views.ts](../../packages/example/src/frontend/web-app-kit/screen-views.ts)). Обычному экрану его хватает целиком: скопируй папку в `src/frontend/web-app-kit` без `*.test.ts`; `react-module.ts` — только с React, иначе `tsc` не найдёт `react`. Свой модуль с ним — три файла в `src/frontend/<m>/web-app/`:
 

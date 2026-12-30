@@ -3,10 +3,10 @@ import {
   type ModuleCode,
   type ModulePages,
 } from 'dmg-ui/web-ui';
+import { screenModel } from '../screen-model';
+import type { ScreenDraws, ScreenModel } from '../screen-model.types';
+import { ScreenSession } from '../screen-session';
 import { drawScreen, type ScreenActions } from './plain-draw';
-import { screenModel } from './screen-model';
-import type { ScreenDraws, ScreenModel } from './screen-model.types';
-import { ScreenSession } from './screen-session';
 
 export type Draw = (
   target: HTMLElement,

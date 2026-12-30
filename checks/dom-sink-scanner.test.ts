@@ -124,10 +124,10 @@ describe('DomSinkScanner — адрес и переход: href, src, location, 
     const line = 'anchor.href = link.href;';
     const front = 'packages/example/src/frontend';
 
-    expect(scan(line, `${front}/web-app-kit/plain-draw.ts`)).toEqual([]);
+    expect(scan(line, `${front}/web-app-kit/plain/plain-draw.ts`)).toEqual([]);
     expect(scan(line, `${front}/web-kit/plain-draw.ts`)).toHaveLength(1);
     expect(
-      scan('el.innerHTML = x;', `${front}/web-app-kit/plain-draw.ts`),
+      scan('el.innerHTML = x;', `${front}/web-app-kit/plain/plain-draw.ts`),
     ).toHaveLength(1);
   });
 

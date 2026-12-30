@@ -12,48 +12,105 @@ const SRC = 'packages/example/src';
 /** Пакет и фреймворк вида. */
 const PACKAGES = /^(dmg-ui(\/.+)?|svelte(\/.+)?)$/;
 
+const KIT = `${SRC}/frontend/web-app-kit`;
+
+/**
+ * Виды кита для модулей без фреймворка и на React. Продукт на Svelte их не
+ * берёт: гайд велит удалить эти папки, поэтому взятое на них не опирается.
+ */
+const LEFT_BEHIND = [
+  {
+    dir: `${KIT}/plain`,
+    packages: PACKAGES,
+    has: ['plain-draw.ts', 'plain-module.ts'],
+  },
+  {
+    dir: `${KIT}/react`,
+    packages: /^(dmg-ui(\/.+)?|react|react-dom\/client)$/,
+    has: ['react-module.ts'],
+  },
+];
+
 const TAKEN = [
   {
     dir: `${SRC}/runners/web-app/page-kit`,
     also: [`${SRC}/frontend/web-app-kit/screen-model`],
     // Пустая или переехавшая папка не проходит молча.
     has: ['page-start.ts', 'module-entries.ts', 'PageFrame.svelte'],
-    skip: [] as string[],
+    removed: [] as string[],
   },
   {
-    dir: `${SRC}/frontend/web-app-kit`,
+    dir: KIT,
     also: [] as string[],
     has: ['screen-model.ts', 'ScreenView.svelte'],
-    // Адаптер React берёт только продукт на React; в свою папку он уедет
-    // вместе с разрезом кита.
-    skip: ['react-module.ts'],
+    removed: LEFT_BEHIND.map(({ dir }) => dir),
   },
 ];
 
+const sources = (dir: string) =>
+  SourceTree.read(ROOT, dir, ['.ts', '.svelte']).filter(
+    (file) => !file.path.endsWith('.test.ts'),
+  );
+
+const within = (path: string, dir: string) => path.startsWith(`${dir}/`);
+
+/** Импорты файла, не прошедшие `allowed`: соседний путь — уже от корня. */
+const foreign = (
+  files: ReturnType<typeof sources>,
+  allowed: (target: string) => boolean,
+  packages: RegExp,
+) =>
+  files.flatMap((file) =>
+    new ModuleSpecifiers(file)
+      .list()
+      .filter(({ specifier }) =>
+        specifier.startsWith('.')
+          ? !allowed(posix.join(posix.dirname(file.path), specifier))
+          : !packages.test(specifier),
+      )
+      .map(({ specifier, line }) => `${file.path}:${line} ${specifier}`),
+  );
+
+const names = (dir: string, files: ReturnType<typeof sources>) =>
+  files.map((file) => posix.relative(dir, file.path));
+
 describe('взятое файлами не знает примера', () => {
-  for (const { dir, also, has, skip } of TAKEN) {
-    const files = SourceTree.read(ROOT, dir, ['.ts', '.svelte']).filter(
-      (file) =>
-        !file.path.endsWith('.test.ts') &&
-        !skip.includes(posix.relative(dir, file.path)),
-    );
+  for (const { dir, also, has, removed } of TAKEN) {
+    const kept = (path: string) =>
+      !removed.some((folder) => within(path, folder));
+    const files = sources(dir).filter((file) => kept(file.path));
 
     it(`${dir}: только соседи и пакет`, () => {
-      const names = files.map((file) => posix.relative(dir, file.path));
-      expect(names).toEqual(expect.arrayContaining(has));
+      expect(names(dir, files)).toEqual(expect.arrayContaining(has));
+      expect(
+        foreign(
+          files,
+          (target) =>
+            (within(target, dir) && kept(target)) || also.includes(target),
+          PACKAGES,
+        ),
+      ).toEqual([]);
+    });
+  }
 
-      const foreign = files.flatMap((file) =>
-        new ModuleSpecifiers(file)
-          .list()
-          .filter(({ specifier }) => {
-            if (!specifier.startsWith('.')) return !PACKAGES.test(specifier);
-            const target = posix.join(posix.dirname(file.path), specifier);
-            return !target.startsWith(`${dir}/`) && !also.includes(target);
-          })
-          .map(({ specifier, line }) => `${file.path}:${line} ${specifier}`),
+  it('в ките нет подпапки без своего правила', () => {
+    const nested = sources(KIT)
+      .map((file) => posix.dirname(file.path))
+      .filter((folder) => folder !== KIT);
+
+    expect([...new Set(nested)].toSorted()).toEqual(
+      LEFT_BEHIND.map(({ dir }) => dir),
+    );
+  });
+
+  for (const { dir, packages, has } of LEFT_BEHIND) {
+    const files = sources(dir);
+
+    it(`${dir}: соседи, кит и свой пакет`, () => {
+      expect(names(dir, files)).toEqual(expect.arrayContaining(has));
+      expect(foreign(files, (target) => within(target, KIT), packages)).toEqual(
+        [],
       );
-
-      expect(foreign).toEqual([]);
     });
   }
 });

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import type { PageForm, PageRowButton } from 'dmg-ui/web-ui';
-import { drawScreen, type ScreenActions } from './plain-draw';
 import type {
   FieldModel,
   FormModel,
   RowButtonModel,
   ScreenModel,
-} from './screen-model.types';
+} from '../screen-model.types';
+import { drawScreen, type ScreenActions } from './plain-draw';
 
 /** Узел разметки: ровно то, чем пользуется отрисовка. */
 class Element {

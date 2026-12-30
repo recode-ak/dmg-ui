@@ -67,7 +67,7 @@ export class DomSinkScanner {
    */
   protected static readonly ADDRESS_HOMES: readonly string[] = [
     'packages/example/src/runners/web/client/dom-element.ts',
-    'packages/example/src/frontend/web-app-kit/plain-draw.ts',
+    'packages/example/src/frontend/web-app-kit/plain/plain-draw.ts',
   ];
 
   scan(files: SourceFile[]): Violation[] {

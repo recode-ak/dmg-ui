@@ -1,7 +1,7 @@
 // Модуль `profile` web-приложения: вид без фреймворка.
 
 import type { ModuleCode, ModulePages } from 'dmg-ui/web-ui';
-import { plainModule } from '../../web-app-kit/plain-module';
+import { plainModule } from '../../web-app-kit/plain/plain-module';
 import { SCREEN_WORDS } from '../../web-app-kit/screen-texts.const';
 import { drawsOf } from '../../web-app-kit/screen-views';
 import { profileViews } from './profile-lines';

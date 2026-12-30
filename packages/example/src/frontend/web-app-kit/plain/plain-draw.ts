@@ -5,17 +5,17 @@ import {
   pickRow,
   pressRow,
   sendForm,
-} from './screen-acts';
-import { formClass, screenLayout } from './screen-model';
+} from '../screen-acts';
+import { formClass, screenLayout } from '../screen-model';
 import type {
   FieldModel,
   FormModel,
   ItemModel,
   RowButtonModel,
   ScreenModel,
-} from './screen-model.types';
-import type { ScreenSession } from './screen-session';
-import { SCREEN_WORDS } from './screen-texts.const';
+} from '../screen-model.types';
+import type { ScreenSession } from '../screen-session';
+import { SCREEN_WORDS } from '../screen-texts.const';
 
 /** Действия области, нажимаемые из разметки. */
 export type ScreenActions = Pick<
