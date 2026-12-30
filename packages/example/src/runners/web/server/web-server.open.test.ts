@@ -163,7 +163,7 @@ describe('WebServer с open — вход и выход возвращают на
         ...(referer === undefined ? {} : { referer }),
       });
 
-      expect(response.headers.get('location')).toBe('/');
+      expect(response.headers.get('location')).toBe(`${s.origin}/`);
     }
   });
 
@@ -178,6 +178,31 @@ describe('WebServer с open — вход и выход возвращают на
     expect(response.headers.get('location')).toBe(
       `${s.origin}//evil.example/x`,
     );
+  });
+
+  test('выход закрывает соединения своего пропуска, чужие живы', async () => {
+    const s = await start();
+    const anna = cookieOf(await s.ask('/_enter/anna', { method: 'POST' }));
+    const boris = cookieOf(await s.ask('/_enter/boris', { method: 'POST' }));
+    const socket = async (cookie: string) => {
+      const raw = new WebSocket(`ws://127.0.0.1:${s.server.port}/_socket`, {
+        headers: { Origin: s.origin, Cookie: cookie },
+      });
+      const hello = Promise.withResolvers<void>();
+      raw.onmessage = () => hello.resolve();
+      const closed = Promise.withResolvers<number>();
+      raw.onclose = ({ code }) => closed.resolve(code);
+      await hello.promise;
+      return { raw, closed: closed.promise };
+    };
+    const mine = await socket(anna);
+    const other = await socket(boris);
+
+    await s.ask('/_leave', { method: 'POST', cookie: anna });
+
+    expect(await mine.closed).toBe(1000);
+    expect(other.raw.readyState).toBe(WebSocket.OPEN);
+    other.raw.close();
   });
 
   test('выход стирает cookie', async () => {

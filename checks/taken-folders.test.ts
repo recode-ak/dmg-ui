@@ -48,6 +48,13 @@ const TAKEN = [
     removed: [] as string[],
   },
   {
+    dir: `${SRC}/runners/web-app/sign-in`,
+    also: [] as string[],
+    packages: /^(valibot|bun:sqlite|node:fs)$/,
+    has: ['person-passes.ts', 'open-sockets.ts', 'own-place.ts'],
+    removed: [] as string[],
+  },
+  {
     dir: KIT,
     also: [] as string[],
     has: ['screen-model.ts', 'ScreenView.svelte'],

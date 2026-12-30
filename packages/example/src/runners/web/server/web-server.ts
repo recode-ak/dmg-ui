@@ -1,5 +1,6 @@
 import { type PageAdmission, PageGate, PageSockets } from 'dmg-ui/web-ui';
 import { PASS_TTL_S } from '../../web-app/server/page-server';
+import { OpenSockets } from '../../web-app/sign-in/open-sockets';
 import { EXAMPLE_PEOPLE } from '../common/example-people.const';
 import { WEB_COOKIE, WEB_PATHS } from '../common/web.const';
 import { GuestPasses } from './guest-passes';
@@ -50,6 +51,8 @@ export class WebServer {
   private readonly open: OpenEntry | undefined;
   private origins: readonly string[] = [];
   private gate: PageGate | undefined;
+  /** Открытые соединения по пропуску: выход закрывает свои. */
+  private readonly opened = new OpenSockets();
   private server: Bun.Server<PageAdmission> | undefined;
   private stopping: Promise<void> | undefined;
 
@@ -126,9 +129,15 @@ export class WebServer {
       websocket: {
         ...SOCKET_OPTIONS,
         // `close` обязателен: освобождает доставку, подписки и сессию.
-        open: (socket) => sockets.open(socket),
+        open: (socket) => {
+          this.opened.add(socket.data.token, socket);
+          return sockets.open(socket);
+        },
         message: (socket, data) => sockets.message(socket, data),
-        close: (socket) => sockets.close(socket),
+        close: (socket) => {
+          this.opened.delete(socket.data.token, socket);
+          return sockets.close(socket);
+        },
       },
     });
     this.server = server;
@@ -231,7 +240,11 @@ export class WebServer {
     }
     const post = {
       [WEB_PATHS.guest]: () => open.guest(token),
-      [WEB_PATHS.leave]: () => open.leave(request),
+      [WEB_PATHS.leave]: () => {
+        // Пропуска примера не отзываются; соединения по нему закрываются.
+        if (token !== undefined) this.opened.close(token);
+        return open.leave(request);
+      },
       [WEB_PATHS.rights]: () => open.rights(token),
     }[pathname];
     if (post === undefined) return undefined;

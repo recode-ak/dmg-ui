@@ -1,0 +1,93 @@
+import { Database } from 'bun:sqlite';
+import { closeSync, fchmodSync, openSync } from 'node:fs';
+
+/** Сколько живёт пропуск вошедшего после последнего продления — 90 дней. */
+export const PERSON_PASS_TTL_S = 90 * 24 * 60 * 60;
+
+/** Чаще раза в сутки запись не продлевается. */
+const RENEW_STEP_MS = 24 * 60 * 60 * 1000;
+
+const hashOf = (pass: string): string =>
+  new Bun.CryptoHasher('sha256').update(pass).digest('base64url');
+
+/**
+ * Пропуска вошедших: в файле `0600` лежат SHA-256 пропуска, `uuid` и срок —
+ * самого пропуска нет нигде. Перезапуск никого не выкидывает; удалённый
+ * пропуск не оживает. Сбой файла — бросок: вызывающий отказывает.
+ * @see ./person-passes.test.ts
+ */
+export class PersonPasses {
+  private constructor(
+    private readonly db: Database,
+    private readonly now: () => number,
+    /** Срок пропуска, секунды: им же срок cookie. */
+    readonly ttlS: number,
+  ) {}
+
+  static open(
+    file: string,
+    now: () => number = Date.now,
+    ttlS: number = PERSON_PASS_TTL_S,
+  ): PersonPasses {
+    // Права — до первой записи: пустой файл заводим сами, лежавший закрываем.
+    const descriptor = openSync(file, 'a', 0o600);
+    try {
+      fchmodSync(descriptor, 0o600);
+    } finally {
+      closeSync(descriptor);
+    }
+    const db = new Database(file);
+    db.run(
+      'CREATE TABLE IF NOT EXISTS pass (hash TEXT PRIMARY KEY, uuid TEXT NOT NULL, expires INTEGER NOT NULL) STRICT',
+    );
+    db.run('DELETE FROM pass WHERE expires <= ?', [now()]);
+    return new PersonPasses(db, now, ttlS);
+  }
+
+  /** Новый пропуск человека: 32 случайных байта. Наружу — только сейчас. */
+  issue(uuid: string): string {
+    const pass = Buffer.from(
+      crypto.getRandomValues(new Uint8Array(32)),
+    ).toString('base64url');
+    this.db.run('INSERT INTO pass (hash, uuid, expires) VALUES (?, ?, ?)', [
+      hashOf(pass),
+      uuid,
+      this.now() + this.ttlS * 1000,
+    ]);
+    return pass;
+  }
+
+  /** `uuid` по пропуску; чужой, просроченный, удалённый — `undefined`. */
+  person(pass: string): string | undefined {
+    const found = this.db
+      .query<{ uuid: string }, [string, number]>(
+        'SELECT uuid FROM pass WHERE hash = ? AND expires > ?',
+      )
+      .get(hashOf(pass), this.now());
+    return found?.uuid;
+  }
+
+  /** Продлить живой пропуск на полный срок; записано ли. */
+  renew(pass: string): boolean {
+    const now = this.now();
+    const expires = now + this.ttlS * 1000;
+    const { changes } = this.db.run(
+      'UPDATE pass SET expires = ? WHERE hash = ? AND expires > ? AND expires <= ?',
+      [expires, hashOf(pass), now, expires - RENEW_STEP_MS],
+    );
+    return changes > 0;
+  }
+
+  remove(pass: string): void {
+    this.db.run('DELETE FROM pass WHERE hash = ?', [hashOf(pass)]);
+  }
+
+  /** Все пропуска человека; открытые соединения закрывает `recheck()`. */
+  forgetPerson(uuid: string): void {
+    this.db.run('DELETE FROM pass WHERE uuid = ?', [uuid]);
+  }
+
+  close(): void {
+    this.db.close();
+  }
+}

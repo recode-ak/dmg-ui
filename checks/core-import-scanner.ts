@@ -210,6 +210,8 @@ export class CoreImportScanner {
       `${RUNNERS}/web/server`,
       `${RUNNERS}/web/testing`,
       `${APP_RUNNER}/server`,
+      `${APP_RUNNER}/sign-in`,
+      `${APP_RUNNER}/sign-in-stand`,
     ];
     return new CoreImportScanner([
       {
@@ -222,7 +224,11 @@ export class CoreImportScanner {
       {
         include: [`${APP_RUNNER}/`],
         exclude: ['.test.ts', ...ARCH_FILES],
-        excludeDirs: [`${APP_RUNNER}/server/`],
+        excludeDirs: [
+          `${APP_RUNNER}/server/`,
+          `${APP_RUNNER}/sign-in/`,
+          `${APP_RUNNER}/sign-in-stand/`,
+        ],
         forbidden: browserForbidden,
         allowed: appAllowed,
         forbiddenPaths: foreignToApp,
@@ -242,6 +248,14 @@ export class CoreImportScanner {
           'svelte/compiler',
         ],
         forbiddenPaths: [`${APP_RUNNER}/client`],
+      },
+      {
+        // Вход: серверный код, берётся папкой; клиента и видов не знает.
+        include: [`${APP_RUNNER}/sign-in/`, `${APP_RUNNER}/sign-in-stand/`],
+        exclude: ['.test.ts'],
+        forbidden: [],
+        allowed: ['valibot', 'node:*', 'bun:*'],
+        forbiddenPaths: [`${APP_RUNNER}/client`, `${APP_RUNNER}/server`],
       },
       {
         include: ['packages/core/src/'],

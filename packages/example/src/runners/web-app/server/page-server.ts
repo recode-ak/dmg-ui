@@ -7,12 +7,15 @@ import {
   type PageHostSpec,
   PageSockets,
 } from 'dmg-ui/web-ui';
+import { OpenSockets } from '../sign-in/open-sockets';
+import { ownPlace } from '../sign-in/own-place';
+import type { SignIn } from '../sign-in/sign-in.types';
 import type { PageAssets } from './page-assets';
 import type { PageFile } from './page-files';
 import type { PageInstall } from './page-install';
 
-// Наименьший сервер страницы: берётся в проект файлом. Адрес — петля; за прокси
-// и со своим доменом меняют `hostname`, `ORIGIN_HOSTS` и cookie здесь же.
+// Наименьший сервер страницы: берётся в проект файлом, рядом — папка `sign-in`.
+// Слушает петлю; домен за прокси называет поле `origin`.
 
 /** Субъект вызывающего в домене продукта. */
 type Subject = { readonly uuid: string };
@@ -38,6 +41,16 @@ export type PageServerSpec<U extends Subject> = Pick<
   | 'guests'
 > & {
   readonly passes: PagePasses;
+  /**
+   * Настоящий вход: `/_me`, `/_leave` и пропуска вошедших. Пропуск ищется
+   * сначала здесь, потом в `passes` — там остаются гости. Нет — только они.
+   */
+  readonly signIn?: SignIn;
+  /**
+   * Свой домен, `https://school.example`: добавляется к источникам и сокетам.
+   * Под HTTPS cookie с `Secure`, а имя её начинается с `__Host-`.
+   */
+  readonly origin?: string;
   readonly assets: PageAssets;
   /** Установка на телефон и «Нет связи»; нет — страница живёт только в браузере. */
   readonly install?: PageInstall;
@@ -91,6 +104,8 @@ const cookieOf = (header: string | null, name: string): string | undefined => {
 
 export const servePage = async <U extends Subject>({
   passes,
+  signIn,
+  origin: domain,
   assets,
   install,
   title,
@@ -99,10 +114,36 @@ export const servePage = async <U extends Subject>({
   ...spec
 }: PageServerSpec<U>) => {
   const { logger } = spec;
-  const host = new PageHost<U>({ ...spec, tokens: passes.person });
+  // Всё, что годится отказать, — до `Bun.serve`: бросок позже оставил бы порт.
+  if (domain !== undefined) {
+    new PageGate({ origins: [domain], cookie: passes.cookie });
+  }
+  const secure = domain?.startsWith('https:') === true;
+  if (secure && !passes.cookie.startsWith('__Host-')) {
+    throw new Error(
+      `servePage: под HTTPS имя cookie пропуска начинается с __Host-, а не ${passes.cookie}`,
+    );
+  }
+  const personOf = async (token: string) =>
+    signIn?.passes.person(token) ?? passes.person(token);
+  const host = new PageHost<U>({ ...spec, tokens: personOf });
   const sockets = new PageSockets({ host, logger });
+  const opened = new OpenSockets();
   let gate: PageGate;
+  let origins: string[] = [];
   let policy = '';
+
+  const passCookie = (value: string, maxAge: number): string =>
+    `${passes.cookie}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+
+  const kept = (token: string, maxAge: number): Response =>
+    new Response(null, {
+      status: 204,
+      headers: {
+        'Cache-Control': 'no-store',
+        'Set-Cookie': passCookie(token, maxAge),
+      },
+    });
 
   /**
    * Страница одна всем и cookie не ставит: переход с чужого сайта приходит без
@@ -123,26 +164,70 @@ export const servePage = async <U extends Subject>({
 
   /**
    * `POST /_guest` — его шлёт сама страница: пропуск тому, у кого нет годного,
-   * годному — тот же на новый срок; не выдан — 403. Источник проверяется до
-   * cookie: чужая форма приходит без неё, и выданный ей пропуск затёр бы
-   * пропуск человека.
-   *
-   * Добавил «Выйти», которое не удаляет пропуск на сервере, — убери продление:
-   * ответ, ушедший до выхода, вернул бы пропуск вышедшему.
+   * годному — тот же на новый срок; не выдан — 403. Вошедшему продлевает и
+   * запись на сервере; вышедшего не оживляет — записи уже нет. Источник
+   * проверяется до cookie: чужая форма приходит без неё, и выданный ей пропуск
+   * затёр бы пропуск человека.
    */
   const guest = async (request: Request): Promise<Response> => {
     const admitted = gate.admit(request.headers);
     if (!admitted.ok && admitted.error === 'origin') return status(403);
     const token = cookieOf(request.headers.get('cookie'), passes.cookie);
+    if (token !== undefined && signIn?.passes.person(token) !== undefined) {
+      signIn.passes.renew(token);
+      return kept(token, signIn.passes.ttlS);
+    }
     const known =
       token !== undefined && (await passes.person(token)) !== undefined;
     const pass = known ? token : await passes.issue(request);
-    if (pass === undefined) return status(403);
+    return pass === undefined ? status(403) : kept(pass, PASS_TTL_S);
+  };
+
+  /**
+   * `GET /_me` — кто за cookie; cookie не ставит. Сбой хранилища — 500, а не
+   * «никто»: иначе клиент взял бы гостевой пропуск поверх своего.
+   */
+  const me = async (request: Request, { passes: own }: SignIn) => {
+    const token = cookieOf(request.headers.get('cookie'), passes.cookie);
+    const person = token === undefined ? undefined : own.person(token);
+    const visitor =
+      token === undefined || person !== undefined
+        ? undefined
+        : await passes.person(token);
+    return Response.json(
+      person !== undefined
+        ? { who: 'user', uuid: person }
+        : visitor !== undefined
+          ? { who: 'guest', uuid: visitor }
+          : { who: 'none' },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
+  };
+
+  /**
+   * `POST /_leave`. Порядок важен: сначала удалён пропуск, потом закрыты его
+   * сокеты — переподключившийся получит отказ. Удалить не вышло — бросок и
+   * 500: cookie цела, сокеты живы, человек не вышел и видит это.
+   */
+  const leave = (request: Request, { passes: own }: SignIn): Response => {
+    const from = request.headers.get('origin');
+    const admitted = gate.admit(request.headers);
+    if (from === null || (!admitted.ok && admitted.error === 'origin')) {
+      logger.warn(LOG_SOURCE, 'выход отклонён');
+      return status(403);
+    }
+    const token = cookieOf(request.headers.get('cookie'), passes.cookie);
+    if (token !== undefined) {
+      own.remove(token);
+      opened.close(token);
+    }
     return new Response(null, {
-      status: 204,
+      status: 303,
       headers: {
         'Cache-Control': 'no-store',
-        'Set-Cookie': `${passes.cookie}=${pass}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${PASS_TTL_S}`,
+        // Корень — того источника, откуда пришли: там и cookie.
+        Location: ownPlace(request.headers.get('referer'), [from, ...origins]),
+        'Set-Cookie': passCookie('', 0),
       },
     });
   };
@@ -156,6 +241,14 @@ export const servePage = async <U extends Subject>({
       const { pathname } = new URL(request.url);
       if (pathname === '/_guest' && request.method === 'POST') {
         return guest(request);
+      }
+      if (signIn !== undefined) {
+        if (pathname === '/_me' && request.method === 'GET') {
+          return me(request, signIn);
+        }
+        if (pathname === '/_leave' && request.method === 'POST') {
+          return leave(request, signIn);
+        }
       }
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         return status(405);
@@ -184,14 +277,24 @@ export const servePage = async <U extends Subject>({
     websocket: {
       ...SOCKET_OPTIONS,
       // Лямбдами; `close` обязателен: освобождает доставку и подписки.
-      open: (socket) => sockets.open(socket),
+      open: (socket) => {
+        // Первой строкой: соединение, что ещё идёт, выход тоже закроет.
+        opened.add(socket.data.token, socket);
+        return sockets.open(socket);
+      },
       message: (socket, data) => sockets.message(socket, data),
-      close: (socket) => sockets.close(socket),
+      close: (socket) => {
+        opened.delete(socket.data.token, socket);
+        return sockets.close(socket);
+      },
     },
   });
 
   const bound = server.port ?? port;
-  const origins = ORIGIN_HOSTS.map((name) => `http://${name}:${bound}`);
+  origins = [
+    ...(domain === undefined ? [] : [domain]),
+    ...ORIGIN_HOSTS.map((name) => `http://${name}:${bound}`),
+  ];
   // Порт известен только теперь; до первого запроса `await` нет.
   gate = new PageGate({ origins, cookie: passes.cookie });
   policy = [
@@ -219,5 +322,28 @@ export const servePage = async <U extends Subject>({
     return stopping;
   };
 
-  return { host, port: bound, origins, stop };
+  /**
+   * Спросить заново по каждому открытому пропуску и закрыть неизвестные: после
+   * `passes.forgetPerson(uuid)` или отзыва у приложения. Порт бросил —
+   * соединение тоже закрыто. Не отклоняется.
+   */
+  const recheck = async (): Promise<void> => {
+    await Promise.all(
+      opened.passes().map(async (token) => {
+        let uuid: string | undefined;
+        try {
+          uuid = await personOf(token);
+        } catch {
+          // Текст броска не пишется: в нём может быть пропуск.
+          logger.error(
+            LOG_SOURCE,
+            'пропуск не перепроверен, соединение закрыто',
+          );
+        }
+        if (uuid === undefined) opened.close(token);
+      }),
+    );
+  };
+
+  return { host, port: bound, origins, stop, recheck };
 };

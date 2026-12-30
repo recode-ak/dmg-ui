@@ -57,6 +57,31 @@ describe('CoreImportScanner — web-приложение', () => {
     expect(scan("import { a } from '../../todo/chat';", VIEW)).toHaveLength(1);
   });
 
+  it('папка входа берёт среду и valibot, но не сервер, клиент и пакет UI', () => {
+    const SIGN_IN = `${APP}/sign-in/person-passes.ts`;
+
+    expect(
+      scan(
+        "import { Database } from 'bun:sqlite';\nimport * as v from 'valibot';",
+        SIGN_IN,
+      ),
+    ).toEqual([]);
+    for (const spec of [
+      '../server/page-server',
+      '../client/main',
+      'dmg-ui/web-ui',
+      'svelte',
+    ]) {
+      expect(scan(`import { a } from '${spec}';`, SIGN_IN)).toHaveLength(1);
+    }
+  });
+
+  it('браузерная часть не берёт папку входа', () => {
+    expect(
+      scan("import { a } from '../sign-in/person-passes';", CLIENT),
+    ).toHaveLength(1);
+  });
+
   it('сервер берёт среду и компилятор видов, но не клиента', () => {
     expect(
       scan(

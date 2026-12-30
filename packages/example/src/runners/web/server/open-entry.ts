@@ -1,3 +1,4 @@
+import { ownPlace } from '../../web-app/sign-in/own-place';
 import { EXAMPLE_PEOPLE } from '../common/example-people.const';
 import { WEB_COOKIE } from '../common/web.const';
 import type { GuestPasses } from './guest-passes';
@@ -77,30 +78,22 @@ export class OpenEntry {
     );
   }
 
-  /** `303` на место, откуда пришли, с новой cookie. */
+  /**
+   * `303` на место, откуда пришли, с новой cookie. Корень — того источника,
+   * откуда пришёл `POST`: он уже проверен, и cookie там.
+   */
   back(request: Request, cookie: string): Response {
+    const from = request.headers.get('origin') ?? '';
     return new Response(null, {
       status: 303,
       headers: {
-        Location: this.place(request.headers.get('referer')),
+        Location: ownPlace(request.headers.get('referer'), [
+          from,
+          ...this.origins(),
+        ]),
         'Set-Cookie': cookie,
         'Cache-Control': 'no-store',
       },
     });
-  }
-
-  /**
-   * Адрес страницы из `Referer` своего источника — всегда полный: путь
-   * `//чужой.сайт` сам по себе увёл бы на чужой сайт. Иначе и для служебных
-   * `/_…` — корень.
-   */
-  private place(referer: string | null): string {
-    if (referer === null || !URL.canParse(referer)) return '/';
-    const url = new URL(referer);
-    if (!this.origins().includes(url.origin)) return '/';
-    if (url.pathname.startsWith('/_')) return '/';
-    url.username = '';
-    url.password = '';
-    return url.href;
   }
 }
