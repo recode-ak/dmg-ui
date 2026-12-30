@@ -2,6 +2,7 @@ import type { AnyUiAppDef, AppCodeLoaders } from 'dmg-ui';
 import type { PageLogger, PageRouteDef } from 'dmg-ui/web-ui';
 import type { PageFile } from '../../web-app/server/page-files';
 import type { ThemeScript } from '../../web-app/server/theme-script';
+import type { SignIn } from '../../web-app/sign-in/sign-in.types';
 import type { PageShellMarkup } from './page-shell.types';
 
 /** Запуск сервера примера: порт (0 — свободный), каталог данных, задержка, лог и порт ожидания. */
@@ -29,6 +30,12 @@ export type WebProduct = {
   readonly assets: () => Promise<WebAssets>;
   /** Раннер открыт без входа: гость и одна страница на всех. Нет — вход обязателен. */
   readonly open?: boolean;
+  /**
+   * Настоящий вход через Telegram, только вместе с `open`: `/_enter`,
+   * `/_enter/back`, `/_enter/out`; пропуск вошедшего ищется раньше прочих. Нет
+   * — сервер прежний.
+   */
+  readonly signIn?: SignIn;
   /** Своя разметка страницы; нет — страница раннера без добавок. */
   readonly page?: PageShellMarkup;
 };
@@ -39,6 +46,8 @@ export type WebServerHandle = {
   readonly origins: readonly string[];
   /** Закрывает сокеты и освобождает сессии, не дожидаясь задержанного вызова; повторно — без действия. */
   stop(): Promise<void>;
+  /** Закрыть соединения, пропуск которых больше не узнаётся. */
+  recheck(): Promise<void>;
 };
 
 /** Статические ответы сервера: сборка клиента и стили, готовые к отдаче. */

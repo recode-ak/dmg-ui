@@ -1,11 +1,15 @@
 import { type PageAdmission, PageGate, PageSockets } from 'dmg-ui/web-ui';
 import { PASS_TTL_S } from '../../web-app/server/page-server';
 import { OpenSockets } from '../../web-app/sign-in/open-sockets';
+import { recheckSockets } from '../../web-app/sign-in/recheck-sockets';
+import { signInRoutes } from '../../web-app/sign-in/sign-in-routes';
+import { TelegramEntry } from '../../web-app/sign-in/telegram-entry';
 import { EXAMPLE_PEOPLE } from '../common/example-people.const';
 import { WEB_COOKIE, WEB_PATHS } from '../common/web.const';
 import { GuestPasses } from './guest-passes';
 import { OpenEntry } from './open-entry';
 import { PageShell } from './page-shell';
+import { SHELL_TEXTS } from './page-shell.const';
 import { PeopleTokens } from './people-tokens';
 import { RunnerWeb } from './runner-web';
 import { PAGES_PRODUCT } from './web-product';
@@ -15,6 +19,7 @@ import {
   LASTING,
   LOG_SOURCE,
   MAX_REQUEST_BODY,
+  NO_THEME,
   ORIGIN_HOSTS,
   SERVER_LOGS,
   SOCKET_OPTIONS,
@@ -49,6 +54,9 @@ export class WebServer {
 
   /** Вход без пропуска — только у продукта с `open`. */
   private readonly open: OpenEntry | undefined;
+  /** Настоящий вход — только у открытого продукта с `signIn`. */
+  private readonly entryOf: TelegramEntry | undefined;
+  private readonly signed: ReturnType<typeof signInRoutes> | undefined;
   private origins: readonly string[] = [];
   private gate: PageGate | undefined;
   /** Открытые соединения по пропуску: выход закрывает свои. */
@@ -64,14 +72,69 @@ export class WebServer {
     private readonly product: WebProduct,
     passes: GuestPasses | undefined,
   ) {
+    const signIn = passes === undefined ? undefined : product.signIn;
     if (passes !== undefined) {
       this.open = new OpenEntry(
         tokens,
         passes,
         () => this.origins,
         (uuid) => web.switchAdmin(uuid),
+        signIn === undefined
+          ? undefined
+          : { passes: signIn.passes, passCookie: WebServer.passCookie },
       );
     }
+    if (signIn !== undefined) {
+      // До `Bun.serve`: негодное поле `telegram` — бросок без занятого порта.
+      this.entryOf = new TelegramEntry({
+        signIn,
+        logger: spec.logger,
+        cookie: WEB_COOKIE,
+        secure: false,
+        passCookie: WebServer.passCookie,
+        origins: () => this.origins,
+        page: {
+          title: assetsOf.title ?? SHELL_TEXTS.title,
+          sheet: assetsOf.sheet ?? WEB_PATHS.styles,
+          theme: assetsOf.theme ?? NO_THEME,
+        },
+      });
+      this.signed = signInRoutes({
+        entry: this.entryOf,
+        passes: signIn.passes,
+        cookie: WEB_COOKIE,
+        passCookie: WebServer.passCookie,
+        opened: this.opened,
+        gate: () => this.admitting(),
+        origins: () => this.origins,
+        logger: spec.logger,
+        source: LOG_SOURCE,
+      });
+    }
+  }
+
+  private static passCookie(value: string, maxAge: number): string {
+    return `${WEB_COOKIE}=${value}; ${COOKIE_ATTRIBUTES}; Max-Age=${maxAge}`;
+  }
+
+  /** Ворота заведены до первого запроса. */
+  private admitting(): PageGate {
+    if (this.gate === undefined) throw new Error('сервер ещё не слушает');
+    return this.gate;
+  }
+
+  /** `uuid` по пропуску: вошедшего, человека, гостя. */
+  private static async personOf(
+    token: string,
+    { signIn }: WebProduct,
+    tokens: PeopleTokens,
+    passes: GuestPasses | undefined,
+  ): Promise<string | undefined> {
+    return (
+      signIn?.passes.person(token) ??
+      (await tokens.personOf(token)) ??
+      passes?.uuidOf(token)
+    );
   }
 
   /** Запускает сервер; порт занят или сборка нарушает границы — бросок. */
@@ -82,16 +145,20 @@ export class WebServer {
     const passes = !product.open
       ? undefined
       : await GuestPasses.open(spec.dataDir, spec.uid);
+    const personOf = (token: string): Promise<string | undefined> =>
+      WebServer.personOf(token, product, tokens, passes);
     const web = RunnerWeb.assemble({
       product,
       dataDir: spec.dataDir,
-      tokens: async (token) =>
-        (await tokens.personOf(token)) ?? passes?.uuidOf(token),
+      tokens: personOf,
       logger: spec.logger,
       delayMs: spec.delayMs,
       ...(spec.wait === undefined ? {} : { wait: spec.wait }),
     });
-    return new WebServer(spec, web, tokens, assets, product, passes).listen();
+    const server = new WebServer(spec, web, tokens, assets, product, passes);
+    return server.listen(() =>
+      recheckSockets(server.opened, personOf, spec.logger, LOG_SOURCE),
+    );
   }
 
   private static loadAssets(
@@ -110,7 +177,7 @@ export class WebServer {
     return built;
   }
 
-  private listen(): WebServerHandle {
+  private listen(recheck: () => Promise<void>): WebServerHandle {
     const { spec } = this;
     const sockets = new PageSockets({
       host: this.web.host,
@@ -146,7 +213,7 @@ export class WebServer {
     this.origins = origins;
     // Ворота создаются с известным портом; до первого запроса `await` нет.
     this.gate = new PageGate({ origins, cookie: WEB_COOKIE });
-    return { port, origins, stop: () => this.stop() };
+    return { port, origins, stop: () => this.stop(), recheck };
   }
 
   private stop(): Promise<void> {
@@ -165,6 +232,9 @@ export class WebServer {
     bound: Bun.Server<PageAdmission>,
   ): Response | undefined | Promise<Response | undefined> {
     const { pathname } = new URL(request.url);
+    // Раньше ключей: `/_enter/back` начинается так же, как `/_enter/<ключ>`.
+    const signed = this.signed?.(request, bound);
+    if (signed !== undefined) return signed;
     if (pathname.startsWith(WEB_PATHS.enter)) {
       return this.enter(request, pathname);
     }
@@ -298,6 +368,9 @@ export class WebServer {
       port: this.server?.port ?? this.spec.port,
       routes: this.product.links,
       open: this.open !== undefined,
+      ...(this.entryOf === undefined
+        ? {}
+        : { formAction: this.entryOf.formAction }),
       ...(this.assetsOf.entry === undefined
         ? {}
         : { entry: this.assetsOf.entry }),

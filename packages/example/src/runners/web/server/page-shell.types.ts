@@ -23,6 +23,8 @@ export type PageShellSpec = {
    * до стилей; политика пускает его по хешу. Нет — страница прежняя.
    */
   readonly theme?: ThemeScript;
+  /** `form-action` политики, когда формы уходят не только к себе; нет — `'self'`. */
+  readonly formAction?: string;
   /** Видимые из них — меню в шапке; по умолчанию — адреса раннера web. */
   readonly routes?: readonly PageRouteDef[];
   /** Своё продукта на странице с клиентом; нет — страница прежняя. */

@@ -123,7 +123,7 @@ export class PageShell {
         ...(this.spec.install === undefined
           ? []
           : ["manifest-src 'self'", "worker-src 'self'"]),
-        "form-action 'self'",
+        `form-action ${this.spec.formAction ?? "'self'"}`,
         "base-uri 'none'",
         "frame-ancestors 'none'",
       ].join('; '),

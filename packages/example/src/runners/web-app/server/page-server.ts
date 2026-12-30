@@ -9,9 +9,10 @@ import {
 } from 'dmg-ui/web-ui';
 import { cookiesOf } from '../sign-in/attempt';
 import { OpenSockets } from '../sign-in/open-sockets';
-import { ownPlace } from '../sign-in/own-place';
+import { recheckSockets } from '../sign-in/recheck-sockets';
 import type { SignIn } from '../sign-in/sign-in.types';
-import { ENTRY_PATHS, TelegramEntry } from '../sign-in/telegram-entry';
+import { signInRoutes } from '../sign-in/sign-in-routes';
+import { TelegramEntry } from '../sign-in/telegram-entry';
 import type { PageAssets } from './page-assets';
 import type { PageFile } from './page-files';
 import type { PageInstall } from './page-install';
@@ -217,44 +218,20 @@ export const servePage = async <U extends Subject>({
     );
   };
 
-  /** `Origin` запроса, если он свой; без него и чужой — `undefined`. */
-  const ownOrigin = (request: Request): string | undefined => {
-    const from = request.headers.get('origin');
-    const admitted = gate.admit(request.headers);
-    return from === null || (!admitted.ok && admitted.error === 'origin')
+  const routes =
+    signIn === undefined || entry === undefined
       ? undefined
-      : from;
-  };
-
-  /**
-   * `POST /_leave`. Порядок важен: сначала удалён пропуск, потом закрыты его
-   * сокеты — переподключившийся получит отказ. Удалить не вышло — бросок и
-   * 500: cookie цела, сокеты живы, человек не вышел и видит это.
-   */
-  const leave = (request: Request, { passes: own }: SignIn): Response => {
-    const from = ownOrigin(request);
-    if (from === undefined) {
-      logger.warn(LOG_SOURCE, 'выход отклонён');
-      return status(403);
-    }
-    // Имя дважды — выходят оба: стёртая cookie при живом пропуске обманула бы.
-    for (const token of cookiesOf(
-      request.headers.get('cookie'),
-      passes.cookie,
-    )) {
-      own.remove(token);
-      opened.close(token);
-    }
-    return new Response(null, {
-      status: 303,
-      headers: {
-        'Cache-Control': 'no-store',
-        // Корень — того источника, откуда пришли: там и cookie.
-        Location: ownPlace(request.headers.get('referer'), [from, ...origins]),
-        'Set-Cookie': passCookie('', 0),
-      },
-    });
-  };
+      : signInRoutes({
+          entry,
+          passes: signIn.passes,
+          cookie: passes.cookie,
+          passCookie,
+          opened,
+          gate: () => gate,
+          origins: () => origins,
+          logger,
+          source: LOG_SOURCE,
+        });
 
   const server = Bun.serve<PageAdmission>({
     hostname: '127.0.0.1',
@@ -266,31 +243,14 @@ export const servePage = async <U extends Subject>({
       if (pathname === '/_guest' && request.method === 'POST') {
         return guest(request);
       }
-      if (signIn !== undefined && entry !== undefined) {
-        if (pathname === ENTRY_PATHS.enter && request.method === 'POST') {
-          const from = ownOrigin(request);
-          if (from === undefined) {
-            logger.warn(LOG_SOURCE, 'вход отклонён');
-            return status(403);
-          }
-          return entry.enter(request, from);
-        }
-        if (pathname === ENTRY_PATHS.back) {
-          // `HEAD` сжёг бы код.
-          if (request.method !== 'GET') return status(405);
-          // Обмен и `person` вместе дольше срока простоя сервера (10 с).
-          bound.timeout(request, entry.patienceS);
-          return entry.back(request);
-        }
-        if (pathname === ENTRY_PATHS.out && request.method === 'GET') {
-          return entry.out(request);
-        }
-        if (pathname === '/_me' && request.method === 'GET') {
-          return me(request, signIn);
-        }
-        if (pathname === '/_leave' && request.method === 'POST') {
-          return leave(request, signIn);
-        }
+      const signed = routes?.(request, bound);
+      if (signed !== undefined) return signed;
+      if (
+        signIn !== undefined &&
+        pathname === '/_me' &&
+        request.method === 'GET'
+      ) {
+        return me(request, signIn);
       }
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         return status(405);
@@ -364,28 +324,9 @@ export const servePage = async <U extends Subject>({
     return stopping;
   };
 
-  /**
-   * Спросить заново по каждому открытому пропуску и закрыть неизвестные: после
-   * `passes.forgetPerson(uuid)` или отзыва у приложения. Порт бросил —
-   * соединение тоже закрыто. Не отклоняется.
-   */
-  const recheck = async (): Promise<void> => {
-    await Promise.all(
-      opened.passes().map(async (token) => {
-        let uuid: string | undefined;
-        try {
-          uuid = await personOf(token);
-        } catch {
-          // Текст броска не пишется: в нём может быть пропуск.
-          logger.error(
-            LOG_SOURCE,
-            'пропуск не перепроверен, соединение закрыто',
-          );
-        }
-        if (uuid === undefined) opened.close(token);
-      }),
-    );
-  };
+  /** После `passes.forgetPerson(uuid)` или отзыва у приложения. */
+  const recheck = (): Promise<void> =>
+    recheckSockets(opened, personOf, logger, LOG_SOURCE);
 
   return { host, port: bound, origins, stop, recheck };
 };
