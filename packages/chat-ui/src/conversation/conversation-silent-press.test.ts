@@ -932,3 +932,25 @@ describe('«Готово.» — только когда дело точно сд
     expect(s.body()).toBe(DATA);
   });
 });
+
+describe('Дело с переходом удалось, а контекст не собрался', () => {
+  test.each([
+    ['переход', 'start', 'К списку'],
+    ['выход', 'step', 'Завершить'],
+  ] as const)(
+    '%s: прежняя кнопка сначала проверяет',
+    async (_n, home, label) => {
+      const s = sceneOf(undefined, undefined, undefined, undefined, home);
+      await s.enter(home);
+      s.recover();
+      s.world.broken = true;
+      const ref = s.refOf(label);
+      await expect(s.pressRef(ref)).rejects.toThrow('ctx-mark');
+
+      await s.pressRef(ref);
+
+      expect(s.runs()).toBe(1);
+      expect(s.body()).toBe(`${STALE}\n\n${LESSON('не выполнен')}`);
+    },
+  );
+});

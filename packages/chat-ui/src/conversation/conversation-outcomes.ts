@@ -264,6 +264,7 @@ export class ConversationOutcomes {
       // Заметка экрана (D-UI-175) — готовый текст ядра перед видом.
       case 'moved':
         this.drop(wizard);
+        this.executed(on, target.action, trace);
         await screens.openJson(outcome.address, trace, outcome.note);
         return;
       case 'stayed':
@@ -278,6 +279,7 @@ export class ConversationOutcomes {
         this.drop(wizard);
         const view = instance.view();
         const lead = replies.exit(view, outcome.exit, outcome.data);
+        this.executed(on, target.action, trace);
         await screens.exited(
           view.screen,
           outcome.exit,
@@ -572,6 +574,17 @@ export class ConversationOutcomes {
     if (def === undefined) return false;
     const actions = this.parts.set.actionsOf(def);
     return Object.hasOwn(actions, name) && actions[name]?.link !== undefined;
+  }
+
+  /**
+   * Дело сделано, а новый экран ещё не встал: прежний — под сомнением. Бросит
+   * порт `contexts` — его кнопка проверит, а не исполнит снова. Действие без
+   * UC дела не делает.
+   */
+  private executed(on: OnScreen, name: string, trace: Trace): void {
+    if (this.actionOf(on, name)?.action.uc !== undefined) {
+      this.parts.screens.doubt(trace, false);
+    }
   }
 
   /** Действие живого экрана в наборе и Def экрана. */
