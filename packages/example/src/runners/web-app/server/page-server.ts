@@ -110,7 +110,7 @@ export const servePage = async <U extends Subject>({
    */
   const page = (): Response =>
     new Response(
-      `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${Bun.escapeHTML(title)}</title><link rel="stylesheet" href="${assets.sheet}">${install?.head ?? ''}</head><body><script type="module" src="${assets.entry}"></script></body></html>`,
+      `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${Bun.escapeHTML(title)}</title>${install?.head ?? ''}<script>${assets.theme.text}</script><link rel="stylesheet" href="${assets.sheet}"></head><body><script type="module" src="${assets.entry}"></script></body></html>`,
       {
         headers: {
           ...NOSNIFF,
@@ -196,7 +196,7 @@ export const servePage = async <U extends Subject>({
   gate = new PageGate({ origins, cookie: passes.cookie });
   policy = [
     "default-src 'none'",
-    "script-src 'self'",
+    `script-src 'self' ${assets.theme.hash}`,
     "style-src 'self'",
     "img-src 'self'",
     "font-src 'self'",

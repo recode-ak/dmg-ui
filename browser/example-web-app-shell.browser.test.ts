@@ -31,7 +31,7 @@ const started = async (key = 'anna') => {
   const page = await browser.newPage();
   await fixture.open(page, '/', key);
   await page.waitFor(shown('main', 'taskList'));
-  return { fixture, page };
+  return { fixture, browser, page };
 };
 
 /** Дело на главном экране: без него «Выполнить» нет. */
@@ -239,6 +239,79 @@ describe('web-приложение: «Поручения» гостю', () => {
       await page.waitUntil(
         `document.querySelector('${region('main')}')?.textContent.includes('Войди, чтобы открыть')`,
       );
+    },
+    SECONDS,
+  );
+});
+
+/** Фон каждого кадра с появления `body` и отказы политики содержимого. */
+const WATCH = `
+  window.frames_ = [];
+  window.blocked = [];
+  document.addEventListener('securitypolicyviolation', (event) =>
+    window.blocked.push(event.violatedDirective));
+  const frame = () => {
+    if (document.body) window.frames_.push(getComputedStyle(document.documentElement).backgroundColor);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+`;
+const SCHEME = 'document.documentElement.style.colorScheme';
+const PAPER = 'getComputedStyle(document.documentElement).backgroundColor';
+const choose = (theme: string) => `(() => {
+  const select = document.querySelector('.app-theme select');
+  select.value = '${theme}';
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+})()`;
+
+describe('web-приложение: тема', () => {
+  test(
+    'выбранная тёмная — с первого кадра при системной светлой и без отказов политики',
+    async () => {
+      const { fixture, browser, page } = await started();
+      const other = await browser.newPage();
+      await other.goto(fixture.origin);
+      await other.waitFor(shown('main', 'taskList'));
+      const light = await page.evaluate<string>(PAPER);
+
+      await page.click('.app-me > summary');
+      await page.evaluate(choose('dark'));
+
+      await page.waitUntil(`${PAPER} !== '${light}'`);
+      const dark = await page.evaluate<string>(PAPER);
+      // Другая вкладка — без перезагрузки.
+      await other.waitUntil(`${SCHEME} === 'dark'`);
+
+      // Открыть заново — в передней вкладке: фоновой кадров не рисуют.
+      await other.beforeLoad(WATCH);
+      await other.goto(`${fixture.origin}/`);
+      await other.waitFor(shown('main', 'taskList'));
+      await other.evaluate(
+        'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))',
+      );
+      expect(
+        await other.evaluate<string[]>('[...new Set(window.frames_)]'),
+      ).toEqual([dark]);
+      expect(await other.evaluate<string[]>('window.blocked')).toEqual([]);
+      expect(
+        await other.evaluate<string[]>(
+          `[...document.querySelectorAll('meta[name="theme-color"]')].map((meta) => meta.media)`,
+        ),
+      ).toEqual(['not all', 'all']);
+      expect(
+        await other.evaluate<string>(
+          `document.querySelector('.app-theme select').value`,
+        ),
+      ).toBe('dark');
+
+      // «Нет связи» — тем же скриптом и тоже по хешу.
+      await other.evaluate('navigator.serviceWorker.ready.then(() => true)');
+      await fixture.halt();
+      await other.goto(`${fixture.origin}/`);
+      await other.waitFor('.app-lost');
+      expect(await other.evaluate<string>(SCHEME)).toBe('dark');
+      expect(await other.evaluate<string[]>('window.blocked')).toEqual([]);
+      await fixture.resume();
     },
     SECONDS,
   );

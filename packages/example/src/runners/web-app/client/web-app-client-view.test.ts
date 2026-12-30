@@ -44,6 +44,10 @@ const markup = (
       person,
       install: { way, watch: () => {}, ask: async () => {} },
       link: { get: () => link, subscribe: () => () => {} },
+      theme: {
+        choice: { get: () => 'system', subscribe: () => () => {} },
+        choose: () => {},
+      },
     })
     .replace(/<!--.*?-->/g, '')
     .replace(/\s+/g, ' ');
@@ -292,5 +296,25 @@ describe('NoteEntry — запись списка уведомлений', () =>
     expect(html).not.toContain('Плохая');
     expect(html).toContain('href="https://example.org/r"');
     expect(html).toContain('rel="noopener noreferrer"');
+  });
+});
+
+describe('Shell — выбор темы', () => {
+  it('список из трёх в листе — и гостю, и вошедшему', () => {
+    for (const person of [undefined, EXAMPLE_PEOPLE[0]]) {
+      const html = markup({ kind: 'closed' }, {}, person);
+      const sheet = html.slice(
+        html.indexOf('class="app-me"'),
+        html.indexOf('</details>'),
+      );
+
+      expect(sheet).toContain('Тема');
+      const options = [...sheet.matchAll(/<option[^>]*>([^<]*)/g)];
+      expect(options.map(([, label = '']) => label.trim())).toEqual([
+        'Как в системе',
+        'Светлая',
+        'Тёмная',
+      ]);
+    }
   });
 });

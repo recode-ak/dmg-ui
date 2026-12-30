@@ -5,6 +5,7 @@ import {
   lastingFile,
   type PageFile,
 } from './page-files';
+import { inlineHash, themeScript } from './theme-script';
 
 // Установка на телефон и компьютер: манифест, значок, worker с «Нет связи».
 // Берётся в проект вместе с сервером; скрипты страницы собираются из `page-kit`.
@@ -68,18 +69,16 @@ const iconSource = async (path: string): Promise<Uint8Array<ArrayBuffer>> => {
   throw new Error(`Значок — PNG ${ICON}×${ICON}: ${path}`);
 };
 
-const sha = (text: string) =>
-  `'sha256-${new Bun.CryptoHasher('sha256').update(text).digest('base64')}'`;
-
 /** «Нет связи» одной строкой: с сервера в этот миг не взять ничего. */
 const lostPage = async ({ name, styles, words }: PageInstallSpec) => {
   const code = await script('lost-page.entry.ts');
+  const theme = await themeScript();
   // Разбор HTML выравнивает переводы строк, а хеш считается от текста.
   const sheet = styles.replace(/\r\n?/g, '\n');
   const text = Bun.escapeHTML;
   return {
-    html: `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${text(name)}</title><style>${sheet}</style></head><body><main class="app-lost"><h1 class="dmg-say">${text(words.offline)}</h1><p class="dmg-sub">${text(words.opens)}</p><button type="button" class="dmg-go">${text(words.retry)}</button></main><script>${code}</script></body></html>`,
-    policy: `default-src 'none'; script-src ${sha(code)}; style-src ${sha(sheet)}; font-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
+    html: `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${text(name)}</title><script>${theme.text}</script><style>${sheet}</style></head><body><main class="app-lost"><h1 class="dmg-say">${text(words.offline)}</h1><p class="dmg-sub">${text(words.opens)}</p><button type="button" class="dmg-go">${text(words.retry)}</button></main><script>${code}</script></body></html>`,
+    policy: `default-src 'none'; script-src ${inlineHash(code)} ${theme.hash}; style-src ${inlineHash(sheet)}; font-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
   };
 };
 
@@ -138,7 +137,7 @@ export const pageInstall = async (
   // Имя без хеша и при снятии: браузер ищет замену по тому же адресу.
   files.set('/_sw.js', freshFile(worker, 'text/javascript; charset=utf-8'));
   const color = (theme: 'light' | 'dark') =>
-    `<meta name="theme-color" media="(prefers-color-scheme: ${theme})" content="${Bun.escapeHTML(spec.paper[theme])}">`;
+    `<meta name="theme-color" media="(prefers-color-scheme: ${theme})" content="${Bun.escapeHTML(spec.paper[theme])}" data-theme="${theme}">`;
   return {
     head: `<link rel="manifest" href="/_app.webmanifest"><link rel="icon" href="${small}"><link rel="apple-touch-icon" href="${apple}">${color('light')}${color('dark')}`,
     files,

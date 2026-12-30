@@ -78,6 +78,15 @@ export class BrowserPage {
     });
   }
 
+  /** Скрипт, который выполнится в каждом следующем документе раньше всех его. */
+  async beforeLoad(js: string): Promise<void> {
+    await this.connection.send(
+      'Page.addScriptToEvaluateOnNewDocument',
+      { source: js },
+      this.sessionId,
+    );
+  }
+
   /** Выполняет выражение в странице (обещание ждёт) и возвращает значение; исключение страницы — бросок. */
   async evaluate<T = unknown>(js: string): Promise<T> {
     const response = await this.connection.send<EvaluateResult<T>>(

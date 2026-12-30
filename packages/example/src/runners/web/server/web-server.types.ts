@@ -1,6 +1,7 @@
 import type { AnyUiAppDef, AppCodeLoaders } from 'dmg-ui';
 import type { PageLogger, PageRouteDef } from 'dmg-ui/web-ui';
 import type { PageFile } from '../../web-app/server/page-files';
+import type { ThemeScript } from '../../web-app/server/theme-script';
 import type { PageShellMarkup } from './page-shell.types';
 
 /** Запуск сервера примера: порт (0 — свободный), каталог данных, задержка, лог и порт ожидания. */
@@ -59,6 +60,8 @@ export type WebAssets = {
   /** Ссылки установки на телефон в `<head>` и файлы под них. */
   readonly head?: string;
   readonly files?: ReadonlyMap<string, PageFile>;
+  /** Скрипт темы для `<head>`; нет — тема только системная. */
+  readonly theme?: ThemeScript;
 };
 
 export type WebFont = {

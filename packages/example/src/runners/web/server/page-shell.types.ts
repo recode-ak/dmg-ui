@@ -1,4 +1,5 @@
 import type { PageRouteDef } from 'dmg-ui/web-ui';
+import type { ThemeScript } from '../../web-app/server/theme-script';
 import type { ExamplePerson } from '../common/example-people.types';
 
 /**
@@ -17,6 +18,11 @@ export type PageShellSpec = {
   readonly sheet?: string;
   /** Ссылки установки на телефон, после стилей; с ними политика пускает манифест и worker. */
   readonly install?: string;
+  /**
+   * Скрипт темы: встаёт после `install` (его метатеги он переключает), и оба —
+   * до стилей; политика пускает его по хешу. Нет — страница прежняя.
+   */
+  readonly theme?: ThemeScript;
   /** Видимые из них — меню в шапке; по умолчанию — адреса раннера web. */
   readonly routes?: readonly PageRouteDef[];
   /** Своё продукта на странице с клиентом; нет — страница прежняя. */

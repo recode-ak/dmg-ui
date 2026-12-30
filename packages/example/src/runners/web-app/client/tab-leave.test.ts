@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { PageBrowserDrafts } from 'dmg-ui/web-ui';
 import { leaveTab } from './tab-leave';
 
 const tab = () => {
@@ -50,5 +51,29 @@ describe('leaveTab — уход вкладки', () => {
 
     expect(t.log).toEqual(['disconnect', 'unmount', 'forget', 'reload']);
     expect(t.drafts.size).toBe(2);
+  });
+
+  it('выбор темы — устройства: выход его не стирает', () => {
+    const store = (entries: Record<string, string>) => {
+      const map = new Map(Object.entries(entries));
+      return {
+        map,
+        get length() {
+          return map.size;
+        },
+        key: (index: number) => [...map.keys()][index] ?? null,
+        getItem: (key: string) => map.get(key) ?? null,
+        setItem: (key: string, value: string) => void map.set(key, value),
+        removeItem: (key: string) => void map.delete(key),
+      };
+    };
+    const session = store({ 'dmg:draft:anna|form': 'Хлеб' });
+    const local = store({ 'dmg-theme': 'dark' });
+    const browser = { sessionStorage: session, localStorage: local };
+
+    leaveTab({ ...tab().spec, drafts: new PageBrowserDrafts(browser) }, true);
+
+    expect([...session.map.keys()]).toEqual([]);
+    expect([...local.map]).toEqual([['dmg-theme', 'dark']]);
   });
 });

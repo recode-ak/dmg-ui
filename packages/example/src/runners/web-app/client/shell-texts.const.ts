@@ -12,6 +12,10 @@ export const SHELL_WORDS = {
   /** iPhone кнопки не даёт: где нажать — словами. */
   installSteps:
     'Нажми „Поделиться“ (в новых iPhone — под „…“), затем „На экран «Домой»“ и „Добавить“.',
+  theme: 'Тема',
+  themeSystem: 'Как в системе',
+  themeLight: 'Светлая',
+  themeDark: 'Тёмная',
   leave: 'Выйти',
   leaving: 'Выходим…',
   trying: 'Нет связи. Пробуем соединиться',

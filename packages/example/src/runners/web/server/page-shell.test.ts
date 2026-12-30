@@ -262,3 +262,24 @@ describe('PageShell — установка на телефон', () => {
     expect(policy(headers).has('worker-src')).toBe(false);
   });
 });
+
+describe('PageShell — тема до отрисовки', () => {
+  const theme = { text: 'show()', hash: "'sha256-abc'" };
+  const open = PageShell.render({
+    person: undefined,
+    port: PORT,
+    open: true,
+    install: '<meta name="theme-color">',
+    theme,
+  });
+
+  test('скрипт после метатегов и до стилей, политика пускает его по хешу', () => {
+    expect(open.html).toContain(
+      '<meta name="theme-color">\n<script>show()</script>\n<link rel="stylesheet"',
+    );
+    expect(policy(open.headers).get('script-src')).toEqual([
+      "'self'",
+      theme.hash,
+    ]);
+  });
+});

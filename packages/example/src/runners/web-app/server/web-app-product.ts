@@ -10,6 +10,7 @@ import { contentHash } from './page-files';
 import { pageInstall } from './page-install';
 import { START_PAGE } from './start-page.const';
 import { SvelteBuild } from './svelte-build';
+import { themeScript } from './theme-script';
 import { webAppFonts } from './web-app-fonts';
 
 const ENTRY = resolve(import.meta.dir, '../client/main.ts');
@@ -61,6 +62,7 @@ export const webAppAssets = async (
   });
   return {
     ...install,
+    theme: await themeScript(),
     title: APP_BRAND.name,
     code: bundle.code,
     styles,

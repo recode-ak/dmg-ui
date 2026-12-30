@@ -134,7 +134,7 @@ describe('servePage — страница и файлы', () => {
 
     expect(bare.status).toBe(200);
     expect(bare.headers.get('content-security-policy')).toContain(
-      "default-src 'none'; script-src 'self'; style-src 'self'",
+      `default-src 'none'; script-src 'self' ${(await built).theme.hash}; style-src 'self'`,
     );
     expect(bare.headers.get('cache-control')).toBe('no-store');
     expect(bare.headers.get('set-cookie')).toBeNull();
@@ -144,6 +144,21 @@ describe('servePage — страница и файлы', () => {
     expect(html).toContain(`<link rel="stylesheet" href="${sheet}">`);
     expect(html).toContain('<title>Задачи &lt;&amp;&gt;</title>');
     expect(issued).toEqual([]);
+  });
+
+  it('тема — до стилей и первой отрисовки: свой скрипт по хешу', async () => {
+    const { origin } = await serve();
+    const { theme } = await built;
+
+    const sent = await fetch(origin);
+    const html = await sent.text();
+    const policy = sent.headers.get('content-security-policy');
+
+    expect(html).toContain(
+      `<script>${theme.text}</script><link rel="stylesheet"`,
+    );
+    expect(policy).toContain(`script-src 'self' ${theme.hash};`);
+    expect(policy).not.toContain('unsafe-inline');
   });
 
   it('каждый путь из страницы и сборки — 200 и надолго', async () => {
@@ -190,17 +205,16 @@ const installed = async (worker?: boolean) =>
   });
 
 describe('servePage — установка', () => {
-  it('head — после стилей, политика пускает манифест и worker', async () => {
+  it('head — перед скриптом темы, политика пускает манифест и worker', async () => {
     const install = await installed();
     const { origin } = await serve(undefined, undefined, undefined, install);
-    const { sheet } = await built;
+    const { theme } = await built;
 
     const sent = await fetch(origin);
     const html = await sent.text();
 
-    expect(html).toContain(
-      `<link rel="stylesheet" href="${sheet}">${install.head}</head>`,
-    );
+    // Скрипт переключает метатеги установки: они уже разобраны.
+    expect(html).toContain(`${install.head}<script>${theme.text}</script>`);
     const policy = sent.headers.get('content-security-policy');
     expect(policy).toContain("manifest-src 'self'");
     expect(policy).toContain("worker-src 'self'");

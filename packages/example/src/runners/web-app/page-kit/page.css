@@ -809,6 +809,21 @@ body > :is(.dmg-say, .dmg-sub, .dmg-go) {
  * Телефон боком: шапка и меню брали треть высоты, и кнопка дела уходила за
  * край. Обычный телефон стоя сюда попадает, когда клавиатура сжала страницу.
  */
+/* Тема — последней строкой листа: слово и системный список в ряд. */
+.app-theme {
+  grid-auto-flow: column;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  align-items: center;
+  gap: 0.75rem;
+}
+.app-theme.dmg-field select {
+  inline-size: auto;
+  min-block-size: var(--dmg-tap);
+  padding: 0.25rem 0.5rem;
+  font-size: 1rem;
+}
+
 @media (width < 64rem) and (height < 30rem) {
   html {
     scroll-padding-block: 4rem 3.75rem;

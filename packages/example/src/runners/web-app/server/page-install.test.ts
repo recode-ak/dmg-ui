@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn } from 'bun:test';
 import { join, resolve } from 'node:path';
 import { useTempDir } from 'dmg-core/testing';
 import { type PageInstallSpec, pageInstall } from './page-install';
+import { themeScript } from './theme-script';
 
 const tmp = useTempDir('page-install-');
 
@@ -17,6 +18,7 @@ const SPEC: PageInstallSpec = {
 };
 
 const built = pageInstall(SPEC);
+const theme = await themeScript();
 const removal = pageInstall({ ...SPEC, worker: false });
 
 const file = async (path: string, from = built) => {
@@ -109,7 +111,7 @@ describe('pageInstall — манифест и значки', () => {
     const of = (size: number) =>
       icons.find((path) => path.startsWith(`/_icon-${size}-`));
     expect(head).toBe(
-      `<link rel="manifest" href="/_app.webmanifest"><link rel="icon" href="${of(192)}"><link rel="apple-touch-icon" href="${of(180)}"><meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8fbfa"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a1410">`,
+      `<link rel="manifest" href="/_app.webmanifest"><link rel="icon" href="${of(192)}"><link rel="apple-touch-icon" href="${of(180)}"><meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8fbfa" data-theme="light"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a1410" data-theme="dark">`,
     );
   });
 
@@ -180,9 +182,13 @@ describe('pageInstall — worker', () => {
     const { html, policy } = await lost();
 
     expect(policy).toBe(
-      `default-src 'none'; script-src ${sha(between(html, 'script'))}; style-src ${sha(between(html, 'style'))}; font-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
+      `default-src 'none'; script-src ${sha(between(between(html, 'body'), 'script'))} ${theme.hash}; style-src ${sha(between(html, 'style'))}; font-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
     );
-    expect(between(html, 'script').length).toBeGreaterThan(100);
+    expect(between(between(html, 'body'), 'script').length).toBeGreaterThan(
+      100,
+    );
+    // Тема — тем же скриптом, что у страницы, и тоже в `head`.
+    expect(between(html, 'head')).toContain(`<script>${theme.text}</script>`);
     expect(between(html, 'style')).toContain('.app-lost');
     // Разбор HTML переводы строк выравнивает: хеш от `\r` не сошёлся бы.
     expect(html).not.toContain('\r');

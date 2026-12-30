@@ -295,6 +295,9 @@ export class WebServer {
       ...(this.assetsOf.head === undefined
         ? {}
         : { install: this.assetsOf.head }),
+      ...(this.assetsOf.theme === undefined
+        ? {}
+        : { theme: this.assetsOf.theme }),
       ...(this.product.page === undefined ? {} : { page: this.product.page }),
     });
     return new Response(html, { status: 200, headers });

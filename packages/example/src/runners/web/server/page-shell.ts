@@ -89,8 +89,7 @@ export class PageShell {
       '<meta name="viewport" content="width=device-width, initial-scale=1">',
       `<title>${PageShell.esc(title)}</title>`,
       ...(this.spec.page === undefined ? [] : [this.spec.page.head]),
-      `<link rel="stylesheet" href="${PageShell.esc(this.spec.sheet ?? WEB_PATHS.styles)}">`,
-      ...(this.spec.install === undefined ? [] : [this.spec.install]),
+      ...this.sheets(),
       '</head>',
       '<body>',
       body,
@@ -100,13 +99,23 @@ export class PageShell {
     ].join('\n');
   }
 
+  /** Стили и установка; с темой установка и её скрипт — впереди стилей. */
+  protected sheets(): readonly string[] {
+    const { sheet = WEB_PATHS.styles, install, theme } = this.spec;
+    const link = `<link rel="stylesheet" href="${PageShell.esc(sheet)}">`;
+    const installed = install === undefined ? [] : [install];
+    return theme === undefined
+      ? [link, ...installed]
+      : [...installed, `<script>${theme.text}</script>`, link];
+  }
+
   protected headers(port: number): Record<string, string> {
     const sockets = SHELL_HOSTS.map((host) => `ws://${host}:${port}`).join(' ');
     return {
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Security-Policy': [
         "default-src 'none'",
-        "script-src 'self'",
+        ["script-src 'self'", this.spec.theme?.hash].filter(Boolean).join(' '),
         "style-src 'self'",
         `connect-src 'self' ${sockets}`,
         "img-src 'self'",

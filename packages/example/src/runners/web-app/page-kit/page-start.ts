@@ -19,11 +19,11 @@ import {
 } from 'dmg-ui/web-ui';
 import { LinkPress, type LinkState } from './link-press';
 import { PageRelease, RELEASE_WAIT_MS } from './page-release';
+import { PageTheme } from './page-theme';
 import { watchTurns } from './page-turn';
 import { guardPresses } from './press-guard';
 import { followSection } from './section-follow';
 import { faultLine } from './shell-focus';
-import { themeSource } from './theme-source';
 import { startWebApp } from './web-app-start';
 
 /** Что странице даёт среда: окно и адрес читает один `main.ts`. */
@@ -181,6 +181,8 @@ type OpenPage = {
   readonly passports: readonly ModulePassport[];
   /** Слова о связи после нажатия — для каркаса. */
   readonly link: ViewSource<LinkState>;
+  /** Тема страницы: каркасу — выбор. */
+  readonly theme: PageTheme;
   /** После монтирования каркаса: щелчки, заголовок с фокусом и первый экран. */
   boot(): Promise<void>;
 };
@@ -235,6 +237,7 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
     faults: failed,
   });
   const passports = ModulePassports.of(app, routes);
+  const theme = new PageTheme(env.browser);
   const release = new PageRelease({
     ask: entryProbe(env),
     outdated: () => shell.outdated(),
@@ -250,7 +253,7 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
     })),
     notes: () => release.chunk(notes()),
     now: Date.now,
-    theme: themeSource(env.browser),
+    theme: theme.source,
     fault,
   });
   // После переподключения сервер мог стать новым выпуском.
@@ -267,6 +270,7 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
     shell,
     passports,
     link: pressed.state,
+    theme,
     boot: async () => {
       followLinks(env, shell, passports);
       const ids = new UiIds(app.set);

@@ -13,6 +13,8 @@ import { APP_BRAND } from '../app-brand.const';
 import type { InstallOffer } from '../page-kit/install-offer';
 import type { LinkState } from '../page-kit/link-press';
 import PageFrame from '../page-kit/PageFrame.svelte';
+import type { PageTheme } from '../page-kit/page-theme';
+import ThemePick from '../page-kit/ThemePick.svelte';
 import { MENU_ICONS } from './menu-icons.const';
 import { menuOf } from './menu-of';
 import { SHELL_WORDS } from './shell-texts.const';
@@ -22,6 +24,7 @@ const {
   passports,
   drafts,
   link,
+  theme,
   person,
   install,
   changeRights,
@@ -33,6 +36,8 @@ const {
   drafts: PageDrafts;
   /** Слова о связи после нажатия без неё. */
   link: ViewSource<LinkState>;
+  /** Выбор темы устройства. */
+  theme: PageTheme;
   /** Вошедший; нет — гость. */
   person: ExamplePerson | undefined;
   /** Можно ли поставить на главный экран и чем. */
@@ -168,6 +173,8 @@ const closeOutside = (event: MouseEvent) => {
             >
           </form>
         {/if}
+        <!-- Выбор — устройства, а не человека: он есть и у гостя. -->
+        <ThemePick {theme} words={SHELL_WORDS} />
       </div>
     </details>
   </header>

@@ -1,6 +1,7 @@
 import { basename } from 'node:path';
 import { contentHash, lastingFile, type PageFile } from './page-files';
 import { SvelteBuild } from './svelte-build';
+import { type ThemeScript, themeScript } from './theme-script';
 
 // Сборка клиента страницы: берётся в проект файлом вместе с `svelte-build.ts`.
 
@@ -14,6 +15,8 @@ export type PageAssets = {
   readonly styles: string;
   /** Вход, куски, стили и шрифты: путь → готовый ответ. */
   readonly files: ReadonlyMap<string, PageFile>;
+  /** Скрипт темы для `<head>`. */
+  readonly theme: ThemeScript;
 };
 
 export type PageAssetsSpec = {
@@ -78,5 +81,11 @@ export const pageAssets = async ({
   }
   const sheet = `/_app-${contentHash(styles)}.css`;
   files.set(sheet, lastingFile(styles, 'text/css; charset=utf-8'));
-  return { entry: entryPath, sheet, styles, files };
+  return {
+    entry: entryPath,
+    sheet,
+    styles,
+    files,
+    theme: await themeScript(),
+  };
 };

@@ -168,6 +168,7 @@ export class WebAppClient {
         passports,
         drafts,
         link: page.link,
+        theme: page.theme,
         person: EXAMPLE_PEOPLE.find(({ uuid }) => uuid === person),
         install: this.install,
         changeRights: () => this.changeRights(() => env.log(faultLine())),
