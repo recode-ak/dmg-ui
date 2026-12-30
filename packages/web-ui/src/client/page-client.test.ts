@@ -662,6 +662,8 @@ describe('PageClient — исходы действий', () => {
       label: 'Выполнить выбранные задачи?',
       description: 'Выполненную задачу нельзя вернуть в работу.',
     });
+    // Ввод формы бывает секретом и не JSON — в состояние он не идёт.
+    expect(client.region('main').confirm).not.toHaveProperty('input');
 
     const done = await client.confirm('main');
 
@@ -3929,6 +3931,7 @@ describe('PageClient.submitInput — жест: готовый вход дейс�
     expect(asked).toMatchObject({ kind: 'confirm' });
     expect(client.region('main').confirm).toMatchObject({
       action: 'rewrite',
+      input: { title: 'ок' },
     });
     expect(code.written).toEqual([]);
     expect(await client.confirm('main')).toMatchObject({ kind: 'stayed' });

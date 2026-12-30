@@ -449,10 +449,13 @@ export class PageRegions {
     return slot;
   }
 
-  /** Вопрос наружу — без входа и меты; ключ запроса — внутренним путём. */
+  /**
+   * Вопрос наружу — без меты, а у формы и без входа; ключ запроса — внутренним
+   * путём.
+   */
   private static question(pending: PendingConfirm): PageConfirm {
-    const { action, label, description } = pending;
-    const confirm = { action, label, description };
+    const { action, label, description, input, form } = pending;
+    const confirm = { action, label, description, ...(form ? {} : { input }) };
     const requestId = pending.meta?.requestId;
     if (requestId !== undefined) PageFormSent.ask(confirm, requestId);
     return confirm;

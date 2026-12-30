@@ -17,6 +17,8 @@ export type PageConfirm = {
   readonly action: string;
   readonly label: string;
   readonly description: string;
+  /** Только у вопроса кнопки или жеста: у формы ввод бывает секретом и не JSON. */
+  readonly input?: unknown;
 };
 
 /**
