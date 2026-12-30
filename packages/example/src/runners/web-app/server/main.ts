@@ -7,7 +7,7 @@ import { DemoTasks } from '../../web/server/demo-tasks';
 import { RunnerEnv } from '../../web/server/runner-env';
 import { WebServer } from '../../web/server/web-server';
 import { standSignIn } from './stand-sign-in';
-import { WEB_APP_PRODUCT } from './web-app-product';
+import { webAppSignInProduct } from './web-app-product';
 
 // Вход web-приложения: единственный читатель окружения и сигналов (ARC-09). Отказ
 // окружения печатает имя переменной без значения и завершает процесс. Ни
@@ -55,7 +55,7 @@ const server = await WebServer.start({
   port,
   dataDir,
   delayMs,
-  product: { ...WEB_APP_PRODUCT, signIn: telegram.signIn },
+  product: webAppSignInProduct(telegram.signIn),
   ...(process.getuid === undefined ? {} : { uid: process.getuid() }),
   logger,
 }).catch(() => {

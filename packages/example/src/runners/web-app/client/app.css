@@ -52,3 +52,43 @@
   flex-wrap: wrap;
   gap: 0 1.5rem;
 }
+/* Вход через Telegram: гостю — кнопка в шапке и узкая кнопка листа. */
+.app-account {
+  grid-area: me;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-inline-end: var(--app-gap);
+}
+.app-account .app-me {
+  margin: 0;
+}
+.app-account form {
+  margin: 0;
+}
+.app-account .dmg-alt {
+  white-space: nowrap;
+}
+.app-account .app-me > summary {
+  justify-content: center;
+  min-inline-size: var(--dmg-tap);
+}
+/* Узко видно «Войти»; имя кнопки полное. */
+@container app (width < 40rem) {
+  .app-wide {
+    display: none;
+  }
+}
+/* Как у прочей шапки (`page.css`): фокус виден из-под строки уведомления. */
+@media (width < 64rem) {
+  .app-top:has(.app-account :focus-visible)::before {
+    content: "";
+    grid-area: 1 / 1 / 2 / -1;
+    z-index: 4;
+    background: var(--dmg-paper);
+  }
+  .app-top:has(.app-account :focus-visible) > :is(.app-brand, .app-account) {
+    position: relative;
+    z-index: 5;
+  }
+}

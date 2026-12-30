@@ -43,7 +43,11 @@ export class WebAppClient {
   /** Ответ `/_me`, с которым вкладка пошла соединяться. */
   private entered: WhoAmI = { kind: 'unreachable' };
 
-  constructor(private readonly env: PageEnv) {
+  constructor(
+    private readonly env: PageEnv,
+    /** Вход через Telegram вместо учебных кнопок. */
+    private readonly telegram = false,
+  ) {
     this.mark = new LeaveMark(env.browser);
     this.note = new LeaveNote(env.browser);
     this.install = new InstallOffer(env.browser);
@@ -85,7 +89,10 @@ export class WebAppClient {
       this.mark.set(uuid);
       forgetDrafts(new PageBrowserDrafts(this.env.browser));
     });
+    // Пропуск продлевается каждым открытием (`/_guest`); без него вкладке нечем
+    // соединяться — только это и ждём.
     if (me.who === 'none') await this.guest();
+    else this.guest().catch(() => {});
   }
 
   private guest(): Promise<void> {
@@ -170,6 +177,7 @@ export class WebAppClient {
         link: page.link,
         theme: page.theme,
         person: EXAMPLE_PEOPLE.find(({ uuid }) => uuid === person),
+        telegram: this.telegram,
         install: this.install,
         changeRights: () => this.changeRights(() => env.log(faultLine())),
         leave: (form: HTMLFormElement) => {

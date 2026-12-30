@@ -15,9 +15,13 @@ import type { LinkState } from '../page-kit/link-press';
 import PageFrame from '../page-kit/PageFrame.svelte';
 import type { PageTheme } from '../page-kit/page-theme';
 import ThemePick from '../page-kit/ThemePick.svelte';
+import { SIGN_IN_WORDS } from '../sign-in/sign-in-words.const';
 import { MENU_ICONS } from './menu-icons.const';
 import { menuOf } from './menu-of';
 import { SHELL_WORDS } from './shell-texts.const';
+
+/** `POST` начинает вход (`sign-in/telegram-entry`, там же — серверное имя). */
+const ENTRY_PATH = '/_enter';
 
 const {
   shell,
@@ -26,6 +30,7 @@ const {
   link,
   theme,
   person,
+  telegram,
   install,
   changeRights,
   leave,
@@ -40,6 +45,8 @@ const {
   theme: PageTheme;
   /** Вошедший; нет — гость. */
   person: ExamplePerson | undefined;
+  /** Вход через Telegram вместо учебных кнопок (точка `main-telegram`). */
+  telegram: boolean;
   /** Можно ли поставить на главный экран и чем. */
   install: InstallOffer;
   /** Учебное: меняет право администратора себе; в продукте так нельзя. */
@@ -49,6 +56,10 @@ const {
   /** Взять новый выпуск: перезагрузка страницы. */
   update(): void;
 } = $props();
+
+/** Гостю с Telegram кнопка входа — в шапке, рядом с листом. */
+// svelte-ignore state_referenced_locally
+const direct = telegram && person === undefined;
 
 let account: HTMLDetailsElement;
 /** «Выйти» нажато: ответа ждут до нескольких секунд, уходит вся вкладка. */
@@ -100,38 +111,41 @@ const closeOutside = (event: MouseEvent) => {
   </form>
 {/snippet}
 
-<PageFrame {shell} {passports} {drafts} {link} {update} words={SHELL_WORDS}>
-  {#snippet top(current: string | undefined, notice: PageNotice)}
-  <header class="app-top">
-    <span class="app-brand">
-      <svg class="app-mark" viewBox="0 0 24 24" aria-hidden="true">
-        <path d={APP_BRAND.mark} />
-      </svg>
-      <span>{APP_BRAND.name}</span>
-    </span>
-    <nav class="app-menu" aria-label={SHELL_WORDS.menu}>
-      {#each menu.main as item (item.href)}
-        <a
-          href={item.href}
-          aria-current={item.href === current ? 'page' : undefined}
-        >
-          {#if MENU_ICONS[item.href] !== undefined}
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d={MENU_ICONS[item.href]} />
-            </svg>
-          {/if}
-          {item.label}
-        </a>
-      {/each}
-    </nav>
+<!-- Обычная форма: страница уходит в Telegram целиком. -->
+{#snippet byTelegram(look: 'dmg-alt' | 'dmg-go', offline: boolean, wide: boolean)}
+  <form method="post" action={ENTRY_PATH}>
+    <button
+      type="submit"
+      class={look}
+      data-enter="telegram"
+      aria-label={SHELL_WORDS.telegram}
+      disabled={offline}
+    >
+      <!-- Одним блоком: кнопка — flex, иначе части разъехались бы. -->
+      <span>
+        {#if wide}{SHELL_WORDS.telegram}{:else}{SHELL_WORDS.enter}<span
+            class="app-wide">{SHELL_WORDS.telegram.slice(SHELL_WORDS.enter.length)}</span
+          >{/if}
+      </span>
+    </button>
+  </form>
+{/snippet}
+
+{#snippet sheet(notice: PageNotice)}
     <details class="app-me" bind:this={account}>
-      <summary>{person?.name ?? SHELL_WORDS.enter}</summary>
+      {#if direct}
+        <summary aria-label={SHELL_WORDS.settings}></summary>
+      {:else}
+        <summary>{person?.name ?? SHELL_WORDS.enter}</summary>
+      {/if}
       <div>
-        {#each EXAMPLE_PEOPLE as other (other.key)}
-          {#if notice.link === 'signed-out' || other.key !== person?.key}
-            {@render enterAs(other, 'dmg-alt', notice.link === 'offline')}
-          {/if}
-        {/each}
+        {#if !telegram}
+          {#each EXAMPLE_PEOPLE as other (other.key)}
+            {#if notice.link === 'signed-out' || other.key !== person?.key}
+              {@render enterAs(other, 'dmg-alt', notice.link === 'offline')}
+            {/if}
+          {/each}
+        {/if}
         {#if person !== undefined && notice.link !== 'signed-out'}
           {#if way !== undefined}
             <button
@@ -177,21 +191,64 @@ const closeOutside = (event: MouseEvent) => {
         <ThemePick {theme} words={SHELL_WORDS} />
       </div>
     </details>
+{/snippet}
+
+<PageFrame {shell} {passports} {drafts} {link} {update} words={SHELL_WORDS}>
+  {#snippet top(current: string | undefined, notice: PageNotice)}
+  <header class="app-top">
+    <span class="app-brand">
+      <svg class="app-mark" viewBox="0 0 24 24" aria-hidden="true">
+        <path d={APP_BRAND.mark} />
+      </svg>
+      <span>{APP_BRAND.name}</span>
+    </span>
+    <nav class="app-menu" aria-label={SHELL_WORDS.menu}>
+      {#each menu.main as item (item.href)}
+        <a
+          href={item.href}
+          aria-current={item.href === current ? 'page' : undefined}
+        >
+          {#if MENU_ICONS[item.href] !== undefined}
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={MENU_ICONS[item.href]} />
+            </svg>
+          {/if}
+          {item.label}
+        </a>
+      {/each}
+    </nav>
+    {#if direct}
+      <div class="app-account">
+        {@render byTelegram('dmg-alt', notice.link === 'offline', false)}
+        {@render sheet(notice)}
+      </div>
+    {:else}
+      {@render sheet(notice)}
+    {/if}
   </header>
   {/snippet}
   {#snippet enter()}
-    <button type="button" class="dmg-alt" onclick={toEnter}
-      >{SHELL_WORDS.enter}</button
-    >
+    {#if telegram}
+      {@render byTelegram('dmg-alt', false, false)}
+    {:else}
+      <button type="button" class="dmg-alt" onclick={toEnter}
+        >{SHELL_WORDS.enter}</button
+      >
+    {/if}
   {/snippet}
   {#snippet signIn(notice: PageNotice)}
-    <p class="dmg-sub">{SHELL_WORDS.demo}</p>
-    <!-- Равный выбор: ни одна не главная. -->
-    <div class="dmg-acts">
-      {#each EXAMPLE_PEOPLE as other (other.key)}
-        {@render enterAs(other, 'dmg-even', notice.link === 'offline')}
-      {/each}
-    </div>
+    {#if telegram}
+      {@render byTelegram('dmg-go', notice.link === 'offline', true)}
+      <p class="dmg-sub">{SIGN_IN_WORDS.leaving}</p>
+    {:else}
+      <p class="dmg-sub">{SHELL_WORDS.demo}</p>
+      <!-- Равный выбор: ни одна не главная. -->
+      <div class="dmg-acts">
+        {#each EXAMPLE_PEOPLE as other (other.key)}
+          {@render enterAs(other, 'dmg-even', notice.link === 'offline')}
+        {/each}
+      </div>
+    {/if}
   {/snippet}
   {#snippet after()}
     <details class="app-faults">

@@ -5,6 +5,10 @@ import type { PageWords } from '../page-kit/page-words.types';
 export const SHELL_WORDS = {
   ...LOST_WORDS,
   enter: 'Войти',
+  /** Имя кнопки настоящего входа; начинается с `enter` — его и видно узко. */
+  telegram: 'Войти через Telegram',
+  /** Имя узкой кнопки листа у гостя, когда вход — кнопкой рядом. */
+  settings: 'Настройки',
   /** Гостю: кнопка называет, кем он станет. */
   iam: 'Я',
   rights: 'Сменить права',

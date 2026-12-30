@@ -18,6 +18,7 @@ const markup = (
   person?: ExamplePerson,
   way?: InstallWay,
   link: LinkState = 'quiet',
+  telegram = false,
 ): string => {
   const bar: RegionBar = {
     region: 'main',
@@ -42,6 +43,7 @@ const markup = (
       },
       passports: [],
       person,
+      telegram,
       install: { way, watch: () => {}, ask: async () => {} },
       link: { get: () => link, subscribe: () => () => {} },
       theme: {
@@ -316,5 +318,59 @@ describe('Shell — выбор темы', () => {
         'Тёмная',
       ]);
     }
+  });
+});
+
+describe('Shell — вход через Telegram (точка `main-telegram`)', () => {
+  const tg = (
+    place: RegionPlace,
+    notice: Partial<PageNotice> = {},
+    person?: ExamplePerson,
+  ) => markup(place, notice, person, undefined, 'quiet', true);
+  const ready: RegionPlace = { kind: 'shown' };
+  const header = (html: string) =>
+    html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+  const enters = (html: string) =>
+    html.match(/<form method="post" action="\/_enter">/g) ?? [];
+
+  it('гостю — кнопка в шапке мимо листа, имя полное; лист — «Настройки»', () => {
+    const found = header(tg(ready));
+    const outside = found.slice(0, found.indexOf('<details'));
+
+    expect(enters(outside)).toHaveLength(1);
+    expect(outside).toContain('aria-label="Войти через Telegram"');
+    expect(found).toContain('aria-label="Настройки"');
+    expect(found).not.toContain('/_enter/');
+  });
+
+  it('под «Войди, чтобы открыть» — кнопка и слова об уходе, без учебных', () => {
+    const html = tg({ kind: 'signIn' });
+    const place = html.slice(html.indexOf('data-place="signIn"'));
+
+    expect(enters(place)).toHaveLength(1);
+    expect(place).toContain('class="dmg-go"');
+    expect(place).toContain('Откроется Telegram');
+    expect(place).not.toContain('Вход учебный');
+    expect(place).not.toContain('/_enter/');
+  });
+
+  it('вошедшему — прежняя шапка без входа', () => {
+    const html = tg(ready, {}, EXAMPLE_PEOPLE[0]);
+
+    expect(enters(html)).toHaveLength(0);
+    expect(header(html)).not.toContain('/_enter/');
+    expect(header(html)).not.toContain('Настройки');
+  });
+
+  it('«Вход закончился»: «Войти» в полосе — сама форма входа', () => {
+    const html = tg(ready, { link: 'signed-out' }, EXAMPLE_PEOPLE[0]);
+    const strip = html.slice(html.indexOf('data-notice="signed-out"'));
+
+    expect(enters(strip.slice(0, strip.indexOf('</p>')))).toHaveLength(1);
+    expect(html).not.toContain('/_enter/');
+  });
+
+  it('без признака кнопки нет', () => {
+    expect(enters(markup({ kind: 'signIn' }))).toHaveLength(0);
   });
 });

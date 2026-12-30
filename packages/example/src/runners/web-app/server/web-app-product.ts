@@ -5,6 +5,7 @@ import type { WebAssets, WebProduct } from '../../web/server/web-server.types';
 import { APP_BRAND } from '../app-brand.const';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { LOST_WORDS } from '../lost-words.const';
+import type { SignIn } from '../sign-in/sign-in.types';
 import { webAppCodes } from '../web-app-codes';
 import { contentHash } from './page-files';
 import { pageInstall } from './page-install';
@@ -13,7 +14,9 @@ import { SvelteBuild } from './svelte-build';
 import { themeScript } from './theme-script';
 import { webAppFonts } from './web-app-fonts';
 
+/** Точки входа клиента: с учебными кнопками и с входом через Telegram. */
 const ENTRY = resolve(import.meta.dir, '../client/main.ts');
+const TELEGRAM_ENTRY = resolve(import.meta.dir, '../client/main-telegram.ts');
 
 /** Детали пакета берутся входом, как у продукта; затем раскладка и своё. */
 const SHEETS = [
@@ -32,10 +35,11 @@ const FLAKY_SOURCE = 'runners/web-app/modules/missing/index.ts';
  */
 export const webAppAssets = async (
   files?: Readonly<Record<string, string>>,
+  entry: string = ENTRY,
 ): Promise<WebAssets> => {
   const svelte = new SvelteBuild();
   const bundle = await ClientBundle.build({
-    entry: ENTRY,
+    entry,
     ...(files === undefined ? {} : { files }),
     split: { plugins: [svelte.plugin()] },
   });
@@ -87,3 +91,12 @@ export const WEB_APP_PRODUCT: WebProduct = {
   open: true,
   page: START_PAGE,
 };
+
+const telegramAssets = () => webAppAssets(undefined, TELEGRAM_ENTRY);
+
+/** То же с настоящим входом: и сервер, и клиент. */
+export const webAppSignInProduct = (signIn: SignIn): WebProduct => ({
+  ...WEB_APP_PRODUCT,
+  assets: telegramAssets,
+  signIn,
+});
