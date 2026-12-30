@@ -113,13 +113,6 @@ export class PageWords {
     );
   }
 
-  /** Всё, кроме непроверенного. */
-  get proven(): PageWords {
-    return new PageWords(
-      this.list.filter((w) => w.doubt === undefined || w.doubt.checked),
-    );
-  }
-
   /** Сказанное по делам: имя и текст, как в заметке, но без имени впереди. */
   get byDeed(): ReadonlyMap<string, string> {
     const said = new Map<string, string>();

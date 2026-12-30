@@ -927,13 +927,6 @@ export class PageClient {
     const { address } = act.instance.view();
     const place = this.placeOf(region, address);
     const now = this.regions.instance(region);
-    // У места один список слов: пока его экран читается, несделанное ложится
-    // в строку — туда же и непроверенное, оставшееся в области.
-    const loading = now === undefined && this.showingJson(region, address);
-    if (place && said !== undefined && loading) {
-      const kept = this.regions.surrender(region);
-      this.missed.carry(place, kept, this.regions.now());
-    }
     if (said === undefined) {
       const gesture = { ...act.gesture, done: true };
       if (place) {

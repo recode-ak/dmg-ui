@@ -468,7 +468,7 @@ const play = async (
         left = Number.POSITIVE_INFINITY;
         orphans = [];
       }
-      // Тот же адрес сомнения не закрывает: join переносит его в новый показ.
+      // Тот же адрес сомнения не закрывает: читается — оно в строке, встал — в области.
       said = sameAddress ? said.filter((s) => s.what === 'doubt') : [];
     }
     if (state.status !== 'loading') sameAddress = false;

@@ -32,6 +32,8 @@ import type { ClientEnd } from '../wire/page-wire.types';
 import { PageClient, type PagePlacement } from './page-client';
 import { PAGE_NOTES } from './page-client.const';
 import type { PageHistoryPort } from './page-history.types';
+import { PageLeftActs } from './page-left-acts';
+import { lasting, PageWords } from './page-words';
 
 // Действие с ушедшего экрана: отрабатывает, как если бы человек остался, а о
 // несделанном сказано — на своём экране, если он на странице, иначе в
@@ -1171,19 +1173,139 @@ describe('PageClient — сомнение было сказано до уход�
     expect(left(client)).toEqual([]);
   });
 
-  test('тот же адрес открыт заново — сомнение в области, leftActs() не менялся', async () => {
+  test('тот же адрес открыт заново — пока читается, строка; прочитан — слова в области', async () => {
     const { client, end } = await doubtful();
-    const seen: unknown[] = [];
-    client.leftActs().subscribe((acts) => seen.push(acts));
-    const published = seen.length;
+    end.hold('listTasks');
+    const back = client.route('/');
+    await end.flush();
 
-    await client.route('/');
+    expect(only(client).text).toContain(ASK);
+    expect(note(client)).toBeUndefined();
+
+    end.release('listTasks');
+    await back;
+    await end.flush();
+
+    expect(note(client)).toContain(`«${DONE_LABEL}». `);
+    expect(client.region('main').check).toBe(true);
+    expect(left(client)).toEqual([]);
+  });
+
+  test('тот же адрес, а код экрана не приехал — строка на месте', async () => {
+    const codes = exampleCodes({}, ExamplePagesUiAppDef);
+    const load = codes.screen.bind(codes);
+    let broken = false;
+    codes.screen = (def) =>
+      broken && def === TaskListScreenDef
+        ? Promise.reject(new Error('код не приехал'))
+        : load(def);
+    const { client } = await doubtful(new StubEnd(), { codes });
+
+    broken = true;
+    await expect(client.route('/')).rejects.toThrow('код не приехал');
+
+    expect(only(client).text).toContain(ASK);
+    expect(note(client) ?? '').not.toContain(FORM_TEXTS.unsure);
+  });
+
+  test('связь вернулась, область ещё читается, закрыл — в строке «Проверь», а не «пока неизвестно»', async () => {
+    const { client, end } = await tab(new StubEnd().hold('completeTask'), CARD);
+    await client.submit('main', 'open', { taskId: TASK_B });
+    const done = client.submit('modal', 'complete', {});
+    await end.flush();
+    end.drop();
+    await done;
+    await end.flush();
+    const next = new StubEnd().hold('listTasks');
+    const attaching = client.attach(next);
+    await next.flush();
+
+    client.close('modal');
+
+    expect(only(client).text).toBe(PAGE_NOTES.unconfirmed);
+    next.release('listTasks');
+    await attaching;
+    await next.flush();
+    expect(only(client).text).toBe(PAGE_NOTES.unconfirmed);
+  });
+
+  test('отказ чтения, начатого раньше сомнения, его не закрывает', async () => {
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', silence).hold('completeTask'),
+    );
+    const done = complete(client);
+    await end.flush();
+    await leave(client);
+    end.answer('listTasks', denied).hold('listTasks');
+    const back = client.route('/');
+    await end.flush();
+    end.release('completeTask');
+    await done;
+    await end.flush();
+
+    end.release('listTasks');
+    await back;
     await end.flush();
 
     expect(note(client)).toContain(PAGE_NOTES.unconfirmed);
-    expect(client.region('main').check).toBe(true);
-    expect(seen).toHaveLength(published);
     expect(left(client)).toEqual([]);
+  });
+
+  test('«Скрыть» убирает одно дело, другое того же экрана на месте', async () => {
+    const { client, end } = await doubtful();
+    await complete(client, TASK_B);
+    await end.flush();
+    await leave(client);
+    const [first, second] = left(client);
+    if (first === undefined) throw new Error('ждали две строки');
+
+    client.forgetLeft(first);
+
+    expect(left(client)).toEqual(second === undefined ? [] : [second]);
+    expect(only(client).action).toBe('✅ Выполнить — Молоко');
+  });
+
+  test('исход после обрыва у ушедшего экрана — словами без связи', async () => {
+    const { client, end } = await tab(new StubEnd().hold('completeTask'));
+    const done = complete(client);
+    await end.flush();
+    await leave(client);
+
+    end.drop();
+    await done;
+    await end.flush();
+
+    expect(only(client).text).toBe(PAGE_NOTES.interruptedAct);
+  });
+
+  test('экран встал, а связи уже нет: после возврата сомнение — о прошлом', async () => {
+    const running = CoreErrors.REQUEST_CONFLICT.make({
+      requestId: 'draft-1',
+      reason: 'in_progress',
+    });
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', err(ErrorDef.serialize(running))),
+    );
+    await complete(client);
+    await end.flush();
+    await leave(client);
+    expect(only(client).text).toContain(FORM_TEXTS.stillRunning);
+    end.hold('listTasks');
+    const back = client.route('/');
+    await end.flush();
+
+    // Ответ дошёл, и связь пропала раньше, чем экран встал в область.
+    end.release('listTasks');
+    end.drop();
+    await back;
+    await end.flush();
+    expect(client.region('main').view?.status).toBe('ready');
+    const next = new StubEnd();
+    await client.attach(next);
+    await next.flush();
+
+    expect(note(client)).toContain(PAGE_NOTES.unconfirmed);
+    expect(note(client)).not.toContain(FORM_TEXTS.stillRunning);
   });
 
   test.each([
@@ -1280,8 +1402,17 @@ describe('PageClient — сомнение было сказано до уход�
   });
 
   test('экран встал отказом приложения — сомнение закрыто', async () => {
-    const { client, end } = await doubtful();
+    const running = CoreErrors.REQUEST_CONFLICT.make({
+      requestId: 'draft-1',
+      reason: 'in_progress',
+    });
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', err(ErrorDef.serialize(running))),
+    );
+    await complete(client);
+    await end.flush();
     await leave(client);
+    expect(only(client).text).toContain(FORM_TEXTS.stillRunning);
     end.answer('listTasks', denied);
 
     await client.route('/');
@@ -1304,8 +1435,17 @@ describe('PageClient — сомнение было сказано до уход�
   });
 
   test('«Скрыть» убирает строку и после смены её слов', async () => {
-    const { client, end } = await doubtful();
+    const running = CoreErrors.REQUEST_CONFLICT.make({
+      requestId: 'draft-1',
+      reason: 'in_progress',
+    });
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', err(ErrorDef.serialize(running))),
+    );
+    await complete(client);
+    await end.flush();
     await leave(client);
+    expect(only(client).text).toContain(FORM_TEXTS.stillRunning);
     const act = only(client);
     end.drop();
     await client.attach(new StubEnd());
@@ -1385,3 +1525,24 @@ describe('PageClient — сомнение было сказано до уход�
 });
 
 const DONE_MILK = 'Выполнить — Молоко';
+
+describe('PageLeftActs — строка на имя', () => {
+  test('два дела с одним именем — одна строка, «Скрыть» убирает оба', () => {
+    const acts = new PageLeftActs(() => undefined);
+    const place = {
+      region: 'main' as const,
+      address: LIST,
+      screen: 'Мои задачи',
+      nameOf: () => 'Выполнить',
+    };
+    const said = (deed: string) => PageWords.of({ ...lasting(deed), deed }, 1);
+
+    acts.carry(place, said('первое').join(said('второе')), 2);
+
+    expect(acts.source.get().map((act) => act.text)).toEqual(['первое второе']);
+    const [row] = acts.source.get();
+    if (row === undefined) throw new Error('ждали строку');
+    acts.forget(row);
+    expect(acts.source.get()).toEqual([]);
+  });
+});

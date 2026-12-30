@@ -156,12 +156,9 @@ export class PageRegions {
   ): number {
     const slot = this.slot(name);
     const repeated = said !== undefined && 'sameScreen' in said;
-    const same = JSON.stringify(slot.last) === JSON.stringify(address);
-    // Тот же адрес открыт заново: непроверенное остаётся в области.
-    const kept = same ? slot.words.unproven : PageWords.NONE;
     if (repeated) this.release(slot);
     else {
-      if (!same) this.carry(name, slot);
+      this.carry(name, slot);
       this.leave(slot);
     }
     slot.ticket = this.ticket();
@@ -173,7 +170,7 @@ export class PageRegions {
       words = said.sameScreen;
     } else {
       slot.visit = slot.ticket;
-      words = PageWords.of(said, slot.ticket).join(kept);
+      words = PageWords.of(said, slot.ticket);
     }
     slot.words = slot.offline ? words.broken(slot.ticket) : words;
     this.publish(slot);
@@ -340,22 +337,10 @@ export class PageRegions {
     if (words.empty) return;
     const slot = this.slot(name);
     slot.words = slot.words.join(words);
-    this.heard(slot);
+    // Отказ чтения закрывает лишь сомнения, что были до его начала.
+    this.heard(slot, slot.ticket);
     if (slot.offline) slot.words = slot.words.broken(this.ticket());
     this.publish(slot);
-  }
-
-  /**
-   * Непроверенное читающегося экрана — из области: исход о нём пришёл раньше
-   * экрана и должен лечь в тот же список, а встанет экран — вернётся `join`.
-   */
-  surrender(name: PageRegionName): PageWords {
-    const slot = this.slot(name);
-    const { unproven } = slot.words;
-    if (unproven.empty) return unproven;
-    slot.words = slot.words.proven;
-    this.publish(slot);
-    return unproven;
   }
 
   /** Непроверенное об уходящем адресе — принявшему: ответа ещё не было. */

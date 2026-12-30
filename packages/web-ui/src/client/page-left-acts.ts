@@ -114,7 +114,8 @@ export class PageLeftActs {
     else
       this.rows.set(key, {
         place,
-        words: this.online ? words : words.broken(now),
+        // Связь могла вернуться раньше, чем слова пришли из области.
+        words: this.online ? words.read(now) : words.broken(now),
       });
     this.publish();
   }
