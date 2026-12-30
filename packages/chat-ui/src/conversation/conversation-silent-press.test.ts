@@ -954,3 +954,47 @@ describe('Дело с переходом удалось, а контекст н�
     },
   );
 });
+
+describe('Защиты от второго вызова', () => {
+  const launched = (s: Scene) =>
+    s.kit.ucs.calls.map(
+      (call) => /0000000000(a\d)/.exec(JSON.stringify(call))?.[1],
+    );
+
+  test('конфликт версий на мастере после неизвестного исхода: старая кнопка не исполняет', async () => {
+    const s = sceneOf();
+    await s.enter();
+    const first = s.refOf('Выполнено');
+    await s.press('Заметка');
+    await s.text('слово');
+    s.silence();
+    await s.pressRef(first);
+    await s.text('метка');
+    s.recover();
+    s.kit.ucs.answer(CompleteTaskUcDef, err(ErrorDef.serialize(CONFLICT)));
+    await s.press(WIZARD_TEXTS.send);
+    s.recover();
+
+    await s.pressRef(first);
+
+    expect(launched(s)).toEqual(['a1', 'a3']);
+  });
+
+  test('проверка переводит черновик: «Отправить» срабатывает с первого раза', async () => {
+    const s = sceneOf();
+    await s.enter();
+    const first = s.refOf('Выполнено');
+    await s.press('Заметка');
+    await s.text('слово');
+    await s.text('метка');
+    const send = s.refOf(WIZARD_TEXTS.send);
+    s.silence();
+    await s.pressRef(first);
+    s.recover();
+    await s.pressRef(first);
+
+    await s.pressRef(send);
+
+    expect(launched(s)).toEqual(['a1', 'a3']);
+  });
+});
