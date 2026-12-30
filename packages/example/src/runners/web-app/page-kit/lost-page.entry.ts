@@ -5,7 +5,7 @@ import { LostPage } from './lost-page';
 const ASK_MS = 10_000;
 const ACK_MS = 500;
 
-/** Сказать worker, что ждать теперь без срока; молчит — всё равно открываем. */
+/** Сказать worker, что ждать теперь дольше; молчит — всё равно открываем. */
 const tellWorker = () =>
   new Promise<void>((done) => {
     const controller = navigator.serviceWorker?.controller;
@@ -42,5 +42,5 @@ document.addEventListener('visibilitychange', () => {
 });
 document
   .querySelector('button')
-  ?.addEventListener('click', () => void page.now());
+  ?.addEventListener('click', () => void page.now(true));
 page.start();

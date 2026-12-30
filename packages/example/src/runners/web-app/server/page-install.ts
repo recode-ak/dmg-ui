@@ -138,7 +138,7 @@ export const pageInstall = async (
   // Имя без хеша и при снятии: браузер ищет замену по тому же адресу.
   files.set('/_sw.js', freshFile(worker, 'text/javascript; charset=utf-8'));
   const color = (theme: 'light' | 'dark') =>
-    `<meta name="theme-color" media="(prefers-color-scheme: ${theme})" content="${spec.paper[theme]}">`;
+    `<meta name="theme-color" media="(prefers-color-scheme: ${theme})" content="${Bun.escapeHTML(spec.paper[theme])}">`;
   return {
     head: `<link rel="manifest" href="/_app.webmanifest"><link rel="icon" href="${small}"><link rel="apple-touch-icon" href="${apple}">${color('light')}${color('dark')}`,
     files,

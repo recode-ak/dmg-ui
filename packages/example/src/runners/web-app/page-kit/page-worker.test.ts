@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { PAGE_WAIT_MS, PageWorker } from './page-worker';
+import { PAGE_PATIENT_MS, PAGE_WAIT_MS, PageWorker } from './page-worker';
 
 const turn = () => new Promise<void>((resolve) => setTimeout(resolve));
 
@@ -111,26 +111,38 @@ describe('PageWorker.answer', () => {
     expect(await (await answer).text()).toBe('нет связи');
   });
 
-  it('после wait() один ответ без срока, следующий — снова со сроком', async () => {
+  it('после wait() один ответ ждут 30 с, следующий — снова 3 с', async () => {
     const { page, slept, expire } = worker();
     const slow = Promise.withResolvers<Response>();
 
     page.wait();
     const patient = page.answer(() => slow.promise);
-    expire();
 
     expect(await settled(patient)).toBeUndefined();
-    expect(slept).toEqual([]);
+    expect(slept).toEqual([PAGE_PATIENT_MS]);
+    expect(PAGE_PATIENT_MS).toBe(30_000);
     const real = new Response('страница');
     slow.resolve(real);
     expect(await patient).toBe(real);
 
     const next = page.answer(silent);
+    expect(slept.at(-1)).toBe(PAGE_WAIT_MS);
     expire();
     expect((await next).status).toBe(503);
   });
 
-  it('без срока и без сети — всё равно «Нет связи»', async () => {
+  it('и после wait() молчащая сеть кончается «Нет связи»', async () => {
+    const { page, expire } = worker();
+
+    page.wait();
+    const answer = page.answer(silent);
+    await turn();
+    expire();
+
+    expect((await answer).status).toBe(503);
+  });
+
+  it('после wait() отказ сети — «Нет связи» сразу', async () => {
     const { page } = worker();
 
     page.wait();

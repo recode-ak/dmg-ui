@@ -1,5 +1,7 @@
 /** Сколько ждать страницу, прежде чем сказать «Нет связи». */
 export const PAGE_WAIT_MS = 3_000;
+/** Сколько ждать её, когда «Нет связи» уже на экране и пробует снова. */
+export const PAGE_PATIENT_MS = 30_000;
 
 type PageWorkerSpec = {
   /** Страница «Нет связи»: каждый раз новый ответ. */
@@ -37,8 +39,9 @@ export class PageWorker {
   }
 
   /**
-   * «Нет связи» уже на экране и пробует снова: следующую страницу ждать, сколько
-   * ждёт сам браузер. Иначе медленный сервер показывал бы её по кругу.
+   * «Нет связи» уже на экране и пробует снова: следующую страницу ждать дольше.
+   * Иначе медленный сервер показывал бы её по кругу. Срок всё равно есть:
+   * висящий запрос держал бы и замену worker.
    */
   wait(): void {
     this.patient = true;
@@ -53,10 +56,8 @@ export class PageWorker {
         (response) => (AWAY.includes(response.status) ? lost() : response),
         lost,
       );
-    const patient = this.patient;
+    const ms = this.patient ? PAGE_PATIENT_MS : PAGE_WAIT_MS;
     this.patient = false;
-    return patient
-      ? loaded
-      : Promise.race([loaded, sleep(PAGE_WAIT_MS).then(lost)]);
+    return Promise.race([loaded, sleep(ms).then(lost)]);
   }
 }

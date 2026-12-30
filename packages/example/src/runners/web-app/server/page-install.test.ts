@@ -211,6 +211,14 @@ describe('pageInstall — worker', () => {
     expect(html).toContain('<p class="dmg-sub">&lt;/p&gt;</p>');
   });
 
+  it('цвета в <meta> экранированы', async () => {
+    const paper = { light: '"><b>', dark: '&' };
+    const { head } = await pageInstall({ ...SPEC, paper });
+
+    expect(head).toContain('content="&quot;&gt;&lt;b&gt;"');
+    expect(head).toContain('content="&amp;"');
+  });
+
   it('сборка не удалась — бросок, а не пустой файл', async () => {
     const build = spyOn(Bun, 'build').mockResolvedValue({
       success: false,
@@ -222,5 +230,112 @@ describe('pageInstall — worker', () => {
     } finally {
       build.mockRestore();
     }
+  });
+});
+
+/** Собранный `/_sw.js`, исполненный в поддельном окружении worker. */
+const running = async () => {
+  const code = String((await file('/_sw.js')).body);
+  const calls: string[] = [];
+  const listeners = new Map<string, (event: unknown) => void>();
+  const timers: { ms: number; run: () => void }[] = [];
+  const scope = {
+    skipWaiting: async () => {
+      calls.push('skipWaiting');
+    },
+    clients: {
+      claim: async () => {
+        calls.push('claim');
+      },
+    },
+    addEventListener: (type: string, listener: (event: unknown) => void) => {
+      listeners.set(type, listener);
+    },
+  };
+  new Function('globalThis', 'fetch', 'setTimeout', code)(
+    scope,
+    () => new Promise<Response>(() => {}),
+    (run: () => void, ms: number) => timers.push({ run, ms }),
+  );
+  const emit = (type: string, event: unknown = {}) =>
+    listeners.get(type)?.(event);
+  /** Открытие страницы; `undefined` — worker запрос не взял. */
+  const open = (path: string) => {
+    let answer: Promise<Response> | undefined;
+    emit('fetch', {
+      request: {
+        method: 'GET',
+        mode: 'navigate',
+        destination: 'document',
+        url: `http://example.test${path}`,
+      },
+      respondWith: (response: Promise<Response>) => {
+        answer = response;
+      },
+    });
+    return answer;
+  };
+  /** Подождать и отдать срок последнего таймера, исполнив его. */
+  const expire = async () => {
+    await new Promise((done) => setTimeout(done));
+    const timer = timers.pop();
+    timer?.run();
+    return timer?.ms;
+  };
+  return { calls, emit, open, expire };
+};
+
+/** Ответ, если он пришёл; не пришёл — `undefined`, а не вечное ожидание. */
+const soon = (answer: Promise<Response> | undefined) =>
+  Promise.race([
+    answer,
+    new Promise<undefined>((done) => setTimeout(done, 100)),
+  ]);
+
+describe('pageInstall — собранный worker исполняется', () => {
+  it('install — skipWaiting, activate — claim', async () => {
+    const { calls, emit } = await running();
+    const waited: Promise<unknown>[] = [];
+
+    emit('install');
+    emit('activate', {
+      waitUntil: (work: Promise<unknown>) => waited.push(work),
+    });
+
+    expect(calls).toEqual(['skipWaiting', 'claim']);
+    expect(waited).toHaveLength(1);
+  });
+
+  it('возврат входа не берёт', async () => {
+    const { open } = await running();
+
+    expect(open('/_back?code=1')).toBeUndefined();
+  });
+
+  it('сеть молчит 3 с — «Нет связи» с политикой', async () => {
+    const { open, expire } = await running();
+
+    const answer = open('/');
+
+    expect(await expire()).toBe(3_000);
+    const got = await soon(answer);
+    expect(got?.status).toBe(503);
+    expect(got?.headers.get('content-security-policy')).toStartWith(
+      "default-src 'none'",
+    );
+  });
+
+  it('после сообщения — ответ в порт и срок 30 с', async () => {
+    const { emit, open, expire } = await running();
+    const posted: unknown[] = [];
+
+    emit('message', {
+      ports: [{ postMessage: (message: unknown) => posted.push(message) }],
+    });
+    const answer = open('/');
+
+    expect(posted).toEqual([null]);
+    expect(await expire()).toBe(30_000);
+    expect((await soon(answer))?.status).toBe(503);
   });
 });

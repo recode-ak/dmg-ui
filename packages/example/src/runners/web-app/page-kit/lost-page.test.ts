@@ -107,4 +107,37 @@ describe('LostPage', () => {
 
     expect(waiting()).toHaveLength(1);
   });
+
+  it('открыли, а страница та же — «Повторить» открывает снова', async () => {
+    const { page, seen, waiting, tick } = lost(async () => true);
+
+    page.start();
+    await tick();
+    await page.now(true);
+    await page.now(true);
+
+    expect(seen).toEqual(['ask', 'open', 'ask', 'open', 'ask', 'open']);
+    expect(waiting()).toEqual([]);
+  });
+
+  it('после открытия сеть и возврат к вкладке молчат', async () => {
+    const { page, seen } = lost(async () => true);
+
+    await page.now();
+    await page.now();
+
+    expect(seen).toEqual(['ask', 'open']);
+  });
+
+  it('после открытия нажатие без ответа таймер не ставит', async () => {
+    let answers = true;
+    const { page, seen, waiting } = lost(async () => answers);
+
+    await page.now();
+    answers = false;
+    await page.now(true);
+
+    expect(seen).toEqual(['ask', 'open', 'ask']);
+    expect(waiting()).toEqual([]);
+  });
 });
