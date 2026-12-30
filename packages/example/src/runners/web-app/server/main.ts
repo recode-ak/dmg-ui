@@ -6,6 +6,7 @@ import { DataDir } from '../../web/server/data-dir';
 import { DemoTasks } from '../../web/server/demo-tasks';
 import { RunnerEnv } from '../../web/server/runner-env';
 import { WebServer } from '../../web/server/web-server';
+import { standSignIn } from './stand-sign-in';
 import { WEB_APP_PRODUCT } from './web-app-product';
 
 // Вход web-приложения: единственный читатель окружения и сигналов (ARC-09). Отказ
@@ -44,11 +45,17 @@ await DemoTasks.seed({ dataDir, now: systemClock, logger }).catch(() => {
   process.exit(1);
 });
 
+// Настоящего Telegram у примера нет: вход идёт через подставной.
+const telegram = await standSignIn(dataDir).catch(() => {
+  console.error('Не удалось запустить подставной Telegram.');
+  return process.exit(1);
+});
+
 const server = await WebServer.start({
   port,
   dataDir,
   delayMs,
-  product: WEB_APP_PRODUCT,
+  product: { ...WEB_APP_PRODUCT, signIn: telegram.signIn },
   ...(process.getuid === undefined ? {} : { uid: process.getuid() }),
   logger,
 }).catch(() => {
@@ -58,12 +65,15 @@ const server = await WebServer.start({
   return process.exit(1);
 });
 
+telegram.returnTo(server.origins);
+
 let stopping = false;
 const shutdown = async (): Promise<void> => {
   // Второй сигнал — выход сразу.
   if (stopping) process.exit(1);
   stopping = true;
   await server.stop();
+  await telegram.stop();
   console.log('Остановлен.');
 };
 process.on('SIGINT', () => void shutdown());
@@ -73,4 +83,5 @@ const [local, loopback] = server.origins;
 const people = EXAMPLE_PEOPLE.map((person) => person.name).join(', ');
 console.log(`Готов: ${local} и ${loopback}. Люди: ${people}.`);
 console.log(`Каталог данных: ${dataDir}`);
+console.log(`Подставной Telegram: ${telegram.signIn.telegram}.`);
 if (delayMs > 0) console.log(`Медленный сервер: команды ждут ${delayMs} мс.`);

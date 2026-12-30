@@ -30,13 +30,25 @@ const RSA = {
 };
 const EC = { name: 'ECDSA', namedCurve: 'P-256' };
 
-export const PERSON = { id: 987654321, name: 'Анна Тестова', nick: 'anna_t' };
+export type StandPerson = {
+  readonly id: number;
+  readonly name: string;
+  readonly nick: string;
+};
+
+export const PERSON: StandPerson = {
+  id: 987654321,
+  name: 'Анна Тестова',
+  nick: 'anna_t',
+};
 const CODE_TTL_MS = 60_000;
 
 export const startStand = async (client: {
   readonly id: string;
   readonly secret: string;
-  readonly redirect: string;
+  readonly redirect: string | readonly string[];
+  /** Кем можно войти на странице `/auth`; нет — один `PERSON`. */
+  readonly people?: readonly StandPerson[];
 }) => {
   const pair = (kind: typeof RSA | typeof EC) =>
     crypto.subtle.generateKey(kind, true, [
@@ -46,15 +58,22 @@ export const startStand = async (client: {
   let rsa = await pair(RSA);
   let rsaKid = 'oidc-1';
   const ec = await pair(EC);
-  const codes = new Map<
-    string,
-    { challenge: string; nonce: string | null; at: number }
-  >();
+  type Issued = {
+    challenge: string;
+    nonce: string | null;
+    at: number;
+    redirect: string;
+    person: StandPerson;
+  };
+  const codes = new Map<string, Issued>();
   const stopped = Promise.withResolvers<void>();
   const stand = {
     mode: 'good' as StandMode,
-    /** Адрес возврата: приложение узнаёт свой порт после старта. */
-    redirect: client.redirect,
+    /**
+     * Адрес возврата: приложение узнаёт свой порт после старта. Список — у
+     * приложения с несколькими источниками.
+     */
+    redirect: client.redirect as string | readonly string[],
     /** Сколько `/token` думает перед ответом. */
     delayMs: 0,
     tokenCalls: 0,
@@ -77,7 +96,10 @@ export const startStand = async (client: {
     ],
   });
 
-  const idToken = async (issuer: string, nonce: string | null) => {
+  const idToken = async (
+    issuer: string,
+    { nonce, person }: Pick<Issued, 'nonce' | 'person'>,
+  ) => {
     const { mode } = stand;
     if (mode === 'new-key') {
       rsa = await pair(RSA);
@@ -95,11 +117,11 @@ export const startStand = async (client: {
       // Настоящий Telegram отдаёт id строкой, family_name — пустой строкой.
       ...(mode === 'no-id'
         ? {}
-        : { id: mode === 'id-number' ? PERSON.id : String(PERSON.id) }),
-      name: PERSON.name,
-      given_name: PERSON.name,
+        : { id: mode === 'id-number' ? person.id : String(person.id) }),
+      name: person.name,
+      given_name: person.name,
       family_name: '',
-      preferred_username: PERSON.nick,
+      preferred_username: person.nick,
       ...(mode === 'no-nonce'
         ? {}
         : { nonce: mode === 'bad-nonce' ? 'other' : nonce }),
@@ -117,31 +139,40 @@ export const startStand = async (client: {
   const auth = (query: URLSearchParams): Response => {
     if (
       query.get('client_id') !== client.id ||
-      query.get('redirect_uri') !== stand.redirect ||
+      ![stand.redirect].flat().includes(query.get('redirect_uri') ?? '') ||
       query.get('response_type') !== 'code' ||
       query.get('code_challenge_method') !== 'S256'
     ) {
       return new Response('bad request', { status: 400 });
     }
+    const redirect = query.get('redirect_uri') ?? '';
     const back = (extra: Record<string, string>) => {
-      const to = new URL(stand.redirect);
+      const to = new URL(redirect);
       to.search = String(
         new URLSearchParams({ ...extra, state: query.get('state') ?? '' }),
       );
       return to.href.replaceAll('&', '&amp;');
     };
-    const code = crypto.randomUUID();
-    codes.set(code, {
-      challenge: query.get('code_challenge') ?? '',
-      nonce: query.get('nonce'),
-      at: Date.now(),
+    // Ссылка на человека — свой код; первая несёт `id="yes"`.
+    const links = (client.people ?? [PERSON]).map((person, at) => {
+      const code = crypto.randomUUID();
+      codes.set(code, {
+        challenge: query.get('code_challenge') ?? '',
+        nonce: query.get('nonce'),
+        at: Date.now(),
+        redirect,
+        person,
+      });
+      const id = at === 0 ? ' id="yes"' : '';
+      return `<p><a${id} href="${back({ code })}" data-person="${person.id}">Войти как ${Bun.escapeHTML(person.name)}</a></p>`;
     });
     // Настоящий Telegram при отказе не возвращает вовсе: человек остаётся на
     // его странице. `access_denied` — по RFC 6749, 4.1.2.1.
     return new Response(
-      `<!doctype html><meta charset="utf-8"><title>Подставной Telegram</title>
+      `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Подставной Telegram</title>
+<style>body{font:1.125rem/1.4 system-ui,sans-serif;padding:1rem}a{display:inline-block;padding:.75rem 0}p{margin:0}</style>
 <h1>Подставной Telegram</h1>
-<p><a id="yes" href="${back({ code })}">Войти как ${PERSON.name}</a></p>
+${links.join('\n')}
 <p><a id="no" href="${back({ error: 'access_denied' })}">Отказаться</a></p>`,
       { headers: { 'Content-Type': 'text/html; charset=utf-8' } },
     );
@@ -166,7 +197,7 @@ export const startStand = async (client: {
       issued === undefined ||
       Date.now() - issued.at > CODE_TTL_MS ||
       form.get('grant_type') !== 'authorization_code' ||
-      form.get('redirect_uri') !== stand.redirect ||
+      form.get('redirect_uri') !== issued.redirect ||
       sha(form.get('code_verifier') ?? '') !== issued.challenge
     ) {
       // Статус 200, как у настоящего: ошибка только в теле.
@@ -177,7 +208,7 @@ export const startStand = async (client: {
       token_type: 'Bearer',
       expires_in: 3600,
       scope: 'openid profile',
-      id_token: await idToken(new URL(request.url).origin, issued.nonce),
+      id_token: await idToken(new URL(request.url).origin, issued),
     });
   };
 
