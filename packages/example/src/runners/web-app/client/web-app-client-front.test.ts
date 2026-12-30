@@ -27,6 +27,7 @@ import {
 import { exampleWebAppPlacements } from '../example-web-app.placements';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
+import { webAppNotes } from '../web-app-notes';
 import { sendLeave } from './leave-mark';
 
 // «Впереди та область, экран в которой открыли последним» на настоящем
@@ -43,6 +44,7 @@ const PAGES = {
   app: ExampleWebAppUiAppDef,
   routes: exampleWebAppRoutes,
   placements: exampleWebAppPlacements,
+  notes: async () => webAppNotes(ExampleWebAppUiAppDef),
 };
 
 const opened = async () => {

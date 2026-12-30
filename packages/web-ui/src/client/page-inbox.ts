@@ -77,6 +77,19 @@ export class PageInbox {
     this.cell.set([...this.cell.get(), entry].slice(-INBOX_LIMIT));
   }
 
+  /** «Скрыть»: записи больше нет, повтор с тем же ключом её не вернёт. */
+  forget(entry: PageInboxEntry): void {
+    const all = this.cell.get();
+    const left = all.filter((each) => each !== entry);
+    if (left.length < all.length) this.cell.set(left);
+  }
+
+  /** Сменился человек: прежнее не его, и отсев тоже. */
+  clear(): void {
+    this.seen.clear();
+    if (this.cell.get().length > 0) this.cell.set([]);
+  }
+
   /**
    * Кнопки-ссылки с подписью из Def по имени (D-UI-168). Имя не ссылка Def
    * (нет такого действия или оно с UC) — внешние данные: ссылка не показана,

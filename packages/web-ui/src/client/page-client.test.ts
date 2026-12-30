@@ -1065,6 +1065,62 @@ describe('PageClient.inbox', () => {
   });
 });
 
+describe('PageClient.forgetNote и смена человека', () => {
+  const other = { ...CONTEXT, subject: { uuid: testUuid(9), roles: [] } };
+  const titles = (client: PageClient) =>
+    client
+      .inbox()
+      .get()
+      .map(({ data }) => data);
+
+  test('forgetNote убирает запись; повтор того же события её не вернёт', async () => {
+    const { client, end } = tab();
+    end.emit(noteOf(ASSIGNED_NOTE, 'Сыр', 'e-1'));
+    end.emit(noteOf(ASSIGNED_NOTE, 'Хлеб', 'e-2'));
+    await end.flush();
+    const [first] = client.inbox().get();
+
+    if (first !== undefined) client.forgetNote(first);
+    end.emit(noteOf(ASSIGNED_NOTE, 'Сыр', 'e-1'));
+    await end.flush();
+
+    expect(titles(client)).toEqual([{ title: 'Хлеб' }]);
+  });
+
+  test('вошёл другой — входящих нет, и то же событие ему приходит', async () => {
+    const { client, end } = await listed();
+    end.emit(noteOf(ASSIGNED_NOTE, 'Сыр', 'e-1'));
+    await end.flush();
+    const next = nextEnd(other);
+
+    end.drop();
+    await client.attach(next);
+    await next.flush();
+    expect(titles(client)).toEqual([]);
+    next.emit(noteOf(ASSIGNED_NOTE, 'Сыр', 'e-1'));
+    await next.flush();
+
+    expect(titles(client)).toEqual([{ title: 'Сыр' }]);
+  });
+
+  test('тот же человек с другими ролями — записи на месте', async () => {
+    const { client, end } = await listed();
+    end.emit(noteOf(ASSIGNED_NOTE, 'Сыр', 'e-1'));
+    await end.flush();
+
+    end.emit({
+      kind: 'context',
+      context: {
+        ...CONTEXT,
+        subject: { uuid: CONTEXT.subject.uuid, roles: ['ADMIN'] as never[] },
+      },
+    });
+    await end.flush();
+
+    expect(titles(client)).toEqual([{ title: 'Сыр' }]);
+  });
+});
+
 describe('PageClient — снимок вкладки', () => {
   test('snapshot — JSON без потерь; resume на новой вкладке возвращает обе области и состояние', async () => {
     const first = await listed();

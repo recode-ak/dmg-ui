@@ -17,6 +17,7 @@
     "page-kit",
     "smallest",
     "modules",
+    "web-app-notes*.ts",
     "../../frontend/web-app-kit",
     "../../frontend/*/web-app"
   ],

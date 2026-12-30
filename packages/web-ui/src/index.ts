@@ -97,6 +97,7 @@ export { ModuleSlot, type ModuleSlotSpec } from './module/module-slot';
 export { ModuleView, ModuleViews } from './module/module-views';
 export { RegionModules, type RegionModulesSpec } from './module/region-modules';
 export { type RegionPlace, regionPlace } from './module/region-place';
+export type { ShellNote, ShellNoteLink } from './module/shell-notes';
 export { PAGE_CHANNEL } from './page-channel.const';
 export { PageGate } from './server/page-gate';
 export {
@@ -144,6 +145,7 @@ export type {
 } from './view/page-form.types';
 export { PageFormModel } from './view/page-form-model';
 export { PageMemoryDrafts } from './view/page-memory-drafts';
+export { PageNotes } from './view/page-notes';
 export type {
   PageRegionPresenter,
   PageTextTarget,

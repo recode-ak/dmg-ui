@@ -36,6 +36,11 @@ export class PageSeenKeys {
     }
   }
 
+  /** Забыть всё принятое. */
+  clear(): void {
+    this.keys.clear();
+  }
+
   /** Ключ, принятый ровно `ttl` назад, истёк; голова не истекла — дальше не смотрим. */
   private expire(): void {
     const now = this.clock.now();

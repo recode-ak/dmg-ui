@@ -116,6 +116,8 @@ export class WebAppClient {
       history,
       stepPlace: StepPlace.key,
       reviveSubject: exampleSubjectWire.revive,
+      notes: async () =>
+        (await import('../web-app-notes')).webAppNotes(ExampleWebAppUiAppDef),
       entries: (client, passports, fault) =>
         tellUnloaded(
           webAppEntries(client, passports, fault, drafts),

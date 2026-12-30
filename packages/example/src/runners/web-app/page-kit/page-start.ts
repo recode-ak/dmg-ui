@@ -10,6 +10,7 @@ import {
   PageClient,
   type PageClientSpec,
   type PageHistoryPort,
+  type PageNotes,
   PageReconnector,
   type PageRouteDef,
   PageSystemClock,
@@ -114,6 +115,8 @@ type PageOpenSpec = Pick<
   Required<Pick<PageClientSpec, 'placements'>> & {
     readonly routes: readonly PageRouteDef[];
     readonly history: PageHistoryPort;
+    /** Слова уведомлений — один `import()`. */
+    notes(): Promise<PageNotes>;
     entries(
       client: PageClient,
       passports: readonly ModulePassport[],
@@ -131,7 +134,7 @@ type OpenPage = {
 
 /** Клиент страницы и правила каркаса на одном соединении. */
 export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
-  const { entries, ...given } = spec;
+  const { entries, notes, ...given } = spec;
   const { app, routes, placements } = given;
   const fault = (module?: string) => env.log(faultLine(module));
   // Ошибка клиента в `fault` не идёт: аргумент — имя раздела.
@@ -148,6 +151,7 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
     placements,
     client,
     entries: entries(client, passports, fault),
+    notes,
     now: Date.now,
     theme: themeSource(env.browser),
     fault,

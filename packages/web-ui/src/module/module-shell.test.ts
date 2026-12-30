@@ -7,10 +7,11 @@ import {
   TaskListScreenDef,
   UserCardScreenDef,
 } from 'dmg-ui/example';
-import type { PageSession } from '../client/page-client.types';
+import type { PageInboxEntry, PageSession } from '../client/page-client.types';
 import type { PageLeftAct } from '../client/page-left-acts.types';
 import { PAGE_CHANNEL } from '../page-channel.const';
 import { PageRouteDef } from '../url/page-route-def';
+import type { PageNotes } from '../view/page-notes';
 import type { PageViewState } from '../view/page-view-state.types';
 import type { AppGiven } from './module.types';
 import { ModuleShell, type ModuleShellSpec } from './module-shell';
@@ -133,6 +134,35 @@ const leftovers = () => {
   };
 };
 
+/** Входящие клиента: значение и слушатели. */
+const inbox = () => {
+  let value: readonly PageInboxEntry[] = [];
+  const listeners = new Set<(entries: readonly PageInboxEntry[]) => void>();
+  return {
+    source: {
+      get: () => value,
+      subscribe: (listener: (entries: readonly PageInboxEntry[]) => void) => {
+        listeners.add(listener);
+        listener(value);
+        return () => listeners.delete(listener);
+      },
+    },
+    set: (next: readonly PageInboxEntry[]) => {
+      value = next;
+      for (const listener of listeners) listener(value);
+    },
+  };
+};
+
+/** Слова уведомлений, которые никто не спросит. */
+const noWords = () => new Promise<PageNotes>(() => {});
+
+const NOTE: PageInboxEntry = {
+  notification: 'exampleUi/todo/taskAssigned',
+  data: { title: 'Хлеб' },
+  links: [{ screen: 'exampleUi/users/userCard', params: {} }],
+};
+
 const LEFT: PageLeftAct = {
   region: 'main',
   address: { screen: 'exampleUi/todo/taskList', params: { page: 0 } },
@@ -148,6 +178,7 @@ const shell = (
   const link = session(subject);
   const theme = themes();
   const left = leftovers();
+  const notes = inbox();
   const calls: unknown[] = [];
   const states = new Map<string, PageViewState>();
   const listeners = new Map<string, Set<(state: PageViewState) => void>>();
@@ -174,6 +205,11 @@ const shell = (
       forgetLeft: (act) => {
         calls.push(['forgetLeft', act]);
       },
+      inbox: () => notes.source,
+      forgetNote: (entry) => {
+        calls.push(['forgetNote', entry]);
+        notes.set(notes.source.get().filter((each) => each !== entry));
+      },
       source: (region) => ({
         get: () => states.get(region) ?? EMPTY,
         subscribe: (listener) => {
@@ -186,6 +222,10 @@ const shell = (
       ...client,
     },
     entries: [],
+    notes: () => {
+      calls.push(['notes']);
+      return noWords();
+    },
     theme: theme.source,
     fault: () => calls.push(['fault']),
   });
@@ -195,6 +235,7 @@ const shell = (
     link,
     theme,
     left,
+    notes,
     later: (minutes: number) => {
       now += minutes * 60_000;
     },
@@ -288,9 +329,12 @@ describe('ModuleShell — каркас страницы', () => {
         leftActs: () => leftovers().source,
         openLeft: async () => {},
         forgetLeft: () => {},
+        inbox: () => inbox().source,
+        forgetNote: () => {},
         source: () => ({ get: () => EMPTY, subscribe: () => () => {} }),
       },
       entries: [],
+      notes: noWords,
       now: () => 0,
       theme: themes().source,
       fault: () => calls.push(['fault']),
@@ -314,9 +358,12 @@ describe('ModuleShell — каркас страницы', () => {
         leftActs: () => leftovers().source,
         openLeft: async () => {},
         forgetLeft: () => {},
+        inbox: () => inbox().source,
+        forgetNote: () => {},
         source: () => ({ get: () => EMPTY, subscribe: () => () => {} }),
       },
       entries: [],
+      notes: noWords,
       theme: themes().source,
       fault: () => calls.push('fault'),
       now: () => 0,
@@ -728,6 +775,7 @@ describe('ModuleShell — полосы о связи и выпуске', () => {
       link: 'offline',
       outdated: false,
       leftActs: [],
+      notes: [],
     });
 
     change('main', { ...EMPTY, note: 'Не вышло', failed: true });
@@ -744,8 +792,14 @@ describe('ModuleShell — полосы о связи и выпуске', () => {
     link.set({ link: 'offline' });
 
     expect(seen).toEqual([
-      { link: 'online', outdated: false, leftActs: [] },
-      { link: 'offline', outdated: false, since: '19:05', leftActs: [] },
+      { link: 'online', outdated: false, leftActs: [], notes: [] },
+      {
+        link: 'offline',
+        outdated: false,
+        since: '19:05',
+        leftActs: [],
+        notes: [],
+      },
     ]);
   });
 
@@ -841,5 +895,73 @@ describe('ModuleShell — полосы о связи и выпуске', () => {
     });
     await failing.made.openLeft(LEFT);
     expect(failing.calls).toEqual([['fault']]);
+  });
+});
+
+describe('ModuleShell — уведомления', () => {
+  const ready: PageViewState = {
+    status: 'ready',
+    refreshing: false,
+    issues: [],
+  };
+
+  it('слова берутся после первого показа main, не раньше, и один раз', () => {
+    const { calls, change } = shell();
+    change('side', ready);
+    change('main', { ...ready, status: 'loading' });
+    expect(calls).toEqual([]);
+
+    change('main', ready);
+    change('main', { ...ready });
+
+    expect(calls).toEqual([['notes']]);
+  });
+
+  it('новая запись доходит до полосы', () => {
+    const { made, notes } = shell();
+    const seen: (readonly string[])[] = [];
+    made.watchNotice((notice) =>
+      seen.push(notice.notes.map(({ label }) => label)),
+    );
+
+    notes.set([NOTE]);
+
+    expect(seen.at(-1)).toEqual(['Тебе назначена задача']);
+    expect(made.notice().notes).toHaveLength(1);
+  });
+
+  it('openNote снимает запись и открывает экран', async () => {
+    const { made, calls, notes } = shell();
+    notes.set([NOTE]);
+    const link = made.notice().notes[0]?.links[0];
+    const address = link?.address ?? { screen: '', params: {} };
+
+    await made.openNote('1', address);
+
+    expect(calls).toEqual([
+      ['notes'],
+      ['forgetNote', NOTE],
+      ['openLink', address],
+    ]);
+    expect(made.notice().notes).toEqual([]);
+  });
+
+  it('отказ открытия не бросает, а попадает в журнал', async () => {
+    const { made, calls } = shell(undefined, {
+      openLink: () => Promise.reject(new Error('нет кода')),
+    });
+
+    await made.openNote('1', { screen: 'x', params: {} });
+
+    expect(calls).toEqual([['fault']]);
+  });
+
+  it('forgetNote убирает запись', () => {
+    const { made, notes } = shell();
+    notes.set([NOTE]);
+
+    made.forgetNote('1');
+
+    expect(made.notice().notes).toEqual([]);
   });
 });

@@ -395,6 +395,11 @@ export class PageClient {
     return this.notes.source;
   }
 
+  /** «Скрыть» запись `inbox()`: повтор того же события её не вернёт. */
+  forgetNote(entry: PageInboxEntry): void {
+    this.notes.forget(entry);
+  }
+
   /**
    * Несделанное и неизвестное на экранах, с которых человек ушёл, — источник
    * вида, один на всю жизнь вкладки. Строка уходит, когда её экран встаёт в
@@ -1774,7 +1779,7 @@ export class PageClient {
   }
 
   /**
-   * Человек пришёл или сменился — прежнее несделанное не его. `fresh` —
+   * Человек пришёл или сменился — прежние несделанное и уведомления не его. `fresh` —
    * новое соединение: на том же субъект с другими ролями — тот же человек.
    */
   private identify({ subject }: HelloContext, fresh: boolean): void {
@@ -1786,6 +1791,7 @@ export class PageClient {
     if (!other) return;
     this.owner += 1;
     this.missed.clear();
+    this.notes.clear();
   }
 
   /** Новое значение `session()` — только когда что-то сменилось. */

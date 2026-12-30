@@ -7,12 +7,15 @@ import type {
 } from '../client/page-client.types';
 import type { PageLeftAct } from '../client/page-left-acts.types';
 import { PageUrls } from '../url/page-urls';
+import type { PageNotes } from '../view/page-notes';
 import type { PageViewState } from '../view/page-view-state.types';
 import type { ViewSource } from '../view/view-source.types';
 import type { AppGiven, ModuleEntry, ModuleSlotGiven } from './module.types';
 import type { ModuleSlot } from './module-slot';
 import { RegionModules } from './region-modules';
 import { type RegionPlace, regionPlace } from './region-place';
+import { type ShellNote, ShellNotes } from './shell-notes';
+import { shellTime } from './shell-time';
 
 /** Полоса над областью: закрыть и что стоит на её месте. */
 export type RegionBar = {
@@ -39,6 +42,8 @@ export type PageNotice = {
   readonly since?: string;
   /** Несделанное на экранах, с которых человек ушёл (`PageClient.leftActs`). */
   readonly leftActs: readonly PageLeftAct[];
+  /** Уведомления вкладки (`PageClient.inbox`), старые впереди. */
+  readonly notes: readonly ShellNote[];
 };
 
 /**
@@ -60,8 +65,12 @@ export type ModuleShellSpec<Target> = Pick<
     | 'leftActs'
     | 'openLeft'
     | 'forgetLeft'
+    | 'inbox'
+    | 'forgetNote'
   >;
   readonly entries: readonly ModuleEntry<Target>[];
+  /** Слова уведомлений — отдельным куском; зовётся раз. */
+  notes(): Promise<PageNotes>;
   /** Часы страницы, мс. */
   readonly now: () => number;
   /** Тема системы. */
@@ -84,6 +93,8 @@ export class ModuleShell<Target> {
   /** Данное приложения модулям — из связи и контекста клиента. */
   readonly app: ViewSource<AppGiven>;
 
+  private readonly notes: ShellNotes;
+
   private signedOut = false;
   private released = false;
   /** Область, экран в которой открыли последним. */
@@ -99,6 +110,13 @@ export class ModuleShell<Target> {
   constructor(private readonly spec: ModuleShellSpec<Target>) {
     this.urls = new PageUrls({ app: spec.app, routes: spec.routes ?? [] });
     this.codec = new AddressCodec(spec.app.set);
+    this.notes = new ShellNotes({
+      app: spec.app,
+      client: spec.client,
+      now: spec.now,
+      load: () => spec.notes(),
+      fault: () => spec.fault(),
+    });
     // Раньше слушателей полос: им — уже с новой областью впереди.
     for (const region of REGIONS) this.track(region);
     this.trackOutage();
@@ -134,21 +152,17 @@ export class ModuleShell<Target> {
   private trackOutage(): void {
     this.spec.client.session().subscribe(({ link, context }) => {
       if (link !== 'offline') this.since = undefined;
-      else {
-        const { locale, timeZone } = context;
-        this.since ??= new Intl.DateTimeFormat(locale, {
-          hour: '2-digit',
-          minute: '2-digit',
-          timeZone,
-        }).format(this.spec.now());
-      }
+      else this.since ??= shellTime(context, this.spec.now());
     });
   }
 
   private track(region: PageRegionName): void {
     let before: PageViewState | undefined;
     this.spec.client.source(region).subscribe((state) => {
-      if (region === 'main' && state.status === 'ready') this.shown = true;
+      if (region === 'main' && state.status === 'ready') {
+        this.shown = true;
+        this.notes.prepare();
+      }
       this.trackLeft(region, before, state);
       if (region === 'modal') {
         before = state;
@@ -204,6 +218,7 @@ export class ModuleShell<Target> {
       link,
       outdated: this.released,
       leftActs: this.spec.client.leftActs().get(),
+      notes: this.notes.list,
       // Пока ни один экран не прочитан, данных нет — и времени у них тоже.
       ...(link === 'offline' && this.shown && this.since !== undefined
         ? { since: this.since }
@@ -222,10 +237,12 @@ export class ModuleShell<Target> {
       acts = next;
       tell();
     });
+    const stopNotes = this.notes.watch(tell);
     this.own.add(tell);
     return () => {
       stop();
       stopActs();
+      stopNotes();
       this.own.delete(tell);
     };
   }
@@ -308,6 +325,24 @@ export class ModuleShell<Target> {
   /** «Скрыть» строки `notice().leftActs`. */
   readonly forgetLeft = (act: PageLeftAct): void => {
     this.spec.client.forgetLeft(act);
+  };
+
+  /** «Открыть» уведомления: запись прочитана, экран — по размещению. */
+  readonly openNote = async (
+    key: string,
+    address: AddressJson,
+  ): Promise<void> => {
+    this.notes.forget(key);
+    try {
+      await this.spec.client.openLink(address);
+    } catch {
+      this.spec.fault();
+    }
+  };
+
+  /** «Скрыть» уведомления. */
+  readonly forgetNote = (key: string): void => {
+    this.notes.forget(key);
   };
 
   readonly close = (region: PageRegionName): void => {

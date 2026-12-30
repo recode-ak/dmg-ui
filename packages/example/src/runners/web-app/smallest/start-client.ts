@@ -28,6 +28,8 @@ export const startClient = (env: PageEnv): Promise<void> =>
         end,
         codes,
         history: new PageBrowserHistory(env.browser),
+        notes: async () =>
+          (await import('../web-app-notes')).webAppNotes(ExampleWebAppUiAppDef),
         entries: (client, passports, fault) =>
           moduleEntries({
             set: ExampleWebAppUiSetDef,

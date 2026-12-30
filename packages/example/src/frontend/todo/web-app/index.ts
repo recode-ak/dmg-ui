@@ -1,4 +1,4 @@
-// Модуль `todo` web-приложения: вид на Svelte.
+// Модуль `todo` web-приложения: вид на Svelte и слова уведомлений.
 
 import { svelteModule } from 'dmg-ui/web-svelte';
 import type { ModuleCode, ModulePages } from 'dmg-ui/web-ui';
@@ -9,3 +9,5 @@ export const todoModule = (
   pages: ModulePages,
   nameOf: NameOf,
 ): ModuleCode<HTMLElement> => svelteModule(TodoView, { pages, nameOf });
+
+export { todoNotes } from './todo-notes';
