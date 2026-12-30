@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'bun:test';
+import { useTempDir } from 'dmg-core/testing';
 import type { AppCodeLoaders } from 'dmg-ui';
-import { type PageEnv, startPage } from './page-start';
+import { type ModuleEntry, PageWire } from 'dmg-ui/web-ui';
+import { MemoryPageHistory } from 'dmg-ui/web-ui/testing';
+import { exampleCodes } from '../../example-codes';
+import { examplePagesRoutes } from '../../web/example-pages.routes';
+import { ExamplePagesUiAppDef } from '../../web/example-pages.ui-app';
+import { exampleSubjectWire } from '../../web/example-subject.wire';
+import { exampleWorld, TOKEN_ANNA } from '../../web/testing/example-world';
+import { StepPlace } from '../../web/view/step-place';
+import { RELEASE_WAIT_MS } from './page-release';
+import { openPage, type PageEnv, startPage } from './page-start';
 
 const WORDS = { unavailable: 'Нет', later: 'Позже', retry: 'Ещё раз' };
 const CODES = {} as AppCodeLoaders;
@@ -124,5 +134,143 @@ describe('startPage — запуск страницы', () => {
     expect(lost).toBe(1);
     listeners.get('pagehide')?.({});
     await done;
+  });
+});
+
+const tmp = useTempDir('page-start-');
+
+const ENTRY = 'http://example.test/_app-1a2b.js';
+
+/** Открытая страница на настоящем клиенте; `asked` — запросы к серверу. */
+const opened = async (tag: { src: string } | null = { src: ENTRY }) => {
+  const { env } = page();
+  const asked: [string, RequestInit | undefined][] = [];
+  let markup: { src: string } | null = tag;
+  let status = 404;
+  Object.assign(env.browser, {
+    document: { querySelector: () => markup ?? null },
+    fetch: async (url: string, init?: RequestInit) => {
+      asked.push([url, init]);
+      return new Response(null, { status });
+    },
+    matchMedia: () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }),
+  });
+  const world = exampleWorld(tmp().path);
+  const connect = async () => {
+    const connected = await new PageWire(world.host).connect(TOKEN_ANNA);
+    if (!connected.ok) throw new Error('нет соединения');
+    return connected.value;
+  };
+  const end = await connect();
+  const failing: ModuleEntry<HTMLElement>[] = [
+    {
+      passport: {} as ModuleEntry<HTMLElement>['passport'],
+      load: () => Promise.reject(new Error('нет куска')),
+    },
+  ];
+  const { client, shell } = openPage(env, {
+    app: ExamplePagesUiAppDef,
+    codes: exampleCodes({}, ExamplePagesUiAppDef),
+    routes: examplePagesRoutes,
+    placements: [],
+    end,
+    history: new MemoryPageHistory(),
+    stepPlace: StepPlace.key,
+    reviveSubject: exampleSubjectWire.revive,
+    notes: () => Promise.reject(new Error('нет слов')),
+    entries: () => failing,
+  });
+  // Что каркас получил: загрузчики, обёрнутые проверкой выпуска.
+  const { spec } = shell as unknown as {
+    spec: {
+      entries: readonly ModuleEntry<HTMLElement>[];
+      notes(): Promise<unknown>;
+    };
+  };
+  // Разметку каркас потом сносит вместе с тегом.
+  markup = null;
+  return {
+    asked,
+    shell,
+    spec,
+    server: (next: number) => {
+      status = next;
+    },
+    drop: async () => {
+      end.close();
+      await turn();
+    },
+    back: async () => {
+      client.attach(await connect());
+      await turn();
+    },
+  };
+};
+
+describe('openPage — новый выпуск', () => {
+  it('первое соединение не спрашивает', async () => {
+    const { asked } = await opened();
+
+    await turn();
+
+    expect(asked).toEqual([]);
+  });
+
+  it('возврат после обрыва — HEAD своего входа мимо кэша; 404 — полоса', async () => {
+    const { asked, shell, drop, back } = await opened();
+
+    await drop();
+    expect(asked).toEqual([]);
+    await back();
+
+    expect(asked.map(([url]) => url)).toEqual([ENTRY]);
+    const [, init] = asked[0] ?? [];
+    expect(init).toMatchObject({ method: 'HEAD', cache: 'no-store' });
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    expect(RELEASE_WAIT_MS).toBe(10_000);
+    expect(shell.notice().outdated).toBe(true);
+  });
+
+  it('вход на месте — полосы нет', async () => {
+    const { asked, shell, server, drop, back } = await opened();
+    server(200);
+
+    await drop();
+    await back();
+
+    expect(asked).toHaveLength(1);
+    expect(shell.notice().outdated).toBe(false);
+  });
+
+  it.each([
+    [
+      'модуль',
+      (spec: Awaited<ReturnType<typeof opened>>['spec']) =>
+        spec.entries[0]?.load(1) ?? Promise.resolve(),
+    ],
+    [
+      'слова уведомлений',
+      (spec: Awaited<ReturnType<typeof opened>>['spec']) => spec.notes(),
+    ],
+  ])('не приехал %s — спрошено, отказ доходит до каркаса', async (_, load) => {
+    const { asked, spec } = await opened();
+
+    await expect(load(spec)).rejects.toThrow(/нет/);
+    await turn();
+
+    expect(asked.map(([url]) => url)).toEqual([ENTRY]);
+  });
+
+  it('нет тега входа — не спрашивает', async () => {
+    const { asked, spec } = await opened(null);
+
+    await spec.notes().catch(() => {});
+    await turn();
+
+    expect(asked).toEqual([]);
   });
 });

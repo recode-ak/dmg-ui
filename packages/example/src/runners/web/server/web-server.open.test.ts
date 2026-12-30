@@ -69,14 +69,12 @@ const cookieOf = (response: Response): string => {
 };
 
 describe('WebServer с open — кто пришёл', () => {
-  test('без cookie — none и версия сборки; cookie не ставит', async () => {
+  test('без cookie — none; cookie не ставит', async () => {
     const s = await start();
 
     const response = await s.ask('/_me');
-    const body = (await response.json()) as { who: string; release: string };
 
-    expect(body).toEqual({ who: 'none', release: expect.any(String) });
-    expect(body.release).not.toBe('');
+    expect(await response.json()).toEqual({ who: 'none' });
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.headers.getSetCookie()).toEqual([]);
   });

@@ -15,6 +15,7 @@ import {
   type PageRouteDef,
   PageSystemClock,
 } from 'dmg-ui/web-ui';
+import { PageRelease, RELEASE_WAIT_MS } from './page-release';
 import { guardPresses } from './press-guard';
 import { faultLine } from './shell-focus';
 import { themeSource } from './theme-source';
@@ -132,7 +133,29 @@ type OpenPage = {
   boot(): Promise<void>;
 };
 
-/** Клиент страницы и правила каркаса на одном соединении. */
+/**
+ * Жив ли на сервере входной файл этой страницы. Адрес берётся из тега сразу:
+ * каркас потом снимает разметку вместе с ним. Нет тега — проверять нечего.
+ */
+const entryProbe = ({ browser }: PageEnv): (() => Promise<number>) => {
+  const entry = browser.document.querySelector<HTMLScriptElement>(
+    'script[type="module"][src]',
+  )?.src;
+  return async () => {
+    if (entry === undefined) return 200;
+    const { status } = await browser.fetch(entry, {
+      method: 'HEAD',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(RELEASE_WAIT_MS),
+    });
+    return status;
+  };
+};
+
+/**
+ * Клиент страницы и правила каркаса на одном соединении. О новом выпуске
+ * спрашивает после возврата связи и после неудачной загрузки кода.
+ */
 export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
   const { entries, notes, ...given } = spec;
   const { app, routes, placements } = given;
@@ -145,16 +168,29 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
     faults: failed,
   });
   const passports = ModulePassports.of(app, routes);
+  const release = new PageRelease({
+    ask: entryProbe(env),
+    outdated: () => shell.outdated(),
+  });
   const shell = new ModuleShell<HTMLElement>({
     app,
     routes,
     placements,
     client,
-    entries: entries(client, passports, fault),
-    notes,
+    entries: entries(client, passports, fault).map(({ passport, load }) => ({
+      passport,
+      load: (attempt) => release.chunk(load(attempt)),
+    })),
+    notes: () => release.chunk(notes()),
     now: Date.now,
     theme: themeSource(env.browser),
     fault,
+  });
+  // После переподключения сервер мог стать новым выпуском.
+  let dropped = false;
+  client.session().subscribe(({ link }) => {
+    if (link === 'online' && dropped) void release.check();
+    dropped = link !== 'online';
   });
   return {
     client,

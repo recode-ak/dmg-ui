@@ -4,7 +4,6 @@ import type { GuestPasses } from './guest-passes';
 import { GUEST_TTL_S } from './guest-passes.const';
 import type { PeopleTokens } from './people-tokens';
 import { COOKIE_ATTRIBUTES } from './web-server.const';
-import type { WebAssets } from './web-server.types';
 
 /**
  * Вход раннера, открытого без входа (D-UI-237): кто пришёл (`/_me`), пропуск
@@ -12,25 +11,12 @@ import type { WebAssets } from './web-server.types';
  * Источник каждого `POST` сервер проверяет до вызова.
  */
 export class OpenEntry {
-  /** Отпечаток сборки клиента: по нему вкладка узнаёт, что сервер обновился. */
-  private readonly release: string;
-
   constructor(
     private readonly tokens: PeopleTokens,
     private readonly passes: GuestPasses,
-    assets: WebAssets,
     private readonly origins: () => readonly string[],
     private readonly switchAdmin: (uuid: string) => Promise<void>,
-  ) {
-    const hash = new Bun.CryptoHasher('sha256');
-    hash.update(assets.code);
-    hash.update(assets.styles);
-    for (const { path, code } of assets.chunks ?? []) {
-      hash.update(path);
-      hash.update(code);
-    }
-    this.release = hash.digest('hex').slice(0, 16);
-  }
+  ) {}
 
   /** `uuid` по пропуску: человека, иначе гостя. */
   async uuidOf(token: string): Promise<string | undefined> {
@@ -48,10 +34,7 @@ export class OpenEntry {
         : guest !== undefined
           ? { who: 'guest', uuid: guest }
           : { who: 'none' };
-    return Response.json(
-      { ...who, release: this.release },
-      { headers: { 'Cache-Control': 'no-store' } },
-    );
+    return Response.json(who, { headers: { 'Cache-Control': 'no-store' } });
   }
 
   /** Пропуск гостя тому, у кого нет годного: ни гостевого, ни человека. */

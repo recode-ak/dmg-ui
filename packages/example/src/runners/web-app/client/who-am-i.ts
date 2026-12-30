@@ -8,7 +8,6 @@ export const WHO_TIMEOUT_MS = 5000;
 const Answer = v.object({
   who: v.picklist(['none', 'guest', 'user']),
   uuid: v.optional(v.string()),
-  release: v.string(),
 });
 
 export type WhoAmI =

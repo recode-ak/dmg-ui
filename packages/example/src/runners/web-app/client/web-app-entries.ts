@@ -23,17 +23,3 @@ export const webAppEntries = (
     drafts,
     fault: faults,
   });
-
-/** Входы, сообщающие о неудаче загрузки кода: не вышел ли новый выпуск. */
-export const tellUnloaded = <Target>(
-  entries: readonly ModuleEntry<Target>[],
-  unloaded: () => void,
-): readonly ModuleEntry<Target>[] =>
-  entries.map(({ passport, load }) => ({
-    passport,
-    load: (attempt) =>
-      load(attempt).catch((error) => {
-        unloaded();
-        throw error;
-      }),
-  }));

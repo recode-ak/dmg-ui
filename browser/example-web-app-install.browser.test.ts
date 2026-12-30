@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { InProcEventBus } from 'dmg-core/app';
 import { MemoryLogger, useTempDir } from 'dmg-core/testing';
 import { ExampleApp, type ExampleUser } from 'dmg-core/testing/example';
@@ -12,7 +12,8 @@ import {
 } from '../packages/example/src/runners/web-app/server/page-assets';
 import { servePage } from '../packages/example/src/runners/web-app/server/page-server';
 import { Browser } from './browser';
-import { shown } from './example-web-app.probes';
+import { setValue } from './example-web.probes';
+import { region, shown, unfoldNew } from './example-web-app.probes';
 
 // Наименьший клиент на `page-server.ts` в настоящем Chrome: пропуск, по
 // которому человек остаётся собой, и новый выпуск при открытой странице.
@@ -21,6 +22,8 @@ const SECONDS = 30_000;
 const WEB_APP = '../packages/example/src/runners/web-app';
 const COOKIE = 'example_pass';
 const [person] = EXAMPLE_PEOPLE;
+const TITLE = `${region('main')} form[data-form="create"] input[name="title"]`;
+const OUTDATED = '[data-notice="outdated"]';
 
 const tmp = useTempDir('example-web-app-install-');
 const stops: Array<() => Promise<void> | void> = [];
@@ -29,10 +32,26 @@ afterEach(async () => {
   for (const stop of stops.splice(0).reverse()) await stop();
 });
 
-const built = pageAssets({
-  entry: resolve(import.meta.dir, WEB_APP, 'smallest/main.ts'),
-  sheets: [resolve(import.meta.dir, WEB_APP, 'page-kit/page.css')],
-});
+const SMALLEST = resolve(import.meta.dir, WEB_APP, 'smallest/main.ts');
+const build = (entry: string) =>
+  pageAssets({
+    entry,
+    sheets: [resolve(import.meta.dir, WEB_APP, 'page-kit/page.css')],
+  });
+const built = build(SMALLEST);
+
+/** Следующий выпуск того же клиента: другой код входа — другое его имя. */
+const nextRelease = async () => {
+  const entry = join(tmp().path, 'main.ts');
+  // Копией, а не импортом: импорт ради эффекта сборка выбросила бы целиком.
+  const main = await Bun.file(SMALLEST).text();
+  const start = JSON.stringify(resolve(SMALLEST, '../start-client'));
+  await Bun.write(
+    entry,
+    `${main.replace("'./start-client'", start)}console.log('второй выпуск');\n`,
+  );
+  return build(entry);
+};
 
 /**
  * Сервер наименьшего клиента. Пропуска живут дольше сервера: перезапуск их не
@@ -143,6 +162,56 @@ describe('пропуск по запросу страницы в Chrome', () => 
       await page.waitFor('button.dmg-go');
 
       expect(await page.text('body')).toContain('Сейчас недоступно');
+    },
+    SECONDS,
+  );
+});
+
+describe('новый выпуск при открытой странице в Chrome', () => {
+  test(
+    'тот же выпуск после перезапуска молчит; другой — полоса, набранное цело, «Обновить» убирает',
+    async () => {
+      const server = await serve();
+      const page = await open();
+      await page.goto(server.origin);
+      await page.waitFor(shown('main', 'taskList'));
+      await unfoldNew(page);
+      await setValue(page, TITLE, 'Набранное');
+      // Ответы на проверку выпуска: виден сам запрос, а не только полоса.
+      await page.evaluate(`(() => {
+        window.asked = [];
+        const real = window.fetch.bind(window);
+        window.fetch = async (url, init) => {
+          const response = await real(url, init);
+          if (init?.method === 'HEAD') window.asked.push(response.status);
+          return response;
+        };
+      })()`);
+
+      await server.restart();
+      await page.waitUntil('window.asked.length === 1', 15_000);
+
+      expect(await page.evaluate<number[]>('window.asked')).toEqual([200]);
+      expect(
+        await page.evaluate<boolean>(`!document.querySelector('${OUTDATED}')`),
+      ).toBe(true);
+
+      await server.restart(await nextRelease());
+      await page.waitFor(OUTDATED, 15_000);
+
+      expect(await page.text(OUTDATED)).toContain('Вышло обновление');
+      expect(
+        await page.evaluate<string>(`document.querySelector('${TITLE}').value`),
+      ).toBe('Набранное');
+
+      await page.waitUntil(
+        `!document.querySelector('${OUTDATED} button').disabled`,
+      );
+      await page.clickToLoad(`${OUTDATED} button`);
+      await page.waitFor(shown('main', 'taskList'));
+      expect(
+        await page.evaluate<boolean>(`!document.querySelector('${OUTDATED}')`),
+      ).toBe(true);
     },
     SECONDS,
   );

@@ -65,7 +65,6 @@ export class WebServer {
       this.open = new OpenEntry(
         tokens,
         passes,
-        assetsOf,
         () => this.origins,
         (uuid) => web.switchAdmin(uuid),
       );

@@ -47,7 +47,6 @@ const user = (uuid: string): WhoAmI => ({
   kind: 'answer',
   who: 'user',
   uuid,
-  release: 'r',
 });
 
 describe('LeaveMark — отметка выхода в localStorage', () => {
@@ -78,7 +77,7 @@ describe('LeaveMark — отметка выхода в localStorage', () => {
     ['вошёл другой — стоит', user(BORIS), true],
     [
       'гость — стоит',
-      { kind: 'answer', who: 'guest', uuid: ANNA, release: 'r' } as const,
+      { kind: 'answer', who: 'guest', uuid: ANNA } as const,
       true,
     ],
     ['ответа нет — стоит', { kind: 'unreachable' } as const, true],
@@ -151,7 +150,6 @@ describe('LeaveNote — записка «выхожу» этой вкладки'
   const answered = (who: 'none' | 'guest'): WhoAmI => ({
     kind: 'answer',
     who,
-    release: 'r',
   });
 
   it('тот же человек — выход не состоялся: записка снята, уходить некому', () => {

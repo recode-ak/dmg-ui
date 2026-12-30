@@ -18,21 +18,19 @@ import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { openPage, type PageEnv, startPage } from '../page-kit/page-start';
 import { faultLine } from '../page-kit/shell-focus';
 import { LeaveMark, LeaveNote, sendLeave } from './leave-mark';
-import { ReleaseWatch } from './release-watch';
 import Shell from './Shell.svelte';
 import { SHELL_WORDS } from './shell-texts.const';
 import { TabHistory } from './tab-history';
 import { forgetDrafts, leaveTab } from './tab-leave';
 import { TabPerson } from './tab-person';
-import { tellUnloaded, webAppEntries } from './web-app-entries';
+import { webAppEntries } from './web-app-entries';
 import { takeGuestPass, type WhoAmI, whoAmI } from './who-am-i';
 
 /** Владелец черновиков гостя: субъекта у него нет. */
 const GUEST_OWNER = 'guest';
 
-/** Учебное приложение: `page-kit` и сверху вход людей, гость, выход, выпуск. */
+/** Учебное приложение: `page-kit` и сверху вход людей, гость, выход. */
 export class WebAppClient {
-  private readonly releases: ReleaseWatch;
   private readonly mark: LeaveMark;
   private readonly note: LeaveNote;
   /** Вкладка с открытым соединением: ей решать после неудачных попыток. */
@@ -42,7 +40,6 @@ export class WebAppClient {
   private entered: WhoAmI = { kind: 'unreachable' };
 
   constructor(private readonly env: PageEnv) {
-    this.releases = new ReleaseWatch(() => this.shell?.outdated());
     this.mark = new LeaveMark(env.browser);
     this.note = new LeaveNote(env.browser);
   }
@@ -64,13 +61,11 @@ export class WebAppClient {
     });
   }
 
-  private async who(): Promise<WhoAmI> {
-    const me = await whoAmI({
+  private who(): Promise<WhoAmI> {
+    return whoAmI({
       fetch: (url) => this.env.browser.fetch(url),
       clock: new PageSystemClock(),
     });
-    this.releases.see(me);
-    return me;
   }
 
   /** До соединения нужен пропуск: нет никакого — взять гостевой. */
@@ -119,10 +114,7 @@ export class WebAppClient {
       notes: async () =>
         (await import('../web-app-notes')).webAppNotes(ExampleWebAppUiAppDef),
       entries: (client, passports, fault) =>
-        tellUnloaded(
-          webAppEntries(client, passports, fault, drafts),
-          () => void this.who(),
-        ),
+        webAppEntries(client, passports, fault, drafts),
     });
     let view: Record<string, unknown> | undefined;
     const tab = new TabPerson({
@@ -155,11 +147,7 @@ export class WebAppClient {
       },
     });
     this.tab = tab;
-    reconnector.follow(end, (next) => {
-      // После переподключения сервер мог стать новым выпуском.
-      void this.who();
-      return tab.next(next);
-    });
+    reconnector.follow(end, (next) => tab.next(next));
     tab.first(end);
     this.shell = shell;
     // Заготовка страницы своё отстояла.

@@ -42,7 +42,6 @@ const end = (uuid?: string) => {
 const me = (who: 'user' | 'guest' | 'none', uuid?: string): WhoAmI => ({
   kind: 'answer',
   who,
-  release: 'r',
   ...(uuid === undefined ? {} : { uuid }),
 });
 

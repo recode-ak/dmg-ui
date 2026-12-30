@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import {
-  type ModuleEntry,
-  type ModulePassport,
   ModulePassports,
   type PageClient,
   PageMemoryDrafts,
 } from 'dmg-ui/web-ui';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
-import { tellUnloaded, webAppEntries } from './web-app-entries';
+import { webAppEntries } from './web-app-entries';
 
 const passports = ModulePassports.of(
   ExampleWebAppUiAppDef,
@@ -31,30 +29,5 @@ describe('webAppEntries — модули каркаса', () => {
     expect(() =>
       webAppEntries(client, [{ ...first, name: 'unknown' }], () => {}, DRAFTS),
     ).toThrow(/unknown/);
-  });
-});
-
-describe('tellUnloaded — неудача загрузки кода', () => {
-  it('сказана, а отказ доходит до места; удача молчит', async () => {
-    const calls: string[] = [];
-    const made = {} as Awaited<ReturnType<ModuleEntry<never>['load']>>;
-    const passport = passports[0] as ModulePassport;
-    const [entry] = tellUnloaded(
-      [
-        {
-          passport,
-          load: async (attempt) => {
-            if (attempt === 0) throw new Error('нет куска');
-            return made;
-          },
-        },
-      ],
-      () => calls.push('unloaded'),
-    );
-
-    await expect(entry?.load(0)).rejects.toThrow('нет куска');
-    expect(await entry?.load(1)).toBe(made);
-    expect(calls).toEqual(['unloaded']);
-    expect(entry?.passport).toBe(passport);
   });
 });

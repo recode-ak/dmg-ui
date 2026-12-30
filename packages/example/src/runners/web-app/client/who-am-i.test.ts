@@ -15,14 +15,13 @@ describe('whoAmI', () => {
 
     const outcome = await ask(async (url) => {
       asked.push(url);
-      return Response.json({ who: 'guest', uuid: 'g-1', release: 'abc' });
+      return Response.json({ who: 'guest', uuid: 'g-1' });
     });
 
     expect(outcome).toEqual({
       kind: 'answer',
       who: 'guest',
       uuid: 'g-1',
-      release: 'abc',
     });
     expect(asked).toEqual(['/_me']);
   });
@@ -47,8 +46,8 @@ describe('whoAmI', () => {
   test.each([
     ['5xx', () => new Response('{}', { status: 503 })],
     ['не JSON', () => new Response('<html>')],
-    ['без известного поля', () => Response.json({ who: 'none' })],
-    ['чужое значение', () => Response.json({ who: 'admin', release: 'a' })],
+    ['без известного поля', () => Response.json({ uuid: 'g-1' })],
+    ['чужое значение', () => Response.json({ who: 'admin' })],
   ])('%s — broken', async (_name, response) => {
     const outcome = await ask(async () => response());
 
