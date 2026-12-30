@@ -19,7 +19,7 @@
 
 ```ts
 // `spec` — прочие поля `servePage` из шага 7.
-let server: Awaited<ReturnType<typeof servePage>> | undefined;
+let server: Awaited<ReturnType<typeof servePage<AppUser>>> | undefined;
 try {
   const page = await readPage(resolve('dist/page'), await codeVersion());
   server = await servePage<AppUser>({ ...spec, ...page });

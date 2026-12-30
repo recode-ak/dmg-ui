@@ -82,7 +82,10 @@ export const codeVersion = async (): Promise<string> => {
     stdout: 'pipe',
     stderr: 'ignore',
   });
-  const [head, code] = await Promise.all([git.stdout.text(), git.exited]);
+  const [head, code] = await Promise.all([
+    new Response(git.stdout).text(),
+    git.exited,
+  ]);
   if (code !== 0) {
     throw new Error(
       'codeVersion: git rev-parse HEAD не вышел — запускай из копии репозитория',
