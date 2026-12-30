@@ -33,7 +33,9 @@ export class PageNotes {
     const lines = [
       ...(missing.length > 0 ? [`нет слов для ${names(missing)}`] : []),
       ...(outside.length > 0 ? [`${names(outside)} вне приложения`] : []),
-      ...(doubled.length > 0 ? [`двое слов для ${names(doubled)}`] : []),
+      ...(doubled.length > 0
+        ? [`два представления для ${names(doubled)}`]
+        : []),
     ];
     if (lines.length > 0) {
       const head = `UI-06: ${REGISTRY} приложения ${app.name}`;

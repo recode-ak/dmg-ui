@@ -14,19 +14,26 @@
 
 ## Откуда слова
 
-Подпись берётся из Def. Подробности — `PageNotes`: по одному представлению на каждое уведомление приложения, одним ленивым куском. Не приехал кусок или представление бросило — остаётся подпись, в журнал уходит строка.
+Уведомление должно быть в `notifications` приложения, а шлёт его на страницу `UiNotifier` — [Сервер](./web-modules-server.md). Подпись берётся из Def. Подробности — `PageNotes`: по одному представлению на каждое уведомление приложения, одним ленивым куском. Не приехал кусок или представление бросило — остаётся подпись, в журнал уходит строка.
 
 ```ts
-// frontend/loans/web-app/loans-notes.ts — рядом с модулем
-export const loansNotes = [
-  PageNotePresenter.for(BookLentNotificationDef, ({ title }) => title),
-];
 // runners/web-app/web-app-notes.ts — один на приложение
+import type { AnyUiAppDef } from 'dmg-ui';
+import { PageNotePresenter, PageNotes } from 'dmg-ui/web-ui';
+import { BookLentNotificationDef } from '../../platform/ui';
+
 export const webAppNotes = (app: AnyUiAppDef): PageNotes =>
-  PageNotes.of(app, [...loansNotes]);
-// в openPage(…)
+  PageNotes.of(app, [
+    PageNotePresenter.for(BookLentNotificationDef, ({ title }) => title),
+  ]);
+```
+
+```ts
+// runners/web-app/client/start-client.ts, в openPage(…)
 notes: async () => (await import('../web-app-notes')).webAppNotes(LibraryWebUiAppDef),
 ```
+
+Слова всех модулей — в этом файле, модуль их не экспортирует: раннер берёт модуль только через его `index.ts`, а вход тянет вид, и вместе со словами поехал бы код раздела.
 
 Подпись в тексте не повторяй: каркас ставит её рядом. Сказать больше нечего — `() => ''`. Тексты чата не переноси: в них «кнопкой ниже» и «в этот чат».
 
@@ -36,6 +43,10 @@ notes: async () => (await import('../web-app-notes')).webAppNotes(LibraryWebUiAp
 
 ```ts
 // runners/web-app/web-app-notes.test.ts
+import { expect, test } from 'bun:test';
+import { LibraryWebUiAppDef } from './library-web.ui-app';
+import { webAppNotes } from './web-app-notes';
+
 test('слова есть у каждого уведомления', () => {
   expect(() => webAppNotes(LibraryWebUiAppDef)).not.toThrow();
 });

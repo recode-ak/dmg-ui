@@ -70,19 +70,31 @@ describe('PageNotes.of', () => {
     );
   });
 
-  test('двое слов на одно — отказ UI-06', () => {
+  test('два представления на одно — отказ UI-06', () => {
     expect(
       refusal(() => PageNotes.of(APP, [assigned, completed, assigned])),
     ).toBe(
-      'UI-06: PageNotes приложения notedPages: двое слов для taskAssigned',
+      'UI-06: PageNotes приложения notedPages: два представления для taskAssigned',
     );
+  });
+
+  test('все три нарушения — по порядку «нет → вне → два»', () => {
+    const app = appOf([TaskAssignedNotificationDef]);
+
+    expect(
+      refusal(() => PageNotes.of(app, [completed, completed])).split('\n'),
+    ).toEqual([
+      'UI-06: PageNotes приложения notedPages: нет слов для taskAssigned',
+      'UI-06: PageNotes приложения notedPages: taskCompleted вне приложения',
+      'UI-06: PageNotes приложения notedPages: два представления для taskCompleted',
+    ]);
   });
 
   test('два нарушения — по строке на каждое', () => {
     expect(refusal(() => PageNotes.of(APP, [assigned, assigned]))).toBe(
       [
         'UI-06: PageNotes приложения notedPages: нет слов для taskCompleted',
-        'UI-06: PageNotes приложения notedPages: двое слов для taskAssigned',
+        'UI-06: PageNotes приложения notedPages: два представления для taskAssigned',
       ].join('\n'),
     );
   });
