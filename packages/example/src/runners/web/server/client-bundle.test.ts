@@ -246,6 +246,16 @@ describe('ClientBundle.build — настоящий клиент', () => {
     }
   });
 
+  // Индекс `dmg-ui/web-ui` реэкспортирует поставщика графа, а тот берёт версию
+  // из `package.json`: отбросить манифест может только сборщик.
+  test('манифест пакета в сборку не попадает: адреса репозитория в коде нет', async () => {
+    const mark = 'recode-ak/dmg-ui';
+    const bundle = await ClientBundle.build();
+
+    expect(await Bun.file(join(ROOT, 'package.json')).text()).toContain(mark);
+    expect(bundle.code).not.toContain(mark);
+  });
+
   test('ни одного серверного входа примера и пакетов', async () => {
     const bundle = await ClientBundle.build();
 

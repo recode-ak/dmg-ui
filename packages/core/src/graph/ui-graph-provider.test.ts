@@ -1050,7 +1050,6 @@ describe('UiGraphProvider: документ', () => {
 
     expect(provider().name).toBe('dmg-ui');
     expect(provider().version).toBe(version);
-    expect(UI_VERSION).toBe(version);
   });
 
   test('образец ScreenProvider dmg-core несовместим: виды uiApp и screen — duplicate-kind', () => {

@@ -23,7 +23,7 @@ import { MemoryMessenger } from '../../testing';
 import type { ChatCommunitySpec } from '../community/community.types';
 import type { MessengerCapabilities } from '../messenger/messenger.types';
 import { ChatGraphProvider } from './chat-graph-provider';
-import { CHAT_DOCS, CHAT_KINDS, CHAT_VERSION } from './chat-kinds';
+import { CHAT_DOCS, CHAT_KINDS } from './chat-kinds';
 
 // Поставщик графа общей части мессенджеров `dmg-ui-chat` (D-UI-57): один на
 // все приложения; под каждым приложением — узел возможностей `chatMessenger`,
@@ -208,7 +208,6 @@ describe('ChatGraphProvider на графе примера', () => {
     );
 
     expect(chat?.version).toBe(version);
-    expect(CHAT_VERSION).toBe(version);
   });
 
   test('граф собирается документом dmg-core graph: свойства chatMessenger — JSON', () => {
