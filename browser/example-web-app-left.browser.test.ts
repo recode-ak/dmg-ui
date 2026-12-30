@@ -9,10 +9,12 @@ import {
   follow,
   leaveApp,
   region,
+  shown,
   unfoldNew,
 } from './example-web-app.probes';
 
-// Нажал и ушёл: сервис промолчал после ухода — полоса называет действие.
+// Нажал и ушёл: сервис промолчал после ухода или связь пропала при
+// открытой карточке — полоса называет действие.
 
 const SECONDS = 30_000;
 const tmp = useTempDir('example-web-app-left-');
@@ -66,20 +68,38 @@ const pressAndLeave = async (page: BrowserPage) => {
   await page.waitFor(STRIP);
 };
 
-const opened = async () => {
+/** Связь вкладки: при `window.__down` новые сокеты никуда не ведут. */
+const CUTTABLE = `(() => {
+  window.__sockets = [];
+  window.WebSocket = class extends WebSocket {
+    constructor(url, protocols) {
+      super(window.__down ? 'ws://127.0.0.1:1' : url, protocols);
+      window.__sockets.push(this);
+    }
+  };
+})()`;
+
+/** Страница с одной задачей; `before` — скрипт до загрузки. */
+const withTask = async (title: string, before?: string) => {
   const fixture = await ExampleWebAppFixture.start(tmp().path);
   stops.push(() => fixture.stop());
   const browser = await Browser.launch();
   stops.push(() => browser.close());
   const page = await browser.newPage();
+  if (before !== undefined) await page.beforeLoad(before);
   await fixture.open(page);
   await page.waitFor(TITLE);
   await unfoldNew(page);
-  await setValue(page, TITLE, 'Первая');
+  await setValue(page, TITLE, title);
   await page.click(SEND);
   await page.waitFor(DEAL);
-  await hold(page);
   return { fixture, browser, page };
+};
+
+const opened = async () => {
+  const started = await withTask('Первая');
+  await hold(started.page);
+  return started;
 };
 
 /** «Открыть» мышью: кнопка берёт фокус, как у человека, и исчезает с ним. */
@@ -98,7 +118,7 @@ describe('web-приложение: нажал и ушёл', () => {
 
       await pressAndLeave(page);
       expect(await page.text(STRIP)).toContain(
-        '«Выполнить — Первая», «Мои задачи»',
+        '«Выполнить — Первая» на экране «Мои задачи»',
       );
       await openFromStrip(page);
     },
@@ -148,6 +168,53 @@ describe('web-приложение: нажал и ушёл', () => {
           `document.querySelectorAll('${STRIP}').length`,
         ),
       ).toBe(0);
+    },
+    SECONDS,
+  );
+
+  test(
+    'карточку закрыли без связи: полоса на 360, «Открыть» — после связи',
+    async () => {
+      // Длиннее 60 знаков и без пробелов: имя в полосе некуда переносить.
+      const title = 'Я'.repeat(61);
+      const { page } = await withTask(title, CUTTABLE);
+      await page.view({ width: 360, height: 740, theme: 'light' });
+      await page.click(`${region('main')} .app-deal .dmg-acts > .dmg-alt`);
+      await page.waitFor(shown('side', 'taskCard'));
+      await page.waitFor(`${region('side')} .dmg-go`);
+
+      await page.evaluate(`(() => {
+        window.__down = true;
+        window.__sockets.forEach((socket) => { socket.send = () => {}; });
+        document.querySelector('${region('side')} .dmg-go').click();
+        window.__sockets.forEach((socket) => socket.close());
+      })()`);
+      await page.waitFor(`${region('side')} .dmg-note`);
+      await page.click(`${region('side')} [data-close]`);
+      await page.waitFor(STRIP);
+
+      expect(await page.text(STRIP)).toContain(
+        `«Выполнить — ${'Я'.repeat(59)}…» на экране «Задача». Связь прервалась`,
+      );
+      const has = (name: string) =>
+        page.evaluate<boolean>(
+          `document.querySelector('${STRIP} [data-left="${name}"]') !== null`,
+        );
+      expect(await has('open')).toBe(false);
+      expect(await has('hide')).toBe(true);
+      expect(
+        await page.evaluate<number>('document.documentElement.scrollWidth'),
+      ).toBeLessThanOrEqual(360);
+
+      await page.evaluate('void (window.__down = false)');
+      await page.waitFor(`${STRIP} [data-left="open"]`);
+      expect(await page.text(STRIP)).toContain('Проверь, прежде чем повторить');
+      await page.mouseClick(`${STRIP} [data-left="open"]`);
+      await page.waitFor(shown('side', 'taskCard'));
+      await page.waitUntil(
+        `[...document.querySelectorAll('${region('side')} button')].some((button) => button.textContent.trim() === 'Проверить')`,
+      );
+      await page.waitUntil(`document.querySelector('${STRIP}') === null`);
     },
     SECONDS,
   );
