@@ -68,6 +68,42 @@ const ANSWERS = {
 };
 type Answer = keyof typeof ANSWERS | 'ok';
 
+const sentencesOf = (note: string): string[] =>
+  note.split(/(?<=[.!?…])\s+/).filter((s) => s !== '');
+
+/** Предложения слов самой страницы и формы: отказом приложения не бывают. */
+const OWN = new Set(
+  [...Object.values(PAGE_NOTES), ...Object.values(FORM_TEXTS)].flatMap(
+    (text) => (typeof text === 'string' ? sentencesOf(text) : []),
+  ),
+);
+
+/** Подпись действия перед сказанным о нём: ««Выполнить».». */
+const LABEL = /^«[^»]*»\.$/;
+
+/**
+ * Что сказано, для поиска повтора: предложения, но «Не выполнено…» и отказ
+ * сразу за ним — вместе с подписью действия: о разных действиях это разное.
+ */
+const claims = (sentences: readonly string[]): string[] => {
+  const said: string[] = [];
+  let label: string | undefined;
+  let refusal = false;
+  for (const sentence of sentences) {
+    if (LABEL.test(sentence)) {
+      label = sentence;
+      continue;
+    }
+    const verdict = label !== undefined && sentence.startsWith('Не выполнено');
+    const reason = refusal && !OWN.has(sentence);
+    const bare = sentence.replace(/\.$/, '');
+    said.push(verdict || reason ? `${label} ${bare}` : bare);
+    refusal = verdict && bare === 'Не выполнено';
+    if (!refusal) label = undefined;
+  }
+  return said;
+};
+
 /** Конец провода: каждый вызов ждёт события `reply`. */
 class HeldEnd implements ClientEnd {
   readonly context = CONTEXT;
@@ -353,9 +389,10 @@ const play = async (
       }
     }
     if (stats && note.length > stats.longest.length) stats.longest = note;
-    const sentences = note.split(/(?<=[.!?…])\s+/).filter((s) => s !== '');
+    const sentences = sentencesOf(note);
     if (stats && sentences.length > stats.most) stats.most = sentences.length;
-    if (new Set(sentences).size !== sentences.length) {
+    const spoken = claims(sentences);
+    if (new Set(spoken).size !== spoken.length) {
       return `${where}: повтор в заметке «${note}»`;
     }
     if (state.check && offline) return `${where}: check без связи`;

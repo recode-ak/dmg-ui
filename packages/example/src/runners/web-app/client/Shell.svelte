@@ -2,6 +2,7 @@
 import { ModulePlace } from 'dmg-ui/web-svelte';
 import type { ModulePassport, ModuleShell, PageDrafts } from 'dmg-ui/web-ui';
 import { tick } from 'svelte';
+import { pageLabel } from '../../../frontend/web-app-kit/screen-model';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import type { ExamplePerson } from '../../web/common/example-people.types';
 import { WEB_PATHS } from '../../web/common/web.const';
@@ -193,7 +194,9 @@ $effect(() =>
     <div role="status">
       {#each notice.leftActs as act (JSON.stringify(act))}
         <p class="dmg-strip" data-notice="left-act">
-          <span>«{act.action}», «{act.screen}». {act.text}</span>
+          <span
+            >«{pageLabel(act.action)}», «{pageLabel(act.screen)}». {act.text}</span
+          >
           <!-- Без входа открывать нечем. -->
           {#if !signedOut}
             <button

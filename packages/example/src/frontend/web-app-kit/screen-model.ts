@@ -16,9 +16,15 @@ import { ScreenSession, type SessionRegion } from './screen-session';
 import { SCREEN_WORDS } from './screen-texts.const';
 import type { ScreenItems, ScreenShow } from './screen-views';
 
-/** Надпись страницы: без эмодзи в начале — они от кнопок бота. */
+/**
+ * Надпись страницы: без эмодзи в начале строки и подписи в «» — они от кнопок
+ * бота.
+ */
 export const pageLabel = (label: string): string =>
-  label.replace(/^(?:\p{Extended_Pictographic}|\uFE0F|\u200D)+\s*/u, '');
+  label.replace(
+    /(?<=^|«)(?:\p{Extended_Pictographic}|\uFE0F|\u200D)+\s*/gu,
+    '',
+  );
 
 /** Вид кнопки формы: главная, свёрнутая и действие по весу. */
 export const formClass = ({

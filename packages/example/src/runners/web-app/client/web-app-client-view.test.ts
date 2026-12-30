@@ -79,7 +79,7 @@ describe('Shell — несделанное на покинутых экрана�
       region: 'main' as const,
       address: { screen: 'taskList', params: {} },
       screen: 'Мои задачи',
-      action: 'Выполнить',
+      action: '✅ Выполнить',
       text: 'Не выполнено: данные изменились',
     },
   ];
