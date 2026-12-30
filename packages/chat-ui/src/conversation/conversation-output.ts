@@ -103,7 +103,9 @@ export class ConversationOutput {
 
   /**
    * Вид живого экрана `screen` в место; `key` — ключ следа в истории как его
-   * дало представление. Ответ — доставлен ли показ.
+   * дало представление. Ответ — доставлен ли показ: дошло последнее
+   * сообщение, с кнопками. Дошла часть — ключ истории прежний, и следующее
+   * перечитывание пришлёт вид (D-UI-269).
    */
   async view(
     screen: Serial,
@@ -221,10 +223,10 @@ export class ConversationOutput {
     return this.standing === 'step';
   }
 
-  /** Следующий показ того же места — правка: место последнее и канал правит. */
-  inPlace(): boolean {
+  /** Показ `count` сообщений в то же место — правка: место последнее, сообщений столько же и канал правит. */
+  inPlace(count: number): boolean {
     const { capabilities } = this.parts.messenger;
-    return this.latest && this.handles.length > 0 && capabilities.edit;
+    return this.latest && this.handles.length === count && capabilities.edit;
   }
 
   /** Живого экрана в чате больше нет; `step` — только если там стоит шаг. */
@@ -291,12 +293,14 @@ export class ConversationOutput {
     if (placed === undefined || placed.length === 0) return false;
     this.handles = placed.map((p) => p.handle);
     this.message = placed.at(-1)?.message;
-    if (this.message === messages.at(-1)) this.standing = as;
+    // Дошла часть — место новое, а показ не доставлен: кнопок в чате нет.
+    const delivered = this.message === messages.at(-1);
+    if (delivered) this.standing = as;
     this.latest = true;
     this.shownTalk = this.parts.talking();
     this.talk = this.quoted || this.shownTalk !== undefined;
     this.quoted = false;
-    return true;
+    return delivered;
   }
 
   /** Сообщения места в пару к новым — когда их столько же; иначе `undefined`. */

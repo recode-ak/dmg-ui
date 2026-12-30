@@ -413,9 +413,9 @@ export class ConversationScreens {
    * Вид живого экрана в живое место; `lead` — заметка перед видом. Экран под
    * сомнением сначала читается заново: прежние данные свежими не подаются.
    * Не догнавший сигнал (`behind`) перечитывается на месте; не ответило и
-   * теперь — прежний вид с предупреждением.
+   * теперь — прежний вид с предупреждением. `repeat` — `lead` уже звучал.
    */
-  async show(lead?: string, send?: SendOptions): Promise<void> {
+  async show(lead?: string, send?: SendOptions, repeat = false): Promise<void> {
     const live = this.live;
     if (live === undefined) return;
     if (live.doubt !== undefined) {
@@ -428,7 +428,7 @@ export class ConversationScreens {
     if (live.instance.view().behind !== undefined) {
       await live.instance.catchUp();
     }
-    await this.display(live, lead, send);
+    await this.display(live, lead, send, repeat);
   }
 
   /**
@@ -642,6 +642,7 @@ export class ConversationScreens {
     live: LiveScreen,
     note?: string,
     send?: SendOptions,
+    repeat = false,
   ): Promise<void> {
     const view = live.instance.view();
     const composed = this.compose(view);
@@ -663,12 +664,21 @@ export class ConversationScreens {
         : failed && fresh
           ? undefined
           : note;
-    // Ответ на нажатие в следующие показы не переносится.
-    const answer = fresh || said === this.parts.output.unknownRefText();
-    const kept = answer ? undefined : said;
-    const lead =
-      [said, behind].filter((line) => line !== undefined).join('\n\n') ||
+    const above = (line: string | undefined) =>
+      [line, behind].filter((part) => part !== undefined).join('\n\n') ||
       undefined;
+    // Прежнюю заметку несёт только правка на месте: новым сообщением она
+    // прозвучала бы снова.
+    const dropped =
+      repeat &&
+      !this.parts.output.inPlace(
+        this.parts.replies.size(composed, above(said)),
+      );
+    const told = dropped ? undefined : said;
+    // Ответ на нажатие в следующие показы не переносится.
+    const answer = fresh || told === this.parts.output.unknownRefText();
+    const kept = answer ? undefined : told;
+    const lead = above(told);
     const messages = this.parts.replies.screen(
       composed,
       view,
@@ -736,10 +746,8 @@ export class ConversationScreens {
       const silent =
         view.behind === 'retrying' || live.warned === true || drafts || asking;
       if (!silent) {
-        await this.display(live, this.carried(live), {
-          initiative: true,
-          silent: true,
-        });
+        const send = { initiative: true, silent: true } as const;
+        await this.display(live, live.note, send, true);
       }
       return;
     }
@@ -760,15 +768,10 @@ export class ConversationScreens {
     // Черновик и ссылки переходят на тот же вид, даже если он показан заново ради пометки.
     if (same) this.move(live, seen.revision, view);
     if (same && (live.warned !== true || covered)) return;
-    const note = same ? this.carried(live) : undefined;
+    const note = same ? live.note : undefined;
     // Вид другой — прежние слова о деле к нему не относятся.
     if (!same) live.note = undefined;
-    await this.show(note, { initiative: true });
-  }
-
-  /** Прежняя заметка в показе по инициативе — только правкой: новым сообщением она прозвучала бы снова. */
-  private carried(live: LiveScreen): string | undefined {
-    return this.parts.output.inPlace() ? live.note : undefined;
+    await this.show(note, { initiative: true }, true);
   }
 
   /**

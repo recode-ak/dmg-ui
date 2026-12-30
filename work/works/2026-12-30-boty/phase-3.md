@@ -4,11 +4,11 @@
 
 ## Сделано
 
-`ScreenComposer.over`: строка слоя (заметка об исходе, «Данные могли устареть…», шапка) встаёт первым абзацем, а не помещается — отдельным сообщением без кнопок. Через него идут шапка (`headed`) и заметка (`ConversationReplies.screen`). Снимок: ссылок не больше 32; обрезанные пишутся без `latest`.
+`LayerLines.over` (`view/layer-lines.ts`, из пакета не экспортируется): строка слоя (заметка об исходе, «Данные могли устареть…», шапка) встаёт первым абзацем, а не помещается — отдельным сообщением без кнопок. Через него идут шапка (`headed`) и заметка (`ConversationReplies.screen`). Снимок: ссылок не больше 32; обрезанные пишутся без `latest`.
 
-**Файлы** (дерево — только канал `packages/chat-ui`; описание, код модулей, оболочка не тронуты): `view/screen-composer.ts`, `conversation/conversation-replies.ts`, `conversation.ts`, `message-preview.ts`, `conversation-output.ts`. Тесты: `view/screen-composer.test.ts` (новый `describe`), `conversation/conversation-long-lead.test.ts`, `conversation/message-preview-long.test.ts`. `gen` не запускался; граф не менялся (узлы и рёбра не трогались).
+**Файлы** (дерево — только канал `packages/chat-ui`; описание, код модулей, оболочка не тронуты): `view/screen-composer.ts`, `conversation/conversation-replies.ts`, `conversation.ts`, `message-preview.ts`, `conversation-output.ts`, `conversation-screens.ts`, `view/layer-lines.ts`. Тесты: `view/layer-lines.test.ts`, `view/screen-composer.test.ts` (шапка над длинным текстом), `conversation/conversation-long-lead.test.ts`, `conversation/message-preview-long.test.ts`. `gen` не запускался; граф не менялся (узлы и рёбра не трогались).
 
-**Документы:** `docs/decisions.md` (D-UI-269), `docs/guides/channel-package-view.md`, `docs/roadmap/discussion.md` (снят DISC-UI-123), `CHANGELOG.md` («Готовится»), `docs/guides/telegram.md` (ошибки в лог — вставка не из плана). Листов с `covers:` в пакете нет — `docs:impact` не применялся.
+**Документы:** `docs/decisions.md` (D-UI-269), `docs/guides/channel-package-view.md`, `docs/roadmap/discussion.md` (снят DISC-UI-123), `CHANGELOG.md` («Готовится»), `docs/guides/telegram.md` (ошибки в лог — вставка не из плана). `bun run docs:impact <пути>` — «Script not found "docs:impact"»: такого скрипта в `dmg-ui` нет, листов с `covers:` тоже, перечень пуст. Документы по находкам: `docs/reference/rules.md`, `docs/guides/channel-package.md`.
 
 ## Проверки
 
@@ -25,19 +25,20 @@
 
 | Утверждение | Код или тест |
 |---|---|
-| помещается — первым абзацем, нет — отдельным сообщением | `ScreenComposer.over`; `screen-composer.test.ts`, `ScreenComposer.over` |
+| помещается — первым абзацем, нет — отдельным сообщением | `LayerLines.over`; `layer-lines.test.ts` |
 | `textWithOptions` у единственного с кнопками или ссылками, иначе `text` | там же, тест «предел единственного сообщения…» |
 | шапка и заметка вместе | `conversation-long-lead.test.ts`, «шапка и слова об исходе…» |
 | число сообщений сменилось — новыми, кнопки прежних сняты | `ConversationOutput.place`; «пометка несвежести пришла и снята» |
 | снимок — не больше 32 ссылок, без `latest` | `ConversationOutput.toJSON`; «вид из 32 сообщений и строка слоя» |
 | строка длиннее предела режется стражем | `MessageFit`; поведение прежнее, новым тестом не держится |
-| «Что сломано»: типы и снимок — нет, новый `over` | `index.ts` не менялся; `ScreenComposer` уже был публичным |
+| «Что сломано»: типы, снимок, публичные имена — нет | `index.ts` не менялся; `LayerLines` не экспортируется |
+| показ доставлен, только когда дошло последнее сообщение | `ConversationOutput.place`; «строка дошла, текст нет…», «из двух сообщений вида дошло первое…» |
+| прежнюю заметку несёт только правка на месте | `ConversationScreens.display`, `ConversationOutput.inPlace`; «заметка поместилась, а с пометкой нет…» |
 
 Совместимость: прежняя версия снимок читает — схема не менялась; прогона на коде `v0.66.1` не было.
 
 **Отступления:**
 
-- spec, «Что сломано»: «публичные имена — нет», а `ScreenComposer` экспортируется, и `over` — новое имя; записано в D-UI-269 и `CHANGELOG.md`. Spec не правил.
 - Сверх плана: обрезанные ссылки без `latest` (замечание ревью spec); тест про шапку вместе с заметкой.
 - К абзацу про лог добавлено: на ядре без этой защиты класть в поля `serializeError(error)`. На `0.35.1` `ConsoleLogger` пишет `meta` как есть.
 
@@ -48,4 +49,9 @@
 **Ревьюеру:**
 
 - В `docs/guides/telegram.md`, абзац «Ошибки в лог», последняя фраза — «со следующей версией `dmg-core`»: дописать номер при выпуске.
-- После подъёма из снимка вида из 32 сообщений со строкой handle вынесенной строки потерян: ответ цитатой на неё на экране-разговоре сочтётся чужой цитатой. Случай крайний, не чинил.
+- После подъёма из снимка вида из 32 сообщений со строкой handle вынесенной строки потерян. На экране-разговоре цитата на неё — обычный текст. Отказ возможен только на обычном экране, при цитате именно этой строки; цена — одна заметка. Не чинил.
+
+## Правки ревью ([отчёт](reviews/phase-3.md))
+
+- Н1–Н7 внесены. Н1 и Н3 — сначала красные тесты (кнопок в чате нет; заметка повторена двумя новыми сообщениями). Н4 — `slice(0, MAX_HANDLES)` роняет тест «после подъёма из снимка…».
+- `bun test packages/chat-ui/src/conversation packages/chat-ui/src/view` — 1667 pass, 0 fail; `tsc` чисто; `bun run check` — код 0: 10852 pass,0 fail; предупреждения biome (5) — в чужих файлах.

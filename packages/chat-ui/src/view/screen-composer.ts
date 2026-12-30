@@ -9,7 +9,6 @@ import {
   rowGroups,
   UiIds,
 } from 'dmg-ui';
-import { TextLength } from '../limit/text-length';
 import { LinkText } from '../message/link-text';
 import type {
   Accent,
@@ -21,6 +20,7 @@ import { TextTail } from '../message/text-tail';
 import type { MessengerCapabilities } from '../messenger/messenger.types';
 import type { AppChatViews } from './app-chat-views';
 import { ChoiceList } from './choice-list';
+import { LayerLines } from './layer-lines';
 import { MAX_VIEW_MESSAGES, VIEW_TEXTS } from './view.const';
 import type {
   AnyScreenPresenter,
@@ -52,7 +52,7 @@ type ScreenLabels = {
  * локальные (подписи из Def), затем отключённые — вариант `disabled` с
  * пометкой в подписи (D-UI-105), «Назад» последним при непустом пути, если
  * нет доступного действия вместо «Назад» (`backAction`); вид в отказе — текст отказа, «Повторить», «Назад», «В начало»; шапка — над
- * показом (`over`). Несколько действий строки одного списка — пара
+ * показом (`LayerLines`). Несколько действий строки одного списка — пара
  * у строки с ключом ряда строки (`pairRow`). Действия-ссылки вида — не варианты, а
  * кнопки-ссылки последнего сообщения с подписью из Def (D-UI-168). Вывод не
  * по правилам — дефект представления.
@@ -153,51 +153,7 @@ export class ScreenComposer {
 
   /** Абзац `head` перед текстом — как собрал бы `TextBuilder`; пустые части опускаются. */
   static lead(head: string | undefined, text: FormattedText): FormattedText {
-    if (head === undefined || head === '') return text;
-    const [first, ...rest] = text;
-    if (first === undefined) return TextBuilder.of(head);
-    const paragraph = `${head}\n\n`;
-    if (
-      first.styles.length === 0 &&
-      first.link === undefined &&
-      first.moment === undefined
-    ) {
-      return [{ ...first, text: paragraph + first.text }, ...rest];
-    }
-    return [...TextBuilder.of(paragraph), ...text];
-  }
-
-  /**
-   * Слова слоя `head` над показом (D-UI-269): первым абзацем первого
-   * сообщения, а не помещаются в его предел — отдельным сообщением перед ним,
-   * чтобы страж не обрезал конец текста представления. Предел —
-   * `textWithOptions` у единственного сообщения с кнопками или ссылками,
-   * иначе `text`. Слов или сообщений нет — тот же список.
-   */
-  static over(
-    head: string | undefined,
-    messages: readonly ComposedMessage[],
-    capabilities: MessengerCapabilities,
-  ): readonly ComposedMessage[] {
-    const [first, ...rest] = messages;
-    if (head === undefined || head === '' || first === undefined) {
-      return messages;
-    }
-    const buttons =
-      rest.length === 0 &&
-      first.options.length + (first.links?.length ?? 0) > 0;
-    const { max, unit } = capabilities[buttons ? 'textWithOptions' : 'text'];
-    const text = ScreenComposer.lead(head, first.text);
-    // Пустому тексту беречь нечего: слова — он и есть.
-    if (first.text.length === 0 || new TextLength(unit).of(text) <= max) {
-      return [{ ...first, text }, ...rest];
-    }
-    const apart: ComposedMessage = {
-      kind: 'text',
-      text: TextBuilder.of(head),
-      options: [],
-    };
-    return [apart, ...messages];
+    return LayerLines.lead(head, text);
   }
 
   /**
@@ -504,12 +460,12 @@ export class ScreenComposer {
     return target === undefined ? option.kind : `${option.kind}:${target}`;
   }
 
-  /** Шапка заместителя и «только чтение» — над показом (`over`). */
+  /** Шапка заместителя и «только чтение» — над показом (`LayerLines`). */
   private headed(
     view: InstanceView,
     messages: readonly ComposedMessage[],
   ): readonly ComposedMessage[] {
-    return ScreenComposer.over(this.header(view), messages, this.capabilities);
+    return new LayerLines(this.capabilities).over(this.header(view), messages);
   }
 
   private header(view: InstanceView): string | undefined {

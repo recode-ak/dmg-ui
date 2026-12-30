@@ -225,6 +225,22 @@ const sceneOf = (
           : [],
       ),
     mark: () => inner.journal.length,
+    /** Кнопки, что живы в чате собеседника: тексты их сообщений. */
+    alive: () =>
+      inner
+        .chat(PEER)
+        .filter((line) => !line.retired && line.message.options.length > 0)
+        .map((line) => PlainText.of(line.message.text)),
+    /** Порт не примет `number`-е по счёту новое сообщение. */
+    lose: (number: number) => {
+      const show = inner.show.bind(inner);
+      let left = number;
+      inner.show = (peer, message, send) => {
+        left -= 1;
+        if (left === 0) inner.failNext('unavailable');
+        return show(peer, message, send);
+      };
+    },
     retired: (from: number) =>
       inner.journal.slice(from).filter((item) => item.op === 'retired').length,
     /** Разрезы стража и дефекты беседы. */
@@ -299,6 +315,49 @@ describe('строка слоя над длинным текстом', () => {
     expect(s.complaints()).toEqual([]);
   });
 
+  test('строка дошла, текст нет — перечитывание возвращает вид с кнопками', async () => {
+    const s = sceneOf();
+    await s.enter();
+    s.lose(2);
+    await s.press('Сохранить');
+    expect(s.alive()).toEqual([]);
+
+    await s.emit('e-1');
+
+    expect(s.alive()).toEqual([LONG]);
+  });
+
+  test('из двух сообщений вида дошло первое — перечитывание возвращает кнопки', async () => {
+    const s = sceneOf({ text: 'Коротко', parts: 2 });
+    s.lose(2);
+    await s.enter();
+    expect(s.alive()).toEqual([]);
+
+    await s.emit('e-1');
+
+    expect(s.alive()).toEqual(['…']);
+  });
+
+  test('заметка поместилась, а с пометкой нет — новыми сообщениями она не повторяется', async () => {
+    // Заметка над текстом помещается, пометка несвежести вместе с ней — нет.
+    const text = 'я'.repeat(MAX - SAVED.length - 3);
+    const s = sceneOf({ text, parts: 1 });
+    await s.enter();
+    await s.press('Сохранить');
+    const silent = s.mark();
+
+    s.world.failure = CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' });
+    await s.emit('e-1');
+    s.world.failure = undefined;
+    await s.emit('e-2');
+
+    expect(s.since(silent).map((shown) => shown.text)).toEqual([
+      BEHIND,
+      text,
+      text,
+    ]);
+  });
+
   describe(`вид из ${MAX_VIEW_MESSAGES} сообщений и строка слоя`, () => {
     const full = () => sceneOf({ text: LONG, parts: MAX_VIEW_MESSAGES });
 
@@ -325,6 +384,11 @@ describe('строка слоя над длинным текстом', () => {
       const after = sceneOf(before.world, before.inner, {
         snapshot: before.conversation.snapshot(),
       });
+      const buttons = before.inner
+        .chat(PEER)
+        .findLast(
+          (line) => !line.retired && line.message.options.length > 0,
+        )?.handle;
       const from = after.mark();
 
       await after.press('Оставить');
@@ -332,6 +396,13 @@ describe('строка слоя над длинным текстом', () => {
       expect(after.since(from).map((shown) => shown.op)).toEqual(
         Array.from({ length: MAX_VIEW_MESSAGES }, () => 'sent'),
       );
+      // Кнопки сняты у того сообщения, где они были.
+      expect(
+        after.inner.journal
+          .slice(from)
+          .flatMap((item) => (item.op === 'retired' ? [item.handle] : [])),
+      ).toEqual(buttons === undefined ? [] : [buttons]);
+      expect(after.alive()).toEqual(['…']);
     });
   });
 });
