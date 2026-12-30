@@ -61,6 +61,8 @@ const calls = (page: BrowserPage) => page.evaluate<number>('window.calls');
 
 /** Добавляет задачу и ждёт, пока открытых станет `open`. */
 const add = async (page: BrowserPage, open: number) => {
+  // Секция появляется раньше формы.
+  await page.waitFor(TITLE);
   await unfoldNew(page);
   await setValue(page, TITLE, `Задача ${open}`);
   await page.click(SEND);
