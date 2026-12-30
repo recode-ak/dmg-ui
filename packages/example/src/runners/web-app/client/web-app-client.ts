@@ -19,6 +19,7 @@ import { StepPlace } from '../../web/view/step-place';
 import { exampleWebAppPlacements } from '../example-web-app.placements';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
+import { LeaveMark, sendLeave } from './leave-mark';
 import { guardPresses } from './press-guard';
 import { ReleaseWatch } from './release-watch';
 import Shell from './Shell.svelte';
@@ -48,6 +49,7 @@ const GUEST_OWNER = 'guest';
 /** Привязка web-приложения к браузеру: сокет, клиент, каркас, ссылки. */
 export class WebAppClient {
   private readonly releases: ReleaseWatch;
+  private readonly mark: LeaveMark;
   /** Вкладка с открытым соединением: ей решать после неудачных попыток. */
   private tab: TabPerson | undefined;
   private shell: ModuleShell<HTMLElement> | undefined;
@@ -56,6 +58,7 @@ export class WebAppClient {
 
   constructor(private readonly env: WebAppClientEnv) {
     this.releases = new ReleaseWatch(() => this.shell?.outdated());
+    this.mark = new LeaveMark(env.browser);
   }
 
   async start(): Promise<void> {
@@ -106,6 +109,7 @@ export class WebAppClient {
     const me = await this.who();
     if (me.kind !== 'answer') throw new Error(`/_me: ${me.kind}`);
     this.entered = me;
+    this.mark.seen(me);
     if (me.who === 'none') await this.guest();
   }
 
@@ -156,6 +160,7 @@ export class WebAppClient {
         if (person !== undefined) history.forget();
         env.reload();
       },
+      marked: () => this.mark.read(),
       guest: () => this.guest(),
       // Набранное остаётся: страница не перезагружается.
       signOut: () => {
@@ -200,10 +205,22 @@ export class WebAppClient {
         drafts,
         person: EXAMPLE_PEOPLE.find(({ uuid }) => uuid === person),
         changeRights: () => this.changeRights(failed),
+        leave: (form: HTMLFormElement) => {
+          void sendLeave({
+            fetch: (url, init) => env.browser.fetch(url, init),
+            submit: () => form.submit(),
+            mark: this.mark,
+            person,
+            left: () => tab.leftHere(),
+          });
+        },
         update: () => env.reload(),
       },
     });
     this.links(shell);
+    // Выход в другой вкладке; отметка могла встать, пока страница грузилась.
+    this.mark.watch(() => tab.checkLeft());
+    tab.checkLeft();
     await client.boot().catch(failed);
   }
 

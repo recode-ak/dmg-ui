@@ -6,6 +6,7 @@ import { setValue } from './example-web.probes';
 import { ExampleWebAppFixture } from './example-web-app.fixture';
 import {
   follow,
+  leaveApp,
   openByAddress,
   region,
   shown,
@@ -110,6 +111,34 @@ describe('лист под именем', () => {
           `${SHEET_OPEN} && document.activeElement.matches('.app-me [data-enter]')`,
         ),
       ).toBe(true);
+    },
+    SECONDS,
+  );
+});
+
+describe('выход', () => {
+  test(
+    'вторая вкладка того же человека сама показывает гостя; вход снова её не выкидывает',
+    async () => {
+      const { fixture, browser, page } = await started();
+      await page.waitFor(shown('main', 'taskList'));
+      const other = await browser.newPage();
+      await other.goto(fixture.origin);
+      await other.waitFor(shown('main', 'taskList'));
+      const guest = `${MAIN} [data-place="signIn"]`;
+
+      await leaveApp(page, other);
+
+      await page.waitFor(guest);
+      await other.waitFor(guest);
+      expect(await other.text('.app-me > summary')).toBe('Войти');
+
+      await other.clickToLoad(`${guest} form[action="/_enter/anna"] button`);
+      await other.waitFor(shown('main', 'taskList'));
+      expect(await other.text('.app-me > summary')).toBe('Анна');
+      expect(
+        await other.evaluate<number>('Object.keys(localStorage).length'),
+      ).toBe(0);
     },
     SECONDS,
   );

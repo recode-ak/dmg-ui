@@ -49,6 +49,8 @@ const me = (who: 'user' | 'guest' | 'none', uuid?: string): WhoAmI => ({
 const tab = (person: string | undefined) => {
   const log: unknown[] = [];
   const answers: ((answer: WhoAmI) => void)[] = [];
+  /** Отметка выхода: чей `uuid` в ней стоит. */
+  const mark: { uuid?: string } = {};
   const made = new TabPerson({
     person,
     uuidOf: (e) => (e.context.subject as { uuid: string } | undefined)?.uuid,
@@ -64,10 +66,12 @@ const tab = (person: string | undefined) => {
       log.push('guest');
     },
     signOut: () => log.push('signOut'),
+    marked: () => mark.uuid,
   });
   return {
     made,
     log,
+    mark,
     answer: async (answer: WhoAmI) => {
       answers.shift()?.(answer);
       for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
@@ -267,5 +271,69 @@ describe('TabPerson — другой человек в той же вкладк�
 
     expect(t.log).toEqual(['who', 'signOut']);
     expect(guest.state.closed).toBe(1);
+  });
+});
+
+describe('TabPerson — человек вышел сам', () => {
+  it('отметка своего — уход один, и после него поздний конец закрыт', () => {
+    const t = tab(ANNA);
+    t.mark.uuid = ANNA;
+
+    t.made.checkLeft();
+    t.made.checkLeft();
+    const late = end(ANNA);
+    void t.made.next(late.made);
+    void t.made.failed();
+
+    expect(t.log).toEqual(['leave']);
+    expect(late.state.closed).toBe(1);
+  });
+
+  it.each([
+    ['чужая отметка', ANNA, BORIS],
+    ['отметки нет', ANNA, undefined],
+    ['гость без отметки', undefined, undefined],
+    ['гость при чужой отметке', undefined, ANNA],
+  ])('%s — ничего', (_name, person, uuid) => {
+    const t = tab(person);
+    t.mark.uuid = uuid;
+
+    t.made.checkLeft();
+
+    expect(t.log).toEqual([]);
+  });
+
+  it.each([
+    ['после неудачной попытки', 'failed'],
+    ['на конце без субъекта', 'next'],
+  ])('signed-out с отметкой %s — уход', async (_name, way) => {
+    const t = tab(ANNA);
+    t.mark.uuid = ANNA;
+
+    if (way === 'failed') void t.made.failed();
+    else void t.made.next(end().made);
+    await t.answer(me('none'));
+
+    expect(t.log).toEqual(['who', 'leave']);
+  });
+
+  it('отметка появилась после «Вход закончился» — всё равно уход', async () => {
+    const t = tab(ANNA);
+    void t.made.failed();
+    await t.answer(me('none'));
+    t.mark.uuid = ANNA;
+
+    t.made.checkLeft();
+
+    expect(t.log).toEqual(['who', 'signOut', 'leave']);
+  });
+
+  it('свой выход уводит и без отметки, один раз', () => {
+    const t = tab(ANNA);
+
+    t.made.leftHere();
+    t.made.leftHere();
+
+    expect(t.log).toEqual(['leave']);
   });
 });

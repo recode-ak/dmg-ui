@@ -15,6 +15,8 @@ export type TabPersonSpec = {
   guest(): Promise<void>;
   /** Вход человека кончился: соединяться больше нечем, набранное остаётся. */
   signOut(): void;
+  /** `uuid` из отметки выхода (`LeaveMark`); нет отметки — `undefined`. */
+  marked(): string | undefined;
 };
 
 /** Что ответ `/_me` значит для вкладки. */
@@ -24,7 +26,8 @@ type Verdict = 'unknown' | 'same' | 'nobody' | 'signed-out' | 'other';
  * Вкладка принадлежит первому своему человеку: набранное им не должно попасть
  * другому — ни в форме, ни в своём поле модуля. Поэтому чужой конец клиент не
  * получает, а страница перезагружается (D-UI-239). Кончившийся вход — не
- * другой человек: вкладка остаётся как есть и говорит об этом. Человек
+ * другой человек: вкладка остаётся как есть и говорит об этом. Вышедший сам —
+ * уходит: на это указывает отметка выхода. Человек
  * вкладки — из `hello`, а если субъекта там нет (сбой сервера) — из `/_me`:
  * вошедший гостем не становится.
  * @see ./tab-person.test.ts
@@ -32,8 +35,10 @@ type Verdict = 'unknown' | 'same' | 'nobody' | 'signed-out' | 'other';
 export class TabPerson {
   /** Последний из пришедших концов: ответ о прежнем уже не действует. */
   private latest: ClientEnd | undefined;
-  /** Вкладка ушла или вход кончился: решать больше нечего. */
+  /** Вкладка ушла или вход кончился: соединениям больше нечего решать. */
   private over = false;
+  /** Вкладка ушла: второй раз не уходит. */
+  private gone = false;
   private asking = false;
 
   constructor(private readonly spec: TabPersonSpec) {}
@@ -107,6 +112,24 @@ export class TabPerson {
     }
   }
 
+  /** Свой «Выйти» принят сервером: уход и без отметки. */
+  leftHere(): void {
+    this.leave();
+  }
+
+  /**
+   * Отметка могла появиться в другой вкладке: своя — уход. Годится и после
+   * «Вход закончился» — соединение могло оборваться раньше отметки.
+   */
+  checkLeft(): void {
+    if (this.leftByMark()) this.leave();
+  }
+
+  private leftByMark(): boolean {
+    const { person } = this.spec;
+    return person !== undefined && this.spec.marked() === person;
+  }
+
   /** Субъекта нет, а вкладка человека: решает `/_me`. */
   private async ask(end: ClientEnd): Promise<void> {
     const verdict = this.verdict(await this.spec.who());
@@ -135,10 +158,16 @@ export class TabPerson {
 
   private leave(): void {
     this.over = true;
+    if (this.gone) return;
+    this.gone = true;
     this.spec.leave();
   }
 
   private signOut(): void {
+    if (this.leftByMark()) {
+      this.leave();
+      return;
+    }
     this.over = true;
     this.spec.signOut();
   }

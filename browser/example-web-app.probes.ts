@@ -70,3 +70,18 @@ export const focused = (page: BrowserPage, selector: string) =>
     };
     look();
   })`);
+
+/**
+ * «Выйти» в листе под именем `page`; ждёт перезагрузки и своей вкладки, и
+ * соседних `others` — те узнают о выходе сами.
+ */
+export const leaveApp = (
+  page: BrowserPage,
+  ...others: readonly BrowserPage[]
+): Promise<void> => {
+  const press = () => page.clickToLoad('.app-me form[action="/_leave"] button');
+  return others.reduce(
+    (action, other) => () => other.untilLoaded(action),
+    press,
+  )();
+};

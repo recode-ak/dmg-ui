@@ -27,6 +27,7 @@ import {
 import { exampleWebAppPlacements } from '../example-web-app.placements';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
+import { sendLeave } from './leave-mark';
 
 // «Впереди та область, экран в которой открыли последним» на настоящем
 // `PageClient`: что переход по истории открывает, а что клиент перечитывает.
@@ -436,5 +437,50 @@ describe('экран не прочитан — на настоящем клие�
       open: false,
       place: { kind: 'closed' },
     });
+  });
+});
+
+describe('«Выйти»: сначала ответ сервера, потом отметка', () => {
+  /** Шаги в порядке их наступления; отвечает на выход `answer`. */
+  const leaving = (
+    answer: () => Promise<Response>,
+    person: string | undefined = 'anna-uuid',
+  ) => {
+    const log: unknown[] = [];
+    const sent = sendLeave({
+      fetch: (url, init) => {
+        log.push([url, init.method, init.keepalive]);
+        return answer();
+      },
+      submit: () => log.push('submit'),
+      mark: { set: (uuid) => log.push(['mark', uuid]) },
+      person,
+      left: () => log.push('left'),
+    });
+    return { log, sent };
+  };
+
+  const POSTED = ['/_leave', 'POST', true];
+
+  it('отметка появляется после ответа, а не до; следом свой уход', async () => {
+    const answered = Promise.withResolvers<Response>();
+    const { log, sent } = leaving(() => answered.promise);
+
+    expect(log).toEqual([POSTED]);
+    answered.resolve(new Response(null));
+    await sent;
+
+    expect(log).toEqual([POSTED, ['mark', 'anna-uuid'], 'left']);
+  });
+
+  it.each([
+    ['отказ', async () => new Response(null, { status: 403 })],
+    ['бросок', () => Promise.reject(new Error('нет сети'))],
+  ])('%s — форма отправляется сама, отметки нет', async (_name, answer) => {
+    const { log, sent } = leaving(answer);
+
+    await sent;
+
+    expect(log).toEqual([POSTED, 'submit']);
   });
 });

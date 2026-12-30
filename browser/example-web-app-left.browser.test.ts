@@ -8,6 +8,7 @@ import {
   DEAL,
   focused,
   follow,
+  leaveApp,
   region,
   unfoldNew,
 } from './example-web-app.probes';
@@ -79,7 +80,7 @@ const opened = async () => {
   await page.click(SEND);
   await page.waitFor(DEAL);
   await hold(page);
-  return page;
+  return { fixture, browser, page };
 };
 
 /** «Открыть» мышью: кнопка берёт фокус, как у человека, и исчезает с ним. */
@@ -94,7 +95,7 @@ describe('web-приложение: нажал и ушёл', () => {
   test(
     '«Открыть» ведёт к «Проверить», фокус на заголовке',
     async () => {
-      const page = await opened();
+      const { page } = await opened();
 
       await pressAndLeave(page);
       expect(await page.text(STRIP)).toContain('«Выполнить», «Мои задачи»');
@@ -106,7 +107,7 @@ describe('web-приложение: нажал и ушёл', () => {
   test(
     '«Открыть», когда профиль уже встал, — фокус на заголовке задач',
     async () => {
-      const page = await opened();
+      const { page } = await opened();
 
       await pressAndLeave(page);
       await page.waitUntil(PROFILE_SHOWN);
@@ -118,7 +119,7 @@ describe('web-приложение: нажал и ушёл', () => {
   test(
     '«Скрыть» убирает полосу, фокус на заголовке',
     async () => {
-      const page = await opened();
+      const { page } = await opened();
 
       await pressAndLeave(page);
       await page.waitUntil(PROFILE_SHOWN);
@@ -126,6 +127,28 @@ describe('web-приложение: нажал и ушёл', () => {
 
       await page.waitUntil(`document.querySelector('${STRIP}') === null`);
       expect(await focused(page, HEADING)).toBe(true);
+    },
+    SECONDS,
+  );
+
+  test(
+    'вышел в соседней вкладке — полосы несделанного не остаётся',
+    async () => {
+      const { fixture, browser, page } = await opened();
+      await pressAndLeave(page);
+      const other = await browser.newPage();
+      await other.goto(fixture.origin);
+
+      await leaveApp(other, page);
+
+      await page.waitUntil(
+        `document.querySelector('.app-me > summary')?.textContent.trim() === 'Войти'`,
+      );
+      expect(
+        await page.evaluate<number>(
+          `document.querySelectorAll('${STRIP}').length`,
+        ),
+      ).toBe(0);
     },
     SECONDS,
   );

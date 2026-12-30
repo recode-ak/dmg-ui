@@ -23,6 +23,7 @@ const {
   drafts,
   person,
   changeRights,
+  leave,
   update,
 }: {
   shell: ModuleShell<HTMLElement>;
@@ -32,6 +33,8 @@ const {
   person: ExamplePerson | undefined;
   /** Учебное: меняет право администратора себе; в продукте так нельзя. */
   changeRights(): void;
+  /** «Выйти»: форма — запасной путь, если запрос не прошёл. */
+  leave(form: HTMLFormElement): void;
   /** Взять новый выпуск: перезагрузка страницы. */
   update(): void;
 } = $props();
@@ -150,7 +153,14 @@ $effect(() =>
             disabled={notice.link === 'offline'}
             onclick={changeRights}>{SHELL_WORDS.rights}</button
           >
-          <form method="post" action={WEB_PATHS.leave}>
+          <form
+            method="post"
+            action={WEB_PATHS.leave}
+            onsubmit={(event) => {
+              event.preventDefault();
+              leave(event.currentTarget);
+            }}
+          >
             <button
               type="submit"
               class="dmg-alt"
