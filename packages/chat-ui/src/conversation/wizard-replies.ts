@@ -468,19 +468,13 @@ export class WizardReplies {
     ];
   }
 
-  /** «Очистить» — где полю есть что снять или есть причина, почему нельзя. */
+  /** «Очистить» — где полю есть что снять и это можно. */
   private static clearNav(
     gate: WizardGate,
     field: FormField,
   ): readonly NavButton[] {
     return gate.clearShown(field.name)
-      ? [
-          {
-            act: 'clear',
-            label: WIZARD_TEXTS.clear,
-            blocked: gate.clearBlock(field.name),
-          },
-        ]
+      ? [{ act: 'clear', label: WIZARD_TEXTS.clear }]
       : [];
   }
 

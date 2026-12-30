@@ -1,15 +1,21 @@
 import { describe, expect, test } from 'bun:test';
+import { ActionInput, InputForm } from 'dmg-ui';
+import * as v from 'valibot';
 import { MemoryMessenger } from '../../testing';
 import {
   ADDRESS,
+  counter,
   EDIT_INITIAL,
   editForm,
+  fieldsOf,
   PLACE,
+  TIME_ZONE,
   target,
 } from '../../testing/wizard-form.fixture';
 import type { MessageOption } from '../message/message.types';
 import { PlainText } from '../message/plain-text';
 import { Wizard } from '../wizard/wizard';
+import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import type { RefIssuer } from './conversation.types';
 import { WizardReplies } from './wizard-replies';
 
@@ -82,5 +88,33 @@ describe('Мастер — шаг при правке (D-UI-149)', () => {
 
   test('набор: «Можно несколько» остаётся — так понятно, что выбор не один', () => {
     expect(startsWith(linesOf(editAt(2)), 'Можно несколько')).toBe(true);
+  });
+});
+
+describe('Мастер из одного поля — «Очистить» при правке', () => {
+  const labelsOf = (input: ActionInput): string[] => {
+    const form = InputForm.of(input, {
+      fields: fieldsOf(input, { initial: { comment: 'Позвонить' } }),
+      editing: { version: 1 },
+      requestIds: counter(),
+      timeZone: TIME_ZONE,
+    });
+    const wizard = Wizard.start(3, 2, ADDRESS, target('edit'), form);
+    return new WizardReplies(issuer(), EDITING)
+      .step(wizard, PLACE)
+      .options.map((option) => option.label);
+  };
+  const comment = v.pipe(v.string(), v.title('Комментарий'));
+
+  test('очистить нельзя — кнопки нет', () => {
+    const input = new ActionInput(v.object({ comment: v.optional(comment) }));
+
+    expect(labelsOf(input)).not.toContain(WIZARD_TEXTS.clear);
+  });
+
+  test('можно (`null` в схеме) — кнопка есть', () => {
+    const input = new ActionInput(v.object({ comment: v.nullish(comment) }));
+
+    expect(labelsOf(input)).toContain(WIZARD_TEXTS.clear);
   });
 });
