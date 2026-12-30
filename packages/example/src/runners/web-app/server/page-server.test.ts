@@ -22,7 +22,9 @@ const [person] = EXAMPLE_PEOPLE;
 
 const built = pageAssets({
   entry: resolve(import.meta.dir, '../client/main.ts'),
-  sheets: [resolve(import.meta.dir, '../client/web-app.css')],
+  sheets: ['../page-kit/page.css', '../client/app.css'].map((path) =>
+    resolve(import.meta.dir, path),
+  ),
 });
 
 /** Сервер над учебным приложением; `issue` — что выдать вкладке без пропуска. */

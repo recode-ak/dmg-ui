@@ -58,11 +58,11 @@ describe('parts.css', () => {
   });
 });
 
-describe('лист примера web-app', () => {
+describe('лист раскладки примера web-app', () => {
   const sheet = readFileSync(
     Bun.fileURLToPath(
       new URL(
-        '../packages/example/src/runners/web-app/client/web-app.css',
+        '../packages/example/src/runners/web-app/page-kit/page.css',
         import.meta.url,
       ),
     ),

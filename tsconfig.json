@@ -21,6 +21,7 @@
     "packages/tg-bot/live/page",
     "packages/web-svelte/src",
     "packages/example/src/runners/web-app/client",
+    "packages/example/src/runners/web-app/page-kit",
     "packages/example/src/runners/web-app/modules",
     "packages/example/src/frontend/web-app-kit",
     "packages/example/src/frontend/*/web-app"

@@ -9,10 +9,11 @@ import { webAppFonts } from './web-app-fonts';
 
 const ENTRY = resolve(import.meta.dir, '../client/main.ts');
 
-/** Детали пакета берутся входом, как у продукта; затем расстановка и тема. */
+/** Детали пакета берутся входом, как у продукта; затем раскладка и своё. */
 const SHEETS = [
   Bun.fileURLToPath(import.meta.resolve('dmg-ui/web-ui/parts.css')),
-  resolve(import.meta.dir, '../client/web-app.css'),
+  resolve(import.meta.dir, '../page-kit/page.css'),
+  resolve(import.meta.dir, '../client/app.css'),
 ];
 
 /** Кусок вида этого раздела отдаётся через раз: показать отказ загрузки. */

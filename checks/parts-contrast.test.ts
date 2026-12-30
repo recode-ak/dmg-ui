@@ -7,7 +7,10 @@ import { join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dir, '..');
 const PARTS = 'packages/web-ui/src/parts/parts.css';
-const APP = 'packages/example/src/runners/web-app/client/web-app.css';
+const RUNNER = 'packages/example/src/runners/web-app';
+/** Своё приложения — тема; раскладка красит фон страницы. */
+const APP = `${RUNNER}/client/app.css`;
+const PAGE = `${RUNNER}/page-kit/page.css`;
 
 const read = (path: string) =>
   readFileSync(join(ROOT, path), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -129,6 +132,7 @@ describe('контраст деталей экрана', () => {
       '--dmg-tone-c',
       '--dmg-tone-h',
     ]);
-    expect(read(APP)).toContain('var(--dmg-paper)');
+    expect([...variables(PAGE).keys()]).toEqual([]);
+    expect(read(PAGE)).toContain('var(--dmg-paper)');
   });
 });

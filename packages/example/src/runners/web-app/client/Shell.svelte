@@ -7,14 +7,14 @@ import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import type { ExamplePerson } from '../../web/common/example-people.types';
 import { WEB_PATHS } from '../../web/common/web.const';
 import { APP_BRAND } from '../app-brand.const';
-import { MENU_ICONS } from './menu-icons.const';
-import { menuOf } from './menu-of';
 import {
   closeToMain,
   hideToHeading,
   openToHeading,
   retryToHeading,
-} from './shell-focus';
+} from '../page-kit/shell-focus';
+import { MENU_ICONS } from './menu-icons.const';
+import { menuOf } from './menu-of';
 import { SHELL_WORDS } from './shell-texts.const';
 
 const {

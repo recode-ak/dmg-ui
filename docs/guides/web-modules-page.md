@@ -66,16 +66,16 @@ const { pages, given }: ModuleViewProps & { pages: ModulePages } = $props();
 
 | Что | Зачем |
 |---|---|
-| [press-guard.ts](../../packages/example/src/runners/web-app/client/press-guard.ts) | двойной щелчок и удержанный Enter |
-| [theme-source.ts](../../packages/example/src/runners/web-app/client/theme-source.ts) | тема системы для модулей |
-| [shell-focus.ts](../../packages/example/src/runners/web-app/client/shell-focus.ts) | фокус после «Закрыть» и «Повторить»; ждёт разметку `.app`, `data-region` и `h1` |
-| [web-app-start.ts](../../packages/example/src/runners/web-app/client/web-app-start.ts) | порядок запуска: соединение и код вместе |
+| [press-guard.ts](../../packages/example/src/runners/web-app/page-kit/press-guard.ts) | двойной щелчок и удержанный Enter |
+| [theme-source.ts](../../packages/example/src/runners/web-app/page-kit/theme-source.ts) | тема системы для модулей |
+| [shell-focus.ts](../../packages/example/src/runners/web-app/page-kit/shell-focus.ts) | фокус после «Закрыть» и «Повторить»; ждёт разметку `.app`, `data-region` и `h1` |
+| [web-app-start.ts](../../packages/example/src/runners/web-app/page-kit/web-app-start.ts) | порядок запуска: соединение и код вместе |
 | [leave-mark.ts](../../packages/example/src/runners/web-app/client/leave-mark.ts) | «Выйти» доходит до соседних вкладок |
 | [tab-leave.ts](../../packages/example/src/runners/web-app/client/tab-leave.ts) | порядок ухода вкладки и стирание черновиков |
 
 Своё: меню, расстановка областей, вход, слова каркаса.
 
-**Раскладка и стили.** `parts.css` красит только детали (кнопки, поля, строки): без своих стилей страница голая — шрифт браузера, меню слитно, области без отступов. Возьми [web-app.css](../../packages/example/src/runners/web-app/client/web-app.css) целиком, убери три `@font-face` и `"Onest"` из `--dmg-font` (или положи свои шрифты). Страницу, меню и области он раскладывает по этим классам и атрибутам — сохрани их в своей разметке:
+**Раскладка и стили.** `parts.css` красит только детали (кнопки, поля, строки): без своих стилей страница голая — шрифт браузера, меню слитно, области без отступов. Возьми [page.css](../../packages/example/src/runners/web-app/page-kit/page.css) целиком, а следом свой лист с темой по образцу [app.css](../../packages/example/src/runners/web-app/client/app.css): убери три `@font-face` и `"Onest"` из `--dmg-font` (или положи свои шрифты), `.app-faults` — учебное. Страницу, меню и области он раскладывает по этим классам и атрибутам — сохрани их в своей разметке:
 
 ```svelte
 <div class="app">

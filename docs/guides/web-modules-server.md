@@ -59,7 +59,9 @@ const server = await servePage<AppUser>({
   },
   assets: await pageAssets({
     entry: join(import.meta.dir, '../client/main.ts'),
-    sheets: [join(import.meta.dir, '../client/web-app.css')],
+    sheets: ['../page-kit/page.css', '../client/app.css'].map((path) =>
+      join(import.meta.dir, path),
+    ),
   }),
   logger,
   title: 'Покупки',

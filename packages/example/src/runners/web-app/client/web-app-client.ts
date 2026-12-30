@@ -19,18 +19,18 @@ import { StepPlace } from '../../web/view/step-place';
 import { exampleWebAppPlacements } from '../example-web-app.placements';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
+import { guardPresses } from '../page-kit/press-guard';
+import { faultLine } from '../page-kit/shell-focus';
+import { themeSource } from '../page-kit/theme-source';
+import { startWebApp } from '../page-kit/web-app-start';
 import { LeaveMark, LeaveNote, sendLeave } from './leave-mark';
-import { guardPresses } from './press-guard';
 import { ReleaseWatch } from './release-watch';
 import Shell from './Shell.svelte';
-import { faultLine } from './shell-focus';
 import { SHELL_WORDS } from './shell-texts.const';
 import { TabHistory } from './tab-history';
 import { forgetDrafts, leaveTab } from './tab-leave';
 import { TabPerson } from './tab-person';
-import { themeSource } from './theme-source';
 import { tellUnloaded, webAppEntries } from './web-app-entries';
-import { startWebApp } from './web-app-start';
 import { takeGuestPass, type WhoAmI, whoAmI } from './who-am-i';
 
 /** Что странице даёт среда: окно и адрес читает один `main.ts`. */
