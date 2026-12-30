@@ -266,9 +266,12 @@ export class PageClient {
       (node, error) => this.fault(node, error),
       new PagePlacements(this.ids, spec.placements ?? []),
       (instance) => this.left(instance),
-      (region, address, words) => {
-        const place = this.placeOf(region, address);
-        if (place) this.missed.carry(place, words, this.regions.now());
+      {
+        put: (region, address, words) => {
+          const place = this.placeOf(region, address);
+          if (place) this.missed.carry(place, words, this.regions.now());
+        },
+        take: (region, address) => this.missed.take(region, address),
       },
     );
     for (const name of PAGE_REGIONS) {
@@ -942,7 +945,7 @@ export class PageClient {
       said.doubt === undefined ? lasting(said.note) : said,
       deed ?? action.label,
     );
-    // Грузящийся экран слов не показывает: они дождутся его строкой.
+    // Место, не рисующее слов, отдаст их строкам само.
     if (now && now !== act.instance && this.showingJson(region, address)) {
       this.regions.settled(region, act.gesture, words);
       return;
@@ -1594,14 +1597,9 @@ export class PageClient {
     return this.regions.opening(region, json, said);
   }
 
-  /**
-   * Экземпляр открытия встал в область: сказанное о действиях этого экрана,
-   * пока его не было на странице, переезжает к нему.
-   */
+  /** Экземпляр открытия встал: записанное мимо него читается следом. */
   private landed(region: PageRegionName, instance: ScreenInstance): void {
     if (this.regions.instance(region) !== instance) return;
-    const { address } = instance.view();
-    this.regions.join(region, this.missed.take(region, address));
     if (this.written.delete(region)) this.readAgain(region, instance);
   }
 

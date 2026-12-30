@@ -258,6 +258,8 @@ const only = (client: PageClient) => {
   return act;
 };
 
+const note = (client: PageClient, region: 'main' | 'modal' = 'main') =>
+  client.region(region).note;
 const DONE_LABEL = '✅ Выполнить — Хлеб';
 const CHANGED_TEXT = 'Не выполнено: данные изменились';
 
@@ -1031,9 +1033,6 @@ describe('PageClient — сомнение было сказано до уход�
   const CARD: { readonly placements: readonly PagePlacement[] } = {
     placements: [{ screen: TaskCardScreenDef, region: 'modal' }],
   };
-  const note = (client: PageClient, region: 'main' | 'modal' = 'main') =>
-    client.region(region).note;
-
   /** «Выполнить» в списке без ответа: сомнение стоит в `main`. */
   const doubtful = async (
     end = new StubEnd(),
@@ -1420,6 +1419,7 @@ describe('PageClient — сомнение было сказано до уход�
 
     expect(note(client) ?? '').not.toContain(FORM_TEXTS.unsure);
     expect(note(client) ?? '').not.toContain(PAGE_NOTES.unconfirmed);
+    expect(note(client) ?? '').not.toContain(FORM_TEXTS.stillRunning);
     expect(left(client)).toEqual([]);
   });
 
@@ -1521,6 +1521,197 @@ describe('PageClient — сомнение было сказано до уход�
     client.close('modal');
 
     expect(only(client).action).toBe('Выполнить');
+  });
+});
+
+describe('PageClient — экран, чтение которого прервал обрыв, слов не берёт', () => {
+  const UNDONE = 'Не выполнено';
+  const spoken = (client: PageClient) =>
+    left(client).map((act) => `${act.action}: ${act.text}`);
+  const turns = async (end: StubEnd) => {
+    for (let turn = 0; turn < 5; turn += 1) await end.flush();
+  };
+
+  /** Два нажатия в молчащую связь, «Профиль», сразу «Задачи», обрыв замечен. */
+  const lost = async () => {
+    const { client, end } = await tab(
+      new StubEnd().hold('completeTask').hold('createTask'),
+    );
+    const done = complete(client);
+    const made = client.submit('main', 'create', { title: 'Яйца' });
+    await end.flush();
+    end.hold('listTasks').hold('listAssignedTasks');
+    void leave(client);
+    await end.flush();
+    void client.route('/');
+    await end.flush();
+    end.drop();
+    await done;
+    await made;
+    await turns(end);
+    return { client, end };
+  };
+  const rows = [
+    `${DONE_LABEL}: ${PAGE_NOTES.interruptedAct}`,
+    `Создать задачу: ${UNDONE}`,
+  ];
+  const back = async (client: PageClient) => {
+    const next = new StubEnd();
+    await client.attach(next);
+    await turns(next);
+    return next;
+  };
+
+  test('обе строки без связи, те же после ухода; прочитан — слова в области', async () => {
+    const { client, end } = await lost();
+    expect(spoken(client)).toEqual(rows);
+    expect(note(client) ?? '').not.toContain(DONE_LABEL);
+
+    void client.route('/assigned');
+    await end.flush();
+    expect(spoken(client)).toEqual(rows);
+
+    const next = await back(client);
+    expect(spoken(client)).toEqual([
+      `${DONE_LABEL}: ${PAGE_NOTES.unconfirmed}`,
+      `Создать задачу: ${UNDONE}`,
+    ]);
+    await client.route('/');
+    await next.flush();
+
+    expect(note(client)).toContain(DONE_LABEL);
+    expect(note(client)).toContain(UNDONE);
+    expect(client.region('main').check).toBe(true);
+    expect(left(client)).toEqual([]);
+  });
+
+  test('связь вернулась, пока стоит непрочитанный экран, — слова к нему', async () => {
+    const { client } = await lost();
+
+    await back(client);
+
+    expect(client.region('main').view?.status).toBe('ready');
+    expect(note(client)).toContain(PAGE_NOTES.unconfirmed);
+    expect(note(client)).toContain(UNDONE);
+    expect(client.region('main').check).toBe(true);
+    expect(left(client)).toEqual([]);
+  });
+
+  test('восстановление экрана не удалось — сомнение в строке сразу', async () => {
+    const codes = exampleCodes({}, ExamplePagesUiAppDef);
+    const load = codes.screen.bind(codes);
+    let broken = false;
+    codes.screen = (def) =>
+      broken && def === TaskListScreenDef
+        ? Promise.reject(new Error('код не приехал'))
+        : load(def);
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', silence),
+      { codes },
+    );
+    await complete(client);
+    await end.flush();
+    end.drop();
+    broken = true;
+
+    await back(client);
+
+    expect(client.region('main')).toMatchObject({
+      status: 'empty',
+      failed: true,
+    });
+    expect(note(client) ?? '').not.toContain(DONE_LABEL);
+    expect(only(client).text).toBe(PAGE_NOTES.unconfirmed);
+
+    broken = false;
+    await client.retry('main');
+    await turns(end);
+    expect(note(client)).toContain(DONE_LABEL);
+    expect(left(client)).toEqual([]);
+  });
+
+  /** Слова о «Выполнить» на экране, чтение которого не ответило. */
+  const unanswered = async (result: SerializedResult) => {
+    const { client, end } = await tab(
+      new StubEnd().answer('completeTask', result).hold('completeTask'),
+    );
+    const done = complete(client);
+    await end.flush();
+    await leave(client);
+    end.release('completeTask');
+    await done;
+    await end.flush();
+    end.answer('listTasks', silence);
+    await client.route('/');
+    await turns(end);
+    expect(client.region('main')).toMatchObject({
+      status: 'refused',
+      failed: true,
+    });
+    expect(note(client)).toContain(DONE_LABEL);
+    expect(left(client)).toEqual([]);
+    end.answer('listTasks', ok(TASKS));
+    return { client, end };
+  };
+
+  test.each([
+    ['сомнение', silence],
+    ['«Не выполнено»', denied],
+  ] as const)(
+    '«Повторить», потом обрыв: %s — строкой, прочитан — в области',
+    async (_, result) => {
+      const { client, end } = await unanswered(result);
+      end.hold('listTasks');
+      void client.retry('main');
+      await end.flush();
+      end.drop();
+      await turns(end);
+
+      expect(only(client).action).toBe(DONE_LABEL);
+      expect(note(client) ?? '').not.toContain(DONE_LABEL);
+
+      await back(client);
+      expect(note(client)).toContain(DONE_LABEL);
+      expect(left(client)).toEqual([]);
+    },
+  );
+
+  test('чтение прервано раньше, чем пришли исходы, — те же строки', async () => {
+    const { client, end } = await tab(
+      new StubEnd().hold('completeTask').hold('createTask'),
+    );
+    const done = complete(client);
+    const made = client.submit('main', 'create', { title: 'Яйца' });
+    await end.flush();
+    await leave(client);
+    // Чтение уже ответило дефектом сервера: обрыв делает такой экран
+    // непрочитанным, а исходы действий приходят следом.
+    end.answer(
+      'listTasks',
+      err(ErrorDef.serialize(CoreErrors.SERVER_INTERNAL.make())),
+    );
+    await client.route('/');
+    await turns(end);
+    end.drop();
+    await done;
+    await made;
+    await turns(end);
+
+    expect(spoken(client)).toEqual(rows);
+    expect(note(client) ?? '').not.toContain(DONE_LABEL);
+  });
+
+  test('«Повторить» без связи — сомнение строкой', async () => {
+    const { client, end } = await unanswered(silence);
+    end.drop();
+
+    void client.retry('main');
+    await turns(end);
+
+    expect(only(client).action).toBe(DONE_LABEL);
+    await back(client);
+    expect(note(client)).toContain(DONE_LABEL);
+    expect(left(client)).toEqual([]);
   });
 });
 

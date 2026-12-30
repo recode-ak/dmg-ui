@@ -113,6 +113,25 @@ export class PageWords {
     );
   }
 
+  /**
+   * Несделанное и непроверенное: сомнение без ответа и слова о названном деле,
+   * которое не исполнено. «Готово» и проверенное — нет.
+   */
+  get unfinished(): PageWords {
+    return new PageWords(this.list.filter(PageWords.pending));
+  }
+
+  /** Всё, кроме `unfinished`. */
+  get finished(): PageWords {
+    return new PageWords(this.list.filter((w) => !PageWords.pending(w)));
+  }
+
+  private static pending(this: void, w: PageWord): boolean {
+    if (w.doubt !== undefined) return !w.doubt.checked;
+    const made = w.after === PAGE_NOTES.done || w.lost === PAGE_NOTES.done;
+    return w.deed !== undefined && !made;
+  }
+
   /** Сказанное по делам: имя и текст, как в заметке, но без имени впереди. */
   get byDeed(): ReadonlyMap<string, string> {
     const said = new Map<string, string>();

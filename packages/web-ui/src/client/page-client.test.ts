@@ -308,6 +308,11 @@ const tab = (
 };
 
 /** Слова о деле: впереди его имя — «кнопка — строка». */
+const rowsSaid = (client: PageClient) =>
+  client
+    .leftActs()
+    .get()
+    .map((act) => act.text);
 const about = (deed: string, words: string) => `«${deed}». ${words}`;
 const CREATE = 'Создать задачу';
 const COMPLETE = '✅ Выполнить — Хлеб';
@@ -8337,7 +8342,7 @@ describe('PageClient — слова о неизвестном исходе не 
       },
     );
 
-    test('восстановление не удалось — код не приехал: сомнение не теряется', async () => {
+    test('восстановление не удалось — код не приехал: сомнение строкой', async () => {
       const { codes, broken } = breakable();
       const { client } = await doubtful(codes);
       broken.add('taskList');
@@ -8345,7 +8350,8 @@ describe('PageClient — слова о неизвестном исходе не 
       await client.attach(nextEnd());
 
       expect(client.region('main').status).toBe('empty');
-      expect(marksOf(client)).toEqual(DOUBT);
+      expect(marksOf(client)).not.toEqual(DOUBT);
+      expect(rowsSaid(client)).toEqual([PAGE_NOTES.unconfirmed]);
     });
 
     test('чтение по новой связи отказало определённо — это ответ, без сомнения', async () => {
@@ -8735,35 +8741,11 @@ describe('PageClient — слова области: события не зати
       await expect(retrying).rejects.toThrow('не загрузился');
 
       expect(client.region('main').status).toBe('empty');
-      expect(said(client)).toEqual(
-        words(about(CREATE, PAGE_NOTES.unconfirmed)),
-      );
+      expect(said(client).check).toBeUndefined();
+      expect(rowsSaid(client)).toEqual([PAGE_NOTES.unconfirmed]);
 
-      // Без связи проверять нечем и у пустой области; со связью — есть.
       await client.attach(nextEnd());
-      expect(said(client)).toEqual(
-        words(about(CREATE, PAGE_NOTES.unconfirmed), true),
-      );
-    });
-
-    test('экран не открылся, потом обрыв: у пустой области «Проверить» снята', async () => {
-      const codes = exampleCodes({}, ExamplePagesUiAppDef);
-      const end = answered().answer('createTask', silence);
-      const { client } = tab(end, codes);
-      await client.route('/');
-      await create(client);
-      end.answer('listTasks', silence);
-      await signal(end);
-      codes.screen = () => Promise.reject(new Error('код не загрузился'));
-      await expect(client.retry('main')).rejects.toThrow('не загрузился');
-      expect(client.region('main').status).toBe('empty');
-      expect(said(client).check).toBe(true);
-
-      end.drop();
-
-      expect(said(client)).toEqual(
-        words(about(CREATE, PAGE_NOTES.unconfirmed)),
-      );
+      expect(rowsSaid(client)).toEqual([PAGE_NOTES.unconfirmed]);
     });
 
     test('обрыв, пока грузится код цели: «выполнено» видно', async () => {
@@ -9706,53 +9688,28 @@ describe('PageClient — слова области: события не зати
     });
   });
 
-  describe('«Проверить», а экрана нет (Н2)', () => {
-    /** Отправка без ответа, а код повтора не приехал: область пуста с `check`. */
-    const gone = async () => {
-      const codes = exampleCodes({}, ExamplePagesUiAppDef);
-      const end = answered().answer('createTask', silence);
-      const { client } = tab(end, codes);
-      await client.route('/');
-      await create(client);
-      end.answer('listTasks', silence);
-      await signal(end);
-      const screen = codes.screen;
-      codes.screen = () => Promise.reject(new Error('код не загрузился'));
-      await expect(client.retry('main')).rejects.toThrow('не загрузился');
-      expect(client.region('main')).toMatchObject({
-        status: 'empty',
-        check: true,
-      });
-      codes.screen = screen;
-      end.answer('listTasks', ok(TASKS));
-      return { client, end };
-    };
+  test('экрана нет — сомнение строкой, «Повторить» возвращает его в область', async () => {
+    const codes = exampleCodes({}, ExamplePagesUiAppDef);
+    const end = answered().answer('createTask', silence);
+    const { client } = tab(end, codes);
+    await client.route('/');
+    await create(client);
+    end.answer('listTasks', silence);
+    await signal(end);
+    const screen = codes.screen;
+    codes.screen = () => Promise.reject(new Error('код не загрузился'));
+    await expect(client.retry('main')).rejects.toThrow('не загрузился');
+    expect(said(client).check).toBeUndefined();
+    expect(rowsSaid(client)).toEqual([PAGE_NOTES.unconfirmed]);
 
-    test('открывает экран заново', async () => {
-      const { client } = await gone();
+    codes.screen = screen;
+    end.answer('listTasks', ok(TASKS));
+    await client.retry('main');
 
-      await client.check('main');
-
-      expect(client.region('main').status).toBe('ready');
-      expect(said(client)).toEqual(
-        words(about(CREATE, PAGE_NOTES.unconfirmed), true),
-      );
-    });
-
-    test('второе нажатие, пока открывается, — ничего', async () => {
-      const { client, end } = await gone();
-      end.hold('listTasks');
-      const first = client.check('main');
-      await end.flush();
-      const before = journal(client, 'main');
-
-      await client.check('main');
-
-      expect(before).toHaveLength(1);
-      end.release('listTasks');
-      await first;
-      expect(client.region('main').status).toBe('ready');
-    });
+    expect(said(client)).toEqual(
+      words(about(CREATE, PAGE_NOTES.unconfirmed), true),
+    );
+    expect(rowsSaid(client)).toEqual([]);
   });
 
   describe('код корня не загрузился — слой всё равно закрыт (Н3)', () => {

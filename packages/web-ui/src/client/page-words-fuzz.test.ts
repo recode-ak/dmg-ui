@@ -13,6 +13,7 @@ import {
 } from 'dmg-ui/example';
 import { MemoryUiObserver } from 'dmg-ui/testing';
 import { ManualPageClock } from '../../testing';
+import { regionPlace } from '../module/region-place';
 import type {
   ClientMessage as ClientMsg,
   ServerMessage as ServerMsg,
@@ -192,6 +193,8 @@ type Step =
   | { readonly do: 'create' | 'complete'; readonly of: 0 | 1 }
   | { readonly do: 'toggle'; readonly of: 0 | 1 }
   | { readonly do: 'reply'; readonly at: number; readonly answer: Answer }
+  /** Ответ на ждущее чтение списка, где бы оно ни стояло в очереди. */
+  | { readonly do: 'read'; readonly answer: Answer }
   | {
       readonly do:
         | 'ask'
@@ -219,6 +222,8 @@ const DENIED = 'Выполнять задачи может только влад
 const UNSAVED =
   /Не записано: данные изменились|свежие значения|Данные изменились/;
 const CREATED = 'Задача создана';
+const UNFINISHED =
+  /могла? записаться|Записалось ли|Более раннее нажатие|ещё выполняется|Не выполнено/;
 /** Отказы, о которых человек должен узнать. */
 const TOLD: readonly string[] = [
   CoreErrors.ACCESS_DENIED.code,
@@ -479,8 +484,22 @@ const play = async (
         : !((s.shown ?? time) < gesture),
     );
     if (UNSAVED.test(note)) unsaved = time;
-    // Читающийся экран слов не показывает: непроверенное о нём — в строках.
-    const rows = state.status === 'loading' ? client.leftActs().get() : [];
+    // Несделанное и непроверенное не лежит там, где место слов не рисует.
+    // Чтение адреса при связи — исключение: оно кончится экраном или отказом.
+    const place = regionPlace('main', state, {
+      link: client.session().get().link,
+      guest: false,
+      left: false,
+    });
+    const hidden =
+      place.kind === 'waiting' ||
+      place.kind === 'failed' ||
+      (place.kind === 'loading' && state.status !== 'loading');
+    if (hidden && note.includes('«') && UNFINISHED.test(note)) {
+      return `${where}: слова там, где их не видно (${place.kind}) «${note}»`;
+    }
+    // Чего не показывает область, то показывают строки.
+    const rows = client.leftActs().get();
     const told = [note, ...rows.map((act) => `«${act.action}». ${act.text}`)]
       .join(' ')
       .trim();
@@ -628,6 +647,11 @@ const play = async (
         said = said.filter((s) => s.what === 'doubt');
         void client.route('/').catch(quiet);
         return;
+      case 'read': {
+        const at = end.calls.findIndex((each) => each.uc === 'listTasks');
+        if (at >= 0) press({ do: 'reply', at, answer: step.answer });
+        return;
+      }
       case 'reply': {
         const call = end.calls[step.at % Math.max(1, end.calls.length)];
         if (call === undefined) return;
@@ -724,6 +748,13 @@ const sequence = (seed: number): Step[] => {
       { do: 'reply', at: 0, answer: 'silent' },
     ]),
   ];
+  /** Чтение не ответило, «Повторить», обрыв: экран прочитать нечем. */
+  const unread: readonly Step[] = [
+    { do: 'route' },
+    { do: 'read', answer: 'silent' },
+    { do: 'retry' },
+    { do: 'drop' },
+  ];
   const one = (): Step => {
     const dice = next(100);
     if (dice < 40) return { do: 'reply', at: next(4), answer: pick(answers) };
@@ -753,7 +784,7 @@ const sequence = (seed: number): Step[] => {
     };
   };
   return Array.from({ length: 2 + next(11) }, () =>
-    next(20) === 0 ? mute : [one()],
+    next(20) === 0 ? (next(2) === 0 ? mute : unread) : [one()],
   ).flat();
 };
 

@@ -7,6 +7,7 @@ import {
 import { PAGE_CHANNEL } from '../page-channel.const';
 import { PageFormSent } from '../view/page-form-sent';
 import type { PageConfirm, PageViewState } from '../view/page-view-state.types';
+import { drawsWords } from '../view/page-view-words';
 import { ViewCell } from '../view/view-cell';
 import type { ViewSource } from '../view/view-source.types';
 import { PAGE_NOTES, PAGE_REGIONS } from './page-client.const';
@@ -21,6 +22,12 @@ import type {
 import type { PagePlacements } from './page-placements';
 import { PageWords } from './page-words';
 import type { PageGesture, PageSaid } from './page-words.types';
+
+/** Строки о словах, которых область не показывает, — `PageLeftActs`. */
+type PageRows = {
+  put(region: PageRegionName, address: AddressJson, words: PageWords): void;
+  take(region: PageRegionName, address: AddressJson): PageWords;
+};
 
 /**
  * Области страницы по перечню `PAGE_REGIONS` и политика переходов: куда
@@ -42,12 +49,8 @@ export class PageRegions {
     private readonly placements: PagePlacements,
     /** Экран ушёл из области: закрывает его принявший. */
     private readonly onLeft: (instance: ScreenInstance) => void,
-    /** Адрес уходит из области, а сомнение о нём без ответа. */
-    private readonly onDoubt: (
-      region: PageRegionName,
-      address: AddressJson,
-      words: PageWords,
-    ) => void,
+    /** Слова, которые области нечем показать, — строками. */
+    private readonly rows: PageRows,
   ) {
     for (const name of PAGE_REGIONS) {
       this.slots.set(name, PageRegions.empty(onFault));
@@ -332,22 +335,11 @@ export class PageRegions {
     this.speak(name, (words, now) => words.settled(gesture, said, now));
   }
 
-  /** Сказанное об экране, пока его не было, — вставшему: по прочитанному. */
-  join(name: PageRegionName, words: PageWords): void {
-    if (words.empty) return;
-    const slot = this.slot(name);
-    slot.words = slot.words.join(words);
-    // Отказ чтения закрывает лишь сомнения, что были до его начала.
-    this.heard(slot, slot.ticket);
-    if (slot.offline) slot.words = slot.words.broken(this.ticket());
-    this.publish(slot);
-  }
-
   /** Непроверенное об уходящем адресе — принявшему: ответа ещё не было. */
   private carry(name: PageRegionName, slot: RegionSlot): void {
     const { unproven } = slot.words;
     if (slot.last !== undefined && !unproven.empty)
-      this.onDoubt(name, slot.last, unproven);
+      this.rows.put(name, slot.last, unproven);
   }
 
   /** Исход выбора, сделанного в `at`. */
@@ -439,11 +431,16 @@ export class PageRegions {
   private drop(slot: RegionSlot): void {
     this.release(slot);
     const now = this.ticket();
-    const words = slot.words.unread(now);
-    slot.words =
-      words.note === undefined
-        ? words.say({ at: now, passing: true, note: PAGE_NOTES.failed })
-        : words;
+    slot.words = slot.words.unread(now);
+    // Сначала слова уходят в строки, тогда «не открылось» — если других нет.
+    this.arrange(slot);
+    if (slot.words.note === undefined) {
+      slot.words = slot.words.say({
+        at: now,
+        passing: true,
+        note: PAGE_NOTES.failed,
+      });
+    }
     this.publish(slot);
   }
 
@@ -473,7 +470,36 @@ export class PageRegions {
     if (slot.words.doubted) this.publish(slot);
   }
 
+  /**
+   * Несделанное и непроверенное лежит в области, только когда её место слова
+   * рисует (`drawsWords`), иначе — строками. Чтение адреса при связи не в
+   * счёт: оно кончится экраном или отказом, и правило сработает там. Вставший
+   * и нарисованный экран забирает строки о своём адресе, каким бы путём он ни
+   * прочитался.
+   */
+  private arrange(slot: RegionSlot): void {
+    const { last, loading } = slot;
+    // Слот всегда одной из областей.
+    const name = PAGE_REGIONS.find((each) => this.slot(each) === slot);
+    if (last === undefined || name === undefined) return;
+    const view = PageRegions.shown(slot);
+    if (!drawsWords(PageRegions.stateOf(slot, view, this.online))) {
+      const { unfinished } = slot.words;
+      if (unfinished.empty || (loading !== undefined && this.online)) return;
+      slot.words = slot.words.finished;
+      this.rows.put(name, last, unfinished);
+      return;
+    }
+    if (slot.instance === undefined || loading !== undefined) return;
+    const words = this.rows.take(name, last);
+    if (words.empty) return;
+    slot.words = slot.words.join(words);
+    // Отказ чтения закрывает лишь сомнения, что были до его начала.
+    this.heard(slot, slot.ticket);
+  }
+
   private publish(slot: RegionSlot): void {
+    this.arrange(slot);
     const view = PageRegions.shown(slot);
     slot.cell.set(PageRegions.stateOf(slot, view, this.online));
   }

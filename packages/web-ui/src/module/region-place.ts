@@ -1,6 +1,7 @@
 import { CoreErrors } from 'dmg-core';
 import type { PageRegionName } from '../client/page-client.types';
 import type { PageViewState } from '../view/page-view-state.types';
+import { cut } from '../view/page-view-words';
 import type { AppGiven } from './module.types';
 
 /** Что стоит на месте области: вид модуля или слова каркаса вместо него. */
@@ -42,12 +43,8 @@ export const regionPlace = (
   const { status, note, view } = state;
   if (status === 'ready') return { kind: 'shown' };
   const { refusal } = view ?? {};
-  // Чтение, прерванное обрывом, ядро отдаёт дефектом сервера: это не отказ
-  // приложения — область ещё не загружена и идёт в последние правила.
-  const cut =
-    state.stale === 'offline' &&
-    refusal?.code === CoreErrors.SERVER_INTERNAL.code;
-  if (status === 'refused' && !cut) {
+  // Прерванное обрывом чтение идёт в последние правила.
+  if (status === 'refused' && !cut(state)) {
     if (about.guest && refusal?.code === CoreErrors.UNAUTHORIZED.code) {
       return { kind: 'signIn' };
     }
