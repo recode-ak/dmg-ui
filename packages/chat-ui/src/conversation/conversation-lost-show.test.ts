@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { CoreErrors, ErrorDef, err, ok } from 'dmg-core';
+import {
+  CoreErrors,
+  type DomainError,
+  ErrorDef,
+  err,
+  ok,
+  type Result,
+  Trace,
+} from 'dmg-core';
 import { MemoryLogger, testUuid } from 'dmg-core/testing';
 import { CompleteTaskUcDef, ExampleAppDef } from 'dmg-core/testing/example';
 import {
@@ -59,6 +67,8 @@ type World = {
   items: readonly string[];
   /** Дела «Назад» — переходы без UC. */
   previous: number;
+  /** Чтение шага отвечает этим вместо данных. */
+  failure?: DomainError;
 };
 
 const HallScreenDef = ScreenDef.define({
@@ -163,6 +173,65 @@ const StepScreenDef = ScreenDef.define({
   },
 });
 
+/** Экран, где набранный текст — сразу дело: основное действие из одного поля. */
+const NoteScreenDef = ScreenDef.define({
+  name: 'note',
+  label: 'Записки',
+  description: 'Записки текстом.',
+  reads: [],
+  data: v.object({ mark: v.pipe(v.string(), v.description('Отметка')) }),
+  primary: 'add',
+  notes: {
+    added: { label: 'Добавлено.', description: 'Принято.' },
+    removed: { label: 'Удалено.', description: 'Убрано.' },
+  },
+  actions: {
+    add: {
+      label: 'Добавить',
+      description: 'Дело с полем.',
+      uc: CompleteTaskUcDef,
+      input: v.object({ text: v.pipe(v.string(), v.title('Текст')) }),
+    },
+    remove: {
+      label: 'Удалить',
+      description: 'Дело с вопросом.',
+      uc: CompleteTaskUcDef,
+      confirm: { label: 'Удалить всё?', description: 'Не вернуть.' },
+    },
+    previous: {
+      label: 'К прошлому',
+      description: 'Возврат делом.',
+      back: true,
+    },
+  },
+});
+
+class NoteCode extends ScreenCode<typeof NoteScreenDef> {
+  override readonly actions: Partial<ActionSteps<typeof NoteScreenDef>> = {
+    add: {
+      command: () => taskOf('c1'),
+      done: () => ({
+        to: NoteScreenDef.at({}),
+        note: NoteScreenDef.notes.added.with(),
+      }),
+    },
+    remove: {
+      command: () => taskOf('c2'),
+      done: () => ({
+        to: NoteScreenDef.at({}),
+        note: NoteScreenDef.notes.removed.with(),
+      }),
+    },
+    previous: { done: () => NoteScreenDef.at({}) },
+  };
+  constructor(private readonly world: World) {
+    super();
+  }
+  override async load() {
+    return ok({ mark: this.world.mark });
+  }
+}
+
 /** Экран со строками-делами, строки выбираются номером. */
 const BoardScreenDef = ScreenDef.define({
   name: 'board',
@@ -227,8 +296,9 @@ class StepCode extends ScreenCode<typeof StepScreenDef> {
   constructor(private readonly world: World) {
     super();
   }
-  override async load() {
-    return ok({ mark: this.world.mark });
+  override async load(): Promise<Result<{ mark: string }, DomainError>> {
+    const { failure, mark } = this.world;
+    return failure === undefined ? ok({ mark }) : err(failure);
   }
 }
 
@@ -284,6 +354,7 @@ const LessonModuleDef = UiModuleDef.define({
     ChatScreenDef,
     StepScreenDef,
     BoardScreenDef,
+    NoteScreenDef,
   ],
   stories: [],
 });
@@ -312,6 +383,7 @@ const AppDef = UiAppDef.define({
     chat: entryOf('Разговор', ChatScreenDef.at({})),
     step: entryOf('Шаг', StepScreenDef.at({})),
     board: entryOf('Доска', BoardScreenDef.at({})),
+    note: entryOf('Записки', NoteScreenDef.at({})),
   },
 });
 
@@ -323,6 +395,7 @@ const views = AppChatViews.ofSet(SetDef, [
     ScreenPresenter.for(HallScreenDef, () => 'Список'),
     ScreenPresenter.for(ChatScreenDef, ({ data }) => lessonText(data?.mark)),
     ScreenPresenter.for(StepScreenDef, ({ data }) => lessonText(data?.mark)),
+    ScreenPresenter.for(NoteScreenDef, ({ data }) => lessonText(data?.mark)),
     ScreenPresenter.of(BoardScreenDef, {
       choices: { tick: 'numbers' },
       render: (view, kit) =>
@@ -333,7 +406,7 @@ const views = AppChatViews.ofSet(SetDef, [
   ]),
 ]);
 
-type Home = 'start' | 'hall' | 'chat' | 'step' | 'board';
+type Home = 'start' | 'hall' | 'chat' | 'step' | 'board' | 'note';
 type Shown = Extract<MessengerEntry, { op: 'sent' | 'edited' }>;
 
 /** Эпохи ссылок не повторяются и после «перезапуска». */
@@ -355,6 +428,7 @@ const sceneOf = (
         CodeLoader.screen(ChatScreenDef, async () => new ChatCode(world)),
         CodeLoader.screen(StepScreenDef, async () => new StepCode(world)),
         CodeLoader.screen(BoardScreenDef, async () => new BoardCode(world)),
+        CodeLoader.screen(NoteScreenDef, async () => new NoteCode(world)),
       ]),
     ]),
   );
@@ -419,6 +493,17 @@ const sceneOf = (
     alive,
     press: (label: string) => pressRef(refOf(label)),
     enter: () => signal({ kind: 'enter', entry: home }),
+    /** Событие по чтению экрана, с повторами ядра до конца. */
+    emit: async (eventId: string) => {
+      kit.refresh.emit({
+        event: 'taskCreated',
+        eventId,
+        trace: Trace.fromEvent({ eventId, correlationId: eventId }).toJSON(),
+      });
+      await conversation.settled();
+      while (kit.clock.tick()) await conversation.settled();
+      await conversation.settled();
+    },
     text: (text: string) => signal({ kind: 'text', text }),
     /** Нажать кнопку, которую человек видит: в чате её нет — тест падает. */
     pressAlive: async (ref: string) => {
@@ -463,6 +548,22 @@ const dark = async (s: Scene, run: () => Promise<unknown>, all = false) => {
   if (all) messenger.retire = lost;
   await run();
   Object.assign(messenger, { show, update, retire });
+};
+
+/** Показы доходят, а порт отвечает отказом: ответ не успел в срок. */
+const lied = async (s: Scene, run: () => Promise<unknown>) => {
+  const { messenger } = s;
+  const { show, update } = messenger;
+  messenger.show = async (...args) => {
+    await show.apply(messenger, args);
+    return lost();
+  };
+  messenger.update = async (...args) => {
+    await update.apply(messenger, args);
+    return lost();
+  };
+  await run();
+  Object.assign(messenger, { show, update });
 };
 
 /** Доходит одно новое сообщение, дальше отказ. */
@@ -896,5 +997,257 @@ describe('Conversation — показ дошёл', () => {
     await s.pressRef(ref);
 
     expect(s.said(from)).toEqual([UNKNOWN]);
+  });
+});
+
+/** Мастер «Заметка» доведён до итога. */
+const summary = async () => {
+  const s = sceneOf();
+  await s.enter();
+  await s.press('Заметка');
+  await s.text('слово');
+  await s.text('важное');
+  return { s, send: s.refOf(WIZARD_TEXTS.send) };
+};
+
+describe('Conversation — «Продолжить ввод» после недошедшего шага', () => {
+  test.each([WIZARD_TEXTS.resume, WIZARD_TEXTS.restart])(
+    '«%s»: та же кнопка присылает шаг',
+    async (label) => {
+      const s = sceneOf();
+      await s.enter();
+      await s.press('Заметка');
+      await s.text('Иван');
+      await s.enter();
+      await s.press('Заметка');
+      const ref = s.refOf(label);
+      await dark(s, () => s.pressRef(ref));
+      const from = s.mark();
+
+      await s.pressAlive(ref);
+
+      expect(s.said(from)).not.toContain(CONVERSATION_TEXTS.unavailable);
+      expect(s.body()).toContain('Шаг ');
+      expect(s.conversation.snapshot().screen?.missed).toBeUndefined();
+    },
+  );
+});
+
+describe('Conversation — набранное под экраном, которого человек не видел', () => {
+  test.each([
+    ['в том же процессе', (s: Scene) => s],
+    ['после перезапуска', restarted],
+  ])('%s: дела нет, приходит экран', async (_, resume) => {
+    const s = sceneOf('note');
+    await s.enter();
+    await dark(s, () => s.text('Молоко'));
+    expect(s.runs()).toBe(1);
+    const next = resume(s);
+    const before = next.runs();
+    const from = next.mark();
+
+    await next.text('Молоко');
+
+    expect(next.runs()).toBe(before);
+    expect(next.said(from).join('\n')).toContain(VIEW);
+
+    await next.text('Молоко');
+
+    expect(next.runs()).toBe(before + 1);
+  });
+});
+
+describe('Conversation — слова прежнего дела и недошедший шаг', () => {
+  test.each([
+    ['«/back»', { kind: 'back' }],
+    ['неизвестная кнопка', { kind: 'press', ref: 'unknown-ref', press: 'p' }],
+  ])('%s: прочитанного «Добавлено.» над видом нет', async (_, body) => {
+    const s = sceneOf('note');
+    await s.enter();
+    await s.text('Молоко');
+    expect(s.body()).toStartWith('Добавлено.');
+    await dark(s, () => s.press('Удалить'));
+
+    await s.signal(body);
+
+    expect(s.body()).toBe(`${STALE}\n\n${VIEW}`);
+  });
+
+  test('«Нет» на вопросе дела после недошедших слов: слова над видом', async () => {
+    const s = sceneOf('note');
+    await s.enter();
+    await s.press('Удалить');
+    const no = s.refOf(VIEW_TEXTS.no);
+    await dark(s, () => s.press(VIEW_TEXTS.yes), true);
+
+    await s.pressAlive(no);
+
+    expect(s.runs()).toBe(1);
+    expect(s.body()).toBe(`Удалено.\n\n${VIEW}`);
+  });
+});
+
+describe('Conversation — событие после недошедшего', () => {
+  test('шаг не дошёл: приходит шаг, а не вид', async () => {
+    const s = sceneOf();
+    await s.enter();
+    await s.press('Заметка');
+    await dark(s, () => s.text('Иван'));
+    s.world.mark = 'другой';
+
+    await s.emit('e-1');
+
+    expect(s.body()).toContain('Шаг 2/2');
+  });
+
+  test.each([
+    ['вид тот же', MARK],
+    ['вид другой', 'другой'],
+  ])('%s: недошедшие слова стоят над ним', async (_, mark) => {
+    const { s } = await unseen('step', 'Завершить');
+    s.world.mark = mark;
+
+    await s.emit('e-1');
+
+    expect(s.body()).toBe(`${PASSED}\n\nУрок: ${mark}`);
+  });
+
+  test('показ события тоже не дошёл: слова приходят следующим жестом', async () => {
+    const { s } = await unseen('step', 'Завершить');
+    s.world.mark = 'другой';
+    await dark(s, () => s.emit('e-1'));
+
+    await s.signal({ kind: 'back' });
+
+    expect(s.body()).toBe(`${PASSED}\n\nУрок: другой`);
+  });
+
+  test('чтение по событию молчит: слова остаются над пометкой', async () => {
+    const s = sceneOf('step');
+    await s.enter();
+    const ref = s.refOf('Завершить');
+    // Человек написал: пометка пойдёт новым сообщением, а не правкой.
+    await s.text('минутку');
+    await dark(s, () => s.pressRef(ref));
+    s.world.failure = CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' });
+
+    await s.emit('e-1');
+
+    expect(s.body()).toStartWith(PASSED);
+  });
+});
+
+describe('Conversation — порт сказал «не дошло», а показ дошёл', () => {
+  test('«Отправить» под таким итогом исполняется с первого раза', async () => {
+    const s = sceneOf();
+    await s.enter();
+    await s.press('Заметка');
+    await s.text('слово');
+    await lied(s, () => s.text('важное'));
+
+    await s.pressAlive(s.refOf(WIZARD_TEXTS.send));
+
+    expect(s.runs()).toBe(1);
+  });
+
+  test('кнопка нового вида исполняет, повтор прежней — нет', async () => {
+    const s = sceneOf('step');
+    await s.enter();
+    const old = s.refOf('Завершить');
+    await lied(s, () => s.pressRef(old));
+
+    await s.pressRef(old);
+
+    expect(s.runs()).toBe(1);
+
+    await s.pressAlive(s.refOf('Завершить'));
+
+    expect(s.runs()).toBe(2);
+  });
+});
+
+describe('Conversation — отговорки о кнопке после недошедшего', () => {
+  test('порт бросил на показе: признак стоит', async () => {
+    const s = sceneOf('step');
+    await s.enter();
+    const { show, update } = s.messenger;
+    const thrown = async (): Promise<never> => {
+      throw new Error('порт бросил');
+    };
+    Object.assign(s.messenger, { show: thrown, update: thrown });
+    await expect(s.signal({ kind: 'back' })).rejects.toThrow('порт бросил');
+    Object.assign(s.messenger, { show, update });
+
+    await s.signal({ kind: 'back' });
+
+    expect(s.world.previous).toBe(1);
+  });
+
+  test('«Да» исполненного вопроса ввода: вид, а не «недоступно»', async () => {
+    const s = sceneOf();
+    await s.enter();
+    await s.press('Объявить');
+    await s.text('слово');
+    const yes = s.refOf(VIEW_TEXTS.yes);
+    await dark(s, () => s.pressRef(yes), true);
+    const from = s.mark();
+
+    await s.pressAlive(yes);
+
+    expect(s.runs()).toBe(1);
+    expect(s.said(from).join('\n')).toContain(VIEW);
+    expect(s.said(from)).not.toContain(CONVERSATION_TEXTS.unavailable);
+  });
+
+  test('«Отправить» исполненного ввода: вид, а не «недоступно»', async () => {
+    const { s, send } = await summary();
+    await dark(s, () => s.pressRef(send), true);
+    const from = s.mark();
+
+    await s.pressAlive(send);
+
+    expect(s.runs()).toBe(1);
+    expect(s.said(from).join('\n')).toContain(VIEW);
+    expect(s.said(from)).not.toContain(CONVERSATION_TEXTS.unavailable);
+  });
+
+  test('«Ещё» прежнего экрана: нынешний, а не «устарела»', async () => {
+    const messenger = new MemoryMessenger({
+      capabilities: {
+        ...EDITING_CAPABILITIES,
+        options: { ...EDITING_CAPABILITIES.options, max: 3 },
+      },
+    });
+    const s = sceneOf('start', undefined, messenger);
+    await s.enter();
+    const more = s.refOf(VIEW_TEXTS.more);
+    await dark(s, () => s.signal({ kind: 'enter', entry: 'hall' }), true);
+    const from = s.mark();
+
+    await s.pressAlive(more);
+
+    expect(s.said(from).join('\n')).toContain('Список');
+    expect(s.said(from)).not.toContain(CONVERSATION_TEXTS.closed);
+  });
+
+  test('исход дела неизвестен: над присланным «Проверь, прежде чем повторить.»', async () => {
+    const s = sceneOf('step');
+    await s.enter();
+    s.kit.ucs.answer(
+      CompleteTaskUcDef,
+      err(ErrorDef.serialize(CoreErrors.SERVER_INTERNAL.make())),
+    );
+    // Экран после дела не прочитан: он под сомнением, исход неизвестен.
+    s.world.begun = () => {
+      s.world.failure = CoreErrors.SERVICE_UNAVAILABLE.make({
+        service: 'tasks',
+      });
+    };
+    await dark(s, () => s.press('Завершить'), true);
+    s.world.failure = undefined;
+
+    await s.pressRef('unknown-ref');
+
+    expect(s.body()).toStartWith(CONVERSATION_TEXTS.checked);
   });
 });

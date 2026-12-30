@@ -480,7 +480,9 @@ export class ConversationScreens {
     if (live.instance.view().behind !== undefined) {
       await live.instance.catchUp();
     }
-    await this.display(live, lead, send, repeat);
+    // Слова недошедшего вида несёт и показ без своих: «Нет», «Ещё».
+    const words = this.parts.output.unseenView() ? live.note : undefined;
+    await this.display(live, lead ?? words, send, repeat);
   }
 
   /**
@@ -494,6 +496,15 @@ export class ConversationScreens {
     if (await this.parts.asked()) return true;
     await this.show(ConversationScreens.answer(live.doubt?.unsure === true));
     return true;
+  }
+
+  /**
+   * `reshown` для набранного текста: на разговоре вопрос отвечают сразу, на
+   * прочем экране текст — не ответ на то, чего человек не видел.
+   */
+  async unseen(): Promise<boolean> {
+    const screen = this.live?.instance.view().screen;
+    return !this.parts.talks(screen) && (await this.reshown());
   }
 
   /**
@@ -715,10 +726,9 @@ export class ConversationScreens {
     const view = live.instance.view();
     const composed = this.compose(view);
     // Прежние слова человек не получил: они важнее «Экран обновился.».
+    const unread = this.parts.output.unseenView();
     const asked =
-      note === CONVERSATION_TEXTS.stale && this.parts.output.missed()
-        ? (live.note ?? note)
-        : note;
+      note === CONVERSATION_TEXTS.stale && unread ? (live.note ?? note) : note;
     const behind =
       view.behind === undefined
         ? undefined
@@ -745,6 +755,7 @@ export class ConversationScreens {
     // прозвучала бы снова.
     const dropped =
       repeat &&
+      !unread &&
       !this.parts.output.inPlace(
         this.parts.replies.size(composed, above(said)),
       );
@@ -843,9 +854,14 @@ export class ConversationScreens {
     // Черновик и ссылки переходят на тот же вид, даже если он показан заново ради пометки.
     if (same) this.move(live, seen.revision, view);
     if (same && (live.warned !== true || covered)) return;
-    const note = same ? live.note : undefined;
-    // Вид другой — прежние слова о деле к нему не относятся.
-    if (!same) live.note = undefined;
+    // Шага человек не видел: приходит он, а не вид поверх него.
+    if (this.parts.output.missed() && drafts && (await this.parts.asked())) {
+      return;
+    }
+    // Вид другой — прочитанные слова о деле к нему не относятся.
+    const kept = same || this.parts.output.unseenView();
+    const note = kept ? live.note : undefined;
+    if (!kept) live.note = undefined;
     await this.show(note, { initiative: true }, true);
   }
 

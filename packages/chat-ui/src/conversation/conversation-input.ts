@@ -225,6 +225,8 @@ export class ConversationInput {
       await this.unread();
       return false;
     }
+    // Вход с текстом (`resumes` ложно) экрана ещё не показывал.
+    if (resumes && (await screens.unseen())) return false;
     const { view, on, target } = primary;
     const parked = this.restore();
     if (resumes && this.offers(parked, on.serial, view.address, target)) {
@@ -357,6 +359,7 @@ export class ConversationInput {
       !this.offers(parked, on.serial, view.address, parked.target()) ||
       !ConversationInput.hasTarget(view, parked.target())
     ) {
+      if (await this.parts.screens.reshown()) return;
       await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
       return;
     }

@@ -77,6 +77,10 @@ export class ConversationOutput {
    * чате. Только в памяти, не больше таблицы ссылок.
    */
   private left: readonly string[] = [];
+  /** Не дошёл вид, и с тех пор ничего не дошло: его слов человек не читал. */
+  private unreadView = false;
+  /** Ссылки кнопок последнего показа в место, дошёл он или нет. */
+  private sent: readonly string[] = [];
   /** Ждёт показа с текстом экрана-разговора — его сообщение не для снимка. */
   private quoted = false;
   /** Сигнал собеседника не нажатие: положение сбивается до первого показа или с концом сигнала. */
@@ -104,6 +108,11 @@ export class ConversationOutput {
   begin(signal: ConversationSignal): void {
     this.reply = undefined;
     this.press = signal.kind === 'press' ? signal.ref : undefined;
+    // Нажата кнопка «недошедшего» показа — порт ошибся: человек его видит.
+    if (this.press !== undefined && this.sent.includes(this.press)) {
+      this.lost = false;
+      this.unreadView = false;
+    }
     this.knocking = signal.kind !== 'press';
   }
 
@@ -229,6 +238,11 @@ export class ConversationOutput {
     return this.lost;
   }
 
+  /** Не дошёл вид: слова над ним человек не читал. */
+  unseenView(): boolean {
+    return this.unreadView;
+  }
+
   /** Кнопка `ref` могла остаться в чате от показа, после которого новый не дошёл. */
   stranded(ref: string): boolean {
     return this.left.includes(ref);
@@ -316,6 +330,8 @@ export class ConversationOutput {
     const before = this.left;
     this.left = [...before, ...this.refs()].slice(-MAX_REFS);
     this.lost = true;
+    this.unreadView ||= as === 'view';
+    this.sent = messages.at(-1)?.options.map((option) => option.ref) ?? [];
     const targets = kept && this.latest ? this.targets(messages) : undefined;
     const placed =
       targets === undefined
@@ -329,6 +345,7 @@ export class ConversationOutput {
     if (delivered) {
       this.standing = as;
       this.lost = false;
+      this.unreadView = false;
       // Заменённый показ ушёл из чата: его ссылки больше не в счёт.
       this.left = before;
     }
