@@ -15,7 +15,7 @@ export const EXAMPLE_CHANNELS: readonly UiChannelSpec[] = [
   { name: 'chat' },
   { name: 'telegram', base: 'chat' },
   { name: 'web' },
-  { name: 'web-app' },
+  { name: 'web-app', views: 'optional' },
 ];
 
 /**
