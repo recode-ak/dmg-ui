@@ -221,8 +221,26 @@ describe('web-приложение: уведомление видно на ст�
       const { page, anna } = await opened();
       await anna.assign('Хлеб', BORIS);
       await arrived(page, 1);
+      const middle = (selector: string) =>
+        page.evaluate<number>(
+          `(() => { const b = document.querySelector('${selector}').getBoundingClientRect(); return b.x + b.width / 2; })()`,
+        );
+      const line = await middle('.app-note-line > .app-note-hide');
       await page.click('[data-note="more"]');
       await page.waitFor('.app-note-list');
+      const inside = async () => {
+        const [right, over] = await page.evaluate<[number, number]>(`(() => {
+          const cross = document.querySelector('.app-note-list .app-note-hide');
+          const list = ${LIST};
+          return [cross.getBoundingClientRect().right - document.documentElement.clientWidth, list.scrollWidth - list.clientWidth];
+        })()`);
+        expect(right).toBeLessThanOrEqual(0);
+        expect(over).toBeLessThanOrEqual(0);
+      };
+      await inside();
+      expect(
+        Math.abs((await middle('.app-note-list .app-note-hide')) - line),
+      ).toBeLessThanOrEqual(1);
       const boxes = () =>
         page.evaluate<Record<string, number>>(`(() => {
           const row = document.querySelector('.app-note-list li');
@@ -242,6 +260,7 @@ describe('web-приложение: уведомление видно на ст�
       const big = await boxes();
       expect(big.labelRight).toBeLessThanOrEqual(big.crossLeft! + 1);
       expect(big.labelWidth).toBeGreaterThan(150);
+      await inside();
     },
     SECONDS,
   );
