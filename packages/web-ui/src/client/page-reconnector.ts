@@ -7,8 +7,9 @@ import { PageSocketEnd } from './page-socket-end';
 
 /**
  * Переподключение вкладки (D-UI-74): попытки соединения с паузой и разбросом,
- * срок ожидания `hello`, после отказа `refused` — сразу верхняя ступень паузы
- * (неизвестный пропуск или предел соединений в цикле не повторяются). Счёт
+ * срок ожидания `hello`, после отказа `refused` — сразу ступень
+ * `RECONNECT.refusedMs`, выше общего предела (неизвестный пропуск или предел
+ * соединений в цикле не повторяются). Счёт
  * пауз сбрасывает только обрыв соединения, прожившего от `hello` не меньше
  * `RECONNECT.stableMs`. Время — только порт `clock`.
  * @see ./page-reconnector.test.ts
@@ -256,7 +257,7 @@ export class PageReconnector {
   private step(n: number, failure: PageDialFailure): number {
     switch (failure) {
       case 'refused':
-        return RECONNECT.maxMs;
+        return RECONNECT.refusedMs;
       case 'closed':
       case 'malformed':
       case 'timeout':

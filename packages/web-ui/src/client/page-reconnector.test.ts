@@ -30,9 +30,9 @@ const SIGNAL: ServerMsg = {
   },
 };
 /** Паузы перед попытками 1…8 подряд при `random = 0`, мс. */
-const PAUSES = [250, 500, 1000, 2000, 4000, 8000, 15000, 15000];
+const PAUSES = [250, 500, 1000, 2000, 4000, 5000, 5000, 5000];
 /** Ступени паузы `d` перед попытками 1…8, мс: пауза — в `[d/2, d)`. */
-const STEPS = [500, 1000, 2000, 4000, 8000, 16000, 30000, 30000];
+const STEPS = [500, 1000, 2000, 4000, 8000, 10000, 10000, 10000];
 
 /** Сокет: отправленное, число закрытий, события — от теста. */
 class StubSocket implements PageSocket {
@@ -197,7 +197,7 @@ describe('PageReconnector.connect', () => {
     expect(await soon(connecting)).toBe('разрешён');
   });
 
-  test('ряд пауз при random = 0: 250, 500, 1000, 2000, 4000, 8000, 15000, 15000', async () => {
+  test('ряд пауз при random = 0: 250, 500, 1000, 2000, 4000, 5000, 5000, 5000', async () => {
     const rig = reconnector();
     void rig.r.connect();
     await flush();
@@ -247,10 +247,27 @@ describe('PageReconnector.connect', () => {
     expect(rig.created).toHaveLength(2);
   });
 
-  test('отказ 4403 на первой попытке — пауза сразу верхней ступени: 15000 мс при random = 0', async () => {
+  test('отказ 4403 на первой попытке — пауза сразу `refusedMs`: 15000 мс при random = 0', async () => {
     const rig = reconnector();
     void rig.r.connect();
     await flush();
+
+    rig.last().closed(PAGE_CLOSE.refused);
+    await flush();
+
+    expect(rig.clock.pending()).toEqual([15000]);
+  });
+
+  test('отказ 4403 после ряда closed — те же 15000 мс, а не общий предел', async () => {
+    const rig = reconnector();
+    void rig.r.connect();
+    await flush();
+    for (let n = 0; n < 6; n += 1) {
+      rig.last().closed(1006);
+      await flush();
+      rig.clock.advance(pause(rig));
+      await flush();
+    }
 
     rig.last().closed(PAGE_CLOSE.refused);
     await flush();
@@ -678,7 +695,7 @@ describe('PageReconnector.now', () => {
     await flush();
   };
 
-  test('пауза 15 с — попытка сразу', async () => {
+  test('пауза 5 с — попытка сразу', async () => {
     const { rig } = await failing(7);
     rig.clock.advance(RECONNECT.nowMs);
 
@@ -783,7 +800,7 @@ describe('PageReconnector.now', () => {
     rig.last().closed(1006);
     await flush();
 
-    expect(rig.clock.pending()).toEqual([8000]);
+    expect(rig.clock.pending()).toEqual([5000]);
     expect(rig.created).toHaveLength(11);
   });
 
@@ -923,5 +940,59 @@ describe('PageReconnector — пульс соединения (D-UI-265)', () =>
     rig.clock.advance(250);
     await flush();
     expect(rig.created).toHaveLength(3);
+  });
+});
+
+describe('PageReconnector — разброс тысячи страниц', () => {
+  /** Линейный конгруэнтный генератор: постоянное зерно — прогон повторим. */
+  const seeded = (seed: number) => {
+    let state = seed;
+    return () => {
+      state = (state * 1664525 + 1013904223) % 4294967296;
+      return state / 4294967296;
+    };
+  };
+
+  test('сервер лежал 60 с — все вернулись за 10 с, ни в одну секунду не больше четверти', async () => {
+    const pages = 1000;
+    const down = 60_000;
+    const clock = new ManualPageClock();
+    const random = seeded(7);
+    /** Через сколько мс после подъёма сервера вернулась каждая страница. */
+    const back: number[] = [];
+    const all = Array.from({ length: pages }, () => {
+      const r = new PageReconnector({
+        clock,
+        random,
+        sockets: () => {
+          const socket = new StubSocket();
+          const at = clock.now();
+          queueMicrotask(() => {
+            if (at < down) socket.closed(1006);
+            else {
+              back.push(at - down);
+              socket.message(HELLO);
+            }
+          });
+          return socket;
+        },
+      });
+      void r.connect().catch(() => {});
+      return r;
+    });
+
+    await flush();
+    while (back.length < pages && clock.now() < down + 40_000) {
+      clock.advance(100);
+      for (let turn = 0; turn < 25; turn += 1) await Promise.resolve();
+    }
+    for (const r of all) r.close();
+
+    expect(back).toHaveLength(pages);
+    expect(Math.max(...back)).toBeLessThanOrEqual(10_000);
+    const bySecond = Map.groupBy(back, (ms) => Math.floor(ms / 1000));
+    expect(
+      Math.max(...[...bySecond.values()].map((times) => times.length)),
+    ).toBeLessThanOrEqual(pages / 4);
   });
 });
