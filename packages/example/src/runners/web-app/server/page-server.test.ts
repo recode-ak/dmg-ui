@@ -263,13 +263,25 @@ describe('servePage — пропуск по POST /_guest', () => {
     expect(sent.headers.get('set-cookie')).toBe(COOKIE_LINE);
   });
 
-  it('с годным пропуском — 204 без cookie, новый не выдаётся', async () => {
+  it('с годным — тот же токен на новые 90 дней, новый не выдаётся', async () => {
     const s = await serve();
 
     const sent = await s.guest('pass-1');
 
     expect(sent.status).toBe(204);
-    expect(sent.headers.get('set-cookie')).toBeNull();
+    expect(sent.headers.get('set-cookie')).toBe(COOKIE_LINE);
+    expect(s.issued).toEqual([]);
+  });
+
+  it('две вкладки разом с годным — один и тот же пропуск', async () => {
+    const s = await serve();
+
+    const sent = await Promise.all([s.guest('pass-1'), s.guest('pass-1')]);
+
+    expect(sent.map((one) => one.headers.get('set-cookie'))).toEqual([
+      COOKIE_LINE,
+      COOKIE_LINE,
+    ]);
     expect(s.issued).toEqual([]);
   });
 

@@ -60,7 +60,10 @@ const SOCKET_OPTIONS = {
   idleTimeout: 60,
 };
 
-/** Сколько живёт вход: 90 дней. Срок выбирает продукт. */
+/**
+ * Сколько живёт пропуск без входа — 90 дней после последнего открытия. Срок
+ * выбирает продукт.
+ */
 export const PASS_TTL_S = 90 * 24 * 60 * 60;
 
 const NOSNIFF = {
@@ -119,9 +122,13 @@ export const servePage = async <U extends Subject>({
     );
 
   /**
-   * `POST /_guest` — его шлёт сама страница: пропуск тому, у кого нет годного;
-   * не выдан — 403. Источник проверяется до cookie: чужая форма приходит без
-   * неё, и выданный ей пропуск затёр бы пропуск человека.
+   * `POST /_guest` — его шлёт сама страница: пропуск тому, у кого нет годного,
+   * годному — тот же на новый срок; не выдан — 403. Источник проверяется до
+   * cookie: чужая форма приходит без неё, и выданный ей пропуск затёр бы
+   * пропуск человека.
+   *
+   * Добавил «Выйти», которое не удаляет пропуск на сервере, — убери продление:
+   * ответ, ушедший до выхода, вернул бы пропуск вышедшему.
    */
   const guest = async (request: Request): Promise<Response> => {
     const admitted = gate.admit(request.headers);
@@ -129,17 +136,13 @@ export const servePage = async <U extends Subject>({
     const token = cookieOf(request.headers.get('cookie'), passes.cookie);
     const known =
       token !== undefined && (await passes.person(token)) !== undefined;
-    const issued = known ? undefined : await passes.issue(request);
-    if (!known && issued === undefined) return status(403);
+    const pass = known ? token : await passes.issue(request);
+    if (pass === undefined) return status(403);
     return new Response(null, {
       status: 204,
       headers: {
         'Cache-Control': 'no-store',
-        ...(issued === undefined
-          ? {}
-          : {
-              'Set-Cookie': `${passes.cookie}=${issued}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${PASS_TTL_S}`,
-            }),
+        'Set-Cookie': `${passes.cookie}=${pass}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${PASS_TTL_S}`,
       },
     });
   };
