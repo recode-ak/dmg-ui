@@ -9,6 +9,7 @@ import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import type { ExamplePerson } from '../../web/common/example-people.types';
 import { WEB_PATHS } from '../../web/common/web.const';
 import { APP_BRAND } from '../app-brand.const';
+import type { InstallOffer } from '../page-kit/install-offer';
 import PageFrame from '../page-kit/PageFrame.svelte';
 import { MENU_ICONS } from './menu-icons.const';
 import { menuOf } from './menu-of';
@@ -19,6 +20,7 @@ const {
   passports,
   drafts,
   person,
+  install,
   changeRights,
   leave,
   update,
@@ -28,6 +30,8 @@ const {
   drafts: PageDrafts;
   /** Вошедший; нет — гость. */
   person: ExamplePerson | undefined;
+  /** Можно ли поставить на главный экран и чем. */
+  install: InstallOffer;
   /** Учебное: меняет право администратора себе; в продукте так нельзя. */
   changeRights(): void;
   /** «Выйти»: форма — запасной путь, если запрос не прошёл. */
@@ -39,6 +43,11 @@ const {
 let account: HTMLDetailsElement;
 /** «Выйти» нажато: ответа ждут до нескольких секунд, уходит вся вкладка. */
 let leaving = $state(false);
+/** Как поставить; событие браузера может прийти и после каркаса. */
+let way = $state(install.way);
+install.watch(() => (way = install.way));
+/** Шаги установки словами раскрыты. */
+let steps = $state(false);
 
 const menu = $derived(menuOf(passports));
 
@@ -114,6 +123,22 @@ const closeOutside = (event: MouseEvent) => {
           {/if}
         {/each}
         {#if person !== undefined && notice.link !== 'signed-out'}
+          {#if way !== undefined}
+            <button
+              type="button"
+              class="dmg-alt"
+              data-install
+              onclick={() => {
+                if (way === 'button') void install.ask();
+                else steps = !steps;
+              }}>{SHELL_WORDS.install}</button
+            >
+            {#if way === 'steps' && steps}
+              <p class="dmg-sub app-steps" role="status">
+                {SHELL_WORDS.installSteps}
+              </p>
+            {/if}
+          {/if}
           <button
             type="button"
             class="dmg-alt"

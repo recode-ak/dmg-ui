@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import type { PageNotice, RegionBar, RegionPlace } from 'dmg-ui/web-ui';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import type { ExamplePerson } from '../../web/common/example-people.types';
+import type { InstallWay } from '../page-kit/install-offer';
 import { svelteRender } from '../server/svelte-render.fixture';
 
 const view = await svelteRender(resolve(import.meta.dir, 'Shell.svelte'));
@@ -14,6 +15,7 @@ const markup = (
   place: RegionPlace,
   notice: Partial<PageNotice> = {},
   person?: ExamplePerson,
+  way?: InstallWay,
 ): string => {
   const bar: RegionBar = {
     region: 'main',
@@ -38,6 +40,7 @@ const markup = (
       },
       passports: [],
       person,
+      install: { way, watch: () => {}, ask: async () => {} },
     })
     .replace(/<!--.*?-->/g, '')
     .replace(/\s+/g, ' ');
@@ -194,6 +197,32 @@ describe('Shell — шапка и низ страницы', () => {
     expect(found).not.toContain('Ты');
     expect(buttons(found, 'Войти: Борис')).toHaveLength(1);
     expect(buttons(found, 'Войти: Анна')).toHaveLength(0);
+  });
+
+  const INSTALL = 'Добавить на главный экран';
+
+  it.each(['button', 'steps'] as const)(
+    '«Добавить на главный экран» (%s) — вошедшему, перед «Сменить права»; шаги свёрнуты',
+    (way) => {
+      const found = account(markup({ kind: 'shown' }, {}, anna, way));
+
+      expect(buttons(found, INSTALL)).toHaveLength(1);
+      expect(found.indexOf(INSTALL)).toBeLessThan(
+        found.indexOf('Сменить права'),
+      );
+      expect(found).not.toContain('Поделиться');
+    },
+  );
+
+  it('нечем поставить, гость и «Вход закончился» — пункта нет', () => {
+    for (const html of [
+      markup({ kind: 'shown' }, {}, anna),
+      markup({ kind: 'shown' }, {}, undefined, 'button'),
+      markup({ kind: 'shown' }, {}, undefined, 'steps'),
+      markup({ kind: 'shown' }, { link: 'signed-out' }, anna, 'button'),
+    ]) {
+      expect(html).not.toContain(INSTALL);
+    }
   });
 
   it('«Учебные сбои» свёрнуты', () => {

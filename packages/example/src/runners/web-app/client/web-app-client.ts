@@ -15,6 +15,7 @@ import { StepPlace } from '../../web/view/step-place';
 import { exampleWebAppPlacements } from '../example-web-app.placements';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
+import { InstallOffer } from '../page-kit/install-offer';
 import { openPage, type PageEnv, startPage } from '../page-kit/page-start';
 import { faultLine } from '../page-kit/shell-focus';
 import { LeaveMark, LeaveNote, sendLeave } from './leave-mark';
@@ -33,6 +34,8 @@ const GUEST_OWNER = 'guest';
 export class WebAppClient {
   private readonly mark: LeaveMark;
   private readonly note: LeaveNote;
+  /** Заведено сразу: событие браузера об установке приходит рано. */
+  private readonly install: InstallOffer;
   /** Вкладка с открытым соединением: ей решать после неудачных попыток. */
   private tab: TabPerson | undefined;
   private shell: ModuleShell<HTMLElement> | undefined;
@@ -42,6 +45,7 @@ export class WebAppClient {
   constructor(private readonly env: PageEnv) {
     this.mark = new LeaveMark(env.browser);
     this.note = new LeaveNote(env.browser);
+    this.install = new InstallOffer(env.browser);
   }
 
   start(): Promise<void> {
@@ -159,6 +163,7 @@ export class WebAppClient {
         passports,
         drafts,
         person: EXAMPLE_PEOPLE.find(({ uuid }) => uuid === person),
+        install: this.install,
         changeRights: () => this.changeRights(() => env.log(faultLine())),
         leave: (form: HTMLFormElement) => {
           void sendLeave({
