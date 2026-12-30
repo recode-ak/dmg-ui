@@ -68,10 +68,13 @@ export class ConversationOutcomes {
     const { screens } = this.parts;
     const on = await screens.onScreen(wizard.screen());
     if (on === undefined) return;
-    const target = wizard.target();
+    if (!(await screens.ahead())) return;
+    // Догнанный вид тот же — черновик уже на новой ревизии.
+    const draft = this.parts.input.live(wizard.serial()) ?? wizard;
+    const target = draft.target();
     switch (target.kind) {
       case 'action': {
-        const submitted = wizard.submit();
+        const submitted = draft.submit();
         if (!submitted.ok) {
           await this.parts.output.react(submitted.error.reason);
           return;
@@ -94,22 +97,22 @@ export class ConversationOutcomes {
             ...(expectedVersion === undefined ? {} : { expectedVersion }),
           },
           cause,
-          wizard,
+          draft,
         );
         return;
       }
       case 'local': {
         // Ревизию локального действия ядро не проверяет — проверяет беседа.
         if (target.revision !== on.instance.view().revision) {
-          if (wizard !== undefined) {
-            await this.conflict('local', target.local, trace, wizard);
+          if (draft !== undefined) {
+            await this.conflict('local', target.local, trace, draft);
             return;
           }
-          this.drop(wizard);
+          this.drop(draft);
           await screens.show(CONVERSATION_TEXTS.stale);
           return;
         }
-        const submitted = wizard.submit();
+        const submitted = draft.submit();
         if (!submitted.ok) {
           await this.parts.output.react(submitted.error.reason);
           return;
@@ -119,7 +122,7 @@ export class ConversationOutcomes {
           on.instance,
           target.local,
           Object.keys(input).length === 0 ? undefined : input,
-          wizard,
+          draft,
         );
         return;
       }

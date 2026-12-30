@@ -111,9 +111,11 @@ export class WebServer {
 
   private stop(): Promise<void> {
     this.stopping ??= (async () => {
-      // Сначала хост: задержанный вызов не исполняется, уведомитель отписан.
+      // Порядок остановки: сначала вход, потом уведомитель. Задержанный вызов
+      // освобождается в том же ходе, без ожидания сервера, — он не исполняется.
+      const input = this.server?.stop(true);
       await this.web.close();
-      await this.server?.stop(true);
+      await input;
     })();
     return this.stopping;
   }

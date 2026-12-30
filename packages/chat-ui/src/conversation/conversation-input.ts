@@ -203,6 +203,10 @@ export class ConversationInput {
     resumes: boolean,
     marked?: string,
   ): Promise<boolean> {
+    const { screens } = this.parts;
+    if (this.view()?.primary !== undefined && !(await screens.typed())) {
+      return false;
+    }
     const primary = this.primary();
     const action = primary?.action;
     if (action?.availability.kind === 'disabled') {

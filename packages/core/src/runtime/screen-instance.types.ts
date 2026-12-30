@@ -24,7 +24,14 @@ export type ScreenInstanceSpec = {
   readonly refresh: RefreshPort;
   readonly observer: UiObserver;
   readonly faults: ((fault: UiFault) => void) | undefined;
+  /** Отложенный вызов; возвращает отмену. */
+  readonly after: After;
+  /** Число из [0, 1) — разброс срока повтора. */
+  readonly random: () => number;
 };
+
+/** Отложенный вызов через `ms`; возвращает отмену. */
+export type After = (ms: number, run: () => void) => () => void;
 
 /** Начало экземпляра: след открытия, сохранённое состояние, прежняя ревизия. */
 export type InstanceStart = {

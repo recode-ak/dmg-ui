@@ -6,6 +6,7 @@ import type {
   MessageHandle,
   MessengerCapabilities,
   MessengerPort,
+  SendOptions,
   Updated,
 } from 'dmg-ui/chat-ui';
 import * as v from 'valibot';
@@ -67,9 +68,16 @@ export class TelegramMessenger implements MessengerPort {
     }
   }
 
-  /** Инициатива не меняет способ: Telegram пишет первым после первого входящего, это сверяет беседа. */
-  async show(peer: string, message: Message): Promise<Delivery<MessageHandle>> {
-    return this.deliver('show', peer, message);
+  /**
+   * Инициатива не меняет способ: Telegram пишет первым после первого входящего, это сверяет беседа.
+   * `silent` — только у нового сообщения: правка звука не даёт.
+   */
+  async show(
+    peer: string,
+    message: Message,
+    send?: SendOptions,
+  ): Promise<Delivery<MessageHandle>> {
+    return this.deliver('show', peer, message, send);
   }
 
   async notify(
@@ -83,13 +91,14 @@ export class TelegramMessenger implements MessengerPort {
     peer: string,
     handle: MessageHandle,
     message: Message,
+    send?: SendOptions,
   ): Promise<Delivery<Updated>> {
     const chat = this.target('update', peer, message);
     if (chat === undefined) return REJECTED;
     const messageId = telegramInteger(handle, 'positive');
     if (messageId === undefined) {
       this.log.badHandle('update');
-      return this.resend(chat, message);
+      return this.resend(chat, message, send);
     }
     const outcome = await this.caller.call(
       'editMessageText',
@@ -109,7 +118,7 @@ export class TelegramMessenger implements MessengerPort {
       case 'refused': {
         if (outcome.failure.notModified()) return ok({ handle, edited: true });
         const reason = outcome.failure.reason();
-        if (reason === 'rejected') return this.resend(chat, message);
+        if (reason === 'rejected') return this.resend(chat, message, send);
         return err({ reason });
       }
       case 'failed':
@@ -246,18 +255,20 @@ export class TelegramMessenger implements MessengerPort {
     operation: 'show' | 'notify',
     peer: string,
     message: Message,
+    send?: SendOptions,
   ): Promise<Delivery<MessageHandle>> {
     const chat = this.target(operation, peer, message);
     if (chat === undefined) return REJECTED;
-    return this.send(operation, chat, message);
+    return this.send(operation, chat, message, send);
   }
 
   /** Откат правки: новое сообщение вместо прежнего. */
   private async resend(
     chat: number,
     message: Message,
+    send?: SendOptions,
   ): Promise<Delivery<Updated>> {
-    const sent = await this.send('update', chat, message);
+    const sent = await this.send('update', chat, message, send);
     return sent.ok ? ok({ handle: sent.value, edited: false }) : sent;
   }
 
@@ -265,6 +276,7 @@ export class TelegramMessenger implements MessengerPort {
     operation: 'show' | 'notify' | 'update',
     chat: number,
     message: Message,
+    send?: SendOptions,
   ): Promise<Delivery<MessageHandle>> {
     const markup = this.markup(operation, message);
     const outcome = await this.caller.call(
@@ -277,6 +289,7 @@ export class TelegramMessenger implements MessengerPort {
             ? { reply_markup: markup }
             : {}),
           link_preview_options: NO_PREVIEW,
+          ...(send?.silent === true ? { disable_notification: true } : {}),
         }),
       operation,
     );

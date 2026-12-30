@@ -71,6 +71,15 @@ process.on('SIGINT', () => void shutdown());
 process.on('SIGTERM', () => void shutdown());
 
 await example.start();
+// Задания — только в dev-режиме: там часы сдвигают и наступившие прогоняют.
+if (devMode !== undefined) app.jobs.start();
+// Опрос уже кончился: сначала задания, потом уведомления и беседы. Реакций
+// учебного приложения раннер не подписывает; подписал бы — `await off()` из
+// `ApiApp.subscribe()` шёл бы между ними.
+const close = async (): Promise<void> => {
+  await app.jobs.stop();
+  await example.close();
+};
 const commands = ENTRY_POINTS.filter((point) => point.via === 'menu').length;
 const personas = Object.entries(RUNNER_PERSONS)
   .map(([key, { role }]) => `${key} (${role})`)
@@ -81,17 +90,21 @@ console.log(
     : `Готов: @${me.username}, dev-режим. Персоны (/persona <номер или ключ>): ${personas}; часы — /clock. Команд меню: ${commands}.`,
 );
 
-try {
-  await polling.start(connected?.target ?? example);
-} catch (error) {
-  if (GrammyPolling.isConflict(error)) {
-    console.error(
-      'Конфликт getUpdates (409): на этом токене уже работает другой исполнитель. Остановите его и запустите пример снова.',
-    );
-  } else {
-    console.error('Опрос остановлен из-за ошибки Bot API.');
+// Сигнал пришёл, пока бот запускался: опрос не начинаем — иначе его уже нечем
+// остановить, кроме `SIGKILL`.
+if (!stopping) {
+  try {
+    await polling.start(connected?.target ?? example);
+  } catch (error) {
+    if (GrammyPolling.isConflict(error)) {
+      console.error(
+        'Конфликт getUpdates (409): на этом токене уже работает другой исполнитель. Остановите его и запустите пример снова.',
+      );
+    } else {
+      console.error('Опрос остановлен из-за ошибки Bot API.');
+    }
+    await close();
+    process.exit(1);
   }
-  await example.close();
-  process.exit(1);
 }
-await example.close();
+await close();

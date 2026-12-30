@@ -93,6 +93,15 @@ export class ScreenRuntime {
     return ok(await this.start(address.value, options, state, revision));
   }
 
+  /** Таймер среды; процесс ради повтора чтения не держит. */
+  private static timer(ms: number, run: () => void): () => void {
+    const timer: unknown = setTimeout(run, ms);
+    if (typeof timer === 'object' && timer !== null && 'unref' in timer) {
+      (timer as { unref(): void }).unref();
+    }
+    return () => clearTimeout(timer as Parameters<typeof clearTimeout>[0]);
+  }
+
   private async start(
     address: Address,
     { context, trace }: OpenOptions,
@@ -114,6 +123,8 @@ export class ScreenRuntime {
         refresh,
         observer,
         faults,
+        after: this.spec.after ?? ScreenRuntime.timer,
+        random: this.spec.random ?? Math.random,
       },
       { trace, state, revision },
     );

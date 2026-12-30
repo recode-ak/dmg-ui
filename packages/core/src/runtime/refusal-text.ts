@@ -86,6 +86,18 @@ export class RefusalText {
     );
   }
 
+  /**
+   * Чтение не ответило: `SERVICE_UNAVAILABLE` и `SERVER_INTERNAL` (сбой,
+   * обрыв, дефект кода). Прочие коды — ответ: прежние данные показывать
+   * нельзя. Про действие спрашивают `mayHaveRun`, список там другой.
+   */
+  static unanswered(refusal: Refusal): boolean {
+    return (
+      refusal.code === CoreErrors.SERVICE_UNAVAILABLE.code ||
+      refusal.code === CoreErrors.SERVER_INTERNAL.code
+    );
+  }
+
   /** Причина `REQUEST_CONFLICT`: каналу важно, исполнен ли уже запрос. */
   private static reasonOf(error: DomainError): string | undefined {
     if (error.code !== CoreErrors.REQUEST_CONFLICT.code) return undefined;

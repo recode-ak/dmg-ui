@@ -1,4 +1,3 @@
-import type { Timestamp } from 'dmg-core';
 import { testUuid } from 'dmg-core/testing';
 import type { ServerContext } from 'dmg-ui/server';
 import type { BotApi } from 'dmg-ui/tg-bot';
@@ -16,8 +15,8 @@ import { RUNNER_PERSONS } from './runner-world';
 /**
  * Dev-режим учебного раннера (D-UI-213): люди бота — персоны мира тестов, их
  * играет dev-аккаунт; часы сборки — `DevClock` в зоне примера, сдвиг
- * прогоняет наступившие задания (`RunnerApp.runDueJobs`). Включает `main.ts`
- * при `EXAMPLE_TG_DEV`; при `NODE_ENV=production` раннер не стартует.
+ * прогоняет наступившие задания (`RunnerApp.jobs`, их запускает `main.ts`).
+ * Включает `main.ts` при `EXAMPLE_TG_DEV`; при `NODE_ENV=production` раннер не стартует.
  */
 export class RunnerDev {
   private constructor(
@@ -29,13 +28,13 @@ export class RunnerDev {
   static assemble(spec: RunnerDevSpec): RunnerDevAssembly {
     const { dev, logger, now } = spec;
     // Колбэк сдвига зовёт сборку, а сборке нужны часы — часы раньше сборки.
-    const due: { run: (before: Timestamp) => Promise<void> } = {
+    const due: { run: () => Promise<void> } = {
       run: async () => {},
     };
     const clock = new DevClock({
       zone: EXAMPLE_TIME_ZONE,
       logger,
-      onShift: (before) => due.run(before),
+      onShift: () => due.run(),
       ...(now !== undefined ? { now } : {}),
     });
     const keys = Object.keys(RUNNER_PERSONS) as (keyof typeof RUNNER_PERSONS)[];
@@ -48,7 +47,7 @@ export class RunnerDev {
       users: keys.map((key) => testUuid(key)),
       telegramIds: keys.map((key) => RUNNER_PERSONS[key].telegram),
     });
-    due.run = (before) => app.runDueJobs(before);
+    due.run = () => app.jobs.runDueJobs();
     const personas = new DevPersonas({
       dev,
       persons: RUNNER_PERSONS,
