@@ -78,6 +78,14 @@ export class BrowserPage {
     });
   }
 
+  /**
+   * Сделать вкладку активной, как щелчком по ней: прежняя получает `hidden`,
+   * эта — `visible` и `visibilitychange`.
+   */
+  async front(): Promise<void> {
+    await this.connection.send('Page.bringToFront', undefined, this.sessionId);
+  }
+
   /** Скрипт, который выполнится в каждом следующем документе раньше всех его. */
   async beforeLoad(js: string): Promise<void> {
     await this.connection.send(

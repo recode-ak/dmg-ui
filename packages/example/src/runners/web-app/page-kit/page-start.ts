@@ -248,6 +248,30 @@ const registerWorker = async ({ browser }: PageEnv): Promise<void> => {
 };
 
 /**
+ * Вернулся на вкладку или в окно — показанные экраны перечитываются: отметка,
+ * сделанная мимо страницы, видна без перезагрузки. `focus` — для окна рядом с
+ * другим приложением: видимость вкладки там не меняется. Срок и один таймер на
+ * оба события — чтение одно; срок тот же, что у проверки связи, чтобы
+ * замеченный после сна обрыв шёл раньше чтения.
+ */
+const rereadOnReturn = (
+  { browser, clock = new PageSystemClock() }: PageEnv,
+  client: PageClient,
+): void => {
+  let reading: (() => void) | undefined;
+  const returned = () => {
+    if (browser.document.visibilityState !== 'visible') return;
+    reading ??= clock.after(RETURN_CHECK_MS, () => {
+      reading = undefined;
+      client.refresh();
+    });
+  };
+  browser.addEventListener('visibilitychange', returned);
+  browser.addEventListener('focus', returned);
+  browser.addEventListener('pagehide', () => reading?.());
+};
+
+/**
  * Клиент страницы и правила каркаса на одном соединении. О новом выпуске
  * спрашивает после возврата связи и после неудачной загрузки кода.
  */
@@ -270,6 +294,7 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
     observer: { record: () => {} },
     faults: failed,
   });
+  rereadOnReturn(env, client);
   const passports = ModulePassports.of(app, routes);
   const theme = new PageTheme(env.browser);
   const release = new PageRelease({
