@@ -90,17 +90,21 @@ console.log(
     : `Готов: @${me.username}, dev-режим. Персоны (/persona <номер или ключ>): ${personas}; часы — /clock. Команд меню: ${commands}.`,
 );
 
-try {
-  await polling.start(connected?.target ?? example);
-} catch (error) {
-  if (GrammyPolling.isConflict(error)) {
-    console.error(
-      'Конфликт getUpdates (409): на этом токене уже работает другой исполнитель. Остановите его и запустите пример снова.',
-    );
-  } else {
-    console.error('Опрос остановлен из-за ошибки Bot API.');
+// Сигнал пришёл, пока бот запускался: опрос не начинаем — иначе его уже нечем
+// остановить, кроме `SIGKILL`.
+if (!stopping) {
+  try {
+    await polling.start(connected?.target ?? example);
+  } catch (error) {
+    if (GrammyPolling.isConflict(error)) {
+      console.error(
+        'Конфликт getUpdates (409): на этом токене уже работает другой исполнитель. Остановите его и запустите пример снова.',
+      );
+    } else {
+      console.error('Опрос остановлен из-за ошибки Bot API.');
+    }
+    await close();
+    process.exit(1);
   }
-  await close();
-  process.exit(1);
 }
 await close();

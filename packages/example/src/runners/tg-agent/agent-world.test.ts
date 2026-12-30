@@ -2,19 +2,21 @@ import {
   afterEach,
   describe,
   expect,
-  expectTypeOf,
   spyOn,
   test,
 } from 'bun:test';
 import { AgentModuleDef } from 'dmg-core/agent';
 import {
+  AwaitingBus,
+  MemoryLogger,
   ScriptedAgentModel,
   type ScriptedReply,
+  TempDir,
   testTrace,
   testUuid,
 } from 'dmg-core/testing';
 import { runnerWorld } from '../tg-bot/runner-world';
-import type { AgentApp } from './agent-app';
+import { AgentApp } from './agent-app';
 import { agentWorld } from './agent-world';
 
 // Сквозной тест бота с агентом на мире Telegram: модель поддельная, поэтому
@@ -42,13 +44,6 @@ const offer: ScriptedReply = {
   kind: 'calls',
   calls: [{ id: '1', tool: 'offer_place', input: { place: 'tasks' } }],
 };
-
-// Отписка реакций ядра ждёт начатые: тип сборки не прячет обещание за `void`.
-test('остановка сборки с агентом отдаёт обещание', () => {
-  expectTypeOf<ReturnType<AgentApp['start']>>().toEqualTypeOf<
-    () => Promise<void>
-  >();
-});
 
 const list: ScriptedReply = {
   kind: 'calls',
@@ -132,6 +127,29 @@ const chat = (person: Person) =>
 const tail = (person: Person) => chat(person).at(-1);
 
 const title = (person: Person) => person.last().text.split('\n')[0];
+
+describe('сборка с агентом', () => {
+  // Отписка реакций ядра ждёт начатые: обещание идёт наружу без обёртки, а тип
+  // не прячет его за `void`.
+  test('start отдаёт отписку самого приложения', () => {
+    const dir = TempDir.create('agent-app-');
+    const app = new AgentApp({
+      bus: new AwaitingBus(),
+      logger: new MemoryLogger(),
+      model: new ScriptedAgentModel(),
+      dataDir: dir.path,
+      users: [],
+      telegramIds: [],
+    });
+    const off = () => Promise.resolve();
+    spyOn(app.example, 'start').mockReturnValue(off);
+
+    const stop: () => Promise<void> = app.start();
+
+    expect(stop).toBe(off);
+    dir.dispose();
+  });
+});
 
 describe('бот с агентом: спросить', () => {
   test('/agent с вопросом — ответ одним сообщением, модели ровно этот вопрос', async () => {

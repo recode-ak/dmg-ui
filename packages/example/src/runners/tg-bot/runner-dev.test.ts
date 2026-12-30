@@ -155,12 +155,15 @@ describe('RunnerDev — порядок приёма', () => {
   const connected = () => {
     const bus = new AwaitingBus();
     const data = TempDir.create('runner-dev-order-');
-    const { dev } = RunnerDev.assemble({
+    const { app, dev } = RunnerDev.assemble({
       bus,
       logger: new MemoryLogger(),
       dataDir: data.path,
       dev: DEV,
+      now: () => Date.parse('2026-03-10T09:00:00+05:00'),
     });
+    // Без запущенного планировщика колбэк сдвига часов отвечает неудачей.
+    app.jobs.start();
     const gate = Promise.withResolvers<void>();
     const three = Promise.withResolvers<void>();
     const taken: number[] = [];
@@ -177,8 +180,9 @@ describe('RunnerDev — порядок приёма', () => {
       target,
       taken,
       reached: three.promise,
-      release: () => {
+      release: async () => {
         gate.resolve();
+        await app.jobs.stop();
         data.dispose();
       },
     };
@@ -198,10 +202,10 @@ describe('RunnerDev — порядок приёма', () => {
     await reached;
 
     expect(taken).toEqual([1, 2, 4]);
-    release();
+    await release();
     await Promise.all(handled);
     expect(api.chat(DEV).map((line) => line.text)).toEqual([
-      expect.stringContaining('Часы: сдвиг +1 ч'),
+      'Часы: сдвиг +1 ч, сейчас 10.03.2026 10:00 (Asia/Oral).',
     ]);
   });
 
@@ -222,7 +226,7 @@ describe('RunnerDev — порядок приёма', () => {
     await expect(failed).rejects.toThrow('чужой объект');
     await reached;
     expect(taken).toEqual([1, 2, 3]);
-    release();
+    await release();
     await Promise.all(handled);
   });
 });
