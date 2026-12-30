@@ -17,7 +17,11 @@ install: await pageInstall({
   icon: join(import.meta.dir, 'icon.png'),
   paper: { light: '#f8fbfa', dark: '#0a1410' },
   styles: assets.styles,
-  words: SHELL_WORDS, // берутся `offline`, `opens`, `retry`
+  words: {
+    offline: 'Нет связи',
+    opens: 'Откроется, когда она появится',
+    retry: 'Повторить',
+  },
 }),
 ```
 

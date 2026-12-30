@@ -1,7 +1,9 @@
+import { LOST_WORDS } from '../lost-words.const';
 import type { PageWords } from '../page-kit/page-words.types';
 
 /** Слова каркаса web-приложения: в разметке `.svelte` слов нет. */
 export const SHELL_WORDS = {
+  ...LOST_WORDS,
   enter: 'Войти',
   /** Гостю: кнопка называет, кем он станет. */
   iam: 'Я',
@@ -12,7 +14,6 @@ export const SHELL_WORDS = {
     'Нажми „Поделиться“ (в новых iPhone — под „…“), затем „На экран «Домой»“ и „Добавить“.',
   leave: 'Выйти',
   leaving: 'Выходим…',
-  offline: 'Нет связи',
   dataAt: 'Данные на',
   signedOut: 'Вход закончился',
   outdated: 'Вышло обновление',
@@ -24,10 +25,8 @@ export const SHELL_WORDS = {
   faults: 'Учебные сбои',
   unavailable: 'Сейчас недоступно',
   later: 'Попробуй позже',
-  retry: 'Повторить',
   loading: 'Загружаем',
   slow: 'Загружаем дольше обычного',
-  opens: 'Откроется, когда она появится',
   signIn: 'Войди, чтобы открыть',
   demo: 'Вход учебный, без пароля',
   notes: 'Уведомления',

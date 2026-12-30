@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { join, resolve } from 'node:path';
 import { MemoryLogger, useTempDir } from 'dmg-core/testing';
 import { serveSmallestStand } from '../packages/example/src/runners/web/server/smallest-stand';
-import { SHELL_WORDS } from '../packages/example/src/runners/web-app/client/shell-texts.const';
 import {
   type PageAssets,
   pageAssets,
@@ -68,7 +67,11 @@ const install = (assets: PageAssets, worker: boolean) =>
     icon: resolve(import.meta.dir, WEB_APP, 'server/icon.png'),
     paper: { light: '#f8fbfa', dark: '#0a1410' },
     styles: assets.styles,
-    words: SHELL_WORDS,
+    words: {
+      offline: 'Нет связи',
+      opens: 'Откроется, когда она появится',
+      retry: 'Повторить',
+    },
     worker,
   });
 

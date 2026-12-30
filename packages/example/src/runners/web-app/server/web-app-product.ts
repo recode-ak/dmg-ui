@@ -3,8 +3,8 @@ import { WEB_PATHS } from '../../web/common/web.const';
 import { ClientBundle } from '../../web/server/client-bundle';
 import type { WebAssets, WebProduct } from '../../web/server/web-server.types';
 import { APP_BRAND } from '../app-brand.const';
-import { SHELL_WORDS } from '../client/shell-texts.const';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
+import { LOST_WORDS } from '../lost-words.const';
 import { webAppCodes } from '../web-app-codes';
 import { contentHash } from './page-files';
 import { pageInstall } from './page-install';
@@ -57,7 +57,7 @@ export const webAppAssets = async (
     icon: resolve(import.meta.dir, APP_BRAND.icon),
     paper: APP_BRAND.paper,
     styles,
-    words: SHELL_WORDS,
+    words: LOST_WORDS,
   });
   return {
     ...install,
