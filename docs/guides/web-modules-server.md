@@ -6,12 +6,12 @@
 
 ## 7. Сервер
 
-Возьми в `src/runners/web-app/server/` [page-server.ts](../../packages/example/src/runners/web-app/server/page-server.ts), [page-assets.ts](../../packages/example/src/runners/web-app/server/page-assets.ts), [page-files.ts](../../packages/example/src/runners/web-app/server/page-files.ts), [page-install.ts](../../packages/example/src/runners/web-app/server/page-install.ts) и [svelte-build.ts](../../packages/example/src/runners/web-app/server/svelte-build.ts). Это наименьший сервер: страница с заголовками, сокет за `PageGate`, сборка клиента, остановка. Пропуск в cookie просит сама страница (`POST /_guest`), HTML cookie не ставит — [Установка и пропуск](./web-modules-install.md). Своё — только вход процесса.
+Возьми в `src/runners/web-app/server/` [page-server.ts](../../packages/example/src/runners/web-app/server/page-server.ts), [page-assets.ts](../../packages/example/src/runners/web-app/server/page-assets.ts), [page-files.ts](../../packages/example/src/runners/web-app/server/page-files.ts), [page-install.ts](../../packages/example/src/runners/web-app/server/page-install.ts), [theme-script.ts](../../packages/example/src/runners/web-app/server/theme-script.ts) и [svelte-build.ts](../../packages/example/src/runners/web-app/server/svelte-build.ts). Это наименьший сервер: страница с заголовками, сокет за `PageGate`, сборка клиента, остановка. Пропуск в cookie просит сама страница (`POST /_guest`), HTML cookie не ставит — [Установка и пропуск](./web-modules-install.md). Своё — только вход процесса.
 
 ```sh
 FROM=node_modules/dmg-ui/packages/example/src
 mkdir src/runners/web-app/server
-cp $FROM/runners/web-app/server/{page-server,page-assets,page-files,page-install,svelte-build}.ts src/runners/web-app/server/
+cp $FROM/runners/web-app/server/{page-server,page-assets,page-files,page-install,theme-script,svelte-build}.ts src/runners/web-app/server/
 ```
 
 `main.ts` рядом с ними. Запуск — из корня проекта, `bun src/runners/web-app/server/main.ts`: `data/` ляжет туда, откуда запущен.
@@ -142,7 +142,7 @@ cp -r $FROM/runners/web-app/page-kit src/runners/web-app/
 cp -r $FROM/frontend/web-app-kit src/frontend/
 rm -r src/frontend/web-app-kit/{plain,react}
 rm src/runners/web-app/page-kit/*.test.ts src/frontend/web-app-kit/*.test.ts
-cp $FROM/runners/web-app/server/{page-server,page-assets,page-files,page-install,svelte-build}.ts src/runners/web-app/server/
+cp $FROM/runners/web-app/server/{page-server,page-assets,page-files,page-install,theme-script,svelte-build}.ts src/runners/web-app/server/
 diff -r -x '*.test.ts' $FROM/runners/web-app/page-kit src/runners/web-app/page-kit
 diff -r -x '*.test.ts' $FROM/frontend/web-app-kit src/frontend/web-app-kit
 ```

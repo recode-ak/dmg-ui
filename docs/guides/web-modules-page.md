@@ -125,6 +125,8 @@ export const WEB_APP_MODULES: readonly ModuleSource[] = [
 
 **Заголовок и фокус.** Вкладка зовётся «`label` экрана — имя приложения», после перехода фокус идёт на `h1` раздела (`page-kit/page-turn.ts`, D-UI-263). Поэтому `label` экрана читает человек, а `h1` в разделе один.
 
+**Тема.** Светлая, тёмная или как в системе — выбор устройства (`localStorage`, выход не стирает), модулям идёт вышедшее в `AppGiven.theme`. Список — `page-kit/ThemePick.svelte`, ему нужны `theme={page.theme}` из `openPage` и слова `theme`, `themeSystem`, `themeLight`, `themeDark`; в `smallest` его нет. Скрипт до первой отрисовки ставит сервер (`server/theme-script.ts`, D-UI-264).
+
 **Стили.** `page-kit/page.css` раскладывает страницу. Следом идёт твой `client/app.css` — создай его; хватит темы, шрифты и цвета — по образцу [app.css](../../packages/example/src/runners/web-app/client/app.css):
 
 ```css
