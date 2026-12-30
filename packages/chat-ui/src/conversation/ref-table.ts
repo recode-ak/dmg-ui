@@ -58,6 +58,14 @@ export class RefTable {
     }
   }
 
+  /** Отметка начатого дела записи уведомления; прочие виды и неизвестная ссылка — ничего. */
+  begun(ref: string, on: boolean): void {
+    const entry = this.entries.get(ref);
+    if (entry?.kind !== 'notice') return;
+    const { begun: _, ...rest } = entry;
+    this.entries.set(ref, on ? { ...rest, begun: true } : rest);
+  }
+
   /** Записи действий экрана с прежней ревизией получают новую; ссылки и порядок прежние. */
   rebase(screen: Serial, from: number, to: number): void {
     for (const [ref, entry] of this.entries) {

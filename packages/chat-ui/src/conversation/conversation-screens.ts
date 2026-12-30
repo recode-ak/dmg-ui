@@ -193,6 +193,7 @@ export class ConversationScreens {
       this.parts.rebased(pending.serial, from, view.revision);
     }
     this.attach(restored, pending.serial, pending);
+    if (pending.doubt !== undefined) this.doubt(trace, pending.doubt.unsure);
     return true;
   }
 
@@ -402,6 +403,32 @@ export class ConversationScreens {
     this.live.doubt = { trace, unsure, closed };
     // Заметка прежнего показа — не об этом деле.
     this.live.note = undefined;
+  }
+
+  /**
+   * Дело живого экрана: на время вызова экран под сомнением, и узел пишет это
+   * в снимок — упавший посреди дела процесс после подъёма проверяет, а не
+   * исполняет второй раз. Ответ возвращает прежнее сомнение, бросок оставляет.
+   */
+  async during<T>(trace: Trace, run: () => Promise<T>): Promise<T> {
+    const live = this.live;
+    if (live === undefined) return run();
+    const prior = live.doubt;
+    live.doubt = { trace, unsure: true };
+    await this.parts.spec.begun?.();
+    const result = await run();
+    live.doubt = prior;
+    return result;
+  }
+
+  /** Под сомнением экран именно этого адреса. */
+  doubts(address: Address): boolean {
+    const live = this.live;
+    if (live?.doubt === undefined) return false;
+    return (
+      JSON.stringify(live.instance.view().address) ===
+      JSON.stringify(this.codec.encode(address))
+    );
   }
 
   /** Живой экран под сомнением: после отказа отправки он ещё не перечитан. */
@@ -875,16 +902,26 @@ export class ConversationScreens {
     if (live === undefined) {
       const pending = this.pending;
       if (pending === undefined) return undefined;
-      const { serial, instance, shown, page } = pending;
-      return { serial, instance, shown, page, ...place };
+      const { serial, instance, shown, page, doubt } = pending;
+      return {
+        serial,
+        instance,
+        shown,
+        page,
+        ...(doubt === undefined ? {} : { doubt }),
+        ...place,
+      };
     }
     return {
       serial: live.serial,
       instance: live.instance.snapshot(),
-      // Под сомнением прежние кнопки после подъёма не оживают: сомнение в снимок
-      // не идёт, и совпавший вид вернул бы им право на дело.
+      // Под сомнением прежние кнопки после подъёма не оживают: совпавший вид
+      // вернул бы им право на дело.
       shown: live.doubt !== undefined ? '' : live.shown,
       page: live.page,
+      ...(live.doubt === undefined
+        ? {}
+        : { doubt: { unsure: live.doubt.unsure } }),
       ...place,
     };
   }

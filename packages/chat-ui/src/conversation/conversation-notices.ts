@@ -1,5 +1,5 @@
 import type { Trace } from 'dmg-core';
-import type { NotificationActions } from 'dmg-ui';
+import { FORM_TEXTS, type NotificationActions } from 'dmg-ui';
 import type { DeliveredNotification } from 'dmg-ui/server';
 import { LinkText } from '../message/link-text';
 import type { Message } from '../message/message.types';
@@ -24,6 +24,8 @@ type NoticesParts = {
   readonly log: ConversationLog;
   readonly output: ConversationOutput;
   readonly actions: NotificationActions;
+  /** Узел записывает снимок с отметкой дела. */
+  readonly begun: () => Promise<void>;
 };
 
 /**
@@ -34,9 +36,12 @@ type NoticesParts = {
  * положение места, недошедшее — ни отсева, ни ссылок и действий в таблице.
  * Нажатие действия уведомления (D-UI-147) — ответом на нажатие, тоже без
  * экрана и черновика; сообщение уведомления при этом правится на месте
- * (D-UI-150).
+ * (D-UI-150). Перед вызовом запись кнопки отмечается в снимке: отметка без
+ * ответа значит, что процесс упал посреди дела, — такое нажатие говорит об
+ * этом и дела не зовёт, следующее исполняет (D-UI-267).
  *
  * @see D-UI-168
+ * @see D-UI-267
  * @see conversation-notices.test.ts
  */
 export class ConversationNotices {
@@ -123,8 +128,17 @@ export class ConversationNotices {
    * ответ — `reply`.
    */
   async act(entry: NoticeEntry, trace: Trace): Promise<'unknown' | undefined> {
-    const { actions, output } = this.parts;
+    const { actions, output, refs, begun } = this.parts;
+    if (entry.begun === true) {
+      refs.begun(entry.ref, false);
+      await output.react(`${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`);
+      return;
+    }
+    refs.begun(entry.ref, true);
+    await begun();
     const result = await actions.run(entry, trace.toJSON());
+    // До правки сообщения: она снимает ссылки из таблицы.
+    refs.begun(entry.ref, false);
     switch (result.kind) {
       case 'done': {
         const { reply, note } = result;

@@ -289,3 +289,45 @@ describe('RefTable.drop', () => {
     expect(refs.entry(next)).toStrictEqual({ ref: next, ...OPEN });
   });
 });
+
+describe('RefTable.begun', () => {
+  test('ставит и снимает отметку дела записи уведомления; порядок прежний', () => {
+    const refs = new RefTable(EPOCH);
+    const first = refs.add(OPEN);
+    const notice = refs.add(NOTICE);
+    const last = refs.add(NEXT);
+
+    refs.begun(notice, true);
+
+    expect(refs.entry(notice)).toStrictEqual({
+      ref: notice,
+      ...NOTICE,
+      begun: true,
+    });
+    expect(viaJson(refs).map((entry) => entry.ref)).toEqual([
+      first,
+      notice,
+      last,
+    ]);
+
+    refs.begun(notice, false);
+
+    expect(refs.entry(notice)).toStrictEqual({ ref: notice, ...NOTICE });
+    expect(refs.toJSON().map((entry) => entry.ref)).toEqual([
+      first,
+      notice,
+      last,
+    ]);
+  });
+
+  test('запись другого вида и неизвестная ссылка — ничего', () => {
+    const refs = new RefTable(EPOCH);
+    const open = refs.add(OPEN);
+    const before = viaJson(refs);
+
+    refs.begun(open, true);
+    refs.begun('zzzzz9', true);
+
+    expect(viaJson(refs)).toEqual(before);
+  });
+});

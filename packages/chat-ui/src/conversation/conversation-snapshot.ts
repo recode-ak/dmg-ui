@@ -167,6 +167,7 @@ export const RefEntrySchema: v.GenericSchema<unknown, RefEntry> = v.variant(
       label: Label,
       // Сообщение уведомления (D-UI-150); в снимках до 0.18.0 ключа нет.
       message: v.optional(NoticeMessageSchema),
+      begun: v.optional(v.literal(true)),
     }),
     v.object({
       ref: Ref,
@@ -249,6 +250,7 @@ const LiveScreen = v.object({
   latest: v.optional(v.boolean()),
   history: v.optional(v.pipe(v.string(), v.regex(HASH_PATTERN))),
   message: v.optional(PlaceMessageSchema),
+  doubt: v.optional(v.object({ unsure: v.boolean() })),
 });
 
 /**

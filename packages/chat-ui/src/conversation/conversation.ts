@@ -74,6 +74,11 @@ export class Conversation {
   private readonly queue = new ConversationQueue();
   private readonly refs: RefTable;
   private readonly seen: SeenIds;
+  /**
+   * Принятые сигналы без ответа: в снимок не идут, иначе повтор апдейта после
+   * падения посреди дела отсеялся бы молча.
+   */
+  private readonly underway = new Set<string>();
   private readonly notices: ConversationNotices;
   private readonly replies: ConversationReplies;
   private readonly wizardReplies: WizardReplies;
@@ -155,6 +160,7 @@ export class Conversation {
         log: this.log,
         output: this.output,
         actions: spec.actions,
+        begun: async () => spec.begun?.(),
       },
       snapshot?.notified,
     );
@@ -324,6 +330,7 @@ export class Conversation {
    */
   receive(signal: ConversationSignal, arrival?: Arrival): Promise<boolean> {
     if (!this.seen.accept(signal.id)) return Promise.resolve(false);
+    this.underway.add(signal.id);
     const { late, answered } = arrival ?? this.arrive(signal);
     return this.queue.run(async () => {
       this.output.begin(signal);
@@ -332,6 +339,7 @@ export class Conversation {
         await this.busy.during(() => this.handle(signal, late));
         done = true;
       } finally {
+        this.underway.delete(signal.id);
         if (arrival === undefined) answered();
         const reply = this.output.end(done);
         if (signal.kind === 'press') await this.answer(signal.press, reply);
@@ -352,7 +360,7 @@ export class Conversation {
       person: this.spec.person,
       serial: this.screens.last(),
       refs: this.refs.toJSON(),
-      seen: this.seen.toJSON(),
+      seen: this.seen.toJSON().filter((id) => !this.underway.has(id)),
       ...(notified.length === 0 ? {} : { notified }),
       ...(screen === undefined ? {} : { screen }),
       ...(draft === undefined ? {} : { draft }),
@@ -529,6 +537,11 @@ export class Conversation {
       await this.screens.enter(entry.address, trace);
       return;
     }
+    // Текст в экран под сомнением стал бы делом: сначала проверка.
+    if (this.screens.doubts(entry.address)) {
+      await this.verify(trace);
+      return;
+    }
     await this.screens.enterUnshown(entry.address, trace);
     const before = this.output.attempts();
     await this.input.entry(text, trace);
@@ -577,15 +590,32 @@ export class Conversation {
   }
 
   /**
+   * Проверка вместо жеста на экране под сомнением: с живым вводом — слова о
+   * записи и шаг, без него — свежий вид.
+   */
+  private async verify(trace: Trace): Promise<void> {
+    const wizard = this.input.active();
+    if (wizard !== undefined) {
+      await this.outcomes.unsure(wizard, trace);
+      return;
+    }
+    const view = this.screens.current()?.instance.view();
+    if (view !== undefined) await this.screens.actual(view.revision);
+  }
+
+  /**
    * Устаревшая кнопка — ссылки нет или действия уведомления больше нет в
    * наборе: с живым экраном — реакция «кнопка устарела», экран цел; без него
    * (хранилище бесед потеряно, кнопка уведомления до первого экрана) одной
    * реакции мало — вход «в начало» с той же заметкой («Без тупиков», D-UI-199).
+   * Под сомнением неизвестная кнопка — проверка: она могла быть показана до
+   * падения, до записи снимка.
    */
   private async stale(trace: Trace): Promise<void> {
     if (this.screens.current() === undefined) {
       await this.screens.home(trace, this.output.unknownRefText());
-    } else await this.output.unknownRef();
+    } else if (this.screens.doubted()) await this.verify(trace);
+    else await this.output.unknownRef();
   }
 
   /**

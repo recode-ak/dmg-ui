@@ -214,6 +214,8 @@ export type RefEntry =
       readonly reply?: string;
       readonly label: string;
       readonly message?: NoticeMessage;
+      /** Дело кнопки вызвано, а ответа ещё нет: пишется только записью в снимок. */
+      readonly begun?: true;
     }
   /**
    * Строка действия строки живого экрана `screen` (D-UI-129): нажатие
@@ -414,6 +416,11 @@ export type LiveScreenJson = {
   readonly shown: string;
   /** Страница вариантов экрана при листании. */
   readonly page: number;
+  /**
+   * Экран под сомнением: показанное не отвечает, что с делом; `unsure` — и
+   * исход неизвестен. `shown` под сомнением пуст.
+   */
+  readonly doubt?: { readonly unsure: boolean };
 } & PlaceJson;
 
 /**
@@ -566,6 +573,12 @@ export type ConversationSpec = {
   readonly after?: (ms: number, run: () => void) => () => void;
   /** Проактивный показ отработал: узел бесед пишет снимок; без обработчика беседа живёт без узла. */
   readonly shown?: () => void;
+  /**
+   * Дело сейчас уйдёт в UC: узел записывает снимок, в нём — отметка. Не
+   * бросает. Пишет мимо очереди собеседника: дело идёт внутри неё, и
+   * постановка в неё взаимно заблокировала бы обоих.
+   */
+  readonly begun?: () => Promise<void>;
   /** Замена текстов устаревшей кнопки собеседнику; нет — тексты беседы. */
   readonly texts?: ConversationTextOverrides;
   /** Ссылки на экран; нет — `/link` отвечает «Ссылки здесь не выдаются.», `enter.param` не читается. */

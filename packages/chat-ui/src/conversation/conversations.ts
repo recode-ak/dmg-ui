@@ -343,6 +343,8 @@ export class Conversations<U extends Identified>
         epochs: this.epochs,
         requestIds: this.requestIds,
         shown: () => this.shown(peer, conversation),
+        // Мимо `lines`: дело идёт внутри очереди собеседника.
+        begun: () => this.save(peer, conversation),
         ...(this.spec.texts === undefined ? {} : { texts: this.spec.texts }),
         ...(this.spec.links === undefined ? {} : { links: this.spec.links }),
         ...(this.spec.after === undefined ? {} : { after: this.spec.after }),

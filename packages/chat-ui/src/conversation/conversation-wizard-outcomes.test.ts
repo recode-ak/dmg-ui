@@ -1299,19 +1299,19 @@ describe('Мастер — неизвестный исход: человек э�
     expect(s.body()).toBe(ErrorText.of(UNAVAILABLE).summary);
   });
 
-  test('после подъёма из снимка сомнения нет: слова обычные, экран читается самим подъёмом', async () => {
+  test('после подъёма из снимка сомнение есть: вопрос о закрытии говорит о записи', async () => {
     const s = titled();
     await sendRefused(s);
     const restored = titled(undefined, s.messenger, s.conversation.snapshot());
     restored.world.record.title = 'Свежее название';
 
     await restored.press(WIZARD_TEXTS.cancel);
-    expect(restored.body()).toBe(WIZARD_TEXTS.cancelConfirm);
-    await restored.press(WIZARD_TEXTS.cancelYes);
+    expect(restored.body()).toBe(WIZARD_TEXTS.closeConfirm);
+    await restored.press(WIZARD_TEXTS.closeYes);
 
-    expect(restored.world.loads).toBe(1);
+    expect(restored.world.loads).toBe(2);
     expect(restored.body()).toBe(
-      `${CONVERSATION_TEXTS.cancelled}\n\nЗапись: Свежее название`,
+      `${CONVERSATION_TEXTS.inputClosed}\n\nЗапись: Свежее название`,
     );
   });
 });

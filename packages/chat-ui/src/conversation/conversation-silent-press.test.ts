@@ -669,7 +669,7 @@ describe('Дело без ответа и чтение без ответа — �
     await next.press('Выполнено');
 
     expect(next.runs()).toBe(0);
-    expect(next.body()).toBe(`${STALE}\n\n${LESSON('не выполнен')}`);
+    expect(next.body()).toBe(`${CHECKED}\n\n${LESSON('не выполнен')}`);
     await next.press('Выполнено');
     expect(next.runs()).toBe(1);
   });
@@ -709,7 +709,7 @@ describe('Дело без ответа и чтение без ответа — �
     await next.press('Выполнено');
 
     expect(next.runs()).toBe(0);
-    expect(next.body().startsWith(`${STALE}\n\n`)).toBe(true);
+    expect(next.body().startsWith(`${CHECKED}\n\n`)).toBe(true);
   });
 
   test('мастер: «Закрыть ввод» при молчании — прежний экран, дело с полями заново не открыто', async () => {

@@ -833,3 +833,37 @@ describe('ConversationSnapshotSchema: черновик мастера — дан
     expect(valid({ ...BARE, refs: [skip] })).toBe(false);
   });
 });
+
+describe('снимок беседы — отметка начатого дела', () => {
+  const screen = SNAPSHOT.screen as NonNullable<ConversationSnapshot['screen']>;
+  const marked: ConversationSnapshot = {
+    ...SNAPSHOT,
+    refs: [{ ...NOTICE, begun: true } as RefEntry],
+    screen: { ...screen, doubt: { unsure: true } },
+  };
+
+  test('снимок без отметки читается', () => {
+    expect(v.parse(ConversationSnapshotSchema, SNAPSHOT)).toEqual(SNAPSHOT);
+  });
+
+  test('сомнение экрана и отметка записи уведомления проходят круг', () => {
+    const read = v.parse(
+      ConversationSnapshotSchema,
+      JSON.parse(JSON.stringify(marked)),
+    );
+
+    expect(read).toEqual(marked);
+  });
+
+  // На этом держится откат: прежняя версия читает снимок новой.
+  test('незнакомый ключ экрана и записи ссылки отбрасывается без ошибки', () => {
+    const read = v.parse(ConversationSnapshotSchema, {
+      ...SNAPSHOT,
+      refs: [{ ...NOTICE, later: true }],
+      screen: { ...screen, later: true },
+    });
+
+    expect(read.refs).toEqual([NOTICE]);
+    expect(read.screen).not.toHaveProperty('later');
+  });
+});
