@@ -429,6 +429,7 @@ export class TelegramEntry {
       this.personMs,
     );
     let answer: unknown;
+    const before = signIn.passes.revocations;
     try {
       answer = await Promise.race([
         (async () => signIn.person(who))(),
@@ -443,6 +444,10 @@ export class TelegramEntry {
     if (!person.success) return { why: 'ours', step: 'person' };
     if (person.output.kind !== 'known') {
       return { why: person.output.kind, step: 'person' };
+    }
+    // Отозвали, пока узнавали: ответ мог устареть. До выдачи нет `await`.
+    if (signIn.passes.revocations !== before) {
+      return { why: 'busy', step: 'revoked' };
     }
     return { why: 'done', pass: signIn.passes.issue(person.output.uuid) };
   }

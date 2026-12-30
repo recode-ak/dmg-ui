@@ -1011,3 +1011,45 @@ describe('вход поверх живого входа', () => {
     expect(why(sent)).toBe('lost');
   });
 });
+
+describe('отзыв, пока приложение узнаёт человека', () => {
+  it.each([
+    ['того же человека', ANNA],
+    ['другого: счётчик общий', 'uuid-other'],
+  ])('forgetPerson %s — busy, пропуска нет', async (_, forgotten) => {
+    const logger = new MemoryLogger();
+    const s: Awaited<ReturnType<typeof setup>> = await setup({
+      logger,
+      person: async () => {
+        s.passes.forgetPerson(forgotten);
+        return { kind: 'known', uuid: ANNA };
+      },
+    });
+
+    const sent = await s.signIn();
+
+    expect(why(sent)).toBe('busy');
+    expect(s.issued).toEqual([]);
+    expect(
+      logger.records.map(({ level, meta }) => [level, meta?.step]),
+    ).toEqual([['warn', 'revoked']]);
+  });
+
+  it('отзыв до «кто это» входу не мешает', async () => {
+    const s = await setup();
+    s.passes.forgetPerson(ANNA);
+
+    expect(why(await s.signIn())).toBe('done');
+  });
+
+  it('незнакомый остаётся незнакомым и при отзыве', async () => {
+    const s: Awaited<ReturnType<typeof setup>> = await setup({
+      person: async () => {
+        s.passes.forgetPerson(ANNA);
+        return { kind: 'unknown' };
+      },
+    });
+
+    expect(why(await s.signIn())).toBe('unknown');
+  });
+});

@@ -18,6 +18,8 @@ export const hashOf = (pass: string): string =>
  * @see ./person-passes.test.ts
  */
 export class PersonPasses {
+  private revoked = 0;
+
   private constructor(
     private readonly db: Database,
     private readonly now: () => number,
@@ -96,8 +98,19 @@ export class PersonPasses {
     return changes > 0;
   }
 
+  /**
+   * Растёт с каждым `forgetPerson`: по нему вход узнаёт об отзыве, пришедшем,
+   * пока приложение узнавало человека. Счётчик общий, а не по человеку: кто
+   * входит, до ответа неизвестно, и лишний `busy` при чужом отзыве терпим.
+   * Отзыв из другого процесса счётчик не видит.
+   */
+  get revocations(): number {
+    return this.revoked;
+  }
+
   /** Все пропуска человека; открытые соединения закрывает `recheck()`. */
   forgetPerson(uuid: string): void {
+    this.revoked += 1;
     this.db.run('DELETE FROM pass WHERE uuid = ?', [uuid]);
   }
 
