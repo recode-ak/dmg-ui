@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { join } from 'node:path';
 import { MemoryLogger, useTempDir } from 'dmg-core/testing';
+import { REPLACED_CLOSE_MS } from '../../web-app/sign-in/open-sockets';
 import { PersonPasses } from '../../web-app/sign-in/person-passes';
 import { SIGN_IN_WORDS } from '../../web-app/sign-in/sign-in-words.const';
 import { rawGet } from '../../web-app/sign-in-stand/raw-get.fixture.test';
@@ -147,6 +148,25 @@ describe('WebServer с signIn', () => {
     expect(await open.closed).toBe(1000);
     expect(await s.me(cookie)).toEqual({ who: 'none' });
   });
+
+  it('вход поверх живого входа: прежний пропуск снят, сокет — после срока', async () => {
+    const s = await serve();
+    const old = `${WEB_COOKIE}=${s.passes.issue(ANNA)}`;
+    const open = await socket(s.origin, old);
+    const gone = await s.ask('/_enter', old, 'POST');
+    const attempt = cookieOf(gone, (name) => name.endsWith('_try'));
+    const page = await (await fetch(gone.headers.get('location') ?? '')).text();
+    const yes = /id="yes" href="([^"]+)"/.exec(page)?.[1] ?? '';
+    const started = performance.now();
+
+    await s.ask(yes.replaceAll('&amp;', '&'), attempt);
+
+    expect(await s.me(old)).toEqual({ who: 'none' });
+    expect(await open.closed).toBe(1000);
+    expect(performance.now() - started).toBeGreaterThanOrEqual(
+      REPLACED_CLOSE_MS - 10,
+    );
+  }, 10_000);
 
   it('recheck() после forgetPerson закрывает соединение', async () => {
     const s = await serve();

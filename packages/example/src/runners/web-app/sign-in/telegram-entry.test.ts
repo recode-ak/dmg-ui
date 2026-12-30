@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { MemoryLogger, useTempDir } from 'dmg-core/testing';
 import { PERSON, startStand } from '../sign-in-stand/telegram-stand';
 import { STAND_CLIENT } from '../sign-in-stand/telegram-stand.fixture.test';
-import { PersonPasses } from './person-passes';
+import { hashOf, PersonPasses } from './person-passes';
 import type { SignInPerson, SignInWhy, TelegramPerson } from './sign-in.types';
 import { SIGN_IN_WORDS } from './sign-in-words.const';
 import { TelegramEntry, type TelegramEntrySpec } from './telegram-entry';
@@ -57,6 +57,8 @@ const setup = async ({
     return pass;
   };
   const asked: TelegramPerson[] = [];
+  /** Отпечатки прежних пропусков, чьи соединения велено закрыть. */
+  const replaced: string[] = [];
   const entry = new TelegramEntry({
     signIn: {
       clientId: STAND_CLIENT.id,
@@ -76,6 +78,7 @@ const setup = async ({
     secure: domain !== undefined,
     ...(domain === undefined ? {} : { domain }),
     passCookie: (pass, age) => `${cookie}=${pass}; Max-Age=${age}`,
+    replaced: (hash) => void replaced.push(hash),
     origins: () => (domain === undefined ? [APP, LOCAL] : [domain, APP, LOCAL]),
     page: {
       title: 'Задачи <1>',
@@ -90,13 +93,17 @@ const setup = async ({
   const enter = (
     referer: string | null = `${app}/announcements?page=2`,
     to?: string,
+    held?: string,
   ) => {
     const sent = entry.enter(
       new Request(
         `${app}/_enter${to === undefined ? '' : `?${new URLSearchParams({ to })}`}`,
         {
           method: 'POST',
-          headers: referer === null ? {} : { referer },
+          headers: {
+            ...(referer === null ? {} : { referer }),
+            ...(held === undefined ? {} : { cookie: held }),
+          },
         },
       ),
       app,
@@ -131,6 +138,13 @@ const setup = async ({
     return back(await confirm(started.auth), started.cookie);
   };
 
+  /** Вход при живой cookie пропуска `held`: заголовок `Cookie` у «Войти». */
+  const signInOver = async (held: string, link: 'yes' | 'no' = 'yes') => {
+    const started = enter(undefined, undefined, held);
+    const url = await confirm(started.auth, link);
+    return { started, url, sent: await back(url, started.cookie) };
+  };
+
   return {
     app,
     cookie,
@@ -146,6 +160,8 @@ const setup = async ({
     back,
     forged,
     signIn,
+    signInOver,
+    replaced,
   };
 };
 
@@ -898,5 +914,100 @@ describe('лог', () => {
 
     expect(why(sent)).toBe('ours');
     expect(JSON.stringify(s.logger.records)).not.toContain(STAND_CLIENT.secret);
+  });
+});
+
+describe('вход поверх живого входа', () => {
+  const BORIS = 'uuid-boris';
+
+  /** Под cookie уже Анна; приложение отвечает на новый вход `answer`. */
+  const over = async (
+    answer: SignInPerson = { kind: 'known', uuid: BORIS },
+    link: 'yes' | 'no' = 'yes',
+  ) => {
+    const s = await setup({ person: async () => answer });
+    const old = s.passes.issue(ANNA);
+    const done = await s.signInOver(`${s.cookie}=${old}`, link);
+    return { s, old, ...done };
+  };
+
+  it('в попытке отпечаток прежнего пропуска, самого пропуска нет', async () => {
+    const { old, started } = await over();
+    const held = Buffer.from(
+      started.cookie.slice(started.cookie.indexOf('=') + 1),
+      'base64url',
+    ).toString();
+
+    expect(JSON.parse(held).prior).toBe(hashOf(old));
+    expect(held).not.toContain(old);
+  });
+
+  it.each([
+    ['другой человек', BORIS],
+    ['тот же человек', ANNA],
+  ])('%s: прежняя строка удалена, новая жива', async (_, uuid) => {
+    const { s, old, sent } = await over({ kind: 'known', uuid });
+    const next = s.issued.at(-1) ?? '';
+
+    expect(why(sent)).toBe('done');
+    expect(s.passes.person(old)).toBeUndefined();
+    expect(s.passes.person(next)).toBe(uuid);
+    expect(s.replaced).toEqual([hashOf(old)]);
+  });
+
+  it.each([
+    ['отказ в Telegram', { kind: 'known', uuid: BORIS }, 'no', 'denied'],
+    ['незнакомый', { kind: 'unknown' }, 'yes', 'unknown'],
+    ['сервис людей молчит', { kind: 'busy' }, 'yes', 'busy'],
+  ] as const)('%s — прежний вход жив', async (_, answer, link, outcome) => {
+    const { s, old, sent } = await over(answer, link);
+
+    expect(why(sent)).toBe(outcome);
+    expect(s.passes.person(old)).toBe(ANNA);
+    expect(s.replaced).toEqual([]);
+  });
+
+  it('повторный возврат — тот же ответ, прежний снят один раз', async () => {
+    const { s, sent, url, started } = await over();
+
+    const again = await s.back(url, started.cookie);
+
+    expect(cookies(again)).toEqual(cookies(sent));
+    expect(s.passes.person(s.issued.at(-1) ?? '')).toBe(BORIS);
+    expect(s.replaced).toHaveLength(1);
+  });
+
+  it('в cookie не пропуск вошедшего (гость) — вход идёт, закрывать нечего', async () => {
+    const s = await setup();
+
+    const { sent } = await s.signInOver(`${s.cookie}=guest-pass`);
+
+    expect(why(sent)).toBe('done');
+    expect(s.replaced).toEqual([]);
+  });
+
+  it('cookie пропуска дважды — прежний не угадывается', async () => {
+    const s = await setup();
+    const old = s.passes.issue(ANNA);
+
+    await s.signInOver(`${s.cookie}=${old}; ${s.cookie}=another`);
+
+    expect(s.passes.person(old)).toBe(ANNA);
+  });
+
+  it('прежний пропуск не по форме отпечатка — попытка не читается', async () => {
+    const s = await setup();
+    const started = s.enter();
+    const value = started.cookie.slice(started.cookie.indexOf('=') + 1);
+    const forged = Buffer.from(
+      JSON.stringify({
+        ...JSON.parse(Buffer.from(value, 'base64url').toString()),
+        prior: 'x',
+      }),
+    ).toString('base64url');
+
+    const sent = await s.forged(started.state, `${s.cookie}_try=${forged}`);
+
+    expect(why(sent)).toBe('lost');
   });
 });

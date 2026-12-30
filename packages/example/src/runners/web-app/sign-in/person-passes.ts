@@ -7,7 +7,8 @@ export const PERSON_PASS_TTL_S = 90 * 24 * 60 * 60;
 /** Чаще раза в сутки запись не продлевается. */
 const RENEW_STEP_MS = 24 * 60 * 60 * 1000;
 
-const hashOf = (pass: string): string =>
+/** Отпечаток пропуска: только он и лежит в файле. */
+export const hashOf = (pass: string): string =>
   new Bun.CryptoHasher('sha256').update(pass).digest('base64url');
 
 /**
@@ -86,7 +87,13 @@ export class PersonPasses {
   }
 
   remove(pass: string): void {
-    this.db.run('DELETE FROM pass WHERE hash = ?', [hashOf(pass)]);
+    this.removeHash(hashOf(pass));
+  }
+
+  /** То же по отпечатку; была ли строка. */
+  removeHash(hash: string): boolean {
+    const { changes } = this.db.run('DELETE FROM pass WHERE hash = ?', [hash]);
+    return changes > 0;
   }
 
   /** Все пропуска человека; открытые соединения закрывает `recheck()`. */

@@ -4,11 +4,13 @@ import {
   attemptCookie,
   attemptSetCookie,
   challengeOf,
+  cookiesOf,
   type HeldAttempt,
   newAttempt,
   readAttempt,
 } from './attempt';
 import { ownPlace } from './own-place';
+import { hashOf } from './person-passes';
 import type { SignIn, SignInWhy, TelegramPerson } from './sign-in.types';
 import { TELEGRAM_ORIGIN, TelegramKeys } from './telegram-keys';
 
@@ -93,6 +95,8 @@ export type TelegramEntrySpec = {
   readonly secure: boolean;
   /** `Set-Cookie` пропуска: тот же, что у прочих ответов сервера. */
   readonly passCookie: (pass: string, maxAge: number) => string;
+  /** Вход сменил пропуск, прежняя строка удалена: его соединения — за сервером. */
+  readonly replaced: (hash: string) => void;
   /** Свой домен, если есть: он корень, когда места нет. */
   readonly domain?: string;
   /** Свои источники; спрашиваются на запросе — порт известен после старта. */
@@ -183,7 +187,14 @@ export class TelegramEntry {
     const to = new URL(request.url).searchParams.get('to');
     // Только источник запроса: там cookie попытки, туда и возвращаться.
     const place = ownPlace(to ?? request.headers.get('referer'), [from]);
-    const attempt = newAttempt(place, this.now());
+    // Cookie `Strict` есть только здесь, на своей форме: на возврате её нет.
+    const [held, second] = cookiesOf(
+      request.headers.get('cookie'),
+      this.spec.cookie,
+    );
+    const prior =
+      held === undefined || second !== undefined ? undefined : hashOf(held);
+    const attempt = newAttempt(place, this.now(), prior);
     const auth = new URL('/auth', this.telegram);
     auth.search = String(
       new URLSearchParams({
@@ -318,6 +329,11 @@ export class TelegramEntry {
     }
     this.pending += 1;
     const outcome = this.exchange(code, attempt, place)
+      // Только удавшийся вход снимает прежний, и до ответа.
+      .then((result) => {
+        if (result.why === 'done') this.replace(attempt.prior);
+        return result;
+      })
       // Текст броска не пишется: в нём бывают пропуск и имя.
       .catch((): Outcome => ({ why: 'ours', step: 'thrown' }))
       .then((result) => {
@@ -327,6 +343,14 @@ export class TelegramEntry {
       });
     this.returns.set(digest, { outcome, at: started });
     return outcome;
+  }
+
+  /** Прежний пропуск этого браузера больше не действует. */
+  private replace(prior: string | undefined): void {
+    if (prior === undefined) return;
+    const { passes } = this.spec.signIn;
+    // Не пропуск вошедшего (гость, стёртый) — закрывать нечего.
+    if (passes.removeHash(prior)) this.spec.replaced(prior);
   }
 
   /** Код → токен → человек приложения → пропуск. */

@@ -93,6 +93,7 @@ export class WebServer {
         cookie: WEB_COOKIE,
         secure: false,
         passCookie: WebServer.passCookie,
+        replaced: (hash) => this.opened.closeReplaced(hash),
         origins: () => this.origins,
         page: {
           title: assetsOf.title ?? SHELL_TEXTS.title,
@@ -221,6 +222,7 @@ export class WebServer {
     this.stopping ??= (async () => {
       // Порядок остановки: сначала вход, потом уведомитель. Задержанный вызов
       // освобождается в том же ходе, без ожидания сервера, — он не исполняется.
+      this.opened.stop();
       const input = this.server?.stop(true);
       await this.web.close();
       await input;

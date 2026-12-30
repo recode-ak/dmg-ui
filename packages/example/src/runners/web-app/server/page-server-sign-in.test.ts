@@ -14,9 +14,12 @@ import { PageBrowserSocket, PageClient, PageSocketEnd } from 'dmg-ui/web-ui';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import { ExampleCallers } from '../../web/server/example-callers';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
+import { REPLACED_CLOSE_MS } from '../sign-in/open-sockets';
 import { PersonPasses } from '../sign-in/person-passes';
 import { SIGN_IN_WORDS } from '../sign-in/sign-in-words.const';
 import { rawGet } from '../sign-in-stand/raw-get.fixture.test';
+import { startStand } from '../sign-in-stand/telegram-stand';
+import { STAND_CLIENT } from '../sign-in-stand/telegram-stand.fixture.test';
 import { webAppCodes } from '../web-app-codes';
 import { pageAssets } from './page-assets';
 import { type PageServerSpec, servePage } from './page-server';
@@ -51,6 +54,8 @@ const serve = async ({
   guests = new Set(['guest-pass']),
   guestPerson,
   port = 0,
+  telegram,
+  entering = ANNA,
 }: {
   cookie?: string;
   origin?: string;
@@ -58,6 +63,9 @@ const serve = async ({
   guests?: Set<string>;
   guestPerson?: Lookup;
   port?: number;
+  /** Подставной Telegram и кого приложение в нём узнаёт. */
+  telegram?: string;
+  entering?: string;
 } = {}) => {
   const logger = new MemoryLogger();
   const context = { bus: new InProcEventBus(logger), logger };
@@ -109,9 +117,13 @@ const serve = async ({
           signIn: {
             clientId: '42',
             clientSecret: 'stand-secret',
-            person: async () => ({ kind: 'unknown' as const }),
+            person: async () =>
+              telegram === undefined
+                ? { kind: 'unknown' as const }
+                : { kind: 'known' as const, uuid: entering },
             passes,
             words: SIGN_IN_WORDS,
+            ...(telegram === undefined ? {} : { telegram }),
           },
         }
       : {}),
@@ -557,4 +569,39 @@ describe('origin — свой домен', () => {
     ]);
     expect(await (await signed.ask('/')).text()).toBe(await page.text());
   });
+});
+
+describe('вход поверх живого входа', () => {
+  it('прежний пропуск снят сразу, его сокет закрыт не раньше срока', async () => {
+    const stand = await startStand(STAND_CLIENT);
+    stops.push(() => stand.stop());
+    const s = await serve({ telegram: stand.origin, entering: BORIS });
+    stand.redirect = `${s.origin}/_enter/back`;
+    const old = s.passes.issue(ANNA);
+    const tab = await s.connect(old);
+    const gone = await s.ask('/_enter', { method: 'POST', pass: old });
+    const attempt = (gone.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    const page = await (await fetch(gone.headers.get('location') ?? '')).text();
+    const yes = /id="yes" href="([^"]+)"/.exec(page)?.[1] ?? '';
+
+    const started = performance.now();
+    const back = await fetch(yes.replaceAll('&amp;', '&'), {
+      redirect: 'manual',
+      headers: { Cookie: attempt },
+    });
+    const pass = /example_pass=([^;]+)/.exec(
+      back.headers.getSetCookie().join('\n'),
+    )?.[1];
+
+    // Пропуск уже не действует, а соединение ещё живо: `303` в пути.
+    expect(await s.me(old)).toEqual({ who: 'none' });
+    expect(await s.me(pass)).toEqual({ who: 'user', uuid: BORIS });
+    expect(tab.raw.readyState).toBe(WebSocket.OPEN);
+
+    expect(await tab.closed).toBe(1000);
+    // Таймер вправе сработать на миллисекунду раньше.
+    expect(performance.now() - started).toBeGreaterThanOrEqual(
+      REPLACED_CLOSE_MS - 10,
+    );
+  }, 10_000);
 });

@@ -16,6 +16,8 @@ const Attempt = v.object({
   verifier: Secret,
   place: v.pipe(v.string(), v.maxLength(1024)),
   at: v.pipe(v.number(), v.finite()),
+  /** SHA-256 пропуска, что был у браузера на «Войти»; самого пропуска нет. */
+  prior: v.optional(Secret),
 });
 
 export type Attempt = v.InferOutput<typeof Attempt>;
@@ -45,12 +47,17 @@ export const cookiesOf = (header: string | null, name: string): string[] =>
     .filter((pair) => pair.startsWith(`${name}=`))
     .map((pair) => pair.slice(name.length + 1));
 
-export const newAttempt = (place: string, at: number): Attempt => ({
+export const newAttempt = (
+  place: string,
+  at: number,
+  prior?: string,
+): Attempt => ({
   state: random(),
   nonce: random(),
   verifier: random(),
   place,
   at,
+  ...(prior === undefined ? {} : { prior }),
 });
 
 /** PKCE S256. */

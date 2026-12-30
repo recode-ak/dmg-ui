@@ -142,6 +142,7 @@ export const servePage = async <U extends Subject>({
           cookie: passes.cookie,
           secure,
           passCookie: (pass, maxAge) => passCookie(pass, maxAge),
+          replaced: (hash) => opened.closeReplaced(hash),
           ...(domain === undefined ? {} : { domain }),
           origins: () => origins,
           page: { title, sheet: assets.sheet, theme: assets.theme },
@@ -317,6 +318,7 @@ export const servePage = async <U extends Subject>({
   /** Сначала вход, потом реакции: пришедшее после не исполняется. */
   const stop = (): Promise<void> => {
     stopping ??= (async () => {
+      opened.stop();
       const closed = server.stop(true);
       await off();
       await closed;
