@@ -1649,6 +1649,7 @@ const LETTERS = [
   'срок',
   'текст',
   'ожил и перезапуск',
+  'контекст бросает',
 ] as const;
 type Letter = (typeof LETTERS)[number];
 const isPress = (letter: Letter) => letter === 'старая' || letter === 'текущая';
@@ -1661,11 +1662,16 @@ const isMode = (letter: Letter) =>
 
 type Explored = {
   readonly name: string;
-  readonly home: 'start' | 'chat';
+  readonly home: 'start' | 'chat' | 'step';
   /** Подпись кнопки, которую жмут. */
   readonly label: string;
   readonly open: (s: Scene) => Promise<void>;
   readonly depth: number;
+  /**
+   * Жмут кнопку с переходом или выходом: среди жестов — «контекст бросает».
+   * Прочим состояниям он только растит перебор: новый экран они не открывают.
+   */
+  readonly leaves?: true;
 };
 
 const EXPLORED: readonly Explored[] = [
@@ -1708,7 +1714,28 @@ const EXPLORED: readonly Explored[] = [
     open: async () => {},
     depth: 4,
   },
+  {
+    name: 'переход',
+    home: 'start',
+    label: 'К списку',
+    open: async () => {},
+    depth: 4,
+    leaves: true,
+  },
+  {
+    name: 'выход',
+    home: 'step',
+    label: 'Завершить',
+    open: async () => {},
+    depth: 4,
+    leaves: true,
+  },
 ];
+
+/** Бросок порта `contexts` — часть сценария, прочее — дефект. */
+const portThrew = (error: unknown) => {
+  if (!String(error).includes('ctx-mark')) throw error;
+};
 
 /** Прогон слова; `true` — дело вызвано кнопкой, показанной до прошлого вызова. */
 const violates = async (state: Explored, word: readonly Letter[]) => {
@@ -1771,7 +1798,7 @@ const violates = async (state: Explored, word: readonly Letter[]) => {
         const ref = find(letter === 'старая');
         if (ref !== undefined) {
           pressed = basis.get(ref);
-          await s.pressRef(ref);
+          await s.pressRef(ref).catch(portThrew);
         }
         break;
       }
@@ -1785,15 +1812,20 @@ const violates = async (state: Explored, word: readonly Letter[]) => {
         serve(true, false);
         break;
       case 'ожил':
+        world.broken = false;
         serve(true, true);
         break;
       case 'срок':
-        await s.tick();
+        await s.tick().catch(portThrew);
         break;
       case 'текст':
-        await s.text('с');
+        await s.text('с').catch(portThrew);
+        break;
+      case 'контекст бросает':
+        world.broken = true;
         break;
       case 'ожил и перезапуск':
+        world.broken = false;
         serve(true, true);
         s = boot(JSON.parse(JSON.stringify(s.conversation.snapshot())));
         break;
@@ -1805,13 +1837,16 @@ const violates = async (state: Explored, word: readonly Letter[]) => {
 };
 
 /** Слова до глубины состояния, кончающиеся нажатием: только оно и проверяется. */
-const wordsOf = (depth: number): Letter[][] => {
+const wordsOf = ({ depth, leaves }: Explored): Letter[][] => {
+  const letters = LETTERS.filter(
+    (letter) => leaves === true || letter !== 'контекст бросает',
+  );
   const words: Letter[][] = [];
   const grow = (word: Letter[]) => {
     const last = word.at(-1);
     if (last !== undefined && isPress(last)) words.push(word);
     if (word.length === depth) return;
-    for (const letter of LETTERS) {
+    for (const letter of letters) {
       if (word.length === depth - 1 && !isPress(letter)) continue;
       if (last !== undefined && isMode(last) && isMode(letter)) continue;
       // Оживать нечему, пока сервис не молчал.
@@ -1828,7 +1863,7 @@ describe('Перебор жестов под сомнением: дело не �
     '%s',
     async (_name, state) => {
       const violations: string[] = [];
-      for (const word of wordsOf(state.depth)) {
+      for (const word of wordsOf(state)) {
         if (await violates(state, word)) violations.push(word.join(' → '));
       }
       expect(violations.slice(0, 5)).toEqual([]);
