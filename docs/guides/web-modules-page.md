@@ -82,7 +82,7 @@ const { pages, given }: ModuleViewProps & { pages: ModulePages } = $props();
 
 ## 6. Каркас и запуск в браузере
 
-`page-kit` — слова, рамка, порядок запуска и страховки: не правь. `smallest` — наименьший клиент, дальше он твой, поэтому вторую команду выполняют только в первый раз:
+`page-kit` — рамка областей, порядок запуска, страховки и раскладка: не правь. `smallest` — наименьший клиент, дальше он твой, поэтому вторую команду выполняют только в первый раз:
 
 ```sh
 cp -r $FROM/runners/web-app/page-kit src/runners/web-app/
@@ -96,9 +96,9 @@ rm src/runners/web-app/page-kit/*.test.ts
 |---|---|
 | `start-client.ts` | импорты `Example…` и `example…` — на свои набор, приложение, маршруты и размещения; `load` — `async () => (await import('../web-app-codes')).libraryWebCodes()` |
 | `web-app-modules.ts` | переписать, как ниже |
-| `shell-texts.const.ts` | `name` — имя приложения |
+| `shell-texts.const.ts` | `name` — имя приложения; остальные слова каркаса — тоже здесь |
 | `main.ts` | не менять: это вход сборки; `/_socket` — адрес из `page-server.ts` |
-| `Shell.svelte` | не менять: меню и области рисует `page-kit` |
+| `Shell.svelte` | для начала не менять: здесь имя и меню, области под ними рисует `page-kit/PageFrame.svelte` |
 
 ```ts
 import { BooksUiModuleDef, LoansUiModuleDef } from '../../../platform/ui';
