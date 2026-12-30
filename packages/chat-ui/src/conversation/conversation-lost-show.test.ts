@@ -588,7 +588,7 @@ const unseen = async (home: Home, label: string, all = false) => {
   const s = sceneOf(home);
   await s.enter();
   const ref = s.refOf(label);
-  await dark(s, () => s.pressRef(ref), all);
+  await dark(s, () => s.pressAlive(ref), all);
   return { s, ref };
 };
 
@@ -619,7 +619,7 @@ describe('Conversation — показ не дошёл: разом вопрос �
     };
     s.messenger.show = thrown;
     s.messenger.update = thrown;
-    await expect(s.pressRef(ref)).rejects.toThrow('порт бросил');
+    await expect(s.pressAlive(ref)).rejects.toThrow('порт бросил');
     Object.assign(s.messenger, { show, update });
     expect(s.alive().map((o) => o.ref)).toContain(ref);
     const before = s.runs();
@@ -698,7 +698,7 @@ describe('Conversation — кнопок в чате не осталось', () =
     const ref = s.refOf('Завершить');
     // Человек написал: следующий показ пойдёт новым сообщением.
     await s.text('минутку');
-    await dark(s, () => s.pressRef(ref));
+    await dark(s, () => s.pressAlive(ref));
     expect(s.alive().map((o) => o.ref)).not.toContain(ref);
 
     await s.signal(body);
@@ -713,7 +713,7 @@ describe('Conversation — дошла только часть, показ нов
     const s = sceneOf('step', { mark: LONG, items: [], previous: 0 });
     await s.enter();
     const ref = s.refOf('Завершить');
-    await oneShow(s, () => s.pressRef(ref));
+    await oneShow(s, () => s.pressAlive(ref));
     if (twice) await oneShow(s, () => s.signal({ kind: 'back' }));
     return s;
   };
@@ -756,7 +756,7 @@ describe('Conversation — дошла только часть правкой', (
     let calls = 0;
     s.messenger.update = (...args) =>
       ++calls > 1 ? lost() : update.apply(s.messenger, args);
-    await s.pressRef(ref);
+    await s.pressAlive(ref);
     s.messenger.update = update;
     expect(calls).toBe(2);
     const from = s.mark();
@@ -774,7 +774,7 @@ describe('Conversation — перезапуск после недоставки'
     const s = sceneOf('step', { mark: LONG, items: [], previous: 0 });
     await s.enter();
     const ref = s.refOf('Завершить');
-    await oneShow(s, () => s.pressRef(ref));
+    await oneShow(s, () => s.pressAlive(ref));
     const next = restarted(s);
     const from = next.mark();
 
@@ -789,7 +789,7 @@ describe('Conversation — перезапуск после недоставки'
     await s.enter();
     const ref = s.refOf('Завершить');
     await s.text('минутку');
-    await dark(s, () => s.pressRef(ref));
+    await dark(s, () => s.pressAlive(ref));
     expect(s.alive()).toEqual([]);
     const next = restarted(s);
     const from = next.mark();
@@ -930,7 +930,7 @@ describe('Conversation — отправка под сомнением, шаг п
     s.world.begun = (snapshot) => {
       saved = json(snapshot);
     };
-    await dark(s, () => s.pressRef(send), true);
+    await dark(s, () => s.pressAlive(send), true);
     s.world.begun = undefined;
     const next = sceneOf(s.home, s.world, s.messenger, saved);
     await dark(next, () => next.pressAlive(send), true);
@@ -961,7 +961,7 @@ describe('Conversation — итог после отказа отправки н�
       CompleteTaskUcDef,
       err(ErrorDef.serialize(CoreErrors.SERVER_INTERNAL.make())),
     );
-    await dark(s, () => s.pressRef(send), true);
+    await dark(s, () => s.pressAlive(send), true);
     s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
     const from = s.mark();
 
@@ -981,7 +981,7 @@ describe('Conversation — показ дошёл', () => {
     const s = sceneOf();
     await s.enter();
     const ref = s.refOf('К списку');
-    await s.pressRef(ref);
+    await s.pressAlive(ref);
     const from = s.mark();
 
     await s.pressRef(ref);
@@ -1021,7 +1021,7 @@ describe('Conversation — «Продолжить ввод» после недо
       await s.enter();
       await s.press('Заметка');
       const ref = s.refOf(label);
-      await dark(s, () => s.pressRef(ref));
+      await dark(s, () => s.pressAlive(ref));
       const from = s.mark();
 
       await s.pressAlive(ref);
@@ -1128,7 +1128,7 @@ describe('Conversation — событие после недошедшего', ()
     const ref = s.refOf('Завершить');
     // Человек написал: пометка пойдёт новым сообщением, а не правкой.
     await s.text('минутку');
-    await dark(s, () => s.pressRef(ref));
+    await dark(s, () => s.pressAlive(ref));
     s.world.failure = CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' });
 
     await s.emit('e-1');
@@ -1154,7 +1154,7 @@ describe('Conversation — порт сказал «не дошло», а пок�
     const s = sceneOf('step');
     await s.enter();
     const old = s.refOf('Завершить');
-    await lied(s, () => s.pressRef(old));
+    await lied(s, () => s.pressAlive(old));
 
     await s.pressRef(old);
 
@@ -1189,7 +1189,7 @@ describe('Conversation — отговорки о кнопке после нед�
     await s.press('Объявить');
     await s.text('слово');
     const yes = s.refOf(VIEW_TEXTS.yes);
-    await dark(s, () => s.pressRef(yes), true);
+    await dark(s, () => s.pressAlive(yes), true);
     const from = s.mark();
 
     await s.pressAlive(yes);
@@ -1201,7 +1201,7 @@ describe('Conversation — отговорки о кнопке после нед�
 
   test('«Отправить» исполненного ввода: вид, а не «недоступно»', async () => {
     const { s, send } = await summary();
-    await dark(s, () => s.pressRef(send), true);
+    await dark(s, () => s.pressAlive(send), true);
     const from = s.mark();
 
     await s.pressAlive(send);
