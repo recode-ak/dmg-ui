@@ -31,6 +31,16 @@ const ASKED = 'window.__asked';
 /** Отвеченные; отметка на `<html>` будит `waitUntil`. */
 const READS = 'window.__reads';
 
+/** Ответ-отказ «нет доступа», как его шлёт сервер. */
+const DENIED = JSON.stringify({
+  ok: false,
+  error: {
+    code: 'ACCESS_DENIED',
+    kind: 'access',
+    payload: { rule: 'canList', denyMessage: 'Задачи закрыты.' },
+  },
+});
+
 /**
  * Сигналы сервера до страницы не доходят; ответы на чтения списка считаются —
  * после того, как страница успела отрисовать прочитанное.
@@ -52,9 +62,14 @@ const DEAF = `(() => {
   Object.defineProperty(WebSocket.prototype, 'onmessage', {
     ...onmessage,
     set(handler) {
-      onmessage.set.call(this, (event) => {
+      onmessage.set.call(this, (received) => {
+        let event = received;
         const message = JSON.parse(event.data);
         if (message.kind === 'signal') return;
+        // Права на список отняты: вместо ответа — отказ.
+        if (window.__denied && asked.has(message.id)) {
+          event = { data: JSON.stringify({ ...message, result: ${DENIED} }) };
+        }
         handler(event);
         if (message.kind !== 'result' || !asked.delete(message.id)) return;
         setTimeout(() => {
@@ -94,6 +109,7 @@ const started = async (...titles: string[]) => {
     await other.goto(fixture.origin);
     await other.front();
     await page.waitUntil('window.__hidden');
+    await page.evaluate('window.__hidden = false');
     if (title !== undefined) await add(other, title, titles.length + 1);
   };
   await page.evaluate(`(() => {
@@ -165,6 +181,38 @@ describe('web-приложение: возврат на вкладку', () => {
         open: true,
         scrollY: scrolled,
       });
+    },
+    SECONDS,
+  );
+
+  test(
+    'отказ вместо экрана: тот же ответ не меняет ничего, доступ вернулся — экран открылся',
+    async () => {
+      const { page, away } = await started('Первая');
+      const back = async () => {
+        const before = await page.evaluate<number>(ASKED);
+        await page.front();
+        await page.waitUntil(`${READS} > ${before}`);
+      };
+      await page.evaluate('window.__denied = true');
+      await away();
+      await back();
+      await page.waitUntil(has('Задачи закрыты.'));
+      await away();
+      await page.evaluate(`(() => {
+        window.__changes = [];
+        new MutationObserver((records) => {
+          window.__changes.push(...records.map((record) => record.type + ' ' + record.target.nodeName));
+        }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+      })()`);
+
+      await back();
+
+      expect(await page.evaluate<string[]>('window.__changes')).toEqual([]);
+      await page.evaluate('window.__denied = false');
+      await away();
+      await back();
+      await page.waitUntil(has('Первая'));
     },
     SECONDS,
   );

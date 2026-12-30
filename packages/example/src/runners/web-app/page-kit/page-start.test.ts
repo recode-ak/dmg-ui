@@ -686,6 +686,19 @@ describe('openPage — перечитывание по возврату', () => 
     expect(reads()).toEqual([2]);
   });
 
+  it('`visibilitychange`, через 100 мс `focus` — таймер один, чтение одно', async () => {
+    const { clock, due, fire, reads } = await shown();
+
+    fire('visibilitychange');
+    clock.advance(100);
+    fire('focus');
+    clock.advance(RETURN_CHECK_MS - 100);
+    await turn();
+    await due();
+
+    expect(reads()).toEqual([1]);
+  });
+
   it('скрытая вкладка не читает', async () => {
     const { due, fire, hide, reads } = await shown();
     hide('hidden');
