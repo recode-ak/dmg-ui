@@ -180,6 +180,8 @@ export type RefEntry =
       readonly at: string;
       readonly act: WizardAct;
       readonly label: string;
+      /** Ревизия показа — только у «Отправить» (D-UI-267). */
+      readonly revision?: number;
     }
   | {
       readonly ref: string;
@@ -214,6 +216,8 @@ export type RefEntry =
       readonly reply?: string;
       readonly label: string;
       readonly message?: NoticeMessage;
+      /** Дело кнопки вызвано, а ответа ещё нет: пишется только записью в снимок. */
+      readonly begun?: true;
     }
   /**
    * Строка действия строки живого экрана `screen` (D-UI-129): нажатие
@@ -291,6 +295,8 @@ export type StepEntry =
       readonly at: string;
       readonly act: WizardAct;
       readonly label: string;
+      /** Ревизия показа — только у «Отправить» (D-UI-267). */
+      readonly revision?: number;
     }
   | {
       readonly ref: string;
@@ -349,6 +355,8 @@ export type RefTarget =
       readonly at: string;
       readonly act: WizardAct;
       readonly label: string;
+      /** Ревизия показа — только у «Отправить» (D-UI-267). */
+      readonly revision?: number;
     }
   | {
       readonly kind: 'page';
@@ -403,6 +411,8 @@ export type PlaceJson = {
   readonly history?: string;
   /** Последнее сообщение места со ссылками — для `retire` после перезапуска. */
   readonly message?: Message;
+  /** Последний показ в место не дошёл; нет — дошёл. */
+  readonly missed?: boolean;
 };
 
 /** Живой экран беседы в снимке. */
@@ -414,6 +424,16 @@ export type LiveScreenJson = {
   readonly shown: string;
   /** Страница вариантов экрана при листании. */
   readonly page: number;
+  /**
+   * Экран под сомнением: показанное не отвечает, что с делом; `unsure` — и
+   * исход неизвестен. `shown` под сомнением пуст.
+   */
+  readonly doubt?: { readonly unsure: boolean };
+  /**
+   * Отправка под сомнением уже повторена: кнопки ввода ревизий по `to`
+   * включительно дела не зовут; `unsure` — исход дела неизвестен.
+   */
+  readonly resent?: { readonly to: number; readonly unsure: boolean };
 } & PlaceJson;
 
 /**
@@ -566,6 +586,12 @@ export type ConversationSpec = {
   readonly after?: (ms: number, run: () => void) => () => void;
   /** Проактивный показ отработал: узел бесед пишет снимок; без обработчика беседа живёт без узла. */
   readonly shown?: () => void;
+  /**
+   * Дело сейчас уйдёт в UC: узел записывает снимок, в нём — отметка. Не
+   * бросает. Пишет мимо очереди собеседника: дело идёт внутри неё, и
+   * постановка в неё взаимно заблокировала бы обоих.
+   */
+  readonly begun?: () => Promise<void>;
   /** Замена текстов устаревшей кнопки собеседнику; нет — тексты беседы. */
   readonly texts?: ConversationTextOverrides;
   /** Ссылки на экран; нет — `/link` отвечает «Ссылки здесь не выдаются.», `enter.param` не читается. */

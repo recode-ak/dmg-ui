@@ -20,7 +20,9 @@ import type {
   MessageOption,
 } from '../message/message.types';
 import { TextBuilder } from '../message/text-builder';
+import type { MessengerCapabilities } from '../messenger/messenger.types';
 import type { AppChatViews } from '../view/app-chat-views';
+import { LayerLines } from '../view/layer-lines';
 import { type ComposedScreen, ScreenComposer } from '../view/screen-composer';
 import { VIEW_TEXTS } from '../view/view.const';
 import type { ViewOption } from '../view/view.types';
@@ -77,13 +79,20 @@ export class ConversationReplies implements RefIssuer {
     views: AppChatViews,
     private readonly refs: RefTable,
     private readonly layout: OptionLayout,
+    private readonly capabilities: MessengerCapabilities,
     /** `id` экрана входа home; нет — кнопка справки любого экрана — о нём. */
     private readonly home?: string,
   ) {
     this.ids = new UiIds(views.set);
   }
 
-  /** Показ вида экрана `serial` на странице `page`; `lead` — заметка перед видом в первом сообщении, в показанное не входит. */
+  /** Сколько сообщений займёт показ вида с заметкой `lead`; записей таблицы не заводит. */
+  size(composed: ComposedScreen, lead: string | undefined): number {
+    return new LayerLines(this.capabilities).over(lead, composed.messages)
+      .length;
+  }
+
+  /** Показ вида экрана `serial` на странице `page`; `lead` — заметка над видом (`LayerLines`), в показанное не входит. */
   screen(
     composed: ComposedScreen,
     view: InstanceView,
@@ -91,11 +100,15 @@ export class ConversationReplies implements RefIssuer {
     lead?: string,
     page = 0,
   ): readonly Message[] {
-    const last = composed.messages.length - 1;
-    return composed.messages.map((message, i) => {
+    const messages = new LayerLines(this.capabilities).over(
+      lead,
+      composed.messages,
+    );
+    const last = messages.length - 1;
+    return messages.map((message, i) => {
       const links = message.links ?? [];
       return this.message(
-        i === 0 ? ScreenComposer.lead(lead, message.text) : message.text,
+        message.text,
         i === last
           ? this.options(message.options, links.length, view, serial, page)
           : [],

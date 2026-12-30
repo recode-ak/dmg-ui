@@ -54,7 +54,7 @@ const LATER: Message = {
  * (`receive`) и уведомления (`deliver`). Личность отправителя — порт `people`,
  * собеседник получателя — порт `peers`; беседа — в памяти или из хранилища по
  * схеме снимка. Снимок пишется после сигнала, уведомления и проактивного
- * показа; давняя беседа сверх предела выгружается. Входы не бросают
+ * показа, а ещё перед делом (D-UI-267); давняя беседа сверх предела выгружается. Входы не бросают
  * (ERR-01), лог без данных (ERR-07).
  */
 export class Conversations<U extends Identified>
@@ -343,6 +343,8 @@ export class Conversations<U extends Identified>
         epochs: this.epochs,
         requestIds: this.requestIds,
         shown: () => this.shown(peer, conversation),
+        // Мимо `lines`: дело идёт внутри очереди собеседника.
+        begun: () => this.save(peer, conversation),
         ...(this.spec.texts === undefined ? {} : { texts: this.spec.texts }),
         ...(this.spec.links === undefined ? {} : { links: this.spec.links }),
         ...(this.spec.after === undefined ? {} : { after: this.spec.after }),

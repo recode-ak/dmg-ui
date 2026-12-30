@@ -42,12 +42,17 @@ type LiveScreen = {
   seen?: Sight & { readonly revision: number };
   /**
    * След отправки, после отказа которой дело могло исполниться: перед
-   * следующим показом экран читается заново. Новое чтение — новый `live`,
-   * в снимок не идёт.
+   * следующим показом экран читается заново. Новое чтение — новый `live`
+   * без сомнения; в снимок идёт ключом `doubt` (D-UI-267).
    */
   doubt?: Doubt;
   /** Последняя ревизия, показанная под сомнением: её кнопки ведут к показу, а не к делу. */
   checked?: { readonly to: number; readonly unsure: boolean };
+  /**
+   * До этой ревизии включительно отправка под сомнением уже повторялась;
+   * `unsure` — исход её дела неизвестен. В снимок идёт ключом `resent`.
+   */
+  resent?: { readonly to: number; readonly unsure: boolean };
   /** Экран, открытый заново проверкой: кнопки прежнего показаны под сомнением. */
   reopened?: Serial;
   /** Показанный вид несёт пометку «данные могли устареть»: свежий её снимет. */
@@ -99,6 +104,8 @@ type ScreensParts = {
   readonly refreshed: (instance: ScreenInstance) => void;
   /** Вид экрана снимка совпал с показанным: ревизия `to` вместо прежней — для черновика беседы. */
   readonly rebased: (serial: Serial, from: number, to: number) => void;
+  /** Живой мастер спрошен заново; мастера нет — false. */
+  readonly asked: () => Promise<boolean>;
   /** Есть черновик над экраном: перечитывание показывает вид, мастер сверяет сам. */
   readonly drafts: (serial: Serial) => boolean;
   /** Экран — разговор (`talk`): его текст перед видом в снимок не идёт. */
@@ -143,7 +150,7 @@ export class ConversationScreens {
   > {
     const live = this.live;
     if (live !== undefined && live.serial === serial) return live;
-    await this.parts.output.closed();
+    if (!(await this.reshown())) await this.parts.output.closed();
     return undefined;
   }
 
@@ -193,6 +200,8 @@ export class ConversationScreens {
       this.parts.rebased(pending.serial, from, view.revision);
     }
     this.attach(restored, pending.serial, pending);
+    if (pending.doubt !== undefined) this.doubt(trace, pending.doubt.unsure);
+    if (this.live !== undefined) this.live.resent = pending.resent;
     return true;
   }
 
@@ -404,18 +413,61 @@ export class ConversationScreens {
     this.live.note = undefined;
   }
 
+  /**
+   * Дело живого экрана: на время вызова экран под сомнением, и узел пишет это
+   * в снимок — упавший посреди дела процесс после подъёма проверяет, а не
+   * исполняет второй раз. Ответ возвращает прежнее сомнение, бросок оставляет.
+   */
+  async during<T>(trace: Trace, run: () => Promise<T>): Promise<T> {
+    const live = this.live;
+    if (live === undefined) return run();
+    const prior = live.doubt;
+    live.doubt = { trace, unsure: true };
+    await this.parts.spec.begun?.();
+    const result = await run();
+    live.doubt = prior;
+    return result;
+  }
+
+  /** Под сомнением экран именно этого адреса. */
+  doubts(address: Address): boolean {
+    const live = this.live;
+    if (live?.doubt === undefined) return false;
+    return (
+      JSON.stringify(live.instance.view().address) ===
+      JSON.stringify(this.codec.encode(address))
+    );
+  }
+
   /** Живой экран под сомнением: после отказа отправки он ещё не перечитан. */
   doubted(): boolean {
     return this.live?.doubt !== undefined;
   }
 
   /**
+   * Кнопка отправки `ref` показана до того, как отправку под сомнением
+   * повторили: её нажали вместе с повторённой, и это не новое дело.
+   */
+  repeats(ref: string): boolean {
+    const resent = this.live?.resent?.to;
+    const entry = this.parts.refs.entry(ref);
+    if (resent === undefined || entry === undefined) return false;
+    return 'revision' in entry && (entry.revision ?? resent + 1) <= resent;
+  }
+
+  /** Исход дела, о котором экран под сомнением или был, неизвестен. */
+  unsureDeed(): boolean {
+    const { doubt, checked, resent } = this.live ?? {};
+    return (doubt ?? checked ?? resent)?.unsure === true;
+  }
+
+  /**
    * Вид живого экрана в живое место; `lead` — заметка перед видом. Экран под
    * сомнением сначала читается заново: прежние данные свежими не подаются.
    * Не догнавший сигнал (`behind`) перечитывается на месте; не ответило и
-   * теперь — прежний вид с предупреждением.
+   * теперь — прежний вид с предупреждением. `repeat` — `lead` уже звучал.
    */
-  async show(lead?: string, send?: SendOptions): Promise<void> {
+  async show(lead?: string, send?: SendOptions, repeat = false): Promise<void> {
     const live = this.live;
     if (live === undefined) return;
     if (live.doubt !== undefined) {
@@ -428,7 +480,31 @@ export class ConversationScreens {
     if (live.instance.view().behind !== undefined) {
       await live.instance.catchUp();
     }
-    await this.display(live, lead, send);
+    // Слова недошедшего вида несёт и показ без своих: «Нет», «Ещё».
+    const words = this.parts.output.unseenView() ? live.note : undefined;
+    await this.display(live, lead ?? words, send, repeat);
+  }
+
+  /**
+   * Последний показ не дошёл: жест по тому, чего человек не видел, не
+   * исполняется и на него не отвечают — сначала приходит нынешний шаг или вид
+   * (D-UI-268). `true` — пришёл он вместо исполнения или ответа.
+   */
+  async reshown(): Promise<boolean> {
+    const live = this.live;
+    if (live === undefined || !this.parts.output.missed()) return false;
+    if (await this.parts.asked()) return true;
+    await this.show(ConversationScreens.answer(live.doubt?.unsure === true));
+    return true;
+  }
+
+  /**
+   * `reshown` для набранного текста: на разговоре вопрос отвечают сразу, на
+   * прочем экране текст — не ответ на то, чего человек не видел.
+   */
+  async unseen(): Promise<boolean> {
+    const screen = this.live?.instance.view().screen;
+    return !this.parts.talks(screen) && (await this.reshown());
   }
 
   /**
@@ -465,9 +541,12 @@ export class ConversationScreens {
    * показана под сомнением, и перенос исполнил бы дело без проверки.
    */
   distrusts(ref: string): boolean {
+    // Кнопка могла быть видна, когда новый показ не дошёл (D-UI-268).
+    if (this.parts.output.stranded(ref)) return true;
     const live = this.live;
     const entry = this.parts.refs.entry(ref);
-    if (entry === undefined || !('revision' in entry)) return false;
+    if (entry === undefined) return false;
+    if (!('revision' in entry && 'screen' in entry)) return false;
     if (entry.screen === live?.reopened) return true;
     return (
       entry.screen === live?.serial &&
@@ -642,9 +721,14 @@ export class ConversationScreens {
     live: LiveScreen,
     note?: string,
     send?: SendOptions,
+    repeat = false,
   ): Promise<void> {
     const view = live.instance.view();
     const composed = this.compose(view);
+    // Прежние слова человек не получил: они важнее «Экран обновился.».
+    const unread = this.parts.output.unseenView();
+    const asked =
+      note === CONVERSATION_TEXTS.stale && unread ? (live.note ?? note) : note;
     const behind =
       view.behind === undefined
         ? undefined
@@ -653,7 +737,8 @@ export class ConversationScreens {
           : CONVERSATION_TEXTS.behind;
     // «Экран обновился.» под пометкой противоречит ей: нажата прежняя кнопка.
     const fresh =
-      note === CONVERSATION_TEXTS.stale || note === CONVERSATION_TEXTS.checked;
+      asked === CONVERSATION_TEXTS.stale ||
+      asked === CONVERSATION_TEXTS.checked;
     // И над отказом чтения: прочитать не вышло — ничего не обновилось.
     const failed =
       view.refusal !== undefined && RefusalText.unanswered(view.refusal);
@@ -662,13 +747,23 @@ export class ConversationScreens {
         ? this.parts.output.unknownRefText()
         : failed && fresh
           ? undefined
-          : note;
-    // Ответ на нажатие в следующие показы не переносится.
-    const answer = fresh || said === this.parts.output.unknownRefText();
-    const kept = answer ? undefined : said;
-    const lead =
-      [said, behind].filter((line) => line !== undefined).join('\n\n') ||
+          : asked;
+    const above = (line: string | undefined) =>
+      [line, behind].filter((part) => part !== undefined).join('\n\n') ||
       undefined;
+    // Прежнюю заметку несёт только правка на месте: новым сообщением она
+    // прозвучала бы снова.
+    const dropped =
+      repeat &&
+      !unread &&
+      !this.parts.output.inPlace(
+        this.parts.replies.size(composed, above(said)),
+      );
+    const told = dropped ? undefined : said;
+    // Ответ на нажатие в следующие показы не переносится.
+    const answer = fresh || told === this.parts.output.unknownRefText();
+    const kept = answer ? undefined : told;
+    const lead = above(told);
     const messages = this.parts.replies.screen(
       composed,
       view,
@@ -681,6 +776,8 @@ export class ConversationScreens {
     // Показ целиком — только доставленный: недоставку исправит следующее
     // перечитывание и с прежним видом.
     live.seen = undefined;
+    // До отправки: недошедшие слова повторит следующий показ.
+    live.note = kept;
     const delivered = await this.parts.output.view(
       live.serial,
       messages,
@@ -689,7 +786,6 @@ export class ConversationScreens {
     );
     if (delivered) {
       live.warned = behind !== undefined;
-      live.note = kept;
       live.seen = { ...this.sight(view), revision: view.revision };
     }
   }
@@ -707,7 +803,7 @@ export class ConversationScreens {
   async turn(serial: Serial, page: number): Promise<void> {
     const live = this.live;
     if (live === undefined || live.serial !== serial) {
-      await this.parts.output.closed();
+      if (!(await this.reshown())) await this.parts.output.closed();
       return;
     }
     live.page = page;
@@ -736,10 +832,8 @@ export class ConversationScreens {
       const silent =
         view.behind === 'retrying' || live.warned === true || drafts || asking;
       if (!silent) {
-        await this.display(live, this.carried(live), {
-          initiative: true,
-          silent: true,
-        });
+        const send = { initiative: true, silent: true } as const;
+        await this.display(live, live.note, send, true);
       }
       return;
     }
@@ -760,15 +854,15 @@ export class ConversationScreens {
     // Черновик и ссылки переходят на тот же вид, даже если он показан заново ради пометки.
     if (same) this.move(live, seen.revision, view);
     if (same && (live.warned !== true || covered)) return;
-    const note = same ? this.carried(live) : undefined;
-    // Вид другой — прежние слова о деле к нему не относятся.
-    if (!same) live.note = undefined;
-    await this.show(note, { initiative: true });
-  }
-
-  /** Прежняя заметка в показе по инициативе — только правкой: новым сообщением она прозвучала бы снова. */
-  private carried(live: LiveScreen): string | undefined {
-    return this.parts.output.inPlace() ? live.note : undefined;
+    // Шага человек не видел: приходит он, а не вид поверх него.
+    if (this.parts.output.missed() && drafts && (await this.parts.asked())) {
+      return;
+    }
+    // Вид другой — прочитанные слова о деле к нему не относятся.
+    const kept = same || this.parts.output.unseenView();
+    const note = kept ? live.note : undefined;
+    if (!kept) live.note = undefined;
+    await this.show(note, { initiative: true }, true);
   }
 
   /**
@@ -806,7 +900,10 @@ export class ConversationScreens {
     // Под сомнением кнопки прежнего показа на новую ревизию не переводятся.
     if (live.doubt === undefined) {
       this.parts.refs.rebase(live.serial, from, view.revision);
-    } else this.settleDoubt(live, from);
+    } else {
+      this.settleDoubt(live, from);
+      live.resent = { to: from, unsure: live.checked?.unsure === true };
+    }
     this.parts.rebased(live.serial, from, view.revision);
     return view;
   }
@@ -872,16 +969,28 @@ export class ConversationScreens {
     if (live === undefined) {
       const pending = this.pending;
       if (pending === undefined) return undefined;
-      const { serial, instance, shown, page } = pending;
-      return { serial, instance, shown, page, ...place };
+      const { serial, instance, shown, page, doubt, resent } = pending;
+      return {
+        serial,
+        instance,
+        shown,
+        page,
+        ...(doubt === undefined ? {} : { doubt }),
+        ...(resent === undefined ? {} : { resent }),
+        ...place,
+      };
     }
     return {
       serial: live.serial,
       instance: live.instance.snapshot(),
-      // Под сомнением прежние кнопки после подъёма не оживают: сомнение в снимок
-      // не идёт, и совпавший вид вернул бы им право на дело.
+      // Под сомнением прежние кнопки после подъёма не оживают: совпавший вид
+      // вернул бы им право на дело.
       shown: live.doubt !== undefined ? '' : live.shown,
       page: live.page,
+      ...(live.doubt === undefined
+        ? {}
+        : { doubt: { unsure: live.doubt.unsure } }),
+      ...(live.resent === undefined ? {} : { resent: live.resent }),
       ...place,
     };
   }

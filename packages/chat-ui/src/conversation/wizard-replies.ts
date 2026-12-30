@@ -647,6 +647,7 @@ export class WizardReplies {
         draft: wizard.serial(),
         at,
         act: button.act,
+        ...(button.act === 'send' && { revision: wizard.target().revision }),
         label,
       },
       button.accent,

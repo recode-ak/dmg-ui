@@ -1,9 +1,10 @@
 import type { Trace } from 'dmg-core';
-import type {
-  ActionView,
-  AddressJson,
-  FormRejection,
-  InstanceView,
+import {
+  type ActionView,
+  type AddressJson,
+  FORM_TEXTS,
+  type FormRejection,
+  type InstanceView,
 } from 'dmg-ui';
 import { Wizard } from '../wizard/wizard';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
@@ -224,6 +225,8 @@ export class ConversationInput {
       await this.unread();
       return false;
     }
+    // Вход с текстом (`resumes` ложно) экрана ещё не показывал.
+    if (resumes && (await screens.unseen())) return false;
     const { view, on, target } = primary;
     const parked = this.restore();
     if (resumes && this.offers(parked, on.serial, view.address, target)) {
@@ -303,11 +306,14 @@ export class ConversationInput {
     }
     const wizard = this.active();
     if (wizard === undefined) {
+      if (await this.parts.screens.reshown()) return;
       await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
       return;
     }
     if (!ConversationInput.fits(wizard, entry)) {
-      await this.parts.output.react(WIZARD_TEXTS.passed);
+      // Нынешнего шага человек не видел: он приходит вместо слов о пройденном.
+      if (this.parts.output.missed()) await this.again(wizard);
+      else await this.parts.output.react(WIZARD_TEXTS.passed);
       return;
     }
     switch (entry.kind) {
@@ -319,6 +325,12 @@ export class ConversationInput {
         await this.ask(wizard);
         return;
       case 'wizard':
+        if (await this.repeated(entry.ref, wizard)) return;
+        // «Отправить» под итогом, которого человек не видел, дела не зовёт.
+        if (entry.act === 'send' && this.parts.output.missed()) {
+          await this.again(wizard);
+          return;
+        }
         await this.act(wizard, entry.act, trace);
         return;
       default:
@@ -347,6 +359,7 @@ export class ConversationInput {
       !this.offers(parked, on.serial, view.address, parked.target()) ||
       !ConversationInput.hasTarget(view, parked.target())
     ) {
+      if (await this.parts.screens.reshown()) return;
       await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
       return;
     }
@@ -638,6 +651,37 @@ export class ConversationInput {
       ...(this.replacing ? { lead: CONVERSATION_TEXTS.replaced } : {}),
       ...(sent === undefined ? {} : { sent }),
     };
+  }
+
+  /**
+   * Шаг вместо жеста по тому, чего человек не видел: показ не дошёл
+   * (D-UI-268). Исход отправки неизвестен — слова о записи не теряются.
+   */
+  async again(wizard: Wizard): Promise<void> {
+    const { screens } = this.parts;
+    const unsure = screens.doubted() && screens.unsureDeed();
+    await this.ask(wizard, unsure ? ConversationInput.unsureNote() : undefined);
+  }
+
+  /**
+   * «Отправить» и «Да», нажатые вместе с уже повторённой отправкой под
+   * сомнением, — не дело, а шаг заново со словами проверки (D-UI-267).
+   */
+  async repeated(ref: string, wizard: Wizard): Promise<boolean> {
+    const { screens } = this.parts;
+    if (!screens.repeats(ref)) return false;
+    await this.ask(
+      wizard,
+      screens.unsureDeed()
+        ? ConversationInput.unsureNote()
+        : CONVERSATION_TEXTS.stale,
+    );
+    return true;
+  }
+
+  /** Слова над шагом ввода, чьё дело могло исполниться. */
+  static unsureNote(): string {
+    return `${FORM_TEXTS.unsure} ${CONVERSATION_TEXTS.checkByCancel(WIZARD_TEXTS.cancel)}`;
   }
 
   /** «Да» подтверждения: повторная отправка живого мастера с тем же ключом повтора. */

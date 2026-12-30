@@ -17,7 +17,7 @@ import type { Wizard } from '../wizard/wizard';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
 import { CONVERSATION_TEXTS } from './conversation.const';
 import type { Serial } from './conversation.types';
-import type { ConversationInput } from './conversation-input';
+import { ConversationInput } from './conversation-input';
 import type { ConversationOutput } from './conversation-output';
 import { ConversationReplies } from './conversation-replies';
 import type { ConversationScreens, Deed } from './conversation-screens';
@@ -162,20 +162,24 @@ export class ConversationOutcomes {
       } else await this.parts.output.unknownRef();
       return;
     }
-    const outcome = await on.instance.act({
-      action: target.action,
-      input: target.input,
-      revision: target.revision,
-      confirmed: target.confirmed,
-      ...(target.requestId === undefined
-        ? {}
-        : { requestId: target.requestId }),
-      ...(target.expectedVersion === undefined
-        ? {}
-        : { expectedVersion: target.expectedVersion }),
-      keepsView: true,
-      trace: trace.toJSON(),
-    });
+    const call = () =>
+      on.instance.act({
+        action: target.action,
+        input: target.input,
+        revision: target.revision,
+        confirmed: target.confirmed,
+        ...(target.requestId === undefined
+          ? {}
+          : { requestId: target.requestId }),
+        ...(target.expectedVersion === undefined
+          ? {}
+          : { expectedVersion: target.expectedVersion }),
+        keepsView: true,
+        trace: trace.toJSON(),
+      });
+    const outcome = this.calls(on, target)
+      ? await this.parts.screens.during(trace, call)
+      : await call();
     await this.settle(on, target, outcome, trace, wizard, repeated);
   }
 
@@ -426,11 +430,22 @@ export class ConversationOutcomes {
       : text;
   }
 
+  /** Дело могло записаться, а ответа не было: слова о записи и шаг живого ввода. */
+  unsure(wizard: Wizard, trace: Trace): Promise<void> {
+    const target = wizard.target();
+    return this.conflict(
+      target.kind,
+      target.kind === 'action' ? target.action : target.local,
+      trace,
+      wizard,
+    );
+  }
+
   /**
    * Конфликт версий: экран перечитан, живой мастер — на ревизии живого вида,
    * нетронутые поля взяли свежие начальные, введённое осталось; курсор —
    * на первом поле, чьё значение на сервере изменилось, иначе прежний.
-   * Заметка о свежих данных, затем шаг.
+   * Заметка о свежих данных, на экране под сомнением — о записи; затем шаг.
    */
   private async conflict(
     kind: 'action' | 'local',
@@ -440,6 +455,9 @@ export class ConversationOutcomes {
   ): Promise<void> {
     const { screens, input, output } = this.parts;
     const before = ConversationOutcomes.valuesOf(wizard);
+    // Читается до перечитывания: оно снимает сомнение.
+    const unsure = screens.doubted() && screens.unsureDeed();
+    const note = unsure ? ConversationInput.unsureNote() : FORM_TEXTS.conflict;
     const view = await screens.renewed(trace);
     if (view === undefined) {
       // Прочитать не вышло: ввод и шаг на месте, следующая отправка прочтёт снова.
@@ -452,6 +470,7 @@ export class ConversationOutcomes {
     if (kind === 'action') {
       const action = view.actions.find((item) => item.name === name);
       if (action === undefined) {
+        if (unsure) await output.note(note);
         await input.reask(live);
         return;
       }
@@ -462,6 +481,7 @@ export class ConversationOutcomes {
     } else {
       const local = view.locals.find((item) => item.name === name);
       if (local === undefined) {
+        if (unsure) await output.note(note);
         await input.reask(live);
         return;
       }
@@ -469,7 +489,7 @@ export class ConversationOutcomes {
     }
     const changed = ConversationOutcomes.firstChanged(before, live);
     if (changed !== undefined) live.at({ kind: 'field', name: changed });
-    await output.note(FORM_TEXTS.conflict);
+    await output.note(note);
     await input.reask(live);
   }
 
@@ -559,6 +579,16 @@ export class ConversationOutcomes {
     }
     if (reason === 'closed') await this.parts.output.closed();
     else await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
+  }
+
+  /** Дело уйдёт в UC: он есть, вопрос не нужен или отвечен, ревизия живая. */
+  private calls(on: OnScreen, target: ActTarget): boolean {
+    const action = this.actionOf(on, target.action)?.action;
+    return (
+      action?.uc !== undefined &&
+      (action.confirm === undefined || target.confirmed) &&
+      target.revision === on.instance.view().revision
+    );
   }
 
   /**

@@ -127,6 +127,7 @@ export const RefEntrySchema: v.GenericSchema<unknown, RefEntry> = v.variant(
       ref: Ref,
       kind: v.literal('wizard'),
       draft: Count,
+      revision: v.optional(Count),
       at: v.pipe(v.string(), v.maxLength(MAX_NAME_LENGTH)),
       act: v.picklist([
         'prev',
@@ -167,6 +168,7 @@ export const RefEntrySchema: v.GenericSchema<unknown, RefEntry> = v.variant(
       label: Label,
       // Сообщение уведомления (D-UI-150); в снимках до 0.18.0 ключа нет.
       message: v.optional(NoticeMessageSchema),
+      begun: v.optional(v.literal(true)),
     }),
     v.object({
       ref: Ref,
@@ -249,6 +251,9 @@ const LiveScreen = v.object({
   latest: v.optional(v.boolean()),
   history: v.optional(v.pipe(v.string(), v.regex(HASH_PATTERN))),
   message: v.optional(PlaceMessageSchema),
+  missed: v.optional(v.boolean()),
+  doubt: v.optional(v.object({ unsure: v.boolean() })),
+  resent: v.optional(v.object({ to: Count, unsure: v.boolean() })),
 });
 
 /**
