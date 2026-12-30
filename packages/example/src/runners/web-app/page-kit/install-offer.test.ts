@@ -3,7 +3,7 @@ import { InstallOffer } from './install-offer';
 
 const IPHONE =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
-/** Браузер внутри другого приложения: `Version/` нет. */
+/** Chrome, Firefox и часть встроенных браузеров на iPhone: `Version/` нет. */
 const INSIDE =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari/604.1';
 const ANDROID =
@@ -13,12 +13,20 @@ type Given = {
   readonly userAgent?: string;
   readonly standalone?: boolean;
   readonly coarse?: boolean;
+  /** Встроенный браузер Telegram: UA — как у Safari, выдаёт его объект окна. */
+  readonly telegram?: boolean;
 };
 
-const browser = ({ userAgent = ANDROID, standalone, coarse }: Given = {}) => {
+const browser = ({
+  userAgent = ANDROID,
+  standalone,
+  coarse,
+  telegram,
+}: Given = {}) => {
   const listeners = new Map<string, (event: unknown) => void>();
   const asked: string[] = [];
   const window = {
+    ...(telegram ? { TelegramWebviewProxy: {} } : {}),
     navigator: {
       userAgent,
       ...(standalone === undefined ? {} : { standalone }),
@@ -125,6 +133,16 @@ describe('InstallOffer', () => {
       undefined,
     ],
     ['Safari не на iPhone', { userAgent: IPHONE }, undefined],
+    [
+      'Safari на Mac: курсор точный',
+      { userAgent: IPHONE, standalone: false, coarse: false },
+      undefined,
+    ],
+    [
+      'браузер внутри Telegram',
+      { userAgent: IPHONE, standalone: false, telegram: true },
+      undefined,
+    ],
   ] as const)('%s — %p', (_, given, way) => {
     expect(new InstallOffer(browser(given).window).way).toBe(
       way as 'steps' | undefined,

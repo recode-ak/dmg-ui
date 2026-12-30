@@ -4,7 +4,7 @@ export type InstallWay = 'button' | 'steps';
 /** Событие Chrome и Samsung: в типах DOM его нет. */
 type PromptEvent = Event & { prompt(): Promise<unknown> };
 
-/** Safari на iPhone и iPad: у браузера внутри другого приложения `Version/` нет. */
+/** Safari на iPhone и iPad; у Chrome и Firefox там `Version/` нет. */
 const SAFARI = /Version\/\S+.* Safari\//;
 
 /**
@@ -23,7 +23,15 @@ export class InstallOffer {
     // `false` — вкладка на iPhone, `true` — уже со значка, нет — не iPhone.
     const standalone =
       'standalone' in navigator ? navigator.standalone : undefined;
-    if (standalone === false && SAFARI.test(navigator.userAgent)) {
+    // Тот же `standalone` и UA — у Safari на Mac, а у браузера внутри Telegram
+    // тот же UA: отличают точность указателя и объект, который Telegram кладёт
+    // в окно каждой страницы.
+    if (
+      standalone === false &&
+      SAFARI.test(navigator.userAgent) &&
+      !('TelegramWebviewProxy' in browser) &&
+      browser.matchMedia('(pointer: coarse)').matches
+    ) {
       this.current = 'steps';
     }
     browser.addEventListener('beforeinstallprompt', (event) => {
