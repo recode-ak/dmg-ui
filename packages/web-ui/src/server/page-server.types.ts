@@ -123,12 +123,21 @@ export type PageFrameLimit = {
   readonly perSecond: number;
 };
 
+/**
+ * Пределы кадров сокетов: общий и, если нужен свой, предел гостя
+ * (`ServerLink.guest`). Без `guest` гостю — по каждому полю меньшее из общего
+ * и умолчания гостя.
+ */
+export type PageFramesSpec = PageFrameLimit & {
+  readonly guest?: PageFrameLimit;
+};
+
 /** Сборка `PageSockets`: порт серверной половины и лог. */
 export type PageSocketsSpec = {
   readonly host: PageServerPort;
   readonly logger: PageLogger;
-  /** Предел кадров сокета; по умолчанию FRAME_LIMIT. */
-  readonly frames?: PageFrameLimit;
+  /** Пределы кадров сокета; по умолчанию FRAME_LIMIT и GUEST_FRAME_LIMIT. */
+  readonly frames?: PageFramesSpec;
   /**
    * Часы пополнения запаса кадров, мс; по умолчанию — `Date.now`. Порт
    * `PageClock` клиента сюда годится, а сервер клиентскую половину не берёт.
@@ -142,6 +151,8 @@ export type PageSocketsSpec = {
  */
 export type SocketState = {
   link: ServerLink | undefined;
+  /** Предел кадров этого сокета: до связи — общий, у гостя после — гостевой. */
+  limit: PageFrameLimit;
   closed: boolean;
   /** `warn` о двоичном кадре уже записан этим сокетом. */
   binaryWarned: boolean;

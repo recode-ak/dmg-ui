@@ -9,6 +9,7 @@ import {
 } from 'dmg-core/testing/example';
 import { ApiAppDispatch, UiServer } from 'dmg-ui/server';
 import { MemoryUiObserver } from 'dmg-ui/testing';
+import type { PageFramesSpec } from 'dmg-ui/web-ui';
 import { PageBrowserSocket, PageClient, PageSocketEnd } from 'dmg-ui/web-ui';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
@@ -56,7 +57,7 @@ const serve = async (
     /** Чего ждёт каждый вызов страницы перед исполнением. */
     hold?: () => Promise<void>;
     health?: () => Promise<boolean>;
-    frames?: { burst: number; perSecond: number };
+    frames?: PageFramesSpec;
   } = {},
 ) => {
   const issued: (string | undefined)[] = [];
@@ -574,6 +575,18 @@ describe('servePage — предел кадров и отказы в журна�
         frames: { burst: 0, perSecond: 1 },
       }),
     ).rejects.toThrow('PageSockets: предел кадров');
+  });
+
+  it('frames.guest доходит до моста сокетов', async () => {
+    expect(
+      serve(undefined, undefined, undefined, undefined, {
+        frames: {
+          burst: 10,
+          perSecond: 1,
+          guest: { burst: 0, perSecond: 1 },
+        },
+      }),
+    ).rejects.toThrow('PageSockets: предел кадров гостя');
   });
 
   it('отказ соединения — один warn на причину, 403 каждый раз', async () => {

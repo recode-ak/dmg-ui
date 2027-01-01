@@ -12,6 +12,7 @@ import { deeperThan } from './line-depth';
 import {
   FRAME_LIMIT,
   FRAME_SIZE,
+  GUEST_FRAME_LIMIT,
   MAX_CLIENT_DEPTH,
   SOCKET_LOGS,
   STOP_CLOSE,
@@ -40,12 +41,31 @@ const isPing = (data: string | Uint8Array): boolean => {
   }
 };
 
+/** Негодный предел кадров — бросок; `name` — чей предел, для текста. */
+const checked = (
+  name: string,
+  { burst, perSecond }: PageFrameLimit,
+): PageFrameLimit => {
+  if (!Number.isSafeInteger(burst) || burst < 1) {
+    throw new Error(
+      `PageSockets: предел кадров${name}: burst — целое от 1, а не ${burst}`,
+    );
+  }
+  if (!Number.isFinite(perSecond) || perSecond <= 0) {
+    throw new Error(
+      `PageSockets: предел кадров${name}: perSecond — число больше 0, а не ${perSecond}`,
+    );
+  }
+  return { burst, perSecond };
+};
+
 /**
  * Мост событий сокета сервера к порту серверной половины (D-UI-71): открытие —
  * `connect` по пропуску, кадр — `receive`, закрытие — освобождение связи,
  * остановка — дождаться начатого и закрыть сокеты. Кадры сокета чаще предела
  * — закрытие `PAGE_CLOSE.flood` (D-UI-287): пределы вызовов и подписок
- * отказывают мгновенно и цикл событий не берегут.
+ * отказывают мгновенно и цикл событий не берегут. У гостя предел свой,
+ * меньший; общего на все сокеты нет.
  * Допущения: таймеров нет (мёртвый сокет закрывает сервер сокетов); кадр до
  * `hello` — нарушение протокола, честный клиент до него не пишет; методы
  * зовутся без `this` от сервера сокетов — привязка передаёт их лямбдами.
@@ -58,22 +78,20 @@ export class PageSockets {
   private stopping: Promise<void> | undefined;
 
   private readonly limit: PageFrameLimit;
+  private readonly guestLimit: PageFrameLimit;
   private readonly clock: NonNullable<PageSocketsSpec['clock']>;
 
   /** Негодный предел кадров — бросок сборки. */
   constructor(private readonly spec: PageSocketsSpec) {
-    const { burst, perSecond } = spec.frames ?? FRAME_LIMIT;
-    if (!Number.isSafeInteger(burst) || burst < 1) {
-      throw new Error(
-        `PageSockets: предел кадров: burst — целое от 1, а не ${burst}`,
-      );
-    }
-    if (!Number.isFinite(perSecond) || perSecond <= 0) {
-      throw new Error(
-        `PageSockets: предел кадров: perSecond — число больше 0, а не ${perSecond}`,
-      );
-    }
-    this.limit = { burst, perSecond };
+    const frames = spec.frames ?? FRAME_LIMIT;
+    this.limit = checked('', frames);
+    this.guestLimit = checked(
+      ' гостя',
+      spec.frames?.guest ?? {
+        burst: Math.min(this.limit.burst, GUEST_FRAME_LIMIT.burst),
+        perSecond: Math.min(this.limit.perSecond, GUEST_FRAME_LIMIT.perSecond),
+      },
+    );
     this.clock = spec.clock ?? { now: () => Date.now() };
   }
 
@@ -93,6 +111,7 @@ export class PageSockets {
       binaryWarned: false,
       receiving: 0,
       opened: Promise.resolve(),
+      limit: this.limit,
       frames: this.limit.burst,
       filled: this.clock.now(),
     };
@@ -199,8 +218,8 @@ export class PageSockets {
     const passed = Math.max(0, now - state.filled);
     state.filled = now;
     state.frames = Math.min(
-      this.limit.burst,
-      state.frames + (passed * this.limit.perSecond) / 1000,
+      state.limit.burst,
+      state.frames + (passed * state.limit.perSecond) / 1000,
     );
     if (state.frames < cost) return false;
     state.frames -= cost;
@@ -255,6 +274,10 @@ export class PageSockets {
       return;
     }
     state.link = res.value;
+    if (res.value.guest) {
+      state.limit = this.guestLimit;
+      state.frames = Math.min(state.frames, this.guestLimit.burst);
+    }
   }
 
   /** Соединение не принято: сокет закрывается, если ещё не закрыт. */

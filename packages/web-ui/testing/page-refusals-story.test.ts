@@ -163,6 +163,7 @@ class BrokenServer implements PageServerPort {
       }),
     );
     return ok({
+      guest: false,
       receive: async (raw) => {
         if (raw.includes('"kind":"call"')) {
           push(

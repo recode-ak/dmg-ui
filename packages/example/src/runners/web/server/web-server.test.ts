@@ -601,6 +601,22 @@ describe('WebServer — отказ соединения и предел кадр
     ).toEqual([{ reason: 'origin' }, { reason: 'token' }]);
   });
 
+  test('frames.guest доходит до моста сокетов', async () => {
+    expect(
+      WebServer.start({
+        port: 0,
+        dataDir: tmp().path,
+        delayMs: 0,
+        logger: new MemoryLogger(),
+        frames: {
+          burst: 10,
+          perSecond: 1,
+          guest: { burst: 0, perSecond: 1 },
+        },
+      }),
+    ).rejects.toThrow('PageSockets: предел кадров гостя');
+  });
+
   test('frames доходят до моста сокетов: сверх запаса — закрытие 4429', async () => {
     const server = await WebServer.start({
       port: 0,

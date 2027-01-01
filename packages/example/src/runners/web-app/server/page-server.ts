@@ -2,7 +2,7 @@ import {
   MAX_CLIENT_TEXT,
   MAX_SERVER_TEXT,
   type PageAdmission,
-  type PageFrameLimit,
+  type PageFramesSpec,
   PageGate,
   PageHost,
   type PageHostSpec,
@@ -71,10 +71,10 @@ export type PageServerSpec<U extends Subject> = Pick<
    */
   readonly health?: () => Promise<boolean>;
   /**
-   * Предел кадров одного сокета (`PageSockets`): запас разом и пополнение в
-   * секунду. Нет поля — умолчания пакета.
+   * Пределы кадров сокета (`PageSockets`): общий и, в `guest`, гостя —
+   * запас разом и пополнение в секунду. Нет поля — умолчания пакета.
    */
-  readonly frames?: PageFrameLimit;
+  readonly frames?: PageFramesSpec;
   /**
    * Отписка реакций приложения и уведомителя: `stop()` зовёт последней, когда
    * начатое кончилось.

@@ -82,6 +82,7 @@ class StubServer implements PageServerPort {
     this.raw = push;
     this.push(HELLO);
     return ok({
+      guest: false,
       receive: async (raw) => {
         this.received.push(raw);
         // Ответ приходит позже приёма: `settled()` обязан дождаться и его.

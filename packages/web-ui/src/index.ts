@@ -109,6 +109,7 @@ export { PageLogThrottle } from './server/page-log-throttle';
 export type {
   PageAdmission,
   PageFrameLimit,
+  PageFramesSpec,
   PageGateRefusal,
   PageGateSpec,
   PageHeaders,

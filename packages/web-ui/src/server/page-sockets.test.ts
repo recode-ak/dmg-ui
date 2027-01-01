@@ -2,7 +2,11 @@ import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { err, ok, type Result } from 'dmg-core';
 import { MemoryLogger } from 'dmg-core/testing';
 import type { PageServerPort, ServerLink } from '../wire/page-wire.types';
-import type { PageAdmission, PageServerSocket } from './page-server.types';
+import type {
+  PageAdmission,
+  PageServerSocket,
+  PageSocketsSpec,
+} from './page-server.types';
 import { PageSockets } from './page-sockets';
 
 // Мост событий сокета к порту серверной половины: открытие — `connect` по
@@ -55,6 +59,7 @@ class StubHost implements PageServerPort {
     Result<ServerLink, 'refused'>
   >[] = [];
   private readonly link: ServerLink = {
+    guest: false,
     receive: (raw) => {
       this.received.push(raw);
       const done = Promise.withResolvers<void>();
@@ -78,8 +83,8 @@ class StubHost implements PageServerPort {
     return reply.promise;
   }
 
-  accept(): void {
-    this.replies.shift()?.resolve(ok(this.link));
+  accept(guest = false): void {
+    this.replies.shift()?.resolve(ok({ ...this.link, guest }));
   }
 
   refuse(): void {
@@ -725,5 +730,105 @@ describe('PageSockets — лог', () => {
     const text = JSON.stringify(b.logger.records);
     expect(text).not.toContain(guardToken);
     expect(text).not.toContain(guardFrame);
+  });
+});
+
+describe('PageSockets — предел кадров гостя', () => {
+  const built = (frames?: PageSocketsSpec['frames']) => {
+    const host = new StubHost();
+    const logger = new ErrorLogger();
+    const time = { now: 1_000 };
+    const sockets = new PageSockets({
+      host,
+      logger,
+      clock: { now: () => time.now },
+      ...(frames === undefined ? {} : { frames }),
+    });
+    return { host, logger, sockets, time };
+  };
+  type Built = ReturnType<typeof built>;
+
+  /** Сокет со связью гостя или вошедшего. */
+  const joined = async (b: Built, guest: boolean) => {
+    const socket = new FakeSocket({ token: 't1' });
+    const opening = b.sockets.open(socket);
+    b.host.accept(guest);
+    await opening;
+    return socket;
+  };
+
+  /** Сколько коротких кадров прошло до первого отказа. */
+  const passes = (b: Built, socket: FakeSocket) => {
+    const before = b.host.received.length;
+    for (let n = 0; n < 2_000 && socket.closes === 0; n += 1) {
+      b.sockets.message(socket, 'кадр');
+    }
+    return b.host.received.length - before;
+  };
+
+  test('без frames: гостю 200 разом и 20 в секунду, вошедшему — 600 и 100', async () => {
+    const guest = built();
+    expect(passes(guest, await joined(guest, true))).toBe(200);
+    const user = built();
+    expect(passes(user, await joined(user, false))).toBe(600);
+  });
+
+  test('frames.guest — запас и пополнение гостя; вошедшему — общие', async () => {
+    const frames = {
+      burst: 10,
+      perSecond: 8,
+      guest: { burst: 4, perSecond: 2 },
+    };
+    const guest = built(frames);
+    expect(passes(guest, await joined(guest, true))).toBe(4);
+    const user = built(frames);
+    expect(passes(user, await joined(user, false))).toBe(10);
+  });
+
+  test.each([
+    { burst: 3, perSecond: 200, guest: 3, after: 20 },
+    { burst: 1_000, perSecond: 5, guest: 200, after: 5 },
+  ])(
+    'общий $burst и $perSecond без guest — гостю меньшее по каждому полю',
+    async ({ burst, perSecond, guest, after }) => {
+      const first = built({ burst, perSecond });
+      const socket = await joined(first, true);
+      expect(passes(first, socket)).toBe(guest);
+
+      const again = built({ burst, perSecond });
+      const drained = await joined(again, true);
+      for (let n = 0; n < guest; n += 1) again.sockets.message(drained, 'x');
+      again.time.now += 1_000;
+      expect(passes(again, drained)).toBe(Math.min(after, guest));
+    },
+  );
+
+  test('пополнение гостя — его perSecond и не выше его burst', async () => {
+    const frames = {
+      burst: 100,
+      perSecond: 100,
+      guest: { burst: 5, perSecond: 2 },
+    };
+    const slow = built(frames);
+    const socket = await joined(slow, true);
+    for (let n = 0; n < 5; n += 1) slow.sockets.message(socket, 'x');
+    slow.time.now += 1_000;
+    expect(passes(slow, socket)).toBe(2);
+
+    const idle = built(frames);
+    const rested = await joined(idle, true);
+    idle.time.now += 60_000;
+    expect(passes(idle, rested)).toBe(5);
+  });
+
+  test.each([
+    { burst: 0, perSecond: 1 },
+    { burst: 1.5, perSecond: 1 },
+    { burst: 1, perSecond: 0 },
+    { burst: 1, perSecond: Number.NaN },
+  ])('негодный guest %o — бросок сборки', (guest) => {
+    expect(() => built({ burst: 10, perSecond: 10, guest })).toThrow(
+      'PageSockets: предел кадров гостя',
+    );
   });
 });

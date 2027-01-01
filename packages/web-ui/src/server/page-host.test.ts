@@ -358,6 +358,16 @@ describe('PageHost — предел гостей (D-UI-237)', () => {
     ]);
   });
 
+  test('связь помечена гостевой по субъекту вызывающего — и после close', async () => {
+    const w = guestWorld(2);
+
+    const guest = await open(w, 'g1');
+    const user = await open(w, 'tA');
+    guest.link.close();
+
+    expect([guest.link.guest, user.link.guest]).toEqual([true, false]);
+  });
+
   test('close освобождает место; после этого новое переполнение — снова warn', async () => {
     const w = guestWorld(1);
     const { link } = await open(w, 'g1');

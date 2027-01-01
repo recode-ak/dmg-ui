@@ -155,8 +155,10 @@ export class PageHost<U extends Identified> implements PageServerPort {
     if (this.delivery.connections(uuid) >= CONNECTION_LIMIT) {
       return err('refused');
     }
-    let guest = context.subject === undefined;
+    const guest = context.subject === undefined;
     if (guest && !this.admitGuest()) return err('refused');
+    /** Место гостя занято этим соединением и ещё не отдано. */
+    let seated = guest;
     const outbox = new PageOutbox({
       send: push,
       logger: this.spec.logger,
@@ -174,6 +176,7 @@ export class PageHost<U extends Identified> implements PageServerPort {
     this.connected.set(uuid, own.add(connection));
     outbox.push({ kind: 'hello', context: hello });
     return ok({
+      guest,
       receive: (raw) => connection.receive(raw),
       close: () => {
         this.delivery.detach(uuid, connection);
@@ -182,8 +185,8 @@ export class PageHost<U extends Identified> implements PageServerPort {
           this.connected.delete(uuid);
         }
         connection.close();
-        if (!guest) return;
-        guest = false;
+        if (!seated) return;
+        seated = false;
         this.guests -= 1;
         this.guestsWarned = false;
       },
