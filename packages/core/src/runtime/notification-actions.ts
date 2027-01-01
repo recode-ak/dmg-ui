@@ -10,6 +10,8 @@ import type {
   NotificationActionsSpec,
   NotificationPress,
 } from './notification-actions.types';
+import type { Refusal } from './outcome.types';
+import type { UcPort } from './ports.types';
 import { RefusalText } from './refusal-text';
 import { UcCalls } from './uc-calls';
 
@@ -65,33 +67,51 @@ export class NotificationActions {
       return { kind: 'unknown' };
     }
     const node = this.ids.notificationAction(def, action.name);
+    let wire: Awaited<ReturnType<UcPort['call']>>;
     try {
-      return await this.call(def, action, node, press, trace);
+      wire = await this.spec.ucs.call(
+        this.calls.of(action.uc, press.input, trace),
+      );
     } catch (error) {
-      this.spec.observer.record({
-        kind: 'defect',
-        node,
-        trace,
-        text: CodeDefect.textOf(error, 'порт UC'),
-      });
-      const refusal = new RefusalText([]).defect();
+      // UC не ответил: с `repeat` — «можно повторить» (D-UI-292).
+      const refusal = this.defect(node, trace, error, 'порт UC');
       return {
         kind: 'refused',
         refusal: RefusalText.repeated(refusal, action.repeat),
       };
     }
+    try {
+      return await this.answer(def, action, node, press, trace, wire);
+    } catch (error) {
+      // UC уже ответил: «не получилось» могло бы солгать — отказ прежний.
+      const refusal = this.defect(node, trace, error, 'ответ UC');
+      return { kind: 'refused', refusal };
+    }
   }
 
-  private async call(
+  private defect(
+    node: string,
+    trace: TraceJson,
+    error: unknown,
+    stage: string,
+  ): Refusal {
+    this.spec.observer.record({
+      kind: 'defect',
+      node,
+      trace,
+      text: CodeDefect.textOf(error, stage),
+    });
+    return new RefusalText([]).defect();
+  }
+
+  private async answer(
     def: AnyNotificationDef,
     action: NotificationAction,
     node: string,
     press: NotificationPress,
     trace: TraceJson,
+    wire: Awaited<ReturnType<UcPort['call']>>,
   ): Promise<NotificationActionResult> {
-    const wire = await this.spec.ucs.call(
-      this.calls.of(action.uc, press.input, trace),
-    );
     const result = action.uc.restoreResult(wire);
     if (result.ok) {
       const reply = NotificationActions.reply(action, press);

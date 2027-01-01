@@ -153,6 +153,7 @@ export class ActionRun {
     const input = step.command === undefined ? ctx.input : step.command(ctx);
     this.stage = 'порт UC';
     const wire = await ucs.call(calls.of(uc, input, request.trace));
+    this.stage = 'ответ UC';
     const result = uc.restoreResult(wire);
     this.stage = result.ok ? 'done' : 'caught';
     if (result.ok) {
@@ -228,8 +229,8 @@ export class ActionRun {
 
   /**
    * Дефект исполнения. Бросок до ответа UC (`command`, порт) у действия с
-   * `repeat` — отказ `again`; после удачи (`done`) «не получилось» солгало
-   * бы, и отказ прежний.
+   * `repeat` — отказ `again`; когда UC уже ответил (разбор ответа, `done`),
+   * «не получилось» могло бы солгать, и отказ прежний.
    */
   private defect(action: ScreenAction, cause: unknown): ActionEnd {
     const { unit, actionNode, request, records } = this.spec;

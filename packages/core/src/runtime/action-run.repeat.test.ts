@@ -286,6 +286,28 @@ describe('ScreenInstance.act — действие с repeat', () => {
     });
   });
 
+  test('ответ порта не разобран — прежний отказ: UC уже отвечал', async () => {
+    const code = new RepeatsCode();
+    const kit = kitOf(code);
+    kit.ucs.call = async () => ({ ok: false }) as never;
+    const instance = await kit.runtime.open(
+      screen.at({}),
+      RuntimeKit.options(),
+    );
+
+    const outcome = await instance.act({
+      action: 'safe',
+      input: { title: 'Хлеб' },
+      revision: 1,
+      trace,
+    });
+
+    expect(outcome).toMatchObject({
+      refusal: { code: INTERNAL.code, text: ErrorText.of(INTERNAL).summary },
+    });
+    expect(outcome).not.toHaveProperty('refusal.again');
+  });
+
   test('без repeat бросок порта — прежний отказ', async () => {
     const { outcome } = await act('plain', undefined, undefined, true);
 
@@ -301,6 +323,23 @@ describe('ScreenInstance.act — действие с repeat', () => {
 });
 
 describe('NotificationActions — действие с repeat', () => {
+  test('ответ порта не разобран — прежний отказ', async () => {
+    const kit = kitOf();
+    kit.ucs.call = async () => ({ ok: false }) as never;
+
+    const result = await kit.actions.run(
+      {
+        notification: 'repeatsUi/repeats/ready',
+        action: 'safe',
+        input: { taskId: TASK_A },
+      },
+      trace,
+    );
+
+    expect(result).not.toHaveProperty('refusal.again');
+    expect(result).toMatchObject({ refusal: { code: INTERNAL.code } });
+  });
+
   const press = (action: string) => ({
     notification: 'repeatsUi/repeats/ready',
     action,
