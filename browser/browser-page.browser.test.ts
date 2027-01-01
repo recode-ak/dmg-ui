@@ -99,6 +99,31 @@ describe('клиент browser/: клавиатура и дерево досту
   );
 
   test(
+    'waitUntil: видит смену фокуса и у страницы без фокуса окна — событий там нет',
+    async () => {
+      const browser = await Browser.launch();
+      stops.push(() => browser.close());
+      const page = await browser.newPage();
+      await page.goto(
+        `data:text/html;charset=utf-8,${encodeURIComponent(FIXTURE)}`,
+      );
+      // Соседняя вкладка впереди: фокус окна у неё.
+      await (await browser.newPage()).front();
+      await page.waitUntil('!document.hasFocus()');
+      await page.evaluate(`(() => {
+        window.events = 0;
+        addEventListener('focusin', () => { window.events += 1; }, true);
+        setTimeout(() => document.querySelector('#last').focus(), 50);
+      })()`);
+
+      await page.waitUntil(`document.activeElement.id === 'last'`);
+
+      expect(await page.evaluate<number>('window.events')).toBe(0);
+    },
+    SECONDS,
+  );
+
+  test(
     'press(Enter): на сфокусированной кнопке вызывает click',
     async () => {
       const page = await opened();

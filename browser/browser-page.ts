@@ -11,6 +11,9 @@ import type { CdpConnection } from './cdp-connection';
 /** Сколько `waitFor`, `waitUntil` и `back` ждут события страницы, мс. */
 const WAIT_MS = 5_000;
 
+/** Как часто `waitUntil` сверяет, не сменился ли фокус, мс. */
+const FOCUS_MS = 50;
+
 /** Пауза между повторами удержанной клавиши, мс. */
 const REPEAT_MS = 100;
 
@@ -137,9 +140,10 @@ export class BrowserPage {
    * изменении DOM (`MutationObserver`), после `popstate` и после `focusin` и
    * `focusout` (когда отработали все их слушатели: адрес, запись и фокус не
    * дают событий DOM). Не выполнилось за `timeoutMs` — бросок с выражением;
-   * бросок выражения — дальше. У страницы, закрытой другой вкладкой, браузер
-   * событий фокуса не даёт, хотя `activeElement` меняется: там одну смену
-   * фокуса ожидание не увидит.
+   * бросок выражения — дальше. У страницы без фокуса окна браузер событий
+   * фокуса не даёт, хотя `activeElement` меняется, а фокус окна Chrome под
+   * нагрузкой снимает и с видимой вкладки: смена `activeElement` сверяется
+   * ещё и по часам.
    */
   async waitUntil(js: string, timeoutMs = WAIT_MS): Promise<void> {
     const quoted = JSON.stringify(js);
@@ -147,11 +151,13 @@ export class BrowserPage {
       const holds = () => Boolean(${js});
       let watcher;
       let timer;
+      let pulse;
       const events = ['popstate', 'focusin', 'focusout'];
       const finish = (end) => {
         watcher?.disconnect();
         for (const type of events) removeEventListener(type, later, true);
         clearTimeout(timer);
+        clearInterval(pulse);
         end();
       };
       const check = () => {
@@ -170,6 +176,12 @@ export class BrowserPage {
       watcher = new MutationObserver(check);
       watcher.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
       for (const type of events) addEventListener(type, later, true);
+      let active = document.activeElement;
+      pulse = setInterval(() => {
+        if (document.activeElement === active) return;
+        active = document.activeElement;
+        check();
+      }, ${FOCUS_MS});
       timer = setTimeout(() => {
         finish(() => reject(new Error('Условие не выполнилось за ${timeoutMs} мс: ' + ${quoted})));
       }, ${timeoutMs});
