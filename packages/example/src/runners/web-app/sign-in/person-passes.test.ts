@@ -189,28 +189,44 @@ describe('PersonPasses — продление', () => {
   });
 });
 
+/** Чужой процесс держит замок файла `ms`; ожидание у SQLite держит весь поток. */
+const locked = async (file: string, ms: number) => {
+  const holder = Bun.spawn(
+    [
+      process.execPath,
+      '-e',
+      `const { Database } = require('bun:sqlite');
+       const db = new Database(${JSON.stringify(file)});
+       db.run('BEGIN EXCLUSIVE');
+       console.log('locked');
+       await Bun.sleep(${ms});
+       db.run('COMMIT');`,
+    ],
+    { stdin: 'ignore', stdout: 'pipe' },
+  );
+  await holder.stdout.getReader().read();
+  return holder;
+};
+
 describe('PersonPasses — файл занят чужим чтением', () => {
-  it('запись ждёт чужой замок, а не бросает', async () => {
+  it('короткий чужой замок запись пережидает, а не бросает', async () => {
     const { passes, file } = open();
-    // Другой процесс: ожидание замка у SQLite держит весь поток.
-    const holder = Bun.spawn(
-      [
-        process.execPath,
-        '-e',
-        `const { Database } = require('bun:sqlite');
-         const db = new Database(${JSON.stringify(file)});
-         db.run('BEGIN EXCLUSIVE');
-         console.log('locked');
-         await Bun.sleep(300);
-         db.run('COMMIT');`,
-      ],
-      { stdin: 'ignore', stdout: 'pipe' },
-    );
-    await holder.stdout.getReader().read();
+    const holder = await locked(file, 30);
 
     const pass = passes.issue('anna');
 
     expect(passes.person(pass)).toBe('anna');
     expect(await holder.exited).toBe(0);
+  });
+
+  it('долгий — бросок, а не ожидание: стоял бы весь процесс', async () => {
+    const { passes, file } = open();
+    const pass = passes.issue('anna');
+    const holder = await locked(file, 600);
+
+    // Не `undefined`: «не знаю» не выдаётся за «никто».
+    expect(() => passes.person(pass)).toThrow('database is locked');
+    holder.kill();
+    await holder.exited;
   });
 });
