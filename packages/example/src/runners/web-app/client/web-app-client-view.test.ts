@@ -80,6 +80,29 @@ describe('Shell — слова каркаса на месте области', (
     ).toContain('aria-disabled="true"');
   });
 
+  it('чтение не ответило — те же слова, а не текст ошибки; заметка остаётся', () => {
+    const html = markup({
+      kind: 'refused',
+      text: 'Произошёл сбой',
+      note: 'Действие выполнено',
+      retry: true,
+    });
+
+    expect(html).toContain('>Сейчас недоступно</h1>');
+    expect(html).toContain('Попробуй позже');
+    expect(html).not.toContain('Произошёл сбой');
+    expect(html).toContain('Действие выполнено');
+    expect(buttons(html, 'Повторить')).toHaveLength(1);
+  });
+
+  it('отказ-ответ — своим текстом, без «Попробуй позже» и «Повторить»', () => {
+    const html = markup({ kind: 'refused', text: 'Задача не найдена' });
+
+    expect(html).toContain('>Задача не найдена</h1>');
+    expect(html).not.toContain('Попробуй позже');
+    expect(buttons(html, 'Повторить')).toHaveLength(0);
+  });
+
   it('«Войди, чтобы открыть» — формы входа под заголовком, равные', () => {
     const html = markup({ kind: 'signIn' });
     const place = html.slice(html.indexOf('data-place="signIn"'));

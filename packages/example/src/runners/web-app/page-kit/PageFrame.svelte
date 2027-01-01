@@ -256,7 +256,11 @@ $effect(() =>
           {:else if place.kind === 'refused'}
             <!-- В `side` уйти — «Закрыть» над местом. -->
             <div class="app-screen">
-              <h1 class="dmg-say" tabindex="-1">{place.text}</h1>
+              <!-- Чтение не ответило: текст ошибки общий, говорит приложение. -->
+              <h1 class="dmg-say" tabindex="-1">
+                {place.retry ? words.unavailable : place.text}
+              </h1>
+              {#if place.retry}<p class="dmg-sub">{words.later}</p>{/if}
               {#if place.note !== undefined}
                 <p class="dmg-note" role="status">{pageLabel(place.note)}</p>
               {/if}

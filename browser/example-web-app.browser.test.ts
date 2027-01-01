@@ -129,23 +129,11 @@ const lying = async () => {
   };
 };
 
-const REGION_PLACE = join(
-  import.meta.dir,
-  '../packages/web-ui/src/module/region-place.ts',
-);
-
-/**
- * Первое чтение карточки бросает, а отказ, который можно повторить, каркас
- * ставит словами «Сейчас недоступно»: само это место приложению не вызвать.
- */
-const unavailableOnce = async () => {
+/** Первое чтение карточки бросает: отказ, который можно повторить. */
+const unreadOnce = async () => {
   const source = await Bun.file(USER_CARD).text();
-  const place = await Bun.file(REGION_PLACE).text();
   const read = 'const user = await read(';
-  const rule = "  if (status === 'refused' && !cut(state)) {";
-  if (!source.includes(read) || !place.includes(rule)) {
-    throw new Error('код карточки или места области написан иначе');
-  }
+  if (!source.includes(read)) throw new Error('код карточки написан иначе');
   return {
     [USER_CARD]: source.replace(
       read,
@@ -154,11 +142,6 @@ const unavailableOnce = async () => {
       throw new Error('сбой чтения');
     }
     ${read}`,
-    ),
-    [REGION_PLACE]: place.replace(
-      rule,
-      `  if (status === 'refused' && state.failed) return { kind: 'failed' };
-${rule}`,
     ),
   };
 };
@@ -702,15 +685,19 @@ describe('web-приложение: кнопки каркаса на месте 
     'вход на месте раздела; «Повторить» открывает экран',
     async () => {
       const { fixture, page } = await started({
-        files: await unavailableOnce(),
+        files: await unreadOnce(),
       });
       await fixture.open(page, '/', null);
       await page.waitFor(`${region('main')} [data-place="signIn"] button`);
 
       await page.clickToLoad('form[action="/_enter/anna"] button');
       await openByAddress(page, '/user');
-      const retry = `${region('side')} [data-place="failed"] button`;
+      const place = `${region('side')} [data-place="refused"] .app-screen`;
+      const retry = `${place} button`;
       await page.waitFor(retry);
+      const said = await page.text(place);
+      expect(said).toContain('Сейчас недоступно');
+      expect(said).not.toContain('Произошёл сбой');
 
       await page.click(retry);
 
