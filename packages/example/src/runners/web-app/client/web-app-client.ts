@@ -19,6 +19,7 @@ import { InstallOffer } from '../page-kit/install-offer';
 import type { LinkPress } from '../page-kit/link-press';
 import { openPage, type PageEnv, startPage } from '../page-kit/page-start';
 import { faultLine } from '../page-kit/shell-focus';
+import { TelegramExit } from '../page-kit/telegram-exit';
 import { LeaveMark, LeaveNote, sendLeave } from '../page-leave/leave-mark';
 import { TabHistory } from '../page-leave/tab-history';
 import { forgetDrafts, leaveTab } from '../page-leave/tab-leave';
@@ -178,6 +179,7 @@ export class WebAppClient {
         theme: page.theme,
         person: EXAMPLE_PEOPLE.find(({ uuid }) => uuid === person),
         telegram: this.telegram,
+        exit: new TelegramExit(env.browser),
         install: this.install,
         changeRights: () => this.changeRights(() => env.log(faultLine())),
         leave: (form: HTMLFormElement) => {
