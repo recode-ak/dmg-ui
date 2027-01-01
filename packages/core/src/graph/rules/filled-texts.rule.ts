@@ -12,7 +12,7 @@ import type { TextItem } from './filled-texts.types';
  * если задана — так же не пустая. Своя подпись ссылки уведомления на экран,
  * `done` и заметки перехватов варианта — тоже. Шаблон текста вклада и
  * «что будет» варианта — только `TODO`: пустой шаблон не показан, пустое
- * «что будет» называет UI-46.
+ * «что будет» называет UI-46. Свои слова `repeat.note` — тоже.
  */
 export class FilledTextsRule implements GraphRule {
   readonly id = 'UI-13';
@@ -46,7 +46,23 @@ export class FilledTextsRule implements GraphRule {
       ...this.unfilledHints(reader),
       ...this.unfilledLinkLabels(reader),
       ...this.unfilledPlugTexts(reader),
+      ...this.unfilledRepeatNotes(reader),
     ];
+  }
+
+  /** Свои слова `repeat` действия, варианта и действия уведомления (D-UI-292). */
+  private unfilledRepeatNotes(reader: UiGraphReader): string[] {
+    return [
+      // Узлы вариантов `actions()` отдаёт вместе с действиями экранов.
+      ...reader.actions(),
+      ...reader.notificationActions(),
+    ].flatMap(({ node, props }) =>
+      'repeatNote' in props &&
+      props.repeatNote !== undefined &&
+      FilledTextsRule.UNFILLED.test(props.repeatNote)
+        ? [`${node.id}: пустой или не заполненный (TODO) repeat.note`]
+        : [],
+    );
   }
 
   /**

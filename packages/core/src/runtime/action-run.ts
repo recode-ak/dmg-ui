@@ -12,6 +12,7 @@ import type {
   Refusal,
   UnavailableReason,
 } from './outcome.types';
+import { RefusalText } from './refusal-text';
 import type {
   ErasedStep,
   ErasedStepContext,
@@ -63,7 +64,7 @@ export class ActionRun {
     try {
       return await this.perform(action, frame);
     } catch (error) {
-      return this.defect(error);
+      return this.defect(action, error);
     }
   }
 
@@ -136,7 +137,8 @@ export class ActionRun {
    * замечание у формы сразу нельзя, поэтому `step.caught` для них не зовётся
    * (D-UI-135, D-UI-235); код на форме у действия без формы — как обычный.
    * Свой ли код — по `catches` действия: у варианта вклада — варианта, у
-   * своего действия — экрана (`refusalsOf`).
+   * своего действия — экрана (`refusalsOf`). Молчание сервиса у действия с
+   * `repeat` — отказ `again`, `step.caught` не зовётся (D-UI-292).
    */
   private async call(
     action: ScreenAction,
@@ -159,6 +161,8 @@ export class ActionRun {
     }
     const refusals = unit.refusalsOf(action.name);
     const refusal = refusals.of(result.error, ActionRun.fieldsOf(action));
+    const repeated = RefusalText.repeated(refusal, action.repeat);
+    if (repeated.again) return { refusal: repeated };
     const onForm =
       refusal.field !== undefined ||
       (action.hasForm && refusals.keepsForm(refusal.code));
@@ -222,7 +226,12 @@ export class ActionRun {
     return this.end({ kind: 'refused', refusal });
   }
 
-  private defect(cause: unknown): ActionEnd {
+  /**
+   * Дефект исполнения. Бросок до ответа UC (`command`, порт) у действия с
+   * `repeat` — отказ `again`; после удачи (`done`) «не получилось» солгало
+   * бы, и отказ прежний.
+   */
+  private defect(action: ScreenAction, cause: unknown): ActionEnd {
     const { unit, actionNode, request, records } = this.spec;
     records.defect(
       actionNode,
@@ -230,7 +239,12 @@ export class ActionRun {
       cause,
       `${this.where}: ${this.stage}`,
     );
-    return this.end({ kind: 'refused', refusal: unit.refusals.defect() });
+    const refusal = unit.refusals.defect();
+    const unsent = this.stage === 'command' || this.stage === 'порт UC';
+    return this.end({
+      kind: 'refused',
+      refusal: unsent ? RefusalText.repeated(refusal, action.repeat) : refusal,
+    });
   }
 
   private unavailable(reason: UnavailableReason): ActionEnd {

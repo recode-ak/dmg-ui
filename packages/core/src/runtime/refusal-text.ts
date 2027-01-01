@@ -5,6 +5,8 @@ import {
   ErrorText,
 } from 'dmg-core';
 import * as v from 'valibot';
+import { FORM_TEXTS } from '../form/input-form.const';
+import type { RepeatSpec } from '../manifest/screen-def.types';
 import type { Refusal } from './outcome.types';
 
 /**
@@ -60,6 +62,23 @@ export class RefusalText {
   }
 
   /**
+   * Отказ действия с `repeat` (D-UI-292): сервис не ответил
+   * (`unanswered`) — `again` и слова `note` или `FORM_TEXTS.again`; без
+   * `repeat` и при прочих кодах — отказ как был.
+   */
+  static repeated(refusal: Refusal, repeat: RepeatSpec | undefined): Refusal {
+    if (repeat === undefined || !RefusalText.unanswered(refusal)) {
+      return refusal;
+    }
+    return {
+      code: refusal.code,
+      text: repeat === true ? FORM_TEXTS.again : repeat.note,
+      caught: false,
+      again: true,
+    };
+  }
+
+  /**
    * Запрос уже исполнен: `REQUEST_CONFLICT` с другим входом (`input`) или
    * без хранимого ответа (`executed`); повторять его нечего. `in_progress` —
    * запрос ещё идёт, не исполнен. Каналы спрашивают только здесь.
@@ -76,9 +95,11 @@ export class RefusalText {
    * `SERVER_INTERNAL` (ответ потерян или сбой по дороге), `REQUEST_CONFLICT`
    * (запрос уже принят). При `executed` исход известен — дело исполнено, и о
    * неизвестности канал тогда не говорит. `SERVICE_REFUSED` сюда не входит:
-   * эту отправку сервис отверг. Каналы спрашивают только здесь.
+   * эту отправку сервис отверг. При `again` повтор безвреден — о
+   * неизвестности не говорят. Каналы спрашивают только здесь.
    */
   static mayHaveRun(refusal: Refusal): boolean {
+    if (refusal.again === true) return false;
     return (
       refusal.code === CoreErrors.REQUEST_CONFLICT.code ||
       refusal.code === CoreErrors.SERVICE_UNAVAILABLE.code ||

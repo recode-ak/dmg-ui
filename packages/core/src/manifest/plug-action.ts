@@ -10,7 +10,7 @@ import type { ActionSpec, AnyScreenDef, InputSchema } from './screen-def.types';
 import type { VariantKind } from './socket-def.types';
 
 /** Ключи решения, несовместимые с переходом и ссылкой. */
-const PRESS_ONLY = ['uc', 'fields', 'done', 'catches'] as const;
+const PRESS_ONLY = ['uc', 'fields', 'done', 'catches', 'repeat'] as const;
 
 /** Исход варианта-решения после успеха — ключ текста `done`. */
 const DONE = 'done';
@@ -122,10 +122,15 @@ export class PlugAction<
     return kind;
   }
 
-  /** Спека действия экрана из варианта: без полей варианта. */
+  /**
+   * Спека действия экрана из варианта: без полей варианта. `repeat` у
+   * варианта без `uc` не идёт: его бросок — в `kindOf`, с видом варианта.
+   */
   private static actionSpec(spec: VariantSpec): ActionSpec {
     const { effect: _effect, done: _done, catches: _catches, ...action } = spec;
-    return action;
+    if (action.uc !== undefined) return action;
+    const { repeat: _repeat, ...rest } = action;
+    return rest;
   }
 
   private static checked(

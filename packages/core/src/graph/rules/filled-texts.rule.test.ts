@@ -76,6 +76,35 @@ describe('UI-13: тексты узлов и элементов заполнен�
     ]);
   });
 
+  test('нарушение: пустые или TODO слова repeat у действия экрана и уведомления (D-UI-292)', () => {
+    const action = { ...TEXTS, uc: CreateTaskUcDef };
+    const n = UiScene.notification('n', {
+      actions: {
+        go: { ...action, input: {}, reply: 'Да', repeat: { note: 'TODO' } },
+      },
+    });
+    const a = UiScene.screen('a', {
+      actions: {
+        empty: { ...action, repeat: { note: ' ' } },
+        silent: { ...action, repeat: true },
+        said: { ...action, repeat: { note: 'Ещё раз.' } },
+      },
+    });
+
+    expect(
+      new UiScene({
+        screens: [a],
+        stories: [UiScene.story('s', [a])],
+        notifications: [n],
+      })
+        .report()
+        .rule('UI-13'),
+    ).toEqual([
+      'UI-13: miniUi/todo/a/empty: пустой или не заполненный (TODO) repeat.note',
+      'UI-13: miniUi/todo/n/go: пустой или не заполненный (TODO) repeat.note',
+    ]);
+  });
+
   test('нарушение: пустая подпись выхода экрана', () => {
     const [line] = run({ exits: { done: { ...TEXTS, label: '' } } }).rule(
       'UI-13',
@@ -284,6 +313,21 @@ describe('UI-13: тексты места и вклада', () => {
         },
       ),
     ).toEqual([]);
+  });
+
+  test('вариант: пустые слова repeat (D-UI-292)', () => {
+    expect(
+      lines(
+        {},
+        {
+          variants: {
+            act: UiScene.press('выполнит', { repeat: { note: '' } }),
+          },
+        },
+      ),
+    ).toEqual([
+      'UI-13: miniUi/todo/probe/act: пустой или не заполненный (TODO) repeat.note',
+    ]);
   });
 
   test('текст договора места: пустая подпись, TODO в описании', () => {

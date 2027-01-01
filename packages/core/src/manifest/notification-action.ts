@@ -5,6 +5,7 @@ import type {
   NormalizedNotificationAction,
   NotificationActionSpec,
 } from './notification-def.types';
+import type { RepeatSpec } from './screen-def.types';
 
 /**
  * Действие уведомления: подпись, command UC для человека, вход из payload
@@ -19,6 +20,8 @@ export class NotificationAction<U extends AnyUseCaseDef = AnyUseCaseDef> {
   readonly input: Readonly<Record<string, string>>;
   readonly catches: readonly AnyErrorDef[];
   readonly reply: string;
+  /** Повтор безвреден (D-UI-292); у прочих — `undefined`. */
+  readonly repeat: RepeatSpec | undefined;
 
   constructor(name: string, spec: NotificationActionSpec & { readonly uc: U }) {
     this.name = name;
@@ -28,6 +31,7 @@ export class NotificationAction<U extends AnyUseCaseDef = AnyUseCaseDef> {
     this.input = spec.input;
     this.catches = spec.catches ?? [];
     this.reply = spec.reply;
+    this.repeat = spec.repeat;
   }
 
   normalize(): NormalizedNotificationAction {
@@ -39,6 +43,7 @@ export class NotificationAction<U extends AnyUseCaseDef = AnyUseCaseDef> {
       input: this.input,
       catches: this.catches.map((error) => error.code),
       reply: this.reply,
+      ...(this.repeat === undefined ? {} : { repeat: this.repeat }),
     };
   }
 

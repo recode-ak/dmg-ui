@@ -136,6 +136,9 @@ export const UI_PROPS = {
     link: v.optional(v.string()),
     /** Действие вместо возврата по пути (UI-48); у прочих ключа нет. */
     back: v.optional(v.literal(true)),
+    /** Повтор безвреден (D-UI-292) и свои слова скаляром; без `repeat` ключей нет. */
+    repeat: v.optional(v.literal(true)),
+    repeatNote: v.optional(v.string()),
   }),
   notification: v.strictObject({
     recipients: v.variant('from', [
@@ -169,6 +172,8 @@ export const UI_PROPS = {
     v.strictObject({
       input: v.record(v.string(), v.string()),
       reply: v.string(),
+      repeat: v.optional(v.literal(true)),
+      repeatNote: v.optional(v.string()),
     }),
     v.strictObject({ link: v.string() }),
   ]),
@@ -219,6 +224,8 @@ export const UI_PROPS = {
     effect: v.string(),
     done: v.optional(v.string()),
     catches: v.optional(v.array(plugCatch)),
+    repeat: v.optional(v.literal(true)),
+    repeatNote: v.optional(v.string()),
   }),
   uiApp: v.strictObject({
     set: v.string(),

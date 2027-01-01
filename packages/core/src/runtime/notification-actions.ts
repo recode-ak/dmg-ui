@@ -48,7 +48,8 @@ export class NotificationActions {
   /**
    * Исход нажатия: `unknown` — уведомления или действия уже нет в наборе
    * или это действие-ссылка (UC не вызван); `refused` — отказ UC или сбой;
-   * `done` — ответ манифеста, с подстановками — из записи (D-UI-175).
+   * `done` — ответ манифеста, с подстановками — из записи (D-UI-175). У
+   * действия с `repeat` молчание сервиса и сбой порта — `again` (D-UI-292).
    */
   async run(
     press: NotificationPress,
@@ -73,7 +74,11 @@ export class NotificationActions {
         trace,
         text: CodeDefect.textOf(error, 'порт UC'),
       });
-      return { kind: 'refused', refusal: new RefusalText([]).defect() };
+      const refusal = new RefusalText([]).defect();
+      return {
+        kind: 'refused',
+        refusal: RefusalText.repeated(refusal, action.repeat),
+      };
     }
   }
 
@@ -96,7 +101,10 @@ export class NotificationActions {
       });
       return { kind: 'done', reply, ...(note === undefined ? {} : { note }) };
     }
-    const refusal = new RefusalText(action.catches).of(result.error);
+    const refusal = RefusalText.repeated(
+      new RefusalText(action.catches).of(result.error),
+      action.repeat,
+    );
     this.spec.observer.record({
       kind: 'refused',
       node,

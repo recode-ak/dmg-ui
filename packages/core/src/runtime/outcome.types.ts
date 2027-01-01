@@ -27,6 +27,11 @@ export type Refusal = {
    * ещё идёт, `executed` — запрос уже исполнен, ответ не хранится.
    */
   readonly reason?: string;
+  /**
+   * Дело можно повторить (D-UI-292): действие с `repeat`, сервис не
+   * ответил. `text` — уже слова для человека, `caught` — `false`.
+   */
+  readonly again?: true;
 };
 
 /** Почему действие недоступно. */
