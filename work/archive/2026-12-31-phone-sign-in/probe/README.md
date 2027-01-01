@@ -44,7 +44,7 @@
    read -rsp 'Client Secret (не виден): ' TG_CLIENT_SECRET; echo
    read -rp  'Адрес туннеля, https://…: ' PROBE_ORIGIN
    export TG_CLIENT_ID TG_CLIENT_SECRET PROBE_ORIGIN
-   bun work/works/2026-12-31-phone-sign-in/probe/main.ts
+   bun work/archive/2026-12-31-phone-sign-in/probe/main.ts
    ```
 
    Увидишь «Открой на телефоне `<адрес>`». Окно не закрывай.
@@ -71,8 +71,8 @@ export TG_BOT_TOKEN PROBE_ORIGIN
 Потом по очереди два режима:
 
 ```sh
-bun work/works/2026-12-31-phone-sign-in/probe/bot.ts                  # опрос
-BOT_WEBHOOK=1 bun work/works/2026-12-31-phone-sign-in/probe/bot.ts    # webhook
+bun work/archive/2026-12-31-phone-sign-in/probe/bot.ts                  # опрос
+BOT_WEBHOOK=1 bun work/archive/2026-12-31-phone-sign-in/probe/bot.ts    # webhook
 ```
 
 В каждом режиме: дождись «Бот @… запущен», напиши боту что угодно (в первый раз — **Start**), нажми «Кнопка» под его новым ответом. Увидишь два ответа, в конце каждого — режим. Запиши, ответил ли **на сообщение** и **на кнопку**, и останови бота: Ctrl+C.
@@ -182,4 +182,4 @@ BOT_WEBHOOK=1 bun work/works/2026-12-31-phone-sign-in/probe/bot.ts    # webhook
 
 ## Для исполнителя
 
-`PROBE_STAND=1 bun work/works/2026-12-31-phone-sign-in/probe/main.ts` — подставной Telegram на `http://localhost:8787`, данные — в `stand/` того же каталога. Тест — `bun test work/works/2026-12-31-phone-sign-in/probe`, типы — `bunx tsc --noEmit -p work/works/2026-12-31-phone-sign-in/probe/tsconfig.json`.
+`PROBE_STAND=1 bun work/archive/2026-12-31-phone-sign-in/probe/main.ts` — подставной Telegram на `http://localhost:8787`, данные — в `stand/` того же каталога. Тест — `bun test work/archive/2026-12-31-phone-sign-in/probe`, типы — `bunx tsc --noEmit -p work/archive/2026-12-31-phone-sign-in/probe/tsconfig.json`.
