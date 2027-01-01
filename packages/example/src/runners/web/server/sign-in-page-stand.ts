@@ -48,6 +48,7 @@ export const serveSignInPageStand = async ({
   const server = await servePage<ExampleUser>({
     app: ExampleWebAppUiAppDef,
     server: new UiServer({
+      app: ExampleWebAppUiAppDef,
       set: ExampleWebAppUiAppDef.set,
       dispatch: new ApiAppDispatch(example.api),
       context,

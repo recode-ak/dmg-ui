@@ -46,6 +46,7 @@ export class RunnerWeb {
       ...(spec.wait === undefined ? {} : { wait: spec.wait }),
     });
     const server = new UiServer({
+      app,
       set: app.set,
       dispatch: delayed,
       context,

@@ -22,6 +22,7 @@ export type PageLogger = ServerContext['logger'];
 /** Сборка `PageHost`: приложение UI, сервер, личность по токену, место, лог. */
 export type PageHostSpec<U extends Identified> = {
   readonly app: AnyUiAppDef;
+  /** Сервер того же приложения: `UiServerSpec.app` — `app` этой сборки. */
   readonly server: UiServer<U>;
   /**
    * Порт сборки: `uuid` личности по токену, который доказывает личность

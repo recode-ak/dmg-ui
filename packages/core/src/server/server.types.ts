@@ -143,9 +143,15 @@ export type ChannelNode = {
 /** Шина и лог приложения, которые нужны серверу UI. */
 export type ServerContext = Pick<AppContext, 'bus' | 'logger'>;
 
-/** Сборка `UiServer`: набор, бэкенд вызова, шина и узлы канала. */
+/**
+ * Сборка `UiServer`: набор, бэкенд вызова, шина и узлы канала. `app` того же
+ * набора сужает вызовы и подписки сессий до приложения (D-UI-284): операция,
+ * нужная каналу, но объявленная только чужим экраном, называется в
+ * `nodes[].uses`.
+ */
 export type UiServerSpec<U extends Identified> = {
   readonly set: AnyUiSetDef;
+  readonly app?: AnyUiAppDef;
   readonly dispatch: UcDispatch<U>;
   readonly context: ServerContext;
   readonly nodes?: readonly ChannelNode[];

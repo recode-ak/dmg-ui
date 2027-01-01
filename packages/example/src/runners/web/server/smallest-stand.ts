@@ -38,6 +38,7 @@ export const serveSmallestStand = (spec: SmallestStandSpec) => {
   return servePage<ExampleUser>({
     app: ExampleWebAppUiAppDef,
     server: new UiServer({
+      app: ExampleWebAppUiAppDef,
       set: ExampleWebAppUiAppDef.set,
       dispatch:
         beforeCall === undefined

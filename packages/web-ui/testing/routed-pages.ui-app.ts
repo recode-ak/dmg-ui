@@ -1,6 +1,7 @@
 import { type Address, UiAppDef } from 'dmg-ui';
 import {
   ExampleUiSetDef,
+  FollowAssignedStoryDef,
   TASK_A,
   TaskCardScreenDef,
   TaskListScreenDef,
@@ -16,8 +17,8 @@ const entry = (address: Address) => ({
 
 /**
  * Приложение страниц учебного набора с входом на список и входом на
- * карточку: основа тестов маршрутов с параметрами пути. Во входе
- * `testing/index.ts` не выходит.
+ * карточку и сторис поручений (её экран без входа): основа тестов маршрутов с
+ * параметрами пути. Во входе `testing/index.ts` не выходит.
  */
 export const RoutedPagesUiAppDef = UiAppDef.define({
   name: 'routedPages',
@@ -25,7 +26,7 @@ export const RoutedPagesUiAppDef = UiAppDef.define({
   description: 'Учебный набор: маршруты с параметрами пути.',
   set: ExampleUiSetDef,
   channel: PAGE_CHANNEL,
-  stories: [],
+  stories: [FollowAssignedStoryDef],
   entries: {
     start: entry(TaskListScreenDef.at({ page: 0 })),
     // Адрес-заглушка: маршрут с параметром пути ведёт на вход, значение

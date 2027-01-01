@@ -63,6 +63,7 @@ const hostOf = (
     { ...context, clock: () => T0 },
   );
   const server = new UiServer({
+    app: ExamplePagesUiAppDef,
     set: ExampleUiSetDef,
     dispatch: new ApiAppDispatch(example.api),
     context,

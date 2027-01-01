@@ -118,6 +118,8 @@ export class AcceptanceWorld {
   readonly callers: RecipientCallers<ExampleUser>;
   readonly conversations: Conversations<ExampleUser>;
   private readonly inner: ApiAppDispatch<ExampleUser>;
+  /** Бэкенд вызова серверов мира: журнал `calls` и `inner`. */
+  private readonly dispatch: UcDispatch<ExampleUser>;
   private readonly persons = new Map<string, DialogPerson>();
   private dialogNotifier = false;
   private host: PageHost<ExampleUser> | undefined;
@@ -134,7 +136,7 @@ export class AcceptanceWorld {
       { ...this.context, clock: () => T0 },
     );
     this.inner = new ApiAppDispatch(this.example.api);
-    const dispatch: UcDispatch<ExampleUser> = {
+    this.dispatch = {
       dispatch: async (request) => {
         this.calls.push(request.uc.name);
         return this.inner.dispatch(request);
@@ -158,7 +160,7 @@ export class AcceptanceWorld {
     };
     this.server = new UiServer({
       set: ExampleUiSetDef,
-      dispatch,
+      dispatch: this.dispatch,
       context: this.context,
     });
     this.conversations = new Conversations({
@@ -226,7 +228,14 @@ export class AcceptanceWorld {
     if (this.host !== undefined) return this.host;
     const host = new PageHost({
       app: ExamplePagesUiAppDef,
-      server: this.server,
+      // Свой сервер страницы: `PageHost` берёт сервер того же приложения
+      // (D-UI-284), беседа работает по набору.
+      server: new UiServer({
+        app: ExamplePagesUiAppDef,
+        set: ExampleUiSetDef,
+        dispatch: this.dispatch,
+        context: this.context,
+      }),
       tokens: async (token) => TOKEN_OWNERS.get(token),
       callers: this.callers,
       places,

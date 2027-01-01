@@ -51,6 +51,7 @@ const world = () => {
     },
   };
   const server = new UiServer({
+    app: ExamplePagesUiAppDef,
     set: ExampleUiSetDef,
     dispatch: padded,
     context,

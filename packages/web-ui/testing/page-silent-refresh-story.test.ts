@@ -55,6 +55,7 @@ const scene = async () => {
   const api = new ApiAppDispatch(example.api);
   let failure: DomainError | undefined;
   const server = new UiServer({
+    app: ExamplePagesUiAppDef,
     set: ExampleUiSetDef,
     dispatch: {
       dispatch: async (call: Parameters<typeof api.dispatch>[0]) =>

@@ -5,6 +5,7 @@ import { AwaitingBus, MemoryLogger } from 'dmg-core/testing';
 import {
   CompleteTasksUcDef,
   ExampleAppDef,
+  GetTaskUcDef,
   ListTasksUcDef,
   RemoveUserUcDef,
   TodoModuleDef,
@@ -21,14 +22,17 @@ import { UiScene } from '../../testing/ui-arch';
 import {
   PlugUiSetDef,
   ServiceUiModuleDef,
+  SummaryScreenDef,
 } from '../../testing/ui-plug.fixture';
 import {
   StubCallerSource,
   StubTransport,
 } from '../../testing/ui-server.fixture';
 import { PlugDef } from '../manifest/plug-def';
+import { type AnyUiAppDef, UiAppDef } from '../manifest/ui-app-def';
 import { type AnyUiSetDef, UiSetDef } from '../manifest/ui-set-def';
 import { ModuleApiDispatch } from './module-api-dispatch';
+import { SessionReach } from './session-reach';
 import { UcRoutes } from './uc-routes';
 import { UiServer } from './ui-server';
 
@@ -423,5 +427,128 @@ describe('UcRoutes — вклады в места уведомлений', () =>
     expect(routes(true).route('todo', 'listTasks').ok).toBe(true);
     expect(routes(true).route('todo', 'completeTasks').ok).toBe(false);
     expect(routes(false).route('todo', 'listTasks').ok).toBe(false);
+  });
+});
+
+describe('UcRoutes — приложение сервера (D-UI-284)', () => {
+  const own = UiScene.screen('own', { reads: [ListTasksUcDef] });
+  const foreign = UiScene.screen('foreign', { reads: [GetTaskUcDef] });
+  const notice = (name: string, uc: typeof RemoveUserUcDef) =>
+    UiScene.notification(name, {
+      actions: {
+        press: {
+          label: 'Нажать',
+          description: 'Действие уведомления.',
+          uc,
+          input: { userId: 'assigneeId' },
+          reply: 'Готово.',
+        },
+      },
+    });
+  const mine = notice('mine', RemoveUserUcDef);
+  const theirs = UiScene.notification('theirs', {
+    actions: {
+      press: {
+        label: 'Нажать',
+        description: 'Действие чужого уведомления.',
+        uc: CompleteTasksUcDef,
+        input: {},
+        reply: 'Готово.',
+      },
+    },
+  });
+  const ownStory = UiScene.story('mineStory', [own]);
+  const foreignStory = UiScene.story('theirStory', [foreign]);
+  const parts = {
+    screens: [own, foreign],
+    stories: [ownStory, foreignStory],
+    notifications: [mine, theirs],
+    appStories: [ownStory],
+    appNotifications: [mine],
+  };
+  const scene = new UiScene(parts);
+  const routes = (
+    app: AnyUiAppDef | undefined,
+    channel: Parameters<typeof UcRoutes.forSession>[1] = [],
+  ) =>
+    UcRoutes.forSession(
+      { set: scene.set, logger: new MemoryLogger(), source: 'test' },
+      channel,
+      SessionReach.of(scene.set, app),
+    );
+
+  test('операции своего экрана и уведомления найдены, чужих — нет', () => {
+    const narrow = routes(scene.app);
+
+    expect(narrow.route('todo', 'listTasks').ok).toBe(true);
+    expect(narrow.route('users', 'removeUser').ok).toBe(true);
+    expect(narrow.route('todo', 'getTask').ok).toBe(false);
+    expect(narrow.route('todo', 'completeTasks').ok).toBe(false);
+  });
+
+  test('uses узла канала открыты и тогда, когда экран их чужой', () => {
+    const narrow = routes(scene.app, [
+      { id: NODE, uses: [GetTaskUcDef], listens: [] },
+    ]);
+
+    expect(narrow.route('todo', 'getTask').ok).toBe(true);
+  });
+
+  test('без app — весь набор', () => {
+    const wide = routes(undefined);
+
+    expect(wide.route('todo', 'getTask').ok).toBe(true);
+    expect(wide.route('todo', 'completeTasks').ok).toBe(true);
+  });
+
+  test('вклад в место своего экрана: его чтения и UC вариантов найдены', () => {
+    const app = UiAppDef.define({
+      name: 'plugApp',
+      label: 'Приложение со вкладом',
+      description: 'Приложение с экраном, у которого место.',
+      set: PlugUiSetDef,
+      channel: 'mini-channel',
+      stories: [],
+      entries: { start: UiScene.entry(SummaryScreenDef) },
+    });
+    const narrow = UcRoutes.forSession(
+      { set: PlugUiSetDef, logger: new MemoryLogger(), source: 'test' },
+      [],
+      SessionReach.of(PlugUiSetDef, app),
+    );
+
+    for (const uc of ['listTasks', 'completeTasks', 'createTask']) {
+      expect(narrow.route('todo', uc).ok).toBe(true);
+    }
+  });
+
+  test('приложение другого набора — бросок', () => {
+    const other = new UiScene(parts).app;
+
+    expect(() => routes(other)).toThrow(
+      'приложение miniConsole другого набора',
+    );
+  });
+
+  test('UiServer берёт app в маршруты и отдаёт его наружу', async () => {
+    const logger = new MemoryLogger();
+    const transport = new StubTransport();
+    const server = new UiServer({
+      set: scene.set,
+      app: scene.app,
+      dispatch: new ModuleApiDispatch(
+        [TodoModuleDef, UsersModuleDef].map(
+          (def) => new ModuleApi(def, transport, logger),
+        ),
+      ),
+      context: { bus: new AwaitingBus(), logger },
+    });
+    const session = server.session(new StubCallerSource(OWNER));
+
+    const res = await session.call(call('todo', 'getTask'));
+
+    expect(server.app).toBe(scene.app);
+    expect(refusal(res)).toMatchObject({ code: 'OPERATION_NOT_FOUND' });
+    expect(transport.sent).toEqual([]);
   });
 });

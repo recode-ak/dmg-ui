@@ -44,11 +44,25 @@ export class PageHost<U extends Identified> implements PageServerPort {
   /** Идущий пересчёт `uuid`: не больше одного. */
   private readonly renewals = new Map<string, PageRenewal>();
 
-  /** Приложение другого канала, `guests` не целое от нуля — ошибка сборки, бросок. */
+  /**
+   * Приложение другого канала, сервер без `app` или с другим приложением
+   * (D-UI-284), `guests` не целое от нуля — ошибка сборки, бросок.
+   */
   constructor(private readonly spec: PageHostSpec<U>) {
     if (spec.app.channel !== PAGE_CHANNEL) {
       throw new Error(
         `PageHost: приложение ${spec.app.name} канала ${spec.app.channel}, а не ${PAGE_CHANNEL}`,
+      );
+    }
+    const served = spec.server.app;
+    if (served === undefined) {
+      throw new Error(
+        `PageHost: у сервера нет поля app — передайте приложение ${spec.app.name}: new UiServer({ app, set: app.set, … })`,
+      );
+    }
+    if (served !== spec.app) {
+      throw new Error(
+        `PageHost: сервер собран с приложением ${served.name}, а не ${spec.app.name}`,
       );
     }
     this.guestLimit = spec.guests ?? GUEST_LIMIT;

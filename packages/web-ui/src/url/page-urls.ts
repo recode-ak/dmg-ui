@@ -4,6 +4,7 @@ import {
   AddressCodec,
   type AnyScreenDef,
   type AnyUiAppDef,
+  AppScreens,
   UiIds,
 } from 'dmg-ui';
 import { PageParams } from './page-params';
@@ -31,6 +32,8 @@ export type {
 /**
  * Адрес `main` ↔ путь и строка запроса страницы (D-UI-76): путь — маршрут или
  * общий путь экрана `/<модуль>/<экран>`, прочие параметры — `имя=значение`.
+ * Свои экраны — приложения (`AppScreens`, D-UI-284): остальные экраны набора
+ * имён и параметров не требуют, их общий путь неизвестен.
  * Разбор не бросает, отказ — `Result` с причиной; сборка своего бросает только
  * на ошибке программиста, невыразимое — `undefined`.
  * @see ./page-urls.test.ts
@@ -39,7 +42,7 @@ export class PageUrls {
   private readonly ids: UiIds;
   private readonly codec: AddressCodec;
   private readonly setName: string;
-  /** Экраны набора по `id`. */
+  /** Экраны приложения по `id`. */
   private readonly screens = new Map<string, PageUrlScreen>();
   /** Маршруты в порядке объявления: первый совпавший решает. */
   private readonly routes: PageUrlRoute[] = [];
@@ -47,38 +50,39 @@ export class PageUrls {
   /**
    * Маршрут на необъявленный вход, повтор пути, шаблоны, совпадающие на одном
    * URL, шаблон не по синтаксису, параметр пути не из экрана входа,
-   * пересечение с общим путём, экран набора или его пример, не выражаемые
-   * URL, — ошибка сборки, бросок.
+   * пересечение с общим путём, экран приложения или его пример, не
+   * выражаемые URL, — ошибка сборки, бросок.
    */
   constructor(spec: PageUrlsSpec) {
     const { app } = spec;
     this.ids = new UiIds(app.set);
     this.codec = new AddressCodec(app.set);
     this.setName = app.set.name;
+    const own = new Set(AppScreens.of(app));
+    const claimed: AnyScreenDef[] = [];
     for (const module of app.set.modules) {
       for (const screen of module.screens) {
+        if (!own.has(screen)) continue;
         this.claimScreen(module.name, screen);
+        claimed.push(screen);
       }
     }
     const paths = new Set<string>();
     for (const route of spec.routes) {
       this.claimRoute(app, route, paths);
     }
-    for (const module of app.set.modules) {
-      for (const screen of module.screens) {
-        this.claimExamples(screen);
-      }
-    }
+    for (const screen of claimed) this.claimExamples(screen);
   }
 
   /**
    * URL своего адреса: первый маршрут экрана, который его выражает в
    * пределе длины, иначе общий путь экрана. Экран вне набора и значение не
-   * того вида — бросок; знак, который не кодируется (одиночный суррогат) или
+   * того вида — бросок; экран набора вне приложения, знак, который не кодируется (одиночный суррогат) или
    * отвергается разбором (управляющий), и длина больше предела — `undefined`.
    */
   url(address: Address): string | undefined {
-    const screen = this.screen(address.screen);
+    const screen = this.screens.get(this.ids.screen(address.screen));
+    if (screen === undefined) return undefined;
     const values = address.params as Readonly<Record<string, unknown>>;
     const encoded = this.encoded(screen, values);
     if (encoded === undefined) return undefined;
@@ -117,9 +121,9 @@ export class PageUrls {
       PAGE_URL_NAME.test(module) &&
       PAGE_URL_NAME.test(name)
     ) {
-      const def = this.ids.findScreen(`${this.setName}/${module}/${name}`);
-      if (def !== undefined) {
-        return this.address(this.screen(def), new Map(), query, undefined);
+      const screen = this.screens.get(`${this.setName}/${module}/${name}`);
+      if (screen !== undefined) {
+        return this.address(screen, new Map(), query, undefined);
       }
     }
     return err('unknownPath');
@@ -138,7 +142,7 @@ export class PageUrls {
     return this.query(mark < 0 ? '' : url.slice(mark + 1));
   }
 
-  /** Экран набора: имена модуля и экрана — в общий путь, вид параметров — по схеме. */
+  /** Экран приложения: имена модуля и экрана — в общий путь, вид параметров — по схеме. */
   private claimScreen(module: string, def: AnyScreenDef): void {
     const id = this.ids.screen(def);
     const path = PagePath.common(id, module, def.name);
@@ -245,7 +249,7 @@ export class PageUrls {
       .every((name) => a[name] === b[name]);
   }
 
-  /** Экран набора по Def; вне набора — ошибка программиста, бросок `UiIds`. */
+  /** Экран приложения по Def; иного — ошибка программиста, бросок. */
   private screen(def: AnyScreenDef): PageUrlScreen {
     const id = this.ids.screen(def);
     const screen = this.screens.get(id);

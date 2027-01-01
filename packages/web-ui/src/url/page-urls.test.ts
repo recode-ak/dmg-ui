@@ -6,6 +6,7 @@ import {
   type AnyScreenDef,
   type AnyUiAppDef,
   ScreenDef,
+  StoryDef,
   type StrictSchema,
   UiAppDef,
   UiModuleDef,
@@ -638,7 +639,7 @@ describe('PageUrls — сборка: маршруты', () => {
   });
 });
 
-describe('PageUrls — сборка: параметры экранов набора выражаются URL', () => {
+describe('PageUrls — сборка: параметры экранов приложения выражаются URL', () => {
   const HomeScreenDef = ScreenDef.define({
     name: 'home',
     label: 'Главная',
@@ -650,8 +651,8 @@ describe('PageUrls — сборка: параметры экранов набо�
   /**
    * Приложение страниц: экран входа без параметров и экран `odd` с
    * параметрами `params` в модуле `module` и примерами с параметрами
-   * `examples`. Экран `odd` ни один маршрут и вход не открывают — требование
-   * лежит на весь набор.
+   * `examples`. Экран `odd` ни один маршрут и вход не открывают: он в сторис
+   * приложения, требование лежит на все его экраны.
    */
   const solo = (
     params: StrictSchema,
@@ -677,6 +678,16 @@ describe('PageUrls — сборка: параметры экранов набо�
         ]),
       ),
     });
+    const OddStoryDef = StoryDef.define({
+      name: 'oddStory',
+      label: 'Проба',
+      description: 'Сторис проверяемого экрана.',
+      callers: ['user'],
+      goal: 'чтобы экран был в приложении',
+      start: OddScreenDef,
+      screens: [OddScreenDef],
+      outcomes: {},
+    });
     const app = UiAppDef.define({
       name: 'soloPages',
       label: 'Проба',
@@ -692,12 +703,12 @@ describe('PageUrls — сборка: параметры экранов набо�
             label: 'Проба',
             description: 'Модуль пробы.',
             screens: [HomeScreenDef, OddScreenDef],
-            stories: [],
+            stories: [OddStoryDef],
           }),
         ],
       }),
       channel: PAGE_CHANNEL,
-      stories: [],
+      stories: [OddStoryDef],
       entries: { start: entry(HomeScreenDef.at({})) },
     });
     return { screen: OddScreenDef, app };
@@ -896,5 +907,100 @@ describe('PageUrls.pairs — пары строки запроса одним р�
       expect(pairs(url)).toBeUndefined();
       expect(routedUrls().parse(url).ok).toBe(false);
     }
+  });
+});
+
+describe('PageUrls — экраны вне приложения (D-UI-284)', () => {
+  const HomeScreenDef = ScreenDef.define({
+    name: 'home',
+    label: 'Главная',
+    description: 'Экран входа.',
+    reads: [ListTasksUcDef],
+    data: v.object({}),
+  });
+  const ListScreenDef = ScreenDef.define({
+    name: 'list',
+    label: 'Список',
+    description: 'Экран с параметром-массивом: URL его не выражает.',
+    params: v.strictObject({ x: v.array(v.string()) }),
+    reads: [ListTasksUcDef],
+    data: v.object({}),
+  });
+  const PlainScreenDef = ScreenDef.define({
+    name: 'plain',
+    label: 'Простой',
+    description: 'Чужой экран без параметров.',
+    reads: [ListTasksUcDef],
+    data: v.object({}),
+  });
+  const set = UiSetDef.define({
+    name: 'partUi',
+    label: 'Части',
+    description: 'Набор из своего и чужих модулей.',
+    app: ExampleAppDef,
+    modules: [
+      UiModuleDef.define({
+        name: 'solo',
+        label: 'Свой',
+        description: 'Модуль своего экрана.',
+        screens: [HomeScreenDef, PlainScreenDef],
+        stories: [],
+      }),
+      UiModuleDef.define({
+        name: 'peer-review',
+        label: 'Чужой',
+        description: 'Имя модуля с дефисом.',
+        screens: [ListScreenDef],
+        stories: [],
+      }),
+    ],
+  });
+  const appOf = (extra?: AnyScreenDef) =>
+    UiAppDef.define({
+      name: 'partPages',
+      label: 'Части',
+      description: 'Приложение из части экранов набора.',
+      set,
+      channel: PAGE_CHANNEL,
+      stories: [],
+      entries: {
+        start: entry(HomeScreenDef.at({})),
+        ...(extra === undefined
+          ? {}
+          : { more: entry(new Address(extra, { x: [] })) }),
+      },
+    });
+  const urls = () => build([{ path: '/', entry: 'start' }], appOf());
+
+  test('модуль с дефисом и параметр-массив вне приложения не мешают сборке', () => {
+    expect(urls).not.toThrow();
+  });
+
+  test('те же в приложении — бросок', () => {
+    expect(() =>
+      build([{ path: '/', entry: 'start' }], appOf(ListScreenDef)),
+    ).toThrow('peer-review');
+  });
+
+  test.each(['/solo/plain', '/peer-review/list'])(
+    'общий путь чужого экрана %s — unknownPath',
+    (url) => {
+      expect(urls().parse(url)).toEqual({ ok: false, error: 'unknownPath' });
+    },
+  );
+
+  test('url() чужого экрана — undefined', () => {
+    expect(urls().url(PlainScreenDef.at({}))).toBeUndefined();
+    expect(urls().url(ListScreenDef.at({ x: ['a'] }))).toBeUndefined();
+  });
+
+  test('url() экрана вне набора — бросок', () => {
+    expect(() => urls().url(TaskListScreenDef.at({ page: 0 }))).toThrow();
+  });
+
+  test('маршрут на общем пути чужого экрана разрешён', () => {
+    expect(() =>
+      build([{ path: '/solo/plain', entry: 'start' }], appOf()),
+    ).not.toThrow();
   });
 });

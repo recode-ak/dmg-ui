@@ -3,6 +3,7 @@ import { DefIndex } from 'dmg-core/graph';
 import { UiIds } from '../address/ui-ids';
 import type { ScreenAction } from '../manifest/screen-action';
 import type { ChannelNode } from './server.types';
+import { SessionReach } from './session-reach';
 import type { RouteNode, UcRoute, UcRoutesSpec } from './uc-routes.types';
 
 export type { RouteNode, UcRoute, UcRoutesSpec } from './uc-routes.types';
@@ -30,38 +31,36 @@ export class UcRoutes {
    * Для сессии: у экранов — `reads`, UC действий в наборе (свои и варианты
    * вкладов мест, `UiSetDef.actionsOf`) и `reads` вкладов мест (их зовёт
    * загрузка экрана); UC действий уведомлений (их вызывает человек
-   * нажатием, D-UI-147) и `uses` узлов канала.
+   * нажатием, D-UI-147) и `uses` узлов канала. Чьи экраны и уведомления —
+   * по `reach`: приложения сервера или всего набора (D-UI-284).
    */
   static forSession(
     spec: UcRoutesSpec,
     channel: readonly ChannelNode[],
+    reach: SessionReach = SessionReach.of(spec.set),
   ): UcRoutes {
     const ids = new UiIds(spec.set);
-    const screens = spec.set.modules.flatMap((module) =>
-      module.screens.map((screen) => ({
-        id: ids.screen(screen),
-        uses: [
-          ...screen.reads,
-          ...Object.values<ScreenAction>(spec.set.actionsOf(screen)).flatMap(
-            (action) => action.uc ?? [],
-          ),
-          ...spec.set.plugsOf(screen).flatMap((plug) => plug.reads),
-        ],
-      })),
-    );
-    const notices = spec.set.modules.flatMap((module) =>
-      (module.notifications ?? []).flatMap((def) =>
-        Object.values(def.actions).flatMap((action) =>
-          // У действия-ссылки UC нет — маршрута тоже (D-UI-168).
-          'link' in action
-            ? []
-            : [
-                {
-                  id: ids.notificationAction(def, action.name),
-                  uses: [action.uc],
-                },
-              ],
+    const screens = [...reach.screens].map((screen) => ({
+      id: ids.screen(screen),
+      uses: [
+        ...screen.reads,
+        ...Object.values<ScreenAction>(spec.set.actionsOf(screen)).flatMap(
+          (action) => action.uc ?? [],
         ),
+        ...spec.set.plugsOf(screen).flatMap((plug) => plug.reads),
+      ],
+    }));
+    const notices = reach.notifications.flatMap((def) =>
+      Object.values(def.actions).flatMap((action) =>
+        // У действия-ссылки UC нет — маршрута тоже (D-UI-168).
+        'link' in action
+          ? []
+          : [
+              {
+                id: ids.notificationAction(def, action.name),
+                uses: [action.uc],
+              },
+            ],
       ),
     );
     return new UcRoutes(spec, [...screens, ...notices, ...channel]);

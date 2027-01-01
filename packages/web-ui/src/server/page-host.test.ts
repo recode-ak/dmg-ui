@@ -19,8 +19,14 @@ import {
   type ExampleUser,
   TaskEvents,
 } from 'dmg-core/testing/example';
-import type { Place } from 'dmg-ui';
-import { ExamplePagesUiAppDef, ExampleUiSetDef } from 'dmg-ui/example';
+import { type AnyUiAppDef, type Place, UiAppDef } from 'dmg-ui';
+import {
+  CARD_ID,
+  ExamplePagesUiAppDef,
+  ExampleUiSetDef,
+  TASK_A,
+  TaskListScreenDef,
+} from 'dmg-ui/example';
 import {
   ApiAppDispatch,
   type DeliveredNotification,
@@ -68,6 +74,8 @@ type WorldSpec = {
   readonly tokens?: (token: string) => Promise<string | undefined>;
   readonly places?: PersonPlaces;
   readonly guests?: number;
+  /** Приложение страниц и сервера; по умолчанию — учебное. */
+  readonly app?: AnyUiAppDef;
 };
 
 /** Порт места по `PLACES` с журналом запросов `(uuid, trace)`. */
@@ -90,14 +98,16 @@ const world = (spec: WorldSpec = {}) => {
     { mode: 'test', dataDir: tmp().path, users: [A, B] },
     { ...context, clock: () => T0 },
   );
+  const app = spec.app ?? ExamplePagesUiAppDef;
   const server = new UiServer({
     set: ExampleUiSetDef,
+    app,
     dispatch: new ApiAppDispatch(example.api),
     context,
   });
   const places = new JournalPlaces();
   const host = new PageHost({
-    app: ExamplePagesUiAppDef,
+    app,
     server,
     tokens: spec.tokens ?? (async (token) => TOKENS.get(token)),
     callers: spec.callers ?? example.callers,
@@ -909,5 +919,43 @@ describe('PageHost — лог без пропуска и данных клиен
     const text = JSON.stringify(w.logger.records);
     expect(text).not.toContain(guardToken);
     expect(text).not.toContain(guardInput);
+  });
+});
+
+describe('PageConnection — подписка вне приложения (D-UI-284)', () => {
+  /** Приложение страниц из одного экрана набора — списка задач. */
+  const narrow = UiAppDef.define({
+    name: 'listPages',
+    label: 'Только список',
+    description: 'Приложение страниц из одного экрана.',
+    set: ExampleUiSetDef,
+    channel: PAGE_CHANNEL,
+    stories: [],
+    entries: {
+      start: {
+        label: 'Мои задачи',
+        description: 'Список своих задач с начала.',
+        address: TaskListScreenDef.at({ page: 0 }),
+      },
+    },
+  });
+
+  test('чужой экран — watch-refused; следующие сообщения соединения работают', async () => {
+    const w = world({ app: narrow });
+    const { pushed, link } = await open(w, 'tA');
+
+    await send(link, {
+      kind: 'watch',
+      watch: 'w1',
+      address: { screen: CARD_ID, params: { taskId: TASK_A } },
+    });
+    await send(link, { kind: 'watch', watch: 'w2', address: LIST });
+    await send(link, callOf('c1', 'createTask', { title: 'Хлеб' }, 'r-1'));
+    await w.bus.delivered();
+
+    expect(pushed.of('watch-refused')).toStrictEqual([
+      { kind: 'watch-refused', watch: 'w1' },
+    ]);
+    expect(pushed.of('signal')).toMatchObject([{ watch: 'w2' }]);
   });
 });

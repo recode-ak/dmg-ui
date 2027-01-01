@@ -229,6 +229,7 @@ const guestTab = async () => {
   const host = new PageHost({
     app: BoardPagesDef,
     server: new UiServer({
+      app: BoardPagesDef,
       set: BoardSetDef,
       dispatch: new ApiAppDispatch(api),
       context,

@@ -109,6 +109,7 @@ describe('PackageManifest', () => {
         'Address',
         'AddressCodec',
         'AppCodeLoaders',
+        'AppScreens',
         'Availability',
         'CodeLoader',
         'CodeLoaders',

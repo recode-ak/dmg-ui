@@ -4,6 +4,7 @@ import { ModuleApi } from 'dmg-core/app';
 import { AwaitingBus, MemoryLogger, testUuid } from 'dmg-core/testing';
 import {
   CreateTaskUcDef,
+  ListTasksUcDef,
   TaskEvents,
   TodoModuleDef,
 } from 'dmg-core/testing/example';
@@ -14,7 +15,10 @@ import {
   OWNER,
   TASK_A,
   TASK_B,
+  TaskListScreenDef,
 } from 'dmg-ui/example';
+import * as v from 'valibot';
+import { UiScene } from '../../testing/ui-arch';
 import { requestTrace } from '../../testing/ui-runtime.fixture';
 import {
   envelopeOf,
@@ -23,9 +27,14 @@ import {
 } from '../../testing/ui-server.fixture';
 import { AddressCodec, type AddressJson } from '../address/address-codec';
 import { UiIds } from '../address/ui-ids';
+import { PlugDef } from '../manifest/plug-def';
+import type { AnyStoryDef } from '../manifest/story-def';
+import { type AnyUiAppDef, UiAppDef } from '../manifest/ui-app-def';
+import type { AnyUiSetDef } from '../manifest/ui-set-def';
 import type { RefreshSignal } from '../runtime/ports.types';
 import { ModuleApiDispatch } from './module-api-dispatch';
 import { ServerCalls } from './server-calls';
+import { SessionReach } from './session-reach';
 import { UcRoutes } from './uc-routes';
 import { UiServer } from './ui-server';
 import { UiSession } from './ui-session';
@@ -77,6 +86,7 @@ const limitedSession = (limit: number) => {
     calls,
     codec: new AddressCodec(ExampleUiSetDef),
     ids: new UiIds(ExampleUiSetDef),
+    reach: SessionReach.of(ExampleUiSetDef),
     listens: new Map(),
     context: { bus, logger },
     source: new StubCallerSource(OWNER),
@@ -566,5 +576,92 @@ describe('UiSession.on — неизвестный узел', () => {
     expect(() =>
       session.on('testChannel/missing', TaskEvents.created, async () => {}),
     ).toThrow('testChannel/missing');
+  });
+});
+
+describe('UiSession — подписки приложения (D-UI-284)', () => {
+  /** Приложение с одним экраном набора — списком задач. */
+  const narrow = UiAppDef.define({
+    name: 'listOnly',
+    label: 'Только список',
+    description: 'Приложение из одного экрана учебного набора.',
+    set: ExampleUiSetDef,
+    channel: 'mini-channel',
+    stories: [],
+    entries: { start: UiScene.entry(TaskListScreenDef) },
+  });
+
+  const session = (set: AnyUiSetDef, app?: AnyUiAppDef) => {
+    const context = { bus: new AwaitingBus(), logger: new MemoryLogger() };
+    return new UiServer({
+      set,
+      dispatch: new ModuleApiDispatch([]),
+      context,
+      ...(app === undefined ? {} : { app }),
+    }).session(new StubCallerSource(OWNER));
+  };
+
+  const card = { screen: CARD_ID, params: { taskId: TASK_A } };
+
+  test('watch своего экрана проходит, чужого — бросок без значений адреса', () => {
+    const own = session(ExampleUiSetDef, narrow);
+
+    expect(() => own.watch(LIST, () => {})).not.toThrow();
+    expect(() => own.watch(card, () => {})).toThrow(
+      new Error('UiSession: подписка на экран вне приложения'),
+    );
+  });
+
+  test('без app — watch любого экрана набора', () => {
+    expect(() => session(ExampleUiSetDef).watch(card, () => {})).not.toThrow();
+  });
+
+  const socket = UiScene.socket();
+  const own = UiScene.screen('own');
+  const holder = UiScene.screen('holder', {
+    sockets: [{ socket, at: 'part' }],
+  });
+  const plug = PlugDef.define({
+    name: 'tasksPart',
+    label: 'Задачи',
+    description: 'Вклад в место.',
+    socket,
+    key: 'tasks',
+    reads: [ListTasksUcDef],
+    data: v.object({}),
+    texts: {},
+    variants: {},
+  });
+  const ownStory = UiScene.story('ownStory', [own]);
+  const holderStory = UiScene.story('holderStory', [holder]);
+  const scene = (appStories: readonly AnyStoryDef[]) =>
+    new UiScene({
+      screens: [own, holder],
+      stories: [ownStory, holderStory],
+      appStories,
+      entries: {},
+      sockets: [socket],
+      consumer: { plugs: [plug] },
+    });
+  const watchPlug = (appStories?: readonly AnyStoryDef[]) => {
+    const built = scene(appStories ?? []);
+    const target = session(
+      built.set,
+      appStories === undefined ? undefined : built.app,
+    );
+    const id = new UiIds(built.set).plug(plug);
+    return () =>
+      target.watchPlug({ plug: id, given: { owner: 'секрет' } }, () => {});
+  };
+
+  test('watchPlug вклада своего экрана проходит, чужого — бросок без given', () => {
+    expect(watchPlug([holderStory])).not.toThrow();
+    expect(watchPlug([ownStory])).toThrow(
+      new Error('UiSession: подписка на вклад вне приложения'),
+    );
+  });
+
+  test('без app — watchPlug любого вклада набора', () => {
+    expect(watchPlug()).not.toThrow();
   });
 });

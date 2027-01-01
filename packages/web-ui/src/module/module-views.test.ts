@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { UiAppDef, UiModuleDef } from 'dmg-ui';
 import {
   AssignedTasksScreenDef,
   ExampleUiSetDef,
@@ -45,5 +46,69 @@ describe('ModuleViews', () => {
         ModuleView.for(TaskListScreenDef, 'again'),
       ]),
     ).toThrow('два для taskList');
+  });
+});
+
+describe('ModuleViews с приложением (D-UI-284)', () => {
+  /** Приложение, взявшее из модуля один экран — `taskList`. */
+  const partial = UiAppDef.define({
+    name: 'partialPages',
+    label: 'Часть модуля',
+    description: 'Приложение с одним экраном модуля.',
+    set: ExampleUiSetDef,
+    channel: 'dmg-ui-pages',
+    stories: [],
+    entries: {
+      start: {
+        label: 'Вход',
+        description: 'Вход тестового приложения.',
+        address: TaskListScreenDef.at({ page: 0 }),
+      },
+    },
+  });
+  const list = ModuleView.for(TaskListScreenDef, 'list');
+  const card = ModuleView.for(TaskCardScreenDef, 'card');
+
+  test('хватает видов своих экранов; чужой экран без вида — undefined', () => {
+    const registry = ModuleViews.of(todo, [list], partial);
+
+    expect(registry.find('exampleUi/todo/taskList')).toBe('list');
+    expect(registry.find('exampleUi/todo/taskCard')).toBeUndefined();
+  });
+
+  test('вид чужого экрана того же модуля разрешён', () => {
+    const registry = ModuleViews.of(todo, [list, card], partial);
+
+    expect(registry.find('exampleUi/todo/taskCard')).toBe('card');
+  });
+
+  test('нет вида своего экрана, вид вне модуля, два на экран — отказ UI-06', () => {
+    expect(() => ModuleViews.of(todo, [card], partial)).toThrow(
+      'UI-06: ModuleViews модуля todo: нет вида для taskList',
+    );
+    expect(() =>
+      ModuleViews.of(
+        todo,
+        [list, ModuleView.for(ProfileSummaryScreenDef, 'me')],
+        partial,
+      ),
+    ).toThrow('profileSummary вне модуля');
+    expect(() => ModuleViews.of(todo, [list, list], partial)).toThrow(
+      'два для taskList',
+    );
+  });
+
+  test('модуль не из набора приложения — бросок', () => {
+    const stray = UiModuleDef.define({
+      name: 'stray',
+      label: 'Чужой',
+      description: 'Модуль вне набора.',
+      screens: [],
+      stories: [],
+    });
+
+    expect(() => ModuleViews.of(stray, [], partial)).toThrow(
+      'ModuleViews: модуля stray нет в наборе приложения partialPages',
+    );
   });
 });
