@@ -417,12 +417,18 @@ export class ConversationScreens {
    * Дело живого экрана: на время вызова экран под сомнением, и узел пишет это
    * в снимок — упавший посреди дела процесс после подъёма проверяет, а не
    * исполняет второй раз. Ответ возвращает прежнее сомнение, бросок оставляет.
+   * `unsure: false` — у дела с `repeat` (D-UI-293): после подъёма проверка
+   * без слов о неизвестном исходе.
    */
-  async during<T>(trace: Trace, run: () => Promise<T>): Promise<T> {
+  async during<T>(
+    trace: Trace,
+    unsure: boolean,
+    run: () => Promise<T>,
+  ): Promise<T> {
     const live = this.live;
     if (live === undefined) return run();
     const prior = live.doubt;
-    live.doubt = { trace, unsure: true };
+    live.doubt = { trace, unsure };
     await this.parts.spec.begun?.();
     const result = await run();
     live.doubt = prior;
@@ -483,6 +489,18 @@ export class ConversationScreens {
     // Слова недошедшего вида несёт и показ без своих: «Нет», «Ещё».
     const words = this.parts.output.unseenView() ? live.note : undefined;
     await this.display(live, lead ?? words, send, repeat);
+  }
+
+  /**
+   * Отказ `again` (D-UI-293): слова над прежним видом одной строкой — без
+   * чтения и без строки о несвежих данных: нажатие исполнит дело.
+   */
+  async again(lead: string): Promise<void> {
+    const live = this.live;
+    if (live === undefined) return;
+    // Сомнение от прежнего дела этот отказ не снимает.
+    if (live.doubt !== undefined) return this.show(lead);
+    await this.display(live, lead, undefined, false, true);
   }
 
   /**
@@ -716,12 +734,16 @@ export class ConversationScreens {
     }
   }
 
-  /** Вид экземпляра в живое место как есть, без чтения. */
+  /**
+   * Вид экземпляра в живое место как есть, без чтения. `bare` — без строки о
+   * несвежих данных.
+   */
   private async display(
     live: LiveScreen,
     note?: string,
     send?: SendOptions,
     repeat = false,
+    bare = false,
   ): Promise<void> {
     const view = live.instance.view();
     const composed = this.compose(view);
@@ -730,7 +752,7 @@ export class ConversationScreens {
     const asked =
       note === CONVERSATION_TEXTS.stale && unread ? (live.note ?? note) : note;
     const behind =
-      view.behind === undefined
+      view.behind === undefined || bare
         ? undefined
         : live.doubt !== undefined && ConversationScreens.checks(composed)
           ? CONVERSATION_TEXTS.press
@@ -772,7 +794,7 @@ export class ConversationScreens {
       live.page,
     );
     live.shown = await ScreenFingerprint.of(composed.messages);
-    live.silenced = behind !== undefined;
+    live.silenced = view.behind !== undefined;
     // Показ целиком — только доставленный: недоставку исправит следующее
     // перечитывание и с прежним видом.
     live.seen = undefined;

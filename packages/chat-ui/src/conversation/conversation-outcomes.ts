@@ -178,7 +178,11 @@ export class ConversationOutcomes {
         trace: trace.toJSON(),
       });
     const outcome = this.calls(on, target)
-      ? await this.parts.screens.during(trace, call)
+      ? await this.parts.screens.during(
+          trace,
+          this.actionOf(on, target.action)?.action.repeat === undefined,
+          call,
+        )
       : await call();
     await this.settle(on, target, outcome, trace, wizard, repeated);
   }
@@ -351,6 +355,10 @@ export class ConversationOutcomes {
           }
           return;
         }
+        if (outcome.refusal.again) {
+          await screens.again(this.said(instance.view(), outcome.refusal));
+          return;
+        }
         await screens.show(this.said(instance.view(), outcome.refusal));
         return;
       case 'stale':
@@ -456,8 +464,12 @@ export class ConversationOutcomes {
     const { screens, input, output } = this.parts;
     const before = ConversationOutcomes.valuesOf(wizard);
     // Читается до перечитывания: оно снимает сомнение.
-    const unsure = screens.doubted() && screens.unsureDeed();
-    const note = unsure ? ConversationInput.unsureNote() : FORM_TEXTS.conflict;
+    const doubted = screens.doubted();
+    const unsure = doubted && screens.unsureDeed();
+    // Сомнение без неизвестного исхода — проверка после падения посреди дела
+    // с `repeat`: чужой правки не было.
+    const checked = doubted ? CONVERSATION_TEXTS.stale : FORM_TEXTS.conflict;
+    const note = unsure ? ConversationInput.unsureNote() : checked;
     const view = await screens.renewed(trace);
     if (view === undefined) {
       // Прочитать не вышло: ввод и шаг на месте, следующая отправка прочтёт снова.
@@ -470,7 +482,7 @@ export class ConversationOutcomes {
     if (kind === 'action') {
       const action = view.actions.find((item) => item.name === name);
       if (action === undefined) {
-        if (unsure) await output.note(note);
+        if (doubted) await output.note(note);
         await input.reask(live);
         return;
       }
@@ -481,7 +493,7 @@ export class ConversationOutcomes {
     } else {
       const local = view.locals.find((item) => item.name === name);
       if (local === undefined) {
-        if (unsure) await output.note(note);
+        if (doubted) await output.note(note);
         await input.reask(live);
         return;
       }
