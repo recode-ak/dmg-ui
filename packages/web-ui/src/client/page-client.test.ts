@@ -815,6 +815,42 @@ describe('PageClient — сигналы и ревизия', () => {
   });
 });
 
+describe('PageClient — watch-refused (D-UI-284)', () => {
+  test('экземпляр живёт: вид на месте, заметки нет, сигнал не читает, перечитывание и действие проходят', async () => {
+    const end = new StubEnd()
+      .answer('listTasks', ok(TASKS))
+      .answer('createTask', ok({ taskId: TASK_C }));
+    const { client, faults } = await listed(end);
+    const [watch = ''] = end.watches();
+
+    end.emit({ kind: 'watch-refused', watch });
+    await end.flush();
+    await end.deliver(signalOf(watch, 'e-1'));
+
+    expect(end.names()).toEqual(['listTasks']);
+    expect(client.region('main')).toMatchObject({
+      status: 'ready',
+      view: { revision: 1 },
+    });
+    expect(client.region('main').note).toBeUndefined();
+
+    // Тот же экземпляр: перечитывание по просьбе клиента растит его ревизию.
+    await client.refresh();
+    await end.flush();
+
+    expect(end.names()).toEqual(['listTasks', 'listTasks']);
+    expect(client.region('main').view?.revision).toBe(2);
+
+    const outcome = await client.submit('main', 'create', { title: 'Яйца' }, 2);
+    await end.flush();
+
+    expect(outcome).toMatchObject({ kind: 'exited', exit: 'created' });
+    expect(end.names()).toContain('createTask');
+    expect(client.region('main').status).toBe('ready');
+    expect(faults).toEqual([]);
+  });
+});
+
 describe('PageClient.inbox', () => {
   test('уведомление — во входящие: запись { notification, data, links }, текст — на странице; области не тронуты', async () => {
     const { client, end, text } = await listed();

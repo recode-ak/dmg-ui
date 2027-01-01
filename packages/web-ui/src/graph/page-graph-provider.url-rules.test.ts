@@ -8,6 +8,7 @@ import {
   type AnyUiModuleDef,
   type AnyUiSetDef,
   ScreenDef,
+  StoryDef,
   type StrictSchema,
   UiAppDef,
   UiModuleDef,
@@ -126,16 +127,20 @@ const examplePages = (...extra: readonly PageRouteDef[]) =>
 const routedPages = (...routes: readonly PageRouteDef[]) =>
   reportOf(onExample(RoutedPagesUiAppDef, routes));
 
+/** Как экран `odd` входит в приложение: сторис, только входом или никак. */
+type Place = 'story' | 'entry' | 'outside';
+
 /**
  * Набор `soloUi` с модулем `module`, экраном входа без параметров и экраном
  * `odd` с параметрами `params` и примерами `examples`; приложения страниц на
- * нём — `apps`.
+ * нём — `apps`, `odd` входит в них по `places` (по умолчанию — сторис).
  */
 const solo = (
   params: StrictSchema,
   module = 'solo',
   examples: readonly unknown[] = [],
   appNames: readonly string[] = ['soloPages'],
+  places: readonly Place[] = [],
 ) => {
   const HomeScreenDef = ScreenDef.define({
     name: 'home',
@@ -163,6 +168,16 @@ const solo = (
       ]),
     ),
   });
+  const OddStoryDef = StoryDef.define({
+    name: 'oddStory',
+    label: 'Проба',
+    description: 'Сторис проверяемого экрана.',
+    callers: ['user'],
+    goal: 'чтобы экран был в приложении',
+    start: OddScreenDef,
+    screens: [OddScreenDef],
+    outcomes: {},
+  });
   const set = UiSetDef.define({
     name: 'soloUi',
     label: 'Проба',
@@ -174,21 +189,28 @@ const solo = (
         label: 'Проба',
         description: 'Модуль пробы.',
         screens: [HomeScreenDef, OddScreenDef],
-        stories: [],
+        stories: [OddStoryDef],
       }),
     ],
   });
-  const apps = appNames.map((name) =>
-    UiAppDef.define({
+  const apps = appNames.map((name, index) => {
+    const place = places[index] ?? 'story';
+    return UiAppDef.define({
       name,
       label: 'Проба',
       description: 'Приложение с одним проверяемым экраном.',
       set,
       channel: PAGE_CHANNEL,
-      stories: [],
-      entries: { start: entryOf(HomeScreenDef.at({})) },
-    }),
-  );
+      stories: place === 'story' ? [OddStoryDef] : [],
+      entries: {
+        start: entryOf(HomeScreenDef.at({})),
+        ...(place === 'entry' && {
+          // Адрес по схеме: вход проверяется только с параметрами-массивом.
+          menu: entryOf(OddScreenDef.at({ x: ['a'] } as never)),
+        }),
+      },
+    });
+  });
   const scene = (routes: readonly PageRouteDef[]): Scene => ({
     set,
     apps: apps.map((app) => ({ app, routes })),
@@ -475,11 +497,14 @@ describe('Правила на графе, собранном вручную: у�
           params: { properties: { x: { type: 'array' } } },
         }),
       ],
-      [{ kind: 'opens', from: 'app/go', to: 'u/m/s' }],
+      [
+        { kind: 'opens', from: 'app/go', to: 'u/m/s' },
+        { kind: 'entry', from: 'app', to: 'u/m/s' },
+      ],
     );
 
     expect(new RouteParamsRule().check(graph)).toEqual([]);
-    expect(new ScreenUrlRule().check(graph)).toEqual([
+    expect(new ScreenUrlRule(['app']).check(graph)).toEqual([
       `параметр x экрана u/m/s не выражается в URL: ${KIND}`,
     ]);
   });
@@ -496,36 +521,46 @@ describe('Правила на графе, собранном вручную: у�
         .map((_part, index) =>
           node(parts.slice(0, index + 1).join('/'), 'group'),
         );
-      const graph = graphOf([
-        ...ancestors,
-        node(id, 'screen', {
-          params: { type: 'object', properties: { x: { type: 'array' } } },
-        }),
-        node('app', 'app'),
-        node('app/go', 'pageRoute', { path: '/c/d', entry: 'start' }),
-      ]);
+      const graph = graphOf(
+        [
+          ...ancestors,
+          node(id, 'screen', {
+            params: { type: 'object', properties: { x: { type: 'array' } } },
+          }),
+          node('app', 'app'),
+          node('app/go', 'pageRoute', { path: '/c/d', entry: 'start' }),
+        ],
+        [{ kind: 'entry', from: 'app', to: id }],
+      );
 
       expect(new RouteCommonRule().check(graph)).toEqual([]);
-      expect(new ScreenUrlRule().check(graph)).toEqual([]);
+      expect(new ScreenUrlRule(['app']).check(graph)).toEqual([]);
     },
   );
 
   test('рядом с пропущенным узлом экран из трёх сегментов читается как обычно', () => {
-    const graph = graphOf([
-      node('a', 'group'),
-      node('a/b', 'group'),
-      node('a/b/c', 'group'),
-      node('a/b/c/d', 'screen', {
-        params: { properties: { x: { type: 'array' } } },
-      }),
-      node('u', 'group'),
-      node('u/m', 'group'),
-      node('u/m/s', 'screen', {
-        params: { properties: { y: { type: 'array' } } },
-      }),
-    ]);
+    const graph = graphOf(
+      [
+        node('a', 'group'),
+        node('a/b', 'group'),
+        node('a/b/c', 'group'),
+        node('a/b/c/d', 'screen', {
+          params: { properties: { x: { type: 'array' } } },
+        }),
+        node('u', 'group'),
+        node('u/m', 'group'),
+        node('u/m/s', 'screen', {
+          params: { properties: { y: { type: 'array' } } },
+        }),
+        node('app', 'app'),
+      ],
+      [
+        { kind: 'entry', from: 'app', to: 'a/b/c/d' },
+        { kind: 'entry', from: 'app', to: 'u/m/s' },
+      ],
+    );
 
-    expect(new ScreenUrlRule().check(graph)).toEqual([
+    expect(new ScreenUrlRule(['app']).check(graph)).toEqual([
       `параметр y экрана u/m/s не выражается в URL: ${KIND}`,
     ]);
   });
@@ -712,6 +747,50 @@ describe('PG-07: экран набора выражается в URL', () => {
   });
 });
 
+describe('PG-06 и PG-07: только экраны приложений (D-UI-284)', () => {
+  const array = v.strictObject({ x: v.array(v.string()) });
+  const ROUTES = [
+    route('home', '/', 'start'),
+    route('clash', '/todo/odd', 'start'),
+  ];
+  const report = (place: Place) =>
+    reportOf(solo(array, 'todo', [], ['soloPages'], [place]).scene(ROUTES));
+  const clash = (app: string) =>
+    `PG-06: маршрут ${app}/clash: шаблон /todo/odd совпадает с общим путём экрана soloUi/todo/odd (/todo/odd)`;
+  const inexpressible = `PG-07: параметр x экрана soloUi/todo/odd не выражается в URL: ${KIND}`;
+
+  test('экран вне приложения — PG-06 и PG-07 молчат', () => {
+    const outside = report('outside');
+
+    expect(outside.rule('PG-06')).toEqual([]);
+    expect(outside.rule('PG-07')).toEqual([]);
+  });
+
+  test.each([
+    ['сторис', 'story'],
+    ['только входом', 'entry'],
+  ] as const)('экран приложения (%s) — по строке', (_name, place) => {
+    const own = report(place);
+
+    expect(own.rule('PG-06')).toEqual([clash('soloPages')]);
+    expect(own.rule('PG-07')).toEqual([inexpressible]);
+  });
+
+  test('два приложения, экран у одного: PG-06 — только по его маршруту, PG-07 — одна строка', () => {
+    const { scene } = solo(
+      array,
+      'todo',
+      [],
+      ['firstPages', 'secondPages'],
+      ['outside', 'story'],
+    );
+    const both = reportOf(scene(ROUTES));
+
+    expect(both.rule('PG-06')).toEqual([clash('secondPages')]);
+    expect(both.rule('PG-07')).toEqual([inexpressible]);
+  });
+});
+
 describe('Круг «адрес → URL → адрес» на примерах — не правило графа', () => {
   const LENGTH = v.strictObject({
     q: v.pipe(
@@ -811,8 +890,9 @@ describe('Соответствие правил и сборки PageUrls', () =>
     params: StrictSchema,
     module: string | undefined,
     bad: boolean,
+    place: Place = 'story',
   ): Row => {
-    const built = solo(params, module);
+    const built = solo(params, module, [], ['soloPages'], [place]);
     const routes = [route('home', '/', 'start')];
     const app = built.apps[0] as AnyUiAppDef;
     return { name, scene: built.scene(routes), app, routes, bad };
@@ -922,6 +1002,20 @@ describe('Соответствие правил и сборки PageUrls', () =>
       true,
     ),
     soloRow('PG-07: имя модуля my-module', stringParams, 'my-module', true),
+    soloRow(
+      'PG-07: экран только входом',
+      v.strictObject({ x: v.array(v.string()) }),
+      undefined,
+      true,
+      'entry',
+    ),
+    soloRow(
+      'чисто: тот же экран вне приложения',
+      v.strictObject({ x: v.array(v.string()) }),
+      undefined,
+      false,
+      'outside',
+    ),
     soloRow(
       'чисто: строка, булево, вариант',
       v.strictObject({

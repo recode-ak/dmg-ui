@@ -86,7 +86,7 @@ export class PageGraphProvider implements GraphProvider {
       new RouteOverlapRule(),
       new RouteParamsRule(),
       new RouteCommonRule(),
-      new ScreenUrlRule(),
+      new ScreenUrlRule(apps),
       new PagePlaceRule(apps),
       new ScreenRefreshRule(apps),
     ];

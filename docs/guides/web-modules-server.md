@@ -48,6 +48,8 @@ const page = process.argv.includes('--dev')
 const server = await servePage<AppUser>({
   app: LibraryWebUiAppDef,
   server: new UiServer({
+    // То же приложение, что у страницы: без него или с другим — бросок.
+    app: LibraryWebUiAppDef,
     set: LibraryUiSetDef,
     dispatch: new ApiAppDispatch(app.api),
     context,
@@ -121,6 +123,7 @@ if (import.meta.main) {
 ## Чего гайд не даёт
 
 - В этом `main.ts` нет входа: пропуск получает любой, кто открыл страницу, и живёт он до перезапуска. Настоящий — [Вход через Telegram](./web-modules-telegram.md).
+- Своей ограды подписок у продукта нет: любой открывший страницу, в том числе гость, подписывается на любой экран приложения ([D-UI-284](../decisions.md) закрывает только экраны вне него). Сигнал без данных, но выдаёт, что событие случилось, — экранам не для гостя запись `refresh` нужна с `subject`.
 - Настройки прокси: `page-server.ts` слушает только петлю, свой домен называет поле `origin` — [что нужно от прокси](./web-modules-telegram.md#4-до-выкатки).
 
 ## Обновление взятого
