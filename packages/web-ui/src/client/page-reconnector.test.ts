@@ -387,6 +387,18 @@ describe('PageReconnector.follow', () => {
     expect(rig.created).toHaveLength(3);
   });
 
+  test('сервер закрыл за частые кадры (4429) — сразу ступень refusedMs, а не долбить заново', async () => {
+    const rig = reconnector();
+    const end = await connected(rig);
+    rig.r.follow(end, () => {});
+
+    rig.last().closed(PAGE_CLOSE.flood);
+    await flush();
+
+    expect(rig.clock.pending()).toEqual([RECONNECT.refusedMs / 2]);
+    expect(rig.failures).toEqual([]);
+  });
+
   test('счёт пауз сброшен обрывом соединения, прожившего stableMs: после двух сбоев и соединения обрыв снова даёт 250 мс', async () => {
     const rig = reconnector();
     const connecting = rig.r.connect();

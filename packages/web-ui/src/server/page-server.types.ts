@@ -112,10 +112,26 @@ export type PageServerSocket = {
   close(code?: number, reason?: string): void;
 };
 
+/**
+ * Предел кадров одного сокета: `burst` — запас кадров разом (целое от 1),
+ * `perSecond` — пополнение запаса в секунду (число больше 0).
+ */
+export type PageFrameLimit = {
+  readonly burst: number;
+  readonly perSecond: number;
+};
+
 /** Сборка `PageSockets`: порт серверной половины и лог. */
 export type PageSocketsSpec = {
   readonly host: PageServerPort;
   readonly logger: PageLogger;
+  /** Предел кадров сокета; по умолчанию FRAME_LIMIT. */
+  readonly frames?: PageFrameLimit;
+  /**
+   * Часы пополнения запаса кадров, мс; по умолчанию — `Date.now`. Порт
+   * `PageClock` клиента сюда годится, а сервер клиентскую половину не берёт.
+   */
+  readonly clock?: { now(): number };
 };
 
 /**
@@ -130,6 +146,10 @@ export type SocketState = {
   /** Начатые и не кончившиеся `receive`. */
   receiving: number;
   opened: Promise<void>;
+  /** Сколько кадров сокету можно ещё; дробное — пополнение копится. */
+  frames: number;
+  /** Когда запас пополнялся последний раз, по часам моста. */
+  filled: number;
 };
 
 /** Получатель уведомлений в доставке — открытое соединение. */

@@ -1,4 +1,5 @@
 import { err, type Result } from 'dmg-core';
+import { PAGE_CLOSE } from '../wire/page-wire.const';
 import type { ClientEnd } from '../wire/page-wire.types';
 import { RECONNECT } from './page-reconnector.const';
 import type { PageReconnectorSpec } from './page-reconnector.types';
@@ -9,7 +10,8 @@ import { PageSocketEnd } from './page-socket-end';
  * Переподключение вкладки (D-UI-74): попытки соединения с паузой и разбросом,
  * срок ожидания `hello`, после отказа `refused` — сразу ступень
  * `RECONNECT.refusedMs`, выше общего предела (неизвестный пропуск или предел
- * соединений в цикле не повторяются). Счёт
+ * соединений в цикле не повторяются); та же ступень — после закрытия за
+ * частые кадры (`PAGE_CLOSE.flood`, D-UI-287). Счёт
  * пауз сбрасывает только обрыв соединения, прожившего от `hello` не меньше
  * `RECONNECT.stableMs`. Время — только порт `clock`.
  * @see ./page-reconnector.test.ts
@@ -62,12 +64,17 @@ export class PageReconnector {
   ): void {
     this.current = end;
     const since = this.opened.get(end) ?? this.spec.clock.now();
-    end.onBreak(() => {
+    end.onBreak((error) => {
       if (this.closed || this.current !== end) return;
       if (this.spec.clock.now() - since >= RECONNECT.stableMs) {
         this.failures = 0;
       }
-      this.recover(attach).catch((error: unknown) => this.fault(error));
+      // Закрытому за частые кадры долбить заново нельзя: пауза как после
+      // отказа.
+      const failure = error.cause === PAGE_CLOSE.flood ? 'refused' : 'closed';
+      this.recover(failure, attach).catch((thrown: unknown) =>
+        this.fault(thrown),
+      );
     });
   }
 
@@ -106,9 +113,10 @@ export class PageReconnector {
    * `follow` в `faults`: слежение за новым концом уже стоит, попытки идут.
    */
   private async recover(
+    failure: PageDialFailure,
     attach: (next: ClientEnd) => Promise<void> | void,
   ): Promise<void> {
-    const next = await this.dial('closed');
+    const next = await this.dial(failure);
     if (next === undefined) return;
     this.follow(next, attach);
     await attach(next);

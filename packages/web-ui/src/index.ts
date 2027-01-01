@@ -107,6 +107,7 @@ export {
 } from './server/page-host';
 export type {
   PageAdmission,
+  PageFrameLimit,
   PageGateRefusal,
   PageGateSpec,
   PageHeaders,
