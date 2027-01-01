@@ -95,8 +95,9 @@ export class LimitedMessenger implements MessengerPort {
   async notify(
     peer: string,
     message: Message,
+    send?: Pick<SendOptions, 'silent'>,
   ): Promise<Delivery<MessageHandle>> {
-    return this.port.notify(peer, this.fitted('notify', message));
+    return this.port.notify(peer, this.fitted('notify', message), send);
   }
 
   private fitted(operation: MessengerOperation, message: Message): Message {

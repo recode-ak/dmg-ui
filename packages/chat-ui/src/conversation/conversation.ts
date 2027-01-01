@@ -14,6 +14,7 @@ import type { DeliveredNotification, DeliveryOutcome } from 'dmg-ui/server';
 import type {
   MessageHandle,
   MessengerCapabilities,
+  SendOptions,
 } from '../messenger/messenger.types';
 import { ScreenComposer } from '../view/screen-composer';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
@@ -378,8 +379,11 @@ export class Conversation {
    * Уведомление собеседнику, в очереди беседы; исход — дошло, повтор по
    * событию или порт отказал (D-UI-211). Бросок представления — наружу.
    */
-  notify(notification: DeliveredNotification): Promise<DeliveryOutcome> {
-    return this.queue.run(() => this.notices.deliver(notification));
+  notify(
+    notification: DeliveredNotification,
+    send?: Pick<SendOptions, 'silent'>,
+  ): Promise<DeliveryOutcome> {
+    return this.queue.run(() => this.notices.deliver(notification, send));
   }
 
   /** Снимок живого экземпляра ядра; нет экрана — `undefined`. */

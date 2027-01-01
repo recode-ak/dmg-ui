@@ -217,8 +217,16 @@ export type MessengerPort = {
   ): Promise<Delivery<void>>;
   /** Нажатие принято (с текстом); ответа нет в возможностях — ничего, итог `ok`. */
   answer(peer: string, press: string, text?: string): Promise<Delivery<void>>;
-  /** Уведомление: всегда по инициативе; способ (обычное сообщение, шаблон) — мессенджера. */
-  notify(peer: string, message: Message): Promise<Delivery<MessageHandle>>;
+  /**
+   * Уведомление: всегда по инициативе; способ (обычное сообщение, шаблон) —
+   * мессенджера. `send.silent` — прислать без звука (D-UI-291); у мессенджера
+   * без такой возможности третьего параметра нет, весть идёт со звуком.
+   */
+  notify(
+    peer: string,
+    message: Message,
+    send?: Pick<SendOptions, 'silent'>,
+  ): Promise<Delivery<MessageHandle>>;
   /**
    * Удалить сообщение собеседника в его диалоге: `handle` — handle входящего
    * сообщения из сигнала `text` того же собеседника. Беседа зовёт его, когда

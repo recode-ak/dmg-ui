@@ -153,6 +153,7 @@ type NodeOptions = {
   readonly epochs?: () => string;
   readonly texts?: ConversationTextOverrides;
   readonly after?: ConversationsSpec<ExampleUser>['after'];
+  readonly quiet?: ConversationsSpec<ExampleUser>['quiet'];
 };
 
 const world = () => {
@@ -210,6 +211,7 @@ const world = () => {
       epochs: options.epochs ?? epochs,
       ...(options.texts === undefined ? {} : { texts: options.texts }),
       ...(options.after === undefined ? {} : { after: options.after }),
+      ...(options.quiet === undefined ? {} : { quiet: options.quiet }),
     });
     return { conversations, messenger, logger };
   };
@@ -2094,5 +2096,115 @@ describe('Conversations — часы повторов экрана', () => {
     }
 
     expect(lastText(node.messenger)).toContain(CONVERSATION_TEXTS.behind);
+  });
+});
+
+describe('Conversations — уведомление без звука', () => {
+  /** Узел с беседой получателя A и доставленное ему уведомление: исход и запись. */
+  const delivered = async (quiet?: ConversationsSpec<ExampleUser>['quiet']) => {
+    const w = world();
+    const node = w.node(quiet === undefined ? {} : { quiet });
+    await node.conversations.receive(w.signals.enter('start'));
+    const outcome = await node.conversations.deliver(assigned(A, 'e-1'));
+    const [notice, ...rest] = notices(node.messenger);
+    expect(rest).toEqual([]);
+    return { ...node, outcome, notice };
+  };
+
+  test.each([
+    ['значением', () => true],
+    ['промисом', async () => true],
+  ] as const)(
+    'quiet ответил true %s — без звука; в порт пришло само уведомление',
+    async (_, answer) => {
+      const asked: DeliveredNotification[] = [];
+      const node = await delivered((notice) => {
+        asked.push(notice);
+        return answer();
+      });
+
+      expect(node.outcome).toBe('delivered');
+      expect(node.notice).toMatchObject({ via: 'notify', silent: true });
+      expect(asked).toEqual([assigned(A, 'e-1')]);
+      expect(node.logger.records).toEqual([]);
+    },
+  );
+
+  test.each([
+    ['false', () => false],
+    ['промис false', async () => false],
+  ] as const)('quiet ответил %s — со звуком', async (_, quiet) => {
+    const node = await delivered(quiet);
+
+    expect(node.outcome).toBe('delivered');
+    expect(node.notice).toBeDefined();
+    expect(node.notice).not.toHaveProperty('silent');
+  });
+
+  test('порта quiet нет — со звуком', async () => {
+    const node = await delivered();
+
+    expect(node.notice).toBeDefined();
+    expect(node.notice).not.toHaveProperty('silent');
+  });
+
+  test.each([
+    [
+      'бросок',
+      () => {
+        throw new RangeError('час получателя Сыр');
+      },
+    ],
+    [
+      'отказ промиса',
+      async () => {
+        throw new RangeError('час получателя Сыр');
+      },
+    ],
+  ] as const)(
+    '%s quiet — уведомление дошло со звуком, warn без данных',
+    async (_, quiet) => {
+      const node = await delivered(quiet);
+
+      expect(node.outcome).toBe('delivered');
+      expect(node.notice).toBeDefined();
+      expect(node.notice).not.toHaveProperty('silent');
+      expect(node.logger.records).toEqual([
+        {
+          level: 'warn',
+          source: 'chat-ui',
+          message: CONVERSATION_TEXTS.quietFailed,
+          meta: { messenger: 'memory-editing', name: 'RangeError' },
+        },
+      ]);
+    },
+  );
+
+  test('повтор по событию при quiet — repeat, второй вести нет', async () => {
+    const w = world();
+    const node = w.node({ quiet: () => true });
+    await node.conversations.receive(w.signals.enter('start'));
+
+    const outcomes = [
+      await node.conversations.deliver(assigned(A, 'e-1')),
+      await node.conversations.deliver(assigned(A, 'e-1')),
+    ];
+
+    expect(outcomes).toEqual(['delivered', 'repeat']);
+    expect(notices(node.messenger)).toHaveLength(1);
+  });
+
+  test('зависшее решение quiet не держит беседу получателя', async () => {
+    const w = world();
+    const held = Promise.withResolvers<boolean>();
+    const node = w.node({ quiet: () => held.promise });
+    const outcome = node.conversations.deliver(assigned(A, 'e-1'));
+
+    await node.conversations.receive(w.signals.enter('start'));
+
+    expect(node.messenger.journal.length).toBeGreaterThan(0);
+    expect(notices(node.messenger)).toEqual([]);
+    held.resolve(true);
+    await expect(outcome).resolves.toBe('delivered');
   });
 });

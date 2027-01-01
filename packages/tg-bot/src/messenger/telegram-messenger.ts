@@ -83,8 +83,9 @@ export class TelegramMessenger implements MessengerPort {
   async notify(
     peer: string,
     message: Message,
+    send?: Pick<SendOptions, 'silent'>,
   ): Promise<Delivery<MessageHandle>> {
-    return this.deliver('notify', peer, message);
+    return this.deliver('notify', peer, message, send);
   }
 
   async update(

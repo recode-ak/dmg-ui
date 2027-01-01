@@ -162,6 +162,19 @@ describe('TelegramMessenger — показ и уведомление', () => {
     });
   });
 
+  test('notify без звука — disable_notification; без признака и со звуком поля нет', async () => {
+    const { api, messenger } = setup();
+
+    await messenger.notify(PEER, HELLO, { silent: true });
+    await messenger.notify(PEER, HELLO, { silent: false });
+    await messenger.notify(PEER, HELLO);
+
+    const [silent, loud, plain] = sends(api);
+    expect(silent).toMatchObject({ disable_notification: true });
+    expect(loud).not.toHaveProperty('disable_notification');
+    expect(plain).not.toHaveProperty('disable_notification');
+  });
+
   test('show с инициативой — тот же sendMessage', async () => {
     const { api, messenger } = setup();
     const port: MessengerPort = messenger;

@@ -614,6 +614,14 @@ export type ConversationsSpec<U extends Identified> = {
   readonly people: (sender: string) => Promise<string | undefined>;
   /** uuid → собеседник в этом мессенджере (личный чат); нет — `undefined`. Обратный к `people`. */
   readonly peers: (person: string) => Promise<string | undefined>;
+  /**
+   * Прислать уведомление без звука (D-UI-291): решает получатель, имя, след и
+   * час. Нет порта, `false`, бросок или отказ промиса — со звуком. Зовётся
+   * до очереди собеседника, в том числе на повтор события.
+   */
+  readonly quiet?: (
+    notice: DeliveredNotification,
+  ) => boolean | Promise<boolean>;
   readonly callers: RecipientCallers<U>;
   readonly places: PersonPlaces;
   /** Вход «в начало»; по умолчанию `start`. */

@@ -3,7 +3,7 @@ import { FORM_TEXTS, type NotificationActions } from 'dmg-ui';
 import type { DeliveredNotification } from 'dmg-ui/server';
 import { LinkText } from '../message/link-text';
 import type { Message } from '../message/message.types';
-import type { MessengerPort } from '../messenger/messenger.types';
+import type { MessengerPort, SendOptions } from '../messenger/messenger.types';
 import type { AppChatViews } from '../view/app-chat-views';
 import { MAX_NOTIFIED } from './conversation.const';
 import type { NoticeEntry } from './conversation.types';
@@ -58,6 +58,7 @@ export class ConversationNotices {
   /** `repeat` — уже доставлено по этому событию; `undelivered` — порт отказал. Бросок представления — наружу. */
   async deliver(
     n: DeliveredNotification,
+    send?: Pick<SendOptions, 'silent'>,
   ): Promise<'delivered' | 'repeat' | 'undelivered'> {
     const { messenger, peer, views, refs, replies, log, output } = this.parts;
     // Получатель — сама беседа: в ключ не входит; в снимок идёт хэш, не id события.
@@ -83,7 +84,7 @@ export class ConversationNotices {
     const links = message.options.map((option) => option.ref);
     let delivery: Awaited<ReturnType<typeof messenger.notify>>;
     try {
-      delivery = await messenger.notify(peer, message);
+      delivery = await messenger.notify(peer, message, send);
     } catch (error) {
       // Бросок порта: ссылок в таблице не остаётся, бросок идёт к узлу.
       refs.drop(links);
