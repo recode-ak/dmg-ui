@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
 import { InputForm } from 'dmg-ui';
 import type { ModulePage, ModuleRegion, PageForm } from 'dmg-ui/web-ui';
+import { createRawSnippet } from 'svelte';
 import * as v from 'valibot';
 import type { ScreenSession } from '../../../frontend/web-app-kit/screen-session';
 import type { ScreenShow } from '../../../frontend/web-app-kit/screen-views';
@@ -95,11 +96,16 @@ const pageOf = ({ state, forms = [], rows = [] }: Over = {}): ModulePage => {
   } as unknown as ModulePage;
 };
 
-const markup = (over: Over = {}, page = pageOf(over)): string =>
+const markup = (
+  over: Over = {},
+  page = pageOf(over),
+  props: object = {},
+): string =>
   view
     .render({
       page,
       draws: () => ({ title: 'Задачи', show: () => over.show ?? {} }),
+      ...props,
     })
     // Метки гидратации тестам не нужны.
     .replace(/<!--.*?-->/g, '')
@@ -135,6 +141,19 @@ describe('ScreenView — разметка Svelte', () => {
     expect(checked({ check: true, refreshing: true })).toMatch(
       /<button[^>]*aria-disabled="true"[^>]*> ?Проверить/,
     );
+  });
+
+  it('своё тело — после сведений, перед главным действием; без него места нет', () => {
+    const over: Over = {
+      forms: [create()],
+      show: { facts: [{ label: 'Срок', text: 'завтра' }] },
+    };
+    const body = createRawSnippet(() => ({ render: () => '<p>Тело</p>' }));
+
+    expect(markup(over, pageOf(over), { body })).toMatch(
+      /завтра.*<\/dl> ?<p>Тело<\/p> ?<form data-form="create"/,
+    );
+    expect(markup(over)).toMatch(/завтра.*<\/dl> ?<form data-form="create"/);
   });
 
   it('вопрос: «Да» и «Отмена»; пока «Да» в пути, не нажать обе', () => {
