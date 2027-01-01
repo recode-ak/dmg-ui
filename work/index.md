@@ -6,6 +6,7 @@
 
 ## В работе
 
+- [Страница и бот на одном наборе: адреса, вызовы и виды — по приложению](./works/2027-01-01-page-app-screens/work.md) — форма готова, кода нет; тот же релиз agora `shkola-web`, ветка `page-app-screens`.
 - [Вход через Telegram на настоящих телефонах](./works/2026-12-31-phone-sign-in/work.md) — проба; релиз agora `shkola-web`, ветка `shkola-web`.
 
 ## Ждёт выпуска
