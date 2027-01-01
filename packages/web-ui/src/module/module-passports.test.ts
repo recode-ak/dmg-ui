@@ -24,6 +24,7 @@ const route = (path: string, entry: string, visible = false) =>
 const app = {
   name: 'twoModules',
   set: ExampleUiSetDef,
+  stories: [],
   entries: {
     tasks: { address: TaskListScreenDef.at({ page: 0 }) },
     me: { address: ProfileSummaryScreenDef.at({}) },
@@ -31,7 +32,7 @@ const app = {
 } as unknown as AnyUiAppDef;
 
 describe('ModulePassports', () => {
-  test('по паспорту на модуль набора; адреса и меню — из маршрутов его экранов', () => {
+  test('по паспорту на модуль с экраном приложения; адреса и меню — из маршрутов его экранов', () => {
     const passports = ModulePassports.of(
       ExamplePagesUiAppDef,
       examplePagesRoutes,
@@ -82,5 +83,43 @@ describe('ModulePassports', () => {
     expect(() =>
       ModulePassports.of(app, [route('/x/:page', 'tasks', true)]),
     ).toThrow('/x/:page');
+  });
+});
+
+describe('ModulePassports — только модули с экраном приложения (D-UI-284)', () => {
+  /** Приложение с входами `entries`; сторис нет. */
+  const part = (entries: object) =>
+    ({
+      name: 'part',
+      set: ExampleUiSetDef,
+      stories: [],
+      entries,
+    }) as unknown as AnyUiAppDef;
+  const tasks = { address: TaskListScreenDef.at({ page: 0 }) };
+  const me = { address: ProfileSummaryScreenDef.at({}) };
+  const names = (app: AnyUiAppDef, routes: readonly PageRouteDef[] = []) =>
+    ModulePassports.of(app, routes).map((passport) => passport.name);
+
+  test('модуль без экранов приложения — паспорта нет', () => {
+    expect(names(part({ tasks }), [route('/', 'tasks')])).toEqual(['todo']);
+  });
+
+  test('экран только через вход — паспорт есть', () => {
+    expect(names(part({ me }))).toEqual(['profile']);
+  });
+
+  test('экран без маршрутов — паспорт без адресов и меню', () => {
+    expect(ModulePassports.of(part({ tasks }), [])).toEqual([
+      expect.objectContaining({ name: 'todo', routes: [], menu: [] }),
+    ]);
+  });
+
+  test('порядок — как в наборе, а не входов', () => {
+    expect(names(part({ me, tasks }))).toEqual(
+      ExampleUiSetDef.modules
+        .map((module) => module.name)
+        .filter((name) => name === 'todo' || name === 'profile'),
+    );
+    expect(names(part({ me, tasks }))).toHaveLength(2);
   });
 });

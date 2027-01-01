@@ -561,7 +561,7 @@ const opened = async (
   const end = await connect();
   const failing: ModuleEntry<HTMLElement>[] = [
     {
-      passport: {} as ModuleEntry<HTMLElement>['passport'],
+      passport: { name: 'todo' } as ModuleEntry<HTMLElement>['passport'],
       load: () => Promise.reject(new Error('нет куска')),
     },
   ];

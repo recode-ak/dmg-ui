@@ -2,7 +2,12 @@ import { describe, expect, it } from 'bun:test';
 import { CoreErrors, ErrorDef, err, type SerializedResult } from 'dmg-core';
 import { useTempDir } from 'dmg-core/testing';
 import { AddressCodec } from 'dmg-ui';
-import { ModuleShell, type PageClient, PageWire } from 'dmg-ui/web-ui';
+import {
+  type ModuleEntry,
+  ModuleShell,
+  type PageClient,
+  PageWire,
+} from 'dmg-ui/web-ui';
 import { MemoryPageHistory } from 'dmg-ui/web-ui/testing';
 import {
   AssignedTasksScreenDef,
@@ -11,7 +16,9 @@ import {
   UserCardScreenDef,
 } from '../../../platform/ui';
 import { exampleCodes } from '../../example-codes';
+import { examplePagesRoutes } from '../../web/example-pages.routes';
 import { ExamplePagesUiAppDef } from '../../web/example-pages.ui-app';
+import { exampleWebPlacements } from '../../web/example-web.placements';
 import {
   type DispatchWrap,
   type ExampleTab,
@@ -24,8 +31,6 @@ import {
   TOKEN_BORIS,
   taskIdOf,
 } from '../../web/testing/example-world';
-import { exampleWebAppPlacements } from '../example-web-app.placements';
-import { exampleWebAppRoutes } from '../example-web-app.routes';
 import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { sendLeave } from '../page-leave/leave-mark';
 import { webAppNotes } from '../web-app-notes';
@@ -39,11 +44,16 @@ const card = new AddressCodec(ExampleUiSetDef).encode(
   AssignedTasksScreenDef.at({}),
 );
 
-/** Приложение каркаса — то же, что на странице примера. */
+/** Входы всех модулей набора: без входа область экрана — «нет такой». */
+const ENTRIES = ExampleUiSetDef.modules.map(
+  ({ name }) => ({ passport: { name } }) as unknown as ModuleEntry<object>,
+);
+
+/** Приложение, маршруты и размещения — те же, что у клиента вкладки. */
 const PAGES = {
-  app: ExampleWebAppUiAppDef,
-  routes: exampleWebAppRoutes,
-  placements: exampleWebAppPlacements,
+  app: ExamplePagesUiAppDef,
+  routes: examplePagesRoutes,
+  placements: exampleWebPlacements,
   notes: async () => webAppNotes(ExampleWebAppUiAppDef),
 };
 
@@ -57,7 +67,7 @@ const opened = async () => {
   const shell = new ModuleShell<object>({
     ...PAGES,
     client: tab.client,
-    entries: [],
+    entries: ENTRIES,
     theme: { get: () => 'light', subscribe: () => () => {} },
     fault: () => {},
     now: Date.now,
@@ -132,7 +142,7 @@ describe('неразборчивая соседняя область — на н
     const shell = new ModuleShell<object>({
       ...PAGES,
       client: tab.client,
-      entries: [],
+      entries: ENTRIES,
       theme: { get: () => 'light', subscribe: () => () => {} },
       fault: () => {},
       now: Date.now,
@@ -176,7 +186,7 @@ describe('«Повторить» — на настоящем клиенте', ()
     new ModuleShell<object>({
       ...PAGES,
       client: tab.client,
-      entries: [],
+      entries: ENTRIES,
       theme: { get: () => 'light', subscribe: () => () => {} },
       fault: () => {},
       now: Date.now,
@@ -268,7 +278,7 @@ const shellOver = (tab: ExampleTab) =>
   new ModuleShell<object>({
     ...PAGES,
     client: tab.client,
-    entries: [],
+    entries: ENTRIES,
     theme: { get: () => 'light', subscribe: () => () => {} },
     fault: () => {},
     now: Date.now,

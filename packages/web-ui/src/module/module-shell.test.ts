@@ -4,6 +4,7 @@ import { type Address, AddressCodec, type AddressJson, UiAppDef } from 'dmg-ui';
 import {
   ExampleUiSetDef,
   ProfileSummaryScreenDef,
+  TaskCardScreenDef,
   TaskListScreenDef,
   UserCardScreenDef,
 } from 'dmg-ui/example';
@@ -13,8 +14,9 @@ import { PAGE_CHANNEL } from '../page-channel.const';
 import { PageRouteDef } from '../url/page-route-def';
 import type { PageNotes } from '../view/page-notes';
 import type { PageViewState } from '../view/page-view-state.types';
-import type { AppGiven } from './module.types';
+import type { AppGiven, ModuleEntry } from './module.types';
 import { ModuleShell, type ModuleShellSpec } from './module-shell';
+import type { ModuleSlot } from './module-slot';
 
 // Приложение, маршруты и размещения собраны здесь: каркасу пример не нужен.
 
@@ -39,6 +41,13 @@ const APP = UiAppDef.define({
     profile: entry(ProfileSummaryScreenDef.at({})),
   },
 });
+
+/** Входы модулей по именам: коду в этих тестах не быть загруженным. */
+const modules = (...names: string[]) =>
+  names.map(
+    (name) => ({ passport: { name } }) as unknown as ModuleEntry<object>,
+  );
+const ALL = modules('todo', 'users', 'profile');
 
 const route = (name: string, path: string, entryName: string) =>
   PageRouteDef.define({
@@ -174,6 +183,9 @@ const LEFT: PageLeftAct = {
 const shell = (
   subject?: unknown,
   client: Partial<ModuleShellSpec<object>['client']> = {},
+  over: Partial<
+    Pick<ModuleShellSpec<object>, 'app' | 'entries' | 'routes' | 'placements'>
+  > = {},
 ) => {
   const link = session(subject);
   const theme = themes();
@@ -221,13 +233,15 @@ const shell = (
       }),
       ...client,
     },
-    entries: [],
+    entries: ALL,
     notes: () => {
       calls.push(['notes']);
       return noWords();
     },
     theme: theme.source,
-    fault: () => calls.push(['fault']),
+    fault: (module) =>
+      calls.push(module === undefined ? ['fault'] : ['fault', module]),
+    ...over,
   });
   return {
     made,
@@ -977,5 +991,158 @@ describe('ModuleShell — уведомления', () => {
     made.forgetNote('1');
 
     expect(made.notice().notes).toEqual([]);
+  });
+});
+
+describe('ModuleShell — экран вне приложения (D-UI-284)', () => {
+  /** Приложение, взявшее только список задач. */
+  const tasksOnly = UiAppDef.define({
+    name: 'tasksOnly',
+    label: 'Только задачи',
+    description: 'Приложение с одним экраном набора.',
+    set: ExampleUiSetDef,
+    channel: PAGE_CHANNEL,
+    stories: [],
+    entries: { start: entry(TaskListScreenDef.at({ page: 0 })) },
+  });
+  const USER = '00000000-0000-4000-8000-000000000001';
+  const ready = (address: Address): PageViewState => ({
+    ...EMPTY,
+    status: 'ready',
+    address: json.encode(address),
+  });
+  const user = ready(UserCardScreenDef.at({ userId: USER }));
+  const card = ready(TaskCardScreenDef.at({ taskId: USER }));
+  const list = ready(TaskListScreenDef.at({ page: 0 }));
+
+  const narrow = () => {
+    const rig = shell(
+      undefined,
+      {},
+      {
+        app: tasksOnly,
+        entries: modules('todo'),
+        routes: [route('tasks', '/', 'start')],
+        placements: [],
+      },
+    );
+    rig.made.watch(() => {});
+    const bar = (region: string) =>
+      rig.made.bars().find((each) => each.region === region);
+    const faults = () =>
+      rig.calls.filter((call) => (call as [string])[0] === 'fault');
+    return { ...rig, bar, faults };
+  };
+
+  /** Что место области получило от каркаса. */
+  const slot = () => {
+    const seen: string[] = [];
+    const made = {
+      put: (given: ModuleEntry<object>) => seen.push(given.passport.name),
+      clear: () => seen.push('clear'),
+    } as unknown as ModuleSlot<object>;
+    return { made, seen };
+  };
+
+  it.each([
+    ['невзятого модуля в main', 'main', user, 'users'],
+    ['невзятого модуля в modal', 'modal', user, 'users'],
+    ['чужой взятого модуля в main', 'main', card, 'todo'],
+    ['чужой взятого модуля в modal', 'modal', card, 'todo'],
+  ])(
+    'экран %s — «нет такой», fault и модуль не ставится',
+    (_, region, state, module) => {
+      const { made, change, bar, faults } = narrow();
+      const place = slot();
+      made.connect(region as 'main', place.made);
+      place.seen.length = 0;
+
+      change(region, state);
+
+      expect(bar(region)?.place).toEqual({ kind: 'absent' });
+      expect(bar(region)?.href).toBeUndefined();
+      expect(place.seen).not.toContain(module);
+      expect(faults()).toEqual([['fault', module]]);
+    },
+  );
+
+  it('область modal с таким экраном открыта и закрывается', () => {
+    const { made, change, bar, calls } = narrow();
+
+    change('modal', user);
+    made.close('modal');
+
+    expect(bar('modal')).toMatchObject({ open: true, closable: true });
+    expect(calls).toContainEqual(['close', 'modal']);
+  });
+
+  it.each(['loading', 'refused'] as const)(
+    'чужой экран в состоянии %s — тоже «нет такой», без «Повторить»',
+    (status) => {
+      const { change, bar } = narrow();
+
+      change('main', { ...user, status, failed: true });
+
+      expect(bar('main')?.place).toEqual({ kind: 'absent' });
+    },
+  );
+
+  it('код чужого экрана не открылся — всё равно «нет такой», а свой — «не открылось»', () => {
+    const { change, bar } = narrow();
+    /** Неудача открытия: адреса в состоянии клиента уже нет. */
+    const broken: PageViewState = { ...EMPTY, note: 'Нет', failed: true };
+
+    change('side', { ...user, status: 'loading' });
+    change('side', broken);
+    change('side', { ...broken });
+    expect(bar('side')?.place).toEqual({ kind: 'absent' });
+
+    change('side', { ...list, status: 'loading' });
+    change('side', broken);
+    expect(bar('side')?.place).toEqual({ kind: 'failed' });
+  });
+
+  it('fault — раз на показ, не на перерисовку', () => {
+    const { made, change, faults } = narrow();
+
+    change('main', { ...user, status: 'loading' });
+    change('main', user);
+    change('main', { ...user, refreshing: true });
+    made.bars();
+    made.bars();
+    expect(faults()).toHaveLength(1);
+
+    change('main', list);
+    change('main', user);
+    expect(faults()).toHaveLength(2);
+  });
+
+  it('модуль забыт в entries — те же слова и fault', () => {
+    const { made, change, calls } = shell(
+      undefined,
+      {},
+      { entries: modules('todo') },
+    );
+    made.watch(() => {});
+
+    change('main', user);
+
+    expect(made.bars()[0]?.place).toEqual({ kind: 'absent' });
+    expect(calls.filter((call) => (call as [string])[0] === 'fault')).toEqual([
+      ['fault', 'users'],
+    ]);
+  });
+
+  it('свой экран — модуль ставится, fault нет', () => {
+    const { made, change, bar, faults } = narrow();
+    const place = slot();
+    made.connect('main', place.made);
+
+    change('main', list);
+
+    expect(bar('main')?.place).toEqual({ kind: 'shown' });
+    expect(bar('main')?.href).toBe('/');
+    expect(place.seen).toContain('todo');
+    expect(faults()).toEqual([]);
   });
 });

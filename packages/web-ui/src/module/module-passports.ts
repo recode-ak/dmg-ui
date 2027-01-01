@@ -1,4 +1,4 @@
-import type { AnyUiAppDef, AnyUiModuleDef } from 'dmg-ui';
+import { type AnyUiAppDef, type AnyUiModuleDef, AppScreens } from 'dmg-ui';
 import { PagePath } from '../url/page-path';
 import type { PageRouteDef } from '../url/page-route-def';
 import { MODULE_CONTRACT } from './module.const';
@@ -33,8 +33,9 @@ const owned = (app: AnyUiAppDef, route: PageRouteDef): Owned => {
 };
 
 /**
- * Паспорта модулей из описания: адреса модуля — маршруты его экранов, меню —
- * видимые из них. Адрес, общий двум модулям, — ошибка сборки, бросок. Объект,
+ * Паспорта модулей из описания — только модулям с экраном приложения
+ * (`AppScreens`, D-UI-284), в порядке набора: адреса модуля — маршруты его
+ * экранов, меню — видимые из них. Адрес, общий двум модулям, — ошибка сборки, бросок. Объект,
  * а не класс: преобразование без состояния (biome `noStaticOnlyClass`).
  * @see ./module-passports.test.ts
  */
@@ -57,7 +58,11 @@ export const ModulePassports = {
       }
       claimed.push(next);
     }
-    return app.set.modules.map((module) => {
+    const screens = new Set(AppScreens.of(app));
+    const taken = app.set.modules.filter((module) =>
+      module.screens.some((screen) => screens.has(screen)),
+    );
+    return taken.map((module) => {
       const own = claimed.filter((o) => o.module === module);
       return {
         contract: MODULE_CONTRACT,
