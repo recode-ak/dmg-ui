@@ -155,6 +155,7 @@ describe('web-приложение: уведомление видно на ст�
     'фокус ушёл из списка — список свёрнут; «Скрыть» в нём его не сворачивает; Escape — сворачивает и возвращает фокус',
     async () => {
       const { page, anna } = await opened();
+      await page.keepWindowFocus();
       await anna.assign('Хлеб', BORIS);
       await anna.assign('Молоко', BORIS);
       await arrived(page, 2);
@@ -200,6 +201,7 @@ describe('web-приложение: уведомление видно на ст�
     'фокус клавиатуры в шапке виден поверх строки; без него строка лежит на шапке',
     async () => {
       const { page, anna } = await opened();
+      await page.keepWindowFocus();
       await anna.assign('Хлеб', BORIS);
       await arrived(page, 1);
       expect(await page.evaluate<string>(AT_NAME)).toBe('строка');

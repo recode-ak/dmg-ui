@@ -257,6 +257,19 @@ export class BrowserPage {
     }
   }
 
+  /**
+   * Вкладка считает окно своим, даже если Chrome под нагрузкой снял с него
+   * фокус: события фокуса и кольцо на месте. Не для тестов ухода со вкладки —
+   * `visibilitychange` после этого не приходит (DEBT-UI-148).
+   */
+  async keepWindowFocus(): Promise<void> {
+    await this.connection.send(
+      'Emulation.setFocusEmulationEnabled',
+      { enabled: true },
+      this.sessionId,
+    );
+  }
+
   /** Окно заданного размера и тема системы (`prefers-color-scheme`). */
   async view({ width, height, theme, motion }: PageWindow): Promise<void> {
     await this.connection.send(
