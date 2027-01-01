@@ -28,6 +28,7 @@ import { LibraryUiSetDef } from '../../../platform/ui';
 import { App } from '../../assembly/app';
 import { LibraryWebUiAppDef } from '../library-web.ui-app';
 import { codeVersion, readPage } from './page-build';
+import { SHELL_WORDS } from '../client/shell-texts.const';
 import { servePage } from './page-server';
 
 // Учебный вход: пропуск выдаётся каждому новому человеку; `Map` живёт до
@@ -77,6 +78,8 @@ const server = await servePage<AppUser>({
   ...page,
   logger,
   title: 'Библиотека',
+  // Что видно, пока клиент не встал (D-UI-288).
+  wait: SHELL_WORDS,
   port: 3000,
   // Проверь здесь то, без чего страница не работает.
   health: async () => true,
@@ -88,6 +91,8 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => void server.stop().then(() => process.exit(0)));
 }
 ```
+
+`wait` — слова заготовки: «загружаем», «дольше обычного» и «повторить». Она стоит в HTML и работает без скрипта — когда не принят сокет или не приехал код: через 10 секунд появляется ссылка на тот же адрес. Сроки задают классы `dmg-wait` из `parts.css`, поля — `page.css`. Клиент убирает заготовку, очищая корень перед `mount`. Без поля страница пуста, пока клиент не встал.
 
 `UiNotifier`, доставляющий странице ([Уведомление на странице](./web-modules-notes.md)), берёт то же приложение, что страница и сервер: по нему собраны слова `PageNotes` и открыты операции экранов, на которые ведут ссылки.
 
@@ -119,8 +124,6 @@ if (import.meta.main) {
 ```
 
 Дальше: [запуск и остановка](./web-modules-run.md), [сборка и выкатка](./web-modules-build.md), [перечитывание и проверка](./web-modules-check.md).
-
----
 
 ## Чего гайд не даёт
 

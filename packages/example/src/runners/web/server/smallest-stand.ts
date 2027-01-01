@@ -5,6 +5,7 @@ import { ExampleWebAppUiAppDef } from '../../web-app/example-web-app.ui-app';
 import type { PageAssets } from '../../web-app/server/page-assets';
 import type { PageInstall } from '../../web-app/server/page-install';
 import { type PagePasses, servePage } from '../../web-app/server/page-server';
+import { SHELL_WORDS } from '../../web-app/smallest/shell-texts.const';
 import { PLACES } from './runner-web.const';
 
 export type SmallestStandSpec = {
@@ -58,6 +59,7 @@ export const serveSmallestStand = (spec: SmallestStandSpec) => {
     assets: spec.assets,
     ...(spec.install === undefined ? {} : { install: spec.install }),
     title: 'Задачи',
+    wait: SHELL_WORDS,
     port: spec.port,
     ...(signIn === undefined ? {} : { signIn }),
     ...(health === undefined ? {} : { health }),

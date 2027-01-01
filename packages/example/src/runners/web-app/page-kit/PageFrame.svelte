@@ -37,7 +37,7 @@ const {
   words: PageWords;
   /** Слова о связи после нажатия без неё (`openPage`). */
   link: ViewSource<LinkState>;
-  /** Взять новый выпуск: перезагрузка страницы. */
+  /** Перезагрузка страницы: взять новый выпуск или не приехавший код. */
   update(): void;
   /** Шапка: знак, меню, человек; путь открытого экрана и связь. */
   top: Snippet<[string | undefined, PageNotice]>;
@@ -67,6 +67,17 @@ const current = $derived(
 );
 const beside = $derived(bars.some((bar) => bar.closable && bar.open));
 const front = $derived(bars.find((bar) => bar.front)?.region);
+
+/** Слова места модуля — из слов каркаса: своих у пакета на странице нет. */
+// svelte-ignore state_referenced_locally
+const placeTexts = {
+  loading: words.loading,
+  failed: `${words.unavailable}. ${words.later}`,
+  retry: words.retry,
+  waiting: `${words.offline}. ${words.opens}`,
+  signedOut: words.signIn,
+  slow: words.slow,
+};
 
 /** Кадр после отрисовки каркаса: разделы успевают нарисоваться. */
 const frame = async () => {
@@ -200,6 +211,7 @@ $effect(() =>
               go={shell.follow}
               faults={shell.fault}
               {drafts}
+              texts={placeTexts}
             />
           </div>
           {#if place.kind === 'loading'}
@@ -234,13 +246,15 @@ $effect(() =>
               <h1 class="dmg-say" tabindex="-1">{words.unavailable}</h1>
               <p class="dmg-sub">{words.later}</p>
               <div>
+                <!-- Не `shell.retry`: неудачный `import()` браузер помнит до
+                перезагрузки. Без связи вместо страницы была бы его ошибка. -->
                 <button
                   type="button"
                   class="dmg-go"
                   aria-disabled={notice.link === 'offline'}
-                  onclick={(event) =>
-                    retryToHeading(shell, bar.region, event.currentTarget, frame)}
-                  >{words.retry}</button
+                  onclick={() => {
+                    if (notice.link !== 'offline') update();
+                  }}>{words.retry}</button
                 >
               </div>
             </div>

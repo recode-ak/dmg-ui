@@ -56,6 +56,8 @@ export type PageServerSpec<U extends Subject> = Pick<
    */
   readonly origin?: string;
   readonly assets: PageAssets;
+  /** Слова до приезда клиента; нет — до него страница пуста. */
+  readonly wait?: PageWaitWords;
   /** Установка на телефон и «Нет связи»; нет — страница живёт только в браузере. */
   readonly install?: PageInstall;
   readonly title: string;
@@ -91,6 +93,21 @@ const SOCKET_OPTIONS = {
  */
 export const PASS_TTL_S = 90 * 24 * 60 * 60;
 
+/** Слова заготовки страницы; подходят `SHELL_WORDS` приложения. */
+export type PageWaitWords = {
+  readonly loading: string;
+  readonly slow: string;
+  readonly retry: string;
+};
+
+/**
+ * Что видно, пока клиент не убрал: очертания, «Загружаем», позже «дольше
+ * обычного» и ссылка на тот же адрес. Без скрипта: сроки держат стили
+ * `dmg-wait`, поэтому быстрая загрузка ничего из этого не покажет.
+ */
+const waitMarkup = ({ loading, slow, retry }: PageWaitWords): string =>
+  `<div class="dmg-wait" role="status"><i></i><i></i><i></i><p>${Bun.escapeHTML(loading)}</p><p class="dmg-slow">${Bun.escapeHTML(slow)} <a class="dmg-alt" href="">${Bun.escapeHTML(retry)}</a></p></div>`;
+
 const NOSNIFF = {
   'X-Content-Type-Options': 'nosniff',
   'Cache-Control': 'no-store',
@@ -117,6 +134,7 @@ export const servePage = async <U extends Subject>({
   assets,
   install,
   title,
+  wait,
   port,
   health,
   off,
@@ -195,7 +213,7 @@ export const servePage = async <U extends Subject>({
    */
   const page = (): Response =>
     new Response(
-      `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${Bun.escapeHTML(title)}</title>${install?.head ?? ''}<script>${assets.theme.text}</script><link rel="stylesheet" href="${assets.sheet}"></head><body><script type="module" src="${assets.entry}"></script></body></html>`,
+      `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${Bun.escapeHTML(title)}</title>${install?.head ?? ''}<script>${assets.theme.text}</script><link rel="stylesheet" href="${assets.sheet}"></head><body>${wait === undefined ? '' : waitMarkup(wait)}<script type="module" src="${assets.entry}"></script></body></html>`,
       {
         headers: {
           ...NOSNIFF,

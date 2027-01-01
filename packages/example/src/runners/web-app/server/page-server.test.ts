@@ -16,7 +16,7 @@ import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { webAppCodes } from '../web-app-codes';
 import { pageAssets } from './page-assets';
 import { type PageInstall, pageInstall } from './page-install';
-import { servePage } from './page-server';
+import { type PageWaitWords, servePage } from './page-server';
 
 const tmp = useTempDir('page-server-');
 const stops: (() => Promise<void>)[] = [];
@@ -49,7 +49,9 @@ const serve = async (
   {
     hold,
     health,
+    wait,
   }: {
+    wait?: PageWaitWords;
     /** Чего ждёт каждый вызов страницы перед исполнением. */
     hold?: () => Promise<void>;
     health?: () => Promise<boolean>;
@@ -94,6 +96,7 @@ const serve = async (
     assets: await built,
     ...(install === undefined ? {} : { install }),
     ...(health === undefined ? {} : { health }),
+    ...(wait === undefined ? {} : { wait }),
     title: 'Задачи <&>',
     port: 0,
     off: () => off(() => origin),
@@ -616,5 +619,37 @@ describe('servePage — /health', () => {
 
     expect(sent.status).toBe(200);
     expect(sent.headers.get('content-type')).toContain('text/html');
+  });
+});
+
+describe('servePage: заготовка до клиента', () => {
+  const bodyOf = async (wait?: PageWaitWords) => {
+    const { origin } = await serve(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      wait === undefined ? {} : { wait },
+    );
+    const html = await (await fetch(`${origin}/profile`)).text();
+    return html.slice(html.indexOf('<body>'), html.indexOf('</body>'));
+  };
+
+  it('без слов в теле только скрипт', async () => {
+    expect(await bodyOf()).toMatch(
+      /^<body><script type="module" src="\/_[^"]+"><\/script>$/,
+    );
+  });
+
+  it('слова — перед скриптом и экранированы; ссылка ведёт на тот же адрес', async () => {
+    const body = await bodyOf({
+      loading: 'Грузим <b>',
+      slow: 'Долго & ещё',
+      retry: '"Снова"',
+    });
+
+    expect(body).toStartWith(
+      '<body><div class="dmg-wait" role="status"><i></i><i></i><i></i><p>Грузим &lt;b&gt;</p><p class="dmg-slow">Долго &amp; ещё <a class="dmg-alt" href="">&quot;Снова&quot;</a></p></div><script type="module"',
+    );
   });
 });
