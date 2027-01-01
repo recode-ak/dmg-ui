@@ -219,6 +219,18 @@ describe('PersonPasses — файл занят чужим чтением', () =>
     expect(await holder.exited).toBe(0);
   });
 
+  it('на старте ждать можно дольше: процесс ещё никому не отвечает', async () => {
+    const { passes, now, file } = open();
+    const pass = passes.issue('anna');
+    const holder = await locked(file, 300);
+
+    const started = open(now);
+
+    expect(started.file).toBe(file);
+    expect(started.passes.person(pass)).toBe('anna');
+    expect(await holder.exited).toBe(0);
+  });
+
   it('долгий — бросок, а не ожидание: стоял бы весь процесс', async () => {
     const { passes, file } = open();
     const pass = passes.issue('anna');
