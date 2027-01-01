@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import { AwaitingBus, MemoryLogger, useTempDir } from 'dmg-core/testing';
-import { ExampleApp } from 'dmg-core/testing/example';
+import { AssignTaskUcDef, ExampleApp } from 'dmg-core/testing/example';
 import { AddressCodec, AppCodeLoaders, UiAppDef } from 'dmg-ui';
 import { ApiAppDispatch, UiServer } from 'dmg-ui/server';
-import { T0 } from 'dmg-ui/testing/fixtures';
+import { oplogRecords, T0 } from 'dmg-ui/testing/fixtures';
 import {
   type ModuleEntry,
   type ModuleSlot,
@@ -186,7 +186,9 @@ const open = async () => {
   /** Полосы по именам областей. */
   const bar = (region: 'main' | 'side') =>
     page.shell.bars().find((each) => each.region === region);
-  return { ...page, log, put, shown: () => shown, settled, bar };
+  const ran = (op: string) =>
+    oplogRecords(tmp().path).filter((record) => record.op === op).length;
+  return { ...page, log, put, shown: () => shown, settled, bar, ran };
 };
 
 describe('приложение страниц с частью модулей набора', () => {
@@ -200,7 +202,20 @@ describe('приложение страниц с частью модулей н�
     expect(page.log).toEqual([]);
   });
 
-  it('адрес чужого экрана — вход `start` с «Страница не найдена»', async () => {
+  it('операцию, которую зовёт только чужой экран, сервер не исполняет', async () => {
+    const page = await open();
+
+    const outcome = await page.client.call(AssignTaskUcDef, {
+      taskId: USER,
+      assigneeId: USER,
+    });
+
+    expect(outcome.kind).toBe('refused');
+    expect(page.ran('assignTask')).toBe(0);
+    expect(page.ran('listTasks')).toBeGreaterThan(0);
+  });
+
+  it('адрес чужого экрана — вход `start` с заметкой «Страница не найдена»', async () => {
     const page = await open();
 
     await page.shell.follow(`/users/userCard?userId=${USER}`);
@@ -220,7 +235,7 @@ describe('приложение страниц с частью модулей н�
     ],
     ['экран невзятого модуля', UserCardScreenDef.at({ userId: USER }), 'users'],
   ])(
-    'ссылка уведомления на %s — «Страница не найдена»',
+    'ссылка уведомления на %s — место absent, одна строка журнала',
     async (_, address, module) => {
       // Без размещения такая ссылка открывает экран в `side`.
       const page = await open();
@@ -234,7 +249,7 @@ describe('приложение страниц с частью модулей н�
         closable: true,
       });
       expect(page.bar('main')?.place.kind).toBe('shown');
-      expect(page.log).toContain(`Сбой раздела ${module}`);
+      expect(page.log).toEqual([`Сбой раздела ${module}`]);
     },
   );
 });

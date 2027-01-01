@@ -959,3 +959,39 @@ describe('PageConnection — подписка вне приложения (D-UI-
     expect(pushed.of('signal')).toMatchObject([{ watch: 'w2' }]);
   });
 });
+
+describe('PageHost — вклад вне приложения (D-UI-284)', () => {
+  /** Приложение из одного списка задач: место вклада задач — на чужом экране. */
+  const tasksOnly = UiAppDef.define({
+    name: 'tasksOnly',
+    label: 'Только задачи',
+    description: 'Приложение с одним экраном набора.',
+    set: ExampleUiSetDef,
+    channel: PAGE_CHANNEL,
+    stories: [],
+    entries: {
+      start: {
+        label: 'Мои задачи',
+        description: 'Список своих задач с начала.',
+        address: TaskListScreenDef.at({ page: 0 }),
+      },
+    },
+  });
+
+  test.each([
+    ['учебное приложение', ExamplePagesUiAppDef, 0],
+    ['приложение без экрана с местом вклада', tasksOnly, 1],
+  ])('watch-plug: %s — свой исход', async (_name, app, refused) => {
+    const w = world({ app });
+    const { pushed, link } = await open(w, 'tA');
+
+    await send(link, {
+      kind: 'watch-plug',
+      watch: 'w1',
+      plug: 'exampleUi/todo/tasksSection',
+      given: { userId: A },
+    });
+
+    expect(pushed.of('watch-refused')).toHaveLength(refused);
+  });
+});

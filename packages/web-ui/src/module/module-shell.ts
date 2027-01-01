@@ -93,6 +93,8 @@ export class ModuleShell<Target> {
   private readonly screens: ReadonlySet<string>;
   /** Показ без модуля, о котором уже сказано, — по областям. */
   private readonly told = new Map<PageRegionName, string>();
+  /** Сколько раз сказано `fault(модуль)`. */
+  private gaps = 0;
   /** Области, где не открылся такой экран: адреса в состоянии уже нет. */
   private readonly gone = new Set<PageRegionName>();
 
@@ -227,6 +229,7 @@ export class ModuleShell<Target> {
     const shown = JSON.stringify(state.address);
     if (this.told.get(region) === shown) return;
     this.told.set(region, shown);
+    this.gaps += 1;
     this.spec.fault(module);
   }
 
@@ -381,10 +384,12 @@ export class ModuleShell<Target> {
     address: AddressJson,
   ): Promise<void> => {
     this.notes.forget(key);
+    const gaps = this.gaps;
     try {
       await this.spec.client.openLink(address);
     } catch {
-      this.spec.fault();
+      // О показе без модуля уже сказал `fault(модуль)` — второй строки нет.
+      if (this.gaps === gaps) this.spec.fault();
     }
   };
 

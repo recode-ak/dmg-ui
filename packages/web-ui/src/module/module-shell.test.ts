@@ -1117,6 +1117,54 @@ describe('ModuleShell — экран вне приложения (D-UI-284)', ()
     expect(faults()).toHaveLength(2);
   });
 
+  it('тот же чужой экран открыт снова подряд — второй fault', () => {
+    const { change, faults } = narrow();
+
+    change('main', { ...card, status: 'loading' });
+    change('main', card);
+    change('main', { ...card, status: 'loading' });
+    change('main', card);
+
+    expect(faults()).toEqual([
+      ['fault', 'todo'],
+      ['fault', 'todo'],
+    ]);
+  });
+
+  it.each([
+    ['чужой экран', user, [['fault', 'users']]],
+    ['свой экран', list, [['fault']]],
+  ])(
+    '«Открыть» уведомления не открылось, %s — одна строка в fault',
+    async (_, state, lines) => {
+      const failing: { open?: () => Promise<void> } = {};
+      const rig = shell(
+        undefined,
+        { openLink: () => failing.open?.() ?? Promise.resolve() },
+        {
+          app: tasksOnly,
+          entries: modules('todo'),
+          routes: [route('tasks', '/', 'start')],
+          placements: [],
+        },
+      );
+      rig.made.watch(() => {});
+      // Клиент начинает открытие и отказывает: кода экрана нет.
+      failing.open = async () => {
+        if (state === user) {
+          rig.change('side', { ...state, status: 'loading' });
+        }
+        throw new Error('нет кода');
+      };
+
+      await rig.made.openNote('k', state.address as AddressJson);
+
+      expect(
+        rig.calls.filter((call) => (call as [string])[0] === 'fault'),
+      ).toEqual(lines);
+    },
+  );
+
   it('модуль забыт в entries — те же слова и fault', () => {
     const { made, change, calls } = shell(
       undefined,
