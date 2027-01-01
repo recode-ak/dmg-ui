@@ -368,6 +368,7 @@ describe('UcRoutes — вклады в места экранов', () => {
       UcRoutes.forSession(
         { set, logger: new MemoryLogger(), source: 'test' },
         [],
+        SessionReach.of(set),
       );
     const withPlugs = routes(PlugUiSetDef);
     const bare = routes(

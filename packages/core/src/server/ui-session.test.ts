@@ -75,6 +75,7 @@ const limitedSession = (limit: number) => {
     routes: UcRoutes.forSession(
       { set: ExampleUiSetDef, logger, source: name },
       [],
+      SessionReach.of(ExampleUiSetDef),
     ),
     dispatch: new ModuleApiDispatch([
       new ModuleApi(TodoModuleDef, transport, logger),

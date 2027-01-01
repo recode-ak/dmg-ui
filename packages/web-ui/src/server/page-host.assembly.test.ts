@@ -84,6 +84,14 @@ describe('PageHost — приложение сервера (D-UI-284)', () => {
     );
   });
 
+  test('другой объект приложения с тем же именем — бросок', () => {
+    const twin: AnyUiAppDef = Object.create(ExamplePagesUiAppDef);
+
+    expect(build(twin)).toThrow(
+      `PageHost: сервер собран с приложением ${ExamplePagesUiAppDef.name}, а не ${ExamplePagesUiAppDef.name}`,
+    );
+  });
+
   test('сервер того же приложения — собирается', () => {
     expect(build(ExamplePagesUiAppDef)).not.toThrow();
   });

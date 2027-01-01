@@ -34,7 +34,14 @@ export class ModuleViews<V> {
     private readonly views: ReadonlyMap<AnyScreenDef, V>,
   ) {}
 
-  /** Без `app` — все экраны модуля. Модуль не из набора `app` — бросок. */
+  /**
+   * Без `app` — все экраны модуля. С `app` бросок, если модуля нет в его
+   * наборе или у приложения нет ни одного экрана модуля: такой модуль страница
+   * не загружает и видов ему не нужно — и взятому только ради вкладов, их
+   * данные рисует экран-хозяин. Чужое приложение того же набора, берущее
+   * экраны этого модуля (бота вместо сайта), так не поймать: вид тогда не
+   * потребуется экрану, который есть только у сайта.
+   */
   static of<V>(
     module: AnyUiModuleDef,
     views: readonly ModuleView<V>[],
@@ -54,7 +61,7 @@ export class ModuleViews<V> {
 
   /**
    * Экраны модуля вне приложения без вида: полноте они засчитываются как
-   * покрытые. Модуль не из набора приложения прошёл бы проверку молча.
+   * покрытые. Модуль без экранов приложения прошёл бы проверку молча.
    */
   private static foreign(
     module: AnyUiModuleDef,
@@ -67,6 +74,11 @@ export class ModuleViews<V> {
       );
     }
     const own = new Set(AppScreens.of(app));
+    if (!module.screens.some((screen) => own.has(screen))) {
+      throw new Error(
+        `ModuleViews: у приложения ${app.name} нет ни одного экрана модуля ${module.name}`,
+      );
+    }
     return module.screens.filter(
       (screen) => !own.has(screen) && !viewed.includes(screen),
     );

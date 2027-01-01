@@ -54,7 +54,9 @@ const serve = async () => {
     },
   });
   stops.push(() => server.stop());
-  const origin = server.origins[0] ?? '';
+  // Не `localhost`: сервер слушает только 127.0.0.1, а порт на ::1 может
+  // занимать чужой.
+  const origin = `http://127.0.0.1:${server.port}`;
   stand.redirect = `${origin}/_enter/back`;
   const ask = (path: string, cookie?: string, method = 'GET') =>
     fetch(new URL(path, origin), {
@@ -129,6 +131,7 @@ describe('WebServer с signIn', () => {
     const gone = await s.ask('/_enter', undefined, 'POST');
     const attempt = cookieOf(gone, (name) => name.endsWith('_try'));
     const auth = gone.headers.get('location') ?? '';
+    expect(gone.status).toBe(303);
     const page = await (await fetch(auth)).text();
     const yes = /id="yes" href="([^"]+)"/.exec(page)?.[1] ?? '';
     const back = await s.ask(yes.replaceAll('&amp;', '&'), attempt);
@@ -176,6 +179,7 @@ describe('WebServer с signIn', () => {
     const open = await socket(s.origin, old);
     const gone = await s.ask('/_enter', old, 'POST');
     const attempt = cookieOf(gone, (name) => name.endsWith('_try'));
+    expect(gone.status).toBe(303);
     const page = await (await fetch(gone.headers.get('location') ?? '')).text();
     const yes = /id="yes" href="([^"]+)"/.exec(page)?.[1] ?? '';
     const started = performance.now();

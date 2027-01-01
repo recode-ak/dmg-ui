@@ -532,8 +532,19 @@ const opened = async (
     }),
   });
   const world = exampleWorld(tmp().path);
+  const wires: PageWire[] = [];
+  /**
+   * Ждёт ответы на отправленное: один `turn` их не обещает — под нагрузкой
+   * чтение ещё висит, и следующее копится долгом вместо отправки.
+   */
+  const settled = async () => {
+    await Promise.all(wires.map((wire) => wire.settled()));
+    await turn();
+  };
   const connect = async () => {
-    const connected = await new PageWire(world.host).connect(TOKEN_ANNA);
+    const pageWire = new PageWire(world.host);
+    wires.push(pageWire);
+    const connected = await pageWire.connect(TOKEN_ANNA);
     if (!connected.ok) throw new Error('нет соединения');
     const wire = connected.value;
     const send = wire.send.bind(wire);
@@ -596,6 +607,7 @@ const opened = async (
     boot,
     listeners,
     calls,
+    settled,
     hold: () => {
       held = [];
     },
@@ -603,7 +615,7 @@ const opened = async (
       const waiting = held ?? [];
       held = undefined;
       for (const sent of waiting) sent();
-      await turn();
+      await settled();
     },
     browser: env.browser,
     shell,
@@ -658,7 +670,7 @@ describe('openPage — перечитывание по возврату', () => 
     await rig.client.route('/');
     const due = async () => {
       clock.advance(RETURN_CHECK_MS);
-      await turn();
+      await rig.settled();
     };
     const fire = (type: string) => rig.listeners.get(type)({});
     const hide = (state: 'hidden' | 'visible') =>

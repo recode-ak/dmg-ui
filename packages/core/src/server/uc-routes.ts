@@ -3,7 +3,7 @@ import { DefIndex } from 'dmg-core/graph';
 import { UiIds } from '../address/ui-ids';
 import type { ScreenAction } from '../manifest/screen-action';
 import type { ChannelNode } from './server.types';
-import { SessionReach } from './session-reach';
+import type { SessionReach } from './session-reach';
 import type { RouteNode, UcRoute, UcRoutesSpec } from './uc-routes.types';
 
 export type { RouteNode, UcRoute, UcRoutesSpec } from './uc-routes.types';
@@ -37,7 +37,7 @@ export class UcRoutes {
   static forSession(
     spec: UcRoutesSpec,
     channel: readonly ChannelNode[],
-    reach: SessionReach = SessionReach.of(spec.set),
+    reach: SessionReach,
   ): UcRoutes {
     const ids = new UiIds(spec.set);
     const screens = [...reach.screens].map((screen) => ({

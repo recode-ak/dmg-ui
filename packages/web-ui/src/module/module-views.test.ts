@@ -98,6 +98,16 @@ describe('ModuleViews с приложением (D-UI-284)', () => {
     );
   });
 
+  test('у приложения нет ни одного экрана модуля — бросок', () => {
+    const profile = ExampleUiSetDef.modules.find((m) => m.name === 'profile');
+    if (profile === undefined) throw new Error('нет модуля profile');
+    const me = ModuleView.for(ProfileSummaryScreenDef, 'me');
+
+    expect(() => ModuleViews.of(profile, [me], partial)).toThrow(
+      'ModuleViews: у приложения partialPages нет ни одного экрана модуля profile',
+    );
+  });
+
   test('модуль не из набора приложения — бросок', () => {
     const stray = UiModuleDef.define({
       name: 'stray',
