@@ -208,3 +208,29 @@ describe('Conversation — отметка дела уведомления', () =
     expect(s.runs()).toBe(2);
   });
 });
+
+// Ошибка на месте: тесты `failing` описывают нужное поведение, разбор —
+// `work/works/2027-01-02-bot-errors/spec.md`. С починкой уйдёт и тест выше
+// «правка не дошла, падения нет: кнопка исполняет, как прежде» (D-UI-150).
+describe('Conversation — дело уведомления сделано, правка не дошла (DISC-UI-124)', () => {
+  test.failing('второе нажатие дела не зовёт', async () => {
+    const { s, ref } = await notified();
+    s.messenger.failNext('unavailable');
+    await s.press(ref);
+
+    await s.press(ref);
+
+    expect(s.runs()).toBe(1);
+  });
+
+  test.failing('то же после перезапуска', async () => {
+    const { s, ref } = await notified();
+    s.messenger.failNext('unavailable');
+    await s.press(ref);
+    const next = sceneOf(s.messenger, {}, json(s.conversation.snapshot()));
+
+    await next.press(ref);
+
+    expect(next.runs()).toBe(0);
+  });
+});

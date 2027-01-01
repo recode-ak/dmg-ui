@@ -368,3 +368,33 @@ describe('Conversations — отметка дела', () => {
     expect(w.backend.deeds()).toBe(1);
   });
 });
+
+// Ошибка на месте: тест `failing` описывает нужное поведение, разбор —
+// `work/works/2027-01-02-bot-errors/spec.md`.
+describe('Conversations — отметка не записалась, узел упал (DEBT-UI-18)', () => {
+  /** Хранилище бросает и на отметке, и на итоге: новый узел о деле не знает. */
+  const forgotten = async (kind: 'screen' | 'notice') => {
+    const w = await world();
+    const inner = new MemoryConversationStore();
+    const { store, arm } = flaky(inner);
+    const node = await opened(w, store);
+    const deed =
+      kind === 'screen'
+        ? node.deed
+        : w.press(await w.notify(node.conversations));
+    arm(() => true);
+    await node.conversations.receive(deed);
+    expect(w.backend.deeds()).toBe(1);
+    await w.node(inner).conversations.receive(deed);
+    return w.backend.deeds();
+  };
+
+  test.failing('кнопка уведомления: повтор апдейта дела не зовёт', async () => {
+    expect(await forgotten('notice')).toBe(1);
+  });
+
+  // Дело сменило вид, отпечаток показанного не совпал — прежняя кнопка мертва.
+  test('кнопка экрана, дело сменило вид: повтор апдейта дела не зовёт', async () => {
+    expect(await forgotten('screen')).toBe(1);
+  });
+});

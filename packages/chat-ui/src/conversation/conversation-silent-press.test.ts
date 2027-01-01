@@ -16,6 +16,7 @@ import {
   AppCodeLoaders,
   CodeLoader,
   CodeLoaders,
+  FORM_TEXTS,
   ScreenCode,
   ScreenDef,
   type StateOf,
@@ -73,6 +74,8 @@ type World = {
   gate?: Promise<void>;
   /** Представление не даёт ни одной кнопки. */
   bare?: boolean;
+  /** Чтение списка отвечает этим. */
+  hall?: DomainError;
   /** Порт `contexts` бросает. */
   broken?: boolean;
   /** Номер последнего начатого чтения и последнего удачного. */
@@ -287,8 +290,12 @@ class HallCode extends ScreenCode<Hall> {
   override readonly actions: Partial<ActionSteps<Hall>> = {
     go: { done: () => LessonScreenDef.at({}) },
   };
-  override async load() {
-    return ok({ title: 'Список' });
+  constructor(private readonly world: World) {
+    super();
+  }
+  override async load(): Promise<Result<{ title: string }, DomainError>> {
+    const { hall } = this.world;
+    return hall === undefined ? ok({ title: 'Список' }) : err(hall);
   }
 }
 
@@ -422,7 +429,7 @@ const sceneOf = (
     AppCodeLoaders.ofSet(SetDef, [
       CodeLoaders.of(LessonModuleDef, [
         CodeLoader.screen(LessonScreenDef, async () => new LessonCode(world)),
-        CodeLoader.screen(HallScreenDef, async () => new HallCode()),
+        CodeLoader.screen(HallScreenDef, async () => new HallCode(world)),
         CodeLoader.screen(ChatScreenDef, async () => new ChatCode(world)),
         CodeLoader.screen(StepScreenDef, async () => new StepCode(world)),
       ]),
@@ -1900,5 +1907,81 @@ describe('Перебор жестов под сомнением: дело не �
       expect(violations.slice(0, 5)).toEqual([]);
     },
     60_000,
+  );
+});
+
+// Ошибки на месте: тесты `failing` описывают нужное поведение, разбор —
+// `work/works/2027-01-02-bot-errors/spec.md`. Починена — `failing` снимается.
+describe('Дело удалось и увело на экран, который не прочитан (DISC-UI-117)', () => {
+  test.failing('над отказом нового экрана — «Готово.»', async () => {
+    const s = sceneOf();
+    await s.enter();
+    s.recover();
+    s.world.hall = SILENCE;
+
+    await s.press('К списку');
+
+    expect(s.runs()).toBe(1);
+    expect(s.body()).toContain(SILENCE_SHOWN);
+    expect(s.body()).toStartWith(DONE);
+  });
+});
+
+describe('Экран с `catches`: удача и пойманный отказ (DISC-UI-118)', () => {
+  /** «Доложить» ответило `answer`, чтение после него молчит. */
+  const reported = async (succeeded: boolean) => {
+    const s = sceneOf(undefined, undefined, undefined, undefined, 'step');
+    await s.enter('step');
+    s.silence();
+    if (succeeded) s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+    await s.press('Доложить');
+    expect(s.runs()).toBe(1);
+    return s;
+  };
+
+  test.failing('удача: «Готово.» над прежним видом', async () => {
+    const s = await reported(true);
+
+    expect(s.body()).toStartWith(DONE);
+  });
+
+  test.failing('удача, сервис ожил: проверка о повторе не предупреждает', async () => {
+    const s = await reported(true);
+    s.recover();
+
+    await s.press('Доложить');
+
+    expect(s.body()).toBe(`${STALE}\n\n${LESSON('не выполнен')}`);
+  });
+
+  // С починкой изменится и тест «отказ, показанный кодом экрана… — не «Готово.»».
+  test.failing('пойман неизвестный исход: сразу сказано проверить', async () => {
+    const s = await reported(false);
+
+    expect(s.body()).toContain(FORM_TEXTS.check);
+  });
+});
+
+describe('Предложение продолжить ввод после перезапуска при молчании (DISC-UI-120)', () => {
+  test.failing.each([WIZARD_TEXTS.resume, WIZARD_TEXTS.restart])(
+    '«%s»: сервис ожил — кнопка снова ведёт дальше',
+    async (label) => {
+      const s = sceneOf();
+      await s.enter();
+      await s.press('Заметка');
+      await s.text('слово');
+      await s.enter();
+      await s.press('Заметка');
+      const ref = s.refOf(label);
+      const next = reborn(s);
+      next.silence();
+      await next.pressRef(ref);
+      next.recover();
+      const from = next.mark();
+
+      await next.pressRef(ref);
+
+      expect(next.said(from)).not.toContain(CONVERSATION_TEXTS.unavailable);
+    },
   );
 });

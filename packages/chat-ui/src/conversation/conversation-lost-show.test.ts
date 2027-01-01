@@ -1315,3 +1315,113 @@ describe('Conversation — признак недошедшего вида', () =
     expect(output.unseenView()).toBe(true);
   });
 });
+
+// Ошибка на месте: тесты `failing` описывают нужное поведение, разбор —
+// `work/works/2027-01-02-bot-errors/spec.md`. Починена — `failing` снимается.
+describe('Conversation — обычный отказ, показ которого не дошёл (D-UI-268)', () => {
+  const denied = (s: Scene) =>
+    s.kit.ucs.answer(
+      CompleteTaskUcDef,
+      err(
+        ErrorDef.serialize(
+          CoreErrors.ACCESS_DENIED.make({
+            rule: 'isOwner',
+            denyMessage: 'Нет',
+          }),
+        ),
+      ),
+    );
+  const refused = async () => {
+    const s = sceneOf('start');
+    await s.enter();
+    denied(s);
+    const ref = s.refOf('Выполнено');
+    await dark(s, () => s.pressAlive(ref));
+    expect(s.runs()).toBe(1);
+    return { s, ref };
+  };
+
+  test.failing('прежняя кнопка присылает отказ, дела не зовёт', async () => {
+    const { s, ref } = await refused();
+
+    await s.pressAlive(ref);
+
+    expect(s.runs()).toBe(1);
+  });
+
+  test.failing('то же после перезапуска', async () => {
+    const { s, ref } = await refused();
+    const next = restarted(s);
+    denied(next);
+
+    await next.pressAlive(ref);
+
+    expect(next.runs()).toBe(0);
+  });
+});
+
+describe('Conversation — номер строки после перезапуска (DISC-UI-127)', () => {
+  /** Человек видит «Хлеб, Молоко», а список за время простоя сменился. */
+  const changed = async () => {
+    const s = sceneOf('board');
+    await s.enter();
+    expect(s.body()).toContain('1. Хлеб');
+    s.world.items = ['Молоко', 'Сыр'];
+    return restarted(s);
+  };
+
+  test.failing('список сменился: номер присылает нынешний, дела не зовёт', async () => {
+    const next = await changed();
+
+    await next.text('1');
+
+    expect(next.runs()).toBe(0);
+  });
+
+  test('список прежний: номер исполняет', async () => {
+    const s = sceneOf('board');
+    await s.enter();
+    const next = restarted(s);
+
+    await next.text('1');
+
+    expect(next.runs()).toBe(1);
+  });
+});
+
+describe('Conversation — шаг ввода разговора после перезапуска (DISC-UI-120)', () => {
+  /** Шаг «Спросить» стоит в чате, его черновика в снимке нет. */
+  const stepLeft = async () => {
+    const s = sceneOf('chat');
+    await s.enter();
+    await s.press('Спросить');
+    const ref = s.refOf(WIZARD_TEXTS.cancel);
+    return { next: restarted(s), ref };
+  };
+
+  test.failing('«Отмена» приносит вид экрана', async () => {
+    const { next, ref } = await stepLeft();
+
+    await next.pressAlive(ref);
+
+    expect(next.body()).toEndWith(VIEW);
+  });
+
+  test.failing('и не отвечает одним и тем же на каждое нажатие', async () => {
+    const { next, ref } = await stepLeft();
+    await next.pressAlive(ref);
+    const from = next.mark();
+
+    await next.pressRef(ref);
+
+    expect(next.said(from)).not.toContain(CONVERSATION_TEXTS.unavailable);
+  });
+
+  test('обход: набранный текст приносит вид', async () => {
+    const { next } = await stepLeft();
+
+    await next.text('что дальше?');
+
+    expect(next.body()).toEndWith(VIEW);
+  });
+});
