@@ -25,6 +25,8 @@ const BORIS = EXAMPLE_PEOPLE[1]?.uuid ?? '';
 /** Все гости стенда — один гость приложения. */
 const GUEST = 'guest-1';
 const CLIENT = { id: '42', secret: 'stand-secret' };
+/** Второй человек стенда: смена человека в одном браузере. */
+const SECOND = { id: 123456789, name: 'Борис Тестов', nick: 'boris_t' };
 
 /**
  * `servePage` с настоящим входом и подставным Telegram — стенд браузерных
@@ -37,7 +39,12 @@ export const serveSignInPageStand = async ({
   logger,
   now,
 }: SignInPageStandSpec) => {
-  const stand = await startStand({ ...CLIENT, redirect: [] });
+  // Первая ссылка — Анна, она же `#yes`.
+  const stand = await startStand({
+    ...CLIENT,
+    redirect: [],
+    people: [PERSON, SECOND],
+  });
   const context = { bus: new InProcEventBus(logger), logger };
   const example = new ExampleApp(
     { mode: 'test', dataDir, users: [ANNA, BORIS] },
@@ -69,8 +76,15 @@ export const serveSignInPageStand = async ({
     signIn: {
       clientId: CLIENT.id,
       clientSecret: CLIENT.secret,
-      person: async ({ id }) =>
-        id === PERSON.id ? { kind: 'known', uuid: ANNA } : { kind: 'unknown' },
+      person: async ({ id }) => {
+        const uuid = new Map([
+          [PERSON.id, ANNA],
+          [SECOND.id, BORIS],
+        ]).get(id);
+        return uuid === undefined
+          ? { kind: 'unknown' }
+          : { kind: 'known', uuid };
+      },
       passes,
       words: SIGN_IN_WORDS,
       telegram: stand.origin,
@@ -89,6 +103,8 @@ export const serveSignInPageStand = async ({
     words: SIGN_IN_WORDS,
     /** Кого стенд впускает как Анну. */
     anna: ANNA,
+    /** Ссылка страницы стенда, по которой входит второй. */
+    second: `a[data-person="${SECOND.id}"]`,
     stop: async (): Promise<void> => {
       await server.stop();
       await stand.stop();

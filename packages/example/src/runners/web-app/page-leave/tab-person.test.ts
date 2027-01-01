@@ -355,3 +355,70 @@ describe('TabPerson — человек вышел сам', () => {
     },
   );
 });
+
+describe('TabPerson — возврат на вкладку после «Вход закончился»', () => {
+  const signedOut = async () => {
+    const t = tab(ANNA);
+    void t.made.failed();
+    await t.answer(me('none'));
+    t.log.length = 0;
+    return t;
+  };
+
+  it('вошёл другой — уход, один; ушедшая больше не спрашивает', async () => {
+    const t = await signedOut();
+
+    void t.made.returned();
+    await t.answer(me('user', BORIS));
+    void t.made.returned();
+
+    expect(t.log).toEqual(['who', 'leave']);
+  });
+
+  it.each([
+    ['тот же человек', me('user', ANNA)],
+    ['гость', me('guest', 'g-1')],
+    ['никто', me('none')],
+    ['не дошло', { kind: 'unreachable' } as const],
+    ['5xx', { kind: 'broken' } as const],
+  ])(
+    '%s — вкладка как есть; на следующем возврате спросит снова',
+    async (_name, answer) => {
+      const t = await signedOut();
+
+      void t.made.returned();
+      await t.answer(answer);
+      void t.made.returned();
+
+      expect(t.log).toEqual(['who', 'who']);
+    },
+  );
+
+  it('один запрос за раз', async () => {
+    const t = await signedOut();
+
+    void t.made.returned();
+    void t.made.returned();
+
+    expect(t.log).toEqual(['who']);
+  });
+
+  it('вход не кончался — возврат ничего не спрашивает', () => {
+    const t = tab(ANNA);
+
+    void t.made.returned();
+
+    expect(t.log).toEqual([]);
+  });
+
+  it('пока ждали /_me, вкладка ушла по отметке — второго ухода нет', async () => {
+    const t = await signedOut();
+
+    void t.made.returned();
+    t.marks.add(ANNA);
+    t.made.checkLeft();
+    await t.answer(me('user', BORIS));
+
+    expect(t.log).toEqual(['who', 'leave: вышел сам']);
+  });
+});
