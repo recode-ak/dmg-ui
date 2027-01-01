@@ -2112,8 +2112,8 @@ describe('Conversations — уведомление без звука', () => {
   };
 
   test.each([
-    ['значением', () => true],
-    ['промисом', async () => true],
+    ['значением', (): boolean => true],
+    ['промисом', async (): Promise<boolean> => true],
   ] as const)(
     'quiet ответил true %s — без звука; в порт пришло само уведомление',
     async (_, answer) => {
@@ -2131,8 +2131,8 @@ describe('Conversations — уведомление без звука', () => {
   );
 
   test.each([
-    ['false', () => false],
-    ['промис false', async () => false],
+    ['false', (): boolean => false],
+    ['промис false', async (): Promise<boolean> => false],
   ] as const)('quiet ответил %s — со звуком', async (_, quiet) => {
     const node = await delivered(quiet);
 

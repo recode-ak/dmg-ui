@@ -34,6 +34,7 @@ import {
 } from '../screen/screen-code';
 import { AppCodeLoaders } from './app-code-loaders';
 import { CodeLoader, CodeLoaders } from './code-loaders';
+import type { ActionOutcome } from './outcome.types';
 import { RefusalText } from './refusal-text';
 
 // Повтор безвреден (D-UI-292): действие с `repeat` при молчании сервиса
@@ -202,7 +203,10 @@ const act = async (
   return { outcome, code, kit };
 };
 
-const again = (error: DomainError, text: string = FORM_TEXTS.again) => ({
+const again = (
+  error: DomainError,
+  text: string = FORM_TEXTS.again,
+): Extract<ActionOutcome, { readonly kind: 'refused' }> => ({
   kind: 'refused',
   refusal: { code: error.code, text, caught: false, again: true },
 });

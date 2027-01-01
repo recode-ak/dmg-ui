@@ -377,8 +377,11 @@ describe('Беседа — повтор безвреден', () => {
     await s.press(WIZARD_TEXTS.send);
 
     expect(s.runs()).toBe(2);
-    const [first, second] = s.kit.ucs.calls;
-    expect(second?.requestId).toBe(first?.requestId);
+    const [first, second] = s.kit.ucs.calls.map((call) =>
+      'requestId' in call ? call.requestId : undefined,
+    );
+    expect(first).toBeDefined();
+    expect(second).toBe(first);
     expect(s.body()).toBe(VIEW);
   });
 

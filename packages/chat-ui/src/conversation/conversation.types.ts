@@ -9,6 +9,7 @@ import type {
   UiObserver,
 } from 'dmg-ui';
 import type {
+  DeliveredNotification,
   PersonPlaces,
   RecipientCallers,
   ServerContext,

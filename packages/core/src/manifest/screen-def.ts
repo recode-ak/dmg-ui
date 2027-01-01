@@ -50,6 +50,7 @@ export type {
   ParamsSchemaOf,
   RefreshDeclSpec,
   RefreshSpec,
+  RepeatSpec,
   RowSpec,
   ScreenActions,
   ScreenExampleSpec,
