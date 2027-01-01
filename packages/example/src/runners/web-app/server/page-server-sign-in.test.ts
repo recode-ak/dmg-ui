@@ -93,6 +93,7 @@ const serve = async ({
   const spec: PageServerSpec<ExampleUser> = {
     app: ExampleWebAppUiAppDef,
     server: new UiServer({
+      app: ExampleWebAppUiAppDef,
       set: ExampleWebAppUiAppDef.set,
       dispatch: new ApiAppDispatch(example.api),
       context,
@@ -251,6 +252,35 @@ describe('GET /_me', () => {
 
     expect(answered.status).toBe(500);
     expect(JSON.stringify(s.logger.records)).not.toContain(pass);
+  });
+
+  it('файл занят — ошибка, а не «гость» и не «никто»; освободился — тот же человек', async () => {
+    const s = await serve();
+    const pass = s.passes.issue(ANNA);
+    const holder = Bun.spawn(
+      [
+        process.execPath,
+        '-e',
+        `const { Database } = require('bun:sqlite');
+         const db = new Database(${JSON.stringify(join(tmp().path, 'passes.db'))});
+         db.run('BEGIN EXCLUSIVE');
+         console.log('locked');
+         await Bun.sleep(10_000);`,
+      ],
+      { stdin: 'ignore', stdout: 'pipe' },
+    );
+    stops.push(() => holder.kill());
+    await holder.stdout.getReader().read();
+
+    expect((await s.ask('/_me', { pass })).status).toBe(500);
+    const kept = await s.ask('/_guest', { method: 'POST', pass });
+    expect(kept.status).toBe(500);
+    expect(kept.headers.get('set-cookie')).toBeNull();
+    await expect(s.connect(pass)).rejects.toThrow('не соединился');
+
+    holder.kill();
+    await holder.exited;
+    expect(await s.me(pass)).toEqual({ who: 'user', uuid: ANNA });
   });
 
   it('без signIn адресов входа нет: /_me — 404, /_leave — 405', async () => {

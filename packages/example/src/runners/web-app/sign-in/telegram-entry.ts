@@ -108,6 +108,11 @@ export type TelegramEntrySpec = {
     readonly theme: { readonly text: string; readonly hash: string };
   };
   readonly now?: () => number;
+  /**
+   * Обещание начатого `signIn.person`: срок ответа выйдет раньше, чем оно
+   * кончится, и остановка сервера ждёт его по этому полю.
+   */
+  readonly asked?: (person: Promise<unknown>) => void;
   /** Сроки — для тестов. */
   readonly limits?: {
     readonly exchangeMs?: number;
@@ -435,10 +440,9 @@ export class TelegramEntry {
     let answer: unknown;
     const before = signIn.passes.revocations;
     try {
-      answer = await Promise.race([
-        (async () => signIn.person(who))(),
-        late.promise,
-      ]);
+      const asked = (async () => signIn.person(who))();
+      this.spec.asked?.(asked);
+      answer = await Promise.race([asked, late.promise]);
     } catch {
       return { why: 'ours', step: 'person' };
     } finally {

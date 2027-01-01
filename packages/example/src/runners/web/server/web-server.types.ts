@@ -1,5 +1,5 @@
 import type { AnyUiAppDef, AppCodeLoaders } from 'dmg-ui';
-import type { PageLogger, PageRouteDef } from 'dmg-ui/web-ui';
+import type { PageFramesSpec, PageLogger, PageRouteDef } from 'dmg-ui/web-ui';
 import type { PageFile } from '../../web-app/server/page-files';
 import type { ThemeScript } from '../../web-app/server/theme-script';
 import type { SignIn } from '../../web-app/sign-in/sign-in.types';
@@ -17,6 +17,8 @@ export type WebServerSpec = {
   readonly wait?: (ms: number) => Promise<void>;
   /** Что отдаёт и исполняет сервер; по умолчанию — раннер web на страницах. */
   readonly product?: WebProduct;
+  /** Пределы кадров сокета, в `guest` — гостя (`PageSockets`); нет — умолчания. */
+  readonly frames?: PageFramesSpec;
 };
 
 /** Приложение сервера: то, чем один раннер отличается от другого. */

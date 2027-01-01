@@ -1,4 +1,5 @@
 import { UiIds } from '../address/ui-ids';
+import { AppScreens } from '../manifest/app-screens';
 import type { AnyNotificationDef } from '../manifest/notification-def.types';
 import type { AnyPlugDef } from '../manifest/plug-def.types';
 import type { AnyScreenDef } from '../manifest/screen-def.types';
@@ -68,7 +69,7 @@ export class ModuleRegistries<R extends ModuleRegistry> {
 
   /**
    * Модули области в порядке набора. Набора — все. Приложения — хозяева его
-   * сторис и их экранов, его уведомлений и экранов его входов; с `plugs`
+   * сторис и его экранов (`AppScreens`) и его уведомлений; с `plugs`
    * (реестр кода) — ещё хозяева вкладов мест этих экранов и уведомлений.
    * Отрезанные сторис и цели ссылок уведомлений не входят.
    */
@@ -77,10 +78,7 @@ export class ModuleRegistries<R extends ModuleRegistry> {
     plugs = false,
   ): readonly AnyUiModuleDef[] {
     if (scope.dmg === 'uiSet') return scope.modules;
-    const screens = [
-      ...scope.stories.flatMap((story) => story.screens),
-      ...Object.values(scope.entries).map((entry) => entry.address.screen),
-    ];
+    const screens = AppScreens.of(scope);
     const used = new Set<object>([
       ...scope.stories,
       ...screens,

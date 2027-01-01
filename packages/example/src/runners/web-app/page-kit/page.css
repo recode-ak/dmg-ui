@@ -11,6 +11,12 @@ body {
   font: 400 1.125rem / 1.5 var(--dmg-font);
 }
 
+/* Заготовка сервера до клиента (`servePage`, поле `wait`). */
+body > .dmg-wait {
+  max-inline-size: 40rem;
+  padding: 1.25rem;
+}
+
 /* Каркас. Телефон: знак и человек сверху, меню снизу. */
 .app {
   --app-gap: 1.25rem;

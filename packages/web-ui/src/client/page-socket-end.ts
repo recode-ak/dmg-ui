@@ -19,7 +19,8 @@ import type { PageDialFailure, PageSocket } from './page-socket.types';
  * по порядку. Плохой кадр, закрытие сокета и `close()` — обрыв ровно один раз;
  * опоздавший к обрыву `onBreak` получает его сразу. Промис обработчика конец
  * не ждёт: порядок задают кадры сокета. С часами конец следит за тихим
- * обрывом (`PagePulse`, D-UI-265): `ping`, а молчание сервера — обрыв.
+ * обрывом (`PagePulse`, D-UI-265): `ping`, а молчание сервера — обрыв. Обрыв
+ * закрытием сокета несёт его код в `cause` ошибки.
  * @see ./page-socket-end.test.ts
  */
 export class PageSocketEnd implements ClientEnd {
@@ -85,7 +86,11 @@ export class PageSocketEnd implements ClientEnd {
       },
       closed: (code) => {
         if (end !== undefined) {
-          end.broken(new Error(`PageSocketEnd: сокет закрыт, код ${code}`));
+          end.broken(
+            new Error(`PageSocketEnd: сокет закрыт, код ${code}`, {
+              cause: code,
+            }),
+          );
           return;
         }
         if (settled) return;

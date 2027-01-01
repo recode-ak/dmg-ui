@@ -85,7 +85,12 @@ const world = async () => {
     { ...context, clock: () => T0 },
   );
   const dispatch = new ApiAppDispatch(example.api);
-  const server = new UiServer({ set: ExampleUiSetDef, dispatch, context });
+  const server = new UiServer({
+    app: ExamplePagesUiAppDef,
+    set: ExampleUiSetDef,
+    dispatch,
+    context,
+  });
   const tokens = new Map([
     ['tA', A],
     ['tB', B],

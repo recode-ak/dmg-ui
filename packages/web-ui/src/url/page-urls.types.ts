@@ -36,7 +36,7 @@ export type PagePathPart =
   | { readonly kind: 'fixed'; readonly text: string }
   | { readonly kind: 'param'; readonly name: string };
 
-/** Экран набора для кодека: `id`, общий путь и вид параметров. */
+/** Экран приложения для кодека: `id`, общий путь и вид параметров. */
 export type PageUrlScreen = {
   readonly id: string;
   readonly path: string;

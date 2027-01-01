@@ -59,12 +59,7 @@ export class PageGraphReader {
    * повторов, в порядке графа.
    */
   readers(apps: readonly string[]): readonly PageReaderNode[] {
-    const screens = apps.flatMap((app) => [
-      ...this.targets(app, UI_EDGE_KINDS.includes).flatMap((story) =>
-        this.targets(story, UI_EDGE_KINDS.includes),
-      ),
-      ...this.targets(app, UI_EDGE_KINDS.entry),
-    ]);
+    const screens = this.appScreens(apps);
     const plugs = screens
       .flatMap((screen) => this.targets(screen, UI_EDGE_KINDS.hosts))
       .flatMap((socket) => this.graph.incoming(socket, UI_EDGE_KINDS.plugs))
@@ -87,6 +82,25 @@ export class PageGraphReader {
       const reads = this.targets(node.id, UI_EDGE_KINDS.reads);
       return [{ id: node.id, kind, declared, reads }];
     });
+  }
+
+  /**
+   * `id` экранов приложений `apps` — тех же, что даёт `AppScreens` по Def
+   * (D-UI-284): сторис и входы. Возможны повторы.
+   */
+  private appScreens(apps: readonly string[]): string[] {
+    return apps.flatMap((app) => [
+      ...this.targets(app, UI_EDGE_KINDS.includes).flatMap((story) =>
+        this.targets(story, UI_EDGE_KINDS.includes),
+      ),
+      ...this.targets(app, UI_EDGE_KINDS.entry),
+    ]);
+  }
+
+  /** Экраны из `screens()`, входящие хотя бы в одно приложение `apps`. */
+  screensOf(apps: readonly string[]): readonly PageScreenNode[] {
+    const ids = new Set(this.appScreens(apps));
+    return this.screens().filter((screen) => ids.has(screen.id));
   }
 
   /** `id` агрегатов операции (`touches`). */

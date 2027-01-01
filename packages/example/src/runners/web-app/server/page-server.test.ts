@@ -9,6 +9,7 @@ import {
 } from 'dmg-core/testing/example';
 import { ApiAppDispatch, UiServer } from 'dmg-ui/server';
 import { MemoryUiObserver } from 'dmg-ui/testing';
+import type { PageFramesSpec } from 'dmg-ui/web-ui';
 import { PageBrowserSocket, PageClient, PageSocketEnd } from 'dmg-ui/web-ui';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import { exampleWebAppRoutes } from '../example-web-app.routes';
@@ -16,7 +17,7 @@ import { ExampleWebAppUiAppDef } from '../example-web-app.ui-app';
 import { webAppCodes } from '../web-app-codes';
 import { pageAssets } from './page-assets';
 import { type PageInstall, pageInstall } from './page-install';
-import { servePage } from './page-server';
+import { type PageWaitWords, servePage } from './page-server';
 
 const tmp = useTempDir('page-server-');
 const stops: (() => Promise<void>)[] = [];
@@ -40,10 +41,24 @@ const built = pageAssets({
  * `known` — пропуска, которые сервер узнаёт.
  */
 const serve = async (
-  issue: () => string | undefined = () => 'pass-1',
+  issue: (
+    request: Request,
+  ) => string | undefined | Promise<string | undefined> = () => 'pass-1',
   off: (origin: () => string) => void | Promise<void> = () => {},
   known = new Set(['pass-1']),
   install?: PageInstall,
+  {
+    hold,
+    health,
+    wait,
+    frames,
+  }: {
+    wait?: PageWaitWords;
+    /** Чего ждёт каждый вызов страницы перед исполнением. */
+    hold?: () => Promise<void>;
+    health?: () => Promise<boolean>;
+    frames?: PageFramesSpec;
+  } = {},
 ) => {
   const issued: (string | undefined)[] = [];
   const logger = new MemoryLogger();
@@ -53,11 +68,18 @@ const serve = async (
     context,
   );
   let origin = '';
+  const dispatch = new ApiAppDispatch(example.api);
   const server = await servePage<ExampleUser>({
     app: ExampleWebAppUiAppDef,
     server: new UiServer({
+      app: ExampleWebAppUiAppDef,
       set: ExampleWebAppUiAppDef.set,
-      dispatch: new ApiAppDispatch(example.api),
+      dispatch: {
+        dispatch: async (request) => {
+          await hold?.();
+          return dispatch.dispatch(request);
+        },
+      },
       context,
     }),
     callers: example.callers,
@@ -68,14 +90,17 @@ const serve = async (
     passes: {
       cookie: COOKIE,
       person: async (token) => (known.has(token) ? person?.uuid : undefined),
-      issue: async () => {
-        const token = issue();
+      issue: async (request) => {
+        const token = await issue(request);
         issued.push(token);
         return token;
       },
     },
     assets: await built,
     ...(install === undefined ? {} : { install }),
+    ...(health === undefined ? {} : { health }),
+    ...(wait === undefined ? {} : { wait }),
+    ...(frames === undefined ? {} : { frames }),
     title: 'Задачи <&>',
     port: 0,
     off: () => off(() => origin),
@@ -391,5 +416,308 @@ describe('servePage — соединение и остановка', () => {
     await Promise.all([server.stop(), server.stop()]);
 
     expect(seen).toEqual(['закрыт']);
+  });
+
+  // Порядок — по стороне сервера: клиент читает ответ позже, чем он ушёл.
+  it('вызов в пути: сначала он кончился, потом off и обещание; result дошёл', async () => {
+    const events: string[] = [];
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const { server, origin } = await serve(
+      undefined,
+      () => {
+        events.push('off');
+      },
+      undefined,
+      undefined,
+      {
+        hold: async () => {
+          started.resolve();
+          await release.promise;
+          events.push('call');
+        },
+      },
+    );
+    const raw = new WebSocket(`ws://127.0.0.1:${server.port}/_socket`, {
+      headers: { Origin: origin, Cookie: `${COOKIE}=pass-1` },
+    });
+    const closed = Promise.withResolvers<number>();
+    raw.addEventListener('close', ({ code }) => closed.resolve(code));
+    const end = await PageSocketEnd.connect(new PageBrowserSocket(raw));
+    if (!end.ok) throw new Error('не соединился');
+    const client = new PageClient({
+      app: ExampleWebAppUiAppDef,
+      codes: webAppCodes(ExampleWebAppUiAppDef),
+      routes: exampleWebAppRoutes,
+      end: end.value,
+      observer: new MemoryUiObserver(),
+    });
+
+    const answered = client.call(ListTasksUcDef, {});
+    await started.promise;
+    const stopped = server.stop().then(() => events.push('stopped'));
+
+    expect(events).toEqual([]);
+    release.resolve();
+    await stopped;
+
+    expect(events).toEqual(['call', 'off', 'stopped']);
+    expect(await answered).toMatchObject({ kind: 'done' });
+    expect(await closed.promise).toBe(1001);
+  });
+
+  it('гостевой пропуск в пути: off — после него, ответ с cookie дошёл', async () => {
+    const events: string[] = [];
+    const issuing = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<string>();
+    const { server, guest } = await serve(
+      async () => {
+        issuing.resolve();
+        const pass = await release.promise;
+        events.push('issue');
+        return pass;
+      },
+      () => {
+        events.push('off');
+      },
+    );
+
+    const sent = guest();
+    await issuing.promise;
+    const stopped = server.stop();
+
+    expect(events).toEqual([]);
+    release.resolve('pass-1');
+    const response = await sent;
+    await stopped;
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get('set-cookie')).toStartWith(`${COOKIE}=pass-1;`);
+    expect(events).toEqual(['issue', 'off']);
+  });
+
+  it('браузер оборвал запрос, а пропуск ещё выдаётся — stop() ждёт', async () => {
+    const events: string[] = [];
+    const issuing = Promise.withResolvers<void>();
+    const gone = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<string>();
+    const { server, origin } = await serve(
+      (request) => {
+        request.signal.addEventListener('abort', () => gone.resolve());
+        issuing.resolve();
+        return release.promise;
+      },
+      () => {
+        events.push('off');
+      },
+    );
+    const leaving = new AbortController();
+    const sent = fetch(`${origin}/_guest`, {
+      method: 'POST',
+      headers: { Origin: origin },
+      signal: leaving.signal,
+    }).catch(() => 'оборван');
+
+    await issuing.promise;
+    leaving.abort();
+    expect(await sent).toBe('оборван');
+    await gone.promise;
+    const stopped = server.stop().then(() => events.push('stopped'));
+    // Несколько оборотов цикла: серверу сокетов ждать уже некого.
+    for (let turn = 0; turn < 20; turn += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    expect(events).toEqual([]);
+    release.resolve('pass-1');
+    await stopped;
+    expect(events).toEqual(['off', 'stopped']);
+  });
+
+  it('off бросил — stop() разрешён, одна error без текста броска', async () => {
+    const { server, logger } = await serve(undefined, async () => {
+      throw new Error('страж-отписки');
+    });
+
+    await expect(server.stop()).resolves.toBeUndefined();
+
+    expect(logger.records.filter((r) => r.level === 'error')).toHaveLength(1);
+    expect(JSON.stringify(logger.records)).not.toContain('страж');
+  });
+});
+
+describe('servePage — предел кадров и отказы в журнале', () => {
+  it('frames доходят до моста сокетов: сверх запаса — закрытие 4429', async () => {
+    const { origin, server } = await serve(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { frames: { burst: 2, perSecond: 1 } },
+    );
+    const closed = Promise.withResolvers<number>();
+    const raw = new WebSocket(`ws://127.0.0.1:${server.port}/_socket`, {
+      headers: { Origin: origin, Cookie: `${COOKIE}=pass-1` },
+    });
+    raw.onclose = ({ code }) => closed.resolve(code);
+    // Только на `hello`: иначе ответы pong гоняли бы пинги по кругу.
+    raw.onmessage = () => {
+      raw.onmessage = null;
+      for (const _ of [1, 2, 3]) raw.send('{"kind":"ping"}');
+    };
+
+    expect(await closed.promise).toBe(4429);
+  });
+
+  it('негодные frames — бросок при сборке', async () => {
+    expect(
+      serve(undefined, undefined, undefined, undefined, {
+        frames: { burst: 0, perSecond: 1 },
+      }),
+    ).rejects.toThrow('PageSockets: предел кадров');
+  });
+
+  it('frames.guest доходит до моста сокетов', async () => {
+    expect(
+      serve(undefined, undefined, undefined, undefined, {
+        frames: {
+          burst: 10,
+          perSecond: 1,
+          guest: { burst: 0, perSecond: 1 },
+        },
+      }),
+    ).rejects.toThrow('PageSockets: предел кадров гостя');
+  });
+
+  it('отказ соединения — один warn на причину, 403 каждый раз', async () => {
+    const { origin, logger } = await serve();
+    const ask = (headers: Record<string, string>) =>
+      fetch(`${origin}/_socket`, { headers });
+
+    const statuses: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      statuses.push((await ask({ Cookie: `${COOKIE}=pass-1` })).status);
+      statuses.push((await ask({ Origin: 'http://spam.example' })).status);
+      statuses.push((await ask({ Origin: origin })).status);
+    }
+
+    expect(statuses).toEqual(Array(9).fill(403));
+    expect(logger.records.map((r) => [r.level, r.meta])).toEqual([
+      ['warn', { reason: 'origin' }],
+      ['warn', { reason: 'token' }],
+    ]);
+    expect(JSON.stringify(logger.records)).not.toContain('spam.example');
+  });
+});
+
+describe('servePage — /health', () => {
+  it.each([
+    [true, 200],
+    [false, 503],
+  ])('%p — %i без тела и без кэша, HEAD как GET', async (healthy, code) => {
+    const { origin } = await serve(undefined, undefined, undefined, undefined, {
+      health: async () => healthy,
+    });
+
+    for (const method of ['GET', 'HEAD']) {
+      const sent = await fetch(`${origin}/health`, { method });
+
+      expect(sent.status).toBe(code);
+      expect(sent.headers.get('cache-control')).toBe('no-store');
+      expect(await sent.text()).toBe('');
+    }
+  });
+
+  it('бросок — 503 и error без текста броска', async () => {
+    const { origin, logger } = await serve(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      {
+        health: async () => {
+          throw new Error('страж-здоровья');
+        },
+      },
+    );
+
+    const sent = await fetch(`${origin}/health`);
+
+    expect(sent.status).toBe(503);
+    expect(logger.records.filter((r) => r.level === 'error')).toHaveLength(1);
+    expect(JSON.stringify(logger.records)).not.toContain('страж');
+  });
+
+  it('висит, а спросивший ушёл — stop() разрешается; поздний отказ пойман', async () => {
+    const asked = Promise.withResolvers<void>();
+    const check = Promise.withResolvers<boolean>();
+    const { server, origin, logger } = await serve(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      {
+        health: () => {
+          asked.resolve();
+          return check.promise;
+        },
+      },
+    );
+    const leaving = new AbortController();
+    const sent = fetch(`${origin}/health`, { signal: leaving.signal }).catch(
+      () => 'оборван',
+    );
+    await asked.promise;
+    leaving.abort();
+    expect(await sent).toBe('оборван');
+
+    await server.stop();
+    check.reject(new Error('страж-здоровья'));
+    for (let turn = 0; turn < 5; turn += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    expect(logger.records.filter((r) => r.level === 'error')).toHaveLength(1);
+  });
+
+  it('без поля — страница, как любой адрес', async () => {
+    const { origin } = await serve();
+
+    const sent = await fetch(`${origin}/health`);
+
+    expect(sent.status).toBe(200);
+    expect(sent.headers.get('content-type')).toContain('text/html');
+  });
+});
+
+describe('servePage: заготовка до клиента', () => {
+  const bodyOf = async (wait?: PageWaitWords) => {
+    const { origin } = await serve(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      wait === undefined ? {} : { wait },
+    );
+    const html = await (await fetch(`${origin}/profile`)).text();
+    return html.slice(html.indexOf('<body>'), html.indexOf('</body>'));
+  };
+
+  it('без слов в теле только скрипт', async () => {
+    expect(await bodyOf()).toMatch(
+      /^<body><script type="module" src="\/_[^"]+"><\/script>$/,
+    );
+  });
+
+  it('слова — перед скриптом и экранированы; ссылка ведёт на тот же адрес', async () => {
+    const body = await bodyOf({
+      loading: 'Грузим <b>',
+      slow: 'Долго & ещё',
+      retry: '"Снова"',
+    });
+
+    expect(body).toStartWith(
+      '<body><div class="dmg-wait" role="status"><i></i><i></i><i></i><p>Грузим &lt;b&gt;</p><p class="dmg-slow">Долго &amp; ещё <a class="dmg-alt" href="">&quot;Снова&quot;</a></p></div><script type="module"',
+    );
   });
 });

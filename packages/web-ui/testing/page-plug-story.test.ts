@@ -56,6 +56,7 @@ const world = () => {
   const host = new PageHost({
     app: ExamplePagesUiAppDef,
     server: new UiServer({
+      app: ExamplePagesUiAppDef,
       set: ExampleUiSetDef,
       dispatch: new ApiAppDispatch(example.api),
       context,

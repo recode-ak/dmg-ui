@@ -4,7 +4,8 @@ import type { SignInWords } from './sign-in.types';
 
 /** Слова входа: кнопка и страница «не вышло». */
 export const SIGN_IN_WORDS: SignInWords = {
-  leaving: 'Откроется Telegram. Подтверди вход, и страница вернётся сама',
+  leaving:
+    'Откроется Telegram. Подтверди вход и вернись сюда. Telegram не открылся — нажми ещё раз',
   again: 'Войти ещё раз',
   open: 'Открыть приложение',
   outcomes: {

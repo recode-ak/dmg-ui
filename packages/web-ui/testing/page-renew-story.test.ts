@@ -89,7 +89,12 @@ const world = () => {
   };
   const host = new PageHost<ExampleUser>({
     app: ExamplePagesUiAppDef,
-    server: new UiServer({ set: ExampleUiSetDef, dispatch, context }),
+    server: new UiServer({
+      app: ExamplePagesUiAppDef,
+      set: ExampleUiSetDef,
+      dispatch,
+      context,
+    }),
     tokens: async () => A,
     callers: {
       resolve: async (uuid) =>

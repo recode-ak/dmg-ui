@@ -44,11 +44,25 @@ export class PageHost<U extends Identified> implements PageServerPort {
   /** Идущий пересчёт `uuid`: не больше одного. */
   private readonly renewals = new Map<string, PageRenewal>();
 
-  /** Приложение другого канала, `guests` не целое от нуля — ошибка сборки, бросок. */
+  /**
+   * Приложение другого канала, сервер без `app` или с другим приложением
+   * (D-UI-284), `guests` не целое от нуля — ошибка сборки, бросок.
+   */
   constructor(private readonly spec: PageHostSpec<U>) {
     if (spec.app.channel !== PAGE_CHANNEL) {
       throw new Error(
         `PageHost: приложение ${spec.app.name} канала ${spec.app.channel}, а не ${PAGE_CHANNEL}`,
+      );
+    }
+    const served = spec.server.app;
+    if (served === undefined) {
+      throw new Error(
+        `PageHost: у сервера нет поля app — передайте приложение ${spec.app.name}: new UiServer({ app, set: app.set, … })`,
+      );
+    }
+    if (served !== spec.app) {
+      throw new Error(
+        `PageHost: сервер собран с приложением ${served.name}, а не ${spec.app.name}`,
       );
     }
     this.guestLimit = spec.guests ?? GUEST_LIMIT;
@@ -141,8 +155,10 @@ export class PageHost<U extends Identified> implements PageServerPort {
     if (this.delivery.connections(uuid) >= CONNECTION_LIMIT) {
       return err('refused');
     }
-    let guest = context.subject === undefined;
+    const guest = context.subject === undefined;
     if (guest && !this.admitGuest()) return err('refused');
+    /** Место гостя занято этим соединением и ещё не отдано. */
+    let seated = guest;
     const outbox = new PageOutbox({
       send: push,
       logger: this.spec.logger,
@@ -160,6 +176,7 @@ export class PageHost<U extends Identified> implements PageServerPort {
     this.connected.set(uuid, own.add(connection));
     outbox.push({ kind: 'hello', context: hello });
     return ok({
+      guest,
       receive: (raw) => connection.receive(raw),
       close: () => {
         this.delivery.detach(uuid, connection);
@@ -168,8 +185,8 @@ export class PageHost<U extends Identified> implements PageServerPort {
           this.connected.delete(uuid);
         }
         connection.close();
-        if (!guest) return;
-        guest = false;
+        if (!seated) return;
+        seated = false;
         this.guests -= 1;
         this.guestsWarned = false;
       },
@@ -214,9 +231,9 @@ export class PageHost<U extends Identified> implements PageServerPort {
   /**
    * Контекст `hello` (D-UI-99): место и признаки; субъект — только в форме
    * `subjectToWire` проекта. Без перевода или без субъекта поля нет: объект
-   * субъекта на провод не уходит. Бросок перевода — `error` без текста
-   * броска (ERR-07) и контекст без субъекта: действия по правам код экрана
-   * скроет, сервер проверяет каждый вызов сам.
+   * субъекта на провод не уходит. Бросок перевода или результат не из JSON —
+   * `error` без текста броска (ERR-07) и контекст без субъекта: действия по
+   * правам код экрана скроет, сервер проверяет каждый вызов сам.
    */
   private wired(context: CallerContext<U>): HelloContext {
     const { locale, timeZone, delegate, readOnly, subject } = context;
@@ -224,7 +241,10 @@ export class PageHost<U extends Identified> implements PageServerPort {
     const toWire = this.spec.subjectToWire;
     if (toWire === undefined || subject === undefined) return view;
     try {
-      return { ...view, subject: toWire(subject) };
+      const wired = { ...view, subject: toWire(subject) };
+      // Не из JSON бросил бы `hello` уже после `attach`: место не освободить.
+      JSON.stringify(wired);
+      return wired;
     } catch {
       this.spec.logger.error(PAGE_CHANNEL, HOST_LOGS.subject);
       return view;

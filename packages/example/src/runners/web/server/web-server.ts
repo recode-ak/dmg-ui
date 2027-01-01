@@ -1,4 +1,9 @@
-import { type PageAdmission, PageGate, PageSockets } from 'dmg-ui/web-ui';
+import {
+  type PageAdmission,
+  PageGate,
+  PageLogThrottle,
+  PageSockets,
+} from 'dmg-ui/web-ui';
 import { PASS_TTL_S } from '../../web-app/server/page-server';
 import { cookiesOf } from '../../web-app/sign-in/attempt';
 import { OpenSockets } from '../../web-app/sign-in/open-sockets';
@@ -44,6 +49,8 @@ import type {
  * текста бросков.
  */
 export class WebServer {
+  /** Отказ соединения пишется не чаще раза в час на причину. */
+  private readonly refusals = new PageLogThrottle();
   /** Сборка клиента и стили: один раз на процесс, до первого `Bun.serve`. */
   private static readonly assets = new Map<
     WebProduct['assets'],
@@ -184,6 +191,7 @@ export class WebServer {
     const sockets = new PageSockets({
       host: this.web.host,
       logger: spec.logger,
+      ...(spec.frames === undefined ? {} : { frames: spec.frames }),
     });
     const server = Bun.serve<PageAdmission>({
       hostname: BIND_HOST,
@@ -234,7 +242,10 @@ export class WebServer {
     request: Request,
     bound: Bun.Server<PageAdmission>,
   ): Response | undefined | Promise<Response | undefined> {
-    const { pathname } = new URL(request.url);
+    // Битый `Host` — мусор снаружи, а не сбой: без `error` в журнале.
+    const url = URL.parse(request.url);
+    if (url === null) return WebServer.status(400);
+    const { pathname } = url;
     // Раньше ключей: `/_enter/back` начинается так же, как `/_enter/<ключ>`.
     const signed = this.signed?.(request, bound);
     if (signed !== undefined) return signed;
@@ -289,7 +300,13 @@ export class WebServer {
   ): Response | undefined {
     const admitted = this.gate?.admit(request.headers);
     if (admitted === undefined || !admitted.ok) {
-      this.spec.logger.warn(LOG_SOURCE, SERVER_LOGS.socketRefused);
+      // Ворота ставятся после `Bun.serve`: запрос раньше них — причина `gate`.
+      const reason = admitted?.ok === false ? admitted.error : 'gate';
+      if (this.refusals.due(reason)) {
+        this.spec.logger.warn(LOG_SOURCE, SERVER_LOGS.socketRefused, {
+          reason,
+        });
+      }
       return WebServer.status(403);
     }
     return bound.upgrade(request, { data: admitted.value })

@@ -78,6 +78,13 @@
   .app-wide {
     display: none;
   }
+  /* Выход из браузера Telegram — в две строки: имя приложения не обрезается. */
+  .app-account > :is(a.dmg-alt, .dmg-sub) {
+    inline-size: min-content;
+    white-space: normal;
+    overflow-wrap: normal;
+    line-height: 1.2;
+  }
 }
 /* Как у прочей шапки (`page.css`): фокус виден из-под строки уведомления. */
 @media (width < 64rem) {

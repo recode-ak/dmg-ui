@@ -32,11 +32,12 @@ const serve = async () => {
   stops.push(() => stand.stop());
   const passes = PersonPasses.open(join(tmp().path, 'person-passes.db'));
   stops.push(() => passes.close());
+  const logger = new MemoryLogger();
   const server = await WebServer.start({
     port: 0,
     dataDir: tmp().path,
     delayMs: 0,
-    logger: new MemoryLogger(),
+    logger,
     product: {
       ...PAGES_PRODUCT,
       links: [],
@@ -53,7 +54,9 @@ const serve = async () => {
     },
   });
   stops.push(() => server.stop());
-  const origin = server.origins[0] ?? '';
+  // Не `localhost`: сервер слушает только 127.0.0.1, а порт на ::1 может
+  // занимать чужой.
+  const origin = `http://127.0.0.1:${server.port}`;
   stand.redirect = `${origin}/_enter/back`;
   const ask = (path: string, cookie?: string, method = 'GET') =>
     fetch(new URL(path, origin), {
@@ -65,7 +68,7 @@ const serve = async () => {
       },
     });
   const me = async (cookie?: string) => (await ask('/_me', cookie)).json();
-  return { server, stand, passes, origin, ask, me };
+  return { server, stand, passes, origin, ask, me, logger };
 };
 
 /** `имя=значение` из `Set-Cookie` с таким концом имени. */
@@ -89,6 +92,26 @@ const socket = async (origin: string, cookie: string) => {
 };
 
 describe('WebServer с signIn', () => {
+  it('/_enter/back — no-referrer и на отказе, и на 405, и на сбое', async () => {
+    const s = await serve();
+
+    const refused = await s.ask('/_enter/back?code=c&state=s');
+    const wrong = await s.ask('/_enter/back', undefined, 'POST');
+    s.logger.warn = () => {
+      throw new Error('страж-возврата');
+    };
+    const broken = await s.ask('/_enter/back?code=c&state=s');
+
+    expect([refused.status, wrong.status, broken.status]).toEqual([
+      303, 405, 303,
+    ]);
+    expect(broken.headers.get('location')).toBe('/_enter/out?why=ours');
+    for (const sent of [refused, wrong, broken]) {
+      expect(sent.headers.get('referrer-policy')).toBe('no-referrer');
+    }
+    expect(JSON.stringify(s.logger.records)).not.toContain('страж');
+  });
+
   it('cookie соседа с байтом A0 перед именем — не наша', async () => {
     const s = await serve();
     const own = s.passes.issue(ANNA);
@@ -108,6 +131,7 @@ describe('WebServer с signIn', () => {
     const gone = await s.ask('/_enter', undefined, 'POST');
     const attempt = cookieOf(gone, (name) => name.endsWith('_try'));
     const auth = gone.headers.get('location') ?? '';
+    expect(gone.status).toBe(303);
     const page = await (await fetch(auth)).text();
     const yes = /id="yes" href="([^"]+)"/.exec(page)?.[1] ?? '';
     const back = await s.ask(yes.replaceAll('&amp;', '&'), attempt);
@@ -155,6 +179,7 @@ describe('WebServer с signIn', () => {
     const open = await socket(s.origin, old);
     const gone = await s.ask('/_enter', old, 'POST');
     const attempt = cookieOf(gone, (name) => name.endsWith('_try'));
+    expect(gone.status).toBe(303);
     const page = await (await fetch(gone.headers.get('location') ?? '')).text();
     const yes = /id="yes" href="([^"]+)"/.exec(page)?.[1] ?? '';
     const started = performance.now();

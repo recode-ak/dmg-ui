@@ -176,6 +176,14 @@ describe('watchTurns — заголовок вкладки', () => {
     expect(rig.page.title).toBe('Задачи — Задачник');
   });
 
+  it('«нет такой» на адресе чужого экрана — одно название', () => {
+    const rig = opened();
+
+    rig.show(screen('news'), 'absent');
+
+    expect(rig.page.title).toBe(APP);
+  });
+
   it('адреса нет — одно название', () => {
     const rig = opened();
 

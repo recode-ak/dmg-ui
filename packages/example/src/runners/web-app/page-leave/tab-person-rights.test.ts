@@ -87,6 +87,7 @@ describe('вкладка человека: права не пересчитал�
     const host = new PageHost<ExampleUser>({
       app: ExamplePagesUiAppDef,
       server: new UiServer({
+        app: ExamplePagesUiAppDef,
         set: ExampleUiSetDef,
         dispatch: {
           dispatch: (request) => {

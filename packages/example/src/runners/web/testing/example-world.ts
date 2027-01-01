@@ -62,6 +62,7 @@ export const exampleWorld = (dataDir: string, wrap?: DispatchWrap) => {
   );
   const dispatch = new ApiAppDispatch(example.api);
   const server = new UiServer({
+    app: ExamplePagesUiAppDef,
     set: ExampleUiSetDef,
     dispatch: wrap === undefined ? dispatch : wrap(dispatch),
     context,

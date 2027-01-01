@@ -27,13 +27,16 @@ const ISSUED_LIMIT = 256;
  * Сессия одной личности канала на сервере: порты исполнителя (`UcPort`,
  * `RefreshPort`) и подписки узлов канала. Вызывающий — из источника на
  * каждый вызов; след сервер собирает сам по причине вызова; чужое событие
- * отсекается по `subjectId` сессии.
+ * отсекается по `subjectId` сессии. `warn` отказа вызова — раз на сессию на
+ * вид, `error` сбоя — раз на сессию на операцию.
  */
 export class UiSession<U extends Identified> implements UcPort, RefreshPort {
   private readonly subscriber: EventSubscriber;
   /** Настоящие следы событий по `eventId` выданных сессии сигналов. */
   private readonly issued = new Map<string, Trace>();
   private readonly issuedLimit: number;
+  /** Ключи отказов и сбоев вызова, уже записанных в лог: их конечное число. */
+  private readonly logged = new Set<string>();
   private closed = false;
 
   constructor(private readonly spec: UiSessionSpec<U>) {
@@ -50,13 +53,19 @@ export class UiSession<U extends Identified> implements UcPort, RefreshPort {
     return this.spec.calls.call(raw, {
       trace: (cause) => this.traceOf(cause),
       resolve: (trace) => source.resolve(trace),
+      logs: (key) => {
+        if (this.logged.has(key)) return false;
+        this.logged.add(key);
+        return true;
+      },
     });
   }
 
   /**
    * Подписка экземпляра: по событию из `refresh` экрана. Сигнал — без
    * payload, след обезличен (`correlationId` — `eventId`), настоящий след
-   * сессия помнит. Адрес не декодируется — бросок; после `close()` —
+   * сессия помнит. Адрес не декодируется или ведёт на экран вне приложения
+   * сервера (D-UI-284) — бросок без значений адреса; после `close()` —
    * пустая отписка без подписки.
    */
   watch(
@@ -70,13 +79,17 @@ export class UiSession<U extends Identified> implements UcPort, RefreshPort {
       );
     }
     const { screen, params } = decoded.value;
+    if (!this.spec.reach.screens.has(screen)) {
+      throw new Error('UiSession: подписка на экран вне приложения');
+    }
     return this.subscribe(screen.refresh, jsonRecord(params), listener);
   }
 
   /**
    * Подписка вклада на чужом экране: по событию из `refresh` вклада, `params`
    * записи — поля `given`, разобранного схемой места. Вклад ищется в наборе
-   * сессии. Незнакомый вклад и `given` не по схеме — бросок без значений
+   * сессии; с приложением — только в местах его экранов (D-UI-284).
+   * Незнакомый или чужой вклад и `given` не по схеме — бросок без значений
    * `given`. Стоит ли вклад на экране и покажет ли его код, сессия не знает.
    */
   watchPlug(
@@ -86,6 +99,9 @@ export class UiSession<U extends Identified> implements UcPort, RefreshPort {
     const def = this.spec.ids.findPlug(plug);
     if (def === undefined) {
       throw new Error('UiSession: подписка на незнакомый вклад');
+    }
+    if (!this.spec.reach.hasPlug(def)) {
+      throw new Error('UiSession: подписка на вклад вне приложения');
     }
     const parsed = v.safeParse(def.socket.given, given);
     if (!parsed.success) {

@@ -123,6 +123,7 @@ const world = () => {
     { ...context, clock: () => T0 },
   );
   const server = new UiServer({
+    app: ExamplePagesUiAppDef,
     set: ExampleUiSetDef,
     dispatch: new ApiAppDispatch(example.api),
     context,
@@ -162,6 +163,7 @@ class BrokenServer implements PageServerPort {
       }),
     );
     return ok({
+      guest: false,
       receive: async (raw) => {
         if (raw.includes('"kind":"call"')) {
           push(

@@ -1,4 +1,4 @@
-import { AddressCodec, type AddressJson } from 'dmg-ui';
+import { AddressCodec, type AddressJson, AppScreens, UiIds } from 'dmg-ui';
 import type { PageClient } from '../client/page-client';
 import type {
   PageClientSpec,
@@ -89,6 +89,14 @@ const REGIONS: readonly PageRegionName[] = ['main', 'side', 'modal'];
 export class ModuleShell<Target> {
   private readonly urls: PageUrls;
   private readonly codec: AddressCodec;
+  /** `id` экранов приложения. */
+  private readonly screens: ReadonlySet<string>;
+  /** Показ без модуля, о котором уже сказано, — по областям. */
+  private readonly told = new Map<PageRegionName, string>();
+  /** Сколько раз сказано `fault(модуль)`. */
+  private gaps = 0;
+  /** Области, где не открылся такой экран: адреса в состоянии уже нет. */
+  private readonly gone = new Set<PageRegionName>();
 
   /** Данное приложения модулям — из связи и контекста клиента. */
   readonly app: ViewSource<AppGiven>;
@@ -110,6 +118,10 @@ export class ModuleShell<Target> {
   constructor(private readonly spec: ModuleShellSpec<Target>) {
     this.urls = new PageUrls({ app: spec.app, routes: spec.routes ?? [] });
     this.codec = new AddressCodec(spec.app.set);
+    const ids = new UiIds(spec.app.set);
+    this.screens = new Set(
+      AppScreens.of(spec.app).map((screen) => ids.screen(screen)),
+    );
     this.notes = new ShellNotes({
       app: spec.app,
       client: spec.client,
@@ -163,6 +175,7 @@ export class ModuleShell<Target> {
         this.shown = true;
         this.notes.prepare();
       }
+      this.trackAbsent(region, before, state);
       this.trackLeft(region, before, state);
       if (region === 'modal') {
         before = state;
@@ -180,6 +193,44 @@ export class ModuleShell<Target> {
       }
       before = state;
     });
+  }
+
+  /**
+   * Имя модуля, если экран области показать нечем: его нет в приложении или
+   * нет входа его модуля. Пустая область без отказа открытия — не экран.
+   */
+  private absent(state: PageViewState): string | undefined {
+    const { address, status, failed } = state;
+    if (address === undefined || (status === 'empty' && !failed)) return;
+    const module = address.screen.split('/')[1] ?? '';
+    const known =
+      this.screens.has(address.screen) &&
+      this.spec.entries.some((entry) => entry.passport.name === module);
+    return known ? undefined : module;
+  }
+
+  /** Пробел состава — в журнал, раз на показ, а не на перерисовку. */
+  private trackAbsent(
+    region: PageRegionName,
+    before: PageViewState | undefined,
+    state: PageViewState,
+  ): void {
+    // Кода невзятого модуля нет — открытие кончается отказом без адреса.
+    if (state.status !== 'empty' || !state.failed) this.gone.delete(region);
+    else if (before !== undefined && this.absent(before) !== undefined) {
+      this.gone.add(region);
+    }
+    const module = this.absent(state);
+    if (module === undefined) {
+      this.told.delete(region);
+      return;
+    }
+    if (ModuleShell.opened(before, state)) this.told.delete(region);
+    const shown = JSON.stringify(state.address);
+    if (this.told.get(region) === shown) return;
+    this.told.set(region, shown);
+    this.gaps += 1;
+    this.spec.fault(module);
   }
 
   /**
@@ -333,10 +384,12 @@ export class ModuleShell<Target> {
     address: AddressJson,
   ): Promise<void> => {
     this.notes.forget(key);
+    const gaps = this.gaps;
     try {
       await this.spec.client.openLink(address);
     } catch {
-      this.spec.fault();
+      // О показе без модуля уже сказал `fault(модуль)` — второй строки нет.
+      if (this.gaps === gaps) this.spec.fault();
     }
   };
 
@@ -355,13 +408,31 @@ export class ModuleShell<Target> {
     slot: ModuleSlot<Target>,
   ): (() => void) =>
     new RegionModules({
-      client: this.spec.client,
+      client: this.placeable(),
       region,
       slot,
       entries: this.spec.entries,
       app: this.app,
       at: (address) => this.at(region, address),
     }).start();
+
+  /** Области для модулей: экран, которого показать нечем, — как пустая. */
+  private placeable(): Pick<PageClient, 'source'> {
+    const seen = (state: PageViewState): PageViewState =>
+      this.absent(state) === undefined
+        ? state
+        : { status: 'empty', refreshing: false, issues: [] };
+    return {
+      source: (region) => {
+        const source = this.spec.client.source(region);
+        return {
+          get: () => seen(source.get()),
+          subscribe: (listener) =>
+            source.subscribe((state) => listener(seen(state))),
+        };
+      },
+    };
+  }
 
   at(region: PageRegionName, json: AddressJson): ModuleSlotGiven['at'] {
     return { kind: 'page', region, href: this.hrefOf(json) };
@@ -402,11 +473,14 @@ export class ModuleShell<Target> {
 
   private bar(region: PageRegionName, state: PageViewState): RegionBar {
     const app = this.app.get();
-    const place = regionPlace(region, state, {
-      link: app.link,
-      guest: app.own?.subject === undefined,
-      left: this.left.has(region),
-    });
+    const absent = this.gone.has(region) || this.absent(state) !== undefined;
+    const place: RegionPlace = absent
+      ? { kind: 'absent' }
+      : regionPlace(region, state, {
+          link: app.link,
+          guest: app.own?.subject === undefined,
+          left: this.left.has(region),
+        });
     return {
       region,
       open: place.kind !== 'closed',
@@ -418,7 +492,9 @@ export class ModuleShell<Target> {
         (region === 'main' && !this.shown) ||
         (state.status === 'refused' && place.kind === 'loading'),
       href:
-        state.address === undefined ? undefined : this.hrefOf(state.address),
+        absent || state.address === undefined
+          ? undefined
+          : this.hrefOf(state.address),
     };
   }
 }

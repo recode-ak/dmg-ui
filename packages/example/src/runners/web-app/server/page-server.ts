@@ -2,9 +2,11 @@ import {
   MAX_CLIENT_TEXT,
   MAX_SERVER_TEXT,
   type PageAdmission,
+  type PageFramesSpec,
   PageGate,
   PageHost,
   type PageHostSpec,
+  PageLogThrottle,
   PageSockets,
 } from 'dmg-ui/web-ui';
 import { cookiesOf } from '../sign-in/attempt';
@@ -56,12 +58,27 @@ export type PageServerSpec<U extends Subject> = Pick<
    */
   readonly origin?: string;
   readonly assets: PageAssets;
+  /** Слова до приезда клиента; нет — до него страница пуста. */
+  readonly wait?: PageWaitWords;
   /** Установка на телефон и «Нет связи»; нет — страница живёт только в браузере. */
   readonly install?: PageInstall;
   readonly title: string;
   /** 0 — свободный порт. */
   readonly port: number;
-  /** Отписка реакций приложения и уведомителя. */
+  /**
+   * `GET /health`: `true` — 200, `false` или бросок — 503, тело пустое. Нет
+   * поля — этот адрес такая же страница, как прочие.
+   */
+  readonly health?: () => Promise<boolean>;
+  /**
+   * Пределы кадров сокета (`PageSockets`): общий и, в `guest`, гостя —
+   * запас разом и пополнение в секунду. Нет поля — умолчания пакета.
+   */
+  readonly frames?: PageFramesSpec;
+  /**
+   * Отписка реакций приложения и уведомителя: `stop()` зовёт последней, когда
+   * начатое кончилось.
+   */
   readonly off: () => void | Promise<void>;
 };
 
@@ -82,6 +99,21 @@ const SOCKET_OPTIONS = {
  * выбирает продукт.
  */
 export const PASS_TTL_S = 90 * 24 * 60 * 60;
+
+/** Слова заготовки страницы; подходят `SHELL_WORDS` приложения. */
+export type PageWaitWords = {
+  readonly loading: string;
+  readonly slow: string;
+  readonly retry: string;
+};
+
+/**
+ * Что видно, пока клиент не убрал: очертания, «Загружаем», позже «дольше
+ * обычного» и ссылка на тот же адрес. Без скрипта: сроки держат стили
+ * `dmg-wait`, поэтому быстрая загрузка ничего из этого не покажет.
+ */
+const waitMarkup = ({ loading, slow, retry }: PageWaitWords): string =>
+  `<div class="dmg-wait" role="status"><i></i><i></i><i></i><p>${Bun.escapeHTML(loading)}</p><p class="dmg-slow">${Bun.escapeHTML(slow)} <a class="dmg-alt" href="">${Bun.escapeHTML(retry)}</a></p></div>`;
 
 const NOSNIFF = {
   'X-Content-Type-Options': 'nosniff',
@@ -109,8 +141,11 @@ export const servePage = async <U extends Subject>({
   assets,
   install,
   title,
+  wait,
   port,
+  health,
   off,
+  frames,
   ...spec
 }: PageServerSpec<U>) => {
   const { logger } = spec;
@@ -132,11 +167,31 @@ export const servePage = async <U extends Subject>({
   const personOf = async (token: string) =>
     signIn?.passes.person(token) ?? passes.person(token);
   const host = new PageHost<U>({ ...spec, tokens: personOf });
-  const sockets = new PageSockets({ host, logger });
+  const sockets = new PageSockets({
+    host,
+    logger,
+    ...(frames === undefined ? {} : { frames }),
+  });
   const opened = new OpenSockets();
   let gate: PageGate;
   let origins: string[] = [];
   let policy = '';
+  /**
+   * Начатое, что пишет: запросы и `signIn.person`. Его дожидается остановка,
+   * даже если браузер ушёл. `/health` сюда не входит: она не пишет ничего, а
+   * зависшая держала бы остановку.
+   */
+  const answering = new Set<Promise<unknown>>();
+  /** Отказ соединения пишется не чаще раза в час: посторонний не зальёт лог. */
+  const refusals = new PageLogThrottle();
+  const track = <T>(answer: T): T => {
+    if (answer instanceof Promise) {
+      const done = () => answering.delete(answer);
+      answering.add(answer);
+      answer.then(done, done);
+    }
+    return answer;
+  };
   // До `Bun.serve`: негодное поле `telegram` — бросок без занятого порта.
   const entry =
     signIn === undefined
@@ -144,6 +199,7 @@ export const servePage = async <U extends Subject>({
       : new TelegramEntry({
           signIn,
           logger,
+          asked: track,
           cookie: passes.cookie,
           secure,
           passCookie: (pass, maxAge) => passCookie(pass, maxAge),
@@ -171,7 +227,7 @@ export const servePage = async <U extends Subject>({
    */
   const page = (): Response =>
     new Response(
-      `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${Bun.escapeHTML(title)}</title>${install?.head ?? ''}<script>${assets.theme.text}</script><link rel="stylesheet" href="${assets.sheet}"></head><body><script type="module" src="${assets.entry}"></script></body></html>`,
+      `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${Bun.escapeHTML(title)}</title>${install?.head ?? ''}<script>${assets.theme.text}</script><link rel="stylesheet" href="${assets.sheet}"></head><body>${wait === undefined ? '' : waitMarkup(wait)}<script type="module" src="${assets.entry}"></script></body></html>`,
       {
         headers: {
           ...NOSNIFF,
@@ -239,44 +295,67 @@ export const servePage = async <U extends Subject>({
           source: LOG_SOURCE,
         });
 
+  const healthy = async (check: () => Promise<boolean>): Promise<Response> => {
+    try {
+      return status((await check()) ? 200 : 503);
+    } catch {
+      // Текст броска не пишется: в нём бывает строка подключения.
+      logger.error(LOG_SOURCE, 'проверка здоровья не прошла: сбой');
+      return status(503);
+    }
+  };
+
+  const handle = (
+    request: Request,
+    bound: Bun.Server<PageAdmission>,
+  ): Response | undefined | Promise<Response> => {
+    // Битый `Host` — мусор снаружи, а не сбой: без `error` в журнале.
+    const url = URL.parse(request.url);
+    if (url === null) return status(400);
+    const { pathname } = url;
+    if (pathname === '/_guest' && request.method === 'POST') {
+      return track(guest(request));
+    }
+    const signed = routes?.(request, bound);
+    if (signed !== undefined) return track(signed);
+    if (
+      signIn !== undefined &&
+      pathname === '/_me' &&
+      request.method === 'GET'
+    ) {
+      return track(me(request, signIn));
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return status(405);
+    }
+    if (health !== undefined && pathname === '/health') return healthy(health);
+    if (pathname === '/_socket') {
+      const admitted = gate.admit(request.headers);
+      if (!admitted.ok) {
+        if (refusals.due(admitted.error)) {
+          logger.warn(LOG_SOURCE, 'запрос соединения отклонён', {
+            reason: admitted.error,
+          });
+        }
+        return status(403);
+      }
+      return bound.upgrade(request, { data: admitted.value })
+        ? undefined
+        : status(400);
+    }
+    const file = assets.files.get(pathname) ?? install?.files.get(pathname);
+    if (file !== undefined) return ready(file);
+    if (pathname === '/favicon.ico') return status(204);
+    if (pathname.startsWith('/_')) return status(404);
+    return page();
+  };
+
   const server = Bun.serve<PageAdmission>({
     hostname: '127.0.0.1',
     port,
     // Тело запроса странице не нужно.
     maxRequestBodySize: 1024,
-    fetch(request, bound) {
-      const { pathname } = new URL(request.url);
-      if (pathname === '/_guest' && request.method === 'POST') {
-        return guest(request);
-      }
-      const signed = routes?.(request, bound);
-      if (signed !== undefined) return signed;
-      if (
-        signIn !== undefined &&
-        pathname === '/_me' &&
-        request.method === 'GET'
-      ) {
-        return me(request, signIn);
-      }
-      if (request.method !== 'GET' && request.method !== 'HEAD') {
-        return status(405);
-      }
-      if (pathname === '/_socket') {
-        const admitted = gate.admit(request.headers);
-        if (!admitted.ok) {
-          logger.warn(LOG_SOURCE, 'запрос соединения отклонён');
-          return status(403);
-        }
-        return bound.upgrade(request, { data: admitted.value })
-          ? undefined
-          : status(400);
-      }
-      const file = assets.files.get(pathname) ?? install?.files.get(pathname);
-      if (file !== undefined) return ready(file);
-      if (pathname === '/favicon.ico') return status(204);
-      if (pathname.startsWith('/_')) return status(404);
-      return page();
-    },
+    fetch: handle,
     // Текст броска в лог и ответ не идёт: в нём бывают пропуск и заголовки.
     error: () => {
       logger.error(LOG_SOURCE, 'сбой обработки запроса');
@@ -319,15 +398,26 @@ export const servePage = async <U extends Subject>({
     "frame-ancestors 'none'",
   ].join('; ');
 
-  let stopping: Promise<void> | undefined;
-  /** Сначала вход, потом реакции: пришедшее после не исполняется. */
-  const stop = (): Promise<void> => {
-    stopping ??= (async () => {
-      opened.stop();
-      const closed = server.stop(true);
+  /** Приём уже закрыт: дождаться начатого и ответов, потом снять реакции. */
+  const drain = async (): Promise<void> => {
+    opened.stop();
+    await Promise.all([server.stop(false), sockets.stop()]);
+    // Запрос по прежнему соединению мог начаться уже во время ожидания.
+    while (answering.size > 0) await Promise.allSettled(answering);
+    try {
       await off();
-      await closed;
-    })();
+    } catch {
+      // Без перехвата отклонённый `stop()` убил бы процесс.
+      logger.error(LOG_SOURCE, 'сбой отписки реакций при остановке');
+    }
+  };
+  let stopping: Promise<void> | undefined;
+  /**
+   * Приём закрыт сразу; обещание — начатое кончилось, ответы ушли, `off`
+   * позван. Срока нет — он у продукта. Не отклоняется, повтор — то же.
+   */
+  const stop = (): Promise<void> => {
+    stopping ??= drain();
     return stopping;
   };
 

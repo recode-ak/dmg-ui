@@ -39,6 +39,7 @@ export type {
   ActionFieldsSpec,
   ActionInputOf,
 } from './manifest/action-fields.types';
+export { AppScreens } from './manifest/app-screens';
 export { DataPath } from './manifest/data-path';
 export { DefText } from './manifest/def-text';
 export { type ExitTarget, ExitTargets } from './manifest/exit-targets';

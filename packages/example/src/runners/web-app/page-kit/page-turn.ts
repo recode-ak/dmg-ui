@@ -110,7 +110,9 @@ export const watchTurns = ({
     const bar = bars.find((each) => each.front);
     if (bar === undefined || bar.place.kind === 'loading') return;
     const at = address(bar.region);
-    const screen = at === undefined ? undefined : label(at);
+    // «Нет такой» на адресе чужого экрана его именем вкладку не зовёт.
+    const screen =
+      at === undefined || bar.place.kind === 'absent' ? undefined : label(at);
     page.title = screen === undefined ? name : `${screen} — ${name}`;
     const next = `${bar.region} ${JSON.stringify(at)}`;
     // Ожидание кончилось любым видом: и отказу нужен фокус на заголовке.

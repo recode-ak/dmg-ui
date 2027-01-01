@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { useTempDir } from 'dmg-core/testing';
 import type { AppCodeLoaders } from 'dmg-ui';
-import { type ModuleEntry, PageWire } from 'dmg-ui/web-ui';
+import { type ModuleEntry, type PageClock, PageWire } from 'dmg-ui/web-ui';
 import { ManualPageClock, MemoryPageHistory } from 'dmg-ui/web-ui/testing';
 import { exampleCodes } from '../../example-codes';
 import { examplePagesRoutes } from '../../web/example-pages.routes';
@@ -504,8 +504,15 @@ const ENTRY = 'http://example.test/_app-1a2b.js';
 const opened = async (
   tag: { src: string } | null = { src: ENTRY },
   revive = exampleSubjectWire.revive,
+  clock?: PageClock,
 ) => {
-  const { env, seen } = page();
+  const base = page();
+  const { seen, listeners } = base;
+  const env: PageEnv = clock === undefined ? base.env : { ...base.env, clock };
+  /** Вызовы UC по соединениям, по порядку их открытия. */
+  const calls: string[][] = [];
+  /** Задержанные вызовы: пока задержаны, сервер их не получил. */
+  let held: (() => void)[] | undefined;
   const asked: [string, RequestInit | undefined][] = [];
   let markup: { src: string } | null = tag;
   let status = 404;
@@ -525,15 +532,36 @@ const opened = async (
     }),
   });
   const world = exampleWorld(tmp().path);
+  const wires: PageWire[] = [];
+  /**
+   * Ждёт ответы на отправленное: один `turn` их не обещает — под нагрузкой
+   * чтение ещё висит, и следующее копится долгом вместо отправки.
+   */
+  const settled = async () => {
+    await Promise.all(wires.map((wire) => wire.settled()));
+    await turn();
+  };
   const connect = async () => {
-    const connected = await new PageWire(world.host).connect(TOKEN_ANNA);
+    const pageWire = new PageWire(world.host);
+    wires.push(pageWire);
+    const connected = await pageWire.connect(TOKEN_ANNA);
     if (!connected.ok) throw new Error('нет соединения');
-    return connected.value;
+    const wire = connected.value;
+    const send = wire.send.bind(wire);
+    const sent: string[] = [];
+    calls.push(sent);
+    wire.send = (message) => {
+      if (message.kind !== 'call') return send(message);
+      sent.push(message.call.uc);
+      if (held === undefined) return send(message);
+      held.push(() => send(message));
+    };
+    return wire;
   };
   const end = await connect();
   const failing: ModuleEntry<HTMLElement>[] = [
     {
-      passport: {} as ModuleEntry<HTMLElement>['passport'],
+      passport: { name: 'todo' } as ModuleEntry<HTMLElement>['passport'],
       load: () => Promise.reject(new Error('нет куска')),
     },
   ];
@@ -577,6 +605,18 @@ const opened = async (
     link,
     pressed,
     boot,
+    listeners,
+    calls,
+    settled,
+    hold: () => {
+      held = [];
+    },
+    release: async () => {
+      const waiting = held ?? [];
+      held = undefined;
+      for (const sent of waiting) sent();
+      await settled();
+    },
     browser: env.browser,
     shell,
     spec,
@@ -617,6 +657,134 @@ describe('startPage — нажатие до первого соединения'
 
     expect(link?.state.get()).toBe('quiet');
     listeners.get('pagehide')({});
+  });
+});
+
+// Возврат на вкладку и в окно: показанные экраны перечитываются — тем же
+// сроком, что проверка связи, и одним таймером на оба события.
+describe('openPage — перечитывание по возврату', () => {
+  /** Открытая страница со списком в `main`; первое чтение уже прошло. */
+  const shown = async () => {
+    const clock = new ManualPageClock();
+    const rig = await opened(undefined, undefined, clock);
+    await rig.client.route('/');
+    const due = async () => {
+      clock.advance(RETURN_CHECK_MS);
+      await rig.settled();
+    };
+    const fire = (type: string) => rig.listeners.get(type)({});
+    const hide = (state: 'hidden' | 'visible') =>
+      Object.assign(rig.browser.document, { visibilityState: state });
+    /** Чтений после первого по соединениям. */
+    const reads = () =>
+      rig.calls.map((sent, i) => sent.length - (i === 0 ? 1 : 0));
+    return { ...rig, clock, due, fire, hide, reads };
+  };
+
+  it('события подряд — одно чтение по сроку; следующий возврат — ещё одно', async () => {
+    const { clock, due, fire, reads } = await shown();
+
+    for (const type of ['visibilitychange', 'online', 'focus']) fire(type);
+    fire('visibilitychange');
+    clock.advance(RETURN_CHECK_MS - 1);
+    await turn();
+    expect(reads()).toEqual([0]);
+    clock.advance(1);
+    await turn();
+    expect(reads()).toEqual([1]);
+
+    fire('visibilitychange');
+    await due();
+    expect(reads()).toEqual([2]);
+  });
+
+  it('`visibilitychange`, через 100 мс `focus` — таймер один, чтение одно', async () => {
+    const { clock, due, fire, reads } = await shown();
+
+    fire('visibilitychange');
+    clock.advance(100);
+    fire('focus');
+    clock.advance(RETURN_CHECK_MS - 100);
+    await turn();
+    await due();
+
+    expect(reads()).toEqual([1]);
+  });
+
+  it('скрытая вкладка не читает', async () => {
+    const { due, fire, hide, reads } = await shown();
+    hide('hidden');
+
+    fire('visibilitychange');
+    fire('focus');
+    await due();
+
+    expect(reads()).toEqual([0]);
+  });
+
+  it('один `focus` при видимой вкладке — одно чтение', async () => {
+    const { due, fire, reads } = await shown();
+
+    fire('focus');
+    await due();
+
+    expect(reads()).toEqual([1]);
+  });
+
+  it('пять `focus` за одно висящее чтение — всего два', async () => {
+    const { due, fire, hold, release, reads } = await shown();
+    hold();
+
+    for (let turns = 0; turns < 5; turns += 1) {
+      fire('focus');
+      await due();
+    }
+    await release();
+
+    expect(reads()).toEqual([2]);
+  });
+
+  it('`online` сам по себе не читает', async () => {
+    const { due, fire, reads } = await shown();
+
+    fire('online');
+    await due();
+
+    expect(reads()).toEqual([0]);
+  });
+
+  it('страница ушла раньше срока — не читает', async () => {
+    const { due, fire, reads } = await shown();
+
+    fire('focus');
+    fire('pagehide');
+    await due();
+
+    expect(reads()).toEqual([0]);
+  });
+
+  it('обрыв раньше срока — по новому соединению одно чтение', async () => {
+    const { due, fire, drop, back, reads } = await shown();
+
+    fire('visibilitychange');
+    await drop();
+    await due();
+    await back();
+
+    expect(reads()).toEqual([0, 1]);
+  });
+
+  it('обрыв сразу после чтения — по новому соединению одно чтение', async () => {
+    const { due, fire, hold, release, drop, back, reads } = await shown();
+    hold();
+    fire('visibilitychange');
+    await due();
+    await drop();
+    await release();
+
+    await back();
+
+    expect(reads()).toEqual([1, 1]);
   });
 });
 
@@ -711,10 +879,19 @@ describe('openPage — заголовок вкладки', () => {
 
 describe('openPage — worker «Нет связи»', () => {
   /** Открытая страница с этим `serviceWorker`; `seen` — что было по порядку. */
-  const booted = async (container?: (seen: string[]) => unknown) => {
+  const booted = async (
+    container?: (seen: string[]) => unknown,
+    /** Сервер отдаёт установку: в разметке есть ссылка на манифест. */
+    installed = true,
+  ) => {
     const seen: string[] = [];
     const page = await opened();
     Object.assign(page.browser, {
+      document: {
+        ...page.browser.document,
+        querySelector: (selector: string) =>
+          installed && selector === 'link[rel="manifest"]' ? {} : null,
+      },
       navigator:
         container === undefined
           ? {}
@@ -747,6 +924,15 @@ describe('openPage — worker «Нет связи»', () => {
     expect(calls).toEqual([
       ['/_sw.js', { scope: '/', updateViaCache: 'none' }],
     ]);
+  });
+
+  it('сервер без установки: `/_sw.js` не просят — его там нет', async () => {
+    const seen = await booted(
+      (seen) => ({ register: async () => void seen.push('register') }),
+      false,
+    );
+
+    expect(seen).toEqual(['boot']);
   });
 
   it.each([

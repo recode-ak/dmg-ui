@@ -125,7 +125,12 @@ const serving = (
   }: { port?: number; tokens?: Map<string, string> } = {},
 ) => {
   const { context, dispatch, example, logger } = app;
-  const server = new UiServer({ set: ExampleUiSetDef, dispatch, context });
+  const server = new UiServer({
+    app: ExamplePagesUiAppDef,
+    set: ExampleUiSetDef,
+    dispatch,
+    context,
+  });
   const places: PersonPlaces = {
     place: async (uuid) => {
       const place = PLACES.get(uuid);

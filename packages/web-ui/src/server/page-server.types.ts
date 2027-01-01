@@ -22,6 +22,7 @@ export type PageLogger = ServerContext['logger'];
 /** Сборка `PageHost`: приложение UI, сервер, личность по токену, место, лог. */
 export type PageHostSpec<U extends Identified> = {
   readonly app: AnyUiAppDef;
+  /** Сервер того же приложения: `UiServerSpec.app` — `app` этой сборки. */
   readonly server: UiServer<U>;
   /**
    * Порт сборки: `uuid` личности по токену, который доказывает личность
@@ -111,10 +112,37 @@ export type PageServerSocket = {
   close(code?: number, reason?: string): void;
 };
 
+/**
+ * Предел кадров одного сокета: `burst` — запас кадров разом (целое от 1),
+ * `perSecond` — пополнение запаса в секунду (число больше 0). Кадр стоит
+ * один и ещё по одному за каждый КиБ: при `burst` меньше 65 самый длинный
+ * вход формы (64 Ки символов) закроет сокет.
+ */
+export type PageFrameLimit = {
+  readonly burst: number;
+  readonly perSecond: number;
+};
+
+/**
+ * Пределы кадров сокетов: общий и, если нужен свой, предел гостя
+ * (`ServerLink.guest`). Без `guest` гостю — по каждому полю меньшее из общего
+ * и умолчания гостя.
+ */
+export type PageFramesSpec = PageFrameLimit & {
+  readonly guest?: PageFrameLimit;
+};
+
 /** Сборка `PageSockets`: порт серверной половины и лог. */
 export type PageSocketsSpec = {
   readonly host: PageServerPort;
   readonly logger: PageLogger;
+  /** Пределы кадров сокета; по умолчанию FRAME_LIMIT и GUEST_FRAME_LIMIT. */
+  readonly frames?: PageFramesSpec;
+  /**
+   * Часы пополнения запаса кадров, мс; по умолчанию — `Date.now`. Порт
+   * `PageClock` клиента сюда годится, а сервер клиентскую половину не берёт.
+   */
+  readonly clock?: { now(): number };
 };
 
 /**
@@ -123,10 +151,18 @@ export type PageSocketsSpec = {
  */
 export type SocketState = {
   link: ServerLink | undefined;
+  /** Предел кадров этого сокета: до связи — общий, у гостя после — гостевой. */
+  limit: PageFrameLimit;
   closed: boolean;
   /** `warn` о двоичном кадре уже записан этим сокетом. */
   binaryWarned: boolean;
+  /** Начатые и не кончившиеся `receive`. */
+  receiving: number;
   opened: Promise<void>;
+  /** Сколько кадров сокету можно ещё; дробное — пополнение копится. */
+  frames: number;
+  /** Когда запас пополнялся последний раз, по часам моста. */
+  filled: number;
 };
 
 /** Получатель уведомлений в доставке — открытое соединение. */

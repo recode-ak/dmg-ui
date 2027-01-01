@@ -5,6 +5,7 @@ import { ExampleWebAppUiAppDef } from '../../web-app/example-web-app.ui-app';
 import type { PageAssets } from '../../web-app/server/page-assets';
 import type { PageInstall } from '../../web-app/server/page-install';
 import { type PagePasses, servePage } from '../../web-app/server/page-server';
+import { SHELL_WORDS } from '../../web-app/smallest/shell-texts.const';
 import { PLACES } from './runner-web.const';
 
 export type SmallestStandSpec = {
@@ -16,6 +17,10 @@ export type SmallestStandSpec = {
   readonly install?: PageInstall;
   readonly port: number;
   readonly logger: Logger;
+  /** Вход через Telegram, здоровье и задержка перед вызовом — испытаниям сервера. */
+  readonly signIn?: Parameters<typeof servePage>[0]['signIn'];
+  readonly health?: () => Promise<boolean>;
+  readonly beforeCall?: () => Promise<void>;
 };
 
 /**
@@ -29,11 +34,22 @@ export const serveSmallestStand = (spec: SmallestStandSpec) => {
     { mode: 'test', dataDir: spec.dataDir, users: [person] },
     context,
   );
+  const api = new ApiAppDispatch(example.api);
+  const { beforeCall, signIn, health } = spec;
   return servePage<ExampleUser>({
     app: ExampleWebAppUiAppDef,
     server: new UiServer({
+      app: ExampleWebAppUiAppDef,
       set: ExampleWebAppUiAppDef.set,
-      dispatch: new ApiAppDispatch(example.api),
+      dispatch:
+        beforeCall === undefined
+          ? api
+          : {
+              dispatch: async (request) => {
+                await beforeCall();
+                return api.dispatch(request);
+              },
+            },
       context,
     }),
     callers: example.callers,
@@ -43,7 +59,10 @@ export const serveSmallestStand = (spec: SmallestStandSpec) => {
     assets: spec.assets,
     ...(spec.install === undefined ? {} : { install: spec.install }),
     title: 'Задачи',
+    wait: SHELL_WORDS,
     port: spec.port,
+    ...(signIn === undefined ? {} : { signIn }),
+    ...(health === undefined ? {} : { health }),
     off: () => {},
   });
 };

@@ -19,6 +19,7 @@ import { InstallOffer } from '../page-kit/install-offer';
 import type { LinkPress } from '../page-kit/link-press';
 import { openPage, type PageEnv, startPage } from '../page-kit/page-start';
 import { faultLine } from '../page-kit/shell-focus';
+import { TelegramExit } from '../page-kit/telegram-exit';
 import { LeaveMark, LeaveNote, sendLeave } from '../page-leave/leave-mark';
 import { TabHistory } from '../page-leave/tab-history';
 import { forgetDrafts, leaveTab } from '../page-leave/tab-leave';
@@ -178,6 +179,7 @@ export class WebAppClient {
         theme: page.theme,
         person: EXAMPLE_PEOPLE.find(({ uuid }) => uuid === person),
         telegram: this.telegram,
+        exit: new TelegramExit(env.browser),
         install: this.install,
         changeRights: () => this.changeRights(() => env.log(faultLine())),
         leave: (form: HTMLFormElement) => {
@@ -196,7 +198,20 @@ export class WebAppClient {
     // Выход в другой вкладке; отметка могла встать, пока страница грузилась.
     this.mark.watch(() => tab.checkLeft());
     tab.checkLeft();
+    this.askOnReturn(tab);
     await boot();
+  }
+
+  /** Вернулись на вкладку: после «Вход закончился» мог войти другой. */
+  private askOnReturn(tab: TabPerson): void {
+    const { browser, log } = this.env;
+    const returned = () => {
+      if (browser.document.visibilityState !== 'visible') return;
+      tab.returned().catch(() => log(faultLine()));
+    };
+    for (const type of ['visibilitychange', 'focus', 'online'] as const) {
+      browser.addEventListener(type, returned);
+    }
   }
 
   /** Новые права приходят в канал сообщением `context`, ответ пуст. */

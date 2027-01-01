@@ -8,7 +8,8 @@ import type {
   NotificationMessage,
 } from '../wire/page-messages.types';
 import { MAX_CLIENT_TEXT } from '../wire/page-wire.const';
-import { CALL_LIMIT, WATCH_LIMIT } from './page-server.const';
+import { deeperThan } from './line-depth';
+import { CALL_LIMIT, MAX_CLIENT_DEPTH, WATCH_LIMIT } from './page-server.const';
 import type {
   PageConnectionSpec,
   PageRecipient,
@@ -179,11 +180,15 @@ export class PageConnection<U extends Identified> implements PageRecipient {
 
   /**
    * Строка клиента → сообщение по схеме. Длиннее предела — `too-large` без
-   * разбора; не по схеме — `malformed` с `id`, если разобрался конверт `call`.
+   * разбора, вложенная глубже `MAX_CLIENT_DEPTH` — `malformed` без разбора;
+   * не по схеме — `malformed` с `id`, если разобрался конверт `call`.
    */
   private static parse(raw: string): ParsedLine {
     if (raw.length > MAX_CLIENT_TEXT) {
       return { refused: { kind: 'refused', reason: 'too-large' } };
+    }
+    if (deeperThan(raw, MAX_CLIENT_DEPTH)) {
+      return { refused: { kind: 'refused', reason: 'malformed' } };
     }
     let json: unknown;
     try {

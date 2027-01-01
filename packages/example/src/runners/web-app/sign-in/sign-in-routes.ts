@@ -21,7 +21,10 @@ export type SignInRoutesSpec = {
   /** Ворота и источники спрашиваются на запросе: порт известен после старта. */
   readonly gate: () => Gate;
   readonly origins: () => readonly string[];
-  readonly logger: { warn(source: string, message: string): void };
+  readonly logger: {
+    warn(source: string, message: string): void;
+    error(source: string, message: string): void;
+  };
   readonly source: string;
 };
 
@@ -96,6 +99,30 @@ export const signInRoutes = ({
     });
   };
 
+  /**
+   * `GET /_enter/back`. Бросок — на «не вышло», а не пустой 500: адрес с
+   * кодом уходит из строки, человек читает слова.
+   */
+  const back = async (request: Request, bound: Patient): Promise<Response> => {
+    // `HEAD` сжёг бы код.
+    if (request.method !== 'GET') return status(405);
+    // Обмен и `person` вместе дольше срока простоя сервера (10 с).
+    bound.timeout(request, entry.patienceS);
+    try {
+      return await entry.back(request);
+    } catch {
+      // Текст броска не пишется: в нём бывают пропуск и код.
+      logger.error(source, 'возврат входа не удался');
+      return new Response(null, {
+        status: 303,
+        headers: {
+          'Cache-Control': 'no-store',
+          Location: `${ENTRY_PATHS.out}?why=ours`,
+        },
+      });
+    }
+  };
+
   return (
     request: Request,
     bound: Patient,
@@ -110,11 +137,12 @@ export const signInRoutes = ({
       return entry.enter(request, from);
     }
     if (pathname === ENTRY_PATHS.back) {
-      // `HEAD` сжёг бы код.
-      if (request.method !== 'GET') return status(405);
-      // Обмен и `person` вместе дольше срока простоя сервера (10 с).
-      bound.timeout(request, entry.patienceS);
-      return entry.back(request);
+      return back(request, bound).then((response) => {
+        // В адресе — код входа: дальше он не должен уйти ни одним ответом
+        // обработчика этого адреса.
+        response.headers.set('Referrer-Policy', 'no-referrer');
+        return response;
+      });
     }
     if (pathname === ENTRY_PATHS.out && request.method === 'GET') {
       return entry.out(request);

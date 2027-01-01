@@ -199,8 +199,11 @@ export class PageClient {
    * `leftActs()`. Только в памяти вкладки (DEBT-UI-135).
    */
   private readonly opened = new Map<string, string>();
-  /** Действие записало, пока экран области читался: перечитать, когда встанет. */
-  private readonly written = new Set<PageRegionName>();
+  /**
+   * Чтение в долгу у области: действие записало, пока экран читался, или
+   * `refresh()` застал вопрос либо действие.
+   */
+  private readonly owed = new Set<PageRegionName>();
   /**
    * Кто за вкладкой: субъект последнего соединения, где он был. Кончившийся
    * вход его не меняет — вернувшийся тот же человек видит своё.
@@ -591,6 +594,7 @@ export class PageClient {
       return false;
     }
     this.regions.declined(region);
+    this.readOwed(region);
     return true;
   }
 
@@ -646,6 +650,8 @@ export class PageClient {
       default:
         PageClient.unknown(outcome);
     }
+    // Выбор мог снять вопрос, под которым чтение ждало.
+    this.readOwed(region);
     return outcome;
   }
 
@@ -701,6 +707,61 @@ export class PageClient {
     );
     this.checks.set(instance, done);
     return done;
+  }
+
+  /**
+   * Перечитать показанные экраны тем же путём, что по сигналу: те же данные не
+   * меняют ничего, чтение без ответа оставляет прежний экран. Пустая, грузящаяся
+   * и ждущая связи область не читается. Пока в области стоит вопрос или идёт
+   * действие, чтение остаётся в долгу и идёт после них: иначе «Да» ответило бы
+   * по ушедшей ревизии. Зовёт страница по возврату человека — клиент о вкладках
+   * браузера не знает.
+   */
+  refresh(): void {
+    for (const region of PAGE_REGIONS) {
+      if (this.regions.instance(region) === undefined) continue;
+      this.owed.add(region);
+      this.readOwed(region);
+    }
+  }
+
+  /** Отдать долг чтения, если его не держат вопрос или действие. */
+  private readOwed(region: PageRegionName): void {
+    const instance = this.regions.instance(region);
+    if (instance === undefined || !this.owed.has(region)) return;
+    if (this.regions.pending(region) !== undefined) return;
+    if (this.busy(instance).length > 0) return;
+    this.owed.delete(region);
+    if (instance.view().status === 'refused')
+      void this.reopen(region, instance);
+    else this.readAgain(region, instance);
+  }
+
+  /**
+   * Экран в отказе подписок не держит, и чтение как по сигналу его не читает:
+   * читается восстановлением. Тот же отказ или молчание — прежний на месте.
+   */
+  private async reopen(
+    region: PageRegionName,
+    instance: ScreenInstance,
+  ): Promise<void> {
+    // Идущее восстановление и есть чтение.
+    if (this.regions.offline(region) || this.regions.refreshing(region)) return;
+    const end = this.end;
+    const ticket = this.regions.resyncing(region);
+    const restored = await this.restoreSafely(instance.snapshot());
+    const refusal = restored?.view().refusal;
+    if (
+      this.lost(end) ||
+      restored === undefined ||
+      (refusal !== undefined &&
+        (RefusalText.unanswered(refusal) ||
+          JSON.stringify(refusal) === JSON.stringify(instance.view().refusal)))
+    ) {
+      this.abandon(region, ticket, restored);
+    } else {
+      this.regions.replace(region, ticket, restored);
+    }
   }
 
   /**
@@ -802,14 +863,21 @@ export class PageClient {
   private act(region: PageRegionName, act: Act): Promise<ActionOutcome> {
     const key = PageClient.actionKey(act.action, act.input, act.confirmed);
     const done = this.perform(region, act);
-    if (key === undefined) return done;
+    if (key === undefined) {
+      const read = () => this.readOwed(region);
+      done.then(read, read);
+      return done;
+    }
     let started = this.started.get(act.instance);
     if (started === undefined) {
       started = new Map();
       this.started.set(act.instance, started);
     }
     started.set(key, done);
-    const forget = () => this.started.get(act.instance)?.delete(key);
+    const forget = () => {
+      this.started.get(act.instance)?.delete(key);
+      this.readOwed(region);
+    };
     done.then(forget, forget);
     return done;
   }
@@ -831,7 +899,7 @@ export class PageClient {
       pressed.instance.view().behind !== undefined ||
       this.regions.rereading(region)
     ) {
-      const caught = await this.caughtUp(region, pressed);
+      const caught = await this.caughtUp(region, pressed, from.owner);
       if ('kind' in caught) {
         if (
           this.regions.visit(region) !== pressed.visit ||
@@ -978,7 +1046,7 @@ export class PageClient {
   ): void {
     if (!this.showingJson(region, address)) return;
     const now = this.regions.instance(region);
-    if (now === undefined) this.written.add(region);
+    if (now === undefined) this.owed.add(region);
     else if (now !== acted) this.readAgain(region, now);
   }
 
@@ -999,12 +1067,15 @@ export class PageClient {
   /**
    * Действие на несвежем или читающемся виде сначала догоняет (D-UI-250):
    * действие на той ревизии, на которой его слать, или исход без вызова.
-   * Чтение не ответило — как есть, исход скажет сервер. Нажатие по ревизии
+   * Связь пропала — о действии с операцией сказано «Не выполнено» словами,
+   * которые переживают переподключение. Чтение не ответило — как есть, исход
+   * скажет сервер. Нажатие по ревизии
    * старее показанной не переносится: ему ответит ядро.
    */
   private async caughtUp(
     region: PageRegionName,
     act: Act,
+    owner: number,
   ): Promise<Act | ActionOutcome> {
     const { instance } = act;
     const end = this.end;
@@ -1015,11 +1086,7 @@ export class PageClient {
     await reading;
     // Сигнал мог прийти во время чтения.
     await instance.settled();
-    if (this.lost(end)) {
-      return this.regions.visit(region) === act.visit
-        ? this.unavailable(region, 'disabled')
-        : { kind: 'unavailable', reason: 'disabled' };
-    }
+    if (this.lost(end)) return this.cutOff(region, act, owner);
     const fresh = instance.view();
     // Вместо экрана встал отказ — ответит ядро.
     if (fresh.revision === seen.revision || fresh.status !== 'ready') {
@@ -1031,6 +1098,27 @@ export class PageClient {
     return act.revision === seen.revision
       ? { ...act, revision: fresh.revision }
       : act;
+  }
+
+  /** Действие не отправлено: связь пропала, пока догоняли. */
+  private cutOff(
+    region: PageRegionName,
+    act: Act,
+    owner: number,
+  ): ActionOutcome {
+    const outcome = { kind: 'unavailable', reason: 'disabled' } as const;
+    // Экран сменился — о несделанном скажет `leftBehind`; дело прежнего
+    // человека не называется.
+    if (this.owner !== owner || this.regions.visit(region) !== act.visit) {
+      return outcome;
+    }
+    if (!this.commands(act)) return this.unavailable(region, 'disabled');
+    const skipped = {
+      ...lasting(PAGE_NOTES.skipped),
+      skipped: true,
+    } as const;
+    this.regions.settled(region, act.gesture, named(skipped, act.gesture.deed));
+    return outcome;
   }
 
   /** Политика по исходу действия (таблица политик исходов в гайде `channel-package.md`). */
@@ -1588,14 +1676,14 @@ export class PageClient {
   ): number {
     this.displace(region);
     const json = this.codec.encode(address);
-    this.written.delete(region);
+    this.owed.delete(region);
     return this.regions.opening(region, json, said);
   }
 
   /** Экземпляр открытия встал: записанное мимо него читается следом. */
   private landed(region: PageRegionName, instance: ScreenInstance): void {
     if (this.regions.instance(region) !== instance) return;
-    if (this.written.delete(region)) this.readAgain(region, instance);
+    this.readOwed(region);
   }
 
   /**
@@ -1709,6 +1797,8 @@ export class PageClient {
     } else if (restored === undefined) {
       this.regions.resyncFailed(region, ticket);
     } else {
+      // Восстановление и есть чтение: долг снят, и заведённый, пока шло.
+      this.owed.delete(region);
       this.regions.replace(region, ticket, restored);
     }
   }
@@ -1781,6 +1871,7 @@ export class PageClient {
           );
           return;
         }
+        this.owed.delete(region);
         this.regions.replace(region, ticket, restored, (words) =>
           pressed ? words.checked(since, this.regions.now()) : words,
         );
@@ -1939,6 +2030,7 @@ export class PageClient {
         if (this.regions.instance(region) !== instance) return;
         continue;
       }
+      this.owed.delete(region);
       const late = busy.some((act) => !own?.includes(act));
       const at = this.regions.now();
       this.regions.replace(region, ticket, restored, (words) =>

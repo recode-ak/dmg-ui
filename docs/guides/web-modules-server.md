@@ -1,23 +1,25 @@
-# Страница из модулей — сервер и проверка
+# Страница из модулей — сервер
 
-**Назначение:** шаги 7–11 web-страницы из модулей: сервер, сборка, перечитывание экранов, проверка графа и с телефона, чего гайд не даёт; начало — [Страница из модулей](./web-modules.md).
+**Назначение:** шаг 7 web-страницы из модулей: что взять в сервер, `main.ts` и `page.ts` продукта, чего гайд не даёт, как обновить взятое; начало — [Страница из модулей](./web-modules.md).
 
 ---
 
 ## 7. Сервер
 
-Возьми в `src/runners/web-app/server/` [page-server.ts](../../packages/example/src/runners/web-app/server/page-server.ts), [page-assets.ts](../../packages/example/src/runners/web-app/server/page-assets.ts), [page-files.ts](../../packages/example/src/runners/web-app/server/page-files.ts), [page-install.ts](../../packages/example/src/runners/web-app/server/page-install.ts), [theme-script.ts](../../packages/example/src/runners/web-app/server/theme-script.ts) и [svelte-build.ts](../../packages/example/src/runners/web-app/server/svelte-build.ts), а рядом с `server/` — папку `sign-in`. Это наименьший сервер: страница с заголовками, сокет за `PageGate`, сборка клиента, остановка. Пропуск в cookie просит сама страница (`POST /_guest`), HTML cookie не ставит — [Установка и пропуск](./web-modules-install.md). Своё — только вход процесса.
+Возьми в `src/runners/web-app/server/` [page-server.ts](../../packages/example/src/runners/web-app/server/page-server.ts), [page-assets.ts](../../packages/example/src/runners/web-app/server/page-assets.ts), [page-build.ts](../../packages/example/src/runners/web-app/server/page-build.ts), [page-files.ts](../../packages/example/src/runners/web-app/server/page-files.ts), [page-install.ts](../../packages/example/src/runners/web-app/server/page-install.ts), [theme-script.ts](../../packages/example/src/runners/web-app/server/theme-script.ts) и [svelte-build.ts](../../packages/example/src/runners/web-app/server/svelte-build.ts), а рядом с `server/` — папку `sign-in`. Это наименьший сервер: страница с заголовками, сокет за `PageGate`, сборка клиента — готовая или при старте, — остановка. Пропуск в cookie просит сама страница (`POST /_guest`), HTML cookie не ставит — [Установка и пропуск](./web-modules-install.md). Свои — только `main.ts` (вход процесса) и `page.ts` (что собрать).
 
 ```sh
 FROM=node_modules/dmg-ui/packages/example/src
 mkdir src/runners/web-app/server && cp -r $FROM/runners/web-app/sign-in src/runners/web-app/ && rm src/runners/web-app/sign-in/*.test.ts
-cp $FROM/runners/web-app/server/{page-server,page-assets,page-files,page-install,theme-script,svelte-build}.ts src/runners/web-app/server/
+cp $FROM/runners/web-app/server/{page-server,page-assets,page-build,page-files,page-install,theme-script,svelte-build}.ts src/runners/web-app/server/
 ```
 
-`main.ts` рядом с ними. Запуск — из корня проекта, `bun src/runners/web-app/server/main.ts`: `data/` ляжет туда, откуда запущен.
+`main.ts` и `page.ts` — рядом с ними. Запуск при разработке — из корня проекта, `bun src/runners/web-app/server/main.ts --dev`: `data/` ляжет туда, откуда запущен. Без `--dev` сервер стартует только из готовой сборки — [Сборка и выкатка](./web-modules-build.md).
+
+`main.ts`:
 
 ```ts
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { GuestCaller, ok, UserCaller } from 'dmg-core';
 import { ConsoleLogger, InProcEventBus } from 'dmg-core/app';
 import { ApiAppDispatch, UiServer } from 'dmg-ui/server';
@@ -25,7 +27,8 @@ import type { AppUser } from '../../../platform/kernel/app-user';
 import { LibraryUiSetDef } from '../../../platform/ui';
 import { App } from '../../assembly/app';
 import { LibraryWebUiAppDef } from '../library-web.ui-app';
-import { pageAssets } from './page-assets';
+import { codeVersion, readPage } from './page-build';
+import { SHELL_WORDS } from '../client/shell-texts.const';
 import { servePage } from './page-server';
 
 // Учебный вход: пропуск выдаётся каждому новому человеку; `Map` живёт до
@@ -37,10 +40,17 @@ const app = new App(
   { bus: context.bus, logger },
 );
 const passes = new Map<string, string>();
+// Готовая сборка этого коммита; `--dev` — собрать при старте. `page.ts` берётся
+// через `import()`: иначе сервер грузил бы компилятор Svelte.
+const page = process.argv.includes('--dev')
+  ? await (await import('./page')).buildPage()
+  : await readPage(resolve('dist/page'), await codeVersion());
 
 const server = await servePage<AppUser>({
   app: LibraryWebUiAppDef,
   server: new UiServer({
+    // То же приложение, что у страницы: без него или с другим — бросок.
+    app: LibraryWebUiAppDef,
     set: LibraryUiSetDef,
     dispatch: new ApiAppDispatch(app.api),
     context,
@@ -65,15 +75,14 @@ const server = await servePage<AppUser>({
   places: {
     place: async () => ({ locale: 'ru-RU', timeZone: 'Asia/Almaty' }),
   },
-  assets: await pageAssets({
-    entry: join(import.meta.dir, '../client/main.ts'),
-    sheets: ['../page-kit/page.css', '../client/app.css'].map((path) =>
-      join(import.meta.dir, path),
-    ),
-  }),
+  ...page,
   logger,
   title: 'Библиотека',
+  // Что видно, пока клиент не встал (D-UI-288).
+  wait: SHELL_WORDS,
   port: 3000,
+  // Проверь здесь то, без чего страница не работает.
+  health: async () => true,
   off: app.start(),
 });
 
@@ -83,53 +92,43 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 }
 ```
 
-`off` — отписка реакций приложения, сервер ждёт её после входа; есть уведомления — `UiNotifier` берёт `server.host.delivery`, а его отписку зовут из того же `off`, после `await` отписки реакций (D-UI-255). Слова и показ на странице — [Уведомление на странице](./web-modules-notes.md). Порт берёшь из окружения — добавь этот `main.ts` в исключения `ARC-09` в `biome.json`: это вход раннера, а `init` знает только `cli`. Условия привязки, личность и заголовки — [Провод, сервер, личность, безопасность](./web-channel-wire.md#4-провод-и-привязка-сервера).
+`wait` — слова заготовки: «загружаем», «дольше обычного» и «повторить». Она стоит в HTML и работает без скрипта — когда не принят сокет или не приехал код: через 10 секунд появляется ссылка на тот же адрес. Сроки задают классы `dmg-wait` из `parts.css`, поля — `page.css`. Клиент убирает заготовку, очищая корень перед `mount`. Без поля страница пуста, пока клиент не встал.
 
-## 8. Сборка
+`UiNotifier`, доставляющий странице ([Уведомление на странице](./web-modules-notes.md)), берёт то же приложение, что страница и сервер: по нему собраны слова `PageNotes` и открыты операции экранов, на которые ведут ссылки.
 
-Клиент собирает `pageAssets` при старте сервера: `Bun.build` с кусками по `import()`, `.svelte` — плагином `svelte-build.ts` в режиме рун, стили — `parts.css`, `sheets` (сначала `page.css`, затем `app.css`) и стили компонентов. Импорт `node:` или `bun:` в клиенте — отказ: сборка для браузера сама на нём не падает. На Vite путь не проверен.
-
-## 9. Чужая правка: `refresh`
-
-Страница открыта долго, и сам собой экран не меняется: заново он читается по событиям из своего `refresh`. У списка — «по любому такому событию»: `refresh: [{ event: BookEvents.lent, any: true }]`; у карточки — только по своему: `params: { bookId: 'bookId' }` вместо `any`. Остальное о записях — [Сторис, экран, уведомление](./story-screen-notification.md), пункт «Перечитывание». Раздел чужого сервиса на твоём экране приходит вкладом, и `refresh` у него свой: ключи `params` — поля `given` места, события вклада в `refresh` экрана не переносят — [Вклад и его код](./service-module.md#3-вклад-и-его-код). Примеры: вклад [tasks-section.plug.ts](../../packages/example/src/platform/ui/todo/shared/tasks-section.plug.ts), экран [user-card.screen.ts](../../packages/example/src/platform/ui/users/view-user/user-card.screen.ts).
-
-**Когда писать `never`.** Экран web-приложения или вклад в его месте, читающий агрегат, у которого есть события, обязан назвать записи или отказ с причиной: `refresh: { never: 'почему' }` (правило `PG-09`). Отказ верен там, где свежего не ждут: например, отчёт — снимок на момент открытия. Это ответ по существу, а не способ погасить гейт: где человек ждёт чужой правки, назови событие. `refresh: []` отказом не считается. Одна запись снимает нарушение по всем чтениям экрана, поэтому полноту событий проверяешь ты.
-
-**Предел** — 64 подписки на соединение, экранов и вкладов вместе ([Провод](./web-channel-wire.md#4-провод-и-привязка-сервера)). Вклад подписывается на каждый свой `given`: в каждой строке длинного списка он упрётся в предел. Лишние подписки сервер не берёт, и такой раздел молча не обновляется; след — только предупреждение в журнале сервера.
-
-**Сервис молчит.** Чтение по событию не ответило — экран остаётся на месте вместе с набранным, страница повторяет чтение сама. Повторы кончились — в заметках «Показаны прежние данные: обновить не удалось.», а в состоянии области `catchUp`: тут нужна кнопка «Обновить», нажатие — `client.check(region)`, из модуля — `page.check()`. В `web-app-kit` примера кнопка уже есть ([screen-model.ts](../../packages/example/src/frontend/web-app-kit/screen-model.ts)); свой вид рисует её сам по `state.catchUp`. Что происходит с нажатием на прежних данных — [Чтение по сигналу не ответило](./web-channel-contract.md#чтение-по-сигналу-не-ответило).
-
-## 10. Проверка: граф и `arch`
-
-Приложение страницы поставь в граф и `arch:check` проекта. Без этого правила графа — экранов (`UI-NN`) и страницы (`PG-NN`, в том числе `PG-09`) — его не видят, а `tsc` и тесты зелены. В `scripts/library.graph.ts` назови приложение в `apps` поставщика из [шага 1](./web-modules.md#1-проект-домен-и-набор) и добавь поставщика страницы, один на все web-приложения:
+`page.ts` — что собрать; он же команда сборки. Ни `.env`, ни данных он не читает: при выкатке идёт в отдельной копии, где их нет.
 
 ```ts
-import { PageGraphProvider } from 'dmg-ui/web-ui';
-import { libraryWebRoutes } from '../src/runners/web-app/library-web.routes';
-import { LibraryWebUiAppDef } from '../src/runners/web-app/library-web.ui-app';
+import { join } from 'node:path';
+import { pageAssets } from './page-assets';
+import { codeVersion, type PageBuild, writePage } from './page-build';
 
-// providers
-new UiGraphProvider({
-  set: LibraryUiSetDef,
-  apps: [LibraryWebUiAppDef],
-  channels: [{ name: 'web-app', views: 'optional' }],
-}),
-new PageGraphProvider({
-  apps: [{ app: LibraryWebUiAppDef, routes: libraryWebRoutes }],
-}),
+export const buildPage = async (): Promise<PageBuild> => ({
+  assets: await pageAssets({
+    entry: join(import.meta.dir, '../client/main.ts'),
+    sheets: ['../page-kit/page.css', '../client/app.css'].map((path) =>
+      join(import.meta.dir, path),
+    ),
+  }),
+});
+
+if (import.meta.main) {
+  const [dir] = process.argv.slice(2);
+  if (dir === undefined) {
+    throw new Error('Куда собирать: bun …/page.ts <каталог>');
+  }
+  const version = await codeVersion();
+  await writePage(dir, version, await buildPage());
+  console.log(`Собрано: ${join(dir, `${version}.json`)}`);
+}
 ```
 
-В `scripts/arch-check.ts` добавь в `runners` раннер страницы — `join(root, 'src/runners/web-app')`.
-
-То же тестом проверяет `ArchReport.of` из `dmg-ui/testing/fixtures`. Правила — [Граф и правила](./web-channel-checks.md#11-граф-и-правила-pg-01pg-09). Тесты кода экранов — [Как тестировать](./story-screen-notification-run.md#9-как-тестировать), что проверять в UI на каком уровне — [Тесты UI](../reference/testing.md).
-
-## 11. Проверка с телефона
-
-По кабелю: `adb reverse tcp:<порт> tcp:<порт>`, на телефоне открыть `http://localhost:<порт>`. По адресу домашней сети без HTTPS страница загрузится, но экраны не откроются: клиенту нужен `crypto.randomUUID`, а браузер даёт его только защищённому контексту (`https` или `localhost`). Адрес, с которого открывают, должен быть и в `origins` у `PageGate` (в `page-server.ts` — `ORIGIN_HOSTS`; он слушает только `127.0.0.1`).
+Дальше: [запуск и остановка](./web-modules-run.md), [сборка и выкатка](./web-modules-build.md), [перечитывание и проверка](./web-modules-check.md).
 
 ## Чего гайд не даёт
 
 - В этом `main.ts` нет входа: пропуск получает любой, кто открыл страницу, и живёт он до перезапуска. Настоящий — [Вход через Telegram](./web-modules-telegram.md).
+- Своей ограды подписок у продукта нет: любой открывший страницу, в том числе гость, подписывается на любой экран приложения ([D-UI-284](../decisions.md) закрывает только экраны вне него). Сигнал без данных, но выдаёт, что событие случилось, — экранам не для гостя запись `refresh` нужна с `subject`.
 - Настройки прокси: `page-server.ts` слушает только петлю, свой домен называет поле `origin` — [что нужно от прокси](./web-modules-telegram.md#4-до-выкатки).
 
 ## Обновление взятого
@@ -142,7 +141,7 @@ cp -r $FROM/runners/web-app/{page-kit,sign-in} src/runners/web-app/
 cp -r $FROM/frontend/web-app-kit src/frontend/
 rm -r src/frontend/web-app-kit/{plain,react}
 rm src/runners/web-app/{page-kit,sign-in}/*.test.ts src/frontend/web-app-kit/*.test.ts
-cp $FROM/runners/web-app/server/{page-server,page-assets,page-files,page-install,theme-script,svelte-build}.ts src/runners/web-app/server/
+cp $FROM/runners/web-app/server/{page-server,page-assets,page-build,page-files,page-install,theme-script,svelte-build}.ts src/runners/web-app/server/
 diff -r -x '*.test.ts' $FROM/runners/web-app/page-kit src/runners/web-app/page-kit
 diff -r -x '*.test.ts' $FROM/frontend/web-app-kit src/frontend/web-app-kit
 ```
