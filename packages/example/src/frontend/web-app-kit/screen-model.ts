@@ -214,14 +214,18 @@ const itemsOf = (
 ): ItemsModel => ({
   none: items.none,
   rows: items.rows.map((item, place): ItemModel => {
-    const shown = (buttons[place] ?? []).filter(
+    const all = buttons[place] ?? [];
+    const shown = all.filter(
       (button) => item.actions?.includes(button.name) ?? true,
     );
-    const open = shown.find(
-      ({ source }) =>
-        source.label === item.title ||
-        source.label === SCREEN_WORDS.marked(item.title),
-    );
+    // Названную в `opens` подпись не спрашиваем: в чате она бывает обрезана.
+    const open =
+      all.find(({ name }) => name === item.opens) ??
+      shown.find(
+        ({ source }) =>
+          source.label === item.title ||
+          source.label === SCREEN_WORDS.marked(item.title),
+      );
     const marked =
       item.pick === undefined || pick === undefined || !items.pick
         ? undefined

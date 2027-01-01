@@ -61,6 +61,19 @@ ${['tight 240', 'roomy 800']
   })
   .join('')}`;
 
+/** Слова заголовков длиной до 17 букв; шрифт страницы — системный. */
+const LONG = [
+  'Основы программирования',
+  'Администрирование',
+  'Дополнительные материалы',
+];
+/** Области телефонов 320, 360, 390 и 430 px без полей каркаса. */
+const PHONES = [280, 320, 350, 390];
+const HEADINGS = `<style>body { font-family: system-ui, sans-serif }</style>${PHONES.map(
+  (width) =>
+    `<div style="container-type: inline-size; width: ${width}px">${LONG.map((text) => `<h1 class="dmg-say">${text}</h1>`).join('')}</div>`,
+).join('')}`;
+
 const opened = async (markup = MARKUP) => {
   const css = await Bun.file(
     Bun.fileURLToPath(import.meta.resolve('dmg-ui/web-ui/parts.css')),
@@ -81,6 +94,26 @@ const style = (page: BrowserPage, id: string, property: string) =>
   );
 
 describe('parts.css в Chrome', () => {
+  test(
+    'заголовок на телефоне не рвёт слово в 17 букв',
+    async () => {
+      const page = await opened(HEADINGS);
+
+      const torn = await page.evaluate<string[]>(`
+        [...document.querySelectorAll('.dmg-say')].flatMap((heading) =>
+          [...heading.firstChild.data.matchAll(/\\S+/g)].flatMap((word) => {
+            const range = document.createRange();
+            range.setStart(heading.firstChild, word.index);
+            range.setEnd(heading.firstChild, word.index + word[0].length);
+            const lines = new Set([...range.getClientRects()].map((box) => Math.round(box.top)));
+            return lines.size > 1 ? [word[0] + ' ' + heading.parentElement.style.width] : [];
+          }),
+        )`);
+      expect(torn).toEqual([]);
+    },
+    SECONDS,
+  );
+
   test(
     'недоступное, негодное, кольцо, размеры нажатия, сроки и меньше движения',
     async () => {
@@ -157,10 +190,11 @@ describe('parts.css в Chrome', () => {
       const size = async (id: string) =>
         Number.parseFloat(await style(page, id, 'fontSize'));
 
-      // 1.15rem + 5cqi в пределах 1.5rem…4rem; без контейнера — от окна.
+      // 1.15rem + 5cqi, но не больше 8.6cqi, в пределах 1.5rem…4rem; без
+      // контейнера — от окна.
       // Уже 16rem — 1.25rem.
       expect(await size('narrow')).toBe(20);
-      expect(await size('side')).toBeCloseTo(35.2, 1);
+      expect(await size('side')).toBeCloseTo(28.9, 1);
       expect(await size('wide')).toBeCloseTo(58.4, 1);
       expect(await size('free')).toBe(64);
       expect(await style(page, 'narrow', 'hyphens')).toBe('auto');
