@@ -62,7 +62,8 @@ const setup = (source = new StubCallerSource(OWNER)) => {
       { id: NODE, uses: [CreateTaskUcDef], listens: [TaskEvents.created] },
     ],
   });
-  return { bus, logger, transport, source, session: server.session(source) };
+  const session = server.session(source);
+  return { bus, logger, transport, source, server, session };
 };
 
 /** Сессия напрямую, с пределом памяти выданных сигналов `limit`. */
@@ -73,7 +74,7 @@ const limitedSession = (limit: number) => {
   const name = 'ui:exampleUi';
   const calls = new ServerCalls({
     routes: UcRoutes.forSession(
-      { set: ExampleUiSetDef, logger, source: name },
+      { set: ExampleUiSetDef },
       [],
       SessionReach.of(ExampleUiSetDef),
     ),
@@ -210,6 +211,33 @@ describe('UiSession.call — вызывающий и след', () => {
     expect(res.ok).toBe(true);
     expect(transport.names()).toEqual(['completeTask']);
   });
+});
+
+describe('UiSession.call — warn отказа раз на сессию на вид', () => {
+  const byEvent = {
+    module: 'todo',
+    uc: 'completeTask',
+    input: { taskId: TASK_A },
+    eventId: 'e-1',
+  };
+
+  for (const [kind, raw] of [
+    ['вызов не по схеме', 'мусор'],
+    ['причина не по схеме', listCall({})],
+    ['command по событию', byEvent],
+  ] as const) {
+    test(`${kind}: повтор не пишется, другая сессия пишет свой`, async () => {
+      const { logger, session, server, source } = setup();
+
+      const first = await session.call(raw);
+      const again = await session.call(raw);
+      expect(logger.records.map((r) => r.level)).toEqual(['warn']);
+      expect(again).toEqual(first);
+
+      await server.session(source).call(raw);
+      expect(logger.records.map((r) => r.level)).toEqual(['warn', 'warn']);
+    });
+  }
 });
 
 describe('UiSession.watch — сигнал перечитывания', () => {

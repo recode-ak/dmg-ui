@@ -92,11 +92,7 @@ export class UiNotifier<U extends Identified> {
     this.name = `ui:${app.set.name}`;
     this.ids = new UiIds(app.set);
     this.codec = new AddressCodec(app.set);
-    const routes = UcRoutes.forNotifications({
-      set: app.set,
-      logger: context.logger,
-      source: this.name,
-    });
+    const routes = UcRoutes.forNotifications({ set: app.set });
     this.calls = new ServerCalls({
       routes,
       dispatch,
@@ -379,7 +375,14 @@ export class UiNotifier<U extends Identified> {
   ): Promise<Result<LoadedNotification | typeof SKIPPED, DomainError>> {
     const code = await this.spec.codes.notification(def);
     const ucs: UcPort = {
-      call: (call) => this.calls.call(call, { trace: () => trace, resolve }),
+      // Вызовы уведомления зовёт код приложения, а не посторонний: каждый
+      // отказ — в лог.
+      call: (call) =>
+        this.calls.call(call, {
+          trace: () => trace,
+          resolve,
+          warns: () => true,
+        }),
     };
     const io = { calls: this.ucCalls, ucs, trace: json };
     const { read } = new DeclaredReads({
