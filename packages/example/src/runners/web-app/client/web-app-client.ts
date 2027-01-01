@@ -198,7 +198,20 @@ export class WebAppClient {
     // Выход в другой вкладке; отметка могла встать, пока страница грузилась.
     this.mark.watch(() => tab.checkLeft());
     tab.checkLeft();
+    this.askOnReturn(tab);
     await boot();
+  }
+
+  /** Вернулись на вкладку: после «Вход закончился» мог войти другой. */
+  private askOnReturn(tab: TabPerson): void {
+    const { browser, log } = this.env;
+    const returned = () => {
+      if (browser.document.visibilityState !== 'visible') return;
+      tab.returned().catch(() => log(faultLine()));
+    };
+    for (const type of ['visibilitychange', 'focus', 'online'] as const) {
+      browser.addEventListener(type, returned);
+    }
   }
 
   /** Новые права приходят в канал сообщением `context`, ответ пуст. */

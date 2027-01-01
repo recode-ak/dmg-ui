@@ -312,6 +312,50 @@ describe('вход через Telegram в браузере', () => {
   );
 
   test(
+    'пропуск закрыт, вошёл другой в том же браузере — на возврате экран прежнего уходит',
+    async () => {
+      const { page, origin, passes, server, anna, second, tab } =
+        await started();
+      await page.goto(origin);
+      await answer(page, HEADER_ENTER);
+      await signedIn(page);
+      await type(page, 'Набрано Анной');
+      passes.forgetPerson(anna);
+      await server.recheck();
+      const strip = '[data-notice="signed-out"]';
+      await page.waitFor(strip, 10_000);
+
+      // Возврат, пока никто не вошёл: вкладка и набранное на месте.
+      const other = await tab();
+      await other.front();
+      await page.front();
+      await Bun.sleep(1000);
+      expect(await typed(page)).toBe('Набрано Анной');
+
+      await other.front();
+      await other.goto(origin);
+      await other.waitFor(HEADER_ENTER);
+      await other.clickToLoad(HEADER_ENTER);
+      await other.clickToLoad(second);
+      await other.waitUntil(
+        `document.querySelector('${NAME}')?.innerText.trim() === 'Борис'`,
+      );
+      // Пока на вкладку не вернулись, на ней прежнее.
+      expect(await page.text(NAME)).toBe('Анна');
+
+      await page.untilLoaded(() => page.front());
+
+      await page.waitUntil(
+        `document.querySelector('${NAME}')?.innerText.trim() === 'Борис'`,
+        10_000,
+      );
+      await page.waitFor(TITLE);
+      expect(await typed(page)).toBe('');
+    },
+    SECONDS,
+  );
+
+  test(
     'открытие страницы продлевает пропуск вошедшего',
     async () => {
       const { page, origin, clock } = await started();
