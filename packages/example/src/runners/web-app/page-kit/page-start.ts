@@ -234,10 +234,13 @@ const entryProbe = ({ browser }: PageEnv): (() => Promise<number>) => {
 
 /**
  * Worker «Нет связи» — после первого экрана. Нет API, отказ, частный режим —
- * страница живёт без него.
+ * страница живёт без него. Сервер без `install` файла не отдаёт: просить его —
+ * 404 в консоли на каждой загрузке. Признак — ссылка на манифест, её ставит
+ * `pageInstall`, в том числе с `worker: false`.
  */
 const registerWorker = async ({ browser }: PageEnv): Promise<void> => {
   try {
+    if (!browser.document.querySelector('link[rel="manifest"]')) return;
     await browser.navigator.serviceWorker?.register('/_sw.js', {
       scope: '/',
       updateViaCache: 'none',

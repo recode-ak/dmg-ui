@@ -879,10 +879,19 @@ describe('openPage — заголовок вкладки', () => {
 
 describe('openPage — worker «Нет связи»', () => {
   /** Открытая страница с этим `serviceWorker`; `seen` — что было по порядку. */
-  const booted = async (container?: (seen: string[]) => unknown) => {
+  const booted = async (
+    container?: (seen: string[]) => unknown,
+    /** Сервер отдаёт установку: в разметке есть ссылка на манифест. */
+    installed = true,
+  ) => {
     const seen: string[] = [];
     const page = await opened();
     Object.assign(page.browser, {
+      document: {
+        ...page.browser.document,
+        querySelector: (selector: string) =>
+          installed && selector === 'link[rel="manifest"]' ? {} : null,
+      },
       navigator:
         container === undefined
           ? {}
@@ -915,6 +924,15 @@ describe('openPage — worker «Нет связи»', () => {
     expect(calls).toEqual([
       ['/_sw.js', { scope: '/', updateViaCache: 'none' }],
     ]);
+  });
+
+  it('сервер без установки: `/_sw.js` не просят — его там нет', async () => {
+    const seen = await booted(
+      (seen) => ({ register: async () => void seen.push('register') }),
+      false,
+    );
+
+    expect(seen).toEqual(['boot']);
   });
 
   it.each([
