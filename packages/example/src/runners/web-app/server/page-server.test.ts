@@ -50,11 +50,13 @@ const serve = async (
     hold,
     health,
     wait,
+    frames,
   }: {
     wait?: PageWaitWords;
     /** Чего ждёт каждый вызов страницы перед исполнением. */
     hold?: () => Promise<void>;
     health?: () => Promise<boolean>;
+    frames?: { burst: number; perSecond: number };
   } = {},
 ) => {
   const issued: (string | undefined)[] = [];
@@ -97,6 +99,7 @@ const serve = async (
     ...(install === undefined ? {} : { install }),
     ...(health === undefined ? {} : { health }),
     ...(wait === undefined ? {} : { wait }),
+    ...(frames === undefined ? {} : { frames }),
     title: 'Задачи <&>',
     port: 0,
     off: () => off(() => origin),
@@ -539,6 +542,58 @@ describe('servePage — соединение и остановка', () => {
 
     expect(logger.records.filter((r) => r.level === 'error')).toHaveLength(1);
     expect(JSON.stringify(logger.records)).not.toContain('страж');
+  });
+});
+
+describe('servePage — предел кадров и отказы в журнале', () => {
+  it('frames доходят до моста сокетов: сверх запаса — закрытие 4429', async () => {
+    const { origin, server } = await serve(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { frames: { burst: 2, perSecond: 1 } },
+    );
+    const closed = Promise.withResolvers<number>();
+    const raw = new WebSocket(`ws://127.0.0.1:${server.port}/_socket`, {
+      headers: { Origin: origin, Cookie: `${COOKIE}=pass-1` },
+    });
+    raw.onclose = ({ code }) => closed.resolve(code);
+    // Только на `hello`: иначе ответы pong гоняли бы пинги по кругу.
+    raw.onmessage = () => {
+      raw.onmessage = null;
+      for (const _ of [1, 2, 3]) raw.send('{"kind":"ping"}');
+    };
+
+    expect(await closed.promise).toBe(4429);
+  });
+
+  it('негодные frames — бросок при сборке', async () => {
+    expect(
+      serve(undefined, undefined, undefined, undefined, {
+        frames: { burst: 0, perSecond: 1 },
+      }),
+    ).rejects.toThrow('PageSockets: предел кадров');
+  });
+
+  it('отказ соединения — один warn на причину, 403 каждый раз', async () => {
+    const { origin, logger } = await serve();
+    const ask = (headers: Record<string, string>) =>
+      fetch(`${origin}/_socket`, { headers });
+
+    const statuses: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      statuses.push((await ask({ Cookie: `${COOKIE}=pass-1` })).status);
+      statuses.push((await ask({ Origin: 'http://spam.example' })).status);
+      statuses.push((await ask({ Origin: origin })).status);
+    }
+
+    expect(statuses).toEqual(Array(9).fill(403));
+    expect(logger.records.map((r) => [r.level, r.meta])).toEqual([
+      ['warn', { reason: 'origin' }],
+      ['warn', { reason: 'token' }],
+    ]);
+    expect(JSON.stringify(logger.records)).not.toContain('spam.example');
   });
 });
 

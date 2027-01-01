@@ -16,6 +16,7 @@ import type {
   UcPort,
 } from '../runtime/ports.types';
 import { jsonRecord } from './json-record';
+import type { CallWarning } from './server-calls.types';
 import type { UiSessionSpec } from './ui-session.types';
 
 export type { UiSessionSpec } from './ui-session.types';
@@ -27,13 +28,16 @@ const ISSUED_LIMIT = 256;
  * Сессия одной личности канала на сервере: порты исполнителя (`UcPort`,
  * `RefreshPort`) и подписки узлов канала. Вызывающий — из источника на
  * каждый вызов; след сервер собирает сам по причине вызова; чужое событие
- * отсекается по `subjectId` сессии.
+ * отсекается по `subjectId` сессии. `warn` отказа вызова — раз на сессию на
+ * вид.
  */
 export class UiSession<U extends Identified> implements UcPort, RefreshPort {
   private readonly subscriber: EventSubscriber;
   /** Настоящие следы событий по `eventId` выданных сессии сигналов. */
   private readonly issued = new Map<string, Trace>();
   private readonly issuedLimit: number;
+  /** Виды отказа вызова, уже записанные в лог: их конечное число. */
+  private readonly warned = new Set<CallWarning>();
   private closed = false;
 
   constructor(private readonly spec: UiSessionSpec<U>) {
@@ -50,6 +54,11 @@ export class UiSession<U extends Identified> implements UcPort, RefreshPort {
     return this.spec.calls.call(raw, {
       trace: (cause) => this.traceOf(cause),
       resolve: (trace) => source.resolve(trace),
+      warns: (kind) => {
+        if (this.warned.has(kind)) return false;
+        this.warned.add(kind);
+        return true;
+      },
     });
   }
 

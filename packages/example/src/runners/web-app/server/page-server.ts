@@ -2,6 +2,7 @@ import {
   MAX_CLIENT_TEXT,
   MAX_SERVER_TEXT,
   type PageAdmission,
+  type PageFrameLimit,
   PageGate,
   PageHost,
   type PageHostSpec,
@@ -68,6 +69,11 @@ export type PageServerSpec<U extends Subject> = Pick<
    * поля — этот адрес такая же страница, как прочие.
    */
   readonly health?: () => Promise<boolean>;
+  /**
+   * Предел кадров одного сокета (`PageSockets`): запас разом и пополнение в
+   * секунду. Нет поля — умолчания пакета.
+   */
+  readonly frames?: PageFrameLimit;
   /**
    * Отписка реакций приложения и уведомителя: `stop()` зовёт последней, когда
    * начатое кончилось.
@@ -138,6 +144,7 @@ export const servePage = async <U extends Subject>({
   port,
   health,
   off,
+  frames,
   ...spec
 }: PageServerSpec<U>) => {
   const { logger } = spec;
@@ -159,7 +166,11 @@ export const servePage = async <U extends Subject>({
   const personOf = async (token: string) =>
     signIn?.passes.person(token) ?? passes.person(token);
   const host = new PageHost<U>({ ...spec, tokens: personOf });
-  const sockets = new PageSockets({ host, logger });
+  const sockets = new PageSockets({
+    host,
+    logger,
+    ...(frames === undefined ? {} : { frames }),
+  });
   const opened = new OpenSockets();
   let gate: PageGate;
   let origins: string[] = [];
@@ -170,6 +181,8 @@ export const servePage = async <U extends Subject>({
    * зависшая держала бы остановку.
    */
   const answering = new Set<Promise<unknown>>();
+  /** Причины отказа соединения, уже записанные: посторонний не зальёт лог. */
+  const refused = new Set<string>();
   const track = <T>(answer: T): T => {
     if (answer instanceof Promise) {
       const done = () => answering.delete(answer);
@@ -318,7 +331,12 @@ export const servePage = async <U extends Subject>({
     if (pathname === '/_socket') {
       const admitted = gate.admit(request.headers);
       if (!admitted.ok) {
-        logger.warn(LOG_SOURCE, 'запрос соединения отклонён');
+        if (!refused.has(admitted.error)) {
+          refused.add(admitted.error);
+          logger.warn(LOG_SOURCE, 'запрос соединения отклонён', {
+            reason: admitted.error,
+          });
+        }
         return status(403);
       }
       return bound.upgrade(request, { data: admitted.value })

@@ -8,8 +8,9 @@ import type {
 } from '../wire/page-messages.types';
 import { PAGE_CLOSE } from '../wire/page-wire.const';
 import type { ServerLink } from '../wire/page-wire.types';
-import { SOCKET_LOGS, STOP_CLOSE } from './page-server.const';
+import { FRAME_LIMIT, SOCKET_LOGS, STOP_CLOSE } from './page-server.const';
 import type {
+  PageFrameLimit,
   PageServerSocket,
   PageSocketsSpec,
   SocketState,
@@ -33,7 +34,9 @@ const isPing = (data: string | Uint8Array): boolean => {
 /**
  * Мост событий сокета сервера к порту серверной половины (D-UI-71): открытие —
  * `connect` по пропуску, кадр — `receive`, закрытие — освобождение связи,
- * остановка — дождаться начатого и закрыть сокеты.
+ * остановка — дождаться начатого и закрыть сокеты. Кадры сокета чаще предела
+ * — закрытие `PAGE_CLOSE.flood` (D-UI-287): пределы вызовов и подписок
+ * отказывают мгновенно и цикл событий не берегут.
  * Допущения: таймеров нет (мёртвый сокет закрывает сервер сокетов); кадр до
  * `hello` — нарушение протокола, честный клиент до него не пишет; методы
  * зовутся без `this` от сервера сокетов — привязка передаёт их лямбдами.
@@ -45,7 +48,25 @@ export class PageSockets {
   private readonly running = new Set<Promise<void>>();
   private stopping: Promise<void> | undefined;
 
-  constructor(private readonly spec: PageSocketsSpec) {}
+  private readonly limit: PageFrameLimit;
+  private readonly clock: NonNullable<PageSocketsSpec['clock']>;
+
+  /** Негодный предел кадров — бросок сборки. */
+  constructor(private readonly spec: PageSocketsSpec) {
+    const { burst, perSecond } = spec.frames ?? FRAME_LIMIT;
+    if (!Number.isSafeInteger(burst) || burst < 1) {
+      throw new Error(
+        `PageSockets: предел кадров: burst — целое от 1, а не ${burst}`,
+      );
+    }
+    if (!Number.isFinite(perSecond) || perSecond <= 0) {
+      throw new Error(
+        `PageSockets: предел кадров: perSecond — число больше 0, а не ${perSecond}`,
+      );
+    }
+    this.limit = { burst, perSecond };
+    this.clock = spec.clock ?? { now: () => Date.now() };
+  }
 
   /**
    * Сокет открыт: соединение по пропуску. Отказ — закрытие `PAGE_CLOSE.refused`;
@@ -63,6 +84,8 @@ export class PageSockets {
       binaryWarned: false,
       receiving: 0,
       opened: Promise.resolve(),
+      frames: this.limit.burst,
+      filled: this.clock.now(),
     };
     this.states.set(socket, state);
     state.opened = this.connect(socket, state);
@@ -71,7 +94,9 @@ export class PageSockets {
   }
 
   /**
-   * Кадр клиента. Строка — в `receive` сразу, без ожидания предыдущей:
+   * Кадр клиента. Каждый, в том числе `ping`, двоичный и во время остановки,
+   * берётся из запаса сокета; запаса нет — один `warn` и закрытие
+   * `PAGE_CLOSE.flood`. Строка — в `receive` сразу, без ожидания предыдущей:
    * порядок начала обработки — порядок прихода (`watch` раньше `call`).
    * Двоичный — `refused`, соединение живо. До связи — закрытие
    * `PAGE_CLOSE.protocol`. После закрытия — без действия; после `stop()`, пока
@@ -80,6 +105,12 @@ export class PageSockets {
   message(socket: PageServerSocket, data: string | Uint8Array): void {
     const state = this.states.get(socket);
     if (state === undefined || state.closed) return;
+    if (!this.spend(state)) {
+      state.closed = true;
+      this.spec.logger.warn(PAGE_CHANNEL, SOCKET_LOGS.flood);
+      socket.close(PAGE_CLOSE.flood);
+      return;
+    }
     // Остановка ждёт начатого: без `pong` клиент порвал бы сокет по тишине
     // раньше, чем получит ответ.
     if (this.stopping !== undefined) {
@@ -146,6 +177,23 @@ export class PageSockets {
     }
     this.stopping = Promise.allSettled(this.running).then(() => {});
     return this.stopping;
+  }
+
+  /**
+   * Взять кадр из запаса, пополнив его по прошедшему времени; без таймеров.
+   * Часы ушли назад — пополнения нет, отсчёт — от нового времени.
+   */
+  private spend(state: SocketState): boolean {
+    const now = this.clock.now();
+    const passed = Math.max(0, now - state.filled);
+    state.filled = now;
+    state.frames = Math.min(
+      this.limit.burst,
+      state.frames + (passed * this.limit.perSecond) / 1000,
+    );
+    if (state.frames < 1) return false;
+    state.frames -= 1;
+    return true;
   }
 
   private track(work: Promise<void>): void {

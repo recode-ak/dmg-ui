@@ -1,5 +1,4 @@
 import type { AnyModuleDef, AnyUseCaseDef } from 'dmg-core';
-import type { Logger } from 'dmg-core/app';
 import type { AnyUiSetDef } from '../manifest/ui-set-def.types';
 
 /** Куда идёт вызов: Def UC и его модуль. */
@@ -16,7 +15,10 @@ export type RouteNode = {
 
 export type UcRoutesSpec = {
   readonly set: AnyUiSetDef;
-  readonly logger: Logger;
-  /** Источник записей лога. */
-  readonly source: string;
+};
+
+/** Имена вызова, известные приложению; `uc` без `module` не бывает. */
+export type KnownNames = {
+  readonly module?: string;
+  readonly uc?: string;
 };

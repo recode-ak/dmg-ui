@@ -11,6 +11,10 @@ export const MAX_SERVER_TEXT = 1024 * 1024;
 /**
  * Коды закрытия сокета страничного канала — из диапазона приложения
  * 4000–4999: `refused` — соединение не принято, `protocol` — клиент нарушил
- * порядок (кадр до `hello`).
+ * порядок (кадр до `hello`), `flood` — кадры сокета чаще предела (D-UI-287).
  */
-export const PAGE_CLOSE = { refused: 4403, protocol: 4400 } as const;
+export const PAGE_CLOSE = {
+  refused: 4403,
+  protocol: 4400,
+  flood: 4429,
+} as const;

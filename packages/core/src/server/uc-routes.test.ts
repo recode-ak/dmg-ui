@@ -85,6 +85,8 @@ const queryUc = (name: string) =>
     errors: [],
   });
 
+const UNKNOWN = 'вызов UC, неизвестного приложению';
+
 describe('UcRoutes — маршрут UC по паре (module, uc)', () => {
   test('UC экрана — команда модулю UC', async () => {
     const { transport, session } = setup();
@@ -157,9 +159,8 @@ describe('UcRoutes — маршрут UC по паре (module, uc)', () => {
       payload: { module: 'users', uc: 'listTasks' },
     });
     expect(transport.sent).toEqual([]);
-    expect(logger.records.map((r) => r.level)).toEqual(['warn']);
-    expect(logger.records.map((r) => r.meta)).toEqual([
-      { module: 'users', uc: 'listTasks' },
+    expect(logger.records.map((r) => [r.message, r.meta])).toEqual([
+      [UNKNOWN, { module: 'users' }],
     ]);
   });
 
@@ -173,9 +174,34 @@ describe('UcRoutes — маршрут UC по паре (module, uc)', () => {
       payload: { module: 'missing', uc: 'listTasks' },
     });
     expect(transport.sent).toEqual([]);
-    expect(logger.records.map((r) => r.level)).toEqual(['warn']);
-    expect(logger.records.map((r) => r.meta)).toEqual([
-      { module: 'missing', uc: 'listTasks' },
+    expect(logger.records.map((r) => [r.message, r.meta])).toEqual([
+      [UNKNOWN, undefined],
+    ]);
+  });
+
+  test('строка постороннего вместо имён в лог не идёт', async () => {
+    const { logger, session } = setup();
+
+    await session.call(call('spam.example', 'listTasks'));
+    await session.call(call('todo', 'spam.example'));
+
+    expect(JSON.stringify(logger.records)).not.toContain('spam.example');
+    expect(logger.records).toHaveLength(1);
+  });
+
+  test('warn отказа — раз на сессию на вид; отказ — каждый раз', async () => {
+    const { logger, session } = setup();
+
+    const first = await session.call(call('todo', 'getTask'));
+    const again = await session.call(call('todo', 'getTask'));
+    await session.call(call('todo', 'getTaskAssignee'));
+    await session.call(call('todo', 'x1'));
+    await session.call(call('todo', 'x2'));
+
+    expect(refusal(again)).toEqual(refusal(first));
+    expect(logger.records.map((r) => [r.message, r.meta])).toEqual([
+      ['вызов UC вне объявленного', { module: 'todo', uc: 'getTask' }],
+      [UNKNOWN, { module: 'todo' }],
     ]);
   });
 
@@ -314,8 +340,6 @@ describe('UcRoutes — действия уведомлений', () => {
     await session.call(call('users', 'removeUser'));
     const notifier = UcRoutes.forNotifications({
       set: scene.set,
-      logger,
-      source: 'test',
     }).route('users', 'removeUser');
 
     expect(transport.names()).toEqual(['removeUser']);
@@ -365,11 +389,7 @@ describe('UcRoutes — действие-ссылка уведомления (D-U
 describe('UcRoutes — вклады в места экранов', () => {
   test('у экрана с местом — UC вариантов и reads вкладов; без вклада в наборе — нет', () => {
     const routes = (set: AnyUiSetDef) =>
-      UcRoutes.forSession(
-        { set, logger: new MemoryLogger(), source: 'test' },
-        [],
-        SessionReach.of(set),
-      );
+      UcRoutes.forSession({ set }, [], SessionReach.of(set));
     const withPlugs = routes(PlugUiSetDef);
     const bare = routes(
       UiSetDef.define({
@@ -421,8 +441,6 @@ describe('UcRoutes — вклады в места уведомлений', () =>
           sockets: [socket],
           ...(consumer ? { consumer: { plugs: [plug] } } : {}),
         }).set,
-        logger: new MemoryLogger(),
-        source: 'test',
       });
 
     expect(routes(true).route('todo', 'listTasks').ok).toBe(true);
@@ -473,7 +491,7 @@ describe('UcRoutes — приложение сервера (D-UI-284)', () => {
     channel: Parameters<typeof UcRoutes.forSession>[1] = [],
   ) =>
     UcRoutes.forSession(
-      { set: scene.set, logger: new MemoryLogger(), source: 'test' },
+      { set: scene.set },
       channel,
       SessionReach.of(scene.set, app),
     );
@@ -513,7 +531,7 @@ describe('UcRoutes — приложение сервера (D-UI-284)', () => {
       entries: { start: UiScene.entry(SummaryScreenDef) },
     });
     const narrow = UcRoutes.forSession(
-      { set: PlugUiSetDef, logger: new MemoryLogger(), source: 'test' },
+      { set: PlugUiSetDef },
       [],
       SessionReach.of(PlugUiSetDef, app),
     );

@@ -553,3 +553,18 @@ describe('PageSocketEnd — пульс (D-UI-265)', () => {
     expect(breaks).toHaveLength(1);
   });
 });
+
+describe('PageSocketEnd — код закрытия', () => {
+  test('обрыв после hello несёт код закрытия в cause', async () => {
+    const { socket, result: opening } = connecting();
+    socket.message(JSON.stringify(HELLO));
+    const result = await opening;
+    if (!result.ok) throw new Error('ожидалось соединение');
+    const causes: unknown[] = [];
+    result.value.onBreak((error) => causes.push(error.cause));
+
+    socket.closed(PAGE_CLOSE.flood);
+
+    expect(causes).toEqual([4429]);
+  });
+});

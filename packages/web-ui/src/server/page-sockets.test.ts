@@ -439,6 +439,174 @@ describe('PageSockets.stop', () => {
   });
 });
 
+describe('PageSockets — предел кадров сокета', () => {
+  /** Мост с запасом `burst` и пополнением `perSecond` на подставных часах. */
+  const limited = () => {
+    const host = new StubHost();
+    const logger = new ErrorLogger();
+    const time = { now: 1_000 };
+    const sockets = new PageSockets({
+      host,
+      logger,
+      frames: { burst: 3, perSecond: 2 },
+      clock: { now: () => time.now },
+    });
+    return { host, logger, sockets, time };
+  };
+  const send = (b: Bridge, socket: FakeSocket, count: number) => {
+    for (let n = 0; n < count; n += 1) b.sockets.message(socket, `кадр ${n}`);
+  };
+  const PING = JSON.stringify({ kind: 'ping' });
+
+  test('запас пропускается целиком, следующий кадр — закрытие кодом 4429, один warn; дальше кадры без действия', async () => {
+    const b = limited();
+    const socket = await connected(b);
+
+    send(b, socket, 3);
+    expect(socket.closes).toBe(0);
+    send(b, socket, 5);
+
+    expect(b.host.received).toHaveLength(3);
+    expect(socket.closed).toBe(4429);
+    expect(socket.closes).toBe(1);
+    expect(levels(b.logger, 'warn')).toHaveLength(1);
+    expect(JSON.stringify(b.logger.records)).not.toContain('кадр 3');
+  });
+
+  test('запас пополняется по часам и не растёт выше предела', async () => {
+    const b = limited();
+    const socket = await connected(b);
+    send(b, socket, 3);
+
+    b.time.now += 500;
+    send(b, socket, 1);
+    b.time.now += 60_000;
+    send(b, socket, 3);
+
+    expect(socket.closes).toBe(0);
+    send(b, socket, 1);
+    expect(socket.closed).toBe(4429);
+    expect(b.host.received).toHaveLength(7);
+  });
+
+  test('доля кадра копится: два прихода по четверти секунды дают один кадр', async () => {
+    const b = limited();
+    const socket = await connected(b);
+    send(b, socket, 2);
+
+    b.time.now += 250;
+    send(b, socket, 1);
+    b.time.now += 250;
+    send(b, socket, 1);
+
+    expect(socket.closes).toBe(0);
+  });
+
+  test('часы ушли назад — запас не убывает, пополнение — от нового времени', async () => {
+    const b = limited();
+    const socket = await connected(b);
+    send(b, socket, 2);
+
+    b.time.now -= 3_600_000;
+    send(b, socket, 1);
+    expect(socket.closes).toBe(0);
+
+    b.time.now += 500;
+    send(b, socket, 1);
+    expect(socket.closes).toBe(0);
+  });
+
+  test('ping и двоичный кадр считаются', async () => {
+    const b = limited();
+    const socket = await connected(b);
+
+    b.sockets.message(socket, PING);
+    b.sockets.message(socket, new Uint8Array([1]));
+    b.sockets.message(socket, new Uint8Array([1]));
+    b.sockets.message(socket, new Uint8Array([1]));
+
+    expect(socket.closed).toBe(4429);
+    expect(b.host.received).toEqual([PING]);
+    expect(socket.sent).toHaveLength(2);
+  });
+
+  test('во время остановки кадры тоже считаются; закрытие одно', async () => {
+    const b = limited();
+    const socket = await connected(b);
+    b.sockets.message(socket, 'вызов');
+    const stopping = b.sockets.stop();
+
+    for (let n = 0; n < 5; n += 1) b.sockets.message(socket, PING);
+
+    expect(socket.closed).toBe(4429);
+    expect(socket.sent).toHaveLength(2);
+    b.host.receiving[0]?.resolve();
+    await stopping;
+    expect(socket.closes).toBe(1);
+  });
+
+  test('после закрытия по пределу связь освобождает close сокета; начатое дожидается stop()', async () => {
+    const b = limited();
+    const socket = await connected(b);
+    send(b, socket, 4);
+
+    await b.sockets.close(socket);
+    const stopping = b.sockets.stop();
+
+    expect(b.host.closes).toBe(1);
+    expect(await settled(stopping)).toBe('ждёт');
+    for (const call of b.host.receiving) call.resolve();
+    expect(await settled(stopping)).toBe('разрешён');
+  });
+
+  test('предел — на сокет: сосед жив', async () => {
+    const b = limited();
+    const noisy = await connected(b, 't1');
+    const quiet = await connected(b, 't2');
+
+    send(b, noisy, 4);
+    send(b, quiet, 3);
+
+    expect(noisy.closed).toBe(4429);
+    expect(quiet.closes).toBe(0);
+  });
+
+  test('без настройки — запас 600 кадров, пополнение 100 в секунду', async () => {
+    const host = new StubHost();
+    const logger = new ErrorLogger();
+    const time = { now: 0 };
+    const sockets = new PageSockets({
+      host,
+      logger,
+      clock: { now: () => time.now },
+    });
+    const b = { host, logger, sockets };
+    const socket = await connected(b);
+
+    send(b, socket, 600);
+    time.now += 1_000;
+    send(b, socket, 100);
+    expect(socket.closes).toBe(0);
+    send(b, socket, 1);
+
+    expect(socket.closed).toBe(4429);
+  });
+
+  test.each([
+    { burst: 0, perSecond: 1 },
+    { burst: 1.5, perSecond: 1 },
+    { burst: Number.POSITIVE_INFINITY, perSecond: 1 },
+    { burst: 1, perSecond: 0 },
+    { burst: 1, perSecond: -1 },
+    { burst: 1, perSecond: Number.NaN },
+    { burst: 1, perSecond: Number.POSITIVE_INFINITY },
+  ])('негодный предел %o — бросок сборки', (frames) => {
+    const spec = { host: new StubHost(), logger: new MemoryLogger(), frames };
+
+    expect(() => new PageSockets(spec)).toThrow('PageSockets: предел кадров');
+  });
+});
+
 describe('PageSockets — link.close бросает', () => {
   test('в close — не отклоняется, одна error без текста броска', async () => {
     const b = bridge();

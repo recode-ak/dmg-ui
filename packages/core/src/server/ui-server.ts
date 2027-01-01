@@ -33,11 +33,7 @@ export class UiServer<U extends Identified> {
     this.reach = SessionReach.of(spec.set, spec.app);
     this.name = `ui:${spec.set.name}`;
     const { logger } = spec.context;
-    const routes = UcRoutes.forSession(
-      { set: spec.set, logger, source: this.name },
-      nodes,
-      this.reach,
-    );
+    const routes = UcRoutes.forSession({ set: spec.set }, nodes, this.reach);
     this.calls = new ServerCalls({
       routes,
       dispatch: spec.dispatch,

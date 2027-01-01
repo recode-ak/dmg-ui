@@ -10,9 +10,18 @@ import * as v from 'valibot';
 import type { UcCause } from '../runtime/ports.types';
 import { CodeDefect } from '../screen/code-defect';
 import { ClaimedCause, ClientId } from './client-input';
-import type { CallScope, ServerCallsSpec } from './server-calls.types';
+import type {
+  CallScope,
+  CallWarning,
+  ServerCallsSpec,
+} from './server-calls.types';
+import type { KnownNames } from './uc-routes.types';
 
-export type { CallScope, ServerCallsSpec } from './server-calls.types';
+export type {
+  CallScope,
+  CallWarning,
+  ServerCallsSpec,
+} from './server-calls.types';
 
 const UcCallJson = v.object({
   module: ClientId,
@@ -33,25 +42,30 @@ export class ServerCalls<U extends Identified> {
   /** Вызов из недоверенного JSON (`UcCall` по замыслу); отказ — не бросок. */
   async call(raw: unknown, scope: CallScope<U>): Promise<SerializedResult> {
     const parsed = v.safeParse(UcCallJson, raw);
-    if (!parsed.success) return this.invalid('call', 'вызов UC не по схеме');
+    if (!parsed.success) {
+      return this.invalid(scope, 'call', 'вызов UC не по схеме');
+    }
     const claimed = v.safeParse(ClaimedCause, raw);
     if (!claimed.success) {
-      return this.invalid('cause', 'причина вызова UC не по схеме');
+      return this.invalid(scope, 'cause', 'причина вызова UC не по схеме');
     }
     const { module: moduleName, uc: name, input } = parsed.output;
     const route = this.spec.routes.route(moduleName, name);
-    if (!route.ok) return ServerCalls.refuse(route.error);
+    if (!route.ok) {
+      this.undeclared(scope, moduleName, name);
+      return ServerCalls.refuse(route.error);
+    }
     const { uc, module } = route.value;
     const { requestId, eventId } = claimed.output;
     const cause: UcCause =
       requestId === undefined ? { eventId } : { requestId };
     // Ввод клиента, а не сбой сервера: `warn`, отказ — без подробностей.
     if (uc.type === 'command' && 'eventId' in cause) {
-      this.spec.logger.warn(
-        this.spec.source,
-        'command UC по событию не исполняется',
-        { module: moduleName, uc: name },
-      );
+      // Имена прошли маршрут — это имена приложения, а не строки клиента.
+      this.warn(scope, 'command UC по событию не исполняется', {
+        module: moduleName,
+        uc: name,
+      });
       return ServerCalls.refuse(CoreErrors.SERVER_INTERNAL.make());
     }
     const trace = scope.trace(cause);
@@ -76,8 +90,35 @@ export class ServerCalls<U extends Identified> {
     }
   }
 
-  private invalid(path: string, message: string): SerializedResult {
-    this.spec.logger.warn(this.spec.source, message);
+  /** UC есть в приложении — забыт в объявлении узла, иначе чужие строки. */
+  private undeclared(scope: CallScope<U>, module: string, uc: string): void {
+    const names = this.spec.routes.known(module, uc);
+    if (names.uc !== undefined) {
+      this.warn(scope, 'вызов UC вне объявленного', names);
+    } else {
+      this.warn(
+        scope,
+        'вызов UC, неизвестного приложению',
+        names.module === undefined ? undefined : names,
+      );
+    }
+  }
+
+  private warn(
+    scope: CallScope<U>,
+    kind: CallWarning,
+    names?: KnownNames,
+  ): void {
+    if (!scope.warns(kind)) return;
+    this.spec.logger.warn(this.spec.source, kind, names);
+  }
+
+  private invalid(
+    scope: CallScope<U>,
+    path: string,
+    message: CallWarning,
+  ): SerializedResult {
+    this.warn(scope, message);
     return ServerCalls.refuse(
       CoreErrors.INPUT_VALIDATION.make({ issues: [{ path, message }] }),
     );
