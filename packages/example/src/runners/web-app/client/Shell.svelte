@@ -6,6 +6,7 @@ import type {
   PageNotice,
   ViewSource,
 } from 'dmg-ui/web-ui';
+import { flushSync } from 'svelte';
 import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import type { ExamplePerson } from '../../web/common/example-people.types';
 import { WEB_PATHS } from '../../web/common/web.const';
@@ -15,6 +16,7 @@ import type { LinkState } from '../page-kit/link-press';
 import PageFrame from '../page-kit/PageFrame.svelte';
 import type { PageTheme } from '../page-kit/page-theme';
 import ThemePick from '../page-kit/ThemePick.svelte';
+import type { TelegramExit } from '../page-kit/telegram-exit';
 import { SIGN_IN_WORDS } from '../sign-in/sign-in-words.const';
 import { MENU_ICONS } from './menu-icons.const';
 import { menuOf } from './menu-of';
@@ -31,6 +33,7 @@ const {
   theme,
   person,
   telegram,
+  exit,
   install,
   changeRights,
   leave,
@@ -47,6 +50,8 @@ const {
   person: ExamplePerson | undefined;
   /** Вход через Telegram вместо учебных кнопок (точка `main-telegram`). */
   telegram: boolean;
+  /** Встроенный браузер Telegram: вместо входа — выход в обычный. */
+  exit: Pick<TelegramExit, 'way' | 'address'>;
   /** Можно ли поставить на главный экран и чем. */
   install: InstallOffer;
   /** Учебное: меняет право администратора себе; в продукте так нельзя. */
@@ -71,6 +76,14 @@ install.watch(() => (way = install.way));
 let steps = $state(false);
 
 const menu = $derived(menuOf(passports));
+
+/** Ссылка из браузера Telegram наружу — на нынешнюю страницу. */
+let away = $state(exit.address());
+/** До перехода по ссылке: страница могла перейти на другой экран. */
+const pointAway = () => {
+  away = exit.address();
+  flushSync();
+};
 
 /** «Войти» — к формам входа в шапке: своя, если вкладка была человеком. */
 const toEnter = () => {
@@ -111,8 +124,25 @@ const closeOutside = (event: MouseEvent) => {
   </form>
 {/snippet}
 
+<!--
+  Встроенный браузер Telegram: вход из него не возвращается. Без `target`:
+  страница остаётся на месте.
+-->
+{#snippet outside(look: 'dmg-alt' | 'dmg-go')}
+  {#if exit.way === 'menu'}
+    <span class="dmg-sub">{SHELL_WORDS.inBrowser}</span>
+  {:else}
+    <a class={look} href={away} onclick={pointAway}>
+      {exit.way === 'safari' ? SHELL_WORDS.openSafari : SHELL_WORDS.openBrowser}
+    </a>
+  {/if}
+{/snippet}
+
 <!-- Обычная форма: страница уходит в Telegram целиком. -->
 {#snippet byTelegram(look: 'dmg-alt' | 'dmg-go', offline: boolean, wide: boolean)}
+  {#if exit.way !== undefined}
+    {@render outside(look)}
+  {:else}
   <form method="post" action={ENTRY_PATH}>
     <button
       type="submit"
@@ -129,6 +159,7 @@ const closeOutside = (event: MouseEvent) => {
       </span>
     </button>
   </form>
+  {/if}
 {/snippet}
 
 {#snippet sheet(notice: PageNotice)}
@@ -237,7 +268,13 @@ const closeOutside = (event: MouseEvent) => {
     {/if}
   {/snippet}
   {#snippet signIn(notice: PageNotice)}
-    {#if telegram}
+    {#if telegram && exit.way !== undefined}
+      <!-- Без адреса слов экрана хватает: короткие не повторяются. -->
+      {#if exit.way !== 'menu'}
+        {@render outside('dmg-go')}
+      {/if}
+      <p class="dmg-sub">{SHELL_WORDS.outsideHow}</p>
+    {:else if telegram}
       {@render byTelegram('dmg-go', notice.link === 'offline', true)}
       <p class="dmg-sub">{SIGN_IN_WORDS.leaving}</p>
     {:else}

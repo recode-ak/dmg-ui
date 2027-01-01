@@ -65,6 +65,16 @@ stand.redirect = server.origins.map((origin) => `${origin}/_enter/back`);
 
 **Проверка.** Запусти сервер, открой `http://localhost:3000`, нажми кнопку, на странице подставного — «Войти как Анна Тестова». Вернулся на то же место; в консоли строка `sign-in: вход` с `"why":"done"`, а `/_me` отвечает `"who":"user"`. Имя в шапке, «Выйти» и кнопку под «Войди, чтобы открыть» даёт клиент из [Входа и выхода](./web-modules-leave.md); образец — [Shell.svelte](../../packages/example/src/runners/web-app/client/Shell.svelte). Точка входа `client/main-telegram.ts` — только учебного приложения, где рядом есть вход учебными кнопками.
 
+**Ссылка из сообщения Telegram** открывается во встроенном браузере Telegram, и вход оттуда не возвращается (D-UI-285; отказ видели на iPhone, на Android не проверено). `Shell.svelte` учебного приложения гостю там вместо кнопки даёт ссылку в обычный браузер. Свой каркас берёт образец из `page-kit`; слова — свои (`openSafari`, `openBrowser`, `inBrowser`, `outsideHow`):
+
+```ts
+const exit = new TelegramExit(window);
+exit.way; // пусто — обычный браузер; 'safari', 'browser' — ссылка; 'menu' — только словами
+exit.address(); // `href` ссылки; читай заново при нажатии, без `target`
+```
+
+Адреса для iPhone и Android прочитаны в исходниках Telegram, на телефоне не проверены. Локальный http — всегда `'menu'`.
+
 ## 3. Что за приложением
 
 Типы — [sign-in.types.ts](../../packages/example/src/runners/web-app/sign-in/sign-in.types.ts).

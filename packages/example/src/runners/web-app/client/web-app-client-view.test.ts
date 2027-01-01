@@ -5,6 +5,7 @@ import { EXAMPLE_PEOPLE } from '../../web/common/example-people.const';
 import type { ExamplePerson } from '../../web/common/example-people.types';
 import type { InstallWay } from '../page-kit/install-offer';
 import type { LinkState } from '../page-kit/link-press';
+import type { ExitWay } from '../page-kit/telegram-exit';
 import { svelteRender } from '../server/svelte-render.fixture';
 
 const view = await svelteRender(resolve(import.meta.dir, 'Shell.svelte'));
@@ -19,6 +20,8 @@ const markup = (
   way?: InstallWay,
   link: LinkState = 'quiet',
   telegram = false,
+  /** Встроенный браузер Telegram: куда из него вывести. */
+  inside?: ExitWay,
 ): string => {
   const bar: RegionBar = {
     region: 'main',
@@ -44,6 +47,13 @@ const markup = (
       passports: [],
       person,
       telegram,
+      exit: {
+        way: inside,
+        address: () =>
+          inside === 'safari' || inside === 'browser'
+            ? `out-${inside}:/tasks`
+            : undefined,
+      },
       install: { way, watch: () => {}, ask: async () => {} },
       link: { get: () => link, subscribe: () => () => {} },
       theme: {
@@ -379,5 +389,83 @@ describe('Shell — вход через Telegram (точка `main-telegram`)', 
 
   it('без признака кнопки нет', () => {
     expect(enters(markup({ kind: 'signIn' }))).toHaveLength(0);
+  });
+});
+
+describe('Shell — встроенный браузер Telegram: вход снаружи', () => {
+  const inside = (
+    way: ExitWay,
+    place: RegionPlace,
+    notice: Partial<PageNotice> = {},
+    person?: ExamplePerson,
+    telegram = true,
+  ) => markup(place, notice, person, undefined, 'quiet', telegram, way);
+  const header = (html: string) =>
+    html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+  const strip = (html: string) => {
+    const from = html.slice(html.indexOf('data-notice="signed-out"'));
+    return from.slice(0, from.indexOf('</p>'));
+  };
+  const place = (html: string) =>
+    html.slice(html.indexOf('data-place="signIn"'));
+  const links = (html: string) =>
+    [...html.matchAll(/<a[^>]*href="(out-[^"]*)"[^>]*>([^<]*)<\/a>/g)].map(
+      ([, href, label = '']) => [href, label.trim()],
+    );
+  const HOW = 'Открой эту страницу в браузере — через меню этого окна';
+
+  it.each([
+    ['safari', 'Открыть в Safari'],
+    ['browser', 'Открыть в браузере'],
+  ] as const)('%s — ссылка вместо формы во всех трёх местах', (way, label) => {
+    const link = [[`out-${way}:/tasks`, label]];
+    const guest = inside(way, { kind: 'signIn' });
+    const lost = inside(
+      way,
+      { kind: 'shown' },
+      { link: 'signed-out' },
+      EXAMPLE_PEOPLE[0],
+    );
+
+    expect(links(header(guest))).toEqual(link);
+    expect(links(place(guest))).toEqual(link);
+    expect(links(strip(lost))).toEqual(link);
+    for (const html of [guest, lost]) {
+      expect(html).not.toContain('action="/_enter');
+      expect(html).not.toContain('Войти через Telegram');
+    }
+    expect(place(guest)).toContain(HOW);
+    expect(place(guest)).not.toContain('Откроется Telegram');
+    // Без `target`: страница остаётся на месте.
+    expect(guest).not.toContain('target=');
+  });
+
+  it('адреса нет — ни кнопки, ни ссылки, только слова', () => {
+    const guest = inside('menu', { kind: 'signIn' });
+    const lost = inside(
+      'menu',
+      { kind: 'shown' },
+      { link: 'signed-out' },
+      EXAMPLE_PEOPLE[0],
+    );
+
+    expect(header(guest)).toContain('Вход — в браузере');
+    expect(strip(lost)).toContain('Вход — в браузере');
+    expect(place(guest)).toContain(HOW);
+    for (const html of [guest, lost]) {
+      expect(links(html)).toEqual([]);
+      expect(html).not.toContain('action="/_enter');
+    }
+  });
+
+  it('вошедший и учебный вход без Telegram — как в обычном браузере', () => {
+    const anna = EXAMPLE_PEOPLE[0];
+
+    expect(inside('safari', { kind: 'shown' }, {}, anna)).toBe(
+      markup({ kind: 'shown' }, {}, anna, undefined, 'quiet', true),
+    );
+    expect(inside('safari', { kind: 'signIn' }, {}, undefined, false)).toBe(
+      markup({ kind: 'signIn' }),
+    );
   });
 });

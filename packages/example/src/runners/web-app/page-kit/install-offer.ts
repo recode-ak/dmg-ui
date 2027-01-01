@@ -1,3 +1,5 @@
+import { insideTelegram } from './telegram-exit';
+
 /** Как поставить: `button` — браузер спросит сам, `steps` — только словами. */
 export type InstallWay = 'button' | 'steps';
 
@@ -24,12 +26,11 @@ export class InstallOffer {
     const standalone =
       'standalone' in navigator ? navigator.standalone : undefined;
     // Тот же `standalone` и UA — у Safari на Mac, а у браузера внутри Telegram
-    // тот же UA: отличают точность указателя и объект, который Telegram кладёт
-    // в окно каждой страницы.
+    // тот же UA: отличают точность указателя и объект Telegram в окне.
     if (
       standalone === false &&
       SAFARI.test(navigator.userAgent) &&
-      !('TelegramWebviewProxy' in browser) &&
+      !insideTelegram(browser) &&
       browser.matchMedia('(pointer: coarse)').matches
     ) {
       this.current = 'steps';
