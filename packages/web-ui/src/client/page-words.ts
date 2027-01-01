@@ -11,6 +11,12 @@ export const lasting = (note: string): PageSaid => ({
   lost: note,
 });
 
+/** Отказ `again`: то же сообщение, и слов о несвежести перед ним нет. */
+export const repeatable = (note: string): PageSaid => ({
+  ...lasting(note),
+  again: true,
+});
+
 /** Что говорит об исполненном действии непрочитанный экран. */
 const EXECUTED: PageSaid = {
   lost: PAGE_NOTES.unread,
@@ -259,6 +265,11 @@ export class PageWords {
         (w) => !w.passing && (w.at > since || w.doubt !== undefined),
       ),
     );
+  }
+
+  /** Сказано «можно повторить» — отказ `again`. */
+  get again(): boolean {
+    return this.list.some((w) => w.again);
   }
 
   /** Есть непроверенное действие. */

@@ -500,6 +500,34 @@ describe('PageClient.route', () => {
     expect(end.names()).toEqual(['listTasks']);
   });
 
+  test('свои слова texts.notFound — в переходе по URL, по истории и по ссылке', async () => {
+    const notFound = 'Такого тут нет';
+    const opened = async (history?: PageHistoryPort) => {
+      const end = new StubEnd().answer('listTasks', ok(TASKS));
+      const client = new PageClient({
+        app: ExamplePagesUiAppDef,
+        codes: exampleCodes({}, ExamplePagesUiAppDef),
+        routes: examplePagesRoutes,
+        end,
+        observer: new MemoryUiObserver(),
+        reviveSubject,
+        texts: { notFound },
+        ...(history === undefined ? {} : { history }),
+      });
+      return { client, end };
+    };
+    const routed = await opened();
+    const booting = await opened(new MemoryPageHistory('/нет'));
+
+    await routed.client.route('/нет');
+    await routed.client.openLink({ screen: 'нет/такого/экрана', params: {} });
+    await booting.client.boot();
+
+    expect(routed.client.region('main').note).toBe(notFound);
+    expect(routed.client.region('side').note).toBe(notFound);
+    expect(booting.client.region('main').note).toBe(notFound);
+  });
+
   test('строка запроса — параметры адреса: /?page=1 — список, страница 1, без заметки', async () => {
     const { client } = tab();
 

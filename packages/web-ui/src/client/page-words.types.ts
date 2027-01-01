@@ -40,6 +40,11 @@ export type PageWord = {
   readonly deed?: string;
   /** Действие или выбор не исполнены: очередь дошла, когда экран уже другой. */
   readonly skipped?: true;
+  /**
+   * Отказ `again` (D-UI-294): дело не сделано и повтор безвреден — «Показаны
+   * прежние данные» перед ним не приписывают.
+   */
+  readonly again?: true;
   readonly issues?: readonly FieldIssue[];
   readonly confirm?: PendingConfirm;
   readonly stale?: PageStaleReason;

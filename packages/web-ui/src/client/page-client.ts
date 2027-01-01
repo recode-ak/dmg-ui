@@ -88,6 +88,7 @@ import {
   lasting,
   named,
   type PageWords,
+  repeatable,
   UNREAD,
 } from './page-words';
 import type { PageGesture, PageSaid } from './page-words.types';
@@ -161,6 +162,8 @@ type Ready =
  */
 export class PageClient {
   private readonly spec: PageClientSpec;
+  /** Слова о неразборчивом адресе: свои приложения или `PAGE_NOTES`. */
+  private readonly notFound: string;
   /** Текущий конец провода. */
   private end: ClientEnd;
   /** Действующий контекст рендера — у новых экземпляров (`contextOf`). */
@@ -252,6 +255,7 @@ export class PageClient {
     this.ids = new UiIds(app.set);
     this.targets = ExitTargets.of(app);
     this.spec = spec;
+    this.notFound = spec.texts?.notFound ?? PAGE_NOTES.notFound;
     this.end = spec.end;
     this.start = home.address;
     this.traces = new PageTraces(
@@ -1005,7 +1009,7 @@ export class PageClient {
       return;
     }
     const words = named(
-      said.doubt === undefined ? lasting(said.note) : said,
+      said.doubt === undefined ? { ...said, ...lasting(said.note) } : said,
       deed ?? action.label,
     );
     // Место, не рисующее слов, отдаст их строкам само.
@@ -1170,7 +1174,9 @@ export class PageClient {
         // Обрыв от отказа отличает код: прерванный вызов ядро отдаёт как
         // `SERVER_INTERNAL`, прочее прислал сервер. Пришедший от самого
         // сервера перед обрывом о записи тоже не говорит (D-UI-244).
+        // `again` — проверять нечего и при обрыве: слова уже в отказе (D-UI-294).
         if (
+          !outcome.refusal.again &&
           this.regions.offline(region) &&
           outcome.refusal.code === CoreErrors.SERVER_INTERNAL.code
         ) {
@@ -1391,7 +1397,11 @@ export class PageClient {
       region,
       { ...act.gesture, done },
       named(doubt, act.gesture.deed) ??
-        (atField ? undefined : lasting(refusal.text)),
+        (atField
+          ? undefined
+          : refusal.again
+            ? repeatable(refusal.text)
+            : lasting(refusal.text)),
     );
   }
 
@@ -1557,11 +1567,7 @@ export class PageClient {
   private async routed(url: string): Promise<void> {
     const parsed = this.layout.parse(url);
     if (!parsed.ok) {
-      await this.open(
-        PAGE_ROOT_REGION,
-        this.start,
-        lasting(PAGE_NOTES.notFound),
-      );
+      await this.open(PAGE_ROOT_REGION, this.start, lasting(this.notFound));
       return;
     }
     const { main, regions } = parsed.value;
@@ -1727,11 +1733,7 @@ export class PageClient {
         for (const name of PAGE_REGIONS) {
           if (name !== PAGE_ROOT_REGION) this.clear(name);
         }
-        await this.open(
-          PAGE_ROOT_REGION,
-          this.start,
-          lasting(PAGE_NOTES.notFound),
-        );
+        await this.open(PAGE_ROOT_REGION, this.start, lasting(this.notFound));
         return;
       }
       const { main, regions } = parsed.value;
@@ -2056,7 +2058,7 @@ export class PageClient {
    */
   private missing(region: PageRegionName): void {
     this.clear(region);
-    this.regions.say(region, lasting(PAGE_NOTES.notFound));
+    this.regions.say(region, lasting(this.notFound));
   }
 
   /** Область пуста со словами; отложенный переход в неё вытеснен. */

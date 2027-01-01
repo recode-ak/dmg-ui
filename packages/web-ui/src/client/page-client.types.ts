@@ -100,6 +100,8 @@ export type PageClientSpec = {
    * Без порта субъекта у кода нет.
    */
   readonly reviveSubject?: ReviveSubject<unknown>;
+  /** Слова страницы взамен своих (D-UI-294); `notFound` — адрес неразборчив. */
+  readonly texts?: { readonly notFound?: string };
 };
 
 /**

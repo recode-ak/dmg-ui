@@ -597,7 +597,10 @@ export class PageRegions {
           : 'behind';
     const waiting = behind === 'waiting';
     const note = waiting
-      ? [PAGE_NOTES.behind, slot.words.unstale.note]
+      ? [
+          slot.words.again ? undefined : PAGE_NOTES.behind,
+          slot.words.unstale.note,
+        ]
           .filter((said) => said !== undefined)
           .join(' ')
       : slot.words.note;
