@@ -451,7 +451,15 @@
   color: var(--dmg-muted);
   animation: dmg-late 0s 2s backwards;
 }
+/* «Дольше обычного» сменяет слово на том же месте. */
+.dmg-wait > p:has(+ .dmg-slow) {
+  grid-area: 4 / 1;
+  animation:
+    dmg-late 0s 2s backwards,
+    dmg-gone 0s 10s forwards;
+}
 .dmg-wait > .dmg-slow {
+  grid-area: 4 / 1;
   animation-delay: 10s;
 }
 

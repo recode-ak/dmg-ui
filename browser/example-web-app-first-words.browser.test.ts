@@ -222,6 +222,11 @@ const seen = (page: BrowserPage, selector: string) =>
     `document.querySelector('${selector}').checkVisibility({ visibilityProperty: true })`,
   );
 
+const topOf = (page: BrowserPage, selector: string) =>
+  page.evaluate<number>(
+    `document.querySelector('${selector}').getBoundingClientRect().top`,
+  );
+
 /** Сроки анимаций заготовки перемотаны: ждать их незачем. */
 const rewind = (page: BrowserPage, ms: number) =>
   page.evaluate(
@@ -240,8 +245,12 @@ const waitsAndReloads = async (page: BrowserPage) => {
     await page.evaluate<boolean>(`document.activeElement.matches('${RELOAD}')`),
   ).toBe(false);
 
+  const before = await topOf(page, `${BOOT} p`);
   await rewind(page, 10_100);
   expect(await seen(page, RELOAD)).toBe(true);
+  // «Дольше обычного» встаёт на место «Загружаем», а не под ним.
+  expect(await seen(page, `${BOOT} p`)).toBe(false);
+  expect(await topOf(page, `${BOOT} .dmg-slow`)).toBe(before);
   const { height, width } = await page.evaluate<{
     height: number;
     width: number;
