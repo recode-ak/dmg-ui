@@ -59,18 +59,22 @@ type LiveScreen = {
   warned?: boolean;
   /** Чтение по сигналу молчало, и свежий вид с тех пор не показан. */
   silenced?: boolean;
+  /** Последний показ — отказ `again`: пометка о несвежих данных к нему не идёт. */
+  bare?: boolean;
   /** Заметка перед последним показанным видом (без пометки): показ по инициативе её не стирает. */
   note?: string;
 };
 
 /**
  * След дела, о котором показанное молчит; `unsure` — и исход его неизвестен;
- * `closed` — экземпляр закрыт выходом, перечитать им экран нечем.
+ * `closed` — экземпляр закрыт выходом, перечитать им экран нечем; `repeat` —
+ * отметку поставил вызов дела с `repeat` (D-UI-293).
  */
 type Doubt = {
   readonly trace: Trace;
   readonly unsure: boolean;
   readonly closed?: boolean;
+  readonly repeat?: true;
 };
 
 /**
@@ -200,8 +204,12 @@ export class ConversationScreens {
       this.parts.rebased(pending.serial, from, view.revision);
     }
     this.attach(restored, pending.serial, pending);
-    if (pending.doubt !== undefined) this.doubt(trace, pending.doubt.unsure);
-    if (this.live !== undefined) this.live.resent = pending.resent;
+    if (this.live !== undefined) {
+      if (pending.doubt !== undefined) {
+        this.live.doubt = { trace, ...pending.doubt };
+      }
+      this.live.resent = pending.resent;
+    }
     return true;
   }
 
@@ -417,18 +425,19 @@ export class ConversationScreens {
    * Дело живого экрана: на время вызова экран под сомнением, и узел пишет это
    * в снимок — упавший посреди дела процесс после подъёма проверяет, а не
    * исполняет второй раз. Ответ возвращает прежнее сомнение, бросок оставляет.
-   * `unsure: false` — у дела с `repeat` (D-UI-293): после подъёма проверка
-   * без слов о неизвестном исходе.
+   * У дела с `repeat` (D-UI-293) после подъёма проверка без слов о
+   * неизвестном исходе — если его не оставило прежнее дело.
    */
   async during<T>(
     trace: Trace,
-    unsure: boolean,
+    repeat: boolean,
     run: () => Promise<T>,
   ): Promise<T> {
     const live = this.live;
     if (live === undefined) return run();
     const prior = live.doubt;
-    live.doubt = { trace, unsure };
+    const unsure = !repeat || prior?.unsure === true;
+    live.doubt = repeat ? { trace, unsure, repeat: true } : { trace, unsure };
     await this.parts.spec.begun?.();
     const result = await run();
     live.doubt = prior;
@@ -459,6 +468,11 @@ export class ConversationScreens {
     const entry = this.parts.refs.entry(ref);
     if (resent === undefined || entry === undefined) return false;
     return 'revision' in entry && (entry.revision ?? resent + 1) <= resent;
+  }
+
+  /** Отметку сомнения поставил вызов дела с `repeat`. */
+  doubtedByRepeat(): boolean {
+    return this.live?.doubt?.repeat === true;
   }
 
   /** Исход дела, о котором экран под сомнением или был, неизвестен. */
@@ -795,6 +809,7 @@ export class ConversationScreens {
     );
     live.shown = await ScreenFingerprint.of(composed.messages);
     live.silenced = view.behind !== undefined;
+    live.bare = bare;
     // Показ целиком — только доставленный: недоставку исправит следующее
     // перечитывание и с прежним видом.
     live.seen = undefined;
@@ -852,7 +867,11 @@ export class ConversationScreens {
     if (view.behind !== undefined) {
       live.silenced = true;
       const silent =
-        view.behind === 'retrying' || live.warned === true || drafts || asking;
+        view.behind === 'retrying' ||
+        live.warned === true ||
+        live.bare === true ||
+        drafts ||
+        asking;
       if (!silent) {
         const send = { initiative: true, silent: true } as const;
         await this.display(live, live.note, send, true);
@@ -1011,7 +1030,12 @@ export class ConversationScreens {
       page: live.page,
       ...(live.doubt === undefined
         ? {}
-        : { doubt: { unsure: live.doubt.unsure } }),
+        : {
+            doubt: {
+              unsure: live.doubt.unsure,
+              ...(live.doubt.repeat ? { repeat: live.doubt.repeat } : {}),
+            },
+          }),
       ...(live.resent === undefined ? {} : { resent: live.resent }),
       ...place,
     };

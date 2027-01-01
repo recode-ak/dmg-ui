@@ -49,11 +49,21 @@ const TASK = '00000000-0000-4000-8000-0000000000a1';
 type World = {
   /** Сервис молчит: и чтение, и дело. */
   down?: boolean;
+  /** Молчит только чтение: дело проходит. */
+  unreadable?: boolean;
+  /** Отметка на экране: чужая правка. */
+  mark?: string;
+  /** Мастеров «Заметка» и «Пометка» на свежем экране нет. */
+  hidden?: boolean;
+  /** Чтение по сигналу не догнало: повторы ядра — по команде теста. */
+  timers?: (() => void)[];
   /** Узел записал снимок перед делом. */
   begun?: (snapshot: ConversationSnapshot) => void;
 };
 
 const deed = { uc: CompleteTaskUcDef, description: 'Дело.' };
+/** У «Сдать» пойманных нет: удача с молчащим чтением — без неизвестного. */
+const catches = [CoreErrors.SERVICE_UNAVAILABLE];
 const fields = v.object({
   text: v.pipe(v.string(), v.title('Текст')),
   tag: v.pipe(v.string(), v.title('Метка')),
@@ -66,11 +76,14 @@ const LessonScreenDef = ScreenDef.define({
   reads: [],
   data: v.object({ mark: v.pipe(v.string(), v.description('Отметка')) }),
   actions: {
-    done: { ...deed, label: 'Выполнено', repeat: true },
+    done: { ...deed, catches, label: 'Выполнено', repeat: true },
     plain: { ...deed, label: 'Сдать' },
-    remark: { ...deed, label: 'Заметка', input: fields, repeat: true },
+    remark: { ...deed, catches, label: 'Заметка', input: fields, repeat: true },
+    strict: { ...deed, catches, label: 'Списать' },
   },
-  catches: [CoreErrors.SERVICE_UNAVAILABLE],
+  locals: {
+    tune: { label: 'Пометка', description: 'Только на экране.', input: fields },
+  },
 });
 
 class LessonCode extends ScreenCode<typeof LessonScreenDef> {
@@ -87,12 +100,28 @@ class LessonCode extends ScreenCode<typeof LessonScreenDef> {
       command: () => ({ taskId: TASK }),
       done: () => LessonScreenDef.at({}),
     },
+    strict: {
+      command: () => ({ taskId: TASK }),
+      done: () => LessonScreenDef.at({}),
+    },
+  };
+  override readonly locals = { tune: () => undefined };
+  override readonly availability = {
+    remark: () => this.shown(),
+    tune: () => this.shown(),
   };
   constructor(private readonly world: World) {
     super();
   }
+  private shown() {
+    return this.world.hidden
+      ? ({ kind: 'hidden' } as const)
+      : ({ kind: 'available' } as const);
+  }
   override async load() {
-    return this.world.down ? err(SILENCE) : ok({ mark: 'не выполнен' });
+    return this.world.down || this.world.unreadable
+      ? err(SILENCE)
+      : ok({ mark: this.world.mark ?? 'не выполнен' });
   }
 }
 
@@ -464,5 +493,180 @@ describe('Беседа — повтор безвреден: падение по�
     await after.press(WIZARD_TEXTS.send);
 
     expect(after.runs()).toBe(1);
+  });
+});
+
+/** Ссылка кнопки из любого показа: и та, что уже выше мастера. */
+const earlier = (s: Scene, label: string) => {
+  const ref = s.messenger.journal
+    .flatMap((item) =>
+      item.op === 'sent' || item.op === 'edited' ? item.message.options : [],
+    )
+    .findLast((option) => option.label === label)?.ref;
+  if (ref === undefined) throw new Error(`нет «${label}»`);
+  return ref;
+};
+
+/** «Отправить» под итогом — итог уже не последнее сообщение. */
+const send = (s: Scene) =>
+  s.signal({
+    kind: 'press',
+    ref: earlier(s, WIZARD_TEXTS.send),
+    press: 'p-send',
+  });
+
+/**
+ * Итог мастера `label`, а прежней кнопкой «Сдать» дело прошло, но чтение
+ * после него молчит: экран под сомнением без неизвестного исхода.
+ */
+const unreadAfterDeed = async (label: string) => {
+  const s = sceneOf();
+  await s.enter();
+  const plain = earlier(s, 'Сдать');
+  await s.press(label);
+  await s.text('хлеб');
+  await s.text('дом');
+  s.world.unreadable = true;
+  await s.signal({ kind: 'press', ref: plain, press: 'p-plain' });
+  s.world.unreadable = false;
+  s.world.mark = 'выполнен';
+  return s;
+};
+
+describe('Беседа — конфликт версий под сомнением без repeat', () => {
+  test('удача с молчащим чтением, затем отправка мастера: слова конфликта', async () => {
+    const s = await unreadAfterDeed('Заметка');
+    const from = s.mark();
+
+    await send(s);
+
+    const said = s.said(from).join('\n');
+    expect(said).toContain(FORM_TEXTS.conflict);
+    expect(said).not.toContain(CONVERSATION_TEXTS.stale);
+  });
+
+  test.each(['Заметка', 'Пометка'])(
+    '«%s» на свежем экране нет — лишней заметки тоже нет',
+    async (label) => {
+      const s = await unreadAfterDeed(label);
+      s.world.hidden = true;
+      const from = s.mark();
+
+      await send(s);
+
+      const said = s.said(from).join('\n');
+      expect(said).not.toContain(FORM_TEXTS.conflict);
+      expect(said).not.toContain(CONVERSATION_TEXTS.stale);
+    },
+  );
+});
+
+describe('Беседа — повтор безвреден: отметка переживает падение', () => {
+  // «Пометка» — локальная: под отметкой её мастер оказывается прежней
+  // кнопкой дела.
+  test.each([
+    ['Заметка', undefined],
+    ['Пометка', 'Выполнено'],
+  ])(
+    'после подъёма мастера «%s» нет: «Экран обновился.»',
+    async (label, deedLabel) => {
+      let stored: ConversationSnapshot | undefined;
+      const world: World = {};
+      const s = sceneOf(world);
+      await s.enter();
+      const done = earlier(s, 'Выполнено');
+      await s.press(label);
+      await s.text('хлеб');
+      await s.text('дом');
+      world.begun = (snapshot) => {
+        stored = json(snapshot);
+      };
+      await s.signal({
+        kind: 'press',
+        ref: deedLabel === undefined ? earlier(s, WIZARD_TEXTS.send) : done,
+        press: 'p-crash',
+      });
+      expect(stored).toBeDefined();
+      const after = sceneOf({ hidden: true }, s.messenger, stored);
+      const from = after.mark();
+
+      await send(after);
+
+      expect(after.said(from).join('\n')).toContain(CONVERSATION_TEXTS.stale);
+    },
+  );
+});
+
+describe('Беседа — повтор безвреден: прежнее неизвестное', () => {
+  test('отправка повторимого поверх сомнения и падение: исход неизвестен', async () => {
+    let stored: ConversationSnapshot | undefined;
+    const world: World = {};
+    const s = sceneOf(world);
+    await s.enter();
+    const strict = earlier(s, 'Списать');
+    await s.press('Заметка');
+    await s.text('хлеб');
+    await s.text('дом');
+    world.down = true;
+    await s.signal({ kind: 'press', ref: strict, press: 'p-strict' });
+    world.begun = (snapshot) => {
+      stored = json(snapshot);
+    };
+
+    await send(s);
+
+    expect(s.runs()).toBe(2);
+    expect(stored?.screen?.doubt?.unsure).toBe(true);
+  });
+});
+
+describe('Беседа — отказ again при несвежих данных', () => {
+  const emit = (s: Scene) =>
+    s.kit.refresh.emit({
+      event: 'taskCreated',
+      eventId: 'e-1',
+      trace: Trace.fromEvent({
+        eventId: 'e-1',
+        correlationId: 'r-e-1',
+      }).toJSON(),
+    });
+  const retries = async (s: Scene) => {
+    while (s.kit.clock.tick()) await s.conversation.settled();
+    await s.conversation.settled();
+  };
+
+  test.each(['до нажатия', 'после отказа'])(
+    'сигнал %s, повторы кончились: строки о несвежих данных нет',
+    async (order) => {
+      const s = sceneOf();
+      await s.enter();
+      s.world.down = true;
+      if (order === 'до нажатия') emit(s);
+      await s.conversation.settled();
+      await s.press('Выполнено');
+      if (order === 'после отказа') emit(s);
+      await s.conversation.settled();
+      const from = s.mark();
+
+      await retries(s);
+
+      expect(s.said(from).join('\n')).not.toContain(CONVERSATION_TEXTS.behind);
+    },
+  );
+
+  test('следующий показ — обычный: строка о несвежих данных есть', async () => {
+    const s = sceneOf();
+    await s.enter();
+    s.world.down = true;
+    await s.press('Выполнено');
+    const from = s.mark();
+    await s.press('Заметка');
+    await s.press(WIZARD_TEXTS.cancel);
+
+    emit(s);
+    await s.conversation.settled();
+    await retries(s);
+
+    expect(s.said(from).join('\n')).toContain(CONVERSATION_TEXTS.behind);
   });
 });

@@ -252,7 +252,9 @@ const LiveScreen = v.object({
   history: v.optional(v.pipe(v.string(), v.regex(HASH_PATTERN))),
   message: v.optional(PlaceMessageSchema),
   missed: v.optional(v.boolean()),
-  doubt: v.optional(v.object({ unsure: v.boolean() })),
+  doubt: v.optional(
+    v.object({ unsure: v.boolean(), repeat: v.optional(v.literal(true)) }),
+  ),
   resent: v.optional(v.object({ to: Count, unsure: v.boolean() })),
 });
 

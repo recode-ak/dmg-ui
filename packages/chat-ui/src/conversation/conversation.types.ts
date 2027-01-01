@@ -429,7 +429,7 @@ export type LiveScreenJson = {
    * Экран под сомнением: показанное не отвечает, что с делом; `unsure` — и
    * исход неизвестен. `shown` под сомнением пуст.
    */
-  readonly doubt?: { readonly unsure: boolean };
+  readonly doubt?: { readonly unsure: boolean; readonly repeat?: true };
   /**
    * Отправка под сомнением уже повторена: кнопки ввода ревизий по `to`
    * включительно дела не зовут; `unsure` — исход дела неизвестен.
