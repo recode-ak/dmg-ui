@@ -105,6 +105,7 @@ export {
   type PageHostSpec,
   type PageLogger,
 } from './server/page-host';
+export { PageLogThrottle } from './server/page-log-throttle';
 export type {
   PageAdmission,
   PageFrameLimit,

@@ -6,6 +6,7 @@ import {
   PageGate,
   PageHost,
   type PageHostSpec,
+  PageLogThrottle,
   PageSockets,
 } from 'dmg-ui/web-ui';
 import { cookiesOf } from '../sign-in/attempt';
@@ -181,8 +182,8 @@ export const servePage = async <U extends Subject>({
    * зависшая держала бы остановку.
    */
   const answering = new Set<Promise<unknown>>();
-  /** Причины отказа соединения, уже записанные: посторонний не зальёт лог. */
-  const refused = new Set<string>();
+  /** Отказ соединения пишется не чаще раза в час: посторонний не зальёт лог. */
+  const refusals = new PageLogThrottle();
   const track = <T>(answer: T): T => {
     if (answer instanceof Promise) {
       const done = () => answering.delete(answer);
@@ -331,8 +332,7 @@ export const servePage = async <U extends Subject>({
     if (pathname === '/_socket') {
       const admitted = gate.admit(request.headers);
       if (!admitted.ok) {
-        if (!refused.has(admitted.error)) {
-          refused.add(admitted.error);
+        if (refusals.due(admitted.error)) {
           logger.warn(LOG_SOURCE, 'запрос соединения отклонён', {
             reason: admitted.error,
           });

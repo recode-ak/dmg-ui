@@ -9,7 +9,7 @@ import {
 import * as v from 'valibot';
 import type { UcCause } from '../runtime/ports.types';
 import { CodeDefect } from '../screen/code-defect';
-import { ClaimedCause, ClientId } from './client-input';
+import { ClaimedCause, ClientId, loggableId } from './client-input';
 import type {
   CallScope,
   CallWarning,
@@ -80,12 +80,15 @@ export class ServerCalls<U extends Identified> {
         trace,
       });
     } catch (error) {
-      this.spec.logger.error(this.spec.source, 'сбой вызова UC', {
-        module: moduleName,
-        uc: name,
-        correlationId: trace.correlationId,
-        error: CodeDefect.textOf(error, 'вызов UC'),
-      });
+      // Имена прошли маршрут; `correlationId` у запроса — `requestId` клиента.
+      if (scope.logs(`сбой вызова UC ${moduleName}/${name}`)) {
+        this.spec.logger.error(this.spec.source, 'сбой вызова UC', {
+          module: moduleName,
+          uc: name,
+          correlationId: loggableId(trace.correlationId),
+          error: CodeDefect.textOf(error, 'вызов UC'),
+        });
+      }
       return ServerCalls.refuse(CoreErrors.SERVER_INTERNAL.make());
     }
   }
@@ -109,7 +112,7 @@ export class ServerCalls<U extends Identified> {
     kind: CallWarning,
     names?: KnownNames,
   ): void {
-    if (!scope.warns(kind)) return;
+    if (!scope.logs(kind)) return;
     this.spec.logger.warn(this.spec.source, kind, names);
   }
 

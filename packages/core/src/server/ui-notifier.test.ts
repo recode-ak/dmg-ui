@@ -192,7 +192,7 @@ const notify = async (over: Setup = {}) => {
   if (over.foreign) await bus.deliver(envelope);
   else bus.publish(envelope);
   await bus.delivered();
-  return { logger, transport, delivery, observer };
+  return { bus, logger, transport, delivery, observer };
 };
 
 describe('UiNotifier — получатели из payload', () => {
@@ -292,6 +292,29 @@ describe('UiNotifier — внутренний путь вызова', () => {
     expect(transport.sent.map((s) => s.trace.toJSON())).toEqual([
       { cause: { kind: 'event', eventId: 'e-9' }, correlationId: 'r-chain' },
     ]);
+  });
+});
+
+describe('UiNotifier — warn отказа вызова', () => {
+  test('каждый отказ — в лог: вызовы уведомления не от постороннего', async () => {
+    // Причина длиннее предела — отказ приёма вызова на каждом чтении.
+    const long = (tail: string) =>
+      envelopeOf(
+        TaskEvents.assigned,
+        { taskId: TASK_A, ownerId: OWNER, assigneeId: ASSIGNEE },
+        'e'.repeat(300) + tail,
+        'r-chain',
+      );
+    const { bus, logger } = await notify({ envelope: long('1') });
+
+    bus.publish(long('2'));
+    await bus.delivered();
+
+    expect(
+      logger.records.filter(
+        (r) => r.message === 'причина вызова UC не по схеме',
+      ),
+    ).toHaveLength(2);
   });
 });
 

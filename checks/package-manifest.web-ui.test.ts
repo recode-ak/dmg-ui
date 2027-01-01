@@ -93,6 +93,7 @@ const WEB_UI = [
   'PageGate',
   'PageGraphProvider',
   'PageHost',
+  'PageLogThrottle',
   'PageMemoryDrafts',
   'PageNotePresenter',
   'PageNotes',

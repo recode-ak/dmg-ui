@@ -381,7 +381,7 @@ export class UiNotifier<U extends Identified> {
         this.calls.call(call, {
           trace: () => trace,
           resolve,
-          warns: () => true,
+          logs: () => true,
         }),
     };
     const io = { calls: this.ucCalls, ucs, trace: json };

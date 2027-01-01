@@ -240,6 +240,59 @@ describe('UiSession.call — warn отказа раз на сессию на в�
   }
 });
 
+describe('UiSession.call — error сбоя вызова раз на сессию на операцию', () => {
+  class Throwing extends StubCallerSource {
+    override async resolve(): Promise<never> {
+      throw new Error('сбой хранилища');
+    }
+  }
+  const failed = async (...calls: Record<string, unknown>[]) => {
+    const { logger, session } = setup(new Throwing(OWNER));
+    for (const raw of calls) await session.call(raw);
+    return logger.records.map((r) => r.meta);
+  };
+  const record = (uc: string, correlationId: string) =>
+    expect.objectContaining({ uc, correlationId });
+
+  test('повтор той же операции не пишется, другая — пишется', async () => {
+    const metas = await failed(
+      listCall({ requestId: 'r-1' }),
+      listCall({ requestId: 'r-2' }),
+      {
+        module: 'todo',
+        uc: 'completeTask',
+        input: { taskId: TASK_A },
+        requestId: 'r-3',
+      },
+    );
+
+    expect(metas).toEqual([
+      record('listTasks', 'r-1'),
+      record('completeTask', 'r-3'),
+    ]);
+  });
+
+  for (const [name, requestId] of [
+    ['адрес сайта', 'spam.example'],
+    ['перевод строки', 'r\n[error] подделка'],
+    ['длиннее 64 символов', 'a'.repeat(65)],
+  ] as const) {
+    test(`чужой requestId (${name}) в лог как есть не идёт`, async () => {
+      const metas = await failed(listCall({ requestId }));
+
+      expect(metas).toEqual([record('listTasks', 'не по образцу')]);
+    });
+  }
+
+  test('uuid с префиксом — как есть', async () => {
+    const requestId = `evt:${OWNER}`;
+
+    expect(await failed(listCall({ requestId }))).toEqual([
+      record('listTasks', requestId),
+    ]);
+  });
+});
+
 describe('UiSession.watch — сигнал перечитывания', () => {
   test('своё событие — сигнал с eventId и обезличенным следом, без payload', async () => {
     const { bus, session } = setup();

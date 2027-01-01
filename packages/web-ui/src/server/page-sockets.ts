@@ -8,7 +8,14 @@ import type {
 } from '../wire/page-messages.types';
 import { PAGE_CLOSE } from '../wire/page-wire.const';
 import type { ServerLink } from '../wire/page-wire.types';
-import { FRAME_LIMIT, SOCKET_LOGS, STOP_CLOSE } from './page-server.const';
+import { deeperThan } from './line-depth';
+import {
+  FRAME_LIMIT,
+  FRAME_SIZE,
+  MAX_CLIENT_DEPTH,
+  SOCKET_LOGS,
+  STOP_CLOSE,
+} from './page-server.const';
 import type {
   PageFrameLimit,
   PageServerSocket,
@@ -22,7 +29,9 @@ const BINARY_REFUSED: RefusedMessage = { kind: 'refused', reason: 'malformed' };
 const PONG: ServerMessage = { kind: 'pong' };
 
 const isPing = (data: string | Uint8Array): boolean => {
-  if (typeof data !== 'string') return false;
+  if (typeof data !== 'string' || deeperThan(data, MAX_CLIENT_DEPTH)) {
+    return false;
+  }
   try {
     const parsed = v.safeParse(ClientMessage, JSON.parse(data));
     return parsed.success && parsed.output.kind === 'ping';
@@ -95,7 +104,8 @@ export class PageSockets {
 
   /**
    * Кадр клиента. Каждый, в том числе `ping`, двоичный и во время остановки,
-   * берётся из запаса сокета; запаса нет — один `warn` и закрытие
+   * берётся из запаса сокета по размеру: один и ещё по одному за каждые
+   * `FRAME_SIZE` символов (байт двоичного); запаса не хватило — один `warn` и закрытие
    * `PAGE_CLOSE.flood`. Строка — в `receive` сразу, без ожидания предыдущей:
    * порядок начала обработки — порядок прихода (`watch` раньше `call`).
    * Двоичный — `refused`, соединение живо. До связи — закрытие
@@ -105,7 +115,8 @@ export class PageSockets {
   message(socket: PageServerSocket, data: string | Uint8Array): void {
     const state = this.states.get(socket);
     if (state === undefined || state.closed) return;
-    if (!this.spend(state)) {
+    const size = typeof data === 'string' ? data.length : data.byteLength;
+    if (!this.spend(state, 1 + Math.floor(size / FRAME_SIZE))) {
       state.closed = true;
       this.spec.logger.warn(PAGE_CHANNEL, SOCKET_LOGS.flood);
       socket.close(PAGE_CLOSE.flood);
@@ -180,10 +191,10 @@ export class PageSockets {
   }
 
   /**
-   * Взять кадр из запаса, пополнив его по прошедшему времени; без таймеров.
+   * Взять цену кадра из запаса, пополнив его по прошедшему времени; без таймеров.
    * Часы ушли назад — пополнения нет, отсчёт — от нового времени.
    */
-  private spend(state: SocketState): boolean {
+  private spend(state: SocketState, cost: number): boolean {
     const now = this.clock.now();
     const passed = Math.max(0, now - state.filled);
     state.filled = now;
@@ -191,8 +202,8 @@ export class PageSockets {
       this.limit.burst,
       state.frames + (passed * this.limit.perSecond) / 1000,
     );
-    if (state.frames < 1) return false;
-    state.frames -= 1;
+    if (state.frames < cost) return false;
+    state.frames -= cost;
     return true;
   }
 

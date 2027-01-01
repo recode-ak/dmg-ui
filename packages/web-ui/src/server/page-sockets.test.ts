@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { err, ok, type Result } from 'dmg-core';
 import { MemoryLogger } from 'dmg-core/testing';
 import type { PageServerPort, ServerLink } from '../wire/page-wire.types';
@@ -112,7 +112,7 @@ const bridge = () => {
 type Bridge = ReturnType<typeof bridge>;
 
 /** Сокет со связью: `connect` хоста завершён `ok`. */
-const connected = async (b: Bridge, token = 't1') => {
+const connected = async (b: Pick<Bridge, 'host' | 'sockets'>, token = 't1') => {
   const socket = new FakeSocket({ token });
   const opening = b.sockets.open(socket);
   b.host.accept();
@@ -604,6 +604,76 @@ describe('PageSockets — предел кадров сокета', () => {
     const spec = { host: new StubHost(), logger: new MemoryLogger(), frames };
 
     expect(() => new PageSockets(spec)).toThrow('PageSockets: предел кадров');
+  });
+});
+
+describe('PageSockets — цена кадра по размеру', () => {
+  const sized = (frames = { burst: 3, perSecond: 2 }) => {
+    const host = new StubHost();
+    const logger = new ErrorLogger();
+    const time = { now: 1_000 };
+    const sockets = new PageSockets({
+      host,
+      logger,
+      frames,
+      clock: { now: () => time.now },
+    });
+    return { host, logger, sockets, time };
+  };
+
+  for (const [name, frame, cost] of [
+    ['1023 знака', 'x'.repeat(1023), 1],
+    ['1024 знака', 'x'.repeat(1024), 2],
+    ['двоичный 2048 байт', new Uint8Array(2048), 3],
+  ] as const) {
+    test(`${name} — цена ${cost}`, async () => {
+      const b = sized();
+      const socket = await connected(b);
+
+      b.sockets.message(socket, frame);
+      for (let n = cost; n < 3; n += 1) b.sockets.message(socket, 'x');
+      expect(socket.closed).toBeUndefined();
+      b.sockets.message(socket, 'x');
+      expect(socket.closed).toBe(4429);
+    });
+  }
+
+  test('самый длинный вход с запаса по умолчанию: девять подряд проходят, десятый — нет', async () => {
+    const b = bridge();
+    const socket = await connected(b);
+    const longest = 'x'.repeat(65_536);
+
+    for (let n = 0; n < 9; n += 1) b.sockets.message(socket, longest);
+    expect(b.host.received).toHaveLength(9);
+    expect(socket.closes).toBe(0);
+    b.sockets.message(socket, longest);
+    expect(socket.closed).toBe(4429);
+  });
+});
+
+describe('PageSockets — без переданных часов', () => {
+  afterEach(() => {
+    setSystemTime();
+  });
+
+  test('запас пополняется часами среды и не быстрее perSecond', async () => {
+    setSystemTime(new Date(1_000_000));
+    const host = new StubHost();
+    const sockets = new PageSockets({
+      host,
+      logger: new ErrorLogger(),
+      frames: { burst: 2, perSecond: 2 },
+    });
+    const socket = await connected({ host, sockets });
+    sockets.message(socket, 'а');
+    sockets.message(socket, 'б');
+
+    setSystemTime(new Date(1_000_500));
+    sockets.message(socket, 'в');
+    expect(socket.closes).toBe(0);
+    setSystemTime(new Date(1_000_999));
+    sockets.message(socket, 'г');
+    expect(socket.closed).toBe(4429);
   });
 });
 

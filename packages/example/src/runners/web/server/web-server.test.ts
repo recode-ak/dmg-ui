@@ -578,3 +578,50 @@ describe('лог и остановка', () => {
     await expect(s.stop()).resolves.toBeUndefined();
   });
 });
+
+describe('WebServer — отказ соединения и предел кадров', () => {
+  test('отказ соединения — один warn на причину', async () => {
+    const log = new MemoryLogger();
+    const s = await start(log);
+    const origin = s.origins[0] ?? '';
+
+    const sent: Record<string, string>[] = [
+      {},
+      {},
+      { Origin: origin },
+      { Origin: origin },
+    ];
+    for (const headers of sent) {
+      const res = await fetch(`${base(s)}${WEB_PATHS.socket}`, { headers });
+      expect(res.status).toBe(403);
+    }
+
+    expect(
+      log.records.filter((r) => r.level === 'warn').map((r) => r.meta),
+    ).toEqual([{ reason: 'origin' }, { reason: 'token' }]);
+  });
+
+  test('frames доходят до моста сокетов: сверх запаса — закрытие 4429', async () => {
+    const server = await WebServer.start({
+      port: 0,
+      dataDir: tmp().path,
+      delayMs: 0,
+      logger: new MemoryLogger(),
+      frames: { burst: 2, perSecond: 1 },
+    });
+    stops.push(() => server.stop());
+    const token = await passOf(server, EXAMPLE_PEOPLE[0]?.key ?? '');
+    const closed = Promise.withResolvers<number>();
+    const raw = new WebSocket(socketUrl(server), {
+      headers: headersFor(token, server.origins[0] ?? ''),
+    });
+    raw.onclose = ({ code }) => closed.resolve(code);
+    // Только на `hello`: иначе ответы pong гоняли бы пинги по кругу.
+    raw.onmessage = () => {
+      raw.onmessage = null;
+      for (const _ of [1, 2, 3]) raw.send('{"kind":"ping"}');
+    };
+
+    expect(await closed.promise).toBe(4429);
+  });
+});

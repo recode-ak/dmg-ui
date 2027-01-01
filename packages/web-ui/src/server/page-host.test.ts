@@ -555,6 +555,43 @@ describe('PageConnection — мусор на входе (ERR-01)', () => {
     expect(w.logger.records.filter((r) => r.level === 'warn')).toHaveLength(1);
   });
 
+  /** `call`, вход которого — массивы: вся строка глубиной `depth`. */
+  const nested = (depth: number, text = '') => {
+    const arrays = depth - 2;
+    const input =
+      '['.repeat(arrays) + JSON.stringify(text) + ']'.repeat(arrays);
+    return `{"kind":"call","id":"d","call":{"module":"todo","uc":"listTasks","requestId":"r-1","input":${input}}}`;
+  };
+
+  test('вложенность 64 разбирается, 65 — refused без id и без вызова, warn один', async () => {
+    const w = world();
+    const { pushed, link } = await open(w, 'tA');
+
+    await link.receive(nested(64));
+    expect(pushed.of('result')).toHaveLength(1);
+    const called = records('listTasks').length;
+
+    await link.receive(nested(65));
+    await link.receive('{'.repeat(40_000));
+
+    expect(pushed.of('refused')).toStrictEqual([
+      { kind: 'refused', reason: 'malformed' },
+      { kind: 'refused', reason: 'malformed' },
+    ]);
+    expect(records('listTasks')).toHaveLength(called);
+    expect(w.logger.records.filter((r) => r.level === 'warn')).toHaveLength(1);
+  });
+
+  test('скобки внутри строк и за экранированной кавычкой — не вложенность', async () => {
+    const w = world();
+    const { pushed, link } = await open(w, 'tA');
+
+    await link.receive(nested(3, `${'['.repeat(200)}"\\${'{'.repeat(200)}`));
+
+    expect(pushed.of('refused')).toEqual([]);
+    expect(pushed.of('result')).toHaveLength(1);
+  });
+
   test('после мусора соединение работает', async () => {
     const w = world();
     const { pushed, link } = await open(w, 'tA');

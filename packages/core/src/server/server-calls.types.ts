@@ -6,14 +6,15 @@ import type { UcDispatch } from './ucs-dispatch.types';
 
 /**
  * Сторона вызова: след по причине из `UcCall`, прошедшей схему, и
- * вызывающий по этому следу. `warns` — писать ли `warn` отказа этого вида:
- * сторона, чей вход присылает посторонний, отвечает «да» раз на вид, иначе
- * он заливает лог (D-UI-287).
+ * вызывающий по этому следу. `logs` — писать ли отказ или сбой с этим
+ * ключом: сторона, чей вход присылает посторонний, отвечает «да» раз на ключ,
+ * иначе он заливает лог (D-UI-287). Ключи — из текстов записей и имён
+ * приложения, их конечное число.
  */
 export type CallScope<U extends Identified> = {
   trace(cause: UcCause): Trace;
   resolve(trace: Trace): Promise<Result<Caller<U>, DomainError>>;
-  warns(kind: CallWarning): boolean;
+  logs(key: string): boolean;
 };
 
 /** Виды `warn` отказа вызова: текст записи без данных клиента. */
