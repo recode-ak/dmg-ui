@@ -49,11 +49,11 @@ export class Browser {
     return this.closing;
   }
 
+  /**
+   * Вместе, а не по очереди: зависший Chrome на закрытие сокета не отвечает, и
+   * ждать его без срока нельзя — конец процесса сам рвёт соединение.
+   */
   private async shutdown(): Promise<void> {
-    try {
-      await this.connection.close();
-    } finally {
-      await this.chrome.close();
-    }
+    await Promise.all([this.connection.close(), this.chrome.close()]);
   }
 }

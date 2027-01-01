@@ -55,6 +55,23 @@ describe('Browser — клиент DevTools поверх настоящего Ch
   );
 
   test(
+    'зависший Chrome убит раньше срока хука Bun (5 с)',
+    async () => {
+      const browser = await Browser.launch();
+      const { pid, profileDir } = browser;
+      process.kill(pid, 'SIGSTOP');
+      const started = performance.now();
+
+      await browser.close();
+
+      expect(performance.now() - started).toBeLessThan(4_000);
+      expect(alive(pid)).toBe(false);
+      expect(existsSync(profileDir)).toBe(false);
+    },
+    SECONDS,
+  );
+
+  test(
     'close() идемпотентен',
     async () => {
       const browser = await Browser.launch();

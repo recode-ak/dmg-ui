@@ -9,8 +9,11 @@ const PROFILE_PREFIX = 'dmg-ui-chrome-';
 const POLL_MS = 25;
 /** Сколько ждать запись `DevToolsActivePort` после старта Chrome, мс. */
 const START_TIMEOUT_MS = 15_000;
-/** Сколько ждать выход Chrome после `SIGTERM`, прежде чем убить, мс. */
-const EXIT_TIMEOUT_MS = 5_000;
+/**
+ * Сколько ждать выход Chrome после `SIGTERM`, прежде чем убить, мс. Меньше
+ * срока хука Bun (5 с): иначе медленный выход роняет `afterEach`.
+ */
+const EXIT_TIMEOUT_MS = 2_000;
 
 /** Процесс Chrome без окна, со своим одноразовым профилем и портом отладки, выбранным системой. */
 export class ChromeProcess {

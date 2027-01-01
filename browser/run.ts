@@ -19,6 +19,8 @@ const tests = Bun.spawn(
     process.execPath,
     'test',
     '--config=browser/bunfig.toml',
+    // Хуки тоже: запуск Chrome ждут до 15 с, а умолчание Bun — 5 с.
+    '--timeout=30000',
     '.browser.test.ts',
   ],
   {
