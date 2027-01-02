@@ -18,11 +18,17 @@
 
 ## Проверка на продуктах
 
-Идёт: копии `open-school` (`main` и `shkola-web`), `polis`, `u7-dev` с подменённым пакетом.
+Копии с подменённым пакетом. Упали только тесты, сверяющие прежние слова, — их правят продукты по «Подъёму» D-UI-301:
+
+- **open-school, `shkola-web`:** `frontend` 2652/0; из файлов с прежними словами 854 прошли, 21 упал — `runners/web/src/open-school-web-states.test.ts` и в `runners/bot/tests/e2e/`: `questionnaire-polis-silent`, `site-and-bot`, `people-silent`, `review-polis-silent`, `learning-step`, `polis-silent`, `tasks-polis-silent`.
+- **open-school, `main`:** `frontend` 2514/0; упали 19 — те же файлы бота, кроме `site-and-bot`.
+- **polis:** `platform/tasks-ui` 397 прошли, 4 упали — `src/task/task.scode.words.test.ts`.
+- **u7-dev:** `frontend` 288/0.
+- **Типы:** `bun run tslint` на всех четырёх копиях — ошибок нет.
 
 ## Проверка
 
-Идёт на коммите релиза.
+**Релиз `e7378efb`:** `check` (13 233), `browser` (294, по одному файлу), `smoke:release` — зелёные.
 
 ## «Да»
 
