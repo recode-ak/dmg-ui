@@ -83,10 +83,10 @@ type Doubt = {
 };
 
 /**
- * Что сказать после дела: `success` — слова удачи, когда дело точно сделано;
- * `unsure` — дело звали, а удачу от показанного отказа не отличить.
+ * Что сказать после дела: `said` — слова на случай, когда своих у экрана нет,
+ * а сам он не прочитан; `unsure` — исход дела неизвестен.
  */
-export type Deed = { readonly success?: string; readonly unsure: boolean };
+export type Deed = { readonly said?: string; readonly unsure: boolean };
 
 /** Показанное живого экрана: отпечаток и страница вариантов. */
 type ShownState = {
@@ -991,18 +991,18 @@ export class ConversationScreens {
   /**
    * Действие оставило экран на месте, его перечитало ядро: сомнение снято,
    * читать ещё раз нечего. Чтение не ответило — вид прежний и под сомнением:
-   * нажатие по нему проверяет, а не исполняет дело второй раз. `success` —
-   * слова на этот случай, когда дело точно сделано и своих слов нет.
+   * нажатие по нему проверяет, а не исполняет дело второй раз. `said` — слова
+   * на этот случай, когда своих у экрана нет.
    */
   async acted(
     trace: Trace,
     lead: string | undefined,
-    { success, unsure }: Deed,
+    { said, unsure }: Deed,
   ): Promise<void> {
     const live = this.live;
     if (live === undefined) return;
     if (live.instance.view().behind !== undefined) {
-      await this.unread(trace, lead ?? success, unsure);
+      await this.unread(trace, lead ?? said, unsure);
       return;
     }
     live.doubt = undefined;

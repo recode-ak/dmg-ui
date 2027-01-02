@@ -5,7 +5,6 @@ import {
   type FieldIssue,
   FORM_TEXTS,
   type InstanceView,
-  PlugAction,
   type Refusal,
   RefusalText,
   type ScreenInstance,
@@ -272,23 +271,27 @@ export class ConversationOutcomes {
       // Заметка экрана (D-UI-175) — готовый текст ядра перед видом.
       case 'moved':
         this.drop(wizard);
-        this.executed(on, target.action, trace);
+        this.executed(on, target.action, trace, outcome.caught);
         await screens.openJson(
           outcome.address,
           trace,
           outcome.note,
-          this.deed(on, target.action).success,
+          this.deed(on, target.action, outcome.caught).said,
         );
         return;
       case 'stayed':
         this.drop(wizard);
-        await screens.acted(trace, outcome.note, this.deed(on, target.action));
+        await screens.acted(
+          trace,
+          outcome.note,
+          this.deed(on, target.action, outcome.caught),
+        );
         return;
       case 'exited': {
         this.drop(wizard);
         const view = instance.view();
         const lead = replies.exit(view, outcome.exit, outcome.data);
-        this.executed(on, target.action, trace, true);
+        this.executed(on, target.action, trace, outcome.caught, true);
         await screens.exited(
           view.screen,
           outcome.exit,
@@ -628,10 +631,11 @@ export class ConversationOutcomes {
     on: OnScreen,
     name: string,
     trace: Trace,
+    caught: Refusal | undefined,
     closed = false,
   ): void {
     if (this.actionOf(on, name)?.action.uc !== undefined) {
-      const { unsure } = this.deed(on, name);
+      const { unsure } = this.deed(on, name, caught);
       this.parts.screens.doubt(trace, unsure, closed);
     }
   }
@@ -645,18 +649,21 @@ export class ConversationOutcomes {
   }
 
   /**
-   * Исход `stayed` или уход значит, что дело сделано, когда действие вызывает
-   * UC, а `catches` пуст. Иначе так же выглядят отказ, показанный кодом экрана
-   * (`caught`), и действие без дела.
+   * Что с делом при `stayed`, `moved` и `exited`: без `caught` действие с UC
+   * удалось. С ним экран сам показывает отказ; беседа добавляет слова только
+   * там, где дело могло исполниться.
    */
-  private deed(on: OnScreen, name: string): Deed {
-    const found = this.actionOf(on, name);
-    if (found?.action.uc === undefined) return { unsure: false };
-    const { def, action } = found;
-    const { catches } = action instanceof PlugAction ? action : def;
-    return catches.length === 0
-      ? { success: CONVERSATION_TEXTS.done, unsure: false }
-      : { unsure: true };
+  private deed(on: OnScreen, name: string, caught?: Refusal): Deed {
+    if (this.actionOf(on, name)?.action.uc === undefined) {
+      return { unsure: false };
+    }
+    if (caught === undefined) {
+      return { said: CONVERSATION_TEXTS.done, unsure: false };
+    }
+    if (!RefusalText.mayHaveRun(caught) || caught.reason === 'executed') {
+      return { unsure: false };
+    }
+    return { said: `${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`, unsure: true };
   }
 
   /** Исход, которого беседа не знает (новый в ядре), — дефект беседы, бросок (ERR-06); в тексте — только вид. */

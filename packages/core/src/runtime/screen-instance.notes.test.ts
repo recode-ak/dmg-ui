@@ -108,6 +108,7 @@ describe('ScreenInstance.act — заметка экрана', () => {
       kind: 'stayed',
       revision: 2,
       note: alreadyDone.label,
+      caught: expect.objectContaining({ code: 'TASK_ALREADY_DONE' }),
     });
   });
 

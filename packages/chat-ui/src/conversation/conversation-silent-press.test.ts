@@ -1461,7 +1461,7 @@ describe('«Готово.» — только когда дело точно сд
   };
   const DATA = `${PRESS}\n\n${LESSON('не выполнен')}`;
 
-  test('отказ, показанный кодом экрана на своём же адресе, — не «Готово.»', async () => {
+  test('пойманный неизвестный исход — не «Готово.», а «проверь»', async () => {
     const s = sceneOf(undefined, undefined, undefined, undefined, 'step');
     await s.enter('step');
     s.silence();
@@ -1469,13 +1469,15 @@ describe('«Готово.» — только когда дело точно сд
     await s.press('Доложить');
 
     expect(s.runs()).toBe(1);
-    expect(s.body()).toBe(DATA);
+    expect(s.body()).toBe(
+      `${FORM_TEXTS.unsure} ${FORM_TEXTS.check}\n\n${DATA}`,
+    );
   });
 
-  test('у экрана есть `catches` — удачу от показанного отказа не отличить', async () => {
+  test('у экрана есть `catches`, отказа не было — «Готово.»', async () => {
     const s = await unread('chat', 'Отметить');
 
-    expect(s.body()).toBe(DATA);
+    expect(s.body()).toBe(`${CONVERSATION_TEXTS.done}\n\n${DATA}`);
   });
 
   test('действие без вызова: дела не было', async () => {
@@ -1521,7 +1523,7 @@ describe('Дело с переходом удалось, а контекст н�
 
     expect(s.runs()).toBe(1);
     expect(s.world.loads).toBeGreaterThan(loads);
-    expect(s.body()).toBe(SHOWN(CHECKED));
+    expect(s.body()).toBe(SHOWN(STALE));
 
     await s.press('Завершить');
 
@@ -1537,7 +1539,7 @@ describe('Дело с переходом удалось, а контекст н�
     await s.pressRef(ref);
 
     expect(s.world.loads).toBeGreaterThan(loads);
-    expect(s.body()).toBe(SHOWN(CHECKED));
+    expect(s.body()).toBe(SHOWN(STALE));
     expect(s.runs()).toBe(1);
   });
 
@@ -1557,7 +1559,7 @@ describe('Дело с переходом удалось, а контекст н�
     s.recover();
     await s.pressRef(ref);
 
-    expect(s.body()).toBe(SHOWN(CHECKED));
+    expect(s.body()).toBe(SHOWN(STALE));
     expect(s.runs()).toBe(1);
   });
 
@@ -1599,11 +1601,11 @@ describe('Дело с переходом удалось, а контекст н�
   });
 });
 
-describe('Удачу от показанного отказа не отличить — проверка предупреждает', () => {
+describe('Проверка предупреждает о повторе только после неизвестного исхода', () => {
   test.each([
-    ['удача без чтения', false],
-    ['отказ, показанный кодом экрана', true],
-  ] as const)('%s', async (_n, silentUc) => {
+    ['удача без чтения', false, STALE],
+    ['отказ, показанный кодом экрана', true, CHECKED],
+  ] as const)('%s', async (_n, silentUc, lead) => {
     const s = sceneOf(undefined, undefined, undefined, undefined, 'step');
     await s.enter('step');
     s.silence();
@@ -1613,7 +1615,7 @@ describe('Удачу от показанного отказа не отличи�
 
     await s.press('Доложить');
 
-    expect(s.body()).toBe(`${CHECKED}\n\n${LESSON('не выполнен')}`);
+    expect(s.body()).toBe(`${lead}\n\n${LESSON('не выполнен')}`);
   });
 
   test('чтение живо: удача без слов о проверке', async () => {
@@ -1925,6 +1927,23 @@ describe('Дело удалось и увело на экран, который 
     expect(s.body()).toContain(SILENCE_SHOWN);
     expect(s.body()).toStartWith(DONE);
   });
+
+  test.each([
+    ['удача — «Готово.»', true, DONE],
+    ['пойман неизвестный исход — «проверь»', false, FORM_TEXTS.unsure],
+  ] as const)('экран с `catches`: %s', async (_, succeeded, lead) => {
+    const s = sceneOf(undefined, undefined, undefined, undefined, 'step');
+    await s.enter('step');
+    s.recover();
+    s.world.hall = SILENCE;
+    if (succeeded) s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+    else s.silence();
+
+    await s.press('Отступить');
+
+    expect(s.runs()).toBe(1);
+    expect(s.body()).toStartWith(lead);
+  });
 });
 
 describe('Экран с `catches`: удача и пойманный отказ (DISC-UI-118)', () => {
@@ -1939,13 +1958,13 @@ describe('Экран с `catches`: удача и пойманный отказ (
     return s;
   };
 
-  test.failing('удача: «Готово.» над прежним видом', async () => {
+  test('удача: «Готово.» над прежним видом', async () => {
     const s = await reported(true);
 
     expect(s.body()).toStartWith(DONE);
   });
 
-  test.failing('удача, сервис ожил: проверка о повторе не предупреждает', async () => {
+  test('удача, сервис ожил: проверка о повторе не предупреждает', async () => {
     const s = await reported(true);
     s.recover();
 
@@ -1954,8 +1973,7 @@ describe('Экран с `catches`: удача и пойманный отказ (
     expect(s.body()).toBe(`${STALE}\n\n${LESSON('не выполнен')}`);
   });
 
-  // С починкой изменится и тест «отказ, показанный кодом экрана… — не «Готово.»».
-  test.failing('пойман неизвестный исход: сразу сказано проверить', async () => {
+  test('пойман неизвестный исход: сразу сказано проверить', async () => {
     const s = await reported(false);
 
     expect(s.body()).toContain(FORM_TEXTS.check);

@@ -8,7 +8,7 @@ import { SchemaCheck } from '../schema/schema-check';
 import { CodeDefect } from '../screen/code-defect';
 import type { Transition } from '../screen/transition.types';
 import type { ActionEnd } from './action-run.types';
-import type { ActionOutcome } from './outcome.types';
+import type { ActionOutcome, Refusal } from './outcome.types';
 import type { AnyScreenUnit, ScreenFrame } from './screen-unit.types';
 
 /**
@@ -25,14 +25,19 @@ export class ActionTransition {
     private readonly where: string,
   ) {}
 
-  /** Конец действия по переходу; необъявленное — бросок. */
+  /**
+   * Конец действия по переходу; необъявленное — бросок. `caught` — отказ, по
+   * которому код увёл сюда: едет в исходе.
+   */
   settle(
     action: ScreenAction,
     frame: ScreenFrame,
     transition: Transition,
+    caught?: Refusal,
   ): ActionEnd {
+    const marked = caught === undefined ? {} : { caught };
     if (transition instanceof Address) {
-      return this.moved(action, frame, transition, undefined);
+      return this.moved(action, frame, transition, undefined, marked);
     }
     if (
       typeof transition === 'object' &&
@@ -45,9 +50,9 @@ export class ActionTransition {
           `${this.where}: to перехода с заметкой — не адрес`,
         );
       }
-      return this.moved(action, frame, to, this.noteText(action, note));
+      return this.moved(action, frame, to, this.noteText(action, note), marked);
     }
-    return ActionTransition.end(this.exited(transition));
+    return ActionTransition.end({ ...this.exited(transition), ...marked });
   }
 
   /**
@@ -60,8 +65,9 @@ export class ActionTransition {
     frame: ScreenFrame,
     address: Address,
     note: string | undefined,
+    marked: { readonly caught?: Refusal },
   ): ActionEnd {
-    const told = note === undefined ? {} : { note };
+    const told = { ...(note === undefined ? {} : { note }), ...marked };
     const target = address.screen;
     if (target === this.unit.def) {
       // Параметры обеих сторон — выход одной схемы `params`: порядок
@@ -134,7 +140,9 @@ export class ActionTransition {
   }
 
   /** Выход своего экрана с данными по схеме выхода. */
-  private exited(value: unknown): ActionOutcome {
+  private exited(
+    value: unknown,
+  ): Extract<ActionOutcome, { readonly kind: 'exited' }> {
     const { where } = this;
     if (typeof value !== 'object' || value === null || !('exit' in value)) {
       throw new CodeDefect(`${where}: переход — не адрес и не выход`);

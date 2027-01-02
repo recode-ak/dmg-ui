@@ -123,7 +123,7 @@ export class ActionRun {
     const answer = await this.call(action, action.uc, step, ctx);
     return 'refusal' in answer
       ? this.refused(answer.refusal)
-      : this.settle(action, frame, answer.transition);
+      : this.settle(action, frame, answer.transition, answer.caught);
   }
 
   /** Имена полей входа действия: у действия без входа — пусто. */
@@ -146,7 +146,8 @@ export class ActionRun {
     step: ErasedStep,
     ctx: ErasedStepContext,
   ): Promise<
-    { readonly transition: Transition } | { readonly refusal: Refusal }
+    | { readonly transition: Transition; readonly caught?: Refusal }
+    | { readonly refusal: Refusal }
   > {
     const { unit, calls, ucs, request } = this.spec;
     this.stage = 'command';
@@ -168,7 +169,7 @@ export class ActionRun {
       refusal.field !== undefined ||
       (action.hasForm && refusals.keepsForm(refusal.code));
     if (!onForm && refusal.caught && step.caught !== undefined) {
-      return { transition: step.caught(ctx, result.error) };
+      return { transition: step.caught(ctx, result.error), caught: refusal };
     }
     return { refusal };
   }
@@ -211,6 +212,7 @@ export class ActionRun {
     action: ScreenAction,
     frame: ScreenFrame,
     transition: Transition,
+    caught?: Refusal,
   ): ActionEnd {
     this.stage = 'переход';
     const { unit, codec } = this.spec;
@@ -218,6 +220,7 @@ export class ActionRun {
       action,
       frame,
       transition,
+      caught,
     );
   }
 

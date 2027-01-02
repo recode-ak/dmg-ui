@@ -196,6 +196,7 @@ export class ScreenInstance {
           kind: 'stayed',
           revision: this.revision,
           ...(end.note === undefined ? {} : { note: end.note }),
+          ...(end.caught === undefined ? {} : { caught: end.caught }),
         };
       } else {
         outcome = end.outcome;

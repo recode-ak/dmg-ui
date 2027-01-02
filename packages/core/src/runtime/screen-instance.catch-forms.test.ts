@@ -204,7 +204,11 @@ describe('ScreenInstance.act — код catches с form', () => {
         trace,
       });
 
-      expect(outcome).toEqual({ kind: 'exited', exit: 'closed' });
+      expect(outcome).toEqual({
+        kind: 'exited',
+        exit: 'closed',
+        caught: expect.objectContaining({ code: UNAVAILABLE.code }),
+      });
       expect(code.caught).toEqual([action]);
     },
   );
@@ -219,6 +223,11 @@ describe('ScreenInstance.act — код catches с form', () => {
       trace,
     });
 
-    expect(outcome).toEqual({ kind: 'stayed', revision: 2, note: 'Позже' });
+    expect(outcome).toEqual({
+      kind: 'stayed',
+      revision: 2,
+      note: 'Позже',
+      caught: expect.objectContaining({ caught: true }),
+    });
   });
 });
