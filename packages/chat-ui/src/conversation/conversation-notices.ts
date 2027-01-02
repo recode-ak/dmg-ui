@@ -6,7 +6,7 @@ import type { Message } from '../message/message.types';
 import type { MessengerPort, SendOptions } from '../messenger/messenger.types';
 import type { AppChatViews } from '../view/app-chat-views';
 import { MAX_NOTIFIED } from './conversation.const';
-import type { NoticeEntry } from './conversation.types';
+import type { NoticeEntry, NoticeSettled } from './conversation.types';
 import type { ConversationLog } from './conversation-log';
 import type { ConversationOutput } from './conversation-output';
 import { ConversationReplies } from './conversation-replies';
@@ -135,6 +135,7 @@ export class ConversationNotices {
       await output.react(`${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`);
       return;
     }
+    if (entry.settled !== undefined) return this.answer(entry, entry.settled);
     refs.begun(entry.ref, true);
     await begun();
     const result = await actions.run(entry, trace.toJSON());
@@ -143,18 +144,16 @@ export class ConversationNotices {
     switch (result.kind) {
       case 'done': {
         const { reply, note } = result;
-        const shown = note === undefined ? reply : `${reply}\n${note}`;
-        if ((await this.settle(entry, shown)) || note === undefined) {
-          await output.react(reply);
-          return;
-        }
-        await output.note(shown);
-        output.toast(reply);
-        return;
+        return this.answer(entry, {
+          reply,
+          ...(note === undefined ? {} : { note }),
+        });
       }
       case 'refused': {
         const said = ConversationReplies.outcome(result.refusal);
-        if (result.refusal.caught) await this.settle(entry, said);
+        if (result.refusal.caught) {
+          return this.answer(entry, { reply: said });
+        }
         await output.react(said);
         return;
       }
@@ -169,21 +168,50 @@ export class ConversationNotices {
     }
   }
 
+  /** Текст сообщения после дела: ответ и строка после него. */
+  private static text({ reply, note }: NoticeSettled): string {
+    return note === undefined ? reply : `${reply}\n${note}`;
+  }
+
+  /**
+   * Дело кнопки кончено: правка сообщения и ответ на нажатие. Правки не было
+   * — заметка действия новым сообщением.
+   */
+  private async answer(
+    entry: NoticeEntry,
+    done: NoticeSettled,
+  ): Promise<undefined> {
+    const { output } = this.parts;
+    const { reply, note } = done;
+    if ((await this.settle(entry, done)) || note === undefined) {
+      await output.react(reply);
+      return;
+    }
+    await output.note(ConversationNotices.text(done));
+    output.toast(reply);
+  }
+
   /**
    * Сообщение уведомления после ответа (D-UI-150): у мессенджера с правкой
    * — текст ответа без вариантов и ссылок, ссылки сообщения сняты из таблицы.
    * Сообщение неизвестно (снимок до `0.18.0`) или правки нет — не трогается;
-   * правка не дошла — warn, кнопки живы. Мессенджер прислал новое сообщение
+   * правка не дошла — warn, кнопки живы, но дела не зовут: записи сообщения
+   * отмечены `settled` до вызова порта, и бросок его не снимает (D-UI-296).
+   * Мессенджер прислал новое сообщение
    * вместо правки — положение места сбито. Ответ — прошла ли правка.
    */
-  private async settle(entry: NoticeEntry, text: string): Promise<boolean> {
+  private async settle(
+    entry: NoticeEntry,
+    done: NoticeSettled,
+  ): Promise<boolean> {
     const { messenger, peer, refs, replies, log, output } = this.parts;
     if (entry.message === undefined || !messenger.capabilities.edit)
       return false;
+    for (const ref of entry.message.refs) refs.settled(ref, done);
     const updated = await messenger.update(
       peer,
       entry.message.handle,
-      replies.note(text),
+      replies.note(ConversationNotices.text(done)),
     );
     if (!updated.ok) {
       log.undelivered('update', updated.error.reason);

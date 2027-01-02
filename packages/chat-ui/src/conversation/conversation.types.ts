@@ -131,6 +131,12 @@ export type Serial = number;
 /** Значение варианта поля входа. */
 export type ChoiceValue = string | number | boolean;
 
+/** Чем кончилось дело кнопки уведомления: ответ на нажатие и строка после него. */
+export type NoticeSettled = {
+  readonly reply: string;
+  readonly note?: string;
+};
+
 /** Запись таблицы ссылок: ссылка и цель; экран и черновик — номерами беседы. */
 export type RefEntry =
   | {
@@ -219,6 +225,11 @@ export type RefEntry =
       readonly message?: NoticeMessage;
       /** Дело кнопки вызвано, а ответа ещё нет: пишется только записью в снимок. */
       readonly begun?: true;
+      /**
+       * Дело кнопки кончено, а сообщение уведомления ещё не правлено: нажатие
+       * повторяет правку и ответ, дела не зовёт (D-UI-296).
+       */
+      readonly settled?: NoticeSettled;
     }
   /**
    * Строка действия строки живого экрана `screen` (D-UI-129): нажатие

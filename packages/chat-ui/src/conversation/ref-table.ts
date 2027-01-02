@@ -1,6 +1,11 @@
 import type { MessageHandle } from '../messenger/messenger.types';
 import { MAX_REFS, REF_EPOCH_LENGTH, REF_PATTERN } from './conversation.const';
-import type { RefEntry, RefTarget, Serial } from './conversation.types';
+import type {
+  NoticeSettled,
+  RefEntry,
+  RefTarget,
+  Serial,
+} from './conversation.types';
 
 /**
  * Таблица ссылок беседы — данные (D-UI-44): ссылка `${epoch}${счётчик в base36}`,
@@ -64,6 +69,13 @@ export class RefTable {
     if (entry?.kind !== 'notice') return;
     const { begun: _, ...rest } = entry;
     this.entries.set(ref, on ? { ...rest, begun: true } : rest);
+  }
+
+  /** Дело кнопки уведомления кончено; прочие виды и неизвестная ссылка — ничего. */
+  settled(ref: string, done: NoticeSettled): void {
+    const entry = this.entries.get(ref);
+    if (entry?.kind !== 'notice') return;
+    this.entries.set(ref, { ...entry, settled: done });
   }
 
   /** Записи действий экрана с прежней ревизией получают новую; ссылки и порядок прежние. */

@@ -749,7 +749,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     expect(reactions(fresh)).toHaveLength(2);
   });
 
-  test('правка уведомления не дошла — warn без данных, ответ на нажатие есть, кнопки живы', async () => {
+  test('правка уведомления не дошла — warn без данных, кнопки живы и дела не зовут: повторяют правку', async () => {
     const s = sceneOf(make);
     s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
     await s.enter('start');
@@ -761,10 +761,11 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     await s.pressRef(action);
     await s.pressRef(action);
 
+    // Недошедшая правка в журнале не пишется: видна только повторная.
     expect(editsOf(s.messenger.journal.slice(mark))).toHaveLength(
       editing ? 1 : 0,
     );
-    expect(completions(s)).toHaveLength(2);
+    expect(completions(s)).toHaveLength(editing ? 1 : 2);
     if (editing) {
       const warns = s.logger.records.filter(
         (record) =>
@@ -1163,9 +1164,9 @@ describe('уведомление беседы — правка после дей
     expect(reactions(fresh)).toEqual([COMPLETE_SHOWN, COMPLETE_REPLY]);
     const [sent] = fresh.filter((entry): entry is Sent => entry.op === 'sent');
     expect(sent?.message.options).toEqual([]);
-    // Кнопки уведомления живы: повтор — снова UC.
+    // Кнопки уведомления живы: повтор правит сообщение, UC не зовёт.
     await s.pressRef(action);
-    expect(completions(s)).toHaveLength(2);
+    expect(completions(s)).toHaveLength(1);
   });
 
   test('правка уведомления без заметки не дошла — только ответ reply, как раньше', async () => {
