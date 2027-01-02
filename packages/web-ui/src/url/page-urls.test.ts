@@ -388,7 +388,7 @@ describe('PageUrls.parse — неразборчивый URL: отказ с пр�
     ['assigned', 'malformed'],
     ['http://h/assigned', 'malformed'],
     ['//assigned', 'malformed'],
-    ['/assigned/', 'malformed'],
+    ['/assigned//', 'malformed'],
     ['/todo//taskList', 'malformed'],
     ['/assigned#x', 'malformed'],
     ['/нет', 'malformed'],
@@ -628,8 +628,8 @@ describe('PageUrls — сборка: маршруты', () => {
   });
 
   test('шаблон совпадает с общим путём экрана набора — бросок', () => {
-    expect(() => build([{ path: '/todo/:page', entry: 'start' }])).toThrow(
-      '/todo/:page',
+    expect(() => build([{ path: '/todo/taskList', entry: 'start' }])).toThrow(
+      '/todo/taskList',
     );
   });
 
@@ -1002,5 +1002,193 @@ describe('PageUrls — экраны вне приложения (D-UI-284)', () 
     expect(() =>
       build([{ path: '/solo/plain', entry: 'start' }], appOf()),
     ).not.toThrow();
+  });
+});
+
+describe('PageUrls.parse — косая черта на конце пути (R-200)', () => {
+  test.each([
+    ['/assigned/', '/assigned'],
+    ['/task/x/', '/task/x'],
+    ['/page/5/', '/page/5'],
+    ['/todo/taskCard/?taskId=x', '/todo/taskCard?taskId=x'],
+    ['/?page=1', '/?page=1'],
+  ])('%s разбирается как %s', (slashed, plain) => {
+    const urls = routedUrls();
+
+    expect(urls.parse(slashed)).toEqual(urls.parse(plain));
+  });
+
+  test('одна черта принимается: общий путь со значением', () => {
+    const urls = routedUrls();
+
+    expect(parsed(urls, `/todo/taskCard/?taskId=${TASK_A}`).params).toEqual({
+      taskId: TASK_A,
+    });
+  });
+
+  test.each([
+    '//',
+    '///',
+    '/assigned//',
+    '/todo//taskCard',
+    '//todo/taskCard',
+    '/todo//',
+  ])('%s — malformed', (url) => {
+    const result = routedUrls().parse(url);
+
+    expect(result).toEqual({ ok: false, error: 'malformed' });
+  });
+});
+
+describe('PageUrls — маршрут с параметром рядом с общим путём (R-200)', () => {
+  const ListScreenDef = ScreenDef.define({
+    name: 'list',
+    label: 'Курсы',
+    description: 'Список курсов.',
+    reads: [ListTasksUcDef],
+    data: v.object({}),
+  });
+  const CardScreenDef = ScreenDef.define({
+    name: 'card',
+    label: 'Курс',
+    description: 'Карточка курса.',
+    params: v.strictObject({ courseId: v.optional(v.string()) }),
+    reads: [ListTasksUcDef],
+    data: v.object({}),
+  });
+  const CoursesStoryDef = StoryDef.define({
+    name: 'coursesStory',
+    label: 'Курсы',
+    description: 'Сторис курсов.',
+    callers: ['user'],
+    goal: 'чтобы экраны были в приложении',
+    start: ListScreenDef,
+    screens: [ListScreenDef, CardScreenDef],
+    outcomes: {},
+  });
+  const CoursesAppDef = UiAppDef.define({
+    name: 'coursesPages',
+    label: 'Курсы',
+    description: 'Приложение курсов.',
+    set: UiSetDef.define({
+      name: 'coursesUi',
+      label: 'Курсы',
+      description: 'Набор курсов.',
+      app: ExampleAppDef,
+      modules: [
+        UiModuleDef.define({
+          name: 'courses',
+          label: 'Курсы',
+          description: 'Модуль курсов.',
+          screens: [ListScreenDef, CardScreenDef],
+          stories: [CoursesStoryDef],
+        }),
+      ],
+    }),
+    channel: PAGE_CHANNEL,
+    stories: [CoursesStoryDef],
+    entries: {
+      start: entry(ListScreenDef.at({})),
+      card: entry(CardScreenDef.at({ courseId: 'any' })),
+    },
+  });
+
+  const courseUrls = (path: string) =>
+    build([{ path, entry: 'card' }], CoursesAppDef);
+
+  test('/courses/:courseId объявляется: id — маршруту, точный общий путь — экрану', () => {
+    const urls = courseUrls('/courses/:courseId');
+
+    expect(parsed(urls, '/courses/abc')).toEqual(
+      CardScreenDef.at({ courseId: 'abc' }),
+    );
+    expect(parsed(urls, '/courses/abc/').params).toEqual({ courseId: 'abc' });
+    expect(parsed(urls, '/courses/list').screen).toBe(ListScreenDef);
+    expect(parsed(urls, '/courses/%6Cist').screen).toBe(ListScreenDef);
+    expect(parsed(urls, '/courses/card?courseId=abc')).toEqual(
+      CardScreenDef.at({ courseId: 'abc' }),
+    );
+  });
+
+  test.each([
+    ['abc', '/courses/abc'],
+    ['list', '/courses/card?courseId=list'],
+    ['card', '/courses/card?courseId=card'],
+    ['a/b', '/courses/a%2Fb'],
+  ])('курс %s: свой URL %s и обратно тот же адрес', (courseId, url) => {
+    const urls = courseUrls('/courses/:courseId');
+    const address = CardScreenDef.at({ courseId });
+
+    expect(urls.url(address)).toBe(url);
+    expect(parsed(urls, url)).toEqual(address);
+  });
+
+  test('маршрут, чей путь совпал с общим, пропускается: берётся следующий', () => {
+    const urls = build(
+      [
+        { path: '/courses/:courseId', entry: 'card' },
+        { path: '/c/:courseId/view', entry: 'card' },
+      ],
+      CoursesAppDef,
+    );
+
+    expect(urls.url(CardScreenDef.at({ courseId: 'list' }))).toBe(
+      '/c/list/view',
+    );
+  });
+
+  test('/:a/:b: общий путь экрана сильнее, прочее — маршруту, круг цел', () => {
+    const TwoScreenDef = ScreenDef.define({
+      name: 'two',
+      label: 'Пара',
+      description: 'Экран с двумя частями пути.',
+      params: v.strictObject({ a: v.string(), b: v.string() }),
+      reads: [ListTasksUcDef],
+      data: v.object({}),
+    });
+    const TwoStoryDef = StoryDef.define({
+      name: 'twoStory',
+      label: 'Пара',
+      description: 'Сторис пары.',
+      callers: ['user'],
+      goal: 'чтобы экран был в приложении',
+      start: TwoScreenDef,
+      screens: [TwoScreenDef],
+      outcomes: {},
+    });
+    const app = UiAppDef.define({
+      name: 'pairPages',
+      label: 'Пара',
+      description: 'Приложение пары.',
+      set: UiSetDef.define({
+        name: 'pairUi',
+        label: 'Пара',
+        description: 'Набор пары.',
+        app: ExampleAppDef,
+        modules: [
+          UiModuleDef.define({
+            name: 'pair',
+            label: 'Пара',
+            description: 'Модуль пары.',
+            screens: [TwoScreenDef],
+            stories: [TwoStoryDef],
+          }),
+        ],
+      }),
+      channel: PAGE_CHANNEL,
+      stories: [TwoStoryDef],
+      entries: { start: entry(TwoScreenDef.at({ a: 'x', b: 'y' })) },
+    });
+    const urls = build([{ path: '/:a/:b', entry: 'start' }], app);
+    const plain = TwoScreenDef.at({ a: 'pair', b: 'other' });
+    const clash = TwoScreenDef.at({ a: 'pair', b: 'two' });
+
+    expect(urls.url(plain)).toBe('/pair/other');
+    expect(urls.url(clash)).toBe('/pair/two?a=pair&b=two');
+    expect(parsed(urls, '/pair/two?a=pair&b=two')).toEqual(clash);
+    expect(urls.parse('/pair/two')).toEqual({
+      ok: false,
+      error: 'invalidParams',
+    });
   });
 });

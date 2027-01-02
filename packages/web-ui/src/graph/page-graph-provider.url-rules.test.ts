@@ -1,11 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { F } from 'dmg-core';
-import { Graph, GraphId } from 'dmg-core/graph';
+import { Graph } from 'dmg-core/graph';
 import { ExampleAppDef, ListTasksUcDef } from 'dmg-core/testing/example';
 import {
   type Address,
   type AnyUiAppDef,
-  type AnyUiModuleDef,
   type AnyUiSetDef,
   ScreenDef,
   StoryDef,
@@ -24,7 +23,6 @@ import {
   TaskAssignedNotificationDef,
   TaskCompletedNotificationDef,
   TaskListScreenDef,
-  TodoUiModuleDef,
 } from 'dmg-ui/example';
 import { ArchReport, UiScene } from 'dmg-ui/testing/fixtures';
 import * as v from 'valibot';
@@ -580,41 +578,14 @@ describe('PG-06: маршрут не пересекается с общим пу
     ]);
   });
 
-  /** Строки PG-06 шаблона `template` на экраны `modules` учебного набора, порядок по id. */
-  const clashes = (template: string, modules: readonly AnyUiModuleDef[]) =>
-    modules
-      .flatMap((module) =>
-        module.screens.map((screen) => `/${module.name}/${screen.name}`),
-      )
-      .map((path) => ({ id: `${ExampleUiSetDef.name}${path}`, path }))
-      .toSorted((a, b) => GraphId.compare(a.id, b.id))
-      .map(
-        ({ id, path }) =>
-          `PG-06: маршрут examplePages/wide: шаблон ${template} совпадает с общим путём экрана ${id} (${path})`,
-      );
+  test.each(['/todo/:x', '/:m/:s'])(
+    '%s — маршрут с параметром: общий путь сильнее при разборе, PG-06 молчит',
+    (template) => {
+      const report = examplePages(route('wide', template, 'start'));
 
-  test('/todo/:x на учебном наборе — строка на каждый экран модуля todo, порядок по id', () => {
-    const report = examplePages(route('wide', '/todo/:x', 'start'));
-
-    expect(report.code).toBe(1);
-    expect(report.rule('PG-06')).toEqual(
-      clashes('/todo/:x', [TodoUiModuleDef]),
-    );
-    expect(report.rule('PG-06')).toContain(
-      'PG-06: маршрут examplePages/wide: шаблон /todo/:x совпадает с общим путём экрана exampleUi/todo/mainMenu (/todo/mainMenu)',
-    );
-  });
-
-  test('/:m/:s — тоже строка на каждый экран набора', () => {
-    const report = examplePages(route('wide', '/:m/:s', 'start'));
-
-    expect(report.rule('PG-06')).toEqual(
-      clashes('/:m/:s', ExampleUiSetDef.modules),
-    );
-    expect(report.rule('PG-06')).toContain(
-      'PG-06: маршрут examplePages/wide: шаблон /:m/:s совпадает с общим путём экрана exampleUi/users/userCard (/users/userCard)',
-    );
-  });
+      expect(report.rule('PG-06')).toEqual([]);
+    },
+  );
 
   test('маршрут /menu входа menu общего пути экрана mainMenu не пересекает — PG-06 молчит', () => {
     const report = examplePages();
@@ -961,11 +932,11 @@ describe('Соответствие правил и сборки PageUrls', () =>
       true,
     ),
     exampleRow(
-      'PG-06: /todo/:page',
-      [route('wide', '/todo/:page', 'start')],
+      'PG-06: /todo/taskList',
+      [route('wide', '/todo/taskList', 'start')],
       true,
     ),
-    exampleRow('PG-06: /:m/:s', [route('wide', '/:m/:s', 'start')], true),
+    exampleRow('PG-06: /:page', [route('wide', '/todo/:page', 'start')], false),
     exampleRow(
       'PG-06: /todo/x не совпадает',
       [route('near', '/todo/x', 'start')],
