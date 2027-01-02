@@ -1338,7 +1338,7 @@ describe('Conversation — признак недошедшего вида', () =
 });
 
 // Ошибка на месте: тесты `failing` описывают нужное поведение, разбор —
-// `work/works/2027-01-02-bot-errors/spec.md`. Починена — `failing` снимается.
+// `work/archive/2027-01-02-bot-errors/spec.md`. Починена — `failing` снимается.
 describe('Conversation — обычный отказ, показ которого не дошёл (D-UI-268)', () => {
   const denied = (s: Scene) =>
     s.kit.ucs.answer(

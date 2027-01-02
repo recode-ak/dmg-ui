@@ -370,7 +370,7 @@ describe('Conversations — отметка дела', () => {
 });
 
 // Ошибка на месте: тест `failing` описывает нужное поведение, разбор —
-// `work/works/2027-01-02-bot-errors/spec.md`.
+// `work/archive/2027-01-02-bot-errors/spec.md`.
 describe('Conversations — отметка не записалась, узел упал (DEBT-UI-18)', () => {
   /** Хранилище бросает и на отметке, и на итоге: новый узел о деле не знает. */
   const forgotten = async (kind: 'screen' | 'notice') => {
