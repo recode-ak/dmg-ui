@@ -213,6 +213,21 @@ describe('UiSession.call — вызывающий и след', () => {
   });
 });
 
+describe('UiSession.reads — вид вызова по описанию UC', () => {
+  test.each([
+    ['чтение', 'todo', ListTasksUcDef.name, true],
+    ['команда', 'todo', CreateTaskUcDef.name, false],
+    ['неизвестная операция', 'todo', 'nope', false],
+    ['неизвестный модуль', 'nope', ListTasksUcDef.name, false],
+  ])('%s', (_, module, uc, expected) => {
+    const { session } = setup();
+
+    expect(session.reads({ module, uc, input: {}, requestId: 'r-1' })).toBe(
+      expected,
+    );
+  });
+});
+
 describe('UiSession.call — warn отказа раз на сессию на вид', () => {
   const byEvent = {
     module: 'todo',

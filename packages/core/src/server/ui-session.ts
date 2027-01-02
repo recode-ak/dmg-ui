@@ -12,6 +12,7 @@ import type {
   PlugWatch,
   RefreshPort,
   RefreshSignal,
+  UcCall,
   UcCause,
   UcPort,
 } from '../runtime/ports.types';
@@ -59,6 +60,11 @@ export class UiSession<U extends Identified> implements UcPort, RefreshPort {
         return true;
       },
     });
+  }
+
+  /** Чтение ли вызов (`ServerCalls.reads`): команду канал не задерживает. */
+  reads({ module, uc }: UcCall): boolean {
+    return this.spec.calls.reads(module, uc);
   }
 
   /**

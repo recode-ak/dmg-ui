@@ -19,7 +19,7 @@ import type {
 /**
  * Одно соединение страничного канала на сервере: строки клиента — внешний
  * вход. Мусор и строка длиннее предела — `refused`, не бросок (ERR-01);
- * `call` — в сессию личности (идущих и ждущих — не больше `CALL_LIMIT`, из них
+ * `call` — в сессию личности (идущих и ждущих — не больше `CALL_LIMIT`; чтений
  * разом — `guestCalls`, остальные ждут очереди), `watch` — подписки по
  * `watchId`. `warn` — без данных клиента (ERR-07); на мусор,
  * предел вызовов и каждый вид отказа подписки — раз на соединение.
@@ -130,21 +130,24 @@ export class PageConnection<U extends Identified> implements PageRecipient {
     }
     this.calls += 1;
     try {
+      // Мест ждут только чтения: команда, начатая позже прихода, исполнилась
+      // бы после того, как человек на новом соединении повторил её.
+      const seated = this.spec.session.reads(call);
       // Без очереди — без `await`: вызов уходит сразу, как пришла строка.
-      const turn = this.seat();
+      const turn = seated ? this.seat() : undefined;
       if (turn !== undefined && !(await turn)) return;
       try {
         const result = await this.spec.session.call(call);
         if (!this.closed) this.spec.push({ kind: 'result', id, result });
       } finally {
-        this.free();
+        if (seated) this.free();
       }
     } finally {
       this.calls -= 1;
     }
   }
 
-  /** Занять место среди идущих; мест нет — ожидание своей очереди. */
+  /** Занять место среди идущих чтений; мест нет — ожидание своей очереди. */
   private seat(): Promise<boolean> | undefined {
     if (this.running < (this.spec.callsAtOnce ?? CALL_LIMIT)) {
       this.running += 1;

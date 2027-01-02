@@ -583,6 +583,52 @@ describe('PageConnection — вызовы гостя разом (guestCalls, D-U
     expect(calls.started).toEqual(['r1', 'r2', 'r3']);
   });
 
+  const sendOp = (link: ServerLink, uc: string, requestId: string) =>
+    send(link, callOf(requestId, uc, {}, requestId));
+
+  test('команда стартует сразу: мест не ждёт и, кончившись, не освобождает', async () => {
+    const { link } = await connect(1);
+    sendOp(link, 'listTasks', 'r1');
+    sendOp(link, 'listTasks', 'r2');
+    const command = sendOp(link, 'createTask', 'w1');
+
+    expect(calls.started).toEqual(['r1', 'w1']);
+    calls.answer('w1');
+    await command;
+    await turn();
+    expect(calls.started).toEqual(['r1', 'w1']);
+    calls.answer('r1');
+    await turn();
+    expect(calls.started).toEqual(['r1', 'w1', 'r2']);
+  });
+
+  test('идущая команда мест чтениям не занимает', async () => {
+    const { link } = await connect(1);
+    sendOp(link, 'createTask', 'w1');
+    sendOp(link, 'listTasks', 'r1');
+
+    expect(calls.started).toEqual(['w1', 'r1']);
+  });
+
+  test('неизвестная операция идёт в сессию сразу', async () => {
+    const { link } = await connect(1);
+    sendOp(link, 'listTasks', 'r1');
+    sendOp(link, 'nope', 'x1');
+
+    expect(calls.started).toEqual(['r1', 'x1']);
+  });
+
+  test(`команды входят в ${CALL_LIMIT}`, async () => {
+    const { pushed, link } = await connect(1);
+    for (let n = 1; n <= CALL_LIMIT; n += 1) {
+      sendOp(link, 'createTask', `w${n}`);
+    }
+    sendOp(link, 'listTasks', 'r1');
+
+    expect(calls.started).toHaveLength(CALL_LIMIT);
+    expect(answered(pushed)).toEqual(['r1']);
+  });
+
   test('close: ждущие не начинаются и их receive кончается, идущий доходит', async () => {
     const { pushed, link } = await connect(1);
     const [first, ...waiting] = sendCalls(link, 3);

@@ -38,8 +38,9 @@ export type PageHostSpec<U extends Identified> = {
   /** Сколько соединений без субъекта (гостей) хост держит разом; по умолчанию GUEST_LIMIT. */
   readonly guests?: number;
   /**
-   * Сколько `call` одного соединения гостя исполняются разом: целое от 1 до
-   * CALL_LIMIT, остальные ждут в порядке прихода. Нет поля — все разом.
+   * Сколько чтений одного соединения гостя исполняются разом: целое от 1 до
+   * CALL_LIMIT, остальные ждут в порядке прихода. Команда не ждёт и места не
+   * занимает. Нет поля — все разом.
    */
   readonly guestCalls?: number;
   /**
@@ -86,7 +87,7 @@ export type PageConnectionSpec<U extends Identified> = {
   readonly session: UiSession<U>;
   /** Контекст, ушедший в `hello`. */
   readonly context: HelloContext;
-  /** Сколько `call` исполняются разом; нет — до `CALL_LIMIT`. */
+  /** Сколько чтений исполняются разом; нет — до `CALL_LIMIT`. */
   readonly callsAtOnce?: number;
   readonly push: (message: ServerMessage) => void;
   readonly logger: PageLogger;
