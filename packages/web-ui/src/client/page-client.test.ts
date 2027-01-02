@@ -70,6 +70,7 @@ import { PageFormSets } from '../view/page-form-sets';
 import type { PageViewState } from '../view/page-view-state.types';
 import type {
   ClientMessage as ClientMsg,
+  HelloContext,
   ServerMessage as ServerMsg,
 } from '../wire/page-messages.types';
 import type { ClientEnd } from '../wire/page-wire.types';
@@ -83,6 +84,7 @@ import {
   SEEN_TTL_MS,
 } from './page-client.const';
 import type {
+  PageClientSpec,
   PageInboxEntry,
   PagePlacement,
   PageRegionName,
@@ -166,7 +168,7 @@ class StubEnd implements ClientEnd {
   /** Удержанные UC: ответы ждут `release`. */
   private readonly held = new Map<string, (() => void)[]>();
 
-  constructor(readonly context = CONTEXT) {}
+  constructor(readonly context: HelloContext = CONTEXT) {}
 
   answer(uc: string, result: Answer): this {
     this.answers.set(uc, result);
@@ -440,6 +442,134 @@ const soon = (promise: Promise<unknown>, end: StubEnd) =>
     end.flush().then(() => 'ждёт'),
   ]);
 
+/** Вкладка приложения страниц со своими `notFound`, субъект — из `context`. */
+const strayTab = (
+  notFound: PageClientSpec['notFound'],
+  history?: PageHistoryPort,
+  context: HelloContext = CONTEXT,
+) => {
+  const end = new StubEnd(context).answer('listTasks', ok(TASKS));
+  const client = new PageClient({
+    app: ExamplePagesUiAppDef,
+    codes: exampleCodes({}, ExamplePagesUiAppDef),
+    routes: examplePagesRoutes,
+    end,
+    observer: new MemoryUiObserver(),
+    reviveSubject,
+    ...(notFound === undefined ? {} : { notFound }),
+    ...(history === undefined ? {} : { history }),
+  });
+  return { client, end };
+};
+
+describe('PageClient — незнакомый адрес (R-200)', () => {
+  const NOTE = 'Такой страницы нет.';
+
+  test('note — свои слова каркаса: в переходе по URL, по истории и по ссылке', async () => {
+    const routed = strayTab({ note: NOTE });
+    const booting = strayTab({ note: NOTE }, new MemoryPageHistory('/нет'));
+
+    await routed.client.route('/нет');
+    await routed.client.openLink({ screen: 'нет/такого/экрана', params: {} });
+    await booting.client.boot();
+
+    expect(routed.client.region('main').note).toBe(NOTE);
+    expect(routed.client.region('side').note).toBe(NOTE);
+    expect(booting.client.region('main').note).toBe(NOTE);
+  });
+
+  test.each(['/нет', '/todo/nothing', '/?page=x'])(
+    'entry — экран входа в main без заметки: %s',
+    async (url) => {
+      const { client } = strayTab({ entry: 'menu' });
+
+      await client.route(url);
+
+      expect(client.region('main').view?.screen).toBe(MENU_ID);
+      expect(client.region('main').note).toBeUndefined();
+      expect(client.url()).toBe('/menu');
+    },
+  );
+
+  test('entry и note: main — экран, прочая область — слова', async () => {
+    const { client } = strayTab({ entry: 'menu', note: NOTE });
+
+    await client.route('/нет');
+    await client.openLink({ screen: 'нет/такого/экрана', params: {} });
+
+    expect(client.region('main').view?.screen).toBe(MENU_ID);
+    expect(client.region('side').note).toBe(NOTE);
+  });
+
+  test('неразборчивая соседняя область при разборчивом main — слова', async () => {
+    const { client } = strayTab({ entry: 'menu', note: NOTE });
+
+    await client.route('/?_side=%2Fnothing');
+
+    expect(client.region('main').view?.screen).toBe(LIST_ID);
+    expect(client.region('side').note).toBe(NOTE);
+  });
+
+  test('гость (субъекта нет) — тот же экран без заметки', async () => {
+    const { subject: _, ...guest } = CONTEXT;
+    const { client } = strayTab({ entry: 'menu' }, undefined, guest);
+
+    await client.route('/нет');
+
+    expect(client.region('main')).toMatchObject({ status: 'ready' });
+    expect(client.region('main').view?.screen).toBe(MENU_ID);
+    expect(client.region('main').note).toBeUndefined();
+  });
+
+  test('прямая ссылка: запись заменяется адресом экрана, «Назад» уводит со страницы', async () => {
+    const history = new MemoryPageHistory('/нет');
+    const { client } = strayTab({ entry: 'menu' }, history);
+
+    await client.boot();
+
+    expect(client.region('main').view?.screen).toBe(MENU_ID);
+    expect(history.current().url).toBe('/menu');
+    expect(history.pushes).toBe(0);
+    await history.back();
+    expect(history.leaves).toBe(1);
+  });
+
+  test('переход внутри страницы: «Назад» — к прежнему экрану, без круга', async () => {
+    const history = new MemoryPageHistory('/');
+    const { client } = strayTab({ entry: 'menu' }, history);
+    await client.boot();
+
+    await client.route('/нет');
+    expect(history.current().url).toBe('/menu');
+    await history.back();
+
+    expect(client.region('main').view?.screen).toBe(LIST_ID);
+    expect(history.current().url).toBe('/');
+    expect(history.pushes).toBe(1);
+
+    await history.forward();
+
+    expect(client.region('main').view?.screen).toBe(MENU_ID);
+    expect(client.region('main').note).toBeUndefined();
+  });
+
+  test('косая черта на конце: открыт экран, в строке — адрес без черты, шага нет', async () => {
+    const history = new MemoryPageHistory('/assigned/');
+    const { client } = strayTab({ entry: 'menu' }, history);
+
+    await client.boot();
+
+    expect(client.region('main').view?.screen).toBe(ASSIGNED_ID);
+    expect(history.current().url).toBe('/assigned');
+    expect(history.pushes).toBe(0);
+  });
+
+  test('неизвестное имя входа — бросок при сборке', () => {
+    expect(() => strayTab({ entry: 'nowhere' })).toThrow('nowhere');
+    expect(() => strayTab({ entry: 'constructor' })).toThrow('constructor');
+  });
+});
+
 describe('PageClient.route', () => {
   test('вход маршрута открывается в main: подписка раньше вызова, вызов — простая команда с requestId', async () => {
     const { client, end } = tab();
@@ -498,34 +628,6 @@ describe('PageClient.route', () => {
     expect(end.sent.map((message) => message.kind)).toEqual(['watch', 'call']);
     expect(watchOf(end, LIST_ID)).toEqual(expect.any(String));
     expect(end.names()).toEqual(['listTasks']);
-  });
-
-  test('свои слова texts.notFound — в переходе по URL, по истории и по ссылке', async () => {
-    const notFound = 'Такого тут нет';
-    const opened = async (history?: PageHistoryPort) => {
-      const end = new StubEnd().answer('listTasks', ok(TASKS));
-      const client = new PageClient({
-        app: ExamplePagesUiAppDef,
-        codes: exampleCodes({}, ExamplePagesUiAppDef),
-        routes: examplePagesRoutes,
-        end,
-        observer: new MemoryUiObserver(),
-        reviveSubject,
-        texts: { notFound },
-        ...(history === undefined ? {} : { history }),
-      });
-      return { client, end };
-    };
-    const routed = await opened();
-    const booting = await opened(new MemoryPageHistory('/нет'));
-
-    await routed.client.route('/нет');
-    await routed.client.openLink({ screen: 'нет/такого/экрана', params: {} });
-    await booting.client.boot();
-
-    expect(routed.client.region('main').note).toBe(notFound);
-    expect(routed.client.region('side').note).toBe(notFound);
-    expect(booting.client.region('main').note).toBe(notFound);
   });
 
   test('строка запроса — параметры адреса: /?page=1 — список, страница 1, без заметки', async () => {

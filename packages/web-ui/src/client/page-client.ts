@@ -162,8 +162,10 @@ type Ready =
  */
 export class PageClient {
   private readonly spec: PageClientSpec;
-  /** Слова о неразборчивом адресе: свои приложения или `PAGE_NOTES`. */
-  private readonly notFound: string;
+  /** Слова о незнакомом адресе: свои приложения или `PAGE_NOTES`. */
+  private readonly strayNote: string;
+  /** Экран приложения о незнакомом адресе (`notFound.entry`). */
+  private readonly strayScreen: Address | undefined;
   /** Текущий конец провода. */
   private end: ClientEnd;
   /** Действующий контекст рендера — у новых экземпляров (`contextOf`). */
@@ -234,7 +236,8 @@ export class PageClient {
   private exitNote: string | undefined;
 
   /**
-   * Приложение другого канала, нет входа `start` — ошибка сборки, бросок;
+   * Приложение другого канала, нет входа `start` или `notFound.entry` —
+   * ошибка сборки, бросок;
    * броски маршрутов и невыразимых в URL экранов — от `PageUrls`.
    */
   constructor(spec: PageClientSpec) {
@@ -255,7 +258,19 @@ export class PageClient {
     this.ids = new UiIds(app.set);
     this.targets = ExitTargets.of(app);
     this.spec = spec;
-    this.notFound = spec.texts?.notFound ?? PAGE_NOTES.notFound;
+    const { entry, note } = spec.notFound ?? {};
+    this.strayNote = note ?? PAGE_NOTES.notFound;
+    if (entry !== undefined) {
+      const own = Object.hasOwn(app.entries, entry)
+        ? app.entries[entry]
+        : undefined;
+      if (own === undefined) {
+        throw new Error(
+          `PageClient: у приложения ${app.name} нет входа ${entry} (notFound)`,
+        );
+      }
+      this.strayScreen = own.address;
+    }
     this.end = spec.end;
     this.start = home.address;
     this.traces = new PageTraces(
@@ -457,10 +472,11 @@ export class PageClient {
   /**
    * URL страницы (путь, строка запроса) → адрес в `main` и области из
    * резервных ключей; неразборчивый — вход `start` с заметкой, без URL и
-   * причины в заметке (D-UI-76); неразборчивое значение области — пуста с
-   * заметкой; областей вне ссылки не касается. Открытия параллельно; отказ —
-   * только если не загрузился код экрана (первой причиной, после всех). Шаг
-   * истории: ссылка внутри страницы; первая загрузка — `boot`.
+   * причины в заметке (D-UI-76), или свой экран приложения (`notFound`,
+   * D-UI-299); неразборчивое значение области — пуста с заметкой; областей вне
+   * ссылки не касается. Открытия параллельно; отказ — только если не
+   * загрузился код экрана (первой причиной, после всех). Шаг истории: ссылка
+   * внутри страницы; первая загрузка — `boot`.
    */
   route(url: string): Promise<void> {
     return this.step(() => this.routed(url));
@@ -1567,7 +1583,7 @@ export class PageClient {
   private async routed(url: string): Promise<void> {
     const parsed = this.layout.parse(url);
     if (!parsed.ok) {
-      await this.open(PAGE_ROOT_REGION, this.start, lasting(this.notFound));
+      await this.stray();
       return;
     }
     const { main, regions } = parsed.value;
@@ -1582,6 +1598,16 @@ export class PageClient {
     for (const result of settled) {
       if (result.status === 'rejected') throw result.reason;
     }
+  }
+
+  /**
+   * Незнакомый URL — в `main`: экран `notFound.entry` без заметки, иначе вход
+   * `start` со словами.
+   */
+  private stray(): Promise<void> {
+    return this.strayScreen === undefined
+      ? this.open(PAGE_ROOT_REGION, this.start, lasting(this.strayNote))
+      : this.open(PAGE_ROOT_REGION, this.strayScreen);
   }
 
   /** Адрес из внешних данных (исход, ссылка, «Повторить»): не декодирован — заметка. */
@@ -1720,7 +1746,7 @@ export class PageClient {
    * Переход по записи истории («Назад», «Вперёд», `boot`), D-UI-81: URL
    * главнее записи для `main` и областей ссылки; запись даёт состояние при
    * том же адресе и области вне ссылки; без цели — область закрыта.
-   * Неразборчивый URL — вход `start` с заметкой. Не шаг и не даёт шагам
+   * Неразборчивый URL — по `notFound` (`stray`). Не шаг и не даёт шагам
    * записей; отказ — как `route`.
    */
   private async revisit(entry: PageHistoryEntry): Promise<void> {
@@ -1733,7 +1759,7 @@ export class PageClient {
         for (const name of PAGE_REGIONS) {
           if (name !== PAGE_ROOT_REGION) this.clear(name);
         }
-        await this.open(PAGE_ROOT_REGION, this.start, lasting(this.notFound));
+        await this.stray();
         return;
       }
       const { main, regions } = parsed.value;
@@ -2058,7 +2084,7 @@ export class PageClient {
    */
   private missing(region: PageRegionName): void {
     this.clear(region);
-    this.regions.say(region, lasting(this.notFound));
+    this.regions.say(region, lasting(this.strayNote));
   }
 
   /** Область пуста со словами; отложенный переход в неё вытеснен. */
