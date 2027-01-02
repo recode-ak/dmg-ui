@@ -57,11 +57,9 @@ export type ActionRunSpec = {
 /**
  * Конец действия: готовый исход или «перечитать на месте» (исход `stayed`,
  * с текстом заметки экрана или вклада — D-UI-175).
+ * `caught` — отказ, по которому код экрана увёл переходом (`step.caught`).
  */
-export type ActionEnd =
+export type ActionEnd = (
   | { readonly kind: 'outcome'; readonly outcome: ActionOutcome }
-  | {
-      readonly kind: 'stay';
-      readonly note?: string;
-      readonly caught?: Refusal;
-    };
+  | { readonly kind: 'stay'; readonly note?: string }
+) & { readonly caught?: Refusal };

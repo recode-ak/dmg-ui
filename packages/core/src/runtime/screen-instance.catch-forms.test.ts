@@ -54,6 +54,8 @@ const plug = UiScene.plug(socket, {
   },
 });
 
+const hall = UiScene.screen('hall');
+
 const screen = UiScene.screen('forms', {
   data: v.object({
     tasks: v.array(v.object({ uuid: v.string(), title: v.string() })),
@@ -76,6 +78,7 @@ const screen = UiScene.screen('forms', {
       label: 'Без полей',
       description: 'Действие без входа.',
       uc: CompleteTaskUcDef,
+      to: () => [hall],
     },
     pick: {
       label: 'Строка',
@@ -96,7 +99,7 @@ const module = UiModuleDef.define({
   name: 'forms',
   label: 'Формы',
   description: 'Экран форм и вклад.',
-  screens: [screen],
+  screens: [screen, hall],
   stories: [],
   sockets: [socket],
   plugs: [plug],
@@ -113,6 +116,8 @@ const set = UiSetDef.define({
 /** Код экрана; `caught` записывает действия, чей шаг отказа позван. */
 class FormsCode extends ScreenCode<Screen> {
   readonly caught: string[] = [];
+  /** `bare` после отказа уходит на соседний экран, а не выходом. */
+  away = false;
 
   override readonly actions = Object.fromEntries(
     ['one', 'two', 'bare', 'pick'].map((name) => [
@@ -122,7 +127,9 @@ class FormsCode extends ScreenCode<Screen> {
         done: () => screen.exits.closed?.with(),
         caught: () => {
           this.caught.push(name);
-          return screen.exits.closed?.with();
+          return this.away && name === 'bare'
+            ? hall.at({})
+            : screen.exits.closed?.with();
         },
       },
     ]),
@@ -134,6 +141,12 @@ class FormsCode extends ScreenCode<Screen> {
       tasks: [{ uuid: TASK_A, title: 'Хлеб' }],
       ...(part === undefined ? {} : { part }),
     });
+  }
+}
+
+class HallCode extends ScreenCode<typeof hall> {
+  override async load() {
+    return ok({});
   }
 }
 
@@ -149,6 +162,7 @@ const open = async () => {
     AppCodeLoaders.ofSet(set, [
       CodeLoaders.of(module, [
         CodeLoader.screen(screen, async () => code),
+        CodeLoader.screen(hall, async () => new HallCode()),
         CodeLoader.plug(plug, async () => new Plugged()),
       ]),
     ]),
@@ -204,11 +218,7 @@ describe('ScreenInstance.act — код catches с form', () => {
         trace,
       });
 
-      expect(outcome).toEqual({
-        kind: 'exited',
-        exit: 'closed',
-        caught: expect.objectContaining({ code: UNAVAILABLE.code }),
-      });
+      expect(outcome).toEqual({ kind: 'exited', exit: 'closed' });
       expect(code.caught).toEqual([action]);
     },
   );
@@ -223,11 +233,65 @@ describe('ScreenInstance.act — код catches с form', () => {
       trace,
     });
 
-    expect(outcome).toEqual({
-      kind: 'stayed',
-      revision: 2,
-      note: 'Позже',
-      caught: expect.objectContaining({ caught: true }),
+    expect(outcome).toEqual({ kind: 'stayed', revision: 2, note: 'Позже' });
+  });
+});
+
+// Исход после `step.caught` выглядит так же, как после удачи (D-UI-297):
+// отказ держит экземпляр, на самом объекте исхода — ничего.
+describe('ScreenInstance.caughtBy', () => {
+  const act = async (action: string, input?: unknown, away = false) => {
+    const { code, instance } = await open();
+    code.away = away;
+    const outcome = await instance.act({
+      action,
+      input,
+      revision: 1,
+      trace,
     });
+    return { instance, outcome };
+  };
+
+  test.each([
+    ['exited', 'bare', undefined, false, { kind: 'exited', exit: 'closed' }],
+    [
+      'moved',
+      'bare',
+      undefined,
+      true,
+      {
+        kind: 'moved',
+        address: { screen: 'formsUi/forms/hall', params: {} },
+      },
+    ],
+    [
+      'stayed',
+      'probe.add',
+      { title: 'Хлеб' },
+      false,
+      { kind: 'stayed', revision: 2, note: 'Позже' },
+    ],
+  ])(
+    '%s: ключи исхода прежние, отказ отдаёт экземпляр',
+    async (_, action, input, away, expected) => {
+      const { instance, outcome } = await act(action, input, away);
+
+      expect<unknown>(outcome).toStrictEqual(expected);
+      expect(Reflect.ownKeys(outcome)).toEqual(Object.keys(expected));
+      expect(Object.getPrototypeOf(outcome)).toBe(Object.prototype);
+      expect(instance.caughtBy(outcome)).toMatchObject({
+        code: UNAVAILABLE.code,
+        caught: true,
+      });
+    },
+  );
+
+  test('отказ без step.caught, копия исхода и чужой экземпляр — undefined', async () => {
+    const refused = await act('one', { title: 'Хлеб' });
+    const caught = await act('bare');
+
+    expect(refused.instance.caughtBy(refused.outcome)).toBeUndefined();
+    expect(caught.instance.caughtBy({ ...caught.outcome })).toBeUndefined();
+    expect(refused.instance.caughtBy(caught.outcome)).toBeUndefined();
   });
 });

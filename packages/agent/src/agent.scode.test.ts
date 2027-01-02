@@ -148,12 +148,7 @@ describe('экран agent: вопрос', () => {
       const { kit, agent } = await openAgent(from, answered('Три задачи'));
       kit.ucs.answer(AskUcDef, conflict());
 
-      expect(await ask(agent)).toEqual({
-        ...moved(to),
-        caught: expect.objectContaining({
-          code: CoreErrors.VERSION_CONFLICT.code,
-        }),
-      });
+      expect(await ask(agent)).toEqual(moved(to));
     },
   );
 });

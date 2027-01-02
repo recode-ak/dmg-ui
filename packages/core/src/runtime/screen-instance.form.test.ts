@@ -125,11 +125,7 @@ describe('ScreenInstance.act — catches с полем', () => {
       trace,
     });
 
-    expect(outcome).toEqual({
-      kind: 'exited',
-      exit: 'closed',
-      caught: expect.objectContaining({ code: OPEN_LIMIT.code }),
-    });
+    expect(outcome).toEqual({ kind: 'exited', exit: 'closed' });
     expect(code.caught).toEqual([OPEN_LIMIT.code]);
   });
 

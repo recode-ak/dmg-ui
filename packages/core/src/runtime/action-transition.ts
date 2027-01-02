@@ -8,7 +8,7 @@ import { SchemaCheck } from '../schema/schema-check';
 import { CodeDefect } from '../screen/code-defect';
 import type { Transition } from '../screen/transition.types';
 import type { ActionEnd } from './action-run.types';
-import type { ActionOutcome, Refusal } from './outcome.types';
+import type { ActionOutcome } from './outcome.types';
 import type { AnyScreenUnit, ScreenFrame } from './screen-unit.types';
 
 /**
@@ -25,19 +25,14 @@ export class ActionTransition {
     private readonly where: string,
   ) {}
 
-  /**
-   * Конец действия по переходу; необъявленное — бросок. `caught` — отказ, по
-   * которому код увёл сюда: едет в исходе.
-   */
+  /** Конец действия по переходу; необъявленное — бросок. */
   settle(
     action: ScreenAction,
     frame: ScreenFrame,
     transition: Transition,
-    caught?: Refusal,
   ): ActionEnd {
-    const marked = caught === undefined ? {} : { caught };
     if (transition instanceof Address) {
-      return this.moved(action, frame, transition, undefined, marked);
+      return this.moved(action, frame, transition);
     }
     if (
       typeof transition === 'object' &&
@@ -50,9 +45,9 @@ export class ActionTransition {
           `${this.where}: to перехода с заметкой — не адрес`,
         );
       }
-      return this.moved(action, frame, to, this.noteText(action, note), marked);
+      return this.moved(action, frame, to, this.noteText(action, note));
     }
-    return ActionTransition.end({ ...this.exited(transition), ...marked });
+    return ActionTransition.end(this.exited(transition));
   }
 
   /**
@@ -64,10 +59,9 @@ export class ActionTransition {
     action: ScreenAction,
     frame: ScreenFrame,
     address: Address,
-    note: string | undefined,
-    marked: { readonly caught?: Refusal },
+    note?: string,
   ): ActionEnd {
-    const told = { ...(note === undefined ? {} : { note }), ...marked };
+    const told = note === undefined ? {} : { note };
     const target = address.screen;
     if (target === this.unit.def) {
       // Параметры обеих сторон — выход одной схемы `params`: порядок

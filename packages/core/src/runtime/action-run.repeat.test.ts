@@ -254,16 +254,14 @@ describe('ScreenInstance.act — действие с repeat', () => {
       }),
     );
 
-    expect(outcome).toMatchObject({ kind: 'exited', exit: 'closed' });
-    expect(outcome).toHaveProperty('caught.code', 'REQUEST_CONFLICT');
+    expect(outcome).toEqual({ kind: 'exited', exit: 'closed' });
     expect(code.caught).toEqual(['safe']);
   });
 
   test('без repeat — как прежде: caught экрана позван', async () => {
     const { outcome, code } = await act('plain', UNAVAILABLE);
 
-    expect(outcome).toMatchObject({ kind: 'exited', exit: 'closed' });
-    expect(outcome).toHaveProperty('caught.code', 'SERVICE_UNAVAILABLE');
+    expect(outcome).toEqual({ kind: 'exited', exit: 'closed' });
     expect(code.caught).toEqual(['plain']);
   });
 

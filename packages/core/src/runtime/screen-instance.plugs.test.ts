@@ -216,7 +216,6 @@ describe('Вклад в место экрана — исполнение вар�
       kind: 'stayed',
       revision: 2,
       note: 'Уже выполнены',
-      caught: expect.objectContaining({ code: 'TASK_ALREADY_DONE' }),
     });
   });
 

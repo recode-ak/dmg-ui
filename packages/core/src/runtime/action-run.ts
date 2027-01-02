@@ -123,7 +123,15 @@ export class ActionRun {
     const answer = await this.call(action, action.uc, step, ctx);
     return 'refusal' in answer
       ? this.refused(answer.refusal)
-      : this.settle(action, frame, answer.transition, answer.caught);
+      : this.caught(
+          this.settle(action, frame, answer.transition),
+          answer.caught,
+        );
+  }
+
+  /** Пометить конец отказом, по которому код увёл переходом. */
+  private caught(end: ActionEnd, refusal: Refusal | undefined): ActionEnd {
+    return refusal === undefined ? end : { ...end, caught: refusal };
   }
 
   /** Имена полей входа действия: у действия без входа — пусто. */
@@ -212,7 +220,6 @@ export class ActionRun {
     action: ScreenAction,
     frame: ScreenFrame,
     transition: Transition,
-    caught?: Refusal,
   ): ActionEnd {
     this.stage = 'переход';
     const { unit, codec } = this.spec;
@@ -220,7 +227,6 @@ export class ActionRun {
       action,
       frame,
       transition,
-      caught,
     );
   }
 

@@ -267,16 +267,17 @@ export class ConversationOutcomes {
   ): Promise<void> {
     const { screens, replies, output } = this.parts;
     const { instance } = on;
+    const caught = instance.caughtBy(outcome);
     switch (outcome.kind) {
       // Заметка экрана (D-UI-175) — готовый текст ядра перед видом.
       case 'moved':
         this.drop(wizard);
-        this.executed(on, target.action, trace, outcome.caught);
+        this.executed(on, target.action, trace, caught);
         await screens.openJson(
           outcome.address,
           trace,
           outcome.note,
-          this.deed(on, target.action, outcome.caught).said,
+          this.deed(on, target.action, caught).said,
         );
         return;
       case 'stayed':
@@ -284,14 +285,14 @@ export class ConversationOutcomes {
         await screens.acted(
           trace,
           outcome.note,
-          this.deed(on, target.action, outcome.caught),
+          this.deed(on, target.action, caught),
         );
         return;
       case 'exited': {
         this.drop(wizard);
         const view = instance.view();
         const lead = replies.exit(view, outcome.exit, outcome.data);
-        this.executed(on, target.action, trace, outcome.caught, true);
+        this.executed(on, target.action, trace, caught, true);
         await screens.exited(
           view.screen,
           outcome.exit,
