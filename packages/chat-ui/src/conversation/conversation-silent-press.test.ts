@@ -1912,8 +1912,8 @@ describe('Перебор жестов под сомнением: дело не �
   );
 });
 
-// Ошибки на месте: тесты `failing` описывают нужное поведение, разбор —
-// `work/works/2027-01-02-bot-errors/spec.md`. Починена — `failing` снимается.
+// Ошибки, закрытые работой `work/works/2027-01-02-bot-errors`: разбор — в её
+// `spec.md`.
 describe('Дело удалось и увело на экран, который не прочитан (DISC-UI-117)', () => {
   test('над отказом нового экрана — «Готово.»', async () => {
     const s = sceneOf();
@@ -1999,7 +1999,7 @@ describe('Предложение продолжить ввод после пер
 
       await next.pressRef(ref);
 
-      expect(next.said(from)).not.toContain(CONVERSATION_TEXTS.unavailable);
+      expect(next.said(from)).toEqual([`${STALE}\n\n${LESSON('не выполнен')}`]);
     },
   );
 });

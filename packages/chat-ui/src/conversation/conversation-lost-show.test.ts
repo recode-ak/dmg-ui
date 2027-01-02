@@ -58,6 +58,7 @@ const {
 } = CONVERSATION_TEXTS;
 const MARK = 'не выполнен';
 const VIEW = `Урок: ${MARK}`;
+const SILENCE = CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' });
 /** Слова исхода выхода шага: заголовок и описание. */
 const PASSED = 'Готово\n\nШаг пройден.';
 /** Отметка впритык: строка исхода над ней уже не помещается. */
@@ -230,8 +231,9 @@ class NoteCode extends ScreenCode<typeof NoteScreenDef> {
   constructor(private readonly world: World) {
     super();
   }
-  override async load() {
-    return ok({ mark: this.world.mark });
+  override async load(): Promise<Result<{ mark: string }, DomainError>> {
+    const { failure, mark } = this.world;
+    return failure === undefined ? ok({ mark }) : err(failure);
   }
 }
 
@@ -241,6 +243,7 @@ const BoardScreenDef = ScreenDef.define({
   label: 'Доска',
   description: 'Строки с делом.',
   reads: [],
+  primary: 'jot',
   data: v.object({
     items: v.array(
       v.object({
@@ -258,6 +261,12 @@ const BoardScreenDef = ScreenDef.define({
       uc: CompleteTaskUcDef,
     },
     reload: { label: 'Обновить', description: 'Чтение заново.' },
+    jot: {
+      label: 'Записать',
+      description: 'Дело с полем.',
+      uc: CompleteTaskUcDef,
+      input: v.object({ text: v.pipe(v.string(), v.title('Текст')) }),
+    },
   },
 });
 
@@ -336,6 +345,7 @@ class BoardCode extends ScreenCode<typeof BoardScreenDef> {
   override readonly actions: Partial<ActionSteps<typeof BoardScreenDef>> = {
     tick: { command: () => taskOf('b5'), done: () => BoardScreenDef.at({}) },
     reload: { done: () => BoardScreenDef.at({}) },
+    jot: { command: () => taskOf('b8'), done: () => BoardScreenDef.at({}) },
   };
   constructor(private readonly world: World) {
     super();
@@ -1411,6 +1421,86 @@ describe('Conversation — номер строки после перезапус
     await next.text('1');
 
     expect(next.runs()).toBe(1);
+  });
+});
+
+describe('Conversation — жест по виду, разошедшемуся после подъёма (DISC-UI-127)', () => {
+  const OTHER = 'иной';
+  /** Человек видит `home`, а после простоя вид другой. */
+  const changed = async (home: Home) => {
+    const s = sceneOf(home);
+    await s.enter();
+    const next = restarted(s);
+    next.world.mark = OTHER;
+    next.world.items = [];
+    return next;
+  };
+  const stayed = (next: Scene) => {
+    expect(next.runs()).toBe(0);
+    expect(next.body()).toContain(CONVERSATION_TEXTS.stale);
+  };
+
+  test.each([
+    ['список опустел: «1»', 'board', '1'],
+    ['экран с одним полем: текст', 'note', 'привет'],
+  ] as const)('%s — сначала вид, повтор исполняет', async (_, home, text) => {
+    const next = await changed(home);
+
+    await next.text(text);
+
+    stayed(next);
+    await next.text(text);
+    expect(next.runs()).toBe(1);
+  });
+
+  test('был «Сервис недоступен», сервис ожил: текст сначала приносит вид', async () => {
+    const s = sceneOf('note');
+    s.world.failure = SILENCE;
+    await s.enter();
+    delete s.world.failure;
+    const next = restarted(s);
+
+    await next.text('привет');
+
+    stayed(next);
+  });
+
+  test('«Назад»-дело — сначала вид', async () => {
+    const next = await changed('step');
+
+    await next.signal({ kind: 'back' });
+
+    stayed(next);
+    expect(next.world.previous).toBe(0);
+    await next.signal({ kind: 'back' });
+    expect(next.world.previous).toBe(1);
+  });
+
+  test('конец разговора — сначала вид', async () => {
+    const next = await changed('chat');
+
+    await next.signal({ kind: 'cancel' });
+
+    stayed(next);
+    expect(next.body()).toContain(OTHER);
+    await next.signal({ kind: 'cancel' });
+    expect(next.body()).toContain('Список');
+  });
+
+  test('при живом вводе номер строки приносит его шаг, а строку не исполняет', async () => {
+    const s = sceneOf('board');
+    await s.enter();
+    await s.press('Записать');
+    const next = restarted(s);
+    next.world.items = ['Сыр', 'Мёд'];
+    const from = next.mark();
+
+    await next.text('1');
+    await next.text('1');
+
+    expect(next.runs()).toBe(0);
+    expect(next.said(from).join('\n')).toContain('Введи: Текст');
+    expect(next.body()).not.toContain('Доска');
   });
 });
 

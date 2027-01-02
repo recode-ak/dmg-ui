@@ -541,21 +541,25 @@ export class ConversationScreens {
   }
 
   /**
-   * `reshown` для набранного текста: на разговоре вопрос отвечают сразу, на
-   * прочем экране текст — не ответ на то, чего человек не видел.
+   * `reshown` и `outdated` для набранного текста: на разговоре вопрос отвечают
+   * сразу, на прочем экране текст — не ответ на то, чего человек не видел.
    */
   async unseen(): Promise<boolean> {
     const screen = this.live?.instance.view().screen;
-    return !this.parts.talks(screen) && (await this.reshown());
+    if (this.parts.talks(screen)) return false;
+    return (await this.reshown()) || (await this.outdated());
   }
 
   /**
-   * Номер строки назван по списку, которого на экране уже нет: вместо дела —
-   * нынешний вид, повторный номер исполняет. Под сомнением ответит проверка.
+   * Жест по виду, которого на экране уже нет (номер строки, набранный текст,
+   * дело вместо «Назад», конец разговора): вместо дела — нынешний вид, повтор
+   * исполняет. Под сомнением ответит проверка. При живом вводе приходит его
+   * шаг, а признак остаётся: вида человек ещё не видел.
    */
   async outdated(): Promise<boolean> {
     const live = this.live;
     if (live?.changed !== true || live.doubt !== undefined) return false;
+    if (await this.parts.asked()) return true;
     await this.show(CONVERSATION_TEXTS.stale);
     return true;
   }

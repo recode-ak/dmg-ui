@@ -207,6 +207,9 @@ describe('раздел задач в профиле', () => {
       kind: 'stayed',
       revision: 2,
       note: 'ℹ️ Часть задач уже выполнена — раздел обновлён.',
+      caught: expect.objectContaining({
+        code: TaskErrors.ALREADY_DONE.code,
+      }),
     });
   });
 });

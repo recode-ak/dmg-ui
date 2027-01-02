@@ -830,6 +830,7 @@ export class Conversation {
     const action = pick(view);
     if (action === undefined) return false;
     if (await this.screens.reshown()) return true;
+    if (await this.screens.outdated()) return true;
     const revision = await this.screens.actual(view.revision);
     if (revision === undefined) return true;
     await this.outcomes.act(
