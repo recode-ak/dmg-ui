@@ -8,6 +8,7 @@
 
 - [Отказ словами приложения и уведомление без звука](./works/2027-01-02-refusal-words/work.md) — agora R-188 и R-196, D-UI-291…294.
 - [Адреса в web](./works/2027-01-02-web-addresses/work.md) — agora R-200, D-UI-298 и 299; сделано в ветке `bot-errors`.
+- [Вызовы гостя разом](./works/2027-01-02-guest-calls/work.md) — agora R-201, D-UI-300; сделано в ветке `bot-errors`.
 - [Ошибки бота](./works/2027-01-02-bot-errors/work.md) — DISC-UI-117, 118, 120, 124, 127, DEBT-UI-18; воспроизведены; чиним все, кроме DEBT-UI-18.
 
 ## Ждёт выпуска

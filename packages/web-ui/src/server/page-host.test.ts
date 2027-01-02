@@ -1,10 +1,11 @@
-import { describe, expect, jest, test } from 'bun:test';
+import { beforeEach, describe, expect, jest, spyOn, test } from 'bun:test';
 import {
   CoreErrors,
   DelegateCaller,
   err,
   GuestCaller,
   ok,
+  type SerializedResult,
   Trace,
   UserCaller,
 } from 'dmg-core';
@@ -35,6 +36,7 @@ import {
   UiServer,
 } from 'dmg-ui/server';
 import { exampleUser, oplogRecords, T0 } from 'dmg-ui/testing/fixtures';
+import * as v from 'valibot';
 import { PULSE } from '../client/page-pulse.const';
 import { PAGE_CHANNEL } from '../page-channel.const';
 import type { ServerMessage as ServerMsg } from '../wire/page-messages.types';
@@ -69,11 +71,15 @@ const PLACES = new Map<string, Place>([
 ]);
 const tmp = useTempDir('dmg-ui-page-host-');
 
+type Session = ReturnType<UiServer<ExampleUser>['session']>;
+
 type WorldSpec = {
   readonly callers?: RecipientCallers<ExampleUser>;
   readonly tokens?: (token: string) => Promise<string | undefined>;
   readonly places?: PersonPlaces;
-  readonly guests?: number;
+  readonly guestCalls?: number;
+  onSession?: (session: Session) => void;
+  guests?: number;
   /** Приложение страниц и сервера; по умолчанию — учебное. */
   readonly app?: AnyUiAppDef;
 };
@@ -105,6 +111,15 @@ const world = (spec: WorldSpec = {}) => {
     dispatch: new ApiAppDispatch(example.api),
     context,
   });
+  const { onSession } = spec;
+  if (onSession !== undefined) {
+    const session = server.session.bind(server);
+    spyOn(server, 'session').mockImplementation((source) => {
+      const opened = session(source);
+      onSession(opened);
+      return opened;
+    });
+  }
   const places = new JournalPlaces();
   const host = new PageHost({
     app,
@@ -114,6 +129,7 @@ const world = (spec: WorldSpec = {}) => {
     places: spec.places ?? places,
     logger,
     ...(spec.guests === undefined ? {} : { guests: spec.guests }),
+    ...(spec.guestCalls === undefined ? {} : { guestCalls: spec.guestCalls }),
   });
   return { bus, logger, host, places };
 };
@@ -316,9 +332,14 @@ const guestWorld = (
   guests: number,
   guest: RecipientCallers<ExampleUser>['resolve'] = async () =>
     ok(new GuestCaller<ExampleUser>()),
+  extra: {
+    readonly guestCalls?: number;
+    readonly onSession?: (session: Session) => void;
+  } = {},
 ) =>
   world({
     guests,
+    ...extra,
     tokens: async (token) =>
       token.startsWith('g')
         ? testUuid(100 + Number(token[1]))
@@ -456,6 +477,168 @@ describe('PageConnection — call', () => {
       },
     ]);
     expect(records('getTaskAssignee')).toEqual([]);
+  });
+});
+
+/** `call` сессии, который кончается по слову теста: кто начался и когда. */
+class HeldCalls {
+  readonly started: string[] = [];
+  private readonly held = new Map<
+    string,
+    PromiseWithResolvers<SerializedResult>
+  >();
+
+  readonly hold = (session: Session): void => {
+    spyOn(session, 'call').mockImplementation((raw) => {
+      const { requestId } = v.parse(v.object({ requestId: v.string() }), raw);
+      const held = Promise.withResolvers<SerializedResult>();
+      this.held.set(requestId, held);
+      this.started.push(requestId);
+      return held.promise;
+    });
+  };
+
+  answer(requestId: string): void {
+    this.held.get(requestId)?.resolve({ ok: true, value: [] });
+  }
+
+  fail(requestId: string): void {
+    this.held.get(requestId)?.reject(new Error('бросок вызова'));
+  }
+}
+
+/** Очередь микрозадач выполнена: освобождённое место уже занято. */
+const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+describe('PageConnection — вызовы гостя разом (guestCalls, D-UI-300)', () => {
+  let calls: HeldCalls;
+  beforeEach(() => {
+    calls = new HeldCalls();
+  });
+
+  const connect = async (guestCalls: number | undefined, token = 'g1') => {
+    const w = guestWorld(2, undefined, {
+      ...(guestCalls === undefined ? {} : { guestCalls }),
+      onSession: calls.hold,
+    });
+    return { w, ...(await open(w, token)) };
+  };
+
+  const sendCalls = (link: ServerLink, count: number) =>
+    Array.from({ length: count }, (_, n) =>
+      send(link, callOf(`c${n + 1}`, 'listTasks', {}, `r${n + 1}`)),
+    );
+
+  const answered = (pushed: Pushed) =>
+    pushed.of('result').map((m) => (m.kind === 'result' ? m.id : ''));
+
+  test('сверх предела ждут в порядке прихода, отказа нет', async () => {
+    const { w, pushed, link } = await connect(2);
+    const sent = sendCalls(link, 5);
+
+    expect(calls.started).toEqual(['r1', 'r2']);
+    calls.answer('r2');
+    await turn();
+    expect(calls.started).toEqual(['r1', 'r2', 'r3']);
+    for (const id of ['r1', 'r3', 'r4', 'r5']) {
+      calls.answer(id);
+      await turn();
+    }
+    await Promise.all(sent);
+
+    expect(calls.started).toEqual(['r1', 'r2', 'r3', 'r4', 'r5']);
+    expect(answered(pushed)).toEqual(['c2', 'c1', 'c3', 'c4', 'c5']);
+    expect(warns(w)).toEqual([]);
+  });
+
+  test(`идущих и ждущих вместе — ${CALL_LIMIT}: следующий — отказ, ни одного лишнего вызова`, async () => {
+    const { w, pushed, link } = await connect(2);
+
+    const sent = sendCalls(link, CALL_LIMIT + 1);
+
+    expect(pushed.of('result')).toMatchObject([
+      {
+        id: `c${CALL_LIMIT + 1}`,
+        result: { ok: false, error: { code: 'SERVER_INTERNAL' } },
+      },
+    ]);
+    expect(calls.started).toHaveLength(2);
+    expect(warns(w)).toHaveLength(1);
+    for (let n = 1; n <= CALL_LIMIT; n += 1) {
+      calls.answer(`r${n}`);
+      await turn();
+    }
+    await Promise.all(sent);
+    expect(calls.started).toHaveLength(CALL_LIMIT);
+  });
+
+  test.each([
+    ['вошедшего', 1, 'tA'],
+    ['гостя без поля', undefined, 'g1'],
+  ])('у %s вызовы идут разом, как прежде', async (_, guestCalls, token) => {
+    const { link } = await connect(guestCalls, token);
+
+    sendCalls(link, 3);
+
+    expect(calls.started).toEqual(['r1', 'r2', 'r3']);
+  });
+
+  test('close: ждущие не начинаются и их receive кончается, идущий доходит', async () => {
+    const { pushed, link } = await connect(1);
+    const [first, ...waiting] = sendCalls(link, 3);
+
+    link.close();
+    await Promise.all(waiting);
+    calls.answer('r1');
+    await first;
+
+    expect(calls.started).toEqual(['r1']);
+    expect(pushed.of('result')).toEqual([]);
+  });
+
+  test('бросок вызова место освобождает', async () => {
+    const { link } = await connect(1);
+    const [first, second] = sendCalls(link, 2);
+
+    calls.fail('r1');
+    await expect(first).rejects.toThrow('бросок вызова');
+    await turn();
+    calls.answer('r2');
+    await second;
+
+    expect(calls.started).toEqual(['r1', 'r2']);
+  });
+
+  test('ping, watch и unwatch идут мимо очереди', async () => {
+    const { pushed, link } = await connect(1);
+    sendCalls(link, 2);
+
+    send(link, { kind: 'ping' });
+    send(link, { kind: 'watch', watch: 'w1', address: LIST });
+    send(link, { kind: 'watch', watch: 'w1', address: LIST });
+    send(link, { kind: 'unwatch', watch: 'w1' });
+    send(link, { kind: 'watch', watch: 'w1', address: LIST });
+
+    expect(pushed.messages.slice(1)).toStrictEqual([
+      { kind: 'pong' },
+      { kind: 'watch-refused', watch: 'w1' },
+    ]);
+  });
+
+  test.each([
+    ['ноль', 0],
+    ['отрицательный', -1],
+    ['дробный', 1.5],
+    ['не число', Number.NaN],
+    ['больше предела соединения', CALL_LIMIT + 1],
+  ])('guestCalls %s — бросок сборки', (_name, guestCalls) => {
+    expect(() => guestWorld(1, undefined, { guestCalls })).toThrow(
+      'guestCalls',
+    );
+  });
+
+  test.each([1, CALL_LIMIT])('guestCalls %d — годен', (guestCalls) => {
+    expect(() => guestWorld(1, undefined, { guestCalls })).not.toThrow();
   });
 });
 
