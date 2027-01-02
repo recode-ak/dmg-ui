@@ -38,7 +38,10 @@ export type ScreenItem = {
   readonly actions?: readonly string[];
   /** Действия экрана, стоящие в этой строке и больше нигде. */
   readonly forms?: readonly string[];
-  /** Действие экрана, которым строку открывают: оно и есть название. */
+  /**
+   * Действие экрана или самой строки, которым её открывают: стоит на месте
+   * названия и подписано им.
+   */
   readonly opens?: string;
   readonly pick?: { readonly value: string; readonly chosen: boolean };
 };

@@ -78,6 +78,8 @@ const { pages, given }: ModuleViewProps & { pages: ModulePages } = $props();
 <ScreenView page={pages.of(given)} draws={drawsOf(booksViews)} />
 ```
 
+**Своё содержимое экрана** — текст урока, таблица, код: `body` у `ScreenView`, [Детали и тема](./web-channel-parts.md#своё-содержимое-экрана).
+
 Отсутствие `*.view.ts` у экрана, который рисует `web-app-kit`, — не промах `docs gen`: это говорит `views: 'optional'` у канала ([шаг 1](./web-modules.md)). Ленивых частей внутри модуля нет: тяжёлое выноси отдельным модулем.
 
 ## 6. Каркас и запуск в браузере

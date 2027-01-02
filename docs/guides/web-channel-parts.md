@@ -10,7 +10,7 @@
 
 | Класс | Деталь |
 |---|---|
-| `dmg-say`, `dmg-sub` | заголовок экрана и пояснение; в области уже 16rem заголовок — 1.25rem; крупнее `dmg-sub` только сразу до или после `dmg-say`, в других местах — подсказка и причина обычного размера |
+| `dmg-say`, `dmg-sub` | заголовок экрана и пояснение; на телефоне слово до 17 букв стоит целиком, длиннее — переносится; в области уже 16rem заголовок — 1.25rem; крупнее `dmg-sub` только сразу до или после `dmg-say`, в других местах — подсказка и причина обычного размера |
 | `dmg-part` | заголовок раздела внутри экрана; в области уже 16rem — 1.125rem, не крупнее заголовка экрана |
 | `dmg-go`, `dmg-even` | главное действие и равный выбор; на ссылке `<a>` выглядят и нажимаются той же кнопкой |
 | `dmg-alt` | второе действие и ссылка |
@@ -33,3 +33,40 @@
 Сроки держат стили, а не скрипт: очертания `dmg-wait` — через 0,3 с, слово — через 2 с, `dmg-slow` — через 10 с; надпись «ответ идёт» — через 0,3 с, `dmg-note[data-kind="late"]` — через 5 с, `dmg-strip[data-late]` — через 3 с. `ModulePlace` из `dmg-ui/web-svelte` рисует загрузку и отказ этими же классами (`dmg-wait`, `dmg-slot`, `dmg-alt`) и своих стилей не несёт.
 
 Кольцо фокуса — у кнопок, ссылок, отметок, полей и строки `dmg-fold`. Узлу, которому фокус ставит код (заголовок, заметка, вопрос с `tabindex="-1"`), файл кольца не рисует: нажать там нечего, а рамка выглядела бы кнопкой. Свой элемент управления с `tabindex="-1"` не из `a`, `button`, `input`, `select`, `textarea`, `summary` (ряд с бегущим фокусом) рисует кольцо своим стилем.
+
+## Своё содержимое экрана
+
+Текст урока, таблица или код на [странице из модулей](./web-modules-page.md). `ScreenView` из `web-app-kit` рисует экран по данным и действиям, а твоё содержимое ставит из `body`: после сведений, перед главным действием ([D-UI-289](../decisions.md)). Повторять `ScreenView` своим видом не нужно: новая часть экрана в нём пропадёт молча.
+
+```svelte
+<!-- LessonView.svelte -->
+<script lang="ts">
+import { sourceState } from 'dmg-ui/web-svelte';
+import type { ModulePage } from 'dmg-ui/web-ui';
+import ScreenView from '../../web-app-kit/ScreenView.svelte';
+import { screenModel } from '../../web-app-kit/screen-model';
+import type { ScreenDraws } from '../../web-app-kit/screen-model.types';
+import { ScreenSession } from '../../web-app-kit/screen-session';
+import LessonText from './LessonText.svelte';
+
+const { page, draws }: { page: ModulePage; draws: ScreenDraws } = $props();
+
+// svelte-ignore state_referenced_locally
+const region = sourceState(ScreenSession.of(page).source);
+const model = $derived(screenModel(region.current, draws));
+</script>
+
+{#key JSON.stringify(model.params)}
+  <div class="lesson">
+    <ScreenView {page} {draws}>
+      {#snippet body()}
+        <LessonText data={region.current.state.view?.data} />
+      {/snippet}
+    </ScreenView>
+  </div>
+{/key}
+```
+
+- **Данные бывают пустыми** — экран грузится или не открылся: `body` рисует и тогда, проверь `data` у себя.
+- **`{#key}` — когда другие параметры значат другое содержимое:** следующий шаг, следующая карточка. Фокус уходит с нажатой кнопки на заголовок, и второе нажатие подряд новый шаг не отметит. Листанию и фильтру он не нужен: там кнопка остаётся под пальцем и в фокусе.
+- **Заголовок мельче** — стилем приложения, в `client/app.css`: `.lesson .dmg-say { font-size: 1.5rem; }`.

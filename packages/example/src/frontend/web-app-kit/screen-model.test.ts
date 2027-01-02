@@ -531,6 +531,34 @@ describe('screenModel — недоступное не показываем', () 
     ]);
   });
 
+  it('строку открывает её действие: название целиком, хотя подпись короче', () => {
+    const rowOf = (opens: string | undefined, actions?: readonly string[]) => {
+      const [row] =
+        screenModel(
+          region([]),
+          draws({
+            items: {
+              list: 'tasks',
+              none: '',
+              rows: [
+                {
+                  title: 'Хлеб ржаной, две буханки',
+                  ...(opens === undefined ? {} : { opens }),
+                  ...(actions === undefined ? {} : { actions }),
+                },
+                { title: 'Молоко' },
+              ],
+            },
+          }),
+        ).items?.rows ?? [];
+      return [row?.open?.label, row?.actions.map((item) => item.label)];
+    };
+
+    expect(rowOf(undefined)).toEqual([undefined, ['Хлеб']]);
+    expect(rowOf('open')).toEqual(['Хлеб ржаной, две буханки', []]);
+    expect(rowOf('open', [])).toEqual(['Хлеб ржаной, две буханки', []]);
+  });
+
   it('действие строки с причиной не попадает и в чужие блоки', () => {
     const names = screenModel(region([]), draws({}))
       .rows.flat()

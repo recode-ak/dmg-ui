@@ -1,7 +1,7 @@
 <script lang="ts">
 import { sourceState } from 'dmg-ui/web-svelte';
 import type { ModulePage } from 'dmg-ui/web-ui';
-import { tick } from 'svelte';
+import type { Snippet } from 'svelte';
 import FormView from './FormView.svelte';
 import LateNote from './LateNote.svelte';
 import QuestionView from './QuestionView.svelte';
@@ -12,7 +12,16 @@ import { screenLayout, screenModel } from './screen-model';
 import type { ScreenDraws } from './screen-model.types';
 import { ScreenSession } from './screen-session';
 
-const { page, draws }: { page: ModulePage; draws: ScreenDraws } = $props();
+const {
+  page,
+  draws,
+  body,
+}: {
+  page: ModulePage;
+  draws: ScreenDraws;
+  /** Своё содержимое экрана: после сведений, перед главным действием. */
+  body?: Snippet;
+} = $props();
 
 // svelte-ignore state_referenced_locally
 const session = ScreenSession.of(page);
@@ -51,6 +60,7 @@ const layout = $derived(screenLayout(model));
           {/each}
         </dl>
       {/if}
+      {@render body?.()}
       {#each layout.primary as item (item.name)}
         <FormView {item} {session} />
       {/each}
