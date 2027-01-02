@@ -19,15 +19,20 @@ import type {
 /**
  * Одно соединение страничного канала на сервере: строки клиента — внешний
  * вход. Мусор и строка длиннее предела — `refused`, не бросок (ERR-01);
- * `call` — в сессию личности (не больше `CALL_LIMIT` разом), `watch` —
- * подписки по `watchId`. `warn` — без данных клиента (ERR-07); на мусор,
+ * `call` — в сессию личности (идущих и ждущих — не больше `CALL_LIMIT`; чтений
+ * разом — `guestCalls`, остальные ждут очереди), `watch` — подписки по
+ * `watchId`. `warn` — без данных клиента (ERR-07); на мусор,
  * предел вызовов и каждый вид отказа подписки — раз на соединение.
  */
 export class PageConnection<U extends Identified> implements PageRecipient {
   private readonly watches = new Map<string, () => void>();
   /** Тексты `warn`, уже записанные этим соединением. */
   private readonly warned = new Set<string>();
+  /** Принятые `call`: идущие и ждущие. */
   private calls = 0;
+  private running = 0;
+  /** Ждущие очереди по порядку прихода: `true` — начинать, `false` — снят. */
+  private readonly waiting: ((go: boolean) => void)[] = [];
   private closed = false;
   /** Контекст, который клиент получил последним. */
   private context: HelloContext;
@@ -100,17 +105,21 @@ export class PageConnection<U extends Identified> implements PageRecipient {
     if (!this.closed) this.spec.push(message);
   }
 
-  /** Снять подписки и закрыть сессию; повтор — без действия. */
+  /**
+   * Снять ждущие вызовы и подписки, закрыть сессию; идущие доходят. Повтор —
+   * без действия.
+   */
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    for (const leave of this.waiting.splice(0)) leave(false);
     this.watches.clear();
     this.spec.session.close();
   }
 
   /**
    * Вызывающий и след — от сессии: из сообщения берётся только простая
-   * команда. Сверх предела одновременных — `SERVER_INTERNAL` без вызова.
+   * команда. Сверх предела соединения — `SERVER_INTERNAL` без вызова.
    */
   private async call({ id, call }: CallMessage): Promise<void> {
     if (this.calls >= CALL_LIMIT) {
@@ -121,11 +130,37 @@ export class PageConnection<U extends Identified> implements PageRecipient {
     }
     this.calls += 1;
     try {
-      const result = await this.spec.session.call(call);
-      if (!this.closed) this.spec.push({ kind: 'result', id, result });
+      // Мест ждут только чтения: команда, начатая позже прихода, исполнилась
+      // бы после того, как человек на новом соединении повторил её.
+      const seated = this.spec.session.reads(call);
+      // Без очереди — без `await`: вызов уходит сразу, как пришла строка.
+      const turn = seated ? this.seat() : undefined;
+      if (turn !== undefined && !(await turn)) return;
+      try {
+        const result = await this.spec.session.call(call);
+        if (!this.closed) this.spec.push({ kind: 'result', id, result });
+      } finally {
+        if (seated) this.free();
+      }
     } finally {
       this.calls -= 1;
     }
+  }
+
+  /** Занять место среди идущих чтений; мест нет — ожидание своей очереди. */
+  private seat(): Promise<boolean> | undefined {
+    if (this.running < (this.spec.callsAtOnce ?? CALL_LIMIT)) {
+      this.running += 1;
+      return undefined;
+    }
+    return new Promise((resolve) => this.waiting.push(resolve));
+  }
+
+  /** Место переходит первому ждущему; ждущих нет — освобождается. */
+  private free(): void {
+    const next = this.waiting.shift();
+    if (next === undefined) this.running -= 1;
+    else next(true);
   }
 
   /** Подписка экрана или вклада: `id` и предел соединения у них общие. */

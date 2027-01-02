@@ -16,6 +16,7 @@ import type {
   ItemTexts,
   NormalizedNote,
   NoteSpec,
+  RepeatSpec,
 } from './screen-def.types';
 import type { NormalizedSocketAt, SocketAtSpec } from './socket-def.types';
 
@@ -93,6 +94,8 @@ export type NotificationActionSpec = ItemTexts & {
   readonly input: Readonly<Record<string, string>>;
   readonly catches?: readonly AnyErrorDef[];
   readonly reply: string;
+  /** Повтор безвреден (D-UI-292), как у действия экрана. */
+  readonly repeat?: RepeatSpec;
   readonly link?: never;
 };
 
@@ -108,6 +111,7 @@ export type NotificationLinkSpec = ItemTexts & {
   readonly input?: never;
   readonly catches?: never;
   readonly reply?: never;
+  readonly repeat?: never;
 };
 
 /**
@@ -199,6 +203,8 @@ export type NormalizedNotificationAction =
       /** Коды перехваченных ошибок. */
       readonly catches: readonly string[];
       readonly reply: string;
+      /** Повтор безвреден (D-UI-292); у прочих действий ключа нет. */
+      readonly repeat?: RepeatSpec;
     })
   | (ItemTexts & {
       readonly name: string;

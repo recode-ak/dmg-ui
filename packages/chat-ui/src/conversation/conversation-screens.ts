@@ -4,6 +4,7 @@ import {
   type AddressCodec,
   type AddressJson,
   ExitTargets,
+  FORM_TEXTS,
   type InstanceJson,
   type InstanceView,
   RefusalText,
@@ -57,27 +58,36 @@ type LiveScreen = {
   reopened?: Serial;
   /** Показанный вид несёт пометку «данные могли устареть»: свежий её снимет. */
   warned?: boolean;
+  /**
+   * Поднят из снимка, и вид разошёлся с показанным: номер строки человек
+   * называет по прежнему списку. Снимает показ.
+   */
+  changed?: boolean;
   /** Чтение по сигналу молчало, и свежий вид с тех пор не показан. */
   silenced?: boolean;
+  /** Последний показ — отказ `again`: пометка о несвежих данных к нему не идёт. */
+  bare?: boolean;
   /** Заметка перед последним показанным видом (без пометки): показ по инициативе её не стирает. */
   note?: string;
 };
 
 /**
  * След дела, о котором показанное молчит; `unsure` — и исход его неизвестен;
- * `closed` — экземпляр закрыт выходом, перечитать им экран нечем.
+ * `closed` — экземпляр закрыт выходом, перечитать им экран нечем; `repeat` —
+ * отметку поставил вызов дела с `repeat` (D-UI-293).
  */
 type Doubt = {
   readonly trace: Trace;
   readonly unsure: boolean;
   readonly closed?: boolean;
+  readonly repeat?: true;
 };
 
 /**
- * Что сказать после дела: `success` — слова удачи, когда дело точно сделано;
- * `unsure` — дело звали, а удачу от показанного отказа не отличить.
+ * Что сказать после дела: `said` — слова на случай, когда своих у экрана нет,
+ * а сам он не прочитан; `unsure` — исход дела неизвестен.
  */
-export type Deed = { readonly success?: string; readonly unsure: boolean };
+export type Deed = { readonly said?: string; readonly unsure: boolean };
 
 /** Показанное живого экрана: отпечаток и страница вариантов. */
 type ShownState = {
@@ -200,8 +210,13 @@ export class ConversationScreens {
       this.parts.rebased(pending.serial, from, view.revision);
     }
     this.attach(restored, pending.serial, pending);
-    if (pending.doubt !== undefined) this.doubt(trace, pending.doubt.unsure);
-    if (this.live !== undefined) this.live.resent = pending.resent;
+    if (this.live !== undefined) {
+      this.live.changed = shown !== pending.shown;
+      if (pending.doubt !== undefined) {
+        this.live.doubt = { trace, ...pending.doubt };
+      }
+      this.live.resent = pending.resent;
+    }
     return true;
   }
 
@@ -290,12 +305,14 @@ export class ConversationScreens {
    * Адрес из внешних данных (исход `moved`, ссылка): уход по пути, когда
    * экземпляр открыт, — до показа, чтобы «Назад» был в первом показе; бросок
    * порта путь не трогает. Не декодирован — заметка и вход home. `lead` —
-   * заметка экрана перед видом (D-UI-175).
+   * заметка экрана перед видом (D-UI-175). Своей заметки нет, а чтение нового
+   * экрана молчит — над его отказом `over`, слова о деле.
    */
   async openJson(
     json: AddressJson,
     trace: Trace,
     lead?: string,
+    over?: string,
   ): Promise<void> {
     this.quote(lead);
     const address = this.codec.decode(json);
@@ -309,7 +326,9 @@ export class ConversationScreens {
     if (live !== undefined) {
       this.parts.path.leave(live.instance.snapshot(), json.screen);
     }
-    await this.present(instance, lead);
+    const { refusal } = instance.view();
+    const unread = refusal !== undefined && RefusalText.unanswered(refusal);
+    await this.present(instance, lead ?? (unread ? over : undefined));
   }
 
   /** Вход приложения: путь сброшен. */
@@ -417,12 +436,19 @@ export class ConversationScreens {
    * Дело живого экрана: на время вызова экран под сомнением, и узел пишет это
    * в снимок — упавший посреди дела процесс после подъёма проверяет, а не
    * исполняет второй раз. Ответ возвращает прежнее сомнение, бросок оставляет.
+   * У дела с `repeat` (D-UI-293) после подъёма проверка без слов о
+   * неизвестном исходе — если его не оставило прежнее дело.
    */
-  async during<T>(trace: Trace, run: () => Promise<T>): Promise<T> {
+  async during<T>(
+    trace: Trace,
+    repeat: boolean,
+    run: () => Promise<T>,
+  ): Promise<T> {
     const live = this.live;
     if (live === undefined) return run();
     const prior = live.doubt;
-    live.doubt = { trace, unsure: true };
+    const unsure = !repeat || prior?.unsure === true;
+    live.doubt = repeat ? { trace, unsure, repeat: true } : { trace, unsure };
     await this.parts.spec.begun?.();
     const result = await run();
     live.doubt = prior;
@@ -453,6 +479,11 @@ export class ConversationScreens {
     const entry = this.parts.refs.entry(ref);
     if (resent === undefined || entry === undefined) return false;
     return 'revision' in entry && (entry.revision ?? resent + 1) <= resent;
+  }
+
+  /** Отметку сомнения поставил вызов дела с `repeat`. */
+  doubtedByRepeat(): boolean {
+    return this.live?.doubt?.repeat === true;
   }
 
   /** Исход дела, о котором экран под сомнением или был, неизвестен. */
@@ -486,6 +517,18 @@ export class ConversationScreens {
   }
 
   /**
+   * Отказ `again` (D-UI-293): слова над прежним видом одной строкой — без
+   * чтения и без строки о несвежих данных: нажатие исполнит дело.
+   */
+  async again(lead: string): Promise<void> {
+    const live = this.live;
+    if (live === undefined) return;
+    // Сомнение от прежнего дела этот отказ не снимает.
+    if (live.doubt !== undefined) return this.show(lead);
+    await this.display(live, lead, undefined, false, true);
+  }
+
+  /**
    * Последний показ не дошёл: жест по тому, чего человек не видел, не
    * исполняется и на него не отвечают — сначала приходит нынешний шаг или вид
    * (D-UI-268). `true` — пришёл он вместо исполнения или ответа.
@@ -499,12 +542,44 @@ export class ConversationScreens {
   }
 
   /**
-   * `reshown` для набранного текста: на разговоре вопрос отвечают сразу, на
-   * прочем экране текст — не ответ на то, чего человек не видел.
+   * `reshown` и `outdated` для набранного текста: на разговоре вопрос отвечают
+   * сразу, на прочем экране текст — не ответ на то, чего человек не видел.
    */
   async unseen(): Promise<boolean> {
     const screen = this.live?.instance.view().screen;
-    return !this.parts.talks(screen) && (await this.reshown());
+    if (this.parts.talks(screen)) return false;
+    return (await this.reshown()) || (await this.outdated());
+  }
+
+  /**
+   * Жест по виду, которого на экране уже нет (номер строки, набранный текст,
+   * дело вместо «Назад», конец разговора): вместо дела — нынешний вид, повтор
+   * исполняет. Под сомнением ответит проверка. При живом вводе приходит его
+   * шаг, а признак остаётся: вида человек ещё не видел.
+   */
+  async outdated(): Promise<boolean> {
+    const live = this.live;
+    if (live?.changed !== true || live.doubt !== undefined) return false;
+    if (await this.parts.asked()) return true;
+    await this.show(CONVERSATION_TEXTS.stale);
+    return true;
+  }
+
+  /**
+   * Вместо отговорки кнопке мёртвого шага — нынешний вид. Под сомнением —
+   * проверка; чтение при подъёме молчало — экран открывается заново.
+   */
+  async revive(trace: Trace): Promise<void> {
+    const live = this.live;
+    if (live === undefined) {
+      return this.parts.output.react(CONVERSATION_TEXTS.unavailable);
+    }
+    if (live.doubt !== undefined) return this.verify(live, live.doubt);
+    const { refusal } = live.instance.view();
+    if (refusal !== undefined && RefusalText.unanswered(refusal)) {
+      return this.reopen(live, { trace, unsure: false });
+    }
+    await this.show(CONVERSATION_TEXTS.stale);
   }
 
   /**
@@ -716,13 +791,18 @@ export class ConversationScreens {
     }
   }
 
-  /** Вид экземпляра в живое место как есть, без чтения. */
+  /**
+   * Вид экземпляра в живое место как есть, без чтения. `bare` — без строки о
+   * несвежих данных.
+   */
   private async display(
     live: LiveScreen,
     note?: string,
     send?: SendOptions,
     repeat = false,
+    bare = false,
   ): Promise<void> {
+    live.changed = false;
     const view = live.instance.view();
     const composed = this.compose(view);
     // Прежние слова человек не получил: они важнее «Экран обновился.».
@@ -730,11 +810,10 @@ export class ConversationScreens {
     const asked =
       note === CONVERSATION_TEXTS.stale && unread ? (live.note ?? note) : note;
     const behind =
-      view.behind === undefined
-        ? undefined
-        : live.doubt !== undefined && ConversationScreens.checks(composed)
-          ? CONVERSATION_TEXTS.press
-          : CONVERSATION_TEXTS.behind;
+      view.behind === undefined || bare ? undefined : CONVERSATION_TEXTS.behind;
+    // Нажатие проверит, а не исполнит: совет о неизвестном исходе — один.
+    const checks =
+      live.doubt !== undefined && ConversationScreens.checks(composed);
     // «Экран обновился.» под пометкой противоречит ей: нажата прежняя кнопка.
     const fresh =
       asked === CONVERSATION_TEXTS.stale ||
@@ -749,8 +828,12 @@ export class ConversationScreens {
           ? undefined
           : asked;
     const above = (line: string | undefined) =>
-      [line, behind].filter((part) => part !== undefined).join('\n\n') ||
-      undefined;
+      behind !== undefined &&
+      checks &&
+      line === `${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`
+        ? CONVERSATION_TEXTS.unsurePress
+        : [line, behind].filter((part) => part !== undefined).join('\n\n') ||
+          undefined;
     // Прежнюю заметку несёт только правка на месте: новым сообщением она
     // прозвучала бы снова.
     const dropped =
@@ -764,15 +847,17 @@ export class ConversationScreens {
     const answer = fresh || told === this.parts.output.unknownRefText();
     const kept = answer ? undefined : told;
     const lead = above(told);
+    // Отказ чтения под словами о деле — о чтении, а не о деле (D-UI-301).
     const messages = this.parts.replies.screen(
-      composed,
+      said === undefined ? composed : this.compose(this.unopened(view)),
       view,
       live.serial,
       lead,
       live.page,
     );
     live.shown = await ScreenFingerprint.of(composed.messages);
-    live.silenced = behind !== undefined;
+    live.silenced = view.behind !== undefined;
+    live.bare = bare;
     // Показ целиком — только доставленный: недоставку исправит следующее
     // перечитывание и с прежним видом.
     live.seen = undefined;
@@ -830,7 +915,11 @@ export class ConversationScreens {
     if (view.behind !== undefined) {
       live.silenced = true;
       const silent =
-        view.behind === 'retrying' || live.warned === true || drafts || asking;
+        view.behind === 'retrying' ||
+        live.warned === true ||
+        live.bare === true ||
+        drafts ||
+        asking;
       if (!silent) {
         const send = { initiative: true, silent: true } as const;
         await this.display(live, live.note, send, true);
@@ -911,18 +1000,18 @@ export class ConversationScreens {
   /**
    * Действие оставило экран на месте, его перечитало ядро: сомнение снято,
    * читать ещё раз нечего. Чтение не ответило — вид прежний и под сомнением:
-   * нажатие по нему проверяет, а не исполняет дело второй раз. `success` —
-   * слова на этот случай, когда дело точно сделано и своих слов нет.
+   * нажатие по нему проверяет, а не исполняет дело второй раз. `said` — слова
+   * на этот случай, когда своих у экрана нет.
    */
   async acted(
     trace: Trace,
     lead: string | undefined,
-    { success, unsure }: Deed,
+    { said, unsure }: Deed,
   ): Promise<void> {
     const live = this.live;
     if (live === undefined) return;
     if (live.instance.view().behind !== undefined) {
-      await this.unread(trace, lead ?? success, unsure);
+      await this.unread(trace, lead ?? said, unsure);
       return;
     }
     live.doubt = undefined;
@@ -955,9 +1044,16 @@ export class ConversationScreens {
       refusal: new RefusalText([]).defect(),
     };
     live.seen = undefined;
+    const shown = lead === undefined ? view : this.unopened(view);
     await this.parts.output.view(
       live.serial,
-      this.parts.replies.screen(this.compose(view), view, live.serial, lead, 0),
+      this.parts.replies.screen(
+        this.compose(shown),
+        view,
+        live.serial,
+        lead,
+        0,
+      ),
       undefined,
     );
   }
@@ -989,7 +1085,12 @@ export class ConversationScreens {
       page: live.page,
       ...(live.doubt === undefined
         ? {}
-        : { doubt: { unsure: live.doubt.unsure } }),
+        : {
+            doubt: {
+              unsure: live.doubt.unsure,
+              ...(live.doubt.repeat ? { repeat: live.doubt.repeat } : {}),
+            },
+          }),
       ...(live.resent === undefined ? {} : { resent: live.resent }),
       ...place,
     };
@@ -998,6 +1099,20 @@ export class ConversationScreens {
   /** Подписка снята, экземпляр закрыт. */
   close(): void {
     this.detach();
+  }
+
+  /**
+   * Вид, где отказ чтения без ответа назван «Экран не открылся»; свой текст
+   * экрана на этот код по-прежнему главнее. Прочий вид — как есть.
+   */
+  private unopened(view: InstanceView): InstanceView {
+    const { refusal } = view;
+    return refusal === undefined || !RefusalText.unanswered(refusal)
+      ? view
+      : {
+          ...view,
+          refusal: { ...refusal, text: CONVERSATION_TEXTS.notOpened },
+        };
   }
 
   /** Показ вида сборщиком; «Назад» — когда путь не пуст (отпечаток — с ним). */

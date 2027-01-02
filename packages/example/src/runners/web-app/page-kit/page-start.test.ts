@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import { useTempDir } from 'dmg-core/testing';
 import type { AppCodeLoaders } from 'dmg-ui';
-import { type ModuleEntry, type PageClock, PageWire } from 'dmg-ui/web-ui';
+import {
+  type ModuleEntry,
+  type PageClientSpec,
+  type PageClock,
+  PageWire,
+} from 'dmg-ui/web-ui';
 import { ManualPageClock, MemoryPageHistory } from 'dmg-ui/web-ui/testing';
 import { exampleCodes } from '../../example-codes';
 import { examplePagesRoutes } from '../../web/example-pages.routes';
@@ -505,6 +510,7 @@ const opened = async (
   tag: { src: string } | null = { src: ENTRY },
   revive = exampleSubjectWire.revive,
   clock?: PageClock,
+  notFound?: PageClientSpec['notFound'],
 ) => {
   const base = page();
   const { seen, listeners } = base;
@@ -579,6 +585,7 @@ const opened = async (
     history: new MemoryPageHistory(),
     stepPlace: StepPlace.key,
     reviveSubject: revive,
+    ...(notFound === undefined ? {} : { notFound }),
     notes: () => Promise.reject(new Error('нет слов')),
     entries: () => failing,
   });
@@ -662,6 +669,20 @@ describe('startPage — нажатие до первого соединения'
 
 // Возврат на вкладку и в окно: показанные экраны перечитываются — тем же
 // сроком, что проверка связи, и одним таймером на оба события.
+describe('openPage — незнакомый адрес', () => {
+  it('`notFound` приложения доходит до клиента', async () => {
+    const rig = await opened(undefined, undefined, undefined, {
+      entry: 'menu',
+    });
+
+    await rig.client.route('/нет');
+    await rig.settled();
+
+    expect(rig.client.url()).toBe('/menu');
+    expect(rig.client.region('main').note).toBeUndefined();
+  });
+});
+
 describe('openPage — перечитывание по возврату', () => {
   /** Открытая страница со списком в `main`; первое чтение уже прошло. */
   const shown = async () => {

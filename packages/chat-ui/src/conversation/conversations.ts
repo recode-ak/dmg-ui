@@ -10,6 +10,7 @@ import * as v from 'valibot';
 import type { Message } from '../message/message.types';
 import { TextBuilder } from '../message/text-builder';
 import { LimitedMessenger } from '../messenger/limited-messenger';
+import type { SendOptions } from '../messenger/messenger.types';
 import { Conversation } from './conversation';
 import {
   CONVERSATION_HOME,
@@ -165,9 +166,11 @@ export class Conversations<U extends Identified>
         this.log.noPeer();
         return 'undelivered';
       }
+      // До очереди собеседника: долгое решение беседу не держит.
+      const send = await this.sound(notification);
       try {
         return await this.lines.run(peer, () =>
-          this.notify(peer, notification),
+          this.notify(peer, notification, send),
         );
       } finally {
         await this.release(peer);
@@ -225,6 +228,7 @@ export class Conversations<U extends Identified>
   private async notify(
     peer: string,
     notification: DeliveredNotification,
+    send: Pick<SendOptions, 'silent'> | undefined,
   ): Promise<DeliveryOutcome> {
     const hosted = await this.host(peer, notification.recipient);
     if (hosted === 'foreign') {
@@ -233,9 +237,22 @@ export class Conversations<U extends Identified>
       return 'undelivered';
     }
     if (hosted === 'unread') return 'undelivered';
-    const outcome = await hosted.conversation.notify(notification);
+    const outcome = await hosted.conversation.notify(notification, send);
     if (outcome === 'delivered') await this.save(peer, hosted.conversation);
     return outcome;
+  }
+
+  /** Способ отправки уведомления по порту `quiet`; сбой решения — со звуком. */
+  private async sound(
+    notification: DeliveredNotification,
+  ): Promise<Pick<SendOptions, 'silent'> | undefined> {
+    try {
+      const silent = await this.spec.quiet?.(notification);
+      return silent === true ? { silent } : undefined;
+    } catch (error) {
+      this.log.quietFailed(error);
+      return undefined;
+    }
   }
 
   /** Беседа сигнала; сигнал не исполняется — отказ записан и отвечен, `undefined`. */

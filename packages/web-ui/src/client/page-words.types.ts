@@ -10,7 +10,7 @@ export type PageDoubt = {
   readonly key: string | undefined;
   /** Слова, которые остаются, если проверить не удалось. */
   readonly check: string;
-  /** Слова говорят и о самой отправке: «эта не записана, а прошлая…». */
+  /** Слова говорят и о самой отправке: «это не отправлено, а прошлое…». */
   readonly unsaved?: true;
   /** Человек проверил: дальше это обычное сообщение, его снимет жест. */
   readonly checked?: true;
@@ -40,6 +40,11 @@ export type PageWord = {
   readonly deed?: string;
   /** Действие или выбор не исполнены: очередь дошла, когда экран уже другой. */
   readonly skipped?: true;
+  /**
+   * Отказ `again` (D-UI-294): дело не сделано и повтор безвреден — «Показаны
+   * прежние данные» перед ним не приписывают.
+   */
+  readonly again?: true;
   readonly issues?: readonly FieldIssue[];
   readonly confirm?: PendingConfirm;
   readonly stale?: PageStaleReason;
@@ -52,7 +57,7 @@ export type PageWord = {
  * | Слово | сразу | без связи | прочитан | не прочитан | «Повторить» |
  * |---|---|---|---|---|---|
  * | отказ, заметка экрана или перехода | текст | текст | текст | текст | текст |
- * | мимолётное («Экран недоступен», «виден позже») | текст | текст | — | — | — |
+ * | мимолётное («Экран не открылся», «покажу, что вышло») | текст | текст | — | — | — |
  * | конфликт версий формы | молчит | `conflictOffline` | `FORM_TEXTS.conflict` | `unsaved` | `unsaved` |
  * | конфликт версий у действия без полей | молчит | `conflictOffline` | `unsavedFresh` | `unsaved` | `unsaved` |
  * | выполнено, своей заметки нет | молчит | `done` | — | `unread` | `done` |

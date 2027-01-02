@@ -663,7 +663,7 @@ describe.each(MESSENGERS)('сторис на беседе (%s)', (name, make) =>
     // Первая отправка: форма обновлена, введённое осталось, UC не позван.
     expect(records('createTask')).toHaveLength(2);
     expect(a.chat().map((line) => textOf(line.message))).toContainEqual(
-      expect.stringContaining('Данные изменились'),
+      expect.stringContaining('Здесь уже что-то изменилось'),
     );
     expect(textOf(a.place())).toContain('Сейчас: Сыр');
 

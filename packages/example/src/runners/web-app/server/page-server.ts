@@ -44,6 +44,7 @@ export type PageServerSpec<U extends Subject> = Pick<
   | 'logger'
   | 'subjectToWire'
   | 'guests'
+  | 'guestCalls'
 > & {
   readonly passes: PagePasses;
   /**

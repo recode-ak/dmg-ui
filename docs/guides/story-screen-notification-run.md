@@ -8,7 +8,7 @@
 
 `ScreenRuntime.open(address, { context, trace })` даёт `ScreenInstance`; `restore(json, options)` — из снимка `InstanceJson`. Вид — `instance.view()` (`InstanceView`; в типах экрана — `ScreenViewOf<D>`). Подписка на изменения вида — `onChange(listener)`, причина — `ViewChange.cause`: `refreshed`, `acted`, `local`, `behind` (сменилась пометка несвежего вида, D-UI-250).
 
-`act({ action, input, revision, confirmed, trace })` проверяет по порядку: закрыт → ревизия → имя → «только чтение» (действие с `uc` отключено исполнителем, D-UI-11) → доступность → подтверждение → вход по схеме → `command` → вызов UC → `done`/`caught` → проверка перехода по манифесту. Исходы `ActionOutcome`:
+`act({ action, input, revision, confirmed, trace })` проверяет по порядку: закрыт → ревизия → имя → «только чтение» (действие с `uc` отключено исполнителем, D-UI-11) → доступность → подтверждение → вход по схеме → `command` → вызов UC → `done`/`caught` → проверка перехода по манифесту. Исходы `ActionOutcome` (`moved`, `stayed` и `exited` после `caught` выглядят как после удачи; пойманный отказ отдаёт `instance.caughtBy(outcome)` по тому же объекту исхода, D-UI-297):
 
 | исход | значение |
 |---|---|

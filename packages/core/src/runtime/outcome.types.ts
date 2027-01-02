@@ -27,6 +27,11 @@ export type Refusal = {
    * ещё идёт, `executed` — запрос уже исполнен, ответ не хранится.
    */
   readonly reason?: string;
+  /**
+   * Дело можно повторить (D-UI-292): действие с `repeat`, сервис не
+   * ответил. `text` — уже слова для человека, `caught` — `false`.
+   */
+  readonly again?: true;
 };
 
 /** Почему действие недоступно. */
@@ -36,7 +41,9 @@ export type UnavailableReason = 'unknown' | 'disabled' | 'readOnly' | 'closed';
  * Исход действия экрана; что показать и куда перейти, решает канал. `note`
  * у `moved` и `stayed` — готовый текст заметки экрана или вклада действия-
  * варианта (D-UI-175): ядро заполнило подстановки, канал показывает его
- * перед видом; без заметки ключа нет.
+ * перед видом; без заметки ключа нет. `moved`, `stayed` и `exited` бывают и
+ * после удачи, и после `step.caught`; пойманный отказ отдаёт
+ * `ScreenInstance.caughtBy`.
  */
 export type ActionOutcome =
   | {
@@ -49,7 +56,11 @@ export type ActionOutcome =
       readonly revision: number;
       readonly note?: string;
     }
-  | { readonly kind: 'exited'; readonly exit: string; readonly data?: unknown }
+  | {
+      readonly kind: 'exited';
+      readonly exit: string;
+      readonly data?: unknown;
+    }
   | { readonly kind: 'rejected'; readonly issues: readonly FieldIssue[] }
   | { readonly kind: 'refused'; readonly refusal: Refusal }
   | { readonly kind: 'stale'; readonly revision: number }

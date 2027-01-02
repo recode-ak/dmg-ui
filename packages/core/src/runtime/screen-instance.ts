@@ -10,6 +10,7 @@ import type {
   InstanceJson,
   InstanceView,
   LocalOutcome,
+  Refusal,
   ViewChange,
 } from './outcome.types';
 import type { RefreshSignal } from './ports.types';
@@ -71,6 +72,8 @@ export class ScreenInstance {
   private state: unknown;
   private trace: TraceJson;
   private closed = false;
+  /** Отказы, по которым код экрана увёл переходом, — по объекту исхода. */
+  private readonly caught = new WeakMap<ActionOutcome, Refusal>();
   /** Сигналы ожидающего перечитывания по `eventId`; в очереди оно одно. */
   private readonly pending = new Map<string, RereadCause>();
   /** Просьба перечитать без события; `covered` её не гасит. */
@@ -200,10 +203,20 @@ export class ScreenInstance {
       } else {
         outcome = end.outcome;
       }
+      if (end.caught !== undefined) this.caught.set(outcome, end.caught);
       if (outcome.kind === 'exited') this.close();
       this.records.outcome(node, request.trace, outcome);
       return outcome;
     });
+  }
+
+  /**
+   * Отказ, по которому код экрана увёл переходом (`step.caught`): исход
+   * `moved`, `stayed` и `exited` выглядит так же, как после удачи. Узнаётся
+   * только тот объект, что вернул `act` этого экземпляра.
+   */
+  caughtBy(outcome: ActionOutcome): Refusal | undefined {
+    return this.caught.get(outcome);
   }
 
   /**

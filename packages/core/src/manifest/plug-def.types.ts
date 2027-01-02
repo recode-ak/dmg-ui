@@ -13,6 +13,7 @@ import type {
   NormalizedAction,
   NormalizedRefresh,
   RefreshDeclSpec,
+  RepeatSpec,
   UcOf,
 } from './screen-def.types';
 import type { AnySocketDef, VariantKind } from './socket-def.types';
@@ -33,6 +34,7 @@ type NoPressKeys = {
   readonly fields?: never;
   readonly done?: never;
   readonly catches?: never;
+  readonly repeat?: never;
 };
 
 /**
@@ -50,6 +52,8 @@ export type PressVariantSpec = ItemTexts &
     readonly confirm?: ItemTexts;
     readonly done?: string;
     readonly catches?: readonly PlugCatchSpec[];
+    /** Повтор безвреден (D-UI-292), как у действия экрана. */
+    readonly repeat?: RepeatSpec;
     readonly to?: never;
     readonly link?: never;
   };

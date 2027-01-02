@@ -53,6 +53,8 @@ type InputParts = {
    * как нажатие кнопки: `true`; иначе `false`.
    */
   readonly endTalk: (trace: Trace) => Promise<boolean>;
+  /** Снять ссылку из таблицы: дальше она — «Эта кнопка устарела.». */
+  readonly forget: (ref: string) => void;
 };
 
 /**
@@ -306,8 +308,7 @@ export class ConversationInput {
     }
     const wizard = this.active();
     if (wizard === undefined) {
-      if (await this.parts.screens.reshown()) return;
-      await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
+      await this.dead(entry.ref, trace);
       return;
     }
     if (!ConversationInput.fits(wizard, entry)) {
@@ -359,11 +360,29 @@ export class ConversationInput {
       !this.offers(parked, on.serial, view.address, parked.target()) ||
       !ConversationInput.hasTarget(view, parked.target())
     ) {
-      if (await this.parts.screens.reshown()) return;
-      await this.parts.output.react(CONVERSATION_TEXTS.unavailable);
+      await this.dead(entry.ref, trace);
       return;
     }
     await this.act(parked, entry.act, trace);
+  }
+
+  /**
+   * Кнопке `ref` ввода, которого нет. Мёртвый шаг в чате (живого в нём ничего
+   * или это его кнопка) — нынешний вид: отговорка повторялась бы на каждое
+   * нажатие. Вид пришёл — ссылка нажатой снята: сообщение, где её не убрать,
+   * повторит нажатие, а оно уже не «мёртвый шаг». Старая кнопка при живом
+   * экране — «Действие сейчас недоступно.».
+   */
+  async dead(ref: string, trace: Trace): Promise<void> {
+    const { screens, output } = this.parts;
+    if (await screens.reshown()) return;
+    if (output.stands() && !output.refs().includes(ref)) {
+      await output.react(CONVERSATION_TEXTS.unavailable);
+      return;
+    }
+    const before = output.attempts();
+    await screens.revive(trace);
+    if (output.attempts() !== before) this.parts.forget(ref);
   }
 
   /**

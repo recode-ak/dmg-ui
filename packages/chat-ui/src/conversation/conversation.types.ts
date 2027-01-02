@@ -9,6 +9,7 @@ import type {
   UiObserver,
 } from 'dmg-ui';
 import type {
+  DeliveredNotification,
   PersonPlaces,
   RecipientCallers,
   ServerContext,
@@ -130,6 +131,12 @@ export type Serial = number;
 /** Значение варианта поля входа. */
 export type ChoiceValue = string | number | boolean;
 
+/** Чем кончилось дело кнопки уведомления: ответ на нажатие и строка после него. */
+export type NoticeSettled = {
+  readonly reply: string;
+  readonly note?: string;
+};
+
 /** Запись таблицы ссылок: ссылка и цель; экран и черновик — номерами беседы. */
 export type RefEntry =
   | {
@@ -218,6 +225,11 @@ export type RefEntry =
       readonly message?: NoticeMessage;
       /** Дело кнопки вызвано, а ответа ещё нет: пишется только записью в снимок. */
       readonly begun?: true;
+      /**
+       * Дело кнопки кончено, а сообщение уведомления ещё не правлено: нажатие
+       * повторяет правку и ответ, дела не зовёт (D-UI-296).
+       */
+      readonly settled?: NoticeSettled;
     }
   /**
    * Строка действия строки живого экрана `screen` (D-UI-129): нажатие
@@ -428,7 +440,7 @@ export type LiveScreenJson = {
    * Экран под сомнением: показанное не отвечает, что с делом; `unsure` — и
    * исход неизвестен. `shown` под сомнением пуст.
    */
-  readonly doubt?: { readonly unsure: boolean };
+  readonly doubt?: { readonly unsure: boolean; readonly repeat?: true };
   /**
    * Отправка под сомнением уже повторена: кнопки ввода ревизий по `to`
    * включительно дела не зовут; `unsure` — исход дела неизвестен.
@@ -614,6 +626,14 @@ export type ConversationsSpec<U extends Identified> = {
   readonly people: (sender: string) => Promise<string | undefined>;
   /** uuid → собеседник в этом мессенджере (личный чат); нет — `undefined`. Обратный к `people`. */
   readonly peers: (person: string) => Promise<string | undefined>;
+  /**
+   * Прислать уведомление без звука (D-UI-291): решает получатель, имя, след и
+   * час. Нет порта, `false`, бросок или отказ промиса — со звуком. Зовётся
+   * до очереди собеседника, в том числе на повтор события.
+   */
+  readonly quiet?: (
+    notice: DeliveredNotification,
+  ) => boolean | Promise<boolean>;
   readonly callers: RecipientCallers<U>;
   readonly places: PersonPlaces;
   /** Вход «в начало»; по умолчанию `start`. */

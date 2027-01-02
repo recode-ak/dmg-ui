@@ -11,6 +11,12 @@ export const lasting = (note: string): PageSaid => ({
   lost: note,
 });
 
+/** Отказ `again`: то же сообщение, и слов о несвежести перед ним нет. */
+export const repeatable = (note: string): PageSaid => ({
+  ...lasting(note),
+  again: true,
+});
+
 /** Что говорит об исполненном действии непрочитанный экран. */
 const EXECUTED: PageSaid = {
   lost: PAGE_NOTES.unread,
@@ -226,17 +232,16 @@ export class PageWords {
     );
   }
 
-  /** Проверить начатое до `since` не удалось; `why` — отказ чтения, если он был. */
-  unchecked(since: number, now: number, why?: string): PageWords {
-    const reason = why === undefined ? '' : `: ${why.replace(/[.!?…]$/, '')}`;
-    // Слова о самой отправке одни на дело: вторая причина была бы повтором.
+  /** Проверить начатое до `since` не удалось: чтение не ответило. */
+  unchecked(since: number, now: number): PageWords {
+    // Слова о самой отправке одни на дело: второй совет был бы повтором.
     const own = (deed: string | undefined) =>
       this.list.find((w) => w.doubt?.unsaved && w.deed === deed)?.doubt?.check;
     return this.turn(now, (w) => {
       if (w.doubt === undefined || w.at > since) return w;
       const { checked: _, ...doubt } = w.doubt;
       const check = own(w.deed) ?? doubt.check;
-      const note = `${PAGE_NOTES.unchecked}${reason}. ${check}`;
+      const note = `${PAGE_NOTES.unchecked}. ${check}`;
       // Свой текст «без связи» повторил бы то, что уже сказано здесь.
       const { offline: _o, ...rest } = w;
       return { ...rest, note, next: note, doubt };
@@ -259,6 +264,11 @@ export class PageWords {
         (w) => !w.passing && (w.at > since || w.doubt !== undefined),
       ),
     );
+  }
+
+  /** Сказано «можно повторить» — отказ `again`. */
+  get again(): boolean {
+    return this.list.some((w) => w.again);
   }
 
   /** Есть непроверенное действие. */
@@ -296,15 +306,20 @@ export class PageWords {
           .join(' ');
   }
 
-  /** Сомнение без причины, когда о том же деле другое сомнение говорит больше. */
+  /**
+   * О том же деле есть сомнение, говорящее больше: «Прошлое нажатие» меньше
+   * слов о неизвестном исходе, а они — меньше прочих.
+   */
   private covered(word: PageWord): boolean {
-    const bare = (w: PageWord) =>
-      w.note === PAGE_NOTES.unconfirmed || w.note === PAGE_NOTES.earlierPress;
+    const rank = ({ note }: PageWord) => {
+      if (note === PAGE_NOTES.earlierPress) return 0;
+      return note === PAGE_NOTES.unconfirmed ? 1 : 2;
+    };
     return (
       word.doubt !== undefined &&
-      bare(word) &&
       this.list.some(
-        (w) => w.doubt !== undefined && w.deed === word.deed && !bare(w),
+        (w) =>
+          w.doubt !== undefined && w.deed === word.deed && rank(w) > rank(word),
       )
     );
   }
@@ -332,7 +347,7 @@ export class PageWords {
   }
 
   /**
-   * Сказанное без «Данные обновились». Слова о несделанном деле остаются, хотя
+   * Сказанное без «Экран обновился». Слова о несделанном деле остаются, хотя
    * тоже помечают вид устаревшим.
    */
   get unstale(): PageWords {

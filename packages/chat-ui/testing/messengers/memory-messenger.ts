@@ -218,10 +218,11 @@ export class MemoryMessenger implements MessengerPort {
   async notify(
     peer: string,
     message: Message,
+    send?: Pick<SendOptions, 'silent'>,
   ): Promise<Delivery<MessageHandle>> {
     const refused = this.refused(peer, message, true);
     if (refused !== undefined) return this.undelivered('notify', peer, refused);
-    return ok(this.sent('notify', peer, message));
+    return ok(this.sent('notify', peer, message, send?.silent));
   }
 
   /** Удаление сообщения собеседника: заданный сбой — недоставка; иначе запись `erased`. */
@@ -428,11 +429,19 @@ export class MemoryMessenger implements MessengerPort {
     via: 'show' | 'update' | 'notify',
     peer: string,
     message: Message,
+    silent?: boolean,
   ): MessageHandle {
     this.shown += 1;
     const handle = `${HANDLE_PREFIX}${this.shown}`;
     this.owners.set(handle, peer);
-    this.journal.push({ op: 'sent', via, peer, handle, message });
+    this.journal.push({
+      op: 'sent',
+      via,
+      peer,
+      handle,
+      message,
+      ...(silent === true ? { silent } : {}),
+    });
     return handle;
   }
 

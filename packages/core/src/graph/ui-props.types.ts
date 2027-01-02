@@ -176,6 +176,10 @@ export type UiActionProps = {
   readonly link?: string;
   /** Действие вместо возврата по пути (UI-48); у прочих действий ключа нет. */
   readonly back?: true;
+  /** Повтор безвреден (D-UI-292); без `repeat` ключей нет. */
+  readonly repeat?: true;
+  /** Свои слова `repeat.note`; без них ключа нет. */
+  readonly repeatNote?: string;
 };
 
 /**
@@ -197,6 +201,8 @@ export type UiVariantProps = {
   readonly effect: string;
   readonly done?: string;
   readonly catches?: readonly NormalizedPlugCatch[];
+  readonly repeat?: true;
+  readonly repeatNote?: string;
 };
 
 /** `props` узла `socket`: договор места; без `take` ключа нет. */
@@ -285,6 +291,8 @@ export type UiNotificationActionProps =
   | {
       readonly input: Readonly<Record<string, string>>;
       readonly reply: string;
+      readonly repeat?: true;
+      readonly repeatNote?: string;
     }
   | { readonly link: string };
 

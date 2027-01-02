@@ -38,6 +38,12 @@ export type PageHostSpec<U extends Identified> = {
   /** Сколько соединений без субъекта (гостей) хост держит разом; по умолчанию GUEST_LIMIT. */
   readonly guests?: number;
   /**
+   * Сколько чтений одного соединения гостя исполняются разом: целое от 1 до
+   * CALL_LIMIT, остальные ждут в порядке прихода. Команда не ждёт и места не
+   * занимает. Нет поля — все разом.
+   */
+  readonly guestCalls?: number;
+  /**
    * Перевод субъекта вызывающего (у заместителя — принципал) в JSON для
    * `hello.context.subject`; клиент восстанавливает его `reviveSubject`.
    * Отдавать только то, что нужно правилам клиента. Без перевода субъект в
@@ -81,6 +87,8 @@ export type PageConnectionSpec<U extends Identified> = {
   readonly session: UiSession<U>;
   /** Контекст, ушедший в `hello`. */
   readonly context: HelloContext;
+  /** Сколько чтений исполняются разом; нет — до `CALL_LIMIT`. */
+  readonly callsAtOnce?: number;
   readonly push: (message: ServerMessage) => void;
   readonly logger: PageLogger;
   /** Источник записей лога — имя страничного канала. */

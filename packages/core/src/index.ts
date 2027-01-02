@@ -133,6 +133,7 @@ export {
   type ParamsSchemaOf,
   type RefreshDeclSpec,
   type RefreshSpec,
+  type RepeatSpec,
   type RowSpec,
   type ScreenActions,
   ScreenDef,

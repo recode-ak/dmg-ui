@@ -5,11 +5,25 @@ import {
   ErrorText,
 } from 'dmg-core';
 import * as v from 'valibot';
+import { FORM_TEXTS } from '../form/input-form.const';
+import type { RepeatSpec } from '../manifest/screen-def.types';
 import type { Refusal } from './outcome.types';
 
 /**
- * Отказ для канала (D-UI-135): по ошибке и `catches` экрана. Текст — только
- * главная строка `ErrorText` (поля валидации человеку не идут, DEBT-3
+ * Слова человеку вместо `label` ошибок ядра, которые говорят об устройстве
+ * (D-UI-301): лог, журнал и агентский канал видят `label` как прежде.
+ */
+const CORE_WORDS: ReadonlyMap<string, string> = new Map([
+  [CoreErrors.SERVICE_UNAVAILABLE.code, 'Сейчас не получилось'],
+  [CoreErrors.SERVER_INTERNAL.code, 'Сейчас не получилось'],
+  [CoreErrors.OUTPUT_VALIDATION.code, 'Сейчас не получилось'],
+  [CoreErrors.OPERATION_NOT_FOUND.code, 'Сейчас не получилось'],
+  [CoreErrors.VERSION_CONFLICT.code, 'Здесь уже что-то изменилось'],
+]);
+
+/**
+ * Отказ для канала (D-UI-135): по ошибке и `catches` экрана. Текст — слова
+ * `CORE_WORDS`, у прочих кодов — только главная строка `ErrorText` (поля валидации человеку не идут, DEBT-3
  * `dmg-core`). Привязка кода к полю даёт `field`, если такое поле есть у
  * входа действия: канал кладёт замечание на поле, а не показывает отказ
  * экраном. Код на форме (D-UI-235) поля не даёт: где он остаётся, спрашивает
@@ -50,12 +64,29 @@ export class RefusalText {
     const reason = RefusalText.reasonOf(error);
     return {
       code: error.code,
-      text: ErrorText.of(error).summary,
+      text: RefusalText.textOf(error, reason),
       caught: this.catches(error.code),
       ...(field === undefined || !fieldsOfAction.includes(field)
         ? {}
         : { field }),
       ...(reason === undefined ? {} : { reason }),
+    };
+  }
+
+  /**
+   * Отказ действия с `repeat` (D-UI-292): сервис не ответил
+   * (`unanswered`) — `again` и слова `note` или `FORM_TEXTS.again`; без
+   * `repeat` и при прочих кодах — отказ как был.
+   */
+  static repeated(refusal: Refusal, repeat: RepeatSpec | undefined): Refusal {
+    if (repeat === undefined || !RefusalText.unanswered(refusal)) {
+      return refusal;
+    }
+    return {
+      code: refusal.code,
+      text: repeat === true ? FORM_TEXTS.again : repeat.note,
+      caught: false,
+      again: true,
     };
   }
 
@@ -76,9 +107,11 @@ export class RefusalText {
    * `SERVER_INTERNAL` (ответ потерян или сбой по дороге), `REQUEST_CONFLICT`
    * (запрос уже принят). При `executed` исход известен — дело исполнено, и о
    * неизвестности канал тогда не говорит. `SERVICE_REFUSED` сюда не входит:
-   * эту отправку сервис отверг. Каналы спрашивают только здесь.
+   * эту отправку сервис отверг. При `again` повтор безвреден — о
+   * неизвестности не говорят. Каналы спрашивают только здесь.
    */
   static mayHaveRun(refusal: Refusal): boolean {
+    if (refusal.again === true) return false;
     return (
       refusal.code === CoreErrors.REQUEST_CONFLICT.code ||
       refusal.code === CoreErrors.SERVICE_UNAVAILABLE.code ||
@@ -98,6 +131,12 @@ export class RefusalText {
     );
   }
 
+  /** Слова отказа; у `REQUEST_CONFLICT` заменяется только `executed`. */
+  private static textOf(error: DomainError, reason?: string): string {
+    if (reason === 'executed') return 'Это уже сделано';
+    return CORE_WORDS.get(error.code) ?? ErrorText.of(error).summary;
+  }
+
   /** Причина `REQUEST_CONFLICT`: каналу важно, исполнен ли уже запрос. */
   private static reasonOf(error: DomainError): string | undefined {
     if (error.code !== CoreErrors.REQUEST_CONFLICT.code) return undefined;
@@ -113,7 +152,7 @@ export class RefusalText {
     const error = CoreErrors.SERVER_INTERNAL.make();
     return {
       code: error.code,
-      text: ErrorText.of(error).summary,
+      text: RefusalText.textOf(error),
       caught: false,
     };
   }

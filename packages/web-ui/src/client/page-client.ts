@@ -88,6 +88,7 @@ import {
   lasting,
   named,
   type PageWords,
+  repeatable,
   UNREAD,
 } from './page-words';
 import type { PageGesture, PageSaid } from './page-words.types';
@@ -161,6 +162,10 @@ type Ready =
  */
 export class PageClient {
   private readonly spec: PageClientSpec;
+  /** Слова о незнакомом адресе: свои приложения или `PAGE_NOTES`. */
+  private readonly strayNote: string;
+  /** Экран приложения о незнакомом адресе (`notFound.entry`). */
+  private readonly strayScreen: Address | undefined;
   /** Текущий конец провода. */
   private end: ClientEnd;
   /** Действующий контекст рендера — у новых экземпляров (`contextOf`). */
@@ -231,7 +236,8 @@ export class PageClient {
   private exitNote: string | undefined;
 
   /**
-   * Приложение другого канала, нет входа `start` — ошибка сборки, бросок;
+   * Приложение другого канала, нет входа `start` или `notFound.entry` —
+   * ошибка сборки, бросок;
    * броски маршрутов и невыразимых в URL экранов — от `PageUrls`.
    */
   constructor(spec: PageClientSpec) {
@@ -252,6 +258,19 @@ export class PageClient {
     this.ids = new UiIds(app.set);
     this.targets = ExitTargets.of(app);
     this.spec = spec;
+    const { entry, note } = spec.notFound ?? {};
+    this.strayNote = note ?? PAGE_NOTES.notFound;
+    if (entry !== undefined) {
+      const own = Object.hasOwn(app.entries, entry)
+        ? app.entries[entry]
+        : undefined;
+      if (own === undefined) {
+        throw new Error(
+          `PageClient: у приложения ${app.name} нет входа ${entry} (notFound)`,
+        );
+      }
+      this.strayScreen = own.address;
+    }
     this.end = spec.end;
     this.start = home.address;
     this.traces = new PageTraces(
@@ -453,10 +472,11 @@ export class PageClient {
   /**
    * URL страницы (путь, строка запроса) → адрес в `main` и области из
    * резервных ключей; неразборчивый — вход `start` с заметкой, без URL и
-   * причины в заметке (D-UI-76); неразборчивое значение области — пуста с
-   * заметкой; областей вне ссылки не касается. Открытия параллельно; отказ —
-   * только если не загрузился код экрана (первой причиной, после всех). Шаг
-   * истории: ссылка внутри страницы; первая загрузка — `boot`.
+   * причины в заметке (D-UI-76), или свой экран приложения (`notFound`,
+   * D-UI-299); неразборчивое значение области — пуста с заметкой; областей вне
+   * ссылки не касается. Открытия параллельно; отказ — только если не
+   * загрузился код экрана (первой причиной, после всех). Шаг истории: ссылка
+   * внутри страницы; первая загрузка — `boot`.
    */
   route(url: string): Promise<void> {
     return this.step(() => this.routed(url));
@@ -676,7 +696,7 @@ export class PageClient {
 
   /**
    * «Проверить» (D-UI-248): область с признаком `check` читается заново.
-   * Прочиталась — свежий экран с «Экран обновлён»; сервис не ответил — прежний
+   * Прочиталась — свежий экран с «Вот как сейчас»; сервис не ответил — прежний
    * экран и набранное на месте, в заметке — почему. Признак остаётся:
    * прочитанное не говорит «не записалось». Второе нажатие, пока идёт чтение, —
    * то же чтение; без признака и пока область перечитывается без нажатия —
@@ -1005,7 +1025,7 @@ export class PageClient {
       return;
     }
     const words = named(
-      said.doubt === undefined ? lasting(said.note) : said,
+      said.doubt === undefined ? { ...said, ...lasting(said.note) } : said,
       deed ?? action.label,
     );
     // Место, не рисующее слов, отдаст их строкам само.
@@ -1170,7 +1190,9 @@ export class PageClient {
         // Обрыв от отказа отличает код: прерванный вызов ядро отдаёт как
         // `SERVER_INTERNAL`, прочее прислал сервер. Пришедший от самого
         // сервера перед обрывом о записи тоже не говорит (D-UI-244).
+        // `again` — проверять нечего и при обрыве: слова уже в отказе (D-UI-294).
         if (
+          !outcome.refusal.again &&
           this.regions.offline(region) &&
           outcome.refusal.code === CoreErrors.SERVER_INTERNAL.code
         ) {
@@ -1183,12 +1205,12 @@ export class PageClient {
           );
           return;
         }
-        // Ключ занят другим входом: прошлая отправка могла записаться, а
+        // Ключ занят другим входом: прошлая отправка могла дойти, а
         // набранное остаётся в форме — человек сверяется со свежими данными.
         const doubt =
           RefusalText.spent(outcome.refusal) &&
           outcome.refusal.reason === 'input'
-            ? doubted(outcome.refusal, false, act.gesture.key)
+            ? doubted(outcome.refusal, act.gesture.key)
             : undefined;
         if (doubt !== undefined) {
           this.regions.settled(
@@ -1384,14 +1406,18 @@ export class PageClient {
     atField: boolean,
   ): void {
     const doubt = this.commands(act)
-      ? doubted(refusal, atField, act.gesture.key)
+      ? doubted(refusal, act.gesture.key)
       : undefined;
     const done = RefusalText.spent(refusal) && refusal.reason === 'executed';
     this.regions.settled(
       region,
       { ...act.gesture, done },
       named(doubt, act.gesture.deed) ??
-        (atField ? undefined : lasting(refusal.text)),
+        (atField
+          ? undefined
+          : refusal.again
+            ? repeatable(refusal.text)
+            : lasting(refusal.text)),
     );
   }
 
@@ -1557,11 +1583,7 @@ export class PageClient {
   private async routed(url: string): Promise<void> {
     const parsed = this.layout.parse(url);
     if (!parsed.ok) {
-      await this.open(
-        PAGE_ROOT_REGION,
-        this.start,
-        lasting(PAGE_NOTES.notFound),
-      );
+      await this.stray();
       return;
     }
     const { main, regions } = parsed.value;
@@ -1576,6 +1598,16 @@ export class PageClient {
     for (const result of settled) {
       if (result.status === 'rejected') throw result.reason;
     }
+  }
+
+  /**
+   * Незнакомый URL — в `main`: экран `notFound.entry` без заметки, иначе вход
+   * `start` со словами.
+   */
+  private stray(): Promise<void> {
+    return this.strayScreen === undefined
+      ? this.open(PAGE_ROOT_REGION, this.start, lasting(this.strayNote))
+      : this.open(PAGE_ROOT_REGION, this.strayScreen);
   }
 
   /** Адрес из внешних данных (исход, ссылка, «Повторить»): не декодирован — заметка. */
@@ -1714,7 +1746,7 @@ export class PageClient {
    * Переход по записи истории («Назад», «Вперёд», `boot`), D-UI-81: URL
    * главнее записи для `main` и областей ссылки; запись даёт состояние при
    * том же адресе и области вне ссылки; без цели — область закрыта.
-   * Неразборчивый URL — вход `start` с заметкой. Не шаг и не даёт шагам
+   * Неразборчивый URL — по `notFound` (`stray`). Не шаг и не даёт шагам
    * записей; отказ — как `route`.
    */
   private async revisit(entry: PageHistoryEntry): Promise<void> {
@@ -1727,11 +1759,7 @@ export class PageClient {
         for (const name of PAGE_REGIONS) {
           if (name !== PAGE_ROOT_REGION) this.clear(name);
         }
-        await this.open(
-          PAGE_ROOT_REGION,
-          this.start,
-          lasting(PAGE_NOTES.notFound),
-        );
+        await this.stray();
         return;
       }
       const { main, regions } = parsed.value;
@@ -1852,9 +1880,8 @@ export class PageClient {
           (refusal !== undefined && RefusalText.unanswered(refusal))
         ) {
           restored?.close();
-          const why = refusal?.text ?? PAGE_NOTES.failed;
           this.regions.resyncAborted(region, ticket, (words) =>
-            heard(words).unchecked(since, this.regions.now(), why),
+            heard(words).unchecked(since, this.regions.now()),
           );
           return;
         }
@@ -2056,7 +2083,7 @@ export class PageClient {
    */
   private missing(region: PageRegionName): void {
     this.clear(region);
-    this.regions.say(region, lasting(PAGE_NOTES.notFound));
+    this.regions.say(region, lasting(this.strayNote));
   }
 
   /** Область пуста со словами; отложенный переход в неё вытеснен. */

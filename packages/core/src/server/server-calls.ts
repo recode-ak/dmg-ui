@@ -93,6 +93,15 @@ export class ServerCalls<U extends Identified> {
     }
   }
 
+  /**
+   * Объявленное этой стороне чтение. Вид — из описания UC по паре
+   * `(module, uc)`; неизвестная операция чтением не считается.
+   */
+  reads(module: string, uc: string): boolean {
+    const route = this.spec.routes.route(module, uc);
+    return route.ok && route.value.uc.type === 'query';
+  }
+
   /** UC есть в приложении — забыт в объявлении узла, иначе чужие строки. */
   private undeclared(scope: CallScope<U>, module: string, uc: string): void {
     const names = this.spec.routes.known(module, uc);

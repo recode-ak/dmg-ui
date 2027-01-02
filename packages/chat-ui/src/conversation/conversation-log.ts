@@ -56,6 +56,13 @@ export class ConversationLog {
     this.warn(CONVERSATION_TEXTS.noticeForeign, {});
   }
 
+  /** Бросок или отказ порта `quiet`: имя ошибки без её текста. */
+  quietFailed(error: unknown): void {
+    this.warn(CONVERSATION_TEXTS.quietFailed, {
+      name: ConversationLog.nameOf(error),
+    });
+  }
+
   badSnapshot(): void {
     this.warn(CONVERSATION_TEXTS.badSnapshot, {});
   }

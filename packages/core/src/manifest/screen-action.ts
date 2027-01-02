@@ -7,6 +7,7 @@ import type {
   InputSchema,
   ItemTexts,
   NormalizedAction,
+  RepeatSpec,
   RowSpec,
 } from './screen-def.types';
 
@@ -19,6 +20,7 @@ const NOT_WITH_LINK = [
   'confirm',
   'row',
   'back',
+  'repeat',
 ] as const satisfies readonly (keyof ActionSpec)[];
 
 /**
@@ -49,6 +51,8 @@ export class ScreenAction<
   readonly link: L;
   /** Действие вместо возврата по пути (UI-48); у прочих — `undefined`. */
   readonly back: true | undefined;
+  /** Повтор безвреден (D-UI-292); у прочих — `undefined`. */
+  readonly repeat: RepeatSpec | undefined;
   private readonly to: (() => readonly AnyScreenDef[]) | undefined;
 
   /**
@@ -59,6 +63,11 @@ export class ScreenAction<
    */
   constructor(name: string, spec: ActionSpec, screen: string, owner = 'Экран') {
     ScreenAction.checkLink(name, spec, `${owner} ${screen}`);
+    if (spec.repeat !== undefined && spec.uc === undefined) {
+      throw new Error(
+        `${owner} ${screen}, действие ${name}: repeat без uc — повторять нечего`,
+      );
+    }
     this.name = name;
     this.label = spec.label;
     this.description = spec.description;
@@ -75,6 +84,7 @@ export class ScreenAction<
     // То же для `L` (`LinkOf`): без `link` в спеке — `undefined`.
     this.link = spec.link as L;
     this.back = spec.back;
+    this.repeat = spec.repeat;
     this.to = spec.to;
   }
 
@@ -127,6 +137,7 @@ export class ScreenAction<
       ...(this.row === undefined ? {} : { row: this.row }),
       ...(this.link === undefined ? {} : { link: this.link }),
       ...(this.back === undefined ? {} : { back: this.back }),
+      ...(this.repeat === undefined ? {} : { repeat: this.repeat }),
     };
   }
 }

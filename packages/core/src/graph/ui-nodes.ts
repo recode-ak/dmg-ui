@@ -10,7 +10,7 @@ import type {
 import type { PlugAction } from '../manifest/plug-action';
 import type { AnyPlugDef } from '../manifest/plug-def.types';
 import type { ScreenAction } from '../manifest/screen-action';
-import type { AnyScreenDef } from '../manifest/screen-def.types';
+import type { AnyScreenDef, RepeatSpec } from '../manifest/screen-def.types';
 import type { ScreenExit } from '../manifest/screen-exit';
 import type { ScreenLocal } from '../manifest/screen-local';
 import type { AnySocketDef } from '../manifest/socket-def.types';
@@ -248,6 +248,7 @@ export class UiNodes {
         effect,
         ...(done === undefined ? {} : { done }),
         ...(catches === undefined ? {} : { catches }),
+        ...UiNodes.repeatProps(form.repeat),
       };
       return {
         kind: UI_NODE_KINDS.variant,
@@ -297,7 +298,11 @@ export class UiNodes {
       const props: UiNotificationActionProps =
         'link' in action
           ? { link: action.link }
-          : { input: action.input, reply: action.reply };
+          : {
+              input: action.input,
+              reply: action.reply,
+              ...UiNodes.repeatProps(action.repeat),
+            };
       return {
         kind: UI_NODE_KINDS.notificationAction,
         id: this.ids.notificationAction(notification, action.name),
@@ -359,7 +364,19 @@ export class UiNodes {
       ...(action.row === undefined ? {} : { row: action.row }),
       ...(action.link === undefined ? {} : { link: action.link }),
       ...(action.back === undefined ? {} : { back: action.back }),
+      ...UiNodes.repeatProps(action.repeat),
     };
+  }
+
+  /** `repeat` скалярами; без объявления ключей нет. */
+  private static repeatProps(repeat: RepeatSpec | undefined): {
+    readonly repeat?: true;
+    readonly repeatNote?: string;
+  } {
+    if (repeat === undefined) return {};
+    return repeat === true
+      ? { repeat }
+      : { repeat: true, repeatNote: repeat.note };
   }
 
   /** Подтверждение скалярами: подпись и описание; без подтверждения ключей нет. */

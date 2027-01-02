@@ -169,6 +169,13 @@ export const RefEntrySchema: v.GenericSchema<unknown, RefEntry> = v.variant(
       // Сообщение уведомления (D-UI-150); в снимках до 0.18.0 ключа нет.
       message: v.optional(NoticeMessageSchema),
       begun: v.optional(v.literal(true)),
+      // Дело кончено, сообщение не правлено (D-UI-296); прежде ключа не было.
+      settled: v.optional(
+        v.object({
+          reply: v.pipe(v.string(), v.maxLength(MAX_FRAGMENT_TEXT)),
+          note: v.optional(v.pipe(v.string(), v.maxLength(MAX_FRAGMENT_TEXT))),
+        }),
+      ),
     }),
     v.object({
       ref: Ref,
@@ -252,7 +259,9 @@ const LiveScreen = v.object({
   history: v.optional(v.pipe(v.string(), v.regex(HASH_PATTERN))),
   message: v.optional(PlaceMessageSchema),
   missed: v.optional(v.boolean()),
-  doubt: v.optional(v.object({ unsure: v.boolean() })),
+  doubt: v.optional(
+    v.object({ unsure: v.boolean(), repeat: v.optional(v.literal(true)) }),
+  ),
   resent: v.optional(v.object({ to: Count, unsure: v.boolean() })),
 });
 

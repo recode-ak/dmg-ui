@@ -14,6 +14,7 @@ import type { DeliveredNotification, DeliveryOutcome } from 'dmg-ui/server';
 import type {
   MessageHandle,
   MessengerCapabilities,
+  SendOptions,
 } from '../messenger/messenger.types';
 import { ScreenComposer } from '../view/screen-composer';
 import { WIZARD_TEXTS } from '../wizard/wizard.const';
@@ -203,6 +204,7 @@ export class Conversation {
           }),
         insteadOfBack: (trace) => this.insteadOfBack(trace),
         endTalk: (trace) => this.endTalk(trace),
+        forget: (ref) => this.refs.drop([ref]),
       },
       snapshot?.draft,
       snapshot?.interrupted ?? false,
@@ -378,8 +380,11 @@ export class Conversation {
    * Уведомление собеседнику, в очереди беседы; исход — дошло, повтор по
    * событию или порт отказал (D-UI-211). Бросок представления — наружу.
    */
-  notify(notification: DeliveredNotification): Promise<DeliveryOutcome> {
-    return this.queue.run(() => this.notices.deliver(notification));
+  notify(
+    notification: DeliveredNotification,
+    send?: Pick<SendOptions, 'silent'>,
+  ): Promise<DeliveryOutcome> {
+    return this.queue.run(() => this.notices.deliver(notification, send));
   }
 
   /** Снимок живого экземпляра ядра; нет экрана — `undefined`. */
@@ -586,6 +591,7 @@ export class Conversation {
     }
     // Номер назван по списку, нового вида которого человек не видел.
     if (await this.screens.reshown()) return 'row';
+    if (await this.screens.outdated()) return 'row';
     const revision = await this.screens.actual(view.revision);
     if (revision === undefined) return 'row';
     await this.outcomes.act(
@@ -679,6 +685,8 @@ export class Conversation {
       Conversation.acts(entry) &&
       entry.screen === this.screens.current()?.serial
     ) {
+      // Отказ ревизию не меняет: недошедший показ по ней не узнать (D-UI-268).
+      if (await this.screens.reshown()) return;
       const revision = await this.screens.actual(entry.revision);
       if (revision === undefined) return;
       entry = { ...entry, revision };
@@ -735,8 +743,7 @@ export class Conversation {
         if (entry.draft !== undefined) {
           const wizard = this.input.live(entry.draft);
           if (wizard === undefined) {
-            if (await this.screens.reshown()) return;
-            await this.output.react(CONVERSATION_TEXTS.unavailable);
+            await this.input.dead(pressed, trace);
             return;
           }
           if (!entry.yes) await this.input.reask(wizard);
@@ -823,6 +830,7 @@ export class Conversation {
     const action = pick(view);
     if (action === undefined) return false;
     if (await this.screens.reshown()) return true;
+    if (await this.screens.outdated()) return true;
     const revision = await this.screens.actual(view.revision);
     if (revision === undefined) return true;
     await this.outcomes.act(

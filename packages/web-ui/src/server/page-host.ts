@@ -13,7 +13,12 @@ import type { PageServerPort, ServerLink } from '../wire/page-wire.types';
 import { PageConnection } from './page-connection';
 import { PageDelivery } from './page-delivery';
 import { PageOutbox } from './page-outbox';
-import { CONNECTION_LIMIT, GUEST_LIMIT, HOST_LOGS } from './page-server.const';
+import {
+  CALL_LIMIT,
+  CONNECTION_LIMIT,
+  GUEST_LIMIT,
+  HOST_LOGS,
+} from './page-server.const';
 import type {
   PageContextMark,
   PageHostSpec,
@@ -46,7 +51,8 @@ export class PageHost<U extends Identified> implements PageServerPort {
 
   /**
    * Приложение другого канала, сервер без `app` или с другим приложением
-   * (D-UI-284), `guests` не целое от нуля — ошибка сборки, бросок.
+   * (D-UI-284), `guests` не целое от нуля, `guestCalls` не целое от 1 до
+   * `CALL_LIMIT` — ошибка сборки, бросок.
    */
   constructor(private readonly spec: PageHostSpec<U>) {
     if (spec.app.channel !== PAGE_CHANNEL) {
@@ -69,6 +75,12 @@ export class PageHost<U extends Identified> implements PageServerPort {
     if (!Number.isInteger(this.guestLimit) || this.guestLimit < 0) {
       throw new Error(
         `PageHost: guests — целое от нуля, а не ${this.guestLimit}`,
+      );
+    }
+    const calls = spec.guestCalls ?? CALL_LIMIT;
+    if (!Number.isInteger(calls) || calls < 1 || calls > CALL_LIMIT) {
+      throw new Error(
+        `PageHost: guestCalls — целое от 1 до ${CALL_LIMIT}, а не ${calls}`,
       );
     }
     this.contexts = new RenderContexts(spec.callers, spec.places);
@@ -164,9 +176,11 @@ export class PageHost<U extends Identified> implements PageServerPort {
       logger: this.spec.logger,
       source: PAGE_CHANNEL,
     });
+    const { guestCalls } = this.spec;
     const connection = new PageConnection({
       session: this.spec.server.session(this.source(uuid)),
       context: hello,
+      ...(guest && guestCalls !== undefined ? { callsAtOnce: guestCalls } : {}),
       push: (message) => outbox.push(message),
       logger: this.spec.logger,
       source: PAGE_CHANNEL,

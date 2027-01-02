@@ -12,6 +12,7 @@ import type {
   Refusal,
   UnavailableReason,
 } from './outcome.types';
+import { RefusalText } from './refusal-text';
 import type {
   ErasedStep,
   ErasedStepContext,
@@ -63,7 +64,7 @@ export class ActionRun {
     try {
       return await this.perform(action, frame);
     } catch (error) {
-      return this.defect(error);
+      return this.defect(action, error);
     }
   }
 
@@ -122,7 +123,15 @@ export class ActionRun {
     const answer = await this.call(action, action.uc, step, ctx);
     return 'refusal' in answer
       ? this.refused(answer.refusal)
-      : this.settle(action, frame, answer.transition);
+      : this.caught(
+          this.settle(action, frame, answer.transition),
+          answer.caught,
+        );
+  }
+
+  /** Пометить конец отказом, по которому код увёл переходом. */
+  private caught(end: ActionEnd, refusal: Refusal | undefined): ActionEnd {
+    return refusal === undefined ? end : { ...end, caught: refusal };
   }
 
   /** Имена полей входа действия: у действия без входа — пусто. */
@@ -136,7 +145,8 @@ export class ActionRun {
    * замечание у формы сразу нельзя, поэтому `step.caught` для них не зовётся
    * (D-UI-135, D-UI-235); код на форме у действия без формы — как обычный.
    * Свой ли код — по `catches` действия: у варианта вклада — варианта, у
-   * своего действия — экрана (`refusalsOf`).
+   * своего действия — экрана (`refusalsOf`). Молчание сервиса у действия с
+   * `repeat` — отказ `again`, `step.caught` не зовётся (D-UI-292).
    */
   private async call(
     action: ScreenAction,
@@ -144,13 +154,15 @@ export class ActionRun {
     step: ErasedStep,
     ctx: ErasedStepContext,
   ): Promise<
-    { readonly transition: Transition } | { readonly refusal: Refusal }
+    | { readonly transition: Transition; readonly caught?: Refusal }
+    | { readonly refusal: Refusal }
   > {
     const { unit, calls, ucs, request } = this.spec;
     this.stage = 'command';
     const input = step.command === undefined ? ctx.input : step.command(ctx);
     this.stage = 'порт UC';
     const wire = await ucs.call(calls.of(uc, input, request.trace));
+    this.stage = 'ответ UC';
     const result = uc.restoreResult(wire);
     this.stage = result.ok ? 'done' : 'caught';
     if (result.ok) {
@@ -159,11 +171,13 @@ export class ActionRun {
     }
     const refusals = unit.refusalsOf(action.name);
     const refusal = refusals.of(result.error, ActionRun.fieldsOf(action));
+    const repeated = RefusalText.repeated(refusal, action.repeat);
+    if (repeated.again) return { refusal: repeated };
     const onForm =
       refusal.field !== undefined ||
       (action.hasForm && refusals.keepsForm(refusal.code));
     if (!onForm && refusal.caught && step.caught !== undefined) {
-      return { transition: step.caught(ctx, result.error) };
+      return { transition: step.caught(ctx, result.error), caught: refusal };
     }
     return { refusal };
   }
@@ -222,7 +236,12 @@ export class ActionRun {
     return this.end({ kind: 'refused', refusal });
   }
 
-  private defect(cause: unknown): ActionEnd {
+  /**
+   * Дефект исполнения. Бросок до ответа UC (`command`, порт) у действия с
+   * `repeat` — отказ `again`; когда UC уже ответил (разбор ответа, `done`),
+   * «не получилось» могло бы солгать, и отказ прежний.
+   */
+  private defect(action: ScreenAction, cause: unknown): ActionEnd {
     const { unit, actionNode, request, records } = this.spec;
     records.defect(
       actionNode,
@@ -230,7 +249,12 @@ export class ActionRun {
       cause,
       `${this.where}: ${this.stage}`,
     );
-    return this.end({ kind: 'refused', refusal: unit.refusals.defect() });
+    const refusal = unit.refusals.defect();
+    const unsent = this.stage === 'command' || this.stage === 'порт UC';
+    return this.end({
+      kind: 'refused',
+      refusal: unsent ? RefusalText.repeated(refusal, action.repeat) : refusal,
+    });
   }
 
   private unavailable(reason: UnavailableReason): ActionEnd {

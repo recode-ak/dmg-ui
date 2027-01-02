@@ -20,7 +20,7 @@
 
 | Класс | Роль |
 |---|---|
-| `TelegramMessenger` | исполняет `MessengerPort` поверх `BotApi`; спека `{ api, logger, now? }`; `messenger.community` — порт сообщества на том же `api`; `erase` — `deleteMessage` сообщения человека в личке: отказ (нет права, старше 48 ч) — недоставка и `warn` без id, «сообщения нет» — `ok` без записи; `busy` — `sendChatAction` `typing` в личке, член есть, только если у `api` есть метод; `SendOptions.silent` — `disable_notification` у нового сообщения (D-UI-250) |
+| `TelegramMessenger` | исполняет `MessengerPort` поверх `BotApi`; спека `{ api, logger, now? }`; `messenger.community` — порт сообщества на том же `api`; `erase` — `deleteMessage` сообщения человека в личке: отказ (нет права, старше 48 ч) — недоставка и `warn` без id, «сообщения нет» — `ok` без записи; `busy` — `sendChatAction` `typing` в личке, член есть, только если у `api` есть метод; `SendOptions.silent` — `disable_notification` у нового сообщения, в том числе у `notify` (D-UI-250, D-UI-291) |
 | `TelegramUpdates` | `receive(update: unknown)`: апдейт Bot API → сигнал беседы или сообщества; не бросает |
 | `TelegramMenu` | `publish()` — один `setMyCommands` по точкам `menu` и описанным `reserved` |
 | `TelegramLinks` | `url(username)` → URL ссылки на экран `https://t.me/<username>?start=<код>` для `ConversationsSpec.links.url`; `username` не по `^[A-Za-z0-9_]{5,32}$` — бросок сборки |

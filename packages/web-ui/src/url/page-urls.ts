@@ -32,6 +32,7 @@ export type {
 /**
  * Адрес `main` ↔ путь и строка запроса страницы (D-UI-76): путь — маршрут или
  * общий путь экрана `/<модуль>/<экран>`, прочие параметры — `имя=значение`.
+ * Точный общий путь сильнее маршрута с параметром пути (D-UI-298).
  * Свои экраны — приложения (`AppScreens`, D-UI-284): остальные экраны набора
  * имён и параметров не требуют, их общий путь неизвестен.
  * Разбор не бросает, отказ — `Result` с причиной; сборка своего бросает только
@@ -41,23 +42,23 @@ export type {
 export class PageUrls {
   private readonly ids: UiIds;
   private readonly codec: AddressCodec;
-  private readonly setName: string;
   /** Экраны приложения по `id`. */
   private readonly screens = new Map<string, PageUrlScreen>();
+  /** Общие пути экранов приложения → экран. */
+  private readonly commons = new Map<string, PageUrlScreen>();
   /** Маршруты в порядке объявления: первый совпавший решает. */
   private readonly routes: PageUrlRoute[] = [];
 
   /**
    * Маршрут на необъявленный вход, повтор пути, шаблоны, совпадающие на одном
    * URL, шаблон не по синтаксису, параметр пути не из экрана входа,
-   * пересечение с общим путём, экран приложения или его пример, не
+   * маршрут без параметров на общем пути экрана, экран приложения или его пример, не
    * выражаемые URL, — ошибка сборки, бросок.
    */
   constructor(spec: PageUrlsSpec) {
     const { app } = spec;
     this.ids = new UiIds(app.set);
     this.codec = new AddressCodec(app.set);
-    this.setName = app.set.name;
     const own = new Set(AppScreens.of(app));
     const claimed: AnyScreenDef[] = [];
     for (const module of app.set.modules) {
@@ -76,7 +77,7 @@ export class PageUrls {
 
   /**
    * URL своего адреса: первый маршрут экрана, который его выражает в
-   * пределе длины, иначе общий путь экрана. Экран вне набора и значение не
+   * пределе длины и путём не попадает на общий путь, иначе общий путь экрана. Экран вне набора и значение не
    * того вида — бросок; экран набора вне приложения, знак, который не
    * кодируется (одиночный суррогат) или отвергается разбором (управляющий), и
    * длина больше предела — `undefined`.
@@ -90,7 +91,8 @@ export class PageUrls {
     for (const route of this.routes) {
       if (route.entry.screen !== address.screen) continue;
       const url = this.routed(route, values, encoded);
-      if (url !== undefined && this.fits(url)) return url;
+      if (url !== undefined && this.fits(url) && !this.taken(route, url))
+        return url;
     }
     const url = `${screen.path}${this.search(encoded, [])}`;
     return this.fits(url) ? url : undefined;
@@ -106,26 +108,16 @@ export class PageUrls {
     const segments = this.segments(mark < 0 ? url : url.slice(0, mark));
     const query = this.query(mark < 0 ? '' : url.slice(mark + 1));
     if (segments === undefined || query === undefined) return err('malformed');
+    // Общий путь — первым: маршрут без параметров на нём не объявить, а
+    // маршрут с параметром ему уступает.
+    const screen = this.common(segments);
+    if (screen !== undefined) {
+      return this.address(screen, new Map(), query, undefined);
+    }
     for (const route of this.routes) {
       const path = route.path.match(segments);
       if (path !== undefined)
         return this.address(route.screen, path, query, route.entry);
-    }
-    const [module, name] = segments;
-    // Страховка на внешних данных: `id` экрана собирается строкой, и
-    // декодированный сегмент со знаком `/` сдвинул бы его части. Поиск по
-    // `Map` такое отвергает и сам, но `id` строится только из имён по форме.
-    if (
-      segments.length === 2 &&
-      module !== undefined &&
-      name !== undefined &&
-      PAGE_URL_NAME.test(module) &&
-      PAGE_URL_NAME.test(name)
-    ) {
-      const screen = this.screens.get(`${this.setName}/${module}/${name}`);
-      if (screen !== undefined) {
-        return this.address(screen, new Map(), query, undefined);
-      }
     }
     return err('unknownPath');
   }
@@ -143,22 +135,45 @@ export class PageUrls {
     return this.query(mark < 0 ? '' : url.slice(mark + 1));
   }
 
+  /** Экран приложения, чей общий путь — эти сегменты. */
+  private common(segments: readonly string[]): PageUrlScreen | undefined {
+    const [module, name] = segments;
+    // Страховка на внешних данных: декодированный сегмент со знаком `/`
+    // сдвинул бы части пути — путь собирается только из имён по форме.
+    return segments.length === 2 &&
+      module !== undefined &&
+      name !== undefined &&
+      PAGE_URL_NAME.test(module) &&
+      PAGE_URL_NAME.test(name)
+      ? this.commons.get(`/${module}/${name}`)
+      : undefined;
+  }
+
+  /**
+   * Путь маршрута, заполненный значениями, совпал с общим путём экрана:
+   * разбор отдал бы его экрану, а не маршруту. Имена общего пути не
+   * кодируются, сравнение — по тексту.
+   */
+  private taken(route: PageUrlRoute, url: string): boolean {
+    if (route.path.names().length === 0) return false;
+    const mark = url.indexOf('?');
+    return this.commons.has(mark < 0 ? url : url.slice(0, mark));
+  }
+
   /** Экран приложения: имена модуля и экрана — в общий путь, вид параметров — по схеме. */
   private claimScreen(module: string, def: AnyScreenDef): void {
     const id = this.ids.screen(def);
     const path = PagePath.common(id, module, def.name);
     if (!path.ok) throw new Error(`PageUrls: ${path.error}`);
-    this.screens.set(id, {
-      id,
-      path: path.value,
-      params: PageParams.of(id, def),
-    });
+    const screen = { id, path: path.value, params: PageParams.of(id, def) };
+    this.screens.set(id, screen);
+    this.commons.set(screen.path, screen);
   }
 
   /**
    * Маршрут: вход (только свой ключ `entries`, не член прототипа), повтор
    * пути, совпадение с прежним маршрутом на одном URL, параметры пути,
-   * пересечение с общим путём экрана.
+   * маршрут без параметров на общем пути экрана.
    */
   private claimRoute(
     app: AnyUiAppDef,
@@ -193,12 +208,10 @@ export class PageUrls {
         );
       }
     }
-    for (const other of this.screens.values()) {
-      if (path.match(other.path.slice(1).split('/')) !== undefined) {
-        throw new Error(
-          `PageUrls: маршрут ${route.path} совпадает с общим путём экрана ${other.path}`,
-        );
-      }
+    if (path.names().length === 0 && this.commons.has(path.path)) {
+      throw new Error(
+        `PageUrls: маршрут ${route.path} совпадает с общим путём экрана ${path.path}`,
+      );
     }
     this.routes.push({ path, entry: entry.address, screen });
   }
@@ -333,13 +346,16 @@ export class PageUrls {
   }
 
   /**
-   * Сегменты пути, каждый декодирован один раз; `/` — ноль сегментов. Пустой
+   * Сегменты пути, каждый декодирован один раз; `/` — ноль сегментов. Одна
+   * косая черта на конце не в счёт (`/x/` — `/x`). Пустой
    * сегмент, сбой декодирования, `.`, `..`, управляющий знак — `undefined`.
    */
   private segments(raw: string): readonly string[] | undefined {
     if (raw === '/') return [];
     const segments: string[] = [];
-    for (const part of raw.slice(1).split('/')) {
+    // `//` — не корень с чертой: там пустой сегмент.
+    const path = raw.length > 2 && raw.endsWith('/') ? raw.slice(0, -1) : raw;
+    for (const part of path.slice(1).split('/')) {
       const segment = part === '' ? undefined : this.decoded(part);
       if (segment === undefined || segment === '.' || segment === '..')
         return undefined;

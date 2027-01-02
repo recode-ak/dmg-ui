@@ -38,7 +38,7 @@ export type {
 } from './notification-def.types';
 
 /** Ключи спеки, несовместимые со ссылкой: у ссылки нет исполнения (D-UI-168). */
-const NOT_WITH_LINK = ['uc', 'input', 'catches', 'reply'] as const;
+const NOT_WITH_LINK = ['uc', 'input', 'catches', 'reply', 'repeat'] as const;
 
 /**
  * Манифест уведомления: кому и что сообщить по доменному событию. Данные

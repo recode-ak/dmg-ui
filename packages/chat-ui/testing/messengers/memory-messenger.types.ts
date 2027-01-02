@@ -58,6 +58,8 @@ export type MessengerEntry =
       readonly peer: string;
       readonly handle: MessageHandle;
       readonly message: Message;
+      /** Уведомление пришло без звука (`notify` с `silent`, D-UI-291). */
+      readonly silent?: true;
     }
   | {
       readonly op: 'edited';

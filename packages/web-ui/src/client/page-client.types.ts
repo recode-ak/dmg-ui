@@ -100,6 +100,13 @@ export type PageClientSpec = {
    * Без порта субъекта у кода нет.
    */
   readonly reviveSubject?: ReviveSubject<unknown>;
+  /**
+   * Незнакомый адрес (D-UI-299): `entry` — имя входа приложения, чей экран
+   * встаёт в `main` без заметки; `note` — слова взамен «Такой страницы нет»
+   * там, где своего экрана нет (`main` без `entry`, прочие области). Без
+   * обоих — вход `start` с «Такой страницы нет».
+   */
+  readonly notFound?: { readonly entry?: string; readonly note?: string };
 };
 
 /**

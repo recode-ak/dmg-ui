@@ -194,11 +194,13 @@ const refused = (
   if (refusal.code === CoreErrors.VERSION_CONFLICT.code) {
     return { note: LEFT_NOTES.stale };
   }
+  // «Не выполнено» об `again` не говорят: слова отказа уже всё сказали.
+  if (refusal.again) return { note: refusal.text, again: true };
   // Прерванный обрывом вызов ядро отдаёт как `SERVER_INTERNAL` (D-UI-244).
   const doubt =
     lost && refusal.code === CoreErrors.SERVER_INTERNAL.code
       ? interrupted(key)
-      : doubted(refusal, false, key);
+      : doubted(refusal, key);
   return doubt === undefined
     ? { note: `${LEFT_NOTES.undone}. ${refusal.text}` }
     : { ...doubt, note: doubt.note ?? LEFT_NOTES.undone };

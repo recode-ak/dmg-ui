@@ -3,7 +3,7 @@ import type { AddressCodec } from '../address/address-codec';
 import type { AppReach } from '../manifest/app-reach';
 import type { RenderContext } from './context.types';
 import type { InstanceRecords } from './instance-records';
-import type { ActionOutcome } from './outcome.types';
+import type { ActionOutcome, Refusal } from './outcome.types';
 import type { UcPort } from './ports.types';
 import type { AnyScreenUnit, ScreenFrame } from './screen-unit.types';
 import type { UcCalls } from './uc-calls';
@@ -57,7 +57,9 @@ export type ActionRunSpec = {
 /**
  * Конец действия: готовый исход или «перечитать на месте» (исход `stayed`,
  * с текстом заметки экрана или вклада — D-UI-175).
+ * `caught` — отказ, по которому код экрана увёл переходом (`step.caught`).
  */
-export type ActionEnd =
+export type ActionEnd = (
   | { readonly kind: 'outcome'; readonly outcome: ActionOutcome }
-  | { readonly kind: 'stay'; readonly note?: string };
+  | { readonly kind: 'stay'; readonly note?: string }
+) & { readonly caught?: Refusal };

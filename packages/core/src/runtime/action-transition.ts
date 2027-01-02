@@ -32,7 +32,7 @@ export class ActionTransition {
     transition: Transition,
   ): ActionEnd {
     if (transition instanceof Address) {
-      return this.moved(action, frame, transition, undefined);
+      return this.moved(action, frame, transition);
     }
     if (
       typeof transition === 'object' &&
@@ -59,7 +59,7 @@ export class ActionTransition {
     action: ScreenAction,
     frame: ScreenFrame,
     address: Address,
-    note: string | undefined,
+    note?: string,
   ): ActionEnd {
     const told = note === undefined ? {} : { note };
     const target = address.screen;
@@ -134,7 +134,9 @@ export class ActionTransition {
   }
 
   /** Выход своего экрана с данными по схеме выхода. */
-  private exited(value: unknown): ActionOutcome {
+  private exited(
+    value: unknown,
+  ): Extract<ActionOutcome, { readonly kind: 'exited' }> {
     const { where } = this;
     if (typeof value !== 'object' || value === null || !('exit' in value)) {
       throw new CodeDefect(`${where}: переход — не адрес и не выход`);

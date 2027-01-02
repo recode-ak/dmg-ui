@@ -185,7 +185,7 @@ export const startPage = async (
 
 type PageOpenSpec = Pick<
   PageClientSpec,
-  'app' | 'end' | 'codes' | 'stepPlace' | 'reviveSubject'
+  'app' | 'end' | 'codes' | 'stepPlace' | 'reviveSubject' | 'notFound'
 > &
   Required<Pick<PageClientSpec, 'placements'>> & {
     readonly routes: readonly PageRouteDef[];
