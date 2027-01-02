@@ -207,7 +207,7 @@ export class ConversationReplies implements RefIssuer {
         : CONVERSATION_TEXTS.checkByCancel(cancel);
     return refusal.reason === 'in_progress'
       ? `${FORM_TEXTS.stillRunning} ${check}`
-      : `${refusal.text}. ${FORM_TEXTS.unsure} ${check}`;
+      : `${FORM_TEXTS.unsure} ${check}`;
   }
 
   /**

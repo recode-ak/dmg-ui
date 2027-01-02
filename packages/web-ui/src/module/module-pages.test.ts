@@ -840,7 +840,7 @@ describe('ModulePage.check — действие могло записаться 
 
     expect(page.source.get().state).toMatchObject({
       check: true,
-      note: expect.stringMatching(/^«Создать задачу»\. Экран обновлён\./),
+      note: expect.stringMatching(/^«Создать задачу»\. Вот как сейчас\./),
     });
     expect(titleOf(page.source.get())?.value).toBe('Яйца');
     await page.send(formOf(page.source.get(), 'create'));

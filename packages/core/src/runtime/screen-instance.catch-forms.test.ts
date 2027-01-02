@@ -1,13 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  CoreErrors,
-  type DomainError,
-  ErrorDef,
-  ErrorText,
-  err,
-  F,
-  ok,
-} from 'dmg-core';
+import { CoreErrors, type DomainError, ErrorDef, err, F, ok } from 'dmg-core';
 import {
   CompleteTasksUcDef,
   CompleteTaskUcDef,
@@ -195,7 +187,7 @@ describe('ScreenInstance.act — код catches с form', () => {
         kind: 'refused',
         refusal: {
           code: UNAVAILABLE.code,
-          text: ErrorText.of(UNAVAILABLE).summary,
+          text: 'Сейчас не получилось',
           caught: true,
         },
       });

@@ -4,6 +4,7 @@ import {
   type AddressCodec,
   type AddressJson,
   ExitTargets,
+  FORM_TEXTS,
   type InstanceJson,
   type InstanceView,
   RefusalText,
@@ -809,11 +810,10 @@ export class ConversationScreens {
     const asked =
       note === CONVERSATION_TEXTS.stale && unread ? (live.note ?? note) : note;
     const behind =
-      view.behind === undefined || bare
-        ? undefined
-        : live.doubt !== undefined && ConversationScreens.checks(composed)
-          ? CONVERSATION_TEXTS.press
-          : CONVERSATION_TEXTS.behind;
+      view.behind === undefined || bare ? undefined : CONVERSATION_TEXTS.behind;
+    // Нажатие проверит, а не исполнит: совет о неизвестном исходе — один.
+    const checks =
+      live.doubt !== undefined && ConversationScreens.checks(composed);
     // «Экран обновился.» под пометкой противоречит ей: нажата прежняя кнопка.
     const fresh =
       asked === CONVERSATION_TEXTS.stale ||
@@ -828,8 +828,12 @@ export class ConversationScreens {
           ? undefined
           : asked;
     const above = (line: string | undefined) =>
-      [line, behind].filter((part) => part !== undefined).join('\n\n') ||
-      undefined;
+      behind !== undefined &&
+      checks &&
+      line === `${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`
+        ? CONVERSATION_TEXTS.unsurePress
+        : [line, behind].filter((part) => part !== undefined).join('\n\n') ||
+          undefined;
     // Прежнюю заметку несёт только правка на месте: новым сообщением она
     // прозвучала бы снова.
     const dropped =
@@ -843,8 +847,9 @@ export class ConversationScreens {
     const answer = fresh || told === this.parts.output.unknownRefText();
     const kept = answer ? undefined : told;
     const lead = above(told);
+    // Отказ чтения под словами о деле — о чтении, а не о деле (D-UI-301).
     const messages = this.parts.replies.screen(
-      composed,
+      said === undefined ? composed : this.compose(this.unopened(view)),
       view,
       live.serial,
       lead,
@@ -1039,9 +1044,16 @@ export class ConversationScreens {
       refusal: new RefusalText([]).defect(),
     };
     live.seen = undefined;
+    const shown = lead === undefined ? view : this.unopened(view);
     await this.parts.output.view(
       live.serial,
-      this.parts.replies.screen(this.compose(view), view, live.serial, lead, 0),
+      this.parts.replies.screen(
+        this.compose(shown),
+        view,
+        live.serial,
+        lead,
+        0,
+      ),
       undefined,
     );
   }
@@ -1087,6 +1099,20 @@ export class ConversationScreens {
   /** Подписка снята, экземпляр закрыт. */
   close(): void {
     this.detach();
+  }
+
+  /**
+   * Вид, где отказ чтения без ответа назван «Экран не открылся»; свой текст
+   * экрана на этот код по-прежнему главнее. Прочий вид — как есть.
+   */
+  private unopened(view: InstanceView): InstanceView {
+    const { refusal } = view;
+    return refusal === undefined || !RefusalText.unanswered(refusal)
+      ? view
+      : {
+          ...view,
+          refusal: { ...refusal, text: CONVERSATION_TEXTS.notOpened },
+        };
   }
 
   /** Показ вида сборщиком; «Назад» — когда путь не пуст (отпечаток — с ним). */

@@ -200,7 +200,7 @@ const refused = (
   const doubt =
     lost && refusal.code === CoreErrors.SERVER_INTERNAL.code
       ? interrupted(key)
-      : doubted(refusal, false, key);
+      : doubted(refusal, key);
   return doubt === undefined
     ? { note: `${LEFT_NOTES.undone}. ${refusal.text}` }
     : { ...doubt, note: doubt.note ?? LEFT_NOTES.undone };

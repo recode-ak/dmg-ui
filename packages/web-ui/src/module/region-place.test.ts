@@ -23,7 +23,7 @@ const cut: PageViewState = {
   ...refused(CoreErrors.SERVER_INTERNAL.code),
   stale: 'offline',
 };
-const noted = state({ note: 'Экран недоступен' });
+const noted = state({ note: 'Экран не открылся' });
 
 type About = Parameters<typeof regionPlace>[2];
 const about = (over: Partial<About> = {}): About => ({

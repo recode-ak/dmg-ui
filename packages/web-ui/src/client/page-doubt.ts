@@ -22,13 +22,12 @@ export const interrupted = (key: string | undefined): PageSaid =>
 /**
  * Слова области, когда действие могло записаться, хотя пришёл отказ
  * (D-UI-248); исход известен — `undefined`. Правило — `RefusalText.mayHaveRun`,
- * слова — `FORM_TEXTS`, те же, что у беседы (D-UI-245). `atField` — текст
- * отказа уже стоит у поля формы, в заметке его нет.
+ * слова — `FORM_TEXTS`, те же, что у беседы (D-UI-245). Текст отказа в них
+ * не идёт: «не получилось» спорит с «неизвестно» (D-UI-301).
  * @see ./page-doubt.test.ts
  */
 export const doubted = (
   refusal: Refusal,
-  atField: boolean,
   key?: string,
 ): PageSaid | undefined => {
   if (!RefusalText.mayHaveRun(refusal)) return undefined;
@@ -43,13 +42,7 @@ export const doubted = (
       };
     case 'in_progress':
       return said(key, `${FORM_TEXTS.stillRunning} ${FORM_TEXTS.check}`);
-    default: {
-      const check = `${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`;
-      return said(
-        key,
-        check,
-        atField ? {} : { note: `${refusal.text}. ${check}` },
-      );
-    }
+    default:
+      return said(key, PAGE_NOTES.unconfirmed);
   }
 };

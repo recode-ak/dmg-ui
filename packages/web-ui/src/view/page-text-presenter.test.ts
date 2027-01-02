@@ -130,15 +130,15 @@ describe('PageTextPresenter — состояния области', () => {
   });
 
   test('empty с заметкой — только заметка', () => {
-    const { writes } = shown({ ...EMPTY, note: 'Страница не найдена' });
+    const { writes } = shown({ ...EMPTY, note: 'Такой страницы нет' });
 
-    expect(writes).toEqual(['Страница не найдена']);
+    expect(writes).toEqual(['Такой страницы нет']);
   });
 
   test('ready — склейка «заметка, вид, замечания, подтверждение» через пустую строку', () => {
     const { writes } = shown({
       ...READY,
-      note: 'Данные обновились',
+      note: 'Экран обновился',
       issues: [
         { field: 'title', text: 'Пусто' },
         { text: 'Форма не прошла проверку' },
@@ -148,7 +148,7 @@ describe('PageTextPresenter — состояния области', () => {
 
     expect(writes).toEqual([
       [
-        'Данные обновились',
+        'Экран обновился',
         renderer.screen(VIEW),
         '! title: Пусто',
         '! Форма не прошла проверку',
@@ -195,11 +195,11 @@ describe('PageTextPresenter — нет связи', () => {
     const { writes } = shown({
       ...READY,
       stale: 'revision',
-      note: 'Данные обновились',
+      note: 'Экран обновился',
     });
 
     expect(writes).toEqual([
-      ['Данные обновились', renderer.screen(VIEW)].join('\n\n'),
+      ['Экран обновился', renderer.screen(VIEW)].join('\n\n'),
     ]);
   });
 });

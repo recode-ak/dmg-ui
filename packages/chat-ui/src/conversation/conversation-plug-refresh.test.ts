@@ -561,7 +561,7 @@ describe('Событие раздела — начата форма другог
     await s.event('e-1');
     await s.text('Сыр');
     expect(s.world.created).toBe(0);
-    expect(s.shows(0).join('\n')).toContain('Данные изменились');
+    expect(s.shows(0).join('\n')).toContain('Здесь уже что-то изменилось');
     expect(s.shows(0).at(-1)).toContain('Сыр');
 
     await s.text('Сыр');

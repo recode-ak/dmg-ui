@@ -697,7 +697,7 @@ describe('web-приложение: кнопки каркаса на месте 
       await page.waitFor(retry);
       const said = await page.text(place);
       expect(said).toContain('Сейчас недоступно');
-      expect(said).not.toContain('Произошёл сбой');
+      expect(said).not.toContain('Сейчас не получилось');
 
       await page.click(retry);
 
@@ -710,7 +710,7 @@ describe('web-приложение: кнопки каркаса на месте 
 
 describe('web-приложение: действие могло записаться (D-UI-248)', () => {
   test(
-    '«Проверить»: сервис лежит — прежний экран и причина, ожил — «Экран обновлён»; кнопка и фокус на месте',
+    '«Проверить»: сервис лежит — прежний экран и причина, ожил — «Вот как сейчас»; кнопка и фокус на месте',
     async () => {
       const { fixture, page } = await started({ files: await lying() });
       await fixture.open(page);
@@ -724,13 +724,13 @@ describe('web-приложение: действие могло записать
       await page.click(SEND);
       await page.waitFor(check);
       expect(await page.evaluate<string>(said)).toContain(
-        'Записалось ли, неизвестно',
+        'Получилось ли, пока неизвестно',
       );
 
       await page.click(check);
 
       await page.waitUntil(
-        `(${said}).startsWith('«Создать задачу». Проверить не удалось')`,
+        `(${said}).startsWith('«Создать задачу». Проверить не получилось')`,
       );
       expect(await page.evaluate<boolean>(listed('Первая'))).toBe(true);
       expect(
@@ -743,7 +743,7 @@ describe('web-приложение: действие могло записать
       await page.click(check);
 
       await page.waitUntil(
-        `(${said}).startsWith('«Создать задачу». Экран обновлён')`,
+        `(${said}).startsWith('«Создать задачу». Вот как сейчас')`,
       );
       expect(
         await page.evaluate<string>(

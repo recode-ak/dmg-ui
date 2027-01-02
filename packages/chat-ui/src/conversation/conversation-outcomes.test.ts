@@ -1084,7 +1084,7 @@ describe.each(MESSENGERS)(
       [
         'SERVER_INTERNAL',
         CoreErrors.SERVER_INTERNAL.make(),
-        `${ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary}. ${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`,
+        `${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`,
       ],
       [
         'REQUEST_CONFLICT in_progress',
@@ -1314,7 +1314,7 @@ describe.each(MESSENGERS)(
       await s.press('Сломать');
 
       placed(s, from);
-      const defect = ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary;
+      const defect = 'Сейчас не получилось';
       expect(lastText(s.messenger)).toBe(
         `${defect}\n\nЛаборатория: 1, уровень «»`,
       );

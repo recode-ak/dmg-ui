@@ -111,7 +111,7 @@ describe('PageOverlay — без наложений', () => {
 
   test('новое значение источника — тот же объект у наложения и слушателя', () => {
     const { base, overlay, log } = overlaid();
-    const next = readyAt(2, { note: 'Данные обновились' });
+    const next = readyAt(2, { note: 'Экран обновился' });
 
     base.set(next);
 

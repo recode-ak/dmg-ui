@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { CoreErrors, ErrorDef, ErrorText, err, ok, Trace } from 'dmg-core';
+import { CoreErrors, ErrorDef, err, ok, Trace } from 'dmg-core';
 import { MemoryLogger, testUuid } from 'dmg-core/testing';
 import {
   CompleteTaskUcDef,
@@ -342,7 +342,7 @@ describe('Беседа — повтор безвреден', () => {
     await s.press('Сдать');
 
     expect(s.said(from)).toEqual([
-      `${ErrorText.of(SILENCE).summary}. ${FORM_TEXTS.unsure} ${FORM_TEXTS.check}\n\n${CONVERSATION_TEXTS.press}\n\n${VIEW}`,
+      `${CONVERSATION_TEXTS.unsurePress}\n\n${VIEW}`,
     ]);
 
     s.world.down = false;

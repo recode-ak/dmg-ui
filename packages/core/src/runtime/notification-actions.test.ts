@@ -263,7 +263,7 @@ describe('NotificationActions — устаревшее действие и сб�
       kind: 'refused',
       refusal: {
         code: 'SERVER_INTERNAL',
-        text: ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary,
+        text: 'Сейчас не получилось',
         caught: false,
       },
     });

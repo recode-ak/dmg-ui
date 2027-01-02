@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { CoreErrors, type DomainError } from 'dmg-core';
 import { FORM_TEXTS, RefusalText } from 'dmg-ui';
+import { PAGE_NOTES } from './page-client.const';
 import { doubted } from './page-doubt';
 import { PageWords } from './page-words';
 
@@ -12,46 +13,55 @@ const conflict = (reason: 'input' | 'executed' | 'in_progress') =>
 const silent = refusal(CoreErrors.SERVICE_UNAVAILABLE.make({ service: 's' }));
 
 describe('doubted — слова, когда действие могло записаться', () => {
-  test('сервис не ответил: текст отказа, сомнение и где проверить', () => {
+  test('сервис не ответил: сомнение и где проверить, без текста отказа', () => {
     const words = `${unsure} ${check}`;
-    expect(doubted(silent, false)).toMatchObject({
-      note: `${silent.text}. ${words}`,
+    expect(doubted(silent)).toMatchObject({
+      note: words,
       doubt: { check: words },
     });
   });
 
-  test('текст уже у поля — в заметке только сомнение', () => {
-    expect(doubted(silent, true)?.note).toBe(`${unsure} ${check}`);
-  });
-
   test('прошлая отправка ещё идёт и ключ занят другим входом — свои слова', () => {
-    expect(doubted(conflict('in_progress'), false)?.note).toBe(
+    expect(doubted(conflict('in_progress'))?.note).toBe(
       `${stillRunning} ${check}`,
     );
-    expect(doubted(conflict('input'), false)?.note).toBe(superseded);
+    expect(doubted(conflict('input'))?.note).toBe(superseded);
   });
 
   test('исход известен — сомнения нет', () => {
-    expect(doubted(conflict('executed'), false)).toBeUndefined();
+    expect(doubted(conflict('executed'))).toBeUndefined();
     const guest = CoreErrors.UNAUTHORIZED.make({ callerKind: 'person' });
-    expect(doubted(refusal(guest), false)).toBeUndefined();
+    expect(doubted(refusal(guest))).toBeUndefined();
   });
 });
 
 describe('unchecked — проверить не удалось', () => {
-  const words = PageWords.of(doubted(conflict('input'), false), 1);
+  const words = PageWords.of(doubted(conflict('input')), 1);
 
-  test('причина и те же слова; повтор текст не копит', () => {
-    const once = words.unchecked(2, 3, 'Сервис молчит.');
-    expect(once.note).toBe(
-      `Проверить не удалось: Сервис молчит. ${superseded}`,
-    );
-    expect(once.unchecked(4, 5, 'Сервис молчит').note).toBe(once.note);
+  test('причины нет, те же слова; повтор текст не копит', () => {
+    const once = words.unchecked(2, 3);
+    expect(once.note).toBe(`Проверить не получилось. ${superseded}`);
+    expect(once.unchecked(4, 5).note).toBe(once.note);
+  });
+});
+
+describe('два сомнения об одном деле', () => {
+  const DEED = 'Создать задачу';
+  const first = { ...doubted(silent, 'первое'), deed: DEED };
+
+  test('свежее сомнение без причины прячет «Прошлое нажатие» о том же деле', () => {
+    const words = PageWords.of(first, 1)
+      .settled({ at: 5, key: 'второе', deed: DEED }, undefined, 6)
+      .say({ ...doubted(silent, 'третье'), deed: DEED, at: 7 });
+
+    expect(words.note).toBe(`«${DEED}». ${PAGE_NOTES.unconfirmed}`);
   });
 
-  test('вышел срок — причины нет', () => {
-    expect(words.unchecked(2, 3).note).toBe(
-      `Проверить не удалось. ${superseded}`,
-    );
+  test('константы, которые код сравнивает, различимы', () => {
+    const { unconfirmed, earlierPress, stale, done, skipped, unread } =
+      PAGE_NOTES;
+    const compared = [unconfirmed, earlierPress, stale, done, skipped, unread];
+
+    expect(new Set(compared).size).toBe(compared.length);
   });
 });

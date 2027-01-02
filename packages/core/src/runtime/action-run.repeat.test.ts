@@ -1,13 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  CoreErrors,
-  type DomainError,
-  ErrorDef,
-  ErrorText,
-  err,
-  F,
-  ok,
-} from 'dmg-core';
+import { CoreErrors, type DomainError, ErrorDef, err, F, ok } from 'dmg-core';
 import {
   CompleteTaskUcDef,
   CreateTaskUcDef,
@@ -284,7 +276,7 @@ describe('ScreenInstance.act — действие с repeat', () => {
       kind: 'refused',
       refusal: {
         code: INTERNAL.code,
-        text: ErrorText.of(INTERNAL).summary,
+        text: 'Сейчас не получилось',
         caught: false,
       },
     });
@@ -307,7 +299,7 @@ describe('ScreenInstance.act — действие с repeat', () => {
     });
 
     expect(outcome).toMatchObject({
-      refusal: { code: INTERNAL.code, text: ErrorText.of(INTERNAL).summary },
+      refusal: { code: INTERNAL.code, text: 'Сейчас не получилось' },
     });
     expect(outcome).not.toHaveProperty('refusal.again');
   });
@@ -319,7 +311,7 @@ describe('ScreenInstance.act — действие с repeat', () => {
       kind: 'refused',
       refusal: {
         code: INTERNAL.code,
-        text: ErrorText.of(INTERNAL).summary,
+        text: 'Сейчас не получилось',
         caught: false,
       },
     });
@@ -374,7 +366,7 @@ describe('NotificationActions — действие с repeat', () => {
       kind: 'refused',
       refusal: {
         code: INTERNAL.code,
-        text: ErrorText.of(INTERNAL).summary,
+        text: 'Сейчас не получилось',
         caught: false,
       },
     });

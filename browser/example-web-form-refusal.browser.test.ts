@@ -50,7 +50,7 @@ const UNAVAILABLE = {
     payload: { service: 'tasks' },
   },
 };
-const UNAVAILABLE_TEXT = 'Сервис недоступен';
+const UNAVAILABLE_TEXT = 'Сейчас не получилось';
 
 const SOURCES = resolve(import.meta.dir, '../packages/example/src');
 

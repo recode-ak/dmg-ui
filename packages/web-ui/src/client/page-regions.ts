@@ -544,6 +544,14 @@ export class PageRegions {
       : false;
   }
 
+  /** Тот же вид, где отказ чтения назван «Экран не открылся». */
+  private static unopened(view: InstanceView): InstanceView {
+    const { refusal } = view;
+    return refusal === undefined
+      ? view
+      : { ...view, refusal: { ...refusal, text: PAGE_NOTES.failed } };
+  }
+
   /** Слова — по прочитанному; отказ приложения — ответ на начатое в `since`. */
   private heard(slot: RegionSlot, since?: number): void {
     const view = slot.instance?.view();
@@ -623,11 +631,13 @@ export class PageRegions {
         case 'ready':
           return { status: view.status, address: view.address, view, ...marks };
         case 'refused': {
-          const failed = PageRegions.lost(view)
-            ? { failed: true as const }
-            : {};
+          const lost = PageRegions.lost(view);
+          const failed = lost ? { failed: true as const } : {};
           const { status, address } = view;
-          return { status, address, view, ...marks, ...failed };
+          // Отказ чтения под словами о деле — о чтении, а не о деле (D-UI-301).
+          const shown =
+            lost && note !== undefined ? PageRegions.unopened(view) : view;
+          return { status, address, view: shown, ...marks, ...failed };
         }
         default:
           return PageRegions.unknown(view.status);

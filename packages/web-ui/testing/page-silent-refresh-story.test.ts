@@ -32,7 +32,7 @@ import { ManualPageClock } from './manual-page-clock';
 // сигналу и по нажатию.
 
 const A = testUuid(1);
-const BEHIND = 'Показаны прежние данные: обновить не удалось.';
+const BEHIND = 'Обновить не получилось — показано то, что было.';
 const tmp = useTempDir('dmg-ui-page-silent-');
 const places: PersonPlaces = {
   place: async () => ({ locale: 'ru-RU', timeZone: 'Asia/Oral' }),
@@ -227,7 +227,7 @@ describe('Страница: сигнал, а чтение не ответило'
     expect(outcome.kind).toBe('stale');
     expect(s.titles()).toEqual(['Первая', 'Вторая']);
     expect(s.main().note).toBe(
-      '«Создать задачу». Не записано: данные изменились. Экран обновлён — повтори, если ещё нужно.',
+      '«Создать задачу». Не получилось: здесь уже что-то изменилось. Вот как сейчас — повтори, если ещё нужно.',
     );
 
     const again = await s.client.submit('main', 'create', { title: 'Своя' });

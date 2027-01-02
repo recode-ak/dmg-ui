@@ -55,16 +55,16 @@ const DENIED = CoreErrors.ACCESS_DENIED.make({
   denyMessage: 'Нет',
 });
 const {
-  press: PRESS,
+  unsurePress: UNSURE_PRESS,
+  behind: BEHIND,
   checked: CHECKED,
   stale: STALE,
   notReread: NOT_REREAD,
   done: DONE,
 } = CONVERSATION_TEXTS;
-const UNSURE =
-  'Сервис недоступен. Записалось ли, неизвестно. Проверь, прежде чем повторить.';
+const UNSURE = 'Получилось ли, пока неизвестно. Проверь, прежде чем повторить.';
 const LESSON = (mark: string) => `Урок: ${mark}`;
-const KEPT = `${UNSURE}\n\n${PRESS}\n\n${LESSON('не выполнен')}`;
+const KEPT = `${UNSURE_PRESS}\n\n${LESSON('не выполнен')}`;
 
 type World = {
   mark: string;
@@ -539,7 +539,7 @@ const sceneOf = (
 type Scene = ReturnType<typeof sceneOf>;
 
 /** Вид отказа чтения, когда сервис молчит, — без слов беседы. */
-const SILENCE_SHOWN = 'Сервис недоступен';
+const SILENCE_SHOWN = 'Сейчас не получилось';
 
 /** «Выполнено», сервис молчит, экран перечитать не вышло. */
 const silent = async (label = 'Выполнено') => {
@@ -732,7 +732,7 @@ describe('Дело без ответа и чтение без ответа — �
     await s.press(WIZARD_TEXTS.closeYes);
 
     expect(s.body()).toBe(
-      `${CONVERSATION_TEXTS.inputUnsure}\n\n${PRESS}\n\n${LESSON('не выполнен')}`,
+      `${CONVERSATION_TEXTS.inputUnsure}\n\n${BEHIND}\n\n${LESSON('не выполнен')}`,
     );
     expect(s.labels()).toEqual(before);
     await s.press('Заметка');
@@ -816,7 +816,7 @@ describe('Дело без ответа и чтение без ответа — �
 
     await expect(s.press('Выполнено')).rejects.toThrow('render-mark');
 
-    expect(s.body()).toBe(`${UNSURE}\n\nПроизошёл сбой`);
+    expect(s.body()).toBe(`${UNSURE}\n\nЭкран не открылся`);
     expect(s.labels()).toEqual(['Повторить', 'В начало']);
   });
 });
@@ -833,7 +833,7 @@ const succeeded = async (label = 'Выполнено') => {
   return { s, before };
 };
 const HINTED = (lead: string) =>
-  `${lead}\n\n${PRESS}\n\n${LESSON('не выполнен')}`;
+  `${lead}\n\n${BEHIND}\n\n${LESSON('не выполнен')}`;
 
 describe('Дело удалось, экран не прочитан', () => {
   test.each([
@@ -957,6 +957,23 @@ const CONFLICT = CoreErrors.VERSION_CONFLICT.make({
   uuid: TASK,
 });
 
+describe('Своя заметка экрана, экран не прочитан (R-188)', () => {
+  test('совет один — свой; ниже факт, а нажатие после ответа сервиса показывает экран и не исполняет', async () => {
+    const s = sceneOf();
+    await s.enter();
+    s.world.failure = SILENCE;
+    s.kit.ucs.answer(CompleteTaskUcDef, ok({}));
+    await s.press('Оценить');
+
+    expect(s.body()).toBe(HINTED('Оценка принята.'));
+    delete s.world.failure;
+    await s.press('Выполнено');
+
+    expect(s.runs()).toBe(0);
+    expect(s.body()).toBe(`${STALE}\n\n${LESSON('не выполнен')}`);
+  });
+});
+
 describe('Конфликт версий, экран не прочитан', () => {
   test('без мастера: прежний вид, нажатие проверяет', async () => {
     const s = sceneOf();
@@ -965,7 +982,7 @@ describe('Конфликт версий, экран не прочитан', () =
     s.kit.ucs.answer(CompleteTaskUcDef, err(ErrorDef.serialize(CONFLICT)));
 
     await s.press('Выполнено');
-    expect(s.body()).toBe(HINTED('Данные изменились'));
+    expect(s.body()).toBe(HINTED('Здесь уже что-то изменилось'));
     await s.press('Выполнено');
 
     expect(s.runs()).toBe(1);
@@ -1377,17 +1394,19 @@ describe('Под сомнением: прочие виды и мессендже
 
 test('слова сомнения — дословно', () => {
   expect([
-    PRESS,
+    UNSURE_PRESS,
+    BEHIND,
     NOT_REREAD,
     CHECKED,
     DONE,
     CONVERSATION_TEXTS.inputUnsure,
   ]).toEqual([
-    'Данные могли устареть. Нажми кнопку действия — покажу, как сейчас.',
-    'Обновить экран не удалось. Попробуй позже.',
-    'Экран обновился. Проверь, прежде чем повторить.',
+    'Получилось ли, пока неизвестно. Нажми кнопку действия — покажу, как сейчас.',
+    'Обновить не получилось — показано то, что было.',
+    'Пока не получается. Попробуй позже.',
+    'Вот как сейчас. Проверь, прежде чем повторить.',
     'Готово.',
-    'Ввод закрыт. Записалось ли, неизвестно.',
+    'Ввод закрыт. Получилось ли, неизвестно.',
   ]);
 });
 
@@ -1459,7 +1478,7 @@ describe('«Готово.» — только когда дело точно сд
     await s.press(label);
     return s;
   };
-  const DATA = `${PRESS}\n\n${LESSON('не выполнен')}`;
+  const DATA = `${BEHIND}\n\n${LESSON('не выполнен')}`;
 
   test('пойманный неизвестный исход — не «Готово.», а «проверь»', async () => {
     const s = sceneOf(undefined, undefined, undefined, undefined, 'step');
@@ -1469,9 +1488,7 @@ describe('«Готово.» — только когда дело точно сд
     await s.press('Доложить');
 
     expect(s.runs()).toBe(1);
-    expect(s.body()).toBe(
-      `${FORM_TEXTS.unsure} ${FORM_TEXTS.check}\n\n${DATA}`,
-    );
+    expect(s.body()).toBe(`${UNSURE_PRESS}\n\n${LESSON('не выполнен')}`);
   });
 
   test('у экрана есть `catches`, отказа не было — «Готово.»', async () => {
@@ -1924,7 +1941,7 @@ describe('Дело удалось и увело на экран, который 
     await s.press('К списку');
 
     expect(s.runs()).toBe(1);
-    expect(s.body()).toContain(SILENCE_SHOWN);
+    expect(s.body()).toContain('Экран не открылся');
     expect(s.body()).toStartWith(DONE);
   });
 
@@ -1976,7 +1993,7 @@ describe('Экран с `catches`: удача и пойманный отказ (
   test('пойман неизвестный исход: сразу сказано проверить', async () => {
     const s = await reported(false);
 
-    expect(s.body()).toContain(FORM_TEXTS.check);
+    expect(s.body()).toStartWith(CONVERSATION_TEXTS.unsurePress);
   });
 });
 

@@ -179,7 +179,7 @@ describe('Shell — несделанное на покинутых экрана�
       address: { screen: 'taskList', params: {} },
       screen: 'Мои задачи',
       action: '✅ Выполнить',
-      text: 'Не выполнено: данные изменились',
+      text: 'Не выполнено: там уже что-то изменилось',
     },
   ];
 
@@ -187,7 +187,7 @@ describe('Shell — несделанное на покинутых экрана�
     const html = markup({ kind: 'shown' }, { leftActs });
 
     expect(html).toContain(
-      '«Выполнить» на экране «Мои задачи». Не выполнено: данные изменились',
+      '«Выполнить» на экране «Мои задачи». Не выполнено: там уже что-то изменилось',
     );
     expect(buttons(html, 'Открыть')).toHaveLength(1);
     expect(buttons(html, 'Скрыть')).toHaveLength(1);

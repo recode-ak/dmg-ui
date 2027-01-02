@@ -117,3 +117,38 @@ describe('RefusalText — отказ на форме (D-UI-235)', () => {
     expect(form.keepsForm(CoreErrors.UNAUTHORIZED.code)).toBe(false);
   });
 });
+
+describe('слова ядра заменяются словами для человека', () => {
+  const texts = new RefusalText([]);
+  const request = (reason: 'input' | 'executed' | 'in_progress') =>
+    CoreErrors.REQUEST_CONFLICT.make({ requestId: 'r-1', reason });
+
+  test.each([
+    [
+      CoreErrors.SERVICE_UNAVAILABLE.make({ service: 's' }),
+      'Сейчас не получилось',
+    ],
+    [CoreErrors.SERVER_INTERNAL.make(), 'Сейчас не получилось'],
+    [CoreErrors.OUTPUT_VALIDATION.make({ issues: [] }), 'Сейчас не получилось'],
+    [
+      CoreErrors.OPERATION_NOT_FOUND.make({ module: 'm', uc: 'u' }),
+      'Сейчас не получилось',
+    ],
+    [
+      CoreErrors.VERSION_CONFLICT.make({ aggregate: 'a', uuid: 'u' }),
+      'Здесь уже что-то изменилось',
+    ],
+    [request('executed'), 'Это уже сделано'],
+    [request('in_progress'), CoreErrors.REQUEST_CONFLICT.label],
+    [
+      CoreErrors.SERVICE_REFUSED.make({ service: 's', code: 'X' }),
+      CoreErrors.SERVICE_REFUSED.label,
+    ],
+  ])('%#: «%s»', (error, text) => {
+    expect(texts.of(error).text).toBe(text);
+  });
+
+  test('дефект — те же слова', () => {
+    expect(texts.defect().text).toBe('Сейчас не получилось');
+  });
+});

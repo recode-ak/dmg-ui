@@ -583,7 +583,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
     [
       'SERVICE_UNAVAILABLE',
       unavailable,
-      `${ErrorText.of(unavailable).summary}. ${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`,
+      `${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`,
     ],
     [
       'REQUEST_CONFLICT in_progress',
@@ -627,9 +627,7 @@ describe.each(MESSENGERS)('уведомление беседы (%s)', (name, mak
 
     expect(
       editsOf(s.messenger.journal.slice(mark)).map((e) => textOf(e.message)),
-    ).toEqual(
-      editing ? [`Склад закрыт. ${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`] : [],
-    );
+    ).toEqual(editing ? [`${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`] : []);
   });
 
   test('нажатие действия, код выбрал заметку: у мессенджера с правкой сообщение уведомления правится на месте — reply и заметка двумя строками, ни вариантов, ни ссылок, ответ на нажатие — reply; без правки сообщение не трогается, ответ — reply и заметка новым сообщением', async () => {

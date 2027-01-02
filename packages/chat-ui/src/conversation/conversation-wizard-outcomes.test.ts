@@ -393,7 +393,7 @@ describe('Мастер — сбой при отправке и двойное н
     const failed = s.lines();
     expect(failed[1]).toBe('Итог');
     expect(failed[2]).toBe(
-      `${ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary}. ${FORM_TEXTS.unsure} ${CONVERSATION_TEXTS.checkByCancel(WIZARD_TEXTS.cancel)}`,
+      `${FORM_TEXTS.unsure} ${CONVERSATION_TEXTS.checkByCancel(WIZARD_TEXTS.cancel)}`,
     );
     expect(failed).toContain('Название: Помыть полы');
     expect(s.labels()).toContain(send);
@@ -730,7 +730,7 @@ describe.each(MESSENGERS)(
         await s.press(send);
 
         expect(s.body()).toBe(
-          `${reason === 'input' ? FORM_TEXTS.superseded : ErrorText.of(conflict(reason)).summary}\n\nЗапись`,
+          `${reason === 'input' ? FORM_TEXTS.superseded : 'Это уже сделано'}\n\nЗапись`,
         );
         expect(s.draft()).toBeUndefined();
         expect(s.requestIds()).toEqual(['form-1']);
@@ -974,15 +974,11 @@ const conflictOf = (reason: 'input' | 'in_progress' | 'executed') =>
 
 /** Отказы, после которых мастер жив, а дело могло исполниться: замечание на «Итоге». */
 const UNKNOWN_OUTCOMES: readonly (readonly [string, DomainError, string])[] = [
-  [
-    'SERVICE_UNAVAILABLE',
-    UNAVAILABLE,
-    `${ErrorText.of(UNAVAILABLE).summary}. ${FORM_TEXTS.unsure} ${hint}`,
-  ],
+  ['SERVICE_UNAVAILABLE', UNAVAILABLE, `${FORM_TEXTS.unsure} ${hint}`],
   [
     'SERVER_INTERNAL',
     CoreErrors.SERVER_INTERNAL.make(),
-    `${ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary}. ${FORM_TEXTS.unsure} ${hint}`,
+    `${FORM_TEXTS.unsure} ${hint}`,
   ],
   [
     'REQUEST_CONFLICT in_progress',
@@ -1062,7 +1058,7 @@ describe('Мастер — неизвестный исход: человек э�
     await sendRefused(s);
 
     expect(s.lines()[2]).toBe(
-      'Сервис недоступен. Записалось ли, неизвестно. Чтобы проверить, нажми «❌ Отмена» — покажу, как сейчас.',
+      'Получилось ли, пока неизвестно. Чтобы проверить, нажми «❌ Отмена» — покажу, как сейчас.',
     );
 
     await closeInput(s);
@@ -1110,7 +1106,7 @@ describe('Мастер — неизвестный исход: человек э�
 
   test.each([
     ['input', FORM_TEXTS.superseded],
-    ['executed', ErrorText.of(conflictOf('executed')).summary],
+    ['executed', 'Это уже сделано'],
   ] as const)(
     'REQUEST_CONFLICT %s: мастер снят — экран прочитан сразу',
     async (reason, said) => {
@@ -1130,7 +1126,7 @@ describe('Мастер — неизвестный исход: человек э�
 
   /** Прежняя карточка под сомнением: слова о закрытом вводе, строка о нажатии, старые данные. */
   const kept = (lead: string) =>
-    `${lead}\n\n${CONVERSATION_TEXTS.press}\n\nЗапись: Помыть полы`;
+    `${lead}\n\n${CONVERSATION_TEXTS.behind}\n\nЗапись: Помыть полы`;
 
   test('перечитать не вышло — прежняя карточка и её кнопки под пометкой', async () => {
     const s = titled();
@@ -1296,7 +1292,7 @@ describe('Мастер — неизвестный исход: человек э�
 
     await s.enter('record');
 
-    expect(s.body()).toBe(ErrorText.of(UNAVAILABLE).summary);
+    expect(s.body()).toBe('Сейчас не получилось');
   });
 
   test('после подъёма из снимка сомнение есть: вопрос о закрытии говорит о записи', async () => {

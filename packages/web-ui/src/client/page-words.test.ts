@@ -247,8 +247,8 @@ describe('PageWords — «Проверить», нажатое в 15', () => {
   });
 
   test('не прочитано: почему и прежние слова; потом то же сомнение', () => {
-    const words = of(SILENT).unchecked(15, 20, 'Сервис молчит.');
-    expect(words.note).toStartWith('Проверить не удалось: Сервис молчит. ');
+    const words = of(SILENT).unchecked(15, 20);
+    expect(words.note).toStartWith('Проверить не получилось. ');
     expect(words.chosen({ at: 25 }).doubted).toBe(true);
     expect(
       words.checked(25, 30).unchecked(35, 40).chosen({ at: 45 }).doubted,
@@ -331,8 +331,8 @@ describe('PageWords — слова называют дело', () => {
       deed: MOM,
       at: 12,
     });
-    const why = `${PAGE_NOTES.unchecked}: Сервис молчит.`;
-    expect(both.unchecked(15, 20, 'Сервис молчит').note).toBe(
+    const why = `${PAGE_NOTES.unchecked}.`;
+    expect(both.unchecked(15, 20).note).toBe(
       `«${MILK}». ${why} ${unconfirmed} «${MOM}». ${why} ${superseded}`,
     );
   });
@@ -359,7 +359,7 @@ describe('PageWords — слова называют дело', () => {
 
 describe('PageWords — более раннее нажатие того же дела', () => {
   const EARLIER =
-    'Более раннее нажатие: записалось ли, неизвестно. Проверь, прежде чем повторить.';
+    'Прошлое нажатие: получилось ли, неизвестно. Проверь, прежде чем повторить.';
   const DEED = 'Создать задачу';
   const first = { ...silent('яйца'), deed: DEED };
   const next = { at: 15, key: 'сыр', deed: DEED };

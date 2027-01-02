@@ -215,14 +215,14 @@ describe('приложение страниц с частью модулей н�
     expect(page.ran('listTasks')).toBeGreaterThan(0);
   });
 
-  it('адрес чужого экрана — вход `start` с заметкой «Страница не найдена»', async () => {
+  it('адрес чужого экрана — вход `start` с заметкой «Такой страницы нет»', async () => {
     const page = await open();
 
     await page.shell.follow(`/users/userCard?userId=${USER}`);
     await page.settled();
 
     expect(page.client.source('main').get()).toMatchObject({
-      note: 'Страница не найдена',
+      note: 'Такой страницы нет',
       address: { screen: 'exampleUi/todo/taskList' },
     });
   });

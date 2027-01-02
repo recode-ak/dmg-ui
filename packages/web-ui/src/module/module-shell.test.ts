@@ -457,7 +457,7 @@ describe('ModuleShell — каркас страницы', () => {
   it('экран не открылся — «не открылось», а не «нет такой»', () => {
     const { made, change } = shell();
 
-    change('side', { ...EMPTY, note: 'Экран недоступен', failed: true });
+    change('side', { ...EMPTY, note: 'Экран не открылся', failed: true });
 
     expect(made.bars()[1]?.place).toEqual({ kind: 'failed' });
   });
@@ -613,7 +613,7 @@ describe('ModuleShell — впереди та область, экран в ко
 
 describe('ModuleShell — соседняя область со словом вместо экрана', () => {
   const list = json.encode(TaskListScreenDef.at({ page: 0 }));
-  const noted: PageViewState = { ...EMPTY, note: 'Страница не найдена' };
+  const noted: PageViewState = { ...EMPTY, note: 'Такой страницы нет' };
   const side = (made: ModuleShell<object>) => {
     const bar = made.bars()[1];
     return [bar?.place.kind, bar?.open, bar?.front];

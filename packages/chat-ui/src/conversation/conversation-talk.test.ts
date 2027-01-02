@@ -10,6 +10,7 @@ import {
   Availability,
   CodeLoader,
   CodeLoaders,
+  FORM_TEXTS,
   ScreenCode,
   ScreenDef,
   type ScreenInstance,
@@ -846,7 +847,7 @@ describe('Conversation — отказ действия на экране-раз�
       (w) => {
         w.outcome = 'fail';
       },
-      'Произошёл сбой',
+      FORM_TEXTS.unsure,
     ],
     [
       'действие недоступно',
@@ -1004,7 +1005,7 @@ describe('Conversation — устаревание и замечание без �
 
     expect(calls).toBe(2);
     expect(s.world.calls).toEqual([`ask ${QUESTION}`]);
-    expect(lines(s)).not.toContain('Данные изменились');
+    expect(lines(s)).not.toContain('Здесь уже что-то изменилось');
     expect(lines(s)).not.toContain('Введи');
   });
 
@@ -1089,7 +1090,7 @@ describe('Conversation — устаревание и замечание без �
     );
 
     expect(calls).toBe(1);
-    expect(lines(s)).toContain('Данные изменились');
+    expect(lines(s)).toContain('Здесь уже что-то изменилось');
     expect(s.lastText()).toContain('🔵 Итог');
   });
 

@@ -123,10 +123,10 @@ describe('RegionFrame — пустая область и первая загру
   test('пустая область с заметкой — только заметка', () => {
     const model = new RegionFrame().next({
       ...empty,
-      note: 'Страница не найдена',
+      note: 'Такой страницы нет',
     });
 
-    expect(model.note).toBe('Страница не найдена');
+    expect(model.note).toBe('Такой страницы нет');
     expect(model.body).toBeUndefined();
     expect(model.marks).toEqual([]);
   });

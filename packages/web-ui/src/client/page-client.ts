@@ -696,7 +696,7 @@ export class PageClient {
 
   /**
    * «Проверить» (D-UI-248): область с признаком `check` читается заново.
-   * Прочиталась — свежий экран с «Экран обновлён»; сервис не ответил — прежний
+   * Прочиталась — свежий экран с «Вот как сейчас»; сервис не ответил — прежний
    * экран и набранное на месте, в заметке — почему. Признак остаётся:
    * прочитанное не говорит «не записалось». Второе нажатие, пока идёт чтение, —
    * то же чтение; без признака и пока область перечитывается без нажатия —
@@ -1205,12 +1205,12 @@ export class PageClient {
           );
           return;
         }
-        // Ключ занят другим входом: прошлая отправка могла записаться, а
+        // Ключ занят другим входом: прошлая отправка могла дойти, а
         // набранное остаётся в форме — человек сверяется со свежими данными.
         const doubt =
           RefusalText.spent(outcome.refusal) &&
           outcome.refusal.reason === 'input'
-            ? doubted(outcome.refusal, false, act.gesture.key)
+            ? doubted(outcome.refusal, act.gesture.key)
             : undefined;
         if (doubt !== undefined) {
           this.regions.settled(
@@ -1406,7 +1406,7 @@ export class PageClient {
     atField: boolean,
   ): void {
     const doubt = this.commands(act)
-      ? doubted(refusal, atField, act.gesture.key)
+      ? doubted(refusal, act.gesture.key)
       : undefined;
     const done = RefusalText.spent(refusal) && refusal.reason === 'executed';
     this.regions.settled(
@@ -1880,9 +1880,8 @@ export class PageClient {
           (refusal !== undefined && RefusalText.unanswered(refusal))
         ) {
           restored?.close();
-          const why = refusal?.text ?? PAGE_NOTES.failed;
           this.regions.resyncAborted(region, ticket, (words) =>
-            heard(words).unchecked(since, this.regions.now(), why),
+            heard(words).unchecked(since, this.regions.now()),
           );
           return;
         }

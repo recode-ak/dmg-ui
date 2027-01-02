@@ -261,7 +261,7 @@ const only = (client: PageClient) => {
 const note = (client: PageClient, region: 'main' | 'modal' = 'main') =>
   client.region(region).note;
 const DONE_LABEL = '✅ Выполнить — Хлеб';
-const CHANGED_TEXT = 'Не выполнено: данные изменились';
+const CHANGED_TEXT = 'Не выполнено: там уже что-то изменилось';
 
 /** Отказ «Выполнить» после ухода — одна запись в `leftActs()`. */
 const refused = async (end = new StubEnd()) => {
