@@ -587,6 +587,17 @@ const json = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const restarted = (s: Scene) =>
   sceneOf(s.home, s.world, s.messenger, json(s.conversation.snapshot()));
 
+/**
+ * Выгрузка беседы из памяти, как её делают `Conversations`: снимок записан,
+ * беседа закрыта, следующий сигнал поднимает новую.
+ */
+const evicted = async (s: Scene) => {
+  await s.conversation.settled();
+  const snapshot = json(s.conversation.snapshot());
+  s.conversation.close();
+  return sceneOf(s.home, s.world, s.messenger, snapshot);
+};
+
 /** Открыт `home`, дело кнопки `label` прошло, новый экран не дошёл. */
 const unseen = async (home: Home, label: string, all = false) => {
   const s = sceneOf(home);
@@ -1341,7 +1352,7 @@ describe('Conversation — обычный отказ, показ которог�
     return { s, ref };
   };
 
-  test.failing('прежняя кнопка присылает отказ, дела не зовёт', async () => {
+  test('прежняя кнопка присылает отказ, дела не зовёт', async () => {
     const { s, ref } = await refused();
 
     await s.pressAlive(ref);
@@ -1349,7 +1360,7 @@ describe('Conversation — обычный отказ, показ которог�
     expect(s.runs()).toBe(1);
   });
 
-  test.failing('то же после перезапуска', async () => {
+  test('то же после перезапуска', async () => {
     const { s, ref } = await refused();
     const next = restarted(s);
     denied(next);
@@ -1370,12 +1381,26 @@ describe('Conversation — номер строки после перезапус
     return restarted(s);
   };
 
-  test.failing('список сменился: номер присылает нынешний, дела не зовёт', async () => {
+  test('список сменился: номер присылает нынешний, дела не зовёт', async () => {
     const next = await changed();
 
     await next.text('1');
 
     expect(next.runs()).toBe(0);
+  });
+
+  test('после выгрузки из памяти — то же: номер присылает нынешний вид', async () => {
+    const s = sceneOf('board');
+    await s.enter();
+    const next = await evicted(s);
+    next.world.items = ['Молоко', 'Сыр'];
+
+    await next.text('1');
+
+    expect(next.runs()).toBe(0);
+    expect(next.body()).toContain(CONVERSATION_TEXTS.stale);
+    await next.text('1');
+    expect(next.runs()).toBe(1);
   });
 
   test('список прежний: номер исполняет', async () => {
@@ -1399,7 +1424,7 @@ describe('Conversation — шаг ввода разговора после пе�
     return { next: restarted(s), ref };
   };
 
-  test.failing('«Отмена» приносит вид экрана', async () => {
+  test('«Отмена» приносит вид экрана', async () => {
     const { next, ref } = await stepLeft();
 
     await next.pressAlive(ref);
@@ -1407,7 +1432,7 @@ describe('Conversation — шаг ввода разговора после пе�
     expect(next.body()).toEndWith(VIEW);
   });
 
-  test.failing('и не отвечает одним и тем же на каждое нажатие', async () => {
+  test('и не отвечает одним и тем же на каждое нажатие', async () => {
     const { next, ref } = await stepLeft();
     await next.pressAlive(ref);
     const from = next.mark();
@@ -1415,6 +1440,35 @@ describe('Conversation — шаг ввода разговора после пе�
     await next.pressRef(ref);
 
     expect(next.said(from)).not.toContain(CONVERSATION_TEXTS.unavailable);
+  });
+
+  test('после выгрузки из памяти — то же: беседа закрыта и поднята из снимка', async () => {
+    const s = sceneOf('chat');
+    await s.enter();
+    await s.press('Спросить');
+    const ref = s.refOf(WIZARD_TEXTS.cancel);
+    const next = await evicted(s);
+
+    await next.pressAlive(ref);
+
+    expect(next.body()).toEndWith(VIEW);
+    expect(next.runs()).toBe(0);
+  });
+
+  test('«Да» вопроса ввода, черновика которого нет: вид, а не «недоступно»', async () => {
+    const s = sceneOf();
+    await s.enter();
+    await s.press('Объявить');
+    await s.text('слово');
+    const yes = s.refOf(VIEW_TEXTS.yes);
+    const { draft: _, ...snapshot } = s.conversation.snapshot();
+    const next = sceneOf(s.home, s.world, s.messenger, json(snapshot));
+
+    await next.pressAlive(yes);
+
+    expect(next.runs()).toBe(0);
+    expect(next.body()).toEndWith(VIEW);
+    expect(next.body()).toContain(CONVERSATION_TEXTS.stale);
   });
 
   test('обход: набранный текст приносит вид', async () => {

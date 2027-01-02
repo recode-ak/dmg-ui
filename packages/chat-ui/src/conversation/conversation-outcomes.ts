@@ -273,7 +273,12 @@ export class ConversationOutcomes {
       case 'moved':
         this.drop(wizard);
         this.executed(on, target.action, trace);
-        await screens.openJson(outcome.address, trace, outcome.note);
+        await screens.openJson(
+          outcome.address,
+          trace,
+          outcome.note,
+          this.deed(on, target.action).success,
+        );
         return;
       case 'stayed':
         this.drop(wizard);

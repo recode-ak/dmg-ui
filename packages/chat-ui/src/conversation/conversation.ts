@@ -204,6 +204,7 @@ export class Conversation {
           }),
         insteadOfBack: (trace) => this.insteadOfBack(trace),
         endTalk: (trace) => this.endTalk(trace),
+        forget: (ref) => this.refs.drop([ref]),
       },
       snapshot?.draft,
       snapshot?.interrupted ?? false,
@@ -590,6 +591,7 @@ export class Conversation {
     }
     // Номер назван по списку, нового вида которого человек не видел.
     if (await this.screens.reshown()) return 'row';
+    if (await this.screens.outdated()) return 'row';
     const revision = await this.screens.actual(view.revision);
     if (revision === undefined) return 'row';
     await this.outcomes.act(
@@ -683,6 +685,8 @@ export class Conversation {
       Conversation.acts(entry) &&
       entry.screen === this.screens.current()?.serial
     ) {
+      // Отказ ревизию не меняет: недошедший показ по ней не узнать (D-UI-268).
+      if (await this.screens.reshown()) return;
       const revision = await this.screens.actual(entry.revision);
       if (revision === undefined) return;
       entry = { ...entry, revision };
@@ -739,8 +743,7 @@ export class Conversation {
         if (entry.draft !== undefined) {
           const wizard = this.input.live(entry.draft);
           if (wizard === undefined) {
-            if (await this.screens.reshown()) return;
-            await this.output.react(CONVERSATION_TEXTS.unavailable);
+            await this.input.dead(pressed, trace);
             return;
           }
           if (!entry.yes) await this.input.reask(wizard);

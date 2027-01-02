@@ -1913,7 +1913,7 @@ describe('Перебор жестов под сомнением: дело не �
 // Ошибки на месте: тесты `failing` описывают нужное поведение, разбор —
 // `work/works/2027-01-02-bot-errors/spec.md`. Починена — `failing` снимается.
 describe('Дело удалось и увело на экран, который не прочитан (DISC-UI-117)', () => {
-  test.failing('над отказом нового экрана — «Готово.»', async () => {
+  test('над отказом нового экрана — «Готово.»', async () => {
     const s = sceneOf();
     await s.enter();
     s.recover();
@@ -1963,7 +1963,7 @@ describe('Экран с `catches`: удача и пойманный отказ (
 });
 
 describe('Предложение продолжить ввод после перезапуска при молчании (DISC-UI-120)', () => {
-  test.failing.each([WIZARD_TEXTS.resume, WIZARD_TEXTS.restart])(
+  test.each([WIZARD_TEXTS.resume, WIZARD_TEXTS.restart])(
     '«%s»: сервис ожил — кнопка снова ведёт дальше',
     async (label) => {
       const s = sceneOf();

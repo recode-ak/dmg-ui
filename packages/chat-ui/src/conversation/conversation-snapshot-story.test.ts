@@ -528,7 +528,7 @@ describe('Снимок не по схеме — беседа заново; че�
     },
   );
 
-  test('черновик с негодной формой: нажатие его шага — фраза, затем «Действие сейчас недоступно.»; перезапуск после записи — фразы нет', async () => {
+  test('черновик с негодной формой: нажатие его шага — фраза, затем вид с «Экран обновился.»; перезапуск после записи — фразы нет', async () => {
     const { w, n } = nodeOn(brokenForm({ form: 9 }));
 
     const first = await n.react(() => n.pressRef(LEGACY_REFS.choice));
@@ -538,7 +538,7 @@ describe('Снимок не по схеме — беседа заново; че�
 
     expect(first).toEqual([
       WIZARD_TEXTS.legacy,
-      CONVERSATION_TEXTS.unavailable,
+      `${CONVERSATION_TEXTS.stale}\n\nЗаявка`,
     ]);
     expect(again).toEqual([UNREAD]);
   });
