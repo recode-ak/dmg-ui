@@ -39,7 +39,7 @@ const CAUGHT_FLAG = '__screenCaught';
 const FORM_CATCH = /SERVICE_UNAVAILABLE,\s*form:\s*(?:true|!0)/;
 
 /**
- * Ответ UC на проводе и его текст человеку. Литералом: каталог ошибок лежит в
+ * Ответ UC на проводе и слова человеку: исход команды неизвестен. Литералом: каталог ошибок лежит в
  * `dmg-core`, а его `browser/` не импортирует (`core-import-scanner`).
  */
 const UNAVAILABLE = {
@@ -50,7 +50,7 @@ const UNAVAILABLE = {
     payload: { service: 'tasks' },
   },
 };
-const UNAVAILABLE_TEXT = 'Сейчас не получилось';
+const UNSURE_TEXT = 'Получилось ли, пока неизвестно.';
 
 const SOURCES = resolve(import.meta.dir, '../packages/example/src');
 
@@ -152,7 +152,7 @@ const titleOf = (page: BrowserPage) =>
 
 describe('отказ команды кодом catches с form', () => {
   test(
-    'форма и введённое на месте, виден текст отказа, caught экрана не позван; повторная отправка проходит с тем же requestId',
+    'форма и введённое на месте, сказано, что исход неизвестен, caught экрана не позван; повторная отправка проходит с тем же requestId',
     async () => {
       const page = await started();
       await setValue(page, TITLE, 'Хлеб');
@@ -162,7 +162,7 @@ describe('отказ команды кодом catches с form', () => {
 
       // Ждём любой из двух исходов, чтобы сбой называл причину, а не таймаут.
       await page.waitUntil(
-        `window.${CAUGHT_FLAG} === true || ${regionHas('main', UNAVAILABLE_TEXT)}`,
+        `window.${CAUGHT_FLAG} === true || ${regionHas('main', UNSURE_TEXT)}`,
       );
       expect(
         await page.evaluate<boolean>(`window.${CAUGHT_FLAG} === true`),
